@@ -1,4 +1,32 @@
-export type SettingsPageRoute = 'overview' | 'connections' | 'host';
+export type SettingsPageRoute = 'overview' | 'connections' | 'host' | 'credentials';
+export type SettingsCategory = 'connections' | 'credentials';
+
+export function settingsUseSplit(width: number): boolean {
+  return Number.isFinite(width) && width >= 600;
+}
+
+export function settingsSidebarWidth(width: number): number {
+  return settingsUseSplit(width) ? Math.max(176, Math.min(224, Math.round(width * 0.24))) : 0;
+}
+
+export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
+  return pages[pages.length - 1] === 'credentials' ? 'credentials' : 'connections';
+}
+
+/** A wide overview selects its first category; resizing an editor never changes its route. */
+export function adaptSettingsPages(pages: SettingsPageRoute[], width: number): SettingsPageRoute[] {
+  return settingsUseSplit(width) && pages[pages.length - 1] === 'overview' ? pages.concat(['connections']) : pages;
+}
+
+export function selectSettingsCategory(pages: SettingsPageRoute[], category: SettingsCategory): SettingsPageRoute[] {
+  if (pages.length > 0 && pages[pages.length - 1] !== 'overview' && settingsCategory(pages) === category) return pages;
+  return ['overview', category];
+}
+
+export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
+  const page = pages[pages.length - 1];
+  return (page === 'connections' || page === 'credentials') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+}
 
 // Page navigation is independent from temporary workbench overlays.
 export function openSettingsPage(pages: SettingsPageRoute[], target: SettingsPageRoute): SettingsPageRoute[] {
@@ -6,6 +34,7 @@ export function openSettingsPage(pages: SettingsPageRoute[], target: SettingsPag
   return existing < 0 ? pages.concat([target]) : pages.slice(0, existing + 1);
 }
 
-export function backSettingsPage(pages: SettingsPageRoute[]): SettingsPageRoute[] {
+export function backSettingsPage(pages: SettingsPageRoute[], width: number = 0): SettingsPageRoute[] {
+  if (settingsUseSplit(width) && settingsRootDetail(pages)) return [];
   return pages.slice(0, -1);
 }

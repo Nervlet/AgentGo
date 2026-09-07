@@ -9,6 +9,7 @@ import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import BuildProfile from 'BuildProfile';
+import { CredentialRuntime } from '../service/credentials/CredentialRuntime';
 
 const DOMAIN = 0x0000;
 
@@ -42,14 +43,17 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    CredentialRuntime.lock();
     hilog.info(DOMAIN, 'NervletSSH', 'EntryAbility destroyed');
   }
 
   onForeground(): void {
+    CredentialRuntime.foreground(true);
     AppStorage.setOrCreate('workbenchForeground', true);
   }
 
   onBackground(): void {
+    CredentialRuntime.foreground(false);
     AppStorage.setOrCreate('workbenchForeground', false);
   }
 

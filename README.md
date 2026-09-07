@@ -1,71 +1,74 @@
 # Nervlet
 
-鸿蒙手机上的 SSH + 内置 pi Agent 工作台。采用原生 ArkUI，优先适配阔折叠手机：手机保存任务、草稿和交互状态，远程机器承担代码和 Agent 的执行环境。
+鸿蒙手机上的远程 SSH 工作台，优先适配阔折叠手机。当前阶段先实现真实 SSH；内置 pi Agent 留待后续接入。
 
-## 本次实现
+## 当前可用
 
-- 首次启动为空工作台，添加和编辑 SSH 主机配置，选择 Project 与运行位置创建本机任务，新会话固定使用 pi，不提供 Agent 类型选择。
-- 对话优先。宽屏可同时显示对话与工具，拖动中间分隔条调整宽度；窄屏一次显示一页，保留“返回对话”。
-- 左侧会话按 Project 折叠分组。项目可绑定多台 SSH 主机及多个目录，支持默认运行位置；旧会话自动迁移，保持原运行位置与记录。
-- 左侧栏底部“设置”进入独立页面，按“设置首页 → SSH 连接 → 添加/编辑连接”逐级导航；返回后恢复原工作台。项目通过连接和远程目录指定运行位置，体验/退出示例位于设置首页。
-- 顶部任务栏可隐藏，从输入框“更多”或工具菜单恢复。输入框操作行支持直接开关工作区，底部不额外占一行。左侧任务列表采用覆盖抽屉，切任务不挤压工作区。
-- 工具标签位于右侧，44vp 图标栏 / 104vp 文字栏，支持完全隐藏和恢复。右侧只有一个“终端”标签，内部通过一行横向标签直接切换多个终端，当前标签显示关闭按钮，右端“＋”新建；支持横向滑动并记住上次选择。各终端输入和输出独立，同一主机与目录的任务共享终端；改动视图跟随当前任务。
-- 工具类型包括终端、改动、Git 图、文件树和文件预览。终端底部只有命令输入框与执行按钮。
-- 只读文件预览支持 TS/JS、JSON、Markdown 基础语法高亮、固定行号及长行横向滚动；原文可选中复制，配色随系统深浅色切换。
-- 使用 ArkData Preferences 保存连接配置、任务记录、草稿、终端输入及标签；长内容分片存储，保存操作串行化。
-- 麦克风按钮调用系统离线中文语音识别。首次主动使用时请求权限，最终文字只回填草稿；完成、取消、离开应用后停止并释放识别引擎。
-- 深浅色跟随系统，使用中性灰工作区、紧凑间距与原生触控区域。
+- 快速演示入口和模拟执行已移除。首次进入添加机器、选择目录，即可打开真实 SSH 终端。
+- 支持地址、端口、用户名配置，密码、OpenSSH / PEM 私钥与加密私钥口令认证。
+- 首次连接确认 SHA-256 主机指纹；同一地址和端口的指纹变化时重新确认，确认之前不发送登录凭据。
+- 真正的交互式 PTY：xterm.js 显示 ANSI / UTF-8 输出，支持输入、窗口尺寸同步和 Ctrl+C / Tab / Esc / 方向键快捷操作。
+- 一个终端标签组中可打开多个独立 SSH 会话；切换标签或收起侧栏保持连接，关闭标签仅结束对应会话。支持断开和手动重连。
+- Project 绑定机器与目录；设置独立管理 SSH 配置。添加 / 编辑连接页面提供“连接测试”，不必先保存即可验证登录。
+- 「设置 → 密钥与密码」支持生成 Ed25519、导入 Ed25519 / RSA 私钥、保存密码、复制公钥、重命名、更新密码或私钥口令，以及查看关联连接和删除。
+- 连接可绑定保存的凭据。HUKS AES-256-GCM 加密本机凭据，系统身份验证后可复用 5 分钟；离开 App 超过 30 秒锁定。锁定不主动断开已有 SSH 连接。
+- 保留紧凑布局、左右面板开合、系统深浅色、项目分组，以及本机任务草稿和历史记录。
 
-## 当前能力边界
+首次使用：**添加 SSH 连接 → 选择目录 → 核对主机指纹 → 输入凭据 → 终端**。已有项目可从左侧新建会话，名称可留空。
 
-**此版本完成工作台界面和本机交互，没有实现真实 SSH 传输、pi 运行时或远程 Agent 协议。** 保存连接不会连接主机；真实连接下的任务要求保留为草稿，命令执行不可用。不会收集或保存 SSH 密码、私钥。
+免重复输入：**设置 → 密钥与密码 → 生成 / 导入 / 保存 → SSH 连接 → 登录凭据 → 选择并保存**。新生成的密钥需要先将公钥添加到远程账户的 `~/.ssh/authorized_keys`。
 
-空态中的“体验示例”提供明确标注的本地示例，用于检查消息、操作确认、多终端、Git 和文件浏览。示例执行与输出不来自远程机器。示例可与真实连接配置并存，不覆盖已有任务。
+## 能力边界
 
-`SshCore.ets` 与 C++ 模块仍保留 `not-implemented` 边界；`TerminalPane.ets` / `web-terminal` 中已有 ArkWeb + xterm.js 传输入口保留，供后续真实 PTY 接入。新版工具面板目前以原生文本显示示例终端，尚非交互式 SSH PTY。
+Agent 暂不执行或回复。Git 图、改动和文件浏览界面暂未连接远程数据；当前可以在 SSH 终端使用 git、ls 和远程编辑器完成这些操作，不再展示假数据。
 
-## 构建与运行
+选择“每次连接时输入”的凭据只用于本次连接。保存的凭据加密存于本机，连接配置只保存凭据 ID；新 SSH 会话仍需完成远程认证，但解锁期间可自动取用。加密 OpenSSH 私钥在导入时检查容器格式和公钥，口令在实际 SSH 认证时验证；加密 PEM 私钥在导入时验证口令。第一版不包含私钥导出、云同步、自动安装远程公钥、SSH Agent 转发、跳板机、端口转发或 SFTP。卸载 / 清除应用数据会丢失本机保存的凭据。终端实时输出仅在内存中保留，应用进程退出后需要重新连接；应用隐藏或切换标签不会主动断开，但系统回收进程或后台网络限制仍可能中断连接。
 
-项目目标 HarmonyOS 6.1 / API 23，最低兼容 HarmonyOS 5.0 / API 12。首次检出时，将 `build-profile.example.json5` 复制为 `build-profile.json5`，再使用 DevEco Studio 打开项目根目录，配置自己的设备签名，运行 `entry`。本机签名配置不纳入版本控制。
+旧版本的真实项目和任务继续保留，旧演示记录隐藏，不覆盖用户数据。
 
-macOS 已安装 DevEco Studio 时，可使用其配套 Node 执行：
+## 构建
 
-```sh
-/Applications/DevEco-Studio.app/Contents/tools/node/bin/node scripts/build-hap.mjs
-```
+目标 HarmonyOS 6.1 / API 23，最低 API 12。将 build-profile.example.json5 复制为 build-profile.json5，用 DevEco Studio 配置自己的设备签名。本机签名文件不纳入版本控制。
 
-安装位置不同时设置 `DEVECO_STUDIO_HOME`。构建使用现有项目签名配置，输出为 `entry/build/default/outputs/default/entry-default-signed.hap`。签名是否能安装到其他设备取决于自己的调试签名授权。
+    /Applications/DevEco-Studio.app/Contents/tools/node/bin/node scripts/build-hap.mjs
 
-本机逻辑测试：
+首次构建自动下载并校验固定版本的 OpenSSL / libssh2，交叉编译到 .native-deps/，后续构建复用缓存。需要联网、macOS make / Perl 和 DevEco SDK。默认 arm64-v8a；其他安装位置通过 DEVECO_STUDIO_HOME、OHOS_NDK_HOME 指定，额外 ABI 通过 OHOS_ARCH 准备依赖并在项目中配置。
 
-```sh
-/Applications/DevEco-Studio.app/Contents/tools/node/bin/node --test tests/*.test.cjs tests/*.test.mjs
-```
+签名产物：entry/build/default/outputs/default/entry-default-signed.hap。
 
-测试使用 DevEco 配套 TypeScript 转译模型和服务，以模拟 Preferences/语音引擎验证存储及生命周期；不会录音或连接远程机器。原生语音、软键盘与折叠屏切换仍需在目标真机验证。
+修改终端网页后，用 Node 22.12+ 或当前兼容版本重新打包（DevEco 的 Node 18 不适合 Vite 8）：
 
-如修改保留的 xterm.js 终端资源：
+    cd web-terminal
+    npm ci
+    npm run build
 
-```sh
-cd web-terminal
-npm ci
-npm run build
-```
+本机逻辑测试（密钥兼容性测试需要 macOS OpenSSL 与 clang）：
 
-## 代码入口
+    /Applications/DevEco-Studio.app/Contents/tools/node/bin/node --test tests/*.test.cjs tests/*.test.mjs
 
-```text
-entry/src/main/ets/
-  pages/Index.ets                  页面、抽屉、连接/任务表单与布局状态
-  components/ConversationPane.ets 对话、操作确认、输入区
-  components/ToolWorkspacePane.ets 右侧工具栏与各类工具视图
-  components/CodePreviewPane.ets  原生代码高亮、行号与滚动
-  model/SyntaxHighlight.ets       无损本地语法分词
-  components/WorkbenchIcon.ets    统一线条图标
-  model/WorkbenchModels.ets       任务、工具会话与显式示例数据
-  service/WorkbenchStore.ets      本机持久化
-  service/VoiceInputService.ets   系统语音识别生命周期
-  service/SshCore.ets             现有原生 SSH 模块边界
-```
+验证说明见 [SSH 检查记录](docs/verification/ssh.md)；原生核心的真实 SSH 集成测试见 [测试运行说明](tests/ssh/README.md)。
 
-完整交互规则和真机检查项见 [docs/interaction.md](docs/interaction.md)。
+## 模块结构
+
+| 模块 | 职责 |
+| --- | --- |
+| pages/Index.ets | 页面导航、项目与会话组织、布局状态 |
+| components/TerminalPane.ets | ArkWeb 终端与原生输入的桥接 |
+| components/SshConnectionPane.ets | 指纹确认、认证、错误与重连界面 |
+| service/ssh/SshSessionManager.ets | 按终端 ID 管理连接、订阅、历史、取消与重连 |
+| service/ssh/KnownHostsStore.ets | 独立保存每个地址和端口的主机指纹 |
+| service/ssh/SshTransport.ets | 可替换、可测试的 SSH 传输接口 |
+| service/SshCore.ets、cpp/ssh_core.cpp | ArkTS 与 Native 的薄桥接 |
+| cpp/ssh/Session.cpp | 工作线程中的 TCP、SSH 握手、认证、PTY 与清理 |
+| web-terminal/ | xterm.js 渲染、输入事件、尺寸同步 |
+| service/WorkbenchStore.ets | 连接配置、项目、任务及界面状态持久化 |
+| components/CredentialsPage.ets | 独立的凭据列表、编辑与详情页面 |
+| service/credentials/CredentialVault.ets | 凭据生命周期、解锁租期、并发写入与读取边界 |
+| service/credentials/HuksCredentialCipher.ets | HUKS 管理加密密钥，AES-GCM 加解密与 ID 绑定 |
+| service/credentials/DeviceCredentialStorage.ets | 密文文件的原子替换存储 |
+| service/credentials/DeviceVaultAccess.ets | 系统指纹 / 面容 / 锁屏密码验证 |
+| cpp/credentials/ | OpenSSL 密钥生成、格式检查、公钥与指纹提取，异步 NAPI |
+
+详细约定见 [SSH 模块设计](docs/ssh-architecture.md)。第三方版本与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+凭据设计和验证边界见 [凭据管理](docs/credentials-architecture.md)。

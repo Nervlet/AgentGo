@@ -1,0 +1,270 @@
+#include "Session.h"
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <netdb.h>
+#include <poll.h>
+#include <stdexcept>
+#include <sys/socket.h>
+#include <thread>
+#include <unistd.h>
+#ifdef NERVLET_HARMONY
+#include <hilog/log.h>
+#endif
+
+namespace nervlet::ssh {
+using Clock = std::chrono::steady_clock;
+static constexpr size_t OUTPUT_LIMIT = 2 * 1024 * 1024;
+static void eraseSecret(std::string& value) {
+    if (!value.empty()) OPENSSL_cleanse(value.data(), value.size());
+    value.clear();
+}
+std::string base64(const std::string& bytes) {
+    if (bytes.empty()) return {};
+    std::string encoded(4 * ((bytes.size() + 2) / 3), '\0');
+    EVP_EncodeBlock(reinterpret_cast<unsigned char*>(encoded.data()),
+        reinterpret_cast<const unsigned char*>(bytes.data()), static_cast<int>(bytes.size()));
+    return encoded;
+}
+static std::string quote(const std::string& value) {
+    std::string result = "'";
+    for (char ch : value) result += ch == '\'' ? "'\\''" : std::string(1, ch);
+    return result + "'";
+}
+Session::Session(std::string hostname, int port, std::string directory)
+    : hostname_(std::move(hostname)), directory_(std::move(directory)), port_(port) {}
+bool Session::start() {
+    // Count workers, including cancelled DNS lookups which have not returned yet.
+    static std::atomic<int> workers{0};
+    if (workers.fetch_add(1) >= 16) { --workers; return false; }
+    try { std::thread([self = shared_from_this()] { self->run(); --workers; }).detach(); }
+    catch (...) { --workers; return false; }
+    return true;
+}
+void Session::phase(const std::string& value, const std::string& message) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    snapshot_.phase = value; snapshot_.message = message;
+}
+void Session::cancel() {
+    stopped_ = true;
+    { std::lock_guard<std::mutex> lock(socketMutex_); if (socket_ >= 0) shutdown(socket_, SHUT_RDWR); }
+    changed_.notify_all();
+}
+bool Session::trust(const std::string& fingerprint) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (snapshot_.phase != "verify" || fingerprint != snapshot_.fingerprint) return false;
+    trusted_ = true; changed_.notify_all(); return true;
+}
+bool Session::authenticate(std::string username, std::string kind, std::string secret, std::string passphrase) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (snapshot_.phase != "auth" || credentialsReady_ || username.empty() || secret.empty() ||
+        (kind != "password" && kind != "privateKey")) {
+        eraseSecret(secret); eraseSecret(passphrase); return false;
+    }
+    username_ = std::move(username); kind_ = std::move(kind);
+    secret_ = std::move(secret); passphrase_ = std::move(passphrase);
+    credentialsReady_ = true; changed_.notify_all(); return true;
+}
+bool Session::write(std::string data) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (snapshot_.phase != "ready" || input_.size() + data.size() > 262144) return false;
+    input_ += data; changed_.notify_all(); return true;
+}
+void Session::resize(int columns, int rows) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    columns_ = std::clamp(columns, 10, 500); rows_ = std::clamp(rows, 2, 300);
+}
+Snapshot Session::drain() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Snapshot result = snapshot_; snapshot_.output.clear(); return result;
+}
+int Session::openSocket() {
+    addrinfo hints{}, *addresses = nullptr;
+    hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(hostname_.c_str(), std::to_string(port_).c_str(), &hints, &addresses) != 0)
+        throw std::runtime_error("无法解析主机地址");
+    std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> owned(addresses, freeaddrinfo);
+    const auto deadline = Clock::now() + std::chrono::seconds(12);
+    for (auto address = addresses; address && !stopped_; address = address->ai_next) {
+        int fd = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+        if (fd < 0) continue;
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+        { std::lock_guard<std::mutex> lock(socketMutex_); socket_ = fd; }
+        int rc = ::connect(fd, address->ai_addr, address->ai_addrlen);
+        if (rc != 0 && errno == EINPROGRESS) {
+            while (!stopped_ && Clock::now() < deadline) {
+                pollfd pfd{fd, POLLOUT, 0};
+                if (poll(&pfd, 1, 100) > 0) {
+                    int error = 0; socklen_t length = sizeof(error);
+                    rc = getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) == 0 && error == 0 ? 0 : -1;
+                    break;
+                }
+            }
+        }
+        if (rc == 0 && !stopped_) return fd;
+        { std::lock_guard<std::mutex> lock(socketMutex_); close(fd); socket_ = -1; }
+        if (Clock::now() >= deadline) break;
+    }
+    throw std::runtime_error(stopped_ ? "连接已取消" : "连接失败或超时，请检查地址、端口和网络");
+}
+void Session::waitSocket(Clock::time_point deadline) {
+    if (stopped_) throw std::runtime_error("连接已取消");
+    if (Clock::now() >= deadline) throw std::runtime_error("SSH 操作超时，请重试");
+    int directions = libssh2_session_block_directions(session_);
+    short events = ((directions & LIBSSH2_SESSION_BLOCK_INBOUND) ? POLLIN : 0) |
+        ((directions & LIBSSH2_SESSION_BLOCK_OUTBOUND) ? POLLOUT : 0);
+    pollfd fd{socket_, static_cast<short>(events ? events : POLLIN), 0};
+    if (poll(&fd, 1, 50) < 0 && errno != EINTR) throw std::runtime_error("网络连接已中断");
+    if (fd.revents & (POLLERR | POLLNVAL)) throw std::runtime_error("网络连接已中断");
+}
+void Session::retry(const std::function<int()>& operation, const char* failure, int seconds) {
+    const auto deadline = Clock::now() + std::chrono::seconds(seconds);
+    int rc;
+    while ((rc = operation()) == LIBSSH2_ERROR_EAGAIN) waitSocket(deadline);
+    if (rc != 0) throw std::runtime_error(failure);
+}
+void Session::keyboard(const char*, int, const char*, int, int count,
+    const LIBSSH2_USERAUTH_KBDINT_PROMPT* prompts, LIBSSH2_USERAUTH_KBDINT_RESPONSE* responses, void** abstract) {
+    if (count != 1 || prompts[0].echo || !abstract || !*abstract) return;
+    auto* self = static_cast<Session*>(*abstract);
+    responses[0].text = static_cast<char*>(malloc(self->keyboardSecret_.size() + 1));
+    if (!responses[0].text) return;
+    memcpy(responses[0].text, self->keyboardSecret_.c_str(), self->keyboardSecret_.size() + 1);
+    responses[0].length = static_cast<unsigned int>(self->keyboardSecret_.size());
+}
+void Session::run() {
+    try {
+        static std::once_flag initialized;
+        std::call_once(initialized, [] { if (libssh2_init(0)) throw std::runtime_error("SSH 初始化失败"); });
+        openSocket();
+        session_ = libssh2_session_init_ex(nullptr, nullptr, nullptr, this);
+        if (!session_) throw std::runtime_error("SSH 会话创建失败");
+        libssh2_session_set_blocking(session_, 0);
+        retry([&] { return libssh2_session_handshake(session_, socket_); }, "SSH 握手失败，服务器可能不兼容");
+        size_t keyLength = 0; int keyType = 0;
+        if (!libssh2_session_hostkey(session_, &keyLength, &keyType)) throw std::runtime_error("服务器未提供主机密钥");
+        const char* hash = libssh2_hostkey_hash(session_, LIBSSH2_HOSTKEY_HASH_SHA256);
+        if (!hash) throw std::runtime_error("无法计算主机指纹");
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            snapshot_.fingerprint = "SHA256:" + base64(std::string(hash, 32));
+            while (snapshot_.fingerprint.back() == '=') snapshot_.fingerprint.pop_back();
+            snapshot_.keyType = keyType == LIBSSH2_HOSTKEY_TYPE_ED25519 ? "Ed25519" :
+                keyType == LIBSSH2_HOSTKEY_TYPE_RSA ? "RSA" : "ECDSA";
+            snapshot_.phase = "verify"; snapshot_.message = "请确认远程机器的主机指纹";
+            changed_.wait(lock, [&] { return stopped_ || trusted_; });
+            if (stopped_) throw std::runtime_error("连接已取消");
+            snapshot_.phase = "auth"; snapshot_.message = "等待身份认证";
+        }
+        while (!stopped_) {
+            std::string username, kind, secret, passphrase;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                changed_.wait(lock, [&] { return stopped_ || credentialsReady_; });
+                if (stopped_) throw std::runtime_error("连接已取消");
+                username = username_; kind = kind_; secret.swap(secret_); passphrase.swap(passphrase_);
+                credentialsReady_ = false; snapshot_.phase = "authenticating"; snapshot_.message = "正在认证";
+            }
+            int rc = -1;
+            try {
+                const auto deadline = Clock::now() + std::chrono::seconds(20);
+                do {
+                    if (kind == "privateKey") {
+                        rc = libssh2_userauth_publickey_frommemory(session_, username.c_str(), username.size(),
+                            nullptr, 0, secret.data(), secret.size(), passphrase.empty() ? nullptr : passphrase.c_str());
+                    } else rc = libssh2_userauth_password(session_, username.c_str(), secret.c_str());
+                    if (rc == LIBSSH2_ERROR_EAGAIN) waitSocket(deadline);
+                } while (rc == LIBSSH2_ERROR_EAGAIN);
+                if (rc != 0 && kind == "password" && rc != LIBSSH2_ERROR_SOCKET_DISCONNECT) {
+                    keyboardSecret_ = secret;
+                    do {
+                        rc = libssh2_userauth_keyboard_interactive(session_, username.c_str(), keyboard);
+                        if (rc == LIBSSH2_ERROR_EAGAIN) waitSocket(deadline);
+                    } while (rc == LIBSSH2_ERROR_EAGAIN);
+                }
+            } catch (...) { eraseSecret(secret); eraseSecret(passphrase); eraseSecret(keyboardSecret_); throw; }
+            #ifdef NERVLET_HARMONY
+            if (rc != 0) OH_LOG_Print(LOG_APP, LOG_WARN, 0, "NervletSSH",
+                "SSH authentication failed: code=%{public}d kind=%{public}s bytes=%{public}zu keyHeader=%{public}d",
+                rc, kind.c_str(), secret.size(), secret.rfind("-----BEGIN ", 0) == 0);
+            #endif
+            eraseSecret(secret); eraseSecret(passphrase); eraseSecret(keyboardSecret_);
+            if (rc == 0) break;
+            if (rc == LIBSSH2_ERROR_SOCKET_DISCONNECT || rc == LIBSSH2_ERROR_SOCKET_RECV) throw std::runtime_error("认证时连接中断，请重新连接");
+            phase("auth", "认证失败，请检查用户名、凭据或服务器允许的认证方式");
+        }
+        if (stopped_) throw std::runtime_error("连接已取消");
+        auto deadline = Clock::now() + std::chrono::seconds(15);
+        while (!(channel_ = libssh2_channel_open_session(session_))) {
+            if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("服务器无法打开终端通道");
+            waitSocket(deadline);
+        }
+        int columns, rows;
+        { std::lock_guard<std::mutex> lock(mutex_); columns = columns_; rows = rows_; }
+        retry([&] { return libssh2_channel_request_pty_ex(channel_, "xterm-256color", 14, nullptr, 0, columns, rows, 0, 0); }, "服务器拒绝分配 PTY");
+        retry([&] { return libssh2_channel_shell(channel_); }, "服务器拒绝打开 Shell");
+        libssh2_keepalive_config(session_, 1, 20);
+        phase("ready", "已连接");
+        std::string pending;
+        if (!directory_.empty()) {
+            std::string path = directory_.rfind("~/", 0) == 0 ? "\"$HOME\"/" + quote(directory_.substr(2)) : quote(directory_);
+            pending = "cd -- " + path + "\r";
+        }
+        size_t offset = 0;
+        auto alive = Clock::now();
+        while (!stopped_) {
+            int desiredColumns, desiredRows; bool room;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (pending.empty()) { pending.swap(input_); offset = 0; }
+                desiredColumns = columns_; desiredRows = rows_;
+                room = snapshot_.output.size() < OUTPUT_LIMIT;
+            }
+            if (offset < pending.size()) {
+                ssize_t count = libssh2_channel_write(channel_, pending.data() + offset, pending.size() - offset);
+                if (count > 0) offset += count;
+                else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("终端写入失败，连接可能已断开");
+                if (offset == pending.size()) { eraseSecret(pending); offset = 0; }
+            }
+            if (desiredColumns != columns || desiredRows != rows) {
+                // A bounded retry retains the same arguments throughout EAGAIN.
+                retry([&] { return libssh2_channel_request_pty_size(channel_, desiredColumns, desiredRows); }, "终端尺寸更新失败", 5);
+                columns = desiredColumns; rows = desiredRows;
+            }
+            bool readAny = false;
+            if (room) {
+                char buffer[32768];
+                for (int stream = 0; stream <= 1; ++stream) {
+                    ssize_t count = libssh2_channel_read_ex(channel_, stream, buffer, sizeof(buffer));
+                    if (count > 0) { readAny = true; std::lock_guard<std::mutex> lock(mutex_); snapshot_.output.append(buffer, count); }
+                    else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("终端连接已中断");
+                }
+            }
+            if (room && !readAny && libssh2_channel_eof(channel_)) { phase("closed", "远程 Shell 已退出"); break; }
+            if (Clock::now() - alive > std::chrono::seconds(20)) {
+                int seconds = 0;
+                retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "远程机器未响应，请重新连接", 10);
+                alive = Clock::now();
+            }
+            std::unique_lock<std::mutex> lock(mutex_);
+            changed_.wait_for(lock, std::chrono::milliseconds(16));
+        }
+        eraseSecret(pending);
+        if (stopped_) phase("closed", "已断开");
+    } catch (const std::exception& error) { phase(stopped_ ? "closed" : "error", stopped_ ? "已断开" : error.what()); }
+    cleanup();
+}
+void Session::cleanup() {
+    if (session_) {
+        libssh2_session_set_blocking(session_, 1); libssh2_session_set_timeout(session_, 500);
+        if (channel_) { libssh2_channel_free(channel_); channel_ = nullptr; }
+        libssh2_session_disconnect(session_, "Client disconnected"); libssh2_session_free(session_); session_ = nullptr;
+    }
+    { std::lock_guard<std::mutex> lock(socketMutex_); if (socket_ >= 0) close(socket_); socket_ = -1; }
+    std::lock_guard<std::mutex> lock(mutex_);
+    eraseSecret(secret_); eraseSecret(passphrase_); eraseSecret(keyboardSecret_); eraseSecret(input_);
+}
+}

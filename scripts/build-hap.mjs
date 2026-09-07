@@ -11,6 +11,8 @@ if (!fs.existsSync(node) || !fs.existsSync(hvigor)) {
   console.error('未找到 DevEco Studio。请将 DEVECO_STUDIO_HOME 指向安装目录的 Contents。');
   process.exit(1);
 }
+const dependencies = spawnSync(node, [path.join(root, 'scripts/prepare-ssh-deps.mjs')], { cwd: root, env: process.env, stdio: 'inherit' });
+if (dependencies.status !== 0) process.exit(dependencies.status ?? 1);
 const result = spawnSync(node, [hvigor, '--mode', 'module', '-p', 'product=default',
   '-p', 'module=entry@default', '-p', 'buildMode=debug', 'assembleHap', '--no-daemon'], {
   cwd: root,

@@ -5,6 +5,9 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { loadEts } from './helpers/ets-loader.mjs';
+
+const hostRemoval = loadEts('entry/src/main/ets/model/HostRemoval.ets');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -33,7 +36,9 @@ function compile(relativePath) {
 
 // Execute the actual model/store sources; only the native Preferences API is mocked.
 const modelCode = compile('entry/src/main/ets/model/WorkbenchModels.ets');
+const fixtureCode = compile('tests/fixtures/WorkbenchDemo.ts');
 const storeCode = compile('entry/src/main/ets/service/WorkbenchStore.ets');
+const onboardingCode = compile('entry/src/main/ets/model/Onboarding.ets');
 const normalize = value => JSON.parse(JSON.stringify(value));
 
 function harness() {
@@ -64,6 +69,17 @@ function harness() {
   const modelModule = { exports: {} };
   runInNewContext(modelCode, { exports: modelModule.exports });
   const model = modelModule.exports;
+  const fixtureModule = { exports: {} };
+  runInNewContext(fixtureCode, { exports: fixtureModule.exports, require() { return model; } });
+  Object.assign(model, fixtureModule.exports);
+  const onboardingModule = { exports: {} };
+  runInNewContext(onboardingCode, { exports: onboardingModule.exports,
+    require(specifier) {
+      if (specifier === './WorkbenchModels') return model;
+      throw new Error(specifier);
+    }
+  });
+  const onboarding = onboardingModule.exports;
   const storeModule = { exports: {} };
   runInNewContext(storeCode, {
     exports: storeModule.exports,
@@ -72,12 +88,13 @@ function harness() {
         return { preferences: { getPreferences: async () => preferences } };
       }
       if (specifier === '../model/WorkbenchModels') return model;
+      if (specifier === '../model/Onboarding') return onboarding;
       throw new Error(`Unexpected runtime dependency: ${specifier}`);
     }
   });
   const makeStore = () => new storeModule.exports.WorkbenchStore({});
   return {
-    model,
+    model, onboarding,
     store: makeStore(),
     seed(raw) {
       values = new Map([['workbench_v1', raw]]);
@@ -469,18 +486,18 @@ test('new sessions always use pi and historical agent records remain readable wi
 });
 
 
-test('the rail exposes one terminal group while all terminal sessions retain their own data', () => {
+test('the rail keeps four permanent destinations while all terminal sessions retain their own data', () => {
   const { model } = harness();
   let workspace = model.demoWorkbench().workspaces[0];
   for (let i = 0; i < 4; i += 1) workspace = model.addTool(workspace, 'terminal');
   const original = normalize(workspace.tabs);
-  const rail = model.toolRailEntries(workspace);
+  const rail = model.toolRailEntries();
   assert.equal(rail.filter(entry => entry.kind === 'terminal').length, 1);
   assert.equal(rail[0].id, model.TERMINAL_GROUP_ID);
   assert.equal(rail[0].label, '终端');
   assert.equal(workspace.tabs.filter(tab => tab.kind === 'terminal').length, 6);
   assert.deepEqual(normalize(workspace.tabs), original);
-  assert.deepEqual(normalize(rail.filter(entry => entry.kind !== 'terminal').map(entry => entry.kind)), ['diff', 'git', 'tree']);
+  assert.deepEqual(normalize(rail.map(entry => entry.kind)), ['terminal', 'git', 'diff', 'tree']);
 });
 
 test('returning to the terminal group restores the last terminal after other tools and restart', async () => {
@@ -515,7 +532,7 @@ test('closing terminals stays inside their group; closing the last leaves a pers
   assert.equal(workspace.activeTabId, h.model.TERMINAL_GROUP_ID);
   assert.equal(workspace.activeTerminalId, '');
   assert.deepEqual(normalize(workspace.tabs), otherTools);
-  assert.equal(h.model.toolRailEntries(workspace).filter(entry => entry.kind === 'terminal').length, 1);
+  assert.equal(h.model.toolRailEntries().filter(entry => entry.kind === 'terminal').length, 1);
   state.workspaces = [workspace];
   await h.store.save(state);
   const restored = await h.restart().load();
@@ -672,4 +689,141 @@ test('returning to an existing settings category drops the finished editor witho
   assert.deepEqual(normalize(settingsNav.backSettingsPage(list)), ['overview']);
   assert.deepEqual(editor, ['overview', 'connections', 'host']);
   assert.deepEqual(normalize(settingsNav.openSettingsPage(list, 'connections')), normalize(list));
+});
+
+
+test('unfinished setup survives restart, only known draft fields are saved', async () => {
+  const h = harness();
+  const state = h.model.emptyWorkbench();
+  state.setupDraft = { ...h.onboarding.emptySetup(), hostname: 'dev.local', username: 'dev',
+    directory: '~/projects/app', prompt: '检查当前改动', password: 'never-store-this', privateKey: 'never-store-key' };
+  await h.store.save(state);
+  const restored = await h.restart().load();
+  assert.equal(restored.setupDraft.hostname, 'dev.local');
+  assert.equal(restored.setupDraft.prompt, '检查当前改动');
+  assert.equal(restored.setupDraft.step, 1);
+  assert.equal(restored.tasks.length, 0);
+  assert.equal(restored.selectedTaskId, '');
+  assert.ok(!JSON.stringify(h.savedValues()).includes('never-store'));
+});
+
+test('malformed optional setup does not discard existing tasks or reopen onboarding', async () => {
+  const h = harness();
+  const state = h.model.demoWorkbench();
+  state.setupDraft = { step: 99, hostname: 'bad' };
+  h.seed(JSON.stringify(state));
+  const restored = await h.store.load();
+  assert.equal(restored.tasks.length, state.tasks.length);
+  assert.equal(restored.selectedTaskId, state.selectedTaskId);
+  assert.equal(restored.setupDraft, undefined);
+});
+
+test('setup completion reuses project location and workspace, preserves tasks and creates an unsent pi draft', async () => {
+  const h = harness();
+  const state = h.model.demoWorkbench();
+  const host = { id: 'real', name: 'Dev', hostname: 'dev.local', port: 22, username: 'dev', authentication: 'privateKey', isDemo: false };
+  state.hosts.push(host);
+  const draft = { ...h.onboarding.emptySetup(), step: 3, hostId: host.id, directory: '~/projects/my-app/', prompt: '检查登录入口' };
+  state.setupDraft = draft;
+  const first = h.onboarding.finishSetup(state, draft);
+  assert.equal(first.projects.length, state.projects.length + 1);
+  assert.equal(first.projects.at(-1).name, 'my-app');
+  assert.equal(first.tasks[0].directory, '~/projects/my-app');
+  assert.equal(first.tasks[0].draft, draft.prompt);
+  assert.equal(first.tasks[0].agent, 'pi');
+  assert.equal(first.tasks[0].status, 'idle');
+  assert.equal(first.tasks[0].messages.length, 0);
+  assert.equal(first.setupDraft, undefined);
+  assert.equal(state.tasks.length, 2, 'No mutation of original records');
+  const second = h.onboarding.finishSetup(first, { ...draft, prompt: '第二个任务' });
+  assert.equal(second.projects.length, first.projects.length);
+  assert.equal(second.workspaces.length, first.workspaces.length);
+  assert.equal(second.tasks[0].projectId, first.tasks[0].projectId);
+  assert.equal(second.tasks[0].locationId, first.tasks[0].locationId);
+  await h.store.save(first);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(first));
+});
+
+test('setup rejects missing or demo machines, invalid paths, blank tasks and invalid ports', () => {
+  const h = harness();
+  const draft = { ...h.onboarding.emptySetup(), hostId: 'demo-mac-mini', directory: '~/app', prompt: 'task' };
+  assert.throws(() => h.onboarding.finishSetup(h.model.demoWorkbench(), draft));
+  for (const directory of ['', 'relative/app', '/app\nother', '/app\0other']) {
+    assert.ok(h.onboarding.setupDirectoryError(directory));
+  }
+  assert.equal(h.onboarding.setupDirectoryError('~/my project'), '');
+  const state = h.model.emptyWorkbench();
+  state.hosts.push({ id: 'real', name: 'Dev', hostname: 'dev.local', username: 'dev', port: 22, authentication: 'privateKey', isDemo: false });
+  assert.throws(() => h.onboarding.finishSetup(state, { ...draft, hostId: 'real', prompt: '   ' }));
+  assert.throws(() => h.onboarding.finishSetup(state, { ...draft, hostId: 'real', directory: 'relative' }));
+  for (const port of ['0', '65536', '22.5', 'abc']) {
+    assert.ok(h.onboarding.setupHostError({ ...draft, hostname: 'dev.local', username: 'dev', port }));
+  }
+  assert.equal(h.onboarding.setupHostError({ ...draft, hostname: 'dev.local', username: 'dev', port: '22' }), '');
+});
+
+
+function removalFixture(model) {
+  const a = { id: 'host-a', name: 'A', hostname: 'a.local', username: 'dev', port: 22, authentication: 'privateKey', credentialId: 'shared-key', isDemo: false };
+  const b = { ...a, id: 'host-b', name: 'B', hostname: 'b.local' };
+  let shared = model.bindProjectLocation(model.newProject('Shared', false), a, '~/one');
+  shared = model.bindProjectLocation(shared, b, '~/two');
+  const onlyA = model.bindProjectLocation(model.newProject('Only A', false), a, '~/three');
+  const taskA = model.newProjectTask(shared, shared.locations[0], a, 'A task');
+  taskA.messages.push({ id: 'a-message', role: 'user', text: 'A history', time: 'now' });
+  const taskB = model.newProjectTask(shared, shared.locations[1], b, 'B task');
+  taskB.messages.push({ id: 'b-message', role: 'user', text: 'B history', time: 'now' });
+  const wsA = model.addTool(model.newWorkspace(a.id, '~/one'), 'terminal');
+  return { version: 2, hosts: [a, b], projects: [shared, onlyA], tasks: [taskA, taskB],
+    workspaces: [wsA, model.newWorkspace(b.id, '~/two')], selectedTaskId: taskA.id,
+    setupDraft: { step: 2, hostId: a.id, hostname: a.hostname, username: 'dev', port: '22', directory: '~/one', prompt: 'draft' } };
+}
+
+test('host deletion reports exactly the affected locations, local sessions and terminal IDs', () => {
+  const { model } = harness(); const state = removalFixture(model);
+  const impact = hostRemoval.hostRemovalImpact(state, 'host-a');
+  assert.deepEqual(normalize(impact.projectNames), ['Shared', 'Only A']);
+  assert.equal(impact.locationCount, 2); assert.equal(impact.taskCount, 1);
+  assert.deepEqual(normalize(impact.terminalIds), normalize(state.workspaces[0].tabs.map(tab => tab.id)));
+});
+
+test('confirmed host deletion keeps projects, unrelated histories and shared credential bindings across restart', async () => {
+  const h = harness(); const state = removalFixture(h.model); const before = normalize(state);
+  await h.store.save(state);
+  const next = hostRemoval.removeSavedHost(state, 'host-a');
+  assert.deepEqual(normalize(state), before, 'the proposal does not mutate the current state');
+  assert.deepEqual(normalize(next.hosts), [before.hosts[1]]);
+  assert.equal(next.hosts[0].credentialId, 'shared-key');
+  assert.equal(next.projects.length, 2);
+  assert.equal(next.projects[0].defaultLocationId, state.projects[0].locations[1].id);
+  assert.deepEqual(normalize(next.projects[1].locations), []);
+  assert.equal(next.projects[1].defaultLocationId, '');
+  assert.deepEqual(normalize(next.tasks), [before.tasks[1]]);
+  assert.deepEqual(normalize(next.workspaces), [before.workspaces[1]]);
+  assert.equal(next.selectedTaskId, state.tasks[1].id);
+  assert.equal(next.setupDraft, undefined);
+  await h.store.save(next);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(next));
+});
+
+test('deleting the last connection preserves empty project shells and allows an empty home after restart', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  const next = hostRemoval.removeSavedHost(hostRemoval.removeSavedHost(state, 'host-a'), 'host-b');
+  assert.equal(next.hosts.length, 0); assert.equal(next.tasks.length, 0); assert.equal(next.workspaces.length, 0);
+  assert.equal(next.projects.length, 2); assert.equal(next.selectedTaskId, '');
+  assert.ok(next.projects.every(project => project.locations.length === 0 && project.defaultLocationId === ''));
+  await h.store.save(next); assert.deepEqual(normalize(await h.restart().load()), normalize(next));
+  assert.equal(hostRemoval.removeSavedHost(next, 'not-found'), next);
+});
+
+test('a failed deletion snapshot retains the previous saved connections and history', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  state.selectedTaskId = state.tasks[1].id;
+  state.setupDraft.hostId = 'host-b';
+  await h.store.save(state);
+  const next = hostRemoval.removeSavedHost(state, 'host-a');
+  assert.equal(next.selectedTaskId, state.tasks[1].id); assert.equal(next.setupDraft, state.setupDraft);
+  h.failFlush(1);
+  await assert.rejects(h.store.save(next), /Simulated disk write failure/);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(state));
 });

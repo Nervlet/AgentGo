@@ -1,13 +1,14 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
 import '@xterm/xterm/css/xterm.css';
 import './terminal.css';
 
 const darkTheme = {
-  background: '#0B101B',
-  foreground: '#DCE5F2',
-  cursor: '#52E6C4',
+  background: '#101114',
+  foreground: '#ECEDEF',
+  cursor: '#D7D9DF',
   cursorAccent: '#0B101B',
   selectionBackground: '#285B8F99',
   black: '#1B2433',
@@ -61,12 +62,14 @@ function setColorMode(colorMode) {
 }
 
 const terminal = new Terminal({
-  allowProposedApi: false,
+  // Required by the Unicode width provider; the bridge only exposes our terminalApi below.
+  allowProposedApi: true,
   allowTransparency: false,
   convertEol: false,
   cursorBlink: true,
   cursorStyle: 'bar',
-  fontFamily: 'HarmonyOS Sans SC, Noto Sans Mono, monospace',
+  // xterm sizes every cell from the font metrics; proportional UI fonts stretch ASCII spacing.
+  fontFamily: '"Noto Sans Mono", monospace',
   fontSize: 14,
   fontWeight: '400',
   fontWeightBold: '600',
@@ -75,6 +78,10 @@ const terminal = new Terminal({
   smoothScrollDuration: 80,
   theme: colorScheme.matches ? darkTheme : lightTheme
 });
+
+// Match modern shells: emoji such as the prompt's globe occupy two cells.
+terminal.loadAddon(new Unicode11Addon());
+terminal.unicode.activeVersion = '11';
 
 const fitAddon = new FitAddon();
 terminal.loadAddon(fitAddon);
@@ -97,6 +104,11 @@ function fitAndNotify() {
 }
 
 window.terminalApi = {
+  writeBase64(encoded) {
+    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    terminal.write(bytes);
+  },
+  reset() { terminal.reset(); },
   write(data) {
     terminal.write(data);
   },
@@ -128,9 +140,6 @@ new ResizeObserver(() => fitAndNotify()).observe(document.body);
 
 requestAnimationFrame(() => {
   fitAndNotify();
-  terminal.writeln('\x1b[32mNervlet SSH\x1b[0m');
-  terminal.writeln('\x1b[90mTerminal ready. SSH transport is not connected yet.\x1b[0m');
-  terminal.writeln('');
-  terminal.focus();
+
   window.nativeBridge?.terminalReady?.();
 });

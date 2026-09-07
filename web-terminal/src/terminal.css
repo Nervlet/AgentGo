@@ -8,8 +8,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --terminal-background: #0b101b;
-    --terminal-scrollbar: #2b3b55;
+    --terminal-background: #101114;
+    --terminal-scrollbar: #454952;
   }
 }
 
@@ -19,8 +19,8 @@
 }
 
 :root[data-color-mode='dark'] {
-  --terminal-background: #0b101b;
-  --terminal-scrollbar: #2b3b55;
+  --terminal-background: #101114;
+  --terminal-scrollbar: #454952;
 }
 
 * {
@@ -38,7 +38,7 @@ body,
 }
 
 body {
-  padding: 12px 12px 8px;
+  padding: 6px;
 }
 
 .xterm {

@@ -1,31 +1,91 @@
 #include "napi/native_api.h"
-
+#include "ssh/Session.h"
+#include "credentials/KeyNapi.h"
+#include <map>
+#include <mutex>
+#include <vector>
 namespace {
-napi_value BackendStatus(napi_env env, napi_callback_info info) {
-    napi_value result = nullptr;
-    napi_create_string_utf8(env, "not-implemented", NAPI_AUTO_LENGTH, &result);
-    return result;
+std::mutex registryMutex;
+std::map<int, std::shared_ptr<nervlet::ssh::Session>> sessions;
+int nextId = 1;
+std::string stringArg(napi_env env, napi_value value, size_t limit = 262144) {
+    size_t length = 0;
+    if (napi_get_value_string_utf8(env, value, nullptr, 0, &length) != napi_ok || length > limit) return {};
+    std::string result(length, '\0');
+    napi_get_value_string_utf8(env, value, result.data(), length + 1, &length); return result;
 }
-
+int intArg(napi_env env, napi_value value) { int32_t n = 0; napi_get_value_int32(env, value, &n); return n; }
+napi_value number(napi_env env, int value) { napi_value out; napi_create_int32(env, value, &out); return out; }
+napi_value boolean(napi_env env, bool value) { napi_value out; napi_get_boolean(env, value, &out); return out; }
+void property(napi_env env, napi_value object, const char* key, const std::string& value) {
+    napi_value out; napi_create_string_utf8(env, value.data(), value.size(), &out); napi_set_named_property(env, object, key, out);
+}
+std::shared_ptr<nervlet::ssh::Session> find(int id) {
+    std::lock_guard<std::mutex> lock(registryMutex); auto it = sessions.find(id);
+    return it == sessions.end() ? nullptr : it->second;
+}
+napi_value Create(napi_env env, napi_callback_info info) {
+    size_t argc = 3; napi_value args[3]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc != 3) return number(env, 0);
+    auto host = stringArg(env, args[0], 253), directory = stringArg(env, args[2], 4096); int port = intArg(env, args[1]);
+    if (host.empty() || host.find_first_of(" \r\n\t/") != std::string::npos || host.find('\0') != std::string::npos ||
+        port < 1 || port > 65535 || directory.find_first_of("\r\n") != std::string::npos || directory.find('\0') != std::string::npos) return number(env, 0);
+    std::lock_guard<std::mutex> lock(registryMutex);
+    if (sessions.size() >= 16) return number(env, 0);
+    auto session = std::make_shared<nervlet::ssh::Session>(host, port, directory);
+    if (!session->start()) return number(env, 0);
+    int id = nextId++; sessions[id] = session; return number(env, id);
+}
+napi_value Poll(napi_env env, napi_callback_info info) {
+    size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc ? find(intArg(env, args[0])) : nullptr;
+    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "已断开", "", "", ""};
+    napi_value out; napi_create_object(env, &out);
+    property(env, out, "phase", state.phase); property(env, out, "message", state.message);
+    property(env, out, "fingerprint", state.fingerprint); property(env, out, "keyType", state.keyType);
+    property(env, out, "output", nervlet::ssh::base64(state.output)); return out;
+}
+napi_value Trust(napi_env env, napi_callback_info info) {
+    size_t argc = 2; napi_value args[2]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc == 2 ? find(intArg(env, args[0])) : nullptr;
+    return boolean(env, session && session->trust(stringArg(env, args[1], 128)));
+}
+napi_value Authenticate(napi_env env, napi_callback_info info) {
+    size_t argc = 5; napi_value args[5]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc == 5 ? find(intArg(env, args[0])) : nullptr;
+    return boolean(env, session && session->authenticate(stringArg(env, args[1], 128), stringArg(env, args[2], 20),
+        stringArg(env, args[3]), stringArg(env, args[4], 4096)));
+}
+napi_value Write(napi_env env, napi_callback_info info) {
+    size_t argc = 2; napi_value args[2]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc == 2 ? find(intArg(env, args[0])) : nullptr;
+    return boolean(env, session && session->write(stringArg(env, args[1])));
+}
+napi_value Resize(napi_env env, napi_callback_info info) {
+    size_t argc = 3; napi_value args[3]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc == 3 ? find(intArg(env, args[0])) : nullptr;
+    if (session) session->resize(intArg(env, args[1]), intArg(env, args[2])); return boolean(env, session != nullptr);
+}
+napi_value Close(napi_env env, napi_callback_info info) {
+    size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc) { std::lock_guard<std::mutex> lock(registryMutex); auto it = sessions.find(intArg(env, args[0]));
+        if (it != sessions.end()) { it->second->cancel(); sessions.erase(it); } }
+    return boolean(env, true);
+}
 napi_value Init(napi_env env, napi_value exports) {
+    registerKeyFunctions(env, exports);
     napi_property_descriptor descriptors[] = {
-        { "backendStatus", nullptr, BackendStatus, nullptr, nullptr, nullptr, napi_default, nullptr }
+        {"create", nullptr, Create, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"poll", nullptr, Poll, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"trust", nullptr, Trust, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"authenticate", nullptr, Authenticate, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"write", nullptr, Write, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"resize", nullptr, Resize, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr}
     };
-    napi_define_properties(env, exports, sizeof(descriptors) / sizeof(descriptors[0]), descriptors);
-    return exports;
+    napi_define_properties(env, exports, sizeof(descriptors) / sizeof(descriptors[0]), descriptors); return exports;
 }
 }
-
-static napi_module sshCoreModule = {
-    .nm_version = 1,
-    .nm_flags = 0,
-    .nm_filename = nullptr,
-    .nm_register_func = Init,
-    .nm_modname = "ssh_core",
-    .nm_priv = nullptr,
-    .reserved = { 0 }
-};
-
-extern "C" __attribute__((constructor)) void RegisterSshCoreModule() {
-    napi_module_register(&sshCoreModule);
-}
+static napi_module sshCoreModule = { .nm_version = 1, .nm_flags = 0, .nm_filename = nullptr,
+    .nm_register_func = Init, .nm_modname = "ssh_core", .nm_priv = nullptr, .reserved = {0} };
+extern "C" __attribute__((constructor)) void RegisterSshCoreModule() { napi_module_register(&sshCoreModule); }

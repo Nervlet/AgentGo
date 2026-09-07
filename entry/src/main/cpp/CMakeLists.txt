@@ -1,10 +1,13 @@
-cmake_minimum_required(VERSION 3.5.0)
+cmake_minimum_required(VERSION 3.18)
 project(NervletSSH)
-
-set(NATIVERENDER_ROOT_PATH ${CMAKE_CURRENT_SOURCE_DIR})
-include_directories(${NATIVERENDER_ROOT_PATH})
-
-add_library(ssh_core SHARED ssh_core.cpp)
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+set(SSH_DEPS "${REPO_ROOT}/.native-deps/${OHOS_ARCH}")
+if(NOT EXISTS "${SSH_DEPS}/lib/libssh2.a")
+  message(FATAL_ERROR "Run scripts/prepare-ssh-deps.mjs with OHOS_ARCH=${OHOS_ARCH} before building")
+endif()
+add_library(ssh_core SHARED ssh_core.cpp ssh/Session.cpp credentials/KeyCodec.cpp credentials/KeyNapi.cpp)
 target_compile_features(ssh_core PRIVATE cxx_std_17)
-target_link_libraries(ssh_core PUBLIC libace_napi.z.so libhilog_ndk.z.so)
-
+target_compile_definitions(ssh_core PRIVATE NERVLET_HARMONY)
+target_include_directories(ssh_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SSH_DEPS}/include")
+target_link_libraries(ssh_core PRIVATE "${SSH_DEPS}/lib/libssh2.a" "${SSH_DEPS}/lib/libcrypto.a" libace_napi.z.so libhilog_ndk.z.so)
+target_link_options(ssh_core PRIVATE "-Wl,--exclude-libs,ALL")

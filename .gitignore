@@ -13,3 +13,7 @@ local.properties
 
 # Local device signing configuration
 /build-profile.json5
+
+# Reproducible native dependency builds and local SSH fixtures
+.native-deps/
+.ssh-test/

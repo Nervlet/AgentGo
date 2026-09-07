@@ -1,3 +1,4 @@
+import { cleanSetup } from '../model/Onboarding';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { HostProfile } from '../model/HostProfile';
@@ -72,6 +73,7 @@ function validHost(host: HostProfile): boolean {
     typeof host.username === 'string' && typeof host.port === 'number' &&
     Number.isInteger(host.port) && host.port > 0 && host.port <= 65535 &&
     (host.authentication === 'password' || host.authentication === 'privateKey') &&
+    (host.credentialId === undefined || (typeof host.credentialId === 'string' && host.credentialId.length <= 100)) &&
     (host.isDemo === undefined || typeof host.isDemo === 'boolean');
 }
 
@@ -174,7 +176,7 @@ function persistedCopy(state: PersistedWorkbench): PersistedWorkbench {
   const hosts: HostProfile[] = state.hosts.map((host: HostProfile): HostProfile => {
     return {
       id: host.id, name: host.name, hostname: host.hostname, port: host.port,
-      username: host.username, authentication: host.authentication, isDemo: host.isDemo === true
+      username: host.username, authentication: host.authentication, credentialId: host.credentialId, isDemo: host.isDemo === true
     };
   });
   const tasks: TaskSession[] = state.tasks.map((task: TaskSession): TaskSession => {
@@ -217,7 +219,7 @@ function persistedCopy(state: PersistedWorkbench): PersistedWorkbench {
   });
   return migrateProjects({
     version: state.version, hosts: hosts, projects: projects, tasks: tasks, workspaces: workspaces,
-    selectedTaskId: state.selectedTaskId
+    selectedTaskId: state.selectedTaskId, setupDraft: cleanSetup(state.setupDraft)
   });
 }
 

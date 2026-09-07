@@ -1,0 +1,320 @@
+TAP version 13
+# Subtest: TS keywords, parameter types, function calls and literals receive distinct token kinds
+ok 1 - TS keywords, parameter types, function calls and literals receive distinct token kinds
+  ---
+  duration_ms: 1.774917
+  ...
+# Subtest: comments and escaped strings protect embedded keywords and URLs
+ok 2 - comments and escaped strings protect embedded keywords and URLs
+  ---
+  duration_ms: 0.194917
+  ...
+# Subtest: multiline templates stay intact, and unfinished strings/comments remain readable
+ok 3 - multiline templates stay intact, and unfinished strings/comments remain readable
+  ---
+  duration_ms: 0.128875
+  ...
+# Subtest: regex literals containing slashes do not turn into comments; division stays plain
+ok 4 - regex literals containing slashes do not turn into comments; division stays plain
+  ---
+  duration_ms: 0.415833
+  ...
+# Subtest: quoted object keys and conditional strings are not confused
+ok 5 - quoted object keys and conditional strings are not confused
+  ---
+  duration_ms: 0.161958
+  ...
+# Subtest: JSON distinguishes keys, strings, numbers and boolean/null values
+ok 6 - JSON distinguishes keys, strings, numbers and boolean/null values
+  ---
+  duration_ms: 0.096125
+  ...
+# Subtest: Markdown highlights source headings, links, inline code and fenced code without rendering HTML
+ok 7 - Markdown highlights source headings, links, inline code and fenced code without rendering HTML
+  ---
+  duration_ms: 1.124166
+  ...
+# Subtest: Markdown fences only close on matching marker and sufficient length
+ok 8 - Markdown fences only close on matching marker and sufficient length
+  ---
+  duration_ms: 0.193375
+  ...
+# Subtest: blank lines, CRLF, tabs, Unicode and trailing newline preserve source and line numbering
+ok 9 - blank lines, CRLF, tabs, Unicode and trailing newline preserve source and line numbering
+  ---
+  duration_ms: 0.395458
+  ...
+# Subtest: unknown file extensions and large sources degrade to plain text without truncation
+ok 10 - unknown file extensions and large sources degrade to plain text without truncation
+  ---
+  duration_ms: 1.487666
+  ...
+# Subtest: both code palettes maintain readable contrast on their actual preview backgrounds
+ok 11 - both code palettes maintain readable contrast on their actual preview backgrounds
+  ---
+  duration_ms: 1.375875
+  ...
+# Subtest: construction does not request microphone access; unsupported devices do not prompt
+ok 12 - construction does not request microphone access; unsupported devices do not prompt
+  ---
+  duration_ms: 2.80975
+  ...
+# Subtest: denied microphone permission rejects before creating the recognizer
+ok 13 - denied microphone permission rejects before creating the recognizer
+  ---
+  duration_ms: 0.722959
+  ...
+# Subtest: finish awaits final text, delivers it once, and releases the engine
+ok 14 - finish awaits final text, delivers it once, and releases the engine
+  ---
+  duration_ms: 1.443708
+  ...
+# Subtest: audio-end event 3 only enters recognition; it neither completes nor discards final results
+ok 15 - audio-end event 3 only enters recognition; it neither completes nor discards final results
+  ---
+  duration_ms: 0.662375
+  ...
+# Subtest: cancel stops capture and suppresses all subsequent result callbacks
+ok 16 - cancel stops capture and suppresses all subsequent result callbacks
+  ---
+  duration_ms: 0.488083
+  ...
+# Subtest: cancelling during the permission prompt never starts recognition after permission resolves
+ok 17 - cancelling during the permission prompt never starts recognition after permission resolves
+  ---
+  duration_ms: 0.427083
+  ...
+# Subtest: cancelling during engine creation releases a late engine without starting capture
+ok 18 - cancelling during engine creation releases a late engine without starting capture
+  ---
+  duration_ms: 6.716208
+  ...
+# Subtest: a final-result timeout rejects finish and releases the recognizer
+ok 19 - a final-result timeout rejects finish and releases the recognizer
+  ---
+  duration_ms: 0.725042
+  ...
+# Subtest: completion without any final text never inserts a placeholder or sample transcript
+ok 20 - completion without any final text never inserts a placeholder or sample transcript
+  ---
+  duration_ms: 0.688167
+  ...
+# Subtest: recognizer errors release resources and do not commit buffered sentence fragments
+ok 21 - recognizer errors release resources and do not commit buffered sentence fragments
+  ---
+  duration_ms: 0.637583
+  ...
+# Subtest: first launch is empty; demo state is opt-in and round-trips
+ok 22 - first launch is empty; demo state is opt-in and round-trips
+  ---
+  duration_ms: 5.45
+  ...
+# Subtest: leaving the demo keeps home selected after restart and preserves demo progress
+ok 23 - leaving the demo keeps home selected after restart and preserves demo progress
+  ---
+  duration_ms: 2.098
+  ...
+# Subtest: tasks keep independent drafts while the same project shares terminal state
+ok 24 - tasks keep independent drafts while the same project shares terminal state
+  ---
+  duration_ms: 1.66525
+  ...
+# Subtest: terminals can multiply; other tool kinds activate the existing tab without mutating the input
+ok 25 - terminals can multiply; other tool kinds activate the existing tab without mutating the input
+  ---
+  duration_ms: 1.259917
+  ...
+# Subtest: a long Unicode conversation and terminal history survive the SDK string limit
+ok 26 - a long Unicode conversation and terminal history survive the SDK string limit
+  ---
+  duration_ms: 7.774
+  ...
+# Subtest: only known fields are persisted, excluding extra SSH credential fields
+ok 27 - only known fields are persisted, excluding extra SSH credential fields
+  ---
+  duration_ms: 1.419667
+  ...
+# Subtest: save takes a snapshot immediately and serializes concurrent draft writes
+ok 28 - save takes a snapshot immediately and serializes concurrent draft writes
+  ---
+  duration_ms: 1.933375
+  ...
+# Subtest: malformed, dangling, duplicate and incomplete snapshots return an empty workbench
+ok 29 - malformed, dangling, duplicate and incomplete snapshots return an empty workbench
+  ---
+  duration_ms: 3.15675
+  ...
+# Subtest: legacy single-value JSON remains readable
+ok 30 - legacy single-value JSON remains readable
+  ---
+  duration_ms: 2.133083
+  ...
+# Subtest: valid tasks with missing workspaces recover one stable workspace per project
+ok 31 - valid tasks with missing workspaces recover one stable workspace per project
+  ---
+  duration_ms: 4.304458
+  ...
+# Subtest: workspace recovery preserves existing terminals and adds only missing projects
+ok 32 - workspace recovery preserves existing terminals and adds only missing projects
+  ---
+  duration_ms: 1.455875
+  ...
+# Subtest: interruption at snapshot flush 1 preserves the previously durable workbench
+ok 33 - interruption at snapshot flush 1 preserves the previously durable workbench
+  ---
+  duration_ms: 1.872125
+  ...
+# Subtest: interruption at snapshot flush 2 preserves the previously durable workbench
+ok 34 - interruption at snapshot flush 2 preserves the previously durable workbench
+  ---
+  duration_ms: 1.408916
+  ...
+# Subtest: a rejected save does not prevent later valid saves
+ok 35 - a rejected save does not prevent later valid saves
+  ---
+  duration_ms: 1.450792
+  ...
+# Subtest: real-host models remain idle; demo commands are explicitly local output
+ok 36 - real-host models remain idle; demo commands are explicitly local output
+  ---
+  duration_ms: 0.946041
+  ...
+# Subtest: one project binds several machines and directories with isolated terminal history
+ok 37 - one project binds several machines and directories with isolated terminal history
+  ---
+  duration_ms: 1.785583
+  ...
+# Subtest: same path bindings deduplicate while different machines stay distinct
+ok 38 - same path bindings deduplicate while different machines stay distinct
+  ---
+  duration_ms: 1.220084
+  ...
+# Subtest: project rename and new default preserve existing session execution locations
+ok 39 - project rename and new default preserve existing session execution locations
+  ---
+  duration_ms: 1.479542
+  ...
+# Subtest: legacy projects group across machines while demo and real projects remain separated
+ok 40 - legacy projects group across machines while demo and real projects remain separated
+  ---
+  duration_ms: 1.901
+  ...
+# Subtest: project validation rejects dangling, cross-project and cross-demo execution bindings
+ok 41 - project validation rejects dangling, cross-project and cross-demo execution bindings
+  ---
+  duration_ms: 2.38025
+  ...
+# Subtest: a project without sessions and projects with equal names retain separate identities
+ok 42 - a project without sessions and projects with equal names retain separate identities
+  ---
+  duration_ms: 1.400084
+  ...
+# Subtest: new sessions always use pi and historical agent records remain readable without changes
+ok 43 - new sessions always use pi and historical agent records remain readable without changes
+  ---
+  duration_ms: 3.698542
+  ...
+# Subtest: the rail exposes one terminal group while all terminal sessions retain their own data
+ok 44 - the rail exposes one terminal group while all terminal sessions retain their own data
+  ---
+  duration_ms: 1.204917
+  ...
+# Subtest: returning to the terminal group restores the last terminal after other tools and restart
+ok 45 - returning to the terminal group restores the last terminal after other tools and restart
+  ---
+  duration_ms: 1.402083
+  ...
+# Subtest: closing terminals stays inside their group; closing the last leaves a persistent empty group
+ok 46 - closing terminals stays inside their group; closing the last leaves a persistent empty group
+  ---
+  duration_ms: 1.653625
+  ...
+# Subtest: closing an inactive terminal preserves the visible tool and other sessions
+ok 47 - closing an inactive terminal preserves the visible tool and other sessions
+  ---
+  duration_ms: 1.144584
+  ...
+# Subtest: legacy flat terminal tabs load without lost IDs, drafts, output or selected terminal
+ok 48 - legacy flat terminal tabs load without lost IDs, drafts, output or selected terminal
+  ---
+  duration_ms: 2.061916
+  ...
+# Subtest: terminal selection is scoped to its workspace and cannot point at a different tool kind
+ok 49 - terminal selection is scoped to its workspace and cannot point at a different tool kind
+  ---
+  duration_ms: 1.634084
+  ...
+# Subtest: opening and cancelling a project keeps the task drawer as its parent
+ok 50 - opening and cancelling a project keeps the task drawer as its parent
+  ---
+  duration_ms: 0.140709
+  ...
+# Subtest: nested project settings return to the task form before the drawer
+ok 51 - nested project settings return to the task form before the drawer
+  ---
+  duration_ms: 0.108625
+  ...
+# Subtest: saving a project into a task form does not create a back navigation loop
+ok 52 - saving a project into a task form does not create a back navigation loop
+  ---
+  duration_ms: 0.058334
+  ...
+# Subtest: first-project setup replaces the finished form and respects where it started
+ok 53 - first-project setup replaces the finished form and respects where it started
+  ---
+  duration_ms: 0.07425
+  ...
+# Subtest: leaving the flow clears old parents before opening another dialog
+ok 54 - leaving the flow clears old parents before opening another dialog
+  ---
+  duration_ms: 0.061417
+  ...
+# Subtest: reopening the active form does not duplicate its drawer parent
+ok 55 - reopening the active form does not duplicate its drawer parent
+  ---
+  duration_ms: 0.051542
+  ...
+# Subtest: settings pages return through connection list and overview before leaving settings
+ok 56 - settings pages return through connection list and overview before leaving settings
+  ---
+  duration_ms: 0.0835
+  ...
+# Subtest: direct connection onboarding returns to its origin without introducing settings pages
+ok 57 - direct connection onboarding returns to its origin without introducing settings pages
+  ---
+  duration_ms: 0.044708
+  ...
+# Subtest: returning to an existing settings category drops the finished editor without a back loop
+ok 58 - returning to an existing settings category drops the finished editor without a back loop
+  ---
+  duration_ms: 0.051791
+  ...
+# Subtest: unfinished setup survives restart, only known draft fields are saved
+ok 59 - unfinished setup survives restart, only known draft fields are saved
+  ---
+  duration_ms: 1.157792
+  ...
+# Subtest: malformed optional setup does not discard existing tasks or reopen onboarding
+ok 60 - malformed optional setup does not discard existing tasks or reopen onboarding
+  ---
+  duration_ms: 1.335667
+  ...
+# Subtest: setup completion reuses project location and workspace, preserves tasks and creates an unsent pi draft
+ok 61 - setup completion reuses project location and workspace, preserves tasks and creates an unsent pi draft
+  ---
+  duration_ms: 1.712709
+  ...
+# Subtest: setup rejects missing or demo machines, invalid paths, blank tasks and invalid ports
+ok 62 - setup rejects missing or demo machines, invalid paths, blank tasks and invalid ports
+  ---
+  duration_ms: 1.284709
+  ...
+1..62
+# tests 62
+# suites 0
+# pass 62
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 544.421833

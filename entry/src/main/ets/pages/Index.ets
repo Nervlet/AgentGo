@@ -1,20 +1,34 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
-import { HostProfile } from '../model/HostProfile';
+import { HostProfile, parseHostProfile } from '../model/HostProfile';
+import { hostRemovalImpact, removeSavedHost } from '../model/HostRemoval';
 import {
   TaskSession, ProjectWorkspace, ProjectProfile, ProjectLocation, ToolKind, ToolSession, PersistedWorkbench,
-  demoWorkbench, newProject, newProjectTask, newWorkspace, workspaceKey, addTool, runDemoCommand, activateTool, removeTool, TERMINAL_GROUP_ID, rememberedTerminalId
+  newProject, newProjectTask, newWorkspace, workspaceKey, addTool, activateTool, removeTool, TERMINAL_GROUP_ID, rememberedTerminalId
 } from '../model/WorkbenchModels';
 import { WorkbenchStore } from '../service/WorkbenchStore';
 import { VoiceInputService } from '../service/VoiceInputService';
 import { ConversationPane } from '../components/ConversationPane';
+import { TerminalPane } from '../components/TerminalPane';
 import { ToolWorkspacePane } from '../components/ToolWorkspacePane';
 import { WorkbenchIcon } from '../components/WorkbenchIcon';
 import { ProjectEditor } from '../components/ProjectEditor';
+import { SshRuntime } from '../service/ssh/SshRuntime';
+import { CredentialRuntime } from '../service/credentials/CredentialRuntime';
+import { CredentialInfo } from '../model/Credential';
+import { CredentialsPage } from '../components/CredentialsPage';
+import { SettingsSidebar } from '../components/SettingsSidebar';
+import { WelcomePane } from '../components/WelcomePane';
+import { SetupPane } from '../components/SetupPane';
+import { SetupDraft, emptySetup, cleanSetup, setupHostError, setupDirectoryError, finishSetup } from '../model/Onboarding';
 
+import { canSplitWorkbench, workbenchPaneMode } from '../model/WorkbenchLayout';
 import { Overlay, openOverlayRoute, closeOverlayRoute } from '../model/OverlayNavigation';
-import { SettingsPageRoute, openSettingsPage, backSettingsPage } from '../model/SettingsNavigation';
+import {
+  SettingsPageRoute, SettingsCategory, openSettingsPage, backSettingsPage, settingsUseSplit, settingsSidebarWidth,
+  settingsCategory, selectSettingsCategory, settingsRootDetail, adaptSettingsPages
+} from '../model/SettingsNavigation';
 
 @Entry
 @Component
@@ -34,7 +48,7 @@ struct Index {
   @State private ready: boolean = false;
   @State private viewportWidth: number = 700;
   @State private toolsOpen: boolean = false;
-  @State private toolsMaximized: boolean = false;
+  @State private wideToolsMaximized: boolean = false;
   @State private headerHidden: boolean = false;
   @State private railCollapsed: boolean = true;
   @State private railHidden: boolean = false;
@@ -42,12 +56,25 @@ struct Index {
   @State private activeOverlay: Overlay = '';
   @State private overlayParents: Overlay[] = [];
   @State private settingsPages: SettingsPageRoute[] = [];
+  @State private connectionOpen: boolean = false;
+  @State private connectionHost: HostProfile = { id: '', name: '', hostname: '', port: 22, username: '', authentication: 'password' };
+  private connectionSessionId: string = '';
+  @State private startPageOpen: boolean = false;
+  @State private setupOpen: boolean = false;
+  @State private setupPending: boolean = false;
+  @State private setupDraft: SetupDraft = emptySetup();
+  @State private setupError: string = '';
   @State private formName: string = '';
   @State private formAddress: string = '';
   @State private formUser: string = '';
   @State private formPort: string = '22';
   @State private formAuth: 'privateKey' | 'password' = 'privateKey';
+  @State private formCredentialId: string = '';
+  @State private credentials: CredentialInfo[] = [];
+  @State private credentialsBack: number = 0;
   @State private editingHostId: string = '';
+  @State private hostDeleteConfirm: boolean = false;
+  @State private hostDeleteBusy: boolean = false;
   @State private formError: string = '';
   @State private newHostId: string = '';
   @State private newPrompt: string = '';
@@ -73,6 +100,7 @@ struct Index {
     this.cancelVoice();
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.persist();
+    SshRuntime.manager().dispose();
   }
 
   private onForegroundChanged(): void {
@@ -83,16 +111,24 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.hostDeleteBusy) return true;
+    if (this.hostDeleteConfirm) { this.hostDeleteConfirm = false; this.formError = ''; return true; }
+    if (this.connectionOpen) { this.closeConnectionPage(); return true; }
+    if (this.activeSettingsPage() === 'credentials') { this.credentialsBack += 1; return true; }
+    if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
-    if (this.toolsOpen && (this.isNarrow() || this.toolsMaximized)) {
+    if (this.startPageOpen) { this.startPageOpen = false; return true; }
+    // System edge-back dismisses the workspace at every width, after transient surfaces.
+    if (this.toolsOpen) {
       this.returnToChat(); return true;
     }
-    if (this.headerHidden) { this.headerHidden = false; return true; }
     return false;
   }
 
   private async restore(): Promise<void> {
+    SshRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    this.refreshCredentials();
     this.store = new WorkbenchStore(this.getUIContext().getHostContext() as common.UIAbilityContext);
     try {
       const data = await this.store.load();
@@ -101,6 +137,12 @@ struct Index {
       this.projects = data.projects;
       this.workspaces = data.workspaces;
       this.selectedTaskId = data.selectedTaskId;
+      if (data.hosts.some((host: HostProfile) => host.isDemo === true && host.id === data.tasks.find((task: TaskSession) => task.id === data.selectedTaskId)?.hostId)) {
+        this.selectedTaskId = data.tasks.find((task: TaskSession) => data.hosts.some((host: HostProfile) => host.id === task.hostId && !host.isDemo))?.id ?? '';
+      }
+      this.toolsOpen = true;
+      const savedSetup = cleanSetup(data.setupDraft);
+      if (savedSetup) { this.setupDraft = savedSetup; this.setupPending = true; }
     } catch {
       this.toast('本地数据暂时无法读取，请稍后重试');
     }
@@ -109,12 +151,12 @@ struct Index {
 
   private snapshot(): PersistedWorkbench {
     return { version: 2, hosts: this.hosts, projects: this.projects, tasks: this.tasks, workspaces: this.workspaces,
-      selectedTaskId: this.selectedTaskId };
+      selectedTaskId: this.selectedTaskId, setupDraft: this.setupPending ? this.setupDraft : undefined };
   }
 
   private persist(): void {
     // Backgrounding during restore must never overwrite an existing snapshot with the initial empty arrays.
-    if (!this.ready) return;
+    if (!this.ready || this.hostDeleteBusy) return;
     this.store?.save(this.snapshot()).catch(() => {
       if (!this.saveErrorShown) { this.saveErrorShown = true; this.toast('未能保存到本机，请检查可用存储空间'); }
     });
@@ -162,7 +204,101 @@ struct Index {
   private openTaskDrawer(): void {
     this.dismissKeyboard();
     this.dismissOverlays();
+    this.startPageOpen = false;
     this.openOverlay('tasks');
+  }
+
+  private showStartPage(): void {
+    this.hostDeleteConfirm = false;
+    this.dismissKeyboard(); this.settingsPages = []; this.dismissOverlays();
+    this.startPageOpen = this.selectedTaskId !== '';
+  }
+
+  private setupProgressLabel(): string {
+    const step = this.setupDraft.step;
+    return step === 1 ? '继续填写机器信息 · 输入已保存在本机' :
+      (this.configuredHosts().find((host: HostProfile) => host.id === this.setupDraft.hostId)?.name ?? '机器') +
+      ' · 待填写项目目录';
+  }
+
+  private beginSetup(): void {
+    this.dismissKeyboard(); this.settingsPages = []; this.setupError = '';
+    if (!this.setupPending) {
+      this.setupDraft = emptySetup();
+      if (this.configuredHosts().length === 1) {
+        this.selectSetupHost(this.configuredHosts()[0].id);
+        const next = cleanSetup(this.setupDraft)!; next.step = 2; this.setupDraft = next;
+      }
+    }
+    if (this.setupDraft.hostId && !this.configuredHosts().some((host: HostProfile) => host.id === this.setupDraft.hostId)) {
+      const next = cleanSetup(this.setupDraft)!; next.hostId = ''; next.step = 1; this.setupDraft = next;
+    }
+    if (this.setupDraft.step === 3) { const draft = cleanSetup(this.setupDraft)!; draft.step = 2; this.setupDraft = draft; }
+    this.setupPending = true; this.setupOpen = true; this.persist();
+  }
+
+  private updateSetup(field: string, value: string): void {
+    const next = cleanSetup(this.setupDraft)!;
+    if (field === 'hostname') next.hostname = value;
+    else if (field === 'username') next.username = value;
+    else if (field === 'port') next.port = value;
+    else if (field === 'directory') next.directory = value;
+    else if (field === 'prompt') next.prompt = value;
+    this.setupDraft = next; this.setupError = ''; this.saveSoon();
+  }
+
+  private selectSetupHost(id: string): void {
+    const next = cleanSetup(this.setupDraft)!;
+    const host = this.configuredHosts().find((item: HostProfile) => item.id === id);
+    next.hostId = host?.id ?? ''; next.hostname = host?.hostname ?? '';
+    next.username = host?.username ?? ''; next.port = host ? host.port.toString() : '22';
+    this.setupDraft = next; this.setupError = ''; this.saveSoon();
+  }
+
+  private pauseSetup(): void {
+    this.dismissKeyboard(); this.setupOpen = false; this.setupError = '';
+    const draft = this.setupDraft;
+    if (draft.step === 1 && !draft.hostId && !draft.hostname.trim() && !draft.username.trim() &&
+      draft.port === '22' && !draft.directory.trim() && !draft.prompt.trim()) this.setupPending = false;
+    this.persist();
+  }
+
+  private setupBack(): void {
+    this.dismissKeyboard();
+    if (this.setupDraft.step === 1) { this.pauseSetup(); return; }
+    const next = cleanSetup(this.setupDraft)!; next.step -= 1;
+    this.setupDraft = next; this.setupError = ''; this.persist();
+  }
+
+  private nextSetup(): void {
+    const next = cleanSetup(this.setupDraft)!;
+    if (next.step === 1) {
+      this.setupError = setupHostError(next); if (this.setupError) return;
+      if (!next.hostId) {
+        const existing = this.configuredHosts().find((host: HostProfile) => host.hostname === next.hostname.trim() &&
+          host.username === next.username.trim() && host.port === Number(next.port));
+        const host: HostProfile = existing ?? { id: 'host-' + Date.now().toString(), name: next.hostname.trim(),
+          hostname: next.hostname.trim(), username: next.username.trim(), port: Number(next.port), authentication: 'privateKey', isDemo: false };
+        if (!existing) this.hosts = this.hosts.concat([host]);
+        next.hostId = host.id;
+      }
+      next.step = 2;
+    } else {
+      this.setupError = setupDirectoryError(next.directory); if (this.setupError) return;
+      try {
+        const existingPrompt = next.prompt;
+        next.prompt = existingPrompt.trim() || 'SSH 终端';
+        const result = finishSetup(this.snapshot(), next);
+        result.tasks[0].draft = existingPrompt;
+        this.hosts = result.hosts; this.projects = result.projects; this.tasks = result.tasks;
+        this.workspaces = result.workspaces; this.selectedTaskId = result.selectedTaskId;
+        this.setupPending = false; this.setupDraft = emptySetup(); this.setupOpen = false; this.startPageOpen = false;
+        this.dismissKeyboard(); this.dismissOverlays(); this.toolsOpen = true; this.headerHidden = false; this.persist();
+        this.openTool('terminal');
+      } catch (error) { this.setupError = (error as Error).message; }
+      return;
+    }
+    this.dismissKeyboard(); this.setupDraft = next; this.setupError = ''; this.persist();
   }
 
   private openSettings(): void {
@@ -170,14 +306,50 @@ struct Index {
   }
 
   private openSettingsPage(page: SettingsPageRoute): void {
+    this.hostDeleteConfirm = false;
     this.dismissKeyboard();
-    this.settingsPages = openSettingsPage(this.settingsPages, page);
+    this.settingsPages = adaptSettingsPages(openSettingsPage(this.settingsPages, page), this.viewportWidth);
     this.resetSettingsScroll();
   }
 
+  private selectSettingsCategory(category: SettingsCategory): void {
+    if (this.hostDeleteBusy) return;
+    const next = selectSettingsCategory(this.settingsPages, category);
+    if (next === this.settingsPages) return;
+    this.hostDeleteConfirm = false;
+    this.dismissKeyboard(); this.settingsPages = next; this.resetSettingsScroll();
+  }
+
+  private exitSettings(): void {
+    if (this.hostDeleteBusy) return;
+    this.hostDeleteConfirm = false; this.dismissKeyboard(); this.settingsPages = [];
+  }
+
+  private settingsDetailWidth(): number { return this.viewportWidth - settingsSidebarWidth(this.viewportWidth); }
+
+  private settingsDetailBackVisible(): boolean {
+    return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages);
+  }
+
+  private async refreshCredentials(): Promise<void> {
+    try { this.credentials = await CredentialRuntime.vault().list(); }
+    catch (_) { this.toast('凭据库暂时无法读取'); }
+  }
+
+  private credentialDeleted(id: string): void {
+    this.hosts = this.hosts.map((host: HostProfile): HostProfile => {
+      return { id: host.id, name: host.name, hostname: host.hostname, port: host.port, username: host.username,
+        authentication: host.authentication, isDemo: host.isDemo, credentialId: host.credentialId === id ? undefined : host.credentialId };
+    });
+    if (this.formCredentialId === id) this.formCredentialId = '';
+    this.persist();
+  }
+
   private returnFromSettingsPage(): void {
+    if (this.hostDeleteBusy) return;
+    if (this.hostDeleteConfirm) { this.hostDeleteConfirm = false; this.formError = ''; return; }
     this.dismissKeyboard();
-    this.settingsPages = backSettingsPage(this.settingsPages);
+    this.settingsPages = backSettingsPage(this.settingsPages, this.viewportWidth);
     this.resetSettingsScroll();
   }
 
@@ -208,14 +380,8 @@ struct Index {
     return this.hosts.filter((host: HostProfile) => host.isDemo !== true);
   }
 
-  private isDemoMode(): boolean {
-    const task = this.tasks.find((item: TaskSession) => item.id === this.selectedTaskId);
-    return !!task && this.hosts.some((host: HostProfile) => host.id === task.hostId && host.isDemo === true);
-  }
-
   private visibleHosts(): HostProfile[] {
-    const demo = this.isDemoMode();
-    return this.hosts.filter((host: HostProfile) => (host.isDemo === true) === demo);
+    return this.configuredHosts();
   }
 
   private visibleTasks(): TaskSession[] {
@@ -224,8 +390,7 @@ struct Index {
   }
 
   private visibleProjects(): ProjectProfile[] {
-    const demo = this.isDemoMode();
-    return this.projects.filter((project: ProjectProfile) => project.isDemo === demo);
+    return this.projects.filter((project: ProjectProfile) => !project.isDemo);
   }
 
   private projectTasks(projectId: string): TaskSession[] {
@@ -254,8 +419,8 @@ struct Index {
 
   private openProject(project?: ProjectProfile, createTaskAfter: boolean = false): void {
     this.dismissKeyboard();
-    if (this.visibleHosts().length === 0) { this.openHost(); this.toast('先添加 SSH 连接，再创建项目'); return; }
-    this.projectDraft = project ?? newProject('新项目', this.isDemoMode());
+    if (this.visibleHosts().length === 0) { this.beginSetup(); return; }
+    this.projectDraft = project ?? newProject('新项目', false);
     this.createAfterProject = createTaskAfter; this.openOverlay('project'); this.resetDialogScroll();
   }
 
@@ -282,20 +447,6 @@ struct Index {
     this.newProjectId = id;
     const project = this.selectedProject();
     this.newLocationId = project?.defaultLocationId ?? '';
-  }
-
-  private realReturnTaskId(): string {
-    const realTasks = this.tasks.filter((task: TaskSession) =>
-      this.hosts.some((host: HostProfile) => host.id === task.hostId && host.isDemo !== true));
-    return realTasks.find((task: TaskSession) => task.id === this.previousRealTaskId)?.id ?? realTasks[0]?.id ?? '';
-  }
-
-  private exitDemo(): void {
-    this.dismissKeyboard();
-    this.settingsPages = [];
-    this.selectedTaskId = this.realReturnTaskId();
-    this.dismissOverlays(); this.headerHidden = false;
-    this.returnToChat(); this.persist();
   }
 
   private async startVoice(): Promise<void> {
@@ -379,39 +530,29 @@ struct Index {
   }
 
   private send(): void {
-    const task = this.copyTask(this.task());
-    if (task.draft.trim().length === 0) return;
-    if (!this.host().isDemo) {
-      this.toast('草稿已保存。SSH 与远程 Agent 尚未接入，当前不会发送到主机。'); return;
-    }
-    if (task.approval === 'pending') { this.toast('请先允许或拒绝上方操作'); return; }
-    const messageId = Date.now().toString();
-    task.messages.push({ id: messageId, role: 'user', text: task.draft.trim(), time: '刚刚' });
-    task.messages.push({ id: messageId + '-reply', role: 'assistant',
-      text: '这是本地交互示例。我会先检查相关代码，再给出修改说明和验证结果。你可以打开右侧工具查看示例改动。', time: '刚刚' });
-    task.draft = ''; task.status = 'waiting'; task.approval = 'pending';
-    this.updateTask(task);
+    this.toast('Agent 功能尚未接入，任务草稿已保存在本机。请先使用 SSH 终端。');
   }
 
-  private approve(allowed: boolean): void {
-    if (!this.host().isDemo) return;
-    const task = this.copyTask(this.task());
-    task.approval = allowed ? 'allowed' : 'rejected'; task.status = allowed ? 'completed' : 'idle';
-    task.messages.push({ id: Date.now().toString(), role: 'assistant', time: '刚刚',
-      text: allowed ? '示例验证已通过。此结果为本地演示，没有执行远程命令。' :
-        '已取消这次示例操作。你可以继续补充要求。' });
-    this.updateTask(task);
-  }
 
   private openTool(kind: ToolKind, createNew: boolean = false): void {
+    this.dismissKeyboard();
     const workspace = this.workspace();
     if (kind === 'terminal' && !createNew) {
-      this.updateWorkspace(activateTool(workspace, TERMINAL_GROUP_ID)); this.toolsOpen = true; return;
+      this.updateWorkspace(activateTool(workspace, TERMINAL_GROUP_ID)); this.toolsOpen = true;
+      this.connectActiveTerminal(); return;
     }
     const existing = workspace.tabs.find((tab: ToolSession) => tab.kind === kind);
     if (existing && !createNew) this.selectTool(existing.id);
     else this.updateWorkspace(addTool(workspace, kind));
     this.toolsOpen = true;
+    if (kind === 'terminal') this.connectActiveTerminal();
+  }
+
+  private connectActiveTerminal(): void {
+    const workspace = this.workspace();
+    const terminal = workspace.tabs.find((tab: ToolSession) => tab.id === workspace.activeTabId && tab.kind === 'terminal');
+    if (terminal && SshRuntime.manager().state(terminal.id).phase === 'idle')
+      SshRuntime.manager().connect(terminal.id, this.host(), workspace.directory);
   }
 
   private selectTool(id: string): void {
@@ -419,7 +560,9 @@ struct Index {
   }
 
   private closeTool(id: string): void {
-    this.dismissKeyboard(); this.updateWorkspace(removeTool(this.workspace(), id));
+    this.dismissKeyboard();
+    SshRuntime.manager().close(id);
+    this.updateWorkspace(removeTool(this.workspace(), id));
   }
 
   private commandInput(value: string): void {
@@ -431,26 +574,17 @@ struct Index {
       tabs, activeTabId: workspace.activeTabId, activeTerminalId: rememberedTerminalId(workspace) });
   }
 
-  private runCommand(command: string): void {
-    if (!this.host().isDemo || command.trim().length === 0) return;
-    const workspace = this.workspace();
-    const tabs = workspace.tabs.map((tab: ToolSession): ToolSession => ({ id: tab.id, kind: tab.kind,
-      label: tab.label, filePath: tab.filePath, input: tab.id === workspace.activeTabId ? '' : tab.input,
-      output: tab.id !== workspace.activeTabId ? tab.output : command.trim() === 'clear' ? '' :
-        (tab.output + '\n\n$ ' + command.trim() + '\n' + runDemoCommand(command, workspace.directory)).slice(-50000) }));
-    this.updateWorkspace({ id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
-      tabs, activeTabId: workspace.activeTabId, activeTerminalId: rememberedTerminalId(workspace) });
+  private isNarrow(): boolean { return !canSplitWorkbench(this.viewportWidth); }
+  private chatVisible(): boolean {
+    return workbenchPaneMode(this.viewportWidth, this.toolsOpen, this.wideToolsMaximized) !== 'tools';
   }
-
-  private isNarrow(): boolean { return this.viewportWidth < 600; }
-  private chatVisible(): boolean { return !this.toolsOpen || (!this.isNarrow() && !this.toolsMaximized); }
   private chatWidth(): number {
     if (!this.toolsOpen) return this.viewportWidth;
     return Math.max(260, Math.min(this.viewportWidth - 272, (this.viewportWidth - 12) * this.splitRatio));
   }
-  private returnToChat(): void { this.dismissKeyboard(); this.toolsOpen = false; this.toolsMaximized = false; }
+  private returnToChat(): void { this.dismissKeyboard(); this.toolsOpen = false; }
 
-  private restoreWorkspace(): void { this.dismissKeyboard(); this.toolsMaximized = false; this.toolsOpen = true; }
+  private restoreWorkspace(): void { this.dismissKeyboard(); this.toolsOpen = true; }
 
   private toggleWorkspace(): void {
     if (this.toolsOpen) this.returnToChat(); else this.restoreWorkspace();
@@ -461,28 +595,81 @@ struct Index {
     this.editingHostId = host?.id ?? ''; this.formName = host?.name ?? '';
     this.formAddress = host?.hostname ?? ''; this.formUser = host?.username ?? '';
     this.formPort = host ? host.port.toString() : '22'; this.formAuth = host?.authentication ?? 'privateKey';
+    this.formCredentialId = host?.credentialId ?? ''; this.refreshCredentials();
     this.formError = ''; this.openSettingsPage('host');
   }
 
+  private hostFromForm(): HostProfile {
+    return parseHostProfile({ name: this.formName, hostname: this.formAddress, username: this.formUser,
+      port: this.formPort, authentication: this.formAuth, credentialId: this.formCredentialId }, this.editingHostId || 'host-' + Date.now());
+  }
+
+  private openConnectionPage(): void {
+    try {
+      this.connectionHost = this.hostFromForm(); this.formError = ''; this.dismissKeyboard();
+      this.connectionSessionId = 'direct-' + Date.now(); this.connectionOpen = true;
+      SshRuntime.manager().connect(this.connectionSessionId, this.connectionHost, '~/');
+    } catch (error) { this.formError = (error as Error).message; }
+  }
+
+  private closeConnectionPage(): void {
+    this.dismissKeyboard(); SshRuntime.manager().close(this.connectionSessionId); this.connectionOpen = false;
+  }
+
   private saveHost(): void {
-    const port = Number(this.formPort);
-    if (!this.formName.trim() || !this.formAddress.trim() || !this.formUser.trim()) {
-      this.formError = '请填写名称、主机地址和用户名'; return;
+    let host: HostProfile;
+    try { host = this.hostFromForm(); } catch (error) { this.formError = (error as Error).message; return; }
+    const previous = this.hosts.find((item: HostProfile) => item.id === host.id);
+    if (previous && (previous.hostname !== host.hostname || previous.port !== host.port || previous.username !== host.username)) {
+      this.workspaces.filter((workspace: ProjectWorkspace) => workspace.hostId === host.id).forEach((workspace: ProjectWorkspace) => {
+        workspace.tabs.forEach((tab: ToolSession) => { if (tab.kind === 'terminal') SshRuntime.manager().disconnect(tab.id); });
+      });
     }
-    if (/\s|\//.test(this.formAddress.trim()) || /\s/.test(this.formUser.trim())) {
-      this.formError = '主机地址和用户名不能包含空格，地址无需 ssh:// 前缀'; return;
-    }
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      this.formError = '端口请输入 1–65535 之间的整数'; return;
-    }
-    const host: HostProfile = { id: this.editingHostId || 'host-' + Date.now().toString(),
-      name: this.formName.trim(), hostname: this.formAddress.trim(), username: this.formUser.trim(),
-      port, authentication: this.formAuth, isDemo: false };
     this.hosts = this.editingHostId ? this.hosts.map((item: HostProfile) => item.id === host.id ? host : item) :
       this.hosts.concat([host]);
     this.dismissKeyboard();
     this.newHostId = host.id; this.returnFromSettingsPage(); this.persist();
-    this.toast('连接配置已保存，尚未建立 SSH 连接');
+    this.toast('连接配置已保存，可在项目终端中连接');
+  }
+
+  private requestHostRemoval(): void {
+    this.dismissKeyboard(); this.formError = ''; this.hostDeleteConfirm = true; this.resetSettingsScroll();
+  }
+
+  private hostRemovalDescription(): string {
+    const impact = hostRemovalImpact(this.snapshot(), this.editingHostId);
+    if (impact.locationCount === 0 && impact.taskCount === 0 && impact.terminalIds.length === 0) {
+      return '这份连接配置尚未关联项目或会话。';
+    }
+    return '将移除 ' + impact.locationCount + ' 个项目运行位置、' + impact.taskCount +
+      ' 个本地会话及其记录，并关闭 ' + impact.terminalIds.length + ' 个终端标签。' +
+      (impact.projectNames.length > 0 ? '\n涉及项目：' + impact.projectNames.join('、') : '');
+  }
+
+  private async deleteSavedHost(): Promise<void> {
+    if (!this.hostDeleteConfirm || this.hostDeleteBusy || !this.store) return;
+    const before = this.snapshot();
+    const impact = hostRemovalImpact(before, this.editingHostId);
+    const next = removeSavedHost(before, this.editingHostId);
+    if (next === before) { this.formError = '连接已不存在，请返回列表'; return; }
+    this.hostDeleteBusy = true; this.formError = '';
+    if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
+    try {
+      // Persist the complete replacement before closing terminals or updating the UI.
+      await this.store.save(next);
+    } catch (_) {
+      this.hostDeleteBusy = false; this.formError = '删除未完成，连接仍保留。请检查存储空间后重试。'; return;
+    }
+    impact.terminalIds.forEach((id: string) => SshRuntime.manager().close(id));
+    this.hosts = next.hosts; this.projects = next.projects; this.tasks = next.tasks; this.workspaces = next.workspaces;
+    this.selectedTaskId = next.selectedTaskId;
+    this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
+    if (this.newHostId === this.editingHostId) this.newHostId = '';
+    if (!this.tasks.some((task: TaskSession) => task.id === this.previousRealTaskId)) this.previousRealTaskId = '';
+    this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject('新项目', false);
+    if (!this.projects.some((project: ProjectProfile) => project.locations.some((location: ProjectLocation) => location.id === this.newLocationId))) this.newLocationId = '';
+    this.hostDeleteBusy = false; this.hostDeleteConfirm = false; this.editingHostId = '';
+    this.returnFromSettingsPage(); this.toast('连接已删除');
   }
 
   private openNewTask(projectId: string = ''): void {
@@ -500,11 +687,11 @@ struct Index {
     const project = this.selectedProject();
     const location = project?.locations.find((item: ProjectLocation) => item.id === this.newLocationId);
     const host = this.hosts.find((item: HostProfile) => item.id === location?.hostId);
-    if (!project || !location || !host || !this.newPrompt.trim()) {
-      this.formError = '请选择项目和运行位置，并填写任务要求'; return;
+    if (!project || !location || !host) {
+      this.formError = '请选择项目和运行位置'; return;
     }
-    const task = newProjectTask(project, location, host, this.newPrompt.trim().slice(0, 28));
-    task.draft = this.newPrompt.trim();
+    const task = newProjectTask(project, location, host, this.newPrompt.trim().slice(0, 28) || 'SSH 终端');
+    task.draft = '';
     this.tasks = [task].concat(this.tasks); this.selectedTaskId = task.id;
     this.collapsedProjectIds = this.collapsedProjectIds.filter((id: string) => id !== project.id);
     if (!this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(host.id, location.directory))) {
@@ -512,20 +699,7 @@ struct Index {
     }
     this.dismissKeyboard();
     this.dismissOverlays(); this.returnToChat(); this.headerHidden = false; this.persist();
-    if (host.isDemo) this.send();
-  }
-
-  private loadDemo(): void {
-    this.dismissKeyboard();
-    this.settingsPages = [];
-    if (!this.isDemoMode()) this.previousRealTaskId = this.selectedTaskId;
-    const demo = demoWorkbench();
-    this.hosts = this.hosts.concat(demo.hosts.filter((host: HostProfile) => !this.hosts.some((item: HostProfile) => item.id === host.id)));
-    this.projects = this.projects.concat(demo.projects.filter((project: ProjectProfile) => !this.projects.some((item: ProjectProfile) => item.id === project.id)));
-    this.tasks = this.tasks.concat(demo.tasks.filter((task: TaskSession) => !this.tasks.some((item: TaskSession) => item.id === task.id)));
-    this.workspaces = this.workspaces.concat(demo.workspaces.filter((workspace: ProjectWorkspace) => !this.workspaces.some((item: ProjectWorkspace) => item.id === workspace.id)));
-    this.selectedTaskId = demo.selectedTaskId; this.toolsOpen = !this.isNarrow();
-    this.headerHidden = false; this.dismissOverlays(); this.persist();
+    this.openTool('terminal');
   }
 
   @Builder
@@ -543,15 +717,18 @@ struct Index {
         Text(this.task().title).fontSize(14).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-        Text(`${this.task().project} · ${this.host().name} · ${this.host().isDemo ? '示例' : '未连接'}`)
+        Text(`${this.task().project} · ${this.host().name}`)
           .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      if (this.toolsOpen && (this.isNarrow() || this.toolsMaximized)) {
-        Button(this.isNarrow() ? '返回对话' : '恢复对话', { type: ButtonType.Normal })
+      if (this.toolsOpen && (this.isNarrow() || this.wideToolsMaximized)) {
+        Button(this.isNarrow() ? '任务草稿' : '恢复分栏', { type: ButtonType.Normal }).id('workbench-restore-split')
           .height(44).fontSize(12).padding({ left: 6, right: 6 })
           .fontColor($r('app.color.text_secondary')).backgroundColor(Color.Transparent)
-          .onClick(() => { this.returnToChat(); })
+          .onClick(() => {
+            if (this.isNarrow()) this.returnToChat();
+            else this.wideToolsMaximized = false;
+          })
       } else {
         this.iconButton('panel-right', this.toolsOpen ? '收起工具' : '打开工具', () => { this.toolsOpen = !this.toolsOpen; })
       }
@@ -569,15 +746,15 @@ struct Index {
         if (this.chatVisible()) {
           ConversationPane({ task: this.task(), host: this.host(), headerHidden: this.headerHidden, toolsOpen: this.toolsOpen,
             onDraft: (value: string) => this.setDraft(value), onSend: () => this.send(),
-            onApproval: (allowed: boolean) => this.approve(allowed), onOpenTool: (kind: ToolKind) => this.openTool(kind),
+            onOpenTool: (kind: ToolKind) => this.openTool(kind),
             onRestoreHeader: () => { this.headerHidden = false; }, onToggleWorkspace: () => this.toggleWorkspace(), onOpenTasks: () => this.openTaskDrawer(),
             onVoice: () => { this.startVoice(); } })
-            .width(this.chatWidth()).height('100%')
+            .id('workbench-chat-pane').width(this.chatWidth()).height('100%')
         }
         if (this.toolsOpen) {
           if (this.chatVisible()) {
             Column() { Column().width(3).height(36).borderRadius(2).backgroundColor($r('app.color.text_muted')) }
-              .width(12).height('100%').justifyContent(FlexAlign.Center)
+              .id('workbench-splitter').width(12).height('100%').justifyContent(FlexAlign.Center)
               .backgroundColor($r('app.color.panel_background')).accessibilityText('拖动调整对话与工具宽度')
               .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 1 })
                 .onActionStart(() => { this.dragStart = this.chatWidth(); })
@@ -587,16 +764,14 @@ struct Index {
           }
           ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
             railCollapsed: this.railCollapsed, railHidden: this.railHidden, headerHidden: this.headerHidden,
-            chatVisible: this.chatVisible(), onSelect: (id: string) => this.selectTool(id),
+            chatVisible: this.chatVisible(), canSplit: !this.isNarrow(), onSelect: (id: string) => this.selectTool(id),
             onAdd: (kind: ToolKind) => this.openTool(kind, true), onClose: (id: string) => this.closeTool(id),
             onRailToggle: () => { this.railCollapsed = !this.railCollapsed; },
             onRailHidden: (hidden: boolean) => { this.railHidden = hidden; },
             onRestoreHeader: () => { this.headerHidden = false; }, onReturnChat: () => this.returnToChat(),
-            onMaximize: () => { this.toolsMaximized = !this.toolsMaximized; },
-            onCommand: (command: string) => this.runCommand(command), onCommandInput: (value: string) => this.commandInput(value),
-            onReview: () => { const task = this.copyTask(this.task()); task.reviewed = true; this.updateTask(task); },
-            onRequestChange: () => { this.setDraft('关于这次改动，请再调整：'); this.returnToChat(); } })
-            .layoutWeight(1).height('100%')
+            onMaximize: () => { this.wideToolsMaximized = !this.wideToolsMaximized; },
+            onCommandInput: (value: string) => this.commandInput(value) })
+            .id('workbench-tools-pane').layoutWeight(1).height('100%')
         }
       }.width('100%').layoutWeight(1)
     }.width('100%').height('100%')
@@ -604,28 +779,13 @@ struct Index {
 
   @Builder
   private welcome() {
-    Column() {
-      Row() {
-        Text('Nervlet').fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        this.iconButton('panel-left', '项目与任务', () => { this.openTaskDrawer(); })
-      }.height(44).width('100%').padding({ left: 16, right: 4 })
-      Column({ space: 14 }) {
-        WorkbenchIcon({ name: this.visibleHosts().length ? 'agent' : 'server', iconSize: 36 })
-        Text(this.visibleHosts().length ? '开始第一个任务' : '把远程工作带在身边').fontSize(23).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center)
-        Text(this.visibleHosts().length ? '选择远程项目，用对话组织工作。任务与草稿保存在这台手机上。' :
-          '通过 SSH 连接你的机器，在手机上与 Agent 对话、查看改动和使用终端。')
-          .fontSize(14).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center).lineHeight(22)
-        Button(this.visibleHosts().length ? '新建任务' : '添加 SSH 连接', { type: ButtonType.Normal })
-          .height(44).padding({ left: 24, right: 24 }).borderRadius(9)
-          .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content'))
-          .onClick(() => this.openNewTask())
-        Button('体验示例', { type: ButtonType.Normal }).height(44).fontSize(13)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).onClick(() => this.loadDemo())
-        Text('当前版本提供本机工作台，远程 SSH / Agent 正在接入。').fontSize(11)
-          .fontColor($r('app.color.text_muted')).textAlign(TextAlign.Center)
-      }.width('100%').constraintSize({ maxWidth: 390 }).padding(24).layoutWeight(1).justifyContent(FlexAlign.Center)
-    }.width('100%').height('100%')
+    WelcomePane({ viewportWidth: this.viewportWidth, hasProgress: this.setupPending,
+      hosts: this.configuredHosts(), progressLabel: this.setupProgressLabel(), canReturn: this.startPageOpen,
+      onConnect: () => this.beginSetup(), onHost: (id: string) => {
+        this.beginSetup(); this.selectSetupHost(id);
+        const draft = cleanSetup(this.setupDraft)!; draft.step = 2; if (!draft.directory) draft.directory = '~/';
+        this.setupDraft = draft; this.persist();
+      }, onTasks: () => this.openTaskDrawer(), onReturn: () => { this.startPageOpen = false; } })
   }
 
   @Builder
@@ -664,14 +824,11 @@ struct Index {
                   Row({ space: 8 }) {
                     Text(this.taskLocationLabel(task)).fontSize(11).fontColor($r('app.color.text_secondary'))
                       .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-                    Text(task.status === 'waiting' ? '待确认' : task.status === 'completed' ? '已完成' :
-                      task.status === 'running' ? '运行中' : '未开始').fontSize(10)
-                      .fontColor(task.status === 'waiting' ? $r('app.color.warning_color') : $r('app.color.text_secondary'))
                   }.width('100%')
                 }.alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 10, bottom: 10 })
               }.id('task-session-' + task.id).width('100%').padding(0).borderRadius(8)
                 .backgroundColor(task.id === this.selectedTaskId ? $r('app.color.raised_background') : Color.Transparent)
-                .onClick(() => { this.selectedTaskId = task.id; this.dismissOverlays(); this.saveSoon(); })
+                .onClick(() => { this.selectedTaskId = task.id; this.dismissOverlays(); this.openTool('terminal'); this.saveSoon(); })
 
         }, (task: TaskSession) => task.id)
       }
@@ -750,10 +907,9 @@ struct Index {
       Text('工作区').fontSize(12).fontColor($r('app.color.text_muted')).width('100%')
       this.settingsRow('settings-connections', 'server', 'SSH 连接', '管理远程机器与连接配置',
         this.configuredHosts().length + ' 台', (): void => this.openSettingsPage('connections'))
-      Text('其他').fontSize(12).fontColor($r('app.color.text_muted')).width('100%').margin({ top: 16 })
-      this.settingsRow('demo-mode-action', this.isDemoMode() ? 'exit' : 'agent', this.isDemoMode() ? '退出示例' : '体验示例',
-        this.isDemoMode() ? '返回真实工作台，保留示例记录' : '使用本地示例了解工作台', '',
-        (): void => { if (this.isDemoMode()) this.exitDemo(); else this.loadDemo(); })
+      this.settingsRow('settings-credentials', 'shield', '密钥与密码', '生成、导入与管理登录凭据',
+        this.credentials.length + ' 项', (): void => this.openSettingsPage('credentials'))
+      this.settingsRow('settings-start-page', 'agent', '开始页', '查看起步引导，保留当前任务', '', () => this.showStartPage())
     }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
   }
 
@@ -786,21 +942,46 @@ struct Index {
           .backgroundColor($r('app.color.raised_background')).accessibilityText('编辑连接 ' + host.name)
           .onClick(() => this.openHost(host))
       }, (host: HostProfile) => host.id)
-      Text('目前可保存连接配置，远程 SSH 传输尚未接入。').fontSize(11).lineHeight(17)
+      Text('连接配置在这里管理。进入项目终端后进行指纹确认和身份认证。').fontSize(11).lineHeight(17)
         .fontColor($r('app.color.text_muted')).width('100%')
     }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   private settingsPage() {
+    Row() {
+      if (settingsUseSplit(this.viewportWidth)) {
+        SettingsSidebar({ selected: settingsCategory(this.settingsPages), hostCount: this.configuredHosts().length,
+          credentialCount: this.credentials.length, onSelect: (category: SettingsCategory) => this.selectSettingsCategory(category),
+          onExit: () => this.exitSettings(), onStart: () => this.showStartPage() })
+          .width(settingsSidebarWidth(this.viewportWidth)).height('100%').enabled(!this.hostDeleteBusy)
+      }
+      // Keep a single detail subtree: changing width must not remount editors or discard drafts.
+      Column() {
+        if (this.activeSettingsPage() === 'credentials') {
+          CredentialsPage({ hosts: this.configuredHosts(), viewportWidth: this.settingsDetailWidth(), backRequest: this.credentialsBack,
+            rootBackVisible: this.settingsDetailBackVisible(),
+            onClose: () => this.returnFromSettingsPage(), onChanged: () => { this.refreshCredentials(); },
+            onDeleted: (id: string) => this.credentialDeleted(id) })
+        } else this.settingsDetailPage()
+      }.id('settings-detail').layoutWeight(1).height('100%')
+    }.id('settings-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+  }
+
+  @Builder
+  private settingsDetailPage() {
     Column() {
       Row({ space: 4 }) {
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
-          .id('settings-page-back').width(44).height(44).padding(0).borderRadius(0)
-          .backgroundColor(Color.Transparent).accessibilityText(this.settingsBackLabel())
-          .onClick(() => this.returnFromSettingsPage())
+        if (this.settingsDetailBackVisible()) {
+          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
+            .id('settings-page-back').width(44).height(44).padding(0).borderRadius(0)
+            .backgroundColor(Color.Transparent).accessibilityText(this.settingsBackLabel())
+            .enabled(!this.hostDeleteBusy)
+            .onClick(() => this.returnFromSettingsPage())
+        }
         Text(this.settingsPageTitle()).fontSize(17).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
+          .padding({ left: this.settingsDetailBackVisible() ? 0 : 16 })
         if (this.activeSettingsPage() === 'connections') {
           Button({ type: ButtonType.Normal }) {
             Row({ space: 4 }) {
@@ -810,16 +991,53 @@ struct Index {
           }.id('settings-add-host').height(44).padding({ left: 12, right: 12 }).borderRadius(0)
             .backgroundColor(Color.Transparent).accessibilityText('添加 SSH 连接').onClick(() => this.openHost())
         }
+        if (this.activeSettingsPage() === 'host' && this.editingHostId && !this.hostDeleteConfirm) {
+          Button('删除', { type: ButtonType.Normal }).id('host-delete').height(44).fontSize(13)
+            .padding({ left: 16, right: 16 }).backgroundColor(Color.Transparent).fontColor($r('app.color.error_color'))
+            .accessibilityText('删除已保存的连接').onClick(() => this.requestHostRemoval())
+        }
       }.height(44).width('100%').padding({ right: 4 })
         .border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
       Scroll(this.settingsScroller) {
         Column() {
           if (this.activeSettingsPage() === 'overview') this.settingsOverview()
           else if (this.activeSettingsPage() === 'connections') this.connectionSettings()
+          else if (this.hostDeleteConfirm) this.hostRemovalConfirmation()
           else this.hostForm()
-        }.width(Math.min(680, this.viewportWidth))
+        }.width(Math.min(680, this.settingsDetailWidth()))
       }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
-    }.id('settings-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+    }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+  }
+
+  @Builder
+  private credentialMenu() {
+    Menu() {
+      MenuItem({ content: '每次连接时输入' }).onClick(() => { this.formCredentialId = ''; })
+      ForEach(this.credentials.filter((item: CredentialInfo) => item.kind === this.formAuth), (item: CredentialInfo) => {
+        MenuItem({ content: item.name }).onClick(() => { this.formCredentialId = item.id; })
+      }, (item: CredentialInfo) => item.id)
+      MenuItem({ content: '管理密钥与密码…' }).onClick(() => this.openSettingsPage('credentials'))
+    }
+  }
+
+  @Builder
+  private hostRemovalConfirmation() {
+    Column({ space: 16 }) {
+      Text('删除「' + (this.hosts.find((host: HostProfile) => host.id === this.editingHostId)?.name ?? '') + '」？')
+        .fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text(this.hostRemovalDescription()).id('host-delete-impact').fontSize(14).lineHeight(22).fontColor($r('app.color.text_primary'))
+      Text('项目本身、其他连接的会话、密钥与密码会保留。不会删除远程机器上的文件。此操作无法撤销。')
+        .fontSize(13).lineHeight(21).fontColor($r('app.color.text_secondary'))
+      if (this.formError) Text(this.formError).fontSize(13).fontColor($r('app.color.error_color'))
+      Row({ space: 12 }) {
+        Button('取消', { type: ButtonType.Normal }).id('host-delete-cancel').height(44).layoutWeight(1).borderRadius(8)
+          .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background')).enabled(!this.hostDeleteBusy)
+          .onClick(() => { this.hostDeleteConfirm = false; this.formError = ''; })
+        Button(this.hostDeleteBusy ? '正在删除…' : '确认删除', { type: ButtonType.Normal }).id('host-delete-confirm')
+          .height(44).layoutWeight(1).borderRadius(8).fontColor($r('app.color.error_color'))
+          .backgroundColor($r('app.color.raised_background')).enabled(!this.hostDeleteBusy).onClick(() => this.deleteSavedHost())
+      }.width('100%')
+    }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -833,14 +1051,25 @@ struct Index {
       Row({ space: 8 }) {
         Button('SSH 密钥', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1)
           .fontColor($r('app.color.text_primary')).backgroundColor(this.formAuth === 'privateKey' ? $r('app.color.selected_background') : $r('app.color.raised_background'))
-          .onClick(() => { this.formAuth = 'privateKey'; })
+          .onClick(() => { if (this.formAuth !== 'privateKey') this.formCredentialId = ''; this.formAuth = 'privateKey'; })
         Button('密码', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1)
           .fontColor($r('app.color.text_primary')).backgroundColor(this.formAuth === 'password' ? $r('app.color.selected_background') : $r('app.color.raised_background'))
-          .onClick(() => { this.formAuth = 'password'; })
+          .onClick(() => { if (this.formAuth !== 'password') this.formCredentialId = ''; this.formAuth = 'password'; })
       }
-      Text('当前仅保存连接配置。SSH 传输接入后再验证主机密钥并填写凭据。')
+      Text('登录凭据').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Button({ type: ButtonType.Normal }) {
+        Row() {
+          Text(this.formCredentialId ? (this.credentials.find((item: CredentialInfo) => item.id === this.formCredentialId)?.name ?? '凭据不可用，请重新选择') : '每次连接时输入')
+            .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          WorkbenchIcon({ name: 'chevron-down', iconSize: 16 })
+        }.width('100%')
+      }.id('host-credential-select').height(44).width('100%').padding({ left: 12, right: 12 }).borderRadius(8)
+        .backgroundColor($r('app.color.raised_background')).bindMenu(this.credentialMenu)
+      Text('连接验证主机指纹后使用所选凭据。凭据加密保存在本机，连接配置只记录绑定关系。')
         .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
       if (this.formError) Text(this.formError).fontSize(12).fontColor($r('app.color.error_color'))
+      Button('连接测试 · 打开终端', { type: ButtonType.Normal }).id('host-test').width('100%').height(44).borderRadius(8)
+        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.openConnectionPage())
       Button('保存连接', { type: ButtonType.Normal }).id('host-save').width('100%').height(44).borderRadius(8)
         .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).onClick(() => this.saveHost())
     }.padding(16).width('100%').alignItems(HorizontalAlign.Start)
@@ -890,11 +1119,11 @@ struct Index {
           .backgroundColor(location.id === this.newLocationId ? $r('app.color.selected_background') : $r('app.color.raised_background'))
           .onClick(() => { this.newLocationId = location.id; })
       }, (location: ProjectLocation) => location.id)
-      TextArea({ text: this.newPrompt, placeholder: '这个任务需要完成什么？' }).id('new-task-prompt').height(80).fontSize(16)
+      TextInput({ text: this.newPrompt, placeholder: '会话名称（可选）' }).id('new-task-prompt').height(44).fontSize(14)
         .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
         .onChange((value: string) => { this.newPrompt = value; })
       if (this.formError) Text(this.formError).fontSize(12).fontColor($r('app.color.error_color'))
-      Button('创建任务', { type: ButtonType.Normal }).id('new-task-create').width('100%').height(44).borderRadius(8)
+      Button('打开 SSH 终端', { type: ButtonType.Normal }).id('new-task-create').width('100%').height(44).borderRadius(8)
         .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).onClick(() => this.createTask())
     }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
   }
@@ -904,7 +1133,7 @@ struct Index {
     if (this.activeOverlay === 'project') {
       return this.projects.some((item: ProjectProfile) => item.id === this.projectDraft.id) ? '项目设置' : '新建项目';
     }
-    return '新建任务';
+    return '新建会话';
   }
 
   @Builder
@@ -979,9 +1208,32 @@ struct Index {
           this.dialog()
         }
       }.id('workbench-surface').width('100%').height('100%')
-        .visibility(this.settingsPages.length > 0 ? Visibility.Hidden : Visibility.Visible)
-      if (this.settingsPages.length > 0) this.settingsPage()
+        .visibility(this.settingsPages.length > 0 || this.startPageOpen || this.setupOpen || this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
+      if (this.startPageOpen && !this.setupOpen) this.welcome()
+      if (this.settingsPages.length > 0 && !this.connectionOpen) this.settingsPage()
+      if (this.setupOpen) {
+        SetupPane({ draft: this.setupDraft, hosts: this.configuredHosts(), viewportWidth: this.viewportWidth, error: this.setupError,
+          onChange: (field: string, value: string) => this.updateSetup(field, value), onHost: (id: string) => this.selectSetupHost(id),
+          onNext: () => this.nextSetup(), onBack: () => this.setupBack(), onLater: () => this.pauseSetup() })
+      }
+      if (this.connectionOpen) {
+        Column() {
+          Row() {
+            Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
+              .id('connection-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent).onClick(() => this.closeConnectionPage())
+            Text('连接测试 · ' + this.connectionHost.name).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          }.width('100%').height(44)
+          TerminalPane({ host: this.connectionHost, sessionId: this.connectionSessionId, directory: '~/' }).width('100%').layoutWeight(1)
+        }.id('connection-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+      }
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
-      .onAreaChange((_old: Area, area: Area) => { this.viewportWidth = Number(area.width); })
+      .onAreaChange((_old: Area, area: Area) => {
+        const width = Number(area.width);
+        if (Number.isFinite(width) && width > 0) {
+          this.viewportWidth = width;
+          const pages = adaptSettingsPages(this.settingsPages, width);
+          if (pages !== this.settingsPages) this.settingsPages = pages;
+        }
+      })
   }
 }
