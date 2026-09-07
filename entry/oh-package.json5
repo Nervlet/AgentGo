@@ -1,0 +1,12 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "Nervlet SSH application entry module",
+  "main": "",
+  "author": "Nervlet",
+  "license": "",
+  "dependencies": {
+    "libssh_core.so": "file:./src/main/cpp/types/libssh_core"
+  }
+}
+

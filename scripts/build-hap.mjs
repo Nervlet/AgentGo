@@ -1,0 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const studio = process.env.DEVECO_STUDIO_HOME || '/Applications/DevEco-Studio.app/Contents';
+const node = path.join(studio, 'tools/node/bin/node');
+const hvigor = path.join(studio, 'tools/hvigor/bin/hvigorw.js');
+if (!fs.existsSync(node) || !fs.existsSync(hvigor)) {
+  console.error('未找到 DevEco Studio。请将 DEVECO_STUDIO_HOME 指向安装目录的 Contents。');
+  process.exit(1);
+}
+const result = spawnSync(node, [hvigor, '--mode', 'module', '-p', 'product=default',
+  '-p', 'module=entry@default', '-p', 'buildMode=debug', 'assembleHap', '--no-daemon'], {
+  cwd: root,
+  stdio: 'inherit',
+  env: {
+    ...process.env,
+    NODE_HOME: path.join(studio, 'tools/node'),
+    DEVECO_SDK_HOME: process.env.DEVECO_SDK_HOME || path.join(studio, 'sdk'),
+    JAVA_HOME: process.env.JAVA_HOME || path.join(studio, 'jbr/Contents/Home'),
+    PATH: `${path.join(studio, 'tools/node/bin')}:${path.join(studio, 'tools/ohpm/bin')}:${process.env.PATH || ''}`
+  }
+});
+if (result.error) console.error(result.error.message);
+process.exit(result.status ?? 1);

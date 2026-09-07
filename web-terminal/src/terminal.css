@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  --terminal-background: #ffffff;
+  --terminal-scrollbar: #9aa8bb;
+  background: var(--terminal-background);
+  font-synthesis: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --terminal-background: #0b101b;
+    --terminal-scrollbar: #2b3b55;
+  }
+}
+
+:root[data-color-mode='light'] {
+  --terminal-background: #ffffff;
+  --terminal-scrollbar: #9aa8bb;
+}
+
+:root[data-color-mode='dark'] {
+  --terminal-background: #0b101b;
+  --terminal-scrollbar: #2b3b55;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#terminal {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--terminal-background);
+}
+
+body {
+  padding: 12px 12px 8px;
+}
+
+.xterm {
+  height: 100%;
+}
+
+.xterm .xterm-viewport {
+  scrollbar-color: var(--terminal-scrollbar) transparent;
+  scrollbar-width: thin;
+}

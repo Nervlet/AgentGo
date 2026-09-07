@@ -1,0 +1,96 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#F9FAFC"
+    },
+    {
+      "name": "app_background",
+      "value": "#F9FAFC"
+    },
+    {
+      "name": "panel_background",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "header_background",
+      "value": "#F9FAFC"
+    },
+    {
+      "name": "raised_background",
+      "value": "#F0F1F4"
+    },
+    {
+      "name": "selected_background",
+      "value": "#E7E9ED"
+    },
+    {
+      "name": "divider_color",
+      "value": "#DADDE3"
+    },
+    {
+      "name": "text_primary",
+      "value": "#191B20"
+    },
+    {
+      "name": "text_secondary",
+      "value": "#616773"
+    },
+    {
+      "name": "text_muted",
+      "value": "#737985"
+    },
+    {
+      "name": "status_text",
+      "value": "#616773"
+    },
+    {
+      "name": "accent_color",
+      "value": "#355ADB"
+    },
+    {
+      "name": "accent_content",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "warning_color",
+      "value": "#996E1A"
+    },
+    {
+      "name": "success_color",
+      "value": "#347957"
+    },
+    {
+      "name": "error_color",
+      "value": "#BD4259"
+    },
+    {
+      "name": "syntax_keyword",
+      "value": "#79518F"
+    },
+    {
+      "name": "syntax_string",
+      "value": "#367052"
+    },
+    {
+      "name": "syntax_number",
+      "value": "#956331"
+    },
+    {
+      "name": "syntax_comment",
+      "value": "#68717D"
+    },
+    {
+      "name": "syntax_function",
+      "value": "#8A5B3D"
+    },
+    {
+      "name": "syntax_type",
+      "value": "#356D78"
+    },
+    {
+      "name": "syntax_property",
+      "value": "#496A8C"
+    }
+  ]
+}
