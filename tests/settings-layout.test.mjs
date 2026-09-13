@@ -45,3 +45,15 @@ test('back returns from details, exits wide root settings, and preserves compact
   assert.deepEqual(plain(nav.backSettingsPage(credentialPicker, 940)), ['overview', 'connections', 'host']);
   assert.deepEqual(plain(nav.backSettingsPage(['host'], 940)), []);
 });
+
+test('terminal appearance is an independent settings category and folding preserves its route', () => {
+  const terminal = nav.selectSettingsCategory(['overview', 'connections', 'host'], 'terminal');
+  assert.deepEqual(plain(terminal), ['overview', 'terminal']);
+  assert.equal(nav.settingsCategory(terminal), 'terminal');
+  assert.equal(nav.selectSettingsCategory(terminal, 'terminal'), terminal);
+  assert.equal(nav.settingsRootDetail(terminal), true);
+  assert.equal(nav.adaptSettingsPages(terminal, 390), terminal);
+  assert.equal(nav.adaptSettingsPages(terminal, 940), terminal);
+  assert.deepEqual(plain(nav.backSettingsPage(terminal, 390)), ['overview']);
+  assert.deepEqual(plain(nav.backSettingsPage(terminal, 940)), []);
+});

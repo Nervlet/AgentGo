@@ -4,6 +4,7 @@ import { CredentialVault } from './CredentialVault';
 import { DeviceCredentialStorage } from './DeviceCredentialStorage';
 import { HuksCredentialCipher } from './HuksCredentialCipher';
 import { DeviceVaultAccess } from './DeviceVaultAccess';
+import { ConnectionCredentials } from './ConnectionCredentials';
 
 export class CredentialRuntime {
   private static instance?: CredentialVault;
@@ -17,6 +18,7 @@ export class CredentialRuntime {
     return CredentialRuntime.instance;
   }
   static newId(): string { return 'credential-' + util.generateRandomUUID(true); }
+  static connections(): ConnectionCredentials { return new ConnectionCredentials(CredentialRuntime.vault()); }
   static foreground(active: boolean): void { CredentialRuntime.instance?.foreground(active); }
   static lock(): void { CredentialRuntime.instance?.lock(); }
 }

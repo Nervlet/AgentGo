@@ -22,11 +22,58 @@ function harness() {
     }
   };
   const access = { async authenticate() { authCalls++; await approve(); } };
-  return { vault: new CredentialVault(storage, cipher, access, () => time), records: () => records,
+  return { vault: new CredentialVault(storage, cipher, access, () => time), cipher, records: () => records,
     time: value => { time = value; }, authCalls: () => authCalls, approve: value => { approve = value; }, failWrite: value => { failWrite = value; } };
 }
 const info = (id = 'credential-test', kind = 'password') => ({ id, kind, name: 'Test', publicKey: '', fingerprint: '', algorithm: '', encryptedKey: false, createdAt: 1000 });
 const value = { kind: 'password', secret: 'sensitive-password', passphrase: '' };
+const { ConnectionCredentials } = loadEts('entry/src/main/ets/service/credentials/ConnectionCredentials.ets');
+
+test('foreground SSH and Chat use saved credentials without authentication or unlocking management', async () => {
+  const h = harness();
+  for (const kind of ['password', 'privateKey', 'apiKey']) {
+    await h.vault.save(info('credential-' + kind, kind), { kind, secret: 'fixture-' + kind, passphrase: '' });
+  }
+  h.vault.lock(); h.time(900000);
+  h.approve(async () => { throw Error('management authentication required'); });
+  const provider = new ConnectionCredentials(h.vault);
+  const secrets = await Promise.all(['password', 'privateKey', 'apiKey'].map(kind => provider.read('credential-' + kind, kind, true)));
+  assert.deepEqual(secrets.map(s => s.secret), ['fixture-password', 'fixture-privateKey', 'fixture-apiKey']);
+  assert.equal(h.authCalls(), 1); assert.equal(h.vault.isUnlocked(), false);
+  await assert.rejects(h.vault.read('credential-password', 'password', false), /锁定/);
+  await assert.rejects(h.vault.rename('credential-password', 'changed'), /authentication required/);
+  await assert.rejects(h.vault.remove('credential-password'), /authentication required/);
+  await assert.rejects(h.vault.save(info(), value), /authentication required/);
+  assert.equal(JSON.stringify(h.records()).includes('fixture-password'), false);
+});
+
+test('returning to the App resumes direct use, while background and stale reads release no secret', async () => {
+  const h = harness(); await h.vault.save(info(), value); h.vault.lock();
+  h.vault.foreground(false); h.time(1000000);
+  await assert.rejects(h.vault.readForConnection(info().id, 'password'), /返回 App/);
+  h.vault.foreground(true);
+  assert.equal((await h.vault.readForConnection(info().id, 'password')).secret, value.secret);
+  const open = h.cipher.open; let release, entered;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  h.cipher.open = async record => { entered(); await new Promise(resolve => { release = resolve; }); return open(record); };
+  const reading = h.vault.readForConnection(info().id, 'password'); await waiting;
+  h.vault.foreground(false); h.vault.foreground(true); release();
+  await assert.rejects(reading, /取消/);
+  assert.equal(h.authCalls(), 1);
+});
+
+test('connection reads validate purpose, deletion and ciphertext and never reuse cached plaintext', async () => {
+  const h = harness(); await h.vault.save(info(), value); h.vault.lock();
+  await assert.rejects(h.vault.readForConnection(info().id, 'pluginToken'), /类型/);
+  await assert.rejects(h.vault.readForConnection(info().id, 'privateKey'), /不匹配/);
+  const first = await h.vault.readForConnection(info().id, 'password'); first.secret = '';
+  assert.equal((await h.vault.readForConnection(info().id, 'password')).secret, value.secret);
+  const bytes = Buffer.from(h.records()[0].ciphertext, 'base64'); bytes[0] ^= 1;
+  h.records()[0].ciphertext = bytes.toString('base64');
+  await assert.rejects(h.vault.readForConnection(info().id, 'password'));
+  h.records().length = 0; await assert.rejects(h.vault.readForConnection(info().id, 'password'), /删除/);
+  assert.equal(h.authCalls(), 1);
+});
 test('only authenticated ciphertext persists; metadata is readable while locked and credentials are not', async () => {
   const h = harness(); await h.vault.save(info(), value);
   assert.equal(h.authCalls(), 1); assert.ok(!JSON.stringify(h.records()).includes(value.secret));
@@ -63,4 +110,26 @@ test('concurrent updates do not lose records; failed writes preserve previous di
   assert.equal(h.records().find(r => r.info.id === 'credential-0').info.name, 'Test'); h.failWrite(false);
   await h.vault.rename('credential-0', 'changed'); assert.equal(h.records().find(r => r.info.id === 'credential-0').info.name, 'changed');
   await h.vault.remove('credential-0'); await assert.rejects(h.vault.read('credential-0', 'password', false), /删除/);
+});
+
+
+test('SSH and Agent credential reads share one system unlock and receive independent secret values', async () => {
+  const h = harness(); await h.vault.save(info(), value); h.vault.lock();
+  let resolve; h.approve(() => new Promise(done => { resolve = done; }));
+  const ssh = h.vault.read(info().id, 'password', true);
+  const agent = h.vault.read(info().id, 'password', true);
+  assert.equal(h.authCalls(), 2); resolve();
+  const [sshValue, agentValue] = await Promise.all([ssh, agent]);
+  assert.equal(sshValue.secret, value.secret); assert.equal(agentValue.secret, value.secret);
+  sshValue.secret = ''; assert.equal(agentValue.secret, value.secret);
+  await h.vault.read(info().id, 'password', true); assert.equal(h.authCalls(), 2);
+});
+test('cancelling the shared unlock rejects both connection reads without exposing a secret', async () => {
+  const h = harness(); await h.vault.save(info(), value); h.vault.lock();
+  let reject; h.approve(() => new Promise((_done, fail) => { reject = fail; }));
+  const ssh = h.vault.read(info().id, 'password', true);
+  const agent = h.vault.read(info().id, 'password', true);
+  assert.equal(h.authCalls(), 2); reject(Error('cancelled'));
+  await assert.rejects(ssh, /cancelled/); await assert.rejects(agent, /cancelled/);
+  assert.equal(h.vault.isUnlocked(), false); assert.equal(h.authCalls(), 2);
 });

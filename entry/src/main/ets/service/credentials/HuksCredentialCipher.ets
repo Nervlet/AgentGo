@@ -13,7 +13,7 @@ export class HuksCredentialCipher implements CredentialCipher {
     try { await this.keyReady; } catch (error) { this.keyReady = undefined; throw new Error((error as Error).message); }
   }
   private async prepareKey(): Promise<void> {
-    if (await huks.isKeyItemExist(KEY_ALIAS, { properties: [] })) return;
+    if (await huks.hasKeyItem(KEY_ALIAS, { properties: [] })) return;
     if ((await this.storage.read()).length > 0) throw new Error('设备加密密钥不可用，请重新导入凭据');
     await huks.generateKeyItem(KEY_ALIAS, { properties: [
       { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },

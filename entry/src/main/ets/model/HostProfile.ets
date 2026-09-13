@@ -9,6 +9,12 @@ export interface HostProfile {
   authentication: AuthenticationKind;
   credentialId?: string;
   isDemo?: boolean;
+  /** Retained only as the identity of historical sessions. */
+  removed?: boolean;
+}
+
+export function isAvailableHost(host: HostProfile): boolean {
+  return host.removed !== true && host.isDemo !== true;
 }
 
 export interface HostDraft {

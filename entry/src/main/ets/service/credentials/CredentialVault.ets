@@ -1,5 +1,5 @@
 import {
-  CredentialInfo, CredentialSecret, CredentialRecord, CredentialStorage, CredentialCipher, VaultAccess, SavedCredentialProvider
+  CredentialKind, CredentialInfo, CredentialSecret, CredentialRecord, CredentialStorage, CredentialCipher, VaultAccess, SavedCredentialProvider
 } from '../../model/Credential';
 
 const UNLOCK_MS = 5 * 60 * 1000;
@@ -21,6 +21,7 @@ export class CredentialVault implements SavedCredentialProvider {
   private unlockedUntil: number = 0;
   private backgroundAt: number = -1;
   private epoch: number = 0;
+  private connectionEpoch: number = 0;
   constructor(storage: CredentialStorage, cipher: CredentialCipher, access: VaultAccess,
     clock: () => number = (): number => Date.now()) {
     this.storage = storage; this.cipher = cipher; this.access = access; this.clock = clock;
@@ -31,7 +32,10 @@ export class CredentialVault implements SavedCredentialProvider {
   }
   lock(): void { this.unlockedUntil = 0; this.epoch += 1; }
   foreground(active: boolean): void {
-    if (!active) { if (this.backgroundAt < 0) this.backgroundAt = this.clock(); }
+    if (!active) {
+      if (this.backgroundAt < 0) this.backgroundAt = this.clock();
+      this.connectionEpoch += 1;
+    }
     else {
       if (this.backgroundAt >= 0 && this.clock() - this.backgroundAt >= BACKGROUND_MS) this.lock();
       this.backgroundAt = -1;
@@ -57,29 +61,46 @@ export class CredentialVault implements SavedCredentialProvider {
     records.forEach((record: CredentialRecord) => {
       const info = record?.info;
       if (!info || !/^[a-zA-Z0-9-]{1,100}$/.test(info.id) || ids.has(info.id) ||
-        typeof info.name !== 'string' || (info.kind !== 'privateKey' && info.kind !== 'password') ||
+        typeof info.name !== 'string' || (info.kind !== 'privateKey' && info.kind !== 'password' && info.kind !== 'apiKey' && info.kind !== 'pluginToken') ||
         typeof info.publicKey !== 'string' || typeof info.fingerprint !== 'string' ||
         typeof record.nonce !== 'string' || typeof record.ciphertext !== 'string') throw new Error('凭据库数据损坏');
       ids.add(info.id);
     });
     return records;
   }
-  async list(): Promise<CredentialInfo[]> {
+  // Existing SSH callers only see SSH credentials. Other consumers select their own purpose explicitly.
+  async list(kinds: CredentialKind[] = ['privateKey', 'password']): Promise<CredentialInfo[]> {
     await this.serial.catch(() => {});
-    return (await this.records()).map((record: CredentialRecord) => publicInfo(record.info));
+    return (await this.records()).filter((record: CredentialRecord) => kinds.includes(record.info.kind))
+      .map((record: CredentialRecord) => publicInfo(record.info));
   }
   async read(id: string, kind: string, unlock: boolean): Promise<CredentialSecret> {
     if (unlock) await this.unlock();
-    this.requireUnlocked(); const epoch = this.epoch;
+    return this.readSecret(id, kind, true);
+  }
+  /** Using a saved credential in the foreground does not unlock credential management. */
+  async readForConnection(id: string, kind: string): Promise<CredentialSecret> {
+    if (kind !== 'password' && kind !== 'privateKey' && kind !== 'apiKey') throw new Error('不支持的连接凭据类型');
+    return this.readSecret(id, kind, false);
+  }
+  private requireReadAccess(management: boolean): void {
+    if (management) this.requireUnlocked();
+    else if (this.backgroundAt >= 0) throw new Error('请返回 App 后连接');
+  }
+  private async readSecret(id: string, kind: string, management: boolean): Promise<CredentialSecret> {
+    this.requireReadAccess(management); const epoch = this.epoch; const connectionEpoch = this.connectionEpoch;
     await this.serial.catch(() => {});
     const record = (await this.records()).find((item: CredentialRecord) => item.info.id === id);
     if (!record) throw new Error('保存的凭据已删除，请重新选择');
     if (record.info.kind !== kind) throw new Error('凭据类型与连接认证方式不匹配');
     const value = JSON.parse(await this.cipher.open(record)) as CredentialSecret;
-    this.requireUnlocked();
-    if (epoch !== this.epoch || value.kind !== kind || typeof value.secret !== 'string' ||
-      !value.secret || typeof value.passphrase !== 'string') throw new Error('凭据不可用，请重新导入');
-    return value;
+    try {
+      this.requireReadAccess(management);
+      if (epoch !== this.epoch || (!management && connectionEpoch !== this.connectionEpoch)) throw new Error('凭据读取已取消，请重试');
+      if (value.kind !== kind || typeof value.secret !== 'string' ||
+        !value.secret || typeof value.passphrase !== 'string') throw new Error('凭据不可用，请重新导入');
+      return value;
+    } catch (error) { value.secret = ''; value.passphrase = ''; throw new Error((error as Error).message); }
   }
   private change(action: () => Promise<void>): Promise<void> {
     this.serial = this.serial.catch(() => {}).then(action);
@@ -88,6 +109,7 @@ export class CredentialVault implements SavedCredentialProvider {
   async save(info: CredentialInfo, value: CredentialSecret): Promise<void> {
     await this.unlock();
     if (!info.name.trim() || info.name.length > 80 || !/^[a-zA-Z0-9-]{1,100}$/.test(info.id) ||
+      (info.kind !== 'privateKey' && info.kind !== 'password' && info.kind !== 'apiKey' && info.kind !== 'pluginToken') ||
       value.kind !== info.kind || !value.secret || value.secret.length > 65536 || value.passphrase.length > 4096)
       throw new Error('请检查凭据名称和内容');
     return this.change(async (): Promise<void> => {

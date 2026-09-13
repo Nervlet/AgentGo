@@ -5,7 +5,19 @@ The application packages the following components. Their license texts are inclu
 - OpenSSL 3.5.8 — Apache-2.0; [upstream release](https://github.com/openssl/openssl/releases/tag/openssl-3.5.8), license OpenSSL.txt. Copyright The OpenSSL Project Authors.
 - libssh2 — BSD-3-Clause, pinned upstream commit 8e181e7a8e2ded832be63d2e0749d8ff8dc26cd6; [source](https://github.com/libssh2/libssh2/tree/8e181e7a8e2ded832be63d2e0749d8ff8dc26cd6), license libssh2.txt. This is a pinned source snapshot, not a claim of a newer numbered release.
 - xterm.js, @xterm/addon-fit, @xterm/addon-web-links and @xterm/addon-unicode11 — MIT; exact versions are pinned in web-terminal/package-lock.json; licenses xterm.txt, addon-fit.txt, addon-web-links.txt and addon-unicode11.txt. Copyright The xterm.js authors.
+- Chat Markdown uses markdown-it 15.0.2 (MIT) and highlight.js 11.12.0 (BSD-3-Clause), bundled offline for native rendering. Exact transitive versions are pinned in `chat-markdown/package-lock.json`; their license texts are included in `chat-markdown.txt`. `chat-markdown/build.mjs` regenerates both the parser bundle and the notices.
 
 Native archive SHA-256 checksums and cross-compilation options are fixed in scripts/prepare-ssh-deps.mjs. Upstream source is unmodified; build settings disable shared libraries, optional examples/tests and zlib compression.
 
 The optional local integration test uses AsyncSSH (EPL-2.0) with cryptography and bcrypt in an ignored Python virtual environment. These testing dependencies are not distributed in the app.
+
+## Terminal fonts
+
+Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Hack are bundled unmodified. Original download URLs, release archive digests and individual TTF hashes are recorded in `web-terminal/public/fonts/manifest.json`; Vite copies the directory to `entry/src/main/resources/rawfile/terminal/fonts/` in the HAP.
+
+- JetBrains Mono — JetBrains copyright, SIL OFL 1.1; `JetBrainsMono-LICENSE.txt`.
+- Fira Code — its upstream copyright holders, SIL OFL 1.1; `FiraCode-LICENSE.txt`.
+- Hack — Source Foundry MIT, DejaVu public-domain notice and Bitstream Vera; `Hack-LICENSE.txt`.
+- Nerd Fonts — Ryan L McIntyre and contributors; top-level notice in `NerdFonts-LICENSE.txt`. Each family README preserves the release icon-set authors, source URLs, versions and license table; the `licenses/` directory retains the glyph source notices supplied in the same upstream tag. See `NerdFonts-license-audit.md` for the upstream component breakdown, including unresolved upstream labels.
+
+[Official font release](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1).

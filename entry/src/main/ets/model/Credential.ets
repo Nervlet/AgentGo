@@ -1,4 +1,4 @@
-export type CredentialKind = 'privateKey' | 'password';
+export type CredentialKind = 'privateKey' | 'password' | 'apiKey' | 'pluginToken';
 export interface CredentialInfo {
   id: string;
   name: string;

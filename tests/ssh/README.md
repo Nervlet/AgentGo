@@ -22,3 +22,36 @@ The probe compiles the application's actual Session.cpp, with AddressSanitizer a
 Each run checks the expected server fingerprint, rejects a wrong trust value and a wrong password, then authenticates using password, a plain OpenSSH private key or an encrypted OpenSSH private key. It executes shell commands, resizes PTY, sends Ctrl+C, verifies UTF-8 output, opens a second independent session, closes the first and confirms the second still works, then checks remote EOF.
 
 This does not test ArkWeb, the HarmonyOS N-API bridge, native soft-keyboard behavior, real device networking or folded/unfolded geometry. Those require the signed HAP on a device.
+
+## Non-PTY data channels
+
+Build with the same build-probe.mjs command, then run:
+
+    node tests/ssh/run-data-local.mjs
+
+This separate loopback-only fixture exercises the production Session.cpp exec and
+SFTP paths, with ASAN/UBSAN enabled. It checks absence of PTY allocation, every
+byte value through stdin/stdout, separately retained stderr, nonzero exit status,
+output after stdin EOF, more than 6 MiB of output under consumer backpressure,
+chunked binary uploads, 0600 permissions, exclusive creation without overwriting
+an existing file, absolute-path validation, and independent cancellation.
+
+Both runners require permission to listen on 127.0.0.1. A sandbox EPERM at bind
+means the integration scenarios have not run; successful probe compilation is not
+an SSH connectivity pass. Neither runner changes system sshd or uses a real host.
+
+The ArkTS SshDataTransport contract exposes stdout/stderr as separate base64 byte
+chunks. Decode incrementally across polls, retain output in the closing snapshot,
+and consider upload successful only after phase=closed and exitCode=0. A false
+writeBytes result can be backpressure; retry without dropping or resending already
+accepted chunks. finishInput drains input and sends EOF, while close cancels the
+whole connection. Failed/cancelled uploads leave a partial exclusive temporary
+file for the bootstrap owner to clean up safely.
+
+## Recorded validation
+
+On 2026-09-11 both loopback runners passed with the production Session.cpp.
+The PTY runner passed password, plain private key, encrypted private key and
+app-generated key cases; the data runner passed all exec/SFTP scenarios above,
+including the final file mode check.
+These host-side integration results do not imply device or remote Linux validation.

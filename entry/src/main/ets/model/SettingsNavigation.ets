@@ -1,5 +1,5 @@
-export type SettingsPageRoute = 'overview' | 'connections' | 'host' | 'credentials';
-export type SettingsCategory = 'connections' | 'credentials';
+export type SettingsPageRoute = 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'plugins' | 'terminal';
+export type SettingsCategory = 'connections' | 'credentials' | 'accounts' | 'plugins' | 'terminal';
 
 export function settingsUseSplit(width: number): boolean {
   return Number.isFinite(width) && width >= 600;
@@ -10,7 +10,9 @@ export function settingsSidebarWidth(width: number): number {
 }
 
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
-  return pages[pages.length - 1] === 'credentials' ? 'credentials' : 'connections';
+  const page = pages[pages.length - 1];
+  if (page === 'accounts' || page === 'plugins' || page === 'credentials' || page === 'terminal') return page;
+  return 'connections';
 }
 
 /** A wide overview selects its first category; resizing an editor never changes its route. */
@@ -25,7 +27,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'connections' || page === 'credentials') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'plugins' || page === 'terminal') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.

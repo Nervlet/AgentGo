@@ -1,8 +1,14 @@
 export interface SshSnapshot { phase: string; message: string; fingerprint: string; keyType: string; output: string; }
+export interface SshDataSnapshot { phase: string; message: string; fingerprint: string; keyType: string; stdoutBase64: string; stderrBase64: string; exitCode: number; bytesTransferred: number; }
 export interface SshKeyMaterial { privateKey: string; publicKey: string; fingerprint: string; algorithm: string; encrypted: boolean; }
 declare const sshCore: {
   generateKey(): Promise<SshKeyMaterial>;
   inspectKey(privateKey: string, passphrase: string): Promise<SshKeyMaterial>;
+  createExec(hostname: string, port: number, command: string): number;
+  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number): number;
+  pollData(id: number): SshDataSnapshot;
+  writeBytes(id: number, data: ArrayBuffer): boolean;
+  finishInput(id: number): boolean;
   create(hostname: string, port: number, directory: string): number;
   poll(id: number): SshSnapshot;
   trust(id: number, fingerprint: string): boolean;

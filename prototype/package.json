@@ -1,0 +1,6 @@
+{
+  "name": "nervlet-layout-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "test": "node --test layout.test.mjs" }
+}

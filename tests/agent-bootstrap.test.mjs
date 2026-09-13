@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { loadEts } from './helpers/ets-loader.mjs';
+class Decoder {decodeToString(bytes){return new TextDecoder().decode(bytes);}}
+const util={TextDecoder:Decoder};
+const cacheApi=loadEts('entry/src/main/ets/service/agent/RemoteInstallationCache.ets',{'@kit.ArkTS':{util},'@kit.CoreFileKit':{fileIo:{}}});
+const dependencies={'@kit.ArkTS':{util},'./RemoteInstallationCache':cacheApi};
+const api=loadEts('entry/src/main/ets/service/agent/RemoteBootstrap.ets',dependencies,{setTimeout,clearTimeout});
+const {remoteShellQuote,remoteExecCommand,parseRemoteProbe,remoteVersionDirectory,remoteInstallScript,selectRemoteTarget,remoteBridgeCommand,REMOTE_INSTALLATION_MISSING_SENTINEL,REMOTE_INSTALLATION_MISSING_EXIT_CODE}=api;
+const target={platform:'darwin-arm64',asset:'remote/test.tar.gz',sha256:'a'.repeat(64),size:3};
+const manifest={format:1,version:'0.1.0',targets:[target]};
+const host={id:'host',hostname:'test',port:22,username:'user',authentication:'privateKey',credentialId:'credential-1'};
+function harness(results=[],options={}) {
+  const calls=[],channels=[],resourceReads=[],timings=[];let index=0;const timers=[];
+  const {RemoteBootstrap}=loadEts('entry/src/main/ets/service/agent/RemoteBootstrap.ets',dependencies,options.timers?{setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){}}:{setTimeout,clearTimeout});
+  const factory=()=>{
+    const config=results[index++]||{},entry={closed:0,eof:0,writes:0,opened:false};channels.push(entry);
+    const channel={
+      ready:config.ready||Promise.resolve(),done:config.done||Promise.resolve({stdout:config.stdout||'',stderr:config.stderr||'',exitCode:config.exitCode??0}),
+      async open(_host,command,upload=''){entry.opened=true;calls.push({command,upload});if(config.openError)throw Error(config.openError);},
+      async sendBytes(){entry.writes++;if(config.writeError)throw Error(config.writeError);},
+      async finishInput(){entry.eof++;if(config.eofError)throw Error(config.eofError);},close(){entry.closed++;}
+    };return channel;
+  };
+  const context={resourceManager:{async getRawFileContent(asset){resourceReads.push(asset);if(options.missing)throw Error('missing');return asset==='remote/manifest.json'?new TextEncoder().encode(JSON.stringify(options.manifest||manifest)):new Uint8Array([1,2,3]);}}};
+  return {bootstrap:new RemoteBootstrap(context,factory,()=>{},options.cache,(stage,elapsedMs)=>{timings.push({stage,elapsedMs});options.timing?.(stage,elapsedMs);}),calls,channels,timers,resourceReads,timings};
+}
+const probe='banner\nNERVLET_PROBE_V1\n/Users/test\nDarwin\narm64\n';
+test('POSIX wrapper safely preserves quotes and shell metacharacters through the login shell',()=>{
+  const value="a'b ; $(printf unexpected) \"quoted\"";
+  const result=spawnSync('/bin/sh',['-c',remoteExecCommand('printf %s '+remoteShellQuote(value))],{encoding:'utf8'});
+  assert.equal(result.status,0);assert.equal(result.stdout,value);assert.throws(()=>remoteShellQuote('bad\0path'),/无效/);
+});
+test('probe validates home and platform while tolerating earlier login banners',()=>{
+  const parsed=parseRemoteProbe(probe);assert.equal(parsed.home,'/Users/test');assert.equal(parsed.platform,'darwin-arm64');
+  assert.throws(()=>parseRemoteProbe(probe.replace('arm64','x86_64')),/第一版/);
+  assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V1\nrelative\nLinux\nx86_64'),/目录无效/);
+  assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V1\n/home/a\nextra\nLinux\nx86_64'),/目录无效/);
+});
+test('manifest rejects ambiguous duplicate targets, traversal and unknown sizes',()=>{
+  assert.equal(selectRemoteTarget(manifest,'darwin-arm64'),target);
+  assert.throws(()=>selectRemoteTarget({...manifest,targets:[target,target]},'darwin-arm64'),/校验信息无效/);
+  assert.throws(()=>selectRemoteTarget({...manifest,targets:[{...target,asset:'../code.tar.gz'}]},'darwin-arm64'),/校验信息无效/);
+  assert.throws(()=>selectRemoteTarget({...manifest,targets:[{...target,size:NaN}]},'darwin-arm64'),/校验信息无效/);
+});
+test('same-version rebuilds have different immutable install destinations',()=>{
+  const first=remoteVersionDirectory('/home/u/.nervlet/remote','0.1.0',target);
+  const second=remoteVersionDirectory('/home/u/.nervlet/remote','0.1.0',{...target,sha256:'b'.repeat(64)});
+  assert.notEqual(first,second);assert.match(first,/aaaaaaaaaaaa$/);
+});
+test('installation script locks publication and cleans only attempt-owned temporary paths',()=>{
+  const dest="/tmp/user's space/version",archive="/tmp/user's space/incoming.tar.gz",stage=dest+'.staging-token';
+  const script=remoteInstallScript(dest,archive,stage,target.sha256,'0.1.0');
+  const parsed=spawnSync('/bin/sh',['-n'],{input:script,encoding:'utf8'});assert.equal(parsed.status,0,parsed.stderr);
+  assert.match(script,/install-lock/);assert.match(script,/trap .* EXIT/);assert.match(script,/exit 75/);
+  assert.ok(script.indexOf('actualVersion=')<script.indexOf("/.ready"));assert.ok(script.indexOf('actualVersion=')<script.indexOf('if ! mv '));
+  assert.ok(!script.includes('rm -rf '+remoteShellQuote(dest)+';'));assert.ok(script.includes('if ! mv '+remoteShellQuote(stage)+' '+remoteShellQuote(dest)));
+});
+test('missing runtime or invalid manifest fails before opening an SSH channel',async()=>{
+  const h=harness([],{missing:true});await assert.rejects(h.bootstrap.prepare(host),/缺少远端运行组件/);assert.equal(h.calls.length,0);
+  const invalid=harness([],{manifest:{...manifest,targets:[{...target,sha256:'bad'}]}});await assert.rejects(invalid.bootstrap.prepare(host),/校验信息无效/);assert.equal(invalid.calls.length,0);
+});
+test('unknown command exit code is not accepted as successful setup',async()=>{
+  const h=harness([{stdout:probe,exitCode:-1}]);await assert.rejects(h.bootstrap.prepare(host),/退出码 -1/);assert.equal(h.channels[0].closed,1);
+});
+test('already installed exact content skips upload and returns the hashed runtime path',async()=>{
+  const h=harness([{stdout:probe},{stdout:target.sha256}]);const result=await h.bootstrap.prepare(host);
+  assert.equal(h.calls.length,2);assert.ok(h.calls.every(c=>c.command.startsWith('/bin/sh -c ')));assert.match(result.command,/aaaaaaaaaaaa\/bin\/node/);assert.match(result.command,/remote\/src\/cli.mjs/);
+});
+test('failed upload never runs extraction or marks ready and closes all opened channels',async()=>{
+  const h=harness([{stdout:probe},{},{},{writeError:'transfer broke'},{}]);await assert.rejects(h.bootstrap.prepare(host),/transfer broke/);
+  assert.equal(h.calls.filter(c=>c.upload).length,1);assert.equal(h.channels[3].eof,0);assert.ok(h.channels[3].closed>=1);
+  assert.ok(!h.calls.some(c=>c.command.includes('actualVersion=')));assert.ok(h.calls.at(-1).command.includes('rm -f'));
+});
+test('successful transfer sends EOF and waits for completion before installation',async()=>{
+  const h=harness([{stdout:probe},{},{},{},{}]);const result=await h.bootstrap.prepare(host);
+  assert.equal(h.channels[3].eof,1);assert.equal(h.channels[3].writes,1);assert.ok(h.calls[4].command.includes('actualVersion='));assert.equal(result.version,'0.1.0');
+});
+test('bootstrap command timeout closes the stalled channel and does not install',async()=>{
+  const h=harness([{done:new Promise(()=>{})}],{timers:true});const pending=h.bootstrap.prepare(host);
+  for(let i=0;i<40;i++)await Promise.resolve();assert.equal(h.timers.length,1);h.timers[0]();
+  await assert.rejects(pending,/超时/);assert.ok(h.channels[0].closed>=1);assert.equal(h.calls.length,1);
+});
+
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+async function installFixture(fn) {
+  const base=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-installer-fixture-'));
+  try {
+    const payload=path.join(base,'payload');await fs.mkdir(path.join(payload,'bin'),{recursive:true});await fs.mkdir(path.join(payload,'remote/src'),{recursive:true});
+    // Deliberately fake health executable for installer state tests; never published as runtime assets.
+    await fs.writeFile(path.join(payload,'bin/node'),'#!/bin/sh\nprintf %s 0.1.0\n',{mode:0o700});await fs.writeFile(path.join(payload,'remote/src/cli.mjs'),'// installer fixture only');
+    const archive=path.join(base,"incoming's file.tar.gz");const made=spawnSync('/usr/bin/tar',['-czf',archive,'-C',payload,'bin','remote'],{encoding:'utf8'});assert.equal(made.status,0,made.stderr);
+    const hash=createHash('sha256').update(await fs.readFile(archive)).digest('hex');const destination=path.join(base,"version's directory"),stage=destination+'.staging-owned';
+    await fn({base,archive,hash,destination,stage});
+  }finally{await fs.rm(base,{recursive:true,force:true});}
+}
+test('local installer fixture publishes validated stage and removes its archive and lock',()=>installFixture(async f=>{
+  const result=spawnSync('/bin/sh',['-c',remoteInstallScript(f.destination,f.archive,f.stage,f.hash,'0.1.0')],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
+  assert.equal(await fs.readFile(path.join(f.destination,'.ready'),'utf8'),f.hash);
+  for(const gone of [f.stage,f.archive,f.destination+'.install-lock']) await assert.rejects(fs.access(gone),{code:'ENOENT'});
+}));
+test('hash failure cleans temporary inputs while preserving an existing installation',()=>installFixture(async f=>{
+  await fs.mkdir(f.destination);await fs.writeFile(path.join(f.destination,'.ready'),'old-working-installation');
+  const result=spawnSync('/bin/sh',['-c',remoteInstallScript(f.destination,f.archive,f.stage,'0'.repeat(64),'0.1.0')],{encoding:'utf8'});assert.notEqual(result.status,0);
+  assert.equal(await fs.readFile(path.join(f.destination,'.ready'),'utf8'),'old-working-installation');
+  for(const gone of [f.stage,f.archive,f.destination+'.install-lock']) await assert.rejects(fs.access(gone),{code:'ENOENT'});
+}));
+test('an existing install lock refuses publication without deleting another installer lock',()=>installFixture(async f=>{
+  await fs.mkdir(f.destination+'.install-lock');await fs.writeFile(path.join(f.destination+'.install-lock','owner'),'other-client');
+  const result=spawnSync('/bin/sh',['-c',remoteInstallScript(f.destination,f.archive,f.stage,f.hash,'0.1.0')],{encoding:'utf8'});assert.equal(result.status,75);
+  assert.equal(await fs.readFile(path.join(f.destination+'.install-lock','owner'),'utf8'),'other-client');await assert.rejects(fs.access(f.destination),{code:'ENOENT'});await assert.rejects(fs.access(f.archive),{code:'ENOENT'});
+}));
+
+
+function cachedRecord(overrides={}) {
+  return {key:cacheApi.remoteInstallationKey(host),home:'/Users/test',platform:target.platform,version:manifest.version,
+    sha256:target.sha256,verifiedAt:123,...overrides};
+}
+function cacheHarness(record) {
+  return {record,writes:[],removals:[],get(){return this.record;},put(host,value){this.writes.push({host,value});this.record=value;},remove(host){this.removals.push(host);this.record=undefined;}};
+}
+test('validated cached installation returns a guarded bridge without opening any SSH channel',async()=>{
+  const cache=cacheHarness(cachedRecord()),h=harness([],{cache});
+  const result=await h.bootstrap.cached(host);
+  assert.equal(result.version,manifest.version);assert.ok(result.command.startsWith('/bin/sh -c '));
+  assert.ok(result.command.includes(REMOTE_INSTALLATION_MISSING_SENTINEL));assert.equal(h.calls.length,0);
+  assert.equal(cache.writes.length,0,'only an authenticated hello may promote installation metadata');
+  await h.bootstrap.cached(host);assert.deepEqual(h.resourceReads,['remote/manifest.json']);
+  assert.deepEqual(h.timings.map(item=>item.stage),['manifest']);
+});
+test('cache misses on different versions, full hashes, platforms or SSH identities',async()=>{
+  for(const change of [
+    {version:'0.2.0'}, {sha256:'a'.repeat(12)+'b'.repeat(52)}, {platform:'linux-x64'},
+    {key:cacheApi.remoteInstallationKey({...host,username:'another-user'})},
+    {key:cacheApi.remoteInstallationKey({...host,credentialId:'another-key'})},
+    {home:'relative'}, {home:'/home/bad\npath'}
+  ]) {
+    const h=harness([],{cache:cacheHarness(cachedRecord(change))});
+    assert.equal(await h.bootstrap.cached(host),undefined);assert.equal(h.calls.length,0);
+  }
+  const standalone=harness();assert.equal(await standalone.bootstrap.cached(host),undefined);assert.equal(standalone.calls.length,0);
+});
+test('cold prepare returns a candidate and only explicit remember writes it after hello',async()=>{
+  const cache=cacheHarness(undefined),h=harness([{stdout:probe},{stdout:target.sha256}],{cache});
+  assert.equal(await h.bootstrap.cached(host),undefined);
+  const result=await h.bootstrap.prepare(host);
+  assert.equal(result.cacheRecord.key,cacheApi.remoteInstallationKey(host));assert.equal(result.cacheRecord.home,'/Users/test');
+  assert.equal(result.cacheRecord.sha256,target.sha256);assert.equal(cache.writes.length,0);
+  assert.deepEqual(h.resourceReads,['remote/manifest.json'],'full fallback reuses the validated manifest');
+  h.bootstrap.remember({...host,username:'other'},result);assert.equal(cache.writes.length,0);
+  h.bootstrap.remember(host,result);assert.equal(cache.writes.length,1);
+  const fast=await h.bootstrap.cached(host);assert.equal(fast.command,result.command);assert.equal(h.calls.length,2);
+  h.bootstrap.invalidate(host);assert.equal(cache.removals.length,1);assert.equal(await h.bootstrap.cached(host),undefined);
+});
+test('stage timing reports failed work without changing its error or recording private fields',async()=>{
+  const h=harness([{stdout:probe},{},{},{writeError:'synthetic upload failure'},{}],{timing(){throw Error('ignored observer');}});
+  await assert.rejects(h.bootstrap.prepare(host),/synthetic upload failure/);
+  assert.deepEqual(h.timings.map(item=>item.stage),['manifest','probe','marker','asset','directories','upload','cleanup']);
+  for(const item of h.timings){assert.deepEqual(Object.keys(item),['stage','elapsedMs']);assert.ok(item.elapsedMs>=0);}
+  const missing=harness([],{missing:true});await assert.rejects(missing.bootstrap.cached(host),/缺少远端运行组件/);
+  assert.deepEqual(missing.timings.map(item=>item.stage),['manifest']);
+});
+test('bridge guard uses exact sentinel only for a missing or incomplete installation',()=>installFixture(async f=>{
+  const base=path.join(f.base,"data's base");await fs.mkdir(f.destination,{recursive:true});
+  const command=remoteBridgeCommand(f.destination,base,f.hash);
+  const missing=()=>{
+    const result=spawnSync('/bin/sh',['-c',command],{encoding:'utf8'});
+    assert.equal(result.status,REMOTE_INSTALLATION_MISSING_EXIT_CODE);assert.equal(result.stdout,'');
+    assert.equal(result.stderr,REMOTE_INSTALLATION_MISSING_SENTINEL+'\n');
+  };
+  missing();await fs.mkdir(path.join(f.destination,'bin'));await fs.mkdir(path.join(f.destination,'remote/src'),{recursive:true});
+  await fs.writeFile(path.join(f.destination,'bin/node'),'#!/bin/sh\nprintf "%s\\n" "$@"\n',{mode:0o700});missing();
+  await fs.writeFile(path.join(f.destination,'remote/src/cli.mjs'),'// fixture');missing();
+  await fs.writeFile(path.join(f.destination,'.ready'),f.hash.slice(0,12)+'f'.repeat(52));missing();
+  await fs.writeFile(path.join(f.destination,'.ready'),f.hash);
+  const ready=spawnSync('/bin/sh',['-c',command],{encoding:'utf8'});
+  assert.equal(ready.status,0,ready.stderr);assert.equal(ready.stderr,'');
+  assert.deepEqual(ready.stdout.trimEnd().split('\n'),[path.join(f.destination,'remote/src/cli.mjs'),'bridge','--data-dir',path.join(base,'data')]);
+  await fs.writeFile(path.join(f.destination,'bin/node'),'#!/bin/sh\nprintf %s "bridge failure" >&2\nexit 23\n',{mode:0o700});
+  const failed=spawnSync('/bin/sh',['-c',command],{encoding:'utf8'});
+  assert.equal(failed.status,23);assert.equal(failed.stderr,'bridge failure');
+}));
+for(const damage of ['marker','node','cli']) {
+  test('repair '+damage+' damage preserves the previous tree and shared session data',()=>installFixture(async f=>{
+    await fs.mkdir(f.destination,{recursive:true});
+    const copied=spawnSync('/usr/bin/tar',['-xzf',f.archive,'-C',f.destination],{encoding:'utf8'});assert.equal(copied.status,0,copied.stderr);
+    await fs.writeFile(path.join(f.destination,'.ready'),damage==='marker'?'wrong-complete-hash':f.hash);
+    await fs.writeFile(path.join(f.destination,'keep-old-tree'),'old process resource');
+    if(damage==='node')await fs.unlink(path.join(f.destination,'bin/node'));
+    if(damage==='cli')await fs.unlink(path.join(f.destination,'remote/src/cli.mjs'));
+    const data=path.join(f.base,'data');await fs.mkdir(data);await fs.writeFile(path.join(data,'session.json'),'retained conversation');
+    const result=spawnSync('/bin/sh',['-c',remoteInstallScript(f.destination,f.archive,f.stage,f.hash,'0.1.0')],{encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);assert.equal(await fs.readFile(path.join(f.destination,'.ready'),'utf8'),f.hash);
+    await fs.access(path.join(f.destination,'bin/node'));await fs.access(path.join(f.destination,'remote/src/cli.mjs'));
+    assert.equal(await fs.readFile(path.join(f.stage+'.previous','keep-old-tree'),'utf8'),'old process resource');
+    assert.equal(await fs.readFile(path.join(data,'session.json'),'utf8'),'retained conversation');
+    await assert.rejects(fs.access(f.stage),{code:'ENOENT'});await assert.rejects(fs.access(f.archive),{code:'ENOENT'});
+  }));
+}
+test('invalid new stage is rejected before moving an incomplete existing installation',()=>installFixture(async f=>{
+  await fs.mkdir(f.destination);await fs.writeFile(path.join(f.destination,'retain'),'old incomplete installation');
+  const result=spawnSync('/bin/sh',['-c',remoteInstallScript(f.destination,f.archive,f.stage,f.hash,'9.9.9')],{encoding:'utf8'});
+  assert.notEqual(result.status,0);assert.equal(await fs.readFile(path.join(f.destination,'retain'),'utf8'),'old incomplete installation');
+  await assert.rejects(fs.access(f.stage+'.previous'),{code:'ENOENT'});await assert.rejects(fs.access(f.stage),{code:'ENOENT'});
+}));

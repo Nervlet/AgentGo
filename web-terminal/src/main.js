@@ -4,13 +4,18 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import '@xterm/xterm/css/xterm.css';
 import './terminal.css';
+import { createTerminalFontLoader, createTerminalAppearanceController, readTerminalAppearance, SYSTEM_MONO_FAMILY } from './terminal-fonts.js';
 
 const darkTheme = {
   background: '#101114',
+  overviewRulerBorder: '#101114',
   foreground: '#ECEDEF',
   cursor: '#D7D9DF',
   cursorAccent: '#0B101B',
   selectionBackground: '#285B8F99',
+  scrollbarSliderBackground: '#45495288',
+  scrollbarSliderHoverBackground: '#676D7988',
+  scrollbarSliderActiveBackground: '#858D9B99',
   black: '#1B2433',
   red: '#FF6B78',
   green: '#52E6C4',
@@ -31,10 +36,14 @@ const darkTheme = {
 
 const lightTheme = {
   background: '#FFFFFF',
+  overviewRulerBorder: '#FFFFFF',
   foreground: '#263244',
   cursor: '#078F77',
   cursorAccent: '#FFFFFF',
   selectionBackground: '#77B8E955',
+  scrollbarSliderBackground: '#8A94A066',
+  scrollbarSliderHoverBackground: '#75809088',
+  scrollbarSliderActiveBackground: '#626D7C99',
   black: '#253043',
   red: '#C93C4C',
   green: '#078F77',
@@ -54,6 +63,8 @@ const lightTheme = {
 };
 
 const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+const initialColorMode = window.nativeBridge?.getColorMode?.() ?? (colorScheme.matches ? 'dark' : 'light');
+document.documentElement.dataset.colorMode = initialColorMode;
 
 function setColorMode(colorMode) {
   const isDark = colorMode === 'dark';
@@ -61,6 +72,7 @@ function setColorMode(colorMode) {
   terminal.options.theme = isDark ? darkTheme : lightTheme;
 }
 
+const initialAppearance = readTerminalAppearance(window.nativeBridge);
 const terminal = new Terminal({
   // Required by the Unicode width provider; the bridge only exposes our terminalApi below.
   allowProposedApi: true,
@@ -69,19 +81,69 @@ const terminal = new Terminal({
   cursorBlink: true,
   cursorStyle: 'bar',
   // xterm sizes every cell from the font metrics; proportional UI fonts stretch ASCII spacing.
-  fontFamily: '"Noto Sans Mono", monospace',
-  fontSize: 14,
+  fontFamily: SYSTEM_MONO_FAMILY,
+  fontSize: initialAppearance.fontSize,
   fontWeight: '400',
-  fontWeightBold: '600',
+  fontWeightBold: '700',
   lineHeight: 1.18,
   scrollback: 10000,
   smoothScrollDuration: 80,
-  theme: colorScheme.matches ? darkTheme : lightTheme
+  // xterm 6 shares this width with its custom scrollbar and FitAddon.
+  overviewRuler: { width: 4, showTopBorder: false, showBottomBorder: false },
+  theme: initialColorMode === 'dark' ? darkTheme : lightTheme
 });
 
 // Match modern shells: emoji such as the prompt's globe occupy two cells.
 terminal.loadAddon(new Unicode11Addon());
 terminal.unicode.activeVersion = '11';
+
+let viewportGeneration = 0;
+let restoringViewport = true;
+let restoreEpoch = 0;
+let fittingViewport = false;
+let terminalActive = true;
+let terminalOpened = false;
+let pendingAppearanceViewport;
+
+function captureViewport() {
+  const buffer = terminal.buffer.active;
+  return {
+    generation: viewportGeneration, columns: terminal.cols,
+    viewportY: buffer.viewportY, baseY: buffer.baseY,
+    followOutput: buffer.viewportY >= buffer.baseY,
+    anchor: buffer.getLine(buffer.viewportY)?.translateToString(true).slice(0, 256) ?? ''
+  };
+}
+
+function restoreViewport(saved) {
+  if (!saved || saved.generation !== viewportGeneration || saved.followOutput) {
+    terminal.scrollToBottom();
+    return;
+  }
+  const buffer = terminal.buffer.active;
+  let line = Math.max(0, Math.min(buffer.baseY, saved.viewportY));
+  const anchor = saved.columns === terminal.cols ? saved.anchor : saved.anchor?.slice(0, 16);
+  if (anchor) {
+    let nearest = -1;
+    for (let index = 0; index <= buffer.baseY; index += 1) {
+      const text = buffer.getLine(index)?.translateToString(true) ?? '';
+      if (saved.columns === terminal.cols ? text === anchor : text.includes(anchor)) {
+        if (nearest < 0 || Math.abs(index - line) < Math.abs(nearest - line)) nearest = index;
+      }
+    }
+    if (nearest >= 0) line = nearest;
+  }
+  terminal.scrollToLine(line);
+}
+
+function reportViewport() {
+  if (!restoringViewport && !fittingViewport) {
+    window.nativeBridge?.viewportChanged?.(JSON.stringify(captureViewport()));
+  }
+}
+
+terminal.onScroll(reportViewport);
+window.addEventListener('pagehide', reportViewport);
 
 const fitAddon = new FitAddon();
 terminal.loadAddon(fitAddon);
@@ -89,13 +151,22 @@ terminal.loadAddon(new WebLinksAddon((event, uri) => {
   event.preventDefault();
   window.nativeBridge?.openLink?.(uri);
 }));
-terminal.open(document.getElementById('terminal'));
 
 let lastColumns = 0;
 let lastRows = 0;
 
-function fitAndNotify() {
-  fitAddon.fit();
+function fitAndNotify(savedViewport) {
+  if (!terminalActive || !terminalOpened) return;
+  // requestAnimationFrame supplies a timestamp, so only accept an actual viewport object.
+  const provided = savedViewport && typeof savedViewport === 'object' ? savedViewport : pendingAppearanceViewport;
+  const saved = restoringViewport ? undefined : provided ?? captureViewport();
+  pendingAppearanceViewport = undefined;
+  fittingViewport = true;
+  try {
+    fitAddon.fit();
+    if (saved) restoreViewport(saved);
+  } finally { fittingViewport = false; }
+  reportViewport();
   if (terminal.cols !== lastColumns || terminal.rows !== lastRows) {
     lastColumns = terminal.cols;
     lastRows = terminal.rows;
@@ -103,12 +174,84 @@ function fitAndNotify() {
   }
 }
 
+const appearanceController = createTerminalAppearanceController({
+  initialAppearance,
+  loadFont: createTerminalFontLoader({ FontFace: window.FontFace, fonts: document.fonts }),
+  apply(options) {
+    // Capture before changing cell metrics. Hidden terminals defer fit until they become active.
+    const saved = restoringViewport ? undefined : captureViewport();
+    fittingViewport = true;
+    try {
+      terminal.options.fontFamily = options.fontFamily;
+      terminal.options.fontSize = options.fontSize;
+      terminal.options.fontWeight = options.fontWeight;
+      terminal.options.fontWeightBold = options.fontWeightBold;
+      if (!terminalOpened) {
+        terminal.open(document.getElementById('terminal'));
+        terminalOpened = true;
+        requestAnimationFrame(() => {
+          fitAndNotify();
+          window.nativeBridge?.terminalReady?.();
+        });
+      }
+    } finally { fittingViewport = false; }
+    pendingAppearanceViewport = saved;
+    fitAndNotify(saved);
+  },
+  onStatus(state) {
+    window.nativeBridge?.terminalAppearanceChanged?.(JSON.stringify(state));
+  }
+});
+
 window.terminalApi = {
+  setAppearance(appearance) {
+    return appearanceController.setAppearance(appearance);
+  },
+  setActive(value) {
+    const wasActive = terminalActive;
+    terminalActive = value === true;
+    // Native ignores resize while its pane is hidden, including a pre-ready initial fit.
+    // On reveal send the current geometry once even if the Web layout did not change.
+    if (terminalActive && !wasActive) { lastColumns = 0; lastRows = 0; }
+    if (terminalActive) requestAnimationFrame(fitAndNotify);
+    else { reportViewport(); terminal.blur(); }
+  },
+  setReadOnly(value) {
+    terminal.options.disableStdin = value === true;
+    terminal.options.cursorBlink = value !== true;
+  },
   writeBase64(encoded) {
     const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
     terminal.write(bytes);
   },
-  reset() { terminal.reset(); },
+  beginRestore(generation) {
+    viewportGeneration = generation;
+    restoreEpoch += 1;
+    restoringViewport = true;
+  },
+  endRestore(saved) {
+    const epoch = restoreEpoch;
+    // xterm parses output asynchronously. Restore only after all replayed writes are applied.
+    terminal.write('', () => {
+      if (epoch !== restoreEpoch) return;
+      restoreViewport(saved);
+      restoringViewport = false;
+      reportViewport();
+      // Reveal the native Web surface only after theme, replay and a render frame are ready.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (epoch === restoreEpoch) window.nativeBridge?.terminalRendered?.(viewportGeneration);
+      }));
+    });
+  },
+  reset(generation = viewportGeneration + 1) {
+    restoreEpoch += 1;
+    viewportGeneration = generation;
+    restoringViewport = true;
+    terminal.reset();
+    terminal.scrollToBottom();
+    restoringViewport = false;
+    reportViewport();
+  },
   write(data) {
     terminal.write(data);
   },
@@ -133,13 +276,10 @@ window.terminalApi = {
 };
 
 terminal.onData((data) => {
-  window.nativeBridge?.sendInput?.(data);
+  if (terminalActive) window.nativeBridge?.sendInput?.(data);
 });
 
 new ResizeObserver(() => fitAndNotify()).observe(document.body);
 
-requestAnimationFrame(() => {
-  fitAndNotify();
-
-  window.nativeBridge?.terminalReady?.();
-});
+// Native readiness waits for the selected local regular and bold faces (or bounded fallback).
+void appearanceController.setAppearance(initialAppearance);

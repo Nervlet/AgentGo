@@ -105,7 +105,9 @@ function harness() {
       values = new Map(durable);
       return makeStore();
     },
-    savedValues() { return Array.from(durable.values()); }
+    savedValues() { return Array.from(durable.values()); },
+    savedEntries() { return new Map(durable); },
+    seedEntries(entries) { values = new Map(entries); durable = new Map(values); }
   };
 }
 
@@ -235,7 +237,7 @@ test('save takes a snapshot immediately and serializes concurrent draft writes',
   assert.equal((await store.load()).tasks[0].draft, 'last');
 });
 
-test('malformed, dangling, duplicate and incomplete snapshots return an empty workbench', async () => {
+test('malformed, dangling, duplicate and incomplete snapshots fail safely without overwriting history', async () => {
   const h = harness();
   const base = normalize(h.model.demoWorkbench());
   const invalid = [
@@ -251,8 +253,13 @@ test('malformed, dangling, duplicate and incomplete snapshots return an empty wo
   ];
   for (const snapshot of invalid) {
     h.seed(snapshot);
-    assert.deepEqual(normalize(await h.store.load()), normalize(h.model.emptyWorkbench()));
+    await assert.rejects(h.store.load(), /原有记录已保留/);
+    await assert.rejects(h.store.save(h.model.emptyWorkbench()), /阻止覆盖/);
+    assert.deepEqual(h.savedValues(), [snapshot]);
   }
+  h.seed(JSON.stringify(base));
+  await h.store.load();
+  await h.store.save(base);
 });
 
 test('legacy single-value JSON remains readable', async () => {
@@ -328,36 +335,28 @@ test('real-host models remain idle; demo commands are explicitly local output', 
 });
 
 
-test('one project binds several machines and directories with isolated terminal history', async () => {
+test('each project binds one directory while separate projects retain isolated terminal history', async () => {
   const h = harness();
   const host = { id: 'mac', name: 'Mac', hostname: 'mac.local', port: 22, username: 'dev', authentication: 'privateKey', isDemo: false };
   const linux = { ...host, id: 'linux', name: 'Linux', hostname: 'linux.local' };
-  let project = h.model.newProject('Product', false);
-  project = h.model.bindProjectLocation(project, host, '~/web/', 'Frontend');
-  project = h.model.bindProjectLocation(project, host, '~/api', 'API');
-  project = h.model.bindProjectLocation(project, linux, '~/web', 'Linux checkout');
-  assert.equal(project.locations.length, 3);
-  assert.equal(project.locations[0].directory, '~/web');
-  assert.equal(project.defaultLocationId, project.locations[0].id);
-  const state = h.model.emptyWorkbench();
-  state.hosts = [host, linux]; state.projects = [project];
-  state.tasks = project.locations.map((location, index) =>
-    h.model.newProjectTask(project, location, state.hosts.find(item => item.id === location.hostId), 'Task ' + index));
+  const state = h.model.emptyWorkbench(); state.hosts = [host, linux];
+  state.projects = [[host, '~/web'], [host, '~/api'], [linux, '~/web']].map(([machine, path]) =>
+    h.model.bindProjectLocation(h.model.newProject('Product', false), machine, path));
+  assert.ok(state.projects.every(project => project.locations.length === 1));
+  assert.throws(() => h.model.bindProjectLocation(state.projects[0], linux, '~/web'), /一个项目/);
+  assert.throws(() => h.model.bindProjectLocation(state.projects[0], host, '~/api'), /一个项目/);
+  state.tasks = state.projects.map((project, index) => h.model.newProjectTask(project, project.locations[0],
+    state.hosts.find(item => item.id === project.locations[0].hostId), 'Task ' + index));
   state.workspaces = state.tasks.map((task, index) => {
     const workspace = h.model.newWorkspace(task.hostId, task.directory);
-    workspace.tabs[0].output = 'history ' + index;
-    workspace.tabs[0].input = 'draft ' + index;
-    return workspace;
+    workspace.tabs[0].output = 'history ' + index; workspace.tabs[0].input = 'draft ' + index; return workspace;
   });
   state.selectedTaskId = state.tasks[2].id;
-  assert.equal(new Set(state.workspaces.map(workspace => workspace.id)).size, 3);
   await h.store.save(state);
-  const restored = await h.restart().load();
-  assert.deepEqual(normalize(restored), normalize(state));
-  assert.deepEqual(normalize(restored.workspaces.map(workspace => workspace.tabs[0].output)), ['history 0', 'history 1', 'history 2']);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(state));
 });
 
-test('same path bindings deduplicate while different machines stay distinct', () => {
+test('same path binding is idempotent and a second machine must use another project', () => {
   const { model } = harness();
   const host = model.demoWorkbench().hosts[0];
   let project = model.newProject('demo', true);
@@ -366,7 +365,7 @@ test('same path bindings deduplicate while different machines stay distinct', ()
   assert.equal(duplicate.locations.length, 1);
   assert.equal(duplicate.defaultLocationId, project.defaultLocationId);
   assert.equal(project.locations[0].label, 'App');
-  assert.equal(model.bindProjectLocation(project, { ...host, id: 'second' }, '~/app').locations.length, 2);
+  assert.throws(() => model.bindProjectLocation(project, { ...host, id: 'second' }, '~/app'), /一个项目/);
   for (const badPath of ['relative/path', '', '~/app\ncommand', '/app\0x']) {
     assert.throws(() => model.bindProjectLocation(project, host, badPath));
   }
@@ -374,13 +373,12 @@ test('same path bindings deduplicate while different machines stay distinct', ()
   assert.equal(model.normalizeDirectory('~/'), '~/');
 });
 
-test('project rename and new default preserve existing session execution locations', async () => {
+test('project rename preserves execution address for both existing and new sessions', async () => {
   const h = harness();
   const state = h.model.demoWorkbench();
   const taskBefore = normalize(state.tasks[0]);
   const tabsBefore = normalize(state.workspaces);
-  let project = h.model.bindProjectLocation(state.projects[0], state.hosts[0], '~/another', 'Second');
-  project.name = 'Renamed'; project.defaultLocationId = project.locations[1].id;
+  const project = normalize(state.projects[0]); project.name = 'Renamed';
   state.projects = [project];
   state.tasks.forEach(task => { task.project = project.name; });
   await h.store.save(state);
@@ -390,11 +388,11 @@ test('project rename and new default preserve existing session execution locatio
   assert.equal(restored.tasks[0].hostId, taskBefore.hostId);
   assert.equal(restored.tasks[0].directory, taskBefore.directory);
   assert.deepEqual(normalize(restored.workspaces), tabsBefore);
-  const next = h.model.newProjectTask(project, project.locations[1], state.hosts[0], 'Next');
-  assert.equal(next.directory, '~/another');
+  const next = h.model.newProjectTask(project, project.locations[0], state.hosts[0], 'Next');
+  assert.equal(next.directory, taskBefore.directory);
 });
 
-test('legacy projects group across machines while demo and real projects remain separated', async () => {
+test('legacy projects split by address while demo and real projects remain separated', async () => {
   const h = harness();
   const old = legacySnapshot(h.model.demoWorkbench());
   const realHost = { ...old.hosts[0], id: 'real-host', isDemo: false };
@@ -405,10 +403,10 @@ test('legacy projects group across machines while demo and real projects remain 
   old.tasks[0].draft = 'Keep my draft'; old.workspaces[0].tabs[1].output = 'Keep terminal history';
   h.seed(JSON.stringify(old));
   const migrated = await h.store.load();
-  assert.equal(migrated.version, 2);
-  assert.equal(migrated.projects.length, 2);
-  assert.equal(migrated.projects.find(project => project.isDemo).locations.length, 2);
-  assert.equal(migrated.tasks[0].projectId, migrated.tasks[2].projectId);
+  assert.equal(migrated.version, h.model.CURRENT_WORKBENCH_VERSION);
+  assert.equal(migrated.projects.length, 3);
+  assert.ok(migrated.projects.every(project => project.locations.length === 1));
+  assert.notEqual(migrated.tasks[0].projectId, migrated.tasks[2].projectId);
   assert.notEqual(migrated.tasks[0].projectId, migrated.tasks[3].projectId);
   assert.deepEqual(normalize(migrated.tasks.map(task => task.id)), old.tasks.map(task => task.id));
   assert.equal(migrated.tasks[0].draft, 'Keep my draft');
@@ -435,7 +433,7 @@ test('project validation rejects dangling, cross-project and cross-demo executio
     const state = normalize(valid); mutate(state);
     await assert.rejects(h.store.save(state));
     h.seed(JSON.stringify(state));
-    assert.deepEqual(normalize(await h.store.load()), normalize(h.model.emptyWorkbench()));
+    await assert.rejects(h.store.load(), /原有记录已保留/);
   }
   const project = valid.projects[0], host = valid.hosts[0];
   assert.throws(() => h.model.newProjectTask(project, { ...project.locations[0], directory: '/wrong' }, host, 'Bad'));
@@ -744,7 +742,7 @@ test('setup completion reuses project location and workspace, preserves tasks an
   assert.deepEqual(normalize(await h.restart().load()), normalize(first));
 });
 
-test('setup rejects missing or demo machines, invalid paths, blank tasks and invalid ports', () => {
+test('setup rejects missing or demo machines, invalid paths and invalid ports while allowing a plain SSH session', () => {
   const h = harness();
   const draft = { ...h.onboarding.emptySetup(), hostId: 'demo-mac-mini', directory: '~/app', prompt: 'task' };
   assert.throws(() => h.onboarding.finishSetup(h.model.demoWorkbench(), draft));
@@ -754,7 +752,9 @@ test('setup rejects missing or demo machines, invalid paths, blank tasks and inv
   assert.equal(h.onboarding.setupDirectoryError('~/my project'), '');
   const state = h.model.emptyWorkbench();
   state.hosts.push({ id: 'real', name: 'Dev', hostname: 'dev.local', username: 'dev', port: 22, authentication: 'privateKey', isDemo: false });
-  assert.throws(() => h.onboarding.finishSetup(state, { ...draft, hostId: 'real', prompt: '   ' }));
+  const plainSsh = h.onboarding.finishSetup(state, { ...draft, hostId: 'real', prompt: '   ' });
+  assert.equal(plainSsh.tasks[0].title, 'SSH 终端');
+  assert.equal(plainSsh.tasks[0].draft, '');
   assert.throws(() => h.onboarding.finishSetup(state, { ...draft, hostId: 'real', directory: 'relative' }));
   for (const port of ['0', '65536', '22.5', 'abc']) {
     assert.ok(h.onboarding.setupHostError({ ...draft, hostname: 'dev.local', username: 'dev', port }));
@@ -767,14 +767,14 @@ function removalFixture(model) {
   const a = { id: 'host-a', name: 'A', hostname: 'a.local', username: 'dev', port: 22, authentication: 'privateKey', credentialId: 'shared-key', isDemo: false };
   const b = { ...a, id: 'host-b', name: 'B', hostname: 'b.local' };
   let shared = model.bindProjectLocation(model.newProject('Shared', false), a, '~/one');
-  shared = model.bindProjectLocation(shared, b, '~/two');
+  const other = model.bindProjectLocation(model.newProject('Other', false), b, '~/two');
   const onlyA = model.bindProjectLocation(model.newProject('Only A', false), a, '~/three');
   const taskA = model.newProjectTask(shared, shared.locations[0], a, 'A task');
   taskA.messages.push({ id: 'a-message', role: 'user', text: 'A history', time: 'now' });
-  const taskB = model.newProjectTask(shared, shared.locations[1], b, 'B task');
+  const taskB = model.newProjectTask(other, other.locations[0], b, 'B task');
   taskB.messages.push({ id: 'b-message', role: 'user', text: 'B history', time: 'now' });
   const wsA = model.addTool(model.newWorkspace(a.id, '~/one'), 'terminal');
-  return { version: 2, hosts: [a, b], projects: [shared, onlyA], tasks: [taskA, taskB],
+  return { version: model.CURRENT_WORKBENCH_VERSION, hosts: [a, b], projects: [shared, onlyA, other], tasks: [taskA, taskB],
     workspaces: [wsA, model.newWorkspace(b.id, '~/two')], selectedTaskId: taskA.id,
     setupDraft: { step: 2, hostId: a.id, hostname: a.hostname, username: 'dev', port: '22', directory: '~/one', prompt: 'draft' } };
 }
@@ -787,33 +787,39 @@ test('host deletion reports exactly the affected locations, local sessions and t
   assert.deepEqual(normalize(impact.terminalIds), normalize(state.workspaces[0].tabs.map(tab => tab.id)));
 });
 
-test('confirmed host deletion keeps projects, unrelated histories and shared credential bindings across restart', async () => {
+test('confirmed host deletion retires connection and locations while preserving all session history across restart', async () => {
   const h = harness(); const state = removalFixture(h.model); const before = normalize(state);
   await h.store.save(state);
   const next = hostRemoval.removeSavedHost(state, 'host-a');
   assert.deepEqual(normalize(state), before, 'the proposal does not mutate the current state');
-  assert.deepEqual(normalize(next.hosts), [before.hosts[1]]);
-  assert.equal(next.hosts[0].credentialId, 'shared-key');
-  assert.equal(next.projects.length, 2);
-  assert.equal(next.projects[0].defaultLocationId, state.projects[0].locations[1].id);
-  assert.deepEqual(normalize(next.projects[1].locations), []);
+  assert.equal(next.hosts.length, 2);
+  assert.equal(next.hosts[0].removed, true);
+  assert.equal(next.hosts[0].credentialId, undefined);
+  assert.deepEqual(normalize(next.hosts[1]), before.hosts[1]);
+  assert.equal(next.projects.length, 3);
+  assert.equal(next.projects[0].defaultLocationId, '');
+  assert.equal(next.projects[2].defaultLocationId, state.projects[2].defaultLocationId);
+  assert.equal(next.projects[1].locations[0].retired, true);
   assert.equal(next.projects[1].defaultLocationId, '');
-  assert.deepEqual(normalize(next.tasks), [before.tasks[1]]);
-  assert.deepEqual(normalize(next.workspaces), [before.workspaces[1]]);
-  assert.equal(next.selectedTaskId, state.tasks[1].id);
+  assert.deepEqual(normalize(next.tasks), before.tasks);
+  assert.deepEqual(normalize(next.workspaces), before.workspaces);
+  assert.equal(next.selectedTaskId, state.tasks[0].id);
   assert.equal(next.setupDraft, undefined);
   await h.store.save(next);
   assert.deepEqual(normalize(await h.restart().load()), normalize(next));
 });
 
-test('deleting the last connection preserves empty project shells and allows an empty home after restart', async () => {
+test('deleting the last connection leaves every session readable without any available connection', async () => {
   const h = harness(); const state = removalFixture(h.model);
   const next = hostRemoval.removeSavedHost(hostRemoval.removeSavedHost(state, 'host-a'), 'host-b');
-  assert.equal(next.hosts.length, 0); assert.equal(next.tasks.length, 0); assert.equal(next.workspaces.length, 0);
-  assert.equal(next.projects.length, 2); assert.equal(next.selectedTaskId, '');
-  assert.ok(next.projects.every(project => project.locations.length === 0 && project.defaultLocationId === ''));
+  assert.equal(next.hosts.length, 2); assert.ok(next.hosts.every(host => host.removed));
+  assert.deepEqual(normalize(next.tasks), normalize(state.tasks));
+  assert.deepEqual(normalize(next.workspaces), normalize(state.workspaces));
+  assert.equal(next.projects.length, 3); assert.equal(next.selectedTaskId, state.selectedTaskId);
+  assert.ok(next.projects.every(project => project.locations.every(location => location.retired) && project.defaultLocationId === ''));
   await h.store.save(next); assert.deepEqual(normalize(await h.restart().load()), normalize(next));
   assert.equal(hostRemoval.removeSavedHost(next, 'not-found'), next);
+  assert.equal(hostRemoval.removeSavedHost(next, 'host-a'), next);
 });
 
 test('a failed deletion snapshot retains the previous saved connections and history', async () => {
@@ -826,4 +832,286 @@ test('a failed deletion snapshot retains the previous saved connections and hist
   h.failFlush(1);
   await assert.rejects(h.store.save(next), /Simulated disk write failure/);
   assert.deepEqual(normalize(await h.restart().load()), normalize(state));
+});
+
+test('v2 snapshots upgrade to current version without rewriting identities or execution paths', async () => {
+  const h = harness(); const old = removalFixture(h.model); old.version = 2;
+  h.seed(JSON.stringify(old));
+  const restored = await h.store.load();
+  assert.equal(restored.version, h.model.CURRENT_WORKBENCH_VERSION);
+  assert.deepEqual(normalize(restored), { ...normalize(old), version: h.model.CURRENT_WORKBENCH_VERSION });
+  await h.store.save(restored);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(restored));
+});
+
+test('removed, retired, archived and workspace visibility flags persist with complete history', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  state.projects[0].archived = true; state.tasks[0].archived = true;
+  state.workspaces[0].toolsVisible = false; state.workspaces[1].toolsVisible = true;
+  state.workspaces[0].tabs[0].output = 'preserved historical terminal output';
+  const next = hostRemoval.removeSavedHost(state, 'host-a');
+  await h.store.save(next);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(next));
+  assert.equal(next.projects[0].archived, true);
+  assert.equal(next.tasks[0].archived, true);
+  assert.equal(next.workspaces[0].toolsVisible, false);
+});
+
+test('invalid lifecycle flags, active deleted-host locations and retired defaults cannot be persisted', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  const removed = hostRemoval.removeSavedHost(state, 'host-a');
+  const mutations = [
+    value => { value.hosts[0].removed = 'true'; },
+    value => { value.hosts[0].removed = true; },
+    value => { value.projects[0].archived = 1; },
+    value => { value.tasks[0].archived = 'false'; },
+    value => { value.projects[0].locations[0].retired = 'yes'; },
+    value => { value.projects[0].locations[0].retired = true; },
+    value => { value.workspaces[0].toolsVisible = 0; }
+  ];
+  for (const mutate of mutations) {
+    const bad = normalize(state); mutate(bad);
+    await assert.rejects(h.store.save(bad), /不完整/);
+  }
+  const activeDeleted = normalize(removed); activeDeleted.projects[0].locations[0].retired = false;
+  await assert.rejects(h.store.save(activeDeleted), /不完整/);
+  const credentialOnDeleted = normalize(removed); credentialOnDeleted.hosts[0].credentialId = 'key';
+  await assert.rejects(h.store.save(credentialOnDeleted), /不完整/);
+});
+
+test('address replacement is rejected while archival cleanup retains valid project bindings', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  const management = loadEts('entry/src/main/ets/model/WorkbenchManagement.ets', { './WorkbenchModels': h.model });
+  const oldTask = normalize(state.tasks[0]);
+  assert.throws(() => h.model.replaceProjectLocation(state.projects[0],
+    state.projects[0].locations[0].id, state.hosts[1], '~/replacement', 'Replacement'), /新建项目/);
+  const renamed = management.renameProject(state, state.projects[0].id, 'Renamed');
+  const archived = management.setTaskArchived(renamed, oldTask.id, true);
+  await h.store.save(archived);
+  const restored = await h.restart().load();
+  assert.equal(restored.tasks[0].locationId, oldTask.locationId);
+  assert.equal(restored.tasks[0].hostId, oldTask.hostId);
+  assert.equal(restored.tasks[0].directory, oldTask.directory);
+  const purged = management.deleteArchivedTask(restored, oldTask.id);
+  await h.store.save(purged);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(purged));
+});
+
+test('connection-first preparation saves only a host and resumable step without creating project or session data', async () => {
+  const h = harness(); const state = h.model.emptyWorkbench(); state.version = 2;
+  const before = normalize(state);
+  const draft = { ...h.onboarding.emptySetup(), hostname: ' dev.local ', username: ' dev ',
+    port: '2222', directory: '~/app', prompt: '', password: 'must-not-save', privateKey: 'must-not-save-key' };
+  const next = h.onboarding.prepareSetupHost(state, draft, 'password-id', 'password');
+  assert.equal(next.version, h.model.CURRENT_WORKBENCH_VERSION);
+  assert.equal(next.hosts.length, 1); assert.equal(next.hosts[0].hostname, 'dev.local');
+  assert.equal(next.hosts[0].username, 'dev'); assert.equal(next.hosts[0].port, 2222);
+  assert.equal(next.hosts[0].authentication, 'password'); assert.equal(next.hosts[0].credentialId, 'password-id');
+  assert.equal(next.setupDraft.step, 2); assert.equal(next.setupDraft.hostId, next.hosts[0].id);
+  assert.equal(next.projects.length, 0); assert.equal(next.tasks.length, 0); assert.equal(next.workspaces.length, 0);
+  assert.equal(next.selectedTaskId, '');
+  assert.deepEqual(normalize(state), before);
+  await h.store.save(next);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(next));
+  assert.ok(!JSON.stringify(h.savedValues()).includes('must-not-save'));
+});
+
+test('host preparation reuses active identity and leaves existing tasks, workspaces and selection unchanged', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  const before = normalize(state);
+  const draft = { ...h.onboarding.emptySetup(), hostname: ' A.LOCAL ', username: 'dev', port: '22' };
+  const reused = h.onboarding.prepareSetupHost(state, draft);
+  assert.equal(reused.hosts.length, 2); assert.equal(reused.setupDraft.hostId, 'host-a');
+  assert.equal(reused.hosts[0].credentialId, 'shared-key');
+  assert.deepEqual(normalize(reused.tasks), before.tasks);
+  assert.deepEqual(normalize(reused.projects), before.projects);
+  assert.deepEqual(normalize(reused.workspaces), before.workspaces);
+  assert.equal(reused.selectedTaskId, before.selectedTaskId);
+  const changedMode = h.onboarding.prepareSetupHost(reused, reused.setupDraft, undefined, 'password');
+  assert.equal(changedMode.hosts[0].credentialId, undefined, 'changing auth kind cannot retain a binding of the previous kind');
+  const cleared = h.onboarding.prepareSetupHost(reused, reused.setupDraft, '');
+  assert.equal(cleared.hosts[0].credentialId, undefined);
+  const rebound = h.onboarding.prepareSetupHost(cleared, cleared.setupDraft, 'password', 'password');
+  assert.equal(rebound.hosts[0].authentication, 'password');
+  assert.equal(rebound.hosts[0].credentialId, 'password');
+  assert.deepEqual(normalize(state), before);
+  await h.store.save(rebound);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(rebound));
+});
+
+test('host preparation never revives removed host identities and validates before changing state', async () => {
+  const h = harness(); const state = hostRemoval.removeSavedHost(removalFixture(h.model), 'host-a');
+  const before = normalize(state);
+  const draft = { ...h.onboarding.emptySetup(), hostname: 'a.local', username: 'dev', port: '22' };
+  assert.throws(() => h.onboarding.prepareSetupHost(state, { ...draft, hostId: 'host-a' }), /不可用/);
+  const prepared = h.onboarding.prepareSetupHost(state, draft);
+  assert.equal(prepared.hosts.length, 3);
+  assert.notEqual(prepared.setupDraft.hostId, 'host-a');
+  assert.equal(prepared.hosts[0].removed, true);
+  assert.deepEqual(normalize(prepared.projects), before.projects);
+  assert.deepEqual(normalize(prepared.tasks), before.tasks);
+  for (const patch of [{ hostname: '' }, { hostname: 'bad\0host' }, { username: 'bad\0user' }, { port: '0' }]) {
+    assert.throws(() => h.onboarding.prepareSetupHost(state, { ...draft, ...patch }));
+  }
+  assert.throws(() => h.onboarding.prepareSetupHost(state, draft, 'bad key'));
+  assert.throws(() => h.onboarding.prepareSetupHost(state, draft, 'key', 'other'));
+  assert.deepEqual(normalize(state), before);
+  await h.store.save(prepared);
+  assert.deepEqual(normalize(await h.restart().load()), normalize(prepared));
+});
+
+test('setup completion ignores archived projects and retired locations without altering their historical bindings', async () => {
+  for (const lifecycle of ['project-archived', 'location-retired']) {
+    const h = harness(); const state = removalFixture(h.model);
+    const projectId = state.projects[0].id, locationId = state.projects[0].locations[0].id;
+    if (lifecycle === 'project-archived') state.projects[0].archived = true;
+    else state.projects[0] = h.model.retireProjectLocation(state.projects[0], locationId);
+    const before = normalize(state);
+    const draft = { ...h.onboarding.emptySetup(), step: 2, hostId: 'host-a', directory: '~/one', prompt: '' };
+    const next = h.onboarding.finishSetup(state, draft);
+    assert.equal(next.version, h.model.CURRENT_WORKBENCH_VERSION);
+    assert.equal(next.projects.length, before.projects.length + 1);
+    assert.notEqual(next.tasks[0].projectId, projectId);
+    assert.notEqual(next.tasks[0].locationId, locationId);
+    assert.equal(next.tasks[0].title, 'SSH 终端');
+    assert.deepEqual(normalize(next.projects[0]), before.projects[0]);
+    assert.deepEqual(normalize(next.tasks.slice(1)), before.tasks);
+    assert.deepEqual(normalize(next.workspaces), before.workspaces);
+    assert.deepEqual(normalize(state), before);
+    await h.store.save(next);
+    assert.deepEqual(normalize(await h.restart().load()), normalize(next));
+  }
+});
+
+test('setup completion refuses a removed host instead of attaching a new session to its history', () => {
+  const h = harness(); const state = hostRemoval.removeSavedHost(removalFixture(h.model), 'host-a');
+  const before = normalize(state);
+  assert.throws(() => h.onboarding.finishSetup(state, { ...h.onboarding.emptySetup(),
+    hostId: 'host-a', directory: '~/one', prompt: '' }), /已保存的机器/);
+  assert.deepEqual(normalize(state), before);
+});
+
+// Reconstruct an actual v3 group without enabling multi-address creation in the current model.
+function multiAddressSnapshot(model) {
+  const state = removalFixture(model);
+  state.version = 3;
+  const first = state.projects[0], second = state.projects[2], empty = model.newProject('Empty legacy project', false);
+  const retired = { id: 'retired-location', hostId: state.hosts[0].id, directory: '~/old/one', label: 'One', retired: true };
+  const activeCopy = { id: 'other-same-machine', hostId: state.hosts[0].id, directory: '~/new/one', label: 'One' };
+  const group = { ...first, archived: true, locations: [first.locations[0], second.locations[0], retired, activeCopy],
+    defaultLocationId: second.locations[0].id };
+  state.tasks[1].project = first.name; state.tasks[1].projectId = first.id;
+  const old = model.newTask(state.hosts[0], 'Old task', first.name, retired.directory);
+  old.projectId = first.id; old.locationId = retired.id; old.archived = true; old.status = 'running';
+  old.draft = 'Keep this unsent draft'; old.messages = [{ id: 'old-message', role: 'assistant', text: 'Keep this answer 😀', time: 'now' }];
+  state.tasks.push(old);
+  const collidingId = first.id + '-location-' + encodeURIComponent(retired.id);
+  const collision = { ...state.projects[1], id: collidingId, name: 'Shared · A · one' };
+  state.projects = [group, state.projects[1], empty, collision];
+  state.selectedTaskId = old.id;
+  state.workspaces.push(model.newWorkspace(old.hostId, old.directory));
+  state.workspaces[0].tabs[0].output = 'Terminal history '.repeat(900) + '😀';
+  state.workspaces[0].tabs[0].input = 'unsent terminal command';
+  return state;
+}
+
+function savedMigrationBackup(h) {
+  const entries = h.savedEntries(); const header = entries.get('workbench_before_v4');
+  assert.match(header, /^chunks-v1:[1-9][0-9]*$/);
+  return Array.from({ length: Number(header.split(':')[1]) }, (_, index) => entries.get('workbench_before_v4_' + index)).join('');
+}
+
+test('v3 groups split active and retired addresses without changing session identity, history, credentials or terminal state', async () => {
+  const h = harness(); const old = multiAddressSnapshot(h.model); const before = normalize(old);
+  const migrated = h.model.migrateProjects(old);
+  assert.deepEqual(normalize(old), before, 'migration must not mutate its input');
+  assert.equal(migrated.version, 4); assert.equal(migrated.projects.length, 7);
+  assert.ok(migrated.projects.every(project => project.locations.length <= 1));
+  assert.equal(new Set(migrated.projects.map(project => project.id)).size, migrated.projects.length);
+  assert.equal(new Set(migrated.projects.map(project => project.name)).size, migrated.projects.length);
+  const original = old.projects[0];
+  assert.equal(migrated.projects.find(project => project.id === original.id).locations[0].id, original.defaultLocationId);
+  for (const task of migrated.tasks) {
+    const originalTask = before.tasks.find(item => item.id === task.id);
+    assert.deepEqual(normalize({ ...task, project: originalTask.project, projectId: originalTask.projectId }), originalTask);
+    const project = migrated.projects.find(item => item.id === task.projectId);
+    assert.equal(project.name, task.project); assert.equal(project.locations[0].hostId, task.hostId);
+    assert.equal(project.locations[0].directory, task.directory); assert.equal(project.locations[0].id, task.locationId);
+  }
+  assert.equal(migrated.selectedTaskId, before.selectedTaskId);
+  assert.deepEqual(normalize(migrated.hosts), before.hosts); assert.deepEqual(normalize(migrated.workspaces), before.workspaces);
+  assert.deepEqual(normalize(migrated.setupDraft), before.setupDraft);
+  assert.equal(migrated.projects.find(project => project.locations[0]?.id === 'retired-location').locations[0].retired, true);
+  assert.equal(migrated.projects.filter(project => project.archived).length, 4);
+  assert.equal(h.model.migrateProjects(migrated), migrated, 'migration is idempotent');
+  assert.deepEqual(normalize(h.model.migrateProjects(old)), normalize(migrated), 'IDs and names are deterministic');
+  // Seed the legacy chunked format used on the phone.
+  const raw = JSON.stringify(old), chunks = raw.match(/[\s\S]{1,2000}/g);
+  const manifest = { format: 'chunks-v1', generation: '100-1', count: chunks.length };
+  h.seedEntries([['workbench_v1', JSON.stringify(manifest)], ...chunks.map((chunk, index) => ['workbench_v1_100-1_' + index, chunk])]);
+  const restored = await h.store.load();
+  const expected = { ...migrated, projects: migrated.projects.filter(project => project.id !== old.projects[2].id) };
+  assert.equal(expected.projects.length, 6, 'Only the unused legacy draft is removed by persistence');
+  assert.deepEqual(normalize(restored), normalize(expected));
+  assert.equal(savedMigrationBackup(h), raw);
+  await h.store.save(restored); assert.deepEqual(normalize(await h.restart().load()), normalize(expected));
+  assert.equal(savedMigrationBackup(h), raw, 'normal snapshot cleanup must retain the legacy backup');
+});
+
+test('migration backup failures leave the original snapshot readable and prevent empty overwrites', async () => {
+  for (const failedFlush of [1, 2]) {
+    const h = harness(); const raw = JSON.stringify(multiAddressSnapshot(h.model)); h.seed(raw); h.failFlush(failedFlush);
+    await assert.rejects(h.store.load(), /原有记录已保留/);
+    assert.equal(h.savedEntries().get('workbench_v1'), raw);
+    await assert.rejects(h.store.save(h.model.emptyWorkbench()), /阻止覆盖/);
+    const restored = await h.restart().load(); assert.equal(restored.version, 4);
+    assert.equal(savedMigrationBackup(h), raw);
+  }
+});
+
+test('v4 rejects a second execution address even if the legacy bindings are otherwise valid', async () => {
+  const h = harness(); const state = multiAddressSnapshot(h.model); state.version = 4;
+  await assert.rejects(h.store.save(state), /数据不完整/);
+  h.seed(JSON.stringify(state)); await assert.rejects(h.store.load(), /原有记录已保留/);
+});
+
+test('navigation expansion round-trips with history and survives project management and connection removal', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  state.projectNavigation = { collapsedHostIds: [state.hosts[1].id], collapsedProjectIds: [state.projects[1].id] };
+  const before = normalize(state.projectNavigation);
+  const saving = h.store.save(state); state.projectNavigation.collapsedHostIds.push('later-mutation'); await saving;
+  const restored = await h.restart().load(); assert.deepEqual(normalize(restored.projectNavigation), before);
+  const management = loadEts('entry/src/main/ets/model/WorkbenchManagement.ets', { './WorkbenchModels': h.model });
+  const renamed = management.renameProject(restored, restored.projects[0].id, 'Renamed');
+  const archived = management.setProjectArchived(renamed, renamed.projects[0].id, true);
+  const removed = hostRemoval.removeSavedHost(archived, restored.hosts[0].id);
+  await h.store.save(removed); assert.deepEqual(normalize((await h.restart().load()).projectNavigation), before);
+});
+
+test('invalid navigation preferences cannot overwrite history and additional fields are not persisted', async () => {
+  const h = harness(); const valid = h.model.demoWorkbench();
+  for (const projectNavigation of [null, {}, { collapsedHostIds: 'host', collapsedProjectIds: [] },
+    { collapsedHostIds: [1], collapsedProjectIds: [] }, { collapsedHostIds: ['a', 'a'], collapsedProjectIds: [] }]) {
+    await assert.rejects(h.store.save({ ...valid, projectNavigation }), /不完整/);
+  }
+  valid.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], secret: 'do-not-persist-extra-fields' };
+  await h.store.save(valid);
+  const restored = await h.restart().load();
+  assert.deepEqual(normalize(restored.projectNavigation), { collapsedHostIds: [], collapsedProjectIds: [] });
+  assert.ok(!JSON.stringify(h.savedValues()).includes('do-not-persist-extra-fields'));
+});
+
+
+test('loading and saving drop only empty legacy project drafts and retain bound projects and session history', async () => {
+  const h = harness(); const state = removalFixture(h.model);
+  const before = normalize(state); const draft = h.model.newProject('Old unconfigured project', false);
+  const archivedDraft = { ...h.model.newProject('Archived unconfigured project', false), archived: true };
+  state.projects.push(draft, archivedDraft); const original = normalize(state);
+  h.seed(JSON.stringify(state)); const restored = await h.store.load();
+  assert.deepEqual(normalize(restored), before);
+  assert.deepEqual(normalize(state), original, 'Cleanup must not mutate the caller snapshot');
+  await h.store.save(state); assert.deepEqual(normalize(await h.restart().load()), before);
+  const entries = h.savedEntries(); const manifest = JSON.parse(entries.get('workbench_v1'));
+  const raw = Array.from({ length: manifest.count }, (_, i) => entries.get('workbench_v1_' + manifest.generation + '_' + i)).join('');
+  assert.ok(!JSON.parse(raw).projects.some(project => project.id === draft.id || project.id === archivedDraft.id));
 });

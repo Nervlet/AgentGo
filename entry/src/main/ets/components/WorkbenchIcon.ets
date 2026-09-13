@@ -6,6 +6,8 @@ export struct WorkbenchIcon {
 
   private glyphPath(): string {
     switch (this.name) {
+      case 'chat': return 'M4 3 H20 Q21 3 21 4 V16 Q21 17 20 17 H9 L4 21 V17 H3 V4 Q3 3 4 3 M7 8 H17 M7 12 H14';
+      case 'layout': return 'M3 3 H21 V21 H3 Z M3 8 H21 M9 8 V21';
       case 'panel-left': return 'M4 3 H20 Q21 3 21 4 V20 Q21 21 20 21 H4 Q3 21 3 20 V4 Q3 3 4 3 M9 3 V21';
       case 'panel-right-close': return 'M4 3 H20 Q21 3 21 4 V20 Q21 21 20 21 H4 Q3 21 3 20 V4 Q3 3 4 3 M14 3 V21 M6 9 L9 12 L6 15';
       case 'panel-right': return 'M4 3 H20 Q21 3 21 4 V20 Q21 21 20 21 H4 Q3 21 3 20 V4 Q3 3 4 3 M15 3 V21';
@@ -13,6 +15,21 @@ export struct WorkbenchIcon {
       case 'send': return 'M12 20 V4 M5 11 L12 4 L19 11';
       case 'return': return 'M20 5 V12 Q20 15 17 15 H4 M9 10 L4 15 L9 20';
       case 'exit': return 'M9 4 H4 V20 H9 M14 8 L18 12 L14 16 M8 12 H18';
+      case 'minus': return 'M4 12 H20';
+      case 'edit': return 'M14 5 L19 10 M4 20 L5 15 L16 4 Q17 3 18 4 L20 6 Q21 7 20 8 L9 19 Z M13 20 H21';
+      case 'archive': return 'M3 4 H21 V9 H3 Z M5 9 V21 H19 V9 M9 13 H15';
+      case 'trash': return 'M3 6 H21 M9 6 V3 H15 V6 M5 6 L6 21 H18 L19 6 M10 10 V17 M14 10 V17';
+      case 'refresh': return 'M20 4 V9 H15 M20 9 A8 8 0 0 0 6 5 M4 20 V15 H9 M4 15 A8 8 0 0 0 18 19';
+      case 'copy': return 'M8 8 H21 V21 H8 Z M16 8 V3 H3 V16 H8';
+      case 'key': return 'M15 3 A6 6 0 1 1 9 9 A6 6 0 0 1 15 3 M10 13 L3 20 V22 H7 V19 H10 V16 L12 14 M17 7 H17.1';
+      case 'lock': return 'M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V21 H5 Z M12 14 V17';
+      case 'download': return 'M12 3 V15 M7 10 L12 15 L17 10 M4 16 V21 H20 V16';
+      case 'upload': return 'M12 16 V4 M7 9 L12 4 L17 9 M4 16 V21 H20 V16';
+      case 'link': return 'M10 13 C12 15 15 15 17 13 L20 10 C22 8 22 5 20 3 C18 1 15 1 13 3 L10 6 M14 11 C12 9 9 9 7 11 L4 14 C2 16 2 19 4 21 C6 23 9 23 11 21 L14 18';
+      case 'unlink': return 'M8 4 L4 8 Q1 11 4 14 Q7 17 10 14 L11 13 M16 20 L20 16 Q23 13 20 10 Q17 7 14 10 L13 11 M3 3 L21 21';
+      case 'history': return 'M3 3 V9 H9 M3 9 A9 9 0 1 1 4 18 M12 7 V12 L16 15';
+      case 'search': return 'M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 M15 15 L21 21';
+      case 'play': return 'M6 3 L21 12 L6 21 Z';
       case 'plus': return 'M12 4 V20 M4 12 H20';
       case 'close': return 'M6 6 L18 18 M6 18 L18 6';
       case 'chevron-up': return 'M5 15 L12 8 L19 15';

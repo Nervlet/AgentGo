@@ -4,6 +4,7 @@ import { HostProfile } from './HostProfile';
 /** Historical identities remain readable; new sessions always use the built-in agent. */
 export type StoredAgentIdentity = 'pi' | 'Codex' | 'Claude Code' | 'OpenCode';
 export const BUILT_IN_AGENT: StoredAgentIdentity = 'pi';
+export const CURRENT_WORKBENCH_VERSION: number = 4;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
 export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'file';
 
@@ -19,14 +20,17 @@ export interface ProjectLocation {
   hostId: string;
   directory: string;
   label: string;
+  retired?: boolean;
 }
 
 export interface ProjectProfile {
   id: string;
   name: string;
   isDemo: boolean;
+  /** Legacy storage shape retained for history; version 4 allows at most one binding. */
   locations: ProjectLocation[];
   defaultLocationId: string;
+  archived?: boolean;
 }
 
 export interface TaskSession {
@@ -43,6 +47,7 @@ export interface TaskSession {
   messages: ChatMessage[];
   approval: 'none' | 'pending' | 'allowed' | 'rejected';
   reviewed: boolean;
+  archived?: boolean;
 }
 
 export interface ToolSession {
@@ -69,9 +74,16 @@ export interface ProjectWorkspace {
   tabs: ToolSession[];
   activeTabId: string;
   activeTerminalId?: string;
+  toolsVisible?: boolean;
+}
+
+export interface ProjectNavigationState {
+  collapsedHostIds: string[];
+  collapsedProjectIds: string[];
 }
 
 export interface PersistedWorkbench {
+  projectNavigation?: ProjectNavigationState;
   setupDraft?: SetupDraft;
   version: number;
   hosts: HostProfile[];
@@ -89,7 +101,7 @@ function makeId(prefix: string): string {
 }
 
 export function emptyWorkbench(): PersistedWorkbench {
-  return { version: 2, hosts: [], projects: [], tasks: [], workspaces: [], selectedTaskId: '' };
+  return { version: CURRENT_WORKBENCH_VERSION, hosts: [], projects: [], tasks: [], workspaces: [], selectedTaskId: '' };
 }
 
 export function workspaceKey(hostId: string, directory: string): string {
@@ -98,6 +110,7 @@ export function workspaceKey(hostId: string, directory: string): string {
 
 export function newTask(host: HostProfile, title: string, project: string,
   directory: string): TaskSession {
+  if (host.removed === true) throw new Error('连接已删除，请在可用连接上新建项目');
   return {
     id: makeId('task'),
     title: title.trim() || '新任务',
@@ -126,37 +139,89 @@ export function newProject(name: string, isDemo: boolean): ProjectProfile {
     locations: [], defaultLocationId: '' };
 }
 
+export function activeProjectLocations(project: ProjectProfile): ProjectLocation[] {
+  return project.locations.filter((location: ProjectLocation) => location.retired !== true);
+}
+
+function projectWithLocations(project: ProjectProfile, locations: ProjectLocation[], preferred: string): ProjectProfile {
+  const active = locations.filter((location: ProjectLocation) => location.retired !== true);
+  return { id: project.id, name: project.name, isDemo: project.isDemo, archived: project.archived,
+    locations, defaultLocationId: active.some((location: ProjectLocation) => location.id === preferred) ?
+      preferred : (active[0]?.id ?? '') };
+}
+
+function locationPath(project: ProjectProfile, host: HostProfile, directory: string): string {
+  const path = normalizeDirectory(directory);
+  if (!/^(\/|~\/)/.test(path) || /[\r\n\0]/.test(path)) throw new Error('目录请使用绝对路径或 ~/ 开头的路径');
+  if (host.removed === true) throw new Error('连接已删除，请选择可用连接');
+  if (project.isDemo !== (host.isDemo === true)) throw new Error('示例项目只能绑定示例连接');
+  return path;
+}
+
 export function bindProjectLocation(project: ProjectProfile, host: HostProfile,
   directory: string, label: string = ''): ProjectProfile {
-  const path: string = normalizeDirectory(directory);
-  if (!/^(\/|~\/)/.test(path) || /[\r\n\0]/.test(path)) throw new Error('目录请使用绝对路径或 ~/ 开头的路径');
-  if (project.isDemo !== (host.isDemo === true)) throw new Error('示例项目只能绑定示例连接');
-  if (project.locations.some((location: ProjectLocation) => location.hostId === host.id && location.directory === path)) {
-    return project;
-  }
-  const location: ProjectLocation = { id: makeId('location'), hostId: host.id, directory: path,
-    label: label.trim() || path.split('/').filter((part: string) => part.length > 0).pop() || '/' };
-  return { id: project.id, name: project.name, isDemo: project.isDemo,
-    locations: project.locations.concat([location]), defaultLocationId: project.defaultLocationId || location.id };
+  const path = locationPath(project, host, directory);
+  const existing = project.locations.find((location: ProjectLocation) => location.hostId === host.id && location.directory === path);
+  if (existing && existing.retired !== true) return project;
+  if (project.locations.length > 0 && !existing) throw new Error('一个项目只能绑定一台机器的一个目录，请新建项目');
+  const location: ProjectLocation = { id: existing?.id ?? makeId('location'), hostId: host.id, directory: path,
+    label: label.trim() || existing?.label || path.split('/').filter((part: string) => part.length > 0).pop() || '/' };
+  const locations = existing ? project.locations.map((item: ProjectLocation) => item.id === existing.id ? location : item) :
+    project.locations.concat([location]);
+  return projectWithLocations(project, locations, project.defaultLocationId || location.id);
+}
+
+/** A saved project keeps its execution address; a different checkout is a new project. */
+export function replaceProjectLocation(project: ProjectProfile, locationId: string, host: HostProfile,
+  directory: string, label: string): ProjectProfile {
+  const original = project.locations.find((location: ProjectLocation) => location.id === locationId);
+  if (!original) throw new Error('项目目录已不存在');
+  const path = locationPath(project, host, directory);
+  if (original.hostId !== host.id || original.directory !== path)
+    throw new Error('更换机器或目录请新建项目，已有会话继续使用原来的环境');
+  const updated: ProjectLocation = { id: original.id, hostId: original.hostId, directory: original.directory,
+    label: label.trim() || original.label, retired: original.retired };
+  return projectWithLocations(project, project.locations.map((item: ProjectLocation) => item.id === locationId ? updated : item),
+    project.defaultLocationId);
+}
+
+export function retireProjectLocation(project: ProjectProfile, locationId: string): ProjectProfile {
+  const original = project.locations.find((location: ProjectLocation) => location.id === locationId);
+  if (!original || original.retired === true) return project;
+  const locations = project.locations.map((item: ProjectLocation): ProjectLocation => item.id === locationId ?
+    { id: item.id, hostId: item.hostId, directory: item.directory, label: item.label, retired: true } : item);
+  return projectWithLocations(project, locations, project.defaultLocationId);
 }
 
 export function newProjectTask(project: ProjectProfile, location: ProjectLocation,
   host: HostProfile, title: string): TaskSession {
-  if (!project.locations.some((item: ProjectLocation) => item.id === location.id &&
+  if (project.archived === true || location.retired === true || host.removed === true) throw new Error('项目连接不可用，请检查 SSH 连接');
+  if (project.locations.length !== 1 || !project.locations.some((item: ProjectLocation) => item.retired !== true && item.id === location.id &&
     item.hostId === location.hostId && item.directory === location.directory) ||
     location.hostId !== host.id || project.isDemo !== (host.isDemo === true)) {
-    throw new Error('运行位置不属于当前项目');
+    throw new Error('会话的机器或目录与项目不一致');
   }
   const task: TaskSession = newTask(host, title, project.name, location.directory);
   task.projectId = project.id; task.locationId = location.id;
   return task;
 }
 
+function copyTaskForMigration(task: TaskSession): TaskSession {
+  return { id: task.id, title: task.title, hostId: task.hostId, project: task.project, projectId: task.projectId,
+    locationId: task.locationId, directory: task.directory, agent: task.agent, status: task.status, draft: task.draft,
+    messages: task.messages, approval: task.approval, reviewed: task.reviewed, archived: task.archived };
+}
+
 /** Upgrade name-only projects without changing task or terminal identities. */
-export function migrateProjects(state: PersistedWorkbench): PersistedWorkbench {
-  if (state.version !== 1) return state;
+function migrateLegacyProjects(state: PersistedWorkbench): PersistedWorkbench {
+  if (state.version !== 1) {
+    if (state.version !== 2) return state;
+    return { version: 3, hosts: state.hosts, projects: state.projects, tasks: state.tasks,
+      workspaces: state.workspaces, selectedTaskId: state.selectedTaskId, setupDraft: state.setupDraft, projectNavigation: state.projectNavigation };
+  }
   const projects: ProjectProfile[] = [];
-  state.tasks.forEach((task: TaskSession) => {
+  const tasks: TaskSession[] = state.tasks.map((task: TaskSession): TaskSession => copyTaskForMigration(task));
+  tasks.forEach((task: TaskSession) => {
     const host: HostProfile | undefined = state.hosts.find((item: HostProfile) => item.id === task.hostId);
     if (!host) return;
     const name: string = task.project.trim() || '远程项目';
@@ -178,8 +243,47 @@ export function migrateProjects(state: PersistedWorkbench): PersistedWorkbench {
     }
     task.project = name; task.projectId = project.id; task.locationId = location.id;
   });
-  return { version: 2, hosts: state.hosts, projects: projects, tasks: state.tasks,
-    workspaces: state.workspaces, selectedTaskId: state.selectedTaskId, setupDraft: state.setupDraft };
+  return { version: 3, hosts: state.hosts, projects: projects, tasks: tasks,
+    workspaces: state.workspaces, selectedTaskId: state.selectedTaskId, setupDraft: state.setupDraft, projectNavigation: state.projectNavigation };
+}
+
+/** Split legacy groups without moving any task, Agent session or terminal to a different address. */
+export function migrateProjects(state: PersistedWorkbench): PersistedWorkbench {
+  if (state.version === CURRENT_WORKBENCH_VERSION) return state;
+  const legacy = migrateLegacyProjects(state);
+  const projects: ProjectProfile[] = [];
+  const tasks: TaskSession[] = legacy.tasks.map((task: TaskSession): TaskSession => copyTaskForMigration(task));
+  const ids: Set<string> = new Set<string>(legacy.projects.map((project: ProjectProfile) => project.id));
+  const names: Set<string> = new Set<string>(legacy.projects.map((project: ProjectProfile) => project.name));
+  legacy.projects.forEach((project: ProjectProfile) => {
+    if (project.locations.length <= 1) { projects.push(project); return; }
+    const keepId = project.defaultLocationId || project.locations[0].id;
+    project.locations.forEach((location: ProjectLocation) => {
+      let id = project.id;
+      if (location.id !== keepId) {
+        const baseId = project.id + '-location-' + encodeURIComponent(location.id);
+        id = baseId;
+        let suffix: number = 2;
+        while (ids.has(id)) { id = baseId + '-' + suffix.toString(); suffix += 1; }
+        ids.add(id);
+      }
+      const host = legacy.hosts.find((item: HostProfile) => item.id === location.hostId);
+      const sameHost = project.locations.filter((item: ProjectLocation) => item.hostId === location.hostId).length > 1;
+      const directory = location.directory.split('/').filter((part: string) => part.length > 0).pop() || '/';
+      const baseName = project.name + ' · ' + (host?.name || location.hostId) + (sameHost ? ' · ' + directory : '');
+      let name = baseName;
+      let suffix: number = 2;
+      while (names.has(name)) { name = baseName + ' (' + suffix.toString() + ')'; suffix += 1; }
+      names.add(name);
+      projects.push({ id, name, isDemo: project.isDemo, archived: project.archived,
+        locations: [{ id: location.id, hostId: location.hostId, directory: location.directory, label: location.label, retired: location.retired }], defaultLocationId: location.retired === true ? '' : location.id });
+      tasks.forEach((task: TaskSession) => {
+        if (task.projectId === project.id && task.locationId === location.id) { task.projectId = id; task.project = name; }
+      });
+    });
+  });
+  return { version: CURRENT_WORKBENCH_VERSION, hosts: legacy.hosts, projects, tasks,
+    workspaces: legacy.workspaces, selectedTaskId: legacy.selectedTaskId, setupDraft: legacy.setupDraft, projectNavigation: legacy.projectNavigation };
 }
 
 function toolLabel(kind: ToolKind): string {
@@ -218,7 +322,7 @@ export function activateTool(workspace: ProjectWorkspace, id: string): ProjectWo
   const selected = workspace.tabs.find((tab: ToolSession) => tab.id === selectedId);
   return { id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
     tabs: workspace.tabs.slice(), activeTabId: selectedId,
-    activeTerminalId: selected?.kind === 'terminal' ? selected.id : terminalId };
+    toolsVisible: workspace.toolsVisible, activeTerminalId: selected?.kind === 'terminal' ? selected.id : terminalId };
 }
 
 export function removeTool(workspace: ProjectWorkspace, id: string): ProjectWorkspace {
@@ -239,7 +343,7 @@ export function removeTool(workspace: ProjectWorkspace, id: string): ProjectWork
     }
   }
   const result: ProjectWorkspace = { id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
-    tabs: tabs, activeTabId: selectedId, activeTerminalId: terminalId };
+    tabs: tabs, activeTabId: selectedId, activeTerminalId: terminalId, toolsVisible: workspace.toolsVisible };
   return activateTool(result, selectedId);
 }
 
@@ -269,7 +373,7 @@ export function addTool(workspace: ProjectWorkspace, kind: ToolKind): ProjectWor
   return {
     id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
     tabs: tabs, activeTabId: tool.id,
-    activeTerminalId: kind === 'terminal' ? tool.id : rememberedTerminalId(workspace)
+    toolsVisible: workspace.toolsVisible, activeTerminalId: kind === 'terminal' ? tool.id : rememberedTerminalId(workspace)
   };
 }
 

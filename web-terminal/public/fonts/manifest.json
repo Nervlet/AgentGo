@@ -1,0 +1,60 @@
+{
+  "nerdFontsVersion": "3.5.1",
+  "releaseUrl": "https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1",
+  "fonts": [
+    {
+      "name": "FiraCode",
+      "archiveUrl": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/FiraCode.tar.xz",
+      "archiveSha256": "68e3bd6164864b8b514605bc34e3a87ac401c8c48682fcce6478c70263340207",
+      "licenseFile": "FiraCode-LICENSE.txt",
+      "files": [
+        {
+          "file": "FiraCodeNerdFontMono-Regular.ttf",
+          "bytes": 2757772,
+          "sha256": "53eebbaaa09c483ebb27fdd5cf21073cc4b760308e5d666728e9db2f41616c00"
+        },
+        {
+          "file": "FiraCodeNerdFontMono-Bold.ttf",
+          "bytes": 2787616,
+          "sha256": "7435c06ecc46dc975d2c356bf9bf1d8bc2226fdb1a877e6e9580193aae429519"
+        }
+      ]
+    },
+    {
+      "name": "Hack",
+      "archiveUrl": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/Hack.tar.xz",
+      "archiveSha256": "cdd389472e10e2261520140ff1b382b4f8a226af5fd0b2735b975d31151d9c3c",
+      "licenseFile": "Hack-LICENSE.txt",
+      "files": [
+        {
+          "file": "HackNerdFontMono-Regular.ttf",
+          "bytes": 2778948,
+          "sha256": "e5aeb58577a8acf2b42083e4a07ce48bd53116fdd868636403cadb5b547351be"
+        },
+        {
+          "file": "HackNerdFontMono-Bold.ttf",
+          "bytes": 2787176,
+          "sha256": "7c2c76c26ff80fb546798b204ae519335573417c969eb3142d202298722d3832"
+        }
+      ]
+    },
+    {
+      "name": "JetBrainsMono",
+      "archiveUrl": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz",
+      "archiveSha256": "04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf",
+      "licenseFile": "JetBrainsMono-LICENSE.txt",
+      "files": [
+        {
+          "file": "JetBrainsMonoNerdFontMono-Regular.ttf",
+          "bytes": 2573248,
+          "sha256": "f2a5ea6cfab397445ffab00c0370927b66d61e560a05db5db271b42006381c1a"
+        },
+        {
+          "file": "JetBrainsMonoNerdFontMono-Bold.ttf",
+          "bytes": 2577016,
+          "sha256": "bfcf9a917276ffc058867d87cbc8a5b2f1ab0f4b710e9170dc02763ccb80bd4b"
+        }
+      ]
+    }
+  ]
+}

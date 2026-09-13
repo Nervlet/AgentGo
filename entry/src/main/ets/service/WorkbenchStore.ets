@@ -3,13 +3,14 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { HostProfile } from '../model/HostProfile';
 import {
-  ChatMessage, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, ToolSession,
-  emptyWorkbench, newWorkspace, workspaceKey, migrateProjects, TERMINAL_GROUP_ID, rememberedTerminalId
+  ChatMessage, ProjectNavigationState, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, ToolSession,
+  emptyWorkbench, newWorkspace, workspaceKey, migrateProjects, TERMINAL_GROUP_ID, rememberedTerminalId, CURRENT_WORKBENCH_VERSION
 } from '../model/WorkbenchModels';
 
 const STORE_NAME: string = 'nervlet_workbench';
 const STATE_KEY: string = 'workbench_v1';
 const CHUNK_SIZE: number = 2000;
+const PROJECT_MIGRATION_BACKUP: string = 'workbench_before_v4';
 
 interface ChunkManifest {
   format: 'chunks-v1';
@@ -46,25 +47,37 @@ function splitSnapshot(value: string): string[] {
 
 async function readSnapshot(storage: preferences.Preferences): Promise<string> {
   const value: preferences.ValueType = await storage.get(STATE_KEY, '');
-  if (typeof value !== 'string' || value.length === 0) {
-    return '';
-  }
+  if (typeof value !== 'string') throw new Error('工作台存储格式无效');
+  if (value.length === 0) return '';
   const manifest: ChunkManifest = JSON.parse(value) as ChunkManifest;
   if (!manifest || manifest.format !== 'chunks-v1') {
     return value;
   }
   if (!validManifest(manifest)) {
-    return '';
+    throw new Error('工作台存储索引不完整');
   }
   const chunks: string[] = [];
   for (let index: number = 0; index < manifest.count; index += 1) {
     const chunk: preferences.ValueType = await storage.get(chunkKey(manifest, index), '');
     if (typeof chunk !== 'string' || chunk.length === 0 || chunk.length > CHUNK_SIZE) {
-      return '';
+      throw new Error('工作台历史数据不完整');
     }
     chunks.push(chunk);
   }
   return chunks.join('');
+}
+
+/** Retain the original snapshot separately before any v4 state can replace it. */
+async function backupBeforeProjectMigration(storage: preferences.Preferences, value: string): Promise<void> {
+  if (await storage.get(PROJECT_MIGRATION_BACKUP, '') !== '') return;
+  const chunks = splitSnapshot(value);
+  if (chunks.length > 10000) throw new Error('历史数据过大，无法备份项目迁移');
+  for (let index: number = 0; index < chunks.length; index += 1) {
+    await storage.put(PROJECT_MIGRATION_BACKUP + '_' + index.toString(), chunks[index]);
+  }
+  await storage.flush();
+  await storage.put(PROJECT_MIGRATION_BACKUP, 'chunks-v1:' + chunks.length.toString());
+  await storage.flush();
 }
 
 function validHost(host: HostProfile): boolean {
@@ -74,7 +87,9 @@ function validHost(host: HostProfile): boolean {
     Number.isInteger(host.port) && host.port > 0 && host.port <= 65535 &&
     (host.authentication === 'password' || host.authentication === 'privateKey') &&
     (host.credentialId === undefined || (typeof host.credentialId === 'string' && host.credentialId.length <= 100)) &&
-    (host.isDemo === undefined || typeof host.isDemo === 'boolean');
+    (host.isDemo === undefined || typeof host.isDemo === 'boolean') &&
+    (host.removed === undefined || typeof host.removed === 'boolean') &&
+    (host.removed !== true || host.credentialId === undefined);
 }
 
 function validMessage(message: ChatMessage): boolean {
@@ -93,7 +108,8 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     typeof task.draft === 'string' && Array.isArray(task.messages) &&
     task.messages.every((message: ChatMessage) => validMessage(message)) &&
     (task.approval === 'none' || task.approval === 'pending' || task.approval === 'allowed' || task.approval === 'rejected') &&
-    typeof task.reviewed === 'boolean';
+    typeof task.reviewed === 'boolean' &&
+    (task.archived === undefined || typeof task.archived === 'boolean');
 }
 
 function validTool(tool: ToolSession): boolean {
@@ -110,6 +126,7 @@ function validWorkspace(workspace: ProjectWorkspace, hosts: HostProfile[]): bool
     hosts.some((host: HostProfile) => host.id === workspace.hostId) &&
     Array.isArray(workspace.tabs) && workspace.tabs.every((tool: ToolSession) => validTool(tool)) &&
     typeof workspace.activeTabId === 'string' &&
+    (workspace.toolsVisible === undefined || typeof workspace.toolsVisible === 'boolean') &&
     (workspace.activeTabId === '' || workspace.activeTabId === TERMINAL_GROUP_ID ||
       workspace.tabs.some((tool: ToolSession) => tool.id === workspace.activeTabId)) &&
     (workspace.activeTerminalId === undefined || workspace.activeTerminalId === '' ||
@@ -130,23 +147,28 @@ function uniqueIds(ids: string[]): boolean {
 function validProject(project: ProjectProfile, hosts: HostProfile[]): boolean {
   return !!project && typeof project.id === 'string' && project.id.length > 0 &&
     typeof project.name === 'string' && project.name.trim().length > 0 &&
+    (project.archived === undefined || typeof project.archived === 'boolean') &&
     typeof project.isDemo === 'boolean' && Array.isArray(project.locations) &&
     project.locations.every((location: ProjectLocation) => !!location &&
       typeof location.id === 'string' && location.id.length > 0 &&
       typeof location.hostId === 'string' && typeof location.directory === 'string' &&
-      typeof location.label === 'string' && hosts.some((host: HostProfile) =>
-        host.id === location.hostId && (host.isDemo === true) === project.isDemo)) &&
+      typeof location.label === 'string' &&
+      (location.retired === undefined || typeof location.retired === 'boolean') &&
+      hosts.some((host: HostProfile) =>
+        host.id === location.hostId && (host.isDemo === true) === project.isDemo &&
+        (location.retired === true || host.removed !== true))) &&
     uniqueIds(project.locations.map((location: ProjectLocation) => location.id)) &&
     uniqueIds(project.locations.map((location: ProjectLocation) => workspaceKey(location.hostId, location.directory))) &&
     typeof project.defaultLocationId === 'string' &&
-    (project.locations.length === 0 ? project.defaultLocationId === '' :
-      project.locations.some((location: ProjectLocation) => location.id === project.defaultLocationId));
+    (project.locations.every((location: ProjectLocation) => location.retired === true) ? project.defaultLocationId === '' :
+      project.locations.some((location: ProjectLocation) => location.retired !== true && location.id === project.defaultLocationId));
 }
 
 function validProjectBindings(state: PersistedWorkbench): boolean {
   if (state.version === 1) return true;
   return Array.isArray(state.projects) &&
-    state.projects.every((project: ProjectProfile) => validProject(project, state.hosts)) &&
+    state.projects.every((project: ProjectProfile) => validProject(project, state.hosts) &&
+      (state.version < 4 || project.locations.length <= 1)) &&
     uniqueIds(state.projects.map((project: ProjectProfile) => project.id)) &&
     state.tasks.every((task: TaskSession) => state.projects.some((project: ProjectProfile) =>
       project.id === task.projectId && project.name === task.project &&
@@ -154,13 +176,25 @@ function validProjectBindings(state: PersistedWorkbench): boolean {
         location.hostId === task.hostId && location.directory === task.directory)));
 }
 
+function validProjectNavigation(value?: ProjectNavigationState): boolean {
+  if (value === undefined) return true;
+  return !!value && Array.isArray(value.collapsedHostIds) && Array.isArray(value.collapsedProjectIds) &&
+    value.collapsedHostIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
+    value.collapsedProjectIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
+    uniqueIds(value.collapsedHostIds) && uniqueIds(value.collapsedProjectIds);
+}
+
+function copyProjectNavigation(value?: ProjectNavigationState): ProjectNavigationState | undefined {
+  return value ? { collapsedHostIds: value.collapsedHostIds.slice(), collapsedProjectIds: value.collapsedProjectIds.slice() } : undefined;
+}
+
 function validState(state: PersistedWorkbench): boolean {
-  if (!state || (state.version !== 1 && state.version !== 2) || !Array.isArray(state.hosts) ||
+  if (!state || (state.version !== 1 && state.version !== 2 && state.version !== 3 && state.version !== CURRENT_WORKBENCH_VERSION) || !Array.isArray(state.hosts) ||
     !Array.isArray(state.tasks) || !Array.isArray(state.workspaces) ||
     typeof state.selectedTaskId !== 'string') {
     return false;
   }
-  return validProjectBindings(state) && state.hosts.every((host: HostProfile) => validHost(host)) &&
+  return validProjectBindings(state) && validProjectNavigation(state.projectNavigation) && state.hosts.every((host: HostProfile) => validHost(host)) &&
     state.tasks.every((task: TaskSession) => validTask(task, state.hosts)) &&
     state.workspaces.every((workspace: ProjectWorkspace) => validWorkspace(workspace, state.hosts)) &&
     uniqueIds(state.hosts.map((host: HostProfile) => host.id)) &&
@@ -176,7 +210,8 @@ function persistedCopy(state: PersistedWorkbench): PersistedWorkbench {
   const hosts: HostProfile[] = state.hosts.map((host: HostProfile): HostProfile => {
     return {
       id: host.id, name: host.name, hostname: host.hostname, port: host.port,
-      username: host.username, authentication: host.authentication, credentialId: host.credentialId, isDemo: host.isDemo === true
+      username: host.username, authentication: host.authentication, credentialId: host.credentialId,
+      isDemo: host.isDemo === true, removed: host.removed
     };
   });
   const tasks: TaskSession[] = state.tasks.map((task: TaskSession): TaskSession => {
@@ -187,7 +222,7 @@ function persistedCopy(state: PersistedWorkbench): PersistedWorkbench {
       id: task.id, title: task.title, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
       directory: task.directory, agent: task.agent, status: task.status,
-      draft: task.draft, messages: messages, approval: task.approval, reviewed: task.reviewed
+      draft: task.draft, messages: messages, approval: task.approval, reviewed: task.reviewed, archived: task.archived
     };
   });
   const workspaces: ProjectWorkspace[] = state.workspaces.map((workspace: ProjectWorkspace): ProjectWorkspace => {
@@ -199,15 +234,19 @@ function persistedCopy(state: PersistedWorkbench): PersistedWorkbench {
     });
     return {
       id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
-      tabs: tabs, activeTabId: workspace.activeTabId, activeTerminalId: rememberedTerminalId(workspace)
+      tabs: tabs, activeTabId: workspace.activeTabId, activeTerminalId: rememberedTerminalId(workspace),
+      toolsVisible: workspace.toolsVisible
     };
   });
-  const projects: ProjectProfile[] = (state.projects ?? []).map((project: ProjectProfile): ProjectProfile => {
+  // New projects are saved with an address. Remove unused drafts retained by older versions.
+  const projects: ProjectProfile[] = (state.projects ?? []).filter((project: ProjectProfile) =>
+    project.locations.length > 0 || tasks.some((task: TaskSession) => task.projectId === project.id)
+  ).map((project: ProjectProfile): ProjectProfile => {
     const locations: ProjectLocation[] = project.locations.map((location: ProjectLocation): ProjectLocation => {
-      return { id: location.id, hostId: location.hostId, directory: location.directory, label: location.label };
+      return { id: location.id, hostId: location.hostId, directory: location.directory, label: location.label, retired: location.retired };
     });
     return { id: project.id, name: project.name, isDemo: project.isDemo, locations: locations,
-      defaultLocationId: project.defaultLocationId };
+      defaultLocationId: project.defaultLocationId, archived: project.archived };
   });
   // Older/local snapshots can contain valid tasks without a project workspace.
   // Create each missing workspace once in the returned state, never while rendering.
@@ -219,7 +258,7 @@ function persistedCopy(state: PersistedWorkbench): PersistedWorkbench {
   });
   return migrateProjects({
     version: state.version, hosts: hosts, projects: projects, tasks: tasks, workspaces: workspaces,
-    selectedTaskId: state.selectedTaskId, setupDraft: cleanSetup(state.setupDraft)
+    selectedTaskId: state.selectedTaskId, setupDraft: cleanSetup(state.setupDraft), projectNavigation: copyProjectNavigation(state.projectNavigation)
   });
 }
 
@@ -227,6 +266,7 @@ export class WorkbenchStore {
   private context: common.UIAbilityContext;
   private pendingSave: Promise<void> = Promise.resolve();
   private saveRevision: number = 0;
+  private loadFailed: boolean = false;
 
   constructor(context: common.UIAbilityContext) {
     this.context = context;
@@ -238,16 +278,24 @@ export class WorkbenchStore {
       const storage: preferences.Preferences = await preferences.getPreferences(this.context, { name: STORE_NAME });
       const value: string = await readSnapshot(storage);
       if (value.length === 0) {
+        this.loadFailed = false;
         return emptyWorkbench();
       }
       const state: PersistedWorkbench = JSON.parse(value) as PersistedWorkbench;
-      return validState(state) ? persistedCopy(state) : emptyWorkbench();
+      if (!validState(state)) throw new Error('工作台版本或历史关联无效');
+      const restored = persistedCopy(state);
+      if (!validState(restored)) throw new Error('工作台历史迁移失败');
+      if (state.version < 4) await backupBeforeProjectMigration(storage, value);
+      this.loadFailed = false;
+      return restored;
     } catch {
-      return emptyWorkbench();
+      this.loadFailed = true;
+      throw new Error('工作台数据暂时无法读取，原有记录已保留。请重新打开 App 后重试。');
     }
   }
 
   async save(state: PersistedWorkbench): Promise<void> {
+    if (this.loadFailed) throw new Error('工作台尚未成功加载，已阻止覆盖原有记录');
     if (!validState(state)) {
       throw new Error('工作台数据不完整，未保存');
     }

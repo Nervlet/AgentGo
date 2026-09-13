@@ -1,114 +1,266 @@
+import { SafeAreaPaint } from './SafeAreaPaint';
 import { webview } from '@kit.ArkWeb';
 import { inputMethod } from '@kit.IMEKit';
+import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../model/HostProfile';
+import { CredentialInfo } from '../model/Credential';
+import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../model/TerminalPreferences';
 import { TerminalBridge } from '../service/TerminalBridge';
+import { TerminalViewStateStore } from '../service/TerminalViewStateStore';
+import { validateTerminalLink, openTerminalLink, copyTerminalLink } from '../service/TerminalLinkService';
+import { CredentialRuntime } from '../service/credentials/CredentialRuntime';
 import { SshRuntime } from '../service/ssh/SshRuntime';
 import { TerminalState, TerminalListener } from '../service/ssh/SshSessionManager';
 import { SshConnectionPane } from './SshConnectionPane';
 import { WorkbenchIcon } from './WorkbenchIcon';
+import { ActionLabel } from './ActionLabel';
+import { TerminalActionsMenu } from './TerminalActionsMenu';
+
+interface TerminalAppearanceResult {
+  status: string;
+  applied: boolean;
+}
+
 @Component
 export struct TerminalPane {
-  @Prop host: HostProfile;
+  @Prop @Watch('onHostChanged') host: HostProfile;
   @Prop sessionId: string = '';
   @Prop directory: string = '';
+  @Prop showStatusBar: boolean = true;
+  @Prop @Watch('onVisibilityChanged') visibleInWorkspace: boolean = true;
+  @StorageProp('terminalPreferences') @Watch('syncAppearance')
+  private appearance: TerminalPreferences = defaultTerminalPreferences();
+  @State private appearanceNotice: string = '';
+  @State private webPainted: boolean = false;
   @StorageProp('isDarkMode') @Watch('syncTheme') private dark: boolean = false;
   @State private state: TerminalState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
-  @Prop command: string = '';
-  onCommandInput: (value: string) => void = (_value: string): void => {};
-  private setCommand(value: string): void { this.command = value; this.onCommandInput(value); }
+  @State private credentials: CredentialInfo[] = [];
+  @State private historyAvailable: boolean = false;
+  @State private link: string = '';
+  @State private notice: string = '';
+  @State private linkBusy: boolean = false;
+  onStateChanged: (id: string, state: TerminalState) => void = (_id: string, _state: TerminalState): void => {};
+  onManageCredentials: (id: string, generation: number) => void = (_id: string, _generation: number): void => {};
   private controller: webview.WebviewController = new webview.WebviewController();
   private bridge: TerminalBridge = new TerminalBridge();
   private webReady: boolean = false;
+  private active: boolean = false;
   private listener?: TerminalListener;
+
   aboutToAppear(): void {
+    this.active = true;
     const manager = SshRuntime.manager();
     this.state = manager.state(this.sessionId);
+    this.historyAvailable = manager.history(this.sessionId).length > 0;
+    this.onStateChanged(this.sessionId, this.state);
+    this.refreshCredentials();
     this.listener = (state: TerminalState, output: string): void => {
       const generationChanged = state.generation !== this.state.generation;
+      const credentialsChanged = state.credentialId !== this.state.credentialId ||
+        (state.phase === 'auth' && this.state.phase !== 'auth');
       this.state = state;
-      if (generationChanged && this.webReady) this.controller.runJavaScript('window.terminalApi?.reset()').catch(() => {});
+      this.onStateChanged(this.sessionId, state);
+      if (credentialsChanged) this.refreshCredentials();
+      if (generationChanged) {
+        TerminalViewStateStore.remove(this.sessionId);
+        if (this.webReady) this.javascript('window.terminalApi?.reset(' + state.generation + ')');
+      }
+      if (output) this.historyAvailable = true;
+      if (generationChanged && this.host.removed && this.webReady) this.restoreHistory();
       if (output && this.webReady) this.write(output);
     };
     manager.subscribe(this.sessionId, this.listener);
-    this.bridge.setInputHandler((data: string) => { manager.write(this.sessionId, data); });
-    this.bridge.setResizeHandler((columns: number, rows: number) => { manager.resize(this.sessionId, columns, rows); });
+    this.ensureConnection();
+    this.bridge.setInputHandler((data: string) => { if (this.visibleInWorkspace && !this.host.removed) manager.write(this.sessionId, data); });
+    this.bridge.setResizeHandler((columns: number, rows: number) => { if (this.visibleInWorkspace) manager.resize(this.sessionId, columns, rows); });
+    this.bridge.setViewportHandler((value: string) => {
+      TerminalViewStateStore.saveJson(this.sessionId, this.state.generation, value);
+    });
+    this.bridge.setLinkHandler((value: string) => { this.showLink(value); });
+    this.bridge.setCopyLinkHandler((value: string) => { this.copyLink(value); });
+    this.bridge.setTerminalAppearance(this.appearance);
+    this.bridge.setAppearanceHandler((value: string) => {
+      if (!this.active) return;
+      try {
+        const result = JSON.parse(value) as TerminalAppearanceResult;
+        if (result.applied) this.appearanceNotice = result.status === 'fallback' ? '字体加载失败，暂时使用系统等宽字体。可在设置中重新选择。' : '';
+      } catch (_) {}
+    });
+    this.bridge.setColorMode(this.dark ? 'dark' : 'light');
+    this.bridge.setRenderedHandler((generation: number) => {
+      if (this.active && generation === this.state.generation) this.webPainted = true;
+    });
     this.bridge.setReadyHandler(() => {
-      this.webReady = true; this.syncTheme();
-      manager.history(this.sessionId).forEach((data: string) => this.write(data));
+      this.webReady = true; this.syncTheme(); this.syncAppearance();
+      this.onVisibilityChanged();
+      this.restoreHistory();
     });
   }
+
   aboutToDisappear(): void {
+    this.active = false;
+    SshRuntime.manager().setViewVisible(this.sessionId, false);
     if (this.listener) SshRuntime.manager().unsubscribe(this.sessionId, this.listener);
-    this.listener = undefined; this.webReady = false;
+    this.listener = undefined; this.webReady = false; this.webPainted = false;
+    this.bridge.setRenderedHandler(() => {}); this.bridge.setAppearanceHandler(() => {});
     this.bridge.setInputHandler(() => {}); this.bridge.setResizeHandler(() => {}); this.bridge.setReadyHandler(() => {});
+    this.bridge.setViewportHandler(() => {}); this.bridge.setLinkHandler(() => {}); this.bridge.setCopyLinkHandler(() => {});
   }
+
+  private async refreshCredentials(): Promise<void> {
+    try {
+      const list = await CredentialRuntime.vault().list();
+      if (this.active) this.credentials = list;
+    } catch (_) { if (this.active) this.notice = '凭据列表暂时无法读取，可以重试或本次输入'; }
+  }
+
+  private ensureConnection(): void {
+    if (!this.active) return;
+    const manager = SshRuntime.manager();
+    manager.setViewVisible(this.sessionId, this.visibleInWorkspace);
+    if (this.visibleInWorkspace) manager.ensureConnected(this.sessionId, this.host, this.directory);
+  }
+  private onHostChanged(): void {
+    this.ensureConnection();
+    if (this.webReady) {
+      this.javascript('window.terminalApi?.setReadOnly(' + (this.host.removed === true) + ')');
+      if (this.host.removed) this.restoreHistory();
+    }
+  }
+  private restoreHistory(): void {
+    const saved = TerminalViewStateStore.get(this.sessionId, this.state.generation);
+    const history = SshRuntime.manager().history(this.sessionId);
+    this.historyAvailable = history.length > 0;
+    this.javascript('window.terminalApi?.reset(' + this.state.generation + ')');
+    this.javascript('window.terminalApi?.beginRestore(' + this.state.generation + ')');
+    this.javascript('window.terminalApi?.setReadOnly(' + (this.host.removed === true) + ')');
+    history.forEach((data: string) => this.write(data));
+    this.javascript('window.terminalApi?.endRestore(' + JSON.stringify(saved ?? null) + ')');
+  }
+
+  private onVisibilityChanged(): void {
+    this.ensureConnection();
+    if (!this.visibleInWorkspace) this.dismissKeyboard();
+    if (this.webReady) this.javascript('window.terminalApi?.setActive(' + this.visibleInWorkspace + ')');
+  }
+  private javascript(code: string): void { this.controller.runJavaScript(code).catch(() => {}); }
   private dismissKeyboard(): void {
     try {
       this.getUIContext().getFocusController().clearFocus();
       inputMethod.getController().stopInputSession().catch(() => {});
     } catch (_) {}
   }
+  private syncAppearance(): void {
+    this.bridge.setTerminalAppearance(this.appearance);
+    if (this.webReady) this.javascript('window.terminalApi?.setAppearance(' + this.bridge.getTerminalAppearance() + ')');
+  }
   private syncTheme(): void {
-    if (this.webReady) this.controller.runJavaScript('window.terminalApi?.setColorMode(' + JSON.stringify(this.dark ? 'dark' : 'light') + ')').catch(() => {});
+    this.bridge.setColorMode(this.dark ? 'dark' : 'light');
+    if (this.webReady) this.javascript('window.terminalApi?.setColorMode(' + JSON.stringify(this.dark ? 'dark' : 'light') + ')');
   }
-  private write(base64: string): void {
-    this.controller.runJavaScript('window.terminalApi?.writeBase64(' + JSON.stringify(base64) + ')').catch(() => {});
+  private write(base64: string): void { this.javascript('window.terminalApi?.writeBase64(' + JSON.stringify(base64) + ')'); }
+  private showLink(value: string): void {
+    const link = validateTerminalLink(value);
+    if (!link) { this.notice = '仅支持有效的 HTTP 或 HTTPS 链接'; return; }
+    this.dismissKeyboard(); this.link = link; this.notice = '';
   }
-  private sendCommand(): void {
-    if (this.command.trim() && SshRuntime.manager().write(this.sessionId, this.command + '\r')) this.setCommand('');
+  private async openLink(): Promise<void> {
+    if (this.linkBusy) return;
+    this.linkBusy = true; this.notice = '';
+    try { await openTerminalLink(this.getUIContext().getHostContext() as common.UIAbilityContext, this.link); }
+    catch (error) { if (this.active) this.notice = (error as Error).message; }
+    finally { if (this.active) this.linkBusy = false; }
   }
-  @Builder private shortcuts() {
-    Menu() {
-      MenuItem({ content: '中断 Ctrl+C' }).onClick(() => { SshRuntime.manager().write(this.sessionId, '\x03'); })
-      MenuItem({ content: '补全 Tab' }).onClick(() => { SshRuntime.manager().write(this.sessionId, '\t'); })
-      MenuItem({ content: '退出输入 Esc' }).onClick(() => { SshRuntime.manager().write(this.sessionId, '\x1b'); })
-      MenuItem({ content: '上一条命令 ↑' }).onClick(() => { SshRuntime.manager().write(this.sessionId, '\x1b[A'); })
-      MenuItem({ content: '下一条命令 ↓' }).onClick(() => { SshRuntime.manager().write(this.sessionId, '\x1b[B'); })
-      MenuItem({ content: '断开连接' }).onClick(() => { SshRuntime.manager().disconnect(this.sessionId); })
-    }
+  private async copyLink(value: string): Promise<void> {
+    try { await copyTerminalLink(value); if (this.active) this.notice = '链接已复制'; }
+    catch (error) { if (this.active) this.notice = (error as Error).message; }
   }
+
+  @Builder private terminalMenu() {
+    TerminalActionsMenu(this.sessionId, this.host.name, this.directory)
+  }
+
+  @Builder private linkActions() {
+    Column({ space: 0 }) {
+      Text(this.link).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2).width('100%')
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).padding({ left: 8, right: 8, top: 6 })
+      Row({ space: 4 }) {
+        Button({ type: ButtonType.Normal }) {
+          ActionLabel({ label: '打开链接', icon: 'link', textSize: 12 })
+        }.id('terminal-link-open').height(44).layoutWeight(1)
+          .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
+          .enabled(!this.linkBusy).onClick(() => { this.openLink(); })
+        Button({ type: ButtonType.Normal }) {
+          ActionLabel({ label: '复制链接', icon: 'copy', textSize: 12 })
+        }.id('terminal-link-copy').height(44).layoutWeight(1)
+          .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
+          .onClick(() => { this.copyLink(this.link); })
+        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
+          .id('terminal-link-dismiss').height(44).width(44).padding(0).backgroundColor(Color.Transparent)
+          .accessibilityText('收起链接操作').onClick(() => { this.link = ''; this.notice = ''; })
+      }.width('100%')
+    }.width('100%').backgroundColor($r('app.color.raised_background'))
+  }
+
   build() {
-    Column() {
-      if (this.state.phase === 'ready') {
-        Row() {
+    Stack() {
+      SafeAreaPaint({ coverTop: false, paintColor: (this.state.phase === 'ready' || this.host.removed) ?
+        (this.dark ? '#101114' : '#FFFFFF') : $r('app.color.panel_background') })
+      Column() {
+        if (!this.host.removed && this.state.phase === 'ready' && this.showStatusBar) {
           Text('已连接 · ' + this.host.name).id('ssh-connected').fontSize(11).fontColor($r('app.color.success_color'))
-            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'more', iconSize: 17 }) }
-            .id('ssh-terminal-menu').width(44).height(44).padding(0).backgroundColor(Color.Transparent).bindMenu(this.shortcuts)
-        }.width('100%').height(44).padding({ left: 8 })
-      }
-      Stack() {
-        Web({ src: $rawfile('terminal/index.html'), controller: this.controller }).id('ssh-terminal-web')
-          .width('100%').height('100%').javaScriptAccess(true).domStorageAccess(false)
-          .fileAccess(false).onlineImageAccess(false)
-          // Allow the initial bundled document; prevent later page navigation from retaining the bridge.
-          .onOverrideUrlLoading(() => this.webReady)
-          .onControllerAttached(() => {
-            this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge', ['sendInput', 'resize', 'terminalReady']);
-          })
-          .visibility(this.state.phase === 'ready' ? Visibility.Visible : Visibility.Hidden)
-        if (this.state.phase !== 'ready') {
-          SshConnectionPane({ host: this.host, state: this.state,
-            onUseSaved: () => { this.dismissKeyboard(); SshRuntime.manager().useSaved(this.sessionId, true); },
-            onConnect: () => { SshRuntime.manager().connect(this.sessionId, this.host, this.directory); },
-            onCancel: () => { this.dismissKeyboard(); SshRuntime.manager().disconnect(this.sessionId); },
-            onTrust: () => { SshRuntime.manager().trust(this.sessionId); },
-            onAuthenticate: (kind: string, secret: string, passphrase: string) => {
-              this.dismissKeyboard(); SshRuntime.manager().authenticate(this.sessionId, kind, secret, passphrase);
-            } })
+            .width('100%').height(24).padding({ left: 8 }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .accessibilityText('已连接，长按打开终端快捷键')
+            .bindContextMenu(this.terminalMenu, ResponseType.LongPress)
         }
-      }.width('100%').layoutWeight(1)
-      if (this.state.phase === 'ready') {
-        Row({ space: 6 }) {
-          TextInput({ text: this.command, placeholder: '输入命令，或直接在终端中操作' }).id('terminal-command-input')
-            .height(44).layoutWeight(1).fontSize(13).fontFamily('monospace')
-            .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
-            .enterKeyType(EnterKeyType.Send).onChange((value: string) => { this.setCommand(value); }).onSubmit(() => this.sendCommand())
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'return', iconSize: 18 }) }
-            .id('terminal-command-send').width(44).height(44).padding(0).borderRadius(8)
-            .backgroundColor($r('app.color.raised_background')).enabled(this.command.trim().length > 0).onClick(() => this.sendCommand())
-        }.width('100%').padding(6)
-      }
-    }.width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
+        Stack() {
+          Web({ src: $rawfile('terminal/index.html'), controller: this.controller }).id('ssh-terminal-web')
+            .width('100%').height('100%').javaScriptAccess(true).domStorageAccess(false)
+            .backgroundColor(this.dark ? '#101114' : '#FFFFFF').opacity(this.webPainted ? 1 : 0)
+            .fileAccess(false).onlineImageAccess(false)
+            .onOverrideUrlLoading(() => this.webReady)
+            .onControllerAttached(() => {
+              this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge',
+                ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'getColorMode', 'terminalRendered', 'getTerminalAppearance', 'terminalAppearanceChanged']);
+            })
+            .visibility((this.state.phase === 'ready' && !this.host.removed) || (this.host.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
+          if (this.host.removed && !this.historyAvailable) {
+            Column({ space: 8 }) {
+              Text('连接已移除').fontSize(15).fontColor($r('app.color.text_primary'))
+              Text('当前没有可回看的终端输出。会话和草稿仍保留。').fontSize(12)
+                .fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+            }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
+          }
+          if (!this.host.removed && this.state.phase !== 'ready') {
+            SshConnectionPane({ host: this.host, state: this.state, credentials: this.credentials,
+              selectedCredentialId: this.state.credentialId ?? this.host.credentialId ?? '', credentialBusy: this.state.credentialBusy ?? false,
+              onSelectCredential: (credential: CredentialInfo) => {
+                SshRuntime.manager().selectCredential(this.sessionId, credential.id, credential.kind);
+              },
+              onManageCredentials: () => { this.dismissKeyboard(); this.onManageCredentials(this.sessionId, this.state.generation); },
+              onUseSaved: () => { this.dismissKeyboard(); SshRuntime.manager().useSaved(this.sessionId, true); },
+              onConnect: () => { SshRuntime.manager().connect(this.sessionId, this.host, this.directory); },
+              onCancel: () => { this.dismissKeyboard(); SshRuntime.manager().disconnect(this.sessionId); },
+              onTrust: () => { SshRuntime.manager().trust(this.sessionId); },
+              onAuthenticate: (kind: string, secret: string, passphrase: string) => {
+                this.dismissKeyboard(); SshRuntime.manager().authenticate(this.sessionId, kind, secret, passphrase);
+              } })
+          }
+        }.width('100%').layoutWeight(1).backgroundColor(this.dark ? '#101114' : '#FFFFFF')
+        if (this.host.removed && this.historyAvailable) {
+          Text('连接已移除 · 仅查看本次打开期间保留的终端记录').id('terminal-read-only').fontSize(11)
+            .fontColor($r('app.color.text_secondary')).width('100%').padding(6)
+        }
+        if (this.link.length > 0) this.linkActions()
+        if (this.appearanceNotice.length > 0) {
+          Text(this.appearanceNotice).id('terminal-font-notice').fontSize(12).fontColor($r('app.color.text_secondary'))
+            .padding({ left: 8, right: 8, top: 4, bottom: 4 }).width('100%')
+        }
+        if (this.notice.length > 0) {
+          Text(this.notice).id('terminal-notice').fontSize(12).fontColor($r('app.color.text_secondary'))
+            .width('100%').padding(8)
+        }
+      }.width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
+    }.width('100%').height('100%')
   }
 }

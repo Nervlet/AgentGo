@@ -38,14 +38,25 @@ body,
 }
 
 body {
-  padding: 6px;
+  padding: 2px 0 0 2px;
 }
 
 .xterm {
   height: 100%;
 }
 
+/* xterm's legacy viewport sits behind the character grid. Match the native
+   surface so the unused fraction of a row never becomes a black bottom strip. */
 .xterm .xterm-viewport {
-  scrollbar-color: var(--terminal-scrollbar) transparent;
-  scrollbar-width: thin;
+  background: var(--terminal-background);
+  overflow: hidden;
+}
+
+/* xterm 6 uses a custom scrollbar; native scrollbar pseudo-elements do not size it. */
+.xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border-radius: 3px;
+}
+
+.xterm .xterm-scrollable-element > .shadow {
+  box-shadow: none;
 }

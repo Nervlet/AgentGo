@@ -3,12 +3,18 @@ import { SshTransport, SshSnapshot, HostTrustStore } from './SshTransport';
 import { SavedCredentialProvider, CredentialSecret } from '../../model/Credential';
 export interface TerminalState {
   phase: string; message: string; fingerprint: string; previousFingerprint: string; keyType: string; generation: number;
+  hostId?: string; credentialId?: string; credentialKind?: string; credentialBusy?: boolean;
+  /** Data channels distinguish automatic authentication from trust/credential work requiring the user. */
+  requiresInteraction?: boolean;
 }
 export type TerminalListener = (state: TerminalState, output: string) => void;
 class ManagedTerminal {
+  hostId: string = '';
   handle: number = 0;
   epoch: number = 0;
   endpoint: string = '';
+  directory: string = '';
+  viewVisible: boolean = false;
   username: string = '';
   credentialId: string = '';
   credentialKind: string = '';
@@ -40,19 +46,57 @@ export class SshSessionManager {
     if (!terminal) { terminal = new ManagedTerminal(); this.terminals.set(id, terminal); }
     return terminal;
   }
-  state(id: string): TerminalState { return this.terminal(id).state; }
-  history(id: string): string[] { return this.terminal(id).history.slice(); }
+  // Read-only queries must not revive a terminal after its last view has closed.
+  state(id: string): TerminalState {
+    return this.terminals.get(id)?.state ?? { phase: 'idle', message: '尚未连接', fingerprint: '',
+      previousFingerprint: '', keyType: '', generation: 0 };
+  }
+  hasSession(id: string): boolean { return this.terminals.has(id); }
+  history(id: string): string[] { return this.terminals.get(id)?.history.slice() ?? []; }
   subscribe(id: string, listener: TerminalListener): void { this.terminal(id).listeners.add(listener); }
   unsubscribe(id: string, listener: TerminalListener): void { this.terminals.get(id)?.listeners.delete(listener); }
   private publish(terminal: ManagedTerminal, phase: string, message: string, fingerprint: string = '', keyType: string = '', output: string = ''): void {
     terminal.state = { phase, message, fingerprint, previousFingerprint: terminal.knownFingerprint,
-      keyType, generation: terminal.epoch };
+      keyType, generation: terminal.epoch, hostId: terminal.hostId, credentialId: terminal.credentialId,
+      credentialKind: terminal.credentialKind, credentialBusy: terminal.credentialBusy };
     terminal.listeners.forEach((listener: TerminalListener) => listener(terminal.state, output));
+  }
+  /** View restoration only starts an unused terminal. Cancelled or failed connections require an explicit retry. */
+  ensureConnected(id: string, host: HostProfile, directory: string): Promise<void> {
+    const terminal = this.terminals.get(id);
+    if (terminal?.state.phase === 'idle') {
+      terminal.hostId = host.id; terminal.directory = directory; terminal.username = host.username;
+      terminal.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
+    }
+    if (host.removed || host.isDemo || !host.credentialId ||
+      (host.authentication !== 'password' && host.authentication !== 'privateKey') || this.state(id).phase !== 'idle')
+      return Promise.resolve();
+    return this.connect(id, host, directory);
+  }
+  setViewVisible(id: string, visible: boolean): void {
+    const terminal = this.terminals.get(id); if (terminal) terminal.viewVisible = visible;
+  }
+  /** A deliberate connection-settings save may resume waiting authentication without replacing a live SSH session. */
+  savedHostUpdated(host: HostProfile): void {
+    if (host.removed || host.isDemo || !host.credentialId ||
+      (host.authentication !== 'password' && host.authentication !== 'privateKey')) return;
+    const endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
+    this.terminals.forEach((terminal: ManagedTerminal, id: string) => {
+      if (terminal.hostId !== host.id || terminal.endpoint !== endpoint || terminal.username !== host.username) return;
+      if (terminal.state.phase === 'idle' && terminal.viewVisible) this.ensureConnected(id, host, terminal.directory);
+      else if (terminal.state.phase === 'auth' && !terminal.credentialBusy)
+        this.selectCredential(id, host.credentialId!, host.authentication);
+    });
   }
   async connect(id: string, host: HostProfile, directory: string): Promise<void> {
     const terminal = this.terminal(id);
     if (terminal.handle) this.transport.close(terminal.handle);
     terminal.handle = 0; terminal.epoch += 1; const epoch = terminal.epoch;
+    terminal.hostId = host.id; terminal.directory = directory;
+    if (host.removed) {
+      terminal.trusted = false; terminal.credentialId = ''; terminal.credentialBusy = false;
+      this.publish(terminal, 'removed', '连接已移除。历史记录仍保留，使用其他机器请新建项目。'); return;
+    }
     terminal.trusted = false; terminal.knownFingerprint = ''; terminal.username = host.username;
     terminal.credentialId = host.credentialId ?? ''; terminal.credentialKind = host.authentication;
     terminal.credentialAttempted = false; terminal.credentialBusy = false; terminal.credentialError = '';
@@ -87,7 +131,7 @@ export class SshSessionManager {
           snapshot.fingerprint !== terminal.state.fingerprint) {
           this.publish(terminal, snapshot.phase, message, snapshot.fingerprint, snapshot.keyType, snapshot.output);
         }
-        if (snapshot.phase === 'auth' && terminal.credentialId && !terminal.credentialAttempted && this.credentials) this.useSaved(id, false);
+        if (snapshot.phase === 'auth' && terminal.credentialId && !terminal.credentialAttempted && this.credentials) this.useSaved(id, true);
         if (snapshot.phase === 'closed' || snapshot.phase === 'error') {
           this.transport.close(terminal.handle); terminal.handle = 0;
         }
@@ -103,7 +147,8 @@ export class SshSessionManager {
     }
   }
   async trust(id: string): Promise<void> {
-    const terminal = this.terminal(id); const epoch = terminal.epoch; const handle = terminal.handle;
+    const terminal = this.terminals.get(id); if (!terminal) return;
+    const epoch = terminal.epoch; const handle = terminal.handle;
     if (!handle || terminal.state.phase !== 'verify') return;
     const fingerprint = terminal.state.fingerprint;
     try {
@@ -117,16 +162,30 @@ export class SshSessionManager {
     }
   }
   authenticate(id: string, kind: string, secret: string, passphrase: string): boolean {
-    const terminal = this.terminal(id);
+    const terminal = this.terminals.get(id); if (!terminal) return false;
     terminal.credentialAttempted = true; terminal.credentialError = '';
     terminal.authRequest += 1;
-    return terminal.handle !== 0 && terminal.trusted && terminal.state.phase === 'auth' &&
+    const submitted = terminal.handle !== 0 && terminal.trusted && terminal.state.phase === 'auth' &&
       this.transport.authenticate(terminal.handle, terminal.username, kind, secret, passphrase);
+    if (submitted) this.publish(terminal, 'authenticating', '正在验证 SSH 身份', terminal.state.fingerprint, terminal.state.keyType);
+    return submitted;
+  }
+  selectCredential(id: string, credentialId: string, kind: string): boolean {
+    const terminal = this.terminals.get(id);
+    if (!terminal || terminal.state.phase !== 'auth' || terminal.credentialBusy ||
+      !credentialId || (kind !== 'password' && kind !== 'privateKey')) return false;
+    terminal.authRequest += 1; terminal.credentialId = credentialId; terminal.credentialKind = kind;
+    terminal.credentialAttempted = true; terminal.credentialError = '';
+    this.publish(terminal, 'auth', '正在使用所选凭据', terminal.state.fingerprint, terminal.state.keyType);
+    this.useSaved(id, true);
+    return true;
   }
   async useSaved(id: string, unlock: boolean): Promise<void> {
-    const terminal = this.terminal(id); const epoch = terminal.epoch; const handle = terminal.handle;
+    const terminal = this.terminals.get(id); if (!terminal) return;
+    const epoch = terminal.epoch; const handle = terminal.handle;
     if (!this.credentials || !terminal.credentialId || terminal.credentialBusy || !terminal.trusted || terminal.state.phase !== 'auth') return;
     terminal.credentialAttempted = true; terminal.credentialBusy = true; terminal.credentialError = '';
+    this.publish(terminal, 'auth', '正在读取所选凭据…', terminal.state.fingerprint, terminal.state.keyType);
     const request = ++terminal.authRequest;
     let value: CredentialSecret | undefined;
     try {
@@ -137,15 +196,20 @@ export class SshSessionManager {
       if (terminal.epoch === epoch && terminal.handle === handle && terminal.authRequest === request) terminal.credentialError = (error as Error).message;
     } finally {
       if (value) { value.secret = ''; value.passphrase = ''; }
-      if (terminal.epoch === epoch) terminal.credentialBusy = false;
+      if (terminal.epoch === epoch && this.terminals.get(id) === terminal) {
+        terminal.credentialBusy = false;
+        this.publish(terminal, terminal.state.phase, terminal.credentialError || terminal.state.message,
+          terminal.state.fingerprint, terminal.state.keyType);
+      }
     }
   }
   write(id: string, data: string): boolean {
-    const terminal = this.terminal(id);
+    const terminal = this.terminals.get(id); if (!terminal) return false;
     return terminal.handle !== 0 && terminal.state.phase === 'ready' && this.transport.write(terminal.handle, data);
   }
   resize(id: string, columns: number, rows: number): void {
-    const terminal = this.terminal(id); terminal.columns = columns; terminal.rows = rows;
+    const terminal = this.terminals.get(id); if (!terminal) return;
+    terminal.columns = columns; terminal.rows = rows;
     if (terminal.handle) this.transport.resize(terminal.handle, columns, rows);
   }
   disconnect(id: string): void {

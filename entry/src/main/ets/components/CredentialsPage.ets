@@ -6,36 +6,70 @@ import { HostProfile } from '../model/HostProfile';
 import { CredentialRuntime } from '../service/credentials/CredentialRuntime';
 import { SshKeyService } from '../service/credentials/SshKeyService';
 import { WorkbenchIcon } from './WorkbenchIcon';
+import { ActionLabel } from './ActionLabel';
+import { EditorStatus, editorLeaveDecision, credentialEditorDirty } from '../model/EditorStatus';
 
 @Component
 export struct CredentialsPage {
   @Prop hosts: HostProfile[] = [];
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
+  @Prop @Watch('requestLeave') leaveRequest: number = 0;
+  @Prop selectionMode: boolean = false;
+  @Prop selectionKind: string = '';
+  onEditorState: (status: EditorStatus) => void = (_status: EditorStatus): void => {};
+  onLeaveAllowed: (requestId: number) => void = (_requestId: number): void => {};
+  onLeaveCancelled: (requestId: number) => void = (_requestId: number): void => {};
+  onSelected: (credential: CredentialInfo) => void = (_credential: CredentialInfo): void => {};
   @Prop @Watch('onBackRequest') backRequest: number = 0;
   onClose: () => void = (): void => {};
   onChanged: () => void = (): void => {};
   onDeleted: (id: string) => void = (_id: string): void => {};
   @State private items: CredentialInfo[] = [];
-  @State private page: string = 'list';
+  @State @Watch('reportEditorState') private page: string = 'list';
   @State private selectedId: string = '';
-  @State private name: string = '';
-  @State private secret: string = '';
-  @State private passphrase: string = '';
+  @State @Watch('reportEditorState') private name: string = '';
+  @State @Watch('reportEditorState') private secret: string = '';
+  @State @Watch('reportEditorState') private passphrase: string = '';
   @State private error: string = '';
   @State private notice: string = '';
-  @State private busy: boolean = false;
+  @State @Watch('reportEditorState') private busy: boolean = false;
   @State private unlocked: boolean = false;
   @State private deleting: boolean = false;
-  @State private updating: boolean = false;
+  @State @Watch('reportEditorState') private updating: boolean = false;
+  @State private leaveConfirm: boolean = false;
+  private pendingLeave: number = 0;
   private active: boolean = true;
   private lockTimer: number = -1;
   @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
   aboutToAppear(): void {
-    this.active = true; this.refresh();
+    this.active = true; this.refresh(); this.reportEditorState();
     this.lockTimer = setInterval(() => { this.unlocked = CredentialRuntime.vault().isUnlocked(); }, 1000);
   }
-  aboutToDisappear(): void { this.active = false; this.clearSecrets(); if (this.lockTimer !== -1) clearInterval(this.lockTimer); }
+  aboutToDisappear(): void { this.active = false; this.clearSecrets(); if (this.lockTimer !== -1) clearInterval(this.lockTimer); this.onEditorState({ dirty: false, busy: false }); }
+  private editorStatus(): EditorStatus {
+    return { dirty: credentialEditorDirty(this.page, this.name, this.selected()?.name ?? '',
+      this.secret.length > 0, this.passphrase.length > 0, this.updating), busy: this.busy };
+  }
+  private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
+  private requestLeave(): void { this.tryLeave(this.leaveRequest); }
+  private tryLeave(requestId: number): void {
+    const decision = editorLeaveDecision(this.editorStatus());
+    if (decision === 'busy') { if (requestId > 0) this.onLeaveCancelled(requestId); return; }
+    this.dismissKeyboard();
+    if (decision === 'confirm') { this.pendingLeave = requestId; this.leaveConfirm = true; return; }
+    if (requestId > 0) this.onLeaveAllowed(requestId); else this.performBack();
+  }
+  private cancelLeave(): void {
+    const request = this.pendingLeave; this.pendingLeave = 0; this.leaveConfirm = false;
+    if (request > 0) this.onLeaveCancelled(request);
+  }
+  private discardAndLeave(): void {
+    const request = this.pendingLeave; this.pendingLeave = 0; this.leaveConfirm = false;
+    this.clearSecrets(); this.name = this.selected()?.name ?? ''; this.updating = false;
+    this.reportEditorState();
+    if (request > 0) this.onLeaveAllowed(request); else this.performBack();
+  }
   private onBackRequest(): void { this.back(); }
   private foregroundChanged(): void {
     this.unlocked = CredentialRuntime.vault().isUnlocked();
@@ -51,11 +85,13 @@ export struct CredentialsPage {
   }
   private selected(): CredentialInfo | undefined { return this.items.find((item: CredentialInfo) => item.id === this.selectedId); }
   private references(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.credentialId === this.selectedId); }
-  private back(): void {
+  private back(): void { if (this.leaveConfirm) this.cancelLeave(); else this.tryLeave(0); }
+  private performBack(): void {
     if (this.busy) return;
     this.dismissKeyboard();
     this.clearSecrets(); this.error = ''; this.notice = ''; this.deleting = false; this.updating = false;
-    if (this.page === 'list') this.onClose(); else { this.page = 'list'; this.selectedId = ''; }
+    if (this.page === 'list') this.onClose(); else { this.page = 'list'; this.selectedId = ''; this.name = ''; }
+    this.reportEditorState();
   }
   private title(): string {
     if (this.page === 'generate') return '生成 SSH 密钥';
@@ -69,7 +105,7 @@ export struct CredentialsPage {
   }
   private detail(item: CredentialInfo): void {
     this.clearSecrets(); this.name = item.name; this.selectedId = item.id; this.error = ''; this.notice = '';
-    this.deleting = false; this.updating = false; this.page = 'detail';
+    this.deleting = false; this.updating = false; this.page = 'detail'; this.reportEditorState();
   }
   private async unlock(): Promise<void> {
     this.busy = true; this.error = '';
@@ -146,8 +182,11 @@ export struct CredentialsPage {
     try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, key)); this.notice = '公钥已复制'; }
     catch (_) { this.error = '公钥复制失败'; }
   }
-  @Builder private action(id: string, label: string, action: () => void) {
-    Button(label, { type: ButtonType.Normal }).id(id).height(44).width('100%').fontSize(14).borderRadius(8)
+  @Builder private action(id: string, label: string, action: () => void, icon: string = '') {
+    Button({ type: ButtonType.Normal }) {
+      if (icon) ActionLabel({ label, icon, textSize: 13 })
+      else Text(label).fontSize(14).fontColor($r('app.color.text_primary'))
+    }.id(id).height(44).width('100%').borderRadius(8).accessibilityText(label)
       .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(action)
   }
   @Builder private nameField() {
@@ -158,19 +197,23 @@ export struct CredentialsPage {
   }
   @Builder private list() {
     Row() {
-      Text(this.unlocked ? '已解锁 · 5 分钟内可复用' : '凭据库已锁定').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Button(this.unlocked ? '立即锁定' : '解锁', { type: ButtonType.Normal }).id('vault-lock-toggle').height(44).fontSize(12)
+      Text(this.unlocked ? '管理已解锁 · 5 分钟内可复用' : '凭据管理已锁定').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Button({ type: ButtonType.Normal }) {
+        ActionLabel({ label: this.unlocked ? '立即锁定' : '解锁', icon: this.unlocked ? 'lock' : 'key', textSize: 13 })
+      }.id('vault-lock-toggle').height(44).accessibilityText(this.unlocked ? '立即锁定凭据管理' : '解锁凭据管理')
         .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.busy)
         .onClick(() => { if (CredentialRuntime.vault().isUnlocked()) { CredentialRuntime.vault().lock(); this.unlocked = false; } else this.unlock(); })
     }.width('100%')
     if (!this.items.length) {
       Text('保存一次，连接时直接使用').fontSize(19).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('密钥和密码在这台设备上加密保存，通过系统身份验证后使用。').fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
+      Text('密钥和密码在这台设备上加密保存，连接时自动使用；管理凭据时验证身份。').fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
     }
-    this.action('credential-generate', '生成 SSH 密钥', () => this.open('generate'))
-    this.action('credential-import', '导入已有私钥', () => this.open('import'))
-    this.action('credential-add-password', '添加登录密码', () => this.open('password'))
-    ForEach(this.items, (item: CredentialInfo) => {
+    if (!this.selectionKind || this.selectionKind === 'privateKey') {
+      this.action('credential-generate', '生成 SSH 密钥', () => this.open('generate'), 'key')
+      this.action('credential-import', '导入已有私钥', () => this.open('import'), 'upload')
+    }
+    if (!this.selectionKind || this.selectionKind === 'password') this.action('credential-add-password', '添加登录密码', () => this.open('password'), 'plus')
+    ForEach(this.items.filter((item: CredentialInfo) => !this.selectionMode || !this.selectionKind || item.kind === this.selectionKind), (item: CredentialInfo) => {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 10 }) {
           WorkbenchIcon({ name: 'shield', iconSize: 20 })
@@ -182,9 +225,9 @@ export struct CredentialsPage {
           WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
         }.padding(12).width('100%')
       }.id('credential-item-' + item.id).width('100%').padding(0).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).onClick(() => this.detail(item))
+        .backgroundColor($r('app.color.raised_background')).enabled(!this.busy).onClick(() => this.detail(item))
     }, (item: CredentialInfo) => item.id)
-    Text('锁定凭据库不会断开已建立的 SSH 连接。离开 App 超过 30 秒后，需重新验证身份。')
+    Text('锁定仅保护凭据管理，不影响终端和 Chat 连接。离开 App 超过 30 秒后，再次管理凭据需验证身份。')
       .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
   }
   @Builder private editor() {
@@ -193,7 +236,7 @@ export struct CredentialsPage {
       Text('Ed25519').fontSize(14).fontColor($r('app.color.text_primary'))
       Text('在手机上生成新的 SSH 密钥。私钥加密保存在本机，生成后可复制公钥。').fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
     } else if (this.page === 'import') {
-      this.action('credential-choose-file', '选择私钥文件', () => this.chooseFile())
+      this.action('credential-choose-file', '选择私钥文件', () => this.chooseFile(), 'upload')
       TextArea({ text: this.secret, placeholder: '也可以粘贴完整的 OpenSSH / PEM 私钥' }).id('credential-private-key').height(136)
         .fontSize(12).fontFamily('monospace').maxLength(65536).backgroundColor($r('app.color.raised_background'))
         .fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
@@ -214,11 +257,11 @@ export struct CredentialsPage {
       Text('公钥').fontSize(12).fontColor($r('app.color.text_secondary'))
       Text(this.selected()?.publicKey ?? '').id('credential-public-key').fontSize(11).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
         .padding(12).width('100%').backgroundColor($r('app.color.raised_background')).borderRadius(8).fontColor($r('app.color.text_primary'))
-      this.action('credential-copy-public', '复制公钥', () => this.copyPublic())
+      this.action('credential-copy-public', '复制公钥', () => this.copyPublic(), 'copy')
       Text('将公钥添加到远程账户的 ~/.ssh/authorized_keys，然后在 SSH 连接中选择这把密钥。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
     }
     if (this.selected()?.kind === 'password' || this.selected()?.encryptedKey) {
-      this.action('credential-update-secret', this.selected()?.kind === 'password' ? '更新保存的密码' : '更新私钥口令', () => { this.updating = !this.updating; this.clearSecrets(); })
+      this.action('credential-update-secret', this.selected()?.kind === 'password' ? '更新保存的密码' : '更新私钥口令', () => { this.updating = !this.updating; this.clearSecrets(); }, 'edit')
       if (this.updating) {
         TextInput({ text: this.selected()?.kind === 'password' ? this.secret : this.passphrase, placeholder: '输入新的密码或口令' })
           .id('credential-replacement').height(44).type(InputType.Password).maxLength(4096)
@@ -227,12 +270,18 @@ export struct CredentialsPage {
       }
     }
     this.action('credential-save-detail', '保存修改', () => this.saveDetail())
+    if (this.selectionMode && (!this.selectionKind || this.selected()?.kind === this.selectionKind)) {
+      Button('使用此凭据', { type: ButtonType.Normal }).id('credential-use-selected').height(44).width('100%').fontSize(14).borderRadius(8)
+        .backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
+        .enabled(!this.busy && !this.editorStatus().dirty).onClick(() => { const item = this.selected(); if (item) this.onSelected(item); })
+      if (this.editorStatus().dirty) Text('先保存修改，再使用此凭据。').fontSize(12).fontColor($r('app.color.text_secondary'))
+    }
     Text('关联连接 · ' + this.references().length).fontSize(12).fontColor($r('app.color.text_secondary'))
     ForEach(this.references(), (host: HostProfile) => {
       Text(host.name + ' · ' + host.username + '@' + host.hostname).fontSize(12).fontColor($r('app.color.text_primary'))
     }, (host: HostProfile) => host.id)
     if (!this.references().length) Text('尚未绑定，可在 SSH 连接的认证设置中选择。').fontSize(12).fontColor($r('app.color.text_muted'))
-    this.action('credential-delete', '删除本机凭据', () => { this.deleting = !this.deleting; })
+    this.action('credential-delete', '删除本机凭据', () => { this.deleting = !this.deleting; }, 'trash')
     if (this.deleting) {
       Text('将删除本机保存的凭据，并解除 ' + this.references().length + ' 个连接的绑定。远程机器上的公钥和已连接的终端保持不变。')
         .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
@@ -249,6 +298,19 @@ export struct CredentialsPage {
         Text(this.title()).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
           .padding({ left: this.rootBackVisible || this.page !== 'list' ? 0 : 16 })
       }.height(44).width('100%').border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
+      if (this.leaveConfirm) {
+        Column({ space: 8 }) {
+          Text('尚有未保存的更改').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text('离开会放弃本次填写的内容。').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Row({ space: 8 }) {
+            Button('继续编辑', { type: ButtonType.Normal }).id('credential-keep-editing').height(44).layoutWeight(1)
+              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
+            Button('放弃更改', { type: ButtonType.Normal }).id('credential-discard-editing').height(44).layoutWeight(1)
+              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
+          }.width('100%')
+        }.id('credential-leave-confirm').width('100%').padding(12).alignItems(HorizontalAlign.Start)
+          .backgroundColor($r('app.color.panel_background'))
+      }
       Scroll() {
         Column({ space: 12 }) {
           if (this.page === 'list') this.list()
@@ -257,7 +319,7 @@ export struct CredentialsPage {
           if (this.busy) LoadingProgress().width(24).height(24)
           if (this.error) Text(this.error).id('credential-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
           if (this.notice) Text(this.notice).id('credential-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-        }.padding(16).width(Math.min(680, this.viewportWidth)).alignItems(HorizontalAlign.Start)
+        }.padding(16).width(Math.min(680, this.viewportWidth)).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
       }.width('100%').layoutWeight(1).align(Alignment.Top)
     }.id('credentials-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

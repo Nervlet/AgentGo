@@ -17,3 +17,10 @@ local.properties
 # Reproducible native dependency builds and local SSH fixtures
 .native-deps/
 .ssh-test/
+
+# Generated, verified remote Agent runtime assets
+.agent-runtime-cache/
+/entry/src/main/resources/rawfile/remote/
+
+# Local design notes and verification reports during rapid iteration
+/docs/

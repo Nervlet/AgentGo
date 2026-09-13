@@ -1,10 +1,18 @@
 import { HostProfile } from '../model/HostProfile';
+import { CredentialInfo } from '../model/Credential';
 import { TerminalState } from '../service/ssh/SshSessionManager';
 import { WorkbenchIcon } from './WorkbenchIcon';
+import { ActionLabel } from './ActionLabel';
 @Component
 export struct SshConnectionPane {
   @Prop host: HostProfile;
   @Prop state: TerminalState;
+  @Prop @Watch('onCredentialsChanged') credentials: CredentialInfo[] = [];
+  @Prop @Watch('onCredentialsChanged') selectedCredentialId: string = '';
+  @Prop credentialBusy: boolean = false;
+  @Prop authActionLabel: string = '认证并打开终端';
+  onSelectCredential: (credential: CredentialInfo) => void = (_credential: CredentialInfo): void => {};
+  onManageCredentials: () => void = (): void => {};
   onConnect: () => void = (): void => {};
   onCancel: () => void = (): void => {};
   onTrust: () => void = (): void => {};
@@ -14,7 +22,29 @@ export struct SshConnectionPane {
   @State private kind: string = 'password';
   @State private secret: string = '';
   @State private passphrase: string = '';
-  aboutToAppear(): void { this.kind = this.host.authentication; }
+  private authModeTouched: boolean = false;
+  aboutToAppear(): void { this.kind = this.host.authentication; this.onCredentialsChanged(); }
+  private onCredentialsChanged(): void {
+    if (!this.authModeTouched) this.manual = this.credentials.length === 0 && !this.selectedId();
+  }
+  private selectedId(): string { return this.selectedCredentialId || this.host.credentialId || ''; }
+  private selectedCredential(): CredentialInfo | undefined { return this.credentials.find((item: CredentialInfo) => item.id === this.selectedId()); }
+  private selectMode(manual: boolean): void {
+    this.authModeTouched = true; this.manual = manual; this.secret = ''; this.passphrase = '';
+  }
+  @Builder private manageCredentialsLabel() {
+    ActionLabel({ label: '管理凭据', icon: 'key', textSize: 16, iconSize: 18 }).height(44)
+  }
+  @Builder private credentialMenu() {
+    Menu() {
+      ForEach(this.credentials, (item: CredentialInfo) => {
+        MenuItem({ content: item.name + ' · ' + (item.kind === 'privateKey' ? item.algorithm : '密码') })
+          .onClick(() => { this.selectMode(false); this.kind = item.kind; this.onSelectCredential(item); })
+      }, (item: CredentialInfo) => item.id)
+      MenuItem(this.manageCredentialsLabel)
+        .height(44).accessibilityText('导入、生成或管理凭据').onClick(this.onManageCredentials)
+    }
+  }
   aboutToDisappear(): void { this.secret = ''; this.passphrase = ''; }
   build() {
     Scroll() {
@@ -37,15 +67,39 @@ export struct SshConnectionPane {
             .padding(10).backgroundColor($r('app.color.raised_background')).borderRadius(8).width('100%').copyOption(CopyOptions.InApp)
           Button('信任此指纹并继续', { type: ButtonType.Normal }).id('ssh-trust').width('100%').height(44)
             .fontSize(13).borderRadius(8).backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background')).onClick(this.onTrust)
-        } else if (this.state.phase === 'auth') {
-          if (this.host.credentialId) {
-            Button('解锁并使用已保存凭据', { type: ButtonType.Normal }).id('ssh-use-saved').height(44).width('100%')
-              .fontSize(13).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(this.onUseSaved)
-            Button(this.manual ? '收起本次输入' : '改用本次输入', { type: ButtonType.Normal }).id('ssh-manual-auth').height(44)
-              .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
-              .onClick(() => { this.manual = !this.manual; this.secret = ''; this.passphrase = ''; })
-          }
-          if (!this.host.credentialId || this.manual) {
+        } else if (this.state.phase === 'auth' && !this.credentialBusy) {
+          Row({ space: 8 }) {
+            Button('已保存凭据', { type: ButtonType.Normal }).id('ssh-saved-auth').height(44).layoutWeight(1).fontSize(13)
+              .backgroundColor(!this.manual ? $r('app.color.selected_background') : Color.Transparent)
+              .fontColor($r('app.color.text_primary')).enabled(!this.credentialBusy).onClick(() => this.selectMode(false))
+            Button('本次输入', { type: ButtonType.Normal }).id('ssh-manual-auth').height(44).layoutWeight(1).fontSize(13)
+              .backgroundColor(this.manual ? $r('app.color.selected_background') : Color.Transparent)
+              .fontColor($r('app.color.text_primary')).enabled(!this.credentialBusy).onClick(() => this.selectMode(true))
+          }.width('100%')
+          if (!this.manual) {
+            if (this.credentials.length > 0) {
+              Button({ type: ButtonType.Normal }) {
+                Row({ space: 8 }) {
+                  Text(this.selectedCredential()?.name ?? (this.selectedId() ? '原凭据不可用，请重新选择' : '选择已保存凭据'))
+                    .fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+                  WorkbenchIcon({ name: 'chevron-down', iconSize: 16 })
+                }.width('100%')
+              }.id('ssh-credential-select').height(44).width('100%').padding({ left: 12, right: 12 })
+                .backgroundColor($r('app.color.raised_background')).enabled(!this.credentialBusy).bindMenu(this.credentialMenu)
+              Text('仅用于本次连接，不修改连接的默认凭据。').fontSize(11).fontColor($r('app.color.text_muted'))
+              Button({ type: ButtonType.Normal }) {
+                ActionLabel({ label: '重试所选凭据', icon: 'refresh', color: $r('app.color.app_background'), textSize: 13 })
+              }.id('ssh-use-saved').height(44).width('100%').accessibilityText('使用所选凭据重试 SSH 连接')
+                .backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
+                .enabled(!this.credentialBusy && this.selectedCredential() !== undefined).onClick(this.onUseSaved)
+            } else {
+              Text('还没有已保存的密钥或密码。可以先添加，也可以仅在本次输入。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+            }
+            Button({ type: ButtonType.Normal }) {
+              ActionLabel({ label: '管理凭据', icon: 'key', textSize: 13 })
+            }.id('ssh-manage-credentials').height(44).width('100%').accessibilityText('导入、生成或管理凭据')
+              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.credentialBusy).onClick(this.onManageCredentials)
+          } else {
           Row({ space: 8 }) {
             Button('密码', { type: ButtonType.Normal }).height(44).layoutWeight(1).fontSize(13).borderRadius(8)
               .backgroundColor(this.kind === 'password' ? $r('app.color.selected_background') : Color.Transparent)
@@ -67,17 +121,22 @@ export struct SshConnectionPane {
               .onChange((value: string) => { this.passphrase = value; })
           }
           Text('凭据仅用于本次连接，不写入本机配置。').fontSize(11).fontColor($r('app.color.text_muted'))
-          Button('认证并打开终端', { type: ButtonType.Normal }).id('ssh-authenticate').width('100%').height(44)
-            .fontSize(13).borderRadius(8).backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
+          Button({ type: ButtonType.Normal }) {
+            ActionLabel({ label: this.authActionLabel, icon: 'link', color: $r('app.color.app_background'), textSize: 13 })
+          }.id('ssh-authenticate').width('100%').height(44).accessibilityText(this.authActionLabel)
+            .borderRadius(8).backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
             .enabled(this.secret.length > 0).onClick(() => {
               this.onAuthenticate(this.kind, this.secret, this.passphrase); this.secret = ''; this.passphrase = '';
             })
           }
-        } else if (this.state.phase === 'connecting' || this.state.phase === 'authenticating') {
+        } else if (this.credentialBusy || this.state.phase === 'connecting' || this.state.phase === 'authenticating') {
           LoadingProgress().width(28).height(28)
         } else {
-          Button(this.state.phase === 'idle' ? '连接 SSH' : '重新连接', { type: ButtonType.Normal }).id('ssh-connect')
-            .width('100%').height(44).fontSize(13).borderRadius(8).backgroundColor($r('app.color.text_primary'))
+          Button({ type: ButtonType.Normal }) {
+            ActionLabel({ label: this.state.phase === 'idle' ? '连接 SSH' : '重新连接',
+              icon: this.state.phase === 'idle' ? 'link' : 'refresh', color: $r('app.color.app_background'), textSize: 13 })
+          }.id('ssh-connect').accessibilityText(this.state.phase === 'idle' ? '连接 SSH' : '重新连接 SSH')
+            .width('100%').height(44).borderRadius(8).backgroundColor($r('app.color.text_primary'))
             .fontColor($r('app.color.app_background')).onClick(this.onConnect)
         }
         if (this.state.phase === 'verify' || this.state.phase === 'auth' || this.state.phase === 'connecting' || this.state.phase === 'authenticating') {

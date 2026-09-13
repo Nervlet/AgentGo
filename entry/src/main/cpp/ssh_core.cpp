@@ -36,10 +36,57 @@ napi_value Create(napi_env env, napi_callback_info info) {
     if (!session->start()) return number(env, 0);
     int id = nextId++; sessions[id] = session; return number(env, id);
 }
+napi_value CreateData(napi_env env, napi_callback_info info, nervlet::ssh::Session::Mode mode) {
+    size_t argc = 4; napi_value args[4]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc != (mode == nervlet::ssh::Session::Mode::Upload ? 4U : 3U)) return number(env, 0);
+    auto host = stringArg(env, args[0], 253), target = stringArg(env, args[2], mode == nervlet::ssh::Session::Mode::Upload ? 4096 : 65536);
+    int port = intArg(env, args[1]);
+    int permissions = mode == nervlet::ssh::Session::Mode::Upload ? intArg(env, args[3]) : 0600;
+    if (host.empty() || host.find_first_of(" \r\n\t/") != std::string::npos || host.find('\0') != std::string::npos ||
+        port < 1 || port > 65535 || target.empty() || target.find('\0') != std::string::npos) return number(env, 0);
+    if (mode == nervlet::ssh::Session::Mode::Upload &&
+        (target[0] != '/' || target.find_first_of("\r\n") != std::string::npos ||
+        (permissions != 0600 && permissions != 0700))) return number(env, 0);
+    std::lock_guard<std::mutex> lock(registryMutex);
+    if (sessions.size() >= 16) return number(env, 0);
+    auto session = std::make_shared<nervlet::ssh::Session>(host, port, target, mode, permissions);
+    if (!session->start()) return number(env, 0);
+    int id = nextId++; sessions[id] = session; return number(env, id);
+}
+napi_value CreateExec(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::Exec); }
+napi_value CreateUpload(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::Upload); }
+napi_value PollData(napi_env env, napi_callback_info info) {
+    size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc ? find(intArg(env, args[0])) : nullptr;
+    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "已断开", "", "", "", "", -1, 0};
+    napi_value out, transferred; napi_create_object(env, &out);
+    property(env, out, "phase", state.phase); property(env, out, "message", state.message);
+    property(env, out, "fingerprint", state.fingerprint); property(env, out, "keyType", state.keyType);
+    property(env, out, "stdoutBase64", nervlet::ssh::base64(state.output));
+    property(env, out, "stderrBase64", nervlet::ssh::base64(state.stderrOutput));
+    napi_set_named_property(env, out, "exitCode", number(env, state.exitCode));
+    napi_create_double(env, static_cast<double>(state.bytesTransferred), &transferred);
+    napi_set_named_property(env, out, "bytesTransferred", transferred);
+    return out;
+}
+napi_value WriteBytes(napi_env env, napi_callback_info info) {
+    size_t argc = 2; napi_value args[2]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc == 2 ? find(intArg(env, args[0])) : nullptr;
+    bool isBuffer = false; void* bytes = nullptr; size_t length = 0;
+    if (!session || napi_is_arraybuffer(env, args[1], &isBuffer) != napi_ok || !isBuffer ||
+        napi_get_arraybuffer_info(env, args[1], &bytes, &length) != napi_ok || length > 65536 || !length)
+        return boolean(env, false);
+    return boolean(env, session->write(std::string(static_cast<const char*>(bytes), length)));
+}
+napi_value FinishInput(napi_env env, napi_callback_info info) {
+    size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    auto session = argc ? find(intArg(env, args[0])) : nullptr;
+    return boolean(env, session && session->finishInput());
+}
 napi_value Poll(napi_env env, napi_callback_info info) {
     size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     auto session = argc ? find(intArg(env, args[0])) : nullptr;
-    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "已断开", "", "", ""};
+    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "已断开", "", "", "", "", -1, 0};
     napi_value out; napi_create_object(env, &out);
     property(env, out, "phase", state.phase); property(env, out, "message", state.message);
     property(env, out, "fingerprint", state.fingerprint); property(env, out, "keyType", state.keyType);
@@ -75,6 +122,11 @@ napi_value Close(napi_env env, napi_callback_info info) {
 napi_value Init(napi_env env, napi_value exports) {
     registerKeyFunctions(env, exports);
     napi_property_descriptor descriptors[] = {
+        {"createExec", nullptr, CreateExec, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"createUpload", nullptr, CreateUpload, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"pollData", nullptr, PollData, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"writeBytes", nullptr, WriteBytes, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"finishInput", nullptr, FinishInput, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"create", nullptr, Create, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"poll", nullptr, Poll, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"trust", nullptr, Trust, nullptr, nullptr, nullptr, napi_default, nullptr},

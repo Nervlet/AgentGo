@@ -10,6 +10,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import BuildProfile from 'BuildProfile';
 import { CredentialRuntime } from '../service/credentials/CredentialRuntime';
+import { WorkbenchWindowController } from '../service/WorkbenchWindowController';
 
 const DOMAIN = 0x0000;
 
@@ -43,16 +44,19 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    WorkbenchWindowController.detach();
     CredentialRuntime.lock();
     hilog.info(DOMAIN, 'NervletSSH', 'EntryAbility destroyed');
   }
 
   onForeground(): void {
+    WorkbenchWindowController.foreground(true);
     CredentialRuntime.foreground(true);
     AppStorage.setOrCreate('workbenchForeground', true);
   }
 
   onBackground(): void {
+    WorkbenchWindowController.foreground(false);
     CredentialRuntime.foreground(false);
     AppStorage.setOrCreate('workbenchForeground', false);
   }
@@ -64,6 +68,7 @@ export default class EntryAbility extends UIAbility {
   onWindowStageCreate(windowStage: window.WindowStage): void {
     try {
       this.mainWindow = windowStage.getMainWindowSync();
+      WorkbenchWindowController.attach(this.mainWindow);
       this.updateSystemBarTheme(this.context.config.colorMode);
     } catch {
       hilog.error(DOMAIN, 'NervletSSH', 'Failed to get the main window');
@@ -76,5 +81,10 @@ export default class EntryAbility extends UIAbility {
       }
       hilog.info(DOMAIN, 'NervletSSH', 'Index loaded');
     });
+  }
+
+  onWindowStageDestroy(): void {
+    WorkbenchWindowController.detach();
+    this.mainWindow = undefined;
   }
 }

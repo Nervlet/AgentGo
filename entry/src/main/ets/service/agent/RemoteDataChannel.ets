@@ -1,0 +1,213 @@
+import { util } from '@kit.ArkTS';
+import { AgentWire } from './AgentRpcClient';
+import { HostProfile } from '../../model/HostProfile';
+import { CredentialSecret, SavedCredentialProvider } from '../../model/Credential';
+import { HostTrustStore } from '../ssh/SshTransport';
+import { SshDataTransport, SshDataSnapshot } from '../ssh/SshDataTransport';
+import { TerminalState } from '../ssh/SshSessionManager';
+export interface RemoteExecResult { stdout: string; stderr: string; exitCode: number; }
+export type DataStateListener = (state: TerminalState) => void;
+/** One independently authenticated SSH channel. Closing this client never issues a remote run.stop. */
+export class RemoteDataChannel implements AgentWire {
+  private transport: SshDataTransport;
+  private trustStore: HostTrustStore;
+  private credentials: SavedCredentialProvider;
+  private listener: DataStateListener;
+  private onData: (stdout: string) => void;
+  private handle: number = 0;
+  private opened: boolean = false;
+  private inputEnding: boolean = false;
+  private inputFinish?: Promise<void>;
+  private completed?: RemoteExecResult;
+  private authRequest: number = 0;
+  private timer: number = -1;
+  private epoch: number = 0;
+  private host?: HostProfile;
+  private trusted: boolean = false;
+  private known: string = '';
+  private endpoint: string = '';
+  private credentialId: string = '';
+  private credentialKind: string = '';
+  private attempted: boolean = false;
+  private busy: boolean = false;
+  private lastPhase: string = '';
+  private lastMessage: string = '';
+  private stdout: string = '';
+  private stderr: string = '';
+  private stdoutDecoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
+  private stderrDecoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
+  private base64: util.Base64Helper = new util.Base64Helper();
+  private writes: Promise<void> = Promise.resolve();
+  private readyResolve?: () => void;
+  private readyReject?: (error: Error) => void;
+  private doneResolve?: (value: RemoteExecResult) => void;
+  private doneReject?: (error: Error) => void;
+  private closed: boolean = false;
+  state: TerminalState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0, requiresInteraction: false };
+  ready: Promise<void> = Promise.resolve();
+  done: Promise<RemoteExecResult> = Promise.resolve<RemoteExecResult>({ stdout: '', stderr: '', exitCode: -1 });
+
+  constructor(transport: SshDataTransport, trustStore: HostTrustStore, credentials: SavedCredentialProvider,
+    listener: DataStateListener, onData: (stdout: string) => void = (): void => {}) {
+    this.transport = transport; this.trustStore = trustStore; this.credentials = credentials;
+    this.listener = listener; this.onData = onData;
+  }
+  async open(host: HostProfile, command: string, uploadPath: string = ''): Promise<void> {
+    if (this.opened || this.closed) throw new Error('数据通道不能重复使用');
+    this.opened = true;
+    if (host.removed || host.isDemo) throw new Error('请选择可用的真实 SSH 连接');
+    this.host = host; this.epoch += 1;
+    this.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
+    this.credentialId = host.credentialId ?? ''; this.credentialKind = host.authentication;
+    this.ready = new Promise<void>((resolve, reject) => { this.readyResolve = resolve; this.readyReject = reject; });
+    this.done = new Promise<RemoteExecResult>((resolve, reject) => { this.doneResolve = resolve; this.doneReject = reject; });
+    // Consumers may wait for authentication before awaiting completion.
+    this.ready.catch(() => {}); this.done.catch(() => {});
+    this.publish('connecting', '正在连接远端工作环境');
+    try {
+      this.known = await this.trustStore.get(this.endpoint);
+      if (this.closed) return;
+      this.handle = uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384) :
+        this.transport.createExec(host.hostname.trim(), host.port, command);
+      if (!this.handle) throw new Error('无法创建 SSH 数据通道，请关闭不使用的连接后重试');
+      this.timer = setInterval(() => this.tick(), 30);
+    } catch (error) { this.fail((error as Error).message); }
+  }
+  private interactionRequired(phase: string): boolean {
+    if (phase === 'verify') return !this.trusted;
+    // The first auth snapshot arrives before useSaved starts. A configured, untried
+    // credential is already automatic work, so it must not briefly open an auth page.
+    if (phase === 'auth') return !this.busy && (!this.trusted || !this.credentialId || this.attempted);
+    return false;
+  }
+  private publish(phase: string, message: string, fingerprint: string = this.state.fingerprint,
+    keyType: string = this.state.keyType, requiresInteraction: boolean = this.interactionRequired(phase)): void {
+    this.state = { phase, message, fingerprint, keyType, previousFingerprint: this.known, generation: this.epoch,
+      hostId: this.host?.id, credentialId: this.credentialId, credentialKind: this.credentialKind, credentialBusy: this.busy,
+      requiresInteraction };
+    this.listener(this.state);
+  }
+  private tick(): void {
+    if (!this.handle || this.closed) return;
+    try {
+      const result: SshDataSnapshot = this.transport.pollData(this.handle);
+      if (result.phase === 'verify' && !this.trusted && this.known.length > 0 && this.known === result.fingerprint)
+        this.trusted = this.transport.trust(this.handle, result.fingerprint);
+      if (result.stdoutBase64) {
+        const text = this.stdoutDecoder.decodeToString(this.base64.decodeSync(result.stdoutBase64), { stream: true });
+        // Command captures are bounded. Protocol mode consumes immediately.
+        this.stdout = (this.stdout + text).slice(-1024 * 1024); this.onData(text);
+      }
+      if (result.stderrBase64)
+        this.stderr = (this.stderr + this.stderrDecoder.decodeToString(this.base64.decodeSync(result.stderrBase64), { stream: true })).slice(-32768);
+      if (result.phase !== this.lastPhase || result.message !== this.lastMessage) {
+        this.lastPhase = result.phase; this.lastMessage = result.message;
+        this.publish(result.phase, result.message, result.fingerprint, result.keyType);
+      }
+      if (result.phase === 'auth' && this.credentialId && !this.attempted && !this.busy) this.useSaved(true);
+      if (result.phase === 'ready') { this.readyResolve?.(); this.readyResolve = undefined; this.readyReject = undefined; }
+      if (result.phase === 'error') { this.fail(result.message || 'SSH 数据通道异常'); return; }
+      if (result.phase === 'closed') {
+        const tail = this.stdoutDecoder.decodeToString(new Uint8Array(0)); this.stdout += tail; if (tail) this.onData(tail);
+        this.stderr += this.stderrDecoder.decodeToString(new Uint8Array(0));
+        const value: RemoteExecResult = { stdout: this.stdout, stderr: this.stderr, exitCode: result.exitCode };
+        // A short exec may exit between polls without an observable ready snapshot.
+        this.completed = value; this.readyResolve?.();
+        this.readyResolve = undefined; this.readyReject = undefined;
+        this.finish(); this.doneResolve?.(value);
+        this.doneResolve = undefined; this.doneReject = undefined;
+      }
+    } catch (_) { this.fail('SSH 数据读取失败，请重新连接'); }
+  }
+  async trust(): Promise<void> {
+    if (!this.handle || this.state.phase !== 'verify') return;
+    const handle = this.handle; const fingerprint = this.state.fingerprint;
+    try {
+      await this.trustStore.put(this.endpoint, fingerprint);
+      if (handle !== this.handle || this.closed) return;
+      this.trusted = this.transport.trust(handle, fingerprint);
+      if (this.trusted) { this.known = fingerprint; this.publish('verify', '主机指纹已确认'); }
+      else this.publish('verify', '主机指纹确认未提交，请重试');
+    } catch (_) { this.publish('verify', '主机指纹保存失败，请重试'); }
+  }
+  selectCredential(id: string, kind: string): void {
+    if (this.busy || this.state.phase !== 'auth' || !id || (kind !== 'password' && kind !== 'privateKey')) return;
+    this.authRequest += 1; this.credentialId = id; this.credentialKind = kind; this.attempted = true;
+    this.publish('auth', '正在使用所选凭据', this.state.fingerprint, this.state.keyType, false);
+    this.useSaved(true);
+  }
+  authenticate(kind: string, secret: string, passphrase: string): void {
+    this.authRequest += 1; this.submitAuthentication(kind, secret, passphrase);
+  }
+  private submitAuthentication(kind: string, secret: string, passphrase: string): void {
+    this.attempted = true;
+    if (!this.host || !this.handle || !this.trusted || this.state.phase !== 'auth') return;
+    if (this.transport.authenticate(this.handle, this.host.username, kind, secret, passphrase))
+      this.publish('authenticating', '正在验证 SSH 身份');
+    else this.publish('auth', '身份认证未提交，请重试', this.state.fingerprint, this.state.keyType, true);
+  }
+  async useSaved(unlock: boolean = true): Promise<void> {
+    if (!this.handle || !this.trusted || this.state.phase !== 'auth' || this.busy || !this.credentialId) return;
+    this.attempted = true; this.busy = true; const handle = this.handle; const request = ++this.authRequest;
+    this.publish('auth', '正在读取 SSH 凭据');
+    let value: CredentialSecret | undefined;
+    try {
+      value = await this.credentials.read(this.credentialId, this.credentialKind, unlock);
+      if (handle !== this.handle || this.closed || request !== this.authRequest) return;
+      this.submitAuthentication(value.kind, value.secret, value.passphrase);
+    } catch (error) {
+      if (handle === this.handle && !this.closed && request === this.authRequest)
+        this.publish('auth', (error as Error).message, this.state.fingerprint, this.state.keyType, true);
+    } finally {
+      if (value) { value.secret = ''; value.passphrase = ''; }
+      this.busy = false;
+      if (!this.closed) this.publish(this.state.phase, this.state.message);
+    }
+  }
+  send(text: string): Promise<void> { return this.sendBytes(new util.TextEncoder().encodeInto(text)); }
+  sendBytes(bytes: Uint8Array): Promise<void> {
+    if (this.inputEnding || this.closed) return Promise.reject(new Error('SSH 输入已结束'));
+    const pending = bytes.slice();
+    const operation = this.writes.then(async (): Promise<void> => {
+      await this.ready;
+      let offset = 0; let blockedAt = Date.now();
+      while (offset < pending.length) {
+        if (this.closed || !this.handle) throw new Error('SSH 数据通道已断开');
+        const end = Math.min(pending.length, offset + 32768);
+        const chunk = pending.slice(offset, end);
+        if (this.transport.writeBytes(this.handle, chunk.buffer as ArrayBuffer)) { offset = end; blockedAt = Date.now(); }
+        else {
+          if (Date.now() - blockedAt > 30000) throw new Error('远端写入超时');
+          await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        }
+      }
+    });
+    // Keep the failed write in the chain: EOF must never turn a truncated upload into success.
+    this.writes = operation;
+    operation.then(() => { pending.fill(0); }, (error: Error) => { pending.fill(0); this.fail(error.message); });
+    return operation;
+  }
+  finishInput(): Promise<void> {
+    if (this.inputFinish) return this.inputFinish;
+    this.inputEnding = true;
+    const operation = this.writes.then(async (): Promise<void> => {
+      await this.ready;
+      if (this.completed) return;
+      if (!this.handle || this.closed || !this.transport.finishInput(this.handle)) throw new Error('无法结束远端输入');
+    });
+    this.inputFinish = operation; this.writes = operation;
+    operation.catch((error: Error) => this.fail(error.message));
+    return operation;
+  }
+  private finish(): void {
+    this.closed = true; this.authRequest += 1; this.busy = false; if (this.timer !== -1) clearInterval(this.timer); this.timer = -1;
+    if (this.handle) this.transport.close(this.handle); this.handle = 0;
+  }
+  private fail(message: string): void {
+    if (this.closed) return;
+    this.publish('error', message); this.finish();
+    this.readyReject?.(new Error(message)); this.doneReject?.(new Error(message));
+    this.readyReject = undefined; this.doneReject = undefined;
+  }
+  close(): void { this.fail('连接已断开，远端任务可在重连后恢复'); }
+}

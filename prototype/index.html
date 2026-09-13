@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>Nervlet · 布局交互原型</title>
+  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="./settings.css">
+  <link rel="stylesheet" href="./tools.css">
+  <link rel="stylesheet" href="./native.css">
+</head>
+<body>
+  <main class="prototype">
+    <header class="preview-toolbar">
+      <div class="preview-title"><span class="preview-mark">N</span><strong>Nervlet</strong><span>交互原型</span></div>
+      <div class="preview-options">
+        <div class="device-switch" role="group" aria-label="设备形态">
+          <button data-device="wide" aria-pressed="false">全宽</button>
+          <button data-device="unfolded" aria-pressed="true">展开</button>
+          <button data-device="folded" aria-pressed="false">折起</button>
+        </div>
+        <button id="scenario-toggle" class="preview-button">首次使用</button>
+      </div>
+    </header>
+    <div class="stage">
+      <div id="app" class="app-window" data-theme="dark">
+        <nav id="nav-rail" class="nav-rail" aria-label="工作台导航">
+          <button id="nav-projects" class="icon-button" aria-label="展开项目栏" title="展开项目栏"></button>
+          <span class="rail-divider"></span>
+          <button id="nav-new" class="icon-button" aria-label="新建会话" title="新建会话"></button>
+          <button id="nav-search" class="icon-button" aria-label="搜索会话" title="搜索会话"></button>
+          <button id="nav-tools" class="icon-button" aria-label="打开或收起工具区" title="工具区"></button>
+          <span class="rail-spacer"></span>
+          <button id="nav-header" class="icon-button" aria-label="隐藏标题栏" title="隐藏标题栏"></button>
+          <button id="nav-settings" class="icon-button" aria-label="打开设置" title="设置"></button>
+        </nav>
+        <button class="project-scrim" id="project-scrim" aria-label="收起项目列表" hidden></button>
+        <aside id="project-sidebar" class="project-sidebar" aria-label="项目与会话" hidden>
+          <div class="project-heading"><strong>Nervlet</strong><button id="project-collapse" class="icon-button" aria-label="收起项目栏"></button></div>
+          <button id="project-new-chat" class="new-chat-button">新建会话 <span>＋</span></button>
+          <div class="project-section-label"><span>项目</span><button id="project-add" class="icon-button" aria-label="新建项目"></button></div>
+          <label class="project-search" hidden><span class="sr-only">搜索项目或会话</span><input id="project-search-input" placeholder="搜索项目或会话…" autocomplete="off"></label>
+          <div id="project-list" class="project-list"></div>
+          <button id="project-settings" class="project-settings">设置</button>
+        </aside>
+        <div id="workspace" class="workspace">
+          <section id="conversation" class="conversation" aria-label="对话">
+            <header class="chat-header">
+              <button id="compact-projects" class="icon-button compact-only" aria-label="打开项目列表"></button>
+              <div class="chat-heading"><strong id="chat-title"></strong><span id="chat-meta"></span></div>
+              <button id="chat-focus" class="icon-button wide-only" aria-label="专注对话" title="专注对话"></button>
+              <button id="chat-header-toggle" class="icon-button compact-only" aria-label="隐藏标题栏"></button>
+              <button id="chat-tools" class="icon-button" aria-label="打开工具区" title="打开工具区"></button>
+            </header>
+            <div class="compact-peek" hidden>
+              <button id="peek-projects" class="icon-button" aria-label="打开项目列表"></button>
+              <button id="peek-header" class="icon-button" aria-label="显示标题栏"></button>
+              <button id="peek-tools" class="icon-button" aria-label="打开工具区"></button>
+            </div>
+            <div id="chat-scroll" class="chat-scroll"><div id="messages" class="messages"></div></div>
+            <form id="composer" class="composer">
+              <div id="voice-status" class="voice-status" hidden><span class="voice-dot"></span>正在模拟语音输入…<button type="button" id="voice-finish">完成</button></div>
+              <label class="sr-only" for="chat-input">发消息给 Agent</label>
+              <textarea id="chat-input" rows="2" placeholder="给 Agent 一个任务，或补充你的想法…"></textarea>
+              <div class="composer-actions"><div class="composer-context"><span class="connection-dot"></span><span id="composer-host">mac-mini</span><span class="context-separator">/</span><span>Pi</span></div><span class="composer-spacer"></span><button type="button" id="voice-toggle" class="icon-button" aria-label="语音输入" title="语音输入"></button><button type="submit" id="send-message" class="send-button" aria-label="发送消息"></button></div>
+            </form>
+          </section>
+          <div id="splitter" class="splitter" role="separator" aria-label="调整对话与工具宽度" aria-orientation="vertical" tabindex="0"></div>
+          <section id="tools-seat" class="tools-seat" aria-label="工具区"></section>
+        </div>
+        <section id="page-seat" class="page-seat" hidden></section>
+        <div id="toast" class="toast" role="status" hidden></div>
+      </div>
+    </div>
+    <footer class="preview-footer"><span><i></i> 本地交互示例 · 不执行真实 SSH 或 Agent 任务</span><span id="viewport-info"></span></footer>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

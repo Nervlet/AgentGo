@@ -27,3 +27,8 @@ run('/usr/bin/clang++', ['-std=c++17', '-pthread', '-fsanitize=address,undefined
 run('/usr/bin/clang++', ['-std=c++17', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
   '-Ientry/src/main/cpp', '-I' + openssl + '/include', 'tests/ssh/key-probe.cpp', 'entry/src/main/cpp/credentials/KeyCodec.cpp',
   '-L' + openssl + '/lib', '-lcrypto', '-o', '.ssh-test/key-probe-mac']);
+
+run('/usr/bin/clang++', ['-std=c++17', '-pthread', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
+  '-Ientry/src/main/cpp', '-I' + source + '/include', '-I' + openssl + '/include',
+  'tests/ssh/data-probe.cpp', 'entry/src/main/cpp/ssh/Session.cpp', build + '/src/libssh2.a',
+  '-L' + openssl + '/lib', '-lcrypto', '-o', '.ssh-test/ssh-data-probe-mac']);

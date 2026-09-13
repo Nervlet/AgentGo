@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import {EventEmitter} from 'node:events';
+import {startDaemon} from '../src/daemon.mjs';
+import {JsonLineDecoder} from '../src/jsonl.mjs';
+class Child extends EventEmitter{sent=[];send(m,callback){this.sent.push(m);callback?.();}kill(){this.emit('exit',0);}}
+async function connect(socketPath){
+ const socket=net.createConnection(socketPath);await new Promise((resolve,reject)=>{socket.once('connect',resolve);socket.once('error',reject);});
+ const pending=new Map(),events=[],frames=[];let next=0;
+ socket.on('data',data=>decoder.push(data));
+ socket.on('error',()=>{});
+ const decoder=new JsonLineDecoder(frame=>{frames.push(frame);if(frame.event)events.push(frame.event);else{const item=pending.get(frame.id);if(item){pending.delete(frame.id);frame.error?item.reject(Object.assign(Error(frame.error.message),frame.error)):item.resolve(frame.result);}}},()=>{});
+ return {socket,events,frames,call(method,params={}){return new Promise((resolve,reject)=>{const id=String(++next);pending.set(id,{resolve,reject});socket.write(JSON.stringify({v:1,id,method,params})+'\n');});}};
+}
+test('phone transport detach preserves worker; reconnect replays approvals and shutdown requires idle',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-daemon-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const children=[];
+ const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;}}});
+ t.after(()=>daemon.close());
+ const first=await connect(daemon.paths.socket);t.after(()=>first.socket.destroy());
+ await assert.rejects(first.call('session.list'),{code:'HANDSHAKE_REQUIRED'});await first.call('hello',{protocolVersion:1});
+ await first.call('session.ensure',{sessionId:'task-1',cwd:root,title:'test'});
+ await first.call('session.subscribe',{sessionId:'task-1',afterSeq:0});
+ const run=await first.call('run.start',{sessionId:'task-1',requestId:'id-1',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'unused-test-only-key'}});
+ first.socket.destroy();assert.equal(daemon.runs.active.size,1);
+ children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:'persisted while offline'}});
+ children[0].emit('message',{type:'approval',approvalId:'approval-1',toolCallId:'tool-1',toolName:'bash',input:{command:'pwd'}});
+ const second=await connect(daemon.paths.socket);t.after(()=>second.socket.destroy());await second.call('hello',{protocolVersion:1});
+ const replay=await second.call('session.subscribe',{sessionId:'task-1',afterSeq:1});assert.equal(replay.replayed,3);assert.equal(replay.snapshot.status,'waiting_approval');assert.equal(replay.snapshot.messages.at(-1).text,'persisted while offline');
+ assert.deepEqual(second.events.map(event=>event.seq),[2,3,4]);await assert.rejects(second.call('server.shutdownIfIdle'),{code:'UPGRADE_BUSY'});
+ await second.call('approval.respond',{sessionId:'task-1',runId:run.runId,approvalId:'approval-1',decision:'allow'});
+ children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+ assert.equal((await second.call('server.shutdownIfIdle')).stopping,true);
+ await daemon.close();assert.equal(fs.existsSync(daemon.paths.socket),false);
+});
+
+
+test('atomic resume creates and reuses a session without replay, credentials or a worker',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-resume-test-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ let workerStarts=0,credentialChecks=0;
+ const daemon=await startDaemon({dataDir:root,check:()=>{credentialChecks++;throw Error('unexpected credential check');},runOptions:{sdkReady:()=>true,workerFactory:()=>{workerStarts++;return new Child();}}});
+ t.after(()=>daemon.close());
+ const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());
+ await assert.rejects(client.call('session.resume',{sessionId:'resumed',cwd:root}),{code:'HANDSHAKE_REQUIRED'});
+ const hello=await client.call('hello',{protocolVersion:1});assert.ok(hello.capabilities.includes('sessions.resume'));
+ const params={sessionId:'resumed',cwd:root,projectId:'project-1',title:'One history transfer'};
+ const first=await client.call('session.resume',params);
+ assert.deepEqual(Object.keys(first),['snapshot']);assert.equal(first.snapshot.latestSeq,1);
+ assert.equal(first.snapshot.projectId,'project-1');assert.equal(first.snapshot.title,'One history transfer');
+ assert.deepEqual(first.snapshot.messages,[]);assert.equal(first.snapshot.status,'idle');
+ assert.deepEqual(client.events,[],'session.created is already contained in the initial snapshot');
+ const second=await client.call('session.resume',params);assert.deepEqual(second,first);
+ const elsewhere=path.join(root,'other');fs.mkdirSync(elsewhere);
+ await assert.rejects(client.call('session.resume',{...params,cwd:elsewhere}),{code:'SESSION_CONFLICT'});
+ assert.equal(daemon.store.record('resumed').events.length,1);assert.equal(workerStarts,0);assert.equal(credentialChecks,0);
+ assert.deepEqual(client.events,[]);assert.equal(client.frames.filter(frame=>frame.result?.snapshot).length,2,'one snapshot for each explicit resume');
+});
+
+test('atomic resume sends its snapshot before the next microtask event and never loses the boundary update',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-resume-boundary-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const daemon=await startDaemon({dataDir:root});t.after(()=>daemon.close());
+ const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());
+ await client.call('hello',{protocolVersion:1});
+ const originalEnsure=daemon.store.ensure.bind(daemon.store);
+ // Simulate worker output queued during restoration. An await in the handler
+ // would let this run before attachment or before the baseline response.
+ daemon.store.ensure=params=>{
+  const snapshot=originalEnsure(params);
+  queueMicrotask(()=>daemon.store.append(params.sessionId,null,'message.delta',{messageId:'boundary',delta:'arrived after snapshot'}));
+  return snapshot;
+ };
+ const resumed=await client.call('session.resume',{sessionId:'boundary-session',cwd:root});
+ const current=await client.call('session.read',{sessionId:'boundary-session'});
+ assert.equal(resumed.snapshot.latestSeq,1);assert.deepEqual(resumed.snapshot.messages,[]);
+ assert.deepEqual(client.events.map(event=>event.seq),[2]);assert.equal(current.latestSeq,2);
+ assert.equal(current.messages[0].text,'arrived after snapshot');
+ const snapshotIndex=client.frames.findIndex(frame=>frame.result?.snapshot);
+ const eventIndex=client.frames.findIndex(frame=>frame.event);
+ assert.ok(snapshotIndex>=0&&eventIndex>snapshotIndex,'baseline is written before the live event');
+ assert.equal(client.frames.filter(frame=>frame.result?.snapshot).length,1);
+});
+
+test('atomic reconnect preserves a running task, offline output and approval without restarting work',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-resume-active-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const children=[];
+ const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;}}});
+ t.after(()=>daemon.close());
+ const params={sessionId:'active-session',cwd:root,title:'Resume existing work'};
+ const first=await connect(daemon.paths.socket);t.after(()=>first.socket.destroy());await first.call('hello',{protocolVersion:1});
+ await first.call('session.resume',params);
+ const accepted=await first.call('run.start',{sessionId:params.sessionId,requestId:'unique-prompt',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'unused-test-only-key'}});
+ first.socket.destroy();assert.equal(daemon.runs.active.size,1);
+ children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:'continued offline'}});
+ children[0].emit('message',{type:'approval',approvalId:'pending-approval',toolCallId:'tool',toolName:'bash',input:{command:'pwd'}});
+ const second=await connect(daemon.paths.socket);t.after(()=>second.socket.destroy());await second.call('hello',{protocolVersion:1});
+ const restored=await second.call('session.resume',params);
+ assert.equal(restored.snapshot.status,'waiting_approval');assert.equal(restored.snapshot.activeRunId,accepted.runId);
+ assert.equal(restored.snapshot.latestSeq,4);assert.equal(restored.snapshot.messages.at(-1).text,'continued offline');
+ assert.equal(restored.snapshot.approvals[0].approvalId,'pending-approval');assert.deepEqual(second.events,[]);
+ assert.equal(children.length,1);assert.equal(children[0].sent.filter(item=>item.type==='start').length,1);
+ const again=await second.call('session.resume',params);assert.deepEqual(again,restored);
+ assert.equal((await second.call('run.lookup',{sessionId:params.sessionId,requestId:'unique-prompt'})).runId,accepted.runId);
+ await assert.rejects(second.call('server.shutdownIfIdle'),{code:'UPGRADE_BUSY'});
+ await second.call('approval.respond',{sessionId:params.sessionId,runId:accepted.runId,approvalId:'pending-approval',decision:'allow'});
+ children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:' and resumed'}});
+ children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+ const completed=await second.call('session.read',{sessionId:params.sessionId});
+ assert.equal(completed.status,'idle');assert.equal(completed.messages.at(-1).text,'continued offline and resumed');
+ assert.deepEqual(second.events.map(event=>event.seq),[5,6,7]);
+ assert.equal(children[0].sent.filter(item=>item.type==='approval').length,1);
+ assert.equal(children.length,1);assert.equal(daemon.runs.active.size,0);
+});
+
+
+test('one connection can resume separate project sessions and detach one without affecting the other',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-resume-projects-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const daemon=await startDaemon({dataDir:root});t.after(()=>daemon.close());
+ const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:1});
+ const firstDir=path.join(root,'first'),secondDir=path.join(root,'second');fs.mkdirSync(firstDir);fs.mkdirSync(secondDir);
+ await client.call('session.resume',{sessionId:'first-project',cwd:firstDir,projectId:'first'});
+ await client.call('session.resume',{sessionId:'second-project',cwd:secondDir,projectId:'second'});
+ daemon.store.append('first-project',null,'message.delta',{messageId:'first-answer',delta:'first output'});
+ daemon.store.append('second-project',null,'message.delta',{messageId:'second-answer',delta:'second output'});
+ await client.call('session.read',{sessionId:'second-project'});
+ assert.deepEqual(client.events.map(event=>[event.sessionId,event.seq]),[['first-project',2],['second-project',2]]);
+ await client.call('session.unsubscribe',{sessionId:'first-project'});
+ daemon.store.append('first-project',null,'message.delta',{messageId:'first-answer',delta:' while detached'});
+ daemon.store.append('second-project',null,'message.delta',{messageId:'second-answer',delta:' still connected'});
+ const second=await client.call('session.read',{sessionId:'second-project'});
+ assert.deepEqual(client.events.map(event=>[event.sessionId,event.seq]),[['first-project',2],['second-project',2],['second-project',3]]);
+ const restored=await client.call('session.resume',{sessionId:'first-project',cwd:firstDir});
+ assert.equal(restored.snapshot.messages[0].text,'first output while detached');
+ assert.equal(second.messages[0].text,'second output still connected');
+ assert.equal(client.events.length,3,'resuming one project does not replay either project history');
+});

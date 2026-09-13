@@ -1,0 +1,1188 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { test } from 'node:test';
+import { loadEts } from './helpers/ets-loader.mjs';
+import { agentAccountModel } from './helpers/agent-account-model.mjs';
+
+const require = createRequire(import.meta.url);
+const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
+const model = loadEts('entry/src/main/ets/model/WorkbenchModels.ets');
+const source = readFileSync(new URL('../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
+assert.match(source, /^\s*@Builder\b/m, 'Index must expose ArkUI builders');
+// Compile the actual methods, not a test-side implementation of their behavior.
+// ArkUI decorators alone are removed; emitted imports resolve through the harness.
+// Builders may be interspersed with controller methods. Strip each complete class-level UI member
+// using its two-space closing indentation instead of discarding all logic after the first builder.
+const logic = source
+  .replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
+  .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
+  .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g, '')
+  .replace(/@(Entry|Component|State)\b[ \t]*/g, '')
+  .replace(/^struct Index\s*\{/m, 'export class Index {');
+assert.match(logic, /export class Index/);
+assert.equal(/^\s*@\w+/m.test(logic), false, 'A new ArkUI decorator requires an explicit extraction update');
+const compiled = ts.transpileModule(logic, {
+  fileName: 'Index.logic.ts',
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  reportDiagnostics: true
+});
+assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
+const plain = value => JSON.parse(JSON.stringify(value));
+const models = {
+  '../model/AgentAccount': agentAccountModel,
+  '../model/AgentConversationProjection': loadEts('entry/src/main/ets/model/AgentConversationProjection.ets'),
+  '../model/WorkbenchModels': model,
+  '../model/TerminalPreferences': loadEts('entry/src/main/ets/model/TerminalPreferences.ets'),
+  '../model/HostProfile': loadEts('entry/src/main/ets/model/HostProfile.ets'),
+  '../model/HostRemoval': loadEts('entry/src/main/ets/model/HostRemoval.ets'),
+  '../model/WorkbenchManagement': loadEts('entry/src/main/ets/model/WorkbenchManagement.ets', { './WorkbenchModels': model }),
+  '../model/TerminalHandoff': loadEts('entry/src/main/ets/model/TerminalHandoff.ets', { './WorkbenchModels': model }),
+  '../model/Onboarding': loadEts('entry/src/main/ets/model/Onboarding.ets', { './WorkbenchModels': model }),
+  '../model/WorkbenchLayout': loadEts('entry/src/main/ets/model/WorkbenchLayout.ets'),
+  '../model/ProjectNavigation': loadEts('entry/src/main/ets/model/ProjectNavigation.ets'),
+  '../model/CreationDialogLayout': loadEts('entry/src/main/ets/model/CreationDialogLayout.ets'),
+  '../model/OverlayNavigation': loadEts('entry/src/main/ets/model/OverlayNavigation.ets'),
+  '../model/SettingsNavigation': loadEts('entry/src/main/ets/model/SettingsNavigation.ets')
+};
+
+function fixture() {
+  const host = { id: 'dev', name: 'Dev', hostname: 'dev.local', username: 'dev', port: 22, authentication: 'privateKey', isDemo: false };
+  const project = model.bindProjectLocation(model.newProject('Project', false), host, '~/first');
+  const second = model.bindProjectLocation(model.newProject('Second', false), host, '~/second');
+  const state = model.emptyWorkbench();
+  state.hosts = [host]; state.projects = [project, second];
+  state.tasks = state.projects.map((item, index) => model.newProjectTask(item, item.locations[0], host, 'Task ' + index));
+  state.workspaces = state.projects.map(item => model.addTool(model.newWorkspace(host.id, item.locations[0].directory), 'git'));
+  state.workspaces[0].toolsVisible = false; state.workspaces[1].toolsVisible = true;
+  state.workspaces[0].tabs[0].output = 'first terminal history';
+  state.selectedTaskId = state.tasks[0].id;
+  return state;
+}
+
+function harness() {
+  const calls = { saves: [], connects: [], closes: [], disconnects: [], selects: [], removedViews: [], toasts: [], copied: [], writes: [],
+    appearances: [], fullscreen: [], selectionDismissals: [], keyboardModes: [],
+    agentConnects: [], agentEnsures: [], agentSelects: [], agentVerifies: [], agentDisconnects: [], agentSends: [], agentForgetChecks: [], agentForgotten: [], order: [] };
+  const terminalStates = new Map(), timers = new Map();
+  let timerId = 0;
+  const behavior = { load: async () => model.emptyWorkbench(), save: async () => {}, accounts: [], agentEnabled: false,
+    terminalPreferences: { fontId: 'hack', fontSize: 16 }, appearanceSave: () => {},
+    agentSend: async () => {}, forgetBlocked: new Set() };
+  class Store {
+    async load() { return behavior.load(); }
+    async save(value) { calls.saves.push(plain(value)); calls.order.push('save'); return behavior.save(value); }
+  }
+  class TerminalPreferencesStore {
+    load() { return plain(behavior.terminalPreferences); }
+    save(value) { behavior.appearanceSave(value); calls.appearances.push(plain(value)); }
+  }
+  class Scroller { scrollTo() {} scrollEdge() {} }
+  const manager = {
+    savedHostUpdated() {},
+    state(id) { return terminalStates.get(id) ?? { phase: 'idle', generation: 0, hostId: '', credentialId: '' }; },
+    hasSession(id) { return terminalStates.has(id); },
+    connect(...args) { calls.connects.push(args); return Promise.resolve(); },
+    close(id) { calls.closes.push(id); terminalStates.delete(id); },
+    disconnect(id) { calls.disconnects.push(id); },
+    selectCredential(...args) { calls.selects.push(args); return true; },
+    dispose() {}, write(...args) { calls.writes.push(args); return true; }
+  };
+  const agentManager = {
+    view: taskId => ({ taskId, connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', tools: [],
+      sshState: { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } }),
+    isEnabled: () => behavior.agentEnabled,
+    ensureConnected: async (...args) => { calls.agentEnsures.push(args); },
+    savedHostUpdated() {},
+    connect: async (...args) => { calls.agentConnects.push(args); },
+    selectAccount: async (...args) => { calls.agentSelects.push(args); },
+    verify: async (...args) => { calls.agentVerifies.push(args); return 'verified'; },
+    send: async (...args) => { calls.agentSends.push(args); return behavior.agentSend(...args); },
+    disconnect: id => { calls.agentDisconnects.push(id); },
+    assertCanForget: id => { calls.agentForgetChecks.push(id); if (behavior.forgetBlocked.has(id)) throw Error('远端任务仍在运行，不能删除历史'); },
+    forget: id => { calls.agentForgotten.push(id); calls.order.push('forget'); },
+    subscribe() {}, unsubscribe() {}, detachAll() {}
+  };
+  const dependencies = {
+    ...models,
+    '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
+      createData: (type, value) => ({ type, value }), getSystemPasteboard: () => ({ setData: async data => calls.copied.push(data) }) } },
+    '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
+    '@kit.ArkUI': { KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' } },
+    '../service/TerminalPreferencesStore': { TerminalPreferencesStore },
+    '../service/WorkbenchStore': { WorkbenchStore: Store },
+    '../service/WorkbenchWindowController': { WorkbenchWindowController: { setFullscreen: value => calls.fullscreen.push(value) } },
+    '../service/TerminalViewStateStore': { TerminalViewStateStore: { remove: id => calls.removedViews.push(id), clear() {} } },
+    '../service/ChatTextSelection': { ChatTextSelection: { dismiss: () => calls.selectionDismissals.push({
+      width: index.viewportWidth, sidebar: index.pinnedProjectsVisible() || index.taskDrawerVisible(),
+      tools: index.toolsOpen, taskId: index.selectedTaskId
+    }) } },
+    '../service/ssh/SshRuntime': { SshRuntime: { configure() {}, manager: () => manager } },
+    '../service/credentials/CredentialRuntime': { CredentialRuntime: { vault: () => ({ list: async () => [] }) } },
+    '../service/agent/AgentRuntime': { AgentRuntime: { configure() {}, manager: () => agentManager } },
+    '../service/agent/AgentAccountRuntime': { AgentAccountRuntime: { store: () => ({ list: async () => plain(behavior.accounts) }) } },
+    '../service/VoiceInputService': { VoiceInputService: class {} }
+  };
+  const storage = new Map();
+  const module = { exports: {} };
+  runInNewContext(compiled.outputText, {
+    exports: module.exports, Scroller, AppStorage: { setOrCreate: (key, value) => storage.set(key, plain(value)) }, Edge: { Top: 'top', Bottom: 'bottom' },
+    KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' },
+    setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
+    setInterval() { return ++timerId; }, clearInterval() {},
+    require(name) {
+      assert.ok(name in dependencies, 'Explicitly map new Index dependency: ' + name);
+      return dependencies[name];
+    }
+  });
+  const index = new module.exports.Index();
+  index.getUIContext = () => ({
+    getHostContext: () => ({}),
+    getKeyboardAvoidMode: () => calls.keyboardModes.at(-1) ?? 'offset',
+    setKeyboardAvoidMode: mode => calls.keyboardModes.push(mode),
+    getFocusController: () => ({ clearFocus() {} }),
+    getPromptAction: () => ({ showToast: ({ message }) => calls.toasts.push(message) })
+  });
+  index.store = new Store(); index.terminalPreferencesStore = new TerminalPreferencesStore();
+  function flushTimers() {
+    const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback());
+  }
+  function open(state = fixture()) { index.applyState(state); index.ready = true; return state; }
+  return { index, calls, storage, manager, terminalStates, behavior, flushTimers, open };
+}
+
+test('project sidebar buttons and swipe-close dismiss chat selection before moving the layout at either width', () => {
+  for (const width of [480, 940]) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = width;
+    h.index.sidebarHidden = true; h.index.projectNavExpanded = false;
+    h.index.tasks[0].draft = 'Keep this draft';
+    const workspaces = plain(h.index.workspaces), tasks = plain(h.index.tasks);
+    h.index.changeLayout('projects');
+    assert.ok(h.calls.selectionDismissals.length > 0);
+    assert.equal(h.calls.selectionDismissals[0].sidebar, false);
+    assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
+    h.calls.selectionDismissals.length = 0;
+    h.index.closeProjectNavigation(); // shared by swipe-close and the sidebar's close action
+    assert.equal(h.calls.selectionDismissals[0].sidebar, true);
+    assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), false);
+    assert.deepEqual(plain(h.index.workspaces), workspaces); assert.deepEqual(plain(h.index.tasks), tasks);
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('tool layout, page navigation, divider and background clear selection without resetting chat or SSH', () => {
+  for (const action of [
+    h => h.index.toggleWorkspace(), h => h.index.toggleToolFullscreen(), h => h.index.changeLayout('rail'),
+    h => h.index.beginSplitResize(), h => h.index.openSettings(),
+    h => h.index.selectTask(h.index.tasks[1]),
+    h => { h.index.workbenchForeground = false; h.index.onForegroundChanged(); }
+  ]) {
+    const h = harness(); h.open(); h.index.viewportWidth = 940;
+    h.index.tasks[0].draft = 'Keep this draft';
+    const tabs = plain(h.index.workspaces.map(workspace => workspace.tabs));
+    action(h);
+    assert.ok(h.calls.selectionDismissals.length > 0);
+    assert.deepEqual(plain(h.index.workspaces.map(workspace => workspace.tabs)), tabs);
+    assert.equal(h.index.tasks[0].draft, 'Keep this draft');
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('only a real width change dismisses selection and folding preserves the settings editor', () => {
+  const h = harness(); h.open(); h.index.viewportWidth = 940;
+  h.index.settingsPages = ['overview', 'connections', 'host']; h.index.formName = 'Unsaved host';
+  const workspaces = plain(h.index.workspaces), selected = h.index.selectedTaskId;
+  h.index.updateViewportWidth(940); h.index.updateViewportWidth(0); h.index.updateViewportWidth(NaN);
+  assert.deepEqual(h.calls.selectionDismissals, []);
+  h.index.updateViewportWidth(480); h.index.updateViewportWidth(940);
+  assert.deepEqual(h.calls.selectionDismissals.map(call => call.width), [940, 480]);
+  assert.equal(h.index.activeSettingsPage(), 'host'); assert.equal(h.index.formName, 'Unsaved host');
+  assert.equal(h.index.selectedTaskId, selected); assert.equal(h.index.wideToolsMaximized, false);
+  assert.deepEqual(plain(h.index.workspaces), workspaces);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('real Index session switching restores workspace visibility without connecting or changing the active tool', () => {
+  const h = harness(); const state = h.open(); const before = plain(state.workspaces);
+  h.index.selectTask(state.tasks[1]);
+  assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.toolsOpen, true);
+  h.index.selectTask(state.tasks[0]);
+  assert.equal(h.index.toolsOpen, false);
+  assert.deepEqual(plain(h.index.workspaces), before);
+  assert.deepEqual(h.calls.connects, []);
+  assert.equal(h.index.workspace().activeTabId, before[0].activeTabId);
+});
+
+test('real Index closes a tool in its owning workspace even after another session became current', () => {
+  const h = harness(); const state = h.open();
+  const terminalId = state.workspaces[0].tabs[0].id;
+  const secondBefore = plain(state.workspaces[1]);
+  h.index.selectTask(state.tasks[1]); h.index.closeTool(terminalId);
+  assert.equal(h.index.selectedTaskId, state.tasks[1].id);
+  assert.equal(h.index.workspaces[0].tabs.some(tab => tab.id === terminalId), false);
+  assert.deepEqual(plain(h.index.workspaces[1]), secondBefore);
+  assert.deepEqual(h.calls.closes, [terminalId]); assert.deepEqual(h.calls.removedViews, [terminalId]);
+  assert.deepEqual(h.calls.connects, []);
+});
+
+test('real Index credential selection returns to the original direct terminal and host editor without reconnecting', () => {
+  for (const choose of [false, true]) {
+    const h = harness(); const state = h.open();
+    const originalPages = ['overview', 'connections', 'host'];
+    h.index.settingsPages = originalPages.slice(); h.index.formName = 'Unsaved host name';
+    h.index.connectionOpen = true; h.index.connectionSessionId = 'direct';
+    h.terminalStates.set('direct', { phase: 'auth', generation: 7, hostId: state.hosts[0].id });
+    h.index.openCredentialsForTerminal('direct', 7);
+    assert.deepEqual(plain(h.index.settingsPages), ['credentials']);
+    assert.equal(h.index.connectionOpen, false);
+    if (choose) h.index.selectCredentialFromManager({ id: 'key', kind: 'privateKey', name: 'Key' });
+    else h.index.returnFromSettingsPage();
+    assert.deepEqual(plain(h.index.settingsPages), originalPages);
+    assert.equal(h.index.connectionOpen, true); assert.equal(h.index.connectionSessionId, 'direct');
+    assert.equal(h.index.formName, 'Unsaved host name');
+    assert.equal(h.index.credentialReturnSession, '');
+    assert.deepEqual(h.calls.selects, choose ? [['direct', 'key', 'privateKey']] : []);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('real Index rejects a credential return after the original terminal reconnects or changes host', () => {
+  for (const patch of [{ generation: 8 }, { hostId: 'different' }]) {
+    const h = harness(); const state = h.open();
+    h.terminalStates.set('terminal', { phase: 'auth', generation: 7, hostId: state.hosts[0].id });
+    h.index.openCredentialsForTerminal('terminal', 7);
+    h.terminalStates.set('terminal', { phase: 'auth', generation: 7, hostId: state.hosts[0].id, ...patch });
+    h.index.selectCredentialFromManager({ id: 'key', kind: 'privateKey', name: 'Key' });
+    assert.deepEqual(h.calls.selects, []);
+    assert.deepEqual(plain(h.index.settingsPages), ['credentials']);
+    assert.ok(h.calls.toasts.some(message => message.includes('变化')));
+  }
+});
+
+test('real Index preserves a dirty new-session form until navigation is explicitly confirmed', () => {
+  const h = harness(); const state = h.open();
+  h.index.newTaskPageOpen = true; h.index.newPrompt = 'Unsaved session name';
+  h.index.selectTask(state.tasks[1]);
+  assert.equal(h.index.leaveConfirm, true);
+  assert.equal(h.index.selectedTaskId, state.tasks[0].id);
+  assert.equal(h.index.newTaskPageOpen, true); assert.equal(h.index.newPrompt, 'Unsaved session name');
+  h.index.cancelPendingNavigation();
+  assert.equal(h.index.newTaskPageOpen, true); assert.equal(h.index.pendingNavigation, undefined);
+  h.index.selectTask(state.tasks[1]); h.index.finishPendingNavigation();
+  assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.newTaskPageOpen, false);
+  assert.equal(h.index.leaveConfirm, false); assert.deepEqual(h.calls.connects, []);
+});
+
+test('real Index guards dirty host profiles and delegates project editor departure before changing routes', () => {
+  const h = harness(); const state = h.open();
+  h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]);
+  h.index.formName = 'Unsaved name';
+  h.index.selectSettingsCategory('credentials');
+  assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.activeSettingsPage(), 'host');
+  h.index.cancelPendingNavigation();
+  assert.equal(h.index.formName, 'Unsaved name');
+  h.index.selectSettingsCategory('credentials'); h.index.finishPendingNavigation();
+  assert.equal(h.index.activeSettingsPage(), 'credentials');
+  h.index.settingsPages = []; h.index.projectPageOpen = true;
+  h.index.projectEditorState = { dirty: true, busy: false };
+  h.index.selectTask(state.tasks[1]);
+  assert.equal(h.index.projectLeaveRequest, 1);
+  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.equal(h.index.projectPageOpen, true);
+  h.index.finishPendingNavigation();
+  assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.projectPageOpen, false);
+});
+
+test('real Index never saves the initial empty snapshot while loading or after a failed load', async () => {
+  const h = harness(); let rejectLoad;
+  h.behavior.load = () => new Promise((_resolve, reject) => { rejectLoad = reject; });
+  const pending = h.index.restore();
+  h.index.workbenchForeground = false; h.index.onForegroundChanged();
+  h.index.saveSoon(); h.flushTimers();
+  assert.deepEqual(h.calls.saves, []);
+  rejectLoad(Error('unreadable history')); await pending;
+  assert.equal(h.index.ready, false); assert.match(h.index.loadError, /没有被覆盖/);
+  h.index.persist(); h.index.saveSoon(); h.flushTimers();
+  assert.deepEqual(h.calls.saves, []);
+  const stored = fixture(); h.behavior.load = async () => stored;
+  await h.index.restore();
+  assert.equal(h.index.ready, true); assert.equal(h.index.loadError, '');
+  assert.deepEqual(plain(h.index.tasks), plain(stored.tasks));
+  h.index.persist(); await Promise.resolve();
+  assert.equal(h.calls.saves.length, 1);
+  assert.deepEqual(h.calls.saves[0].tasks, plain(stored.tasks));
+});
+
+
+test('restored workbench defaults to split at expanded width and keeps the session through folding', async () => {
+  const h = harness(); const state = fixture();
+  state.selectedTaskId = state.tasks[1].id;
+  h.behavior.load = async () => state;
+  await h.index.restore();
+  const workspacesBefore = plain(h.index.workspaces);
+  for (const [width, expectedChat] of [[940, true], [480, false], [940, true]]) {
+    h.index.viewportWidth = width;
+    assert.equal(h.index.chatVisible(), expectedChat, 'chat visibility at ' + width);
+    assert.equal(h.index.toolsOpen, true);
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+    assert.deepEqual(plain(h.index.workspaces), workspacesBefore);
+  }
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('binding a live SSH terminal to a project preserves the chosen wide-screen layout', async () => {
+  for (const maximized of [false, true]) {
+    const h = harness(); const state = h.open();
+    h.index.viewportWidth = 940; h.index.wideToolsMaximized = maximized;
+    h.index.setupDraft = { step: 2, hostId: state.hosts[0].id, hostname: 'dev.local', username: 'dev',
+      port: '22', directory: '~/new-project', prompt: '' };
+    h.index.connectionSessionId = 'direct-live'; h.index.connectionReady = true;
+    h.index.connectionOpen = true; h.index.setupOpen = true;
+    h.terminalStates.set('direct-live', { phase: 'ready', generation: 7, hostId: state.hosts[0].id });
+    await h.index.nextSetup();
+    assert.equal(h.index.setupError, ''); assert.equal(h.index.setupOpen, false);
+    assert.equal(h.index.chatVisible(), !maximized);
+    assert.equal(h.index.workspace().activeTabId, 'direct-live');
+    assert.equal(h.index.toolsOpen, true);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+
+test('independent layout controls preserve terminal data and the selected session', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 940;
+  const before = plain(state.workspaces.map(workspace => workspace.tabs));
+  h.index.changeLayout('split'); assert.equal(h.index.chatVisible(), true); assert.equal(h.index.toolsOpen, true);
+  h.index.changeLayout('rail'); assert.equal(h.index.railHidden, true);
+  h.index.changeLayout('tools'); assert.equal(h.index.toolsOpen, false);
+  h.index.changeLayout('tools'); assert.equal(h.index.railHidden, true);
+  h.index.changeLayout('maximize'); assert.equal(h.index.chatVisible(), false);
+  h.index.changeLayout('split'); assert.equal(h.index.chatVisible(), true);
+  h.index.viewportWidth = 480; h.index.changeLayout('maximize');
+  h.index.viewportWidth = 940; assert.equal(h.index.chatVisible(), false);
+  h.index.changeLayout('split'); assert.equal(h.index.chatVisible(), true);
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  assert.deepEqual(plain(h.index.workspaces.map(workspace => workspace.tabs)), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('management opened from project navigation returns to the list across both fold directions', () => {
+  for (const [from, to] of [[480, 940], [940, 480], [480, 480]]) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = from;
+    h.index.openTaskDrawer(); h.index.projectListMode = 'manage';
+    h.index.openManagement('task', state.tasks[1].id);
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+    h.index.viewportWidth = to; h.index.closeManagement();
+    assert.equal(h.index.managedKind, ''); assert.equal(h.index.projectListMode, 'manage');
+    assert.equal(to >= 792 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+    assert.deepEqual(h.calls.connects, []);
+  }
+});
+
+test('leaving management still protects an unsaved rename before returning to projects', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 480; h.index.openTaskDrawer();
+  h.index.openManagement('task', state.tasks[0].id); h.index.managedName = 'Unsaved rename';
+  h.index.closeManagement(); assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.managedKind, 'task');
+  h.index.cancelPendingNavigation(); assert.equal(h.index.managedName, 'Unsaved rename');
+  h.index.closeManagement(); h.index.finishPendingNavigation();
+  assert.equal(h.index.managedKind, ''); assert.equal(h.index.taskDrawerVisible(), true);
+  assert.equal(h.index.tasks[0].title, state.tasks[0].title);
+});
+
+test('directory insertion from details updates the inspected task without opening or executing a terminal', () => {
+  const h = harness(); const state = h.open(); const inspected = state.tasks[1];
+  h.index.openManagement('task', inspected.id); h.index.insertManagedDirectory();
+  assert.equal(h.index.selectedTaskId, inspected.id); assert.equal(h.index.managedKind, '');
+  assert.equal(h.index.task().draft, inspected.draft + (inspected.draft && !inspected.draft.endsWith(' ') ? ' ' : '') + inspected.directory + ' ');
+  assert.equal(h.index.toolsOpen, false); assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+
+test('tool command suggestions copy explicitly and open the remembered terminal without sending shell input', async () => {
+  const h = harness(); h.open();
+  const terminalId = model.rememberedTerminalId(h.index.workspace());
+  await h.index.suggestedCommand('git diff');
+  assert.equal(h.index.workspace().activeTabId, terminalId);
+  assert.deepEqual(plain(h.calls.copied), [{ type: 'text/plain', value: 'git diff' }]);
+  assert.deepEqual(h.calls.writes, []);
+  assert.deepEqual(h.calls.connects, []);
+});
+
+test('model accounts opened from chat return through the component back contract across fold changes without touching tools or SSH', () => {
+  for (const [from, to] of [[480, 940], [940, 480], [940, 940]]) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = from;
+    const workspaces = plain(h.index.workspaces), toolsOpen = h.index.toolsOpen;
+    h.index.openAgentAccounts();
+    assert.deepEqual(plain(h.index.settingsPages), ['accounts']);
+    h.index.viewportWidth = to;
+    assert.equal(h.index.onBackPress(), true);
+    assert.equal(h.index.accountsBack, 1);
+    assert.equal(h.index.activeSettingsPage(), 'accounts', 'system back delegates to the account form before leaving');
+    h.index.returnFromSettingsPage(); // AgentAccountsPage calls onClose only after its own dirty/busy guard.
+    assert.deepEqual(plain(h.index.settingsPages), []);
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+    assert.equal(h.index.toolsOpen, toolsOpen); assert.deepEqual(plain(h.index.workspaces), workspaces);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.writes, []);
+  }
+});
+
+test('model account navigation awaits unsaved-form approval and cancellation preserves the current task and workspace', () => {
+  const h = harness(); const state = h.open(); h.index.openAgentAccounts();
+  const before = plain(h.index.workspaces);
+  h.index.accountsEditorState = { dirty: true, busy: false };
+  h.index.selectSettingsCategory('plugins');
+  assert.equal(h.index.accountsLeaveRequest, 1); assert.equal(h.index.activeSettingsPage(), 'accounts');
+  assert.equal(typeof h.index.pendingNavigation, 'function');
+  h.index.cancelPendingNavigation();
+  assert.equal(h.index.activeSettingsPage(), 'accounts'); assert.equal(h.index.pendingNavigation, undefined);
+  h.index.selectSettingsCategory('plugins');
+  assert.equal(h.index.accountsLeaveRequest, 2);
+  h.index.finishPendingNavigation(); // Real component onLeaveAllowed callback.
+  assert.equal(h.index.activeSettingsPage(), 'plugins');
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(plain(h.index.workspaces), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('saving model accounts blocks exit and switching sessions until the editor reports idle', () => {
+  const h = harness(); const state = h.open(); h.index.openAgentAccounts();
+  h.index.accountsEditorState = { dirty: true, busy: true };
+  h.index.exitSettings(); h.index.selectTask(state.tasks[1]);
+  assert.equal(h.index.selectedTaskId, state.tasks[0].id);
+  assert.equal(h.index.activeSettingsPage(), 'accounts'); assert.equal(h.index.accountsLeaveRequest, 0);
+  assert.equal(h.index.pendingNavigation, undefined);
+  assert.ok(h.calls.toasts.some(message => message.includes('正在保存')));
+  h.index.accountsEditorState = { dirty: false, busy: false };
+  h.index.exitSettings(); assert.equal(h.index.accountsLeaveRequest, 1);
+  h.index.finishPendingNavigation(); assert.deepEqual(plain(h.index.settingsPages), []);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []);
+});
+
+test('account refresh and per-session account selection never connect SSH or activate a different workspace tool', async () => {
+  const h = harness(); const state = h.open(); const before = plain(h.index.workspaces);
+  h.behavior.accounts = [{ id: 'account-1', name: 'Development', provider: 'deepseek', model: 'deepseek-v4-flash',
+    baseUrl: 'https://api.example.test/v1', credentialId: 'agent-key-1', validation: 'unverified',
+    createdAt: 1, updatedAt: 1, validatedAt: 0 }];
+  await h.index.refreshAgentAccounts();
+  h.index.selectAgentAccount('account-1');
+  assert.deepEqual(h.calls.agentSelects, [[state.selectedTaskId, 'account-1']]);
+  assert.equal(h.index.agentAccounts[0].name, 'Development');
+  assert.deepEqual(plain(h.index.workspaces), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.writes, []);
+});
+
+test('retained legacy accounts are excluded from the chat model picker', async () => {
+  const h = harness(); h.open();
+  h.behavior.accounts = [{ id: 'legacy', name: 'Old account', provider: 'anthropic' },
+    { id: 'domestic', name: 'DeepSeek', provider: 'deepseek' }];
+  await h.index.refreshAgentAccounts();
+  assert.deepEqual(plain(h.index.agentAccounts).map(account => account.id), ['domestic']);
+  assert.deepEqual(h.calls.agentConnects, []);
+});
+
+test('late acknowledgement of an older Agent message preserves the new draft the user is typing', async () => {
+  const h = harness(); const state = h.open(); let completeSend;
+  h.behavior.agentSend = () => new Promise(resolve => { completeSend = resolve; });
+  h.index.setDraft('first request'); const pending = h.index.send();
+  h.index.setDraft('new draft while reconnecting'); completeSend(); await pending;
+  assert.equal(h.index.task().draft, 'new draft while reconnecting', 'send completion alone never clears the composer');
+  const view = { taskId: state.selectedTaskId, connected: true, busy: false, status: '正在执行', error: '',
+    accountId: 'account-1', tools: [], sshState: { phase: 'ready' }, acceptedPrompt: 'first request',
+    snapshot: { sessionId: state.selectedTaskId, status: 'running', activeRunId: 'run-1', latestSeq: 1,
+      messages: [{ id: 'user-run-1', role: 'user', text: 'first request', runId: 'run-1', createdAt: '2026-09-11T00:00:00Z' }], approvals: [] } };
+  h.index.onAgentView(view);
+  assert.equal(h.index.task().draft, 'new draft while reconnecting');
+  assert.equal(h.index.task().messages[0].text, 'first request');
+  h.index.setDraft('first request'); h.index.onAgentView(view);
+  assert.equal(h.index.task().draft, '', 'only an acknowledgement matching the current draft clears it');
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []);
+});
+
+test('editing host identity detaches only that host Agent sessions while a display-name edit preserves connections', () => {
+  for (const field of ['formName', 'formAddress', 'formPort', 'formUser']) {
+    const h = harness(); const state = fixture();
+    const otherHost = { ...state.hosts[0], id: 'other-host', hostname: 'other.local' };
+    const otherProject = model.bindProjectLocation(model.newProject('Other', false), otherHost, '~/other');
+    state.hosts.push(otherHost); state.projects.push(otherProject);
+    state.tasks.push(model.newProjectTask(otherProject, otherProject.locations[0], otherHost, 'Other task'));
+    h.open(state); const workspaces = plain(h.index.workspaces);
+    h.index.openHost(state.hosts[0]);
+    h.index[field] = field === 'formPort' ? '2222' : field === 'formAddress' ? 'changed.local' : 'changed';
+    h.index.saveHost();
+    const expected = field === 'formName' ? [] : state.tasks.filter(task => task.hostId === state.hosts[0].id).map(task => task.id);
+    assert.deepEqual(h.calls.agentDisconnects, plain(expected));
+    assert.equal(h.calls.agentDisconnects.includes(state.tasks[2].id), false);
+    assert.deepEqual(plain(h.index.workspaces), workspaces);
+    assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.connects, []);
+  }
+});
+
+test('removing a saved host detaches Agent sessions only after the replacement is persisted', async () => {
+  const h = harness(); const state = h.open(); h.index.openHost(state.hosts[0]); h.index.hostDeleteConfirm = true;
+  h.behavior.save = async () => { throw Error('disk full'); };
+  await h.index.deleteSavedHost();
+  assert.deepEqual(h.calls.agentDisconnects, []); assert.deepEqual(h.calls.disconnects, []);
+  assert.equal(h.index.hosts[0].removed, undefined);
+  h.behavior.save = async () => {};
+  await h.index.deleteSavedHost();
+  assert.deepEqual(h.calls.agentDisconnects, plain(state.tasks.map(task => task.id)));
+  assert.equal(h.index.hosts[0].removed, true);
+  assert.equal(h.index.tasks.length, state.tasks.length);
+  assert.deepEqual(h.calls.agentConnects, []);
+});
+
+test('deleting history is refused before persistence when a remote run cannot be forgotten', async () => {
+  for (const kind of ['task', 'project']) {
+    const h = harness(); const state = fixture();
+    state.tasks[0].archived = true; if (kind === 'project') state.projects[0].archived = true;
+    h.open(state); const before = plain(h.index.snapshot());
+    h.behavior.forgetBlocked.add(state.tasks[0].id);
+    h.index.openManagement(kind, kind === 'task' ? state.tasks[0].id : state.projects[0].id);
+    h.index.historyDeleteConfirm = true;
+    await h.index.manageHistory('delete');
+    assert.match(h.index.managementError, /仍在运行/);
+    assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.agentForgotten, []);
+    assert.deepEqual(plain(h.index.snapshot()), before);
+    assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.agentDisconnects, []);
+  }
+});
+
+test('deleting idle history forgets local Agent routing only after a successful history save', async () => {
+  const h = harness(); const state = fixture(); state.tasks[0].archived = true; h.open(state);
+  h.index.openManagement('task', state.tasks[0].id); h.index.historyDeleteConfirm = true;
+  h.behavior.save = async () => { throw Error('disk full'); };
+  await h.index.manageHistory('delete'); assert.deepEqual(h.calls.agentForgotten, []);
+  assert.equal(h.index.tasks.some(task => task.id === state.tasks[0].id), true);
+  h.behavior.save = async () => {}; h.calls.order.length = 0;
+  await h.index.manageHistory('delete');
+  assert.deepEqual(h.calls.order, ['save', 'forget']);
+  assert.deepEqual(h.calls.agentForgotten, [state.tasks[0].id]);
+  assert.equal(h.index.tasks.some(task => task.id === state.tasks[0].id), false);
+});
+
+
+test('terminal appearance restores globally and saves before live publication without touching SSH', async () => {
+  const h = harness(); const state = fixture(); h.behavior.load = async () => state;
+  await h.index.restore();
+  assert.deepEqual(plain(h.index.terminalPreferences), { fontId: 'hack', fontSize: 16 });
+  assert.deepEqual(h.storage.get('terminalPreferences'), { fontId: 'hack', fontSize: 16 });
+  const before = plain(h.index.workspaces);
+  h.index.viewportWidth = 480; h.index.openSettingsPage('terminal');
+  h.index.saveTerminalPreferences({ fontId: 'fira-code', fontSize: 18 });
+  assert.deepEqual(h.storage.get('terminalPreferences'), { fontId: 'fira-code', fontSize: 18 });
+  h.index.viewportWidth = 940;
+  assert.equal(h.index.activeSettingsPage(), 'terminal');
+  assert.deepEqual(plain(h.index.terminalPreferences), { fontId: 'fira-code', fontSize: 18 });
+  h.index.returnFromSettingsPage();
+  assert.deepEqual(plain(h.index.workspaces), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.writes, []);
+});
+
+test('terminal appearance failed persistence leaves selected font and live terminals unchanged', () => {
+  const h = harness(); h.open(); h.index.restoreTerminalPreferences();
+  h.behavior.appearanceSave = () => { throw Error('disk full'); };
+  h.index.saveTerminalPreferences({ fontId: 'fira-code', fontSize: 18 });
+  assert.deepEqual(plain(h.index.terminalPreferences), { fontId: 'hack', fontSize: 16 });
+  assert.deepEqual(h.storage.get('terminalPreferences'), { fontId: 'hack', fontSize: 16 });
+  assert.deepEqual(h.calls.appearances, []);
+  assert.ok(h.calls.toasts.some(message => message.includes('未能保存终端外观')));
+});
+
+test('opening project navigation at intermediate widths never removes chat or mutates the wide preference', () => {
+  const h = harness(); const state = h.open(); h.index.toolsOpen = true;
+  const before = plain(h.index.workspaces);
+  for (const width of [600, 760, 791, 792, 940, 400, 940]) {
+    h.index.viewportWidth = width; h.index.openTaskDrawer();
+    assert.equal(h.index.chatVisible(), width >= 600);
+    assert.equal(h.index.wideToolsMaximized, false);
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  }
+  assert.deepEqual(plain(h.index.workspaces), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+test('settings opened from an overlay drawer dismiss it and returns to the same workspace', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 400;
+  const before = plain(h.index.workspaces);
+  h.index.openTaskDrawer(); assert.equal(h.index.taskDrawerVisible(), true);
+  h.index.openSettings(); assert.equal(h.index.taskDrawerVisible(), false);
+  assert.equal(h.index.activeOverlay, ''); assert.equal(h.index.workspaceVisible(), false);
+  h.index.viewportWidth = 940; h.index.exitSettings();
+  assert.equal(h.index.workspaceVisible(), true); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  assert.deepEqual(plain(h.index.workspaces), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('an overlay project list becomes a docked list on unfold without disabling the visible workspace', () => {
+  const h = harness(); h.open(); h.index.viewportWidth = 400; h.index.toolsOpen = true;
+  h.index.openTaskDrawer(); assert.equal(h.index.workspaceVisible(), false);
+  h.index.viewportWidth = 940;
+  assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.taskDrawerVisible(), false);
+  assert.equal(h.index.workspaceVisible(), true); assert.equal(h.index.chatVisible(), true);
+  h.index.closeProjectNavigation(); assert.equal(h.index.activeOverlay, '');
+  assert.equal(h.index.workspaceVisible(), true); assert.equal(h.index.pinnedProjectsVisible(), false);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('project editing and saving return to its originating list after a fold change', async () => {
+  for (const [from, to] of [[400, 400], [940, 400], [400, 940]]) {
+    for (const save of [false, true]) {
+      const h = harness(); const state = h.open(); h.index.viewportWidth = from;
+      h.index.openTaskDrawer(); h.index.openProject(state.projects[0]);
+      h.index.viewportWidth = to;
+      if (save) await h.index.saveProject(state.projects[0]);
+      else { h.index.closeProjectPage(); h.index.finishPendingNavigation(); }
+      assert.equal(h.index.projectPageOpen, false);
+      assert.equal(to >= 792 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
+      assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+      assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+    }
+  }
+});
+
+test('management remains in the sidebar while the right workspace keeps its session, tool and draft', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 940; h.index.toolsOpen = true;
+  h.index.setDraft('keep this draft'); const before = plain(h.index.workspaces);
+  h.index.openTaskDrawer(); h.index.projectListMode = 'manage';
+  h.index.openManagement('task', state.tasks[1].id);
+  assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.workspaceVisible(), true);
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.equal(h.index.task().draft, 'keep this draft');
+  assert.deepEqual(plain(h.index.workspaces), before); assert.equal(h.index.chatVisible(), true);
+  h.index.managedName = 'edited name';
+  for (const width of [400, 940, 400]) {
+    h.index.viewportWidth = width;
+    assert.equal(h.index.managedKind, 'task'); assert.equal(h.index.managedName, 'edited name');
+    assert.equal(h.index.taskDrawerVisible(), width === 400);
+    assert.equal(h.index.workspaceVisible(), width === 940);
+  }
+  h.index.closeProjectNavigation(); assert.equal(h.index.taskDrawerVisible(), false);
+  assert.equal(h.index.managedName, 'edited name');
+  h.index.openTaskDrawer(); assert.equal(h.index.leaveConfirm, false);
+  assert.equal(h.index.managedName, 'edited name');
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+test('project editor stays in the same sidebar route while fold changes only its placement', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 940; h.index.openTaskDrawer();
+  h.index.openProject(state.projects[0]); h.index.projectEditorState = { dirty: true, busy: false };
+  const draft = h.index.projectDraft; const selected = h.index.selectedTaskId;
+  for (const width of [400, 940, 400, 940]) {
+    h.index.viewportWidth = width;
+    assert.equal(h.index.projectPageOpen, true); assert.equal(h.index.projectDraft, draft);
+    assert.equal(h.index.projectEditorState.dirty, true); assert.equal(h.index.selectedTaskId, selected);
+    assert.equal(h.index.taskDrawerVisible(), width === 400);
+    assert.equal(h.index.workspaceVisible(), width === 940);
+  }
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+test('first launch opens the real empty workbench without a separate landing page route', async () => {
+  const h = harness(); await h.index.restore();
+  assert.equal(h.index.ready, true); assert.equal(h.index.selectedTaskId, ''); assert.equal(h.index.toolsOpen, false);
+  assert.equal('startPageOpen' in h.index, false); assert.equal(typeof h.index.showStartPage, 'undefined');
+  assert.deepEqual(plain(h.index.settingsPages), []);
+});
+
+test('adding the first connection resolves a sidebar editor before opening the visible host form', () => {
+  const h = harness(); h.open(model.emptyWorkbench()); h.index.viewportWidth = 940;
+  h.index.openProject(); h.index.projectEditorState = { dirty: true, busy: false };
+  h.index.addConnectionFromWorkspace(); assert.equal(h.index.projectLeaveRequest, 1);
+  assert.equal(h.index.projectPageOpen, true); assert.equal(h.index.activeSettingsPage(), '');
+  h.index.cancelPendingNavigation(); assert.equal(h.index.projectPageOpen, true);
+  h.index.addConnectionFromWorkspace(); h.index.finishPendingNavigation();
+  assert.equal(h.index.projectPageOpen, false); assert.equal(h.index.activeSettingsPage(), 'host');
+  assert.equal(h.index.taskDrawerVisible(), false); assert.equal(h.index.managedKind, '');
+});
+
+test('opening model settings resolves and closes a sidebar editor before its independent back flow', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 940;
+  h.index.openProject(state.projects[0]); h.index.projectEditorState = { dirty: true, busy: false };
+  h.index.openAgentAccounts(); assert.equal(h.index.projectLeaveRequest, 1);
+  h.index.finishPendingNavigation(); assert.equal(h.index.activeSettingsPage(), 'accounts');
+  assert.equal(h.index.projectPageOpen, false); assert.equal(h.index.sidebarFormOpen(), false);
+  h.index.returnFromSettingsPage(); assert.equal(h.index.activeSettingsPage(), '');
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+});
+
+
+test('explicit focus uses the entire width and exit restores the same split, project sidebar and terminal', () => {
+  const h = harness(); const state = h.open();
+  h.index.viewportWidth = 940; h.index.projectNavExpanded = true;
+  h.index.changeLayout('split'); h.index.railHidden = true; h.index.splitRatio = 0.46;
+  h.index.setDraft('unfinished request');
+  const before = plain(h.index.workspaces), taskBefore = plain(h.index.task());
+  assert.equal(h.index.pinnedProjectsVisible(), true);
+  assert.equal(h.index.contentWidth(), 748);
+  h.index.toggleToolFullscreen(); h.index.onFocusLayoutChanged();
+  assert.equal(h.index.toolFullscreen(), true); assert.equal(h.index.contentWidth(), 940);
+  assert.equal(h.index.pinnedProjectsVisible(), false); assert.equal(h.index.taskDrawerVisible(), false);
+  assert.equal(h.index.chatVisible(), false); assert.equal(h.index.workspaceVisible(), true);
+  for (const width of [480, 940]) {
+    h.index.viewportWidth = width;
+    assert.equal(h.index.toolFullscreen(), true); assert.equal(h.index.contentWidth(), width);
+  }
+  assert.equal(h.index.onBackPress(), true); h.index.onFocusLayoutChanged();
+  assert.equal(h.index.toolFullscreen(), false); assert.equal(h.index.toolsOpen, true);
+  assert.equal(h.index.contentWidth(), 748); assert.equal(h.index.chatVisible(), true);
+  assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.railHidden, true);
+  assert.equal(h.index.splitRatio, 0.46); assert.deepEqual(plain(h.index.task()), taskBefore);
+  assert.deepEqual(plain(h.index.workspaces), before);
+  assert.deepEqual(h.calls.fullscreen.slice(-2), [true, false]);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('compact tool layout is not focus mode; explicitly entering focus and exiting keeps tools open', () => {
+  const h = harness(); h.open(); h.index.viewportWidth = 400; h.index.restoreWorkspace();
+  assert.equal(h.index.chatVisible(), false); assert.equal(h.index.toolFullscreen(), false);
+  assert.equal(h.index.contentWidth(), 400);
+  h.index.toggleToolFullscreen(); assert.equal(h.index.toolFullscreen(), true);
+  assert.equal(h.index.contentWidth(), 400);
+  h.index.onBackPress(); assert.equal(h.index.toolFullscreen(), false);
+  assert.equal(h.index.toolsOpen, true); assert.equal(h.index.contentWidth(), 400);
+  h.index.viewportWidth = 940; assert.equal(h.index.chatVisible(), true);
+});
+
+test('a focused tool temporarily hides a sidebar editor and returns without navigating or clearing its draft', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 940; h.index.restoreWorkspace();
+  h.index.openProject(state.projects[0]);
+  h.index.projectEditorState = { dirty: true, busy: false };
+  const draft = plain(h.index.projectDraft);
+  h.index.toggleToolFullscreen(); h.index.viewportWidth = 400;
+  assert.equal(h.index.taskDrawerVisible(), false); assert.equal(h.index.workspaceVisible(), true);
+  assert.equal(h.index.onBackPress(), true);
+  assert.equal(h.index.projectPageOpen, true); assert.equal(h.index.taskDrawerVisible(), true);
+  assert.equal(h.index.projectEditorState.dirty, true); assert.equal(h.index.projectLeaveRequest, 0);
+  assert.deepEqual(plain(h.index.projectDraft), draft);
+});
+
+test('credential settings temporarily restore system chrome and returning resumes explicit focus', () => {
+  const h = harness(); h.open(); h.index.viewportWidth = 940; h.index.restoreWorkspace();
+  h.index.toggleToolFullscreen(); h.index.onFocusLayoutChanged();
+  h.index.settingsPages = ['credentials']; h.index.onFocusLayoutChanged();
+  assert.equal(h.index.toolFullscreen(), false); assert.equal(h.index.wideToolsMaximized, true);
+  h.index.settingsPages = []; h.index.onFocusLayoutChanged();
+  assert.equal(h.index.toolFullscreen(), true);
+  h.index.toolsOpen = false; h.index.onFocusLayoutChanged();
+  assert.equal(h.index.toolFullscreen(), false);
+  assert.deepEqual(h.calls.fullscreen.slice(-4), [true, false, true, false]);
+});
+
+
+test('project and tool controls reuse the entire viewport and keep the same workspace at the new docking boundary', () => {
+  const h = harness(); const state = h.open(); h.index.restoreWorkspace(); h.index.setDraft('keep composing');
+  const before = plain(h.index.workspaces);
+  for (const width of [400, 600, 791, 792, 940]) {
+    h.index.viewportWidth = width; h.index.closeProjectNavigation();
+    assert.equal(h.index.contentWidth(), width);
+    h.index.changeLayout('projects');
+    assert.equal(h.index.contentWidth(), width >= 792 ? width - 192 : width);
+    assert.equal(h.index.pinnedProjectsVisible(), width >= 792);
+    assert.equal(h.index.taskDrawerVisible(), width < 792);
+    h.index.closeProjectNavigation(); h.index.toggleWorkspace();
+    assert.equal(h.index.chatVisible(), true); assert.equal(h.index.toolsOpen, false);
+    h.index.toggleWorkspace(); assert.equal(h.index.toolsOpen, true);
+    assert.equal(h.index.chatVisible(), width >= 600); assert.equal(h.index.wideToolsMaximized, false);
+  }
+  assert.deepEqual(plain(h.index.workspaces), before);
+  assert.equal(h.index.task().draft, 'keep composing'); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('the empty narrow workspace can reopen projects and reach settings with no saved connection or task', async () => {
+  const h = harness(); h.index.viewportWidth = 390; await h.index.restore();
+  h.index.closeProjectNavigation(); h.index.changeLayout('projects');
+  assert.equal(h.index.taskDrawerVisible(), true); assert.equal(h.index.projectDrawerWidth(), 296);
+  h.index.openSettings(); assert.equal(h.index.activeSettingsPage(), 'overview');
+  assert.equal(h.index.taskDrawerVisible(), false);
+  h.index.exitSettings();
+  assert.equal(h.index.taskDrawerVisible(), true, 'exiting settings restores its originating project drawer'); assert.equal(h.index.selectedTaskId, '');
+  h.index.viewportWidth = 300; assert.equal(h.index.projectDrawerWidth(), 256);
+  assert.deepEqual(h.calls.connects, []);
+});
+
+test('revealing the same hidden project editor keeps dirty, busy and pending state without requesting departure', () => {
+  for (const busy of [false, true]) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = 400;
+    h.index.openProject(state.projects[0]); h.index.projectEditorState = { dirty: true, busy };
+    const draft = h.index.projectDraft; h.index.projectSaving = busy;
+    const pending = () => {}; h.index.pendingNavigation = pending; h.index.leaveConfirm = !busy;
+    h.index.closeProjectNavigation(); h.index.changeLayout('projects');
+    assert.equal(h.index.taskDrawerVisible(), true); assert.equal(h.index.projectPageOpen, true);
+    assert.equal(h.index.projectDraft, draft); assert.equal(h.index.projectLeaveRequest, 0);
+    assert.equal(h.index.projectEditorState.busy, busy); assert.equal(h.index.pendingNavigation, pending);
+    assert.equal(h.index.leaveConfirm, !busy);
+  }
+});
+
+test('revealing a hidden rename form does not navigate away, but opening settings still guards changes', () => {
+  const h = harness(); const state = h.open(); h.index.viewportWidth = 400;
+  h.index.openManagement('task', state.tasks[0].id); h.index.managedName = 'unsaved rename';
+  h.index.closeProjectNavigation(); h.index.changeLayout('projects');
+  assert.equal(h.index.taskDrawerVisible(), true); assert.equal(h.index.leaveConfirm, false);
+  assert.equal(h.index.managedName, 'unsaved rename');
+  h.index.openSettings(); assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.activeSettingsPage(), '');
+  h.index.cancelPendingNavigation(); assert.equal(h.index.taskDrawerVisible(), true);
+});
+
+test('project and tool navigation from SSH authentication does not approve, cancel or reconnect authentication', () => {
+  for (const phase of ['verify', 'auth']) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = 400;
+    h.index.agentView.sshState.phase = phase;
+    h.index.changeLayout('projects'); assert.equal(h.index.taskDrawerVisible(), true);
+    h.index.closeProjectNavigation(); h.index.toggleWorkspace(); assert.equal(h.index.toolsOpen, true);
+    h.index.returnToChat(); assert.equal(h.index.toolsOpen, false);
+    assert.equal(h.index.agentView.sshState.phase, phase); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+    assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.agentDisconnects, []);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('creation overlays preserve the underlying sidebar and workspace at narrow and wide widths', () => {
+  for (const width of [400, 940]) for (const sidebar of [false, true]) for (const project of [false, true]) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = width;
+    if (sidebar) h.index.openTaskDrawer(); else h.index.closeProjectNavigation();
+    const before = { hidden: h.index.sidebarHidden, expanded: h.index.projectNavExpanded, overlay: h.index.activeOverlay,
+      workspace: plain(h.index.workspaces), task: h.index.selectedTaskId, ratio: h.index.splitRatio, tools: h.index.toolsOpen };
+    if (project) h.index.openProject(); else h.index.openNewTask(state.projects[0].id);
+    assert.equal(h.index.creationDialogOpen(), true); assert.equal(h.index.sidebarFormOpen(), false);
+    for (const nextWidth of [940, 400, width]) h.index.updateViewportWidth(nextWidth);
+    h.index.closeCreationDialog();
+    if (project) h.index.finishPendingNavigation(); // editor approves an unchanged project
+    assert.equal(h.index.creationDialogOpen(), false);
+    assert.deepEqual({ hidden: h.index.sidebarHidden, expanded: h.index.projectNavExpanded, overlay: h.index.activeOverlay,
+      workspace: plain(h.index.workspaces), task: h.index.selectedTaskId, ratio: h.index.splitRatio, tools: h.index.toolsOpen }, before);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('project configuration inside creation keeps the parent draft and project on save or cancel', async () => {
+  for (const save of [false, true]) {
+    const h = harness(); const state = h.open();
+    h.index.openNewTask(state.projects[0].id); h.index.newPrompt = 'Unfinished session';
+    h.index.openProject(state.projects[0], true);
+    assert.equal(h.index.leaveConfirm, false); assert.equal(h.index.projectInDialog, true);
+    assert.equal(h.index.newTaskPageOpen, false); assert.equal(h.index.creationDialogOpen(), true);
+    h.index.updateViewportWidth(400);
+    if (save) await h.index.saveProject(state.projects[0]);
+    else { h.index.closeCreationDialog(); h.index.finishPendingNavigation(); }
+    assert.equal(h.index.newTaskPageOpen, true); assert.equal(h.index.projectPageOpen, false);
+    assert.equal(h.index.newPrompt, 'Unfinished session'); assert.equal(h.index.newProjectId, state.projects[0].id);
+    assert.equal(h.index.newTaskLocation().id, state.projects[0].locations[0].id);
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(h.calls.connects, []);
+  }
+});
+
+test('creating a project inside creation selects the saved project and preserves the session name', async () => {
+  const h = harness(); const state = h.open(); h.index.openNewTask(state.projects[0].id);
+  h.index.newPrompt = 'My session'; h.index.openProject(undefined, true);
+  const newProject = model.bindProjectLocation(h.index.projectDraft, state.hosts[0], '~/new');
+  await h.index.saveProject(newProject);
+  assert.equal(h.index.newTaskPageOpen, true); assert.equal(h.index.newProjectId, newProject.id);
+  assert.equal(h.index.newTaskLocation().id, newProject.locations[0].id); assert.equal(h.index.newPrompt, 'My session');
+  assert.equal(h.index.tasks.length, state.tasks.length); assert.deepEqual(h.calls.connects, []);
+});
+
+test('canceling initial project creation with no projects closes the dialog instead of entering an empty session form', () => {
+  const h = harness(); h.open(model.emptyWorkbench()); h.index.openNewTask();
+  assert.equal(h.index.projectInDialog, true); assert.equal(h.index.newTaskPageOpen, false);
+  h.index.closeCreationDialog(); h.index.finishPendingNavigation();
+  assert.equal(h.index.creationDialogOpen(), false); assert.equal(h.index.newTaskPageOpen, false);
+  assert.equal(h.index.projects.length, 0); assert.deepEqual(h.calls.connects, []);
+});
+
+test('dialog dismissal protects name and changed project, while a failed save or pending save keeps the project open', async () => {
+  const h = harness(); const state = h.open(); h.index.openNewTask(state.projects[0].id);
+  h.index.selectNewProject(state.projects[1].id);
+  h.index.closeCreationDialog(); assert.equal(h.index.leaveConfirm, true);
+  h.index.cancelPendingNavigation(); assert.equal(h.index.newTaskPageOpen, true);
+  h.index.newPrompt = 'Unfinished'; h.index.onBackPress(); assert.equal(h.index.leaveConfirm, true);
+  h.index.cancelPendingNavigation(); h.index.openProject(state.projects[0], true);
+  h.behavior.save = async () => { throw Error('storage unavailable'); };
+  await h.index.saveProject(state.projects[0]);
+  assert.equal(h.index.projectPageOpen, true); assert.equal(h.index.creationDialogOpen(), true);
+  assert.match(h.index.formError, /保存未完成/); assert.equal(h.index.newPrompt, 'Unfinished');
+  h.index.projectSaving = true; h.index.onBackPress();
+  assert.equal(h.index.projectLeaveRequest, 0); assert.equal(h.index.projectPageOpen, true);
+  assert.deepEqual(h.calls.connects, []);
+});
+
+test('creation uses keyboard resize only while open and restores the previous mode across nested steps', () => {
+  const h = harness(); const state = h.open(); h.index.openNewTask(state.projects[0].id); h.index.onCreationDialogChanged();
+  h.index.openProject(state.projects[0], true); h.index.onCreationDialogChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize']);
+  h.index.closeCreationDialog(); h.index.finishPendingNavigation(); h.index.onCreationDialogChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize']);
+  h.index.closeCreationDialog(); h.index.onCreationDialogChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
+  assert.equal(h.index.previousKeyboardAvoidMode, undefined);
+});
+
+test('new sessions inherit the selected project address and ignore stale location-selection state', () => {
+  const h = harness(); const state = h.open(); h.index.openNewTask(state.projects[0].id);
+  h.index.selectNewProject(state.projects[1].id);
+  h.index.newLocationId = state.projects[0].locations[0].id; // old persisted/UI state cannot override the project
+  h.index.newPrompt = 'Second directory'; h.index.createTask();
+  const task = h.index.tasks[0];
+  assert.equal(task.projectId, state.projects[1].id); assert.equal(task.locationId, state.projects[1].locations[0].id);
+  assert.equal(task.hostId, state.projects[1].locations[0].hostId); assert.equal(task.directory, '~/second');
+  assert.deepEqual(plain(h.index.tasks.slice(1)), plain(state.tasks));
+});
+
+test('machine and project collapse persist without changing session, terminal, draft or fold preferences', () => {
+  const h = harness(); const state = h.open(); h.index.tasks[0].draft = 'Do not lose this';
+  h.index.wideToolsMaximized = false; h.index.splitRatio = 0.43;
+  const tasks = plain(h.index.tasks), workspaces = plain(h.index.workspaces);
+  h.index.toggleMachine(state.hosts[0].id); h.index.toggleProject(state.projects[0].id);
+  const navigation = plain(h.index.snapshot().projectNavigation);
+  for (const width of [390, 940, 680, 390]) h.index.updateViewportWidth(width);
+  assert.deepEqual(plain(h.index.snapshot().projectNavigation), navigation);
+  assert.deepEqual(plain(h.index.tasks), tasks); assert.deepEqual(plain(h.index.workspaces), workspaces);
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.equal(h.index.wideToolsMaximized, false); assert.equal(h.index.splitRatio, 0.43);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  h.flushTimers(); assert.deepEqual(h.calls.saves.at(-1).projectNavigation, navigation);
+});
+
+test('creating from a machine presets its connection and cancellation preserves the navigation and current work', () => {
+  const h = harness(); const state = h.open(); const other = { ...state.hosts[0], id: 'second-machine', name: 'Second' };
+  h.index.hosts.push(other); h.index.collapsedHostIds = [other.id];
+  const before = plain(h.index.snapshot()); h.index.openProjectOnHost(other.id);
+  assert.equal(h.index.projectInDialog, true); assert.equal(h.index.projectInitialHostId, other.id);
+  h.index.updateViewportWidth(390); assert.equal(h.index.projectInitialHostId, other.id);
+  h.index.closeCreationDialog(); h.index.finishPendingNavigation();
+  assert.deepEqual(plain(h.index.snapshot()), before); assert.deepEqual(h.calls.connects, []);
+  h.index.openProjectOnHost('missing'); assert.equal(h.index.projectPageOpen, false);
+});
+
+test('restore and explicit session selection reveal their machine and project but foreground events respect manual collapse', async () => {
+  const h = harness(); const state = fixture(); state.projectNavigation = { collapsedHostIds: [state.hosts[0].id], collapsedProjectIds: state.projects.map(p => p.id) };
+  h.behavior.load = async () => state; await h.index.restore();
+  assert.ok(!h.index.collapsedHostIds.includes(state.hosts[0].id));
+  assert.ok(!h.index.collapsedProjectIds.includes(state.projects[0].id)); assert.ok(h.index.collapsedProjectIds.includes(state.projects[1].id));
+  h.index.toggleMachine(state.hosts[0].id); h.index.workbenchForeground = true; h.index.onForegroundChanged();
+  assert.ok(h.index.collapsedHostIds.includes(state.hosts[0].id));
+  h.index.selectTask(state.tasks[1]);
+  assert.ok(!h.index.collapsedHostIds.includes(state.hosts[0].id)); assert.ok(!h.index.collapsedProjectIds.includes(state.projects[1].id));
+  assert.equal(h.index.navigationRevealId, 'task-' + state.tasks[1].id);
+});
+
+test('machine management opens the existing connection editor and returns to the same workspace', () => {
+  const h = harness(); const state = h.open(); const before = plain(h.index.snapshot());
+  h.index.manageMachine(state.hosts[0]); assert.equal(h.index.editingHostId, state.hosts[0].id);
+  assert.equal(h.index.activeSettingsPage(), 'host'); h.index.returnFromSettingsPage();
+  assert.equal(h.index.settingsPages.length, 0); assert.deepEqual(plain(h.index.snapshot()), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+
+test('project list modes keep the current work, group expansion and fold preferences unchanged', () => {
+  for (const width of [400, 940]) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = width;
+    h.index.openTaskDrawer(); h.index.restoreWorkspace(); h.index.setDraft('unfinished request');
+    h.index.collapsedHostIds = [state.hosts[0].id]; h.index.collapsedProjectIds = [state.projects[1].id];
+    h.index.splitRatio = 0.43; h.index.railHidden = true;
+    const before = plain(h.index.snapshot());
+    for (const [mode, title] of [['manage', '管理项目'], ['projects', '项目'], ['archives', '归档'], ['projects', '项目']]) {
+      h.index.changeProjectListMode(mode);
+      assert.equal(h.index.projectListMode, mode); assert.equal(h.index.projectListTitle(), title);
+      assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
+      assert.deepEqual(plain(h.index.snapshot()), before);
+      assert.equal(h.index.toolsOpen, true); assert.equal(h.index.wideToolsMaximized, false);
+      assert.equal(h.index.splitRatio, 0.43); assert.equal(h.index.railHidden, true);
+      h.index.updateViewportWidth(width === 400 ? 940 : 400); h.index.updateViewportWidth(width);
+      assert.equal(h.index.projectListMode, mode); assert.deepEqual(plain(h.index.snapshot()), before);
+    }
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.writes, []);
+    assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.agentDisconnects, []);
+  }
+});
+
+test('system back leaves archive or management before dismissing the narrow drawer and never closes its tools', () => {
+  for (const width of [400, 940]) for (const mode of ['manage', 'archives']) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = width;
+    h.index.restoreWorkspace(); h.index.openTaskDrawer(); h.index.changeProjectListMode(mode);
+    const before = plain(h.index.snapshot());
+    assert.equal(h.index.onBackPress(), true);
+    assert.equal(h.index.projectListMode, 'projects'); assert.equal(h.index.toolsOpen, true);
+    assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
+    if (width < 792) {
+      assert.equal(h.index.onBackPress(), true);
+      assert.equal(h.index.taskDrawerVisible(), false); assert.equal(h.index.toolsOpen, true);
+    } else {
+      assert.equal(h.index.backFromProjectList(), false, 'ordinary docked navigation does not consume workspace back');
+      assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.toolsOpen, true);
+    }
+    assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(plain(h.index.snapshot()), before);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('a hidden project list cannot consume back and reopening keeps its list mode', () => {
+  for (const width of [400, 940]) for (const mode of ['manage', 'archives']) {
+    const h = harness(); h.open(); h.index.viewportWidth = width;
+    h.index.openTaskDrawer(); h.index.changeProjectListMode(mode); h.index.closeProjectNavigation();
+    assert.equal(h.index.backFromProjectList(), false);
+    assert.equal(h.index.projectListMode, mode);
+    h.index.openTaskDrawer(); assert.equal(h.index.projectListMode, mode);
+    assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('detail back returns to its originating list mode and still guards an unsaved rename', () => {
+  for (const width of [400, 940]) for (const mode of ['projects', 'manage', 'archives']) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = width;
+    h.index.restoreWorkspace(); h.index.openTaskDrawer(); h.index.changeProjectListMode(mode);
+    h.index.openManagement('task', state.tasks[1].id); h.index.managedName = 'unsaved rename';
+    const before = plain(h.index.snapshot());
+    assert.equal(h.index.onBackPress(), true);
+    assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.managedKind, 'task');
+    assert.equal(h.index.projectListMode, mode); assert.equal(h.index.toolsOpen, true);
+    h.index.cancelPendingNavigation(); assert.equal(h.index.managedName, 'unsaved rename');
+    h.index.onBackPress(); h.index.finishPendingNavigation();
+    assert.equal(h.index.managedKind, ''); assert.equal(h.index.leaveConfirm, false);
+    assert.equal(h.index.projectListMode, mode);
+    assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
+    assert.equal(h.index.toolsOpen, true); assert.deepEqual(plain(h.index.snapshot()), before);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+  }
+});
+
+test('settings exit restores the source list mode and sidebar visibility across nesting and fold changes', () => {
+  for (const [from, to] of [[400, 400], [940, 940], [400, 940], [940, 400]]) {
+    for (const mode of ['projects', 'manage', 'archives']) for (const visible of [false, true]) for (const exit of ['exit', 'back']) {
+      const h = harness(); h.open(); h.index.viewportWidth = from;
+      h.index.restoreWorkspace(); h.index.openTaskDrawer(); h.index.changeProjectListMode(mode);
+      if (!visible) h.index.closeProjectNavigation();
+      const before = plain(h.index.snapshot());
+      h.index.openSettings(); assert.ok(h.index.settingsPages.length > 0);
+      h.index.openSettingsPage('plugins');
+      assert.equal(h.index.activeSettingsPage(), 'plugins');
+      h.index.updateViewportWidth(to);
+      if (exit === 'exit') h.index.exitSettings();
+      else {
+        for (let i = 0; i < 5 && h.index.settingsPages.length > 0; i++) h.index.returnFromSettingsPage();
+      }
+      assert.equal(h.index.settingsPages.length, 0);
+      assert.equal(h.index.projectListMode, mode);
+      assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), visible,
+        mode + ' sidebar visibility after settings ' + exit + ' from ' + from + ' to ' + to);
+      assert.equal(h.index.pinnedProjectsVisible(), visible && to >= 792);
+      assert.equal(h.index.taskDrawerVisible(), visible && to < 792);
+      assert.equal(h.index.toolsOpen, true); assert.equal(h.index.wideToolsMaximized, false);
+      assert.deepEqual(plain(h.index.snapshot()), before);
+      assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+    }
+  }
+});
+
+
+test('session entry requests one resume opportunity but repeated Watch property-name calls do not', () => {
+  const h = harness(); const state = h.open();
+  h.index.onSelectedTaskChanged('selectedTaskId');
+  assert.equal(h.calls.agentEnsures.length, 1);
+  assert.equal(h.calls.agentEnsures[0][0].id, state.selectedTaskId);
+  assert.equal(h.calls.agentEnsures[0][2], true, 'first entry may recover a previously detached connection');
+  for (const value of [undefined, false, 'selectedTaskId', 'true']) h.index.onSelectedTaskChanged(value);
+  assert.deepEqual(h.calls.agentEnsures.slice(1).map(args => args[2]), [false, false, false, false]);
+  h.index.selectedTaskId = state.tasks[1].id; h.index.onSelectedTaskChanged('selectedTaskId');
+  assert.equal(h.calls.agentEnsures.at(-1)[0].id, state.tasks[1].id); assert.equal(h.calls.agentEnsures.at(-1)[2], true);
+  h.index.onSelectedTaskChanged(); assert.equal(h.calls.agentEnsures.at(-1)[2], false);
+});
+
+test('foreground explicitly resumes only a ready selected session and ordinary updates do not impersonate resume', () => {
+  const h = harness(); h.open(); h.index.onSelectedTaskChanged(); h.calls.agentEnsures.length = 0;
+  h.index.workbenchForeground = false; h.index.onForegroundChanged();
+  assert.deepEqual(h.calls.agentEnsures, []);
+  h.index.workbenchForeground = true; h.index.onForegroundChanged();
+  assert.equal(h.calls.agentEnsures.length, 1); assert.equal(h.calls.agentEnsures[0][2], true);
+  h.index.onSelectedTaskChanged('selectedTaskId'); assert.equal(h.calls.agentEnsures.at(-1)[2], false);
+  h.index.ready = false; h.index.onForegroundChanged(); assert.equal(h.calls.agentEnsures.length, 2);
+});
+
+test('automatic entry skips empty, unavailable and removed host sessions', () => {
+  for (const situation of ['not-ready', 'no-task', 'missing-host', 'removed-host']) {
+    const h = harness(); h.open();
+    if (situation === 'not-ready') h.index.ready = false;
+    if (situation === 'no-task') h.index.selectedTaskId = '';
+    if (situation === 'missing-host') h.index.hosts = [];
+    if (situation === 'removed-host') h.index.hosts[0].removed = true;
+    h.index.onSelectedTaskChanged(true);
+    assert.deepEqual(h.calls.agentEnsures, [], situation);
+  }
+});
+
+function agentViewFixture(taskId) {
+  return { taskId, connected: true, busy: false, status: '就绪', error: '', accountId: 'account', tools: [],
+    sshState: { phase: 'ready', requiresInteraction: false },
+    snapshot: { sessionId: taskId, status: 'idle', activeRunId: '', latestSeq: 2, approvals: [], messages: [
+      { id: 'prompt', role: 'user', text: 'Question', runId: 'run', createdAt: '2026-09-13T02:00:00Z' },
+      { id: 'reply', role: 'assistant', text: 'Answer A', runId: 'run', createdAt: '2026-09-13T02:01:00Z' }
+    ] } };
+}
+
+test('replayed Agent snapshots update transient connection UI without replacing tasks or saving workbench history', () => {
+  const h = harness(); h.open(); const view = agentViewFixture(h.index.selectedTaskId);
+  h.index.onAgentView(view); h.flushTimers(); h.calls.saves.length = 0;
+  const tasks = h.index.tasks, task = h.index.task(), messages = task.messages;
+  for (const phase of ['connecting', 'verify', 'auth', 'bootstrap', 'ready']) {
+    const update = { ...plain(view), status: phase, busy: phase !== 'ready', connected: phase === 'ready',
+      sshState: { phase, requiresInteraction: false } };
+    h.index.onAgentView(update); h.flushTimers();
+    assert.equal(h.index.agentView, update);
+    assert.equal(h.index.tasks, tasks); assert.equal(h.index.task(), task); assert.equal(h.index.task().messages, messages);
+    assert.deepEqual(h.calls.saves, []);
+  }
+  const transportOnly = { ...view, snapshot: undefined, status: '正在恢复连接' };
+  h.index.onAgentView(transportOnly); h.flushTimers();
+  assert.equal(h.index.agentView, transportOnly); assert.equal(h.index.tasks, tasks); assert.deepEqual(h.calls.saves, []);
+});
+
+test('a changed Agent snapshot persists once, whereas subsequent clones do not repeatedly write the same history', () => {
+  const h = harness(); h.open(); const view = agentViewFixture(h.index.selectedTaskId);
+  h.index.onAgentView(view); h.flushTimers(); h.calls.saves.length = 0;
+  const original = h.index.task();
+  view.snapshot.messages[0].text = 'Question revised';
+  view.snapshot.messages[1].text = 'Answer B';
+  h.index.onAgentView(view); h.flushTimers();
+  assert.notEqual(h.index.task(), original); assert.equal(h.calls.saves.length, 1);
+  assert.equal(h.index.task().messages.at(-1).text, 'Answer B');
+  const revised = h.index.task();
+  for (let index = 0; index < 3; index++) { h.index.onAgentView(plain(view)); h.flushTimers(); }
+  assert.equal(h.index.task(), revised); assert.equal(h.calls.saves.length, 1);
+});
+
+test('background-task snapshots preserve the selected connection view and unknown task snapshots do nothing', () => {
+  const h = harness(); const state = h.open();
+  const selected = agentViewFixture(state.selectedTaskId); h.index.onAgentView(selected); h.flushTimers();
+  const background = agentViewFixture(state.tasks[1].id); h.index.onAgentView(background); h.flushTimers();
+  assert.equal(h.index.agentView, selected); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  assert.equal(h.index.tasks.find(task => task.id === state.tasks[1].id).messages.at(-1).text, 'Answer A');
+  h.calls.saves.length = 0; const tasks = h.index.tasks;
+  h.index.onAgentView(agentViewFixture('deleted-task')); h.flushTimers();
+  assert.equal(h.index.tasks, tasks); assert.equal(h.index.agentView, selected); assert.deepEqual(h.calls.saves, []);
+});
+
+test('authentication visibility honors explicit interaction state before legacy phase and credential-busy fallback', () => {
+  const h = harness(); h.open();
+  for (const phase of ['idle', 'connecting', 'verify', 'auth', 'ready', 'error']) {
+    for (const credentialBusy of [false, true]) {
+      for (const explicit of [false, true, undefined]) {
+        h.index.agentView.sshState = { phase, credentialBusy, requiresInteraction: explicit };
+        assert.equal(h.index.agentNeedsInteraction(), explicit ?? ((phase === 'verify' || phase === 'auth') && !credentialBusy),
+          JSON.stringify({ phase, credentialBusy, explicit }));
+      }
+    }
+  }
+});
+
+test('the chat component remains mounted when authentication visibility changes', () => {
+  // ArkUI views are not executed by the controller harness. Assert the concrete parent-child topology
+  // so restoring a phase-based conditional around ConversationPane cannot reset its scroller again.
+  assert.match(source, /Column\(\)\s*\{\s*ConversationPane\(\{/);
+  const start = source.indexOf('ConversationPane({');
+  const end = source.indexOf("}.id('workbench-chat-pane')", start);
+  assert.ok(start > 0 && end > start);
+  const chat = source.slice(start, end);
+  assert.match(chat, /\.visibility\(this\.agentNeedsInteraction\(\) \? Visibility\.None : Visibility\.Visible\)/);
+  assert.match(chat, /if \(this\.agentNeedsInteraction\(\)\) this\.agentAuthentication\(\)/);
+  assert.equal((chat.match(/ConversationPane\(/g) ?? []).length, 1);
+});

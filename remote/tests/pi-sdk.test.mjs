@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {AGENT_PROVIDERS} from '../src/provider-catalog.mjs';
+import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
+import {workerEnvironment} from '../src/environment.mjs';
+// This release gate uses the installed SDK, never a simulated SDK and never a provider generation.
+test('installed Pi loads only maintained factories and the real Agent blocks denied coding tools',{timeout:20000},async t=>{
+ process.env=workerEnvironment();
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {sdk,ai}=await loadPi();let session,approvalCount=0;
+ const run=await createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'test-only-never-sent'}},{
+  load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;return result;}}}),
+  requestApproval:async()=>{approvalCount++;return 'deny';},onEvent:()=>{}
+ });t.after(()=>run.dispose());
+ assert.ok(session.getActiveToolNames().includes('bash'));assert.ok(session.getActiveToolNames().includes('write'));
+ const denied=await session.agent.beforeToolCall({toolCall:{name:'write',id:'test-1'},args:{path:'never-created.txt',content:'test'}});
+ assert.equal(denied.block,true);assert.equal(approvalCount,1);assert.equal(fs.existsSync(path.join(root,'never-created.txt')),false);
+ const read=await session.agent.beforeToolCall({toolCall:{name:'read',id:'test-2'},args:{path:'AGENTS.md'}});assert.equal(read,undefined);assert.equal(approvalCount,1);
+ assert.equal(fs.existsSync(path.join(root,'runtime','auth.json')),false);
+});
+
+test('every maintained provider resolves a real Pi model and preserves native capabilities when changing gateways',{timeout:20000},async()=>{
+ const {sdk,ai}=await loadPi();
+ const runtime=await sdk.ModelRuntime.create({credentials:new ai.InMemoryCredentialStore(),modelsPath:null,allowModelNetwork:false});
+ const apis=new Set();
+ for(const provider of AGENT_PROVIDERS){
+  const original=runtime.getModel(provider.id,provider.defaultModel);
+  assert.ok(original,provider.id+' default missing from installed Pi');
+  assert.equal(original.provider,provider.id);assert.equal(original.baseUrl,provider.baseUrl);
+  assert.ok(original.contextWindow>0);assert.ok(original.maxTokens>0);apis.add(original.api);
+  const baseUrl='http://127.0.0.1:1/'+provider.id;
+  runtime.registerProvider(provider.id,{baseUrl});
+  const overridden=runtime.getModel(provider.id,provider.defaultModel);
+  assert.deepEqual(overridden,{...original,baseUrl});
+ }
+ assert.ok(apis.has('anthropic-messages'));assert.ok(apis.has('openai-completions'));
+});
+test('Pi adapter rejects retired providers before SDK loading and never synthesizes unknown models',{timeout:20000},async t=>{
+ let loaded=false;
+ for(const provider of ['anthropic','openai','openai-compatible'])await assert.rejects(()=>createPiRun({model:{provider,modelId:'m'},credential:{apiKey:'test-only-key'}},{load:async()=>{loaded=true;throw Error('must not load');}}),{code:'INVALID_MODEL'});
+ assert.equal(loaded,false);
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-model-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider:'deepseek',modelId:'model-not-in-pi'},credential:{apiKey:'test-only-key'}},{requestApproval:async()=> 'deny',onEvent:()=>{}}),{code:'MODEL_NOT_FOUND'});
+});
+test('native Anthropic providers keep their wire authentication and return a safe generation error',{timeout:20000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-auth-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const requests=[],key='test-only-anthropic-protocol-key';
+ const server=http.createServer(async(request,response)=>{
+  const chunks=[];for await(const chunk of request)chunks.push(chunk);
+  requests.push({path:request.url,headers:request.headers,body:JSON.parse(Buffer.concat(chunks))});
+  response.writeHead(401,{'content-type':'application/json'});response.end(JSON.stringify({type:'error',error:{type:'authentication_error',message:'upstream '+key}}));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ for(const id of ['kimi-coding','minimax-cn']){
+  const provider=AGENT_PROVIDERS.find(item=>item.id===id);
+  const sessionDir=path.join(root,id);fs.mkdirSync(sessionDir);
+  const run=await createPiRun({sessionDir,cwd:root,prompt:'unused local auth test',model:{provider:id,modelId:provider.defaultModel,baseUrl:'http://127.0.0.1:'+server.address().port+'/'+id},credential:{apiKey:key}},{requestApproval:async()=> 'deny',onEvent:()=>{}});
+  try{await assert.rejects(()=>run.prompt(),error=>error.code==='PROVIDER_ERROR'&&!error.message.includes(key)&&!error.message.includes('upstream'));}
+  finally{run.dispose();}
+  const request=requests.find(item=>new URL(item.path,'http://localhost').pathname==='/'+id+'/v1/messages');assert.ok(request,id+' did not use the native Messages endpoint: '+requests.map(item=>item.path).join(','));
+  assert.equal(request.headers['x-api-key'],key);assert.equal(request.headers.authorization,undefined);assert.equal(request.headers['anthropic-version'],'2023-06-01');assert.equal(request.body.model,provider.defaultModel);
+ }
+});
+
+test('native generation transports never forward credentials across HTTP redirects',{timeout:20000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-redirect-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ let targetRequests=0;const sourceRequests=[],key='test-only-redirect-key';
+ const target=http.createServer((request,response)=>{targetRequests++;response.end();});
+ await new Promise(resolve=>target.listen(0,'127.0.0.1',resolve));
+ const source=http.createServer((request,response)=>{sourceRequests.push({path:request.url,headers:request.headers});response.writeHead(302,{location:'http://127.0.0.1:'+target.address().port+'/redirect-target'});response.end();});
+ await new Promise(resolve=>source.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{source.closeAllConnections();target.closeAllConnections();await Promise.all([new Promise(resolve=>source.close(resolve)),new Promise(resolve=>target.close(resolve))]);});
+ const {sdk,ai}=await loadPi();
+ for(const id of ['deepseek','minimax-cn']){
+  const provider=AGENT_PROVIDERS.find(item=>item.id===id);let runtime,model,customFetchCalls=0;
+  const sessionDir=path.join(root,id);fs.mkdirSync(sessionDir);
+  const run=await createPiRun({sessionDir,cwd:root,prompt:'unused',model:{provider:id,modelId:provider.defaultModel,baseUrl:'http://127.0.0.1:'+source.address().port+'/'+id},credential:{apiKey:key}},{
+   load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{runtime=options.modelRuntime;model=options.model;return sdk.createAgentSession(options);}}}),requestApproval:async()=> 'deny',onEvent:()=>{}
+  });
+  try{
+   const options={maxRetries:0,maxTokens:16};
+   if(id==='deepseek')options.fetch=(input,init)=>{customFetchCalls++;assert.equal(init.redirect,'error');return fetch(input,init);};
+   const result=await runtime.streamSimple(model,{messages:[{role:'user',content:'local synthetic test',timestamp:Date.now()}]},options).result();
+   assert.equal(result.stopReason,'error');assert.equal(JSON.stringify(result).includes(key),false);
+   if(id==='deepseek')assert.equal(customFetchCalls,1);
+  }finally{run.dispose();}
+  const request=sourceRequests.find(item=>item.path.startsWith('/'+id+'/'));assert.ok(request);
+  if(id==='deepseek')assert.equal(request.headers.authorization,'Bearer '+key);
+  else assert.equal(request.headers['x-api-key'],key);
+ }
+ assert.equal(sourceRequests.length,2);assert.equal(targetRequests,0);
+});
