@@ -1,6 +1,8 @@
 import { build } from 'esbuild';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { captureLocalAssetSources, recordLocalAssets } from '../scripts/local-assets.mjs';
+const buildSources = await captureLocalAssetSources('markdown');
 const output = new URL('../entry/src/main/ets/vendor/chat-markdown/', import.meta.url);
 await fs.mkdir(output, { recursive: true });
 await build({ entryPoints: [fileURLToPath(new URL('./src/index.js', import.meta.url))],
@@ -21,3 +23,4 @@ for (const [directory, info] of Object.entries(lock.packages)) {
     await fs.readFile(new URL('./' + directory + '/' + license, import.meta.url), 'utf8'));
 }
 await fs.writeFile(new URL('../entry/src/main/resources/rawfile/licenses/chat-markdown.txt', import.meta.url), notices.join('\n\n---\n\n'));
+await recordLocalAssets('markdown', { sources: buildSources });

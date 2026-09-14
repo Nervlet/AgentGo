@@ -20,7 +20,7 @@ struct Snapshot {
 class Session : public std::enable_shared_from_this<Session> {
 public:
     enum class Mode { Terminal, Exec, Upload };
-    Session(std::string hostname, int port, std::string target, Mode mode = Mode::Terminal, int permissions = 0600);
+    Session(std::string hostname, int port, std::string target, Mode mode = Mode::Terminal, int permissions = 0600, uint64_t resumeOffset = 0);
     bool start();
     void cancel();
     bool trust(const std::string& fingerprint);
@@ -35,6 +35,7 @@ private:
     void runExec();
     void runUpload();
     void openChannel();
+    void requireAuthenticationConnection(int code);
     void phase(const std::string& phase, const std::string& message = "");
     void waitSocket(std::chrono::steady_clock::time_point deadline);
     void retry(const std::function<int()>& operation, const char* failure, int seconds = 15);
@@ -46,6 +47,7 @@ private:
     int port_;
     Mode mode_;
     int permissions_;
+    uint64_t resumeOffset_;
     std::mutex mutex_, socketMutex_;
     std::condition_variable changed_;
     std::atomic<bool> stopped_{false};

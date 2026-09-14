@@ -5,7 +5,7 @@ declare const sshCore: {
   generateKey(): Promise<SshKeyMaterial>;
   inspectKey(privateKey: string, passphrase: string): Promise<SshKeyMaterial>;
   createExec(hostname: string, port: number, command: string): number;
-  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number): number;
+  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset?: number): number;
   pollData(id: number): SshDataSnapshot;
   writeBytes(id: number, data: ArrayBuffer): boolean;
   finishInput(id: number): boolean;

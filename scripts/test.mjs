@@ -1,0 +1,29 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const suite = process.argv[2] ?? 'all';
+const suites = ['all', 'client', 'remote', 'markdown', 'e2e'];
+if (process.argv.length > 3 || !suites.includes(suite)) {
+  console.error('Usage: node scripts/test.mjs [all|client|remote|markdown|e2e]');
+  process.exit(1);
+}
+async function discover(directory) {
+  const entries = await fs.readdir(path.join(root, directory), { withFileTypes: true });
+  const files = await Promise.all(entries.map(entry => {
+    const relative = path.join(directory, entry.name);
+    if (entry.isDirectory()) return discover(relative);
+    return /\.test\.(mjs|cjs)$/.test(entry.name) ? [relative] : [];
+  }));
+  return files.flat().sort();
+}
+const files = [];
+if (suite === 'all' || suite === 'client') files.push(...(await discover('tests')).filter(file => !file.endsWith('remote-e2e.test.mjs')));
+if (suite === 'all' || suite === 'remote') files.push(...await discover('remote/tests'));
+if (suite === 'all' || suite === 'markdown') files.push(...await discover('chat-markdown/test'));
+if (suite === 'all' || suite === 'e2e') files.push('tests/agent/remote-e2e.test.mjs');
+const child = spawn(process.execPath, ['--test', ...files], { cwd: root, env: process.env, stdio: 'inherit' });
+child.on('error', error => { console.error(error.message); process.exitCode = 1; });
+child.on('exit', (code, signal) => { process.exitCode = signal ? 1 : code ?? 1; });

@@ -1,0 +1,107 @@
+import { WorkspaceListData } from '../model/WorkspaceListData';
+import { pasteboard } from '@kit.BasicServicesKit';
+import { highlightCode, MarkdownHighlight } from '../../../vendor/chat-markdown/index';
+import { DiffLine } from '../model/RemoteWorkspaceModels';
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ChatTextSelectionOwner } from '../../chat/service/ChatTextSelection';
+interface CodeRow { number: string; runs: MarkdownHighlight[]; }
+@Component
+export struct RemoteCodeView {
+  @Prop @Watch('prepare') text: string = '';
+  @Prop @Watch('prepare') language: string = '';
+  @Prop @Watch('resetPosition') identity: string = '';
+  @Prop @Watch('prepareDiff') lines: DiffLine[] = [];
+  @Prop diffMode: boolean = false;
+  private rows: WorkspaceListData<CodeRow> = new WorkspaceListData<CodeRow>();
+  private diffRows: WorkspaceListData<DiffLine> = new WorkspaceListData<DiffLine>();
+  @State private diffContentWidth: number = 300;
+  @State private contentWidth: number = 400;
+  @State private viewportWidth: number = 300;
+  private horizontal: Scroller = new Scroller();
+  private vertical: Scroller = new Scroller();
+  private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
+  aboutToAppear(): void { this.prepare(); this.prepareDiff(); }
+  aboutToDisappear(): void { this.selections.dispose(); }
+  private resetPosition(): void { this.selections.dispose(); this.horizontal.scrollTo({ xOffset: 0, yOffset: 0 }); this.vertical.scrollTo({ xOffset: 0, yOffset: 0 }); }
+  private prepare(): void {
+    const rows: CodeRow[] = []; let runs: MarkdownHighlight[] = [];
+    highlightCode(this.text.replace(/\r\n/g, '\n'), this.language).forEach((run: MarkdownHighlight) => {
+      const parts = run.text.split('\n');
+      parts.forEach((part: string, index: number) => {
+        if (part) runs.push({ text: part.replace(/\t/g, '    '), kind: run.kind });
+        if (index < parts.length - 1) { rows.push({ number: String(rows.length + 1), runs }); runs = []; }
+      });
+    });
+    rows.push({ number: String(rows.length + 1), runs }); this.rows.replace(rows);
+    this.contentWidth = Math.max(240, ...this.text.split('\n').map((line: string) => this.lineWidth(line))) + 70;
+  }
+  private lineWidth(line: string): number {
+    let width = 0;
+    for (let i = 0; i < line.length; i++) width += line[i] === '\t' ? 32 : line.charCodeAt(i) > 255 ? 14 : 8;
+    return width;
+  }
+  private prepareDiff(): void {
+    this.diffRows.replace(this.lines);
+    let width = 240;
+    this.lines.forEach((line: DiffLine) => { width = Math.max(width, this.lineWidth(line.text) + 94); });
+    this.diffContentWidth = width;
+  }
+  private color(kind: string): ResourceColor {
+    if (kind === 'keyword') return $r('app.color.syntax_keyword');
+    if (kind === 'string' || kind === 'add') return $r('app.color.syntax_string');
+    if (kind === 'number') return $r('app.color.syntax_number');
+    if (kind === 'comment' || kind === 'header') return $r('app.color.text_muted');
+    if (kind === 'function') return $r('app.color.syntax_function');
+    if (kind === 'type' || kind === 'hunk') return $r('app.color.syntax_type');
+    if (kind === 'property') return $r('app.color.syntax_property');
+    if (kind === 'delete') return $r('app.color.error_color');
+    return $r('app.color.text_primary');
+  }
+  private async copy(): Promise<void> {
+    try {
+      const text = this.diffMode ? this.lines.map((line: DiffLine) => line.text).join('\n') : this.text;
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
+      this.getUIContext().getPromptAction().showToast({ message: '已复制当前预览' });
+    } catch (_) { this.getUIContext().getPromptAction().showToast({ message: '复制失败' }); }
+  }
+  build() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Scroll(this.horizontal) {
+        List({ scroller: this.vertical, space: 0 }) {
+          if (this.diffMode) {
+            LazyForEach(this.diffRows, (line: DiffLine, index: number) => {
+              ListItem() {
+                Row({ space: 0 }) {
+                  Text(line.oldLine).width(36).fontSize(10).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End).margin({ right: 4 })
+                  Text(line.newLine).width(36).fontSize(10).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End).margin({ right: 8 })
+                  Text(line.text.replace(/\r$/, '').replace(/\t/g, '    ') || ' ').fontSize(12).fontFamily('monospace').lineHeight(21)
+                    .fontColor(this.color(line.kind)).layoutWeight(1)
+                }.width('100%').constraintSize({ minHeight: 21 }).alignItems(VerticalAlign.Top)
+                  .backgroundColor(line.kind === 'add' ? '#1275AA70' : line.kind === 'delete' ? '#12DD6575' : Color.Transparent)
+              }
+            }, (line: DiffLine, index: number) => index + ':' + JSON.stringify(line))
+          } else {
+            LazyForEach(this.rows, (row: CodeRow) => {
+              ListItem() {
+                Row({ space: 8 }) {
+                  Text(row.number).width(38).fontSize(10).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End)
+                  Text(undefined, { controller: this.selections.controller(row.number) }) {
+                    ForEach(row.runs, (run: MarkdownHighlight) => { Span(run.text).fontColor(this.color(run.kind)) })
+                    if (row.runs.length === 0) Span(' ')
+                  }.fontSize(12).fontFamily('monospace').lineHeight(21).layoutWeight(1).copyOption(CopyOptions.InApp)
+                    .onTextSelectionChange((start: number, end: number) => this.selections.changed(row.number, start, end))
+                    .onDisAppear(() => this.selections.release(row.number))
+                }.width('100%').constraintSize({ minHeight: 21 }).alignItems(VerticalAlign.Top)
+              }
+            }, (row: CodeRow) => row.number + ':' + JSON.stringify(row.runs))
+          }
+        }.width(this.diffMode ? Math.max(this.viewportWidth, this.diffContentWidth) : Math.max(this.viewportWidth, this.contentWidth)).height('100%')
+          .scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None).padding({ top: 4, bottom: 4 })
+      }.scrollable(ScrollDirection.Horizontal).width('100%').height('100%').scrollBar(BarState.Auto).scrollBarWidth(2)
+      Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: 15 }) }
+        .width(44).height(44).padding(0).borderRadius(6).backgroundColor($r('app.color.panel_background'))
+        .opacity(0.85).accessibilityText('复制当前预览').onClick(() => this.copy())
+    }.width('100%').height('100%').clip(true).backgroundColor($r('app.color.app_background'))
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.viewportWidth = Number(size.width) || 300; })
+  }
+}

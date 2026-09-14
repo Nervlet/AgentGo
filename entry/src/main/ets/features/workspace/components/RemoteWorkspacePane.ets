@@ -1,0 +1,374 @@
+import { common } from '@kit.AbilityKit';
+import { HostProfile } from '../../../core/ssh/HostProfile';
+import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
+import { CredentialInfo } from '../../../core/credentials/Credential';
+import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
+import { SshConnectionPane } from '../../connections/components/SshConnectionPane';
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../service/RemoteWorkspaceRuntime';
+import { WorkspaceView, emptyWorkspaceView } from '../service/RemoteWorkspaceController';
+import { RemoteEntry, GitChange, GitGraphRow, DiffLine, displayPath, fileLanguage, parentPath } from '../model/RemoteWorkspaceModels';
+import { RemoteCodeView } from './RemoteCodeView';
+import { GitGraphMark } from './GitGraphMark';
+import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
+import { ChatTextSelection } from '../../chat/service/ChatTextSelection';
+
+@Component
+export struct RemoteWorkspacePane {
+  @Prop @Watch('attach') workspaceId: string = '';
+  @Prop @Watch('attach') directory: string = '';
+  @Prop @Watch('attach') host: HostProfile;
+  @Prop @Watch('activate') kind: string = 'tree';
+  @Prop @Watch('activate') visible: boolean = true;
+  @Prop topReserved: number = 0;
+  @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
+  onManageCredentials: () => void = (): void => {};
+  @State private view: WorkspaceView = emptyWorkspaceView();
+  @State private connection: SshConnectionState = { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  @State private credentials: CredentialInfo[] = [];
+  @State private widthValue: number = 320;
+  @State private query: string = '';
+  @State private hidden: boolean = false;
+  @State private attachError: string = '';
+  private handle?: RemoteWorkspaceHandle;
+  private detachView?: () => void;
+  private detachConnection?: () => void;
+  private attachedKey: string = '';
+  private fileScroller: Scroller = new Scroller();
+  private changesScroller: Scroller = new Scroller();
+  private graphScroller: Scroller = new Scroller();
+  aboutToAppear(): void { this.attach(); }
+  aboutToDisappear(): void { this.detachView?.(); this.detachConnection?.(); this.attachedKey = ''; }
+  private attach(): void {
+    const key = RemoteWorkspaceRuntime.hostKey(this.host) + '\0' + this.workspaceId + '\0' + this.directory;
+    if (this.attachedKey === key) { this.activate(); return; }
+    this.detachView?.(); this.detachConnection?.(); this.handle = undefined; this.attachedKey = key;
+    this.query = ''; this.attachError = ''; this.view = emptyWorkspaceView();
+    try {
+      const handle = RemoteWorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext, this.host, this.workspaceId, this.directory);
+      this.handle = handle;
+      this.detachView = handle.controller.subscribe((view: WorkspaceView) => { this.view = view; });
+      this.detachConnection = handle.connection.subscribe((state: SshConnectionState) => {
+        this.connection = state;
+        if (state.requiresInteraction) this.loadCredentials();
+      });
+      this.activate();
+    } catch (error) { this.attachError = (error as Error).message; }
+  }
+  private async loadCredentials(): Promise<void> { try { this.credentials = await CredentialRuntime.vault().list(); } catch (_) { this.credentials = []; } }
+  private activate(): void {
+    ChatTextSelection.dismiss();
+    if (this.visible && this.foreground) {
+      if (this.connection.requiresInteraction) this.loadCredentials();
+      this.handle?.controller.activate(this.kind);
+    }
+  }
+  private foregroundChanged(): void {
+    if (this.foreground && this.visible) this.handle?.controller.refresh(this.kind);
+  }
+  private refresh(): void { ChatTextSelection.dismiss(); this.handle?.controller.refresh(this.kind); }
+  private navigateDirectory(path: string): void {
+    ChatTextSelection.dismiss(); this.query = '';
+    if (path === this.view.path && this.view.filePath) { this.handle?.controller.closeFile(); return; }
+    this.fileScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+    this.handle?.controller.list(path);
+  }
+  private wide(): boolean { return this.widthValue >= 620; }
+  private listWidth(detail: boolean): number { return this.wide() ? Math.max(190, Math.min(260, this.widthValue * 0.34)) : detail ? 0 : this.widthValue; }
+  private detailWidth(detail: boolean): number { return this.wide() ? this.widthValue - this.listWidth(detail) : detail ? this.widthValue : 0; }
+  private filteredEntries(): RemoteEntry[] {
+    return this.view.entries.filter((entry: RemoteEntry) => (this.hidden || !entry.name.startsWith('.')) && entry.name.toLowerCase().includes(this.query.toLowerCase()));
+  }
+  private changeLabel(change: GitChange): string {
+    const scope = change.scope === 'staged' ? '已暂存' : change.scope === 'untracked' ? '未跟踪' : change.scope === 'commit' ? '' : '未暂存';
+    return (change.status === 'U' ? '冲突 · ' : '') + scope + (change.previousPath ? ' · 原 ' + displayPath(change.previousPath) : '');
+  }
+  private time(timestamp: number): string { return new Date(timestamp * 1000).toLocaleString(); }
+  @Builder private icon(name: string, label: string, id: string, action: () => void) {
+    Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name, iconSize: 17 }) }
+      .id(id).width(44).height(44).padding(0).borderRadius(0).backgroundColor(Color.Transparent)
+      .accessibilityText(label).onClick(action)
+  }
+  @Builder private note(message: string) {
+    Text(message).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary')).padding(12).width('100%')
+  }
+  @Builder private loadState(loading: boolean, error: string, empty: string, retry: () => void) {
+    Column({ space: 4 }) {
+      if (loading) { LoadingProgress().width(22).height(22); this.note('正在读取远端…'); }
+      else {
+        this.note(error || empty)
+        if (error) {
+          Button('重新加载', { type: ButtonType.Normal }).height(44).fontSize(12).backgroundColor($r('app.color.raised_background'))
+            .fontColor($r('app.color.text_primary')).onClick(retry)
+        }
+      }
+    }.width('100%').padding({ top: 16, bottom: 16 })
+  }
+  @Builder private header(title: string, back: boolean, onBack: () => void) {
+    Row() {
+      if (back) this.icon('chevron-left', '返回列表', 'remote-back', onBack)
+      Text(displayPath(title)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1).padding({ left: back ? 0 : 10 })
+      if (this.view.directoryLoading && this.kind === 'tree' || this.view.changesLoading && this.kind === 'diff' || this.view.historyLoading && this.kind === 'git') {
+        LoadingProgress().width(18).height(18).margin({ right: 5 })
+      }
+      this.icon('refresh', '刷新当前工具', 'remote-refresh', () => this.refresh())
+    }.width('100%').height(44).padding({ right: this.topReserved })
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+  }
+  @Builder private fileList() {
+    Column() {
+      Row({ space: 2 }) {
+        TextInput({ text: this.query, placeholder: '筛选当前目录' }).height(36).fontSize(12).layoutWeight(1)
+          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(6)
+          .onChange((value: string) => { this.query = value; })
+        Button(this.hidden ? '全部' : '常规', { type: ButtonType.Normal }).width(48).height(44).fontSize(11)
+          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? '隐藏点文件' : '显示隐藏文件')
+          .onClick(() => { this.hidden = !this.hidden; })
+      }.width('100%').height(44).padding({ left: 6 })
+      List({ scroller: this.fileScroller, space: 0 }) {
+        if (this.view.directoryError || this.view.entries.length === 0) {
+          ListItem() { this.loadState(this.view.directoryLoading, this.view.directoryError, '此目录为空', () => this.handle?.controller.list()) }
+        }
+          ForEach(this.filteredEntries(), (entry: RemoteEntry) => {
+            ListItem() {
+              Button({ type: ButtonType.Normal }) {
+                Row({ space: 8 }) {
+                  WorkbenchIcon({ name: entry.kind === 'directory' ? 'folder' : entry.kind === 'link' ? 'link' : 'file', iconSize: 17 })
+                  Text(displayPath(entry.name)).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
+                    .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  if (entry.kind === 'directory') WorkbenchIcon({ name: 'chevron-right', iconSize: 13 })
+                }.width('100%')
+              }.id('remote-entry-' + entry.path).width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10, right: 8, top: 4, bottom: 4 })
+                .borderRadius(0).backgroundColor(this.view.filePath === entry.path ? $r('app.color.selected_background') : Color.Transparent)
+                .accessibilityText((entry.kind === 'directory' ? '目录 ' : '文件 ') + entry.name)
+                .onClick(() => {
+                  ChatTextSelection.dismiss();
+                  if (entry.kind === 'directory') this.navigateDirectory(entry.path);
+                  else this.handle?.controller.openFile(entry.path);
+                })
+            }
+          }, (entry: RemoteEntry) => entry.path + ':' + entry.kind)
+          if (this.filteredEntries().length === 0 && this.view.entries.length > 0) ListItem() { this.note('没有符合筛选条件的文件') }
+          if (this.view.directoryMore) {
+            ListItem() {
+              Button(this.view.entries.length >= 10000 ? '条目过多，请进入子目录查看' : '加载更多文件', { type: ButtonType.Normal }).height(44).width('100%').fontSize(12)
+                .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).enabled(!this.view.directoryLoading && this.view.entries.length < 10000)
+                .onClick(() => this.handle?.controller.list(this.view.path, true))
+            }
+          }
+      }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None)
+    }.width('100%').height('100%')
+  }
+  @Builder private filePreview() {
+    Column() {
+      if (this.view.filePath) {
+        if (this.wide()) Row() {
+          Text(displayPath((this.view.rootPath === '/' ? '' : this.view.rootPath) + '/' + this.view.filePath))
+            .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          this.icon('close', '关闭文件预览', 'remote-close-file', () => this.handle?.controller.closeFile())
+        }.width('100%').height(44).padding({ left: 10 })
+        if (this.view.fileLoading || this.view.fileError) this.loadState(this.view.fileLoading, this.view.fileError, '', () => this.handle?.controller.openFile(this.view.filePath))
+        else if (this.view.file) {
+          if (this.view.file.binary) this.note('二进制文件，无法作为文本预览 · ' + this.view.file.size + ' 字节')
+          else if (this.view.file.text.length === 0) this.note('空文件')
+          else {
+            if (this.view.file.truncated) this.note('大文件：仅预览前 64 KiB / 4,000 行，完整文件保留在远端')
+            RemoteCodeView({ text: this.view.file.text, language: fileLanguage(this.view.filePath), identity: this.view.filePath }).layoutWeight(1)
+          }
+        }
+      } else this.note('选择文件查看内容')
+    }.width('100%').height('100%')
+  }
+  @Builder private files() {
+    Column() {
+      Row() {
+        if (this.view.path || this.view.filePath && !this.wide()) {
+          this.icon('chevron-left', this.view.filePath && !this.wide() ? '返回文件列表' : '返回上级目录', 'remote-back', () => {
+            this.query = '';
+            if (this.wide()) this.navigateDirectory(parentPath(this.view.path));
+            else this.handle?.controller.up();
+          })
+        }
+        WorkspaceBreadcrumbs({ directory: this.view.rootPath || (this.directory.startsWith('/') ? this.directory : '工作目录'), path: this.view.path,
+          filePath: !this.wide() ? this.view.filePath : '',
+          onNavigate: (path: string) => this.navigateDirectory(path) }).layoutWeight(1)
+        if (this.view.directoryLoading) LoadingProgress().width(18).height(18).margin({ right: 5 })
+        this.icon('refresh', '刷新当前工具', 'remote-refresh', () => this.refresh())
+      }.id('remote-file-path-bar').width('100%').height(44).padding({ right: this.topReserved })
+        .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+      Row() {
+        Column() { this.fileList() }.width(this.listWidth(!!this.view.filePath)).height('100%')
+          .visibility(this.wide() || !this.view.filePath ? Visibility.Visible : Visibility.None).clip(true)
+        Column() { this.filePreview() }.width(this.detailWidth(!!this.view.filePath)).height('100%')
+          .visibility(this.wide() || !!this.view.filePath ? Visibility.Visible : Visibility.None)
+          .border({ width: { left: this.wide() ? 0.5 : 0 }, color: $r('app.color.divider_color') }).clip(true)
+      }.width('100%').layoutWeight(1)
+    }.width('100%').height('100%')
+  }
+  @Builder private changeRow(change: GitChange, selected: boolean, open: () => void) {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 8 }) {
+        Text(change.status).fontSize(12).fontFamily('monospace').width(16)
+          .fontColor(change.status === 'D' || change.status === 'U' ? $r('app.color.error_color') : $r('app.color.syntax_string'))
+        Column({ space: 2 }) {
+          Text(displayPath(change.path)).fontSize(12).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.changeLabel(change)) Text(this.changeLabel(change)).fontSize(10).fontColor($r('app.color.text_muted')).width('100%').maxLines(1)
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      }.width('100%')
+    }.id('remote-change-' + change.id).width('100%').constraintSize({ minHeight: 48 }).padding({ left: 10, right: 8, top: 6, bottom: 6 })
+      .borderRadius(0).backgroundColor(selected ? $r('app.color.selected_background') : Color.Transparent).onClick(open)
+  }
+  @Builder private diffPreview(lines: DiffLine[], loading: boolean, error: string, identity: string, retry: () => void) {
+    Column() {
+      if (loading || error) this.loadState(loading, error, '', retry)
+      else if (lines.length === 0 || lines.length === 1 && lines[0].text === '') this.note('没有可显示的文本差异')
+      else RemoteCodeView({ lines, diffMode: true, identity }).layoutWeight(1)
+    }.width('100%').layoutWeight(1)
+  }
+  @Builder private changes() {
+    Column() {
+      this.header(this.view.change && !this.wide() ? this.view.change.path : (this.view.branch || '工作区') + ' · ' + this.view.changes.length + ' 项改动',
+        !!this.view.change, () => this.handle?.controller.closeChange())
+      Row() {
+        Column() {
+          List({ scroller: this.changesScroller }) {
+            if (this.view.repository) ListItem() {
+              Text('仓库 · ' + displayPath(this.view.repository)).fontSize(10).fontColor($r('app.color.text_muted'))
+                .maxLines(2).padding({ left: 10, right: 8, top: 6, bottom: 6 }).width('100%')
+            }
+            if (this.view.changesError || this.view.changes.length === 0) {
+              ListItem() { this.loadState(this.view.changesLoading, this.view.changesError, '工作区干净，没有未提交的改动', () => this.handle?.controller.status()) }
+            }
+              ForEach(this.view.changes, (change: GitChange) => {
+                ListItem() { this.changeRow(change, change.id === this.view.change?.id, () => this.handle?.controller.openChange(change)) }
+              }, (change: GitChange) => change.id + ':' + change.status + ':' + change.previousPath)
+          }.width('100%').height('100%').scrollBar(BarState.Auto).scrollBarWidth(2)
+        }.width(this.listWidth(!!this.view.change)).height('100%').visibility(this.wide() || !this.view.change ? Visibility.Visible : Visibility.None).clip(true)
+        Column() {
+          if (this.view.change) {
+            if (this.wide()) this.note(displayPath(this.view.change.path) + ' · ' + this.changeLabel(this.view.change))
+            this.diffPreview(this.view.diff, this.view.diffLoading, this.view.diffError, this.view.change.id,
+              () => { if (this.view.change) this.handle?.controller.openChange(this.view.change); })
+          } else this.note('选择改动文件查看 Diff')
+        }.width(this.detailWidth(!!this.view.change)).height('100%').visibility(this.wide() || !!this.view.change ? Visibility.Visible : Visibility.None)
+          .border({ width: { left: this.wide() ? 0.5 : 0 }, color: $r('app.color.divider_color') }).clip(true)
+      }.width('100%').layoutWeight(1)
+    }.width('100%').height('100%')
+  }
+  @Builder private branchMenu() {
+    Menu() {
+      MenuItem({ content: '所有分支' }).onClick(() => this.handle?.controller.history(false, ''))
+      ForEach(this.view.refs, (ref: string) => {
+        MenuItem({ content: ref.replace(/^refs\/(heads|remotes)\//, '') }).onClick(() => this.handle?.controller.history(false, ref))
+      }, (ref: string) => ref)
+    }
+  }
+  @Builder private historyList() {
+    Column() {
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: 6 }) {
+          WorkbenchIcon({ name: 'git', iconSize: 15 })
+          Text(this.view.ref.replace(/^refs\/(heads|remotes)\//, '') || '所有分支').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(1)
+          WorkbenchIcon({ name: 'chevron-down', iconSize: 14 })
+        }.width('100%')
+      }.id('remote-branch-filter').height(44).width('100%').padding({ left: 10, right: 10 }).borderRadius(0)
+        .backgroundColor(Color.Transparent).bindMenu(this.branchMenu)
+      List({ scroller: this.graphScroller, space: 0 }) {
+        if (this.view.historyRoot) ListItem() {
+          Text('仓库 · ' + displayPath(this.view.historyRoot)).fontSize(10).fontColor($r('app.color.text_muted'))
+            .maxLines(2).padding({ left: 10, right: 8, top: 4, bottom: 6 }).width('100%')
+        }
+        if (this.view.historyError || this.view.graph.length === 0) {
+          ListItem() { this.loadState(this.view.historyLoading, this.view.historyError, '此仓库还没有提交', () => this.handle?.controller.history()) }
+        }
+          ForEach(this.view.graph, (row: GitGraphRow) => {
+            ListItem() {
+              Button({ type: ButtonType.Normal }) {
+                Row({ space: 4 }) {
+                  GitGraphMark({ row })
+                  Column({ space: 3 }) {
+                    Text(row.commit.subject).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+                    Text(row.commit.refs || row.commit.hash.slice(0, 7) + ' · ' + row.commit.author).fontSize(10)
+                      .fontColor(row.commit.refs ? $r('app.color.syntax_property') : $r('app.color.text_muted')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+                  }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+                }.width('100%').height(56)
+              }.id('remote-commit-' + row.commit.hash.slice(0, 7)).height(56).width('100%').padding({ left: 4, right: 8 }).borderRadius(0)
+                .backgroundColor(this.view.commit?.hash === row.commit.hash ? $r('app.color.selected_background') : Color.Transparent)
+                .onClick(() => this.handle?.controller.openCommit(row.commit))
+            }
+          }, (row: GitGraphRow) => row.commit.hash + ':' + row.lane + ':' + row.commit.refs + ':' + JSON.stringify(row.edges))
+          if (this.view.historyMore) {
+            ListItem() {
+              Button('加载更早的提交', { type: ButtonType.Normal }).width('100%').height(44).fontSize(12)
+                .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).enabled(!this.view.historyLoading)
+                .onClick(() => this.handle?.controller.history(true))
+            }
+          }
+      }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None)
+    }.width('100%').height('100%')
+  }
+  @Builder private commitDetail() {
+    Column() {
+      if (!this.view.commit) this.note('选择提交查看详情和文件改动')
+      else if (this.view.commitChange) {
+        Row() {
+          this.icon('chevron-left', '返回提交文件列表', 'remote-commit-diff-back', () => this.handle?.controller.closeCommitDiff())
+          Text(displayPath(this.view.commitChange.path)).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
+        }.height(44).width('100%')
+        this.diffPreview(this.view.commitDiff, this.view.commitDiffLoading, this.view.commitDiffError, this.view.commit.hash + this.view.commitChange.id,
+          () => { if (this.view.commitChange) this.handle?.controller.openCommitDiff(this.view.commitChange); })
+      } else {
+        List() {
+          ListItem() {
+            Column({ space: 5 }) {
+              Text(this.view.commit.subject).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+              Text(this.view.commit.author + ' · ' + this.time(this.view.commit.timestamp)).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+              Text(this.view.commit.hash).fontSize(10).fontFamily('monospace').fontColor($r('app.color.text_muted')).width('100%').wordBreak(WordBreak.BREAK_ALL)
+              if (this.view.commit.refs) Text(this.view.commit.refs).fontSize(11).fontColor($r('app.color.syntax_property')).width('100%')
+              if (this.view.commit.parents.length > 1) Text('合并提交 · 改动相对于第一个父提交').fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
+            }.padding(10).width('100%')
+          }
+          if (this.view.commitLoading || this.view.commitError || this.view.commitFiles.length === 0) {
+            ListItem() { this.loadState(this.view.commitLoading, this.view.commitError, '此提交没有文件改动',
+              () => { if (this.view.commit) this.handle?.controller.openCommit(this.view.commit); }) }
+          }
+          ForEach(this.view.commitFiles, (change: GitChange) => {
+            ListItem() { this.changeRow(change, false, () => this.handle?.controller.openCommitDiff(change)) }
+          }, (change: GitChange) => change.id)
+        }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).scrollBarWidth(2)
+      }
+    }.width('100%').height('100%')
+  }
+  @Builder private history() {
+    Column() {
+      this.header(this.view.commit && !this.wide() ? this.view.commit.hash.slice(0, 7) : '提交历史', !!this.view.commit, () => this.handle?.controller.closeCommit())
+      Row() {
+        Column() { this.historyList() }.width(this.listWidth(!!this.view.commit)).height('100%')
+          .visibility(this.wide() || !this.view.commit ? Visibility.Visible : Visibility.None).clip(true)
+        Column() { this.commitDetail() }.width(this.detailWidth(!!this.view.commit)).height('100%')
+          .visibility(this.wide() || !!this.view.commit ? Visibility.Visible : Visibility.None)
+          .border({ width: { left: this.wide() ? 0.5 : 0 }, color: $r('app.color.divider_color') }).clip(true)
+      }.width('100%').layoutWeight(1)
+    }.width('100%').height('100%')
+  }
+  build() {
+    Stack() {
+      if (this.attachError) this.note(this.attachError)
+      else if (this.connection.requiresInteraction) {
+        SshConnectionPane({ host: this.host, state: this.connection, credentials: this.credentials,
+          selectedCredentialId: this.connection.credentialId || '', credentialBusy: this.connection.credentialBusy || false,
+          authActionLabel: '认证并读取工作区', onConnect: () => this.refresh(), onCancel: () => this.handle?.connection.close(),
+          onTrust: () => { this.handle?.connection.trust(); },
+          onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.connection.authenticate(kind, secret, passphrase),
+          onSelectCredential: (credential: CredentialInfo) => this.handle?.connection.selectCredential(credential.id, credential.kind),
+          onUseSaved: () => { this.handle?.connection.useSaved(); }, onManageCredentials: this.onManageCredentials })
+      } else {
+        Column() { this.files() }.width('100%').height('100%').visibility(this.kind === 'tree' || this.kind === 'file' ? Visibility.Visible : Visibility.Hidden)
+        Column() { this.changes() }.width('100%').height('100%').visibility(this.kind === 'diff' ? Visibility.Visible : Visibility.Hidden)
+        Column() { this.history() }.width('100%').height('100%').visibility(this.kind === 'git' ? Visibility.Visible : Visibility.Hidden)
+      }
+    }.width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => { const width = Number(size.width); if (width > 0) this.widthValue = width; })
+  }
+}

@@ -11,6 +11,10 @@ Native archive SHA-256 checksums and cross-compilation options are fixed in scri
 
 The optional local integration test uses AsyncSSH (EPL-2.0) with cryptography and bcrypt in an ignored Python virtual environment. These testing dependencies are not distributed in the app.
 
+## Conversation design reference
+
+The native conversation presentation references the turn/process/final-answer organization in [agegr/pi-web](https://github.com/agegr/pi-web/tree/135517b26c9f74a1a796569c3c8d2a9cf65b3b43) (MIT). The ArkUI components, event projection and persistence adapters are implemented in this project; the upstream React/Next.js application is not bundled.
+
 ## Terminal fonts
 
 Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Hack are bundled unmodified. Original download URLs, release archive digests and individual TTF hashes are recorded in `web-terminal/public/fonts/manifest.json`; Vite copies the directory to `entry/src/main/resources/rawfile/terminal/fonts/` in the HAP.

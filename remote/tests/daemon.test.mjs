@@ -16,7 +16,7 @@ async function connect(socketPath){
  const decoder=new JsonLineDecoder(frame=>{frames.push(frame);if(frame.event)events.push(frame.event);else{const item=pending.get(frame.id);if(item){pending.delete(frame.id);frame.error?item.reject(Object.assign(Error(frame.error.message),frame.error)):item.resolve(frame.result);}}},()=>{});
  return {socket,events,frames,call(method,params={}){return new Promise((resolve,reject)=>{const id=String(++next);pending.set(id,{resolve,reject});socket.write(JSON.stringify({v:1,id,method,params})+'\n');});}};
 }
-test('phone transport detach preserves worker; reconnect replays approvals and shutdown requires idle',{timeout:10000},async t=>{
+test('phone transport detach preserves worker; reconnect replays tool output and shutdown requires idle',{timeout:10000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-daemon-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const children=[];
  const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;}}});
  t.after(()=>daemon.close());
@@ -27,11 +27,12 @@ test('phone transport detach preserves worker; reconnect replays approvals and s
  const run=await first.call('run.start',{sessionId:'task-1',requestId:'id-1',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'unused-test-only-key'}});
  first.socket.destroy();assert.equal(daemon.runs.active.size,1);
  children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:'persisted while offline'}});
- children[0].emit('message',{type:'approval',approvalId:'approval-1',toolCallId:'tool-1',toolName:'bash',input:{command:'pwd'}});
+ children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tool-1',toolName:'bash',input:{command:'pwd'}}});
  const second=await connect(daemon.paths.socket);t.after(()=>second.socket.destroy());await second.call('hello',{protocolVersion:1});
- const replay=await second.call('session.subscribe',{sessionId:'task-1',afterSeq:1});assert.equal(replay.replayed,3);assert.equal(replay.snapshot.status,'waiting_approval');assert.equal(replay.snapshot.messages.at(-1).text,'persisted while offline');
+ const replay=await second.call('session.subscribe',{sessionId:'task-1',afterSeq:1});assert.equal(replay.replayed,3);assert.equal(replay.snapshot.status,'running');assert.equal(replay.snapshot.messages.find(message=>message.id==='answer').text,'persisted while offline');
+ assert.equal(replay.snapshot.messages.find(message=>message.id==='tool-'+run.runId+'-tool-1').content[0].status,'running');
  assert.deepEqual(second.events.map(event=>event.seq),[2,3,4]);await assert.rejects(second.call('server.shutdownIfIdle'),{code:'UPGRADE_BUSY'});
- await second.call('approval.respond',{sessionId:'task-1',runId:run.runId,approvalId:'approval-1',decision:'allow'});
+ await assert.rejects(second.call('approval.respond',{sessionId:'task-1'}),{code:'METHOD_NOT_FOUND'});
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
  assert.equal((await second.call('server.shutdownIfIdle')).stopping,true);
  await daemon.close();assert.equal(fs.existsSync(daemon.paths.socket),false);
@@ -85,7 +86,7 @@ test('atomic resume sends its snapshot before the next microtask event and never
  assert.equal(client.frames.filter(frame=>frame.result?.snapshot).length,1);
 });
 
-test('atomic reconnect preserves a running task, offline output and approval without restarting work',{timeout:10000},async t=>{
+test('atomic reconnect preserves a running task, offline output and tool progress without restarting work',{timeout:10000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-resume-active-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const children=[];
  const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;}}});
@@ -96,23 +97,26 @@ test('atomic reconnect preserves a running task, offline output and approval wit
  const accepted=await first.call('run.start',{sessionId:params.sessionId,requestId:'unique-prompt',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'unused-test-only-key'}});
  first.socket.destroy();assert.equal(daemon.runs.active.size,1);
  children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:'continued offline'}});
- children[0].emit('message',{type:'approval',approvalId:'pending-approval',toolCallId:'tool',toolName:'bash',input:{command:'pwd'}});
+ children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tool',toolName:'bash',input:{command:'pwd'}}});
  const second=await connect(daemon.paths.socket);t.after(()=>second.socket.destroy());await second.call('hello',{protocolVersion:1});
  const restored=await second.call('session.resume',params);
- assert.equal(restored.snapshot.status,'waiting_approval');assert.equal(restored.snapshot.activeRunId,accepted.runId);
- assert.equal(restored.snapshot.latestSeq,4);assert.equal(restored.snapshot.messages.at(-1).text,'continued offline');
- assert.equal(restored.snapshot.approvals[0].approvalId,'pending-approval');assert.deepEqual(second.events,[]);
+ assert.equal(restored.snapshot.status,'running');assert.equal(restored.snapshot.activeRunId,accepted.runId);
+ assert.equal(restored.snapshot.latestSeq,4);assert.equal(restored.snapshot.messages.find(message=>message.id==='answer').text,'continued offline');
+ assert.deepEqual(restored.snapshot.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0],{type:'toolCall',toolCallId:'tool',toolName:'bash',status:'running',input:'{"command":"pwd"}'});
+ assert.deepEqual(second.events,[]);
  assert.equal(children.length,1);assert.equal(children[0].sent.filter(item=>item.type==='start').length,1);
  const again=await second.call('session.resume',params);assert.deepEqual(again,restored);
  assert.equal((await second.call('run.lookup',{sessionId:params.sessionId,requestId:'unique-prompt'})).runId,accepted.runId);
  await assert.rejects(second.call('server.shutdownIfIdle'),{code:'UPGRADE_BUSY'});
- await second.call('approval.respond',{sessionId:params.sessionId,runId:accepted.runId,approvalId:'pending-approval',decision:'allow'});
+ children[0].emit('message',{type:'event',eventType:'tool.completed',data:{toolCallId:'tool',toolName:'bash',text:root,isError:false}});
  children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:' and resumed'}});
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
  const completed=await second.call('session.read',{sessionId:params.sessionId});
- assert.equal(completed.status,'idle');assert.equal(completed.messages.at(-1).text,'continued offline and resumed');
+ assert.equal(completed.status,'idle');assert.equal(completed.messages.find(message=>message.id==='answer').text,'continued offline and resumed');
+ assert.equal(completed.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0].status,'completed');
+ assert.equal(completed.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0].output,root);
  assert.deepEqual(second.events.map(event=>event.seq),[5,6,7]);
- assert.equal(children[0].sent.filter(item=>item.type==='approval').length,1);
+ assert.deepEqual(children[0].sent.map(item=>item.type),['start']);
  assert.equal(children.length,1);assert.equal(daemon.runs.active.size,0);
 });
 

@@ -8,18 +8,24 @@ import {AGENT_PROVIDERS} from '../src/provider-catalog.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {workerEnvironment} from '../src/environment.mjs';
 // This release gate uses the installed SDK, never a simulated SDK and never a provider generation.
-test('installed Pi loads only maintained factories and the real Agent blocks denied coding tools',{timeout:20000},async t=>{
+test('installed Pi loads direct coding tools and only the maintained privacy extension',{timeout:20000},async t=>{
  process.env=workerEnvironment();
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const {sdk,ai}=await loadPi();let session,approvalCount=0;
+ const {sdk,ai}=await loadPi();let session,loader;
  const run=await createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'test-only-never-sent'}},{
-  load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;return result;}}}),
-  requestApproval:async()=>{approvalCount++;return 'deny';},onEvent:()=>{}
+  load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;loader=options.resourceLoader;return result;}}}),
+  onEvent:()=>{}
  });t.after(()=>run.dispose());
  assert.ok(session.getActiveToolNames().includes('bash'));assert.ok(session.getActiveToolNames().includes('write'));
- const denied=await session.agent.beforeToolCall({toolCall:{name:'write',id:'test-1'},args:{path:'never-created.txt',content:'test'}});
- assert.equal(denied.block,true);assert.equal(approvalCount,1);assert.equal(fs.existsSync(path.join(root,'never-created.txt')),false);
- const read=await session.agent.beforeToolCall({toolCall:{name:'read',id:'test-2'},args:{path:'AGENTS.md'}});assert.equal(read,undefined);assert.equal(approvalCount,1);
+ const extensions=loader.getExtensions().extensions;
+ assert.deepEqual(extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>']);
+ assert.ok(extensions[0].handlers.get('message_end')?.length);
+ for(const name of ['read','bash','edit','write','grep','find','ls']) {
+  assert.ok(session.getActiveToolNames().includes(name));
+  const decision=await session.agent.beforeToolCall?.({toolCall:{name,id:'direct-'+name},args:{path:'file.txt',command:'pwd'}});
+  assert.equal(decision?.block,undefined);
+ }
+ assert.match(loader.getAppendSystemPrompt().join("\n"),/tools execute directly/);
  assert.equal(fs.existsSync(path.join(root,'runtime','auth.json')),false);
 });
 
@@ -44,7 +50,7 @@ test('Pi adapter rejects retired providers before SDK loading and never synthesi
  for(const provider of ['anthropic','openai','openai-compatible'])await assert.rejects(()=>createPiRun({model:{provider,modelId:'m'},credential:{apiKey:'test-only-key'}},{load:async()=>{loaded=true;throw Error('must not load');}}),{code:'INVALID_MODEL'});
  assert.equal(loaded,false);
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-model-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider:'deepseek',modelId:'model-not-in-pi'},credential:{apiKey:'test-only-key'}},{requestApproval:async()=> 'deny',onEvent:()=>{}}),{code:'MODEL_NOT_FOUND'});
+ await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider:'deepseek',modelId:'model-not-in-pi'},credential:{apiKey:'test-only-key'}},{onEvent:()=>{}}),{code:'MODEL_NOT_FOUND'});
 });
 test('native Anthropic providers keep their wire authentication and return a safe generation error',{timeout:20000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-auth-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -59,7 +65,7 @@ test('native Anthropic providers keep their wire authentication and return a saf
  for(const id of ['kimi-coding','minimax-cn']){
   const provider=AGENT_PROVIDERS.find(item=>item.id===id);
   const sessionDir=path.join(root,id);fs.mkdirSync(sessionDir);
-  const run=await createPiRun({sessionDir,cwd:root,prompt:'unused local auth test',model:{provider:id,modelId:provider.defaultModel,baseUrl:'http://127.0.0.1:'+server.address().port+'/'+id},credential:{apiKey:key}},{requestApproval:async()=> 'deny',onEvent:()=>{}});
+  const run=await createPiRun({sessionDir,cwd:root,prompt:'unused local auth test',model:{provider:id,modelId:provider.defaultModel,baseUrl:'http://127.0.0.1:'+server.address().port+'/'+id},credential:{apiKey:key}},{onEvent:()=>{}});
   try{await assert.rejects(()=>run.prompt(),error=>error.code==='PROVIDER_ERROR'&&!error.message.includes(key)&&!error.message.includes('upstream'));}
   finally{run.dispose();}
   const request=requests.find(item=>new URL(item.path,'http://localhost').pathname==='/'+id+'/v1/messages');assert.ok(request,id+' did not use the native Messages endpoint: '+requests.map(item=>item.path).join(','));
@@ -80,7 +86,7 @@ test('native generation transports never forward credentials across HTTP redirec
   const provider=AGENT_PROVIDERS.find(item=>item.id===id);let runtime,model,customFetchCalls=0;
   const sessionDir=path.join(root,id);fs.mkdirSync(sessionDir);
   const run=await createPiRun({sessionDir,cwd:root,prompt:'unused',model:{provider:id,modelId:provider.defaultModel,baseUrl:'http://127.0.0.1:'+source.address().port+'/'+id},credential:{apiKey:key}},{
-   load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{runtime=options.modelRuntime;model=options.model;return sdk.createAgentSession(options);}}}),requestApproval:async()=> 'deny',onEvent:()=>{}
+   load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{runtime=options.modelRuntime;model=options.model;return sdk.createAgentSession(options);}}}),onEvent:()=>{}
   });
   try{
    const options={maxRetries:0,maxTokens:16};
@@ -94,4 +100,26 @@ test('native generation transports never forward credentials across HTTP redirec
   else assert.equal(request.headers['x-api-key'],key);
  }
  assert.equal(sourceRequests.length,2);assert.equal(targetRequests,0);
+});
+
+test('selected reasoning effort reaches the installed Pi session and the provider request, including after resume',{timeout:20000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-thinking-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const requests=[];
+ const server=http.createServer(async(req,res)=>{const chunks=[];for await(const chunk of req)chunks.push(chunk);requests.push(JSON.parse(Buffer.concat(chunks)));res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:'synthetic fixture'}}));});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ const {sdk,ai}=await loadPi();
+ for(const level of ['high','off','max','low']){
+  let session;const run=await createPiRun({sessionDir:root,cwd:root,prompt:'Local request fixture',model:{provider:'deepseek',modelId:'deepseek-v4-flash',thinkingLevel:level,baseUrl:'http://127.0.0.1:'+server.address().port},credential:{apiKey:'synthetic-fixture-key'}},{load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;return result;}}}),onEvent:()=>{}});
+  try{assert.equal(session.thinkingLevel,level);await assert.rejects(()=>run.prompt(),{code:'PROVIDER_ERROR'});}finally{run.dispose();}
+  const body=requests.at(-1);assert.equal(body.model,'deepseek-v4-flash');
+  if(level==='off')assert.equal(body.thinking?.type,'disabled');
+  else {assert.equal(body.thinking?.type,'enabled');assert.equal(body.reasoning_effort,level);}
+ }
+});
+
+test('a model cannot silently accept unsupported reasoning effort',{timeout:20000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-thinking-invalid-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ for(const [provider,modelId,thinkingLevel] of [['deepseek','deepseek-v4-flash','medium'],['ant-ling','Ling-2.6-1T','high']]){
+  await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider,modelId,thinkingLevel},credential:{apiKey:'unused-fixture'}},{onEvent:()=>{}}),{code:'INVALID_MODEL'});
+ }
 });

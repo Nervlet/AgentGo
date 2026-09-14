@@ -1,3 +1,4 @@
+import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
 import {
   AbilityConstant,
   Configuration,
@@ -9,8 +10,9 @@ import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import BuildProfile from 'BuildProfile';
-import { CredentialRuntime } from '../service/credentials/CredentialRuntime';
-import { WorkbenchWindowController } from '../service/WorkbenchWindowController';
+import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
+import { AgentRuntime } from '../core/agent/AgentRuntime';
+import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
 
 const DOMAIN = 0x0000;
 
@@ -44,6 +46,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    RemoteWorkspaceRuntime.dispose();
     WorkbenchWindowController.detach();
     CredentialRuntime.lock();
     hilog.info(DOMAIN, 'NervletSSH', 'EntryAbility destroyed');
@@ -52,12 +55,15 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     WorkbenchWindowController.foreground(true);
     CredentialRuntime.foreground(true);
+    AgentRuntime.foreground(true);
     AppStorage.setOrCreate('workbenchForeground', true);
   }
 
   onBackground(): void {
+    RemoteWorkspaceRuntime.pause();
     WorkbenchWindowController.foreground(false);
     CredentialRuntime.foreground(false);
+    AgentRuntime.foreground(false);
     AppStorage.setOrCreate('workbenchForeground', false);
   }
 

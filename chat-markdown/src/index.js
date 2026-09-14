@@ -58,7 +58,7 @@ function syntaxKind(className) {
 }
 const decode = text => text.replace(/&(amp|lt|gt|quot|#x27);/g, entity =>
   ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" })[entity]);
-function highlight(source, language) {
+export function highlightCode(source, language) {
   const plain = [{ text: source, kind: 'plain' }];
   if (!language || !hljs.getLanguage(language) || source.length > 32000) return plain;
   try {
@@ -115,7 +115,7 @@ export function parseMarkdown(source) {
         add(token, heading ? 'heading' : 'paragraph', { level: heading, runs });
       } else if (token.type === 'fence' || token.type === 'code_block') {
         const language = (token.info || '').trim().split(/\s+/)[0].toLowerCase().slice(0, 40);
-        add(token, 'code', { code: token.content, language, highlight: highlight(token.content, language) });
+        add(token, 'code', { code: token.content, language, highlight: highlightCode(token.content, language) });
       } else if (token.type === 'hr') add(token, 'rule');
       else if (token.type === 'table_open') {
         const rows = []; let row, cell, header = false;

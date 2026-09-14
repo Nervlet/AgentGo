@@ -1,0 +1,153 @@
+import { util } from '@kit.ArkTS';
+import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
+import { RemoteDirectorySource, RemoteDirectory, RemoteEntry, RemoteFile, GitStatus, GitHistory, GitChange, GitCommit,
+  parseStatus, parseCommitFiles, parseLog } from '../model/RemoteWorkspaceModels';
+
+export const FILE_PREVIEW_BYTES: number = 65536;
+export function shellQuote(value: string): string {
+  if (value.includes('\0')) throw new Error('路径包含无效字符');
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+export function relativePath(path: string): string {
+  if (path.startsWith('/') || path.split('/').some((part: string) => part === '..') || path.includes('\0')) throw new Error('无效的相对路径');
+  return path;
+}
+export function directoryPrelude(directory: string, git: boolean = false): string {
+  const target = directory === '~' ? '"$HOME"' : directory.startsWith('~/') ? '"$HOME"/' + shellQuote(directory.slice(2)) : shellQuote(directory.startsWith('-') ? './' + directory : directory || '.');
+  let script = 'export GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 GIT_LITERAL_PATHSPECS=1\ncd ' + target + ' || exit 1\n';
+  if (git) script += 'git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { printf "NERVLET_NOT_REPO"; exit 2; }\n' +
+    'up=$(git rev-parse --show-cdup) || exit 1\ncd "./$up" || exit 1\n';
+  return script;
+}
+const GIT: string = 'git --no-pager -c color.ui=false -c core.quotepath=false -c core.fsmonitor=false ';
+export function directoryCommand(directory: string, path: string, limit: number, directoriesOnly: boolean = false): string {
+  return directoryPrelude(directory) + 'cd ' + shellQuote('./' + relativePath(path)) + ' || exit 1\n' +
+    '[ -r . ] && [ -x . ] || { printf "无权读取此目录"; exit 1; }\n' +
+    'printf "%s\\000" "$PWD"\ncount=0\n' +
+    'for entry in .[!.]* ..?* *; do\n' +
+    ' [ -e "$entry" ] || [ -L "$entry" ] || continue\n' +
+    (directoriesOnly ? ' [ -d "$entry" ] || continue\n' : '') +
+    ' count=$((count + 1))\n [ "$count" -le ' + Math.max(1, Math.min(10000, Math.floor(limit))) + ' ] || { printf "more\\000\\000"; break; }\n' +
+    ' if [ -d "$entry" ]; then kind=directory; elif [ -L "$entry" ]; then kind=link; elif [ -f "$entry" ]; then kind=file; else kind=other; fi\n' +
+    ' printf "%s\\000%s\\000" "$kind" "$entry"\ndone\n';
+}
+export function fileCommand(directory: string, path: string): string {
+  return directoryPrelude(directory) + 'file=' + shellQuote('./' + relativePath(path)) + '\n' +
+    '[ -f "$file" ] || { printf "仅支持预览普通文件；此文件可能已删除或属于特殊设备"; exit 1; }\n' +
+    '[ -r "$file" ] || { printf "无权读取此文件"; exit 1; }\n' +
+    'size=$(wc -c < "$file") || exit 1\nprintf "%s\\000" "$size"\n' +
+    'head -c ' + FILE_PREVIEW_BYTES + ' "$file" | base64\n';
+}
+/** Cheap context read: no working-tree scan and no error panel for ordinary directories. */
+export function branchCommand(directory: string): string {
+  return directoryPrelude(directory) + 'git rev-parse --git-dir >/dev/null 2>&1 || exit 0\n' +
+    'git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null\n';
+}
+export function statusCommand(directory: string): string {
+  return directoryPrelude(directory, true) + 'printf "%s\\000" "$PWD"\n' +
+    'branch=$(git symbolic-ref --short -q HEAD || git rev-parse --short HEAD)\nprintf "%s\\000" "$branch"\n' +
+    GIT + 'status --porcelain=v1 -z --untracked-files=all\n';
+}
+function commitId(hash: string): string {
+  if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new Error('无效的提交 ID'); return hash;
+}
+function changePaths(change: GitChange): string {
+  return (change.previousPath ? shellQuote(relativePath(change.previousPath)) + ' ' : '') + shellQuote(relativePath(change.path));
+}
+export function diffCommand(directory: string, change: GitChange, commit?: GitCommit): string {
+  let script = directoryPrelude(directory, true);
+  const options = '--no-ext-diff --no-textconv --no-color --find-renames ';
+  if (change.scope === 'untracked') {
+    script += 'file=' + shellQuote('./' + relativePath(change.path)) + '\n' +
+      '[ -f "$file" ] || [ -L "$file" ] || { printf "此文件已删除或无法预览"; exit 1; }\n' +
+      GIT + 'diff --no-index ' + options + '-- /dev/null "$file"\ncode=$?\n[ "$code" -le 1 ]\n';
+  } else if (commit) {
+    script += commit.parents.length > 0 ? GIT + 'diff ' + options + commitId(commit.parents[0]) + ' ' + commitId(commit.hash) + ' -- ' + changePaths(change) :
+      GIT + 'show --format= --root ' + options + commitId(commit.hash) + ' -- ' + changePaths(change);
+  } else script += GIT + 'diff ' + options + (change.scope === 'staged' ? '--cached ' : '') + '-- ' + changePaths(change);
+  return script;
+}
+export function historyCommand(directory: string, limit: number, ref: string, offset: number = 0): string {
+  const count = Math.max(1, Math.min(400, Math.floor(limit)));
+  return directoryPrelude(directory, true) + 'printf "%s\\000" "$PWD"\n' +
+    GIT + 'for-each-ref --format="%(refname)" refs/heads refs/remotes || exit 1\nprintf "\\000"\n' +
+    (ref ? GIT + 'rev-parse --verify ' + shellQuote(ref + '^{commit}') + ' >/dev/null || exit 1\n' : '') +
+    GIT + 'log --topo-order --decorate=short -z --format="%H%x00%P%x00%an%x00%at%x00%D%x00%s" -n ' + (count + 1) + ' ' +
+    '--skip=' + Math.max(0, Math.floor(offset)) + ' ' + (ref ? shellQuote(ref) : '--all') + ' --\n';
+}
+export function commitFilesCommand(directory: string, commit: GitCommit): string {
+  return directoryPrelude(directory, true) + (commit.parents.length > 0 ?
+    GIT + 'diff --name-status -z --find-renames ' + commitId(commit.parents[0]) + ' ' + commitId(commit.hash) + ' --' :
+    GIT + 'diff-tree --root --no-commit-id --name-status -z -r --find-renames ' + commitId(commit.hash) + ' --');
+}
+export class RemoteWorkspaceService implements RemoteDirectorySource {
+  private runner: SshCommandRunner;
+  private directory: string;
+  constructor(runner: SshCommandRunner, directory: string) { this.runner = runner; this.directory = directory; }
+  private async read(command: string): Promise<string> {
+    const result = await this.runner.run(command);
+    if (result.exitCode !== 0) {
+      if (result.stderr.includes('NERVLET_NOT_REPO')) throw new Error('当前目录不属于 Git 仓库');
+      throw new Error(result.stderr.trim().slice(0, 500) || '远端读取失败，请重试');
+    }
+    return result.stdout;
+  }
+  async list(path: string, limit: number): Promise<RemoteDirectory> {
+    return parseDirectoryListing(await this.read(directoryCommand(this.directory, path, limit)), path);
+  }
+  async directories(directory: string, limit: number): Promise<RemoteDirectory> {
+    if (!directory.startsWith('/') && directory !== '~' && !directory.startsWith('~/')) throw new Error('无效的远端目录');
+    const result = parseDirectoryListing(await this.read(directoryCommand(directory, '', limit, true)), '');
+    return { path: result.path, more: result.more, entries: result.entries.map((entry: RemoteEntry): RemoteEntry => ({
+      name: entry.name, kind: entry.kind, path: (result.path === '/' ? '' : result.path) + '/' + entry.name
+    })) };
+  }
+  async file(path: string): Promise<RemoteFile> {
+    const raw = await this.read(fileCommand(this.directory, path)), split = raw.indexOf('\0');
+    const size = Number(raw.slice(0, split));
+    const bytes = new util.Base64Helper().decodeSync(raw.slice(split + 1).replace(/\s/g, ''));
+    let controls = 0;
+    bytes.forEach((byte: number) => { if (byte === 0 || (byte < 9 || (byte > 13 && byte < 32))) controls++; });
+    const binary = bytes.includes(0) || controls > Math.max(2, bytes.length / 100);
+    const text = binary ? '' : util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+    const lines = text.split('\n');
+    return { path, size, binary, truncated: size > FILE_PREVIEW_BYTES || lines.length > 4000,
+      text: lines.slice(0, 4000).join('\n') }; 
+  }
+  async branch(): Promise<string> { return (await this.read(branchCommand(this.directory))).trim(); }
+  async status(): Promise<GitStatus> {
+    const raw = await this.read(statusCommand(this.directory)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
+    return { root: raw.slice(0, first), branch: raw.slice(first + 1, second), changes: parseStatus(raw.slice(second + 1)) };
+  }
+  async diff(change: GitChange, commit?: GitCommit): Promise<string> {
+    const text = await this.read(diffCommand(this.directory, change, commit));
+    const lines = text.split('\n');
+    if (text.length > 256000 || lines.length > 4000) {
+      return lines.slice(0, 4000).join('\n').slice(0, 256000) + '\n\n[Diff 较大，仅显示前 4,000 行 / 256 KB；完整改动保留在远端]';
+    }
+    return text;
+  }
+  async history(limit: number, ref: string, offset: number = 0): Promise<GitHistory> {
+    if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error('无效的分支');
+    const raw = await this.read(historyCommand(this.directory, limit, ref, offset)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
+    const commits = parseLog(raw.slice(second + 1));
+    return { root: raw.slice(0, first), refs: raw.slice(first + 1, second).trim().split('\n').filter((s: string) => s.length > 0),
+      commits: commits.slice(0, limit), more: commits.length > limit };
+  }
+  async commitFiles(commit: GitCommit): Promise<GitChange[]> { return parseCommitFiles(await this.read(commitFilesCommand(this.directory, commit))); }
+}
+
+export function parseDirectoryListing(raw: string, path: string): RemoteDirectory {
+    const fields = raw.split('\0');
+    const entries: RemoteEntry[] = []; let more = false;
+    for (let i = 1; i + 1 < fields.length; i += 2) {
+      if (fields[i] === 'more') { more = true; break; }
+      if (!fields[i + 1]) continue;
+      entries.push({ name: fields[i + 1], kind: fields[i], path: path ? path + '/' + fields[i + 1] : fields[i + 1] });
+    }
+    entries.sort((a: RemoteEntry, b: RemoteEntry): number => {
+      if ((a.kind === 'directory') !== (b.kind === 'directory')) return a.kind === 'directory' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    return { path: fields[0], entries, more };
+}

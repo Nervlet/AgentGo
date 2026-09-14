@@ -34,22 +34,32 @@ async function until(read,predicate,description){
  }throw Error('Timed out: '+description+' '+JSON.stringify(value));
 }
 function sse(response,delta,finishReason=null){response.write('data: '+JSON.stringify({id:'controlled-completion',object:'chat.completion.chunk',created:1,model:'deepseek-v4-flash',choices:[{index:0,delta,finish_reason:finishReason}]})+'\n\n');}
-test('actual Pi worker resumes atomically after bridge detach and executes a write only after approval',{timeout:60000},async t=>{
+test('actual Pi executes write, edit, bash and read directly while bridge detach and resume preserve the run',{timeout:60000},async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-e2e-'));const dataDir=path.join(root,'data'),project=path.join(root,'project');await fs.mkdir(project);
- let requests=0,daemonPid;const clients=[];
+ let requests=0,daemonPid,releaseWrite,releaseRest;const clients=[];
+ const writeGate=new Promise(resolve=>{releaseWrite=resolve;});
+ const restGate=new Promise(resolve=>{releaseRest=resolve;});
+ const calls=[
+  {name:'write',args:{path:'direct.txt',content:'direct execution\n'}},
+  {name:'edit',args:{path:'direct.txt',oldText:'direct execution',newText:'direct edit'}},
+  {name:'bash',args:{command:'cat direct.txt'}},
+  {name:'read',args:{path:'direct.txt'}}
+ ];
  const server=http.createServer(async(request,response)=>{
   if(new URL(request.url,'http://localhost').pathname==='/v1/models'){response.setHeader('content-type','application/json');response.end(JSON.stringify({data:[{id:'deepseek-v4-flash'}]}));return;}
   if(request.url!=='/v1/chat/completions'){response.writeHead(404);response.end();return;}
   const chunks=[];for await(const chunk of request)chunks.push(chunk);
   const body=JSON.parse(Buffer.concat(chunks));assert.equal(request.headers.authorization,'Bearer '+fakeKey);assert.equal(body.model,'deepseek-v4-flash');
-  requests++;response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
+  requests++;if(requests===1)await writeGate;else if(requests===2)await restGate;response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
   sse(response,{role:'assistant'});
-  if(requests===1){sse(response,{tool_calls:[{index:0,id:'controlled-write',type:'function',function:{name:'write',arguments:JSON.stringify({path:'approved.txt',content:'written only after approval\n'})}}]});sse(response,{},'tool_calls');}
-  else {sse(response,{content:'Created approved.txt. '+fakeKey});sse(response,{},'stop');}
+  const call=calls[requests-1];
+  if(call){sse(response,{tool_calls:[{index:0,id:'controlled-'+call.name,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}]});sse(response,{},'tool_calls');}
+  else {sse(response,{content:'Created and inspected direct.txt. '+fakeKey});sse(response,{},'stop');}
   response.end('data: [DONE]\n\n');
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  t.after(async()=>{
+  releaseWrite();releaseRest();
   try{const cleanup=bridge(dataDir);clients.push(cleanup);await cleanup.call('hello',{protocolVersion:1});
    const state=await cleanup.call('session.read',{sessionId:'e2e-task'});
    if(state.activeRunId){await cleanup.call('run.stop',{sessionId:'e2e-task',runId:state.activeRunId});await until(()=>cleanup.call('session.read',{sessionId:'e2e-task'}),s=>!s.activeRunId,'cleanup');}
@@ -59,27 +69,30 @@ test('actual Pi worker resumes atomically after bridge detach and executes a wri
   await delay(150);await fs.rm(root,{recursive:true,force:true});
  });
  const first=bridge(dataDir);clients.push(first);const hello=await first.call('hello',{protocolVersion:1});daemonPid=hello.pid;assert.equal(hello.sdkReady,true);
- assert.ok(hello.capabilities.includes('sessions.resume'));
+ assert.ok(hello.capabilities.includes('sessions.resume'));assert.equal(hello.capabilities.includes('approvals'),false);
  await first.call('session.resume',{sessionId:'e2e-task',cwd:project,projectId:'test-project',title:'Controlled E2E'});
  assert.deepEqual(first.events,[]);
  const model={provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'};
  const checked=await first.call('credentials.check',{model,credential:{apiKey:fakeKey}});assert.equal(checked.modelAvailable,true);
- const accepted=await first.call('run.start',{sessionId:'e2e-task',requestId:'one-write',prompt:'Create approved.txt in the project with the requested content.',model,credential:{apiKey:fakeKey}});
- assert.equal(accepted.accepted,true);first.close();
- // A new CLI bridge reconnects to the daemon created by the now-closed first bridge.
+ const accepted=await first.call('run.start',{sessionId:'e2e-task',requestId:'one-write',prompt:'Create direct.txt with direct execution, edit it to direct edit, then inspect it using bash and read.',model,credential:{apiKey:fakeKey}});
+ assert.equal(accepted.accepted,true);
+ const detached=new Promise(resolve=>first.child.once('exit',resolve));first.close();await detached;
+ // Release a controlled model response only after the phone bridge has gone away.
+ releaseWrite();
+ await until(async()=>({exists:await fs.access(path.join(project,'direct.txt')).then(()=>true,()=>false),requests}),s=>s.exists&&s.requests===2,'direct write while phone is disconnected');
+ assert.equal(await fs.readFile(path.join(project,'direct.txt'),'utf8'),'direct execution\n');
  const second=bridge(dataDir);clients.push(second);const after=await second.call('hello',{protocolVersion:1});assert.equal(after.pid,daemonPid);
- const waiting=await until(()=>second.call('session.read',{sessionId:'e2e-task'}),s=>s.status==='waiting_approval','actual SDK tool approval');
- assert.equal(waiting.approvals.length,1);assert.equal(waiting.approvals[0].toolName,'write');
- await assert.rejects(fs.access(path.join(project,'approved.txt')),{code:'ENOENT'});
  const resumed=await second.call('session.resume',{sessionId:'e2e-task',cwd:project});
- assert.equal(resumed.snapshot.approvals[0].approvalId,waiting.approvals[0].approvalId);
- assert.equal(resumed.snapshot.activeRunId,accepted.runId);assert.deepEqual(second.events,[]);
- assert.equal(requests,1,'resume does not restart model generation or tool execution');
+ assert.equal(resumed.snapshot.status,'running');assert.equal(resumed.snapshot.activeRunId,accepted.runId);assert.deepEqual(second.events,[]);
+ assert.equal(requests,2,'resume does not restart model generation or tool execution');
  const duplicate=await second.call('run.lookup',{sessionId:'e2e-task',requestId:'one-write'});assert.equal(duplicate.runId,accepted.runId);
- await second.call('approval.respond',{sessionId:'e2e-task',runId:accepted.runId,approvalId:waiting.approvals[0].approvalId,decision:'allow'});
+ releaseRest();
  const finished=await until(()=>second.call('session.read',{sessionId:'e2e-task'}),s=>s.status==='idle'&&!s.activeRunId,'actual SDK completion');
- assert.equal(await fs.readFile(path.join(project,'approved.txt'),'utf8'),'written only after approval\n');
- assert.equal(requests,2);assert.ok(finished.messages.some(m=>m.role==='assistant'&&m.text.includes('Created approved.txt')));
+ assert.equal(await fs.readFile(path.join(project,'direct.txt'),'utf8'),'direct edit\n');
+ const journal=(await fs.readFile(path.join(dataDir,'sessions','e2e-task','events.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
+ assert.deepEqual(journal.filter(event=>event.type==='tool.completed').map(event=>[event.data.toolName,event.data.isError]),calls.map(call=>[call.name,false]));
+ assert.equal(journal.some(event=>event.type.startsWith('approval.')),false);
+ assert.equal(requests,5);assert.ok(finished.messages.some(m=>m.role==='assistant'&&m.text.includes('Created and inspected direct.txt')));
  assert.equal(JSON.stringify(finished).includes(fakeKey),false);
  async function inspect(directory){for(const entry of await fs.readdir(directory,{withFileTypes:true})){const file=path.join(directory,entry.name);if(entry.isDirectory())await inspect(file);else if(entry.isFile())assert.equal((await fs.readFile(file,'utf8')).includes(fakeKey),false,'secret persisted: '+entry.name);}}
  await inspect(dataDir);

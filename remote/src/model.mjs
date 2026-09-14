@@ -12,7 +12,14 @@ export function normalizeModel(value) {
   const loopback = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) fail('INVALID_MODEL', '请使用 HTTPS；仅本机服务允许 HTTP');
   const baseUrl = url.href.replace(/\/+$/, '');
-  return { provider: provider.id, modelId, baseUrl };
+  const model = { provider: provider.id, modelId, baseUrl };
+  // Omit absent levels to retain request identity for messages created before this field existed.
+  if (value.thinkingLevel !== undefined) {
+    if (!['off','minimal','low','medium','high','xhigh','max'].includes(value.thinkingLevel))
+      fail('INVALID_MODEL', '推理强度无效');
+    model.thinkingLevel = value.thinkingLevel;
+  }
+  return model;
 }
 export function apiKeyFrom(value) {
   const key = text(value?.apiKey, 'API Key', 16384).trim();

@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
 const config={runId:'r1',credential:{apiKey:'test-secret-123'},prompt:'test'};
-test('worker publishes normalized output and waits for explicit approval',async()=>{
+test('worker publishes redacted messages and direct tool output',async()=>{
  const output=[];let hooks;const worker=createWorkerRun(config,m=>output.push(m),{createRun:async(_,handlers)=>{hooks=handlers;return {
-  async prompt(){hooks.onEvent({type:'message_start',message:{role:'assistant'}});for(const delta of ['hello test-','secret-123 world'])hooks.onEvent({type:'message_update',assistantMessageEvent:{type:'text_delta',delta}});hooks.onEvent({type:'message_end',message:{role:'assistant',content:[{type:'text',text:'hello test-secret-123 world'}]}});assert.equal(await hooks.requestApproval({toolCallId:'tc',toolName:'bash',input:{command:'pwd'}}),'deny');},abort:async()=>{},dispose(){}
+  async prompt(){hooks.onEvent({type:'message_start',message:{role:'assistant'}});for(const delta of ['hello test-','secret-123 world'])hooks.onEvent({type:'message_update',assistantMessageEvent:{type:'text_delta',delta}});hooks.onEvent({type:'message_end',message:{role:'assistant',content:[{type:'text',text:'hello test-secret-123 world'}]}});hooks.onEvent({type:'tool_execution_start',toolCallId:'tc',toolName:'bash',args:{command:'pwd'}});hooks.onEvent({type:'tool_execution_end',toolCallId:'tc',toolName:'bash',result:{content:[{type:'text',text:'/project'}]},isError:false});},abort:async()=>{},dispose(){}
  };}});
- const run=worker.run();await new Promise(resolve=>setImmediate(resolve));const approval=output.find(m=>m.type==='approval');assert.ok(approval);worker.respond({...approval,decision:'deny'});assert.equal(await run,undefined);
+ assert.equal(await worker.run(),undefined);assert.deepEqual(Object.keys(hooks),['onEvent']);assert.deepEqual(output.filter(m=>m.eventType.startsWith('tool.')).map(m=>m.eventType),['tool.started','tool.completed']);
  const completed=output.find(m=>m.eventType==='message.completed');assert.equal(completed.data.text,'hello [redacted] world');assert.ok(!JSON.stringify(output).includes(config.credential.apiKey));
 });
 test('worker stop while SDK initializes prevents prompt execution',async()=>{

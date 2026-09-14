@@ -69,3 +69,10 @@ test('credential redaction handles keys split across streamed tokens',()=>{
  const stream=new SecretSafeText(secret,text=>emitted.push(text));for(const char of input)stream.push(char);stream.flush();
  assert.equal(emitted.join(''),'prefix [redacted] suffix [redacted]');assert.ok(!emitted.join('').includes(secret));assert.deepEqual(redact({nested:[secret]},secret),{nested:['[redacted]']});
 });
+
+test('reasoning level is a validated optional model field and old payloads retain their shape',()=>{
+ const base={provider:'deepseek',modelId:'deepseek-v4-flash'};
+ assert.equal(Object.hasOwn(normalizeModel(base),'thinkingLevel'),false);
+ for(const level of ['off','minimal','low','medium','high','xhigh','max'])assert.equal(normalizeModel({...base,thinkingLevel:level}).thinkingLevel,level);
+ for(const level of ['',null,'ultra',1,{},'high\n'])assert.throws(()=>normalizeModel({...base,thinkingLevel:level}),{code:'INVALID_MODEL'});
+});

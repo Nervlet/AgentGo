@@ -13,8 +13,8 @@
       "value": "#181A1E"
     },
     {
-      "name": "header_background",
-      "value": "#101114"
+      "name": "sidebar_handle_background",
+      "value": "#66181A1E"
     },
     {
       "name": "raised_background",
@@ -39,10 +39,6 @@
     {
       "name": "text_muted",
       "value": "#9099A9"
-    },
-    {
-      "name": "status_text",
-      "value": "#A6ADBB"
     },
     {
       "name": "accent_color",

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { validatePreparedRuntime } from './prepare-agent-runtime.mjs';
 import { syncAgentProviders } from './sync-agent-providers.mjs';
+import { validateLocalAssets } from './local-assets.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const studio = process.env.DEVECO_STUDIO_HOME || '/Applications/DevEco-Studio.app/Contents';
@@ -15,6 +16,7 @@ if (!fs.existsSync(node) || !fs.existsSync(hvigor)) {
 }
 const argumentsList = process.argv.slice(2);
 await syncAgentProviders(true);
+await validateLocalAssets();
 if (argumentsList.some(argument => argument !== '--compile-only')) {
   console.error('Usage: node scripts/build-hap.mjs [--compile-only]'); process.exit(1);
 }

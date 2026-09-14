@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, mkdir, rm, symlink, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { loadEts } from '../helpers/ets-loader.mjs';
+const exec = promisify(execFile);
+class Decoder { static create(){return new Decoder();} decodeToString(bytes){return new TextDecoder().decode(bytes);} }
+class Encoder { encodeInto(text){return new TextEncoder().encode(text);} }
+const util = {TextDecoder:Decoder,TextEncoder:Encoder,Base64Helper:class {encodeToStringSync(bytes){return Buffer.from(bytes).toString('base64');}decodeSync(text){return new Uint8Array(Buffer.from(text,'base64'));}}};
+const models = loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets');
+const api = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceService.ets',{'@kit.ArkTS':{util},'../model/RemoteWorkspaceModels':models});
+const {RemoteWorkspaceController} = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceController.ets',{'../model/RemoteWorkspaceModels':models});
+const {SshCommandSession} = loadEts('entry/src/main/ets/core/ssh/SshCommandSession.ets',{'@kit.ArkTS':{util}},{setTimeout,clearTimeout});
+const runner = {async run(command){try{const r=await exec('/bin/sh',['-c',command],{maxBuffer:4*1024*1024});return {...r,exitCode:0};}catch(e){return{stdout:e.stdout,stderr:e.stderr||e.stdout,exitCode:e.code};}}};
+async function fixture(t){const dir=await mkdtemp(join(tmpdir(),'nervlet-tools-'));t.after(()=>rm(dir,{recursive:true,force:true}));return dir;}
+async function git(dir,...args){return (await exec('/usr/bin/git',['-c','core.hooksPath=/dev/null',...args],{cwd:dir,env:{...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}})).stdout.trim();}
+async function repo(t){const dir=await fixture(t);await git(dir,'init','-b','main','--template=');await git(dir,'config','user.name','Test');await git(dir,'config','user.email','test@example.invalid');return dir;}
+async function commit(dir,message){await git(dir,'add','--all');await git(dir,'commit','-m',message);return git(dir,'rev-parse','HEAD');}
+const plain = value=>JSON.parse(JSON.stringify(value));
+test('breadcrumbs retain the project root and exact clickable paths at every depth',()=>{
+ const path="Desktop/中文 ' 目录/line\nbreak",crumbs=models.workspaceBreadcrumbs('/home/test/',path,'');
+ assert.deepEqual(plain(crumbs),[
+  {label:'/home/test',path:'',file:false},{label:'Desktop',path:'Desktop',file:false},
+  {label:"中文 ' 目录",path:"Desktop/中文 ' 目录",file:false},
+  {label:'line↵break',path,file:false}
+ ]);
+ assert.deepEqual(plain(models.workspaceBreadcrumbs('/srv/project','')),[{label:'/srv/project',path:'',file:false}]);
+ const preview=models.workspaceBreadcrumbs('/home/test',path,path+'/notes.md');
+ assert.equal(preview.at(-1).label,'notes.md');assert.equal(preview.at(-1).file,true);
+ assert.equal(preview.at(-2).path,path,'the containing directory remains clickable in preview');
+});
+test('jumping to an ancestor updates path immediately and ignores a late deeper listing',async()=>{
+ const requests=new Map(),c=new RemoteWorkspaceController({list(path){return new Promise(resolve=>requests.set(path,resolve));}});
+ const deeper=c.list('Desktop/asr/voiceprint');
+ assert.equal(c.view.path,'Desktop/asr/voiceprint');
+ c.view.filePath='Desktop/asr/voiceprint/notes.md';
+ const ancestor=c.list('Desktop');
+ assert.equal(c.view.path,'Desktop');assert.equal(c.view.filePath,'');
+ requests.get('Desktop')({path:'/home/test/Desktop',entries:[{name:'asr',path:'Desktop/asr',kind:'directory'}],more:false});await ancestor;
+ requests.get('Desktop/asr/voiceprint')({path:'/home/test/Desktop/asr/voiceprint',entries:[],more:false});await deeper;
+ assert.equal(c.view.path,'Desktop');assert.equal(c.view.entries[0].name,'asr');assert.equal(c.view.rootPath,'/home/test');
+ const home=c.list('');requests.get('')({path:'/home/test',entries:[],more:false});await home;
+ assert.equal(c.view.path,'');assert.equal(c.back('tree'),false);assert.equal(c.view.rootPath,'/home/test');
+});
+test('directory reads preserve quotes, Chinese, newlines, dotfiles and literal shell syntax',async t=>{
+ const dir=await fixture(t),folder="子目录 ' 空间",name="-$(touch SENTINEL)\n'代码.ts";
+ await mkdir(join(dir,folder));await writeFile(join(dir,folder,name),'const 答案 = 42;\n');await writeFile(join(dir,'.hidden'),'ok');
+ const service=new api.RemoteWorkspaceService(runner,dir),listing=await service.list('',500);
+ assert.equal(listing.entries[0].kind,'directory');assert(listing.entries.some(e=>e.name==='.hidden'));
+ assert.equal((await service.list(folder,500)).entries[0].name,name);
+ const file=await service.file(folder+'/'+name);assert.equal(file.text,'const 答案 = 42;\n');assert.equal(file.binary,false);
+ await assert.rejects(stat(join(dir,'SENTINEL')));assert.throws(()=>api.relativePath('../outside'),/无效/);
+});
+test('listing, binary, large and empty previews report boundaries',async t=>{
+ const dir=await fixture(t);for(let i=0;i<5;i++)await writeFile(join(dir,'f'+i),'');
+ const service=new api.RemoteWorkspaceService(runner,dir);assert.equal((await service.list('',2)).more,true);
+ await writeFile(join(dir,'binary'),Buffer.from([0,255,30,17]));assert.equal((await service.file('binary')).binary,true);
+ await writeFile(join(dir,'large'),'a'.repeat(80000));const large=await service.file('large');assert.equal(large.truncated,true);assert.equal(large.text.length,65536);
+ assert.equal((await service.file('f0')).text,'');await symlink('missing',join(dir,'broken'));assert((await service.list('',50)).entries.some(e=>e.name==='broken'));
+ await assert.rejects(service.file('broken'),/普通文件/);await assert.rejects(service.file('missing'),/普通文件/);
+});
+test('nonrepo and empty repository have distinct outcomes',async t=>{
+ const dir=await fixture(t);await assert.rejects(new api.RemoteWorkspaceService(runner,dir).status(),/不属于 Git/);
+ const empty=await repo(t),service=new api.RemoteWorkspaceService(runner,empty);assert.equal((await service.status()).changes.length,0);assert.equal((await service.history(40,'')).commits.length,0);
+});
+test('staged, unstaged, renamed and untracked changes use literal paths and real patches',async t=>{
+ const dir=await repo(t);await writeFile(join(dir,'base.ts'),'const a = 1;\n');await writeFile(join(dir,'old name'),'rename\n');await mkdir(join(dir,'sub'));await commit(dir,'initial');
+ await writeFile(join(dir,'base.ts'),'const a = 2;\n');await git(dir,'add','base.ts');await writeFile(join(dir,'base.ts'),'const a = 3;\n');await git(dir,'mv','old name','new name');
+ const hostile=':(glob)*.txt';await writeFile(join(dir,hostile),'literal new file\n');await writeFile(join(dir,'other.txt'),'unrelated\n');
+ const service=new api.RemoteWorkspaceService(runner,join(dir,'sub')),status=await service.status();assert.equal(status.root.replace(/^\/private\//,'/'),dir.replace(/^\/private\//,'/'));assert.equal(status.branch,'main');
+ assert.equal(status.changes.filter(c=>c.path==='base.ts').length,2);
+ const staged=status.changes.find(c=>c.path==='base.ts'&&c.scope==='staged'),working=status.changes.find(c=>c.path==='base.ts'&&c.scope==='working');
+ assert.match(await service.diff(staged),/\+const a = 2/);assert.match(await service.diff(working),/\+const a = 3/);
+ const renamed=status.changes.find(c=>c.status==='R');assert.equal(renamed.previousPath,'old name');assert.equal(renamed.path,'new name');assert.match(await service.diff(renamed),/rename to new name/);
+ const patch=await service.diff(status.changes.find(c=>c.path===hostile));assert.match(patch,/literal new file/);assert.doesNotMatch(patch,/unrelated/);
+});
+test('history retains merges, refs, pagination and commit-specific patches',async t=>{
+ const dir=await repo(t);await writeFile(join(dir,'base'),'root\n');const rootHash=await commit(dir,'root');await git(dir,'checkout','-b','feature');await writeFile(join(dir,'feature'),'branch\n');const featureHash=await commit(dir,'feature work');
+ await git(dir,'checkout','main');await writeFile(join(dir,'main'),'main\n');await commit(dir,'main work');await git(dir,'merge','--no-ff','feature','-m','merge feature');
+ const service=new api.RemoteWorkspaceService(runner,dir),history=await service.history(40,'');assert.equal(history.commits.length,4);assert.equal(history.commits[0].parents.length,2);assert(history.refs.includes('refs/heads/feature'));
+ assert.equal((await service.history(2,'')).more,true);assert.equal((await service.history(40,'refs/heads/feature')).commits[0].hash,featureHash);
+ const graph=models.buildGitGraph(history.commits);assert(graph.some(r=>r.lanes===2));assert.equal(graph[0].edges.filter(e=>!e.upper).length,2);
+ const files=await service.commitFiles(history.commits[0]);assert.deepEqual(plain(files.map(f=>f.path)),['feature']);assert.match(await service.diff(files[0],history.commits[0]),/\+branch/);
+ const initial=history.commits.find(c=>c.hash===rootHash),initialFiles=await service.commitFiles(initial);assert.equal(initialFiles[0].path,'base');assert.match(await service.diff(initialFiles[0],initial),/\+root/);
+});
+test('conflicts and hunk line numbers retain semantics',()=>{
+ assert.equal(models.parseStatus('UU a.ts\0AA new.ts\0')[0].status,'U');
+ const lines=models.parseDiff('@@ -3,2 +3,2 @@\n-old\n+new\n same');assert.deepEqual(plain(lines.slice(1).map(l=>[l.kind,l.oldLine,l.newLine])),[['delete','3',''],['add','','3'],['context','4','4']]);
+});
+test('late file/commit results cannot overwrite newer selections or reopen closed previews',async()=>{
+ const files=new Map(),commits=new Map(),service={file(path){return new Promise(r=>files.set(path,r));},commitFiles(c){return new Promise(r=>commits.set(c.hash,r));}};
+ const c=new RemoteWorkspaceController(service),a=c.openFile('a'),b=c.openFile('b');files.get('b')({path:'b',text:'B'});await b;files.get('a')({path:'a',text:'A'});await a;assert.equal(c.view.file.text,'B');
+ const pending=c.openFile('c');c.closeFile();files.get('c')({path:'c',text:'C'});await pending;assert.equal(c.view.filePath,'');assert.equal(c.view.file,undefined);
+ const first=c.openCommit({hash:'a'}),second=c.openCommit({hash:'b'});commits.get('b')([{path:'B'}]);await second;commits.get('a')([{path:'A'}]);await first;assert.equal(c.view.commitFiles[0].path,'B');
+});
+test('one persistent shell handles NUL/Unicode output, failed commands and subsequent reads',async t=>{
+ let opened=0,child;
+ const session=new SshCommandSession({},(onState,onData)=>{
+   let resolve;const done=new Promise(r=>resolve=r);
+   return {ready:Promise.resolve(),done,async open(_host,command){opened++;child=spawn('/bin/sh',['-c',command]);child.stdout.on('data',data=>onData(data.toString()));child.on('exit',code=>resolve({exitCode:code,stdout:'',stderr:''}));onState({phase:'ready'});},async send(text){child.stdin.write(text);},close(){child.kill();}};
+ });t.after(()=>session.close());
+ const results=await Promise.all([session.run("printf '你好\\000line\\n'"),session.run('printf failure; exit 7'),session.run('printf next')]);
+ assert.equal(opened,1);assert.equal(results[0].stdout,'你好\0line\n');assert.equal(results[1].exitCode,7);assert.equal(results[1].stderr,'failure');assert.equal(results[2].stdout,'next');
+});
+test('cancel before queued work starts does not reopen a connection',async()=>{
+ let created=0;const session=new SshCommandSession({},()=>{created++;throw Error('unexpected');});const pending=session.run('printf hello');session.close();await assert.rejects(pending,/取消/);assert.equal(created,0);
+});
+
+test('history pages advance the offset without dropping earlier commits',async()=>{
+ const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:0,refs:'',subject:hash});
+ const service={async history(limit,ref,offset){calls.push({limit,ref,offset});return{root:'/r',refs:[],commits:offset?[make('b')]:[make('a')],more:offset===0};}};
+ const c=new RemoteWorkspaceController(service);await c.history();await c.history(true);assert.deepEqual(calls.map(x=>x.offset),[0,1]);assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['a','b']);
+ await c.history(false,'refs/heads/other');assert.equal(calls[2].offset,0);assert.equal(c.view.graph.length,1);
+});
+test('detail back unwinds commit diff, commit, changed file and file preview before closing the tool',()=>{
+ const c=new RemoteWorkspaceController({});c.view.commit={hash:'a'};c.view.commitChange={id:'f'};
+ assert.equal(c.back('git'),true);assert(c.view.commit);assert.equal(c.view.commitChange,undefined);assert.equal(c.back('git'),true);assert.equal(c.back('git'),false);
+ c.view.change={id:'f'};assert.equal(c.back('diff'),true);assert.equal(c.back('diff'),false);c.view.filePath='a';assert.equal(c.back('tree'),true);assert.equal(c.back('tree'),false);
+});
+test('background cancellation rejects active and queued reads, and a late failed write cannot kill a new connection',async()=>{
+ let created=0,rejectWrite;
+ const session=new SshCommandSession({},(state,data)=>{
+  const index=++created;
+  return{ready:Promise.resolve(),done:new Promise(()=>{}),async open(){state({phase:'ready'});},send(text){if(index===1)return new Promise((_r,j)=>{rejectWrite=j;});data(text.split(' ')[0]+' '+Buffer.from('new\0'+'0\0').toString('base64')+'\n');return Promise.resolve();},close(){}};
+ });
+ const a=session.run('one'),b=session.run('two');const outcomes=Promise.allSettled([a,b]);for(let i=0;i<10;i++)await Promise.resolve();session.close();assert((await outcomes).every(r=>r.status==='rejected'));
+ assert.equal((await session.run('new')).stdout,'new');rejectWrite(Error('late'));for(let i=0;i<10;i++)await Promise.resolve();assert.equal(session.state.phase,'ready');assert.equal(created,2);session.close();
+});
+test('explicit host trust gates reads and malformed replies fail rather than displaying corrupt data',async()=>{
+ let resolveReady,sendCount=0,onData;const ready=new Promise(r=>resolveReady=r);
+ const session=new SshCommandSession({},(state,data)=>{onData=data;return{ready,done:new Promise(()=>{}),async open(){state({phase:'verify',requiresInteraction:true});},async trust(){state({phase:'ready'});resolveReady();},async send(text){sendCount++;onData(text.split(' ')[0]+' '+Buffer.from('bad reply').toString('base64')+'\n');},close(){}};});
+ const pending=session.run('read');for(let i=0;i<10;i++)await Promise.resolve();assert.equal(sendCount,0);assert.equal(session.state.requiresInteraction,true);
+ await session.trust();await assert.rejects(pending,/格式错误/);assert.equal(sendCount,1);session.close();
+});
+test('runtime shares one command connection across projects, isolates browsing, and drops changed hosts',()=>{
+ const created=[];
+ class Connection {constructor(host){this.host=host;this.closed=0;created.push(this);}close(){this.closed++;}}
+ class Service {constructor(connection,directory){this.connection=connection;this.directory=directory;}}
+ const {RemoteWorkspaceRuntime:R}=loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceRuntime.ets',{
+  '../../../core/ssh/SshCommandSession':{SshCommandSession:Connection},'../../../core/ssh/SshExecChannel':{SshExecChannel:class{}},
+  '../../../core/ssh/SshCore':{nativeSshDataTransport:()=>({})},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:class{}},
+  '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{configure(){},connections(){return {};}}},
+  './RemoteWorkspaceService':{RemoteWorkspaceService:Service},'./RemoteWorkspaceController':{RemoteWorkspaceController}
+ });
+ const host={id:'h',hostname:'host',port:22,username:'u',authentication:'privateKey',credentialId:'key'};
+ const a=R.open({},host,'a','/a'),b=R.open({},host,'b','/b');assert.equal(a.connection,b.connection);assert.notEqual(a.controller,b.controller);a.controller.view.filePath='keep';assert.equal(R.open({},host,'a','/a').controller.view.filePath,'keep');
+ assert.equal(R.open({},{...host,name:'Renamed'},'a','/a'),a);R.pause();assert.equal(a.connection.closed,1);assert.equal(a.controller.view.filePath,'keep');
+ const changed=R.open({},{...host,hostname:'new-host'},'a','/a');assert.notEqual(changed.connection,a.connection);assert.equal(a.connection.closed,2);assert.equal(changed.controller.view.filePath,'');
+ R.detachHost('h');assert.equal(changed.connection.closed,1);assert.equal(R.back(host,'a','/a','tree'),false);R.dispose();
+});
+
+
+test('project directory browsing filters files before pagination and returns navigable absolute folder paths', async t => {
+  const dir = await fixture(t), names = ["子目录 ' 空间", 'z$(touch SENTINEL)'];
+  for (let i = 0; i < 5; i++) await writeFile(join(dir, 'a' + i), '');
+  for (const name of names) await mkdir(join(dir, name));
+  await symlink(names[0], join(dir, 'linked')); await mkdir(join(dir, '.hidden'));
+  const service = new api.RemoteWorkspaceService(runner, '/');
+  const partial = await service.directories(dir, 2); assert.equal(partial.entries.length, 2); assert.equal(partial.more, true);
+  const all = await service.directories(dir, 20); assert.equal(all.entries.length, 4); assert.equal(all.more, false);
+  assert.ok(all.entries.every(entry => entry.kind === 'directory' && entry.path === all.path + '/' + entry.name));
+  for (const entry of all.entries) assert.equal((await service.directories(entry.path, 20)).entries.length, 0);
+  await assert.rejects(stat(join(dir, 'SENTINEL')));
+  await assert.rejects(service.directories('relative/path', 20), /无效/);
+  await assert.rejects(service.directories(dir + '/missing', 20));
+  assert.ok((await service.directories('~', 20)).path.startsWith('/'));
+  const root = await service.directories('/', 20); assert.equal(root.path, '/'); assert.ok(root.entries.every(entry => !entry.path.startsWith('//')));
+});
+
+
+test('composer branch read handles normal directories, unborn branches, changes and detached HEAD without scanning files', async t => {
+  const dir = await fixture(t);
+  assert.equal(await new api.RemoteWorkspaceService(runner, dir).branch(), '');
+  const repository = await repo(t), service = new api.RemoteWorkspaceService(runner, repository);
+  assert.equal(await service.branch(), 'main');
+  await writeFile(join(repository, 'base'), 'base'); const hash = await commit(repository, 'base');
+  await git(repository, 'checkout', '-b', 'feature/compact-composer');
+  assert.equal(await service.branch(), 'feature/compact-composer');
+  await mkdir(join(repository, "子目录 ' 空间"));
+  assert.equal(await new api.RemoteWorkspaceService(runner, join(repository, "子目录 ' 空间")).branch(), 'feature/compact-composer');
+  await git(repository, 'checkout', '--detach', hash);
+  assert.equal(await service.branch(), await git(repository, 'rev-parse', '--short', 'HEAD'));
+  assert.doesNotMatch(api.branchCommand(repository), /status|diff|log --/);
+});
+
+test('branch refresh deduplicates reads, hides absent branches and preserves open tool details', async () => {
+  let resolve, calls = 0;
+  const c = new RemoteWorkspaceController({ branch() { calls++; return new Promise(r => { resolve = r; }); } });
+  c.view.filePath = 'keep.ts'; c.view.change = { id: 'selected' }; c.view.diff = [{ text: 'keep patch' }];
+  const before = plain(c.view); let notifications = 0; c.subscribe(() => notifications++);
+  const first = c.refreshBranch(), second = c.refreshBranch();
+  assert.strictEqual(first, second); assert.equal(calls, 1); resolve('main'); await first;
+  assert.equal(c.view.branch, 'main'); assert.deepEqual(plain({ ...c.view, branch: '' }), before);
+  const same = c.refreshBranch(); resolve('main'); await same; assert.equal(notifications, 2);
+  const ordinary = c.refreshBranch(); resolve(''); await ordinary; assert.equal(c.view.branch, '');
+  const late = c.refreshBranch();
+  c.service.status = async () => ({ root: '/repo', branch: 'newer', changes: [] });
+  await c.status(); resolve('stale'); await late; assert.equal(c.view.branch, 'newer');
+  c.service.branch = async () => { throw Error('Disconnected'); };
+  await c.refreshBranch(); assert.equal(c.view.branch, '');
+});

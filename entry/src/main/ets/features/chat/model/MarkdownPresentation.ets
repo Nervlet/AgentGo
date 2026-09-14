@@ -1,0 +1,120 @@
+import { MarkdownBlock, MarkdownRun, MarkdownHighlight, MarkdownRow } from '../../../vendor/chat-markdown/index';
+import { AgentContentBlock } from '../../../core/agent/AgentProtocol';
+import { ConversationDisplayMessage, ConversationProcessItem, processSummary } from './ConversationPresentation';
+
+@Observed
+export class MarkdownBlockState {
+  id: string;
+  kind: string = '';
+  level: number = 0;
+  indent: number = 0;
+  quote: number = 0;
+  marker: string = '';
+  runs: MarkdownRun[] = [];
+  code: string = '';
+  language: string = '';
+  highlight: MarkdownHighlight[] = [];
+  rows: MarkdownRow[] = [];
+  private revision: string = '';
+  constructor(block: MarkdownBlock) { this.id = block.id; this.update(block); }
+  update(block: MarkdownBlock): void {
+    const revision = JSON.stringify(block);
+    if (revision === this.revision) return;
+    this.revision = revision;
+    this.kind = block.kind; this.level = block.level; this.indent = block.indent;
+    this.quote = block.quote; this.marker = block.marker; this.runs = block.runs;
+    this.code = block.code; this.language = block.language; this.highlight = block.highlight; this.rows = block.rows;
+  }
+}
+
+export function updateMarkdownBlocks(previous: MarkdownBlockState[], blocks: MarkdownBlock[]): MarkdownBlockState[] {
+  const existing = new Map<string, MarkdownBlockState>();
+  previous.forEach((block: MarkdownBlockState) => existing.set(block.id, block));
+  return blocks.map((block: MarkdownBlock): MarkdownBlockState => {
+    const retained = existing.get(block.id);
+    if (retained) { retained.update(block); return retained; }
+    return new MarkdownBlockState(block);
+  });
+}
+
+@Observed
+export class ChatContentBlockState {
+  id: string;
+  type: string = '';
+  text: string = '';
+  toolName: string = '';
+  input: string = '';
+  output: string = '';
+  status: string = '';
+  imageSource: string = '';
+  expanded: boolean = false;
+  private revision: string = '';
+  constructor(id: string, block: AgentContentBlock) { this.id = id; this.update(block); }
+  update(block: AgentContentBlock): void {
+    const revision = JSON.stringify(block);
+    if (revision === this.revision) return;
+    this.revision = revision;
+    this.type = block.type; this.text = block.text ?? ''; this.toolName = block.toolName ?? '';
+    this.input = block.input ?? ''; this.output = block.output ?? ''; this.status = block.status ?? '';
+    this.imageSource = block.type === 'image' && block.data ? 'data:' + block.mimeType + ';base64,' + block.data : '';
+  }
+}
+
+function updateContentBlocks(previous: ChatContentBlockState[], items: ConversationProcessItem[]): ChatContentBlockState[] {
+  const existing = new Map<string, ChatContentBlockState>();
+  previous.forEach((item: ChatContentBlockState) => existing.set(item.id, item));
+  return items.map((item: ConversationProcessItem): ChatContentBlockState => {
+    const retained = existing.get(item.id);
+    if (retained) { retained.update(item.block); return retained; }
+    return new ChatContentBlockState(item.id, item.block);
+  });
+}
+
+@Observed
+export class ChatMessageState {
+  id: string;
+  role: string;
+  text: string;
+  time: string;
+  kind: string = 'message';
+  error: string = '';
+  status: string = '';
+  running: boolean = false;
+  summary: string = '';
+  expanded: boolean = false;
+  blocks: ChatContentBlockState[] = [];
+  items: ChatContentBlockState[] = [];
+  private revision: string = '';
+  constructor(message: ConversationDisplayMessage) {
+    this.id = message.id; this.role = message.role; this.text = message.text; this.time = message.time;
+    this.update(message);
+  }
+  matches(message: ConversationDisplayMessage): boolean { return this.revision === JSON.stringify(message); }
+  update(message: ConversationDisplayMessage): void {
+    if (this.matches(message)) return;
+    this.revision = JSON.stringify(message);
+    this.role = message.role; this.text = message.text; this.time = message.time;
+    this.kind = message.kind ?? 'message'; this.error = message.error ?? ''; this.status = message.status ?? '';
+    this.running = message.running ?? false;
+    const items = message.items ?? [];
+    this.summary = this.kind === 'process' ? processSummary(items, this.running) : '';
+    this.items = updateContentBlocks(this.items, items);
+    const content: AgentContentBlock[] = message.content ?? [{ type: 'text', text: message.text }];
+    this.blocks = updateContentBlocks(this.blocks, content.map((block: AgentContentBlock, index: number): ConversationProcessItem => {
+      return { id: message.id + ':' + index, block, time: message.time };
+    }));
+  }
+}
+
+export function updateChatMessages(previous: ChatMessageState[], messages: ConversationDisplayMessage[]): ChatMessageState[] {
+  const existing = new Map<string, ChatMessageState>();
+  previous.forEach((message: ChatMessageState) => existing.set(message.id, message));
+  return messages.map((message: ConversationDisplayMessage): ChatMessageState => {
+    const retained = existing.get(message.id);
+    if (retained) {
+      retained.update(message);
+      return retained;
+    }
+    return new ChatMessageState(message);
+  });
+}

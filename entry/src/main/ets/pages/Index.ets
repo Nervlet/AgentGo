@@ -1,65 +1,71 @@
-import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../model/TerminalPreferences';
-import { TerminalPreferencesStore } from '../service/TerminalPreferencesStore';
-import { TerminalAppearancePage } from '../components/TerminalAppearancePage';
-import { AgentRuntime, AgentView } from '../service/agent/AgentRuntime';
-import { AgentAccountRuntime } from '../service/agent/AgentAccountRuntime';
-import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '../model/AgentAccount';
-import { AgentMessage } from '../model/AgentProtocol';
-import { AgentAccountsPage } from '../components/AgentAccountsPage';
-import { SshConnectionPane } from '../components/SshConnectionPane';
-import { ChatMessage } from '../model/WorkbenchModels';
-import { SafeAreaPaint } from '../components/SafeAreaPaint';
+import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
+import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, attachmentTarget } from '../core/workspace/TaskAttachment';
+import { SshCommandSession } from '../core/ssh/SshCommandSession';
+import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
+import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
+import { NavigationGuardBar } from '../shared/components/NavigationGuardBar';
+import { SettingsPage } from '../features/settings/components/SettingsPage';
+import { HostEditorState } from '../features/settings/model/HostEditorState';
+import { SettingsEditorState } from '../features/settings/model/SettingsEditorState';
+import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../features/terminal/model/TerminalPreferences';
+import { TerminalPreferencesStore } from '../features/terminal/service/TerminalPreferencesStore';
+import { AgentRuntime, AgentView } from '../core/agent/AgentRuntime';
+import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
+import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '../core/agent/AgentAccount';
+import { AgentMessage } from '../core/agent/AgentProtocol';
+import { SshConnectionPane } from '../features/connections/components/SshConnectionPane';
+import { ChatMessage, activeWorkspaceTool } from '../core/workspace/WorkbenchModels';
+import { SafeAreaPaint } from '../shared/components/SafeAreaPaint';
 import { common } from '@kit.AbilityKit';
-import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
+import { pasteboard } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
 import { KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
-import { HostProfile, parseHostProfile } from '../model/HostProfile';
-import { hostRemovalImpact, removeSavedHost } from '../model/HostRemoval';
+import { HostProfile } from '../core/ssh/HostProfile';
+import { hostRemovalImpact, removeSavedHost } from '../core/ssh/HostRemoval';
 import {
   TaskSession, ProjectNavigationState, ProjectWorkspace, ProjectProfile, ProjectLocation, ToolKind, ToolSession, PersistedWorkbench,
   newProject, newProjectTask, newWorkspace, workspaceKey, addTool, activateTool, removeTool, TERMINAL_GROUP_ID, rememberedTerminalId,
-  CURRENT_WORKBENCH_VERSION, activeProjectLocations
-} from '../model/WorkbenchModels';
+  CURRENT_WORKBENCH_VERSION, activeProjectLocations, isTaskDraft, reusableProjectDraft
+} from '../core/workspace/WorkbenchModels';
 import { renameTask, renameProject, setTaskArchived, setProjectArchived,
-  deleteArchivedTask, deleteArchivedProject } from '../model/WorkbenchManagement';
-import { attachSetupTerminal } from '../model/TerminalHandoff';
-import { SessionManagementPage } from '../components/SessionManagementPage';
-import { TerminalState } from '../service/ssh/SshSessionManager';
-import { EditorStatus } from '../model/EditorStatus';
-import { TerminalViewStateStore } from '../service/TerminalViewStateStore';
-import { WorkbenchStore } from '../service/WorkbenchStore';
-import { WorkbenchWindowController } from '../service/WorkbenchWindowController';
-import { VoiceInputService } from '../service/VoiceInputService';
-import { ConversationPane } from '../components/ConversationPane';
-import { projectAgentConversation } from '../model/AgentConversationProjection';
-import { ChatTextSelection } from '../service/ChatTextSelection';
-import { CreationDialog } from '../components/CreationDialog';
-import { creationDialogSize, NewSessionDraft } from '../model/CreationDialogLayout';
-import { TerminalPane } from '../components/TerminalPane';
-import { ToolWorkspacePane } from '../components/ToolWorkspacePane';
-import { WorkbenchIcon } from '../components/WorkbenchIcon';
-import { ActionLabel } from '../components/ActionLabel';
-import { ProjectEditor } from '../components/ProjectEditor';
-import { ProjectNavigation } from '../components/ProjectNavigation';
-import { ProjectSidebarFooter } from '../components/ProjectSidebarFooter';
+  deleteArchivedTask, deleteArchivedProject } from '../core/workspace/WorkbenchManagement';
+import { attachSetupTerminal } from '../features/terminal/model/TerminalHandoff';
+import { SessionManagementPage } from '../features/projects/components/SessionManagementPage';
+import { SshConnectionState } from '../core/ssh/SshConnectionState';
+import { EditorStatus } from '../shared/model/EditorStatus';
+import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
+import { WorkbenchStore } from '../core/storage/WorkbenchStore';
+import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
+import { VoiceInputDialog } from '../features/chat/components/VoiceInputDialog';
+import { ProjectSidebarHandle } from '../features/projects/components/ProjectSidebarHandle';
+import { ConversationPane } from '../features/chat/components/ConversationPane';
+import { projectAgentConversation } from '../features/chat/model/AgentConversationProjection';
+import { ChatTextSelection } from '../features/chat/service/ChatTextSelection';
+import { CreationDialog } from '../shared/components/CreationDialog';
+import { creationDialogSize } from '../shared/model/CreationDialogLayout';
+import { TerminalPane } from '../features/terminal/components/TerminalPane';
+import { ToolWorkspacePane } from '../features/workbench/components/ToolWorkspacePane';
+import { WorkbenchSplitter } from '../features/workbench/components/WorkbenchSplitter';
+import { WorkbenchIcon } from '../shared/components/WorkbenchIcon';
+import { ActionLabel } from '../shared/components/ActionLabel';
+import { ProjectEditor } from '../features/projects/components/ProjectEditor';
+import { ProjectNavigation } from '../features/projects/components/ProjectNavigation';
+import { ProjectSidebarFooter } from '../features/projects/components/ProjectSidebarFooter';
 import { ProjectListMode, ProjectNavigationRow, projectHostGroups, projectNavigationRows, cleanProjectNavigation,
-  restoreProjectNavigation, revealProjectNavigation, toggleNavigationId } from '../model/ProjectNavigation';
-import { SshRuntime } from '../service/ssh/SshRuntime';
-import { CredentialRuntime } from '../service/credentials/CredentialRuntime';
-import { CredentialInfo } from '../model/Credential';
-import { CredentialsPage } from '../components/CredentialsPage';
-import { SettingsSidebar } from '../components/SettingsSidebar';
-import { SetupPane } from '../components/SetupPane';
-import { SetupDraft, emptySetup, cleanSetup, setupHostError, setupDirectoryError, finishSetup, prepareSetupHost } from '../model/Onboarding';
+  restoreProjectNavigation, revealProjectNavigation, toggleNavigationId } from '../features/projects/model/ProjectNavigation';
+import { SshRuntime } from '../core/ssh/SshRuntime';
+import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
+import { CredentialInfo } from '../core/credentials/Credential';
+import { SetupPane } from '../features/settings/components/SetupPane';
+import { SetupDraft, emptySetup, cleanSetup, setupHostError, setupDirectoryError, finishSetup, prepareSetupHost } from '../core/workspace/Onboarding';
 
 import { workbenchPaneMode, WorkbenchLayoutAction,
-  canDockWorkbenchProjects, workbenchContentWidth, workbenchChatWidth,
-  WORKBENCH_PROJECT_WIDTH, WORKBENCH_DIVIDER_WIDTH } from '../model/WorkbenchLayout';
-import { Overlay, openOverlayRoute, closeOverlayRoute } from '../model/OverlayNavigation';
+  canDockWorkbenchProjects, workbenchContentWidth, workbenchChatWidth, workbenchBottomExtension, workbenchSplitPreview,
+  WORKBENCH_PROJECT_WIDTH, WORKBENCH_DIVIDER_WIDTH, WORKBENCH_TOOL_MIN_WIDTH } from '../app/navigation/WorkbenchLayout';
+import { Overlay, openOverlayRoute, closeOverlayRoute } from '../app/navigation/OverlayNavigation';
 import {
-  SettingsPageRoute, SettingsCategory, openSettingsPage, backSettingsPage, settingsUseSplit, settingsSidebarWidth,
-  settingsCategory, selectSettingsCategory, settingsRootDetail, adaptSettingsPages
-} from '../model/SettingsNavigation';
+  SettingsPageRoute, SettingsCategory, openSettingsPage, backSettingsPage, selectSettingsCategory, adaptSettingsPages
+} from '../features/settings/model/SettingsNavigation';
 
 @Entry
 @Component
@@ -74,8 +80,7 @@ struct Index {
   @State private navigationRevealId: string = '';
   @State private projectInitialHostId: string = '';
   private projectNavigationScroller: Scroller = new Scroller();
-  @State private projectDraft: ProjectProfile = newProject('新项目', false);
-  @State private newProjectId: string = '';
+  @State private projectDraft: ProjectProfile = newProject('新项目');
   private createAfterProject: boolean = false;
   @State private workspaces: ProjectWorkspace[] = [];
   @State @Watch('onSelectedTaskChanged') private selectedTaskId: string = '';
@@ -83,6 +88,8 @@ struct Index {
   @State private loadError: string = '';
   @State private viewportWidth: number = 700;
   @State private viewportHeight: number = 800;
+  @StorageProp('workbenchNavigationBottom') private navigationBottom: number = 0;
+  @StorageProp('workbenchKeyboardVisible') private keyboardVisible: boolean = false;
   @State @Watch('onFocusLayoutChanged') private toolsOpen: boolean = false;
   // Explicit focus is independent of width; compact single-pane layout never enables it.
   @State @Watch('onFocusLayoutChanged') private wideToolsMaximized: boolean = false;
@@ -96,15 +103,17 @@ struct Index {
   @State @Watch('onCreationDialogChanged') private projectInDialog: boolean = false;
   @State private projectSaveRequest: number = 0;
   @State private projectExitPending: boolean = false;
-  private projectReturnSession?: NewSessionDraft;
-  private newSessionBaseline: string = '';
+  @State private projectDirectoryOpen: boolean = false;
+  @State private projectDirectoryReady: boolean = false;
+  @State private projectDirectoryBackRequest: number = 0;
+  @State private projectDirectoryUseRequest: number = 0;
+  @State private setupDirectoryOpen: boolean = false;
+  @State private setupDirectoryBackRequest: number = 0;
+  private projectReturnSession: boolean = false;
   private previousKeyboardAvoidMode?: PageKeyboardAvoidMode;
-  private newSessionScroller: Scroller = new Scroller();
   @State private projectSaving: boolean = false;
   @State private projectEditorState: EditorStatus = { dirty: false, busy: false };
   @State private projectLeaveRequest: number = 0;
-  @State private credentialsEditorState: EditorStatus = { dirty: false, busy: false };
-  @State private credentialsLeaveRequest: number = 0;
   @State private leaveConfirm: boolean = false;
   @State private managedKind: string = '';
   @State private managedId: string = '';
@@ -113,7 +122,6 @@ struct Index {
   @State private managementBusy: boolean = false;
   @State private managementError: string = '';
   private pendingNavigation?: () => void;
-  private hostFormBaseline: string = '';
   private credentialReturnSession: string = '';
   private credentialReturnSettings: SettingsPageRoute[] = [];
   private projectReturnManagement: string = '';
@@ -122,10 +130,14 @@ struct Index {
   private credentialReturnGeneration: number = 0;
   private credentialReturnHost: string = '';
   private credentialReturnToConnection: boolean = false;
-  @State private credentialSelectionMode: boolean = false;
-  @State private credentialSelectionKind: string = '';
   @State private railHidden: boolean = false;
   @State private splitRatio: number = 0.52;
+  @State private splitOverdrag: number = 0;
+  @State private splitSettling: boolean = false;
+  private splitDragging: boolean = false;
+  private splitDragWidth: number = 0;
+  private splitDragTaskId: string = '';
+  private splitAnimationId: number = 0;
   @State @Watch('onFocusLayoutChanged') private activeOverlay: Overlay = '';
   @State private overlayParents: Overlay[] = [];
   @State @Watch('onFocusLayoutChanged') private settingsPages: SettingsPageRoute[] = [];
@@ -141,63 +153,59 @@ struct Index {
   @State private setupPending: boolean = false;
   @State private setupDraft: SetupDraft = emptySetup();
   @State private setupError: string = '';
-  @State private formName: string = '';
-  @State private formAddress: string = '';
-  @State private formUser: string = '';
-  @State private formPort: string = '22';
-  @State private formAuth: 'privateKey' | 'password' = 'privateKey';
-  @State private formCredentialId: string = '';
   @State private credentials: CredentialInfo[] = [];
-  @State private credentialsBack: number = 0;
-  @State private editingHostId: string = '';
-  @State private hostDeleteConfirm: boolean = false;
-  @State private hostDeleteBusy: boolean = false;
-  @State private formError: string = '';
+  @State private projectError: string = '';
+  @State private hostEditor: HostEditorState = new HostEditorState();
+  @State private settingsEditors: SettingsEditorState = new SettingsEditorState();
   @State private newHostId: string = '';
-  @State private newPrompt: string = '';
-  @State private voiceStatus: string = '';
-  @State private voiceBusy: boolean = false;
-  @State private voiceSeconds: number = 0;
   @State private terminalPreferences: TerminalPreferences = defaultTerminalPreferences();
   private terminalPreferencesStore?: TerminalPreferencesStore;
   private store?: WorkbenchStore;
-  private voice?: VoiceInputService;
-  private voiceTimer: number = -1;
   private voiceTaskId: string = '';
   private saveTimer: number = -1;
   private dragStart: number = 0;
-  private dialogScroller: Scroller = new Scroller();
-  private settingsScroller: Scroller = new Scroller();
+  @State private settingsScrollRequest: number = 0;
   private saveErrorShown: boolean = false;
   @State private agentAccounts: AgentAccountInfo[] = [];
-  @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', tools: [],
+  @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [],
     sshState: { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
-  @State private accountsEditorState: EditorStatus = { dirty: false, busy: false };
-  @State private accountsLeaveRequest: number = 0;
-  @State private accountsBack: number = 0;
   private agentListener: (view: AgentView) => void = (view: AgentView): void => this.onAgentView(view);
   private previousRealTaskId: string = '';
   private lastAgentEntryTaskId: string = '';
+  private restoreGeneration: number = 0;
+  private attachmentService?: AttachmentFiles;
+  private attachmentConnection?: SshCommandSession;
+  private attachmentEpoch: number = 0;
+  @State private attachmentPicking: boolean = false;
+  @State private attachmentBusy: boolean = false;
+  @State private attachmentAuthOpen: boolean = false;
+  @State private attachmentHost: HostProfile = { id: '', name: '', hostname: '', port: 22, username: '', authentication: 'password' };
+  @State private attachmentState: SshConnectionState = { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
 
   aboutToAppear(): void {
     this.restore();
   }
 
   aboutToDisappear(): void {
+    this.cancelAttachmentUploads();
+    this.resetSplitResize();
+    this.restoreGeneration += 1;
     ChatTextSelection.dismiss();
     this.restoreKeyboardAvoidMode();
     WorkbenchWindowController.setFullscreen(false);
-    this.cancelVoice();
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.persist();
     AgentRuntime.manager().unsubscribe(this.agentListener);
     AgentRuntime.manager().detachAll();
+    RemoteWorkspaceRuntime.dispose();
     SshRuntime.manager().dispose();
     TerminalViewStateStore.clear();
   }
 
   private onForegroundChanged(): void {
     if (!this.workbenchForeground) {
+      if (this.attachmentBusy) this.cancelAttachmentUploads();
+      this.resetSplitResize();
       ChatTextSelection.dismiss();
       if (this.activeOverlay === 'voice') this.closeOverlay();
       this.persist();
@@ -213,13 +221,13 @@ struct Index {
       return true;
     }
     if (this.toolFullscreen()) { this.toggleToolFullscreen(); return true; }
-    if (this.hostDeleteBusy || this.managementBusy || this.projectSaving || this.setupSaving) return true;
+    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving) return true;
     if (this.leaveConfirm) { this.cancelPendingNavigation(); return true; }
     if (this.historyDeleteConfirm) { this.historyDeleteConfirm = false; return true; }
-    if (this.hostDeleteConfirm) { this.hostDeleteConfirm = false; this.formError = ''; return true; }
+    if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return true; }
     if (this.connectionOpen) { this.closeConnectionPage(); return true; }
-    if (this.activeSettingsPage() === 'credentials') { this.credentialsBack += 1; return true; }
-    if (this.activeSettingsPage() === 'accounts') { this.accountsBack += 1; return true; }
+    if (this.activeSettingsPage() === 'credentials') { this.settingsEditors.credentialsBack += 1; return true; }
+    if (this.activeSettingsPage() === 'accounts') { this.settingsEditors.accountsBack += 1; return true; }
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
@@ -227,7 +235,9 @@ struct Index {
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
-    // System edge-back dismisses the workspace at every width, after transient surfaces.
+    if (this.toolsOpen && RemoteWorkspaceRuntime.back(this.host(), this.workspace().id, this.workspace().directory,
+      activeWorkspaceTool(this.workspace())?.kind ?? 'terminal')) { this.dismissKeyboard(); return true; }
+    // System edge-back dismisses the workspace after its current detail and transient surfaces.
     if (this.toolsOpen) {
       this.returnToChat(); return true;
     }
@@ -235,7 +245,11 @@ struct Index {
   }
 
   private async restore(): Promise<void> {
-    this.loadError = '';
+    const generation = ++this.restoreGeneration;
+    this.ready = false; this.loadError = '';
+    if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
+    this.saveTimer = -1;
+    let workspaceAdded = false;
     this.restoreTerminalPreferences();
     SshRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     this.refreshCredentials();
@@ -245,25 +259,28 @@ struct Index {
     this.store = new WorkbenchStore(this.getUIContext().getHostContext() as common.UIAbilityContext);
     try {
       const data = await this.store.load();
+      if (generation !== this.restoreGeneration) return;
       this.hosts = data.hosts;
       this.tasks = data.tasks;
       this.projects = data.projects;
       this.workspaces = data.workspaces;
       this.selectedTaskId = data.selectedTaskId;
-      if (data.hosts.some((host: HostProfile) => host.isDemo === true && host.id === data.tasks.find((task: TaskSession) => task.id === data.selectedTaskId)?.hostId)) {
-        this.selectedTaskId = data.tasks.find((task: TaskSession) => data.hosts.some((host: HostProfile) => host.id === task.hostId && !host.isDemo))?.id ?? '';
-      }
       this.setProjectNavigation(restoreProjectNavigation(data.projectNavigation, this.hosts, this.projects,
         this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)));
-      this.navigationRevealId = this.selectedTaskId ? 'task-' + this.selectedTaskId : '';
+      const selected = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
+      this.navigationRevealId = selected ? (isTaskDraft(selected) ? 'project-' + selected.projectId : 'task-' + selected.id) : '';
+      workspaceAdded = this.ensureTaskWorkspace();
       this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
       const savedSetup = cleanSetup(data.setupDraft);
       if (savedSetup) { this.setupDraft = savedSetup; this.setupPending = true; }
-    } catch {
-      this.loadError = '本地数据暂时无法读取，原记录没有被覆盖。请重试。'; return;
+    } catch (error) {
+      if (generation !== this.restoreGeneration) return;
+      const reason = (error as Error).message || '本地数据暂时无法读取';
+      this.loadError = reason + '。原记录没有被覆盖，请检查后重试。'; return;
     }
     this.projectNavExpanded = true;
     this.ready = true;
+    if (workspaceAdded) this.saveSoon();
     this.onSelectedTaskChanged();
   }
 
@@ -290,13 +307,14 @@ struct Index {
 
   private persist(): void {
     // Backgrounding during restore must never overwrite an existing snapshot with the initial empty arrays.
-    if (!this.ready || this.hostDeleteBusy || this.managementBusy || this.projectSaving || this.setupSaving) return;
+    if (!this.ready || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving) return;
     this.store?.save(this.snapshot()).catch(() => {
       if (!this.saveErrorShown) { this.saveErrorShown = true; this.toast('未能保存到本机，请检查可用存储空间'); }
     });
   }
 
   private saveSoon(): void {
+    if (!this.ready) return;
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => { this.saveTimer = -1; this.persist(); }, 250);
   }
@@ -319,7 +337,6 @@ struct Index {
 
   private closeOverlay(): void {
     this.dismissKeyboard();
-    if (this.activeOverlay === 'voice') this.cancelVoice();
     const next = closeOverlayRoute({ active: this.activeOverlay, parents: this.overlayParents });
     this.overlayParents = next.parents;
     this.activeOverlay = next.active;
@@ -339,6 +356,7 @@ struct Index {
   }
 
   private ensureProjectNavigation(): void {
+    this.resetSplitResize();
     this.sidebarHidden = false;
     if (this.canPinProjects()) this.projectNavExpanded = true;
     else this.openOverlay('tasks');
@@ -373,14 +391,11 @@ struct Index {
     }
   }
 
-  private newSessionSignature(): string { return JSON.stringify([this.newProjectId, this.newPrompt]); }
-  private newSessionDirty(): boolean {
-    return this.newPrompt.trim().length > 0 || (this.newSessionBaseline !== '' && this.newSessionSignature() !== this.newSessionBaseline);
-  }
   private closeCreationDialog(): void {
+    if (this.projectDirectoryOpen) { this.projectDirectoryBackRequest++; return; }
     if (this.projectSaving || this.projectEditorState.busy || this.projectExitPending) return;
     if (this.projectPageOpen) this.closeProjectPage();
-    else this.navigateSafely(() => { this.newTaskPageOpen = false; this.newPrompt = ''; this.formError = ''; });
+    else this.navigateSafely(() => { this.newTaskPageOpen = false; });
   }
 
   private openTaskDrawer(): void {
@@ -394,20 +409,16 @@ struct Index {
     });
   }
 
-  private hostFormSignature(): string {
-    return JSON.stringify([this.formName, this.formAddress, this.formUser, this.formPort, this.formAuth, this.formCredentialId]);
-  }
-
   private navigateSafely(action: () => void): void {
-    if (this.hostDeleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.credentialsEditorState.busy || this.accountsEditorState.busy) {
+    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy) {
       this.toast('正在保存，请稍候'); return;
     }
     this.dismissKeyboard();
     if (this.activeSettingsPage() === 'credentials') {
-      this.pendingNavigation = action; this.credentialsLeaveRequest += 1; return;
+      this.pendingNavigation = action; this.settingsEditors.credentialsLeaveRequest += 1; return;
     }
     if (this.activeSettingsPage() === 'accounts') {
-      this.pendingNavigation = action; this.accountsLeaveRequest += 1; return;
+      this.pendingNavigation = action; this.settingsEditors.accountsLeaveRequest += 1; return;
     }
     if (this.projectPageOpen) {
       if (!this.projectInDialog) this.ensureProjectNavigation();
@@ -416,11 +427,10 @@ struct Index {
     }
     const originalName = this.managedKind === 'task' ? this.tasks.find((task: TaskSession) => task.id === this.managedId)?.title :
       this.projects.find((project: ProjectProfile) => project.id === this.managedId)?.name;
-    if ((this.activeSettingsPage() === 'host' && !this.hostDeleteConfirm && this.hostFormSignature() !== this.hostFormBaseline) ||
-      (this.managedKind !== '' && this.managedName !== originalName) || (this.newTaskPageOpen && this.newSessionDirty())) {
+    if ((this.activeSettingsPage() === 'host' && !this.hostEditor.deleteConfirm && this.hostEditor.dirty()) ||
+      (this.managedKind !== '' && this.managedName !== originalName)) {
       if (this.sidebarFormOpen()) this.ensureProjectNavigation();
       this.pendingNavigation = action; this.leaveConfirm = true;
-      if (this.newTaskPageOpen) this.newSessionScroller.scrollEdge(Edge.Top);
       return;
     }
     action();
@@ -444,14 +454,77 @@ struct Index {
   }
   private updateViewportWidth(width: number): void {
     if (!Number.isFinite(width) || width <= 0) return;
-    if (width !== this.viewportWidth) ChatTextSelection.dismiss();
+    if (width !== this.viewportWidth) { this.resetSplitResize(); ChatTextSelection.dismiss(); }
     this.viewportWidth = width;
     const pages = adaptSettingsPages(this.settingsPages, width);
     if (pages !== this.settingsPages) this.settingsPages = pages;
   }
+  private workbenchHeight(): string {
+    // expandSafeArea only paints beyond the inset; the working panes also need the recovered layout height.
+    const extension = workbenchBottomExtension(this.navigationBottom, this.keyboardVisible, this.toolFullscreen());
+    return extension > 0 ? 'calc(100% + ' + extension + 'vp)' : '100%';
+  }
   private beginSplitResize(): void {
     ChatTextSelection.dismiss();
+    if (this.splitSettling || workbenchPaneMode(this.contentWidth(), this.toolsOpen, this.wideToolsMaximized) !== 'split') return;
+    this.resetSplitResize();
+    this.splitDragging = true;
+    this.splitDragWidth = this.contentWidth(); this.splitDragTaskId = this.selectedTaskId;
     this.dragStart = this.chatWidth();
+  }
+
+  private splitResizeContextValid(): boolean {
+    return this.splitDragTaskId !== '' && this.splitDragTaskId === this.selectedTaskId &&
+      this.splitDragWidth === this.contentWidth() && this.workspaceVisible() &&
+      this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.creationDialogOpen() &&
+      workbenchPaneMode(this.contentWidth(), this.toolsOpen, this.wideToolsMaximized) === 'split';
+  }
+
+  private updateSplitResize(offsetX: number): void {
+    if (!this.splitDragging) return;
+    if (!this.splitResizeContextValid()) { this.resetSplitResize(); return; }
+    if (!Number.isFinite(offsetX)) return;
+    const preview = workbenchSplitPreview(this.splitDragWidth, this.dragStart, offsetX);
+    this.splitRatio = preview.chatWidth / (this.splitDragWidth - WORKBENCH_DIVIDER_WIDTH);
+    this.splitOverdrag = preview.overdrag;
+  }
+
+  private endSplitResize(offsetX: number): void {
+    this.updateSplitResize(offsetX);
+    if (!this.splitDragging) return;
+    this.settleSplitResize(this.splitOverdrag > WORKBENCH_TOOL_MIN_WIDTH / 2);
+  }
+
+  private cancelSplitResize(): void {
+    if (this.splitDragging) this.settleSplitResize(false);
+  }
+
+  private settleSplitResize(close: boolean): void {
+    this.splitDragging = false;
+    if (!this.splitResizeContextValid() || this.splitOverdrag === 0) { this.resetSplitResize(); return; }
+    const animationId = ++this.splitAnimationId;
+    this.splitSettling = true;
+    this.getUIContext().animateTo({ duration: close ? 180 : 220, curve: close ? Curve.EaseOut : Curve.Friction,
+      onFinish: () => {
+        if (animationId !== this.splitAnimationId) return;
+        const shouldClose = close && this.splitResizeContextValid();
+        this.resetSplitResize();
+        if (shouldClose) this.setToolsVisible(false);
+      } }, () => { this.splitOverdrag = close ? WORKBENCH_TOOL_MIN_WIDTH : 0; });
+  }
+
+  private resetSplitResize(): void {
+    this.splitAnimationId += 1; this.splitDragging = false; this.splitSettling = false;
+    this.splitOverdrag = 0; this.splitDragWidth = 0; this.splitDragTaskId = '';
+  }
+
+  private toolContentWidth(): number {
+    return this.chatVisible() ? Math.max(0, this.contentWidth() - WORKBENCH_DIVIDER_WIDTH -
+      workbenchChatWidth(this.contentWidth(), this.splitRatio)) : this.contentWidth();
+  }
+
+  private toolVisibleWidth(): number {
+    return this.toolsOpen ? Math.max(0, this.toolContentWidth() - this.splitOverdrag) : 0;
   }
   private projectListTitle(): string {
     return this.projectListMode === 'archives' ? '归档' : this.projectListMode === 'manage' ? '管理项目' : '项目';
@@ -470,6 +543,7 @@ struct Index {
   }
 
   private closeProjectNavigation(): void {
+    this.resetSplitResize();
     this.dismissKeyboard();
     this.sidebarHidden = true;
     if (this.canPinProjects()) this.projectNavExpanded = false;
@@ -483,7 +557,6 @@ struct Index {
       const draft = cleanSetup(this.setupDraft)!;
       if (!this.configuredHosts().some((host: HostProfile) => host.id === draft.hostId)) draft.hostId = '';
       draft.step = this.connectionOriginSetup && this.connectionReady ? 2 : 1;
-      if (!draft.directory) draft.directory = '~/';
       this.setupDraft = draft; this.setupCredentialId = this.hosts.find((host: HostProfile) => host.id === draft.hostId)?.credentialId ?? '';
       this.setupPending = true; this.setupOpen = true; this.connectionOpen = false; this.persist();
     });
@@ -502,6 +575,7 @@ struct Index {
   private selectSetupHost(id: string): void {
     const next = cleanSetup(this.setupDraft)!;
     const host = this.configuredHosts().find((item: HostProfile) => item.id === id);
+    if (next.hostId !== (host?.id ?? '')) next.directory = '';
     next.hostId = host?.id ?? ''; next.hostname = host?.hostname ?? '';
     next.username = host?.username ?? ''; next.port = host ? host.port.toString() : '22';
     this.setupCredentialId = host?.credentialId ?? '';
@@ -515,7 +589,7 @@ struct Index {
     this.persist();
   }
 
-  private setupBack(): void { this.pauseSetup(); }
+  private setupBack(): void { if (this.setupDirectoryOpen) { this.setupDirectoryBackRequest++; return; } this.pauseSetup(); }
 
   private async nextSetup(): Promise<void> {
     if (this.setupSaving || !this.store) return;
@@ -563,26 +637,26 @@ struct Index {
     }
     // Callers resolve dirty editors first; settings must not retain an invisible sidebar guard.
     this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
-    this.hostDeleteConfirm = false;
+    this.hostEditor.deleteConfirm = false;
     this.dismissKeyboard(); this.dismissOverlays();
     this.settingsPages = adaptSettingsPages(openSettingsPage(this.settingsPages, page), this.viewportWidth);
-    this.resetSettingsScroll();
+    this.settingsScrollRequest += 1;
   }
 
   private selectSettingsCategory(category: SettingsCategory): void {
-    if (this.hostDeleteBusy) return;
+    if (this.hostEditor.deleteBusy) return;
     const next = selectSettingsCategory(this.settingsPages, category);
     if (next === this.settingsPages) return;
     this.navigateSafely(() => {
-      this.hostDeleteConfirm = false; this.credentialSelectionMode = false; this.credentialSelectionKind = '';
-      this.dismissKeyboard(); this.settingsPages = next; this.resetSettingsScroll();
+      this.hostEditor.deleteConfirm = false; this.settingsEditors.credentialSelectionMode = false; this.settingsEditors.credentialSelectionKind = '';
+      this.dismissKeyboard(); this.settingsPages = next; this.settingsScrollRequest += 1;
     });
   }
 
   private exitSettings(): void {
-    if (this.hostDeleteBusy) return;
+    if (this.hostEditor.deleteBusy) return;
     this.navigateSafely(() => {
-      this.hostDeleteConfirm = false; this.dismissKeyboard(); this.settingsPages = [];
+      this.hostEditor.deleteConfirm = false; this.dismissKeyboard(); this.settingsPages = [];
       this.finishSettingsReturn();
     });
   }
@@ -595,12 +669,6 @@ struct Index {
     if (restoreNavigation) this.ensureProjectNavigation();
   }
 
-  private settingsDetailWidth(): number { return this.viewportWidth - settingsSidebarWidth(this.viewportWidth); }
-
-  private settingsDetailBackVisible(): boolean {
-    return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages);
-  }
-
   private async refreshCredentials(): Promise<void> {
     try { this.credentials = await CredentialRuntime.vault().list(); }
     catch (_) { this.toast('凭据库暂时无法读取'); }
@@ -609,16 +677,16 @@ struct Index {
   private credentialDeleted(id: string): void {
     this.hosts = this.hosts.map((host: HostProfile): HostProfile => {
       return { id: host.id, name: host.name, hostname: host.hostname, port: host.port, username: host.username,
-        authentication: host.authentication, isDemo: host.isDemo, removed: host.removed,
+        authentication: host.authentication, removed: host.removed,
         credentialId: host.credentialId === id ? undefined : host.credentialId };
     });
-    if (this.formCredentialId === id) this.formCredentialId = '';
+    if (this.hostEditor.credentialId === id) this.hostEditor.credentialId = '';
     this.persist();
   }
 
   private returnFromSettingsPage(): void {
-    if (this.hostDeleteBusy) return;
-    if (this.hostDeleteConfirm) { this.hostDeleteConfirm = false; this.formError = ''; return; }
+    if (this.hostEditor.deleteBusy) return;
+    if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return; }
     if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts') { this.popSettingsPage(); return; }
     this.navigateSafely(() => this.popSettingsPage());
   }
@@ -626,12 +694,12 @@ struct Index {
   private popSettingsPage(): void {
     this.dismissKeyboard(); this.settingsPages = backSettingsPage(this.settingsPages, this.viewportWidth);
     if (this.settingsPages.length === 0) this.finishSettingsReturn();
-    this.resetSettingsScroll();
+    this.settingsScrollRequest += 1;
   }
 
   private clearCredentialReturn(): void {
-    this.credentialReturnSettings = []; this.credentialReturnSession = ''; this.credentialReturnHost = ''; this.credentialSelectionMode = false;
-    this.credentialSelectionKind = ''; this.credentialReturnToConnection = false;
+    this.credentialReturnSettings = []; this.credentialReturnSession = ''; this.credentialReturnHost = ''; this.settingsEditors.credentialSelectionMode = false;
+    this.settingsEditors.credentialSelectionKind = ''; this.credentialReturnToConnection = false;
   }
 
   private finishCredentialReturn(): void {
@@ -647,7 +715,7 @@ struct Index {
     this.credentialReturnSettings = this.settingsPages.slice();
     this.credentialReturnSession = sessionId; this.credentialReturnGeneration = generation;
     this.credentialReturnHost = state.hostId ?? ''; this.credentialReturnToConnection = this.connectionOpen;
-    this.credentialSelectionMode = true; this.credentialSelectionKind = ''; this.connectionOpen = false;
+    this.settingsEditors.credentialSelectionMode = true; this.settingsEditors.credentialSelectionKind = ''; this.connectionOpen = false;
     this.settingsPages = ['credentials']; this.refreshCredentials();
   }
 
@@ -662,27 +730,12 @@ struct Index {
       }
       this.settingsPages = []; this.finishCredentialReturn(); this.toast('已选择凭据，请在终端确认使用');
     } else {
-      this.formCredentialId = credential.id; this.credentialSelectionMode = false; this.popSettingsPage();
+      this.hostEditor.credentialId = credential.id; this.settingsEditors.credentialSelectionMode = false; this.popSettingsPage();
     }
   }
 
   private activeSettingsPage(): SettingsPageRoute | '' {
     return this.settingsPages[this.settingsPages.length - 1] ?? '';
-  }
-
-  private resetSettingsScroll(): void {
-    setTimeout((): void => {
-      if (this.settingsPages.length > 0) this.settingsScroller.scrollTo({ xOffset: 0, yOffset: 0 });
-    }, 40);
-  }
-
-  private settingsPageTitle(): string {
-    if (this.activeSettingsPage() === 'accounts') return '模型与账号';
-    if (this.activeSettingsPage() === 'plugins') return '内置插件';
-    if (this.activeSettingsPage() === 'terminal') return '终端外观';
-    if (this.activeSettingsPage() === 'connections') return 'SSH 连接';
-    if (this.activeSettingsPage() === 'host') return this.editingHostId ? '编辑连接' : '添加连接';
-    return '设置';
   }
 
   private settingsBackLabel(): string {
@@ -693,7 +746,7 @@ struct Index {
   }
 
   private configuredHosts(): HostProfile[] {
-    return this.hosts.filter((host: HostProfile) => host.isDemo !== true && !host.removed);
+    return this.hosts.filter((host: HostProfile) => !host.removed);
   }
 
   private visibleHosts(): HostProfile[] {
@@ -717,7 +770,8 @@ struct Index {
     const project = this.projects.find((item: ProjectProfile) => item.id === projectId);
     if (!project) return;
     this.setProjectNavigation(revealProjectNavigation(this.navigationSnapshot(), project));
-    this.navigationRevealId = taskId ? 'task-' + taskId : 'project-' + projectId;
+    const task = this.tasks.find((item: TaskSession) => item.id === taskId);
+    this.navigationRevealId = task && !isTaskDraft(task) ? 'task-' + taskId : 'project-' + projectId;
   }
 
   private toggleMachine(id: string): void {
@@ -741,23 +795,15 @@ struct Index {
     this.navigateSafely(() => this.openHost(host));
   }
 
-  private resetDialogScroll(): void {
-    setTimeout(() => {
-      if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks' && this.activeOverlay !== 'voice') {
-        this.dialogScroller.scrollTo({ xOffset: 0, yOffset: 0 });
-      }
-    }, 40);
-  }
-
   private openProject(project?: ProjectProfile, createTaskAfter: boolean = false, initialHostId: string = ''): void {
     const open = (): void => {
       this.projectReturnToProjects = this.pinnedProjectsVisible() || this.taskDrawerVisible();
       this.dismissKeyboard(); this.projectReturnManagement = this.managedKind === 'project' ? this.managedId : '';
-      this.projectReturnSession = this.newTaskPageOpen ?
-        { projectId: this.newProjectId, name: this.newPrompt } : undefined;
-      this.projectInDialog = !project || this.newTaskPageOpen || createTaskAfter;
+      this.projectDirectoryOpen = false; this.projectDirectoryReady = false;
+      this.projectReturnSession = this.newTaskPageOpen;
+      this.projectInDialog = !project || project.locations.length === 0 || this.newTaskPageOpen || createTaskAfter;
       this.projectInitialHostId = initialHostId || this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)?.hostId || '';
-      this.projectDraft = project ?? newProject('新项目', false); this.formError = '';
+      this.projectDraft = project ?? newProject('新项目'); this.projectError = '';
       this.projectSaveRequest = 0; this.projectExitPending = false;
       this.createAfterProject = createTaskAfter; this.projectPageOpen = true;
       this.newTaskPageOpen = false; this.managedKind = '';
@@ -779,9 +825,9 @@ struct Index {
       if (task.projectId === project.id) task.project = project.name;
       return task;
     });
-    this.projectSaving = true; this.formError = '';
+    this.projectSaving = true; this.projectError = '';
     try { await this.store.save(next); } catch (_) {
-      this.projectSaving = false; this.formError = '保存未完成，请检查存储空间后重试'; return;
+      this.projectSaving = false; this.projectError = '保存未完成，请检查存储空间后重试'; return;
     }
     this.projects = next.projects; this.tasks = next.tasks; this.projectSaving = false;
     this.revealProject(project.id);
@@ -794,23 +840,17 @@ struct Index {
   }
 
   private finishProjectEditor(saved?: ProjectProfile): void {
-    const parent = this.projectReturnSession;
-    const returnToSession = this.createAfterProject && (parent !== undefined || saved !== undefined);
-    if (returnToSession) {
-      if (saved) {
-        this.selectNewProject(saved.id);
-      } else if (parent) {
-        this.newProjectId = parent.projectId;
-      }
-      if (parent) this.newPrompt = parent.name;
-      this.formError = ''; this.newTaskPageOpen = true;
-      if (!parent) this.newSessionBaseline = this.newSessionSignature();
-    } else if (this.projectReturnManagement) {
+    this.projectDirectoryOpen = false; this.projectDirectoryReady = false;
+    const createSession = this.createAfterProject && saved !== undefined;
+    const returnToPicker = this.projectReturnSession && !saved;
+    if (this.projectReturnManagement) {
       this.managedKind = 'project'; this.managedId = this.projectReturnManagement;
       this.managedName = saved?.name ?? this.projects.find((item: ProjectProfile) => item.id === this.managedId)?.name ?? '';
     } else if (!this.projectInDialog) this.restoreProjectNavigation();
     this.projectPageOpen = false; this.projectInDialog = false; this.projectExitPending = false;
-    this.projectReturnSession = undefined; this.projectReturnManagement = ''; this.createAfterProject = false;
+    this.newTaskPageOpen = returnToPicker;
+    this.projectReturnSession = false; this.projectReturnManagement = ''; this.createAfterProject = false;
+    if (createSession && saved) this.createTask(saved.id);
   }
 
   private restoreProjectNavigation(): void {
@@ -819,55 +859,17 @@ struct Index {
     this.ensureProjectNavigation();
   }
 
-  private selectedProject(): ProjectProfile | undefined {
-    return this.projects.find((project: ProjectProfile) => project.id === this.newProjectId);
+  private startVoice(): void {
+    this.voiceTaskId = this.task().id; this.openOverlay('voice');
   }
 
-  private selectNewProject(id: string): void {
-    this.newProjectId = id;
-  }
-
-  private async startVoice(): Promise<void> {
-    this.openOverlay('voice'); this.voiceStatus = '正在准备'; this.voiceBusy = true;
-    this.voiceSeconds = 0; this.voiceTaskId = this.task().id;
-    if (!this.voice) this.voice = new VoiceInputService(this.getUIContext().getHostContext() as common.UIAbilityContext);
-    try {
-      await this.voice.start((text: string) => {
-        const target = this.tasks.find((task: TaskSession) => task.id === this.voiceTaskId);
-        if (!target || this.activeOverlay !== 'voice') return;
-        const task = this.copyTask(target);
-        task.draft = task.draft ? task.draft + '\n' + text : text;
-        this.updateTask(task);
-      }, (status: string) => {
-        this.voiceStatus = status;
-        if (status === '正在聆听' && this.voiceTimer === -1) {
-          this.voiceTimer = setInterval(() => { this.voiceSeconds += 1; }, 1000);
-        }
-        if (status === '结束' || status === '已取消' || status.startsWith('识别失败：')) {
-          this.voiceBusy = false; this.clearVoiceTimer();
-          if (status === '结束') { this.dismissOverlays(); this.toast('语音识别已结束，请检查输入框中的文字'); }
-        }
-      });
-    } catch (error) {
-      this.voiceBusy = false; this.clearVoiceTimer();
-      this.voiceStatus = (error as BusinessError).message || '当前设备暂时无法使用语音输入';
-    }
-  }
-
-  private clearVoiceTimer(): void {
-    if (this.voiceTimer !== -1) clearInterval(this.voiceTimer);
-    this.voiceTimer = -1;
-  }
-
-  private cancelVoice(): void {
-    this.voiceTaskId = ''; this.voiceBusy = false; this.clearVoiceTimer();
-    this.voice?.cancel().catch(() => {});
-  }
-
-  private async finishVoice(): Promise<void> {
-    try { await this.voice?.finish(); } catch (error) {
-      this.voiceStatus = (error as BusinessError).message || '识别失败，请重试';
-    }
+  private applyVoiceText(taskId: string, text: string): void {
+    if (this.activeOverlay !== 'voice' || this.voiceTaskId !== taskId) return;
+    const target = this.tasks.find((task: TaskSession) => task.id === taskId);
+    if (!target) return;
+    const task = this.copyTask(target);
+    task.draft = task.draft ? task.draft + '\n' + text : text;
+    this.updateTask(task);
   }
 
   private task(): TaskSession {
@@ -878,17 +880,25 @@ struct Index {
     return this.hosts.find((item: HostProfile) => item.id === this.task()?.hostId) ?? this.hosts[0];
   }
 
-  private workspace(): ProjectWorkspace {
+  /** Create once from navigation/load events; rendering only reads the stored workspace. */
+  private ensureTaskWorkspace(): boolean {
     const task = this.task();
-    return this.workspaces.find((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory)) ??
-      newWorkspace(task.hostId, task.directory);
+    if (!task || this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory))) return false;
+    this.workspaces = this.workspaces.concat([newWorkspace(task.hostId, task.directory)]);
+    return true;
   }
 
+  private workspace(): ProjectWorkspace {
+    const task = this.task();
+    const workspace = this.workspaces.find((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory));
+    if (!workspace) throw new Error('当前任务的工作区尚未初始化');
+    return workspace;
+  }
   private copyTask(task: TaskSession): TaskSession {
     return { id: task.id, title: task.title, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
-       directory: task.directory, agent: task.agent, status: task.status, draft: task.draft, archived: task.archived,
-      messages: task.messages.slice(), approval: task.approval, reviewed: task.reviewed };
+       directory: task.directory, agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), archived: task.archived,
+      messages: task.messages.slice(), reviewed: task.reviewed };
   }
 
   private updateTask(task: TaskSession): void {
@@ -907,6 +917,127 @@ struct Index {
     const task = this.copyTask(this.task()); task.draft = value; this.updateTask(task);
   }
 
+
+  private attachmentFiles(): AttachmentFiles {
+    if (!this.attachmentService) this.attachmentService = new AttachmentFiles(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    return this.attachmentService;
+  }
+
+  private async addAttachments(): Promise<void> {
+    if (this.attachmentBusy || this.attachmentPicking) return;
+    const original = this.task(); const host = this.host();
+    if (!original || !host || host.removed) return;
+    const files = this.attachmentFiles(); const epoch = this.attachmentEpoch;
+    this.attachmentPicking = true;
+    const prepared: TaskAttachment[] = [];
+    try {
+      const uris = await files.select(MAX_ATTACHMENTS - (original.attachments?.length ?? 0));
+      for (const uri of uris) {
+        if (epoch !== this.attachmentEpoch) break;
+        try {
+          const file = await files.prepare(uri, attachmentTarget(host, original.directory));
+          const current = this.tasks.find((task: TaskSession) => task.id === original.id);
+          if (epoch !== this.attachmentEpoch || !current || current.hostId !== original.hostId || current.directory !== original.directory) {
+            await files.remove(file.id); continue;
+          }
+          const next = this.copyTask(current); next.attachments = (next.attachments ?? []).concat([file]);
+          this.updateTask(next); prepared.push(file);
+        } catch (error) { this.toast((error as Error).message); }
+      }
+    } catch (error) { this.toast((error as Error).message); }
+    finally { this.attachmentPicking = false; }
+    if (prepared.length && epoch === this.attachmentEpoch) await this.uploadAttachments(original, host, prepared);
+  }
+
+  private updateAttachment(taskId: string, file: TaskAttachment): void {
+    const current = this.tasks.find((task: TaskSession) => task.id === taskId);
+    if (!current?.attachments?.some((item: TaskAttachment) => item.id === file.id)) return;
+    const next = this.copyTask(current);
+    next.attachments = current.attachments.map((item: TaskAttachment) => item.id === file.id ? copyAttachment(file) : item);
+    this.updateTask(next);
+  }
+
+  private async uploadAttachments(original: TaskSession, host: HostProfile, attachments: TaskAttachment[]): Promise<void> {
+    const epoch = this.attachmentEpoch; const files = this.attachmentFiles();
+    const hostKey = RemoteWorkspaceRuntime.hostKey(host);
+    this.attachmentBusy = true; this.attachmentHost = host;
+    const connection = files.connection(host); this.attachmentConnection = connection;
+    const detach = connection.subscribe((state: SshConnectionState) => {
+      if (this.attachmentConnection !== connection) return;
+      this.attachmentState = state; this.attachmentAuthOpen = state.requiresInteraction === true;
+      if (this.attachmentAuthOpen) this.refreshCredentials();
+    });
+    try {
+      for (const attachment of attachments) {
+        const cancelled = (): boolean => {
+          const current = this.tasks.find((task: TaskSession) => task.id === original.id);
+          const currentHost = this.hosts.find((item: HostProfile) => item.id === original.hostId);
+          return epoch !== this.attachmentEpoch || !current || current.directory !== original.directory ||
+            !currentHost || RemoteWorkspaceRuntime.hostKey(currentHost) !== hostKey ||
+            !current.attachments?.some((item: TaskAttachment) => item.id === attachment.id);
+        };
+        if (cancelled()) {
+          const interrupted = copyAttachment(attachment, true); this.updateAttachment(original.id, interrupted); continue;
+        }
+        const file = copyAttachment(attachment); file.status = 'uploading'; file.error = ''; file.transferred = 0; file.target = attachmentTarget(host, original.directory);
+        this.updateAttachment(original.id, file);
+        try {
+          file.remotePath = await files.upload(connection, file, (bytes: number) => {
+            if (!cancelled()) { file.transferred = bytes; this.updateAttachment(original.id, file); }
+          }, cancelled);
+          if (cancelled()) continue;
+          file.status = 'ready'; this.updateAttachment(original.id, file);
+        } catch (error) {
+          file.status = 'error'; file.error = (error as Error).message || '上传失败，点击重试';
+          if (!cancelled()) this.toast(file.name + '：' + file.error);
+          this.updateAttachment(original.id, file);
+        }
+      }
+    } finally {
+      detach(); connection.close();
+      if (this.attachmentConnection === connection) {
+        this.attachmentConnection = undefined; this.attachmentBusy = false; this.attachmentAuthOpen = false;
+      }
+    }
+  }
+
+  private retryAttachment(id: string): void {
+    if (this.attachmentBusy || this.attachmentPicking) return;
+    const task = this.task(); const host = this.host();
+    const file = task?.attachments?.find((item: TaskAttachment) => item.id === id && (item.status === 'error' || item.target !== attachmentTarget(host, task.directory)));
+    if (task && host && !host.removed && file) this.uploadAttachments(task, host, [file]);
+  }
+
+  private removeAttachment(id: string): void {
+    const current = this.task(); if (!current) return;
+    const next = this.copyTask(current);
+    next.attachments = (next.attachments ?? []).filter((file: TaskAttachment) => file.id !== id);
+    this.updateTask(next); this.attachmentFiles().remove(id);
+  }
+
+  private cancelAttachmentUploads(): void {
+    this.attachmentEpoch++; this.attachmentConnection?.close(); this.attachmentAuthOpen = false;
+    this.tasks = this.tasks.map((task: TaskSession): TaskSession => {
+      if (!task.attachments?.some((file: TaskAttachment) => file.status === 'uploading')) return task;
+      const next = this.copyTask(task);
+      next.attachments = task.attachments.map((file: TaskAttachment) => copyAttachment(file, true));
+      return next;
+    });
+  }
+
+  @Builder private attachmentAuthentication() {
+    Column() {
+      Text('上传文件 · ' + this.attachmentHost.name).fontSize(16).fontColor($r('app.color.text_primary')).padding(12)
+      SshConnectionPane({ host: this.attachmentHost, state: this.attachmentState, credentials: this.credentials,
+        selectedCredentialId: this.attachmentState.credentialId ?? '', credentialBusy: this.attachmentState.credentialBusy ?? false,
+        allowCredentialManagement: false, authActionLabel: '认证并上传文件',
+        onSelectCredential: (credential: CredentialInfo) => this.attachmentConnection?.selectCredential(credential.id, credential.kind),
+        onCancel: () => this.cancelAttachmentUploads(), onTrust: () => { this.attachmentConnection?.trust(); },
+        onAuthenticate: (kind: string, secret: string, passphrase: string) => this.attachmentConnection?.authenticate(kind, secret, passphrase),
+        onUseSaved: () => { this.attachmentConnection?.useSaved(); } }).width('100%').layoutWeight(1)
+    }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+  }
+
   private async send(): Promise<void> {
     const task = this.task(); const host = this.host(); if (!task || !host) return;
     try { await AgentRuntime.manager().send(task, host); }
@@ -914,8 +1045,10 @@ struct Index {
   }
 
   private onSelectedTaskChanged(resume: boolean = false): void {
+    if (this.splitDragTaskId && this.splitDragTaskId !== this.selectedTaskId) this.resetSplitResize();
     this.onFocusLayoutChanged();
     if (!this.ready || !this.selectedTaskId) return;
+    if (this.ensureTaskWorkspace()) this.saveSoon();
     const entered = this.lastAgentEntryTaskId !== this.selectedTaskId;
     this.lastAgentEntryTaskId = this.selectedTaskId;
     this.agentView = AgentRuntime.manager().view(this.selectedTaskId);
@@ -931,7 +1064,17 @@ struct Index {
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
     if (!original) return;
     const task = projectAgentConversation(original, view.snapshot, view.acceptedPrompt ?? '');
-    if (task !== original) this.updateTask(task);
+    if (task !== original) {
+      (original.attachments ?? []).forEach((file: TaskAttachment) => {
+        if (!task.attachments?.some((item: TaskAttachment) => item.id === file.id)) this.attachmentFiles().remove(file.id);
+      });
+      this.updateTask(task);
+      if (isTaskDraft(original) && !isTaskDraft(task)) {
+        // A first accepted turn publishes this draft once, at the top of its project.
+        this.tasks = [task].concat(this.tasks.filter((item: TaskSession) => item.id !== task.id));
+        if (task.id === this.selectedTaskId) this.revealProject(task.projectId, task.id);
+      }
+    }
   }
 
   private agentNeedsInteraction(): boolean {
@@ -950,15 +1093,9 @@ struct Index {
     AgentRuntime.manager().connect(this.task(), this.host()).catch((error: Error) => this.toast(error.message));
   }
 
-  private selectAgentAccount(id: string): void {
+  private selectAgentModel(id: string, modelId: string, thinkingLevel?: string): void {
     if (!this.task()) return;
-    AgentRuntime.manager().selectAccount(this.task().id, id).catch((error: Error) => this.toast(error.message));
-  }
-
-  private agentAccountName(): string {
-    const id = this.agentView.accountId;
-    const account = this.agentAccounts.find((item: AgentAccountInfo) => item.id === id) ?? this.agentAccounts[0];
-    return account?.name ?? '';
+    AgentRuntime.manager().selectModel(this.task().id, id, modelId, thinkingLevel).catch((error: Error) => this.toast(error.message));
   }
 
   private async stopAgent(): Promise<void> {
@@ -966,10 +1103,6 @@ struct Index {
     catch (error) { this.toast((error as Error).message); }
   }
 
-  private async approveAgent(approvalId: string, decision: string): Promise<void> {
-    try { await AgentRuntime.manager().approve(this.task().id, approvalId, decision); }
-    catch (error) { this.toast((error as Error).message); }
-  }
 
   private async verifyAgentAccount(account: AgentAccountInfo): Promise<AgentAccountValidation> {
     return AgentRuntime.manager().verify(account, this.task());
@@ -992,11 +1125,6 @@ struct Index {
       onUseSaved: () => { AgentRuntime.manager().connection(this.task().id)?.useSaved(true); } }).width('100%').layoutWeight(1)
     Row({ space: 8 }) {
       Button({ type: ButtonType.Normal }) {
-        Row({ space: 6 }) { WorkbenchIcon({ name: 'panel-left', iconSize: 18 }); Text('项目').fontSize(12) }
-      }.id('agent-auth-projects').height(44).padding({ left: 8, right: 8 }).borderRadius(6)
-        .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText('打开项目列表')
-        .onClick(() => this.changeLayout('projects'))
-      Button({ type: ButtonType.Normal }) {
         Row({ space: 6 }) { WorkbenchIcon({ name: 'terminal', iconSize: 18 }); Text(this.toolsOpen ? '收起工具' : '打开工具').fontSize(12) }
       }.id('agent-auth-tools').height(44).padding({ left: 8, right: 8 }).borderRadius(6)
         .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
@@ -1004,21 +1132,8 @@ struct Index {
     }.width('100%').padding({ left: 8, right: 8 })
   }
 
-  @Builder private builtinPlugins() {
-    Column({ space: 12 }) {
-      Text('内置插件').fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('由 Nervlet 维护，随远端组件一起安装和更新。').fontSize(13).fontColor($r('app.color.text_secondary'))
-      Text('执行确认').fontSize(14).fontColor($r('app.color.text_primary'))
-      Text('命令执行和文件写入前，在会话中确认本次操作。').fontSize(12).fontColor($r('app.color.text_secondary'))
-      Divider().color($r('app.color.divider_color'))
-      Text('项目上下文').fontSize(14).fontColor($r('app.color.text_primary'))
-      Text('读取当前项目的 AGENTS.md，使用固定的内置扩展。').fontSize(12).fontColor($r('app.color.text_secondary'))
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(16)
-  }
-
-
-
   private setToolsVisible(visible: boolean): void {
+    this.resetSplitResize();
     this.toolsOpen = visible;
     if (!this.task()) return;
     const workspace = this.workspace(); workspace.toolsVisible = visible; this.updateWorkspace(workspace);
@@ -1055,19 +1170,9 @@ struct Index {
     this.updateWorkspace(removeTool(workspace, id));
   }
 
-  private async suggestedCommand(command: string): Promise<void> {
-    const taskId = this.selectedTaskId;
-    try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, command)); }
-    catch (_) { this.toast('复制失败，请重试'); return; }
-    if (this.selectedTaskId !== taskId) return;
-    const workspace = this.workspace();
-    this.updateWorkspace(workspace.tabs.some((tab: ToolSession) => tab.kind === 'terminal') ? activateTool(workspace, TERMINAL_GROUP_ID) : addTool(workspace, 'terminal'));
-    this.setToolsVisible(true); this.toast('命令已复制，在终端粘贴后按回车运行');
-  }
-
   private selectTask(task: TaskSession): void {
     this.navigateSafely(() => {
-      this.selectedTaskId = task.id; this.revealProject(task.projectId, task.id);
+      this.selectedTaskId = task.id; this.ensureTaskWorkspace(); this.revealProject(task.projectId, task.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
       this.dismissOverlays(); this.toolsOpen = this.workspace().toolsVisible !== false; this.saveSoon();
     });
@@ -1079,6 +1184,7 @@ struct Index {
   }
 
   private onFocusLayoutChanged(): void {
+    if (this.splitDragTaskId && !this.splitResizeContextValid()) this.resetSplitResize();
     WorkbenchWindowController.setFullscreen(this.toolFullscreen());
   }
 
@@ -1092,7 +1198,7 @@ struct Index {
   }
   private chatWidth(): number {
     if (!this.toolsOpen) return this.contentWidth();
-    return workbenchChatWidth(this.contentWidth(), this.splitRatio);
+    return workbenchChatWidth(this.contentWidth(), this.splitRatio) + this.splitOverdrag;
   }
 
   private workspaceVisible(): boolean {
@@ -1128,22 +1234,12 @@ struct Index {
   }
 
   private openHost(host?: HostProfile): void {
-    this.dismissKeyboard();
-    this.editingHostId = host?.id ?? ''; this.formName = host?.name ?? '';
-    this.formAddress = host?.hostname ?? ''; this.formUser = host?.username ?? '';
-    this.formPort = host ? host.port.toString() : '22'; this.formAuth = host?.authentication ?? 'privateKey';
-    this.formCredentialId = host?.credentialId ?? ''; this.refreshCredentials();
-    this.formError = ''; this.hostFormBaseline = this.hostFormSignature(); this.openSettingsPage('host');
-  }
-
-  private hostFromForm(): HostProfile {
-    return parseHostProfile({ name: this.formName, hostname: this.formAddress, username: this.formUser,
-      port: this.formPort, authentication: this.formAuth, credentialId: this.formCredentialId }, this.editingHostId || 'host-' + Date.now());
+    this.dismissKeyboard(); this.hostEditor.open(host); this.refreshCredentials(); this.openSettingsPage('host');
   }
 
   private openConnectionPage(): void {
-    try { this.startDirectConnection(this.hostFromForm(), false); this.formError = ''; this.dismissKeyboard(); }
-    catch (error) { this.formError = (error as Error).message; }
+    try { this.startDirectConnection(this.hostEditor.profile(), false); this.hostEditor.error = ''; this.dismissKeyboard(); }
+    catch (error) { this.hostEditor.error = (error as Error).message; }
   }
 
   private closeConnectionPage(): void {
@@ -1158,7 +1254,7 @@ struct Index {
 
   private saveHost(): void {
     let host: HostProfile;
-    try { host = this.hostFromForm(); } catch (error) { this.formError = (error as Error).message; return; }
+    try { host = this.hostEditor.profile(); } catch (error) { this.hostEditor.error = (error as Error).message; return; }
     const previous = this.hosts.find((item: HostProfile) => item.id === host.id);
     if (previous && (previous.hostname !== host.hostname || previous.port !== host.port || previous.username !== host.username)) {
       this.tasks.filter((task: TaskSession) => task.hostId === host.id).forEach((task: TaskSession) => AgentRuntime.manager().disconnect(task.id));
@@ -1166,86 +1262,88 @@ struct Index {
         workspace.tabs.forEach((tab: ToolSession) => { if (tab.kind === 'terminal') SshRuntime.manager().disconnect(tab.id); });
       });
     }
-    this.hosts = this.editingHostId ? this.hosts.map((item: HostProfile) => item.id === host.id ? host : item) :
+    if (previous && RemoteWorkspaceRuntime.hostKey(previous) !== RemoteWorkspaceRuntime.hostKey(host)) RemoteWorkspaceRuntime.detachHost(host.id);
+    this.hosts = this.hostEditor.id ? this.hosts.map((item: HostProfile) => item.id === host.id ? host : item) :
       this.hosts.concat([host]);
     this.dismissKeyboard();
-    this.newHostId = host.id; this.hostFormBaseline = this.hostFormSignature(); this.popSettingsPage(); this.persist();
+    this.newHostId = host.id; this.hostEditor.baseline = this.hostEditor.signature(); this.popSettingsPage(); this.persist();
     SshRuntime.manager().savedHostUpdated(host); AgentRuntime.manager().savedHostUpdated(host);
     if (this.selectedTaskId && this.task()?.hostId === host.id) this.onSelectedTaskChanged();
     this.toast('连接配置已保存，可在项目终端中连接');
   }
 
   private requestHostRemoval(): void {
-    this.dismissKeyboard(); this.formError = ''; this.hostDeleteConfirm = true; this.resetSettingsScroll();
+    this.dismissKeyboard(); this.hostEditor.error = ''; this.hostEditor.deleteConfirm = true; this.settingsScrollRequest += 1;
   }
 
   private hostRemovalDescription(): string {
-    const impact = hostRemovalImpact(this.snapshot(), this.editingHostId);
+    const impact = hostRemovalImpact(this.snapshot(), this.hostEditor.id);
     return '将停用 ' + impact.locationCount + ' 个项目的连接，并断开终端与 Agent 的手机连接（远端任务继续执行）。' +
       impact.taskCount + ' 个会话及草稿、项目和终端标签会保留，标记为“连接已移除”。' +
       (impact.projectNames.length > 0 ? '\n涉及项目：' + impact.projectNames.join('、') : '');
   }
 
   private async deleteSavedHost(): Promise<void> {
-    if (!this.hostDeleteConfirm || this.hostDeleteBusy || !this.store) return;
+    if (!this.hostEditor.deleteConfirm || this.hostEditor.deleteBusy || !this.store) return;
     const before = this.snapshot();
-    const impact = hostRemovalImpact(before, this.editingHostId);
-    const next = removeSavedHost(before, this.editingHostId);
-    if (next === before) { this.formError = '连接已不存在，请返回列表'; return; }
-    this.hostDeleteBusy = true; this.formError = '';
+    const impact = hostRemovalImpact(before, this.hostEditor.id);
+    const next = removeSavedHost(before, this.hostEditor.id);
+    if (next === before) { this.hostEditor.error = '连接已不存在，请返回列表'; return; }
+    this.hostEditor.deleteBusy = true; this.hostEditor.error = '';
     if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     try {
       // Persist the complete replacement before closing terminals or updating the UI.
       await this.store.save(next);
     } catch (_) {
-      this.hostDeleteBusy = false; this.formError = '删除未完成，连接仍保留。请检查存储空间后重试。'; return;
+      this.hostEditor.deleteBusy = false; this.hostEditor.error = '删除未完成，连接仍保留。请检查存储空间后重试。'; return;
     }
-    before.tasks.filter((task: TaskSession) => task.hostId === this.editingHostId).forEach((task: TaskSession) => AgentRuntime.manager().disconnect(task.id));
+    before.tasks.filter((task: TaskSession) => task.hostId === this.hostEditor.id).forEach((task: TaskSession) => AgentRuntime.manager().disconnect(task.id));
+    RemoteWorkspaceRuntime.detachHost(this.hostEditor.id);
     impact.terminalIds.forEach((id: string) => SshRuntime.manager().disconnect(id));
     this.hosts = next.hosts; this.projects = next.projects; this.tasks = next.tasks; this.workspaces = next.workspaces;
-    this.selectedTaskId = next.selectedTaskId;
+    this.selectedTaskId = next.selectedTaskId; this.ensureTaskWorkspace();
     this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
-    if (this.newHostId === this.editingHostId) this.newHostId = '';
+    if (this.newHostId === this.hostEditor.id) this.newHostId = '';
     if (!this.tasks.some((task: TaskSession) => task.id === this.previousRealTaskId)) this.previousRealTaskId = '';
-    this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject('新项目', false);
-    this.hostDeleteBusy = false; this.hostDeleteConfirm = false; this.editingHostId = '';
-    this.hostFormBaseline = this.hostFormSignature(); this.popSettingsPage(); this.toast('连接已移除，历史记录已保留');
+    this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject('新项目');
+    this.hostEditor.deleteBusy = false; this.hostEditor.deleteConfirm = false; this.hostEditor.id = '';
+    this.hostEditor.baseline = this.hostEditor.signature(); this.popSettingsPage(); this.toast('连接已移除，历史记录已保留');
   }
 
+  private sessionLocation(project: ProjectProfile): ProjectLocation | undefined {
+    if (project.archived || project.locations.length !== 1) return undefined;
+    const location = activeProjectLocations(project)[0];
+    return location && this.configuredHosts().some((host: HostProfile) => host.id === location.hostId) ? location : undefined;
+  }
+  private sessionProjects(): ProjectProfile[] { return this.projects.filter((project: ProjectProfile) => this.sessionLocation(project) !== undefined); }
   private openNewTask(projectId: string = ''): void {
     this.navigateSafely(() => {
-      const projects = this.projects.filter((project: ProjectProfile) => !project.isDemo && !project.archived);
-      this.newPrompt = ''; this.formError = '';
-      if (projects.length === 0) { this.openProject(undefined, true); return; }
       const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
-      const project = projects.find((item: ProjectProfile) => item.id === (projectId || current?.projectId)) ?? projects[0];
-      this.selectNewProject(project.id); this.projectPageOpen = false; this.managedKind = ''; this.newTaskPageOpen = true;
-      this.newSessionBaseline = this.newSessionSignature(); this.dismissKeyboard();
+      const contextualId = projectId || current?.projectId || '';
+      if (contextualId) { this.createTask(contextualId); return; }
+      const projects = this.sessionProjects();
+      if (projects.length === 0) { this.openProject(undefined, true); return; }
+      if (projects.length === 1) { this.createTask(projects[0].id); return; }
+      this.projectPageOpen = false; this.managedKind = ''; this.newTaskPageOpen = true; this.dismissKeyboard();
     });
   }
-
-  private newTaskLocation(): ProjectLocation | undefined {
-    const project = this.selectedProject();
-    return project && project.locations.length === 1 && !project.archived ? activeProjectLocations(project)[0] : undefined;
-  }
-
-  private projectHostLabel(project?: ProjectProfile): string {
-    const host = this.hosts.find((item: HostProfile) => item.id === project?.locations[0]?.hostId);
-    return host ? host.name + (host.removed ? ' · 已移除' : '') : '未配置连接';
-  }
-
-  private createTask(): void {
-    const project = this.selectedProject();
-    const location = this.newTaskLocation();
+  private createTask(projectId: string): void {
+    const project = this.projects.find((item: ProjectProfile) => item.id === projectId);
+    const location = project ? this.sessionLocation(project) : undefined;
     const host = this.configuredHosts().find((item: HostProfile) => item.id === location?.hostId);
-    if (!project || project.archived || !location || !host) { this.formError = '项目连接不可用，请检查项目的 SSH 连接'; return; }
-    const task = newProjectTask(project, location, host, this.newPrompt.trim().slice(0, 28) || 'SSH 终端');
-    this.tasks = [task].concat(this.tasks); this.selectedTaskId = task.id;
-    this.collapsedProjectIds = this.collapsedProjectIds.filter((id: string) => id !== project.id);
+    if (!project || !location || !host) { this.toast('项目连接不可用，请检查该项目的 SSH 连接'); return; }
+    const task = reusableProjectDraft(this.tasks, project, location, this.selectedTaskId) ??
+      newProjectTask(project, location, host, '新会话');
+    if (!this.tasks.some((item: TaskSession) => item.id === task.id)) this.tasks = [task].concat(this.tasks);
+    this.selectedTaskId = task.id;
+    this.revealProject(project.id, task.id);
     if (!this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(host.id, location.directory)))
       this.workspaces = this.workspaces.concat([newWorkspace(host.id, location.directory)]);
-    this.dismissKeyboard(); this.newTaskPageOpen = false; this.projectListMode = 'projects';
-    this.dismissOverlays(); this.openTool('terminal'); this.persist();
+    this.dismissKeyboard(); this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = ''; this.projectListMode = 'projects';
+    this.dismissOverlays(); this.wideToolsMaximized = false;
+    this.toolsOpen = this.workspace().toolsVisible !== false;
+    if (workbenchPaneMode(this.contentWidth(), this.toolsOpen, false) !== 'split') this.setToolsVisible(false);
+    this.persist();
   }
 
   private applyState(next: PersistedWorkbench): void {
@@ -1257,6 +1355,7 @@ struct Index {
       if (task) this.revealProject(task.projectId, task.id);
     }
     this.selectedTaskId = next.selectedTaskId; this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
+    if (this.ensureTaskWorkspace()) this.saveSoon();
     this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
   }
 
@@ -1286,9 +1385,9 @@ struct Index {
     return this.managedKind === 'project' ? this.managedProject()?.locations[0]?.directory ?? '' : this.managedTask()?.directory ?? '';
   }
   private managedHostLabel(): string {
-    if (this.managedKind === 'project') return this.projectHostLabel(this.managedProject());
-    const host = this.hosts.find((item: HostProfile) => item.id === this.managedTask()?.hostId);
-    return host ? host.name + (host.removed ? ' · 已移除' : '') : '连接不可用';
+    const hostId = this.managedKind === 'project' ? this.managedProject()?.locations[0]?.hostId : this.managedTask()?.hostId;
+    const host = this.hosts.find((item: HostProfile) => item.id === hostId);
+    return host ? host.name + (host.removed ? ' · 已移除' : '') : (this.managedKind === 'project' ? '未配置连接' : '连接不可用');
   }
   private insertManagedDirectory(): void {
     this.navigateSafely(() => {
@@ -1348,47 +1447,52 @@ struct Index {
       Row() {
         Column() {
           ConversationPane({ agentStatus: this.agentView.status, agentError: this.agentView.error,
-            agentConnected: this.agentView.connected, agentBusy: this.agentView.busy, accountName: this.agentAccountName(),
-            accounts: this.agentAccounts, selectedAccountId: this.agentView.accountId,
-            approvals: this.agentView.snapshot?.approvals ?? [], executionHistory: this.agentView.tools,
+            agentConnected: this.agentView.connected, agentBusy: this.agentView.busy,
+            accounts: this.agentAccounts, selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel,
+            executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
+            paneVisible: this.chatVisible() && !this.agentNeedsInteraction(),
             onConnectAgent: () => this.connectAgent(), onAccounts: () => this.openAgentAccounts(),
-            onSelectAccount: (id: string) => this.selectAgentAccount(id), onStop: () => { this.stopAgent(); },
-            onApprove: (id: string, decision: string) => { this.approveAgent(id, decision); }, task: this.task(), host: this.host(),
+            onSelectModel: (id: string, modelId: string, thinkingLevel?: string) => this.selectAgentModel(id, modelId, thinkingLevel), onStop: () => { this.stopAgent(); },
+            task: this.task(), host: this.host(),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
-            onProjects: () => this.changeLayout('projects'), onToggleTools: () => this.toggleWorkspace(),
+            toolKind: activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
+            onToggleTools: () => this.toggleWorkspace(),
             onDraft: (value: string) => this.setDraft(value), onSend: () => this.send(),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
+            attachmentsBusy: this.attachmentBusy || this.attachmentPicking,
+            onAddAttachments: () => this.addAttachments(), onRemoveAttachment: (id: string) => this.removeAttachment(id),
+            onRetryAttachment: (id: string) => this.retryAttachment(id),
             onVoice: () => { this.startVoice(); } }).layoutWeight(1).width('100%')
             .visibility(this.agentNeedsInteraction() ? Visibility.None : Visibility.Visible)
+            .bindSheet(this.attachmentAuthOpen, this.attachmentAuthentication, { height: SheetSize.LARGE,
+              onDisappear: () => { if (this.attachmentState.requiresInteraction) this.cancelAttachmentUploads(); } })
           if (this.agentNeedsInteraction()) this.agentAuthentication()
         }.id('workbench-chat-pane').width(this.chatVisible() ? this.chatWidth() : 0).height('100%')
           .visibility(this.chatVisible() ? Visibility.Visible : Visibility.None)
           if (this.toolsOpen && this.chatVisible()) {
-            Stack() {
-              SafeAreaPaint({ coverTop: true })
-              Column() { Column().width(3).height(36).borderRadius(2).backgroundColor($r('app.color.text_muted')) }
-                .width('100%').height('100%').justifyContent(FlexAlign.Center)
-            }
-              .id('workbench-splitter').width(WORKBENCH_DIVIDER_WIDTH).height('100%')
-              .backgroundColor($r('app.color.panel_background')).accessibilityText('拖动调整对话与工具宽度')
-              .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 1 })
-                .onActionStart(() => this.beginSplitResize())
-                .onActionUpdate((event: GestureEvent) => {
-                  this.splitRatio = workbenchChatWidth(this.contentWidth(), (this.dragStart + event.offsetX) / (this.contentWidth() - WORKBENCH_DIVIDER_WIDTH)) / (this.contentWidth() - WORKBENCH_DIVIDER_WIDTH);
-                }))
+            WorkbenchSplitter({ collapseProgress: this.splitOverdrag / WORKBENCH_TOOL_MIN_WIDTH,
+              resizeEnabled: !this.splitSettling,
+              onResizeStart: () => this.beginSplitResize(),
+              onResize: (offsetX: number) => this.updateSplitResize(offsetX),
+              onResizeEnd: (offsetX: number) => this.endSplitResize(offsetX),
+              onResizeCancel: () => this.cancelSplitResize()
+            })
           }
-          ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
-            paneVisible: this.toolsOpen && this.workspaceVisible(),
-            railHidden: this.railHidden, fullscreen: this.toolFullscreen(),
-            showProjectNavigation: !this.chatVisible(), onProjects: () => this.changeLayout('projects'),
-            onLayoutAction: (action: WorkbenchLayoutAction) => this.changeLayout(action),
-            onSelect: (id: string) => this.selectTool(id),
-            onAdd: (kind: ToolKind) => this.openTool(kind, kind === 'terminal'), onClose: (id: string) => this.closeTool(id),
-            onReturnChat: () => this.returnToChat(),
-            onMaximize: () => this.toggleToolFullscreen(),
-            onManageCredentials: (id: string, generation: number) => this.openCredentialsForTerminal(id, generation),
-            onSuggestedCommand: (command: string) => this.suggestedCommand(command) })
-            .id('workbench-tools-pane').layoutWeight(this.toolsOpen ? 1 : 0).height('100%')
+          Column() {
+            ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
+              paneVisible: this.toolsOpen && this.workspaceVisible(),
+              railHidden: this.railHidden, fullscreen: this.toolFullscreen(),
+              chatHidden: !this.chatVisible(),
+              onLayoutAction: (action: WorkbenchLayoutAction) => this.changeLayout(action),
+              onSelect: (id: string) => this.selectTool(id),
+              onAdd: (kind: ToolKind) => this.openTool(kind, kind === 'terminal'), onClose: (id: string) => this.closeTool(id),
+              onReturnChat: () => this.returnToChat(),
+              onMaximize: () => this.toggleToolFullscreen(),
+              onManageCredentials: (id: string, generation: number) => this.openCredentialsForTerminal(id, generation),
+              onManageWorkspaceCredentials: () => this.navigateSafely(() => this.openSettingsPage('credentials')) })
+              .width(this.toolContentWidth()).height('100%')
+          }.id('workbench-tools-pane').width(this.toolVisibleWidth()).height('100%')
+            .alignItems(HorizontalAlign.Start).clip(this.splitOverdrag > 0)
             .visibility(this.toolsOpen ? Visibility.Visible : Visibility.None)
       }.width('100%').layoutWeight(1)
     }.width('100%').height('100%')
@@ -1398,16 +1502,12 @@ struct Index {
   private emptyWorkspace() {
     Column({ space: 8 }) {
       Row({ space: 4 }) {
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'panel-left', iconSize: 18 }) }
-          .id('empty-workspace-projects').width(44).height(44).padding(0).borderRadius(6)
-          .backgroundColor(Color.Transparent).accessibilityText('打开项目列表')
-          .onClick(() => this.changeLayout('projects'))
         Text('工作区').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       }.width('100%')
       Text(this.configuredHosts().length === 0 ? '添加 SSH 连接后即可开始。' : '打开项目列表，选择或新建会话。')
         .fontSize(13).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.configuredHosts().length === 0 ? '添加连接' : '新建会话', icon: 'plus', color: $r('app.color.text_primary'), textSize: 13 })
+        ActionLabel({ label: this.configuredHosts().length === 0 ? '添加连接' : '新建会话', icon: this.configuredHosts().length === 0 ? 'plus' : 'compose', color: $r('app.color.text_primary'), textSize: 13 })
       }.accessibilityText(this.configuredHosts().length === 0 ? '添加 SSH 连接' : '新建会话')
         .id('empty-workspace-action').height(44).fontSize(13).padding({ left: 14, right: 14 }).borderRadius(8)
         .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
@@ -1436,9 +1536,6 @@ struct Index {
               .id('drawer-add').width(44).height(44).padding(0).borderRadius(6)
               .backgroundColor(Color.Transparent).accessibilityText('新建项目').onClick(() => this.openProject())
           }
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'panel-left' }) }
-            .id('project-navigation-collapse').width(44).height(44).padding(0).borderRadius(6)
-            .backgroundColor(Color.Transparent).accessibilityText('收起项目列表').onClick(() => this.closeProjectNavigation())
         }.width('100%').height(44).padding({ left: 18, right: 4 })
         if ((this.projectListMode === 'manage')) Text('点选项目或会话进行管理').fontSize(11).fontColor($r('app.color.text_muted'))
           .width('100%').padding({ left: 12, top: 4, bottom: 4 })
@@ -1476,7 +1573,7 @@ struct Index {
       Column().width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).hitTestBehavior(HitTestMode.None)
       Column() {
-        if (this.leaveConfirm && !this.creationDialogOpen()) this.navigationGuardBar()
+        if (this.leaveConfirm && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() })
         Column() {
           if (this.projectPageOpen && !this.projectInDialog) this.projectPage()
           else if (this.managedKind) this.historyPage()
@@ -1488,347 +1585,13 @@ struct Index {
   }
 
   @Builder
-  private field(label: string, value: string, placeholder: string, changed: (value: string) => void) {
-    Column({ space: 5 }) {
-      Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      TextInput({ text: value, placeholder }).height(44).fontSize(16).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-        .placeholderColor($r('app.color.text_muted')).onChange(changed)
-    }.width('100%').alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  private settingsRow(id: string, icon: string, title: string, description: string, detail: string, action: () => void) {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: 12 }) {
-        WorkbenchIcon({ name: icon, iconSize: 20 })
-        Column({ space: 4 }) {
-          Text(title).fontSize(15).fontColor($r('app.color.text_primary')).width('100%')
-          Text(description).fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        if (detail.length > 0) Text(detail).fontSize(12).fontColor($r('app.color.text_muted'))
-        WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
-      }.width('100%').padding({ left: 14, right: 12, top: 14, bottom: 14 })
-    }.id(id).width('100%').constraintSize({ minHeight: 64 }).padding(0).borderRadius(10)
-      .backgroundColor($r('app.color.raised_background')).accessibilityText(title).onClick(action)
-  }
-
-  @Builder
-  private settingsOverview() {
-    Column({ space: 10 }) {
-      Text('工作区').fontSize(12).fontColor($r('app.color.text_muted')).width('100%')
-      this.settingsRow('settings-connections', 'server', 'SSH 连接', '管理远程机器与连接配置',
-        this.configuredHosts().length + ' 台', (): void => this.openSettingsPage('connections'))
-      this.settingsRow('settings-credentials', 'shield', '密钥与密码', '生成、导入与管理登录凭据',
-        this.credentials.length + ' 项', (): void => this.openSettingsPage('credentials'))
-      this.settingsRow('settings-accounts', 'agent', '模型与账号', '统一管理模型服务和 API Key',
-        this.agentAccounts.length + ' 项', (): void => this.openSettingsPage('accounts'))
-      this.settingsRow('settings-terminal', 'terminal', '终端外观', '字体、图标与字号', '', (): void => this.openSettingsPage('terminal'))
-      this.settingsRow('settings-plugins', 'settings', '内置插件', '查看随远端组件提供的能力', '', (): void => this.openSettingsPage('plugins'))
-    }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  private connectionSettings() {
-    Column({ space: 10 }) {
-      if (this.configuredHosts().length === 0) {
-        Column({ space: 6 }) {
-          Text('还没有 SSH 连接').fontSize(13).fontColor($r('app.color.text_primary'))
-          Text('添加机器后，可在项目中绑定它的远程目录。').fontSize(12).lineHeight(18)
-            .fontColor($r('app.color.text_secondary'))
-        }.id('settings-hosts-empty').width('100%').padding(14).alignItems(HorizontalAlign.Start)
-          .borderRadius(8).backgroundColor($r('app.color.raised_background'))
-      }
-      ForEach(this.configuredHosts(), (host: HostProfile) => {
-        Button({ type: ButtonType.Normal }) {
-          Row({ space: 10 }) {
-            WorkbenchIcon({ name: 'server', iconSize: 19 })
-            Column({ space: 4 }) {
-              Text(host.name).fontSize(14).fontColor($r('app.color.text_primary')).maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-              Text(host.username + '@' + host.hostname + ':' + host.port.toString())
-                .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            Text('已保存').fontSize(10).fontColor($r('app.color.text_muted'))
-            WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
-          }.width('100%').padding(12)
-        }.id('settings-host-' + host.id).width('100%').constraintSize({ minHeight: 60 }).padding(0).borderRadius(8)
-          .backgroundColor($r('app.color.raised_background')).accessibilityText('编辑连接 ' + host.name)
-          .onClick(() => this.openHost(host))
-      }, (host: HostProfile) => host.id)
-      Text('连接配置在这里管理。进入项目终端后进行指纹确认和身份认证。').fontSize(11).lineHeight(17)
-        .fontColor($r('app.color.text_muted')).width('100%')
-    }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  private settingsPage() {
-    Row() {
-      if (settingsUseSplit(this.viewportWidth)) {
-        SettingsSidebar({ selected: settingsCategory(this.settingsPages), hostCount: this.configuredHosts().length,
-          credentialCount: this.credentials.length, accountCount: this.agentAccounts.length, onSelect: (category: SettingsCategory) => this.selectSettingsCategory(category),
-          onExit: () => this.exitSettings() })
-          .width(settingsSidebarWidth(this.viewportWidth)).height('100%').enabled(!this.hostDeleteBusy)
-      }
-      // Keep a single detail subtree: changing width must not remount editors or discard drafts.
-      Column() {
-        if (this.activeSettingsPage() === 'credentials') {
-          CredentialsPage({ hosts: this.configuredHosts(), viewportWidth: this.settingsDetailWidth(), backRequest: this.credentialsBack,
-            rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.credentialsLeaveRequest,
-            selectionMode: this.credentialSelectionMode, selectionKind: this.credentialSelectionKind,
-            onEditorState: (state: EditorStatus) => { this.credentialsEditorState = state; },
-            onLeaveAllowed: (_id: number) => this.finishPendingNavigation(), onLeaveCancelled: (_id: number) => this.cancelPendingNavigation(),
-            onSelected: (credential: CredentialInfo) => this.selectCredentialFromManager(credential),
-            onClose: () => this.returnFromSettingsPage(), onChanged: () => { this.refreshCredentials(); },
-            onDeleted: (id: string) => this.credentialDeleted(id) })
-        } else if (this.activeSettingsPage() === 'accounts') {
-          AgentAccountsPage({ viewportWidth: this.settingsDetailWidth(), backRequest: this.accountsBack,
-            rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.accountsLeaveRequest,
-            onEditorState: (state: EditorStatus) => { this.accountsEditorState = state; },
-            onLeaveAllowed: (_id: number) => this.finishPendingNavigation(), onLeaveCancelled: (_id: number) => this.cancelPendingNavigation(),
-            onClose: () => this.returnFromSettingsPage(), onChanged: () => { this.refreshAgentAccounts(); },
-            onVerify: (account: AgentAccountInfo) => this.verifyAgentAccount(account) })
-        } else if (this.activeSettingsPage() === 'terminal') {
-          TerminalAppearancePage({ preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
-            rootBackVisible: this.settingsDetailBackVisible(), onChange: (value: TerminalPreferences) => this.saveTerminalPreferences(value),
-            onClose: () => this.returnFromSettingsPage() })
-        } else this.settingsDetailPage()
-      }.id('settings-detail').layoutWeight(1).height('100%')
-    }.id('settings-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
-  }
-
-  @Builder
-  private settingsDetailPage() {
-    Column() {
-      Row({ space: 4 }) {
-        if (this.settingsDetailBackVisible()) {
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
-            .id('settings-page-back').width(44).height(44).padding(0).borderRadius(0)
-            .backgroundColor(Color.Transparent).accessibilityText(this.settingsBackLabel())
-            .enabled(!this.hostDeleteBusy)
-            .onClick(() => this.returnFromSettingsPage())
-        }
-        Text(this.settingsPageTitle()).fontSize(17).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary')).layoutWeight(1)
-          .padding({ left: this.settingsDetailBackVisible() ? 0 : 16 })
-        if (this.activeSettingsPage() === 'connections') {
-          Button({ type: ButtonType.Normal }) {
-            Row({ space: 4 }) {
-              WorkbenchIcon({ name: 'plus', iconSize: 17 })
-              Text('添加').fontSize(13).fontColor($r('app.color.text_primary'))
-            }
-          }.id('settings-add-host').height(44).padding({ left: 12, right: 12 }).borderRadius(0)
-            .backgroundColor(Color.Transparent).accessibilityText('添加 SSH 连接').onClick(() => this.openHost())
-        }
-        if (this.activeSettingsPage() === 'host' && this.editingHostId && !this.hostDeleteConfirm) {
-          Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: '删除', icon: 'trash', color: $r('app.color.error_color'), textSize: 13 })
-          }.accessibilityText('删除').id('host-delete').height(44).fontSize(13)
-            .padding({ left: 16, right: 16 }).backgroundColor(Color.Transparent).fontColor($r('app.color.error_color'))
-            .accessibilityText('删除已保存的连接').onClick(() => this.requestHostRemoval())
-        }
-      }.height(44).width('100%').padding({ right: 4 })
-        .border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
-      Scroll(this.settingsScroller) {
-        Column() {
-          if (this.activeSettingsPage() === 'overview') this.settingsOverview()
-          else if (this.activeSettingsPage() === 'connections') this.connectionSettings()
-          else if (this.activeSettingsPage() === 'plugins') this.builtinPlugins()
-          else if (this.hostDeleteConfirm) this.hostRemovalConfirmation()
-          else this.hostForm()
-        }.width(Math.min(680, this.settingsDetailWidth()))
-      }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
-    }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
-  }
-
-  @Builder
-  private manageCredentialsMenuLabel() {
-    ActionLabel({ label: '管理凭据', icon: 'key', textSize: 16, iconSize: 18 }).height(44)
-  }
-
-  @Builder
-  private credentialMenu() {
-    Menu() {
-      MenuItem({ content: '每次连接时输入' }).onClick(() => { this.formCredentialId = ''; })
-      ForEach(this.credentials.filter((item: CredentialInfo) => item.kind === this.formAuth), (item: CredentialInfo) => {
-        MenuItem({ content: item.name }).onClick(() => { this.formCredentialId = item.id; })
-      }, (item: CredentialInfo) => item.id)
-      MenuItem(this.manageCredentialsMenuLabel).accessibilityText('管理密钥与密码').onClick(() => {
-        this.clearCredentialReturn(); this.credentialSelectionMode = true; this.credentialSelectionKind = this.formAuth; this.openSettingsPage('credentials');
-      })
-    }
-  }
-
-  @Builder
-  private hostRemovalConfirmation() {
-    Column({ space: 16 }) {
-      Text('删除「' + (this.hosts.find((host: HostProfile) => host.id === this.editingHostId)?.name ?? '') + '」？')
-        .fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text(this.hostRemovalDescription()).id('host-delete-impact').fontSize(14).lineHeight(22).fontColor($r('app.color.text_primary'))
-      Text('密钥、密码和远程文件会保留。使用其他机器请新建项目，原会话仍保留历史记录。')
-        .fontSize(13).lineHeight(21).fontColor($r('app.color.text_secondary'))
-      if (this.formError) Text(this.formError).fontSize(13).fontColor($r('app.color.error_color'))
-      Row({ space: 12 }) {
-        Button('取消', { type: ButtonType.Normal }).id('host-delete-cancel').height(44).layoutWeight(1).borderRadius(8)
-          .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background')).enabled(!this.hostDeleteBusy)
-          .onClick(() => { this.hostDeleteConfirm = false; this.formError = ''; })
-        Button(this.hostDeleteBusy ? '正在删除…' : '确认删除', { type: ButtonType.Normal }).id('host-delete-confirm')
-          .height(44).layoutWeight(1).borderRadius(8).fontColor($r('app.color.error_color'))
-          .backgroundColor($r('app.color.raised_background')).enabled(!this.hostDeleteBusy).onClick(() => this.deleteSavedHost())
-      }.width('100%')
-    }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  private hostForm() {
-    Column({ space: 12 }) {
-      this.field('名称', this.formName, '例如 Mac mini', (value: string) => { this.formName = value; })
-      this.field('主机地址', this.formAddress, 'IP 地址或域名', (value: string) => { this.formAddress = value; })
-      this.field('用户名', this.formUser, '例如 dev', (value: string) => { this.formUser = value; })
-      this.field('端口', this.formPort, '22', (value: string) => { this.formPort = value; })
-      Text('认证方式').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      Row({ space: 8 }) {
-        Button('SSH 密钥', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1)
-          .fontColor($r('app.color.text_primary')).backgroundColor(this.formAuth === 'privateKey' ? $r('app.color.selected_background') : $r('app.color.raised_background'))
-          .onClick(() => { if (this.formAuth !== 'privateKey') this.formCredentialId = ''; this.formAuth = 'privateKey'; })
-        Button('密码', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1)
-          .fontColor($r('app.color.text_primary')).backgroundColor(this.formAuth === 'password' ? $r('app.color.selected_background') : $r('app.color.raised_background'))
-          .onClick(() => { if (this.formAuth !== 'password') this.formCredentialId = ''; this.formAuth = 'password'; })
-      }
-      Text('登录凭据').fontSize(12).fontColor($r('app.color.text_secondary'))
-      Button({ type: ButtonType.Normal }) {
-        Row() {
-          Text(this.formCredentialId ? (this.credentials.find((item: CredentialInfo) => item.id === this.formCredentialId)?.name ?? '凭据不可用，请重新选择') : '每次连接时输入')
-            .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          WorkbenchIcon({ name: 'chevron-down', iconSize: 16 })
-        }.width('100%')
-      }.id('host-credential-select').height(44).width('100%').padding({ left: 12, right: 12 }).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).bindMenu(this.credentialMenu)
-      Text('连接验证主机指纹后使用所选凭据。凭据加密保存在本机，连接配置只记录绑定关系。')
-        .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
-      if (this.formError) Text(this.formError).fontSize(12).fontColor($r('app.color.error_color'))
-      Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: '测试连接', icon: 'terminal', color: $r('app.color.text_primary'), textSize: 13 })
-      }.accessibilityText('连接测试 · 打开终端').id('host-test').width('100%').height(44).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.openConnectionPage())
-      Button('保存连接', { type: ButtonType.Normal }).id('host-save').width('100%').height(44).borderRadius(8)
-        .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).onClick(() => this.saveHost())
-    }.padding(16).width('100%').alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  private newProjectMenuLabel() { ActionLabel({ label: '新建项目', icon: 'plus', textSize: 16, iconSize: 18 }) }
-
-  @Builder
-  private newTaskProjectsMenu() {
-    Menu() {
-      ForEach(this.projects.filter((project: ProjectProfile) => !project.isDemo && !project.archived), (project: ProjectProfile) => {
-        MenuItem({ content: project.name }).onClick(() => this.selectNewProject(project.id))
-      }, (project: ProjectProfile) => project.id)
-      MenuItem(this.newProjectMenuLabel).accessibilityText('新建项目').onClick(() => this.openProject(undefined, true))
-    }
-  }
-
-  @Builder
-  private newTaskForm() {
-    Column({ space: 8 }) {
-      Text('项目').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: 8 }) {
-          Text(this.selectedProject()?.name ?? '选择项目').fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          WorkbenchIcon({ name: 'chevron-down', iconSize: 14 })
-        }.width('100%').padding(10)
-      }.id('new-task-project').width('100%').height(44).padding(0).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).bindMenu(this.newTaskProjectsMenu)
-      Row({ space: 8 }) {
-        WorkbenchIcon({ name: 'server', iconSize: 16 })
-        Column({ space: 3 }) {
-          Text(this.projectHostLabel(this.selectedProject())).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.selectedProject()?.locations[0]?.directory ?? '尚未配置工作目录').fontSize(12)
-            .fontColor($r('app.color.text_muted')).width('100%').maxLines(2).wordBreak(WordBreak.BREAK_ALL)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      }.id('new-task-project-address').width('100%').padding({ top: 4, bottom: 4 })
-      if (this.selectedProject()?.locations.length === 0) {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '配置项目', icon: 'edit', color: $r('app.color.text_primary'), textSize: 13 })
-        }.id('new-task-configure-project').height(44).onClick(() => this.openProject(this.selectedProject(), true))
-      } else if (!this.newTaskLocation()) {
-        Text('项目连接已移除，历史会话仍保留。可从项目菜单新建项目。').fontSize(12)
-          .fontColor($r('app.color.text_secondary')).width('100%')
-      }
-      TextInput({ text: this.newPrompt, placeholder: '会话名称（可选）' }).id('new-task-prompt').width('100%').height(44).fontSize(14)
-        .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
-        .onChange((value: string) => { this.newPrompt = value; })
-      if (this.formError) Text(this.formError).fontSize(12).fontColor($r('app.color.error_color'))
-    }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  private dialog() {
-    Column() {
-      Row() {
-        Text('语音输入')
-          .fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close' }) }
-          .id('dialog-close').width(44).height(44).padding(0).borderRadius(6).backgroundColor(Color.Transparent)
-          .accessibilityText('关闭并返回上一层').onClick(() => this.closeOverlay())
-      }.height(48).width('100%').padding({ left: 16, right: 4 })
-      Scroll(this.dialogScroller) {
-        Column() {
-          Column({ space: 16 }) {
-            WorkbenchIcon({ name: 'mic', iconSize: 32 })
-            Text(this.voiceStatus).fontSize(14).fontColor($r('app.color.text_primary')).textAlign(TextAlign.Center)
-            if (this.voiceBusy) Text(`${this.voiceSeconds} 秒`).fontSize(13).fontColor($r('app.color.text_secondary'))
-            Text('普通话 · 系统识别，转成文字并保存为本机草稿').fontSize(12)
-              .fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
-            Row({ space: 12 }) {
-              Button('取消', { type: ButtonType.Normal }).height(44).layoutWeight(1)
-                .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-                .onClick(() => this.closeOverlay())
-              if (this.voiceBusy) {
-                Button('完成转写', { type: ButtonType.Normal }).height(44).layoutWeight(1)
-                  .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content'))
-                  .enabled(this.voiceStatus === '正在聆听').onClick(() => { this.finishVoice(); })
-              } else {
-                Button({ type: ButtonType.Normal }) {
-                  ActionLabel({ label: '重试', icon: 'refresh', color: $r('app.color.accent_content'), textSize: 13 })
-                }.accessibilityText('重试').height(44).layoutWeight(1)
-                  .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content'))
-                  .onClick(() => { this.startVoice(); })
-              }
-            }.width('100%')
-          }.width('100%').padding(24)
-        }
-      }.width('100%').constraintSize({ maxHeight: '80%' }).scrollBar(BarState.Auto)
-    }.id('workbench-dialog').width(Math.min(440, this.viewportWidth - 24)).constraintSize({ maxHeight: '94%' })
-      .borderRadius(14).backgroundColor($r('app.color.panel_background')).clip(true)
-  }
-
-  @Builder
-  private navigationGuardBar() {
-    if (this.leaveConfirm) {
-      Column({ space: 4 }) {
-        Text('还有未保存的修改，是否放弃后离开？').fontSize(13).fontColor($r('app.color.text_primary'))
-        Column({ space: 4 }) {
-          Button('继续编辑', { type: ButtonType.Normal }).height(44).width('100%').fontSize(13).onClick(() => this.cancelPendingNavigation())
-          Button('放弃修改', { type: ButtonType.Normal }).height(44).width('100%').fontSize(13).onClick(() => this.finishPendingNavigation())
-        }.width('100%')
-      }.width('100%').padding(12).backgroundColor($r('app.color.raised_background'))
-    }
-  }
-
-  @Builder
   private projectPage() {
     Column() {
       Row() {
         this.iconButton('chevron-left', '返回项目管理', () => this.closeProjectPage())
         Text('项目设置').fontSize(16).fontColor($r('app.color.text_primary')).layoutWeight(1)
       }.width('100%').height(44)
-      if (this.formError) Text(this.formError).fontSize(13).fontColor($r('app.color.error_color')).padding(12)
+      if (this.projectError) Text(this.projectError).fontSize(13).fontColor($r('app.color.error_color')).padding(12)
       if (this.configuredHosts().length === 0) {
         Button({ type: ButtonType.Normal }) {
           ActionLabel({ label: '添加连接', icon: 'plus', color: $r('app.color.accent_content'), textSize: 13 })
@@ -1848,14 +1611,17 @@ struct Index {
     if (this.projectPageOpen) {
       Scroll(this.projectScroller) {
         Column({ space: 0 }) {
-          if (this.formError) Text(this.formError).fontSize(13).fontColor($r('app.color.error_color')).padding(16)
+          if (this.projectError && !this.projectDirectoryOpen) Text(this.projectError).fontSize(13).fontColor($r('app.color.error_color')).padding(16)
           if (this.configuredHosts().length === 0) {
             Button('添加 SSH 连接', { type: ButtonType.Normal }).id('creation-add-connection').height(44)
               .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
               .onClick(() => this.addConnectionFromWorkspace())
           }
           ProjectEditor({ project: this.projectDraft, initialHostId: this.projectInitialHostId, hosts: this.configuredHosts(),
-            compact: creationDialogSize(this.viewportWidth, this.viewportHeight, true).width < 360,
+            compact: creationDialogSize(this.viewportWidth, this.viewportHeight, true, this.projectDirectoryOpen).width < 360,
+            directoryPickerHeight: creationDialogSize(this.viewportWidth, this.viewportHeight, true, this.projectDirectoryOpen).height - 120,
+            directoryBackRequest: this.projectDirectoryBackRequest, directoryUseRequest: this.projectDirectoryUseRequest,
+            onDirectoryState: (open: boolean, ready: boolean) => { this.projectDirectoryOpen = open; this.projectDirectoryReady = ready; },
             saving: this.projectSaving, showSaveButton: false, saveRequest: this.projectSaveRequest,
             leaveRequest: this.projectLeaveRequest, onEditorState: (state: EditorStatus) => { this.projectEditorState = state; },
             onLeaveAllowed: (_id: number) => this.finishPendingNavigation(), onLeaveCancelled: (_id: number) => this.cancelPendingNavigation(),
@@ -1864,43 +1630,37 @@ struct Index {
         }.width('100%')
       }.id('creation-project-content').width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3)
     } else {
-      Scroll(this.newSessionScroller) {
-        Column({ space: 0 }) {
-          this.navigationGuardBar()
-          Column() { this.newTaskForm() }.width('100%').enabled(!this.leaveConfirm)
-        }.width('100%')
-      }.id('creation-session-content').width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3)
+      ProjectSessionPicker({ projects: this.sessionProjects(), hosts: this.configuredHosts(),
+        onSelect: (id: string) => this.createTask(id), onNewProject: () => this.openProject(undefined, true) })
     }
   }
 
   @Builder
   private creationFooter() {
     Row({ space: 10 }) {
-      Button(this.projectPageOpen && this.projectReturnSession !== undefined ? '返回' : '取消', { type: ButtonType.Normal })
+      Button(this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession ? '返回' : '取消', { type: ButtonType.Normal })
         .id('creation-dialog-cancel').height(44).width(88).borderRadius(8).fontSize(14)
         .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
         .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => this.closeCreationDialog())
-      if (this.projectPageOpen) {
+      if (this.projectDirectoryOpen) {
+        Button('使用此目录', { type: ButtonType.Normal }).id('creation-directory-use').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
+          .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).enabled(this.projectDirectoryReady)
+          .onClick(() => { this.projectDirectoryUseRequest++; })
+      } else if (this.projectPageOpen) {
         Button(this.projectSaving ? '正在保存…' : '保存项目', { type: ButtonType.Normal })
           .id('creation-project-save').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
           .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content'))
           .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => { this.projectSaveRequest += 1; })
-      } else {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '创建会话', icon: 'plus', color: $r('app.color.accent_content'), textSize: 14 })
-        }.id('new-task-create').height(44).layoutWeight(1).borderRadius(8)
-          .backgroundColor($r('app.color.accent_color')).enabled(!this.leaveConfirm && this.newTaskLocation() !== undefined)
-          .accessibilityText('创建会话并打开 SSH 终端').onClick(() => this.createTask())
       }
     }.width('100%').padding(12).border({ width: { top: 0.5 }, color: $r('app.color.divider_color') })
   }
 
   @Builder
   private creationModal() {
-    CreationDialog({ title: this.projectPageOpen ? (this.projects.some((project: ProjectProfile) => project.id === this.projectDraft.id) ? '项目设置' : '新建项目') : '新建会话',
-      dialogWidth: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen).width,
-      dialogHeight: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen).height,
-      back: this.projectPageOpen && this.projectReturnSession !== undefined, busy: this.projectSaving || this.projectExitPending,
+    CreationDialog({ title: this.projectDirectoryOpen ? '选择工作目录' : this.projectPageOpen ? (this.projects.some((project: ProjectProfile) => project.id === this.projectDraft.id) ? '项目设置' : '新建项目') : '选择项目',
+      dialogWidth: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).width,
+      dialogHeight: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).height,
+      back: this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession, busy: this.projectSaving || this.projectExitPending,
       body: (): void => { this.creationBody(); }, footer: (): void => { this.creationFooter(); },
       onDismiss: () => this.closeCreationDialog() })
   }
@@ -1944,10 +1704,33 @@ struct Index {
         }.width('100%').padding(12)
       }
       TerminalPane({ host: this.connectionHost, sessionId: this.connectionSessionId, directory: '~/',
-        onStateChanged: (id: string, state: TerminalState) => { if (id === this.connectionSessionId) this.connectionReady = state.phase === 'ready'; },
+        onStateChanged: (id: string, state: SshConnectionState) => { if (id === this.connectionSessionId) this.connectionReady = state.phase === 'ready'; },
         onManageCredentials: (id: string, generation: number) => this.openCredentialsForTerminal(id, generation) })
         .width('100%').layoutWeight(1)
     }.id('connection-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+  }
+
+  @Builder
+  private settingsPage() {
+    SettingsPage({ settingsPages: this.settingsPages, viewportWidth: this.viewportWidth,
+      hosts: this.configuredHosts(), credentials: this.credentials, agentAccounts: this.agentAccounts,
+      terminalPreferences: this.terminalPreferences, hostEditor: this.hostEditor, editors: this.settingsEditors,
+      scrollRequest: this.settingsScrollRequest, backLabel: this.settingsBackLabel(),
+      removalDescription: this.hostEditor.deleteConfirm ? this.hostRemovalDescription() : '',
+      onOpenPage: (page: SettingsPageRoute) => this.openSettingsPage(page),
+      onSelectCategory: (category: SettingsCategory) => this.selectSettingsCategory(category),
+      onExit: () => this.exitSettings(), onBack: () => this.returnFromSettingsPage(),
+      onOpenHost: (host?: HostProfile) => this.openHost(host), onRequestHostRemoval: () => this.requestHostRemoval(),
+      onDeleteHost: () => this.deleteSavedHost(), onSaveHost: () => this.saveHost(), onTestHost: () => this.openConnectionPage(),
+      onManageCredentials: (kind: string) => {
+        this.clearCredentialReturn(); this.settingsEditors.credentialSelectionMode = true;
+        this.settingsEditors.credentialSelectionKind = kind; this.openSettingsPage('credentials');
+      },
+      onSelectCredential: (credential: CredentialInfo) => this.selectCredentialFromManager(credential),
+      onCredentialsChanged: () => this.refreshCredentials(), onCredentialDeleted: (id: string) => this.credentialDeleted(id),
+      onAccountsChanged: () => this.refreshAgentAccounts(), onVerifyAccount: (account: AgentAccountInfo) => this.verifyAgentAccount(account),
+      onTerminalChange: (preferences: TerminalPreferences) => this.saveTerminalPreferences(preferences),
+      onLeaveAllowed: () => this.finishPendingNavigation(), onLeaveCancelled: () => this.cancelPendingNavigation() })
   }
 
   build() {
@@ -1972,7 +1755,7 @@ struct Index {
           } else if (this.selectedTaskId && this.tasks.length > 0 && this.hosts.length > 0) this.workbench()
           else this.emptyWorkspace()
         }.layoutWeight(1).height('100%')
-      }.id('workbench-surface').width('100%').height('100%')
+      }.id('workbench-surface').width('100%').height(this.workbenchHeight()).position({ x: 0, y: 0 })
         .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
         .visibility(this.settingsPages.length > 0 || this.setupOpen || this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
       if (this.taskDrawerVisible()) {
@@ -1981,14 +1764,26 @@ struct Index {
       }
       if (this.ready) {
         // One sidebar instance moves between docked and overlay placement, retaining form state on folding.
-        Row() { this.taskDrawer() }.width(this.projectDrawerWidth()).height('100%')
+        Row() { this.taskDrawer() }.width(this.projectDrawerWidth()).height(this.workbenchHeight())
           .position({ x: 0, y: 0 }).alignItems(VerticalAlign.Top)
           .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
-      if (this.settingsPages.length > 0 && !this.connectionOpen) this.settingsPage()
+      if (this.ready && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
+        !this.toolFullscreen() && !this.creationDialogOpen() && this.activeOverlay !== 'voice') {
+        ProjectSidebarHandle({ expanded: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
+          onToggle: () => this.changeLayout('projects') })
+          .position({ x: this.pinnedProjectsVisible() || this.taskDrawerVisible() ? this.projectDrawerWidth() - 22 : 0,
+            y: Math.max(0, (this.viewportHeight - 56) / 2) })
+      }
+      if (this.settingsPages.length > 0) {
+        Column() { this.settingsPage() }.width('100%').height('100%')
+          .visibility(this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
+          .enabled(!this.connectionOpen)
+          .accessibilityLevel(this.connectionOpen ? 'no-hide-descendants' : 'auto')
+      }
       if (this.setupOpen) {
-        SetupPane({ draft: this.setupDraft, hosts: this.configuredHosts(), viewportWidth: this.viewportWidth, error: this.setupError,
+        SetupPane({ directoryBackRequest: this.setupDirectoryBackRequest, onDirectoryState: (open: boolean) => { this.setupDirectoryOpen = open; }, draft: this.setupDraft, hosts: this.configuredHosts(), viewportWidth: this.viewportWidth, error: this.setupError,
           credentials: this.credentials, selectedCredentialId: this.setupCredentialId, onCredential: (id: string) => { this.setupCredentialId = id; },
           onChange: (field: string, value: string) => this.updateSetup(field, value), onHost: (id: string) => this.selectSetupHost(id),
           onNext: () => this.nextSetup(), onBack: () => this.setupBack(), onLater: () => this.pauseSetup() }).enabled(!this.setupSaving)
@@ -1997,9 +1792,11 @@ struct Index {
       if (this.activeOverlay === 'voice') {
         Column().id('dialog-dismiss').width('100%').height('100%').backgroundColor('#66000000')
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).onClick(() => this.closeOverlay())
-        this.dialog()
+        VoiceInputDialog({ viewportWidth: this.viewportWidth, taskId: this.voiceTaskId,
+          onText: (taskId: string, text: string) => this.applyVoiceText(taskId, text), onClose: () => this.closeOverlay(),
+          onCompleted: () => { this.dismissOverlays(); this.toast('语音识别已结束，请检查输入框中的文字'); } })
       }
-      Column() { if (!this.sidebarFormOpen() && !this.creationDialogOpen()) this.navigationGuardBar() }.width('100%').height('100%').justifyContent(FlexAlign.Start)
+      Column() { if (!this.sidebarFormOpen() && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() }) }.width('100%').height('100%').justifyContent(FlexAlign.Start)
         .hitTestBehavior(this.leaveConfirm && !this.sidebarFormOpen() && !this.creationDialogOpen() ? HitTestMode.Default : HitTestMode.None)
       if (this.creationDialogOpen()) {
         Column().id('creation-dialog-scrim').width('100%').height('100%').backgroundColor('#80000000')

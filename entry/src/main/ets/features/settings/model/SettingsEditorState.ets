@@ -1,0 +1,14 @@
+import { EditorStatus } from '../../../shared/model/EditorStatus';
+
+/** Explicit editor requests shared by settings navigation and its detail components. */
+@Observed
+export class SettingsEditorState {
+  credentialsEditorState: EditorStatus = { dirty: false, busy: false };
+  credentialsLeaveRequest: number = 0;
+  credentialsBack: number = 0;
+  credentialSelectionMode: boolean = false;
+  credentialSelectionKind: string = '';
+  accountsEditorState: EditorStatus = { dirty: false, busy: false };
+  accountsLeaveRequest: number = 0;
+  accountsBack: number = 0;
+}

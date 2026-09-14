@@ -1,0 +1,327 @@
+import { TaskAttachment } from './TaskAttachment';
+import { SetupDraft } from './Onboarding';
+import { HostProfile } from '../ssh/HostProfile';
+import { AgentContentBlock, AgentMessageStatus } from '../agent/AgentProtocol';
+
+export const CURRENT_WORKBENCH_VERSION: number = 4;
+export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
+export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'file';
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  text: string;
+  time: string;
+  runId?: string;
+  content?: AgentContentBlock[];
+  status?: AgentMessageStatus;
+  error?: string;
+}
+
+export interface ProjectLocation {
+  id: string;
+  hostId: string;
+  directory: string;
+  label: string;
+  retired?: boolean;
+}
+
+export interface ProjectProfile {
+  id: string;
+  name: string;
+  /** A project owns one execution address, including a retired address retained with its history. */
+  locations: ProjectLocation[];
+  defaultLocationId: string;
+  archived?: boolean;
+}
+
+export interface TaskSession {
+  id: string;
+  title: string;
+  hostId: string;
+  project: string;
+  projectId: string;
+  locationId: string;
+  directory: string;
+  agent: 'pi';
+  status: TaskStatus;
+  draft: string;
+  attachments?: TaskAttachment[];
+  messages: ChatMessage[];
+  reviewed: boolean;
+  archived?: boolean;
+}
+
+export interface ToolSession {
+  id: string;
+  kind: ToolKind;
+  label: string;
+  input: string;
+  output: string;
+  filePath: string;
+}
+
+export const TERMINAL_GROUP_ID: string = 'terminal-group';
+
+export interface ToolRailEntry {
+  id: string;
+  kind: ToolKind;
+  label: string;
+}
+
+export interface ProjectWorkspace {
+  id: string;
+  hostId: string;
+  directory: string;
+  tabs: ToolSession[];
+  activeTabId: string;
+  activeTerminalId?: string;
+  toolsVisible?: boolean;
+}
+
+export interface ProjectNavigationState {
+  collapsedHostIds: string[];
+  collapsedProjectIds: string[];
+}
+
+export interface PersistedWorkbench {
+  projectNavigation?: ProjectNavigationState;
+  setupDraft?: SetupDraft;
+  version: number;
+  hosts: HostProfile[];
+  projects: ProjectProfile[];
+  tasks: TaskSession[];
+  workspaces: ProjectWorkspace[];
+  selectedTaskId: string;
+}
+
+let nextId: number = 0;
+
+function makeId(prefix: string): string {
+  nextId += 1;
+  return `${prefix}-${Date.now()}-${nextId}`;
+}
+
+export function emptyWorkbench(): PersistedWorkbench {
+  return { version: CURRENT_WORKBENCH_VERSION, hosts: [], projects: [], tasks: [], workspaces: [], selectedTaskId: '' };
+}
+
+export function workspaceKey(hostId: string, directory: string): string {
+  return `${encodeURIComponent(hostId)}:${encodeURIComponent(directory.trim())}`;
+}
+
+export function newTask(host: HostProfile, title: string, project: string,
+  directory: string): TaskSession {
+  if (host.removed === true) throw new Error('连接已删除，请在可用连接上新建项目');
+  return {
+    id: makeId('task'),
+    title: title.trim() || '新任务',
+    hostId: host.id,
+    project: project.trim() || '远程项目',
+    projectId: '', locationId: '',
+    directory: directory.trim(),
+    agent: 'pi',
+    status: 'idle',
+    draft: '',
+    messages: [],
+    reviewed: false
+  };
+}
+
+/** Unsent input stays recoverable locally without becoming a conversation in the sidebar. */
+export function isTaskDraft(task: TaskSession): boolean {
+  return task.status === 'idle' && !task.messages.some((message: ChatMessage) =>
+    message.role === 'user' || message.role === 'assistant');
+}
+
+export function reusableProjectDraft(tasks: TaskSession[], project: ProjectProfile,
+  location: ProjectLocation, selectedTaskId: string = ''): TaskSession | undefined {
+  const drafts = tasks.filter((task: TaskSession) => !task.archived && isTaskDraft(task) &&
+    task.projectId === project.id && task.locationId === location.id &&
+    task.hostId === location.hostId && task.directory === location.directory);
+  return drafts.find((task: TaskSession) => task.id === selectedTaskId) ??
+    drafts.find((task: TaskSession) => task.draft.trim().length > 0 || (task.attachments?.length ?? 0) > 0) ?? drafts[0];
+}
+
+export function normalizeDirectory(directory: string): string {
+  const value: string = directory.trim();
+  if (value === '/') return '/';
+  if (/^~\/+$/.test(value)) return '~/';
+  return value.replace(/\/+$/, '');
+}
+
+export function newProject(name: string): ProjectProfile {
+  return { id: makeId('project'), name: name.trim() || '新项目',
+    locations: [], defaultLocationId: '' };
+}
+
+export function activeProjectLocations(project: ProjectProfile): ProjectLocation[] {
+  return project.locations.filter((location: ProjectLocation) => location.retired !== true);
+}
+
+function projectWithLocations(project: ProjectProfile, locations: ProjectLocation[], preferred: string): ProjectProfile {
+  const active = locations.filter((location: ProjectLocation) => location.retired !== true);
+  return { id: project.id, name: project.name, archived: project.archived,
+    locations, defaultLocationId: active.some((location: ProjectLocation) => location.id === preferred) ?
+      preferred : (active[0]?.id ?? '') };
+}
+
+function locationPath(host: HostProfile, directory: string): string {
+  const path = normalizeDirectory(directory);
+  if (!/^(\/|~\/)/.test(path) || /[\r\n\0]/.test(path)) throw new Error('目录请使用绝对路径或 ~/ 开头的路径');
+  if (host.removed === true) throw new Error('连接已删除，请选择可用连接');
+  return path;
+}
+
+export function bindProjectLocation(project: ProjectProfile, host: HostProfile,
+  directory: string, label: string = ''): ProjectProfile {
+  const path = locationPath(host, directory);
+  const existing = project.locations.find((location: ProjectLocation) => location.hostId === host.id && location.directory === path);
+  if (existing && existing.retired !== true) return project;
+  if (project.locations.length > 0 && !existing) throw new Error('一个项目只能绑定一台机器的一个目录，请新建项目');
+  const location: ProjectLocation = { id: existing?.id ?? makeId('location'), hostId: host.id, directory: path,
+    label: label.trim() || existing?.label || path.split('/').filter((part: string) => part.length > 0).pop() || '/' };
+  const locations = existing ? project.locations.map((item: ProjectLocation) => item.id === existing.id ? location : item) :
+    project.locations.concat([location]);
+  return projectWithLocations(project, locations, project.defaultLocationId || location.id);
+}
+
+/** A saved project keeps its execution address; a different checkout is a new project. */
+export function replaceProjectLocation(project: ProjectProfile, locationId: string, host: HostProfile,
+  directory: string, label: string): ProjectProfile {
+  const original = project.locations.find((location: ProjectLocation) => location.id === locationId);
+  if (!original) throw new Error('项目目录已不存在');
+  const path = locationPath(host, directory);
+  if (original.hostId !== host.id || original.directory !== path)
+    throw new Error('更换机器或目录请新建项目，已有会话继续使用原来的环境');
+  const updated: ProjectLocation = { id: original.id, hostId: original.hostId, directory: original.directory,
+    label: label.trim() || original.label, retired: original.retired };
+  return projectWithLocations(project, project.locations.map((item: ProjectLocation) => item.id === locationId ? updated : item),
+    project.defaultLocationId);
+}
+
+export function retireProjectLocation(project: ProjectProfile, locationId: string): ProjectProfile {
+  const original = project.locations.find((location: ProjectLocation) => location.id === locationId);
+  if (!original || original.retired === true) return project;
+  const locations = project.locations.map((item: ProjectLocation): ProjectLocation => item.id === locationId ?
+    { id: item.id, hostId: item.hostId, directory: item.directory, label: item.label, retired: true } : item);
+  return projectWithLocations(project, locations, project.defaultLocationId);
+}
+
+export function newProjectTask(project: ProjectProfile, location: ProjectLocation,
+  host: HostProfile, title: string): TaskSession {
+  if (project.archived === true || location.retired === true || host.removed === true) throw new Error('项目连接不可用，请检查 SSH 连接');
+  if (project.locations.length !== 1 || !project.locations.some((item: ProjectLocation) => item.retired !== true && item.id === location.id &&
+    item.hostId === location.hostId && item.directory === location.directory) ||
+    location.hostId !== host.id) {
+    throw new Error('会话的机器或目录与项目不一致');
+  }
+  const task: TaskSession = newTask(host, title, project.name, location.directory);
+  task.projectId = project.id; task.locationId = location.id;
+  return task;
+}
+
+function toolLabel(kind: ToolKind): string {
+  if (kind === 'diff') {
+    return '改动';
+  }
+  if (kind === 'git') {
+    return 'Git 图';
+  }
+  if (kind === 'tree') {
+    return '文件树';
+  }
+  return '文件';
+}
+
+/** Permanent tool destinations are independent of the sessions opened inside them. */
+export function toolRailEntries(): ToolRailEntry[] {
+  return [
+    { id: TERMINAL_GROUP_ID, kind: 'terminal', label: '终端' },
+    { id: 'git-group', kind: 'git', label: 'Git 图' },
+    { id: 'diff-group', kind: 'diff', label: 'Diff' },
+    { id: 'tree-group', kind: 'tree', label: '文件浏览' }
+  ];
+}
+
+/** The displayed tool and its launcher must resolve the same saved selection. */
+export function activeWorkspaceTool(workspace: ProjectWorkspace): ToolSession | undefined {
+  if (workspace.activeTabId === TERMINAL_GROUP_ID) return undefined;
+  return workspace.tabs.find((tab: ToolSession) => tab.id === workspace.activeTabId) ?? workspace.tabs[0];
+}
+
+export function rememberedTerminalId(workspace: ProjectWorkspace): string {
+  const active = workspace.tabs.find((tab: ToolSession) => tab.id === workspace.activeTabId && tab.kind === 'terminal');
+  const remembered = workspace.tabs.find((tab: ToolSession) => tab.id === workspace.activeTerminalId && tab.kind === 'terminal');
+  return active?.id ?? remembered?.id ?? workspace.tabs.find((tab: ToolSession) => tab.kind === 'terminal')?.id ?? '';
+}
+
+export function activateTool(workspace: ProjectWorkspace, id: string): ProjectWorkspace {
+  if (id !== TERMINAL_GROUP_ID && !workspace.tabs.some((tab: ToolSession) => tab.id === id)) return workspace;
+  const terminalId = rememberedTerminalId(workspace);
+  const selectedId = id === TERMINAL_GROUP_ID ? (terminalId || TERMINAL_GROUP_ID) : id;
+  const selected = workspace.tabs.find((tab: ToolSession) => tab.id === selectedId);
+  return { id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
+    tabs: workspace.tabs.slice(), activeTabId: selectedId,
+    toolsVisible: workspace.toolsVisible, activeTerminalId: selected?.kind === 'terminal' ? selected.id : terminalId };
+}
+
+export function removeTool(workspace: ProjectWorkspace, id: string): ProjectWorkspace {
+  const removed = workspace.tabs.find((tab: ToolSession) => tab.id === id);
+  if (!removed) return workspace;
+  const tabs = workspace.tabs.filter((tab: ToolSession) => tab.id !== id);
+  const terminals = workspace.tabs.filter((tab: ToolSession) => tab.kind === 'terminal');
+  const remaining = terminals.filter((tab: ToolSession) => tab.id !== id);
+  const index = terminals.findIndex((tab: ToolSession) => tab.id === id);
+  let terminalId = rememberedTerminalId(workspace);
+  if (terminalId === id) terminalId = remaining[Math.min(Math.max(index, 0), remaining.length - 1)]?.id ?? '';
+  let selectedId = workspace.activeTabId;
+  if (selectedId === id) {
+    if (removed.kind === 'terminal') selectedId = terminalId || TERMINAL_GROUP_ID;
+    else {
+      const oldIndex = workspace.tabs.findIndex((tab: ToolSession) => tab.id === id);
+      selectedId = tabs[Math.min(oldIndex, tabs.length - 1)]?.id ?? TERMINAL_GROUP_ID;
+    }
+  }
+  const result: ProjectWorkspace = { id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
+    tabs: tabs, activeTabId: selectedId, activeTerminalId: terminalId, toolsVisible: workspace.toolsVisible };
+  return activateTool(result, selectedId);
+}
+
+export function addTool(workspace: ProjectWorkspace, kind: ToolKind): ProjectWorkspace {
+  const tabs: ToolSession[] = workspace.tabs.slice();
+  if (kind !== 'terminal') {
+    const existing: ToolSession | undefined = tabs.find((tab: ToolSession) => tab.kind === kind);
+    if (existing) {
+      return activateTool(workspace, existing.id);
+    }
+  }
+  let terminalNumber: number = 1;
+  tabs.forEach((tab: ToolSession) => {
+    if (tab.kind === 'terminal') {
+      const labelNumber: number = Number(tab.label.replace('终端 ', ''));
+      if (Number.isFinite(labelNumber)) {
+        terminalNumber = Math.max(terminalNumber, labelNumber + 1);
+      }
+    }
+  });
+  const tool: ToolSession = {
+    id: makeId('tool'), kind: kind,
+    label: kind === 'terminal' ? `终端 ${terminalNumber}` : toolLabel(kind),
+    input: '', output: '', filePath: ''
+  };
+  tabs.push(tool);
+  return {
+    id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
+    tabs: tabs, activeTabId: tool.id,
+    toolsVisible: workspace.toolsVisible, activeTerminalId: kind === 'terminal' ? tool.id : rememberedTerminalId(workspace)
+  };
+}
+
+export function newWorkspace(hostId: string, directory: string): ProjectWorkspace {
+  const workspace: ProjectWorkspace = {
+    id: workspaceKey(hostId, directory), hostId: hostId,
+    directory: directory.trim(), tabs: [], activeTabId: ''
+  };
+  return addTool(workspace, 'terminal');
+}

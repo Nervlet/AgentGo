@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { test } from 'node:test';
+import { loadEts } from '../helpers/ets-loader.mjs';
+
+const require = createRequire(import.meta.url);
+const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
+const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets');
+const model = loadEts('entry/src/main/ets/core/agent/AgentAccount.ets', { './AgentProviderCatalog': catalog });
+const editor = loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');
+const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/AgentAccountsPage.ets', import.meta.url), 'utf8');
+// Run the component's real controller; ArkUI-only builders and state decorators do not execute in Node.
+const logic = source
+  .replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
+  .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
+  .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g, '')
+  .replace(/@(Component|State|Prop)\b[ \t]*/g, '')
+  .replace(/export struct AgentAccountsPage\s*\{/m, 'export class AgentAccountsPage {');
+assert.equal(/^\s*@\w+/m.test(logic), false, 'New ArkUI decorators need an explicit controller extraction update');
+const compiled = ts.transpileModule(logic, {
+  fileName: 'AgentAccountsPage.logic.ts',
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, reportDiagnostics: true
+});
+assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
+const plain = value => JSON.parse(JSON.stringify(value));
+function account(provider = 'deepseek') {
+  return { id: 'saved-' + provider, provider,
+    baseUrl: model.defaultAgentBaseUrl(provider),
+    model: model.defaultAgentModel(provider), credentialId: 'credential-existing',
+    validation: 'unverified', validatedAt: 0, createdAt: 1000, updatedAt: 1000 };
+}
+function harness(initial = []) {
+  let items = structuredClone(initial), nextId = 0, readError = '';
+  const calls = { saves: [], verifies: [], validations: [], deletes: [], editor: [], closes: 0, leaveAllowed: [], leaveCancelled: [] };
+  const store = {
+    async list() { if (readError) throw Error(readError); return structuredClone(items); },
+    async save(input, key) {
+      calls.saves.push({ input: plain(input), key });
+      const saved = { ...plain(input), credentialId: 'credential-fixture', validation: 'unverified', validatedAt: 0,
+        createdAt: 1000, updatedAt: 1001 };
+      items = [...items.filter(item => item.id !== saved.id), saved];
+      return saved;
+    },
+    async setValidation(...args) { calls.validations.push(plain(args)); },
+    async remove(id) { calls.deletes.push(id); items = items.filter(item => item.id !== id); }
+  };
+  const dependencies = {
+    '../../../core/agent/AgentAccount': model, '../../../core/agent/AgentProviderCatalog': catalog, '../../../shared/model/EditorStatus': editor,
+    '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
+    '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, store: () => store, newId: () => 'new-' + ++nextId } }
+  };
+  const result = { exports: {} };
+  runInNewContext(compiled.outputText, { exports: result.exports, require(name) {
+    assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
+  } });
+  const page = new result.exports.AgentAccountsPage();
+  page.items = structuredClone(items); page.loaded = true; page.viewportWidth = 390;
+  page.onEditorState = status => calls.editor.push(plain(status));
+  page.onClose = () => { calls.closes++; };
+  page.onLeaveAllowed = id => calls.leaveAllowed.push(id);
+  page.onLeaveCancelled = id => calls.leaveCancelled.push(id);
+  page.onVerify = async value => { calls.verifies.push(plain(value)); return 'verified'; };
+  return { page, calls, failRead: message => { readError = message; } };
+}
+
+
+test('all providers open clean default forms without a name or a separate account creation step', () => {
+  for (const profile of catalog.AGENT_PROVIDER_PROFILES) {
+    const { page } = harness(); page.open(profile.id);
+    assert.equal(page.provider, profile.id);
+    assert.equal(page.baseUrl, profile.baseUrl); assert.equal('model' in page.input(), false);
+    assert.equal(page.editorStatus().dirty, false); assert.equal(page.canSave(), false);
+    assert.equal('name' in page.input(), false);
+    assert.equal(page.providerStatus(profile.id), '未配置');
+    page.back(); assert.equal(page.page, 'list'); assert.equal(page.leaveConfirm, false);
+  }
+});
+
+test('wide entry opens the configured provider; narrow entry remains a provider list', async () => {
+  for (const width of [390, 715]) {
+    const saved = account('moonshotai-cn'), { page } = harness([saved]); page.viewportWidth = width;
+    await page.initialize();
+    assert.equal(page.page, width >= 640 ? 'detail' : 'list');
+    if (width >= 640) { assert.equal(page.provider, saved.provider); assert.equal(page.selectedId, saved.id); }
+    assert.equal(page.providerStatus('moonshotai-cn'), '已配置');
+    assert.equal(page.providerStatus('deepseek'), '未配置');
+  }
+});
+
+test('switching providers protects unsaved input; discarding opens the requested provider with its own defaults', () => {
+  const { page } = harness(); page.open('deepseek');
+  page.baseUrl = 'https://gateway.example.test/v1'; page.apiKey = 'pending-fixture';
+  page.tryLeave(0, 'kimi-coding');
+  assert.equal(page.leaveConfirm, true); assert.equal(page.provider, 'deepseek');
+  page.cancelLeave(); assert.equal(page.apiKey, 'pending-fixture');
+  page.tryLeave(0, 'kimi-coding'); page.discardAndLeave();
+  assert.equal(page.provider, 'kimi-coding'); assert.equal(page.apiKey, '');
+  assert.equal(page.baseUrl, model.defaultAgentBaseUrl('kimi-coding'));
+  assert.equal('model' in page.input(), false);
+  assert.equal(page.editorStatus().dirty, false);
+});
+
+test('a provider key can be saved without a name and clearing it leaves the provider selected but unconfigured', async () => {
+  const { page, calls } = harness(); page.open('deepseek');
+  page.apiKey = 'fixture-key'; assert.equal(page.canSave(), true);
+  await page.save();
+  assert.equal(calls.saves.length, 1); assert.equal('name' in calls.saves[0].input, false);
+  assert.equal(page.providerStatus('deepseek'), '已配置'); assert.equal(page.editorStatus().dirty, false);
+  const id = page.selectedId; await page.remove();
+  assert.deepEqual(calls.deletes, [id]); assert.equal(page.provider, 'deepseek');
+  assert.equal(page.page, 'detail'); assert.equal(page.providerStatus('deepseek'), '未配置');
+  assert.equal(page.apiKey, ''); assert.equal(page.canSave(), false); assert.equal(page.editorStatus().dirty, false);
+});
+
+test('existing configuration editing preserves its ID and keeps the encrypted key unless the endpoint changes', async () => {
+  const saved = account(), { page, calls } = harness([saved]); page.open(saved.provider);
+  page.baseUrl += '/';
+  assert.equal(page.selectedId, saved.id); assert.equal(page.canKeepKey(), true); assert.equal(page.canSave(), true);
+  await page.save(); assert.equal(calls.saves[0].key, ''); assert.equal(calls.saves[0].input.id, saved.id);
+  page.baseUrl = 'https://gateway.example.test/v1';
+  assert.equal(page.canKeepKey(), false); assert.equal(page.canSave(), false);
+  await page.save(); assert.equal(calls.saves.length, 1);
+  page.apiKey = 'gateway-fixture'; assert.equal(page.canSave(), true);
+});
+
+test('unsupported and dirty forms cannot invoke a verification request', async () => {
+  for (const profile of catalog.AGENT_PROVIDER_PROFILES) {
+    const saved = account(profile.id), { page, calls } = harness([saved]); page.open(saved.provider);
+    page.baseUrl += '/unsaved'; await page.verify(); assert.equal(calls.verifies.length, 0);
+    page.open(saved.provider); await page.verify();
+    assert.equal(calls.verifies.length, profile.validationSupported ? 1 : 0, profile.id);
+    assert.equal(calls.validations.length, profile.validationSupported ? 1 : 0, profile.id);
+    assert.equal(page.busy, false);
+  }
+});
+
+test('read failures expose the storage preservation reason and do not replace configurations', async () => {
+  const saved = account(), { page, calls, failRead } = harness([saved]);
+  failRead('配置数据损坏，原文件已保留'); await page.initialize();
+  assert.match(page.error, /原文件已保留/); assert.deepEqual(plain(page.items), [saved]);
+  assert.equal(calls.saves.length, 0); assert.equal(calls.deletes.length, 0);
+});
+
+test('folding, busy state and outer navigation preserve the selected provider and draft', () => {
+  const { page, calls } = harness(); page.open('minimax-cn'); page.apiKey = 'draft-fixture';
+  const draft = plain(page.input());
+  for (const width of [715, 390, 715]) { page.viewportWidth = width; assert.deepEqual(plain(page.input()), draft); }
+  page.tryLeave(7, ''); assert.equal(page.leaveConfirm, true);
+  page.cancelLeave(); assert.deepEqual(calls.leaveCancelled, [7]);
+  page.busy = true; page.tryLeave(0, 'kimi-coding'); page.tryLeave(8, '');
+  assert.deepEqual(plain(page.input()), draft); assert.deepEqual(calls.leaveCancelled, [7, 8]);
+  assert.equal(page.apiKey, 'draft-fixture');
+});
+
+test('back returns to the provider list on narrow screens and exits the category on wide screens', () => {
+  for (const width of [390, 715]) {
+    const { page, calls } = harness(); page.viewportWidth = width; page.open('deepseek'); page.back();
+    if (width === 390) { assert.equal(page.page, 'list'); assert.equal(calls.closes, 0); }
+    else assert.equal(calls.closes, 1);
+  }
+});
+
+test('the account list Scroll stays mounted through folding and only its layout visibility changes', () => {
+  // A conditional parent would destroy the native Scroll and its position. Extract the actual
+  // unconditional node and execute its modifiers instead of mirroring the layout calculation.
+  const scroll = source.match(/Row\(\)\s*\{\s*(Scroll\(\)\s*\{\s*this\.providerList\(\)\s*\}[\s\S]*?)\n\s*if \(this\.split\(\) \|\| this\.page !== 'list'\) this\.content\(\)/)?.[1];
+  assert.ok(scroll, 'The list Scroll must be a direct, unconditional child of the layout Row');
+  const expression = scroll.replace(/Scroll\(\)\s*\{\s*this\.providerList\(\)\s*\}/, 'Scroll()');
+  const evaluate = new Function('Scroll', 'Visibility', 'Alignment', '$r',
+    'return function () { return ' + expression + '; };');
+  const attributes = {};
+  const node = new Proxy({}, { get: (_, property) => value => { attributes[property] = value; return node; } });
+  const render = evaluate(() => node, { Visible: 'visible', None: 'none' }, { TopStart: 'top-start' }, value => value);
+  const { page } = harness(); page.open('deepseek'); page.apiKey = 'pending-key';
+  const draft = plain(page.input());
+  for (const width of [1000, 350, 1000]) {
+    page.viewportWidth = width; render.call(page);
+    assert.equal(attributes.id, 'agent-providers-list');
+    assert.equal(attributes.visibility, width >= 640 ? 'visible' : 'none');
+    assert.equal(attributes.width, width >= 640 ? 200 : '100%');
+    assert.deepEqual(plain(page.input()), draft); assert.equal(page.apiKey, 'pending-key');
+  }
+  page.viewportWidth = 350; page.page = 'list'; render.call(page);
+  assert.equal(attributes.visibility, 'visible'); assert.equal(attributes.width, '100%');
+});
+
+
+test('retired model metadata does not block saving provider credentials or expose a model field', async () => {
+  const saved = { ...account(), model: 'custom-fixture-model' }, { page, calls } = harness([saved]); page.open(saved.provider);
+  assert.equal('model' in page.input(), false);
+  assert.equal(page.canSave(), true); assert.equal(page.editorStatus().dirty, false);
+  await page.save();
+  assert.equal(calls.saves[0].input.id, saved.id); assert.equal(calls.saves[0].key, '');
+  assert.equal('model' in calls.saves[0].input, false);
+  assert.equal(source.includes("id('agent-account-model')"), false);
+});

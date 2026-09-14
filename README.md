@@ -1,11 +1,11 @@
 # Nervlet
 
-鸿蒙手机上的远程 SSH 工作台，优先适配阔折叠手机。真实 SSH 和内置 Pi Agent 第一版已接入；完整运行包已生成，本机真实链路验证通过，手机设备验收待完成。
+鸿蒙手机上的远程 SSH 工作台，优先适配阔折叠手机。真实 SSH 和内置 Pi Agent 已接入。
 
 ## 当前可用
 
 - 启动直接进入项目工作台，独立起始页、演示入口和模拟执行均已移除。没有连接时直接添加 SSH 配置。
-- 一个项目绑定一台 SSH 机器上的一个工作目录，会话自动继承该环境；更换机器或目录需新建项目。旧的多位置项目升级时自动拆分，保留会话和终端历史，并在本地保留迁移前备份。
+- 一个项目绑定一台 SSH 机器上的一个工作目录，会话自动继承该环境；更换机器或目录需新建项目。
 - 左侧导航按「机器 → 项目目录 → 会话」分组，记住机器和项目的展开状态；机器旁添加项目会预选该连接，项目旁新建会话，长按机器管理连接。
 - 新建项目、新建会话使用居中悬浮对话框；重命名、归档、历史清理和项目设置在左侧栏内完成。
 - 支持地址、端口、用户名配置，密码、OpenSSH / PEM 私钥与加密私钥口令认证。
@@ -26,11 +26,11 @@
 
 ## 能力边界
 
-Agent 的模型账号、远端安装、发送、审批、停止与恢复已实现，Pi 完整依赖、macOS ARM / Linux x64 运行包与完整 HAP 已生成。真实 SSH/SFTP、SDK、独立远端进程及受控本地模型联调通过，尚未对本轮版本进行手机与 Linux 实机验收。远端模块说明见 [remote/README.md](remote/README.md)。Git 图、改动和文件浏览界面暂未连接远程数据；当前可以在 SSH 终端使用 git、ls 和远程编辑器完成这些操作，不再展示假数据。
+Agent 的模型供应商配置、远端安装、发送、停止与恢复已实现，Pi 完整依赖、macOS ARM / Linux x64 运行包与完整 HAP 已生成。真实 SSH/SFTP、SDK、独立远端进程及受控本地模型联调通过，尚未对本轮版本进行手机与 Linux 实机验收。远端模块说明见 [remote/README.md](remote/README.md)。Git 图、改动和文件浏览界面暂未连接远程数据；当前可以在 SSH 终端使用 git、ls 和远程编辑器完成这些操作，不再展示假数据。
 
 选择“每次连接时输入”的凭据只用于本次连接。保存的凭据加密存于本机，连接配置只保存凭据 ID；新 SSH 会话会自动完成远程认证；凭据锁定时触发一次系统解锁，无需在聊天或终端再次点击连接。加密 OpenSSH 私钥在导入时检查容器格式和公钥，口令在实际 SSH 认证时验证；加密 PEM 私钥在导入时验证口令。第一版不包含私钥导出、云同步、自动安装远程公钥、SSH Agent 转发、跳板机、端口转发或 SFTP 文件管理（底层已增加供 Agent 运行包上传使用的 SFTP）。卸载 / 清除应用数据会丢失本机保存的凭据。终端实时输出仅在内存中保留，应用进程退出后需要重新连接；应用隐藏或切换标签不会主动断开，但系统回收进程或后台网络限制仍可能中断连接。
 
-旧版本的真实项目和任务继续保留，旧演示记录隐藏，不覆盖用户数据。
+工作台仅支持当前 v4 数据格式，不再迁移旧版本或读取演示数据。当前真实项目、聊天记录、凭据引用和归档正常保留；无法读取的数据会明确报错并阻止覆盖。
 
 ## 构建
 
@@ -39,7 +39,7 @@ Agent 的模型账号、远端安装、发送、审批、停止与恢复已实�
     node scripts/prepare-agent-runtime.mjs
     node scripts/build-hap.mjs
 
-完整运行包缺失或陈旧时默认构建失败；仅检查 ArkTS/Native 编译可使用 node scripts/build-hap.mjs --compile-only，其产物不代表 Agent 已可用。
+构建会离线核对终端网页、Markdown 与远端运行包的源码和产物摘要，遗漏重建会明确报错。完整运行包缺失或陈旧时默认构建失败；仅检查 ArkTS/Native 编译可使用 node scripts/build-hap.mjs --compile-only，其产物不代表 Agent 已可用。
 
 首次构建自动下载并校验固定版本的 OpenSSL / libssh2，交叉编译到 .native-deps/，后续构建复用缓存。需要联网、macOS make / Perl 和 DevEco SDK。默认 arm64-v8a；其他安装位置通过 DEVECO_STUDIO_HOME、OHOS_NDK_HOME 指定，额外 ABI 通过 OHOS_ARCH 准备依赖并在项目中配置。
 
@@ -53,7 +53,8 @@ Agent 的模型账号、远端安装、发送、审批、停止与恢复已实�
 
 本机逻辑测试（密钥兼容性测试需要 macOS OpenSSL 与 clang）：
 
-    /Applications/DevEco-Studio.app/Contents/tools/node/bin/node --test tests/*.test.cjs tests/*.test.mjs
+    node scripts/test.mjs
+    node scripts/test.mjs client
 
 Chat Markdown 的解析、代码高亮与原生视图分开维护。已提交离线 JS 产物，正常原生构建不需要额外安装 npm 依赖。修改 `chat-markdown/src/` 后重新生成并测试：
 
@@ -66,25 +67,26 @@ Chat Markdown 的解析、代码高亮与原生视图分开维护。已提交离
 
 ## 模块结构
 
-| 模块 | 职责 |
+ArkTS 源码位于 `entry/src/main/ets/`。页面入口负责组织工作台，按功能维护 UI，跨功能的连接与数据能力放在 core。
+
+| 目录 | 职责 |
 | --- | --- |
-| pages/Index.ets | 页面导航、项目与会话组织、布局状态 |
-| components/TerminalPane.ets | ArkWeb 终端与原生输入的桥接 |
-| components/SshConnectionPane.ets | 指纹确认、认证、错误与重连界面 |
-| service/ssh/SshSessionManager.ets | 按终端 ID 管理连接、订阅、历史、取消与重连 |
-| service/ssh/KnownHostsStore.ets | 独立保存每个地址和端口的主机指纹 |
-| service/ssh/SshTransport.ets | 可替换、可测试的 SSH 传输接口 |
-| service/SshCore.ets、cpp/ssh_core.cpp | ArkTS 与 Native 的薄桥接 |
-| cpp/ssh/Session.cpp | 工作线程中的 TCP、SSH 握手、认证、PTY 与清理 |
-| web-terminal/ | xterm.js 渲染、输入事件、尺寸同步、离线 Nerd Font 加载与切换 |
-| model/TerminalPreferences.ets、service/TerminalPreferencesStore.ets | 字体白名单、字号范围与独立原子持久化 |
-| components/TerminalAppearancePage.ets | 字体选择、字号与原生预览，复用设置的宽窄屏导航 |
-| service/WorkbenchStore.ets | 连接配置、项目、任务及界面状态持久化 |
-| components/CredentialsPage.ets | 独立的凭据列表、编辑与详情页面 |
-| service/credentials/CredentialVault.ets | 凭据生命周期、解锁租期、并发写入与读取边界 |
-| service/credentials/HuksCredentialCipher.ets | HUKS 管理加密密钥，AES-GCM 加解密与 ID 绑定 |
-| service/credentials/DeviceCredentialStorage.ets | 密文文件的原子替换存储 |
-| service/credentials/DeviceVaultAccess.ets | 系统指纹 / 面容 / 锁屏密码验证 |
-| cpp/credentials/ | OpenSSL 密钥生成、格式检查、公钥与指纹提取，异步 NAPI |
+| `pages/Index.ets` | 工作台入口、当前项目与会话、页面生命周期 |
+| `app/` | 应用窗口、布局与顶层导航 |
+| `features/chat/` | 聊天、Markdown 视图、长会话定位和语音输入 |
+| `features/terminal/` | 终端 UI、Web 桥接、外观与视图状态 |
+| `features/projects/` | 项目树、会话管理、新建与编辑表单 |
+| `features/settings/`、`features/connections/` | 设置主从布局、连接编辑、凭据与账号管理、SSH 认证界面 |
+| `features/workbench/` | 工具区域及终端、Git、文件入口 |
+| `core/ssh/` | 终端会话、通用 exec/上传通道、主机信任和 Native 接口 |
+| `core/agent/` | Pi 协议、安装与恢复、模型供应商配置、会话缓存 |
+| `core/credentials/` | HUKS 加密、系统解锁、密钥与密码生命周期 |
+| `core/workspace/`、`core/storage/` | 当前工作台模型、项目关系与持久化 |
+| `shared/` | 通用图标、对话框和编辑状态 |
+| `vendor/chat-markdown/` | 自动生成的离线解析器，修改源文件后重新构建 |
+
+`core` 不依赖页面或 feature 组件。Native SSH 与密钥实现继续位于 `entry/src/main/cpp/`；`remote/` 是独立的远端 Pi 服务；`web-terminal/`、`chat-markdown/` 是对应生成产物的源码。旧 `prototype/` 已移除。
+
+`tests/` 按功能组织客户端回归，`remote/tests/` 和 `chat-markdown/test/` 随各自子项目维护。统一通过 `node scripts/test.mjs` 执行，也可选择 `client`、`remote`、`markdown`、`e2e`。真实 SSH 探针仍需按 [测试运行说明](tests/ssh/README.md) 显式启动本地测试服务器。
 
 第三方版本与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

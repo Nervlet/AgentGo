@@ -22,21 +22,20 @@ test('run requests survive restart and ACK loss without reexecution or persisted
  assert.equal(reopened.snapshot('s1').messages[1].text,'hello');assert.equal(reopened.snapshot('s1').status,'idle');
  assert.ok(!fs.readFileSync(path.join(store.directory('s1'),'events.jsonl'),'utf8').includes('test-only-secret-123'));
 });
-test('approval responds exactly once and stale/conflicting decisions fail closed',t=>{
- const {store}=fixture(t),{runs,children}=service(store),{runId}=start(runs);
- children[0].emit('message',{type:'approval',approvalId:'a1',toolCallId:'tc1',toolName:'bash',input:{command:'pwd'}});
- assert.equal(store.snapshot('s1').status,'waiting_approval');
- const decision={sessionId:'s1',runId,approvalId:'a1',decision:'allow'};
- assert.equal(runs.approve(decision).duplicate,false);assert.equal(runs.approve(decision).duplicate,true);
- assert.equal(children[0].sent.filter(m=>m.type==='approval').length,1);
- assert.throws(()=>runs.approve({...decision,decision:'deny'}),{code:'APPROVAL_CONFLICT'});
- assert.throws(()=>runs.approve({...decision,approvalId:'missing'}),{code:'APPROVAL_EXPIRED'});
+test('tool execution records flow directly through the worker without approval messages',t=>{
+ const {store}=fixture(t),{runs,children}=service(store);start(runs);
+ children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tc1',toolName:'bash',input:{command:'pwd'}}});
+ children[0].emit('message',{type:'event',eventType:'tool.completed',data:{toolCallId:'tc1',toolName:'bash',text:'/project',isError:false}});
+ assert.equal(store.snapshot('s1').status,'running');
+ assert.deepEqual(children[0].sent.map(m=>m.type),['start']);
+ assert.deepEqual(store.record('s1').events.slice(-2).map(e=>e.type),['tool.started','tool.completed']);
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+ assert.equal(store.snapshot('s1').status,'idle');
 });
-test('stop cancels pending approvals and waits for worker exit before releasing workspace',async t=>{
+test('stop interrupts a running tool and waits for worker exit before releasing workspace',async t=>{
  const {store,cwd}=fixture(t);store.ensure({sessionId:'s2',cwd});const {runs,children}=service(store),{runId}=start(runs);
- children[0].emit('message',{type:'approval',approvalId:'a1',toolCallId:'tc1',toolName:'write',input:{path:'a.txt'}});
- runs.stop({sessionId:'s1',runId});assert.equal(runs.active.size,1);assert.equal(store.snapshot('s1').approvals.length,0);
+ children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tc1',toolName:'write',input:{path:'a.txt'}}});
+ runs.stop({sessionId:'s1',runId});assert.equal(runs.active.size,1);assert.equal(children[0].sent.at(-1).type,'stop');
  assert.throws(()=>start(runs,{sessionId:'s2'}),{code:'WORKSPACE_BUSY'});
  await new Promise(resolve=>setTimeout(resolve,25));assert.equal(runs.active.size,0);assert.equal(store.snapshot('s1').status,'idle');
  assert.equal(store.record('s1').events.at(-1).type,'run.stopped');
@@ -78,4 +77,30 @@ test('an asynchronous IPC delivery failure kills the waiting worker and keeps th
  const child=new DeliveryFailure();const runs=new RunService(store,{sdkReady:()=>true,workerFactory:()=>child});
  const result=start(runs);assert.equal(result.accepted,true);await new Promise(resolve=>setImmediate(resolve));
  assert.equal(runs.active.size,0);assert.equal(store.snapshot('s1').lastError.code,'WORKER_START_FAILED');assert.equal(start(runs).duplicate,true);
+});
+
+
+test('completed historical journals retain chat and request identity without carrying removed approval state',t=>{
+ const {root,store}=fixture(t);const runId=store.begin('s1','historical-request','Inspect the project',model);
+ store.append('s1',runId,'approval.requested',{approvalId:'old-confirmation',toolCallId:'old-tool',toolName:'bash',input:{command:'pwd'}});
+ store.append('s1',runId,'approval.resolved',{approvalId:'old-confirmation',decision:'allow'});
+ store.append('s1',runId,'message.completed',{messageId:'historical-answer',text:'Project inspected'});
+ store.append('s1',runId,'run.completed',{});
+ const file=path.join(store.directory('s1'),'events.jsonl'),before=fs.readFileSync(file);
+ const reopened=new EventStore(root),snapshot=reopened.snapshot('s1');
+ assert.equal(snapshot.status,'idle');assert.equal(snapshot.activeRunId,null);assert.equal(snapshot.latestSeq,6);
+ assert.deepEqual(snapshot.messages.map(message=>message.text),['Inspect the project','Project inspected']);
+ assert.equal('approvals' in snapshot,false);assert.equal(reopened.record('s1').requests.get('historical-request').runId,runId);
+ assert.deepEqual(fs.readFileSync(file),before,'opening history must not rewrite the journal');
+});
+
+test('reasoning level passes to the worker and participates in durable request identity',t=>{
+ const {root,store}=fixture(t),{runs,children}=service(store);const selected={...model,thinkingLevel:'high'};
+ const first=start(runs,{model:selected});
+ assert.equal(children[0].sent[0].model.thinkingLevel,'high');
+ assert.throws(()=>start(runs,{model:{...model,thinkingLevel:'low'}}),{code:'REQUEST_CONFLICT'});
+ children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+ const restored=service(new EventStore(root));
+ assert.equal(start(restored.runs,{model:selected}).runId,first.runId);assert.equal(restored.children.length,0);
+ assert.throws(()=>start(restored.runs,{model}),{code:'REQUEST_CONFLICT'});
 });

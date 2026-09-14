@@ -75,9 +75,6 @@ export class RunService {
       if (message.type === 'event') {
         if (!['message.delta','message.completed','tool.started','tool.output','tool.completed'].includes(message.eventType)) return;
         this.store.append(sessionId,running.runId,message.eventType,message.data);
-      } else if (message.type === 'approval') {
-        if (running.stopping) { running.child.send({type:'approval',approvalId:message.approvalId,decision:'cancel'}); return; }
-        this.store.append(sessionId,running.runId,'approval.requested',{approvalId:message.approvalId,toolCallId:message.toolCallId,toolName:message.toolName,input:message.input,createdAt:new Date().toISOString()});
       } else if (message.type === 'end') {
         running.result = running.stopping ? {type:'run.stopped',data:{reason:'用户停止'}}
           : message.error ? {type:'run.failed',data:message.error} : {type:'run.completed',data:{}};
@@ -107,27 +104,10 @@ export class RunService {
     if (running.runId!==runId) fail('RUN_CONFLICT','运行任务已改变，请刷新');
     if (!running.stopping) {
       running.stopping=true;
-      for (const approval of snapshot.approvals) this.store.append(snapshot.sessionId,runId,'approval.resolved',{approvalId:approval.approvalId,decision:'cancel'});
       running.child.send({type:'stop'},()=>{});
       running.timer=setTimeout(()=>this.kill(running),this.stopTimeoutMs); running.timer.unref?.();
     }
     return {requested:true,runId};
-  }
-  approve(params) {
-    const snapshot = this.store.snapshot(params.sessionId), record = this.store.record(params.sessionId);
-    const approvalId=text(params.approvalId,'审批标识',160), runId=text(params.runId,'运行标识',160);
-    if (!['allow','deny'].includes(params.decision)) fail('INVALID_ARGUMENT','审批决定无效');
-    const previous=record.decisions.get(approvalId);
-    if (previous) {
-      if (previous.runId!==runId || previous.decision!==params.decision) fail('APPROVAL_CONFLICT','此审批已有不同决定');
-      return {accepted:true,duplicate:true};
-    }
-    const running=this.active.get(snapshot.sessionId);
-    if (!running || running.stopping || running.runId!==runId) fail('APPROVAL_EXPIRED','此操作已结束，审批不再有效');
-    if (!snapshot.approvals.some(a=>a.approvalId===approvalId&&a.runId===runId)) fail('APPROVAL_EXPIRED','此审批已失效');
-    this.store.append(snapshot.sessionId,runId,'approval.resolved',{approvalId,decision:params.decision});
-    running.child.send({type:'approval',approvalId,decision:params.decision},()=>{});
-    return {accepted:true,duplicate:false};
   }
   async shutdown() {
     for (const [sessionId,running] of this.active) this.stop({sessionId,runId:running.runId});

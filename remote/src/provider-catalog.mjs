@@ -35,3 +35,8 @@ export async function piProviderModels(id) {
   }));
   return (await catalogRuntime).getModels(id);
 }
+
+export async function piModelThinkingLevels(model) {
+  const { getSupportedThinkingLevels } = await import('@earendil-works/pi-ai');
+  return getSupportedThinkingLevels(model);
+}

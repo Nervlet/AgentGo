@@ -1,0 +1,68 @@
+import { WORKBENCH_DIVIDER_WIDTH } from '../../../app/navigation/WorkbenchLayout';
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
+
+const HANDLE_WIDTH: number = 12;
+const HANDLE_HEIGHT: number = 48;
+const TOUCH_WIDTH: number = 44;
+const TOUCH_HEIGHT: number = 72;
+
+@Component
+export struct WorkbenchSplitter {
+  @Prop collapseProgress: number = 0;
+  @Prop resizeEnabled: boolean = true;
+  onResizeEnd: (offsetX: number) => void = () => {};
+  onResizeCancel: () => void = () => {};
+  onResizeStart: () => void = () => {};
+  onResize: (offsetX: number) => void = () => {};
+  @State private paneHeight: number = 0;
+  @State private dragging: boolean = false;
+
+  aboutToDisappear(): void { this.cancelDrag(); }
+
+  private startDrag(): void {
+    if (!this.resizeEnabled) return;
+    this.dragging = true; this.onResizeStart();
+  }
+  private updateDrag(offsetX: number): void { if (this.dragging) this.onResize(offsetX); }
+  private endDrag(offsetX: number): void {
+    if (!this.dragging) return;
+    this.dragging = false; this.onResizeEnd(offsetX);
+  }
+  private cancelDrag(): void {
+    if (!this.dragging) return;
+    this.dragging = false; this.onResizeCancel();
+  }
+
+  build() {
+    Stack() {
+      SafeAreaPaint({ coverTop: true, paintColor: $r('app.color.divider_color') })
+      Column() {
+        if (this.collapseProgress > 0) {
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 12,
+            color: this.collapseProgress > 0.5 ? $r('app.color.text_primary') : $r('app.color.text_muted') })
+        } else {
+          Column().width(2).height(24).borderRadius(1)
+            .backgroundColor(this.dragging ? $r('app.color.text_primary') : $r('app.color.text_muted'))
+        }
+      }
+        .width(this.collapseProgress > 0 ? 18 : HANDLE_WIDTH).height(this.collapseProgress > 0.5 ? 54 : HANDLE_HEIGHT).borderRadius(HANDLE_WIDTH / 2)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(this.dragging ? $r('app.color.selected_background') : $r('app.color.raised_background'))
+        .animation({ duration: 120, curve: Curve.EaseOut })
+        .hitTestBehavior(HitTestMode.None)
+    }
+      .id('workbench-splitter')
+      .width(WORKBENCH_DIVIDER_WIDTH).height('100%').clip(false).zIndex(2)
+      .accessibilityText(this.collapseProgress > 0.5 ? '松手收起工具区' : '拖动调整宽度，继续向右拖可收起工具区')
+      .onAreaChange((_oldArea: Area, newArea: Area) => { this.paneHeight = Number(newArea.height); })
+      // The line consumes one vp; only the central handle expands its touch target into the panes.
+      .responseRegion({ x: (WORKBENCH_DIVIDER_WIDTH - TOUCH_WIDTH) / 2,
+        y: Math.max(0, (this.paneHeight - TOUCH_HEIGHT) / 2), width: TOUCH_WIDTH, height: TOUCH_HEIGHT })
+      .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 1 })
+        .onActionStart(() => this.startDrag())
+        .onActionUpdate((event: GestureEvent) => this.updateDrag(event.offsetX))
+        .onActionEnd((event: GestureEvent) => this.endDrag(event.offsetX))
+        .onActionCancel(() => this.cancelDrag()))
+  }
+}

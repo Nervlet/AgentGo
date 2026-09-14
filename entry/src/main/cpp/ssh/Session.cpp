@@ -34,8 +34,9 @@ static std::string quote(const std::string& value) {
     for (char ch : value) result += ch == '\'' ? "'\\''" : std::string(1, ch);
     return result + "'";
 }
-Session::Session(std::string hostname, int port, std::string target, Mode mode, int permissions)
-    : hostname_(std::move(hostname)), target_(std::move(target)), port_(port), mode_(mode), permissions_(permissions) {}
+Session::Session(std::string hostname, int port, std::string target, Mode mode, int permissions, uint64_t resumeOffset)
+    : hostname_(std::move(hostname)), target_(std::move(target)), port_(port), mode_(mode),
+      permissions_(permissions), resumeOffset_(resumeOffset) {}
 bool Session::start() {
     // Count workers, including cancelled DNS lookups which have not returned yet.
     static std::atomic<int> workers{0};
@@ -141,6 +142,38 @@ void Session::keyboard(const char*, int, const char*, int, int count,
     memcpy(responses[0].text, self->keyboardSecret_.c_str(), self->keyboardSecret_.size() + 1);
     responses[0].length = static_cast<unsigned int>(self->keyboardSecret_.size());
 }
+// A dead transport cannot accept another credential or keyboard-interactive fallback.
+void Session::requireAuthenticationConnection(int code) {
+    switch (code) {
+        case LIBSSH2_ERROR_SOCKET_NONE:
+        case LIBSSH2_ERROR_SOCKET_SEND:
+        case LIBSSH2_ERROR_SOCKET_DISCONNECT:
+        case LIBSSH2_ERROR_SOCKET_RECV:
+        case LIBSSH2_ERROR_BAD_SOCKET:
+        case LIBSSH2_ERROR_TIMEOUT:
+        case LIBSSH2_ERROR_SOCKET_TIMEOUT:
+        case LIBSSH2_ERROR_INVALID_MAC:
+        case LIBSSH2_ERROR_MAC_FAILURE:
+        case LIBSSH2_ERROR_DECRYPT:
+        case LIBSSH2_ERROR_ENCRYPT:
+        case LIBSSH2_ERROR_PROTO:
+        case LIBSSH2_ERROR_KEX_FAILURE:
+        case LIBSSH2_ERROR_KEY_EXCHANGE_FAILURE:
+#ifdef NERVLET_HARMONY
+            OH_LOG_Print(LOG_APP, LOG_WARN, 0, "NervletSSH",
+                "SSH authentication transport failed: code=%{public}d", code);
+#endif
+            throw std::runtime_error("认证时连接中断或超时，请重新连接");
+        default: break;
+    }
+    if (code == 0) return;
+    // libssh2 can wrap a failed public-key response read as PUBLICKEY_UNVERIFIED.
+    // Peek without consuming SSH bytes to distinguish a dead socket from a real rejection.
+    char pending;
+    const auto count = recv(socket_, &pending, 1, MSG_PEEK);
+    if (count == 0 || (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
+        throw std::runtime_error("认证时连接中断，请重新连接");
+}
 void Session::run() {
     try {
         static std::once_flag initialized;
@@ -184,12 +217,14 @@ void Session::run() {
                     } else rc = libssh2_userauth_password(session_, username.c_str(), secret.c_str());
                     if (rc == LIBSSH2_ERROR_EAGAIN) waitSocket(deadline);
                 } while (rc == LIBSSH2_ERROR_EAGAIN);
-                if (rc != 0 && kind == "password" && rc != LIBSSH2_ERROR_SOCKET_DISCONNECT) {
+                requireAuthenticationConnection(rc);
+                if (rc != 0 && kind == "password") {
                     keyboardSecret_ = secret;
                     do {
                         rc = libssh2_userauth_keyboard_interactive(session_, username.c_str(), keyboard);
                         if (rc == LIBSSH2_ERROR_EAGAIN) waitSocket(deadline);
                     } while (rc == LIBSSH2_ERROR_EAGAIN);
+                    requireAuthenticationConnection(rc);
                 }
             } catch (...) { eraseSecret(secret); eraseSecret(passphrase); eraseSecret(keyboardSecret_); throw; }
             #ifdef NERVLET_HARMONY
@@ -199,7 +234,6 @@ void Session::run() {
             #endif
             eraseSecret(secret); eraseSecret(passphrase); eraseSecret(keyboardSecret_);
             if (rc == 0) break;
-            if (rc == LIBSSH2_ERROR_SOCKET_DISCONNECT || rc == LIBSSH2_ERROR_SOCKET_RECV) throw std::runtime_error("认证时连接中断，请重新连接");
             phase("auth", "认证失败，请检查用户名、凭据或服务器允许的认证方式");
         }
         if (stopped_) throw std::runtime_error("连接已取消");
@@ -334,6 +368,14 @@ void Session::runExec() {
         changed_.wait_for(lock, std::chrono::milliseconds(8));
     }
 }
+static void requireResumeFile(const LIBSSH2_SFTP_ATTRIBUTES& attributes, uint64_t offset, int permissions) {
+    const auto required = LIBSSH2_SFTP_ATTR_SIZE | LIBSSH2_SFTP_ATTR_PERMISSIONS;
+    if ((attributes.flags & required) != required || !LIBSSH2_SFTP_S_ISREG(attributes.permissions) ||
+        (attributes.permissions & 07777) != static_cast<unsigned long>(permissions))
+        throw std::runtime_error("续传文件类型或权限已变化，请重新准备运行包");
+    if (attributes.filesize != offset)
+        throw std::runtime_error("续传文件大小已变化，请重新检查上传进度");
+}
 void Session::runUpload() {
     if (target_.empty() || target_[0] != '/' || target_.find('\0') != std::string::npos ||
         (permissions_ != 0600 && permissions_ != 0700)) throw std::runtime_error("上传路径或权限无效");
@@ -342,12 +384,30 @@ void Session::runUpload() {
         if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("服务器未提供 SFTP 文件传输");
         waitSocket(deadline);
     }
+    if (resumeOffset_ > 0) {
+        LIBSSH2_SFTP_ATTRIBUTES attributes{};
+        retry([&] { return libssh2_sftp_lstat(sftp_, target_.c_str(), &attributes); },
+            "无法检查续传文件，请重新准备运行包");
+        requireResumeFile(attributes, resumeOffset_, permissions_);
+    }
     deadline = Clock::now() + std::chrono::seconds(15);
+    // Offset zero always creates exclusively. Resuming never creates or truncates a file.
+    const unsigned long flags = LIBSSH2_FXF_WRITE |
+        (resumeOffset_ == 0 ? LIBSSH2_FXF_CREAT | LIBSSH2_FXF_EXCL : 0);
     while (!(upload_ = libssh2_sftp_open_ex(sftp_, target_.c_str(), target_.size(),
-        LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_EXCL, permissions_, LIBSSH2_SFTP_OPENFILE))) {
+        flags, permissions_, LIBSSH2_SFTP_OPENFILE))) {
         if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN)
-            throw std::runtime_error("无法创建上传临时文件：请检查目录、权限及文件是否已存在");
+            throw std::runtime_error("无法打开上传临时文件：请检查目录、权限及文件状态");
         waitSocket(deadline);
+    }
+    if (resumeOffset_ > 0) {
+        // Check the opened handle again: the file may have changed since the probe/LSTAT.
+        LIBSSH2_SFTP_ATTRIBUTES attributes{};
+        retry([&] { return libssh2_sftp_fstat(upload_, &attributes); }, "无法确认续传文件状态");
+        requireResumeFile(attributes, resumeOffset_, permissions_);
+        libssh2_sftp_seek64(upload_, resumeOffset_);
+        std::lock_guard<std::mutex> lock(mutex_);
+        snapshot_.bytesTransferred = resumeOffset_;
     }
     libssh2_keepalive_config(session_, 1, 20);
     phase("ready", "正在上传运行包");

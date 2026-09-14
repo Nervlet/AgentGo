@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { parseMarkdown } from '../src/index.js';
 import { loadEts } from '../../tests/helpers/ets-loader.mjs';
-const { updateMarkdownBlocks, updateChatMessages } = loadEts('entry/src/main/ets/model/MarkdownPresentation.ets', {}, { Observed: type => type });
+const { updateMarkdownBlocks, updateChatMessages } = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
+  { './ConversationPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets') }, { Observed: type => type });
 const plain = blocks => blocks.flatMap(block => block.runs.map(run => run.text)).join('\n');
 
 test('headings, nested emphasis, inline code, links, references, quotes and breaks become native runs', () => {
@@ -75,4 +76,26 @@ test('the checked-in bundled parser matches source output', async () => {
   const bundle = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
   const example = '# 标题\n\n- **粗体**\n\n```bash\necho "你好"\n```\n\n|a|b|\n|-|-|\n|1|2|';
   assert.deepEqual(bundle.parseMarkdown(example), parseMarkdown(example));
+});
+
+
+test('streamed emphasis and paragraph tails replace incomplete runs without replacing stable blocks', () => {
+  const source = '**修复**\n\n- \x60/model\x60 和 \x60/thinking\x60 选择器中的自定义保存键位失效\n' +
+    '- **扩展 UI prompt 事件**：保留同一个段落的后续文字\n' +
+    '- **RPC \x60clear_queue\x60**：清空排队消息\n\n## 完整标题 — 2026-09-14';
+  let states = [], retained;
+  for (let length = 3; length <= source.length + 2; length += 3) {
+    const prefix = source.slice(0, length);
+    const prior = new Map(states.map(block => [block.id, block]));
+    states = updateMarkdownBlocks(states, parseMarkdown(prefix));
+    if (!retained) retained = states[0];
+    assert.equal(states[0], retained);
+    for (const block of states) if (prior.has(block.id)) assert.equal(block, prior.get(block.id));
+  }
+  assert.deepEqual(states[0].runs.map(run => [run.text, run.bold]), [['修复', true]]);
+  assert.deepEqual(states.map(block => block.runs.map(run => run.text).join('')), [
+    '修复', '/model 和 /thinking 选择器中的自定义保存键位失效',
+    '扩展 UI prompt 事件：保留同一个段落的后续文字', 'RPC clear_queue：清空排队消息',
+    '完整标题 — 2026-09-14'
+  ]);
 });

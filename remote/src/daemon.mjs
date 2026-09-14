@@ -8,7 +8,7 @@ import { JsonLineDecoder, sendFrame } from './jsonl.mjs';
 import { fail, text, cursor, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
 import { BUILTIN_PLUGINS } from './plugins.mjs';
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.5';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -57,7 +57,7 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
             case 'hello':
               if(p.protocolVersion!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','approvals','credentials.memory','plugins.builtin','upgrade.idle']};break;
+              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','plugins.builtin','upgrade.idle']};break;
             case 'plugins.list':result={plugins:BUILTIN_PLUGINS};break;
             case 'credentials.check':result=await check(p);break;
             case 'session.ensure':result=store.ensure(p);break;
@@ -75,7 +75,7 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
               const after=cursor(p.afterSeq);const record=store.record(p.sessionId);
               if(after>record.snapshot.latestSeq)fail('INVALID_CURSOR','事件游标超过服务端记录，请重新读取快照');
               // No await between attaching, taking the replay boundary, and sending the snapshot.
-              subscribed.add(p.sessionId);const events=record.events.filter(e=>e.seq>after);
+              subscribed.add(p.sessionId);const events=store.eventsAfter(p.sessionId,after);
               for(const event of events)sendFrame(socket,{v:1,event});
               result={snapshot:store.snapshot(p.sessionId),replayed:events.length};break;
             }
@@ -83,9 +83,8 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
             case 'run.start':result=runs.start(p);break;
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
-            case 'approval.respond':result=runs.approve(p);break;
             case 'server.shutdownIfIdle':
-              if(runs.isBusy())fail('UPGRADE_BUSY','远端有运行或等待审批的任务，空闲后再更新');
+              if(runs.isBusy())fail('UPGRADE_BUSY','远端有运行中的任务，空闲后再更新');
               closing=true;result={stopping:true};break;
             default:fail('METHOD_NOT_FOUND','远端不支持此操作');
           }

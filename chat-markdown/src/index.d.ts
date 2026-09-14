@@ -23,3 +23,5 @@ export interface MarkdownBlock {
   rows: MarkdownRow[];
 }
 export function parseMarkdown(source: string): MarkdownBlock[];
+
+export declare function highlightCode(source: string, language: string): MarkdownHighlight[];

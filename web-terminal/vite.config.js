@@ -1,8 +1,21 @@
 import { defineConfig } from 'vite';
+import { captureLocalAssetSources, recordLocalAssets } from '../scripts/local-assets.mjs';
+
+let buildSources;
 
 export default defineConfig({
   base: './',
   plugins: [
+    {
+      name: 'local-assets-manifest',
+      apply: 'build',
+      async buildStart() {
+        buildSources = await captureLocalAssetSources('terminal');
+      },
+      async writeBundle() {
+        await recordLocalAssets('terminal', { sources: buildSources });
+      }
+    },
     {
       name: 'arkweb-classic-assets',
       transformIndexHtml: {
