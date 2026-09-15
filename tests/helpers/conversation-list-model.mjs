@@ -1,0 +1,16 @@
+import { parseMarkdown } from '../../chat-markdown/src/index.js';
+import { loadEts } from './ets-loader.mjs';
+
+export const presentationModel = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets', {
+  './ConversationPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets')
+}, { Observed: value => value });
+export const dataOperations = { ADD: 'add', DELETE: 'delete', CHANGE: 'change', RELOAD: 'reload' };
+export function conversationListModel(parser = parseMarkdown) {
+  return loadEts('entry/src/main/ets/features/chat/model/ConversationListData.ets', {
+    './MarkdownPresentation': presentationModel,
+    '../../../vendor/chat-markdown/index': { parseMarkdown: parser }
+  }, { Observed: value => value, DataOperationType: dataOperations });
+}
+export const frameModel = loadEts('entry/src/main/ets/shared/model/FrameUpdate.ets', {
+  '@kit.ArkUI': { FrameCallback: class {} }
+});

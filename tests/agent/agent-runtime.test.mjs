@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
-import { agentAccountModel } from '../helpers/agent-account-model.mjs';
+import { agentAccountModel, agentProviderCatalog } from '../helpers/agent-account-model.mjs';
 const task = {id:'task-1',directory:'~/project',projectId:'project-1',title:'Fix',draft:'Fix this'};
 const host = {id:'host-1',name:'Mac',hostname:'localhost',port:22,username:'dev',authentication:'privateKey'};
 const account = {id:'account-1',name:'Model',provider:'deepseek',model:'deepseek-v4-flash',baseUrl:'https://models.example/v1'};
@@ -11,7 +11,7 @@ class AgentRemoteError extends Error { constructor(code,message){super(message);
 const normalize = value => JSON.parse(JSON.stringify(value));
 function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
   savedAccounts=[account], checkResult={valid:true,modelAvailable:true}, cachedInstallation=false, bridgeExit, bridgeError,
-  capabilities=['sessions.resume'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure}={}) {
+  capabilities=['sessions.resume'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation}={}) {
   const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[];
   let releaseStage; const stageGate=pauseStage?new Promise(resolve=>{releaseStage=resolve;}):Promise.resolve();
   let invalidations=0, cacheRelease, bridgeOpens=0;
@@ -80,7 +80,7 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
     './RemoteInstallationCache':{RemoteInstallationCache:class{}},
     '@kit.PerformanceAnalysisKit':{hilog:{info:(_domain,_tag,_format,...values)=>timings.push(values)}},
     './AgentRpcClient':{AgentRpcClient:Rpc,AgentRemoteError},
-    './AgentSessionCache':{AgentSessionCache:Cache}
+    './AgentSessionCache':{AgentSessionCache:cacheImplementation ?? Cache}
   },{setTimeout,clearTimeout,Date:Clock,Math});
   if(foregroundBeforeConfigure!==undefined)AgentRuntime.foreground(foregroundBeforeConfigure);
   AgentRuntime.configure({});const runtime=AgentRuntime.manager();
@@ -98,7 +98,7 @@ test('a run uses an independent connection and never persists or publishes the A
   assert.equal(JSON.stringify(h.views).includes(secret),false);
 });
 test('removed providers cannot be selected, validated or sent to a new run',async()=>{
-  const legacy={...account,provider:'openai'};
+  const legacy={...account,provider:'openai-codex'};
   const h=harness({savedAccounts:[legacy]});
   await assert.rejects(h.runtime.selectModel(task.id,legacy.id,account.model),/暂不支持/);
   await assert.rejects(h.runtime.verify(legacy,task),/暂不支持/);
@@ -702,7 +702,8 @@ test('a model key returning after background or replacement cannot submit on the
 });
 
 test('all catalog models can be selected locally and sessions keep independent provider/model choices', async () => {
-  const providers = ['deepseek','moonshotai-cn','kimi-coding','minimax-cn','zai-coding-cn','qwen-token-plan-cn','xiaomi','xiaomi-token-plan-cn','ant-ling'];
+  const providers = agentProviderCatalog.AGENT_PROVIDER_PROFILES.map(profile => profile.id);
+  assert.equal(providers.length, 39);
   const savedAccounts = providers.map(provider => ({ ...account, id: 'account-' + provider, provider, model: undefined }));
   const h = harness({ savedAccounts });
   for (const entry of savedAccounts) {
@@ -848,4 +849,86 @@ test('authoritative snapshots preserve structured messages and reject malformed 
     await assert.rejects(bad.runtime.connect(task, host), /数据无效/);
     assert.equal(bad.runtime.view(task.id).snapshot, undefined);
   }
+});
+
+
+// Use the production outbox serializer for cloud-routing/retry tests, substituting native file I/O only.
+function persistentCloudCache() {
+  const files = new Map(), handles = new Map(); let nextFd = 0;
+  const fileIo = {
+    OpenMode: { CREATE: 1, READ_WRITE: 2, TRUNC: 4 },
+    accessSync: path => files.has(path), statSync: path => ({ size: files.get(path).length }),
+    readTextSync: path => files.get(path).toString('utf8'),
+    openSync(path) { files.set(path, Buffer.alloc(0)); const fd = ++nextFd; handles.set(fd, path); return { fd }; },
+    writeSync(fd, bytes) { const value = Buffer.from(bytes); const path = handles.get(fd); files.set(path, Buffer.concat([files.get(path), value])); return value.length; },
+    fsyncSync() {}, closeSync: file => handles.delete(file.fd),
+    renameSync(from, to) { files.set(to, files.get(from)); files.delete(from); }
+  };
+  const { AgentSessionCache } = loadEts('entry/src/main/ets/core/agent/AgentSessionCache.ets', {
+    './AgentAccount': agentAccountModel, '@kit.CoreFileKit': { fileIo },
+    '@kit.ArkTS': { util: { TextEncoder: class { encodeInto(value) { return new TextEncoder().encode(value); } } } }
+  });
+  class Cache extends AgentSessionCache { constructor() { super({ filesDir: '/app' }); } }
+  return { Cache, read: () => new Cache().get(task.id), text: () => files.get('/app/agent-sessions-v1.json')?.toString('utf8') ?? '',
+    seed: records => files.set('/app/agent-sessions-v1.json', Buffer.from(JSON.stringify(records))) };
+}
+
+const cloudAccounts = [
+  { id: 'bedrock', provider: 'amazon-bedrock', baseUrl: '', model: 'amazon.nova-2-lite-v1:0', config: { region: 'eu-west-1' } },
+  { id: 'azure', provider: 'azure-openai-responses', baseUrl: 'https://fixture.openai.azure.com', model: 'gpt-5-mini', config: { azureDeployment: 'team-chat', azureApiVersion: 'v1' } },
+  { id: 'cloudflare', provider: 'cloudflare-ai-gateway', baseUrl: '', model: 'gpt-5-mini', config: { cloudflareAccountId: '0123456789abcdef0123456789abcdef', cloudflareGatewayId: 'production' } },
+  { id: 'vertex', provider: 'google-vertex', baseUrl: '', model: 'gemini-2.5-flash' }
+];
+
+test('cloud requests with native endpoints persist routing and retry unchanged after a real outbox reload', async t => {
+  for (const cloud of cloudAccounts) {
+    const disk = persistentCloudCache();
+    const first = harness({ savedAccounts: [structuredClone(cloud)], runError: new Error('network timeout'), cacheImplementation: disk.Cache });
+    t.after(() => first.runtime.disconnect(task.id));
+    await assert.rejects(first.runtime.send(task, host), /timeout/);
+    const queued = normalize(disk.read());
+    assert.deepEqual(queued.pending.model.config, cloud.config);
+    assert.equal(queued.pending.model.baseUrl, cloud.baseUrl);
+    assert.equal(disk.text().includes(secret), false); assert.equal(JSON.stringify(first.views).includes(secret), false);
+    const retry = harness({ savedAccounts: [structuredClone(cloud)], cacheImplementation: disk.Cache });
+    t.after(() => retry.runtime.disconnect(task.id));
+    await retry.runtime.send({ ...task, draft: 'A newer draft must not replace the queued request' }, host);
+    const sent = retry.calls.find(call => call.method === 'run.start').params;
+    assert.deepEqual(sent.model, queued.pending.model); assert.equal(sent.requestId, queued.pending.requestId);
+    assert.equal(sent.prompt, queued.pending.prompt); assert.equal(sent.credential.apiKey, secret);
+    assert.equal(disk.read().pending, undefined); assert.equal(disk.text().includes(secret), false);
+  }
+});
+
+test('changed cloud routing cannot redirect an uncertain request or read the replacement Key', async t => {
+  const cloud = cloudAccounts[2], disk = persistentCloudCache();
+  const first = harness({ savedAccounts: [structuredClone(cloud)], runError: new Error('network timeout'), cacheImplementation: disk.Cache });
+  t.after(() => first.runtime.disconnect(task.id)); await assert.rejects(first.runtime.send(task, host), /timeout/);
+  const queued = normalize(disk.read());
+  const changed = { ...cloud, config: { ...cloud.config, cloudflareGatewayId: 'different-gateway' } };
+  const retry = harness({ savedAccounts: [changed], cacheImplementation: disk.Cache });
+  t.after(() => retry.runtime.disconnect(task.id));
+  await assert.rejects(retry.runtime.send(task, host), /配置已变更/);
+  assert.equal(retry.keyReads(), 0); assert.equal(retry.calls.some(call => call.method === 'run.start'), false);
+  assert.deepEqual(normalize(disk.read().pending), queued.pending);
+});
+
+test('outbox cloud config uses a whitelist and rejects malformed routes without overwriting disk', () => {
+  const disk = persistentCloudCache(), cloud = cloudAccounts[2];
+  const record = { taskId: task.id, accountId: cloud.id, enabled: true, afterSeq: 0,
+    pending: { target, requestId: 'request-cloud', prompt: task.draft, accountId: cloud.id,
+      model: { provider: cloud.provider, modelId: cloud.model, baseUrl: cloud.baseUrl,
+        config: { ...cloud.config, apiKey: 'must-not-persist' }, credential: { apiKey: 'must-not-persist' } } } };
+  const cache = new disk.Cache(); cache.put(record);
+  assert.equal(disk.text().includes('must-not-persist'), false);
+  assert.deepEqual(normalize(disk.read().pending.model.config), cloud.config);
+  record.pending.model.config.cloudflareGatewayId = 'caller-mutation';
+  assert.equal(disk.read().pending.model.config.cloudflareGatewayId, 'production');
+  const preserved = disk.text();
+  for (const config of [{}, { ...cloud.config, cloudflareAccountId: 'invalid' }, { ...cloud.config, cloudflareGatewayId: '../gateway' }]) {
+    assert.throws(() => cache.put({ ...record, pending: { ...record.pending, model: { ...record.pending.model, config } } }), /无效/);
+    assert.equal(disk.text(), preserved);
+  }
+  disk.seed([{ ...record, pending: { ...record.pending, model: { ...record.pending.model, config: {} } } }]);
+  assert.throws(() => new disk.Cache().load(), /损坏/);
 });

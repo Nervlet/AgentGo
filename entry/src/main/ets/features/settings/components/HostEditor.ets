@@ -5,6 +5,8 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 @Component
 export struct HostEditor {
+  @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
+  @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @ObjectLink hostEditor: HostEditorState;
   @Prop credentials: CredentialInfo[] = [];
   @Prop savedName: string = '';
@@ -99,7 +101,7 @@ export struct HostEditor {
       }.accessibilityText('连接测试 · 打开终端').id('host-test').width('100%').height(44).borderRadius(8)
         .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.onTest())
       Button('保存连接', { type: ButtonType.Normal }).id('host-save').width('100%').height(44).borderRadius(8)
-        .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).onClick(() => this.onSave())
+        .backgroundColor(this.appAccent).fontColor(this.appAccentContent).onClick(() => this.onSave())
     }.padding(16).width('100%').alignItems(HorizontalAlign.Start)
   }
 

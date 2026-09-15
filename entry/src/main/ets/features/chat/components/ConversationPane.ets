@@ -10,14 +10,19 @@ import { agentProviderLabel, AgentAccountInfo, agentProviderModels, agentSession
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { AgentConnectionPane } from './AgentConnectionPane';
 import { ModelPickerCard } from './ModelPickerCard';
+import { ComposerTextArea } from './ComposerTextArea';
 import { modelDisplayName } from '../model/ModelPickerPresentation';
 import { ChatMessageState, updateChatMessages } from '../model/MarkdownPresentation';
-import { ConversationMessage } from './ConversationMessage';
-import { ConversationProcess } from './ConversationProcess';
+import { ConversationListItem } from './ConversationListItem';
+import { ConversationListData, ConversationListRow } from '../model/ConversationListData';
+import { FrameUpdate } from '../../../shared/model/FrameUpdate';
+import { LengthMetrics } from '@kit.ArkUI';
 import { conversationDisplayMessages, ConversationDisplayMessage } from '../model/ConversationPresentation';
 import { ConversationNavigator } from './ConversationNavigator';
-import { ConversationAnchor, ConversationNavigationCache, conversationAnchors, activeConversationIndex } from '../model/ConversationNavigation';
+import { ConversationAnchor, ConversationNavigationCache, conversationAnchors } from '../model/ConversationNavigation';
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
+
+interface ConversationReadingPosition { rowId: string; offset: number; }
 
 /** Remote Agent conversation. Layout changes never create or stop a remote run. */
 @Component
@@ -46,7 +51,7 @@ export struct ConversationPane {
   onAccounts: () => void = (): void => {};
   onSelectModel: (accountId: string, modelId: string, thinkingLevel?: string) => void = (_accountId: string, _modelId: string, _thinkingLevel?: string): void => {};
   onStop: () => void = (): void => {};
-  onDraft: (value: string) => void = (_value: string): void => {};
+  onDraft: (value: string, taskId: string) => void = (_value: string, _taskId: string): void => {};
   onSend: () => void = (): void => {};
   onOpenTool: (kind: ToolKind) => void = (_kind: ToolKind): void => {};
   @Prop attachmentsBusy: boolean = false;
@@ -63,7 +68,12 @@ export struct ConversationPane {
   private auxiliaryBaseline: boolean = false;
   private auxiliaryTimer: number = -1;
   private scrollTimer: number = -1;
-  private scrollOffsets: Map<string, number> = new Map<string, number>();
+  private readingPositions: Map<string, ConversationReadingPosition> = new Map<string, ConversationReadingPosition>();
+  private listData: ConversationListData = new ConversationListData();
+  private listTimer: number = -1;
+  private firstVisible: number = 0;
+  private lastVisible: number = -1;
+  private anchorRows: number[] = [];
   private followByTask: Map<string, boolean> = new Map<string, boolean>();
   private expandedProcesses: Set<string> = new Set<string>();
   private readingAnchorId: string = '';
@@ -74,9 +84,8 @@ export struct ConversationPane {
   @State private executionExpanded: boolean = false;
   private restoringScroll: boolean = false;
   private userScrolling: boolean = false;
-  private messagePositions: Map<string, number> = new Map<string, number>();
   private navigationCache: ConversationNavigationCache = new ConversationNavigationCache();
-  private measureTimer: number = -1;
+  private measureFrame: FrameUpdate = new FrameUpdate();
   private navigationActive: boolean = false;
   private navigationWasFollowing: boolean = false;
   private navigatorVisibleTasks: Set<string> = new Set<string>();
@@ -95,6 +104,7 @@ export struct ConversationPane {
   private branchTaskStatus: string = '';
   private contentHeight: number = 0;
   private scrollViewportHeight: number = 0;
+  @State private composerComposing: boolean = false;
 
   aboutToAppear(): void {
     this.onTaskChanged();
@@ -104,6 +114,7 @@ export struct ConversationPane {
     this.clearBranchContext();
     this.selections.dispose();
     this.cancelMeasurements();
+    this.cancelListRefresh();
     this.cancelAuxiliaryUpdate();
     this.cancelNavigation();
     this.rememberScrollOffset();
@@ -115,6 +126,7 @@ export struct ConversationPane {
 
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
+    if (switched) { this.rememberScrollOffset(); this.cancelListRefresh(); }
     const visible = conversationDisplayMessages(this.task.messages, this.running());
     const contentChanged = switched || this.messagesChanged(visible);
     if (contentChanged) {
@@ -129,11 +141,13 @@ export struct ConversationPane {
       this.conversationTurns = this.task.messages.filter((message: ChatMessage) => message.role === 'user').length;
     }
     if (switched) {
+      this.composerComposing = false;
       this.modelPickerOpen = false;
       this.cancelNavigation();
-      this.rememberScrollOffset(); this.cancelScroll();
+      this.cancelScroll();
       this.cancelMeasurements();
-      this.messagePositions.clear(); this.activeAnchor = 0; this.contentHeight = 0;
+      this.activeAnchor = 0; this.contentHeight = 0;
+      this.firstVisible = 0; this.lastVisible = -1;
       this.readingAnchorId = ''; this.readingAnchorOffset = 0;
       this.userScrolling = false;
       this.executionExpanded = false;
@@ -142,8 +156,12 @@ export struct ConversationPane {
       this.navigatorLatched = this.navigatorVisibleTasks.has(this.task.id);
       this.followLatest = this.followByTask.get(this.task.id) ?? true;
       this.hasUnseenOutput = false;
-      this.scheduleScroll(this.followLatest ? undefined : this.scrollOffsets.get(this.task.id));
+      this.refreshList();
+      const reading = this.readingPositions.get(this.task.id);
+      this.readingAnchorId = reading?.rowId ?? ''; this.readingAnchorOffset = reading?.offset ?? 0;
+      this.scheduleScroll();
     } else if (contentChanged) {
+      this.scheduleListRefresh();
       this.onAgentContentChanged();
     }
     if (switched || this.branchTaskStatus !== this.task.status) {
@@ -179,19 +197,58 @@ export struct ConversationPane {
     const key = this.task.id + ':' + message.id;
     if (message.expanded) this.expandedProcesses.add(key);
     else this.expandedProcesses.delete(key);
+    this.refreshList(); this.scheduleMeasurements();
   }
+
+  private cancelListRefresh(): void { if (this.listTimer !== -1) clearTimeout(this.listTimer); this.listTimer = -1; }
+  private scheduleListRefresh(): void {
+    if (this.listTimer !== -1) return;
+    const taskId = this.visibleTaskId;
+    this.listTimer = setTimeout((): void => {
+      this.listTimer = -1;
+      if (taskId === this.visibleTaskId) { this.refreshList(); this.scheduleMeasurements(); }
+    }, 40);
+  }
+  private refreshList(): void {
+    this.cancelListRefresh();
+    this.listData.update(this.task.id, this.displayedMessages);
+    this.anchorRows = this.anchors.map((anchor: ConversationAnchor) => this.listData.messageIndex(anchor.messageId));
+    this.contentHeight = this.listData.estimatedHeight();
+  }
+  private contentDisclosureChanged(): void { this.refreshList(); this.scheduleMeasurements(); }
 
   private rememberReadingAnchor(): void {
     if (this.followLatest) { this.readingAnchorId = ''; return; }
-    const offset = this.messageScroller.currentOffset().yOffset;
-    let top = -1;
-    this.readingAnchorId = ''; this.readingAnchorOffset = 0;
-    this.displayedMessages.forEach((message: ChatMessageState) => {
-      const position = this.messagePositions.get(message.id);
-      if (position !== undefined && position <= offset + 1 && position > top) {
-        top = position; this.readingAnchorId = message.id; this.readingAnchorOffset = offset - position;
+    const index = Math.min(this.firstVisible, this.listData.totalCount() - 1);
+    if (index < 0) return;
+    try {
+      const rect = this.messageScroller.getItemRect(index);
+      if (rect.height <= 0) return;
+      this.readingAnchorId = this.listData.getData(index).id;
+      this.readingAnchorOffset = -rect.y;
+    } catch (_) {}
+  }
+
+  private restoreReadingAnchor(): void {
+    if (!this.readingAnchorId || this.followLatest || this.userScrolling || this.navigationActive || !this.paneVisible) return;
+    const index = this.listData.indexOf(this.readingAnchorId);
+    if (index < 0) return;
+    this.restoringScroll = true;
+    try {
+      const rect = this.messageScroller.getItemRect(index);
+      if (rect.height > 0) {
+        const offset = Math.min(this.readingAnchorOffset, Math.max(0, rect.height - 1));
+        const delta = rect.y + offset;
+        if (Math.abs(delta) >= 0.5) this.messageScroller.scrollBy(0, delta);
+      } else {
+        this.messageScroller.scrollToIndex(index, false, ScrollAlign.START,
+          { extraOffset: LengthMetrics.vp(this.readingAnchorOffset) });
       }
-    });
+    } catch (_) {
+      this.messageScroller.scrollToIndex(index, false, ScrollAlign.START,
+        { extraOffset: LengthMetrics.vp(this.readingAnchorOffset) });
+    }
+    this.restoringScroll = false;
   }
 
   private cancelAuxiliaryUpdate(): void {
@@ -223,47 +280,32 @@ export struct ConversationPane {
     this.scrollTimer = -1;
   }
 
-  private scheduleScroll(savedOffset?: number): void {
+  private scheduleScroll(): void {
     // Throttle, rather than debounce: a fast token stream must not postpone scrolling indefinitely.
     if (this.scrollTimer !== -1) return;
     const taskId = this.visibleTaskId;
     this.scrollTimer = setTimeout((): void => {
       this.scrollTimer = -1;
       if (taskId !== this.visibleTaskId) return;
-      this.restoringScroll = true;
-      if (savedOffset !== undefined) this.messageScroller.scrollTo({ xOffset: 0, yOffset: savedOffset });
-      else if (this.followLatest && !this.messageScroller.isAtEnd()) this.messageScroller.scrollEdge(Edge.Bottom);
-      this.restoringScroll = false;
+      if (this.followLatest) this.keepLatestInLayout();
+      else this.restoreReadingAnchor();
       this.updateActiveAnchor();
-      this.rememberScrollOffset();
     }, 40);
-  }
-
-  private contentSizeChanged(size: SizeOptions): void {
-    const height = Number(size.height);
-    if (!Number.isFinite(height) || height <= 0) return;
-    this.contentHeight = height;
-    this.keepLatestInLayout();
-    this.scheduleMeasurements();
   }
 
   private viewportSizeChanged(size: SizeOptions): void {
     const height = Number(size.height);
     if (!Number.isFinite(height) || height <= 0) return;
     this.scrollViewportHeight = height;
-    this.keepLatestInLayout();
+    this.scheduleMeasurements();
   }
 
   private keepLatestInLayout(): void {
     if (!this.paneVisible || !this.followLatest || this.navigationActive || this.userScrolling ||
-      this.contentHeight <= 0 || this.scrollViewportHeight <= 0) return;
-    // onSizeChange runs during layout. Use the measured extent now, rather than showing an
-    // intermediate frame and jumping to the bottom from the 40ms stream timer afterwards.
-    this.cancelScroll();
-    const offset = Math.max(0, this.contentHeight - this.scrollViewportHeight);
-    if (Math.abs(this.messageScroller.currentOffset().yOffset - offset) < 0.5) return;
+      this.listData.totalCount() === 0 || this.messageScroller.isAtEnd()) return;
+    // Index addressing does not require measuring every preceding message or trusting an estimated total height.
     this.restoringScroll = true;
-    this.messageScroller.scrollTo({ xOffset: 0, yOffset: offset, animation: false });
+    this.messageScroller.scrollToIndex(this.listData.totalCount(), false, ScrollAlign.END);
     this.restoringScroll = false;
   }
 
@@ -295,7 +337,9 @@ export struct ConversationPane {
 
   private rememberScrollOffset(): void {
     if (this.visibleTaskId.length > 0 && !this.restoringScroll) {
-      this.scrollOffsets.set(this.visibleTaskId, this.messageScroller.currentOffset().yOffset);
+      if (!this.userScrolling) this.rememberReadingAnchor();
+      if (this.readingAnchorId) this.readingPositions.set(this.visibleTaskId,
+        { rowId: this.readingAnchorId, offset: this.readingAnchorOffset });
       this.followByTask.set(this.visibleTaskId, this.followLatest);
     }
   }
@@ -314,42 +358,38 @@ export struct ConversationPane {
     }
   }
 
-  private measureMessage(taskId: string, messageId: string, top: number): void {
-    if (taskId !== this.visibleTaskId || !Number.isFinite(top)) return;
-    this.messagePositions.set(messageId, Math.max(0, top));
-    // Keep the same message under the reader when Markdown reflows or a preceding process changes size.
-    if (messageId === this.readingAnchorId && !this.followLatest && !this.userScrolling &&
-      !this.navigationActive && this.paneVisible) {
-      const offset = Math.max(0, top + this.readingAnchorOffset);
-      if (Math.abs(this.messageScroller.currentOffset().yOffset - offset) >= 0.5) {
-        this.restoringScroll = true;
-        this.messageScroller.scrollTo({ xOffset: 0, yOffset: offset, animation: false });
-        this.restoringScroll = false;
-      }
-    }
+  private measureRow(taskId: string, rowId: string, height: number): void {
+    if (taskId !== this.visibleTaskId) return;
+    this.listData.measure(rowId, height);
+    this.contentHeight = this.listData.estimatedHeight();
     this.scheduleMeasurements();
   }
 
   private scheduleMeasurements(): void {
-    // Content and viewport measure separately; decide visibility after the layout batch.
-    if (this.measureTimer !== -1) return;
     const measuredTask = this.visibleTaskId;
-    this.measureTimer = setTimeout((): void => {
-      this.measureTimer = -1;
+    this.measureFrame.request(this.getUIContext(), (): void => {
       if (measuredTask === this.visibleTaskId) {
+        if (this.followLatest) this.keepLatestInLayout(); else this.restoreReadingAnchor();
         this.updateNavigatorVisibility(); this.updateActiveAnchor();
       }
-    }, 16);
+    });
   }
 
-  private cancelMeasurements(): void {
-    if (this.measureTimer !== -1) clearTimeout(this.measureTimer);
-    this.measureTimer = -1;
+  private cancelMeasurements(): void { this.measureFrame.cancel(); }
+
+  private visibleRowsChanged(start: number, end: number): void {
+    this.firstVisible = Math.max(0, start); this.lastVisible = end;
+    if (this.userScrolling) this.rememberReadingAnchor();
+    this.updateActiveAnchor();
   }
 
   private updateActiveAnchor(): void {
-    const active = activeConversationIndex(this.anchors, this.messagePositions,
-      this.messageScroller.currentOffset().yOffset + 12);
+    let low = 0, high = this.anchorRows.length - 1, active = this.anchorRows.length > 0 ? 0 : -1;
+    while (low <= high) {
+      const middle = Math.floor((low + high) / 2);
+      if (this.anchorRows[middle] <= this.firstVisible) { active = middle; low = middle + 1; }
+      else high = middle - 1;
+    }
     if (active >= 0 && this.activeAnchor !== active) this.activeAnchor = active;
   }
 
@@ -368,15 +408,17 @@ export struct ConversationPane {
 
   private jumpToAnchor(id: string): void {
     const anchor = this.anchors.find((item: ConversationAnchor) => item.id === id);
-    const top = anchor ? this.messagePositions.get(anchor.messageId) : undefined;
-    if (top === undefined) { this.cancelNavigation(); return; }
+    const index = anchor ? this.listData.messageIndex(anchor.messageId) : -1;
+    if (index < 0) { this.cancelNavigation(); return; }
     ChatTextSelection.dismiss(); this.cancelScroll();
     this.navigationActive = false; this.userScrolling = false; this.followLatest = false;
     this.restoringScroll = true;
-    this.messageScroller.scrollTo({ xOffset: 0, yOffset: Math.max(0, top - 6), animation: false });
+    this.readingAnchorId = this.listData.getData(index).id; this.readingAnchorOffset = 0;
+    this.messageScroller.scrollToIndex(index, false, ScrollAlign.START);
     this.restoringScroll = false;
-    this.updateActiveAnchor(); this.rememberScrollOffset();
-    this.rememberReadingAnchor();
+    this.firstVisible = index; this.updateActiveAnchor();
+    this.followByTask.set(this.visibleTaskId, false);
+    this.readingPositions.set(this.visibleTaskId, { rowId: this.readingAnchorId, offset: 0 });
   }
 
   private running(): boolean { return this.task.status === 'running' || this.task.status === 'waiting'; }
@@ -421,7 +463,7 @@ export struct ConversationPane {
     return account !== undefined && agentProviderModels(account.provider).some((model: AgentProviderModel) => this.isModelSelected(account.id, model.id));
   }
   private canSend(): boolean {
-    return this.agentConnected && !this.agentBusy && !this.running() && this.modelAvailable() &&
+    return this.agentConnected && !this.agentBusy && !this.running() && !this.composerComposing && this.modelAvailable() &&
       !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== attachmentTarget(this.host, this.task.directory)) &&
       (this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0);
   }
@@ -617,23 +659,11 @@ export struct ConversationPane {
       this.composerContext()
       Column({ space: 0 }) {
         if ((this.task.attachments?.length ?? 0) > 0) this.composerAttachments()
-        TextArea({
-          text: this.task.draft,
-          placeholder: this.placeholder()
-        })
-          .width('100%')
-          .constraintSize({ minHeight: 36, maxHeight: 116 })
-          .maxLines(5)
-          .padding({ left: 10, right: 10, top: 8, bottom: 4 })
-          .fontSize(14)
-          .lineHeight(20)
-          .fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.text_muted'))
-          .backgroundColor(Color.Transparent)
-          .borderRadius(12)
-          .enterKeyType(EnterKeyType.NEW_LINE)
-          .onChange((value: string): void => this.onDraft(value))
-          .id('session-draft-input').accessibilityText('Agent 任务输入框')
+        ForEach([this.task.id], (taskId: string) => {
+          ComposerTextArea({ taskId, value: this.task.draft, placeholder: this.placeholder(),
+            onDraft: (id: string, value: string) => this.onDraft(value, id),
+            onComposing: (id: string, composing: boolean) => { if (id === this.task.id) this.composerComposing = composing; } })
+        }, (taskId: string) => taskId)
         Row({ space: 0 }) {
           Button({ type: ButtonType.Normal }) {
             WorkbenchIcon({ name: 'plus', iconSize: 23, color: $r('app.color.text_primary') })
@@ -705,18 +735,16 @@ export struct ConversationPane {
     Column({ space: 0 }) {
       Stack({ alignContent: Alignment.TopStart }) {
       Row({ space: 0 }) {
-        Scroll(this.messageScroller) {
-          Column({ space: 6 }) {
-            ForEach(this.displayedMessages, (message: ChatMessageState) => {
-              Column() {
-                if (message.kind === 'process') {
-                  ConversationProcess({ message: message, onToggle: () => this.toggleProcess(message), onBeforeResize: () => this.beforeDisclosure() })
-                } else {
-                  ConversationMessage({ message: message, onBeforeResize: () => this.beforeDisclosure() })
-                }
-              }.id('conversation-message-' + message.id).width('100%')
-                .onAreaChange((_old: Area, area: Area) => this.measureMessage(this.task.id, message.id, Number(area.position.y)))
-            }, (message: ChatMessageState) => this.task.id + ":" + message.id)
+        List({ scroller: this.messageScroller }) {
+          LazyForEach(this.listData, (row: ConversationListRow) => {
+            ListItem() {
+              ConversationListItem({ row: row, onBeforeResize: () => this.beforeDisclosure(),
+                onToggleProcess: () => this.toggleProcess(row.message), onContentChanged: () => this.contentDisclosureChanged() })
+            }.id('conversation-row-' + row.id).width('100%')
+              .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
+          }, (row: ConversationListRow) => row.id)
+          ListItem() {
+          Column() {
             if (this.executionHistory.length > 0 && !this.hasStructuredProcess()) this.executionRecords()
             if (this.agentConnected && this.running() && !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running)) {
               Row({ space: 6 }) {
@@ -727,17 +755,23 @@ export struct ConversationPane {
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
-          .padding({ left: 8, right: this.showNavigator() ? 0 : 8, top: 6, bottom: 4 })
-          .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.contentSizeChanged(size))
+          .padding({ bottom: 4 })
+          }.id('conversation-list-footer').width('100%')
+            .onSizeChange(() => this.scheduleMeasurements())
         }
+        .id('conversation-list').cachedCount(3).maintainVisibleContentPosition(true)
+        .padding({ left: 8, right: this.showNavigator() ? 0 : 8, top: 6 })
         .height('100%')
         .layoutWeight(1)
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
-        .align(Alignment.TopStart)
         .scrollBar(this.showNavigator() ? BarState.Off : BarState.Auto)
         .edgeEffect(EdgeEffect.Spring)
-        .onWillScroll((_xOffset: number, _yOffset: number, _state: ScrollState, source: ScrollSource) => this.userWillScroll(source))
-        .onDidScroll((): void => this.updateActiveAnchor())
+        .onWillScroll((_offset: number, _state: ScrollState, source: ScrollSource) => this.userWillScroll(source))
+        .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start, end))
+        .onDidScroll((): void => {
+          if (this.userScrolling) this.rememberReadingAnchor();
+          this.scheduleMeasurements();
+        })
         .onScrollStop((): void => this.scrollStopped())
         if (this.showNavigator()) {
           ConversationNavigator({ anchors: this.anchors, activeIndex: this.activeAnchor,

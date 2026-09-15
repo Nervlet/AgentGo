@@ -1,6 +1,6 @@
 {
   "modelVersion": "5.0.0",
-  "description": "Nervlet SSH HarmonyOS client",
+  "description": "AgentGo HarmonyOS SSH and remote agent workbench",
   "dependencies": {},
   "devDependencies": {}
 }

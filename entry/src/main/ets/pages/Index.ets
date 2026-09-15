@@ -1,3 +1,4 @@
+import { AppBrand } from '../shared/components/AppBrand';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
 import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, attachmentTarget } from '../core/workspace/TaskAttachment';
 import { SshCommandSession } from '../core/ssh/SshCommandSession';
@@ -70,6 +71,8 @@ import {
 @Entry
 @Component
 struct Index {
+  @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
+  @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged')
   private workbenchForeground: boolean = true;
   @State private hosts: HostProfile[] = [];
@@ -291,13 +294,22 @@ struct Index {
     AppStorage.setOrCreate<TerminalPreferences>('terminalPreferences', copyTerminalPreferences(this.terminalPreferences));
   }
 
+  private previewTerminalPreferences(value: TerminalPreferences): void {
+    this.terminalPreferences = copyTerminalPreferences(value);
+    AppStorage.setOrCreate<TerminalPreferences>('terminalPreferences', copyTerminalPreferences(value));
+  }
+
   private saveTerminalPreferences(value: TerminalPreferences): void {
     try {
       if (!this.terminalPreferencesStore) throw new Error('终端外观尚未就绪');
       this.terminalPreferencesStore.save(value);
       this.terminalPreferences = { fontId: value.fontId, fontSize: value.fontSize };
       AppStorage.setOrCreate<TerminalPreferences>('terminalPreferences', copyTerminalPreferences(this.terminalPreferences));
-    } catch (_) { this.toast('未能保存终端外观，请检查可用存储空间后重试'); }
+    } catch (_) {
+      if (this.terminalPreferencesStore) this.previewTerminalPreferences(this.terminalPreferencesStore.load());
+      this.toast('未能保存终端外观，请检查可用存储空间后重试');
+      throw new Error('未能保存终端外观');
+    }
   }
 
   private snapshot(): PersistedWorkbench {
@@ -913,8 +925,10 @@ struct Index {
     this.saveSoon();
   }
 
-  private setDraft(value: string): void {
-    const task = this.copyTask(this.task()); task.draft = value; this.updateTask(task);
+  private setDraft(value: string, taskId: string = this.selectedTaskId): void {
+    const original = this.tasks.find((task: TaskSession) => task.id === taskId);
+    if (!original || original.draft === value) return;
+    const task = this.copyTask(original); task.draft = value; this.updateTask(task);
   }
 
 
@@ -1457,7 +1471,7 @@ struct Index {
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
             toolKind: activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
             onToggleTools: () => this.toggleWorkspace(),
-            onDraft: (value: string) => this.setDraft(value), onSend: () => this.send(),
+            onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: () => this.send(),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
             attachmentsBusy: this.attachmentBusy || this.attachmentPicking,
             onAddAttachments: () => this.addAttachments(), onRemoveAttachment: (id: string) => this.removeAttachment(id),
@@ -1501,9 +1515,8 @@ struct Index {
   @Builder
   private emptyWorkspace() {
     Column({ space: 8 }) {
-      Row({ space: 4 }) {
-        Text('工作区').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      }.width('100%')
+      AppBrand({ iconSize: 48, textSize: 21, subtitle: 'SSH 连接与远程 Agent' })
+        .id('empty-workspace-brand').padding({ bottom: 12 })
       Text(this.configuredHosts().length === 0 ? '添加 SSH 连接后即可开始。' : '打开项目列表，选择或新建会话。')
         .fontSize(13).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
@@ -1529,8 +1542,8 @@ struct Index {
         .hitTestBehavior(HitTestMode.None)
       Column() {
         Row() {
-          Text(this.projectListTitle()).id('project-list-title').fontSize(16).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary')).layoutWeight(1)
+          AppBrand({ iconSize: 28, textSize: 14, subtitle: this.projectListTitle() })
+            .id('project-list-title').layoutWeight(1)
           if (this.projectListMode === 'projects') {
             Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'plus' }) }
               .id('drawer-add').width(44).height(44).padding(0).borderRadius(6)
@@ -1594,7 +1607,7 @@ struct Index {
       if (this.projectError) Text(this.projectError).fontSize(13).fontColor($r('app.color.error_color')).padding(12)
       if (this.configuredHosts().length === 0) {
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '添加连接', icon: 'plus', color: $r('app.color.accent_content'), textSize: 13 })
+          ActionLabel({ label: '添加连接', icon: 'plus', color: this.appAccentContent, textSize: 13 })
         }.accessibilityText('先添加 SSH 连接').height(44).onClick(() => this.openSettings())
       }
       Scroll(this.projectScroller) {
@@ -1644,12 +1657,12 @@ struct Index {
         .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => this.closeCreationDialog())
       if (this.projectDirectoryOpen) {
         Button('使用此目录', { type: ButtonType.Normal }).id('creation-directory-use').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
-          .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).enabled(this.projectDirectoryReady)
+          .backgroundColor(this.appAccent).fontColor(this.appAccentContent).enabled(this.projectDirectoryReady)
           .onClick(() => { this.projectDirectoryUseRequest++; })
       } else if (this.projectPageOpen) {
         Button(this.projectSaving ? '正在保存…' : '保存项目', { type: ButtonType.Normal })
           .id('creation-project-save').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
-          .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content'))
+          .backgroundColor(this.appAccent).fontColor(this.appAccentContent)
           .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => { this.projectSaveRequest += 1; })
       }
     }.width('100%').padding(12).border({ width: { top: 0.5 }, color: $r('app.color.divider_color') })
@@ -1729,6 +1742,7 @@ struct Index {
       onSelectCredential: (credential: CredentialInfo) => this.selectCredentialFromManager(credential),
       onCredentialsChanged: () => this.refreshCredentials(), onCredentialDeleted: (id: string) => this.credentialDeleted(id),
       onAccountsChanged: () => this.refreshAgentAccounts(), onVerifyAccount: (account: AgentAccountInfo) => this.verifyAgentAccount(account),
+      onTerminalPreview: (preferences: TerminalPreferences) => this.previewTerminalPreferences(preferences),
       onTerminalChange: (preferences: TerminalPreferences) => this.saveTerminalPreferences(preferences),
       onLeaveAllowed: () => this.finishPendingNavigation(), onLeaveCancelled: () => this.cancelPendingNavigation() })
   }
@@ -1745,7 +1759,7 @@ struct Index {
               if (this.loadError) {
                 Text(this.loadError).fontSize(14).fontColor($r('app.color.text_secondary'))
                 Button({ type: ButtonType.Normal }) {
-                  ActionLabel({ label: '重新读取', icon: 'refresh', color: $r('app.color.accent_content'), textSize: 13 })
+                  ActionLabel({ label: '重新读取', icon: 'refresh', color: this.appAccentContent, textSize: 13 })
                 }.accessibilityText('重试读取').height(44).onClick(() => this.restore())
               } else {
                 LoadingProgress().width(32).height(32)

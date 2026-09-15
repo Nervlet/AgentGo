@@ -1,3 +1,4 @@
+import { AppBrand } from '../../../shared/components/AppBrand';
 import { RemoteDirectoryPicker } from '../../projects/components/RemoteDirectoryPicker';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { HostProfile } from '../../../core/ssh/HostProfile';
@@ -8,6 +9,8 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 @Component
 export struct SetupPane {
+  @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
+  @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @Prop @Watch('onDraftChanged') draft: SetupDraft = emptySetup();
   @Prop @Watch('closeDirectoryPicker') directoryBackRequest: number = 0;
   onDirectoryState: (open: boolean) => void = (_open: boolean): void => {};
@@ -103,6 +106,8 @@ export struct SetupPane {
   }
   @Builder private machine() {
     Column({ space: 14 }) {
+      AppBrand({ iconSize: 40, textSize: 20, subtitle: 'SSH 连接与远程 Agent' })
+        .id('setup-brand').padding({ bottom: 4 })
       Text('准备在哪台机器上工作？').fontSize(22).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Text('填写地址和登录用户名，接下来验证主机指纹并登录。')
         .fontSize(13).lineHeight(21).fontColor($r('app.color.text_secondary'))
@@ -203,7 +208,7 @@ export struct SetupPane {
                 RemoteDirectoryPicker({ host, initialDirectory: this.draft.directory || '~', onSelection: (path: string) => { this.pickedDirectory = path; } }).layoutWeight(1)
               }, (host: HostProfile) => host.id)
               Button('使用此目录', { type: ButtonType.Normal }).id('setup-directory-use').height(44).width('100%').borderRadius(8)
-                .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).enabled(!!this.pickedDirectory)
+                .backgroundColor(this.appAccent).fontColor(this.appAccentContent).enabled(!!this.pickedDirectory)
                 .onClick(() => this.useDirectory())
             }.width('100%').height('100%').padding(12)
           } else {

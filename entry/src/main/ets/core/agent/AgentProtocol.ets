@@ -1,4 +1,8 @@
-export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; }
+export interface AgentModelConfig {
+  region?: string; azureDeployment?: string; azureApiVersion?: string;
+  cloudflareAccountId?: string; cloudflareGatewayId?: string;
+}
+export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; }
 export interface AgentParams {
   protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string;

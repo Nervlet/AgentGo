@@ -1,4 +1,4 @@
-# Nervlet Remote 0.1.5
+# Nervlet Remote 0.1.6
 
 Remote is an owner-only Unix-socket service reached through an SSH exec channel without a PTY. The phone uses the stable JSONL protocol in [protocol.md](protocol.md). It does not embed the Pi CLI, pi-server, or a public HTTP listener.
 
@@ -50,7 +50,9 @@ Only an explicit API Key supplied by the App is accepted in this version. It tra
 
 Only inline maintained extension factories load. Resource discovery uses a separate empty project with all external resource types disabled; the selected project's AGENTS.md is read as bounded text. Other user plugins, skills, account settings, and global context are not discovered. OAuth, remote credential persistence and external plugin installation are not implemented.
 
-Only the nine domestic providers in `src/provider-catalog.mjs` can start new runs. Anthropic, OpenAI and the generic OpenAI-compatible provider are disabled. Pi's native protocol, reasoning, limits and tool-call compatibility remain intact; only the configured endpoint is overridden. Kimi Code and MiniMax still use Pi's Anthropic Messages protocol, which is distinct from offering Anthropic accounts. Both listing and generation requests reject redirects instead of forwarding credentials to another endpoint.
+All 39 API-Key-capable providers in the pinned Pi SDK are available through `src/provider-catalog.mjs`; the OAuth-only `openai-codex` provider and arbitrary OpenAI-compatible providers are excluded. Pi's native protocol, reasoning, limits, authentication headers and model-specific endpoints remain intact. An empty optional endpoint keeps the native model endpoint. Azure requires an explicit resource endpoint and supports deployment/API-version configuration; Cloudflare requires account/gateway identifiers; Bedrock uses a bearer key and explicit region; Vertex uses its Express API Key path. These public configuration fields are scoped to the request, while the key stays in memory. Providers such as GitHub Copilot still require the token type accepted by their native API; ordinary GitHub personal access tokens are not a replacement.
+
+Radius retrieves its authenticated model directory only when selected, with a 12-second timeout and 1 MiB response limit. Its automatic model selection uses the returned model's endpoint and reasoning capabilities. Directory and inference endpoints are validated before sending credentials. Listing and fetch-based generation reject redirects, and the Bedrock adapter uses its native HTTP transport without redirect forwarding.
 
 Credential checks use documented non-generation model-list requests. An absent model or alias is reported separately from authentication, and providers without a listing endpoint remain unverified without blocking save or execution. The native App catalog is generated with `node scripts/sync-agent-providers.mjs`; `--check` verifies it still matches the pinned Pi models and provider endpoints.
 

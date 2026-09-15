@@ -6,6 +6,7 @@ import { ConversationContentBlock } from './ConversationContentBlock';
 @Component
 export struct ConversationProcess {
   @ObjectLink message: ChatMessageState;
+  @Prop detailsInline: boolean = true;
   onToggle: () => void = (): void => {};
   onBeforeResize: () => void = (): void => {};
 
@@ -34,7 +35,7 @@ export struct ConversationProcess {
         Text(this.activity()).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').padding({ left: 22, right: 8, bottom: 6 })
       }
-      if (this.message.expanded) {
+      if (this.message.expanded && this.detailsInline) {
         Column({ space: 8 }) {
           ForEach(this.message.items, (item: ChatContentBlockState) => {
             ConversationContentBlock({ block: item, onBeforeResize: () => this.onBeforeResize() })

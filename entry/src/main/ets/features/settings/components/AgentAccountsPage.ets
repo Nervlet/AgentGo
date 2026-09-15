@@ -1,12 +1,15 @@
+import { SettingsHeader } from './SettingsHeader';
+import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { common } from '@kit.AbilityKit';
 import { inputMethod } from '@kit.IMEKit';
 import {
   AgentAccountInfo, AgentAccountInput, AgentAccountValidation, AgentProvider,
   agentProviderLabel, agentValidationLabel, defaultAgentBaseUrl, agentAccountDirty,
   DEFAULT_AGENT_PROVIDER, agentProviderHint,
-  agentSupportsValidation, validAgentProvider
+  agentSupportsValidation, validAgentProvider, AgentProviderConfig,
+  defaultAgentProviderConfig, copyAgentProviderConfig, agentConfigValue, withAgentConfigValue, agentCanKeepKey
 } from '../../../core/agent/AgentAccount';
-import { AGENT_PROVIDER_PROFILES, AgentProviderProfile } from '../../../core/agent/AgentProviderCatalog';
+import { AGENT_PROVIDER_PROFILES, AgentProviderProfile, AgentProviderConfigField } from '../../../core/agent/AgentProviderCatalog';
 import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
 import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -35,6 +38,12 @@ export struct AgentAccountsPage {
   @State private selectedId: string = '';
   @State @Watch('reportEditorState') private provider: AgentProvider = DEFAULT_AGENT_PROVIDER;
   @State @Watch('reportEditorState') private baseUrl: string = defaultAgentBaseUrl(DEFAULT_AGENT_PROVIDER);
+  @State @Watch('reportEditorState') private config: AgentProviderConfig = defaultAgentProviderConfig(DEFAULT_AGENT_PROVIDER);
+  @StorageProp('appAccentColor') private accent: string = '#355ADB';
+  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
+  @State private advanced: boolean = false;
+  @State private search: string = '';
+  @State private configuredOnly: boolean = false;
   @State @Watch('reportEditorState') private apiKey: string = '';
   @State @Watch('reportEditorState') private busy: boolean = false;
   @State private error: string = '';
@@ -45,6 +54,7 @@ export struct AgentAccountsPage {
   private active: boolean = true;
   private pendingLeave: number = 0;
   private pendingPage: string = '';
+  private editorScroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
     this.active = true;
@@ -55,7 +65,15 @@ export struct AgentAccountsPage {
     this.active = false; this.apiKey = ''; this.onEditorState({ dirty: false, busy: false });
   }
   private foregroundChanged(): void { if (!this.foreground) this.apiKey = ''; }
-  private split(): boolean { return this.viewportWidth >= 640; }
+  private profile(): AgentProviderProfile { return AGENT_PROVIDER_PROFILES.find((item: AgentProviderProfile) => item.id === this.provider)!; }
+  private cardColumns(): number { return this.viewportWidth >= 980 ? 3 : this.viewportWidth >= 580 ? 2 : 1; }
+  private visibleProfiles(): AgentProviderProfile[] {
+    const query = this.search.trim().toLowerCase();
+    return AGENT_PROVIDER_PROFILES.filter((profile: AgentProviderProfile) =>
+      (!this.configuredOnly || this.configured(profile.id) !== undefined) &&
+      (!query || (profile.id + ' ' + profile.label).toLowerCase().includes(query)))
+      .sort((a: AgentProviderProfile, b: AgentProviderProfile) => Number(this.configured(b.id) !== undefined) - Number(this.configured(a.id) !== undefined));
+  }
   private configured(provider: string): AgentAccountInfo | undefined {
     return this.items.find((item: AgentAccountInfo) => item.provider === provider);
   }
@@ -65,10 +83,10 @@ export struct AgentAccountsPage {
   }
   private selected(): AgentAccountInfo | undefined { return this.items.find((item: AgentAccountInfo) => item.id === this.selectedId); }
   private input(): AgentAccountInput {
-    return { id: this.selectedId, provider: this.provider, baseUrl: this.baseUrl };
+    return { id: this.selectedId, provider: this.provider, baseUrl: this.baseUrl, config: copyAgentProviderConfig(this.config) };
   }
   private editorStatus(): EditorStatus {
-    return { dirty: this.page !== 'list' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0), busy: this.busy };
+    return { dirty: this.page === 'detail' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0), busy: this.busy };
   }
   private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
   private dismissKeyboard(): void {
@@ -103,7 +121,7 @@ export struct AgentAccountsPage {
   }
   private performBack(): void {
     if (this.busy) return;
-    if (this.page === 'list' || this.split()) { this.onClose(); return; }
+    if (this.page === 'list') { this.onClose(); return; }
     this.page = 'list'; this.selectedId = ''; this.apiKey = '';
     this.error = ''; this.notice = ''; this.deleting = false; this.reportEditorState();
   }
@@ -113,7 +131,6 @@ export struct AgentAccountsPage {
       const items = await AgentAccountRuntime.store().list();
       if (!this.active) return;
       this.items = items; this.loaded = true;
-      if (this.split() && this.page === 'list') this.open(items[0]?.provider ?? DEFAULT_AGENT_PROVIDER);
     } catch (error) {
       if (this.active) this.error = (error as Error).message || '模型配置暂时无法读取，请重试';
     } finally { this.busy = false; }
@@ -121,17 +138,19 @@ export struct AgentAccountsPage {
   private open(target: string): void {
     if (!validAgentProvider(target)) return;
     const provider = target as AgentProvider;
+    const changedProvider = this.page !== 'list' && provider !== this.provider;
     const item = this.configured(provider);
     this.apiKey = ''; this.error = ''; this.notice = ''; this.deleting = false;
     this.selectedId = item?.id ?? 'provider-' + provider;
     this.provider = provider;
     this.baseUrl = item?.baseUrl ?? defaultAgentBaseUrl(provider);
+    this.config = item ? copyAgentProviderConfig(item.config) : defaultAgentProviderConfig(provider);
+    this.advanced = this.baseUrl !== defaultAgentBaseUrl(provider);
     this.page = 'detail'; this.reportEditorState();
+    if (changedProvider) this.editorScroller.scrollEdge(Edge.Top);
   }
   private canKeepKey(): boolean {
-    const saved = this.selected();
-    return validAgentProvider(this.provider) && saved !== undefined && saved.provider === this.provider &&
-      saved.baseUrl === this.baseUrl.trim().replace(/\/+$/, '');
+    return agentCanKeepKey(this.input(), this.selected());
   }
   private canSave(): boolean {
     return this.loaded && validAgentProvider(this.provider) &&
@@ -186,58 +205,133 @@ export struct AgentAccountsPage {
       .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
       .enabled(enabled() && !this.busy && !this.leaveConfirm).onClick(action)
   }
+  private displayedProfiles(): AgentProviderProfile[] {
+    return this.page === 'catalog' ? this.visibleProfiles() : AGENT_PROVIDER_PROFILES.filter((item: AgentProviderProfile) => this.configured(item.id) !== undefined);
+  }
+  private openCatalog(): void {
+    if (!this.loaded || this.busy || this.leaveConfirm) return;
+    this.search = ''; this.configuredOnly = false; this.page = 'catalog'; this.reportEditorState();
+  }
+  @Builder private providerCard(profile: AgentProviderProfile) {
+    Button({ type: ButtonType.Normal }) {
+      Column({ space: 12 }) {
+        Row({ space: 10 }) {
+          ProviderIcon({ provider: profile.id, iconSize: 25 })
+          Column({ space: 4 }) {
+            Text(profile.label).fontSize(14).lineHeight(19).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(profile.id).fontSize(10).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
+        }.width('100%')
+        if (this.page === 'catalog') {
+          Text(profile.keyHint).fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary'))
+            .width('100%').height(34).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        Row({ space: 6 }) {
+          Circle().width(5).height(5).fill(this.configured(profile.id)?.validation === 'failed' ? $r('app.color.error_color') :
+            this.configured(profile.id) ? $r('app.color.success_color') : $r('app.color.text_muted'))
+          Text(this.providerStatus(profile.id)).fontSize(11).fontColor($r('app.color.text_secondary'))
+          Blank()
+          Text(this.configured(profile.id) ? 'API Key 已加密' : 'API Key / Token').fontSize(10).fontColor($r('app.color.text_muted'))
+        }.width('100%')
+      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
+    }.id('agent-provider-' + profile.id).width('100%').padding(0).borderRadius(14)
+      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+      .accessibilityText(profile.label + '，' + this.providerStatus(profile.id))
+      .enabled(this.loaded && !this.busy && !this.leaveConfirm).onClick(() => this.tryLeave(0, profile.id))
+  }
   @Builder private providerList() {
-    Column({ space: 4 }) {
+    Column({ space: 16 }) {
+      if (this.page === 'catalog') {
+        TextInput({ text: this.search, placeholder: '搜索名称，例如 DeepSeek、OpenAI' }).id('agent-provider-search').height(44).maxLength(100).fontSize(13)
+          .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).borderRadius(10)
+          .onChange((value: string) => { this.search = value; })
+        Text('支持 ' + AGENT_PROVIDER_PROFILES.length + ' 家 API Key 服务').fontSize(12).fontColor($r('app.color.text_muted'))
+      } else if (this.items.length > 0) {
+        Text('已配置 · ' + this.items.length).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }
       if (!this.loaded && this.error) {
         Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
         this.action('agent-providers-retry', '重新读取', () => this.initialize(), 'refresh')
       }
-      ForEach(AGENT_PROVIDER_PROFILES, (profile: AgentProviderProfile) => {
-        Button({ type: ButtonType.Normal }) {
-          Row({ space: 8 }) {
-            WorkbenchIcon({ name: 'agent', iconSize: 18 })
-            Column({ space: 3 }) {
-              Text(profile.label).fontSize(13).lineHeight(18).fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(this.providerStatus(profile.id)).fontSize(11)
-                .fontColor(this.configured(profile.id) ? $r('app.color.text_secondary') : $r('app.color.text_muted'))
-            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
-          }.width('100%').constraintSize({ minHeight: 56 }).padding(8)
-        }.id('agent-provider-' + profile.id).width('100%').padding(0).borderRadius(8)
-          .backgroundColor(this.page !== 'list' && profile.id === this.provider ? $r('app.color.raised_background') : Color.Transparent)
-          .accessibilityText(profile.label + '，' + this.providerStatus(profile.id))
-          .enabled(this.loaded && !this.busy && !this.leaveConfirm)
-          .onClick(() => { if (this.page === 'list' || profile.id !== this.provider) this.tryLeave(0, profile.id); })
-      }, (profile: AgentProviderProfile) => profile.id)
-    }.width('100%').padding(8).alignItems(HorizontalAlign.Start)
+      if (this.loaded && this.displayedProfiles().length === 0) {
+        Column({ space: 10 }) {
+          WorkbenchIcon({ name: this.page === 'catalog' ? 'search' : 'agent', iconSize: 28 })
+          Text(this.page === 'catalog' ? '没有找到匹配的模型服务' : '添加你的第一个模型服务').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text(this.page === 'catalog' ? '试试其他名称或供应商标识。' : '配置 API Key 后，即可在会话中选择对应模型。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+          if (this.page === 'list') {
+            Button('添加服务', { type: ButtonType.Normal }).height(44).padding({ left: 16, right: 16 }).borderRadius(9)
+              .backgroundColor(this.accent).fontColor(this.accentContent).fontSize(13).onClick(() => this.openCatalog())
+          }
+        }.width('100%').padding(28).borderRadius(14).backgroundColor($r('app.color.panel_background'))
+          .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+      }
+      GridRow({ columns: this.cardColumns(), gutter: 12 }) {
+        ForEach(this.displayedProfiles(), (profile: AgentProviderProfile) => {
+          GridCol() { this.providerCard(profile) }
+        }, (profile: AgentProviderProfile) => profile.id)
+      }.id('agent-provider-cards').width('100%')
+    }.width('100%').constraintSize({ maxWidth: 1100 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private fieldLabel(label: string) {
     Text(label).fontSize(12).fontColor($r('app.color.text_secondary'))
   }
   @Builder private editor() {
-    if (this.split()) {
-      Text(agentProviderLabel(this.provider)).fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-    }
-    this.fieldLabel('服务地址')
-    TextInput({ text: this.baseUrl, placeholder: '供应商服务地址' }).id('agent-account-base-url').height(44).maxLength(2048)
-      .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-      .enabled(validAgentProvider(this.provider)).onChange((value: string) => { this.baseUrl = value; })
-    Text(this.canKeepKey() ? 'API Key · 留空保留已有 Key' : 'API Key')
+    Row({ space: 12 }) {
+      ProviderIcon({ provider: this.provider, iconSize: 30 })
+      Column({ space: 4 }) {
+        Text(agentProviderLabel(this.provider)).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(this.providerStatus(this.provider)).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ bottom: 12 })
+    Text(this.canKeepKey() ? 'API Key / Token · 留空保留已有凭据' : 'API Key / Token')
       .id('agent-provider-key-label').fontSize(12).fontColor($r('app.color.text_secondary'))
     TextInput({ text: this.apiKey, placeholder: !validAgentProvider(this.provider) ? '请先选择支持的供应商' :
-      this.canKeepKey() ? '输入新 Key 以替换' : '输入对应供应商的 API Key' })
+      this.canKeepKey() ? '输入新 Key 或 Token 以替换' : '输入对应供应商的 API Key 或 Token' })
       .id('agent-account-key').height(44).type(InputType.Password).maxLength(16384)
       .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
       .enabled(validAgentProvider(this.provider)).onChange((value: string) => { this.apiKey = value; })
     if (validAgentProvider(this.provider)) {
       Text(agentProviderHint(this.provider)).id('agent-account-key-hint')
         .fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary'))
-      Text('Key 加密保存在手机。更换服务地址时，需要重新填写 Key。')
+      Text('Key 加密保存在手机。更换服务地址或连接配置时，需要重新填写 Key。')
         .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
     }
+    if (!this.profile().baseUrlRequired && this.profile().configFields.length === 0) {
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: 6 }) {
+          WorkbenchIcon({ name: this.advanced ? 'chevron-down' : 'chevron-right', iconSize: 16 })
+          Text('高级设置 · 自定义服务地址').fontSize(12).fontColor($r('app.color.text_secondary'))
+        }.width('100%')
+      }.id('agent-account-advanced').width('100%').height(44).padding(0).backgroundColor(Color.Transparent)
+        .onClick(() => { this.advanced = !this.advanced; })
+    }
+    if (this.advanced || this.profile().baseUrlRequired || this.profile().configFields.length > 0) {
+      this.fieldLabel(this.profile().baseUrlRequired ? '服务地址 · 必填' : '服务地址 · 可选')
+      TextInput({ text: this.baseUrl, placeholder: this.profile().baseUrlRequired ? '供应商服务地址' : '留空使用供应商默认地址' }).id('agent-account-base-url').height(44).maxLength(2048)
+        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+        .enabled(validAgentProvider(this.provider)).onChange((value: string) => { this.baseUrl = value; })
+      if (this.profile().baseUrlHint) {
+        Text(this.profile().baseUrlHint).fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary'))
+      }
+      ForEach(this.profile().configFields, (field: AgentProviderConfigField) => {
+        this.fieldLabel(field.label + (field.required ? ' · 必填' : ' · 可选'))
+        TextInput({ text: agentConfigValue(this.config, field.key), placeholder: field.placeholder })
+          .id('agent-account-config-' + field.key).height(44).maxLength(256)
+          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+          .onChange((value: string) => { this.config = withAgentConfigValue(this.config, field.key, value); })
+      }, (field: AgentProviderConfigField) => this.provider + '-' + field.key)
+    }
     Text('保存后，可在聊天中选择该供应商支持的模型。').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
-    this.action('agent-account-save', '保存配置', () => this.save(), 'lock', (): boolean => this.canSave())
+    Row({ space: 10 }) {
+      Button('保存配置', { type: ButtonType.Normal }).id('agent-account-save').height(44).padding({ left: 18, right: 18 })
+        .borderRadius(9).backgroundColor(this.accent).fontColor(this.accentContent).fontSize(13)
+        .enabled(this.canSave() && !this.busy && !this.leaveConfirm).onClick(() => this.save())
+      Button('返回', { type: ButtonType.Normal }).height(44).padding({ left: 16, right: 16 }).borderRadius(9)
+        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_secondary')).fontSize(13)
+        .enabled(!this.busy && !this.leaveConfirm).onClick(() => this.back())
+    }.width('100%').padding({ top: 6, bottom: 10 })
     if (validAgentProvider(this.provider) && !agentSupportsValidation(this.provider)) {
       Text('无需先验证，保存后可直接用于任务。这里不会发送生成请求。')
         .id('agent-account-validation-unavailable').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
@@ -257,7 +351,8 @@ export struct AgentAccountsPage {
         Text(this.editorStatus().dirty ? '先保存修改，再验证。' : '验证会将 Key 经 SSH 交给当前远端，只读取模型列表，不发送生成请求。')
           .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
       }
-      this.action('agent-account-delete', '清除配置', () => { this.deleting = !this.deleting; }, 'trash')
+      Button('清除本机配置', { type: ButtonType.Normal }).id('agent-account-delete').height(44).padding({ left: 0, right: 12 })
+        .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(12).onClick(() => { this.deleting = !this.deleting; })
       if (this.deleting) {
         Text('清除该供应商的本地配置和 Key。供应商会保留在列表中，正在远端运行的任务不受影响。')
           .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
@@ -266,29 +361,21 @@ export struct AgentAccountsPage {
     }
   }
   @Builder private content() {
-    Scroll() {
+    Scroll(this.editorScroller) {
       Column({ space: 10 }) {
-        if (this.page === 'list') {
-          Text('选择供应商进行配置').fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).margin({ top: 16 })
-          Text('在左侧选择供应商，配置 API Key 和服务地址。模型在聊天输入框中切换。')
-            .fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
-        } else this.editor()
+        this.editor()
         if (this.busy) LoadingProgress().width(24).height(24)
         if (this.error) Text(this.error).id('agent-account-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
         if (this.notice) Text(this.notice).id('agent-account-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-      }.width('100%').constraintSize({ maxWidth: 620 }).padding(16).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
+      }.width('100%').constraintSize({ maxWidth: 720 }).padding(20).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
     }.layoutWeight(1).height('100%').align(Alignment.TopStart)
   }
   build() {
     Column() {
-      Row() {
-        if (this.rootBackVisible || (!this.split() && this.page !== 'list')) {
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
-            .id('agent-accounts-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent).enabled(!this.busy).onClick(() => this.back())
-        }
-        Text(!this.split() && this.page !== 'list' ? agentProviderLabel(this.provider) : '模型服务').fontSize(17).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary')).layoutWeight(1).padding({ left: this.rootBackVisible || (!this.split() && this.page !== 'list') ? 0 : 16 })
-      }.height(44).width('100%').border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
+      SettingsHeader({ title: this.page === 'catalog' ? '添加模型服务' : this.page === 'detail' ? '配置服务' : '模型服务',
+        description: this.page === 'detail' ? '' : this.page === 'catalog' ? '选择供应商，使用自己的 API Key。' : '管理已配置的模型服务与访问凭据。',
+        backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.busy && !this.leaveConfirm,
+        actionLabel: this.page === 'list' ? '添加服务' : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
       if (this.leaveConfirm) {
         Column({ space: 8 }) {
           Text('尚有未保存的更改').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
@@ -301,10 +388,9 @@ export struct AgentAccountsPage {
         }.padding(12).width('100%').alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.panel_background'))
       }
       Row() {
-        Scroll() { this.providerList() }.id('agent-providers-list').width(this.split() ? 200 : '100%').height('100%')
-          .visibility(this.split() || this.page === 'list' ? Visibility.Visible : Visibility.None)
-          .border({ width: { right: this.split() ? 1 : 0 }, color: $r('app.color.divider_color') }).align(Alignment.TopStart)
-        if (this.split() || this.page !== 'list') this.content()
+        Scroll() { this.providerList() }.id('agent-providers-list').width('100%').height('100%')
+          .visibility(this.page !== 'detail' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
+        if (this.page === 'detail') this.content()
       }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
     }.id('agent-accounts-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

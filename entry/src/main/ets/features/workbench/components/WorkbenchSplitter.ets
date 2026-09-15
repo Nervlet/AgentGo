@@ -1,6 +1,7 @@
 import { WORKBENCH_DIVIDER_WIDTH } from '../../../app/navigation/WorkbenchLayout';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
+import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 
 const HANDLE_WIDTH: number = 12;
 const HANDLE_HEIGHT: number = 48;
@@ -17,6 +18,7 @@ export struct WorkbenchSplitter {
   onResize: (offsetX: number) => void = () => {};
   @State private paneHeight: number = 0;
   @State private dragging: boolean = false;
+  private resizeFrame: FrameUpdate = new FrameUpdate();
 
   aboutToDisappear(): void { this.cancelDrag(); }
 
@@ -24,13 +26,20 @@ export struct WorkbenchSplitter {
     if (!this.resizeEnabled) return;
     this.dragging = true; this.onResizeStart();
   }
-  private updateDrag(offsetX: number): void { if (this.dragging) this.onResize(offsetX); }
+  private updateDrag(offsetX: number): void {
+    if (!this.dragging || !Number.isFinite(offsetX)) return;
+    this.resizeFrame.request(this.getUIContext(), (): void => {
+      if (this.dragging) this.onResize(offsetX);
+    });
+  }
   private endDrag(offsetX: number): void {
     if (!this.dragging) return;
+    this.resizeFrame.cancel();
     this.dragging = false; this.onResizeEnd(offsetX);
   }
   private cancelDrag(): void {
     if (!this.dragging) return;
+    this.resizeFrame.cancel();
     this.dragging = false; this.onResizeCancel();
   }
 

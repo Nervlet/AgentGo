@@ -6,6 +6,10 @@ export struct WorkbenchIcon {
 
   private glyphPath(): string {
     switch (this.name) {
+      case 'sun': return 'M12 7 A5 5 0 1 1 12 17 A5 5 0 1 1 12 7 M12 1 V3 M12 21 V23 M1 12 H3 M21 12 H23 M4 4 L6 6 M18 18 L20 20 M4 20 L6 18 M18 6 L20 4';
+      case 'moon': return 'M20.5 14 A9 9 0 1 1 10 3 A7 7 0 0 0 20.5 14 Z';
+      case 'palette': return 'M12 3 A9 9 0 1 0 12 21 H14 Q17 21 15 18 Q13 15 17 15 H18 Q22 15 21 10 Q20 3 12 3 M7 9 H7.1 M10 6 H10.1 M15 6 H15.1 M18 10 H18.1';
+      case 'bug': return 'M8 9 V7 A4 4 0 0 1 16 7 V9 M7 9 H17 V16 A5 5 0 0 1 7 16 Z M12 9 V21 M3 10 H7 M17 10 H21 M3 16 H7 M17 16 H21 M5 5 L8 8 M19 5 L16 8';
       case 'chat': return 'M4 3 H20 Q21 3 21 4 V16 Q21 17 20 17 H9 L4 21 V17 H3 V4 Q3 3 4 3 M7 8 H17 M7 12 H14';
       case 'layout': return 'M3 3 H21 V21 H3 Z M3 8 H21 M9 8 V21';
       case 'panel-left': return 'M4 3 H20 Q21 3 21 4 V20 Q21 21 20 21 H4 Q3 21 3 20 V4 Q3 3 4 3 M9 3 V21';

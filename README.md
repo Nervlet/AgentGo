@@ -1,4 +1,4 @@
-# Nervlet
+# AgentGo
 
 鸿蒙手机上的远程 SSH 工作台，优先适配阔折叠手机。真实 SSH 和内置 Pi Agent 已接入。
 

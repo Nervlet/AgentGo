@@ -467,13 +467,28 @@ test('account refresh and per-session model selection never connect SSH or activ
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.writes, []);
 });
 
-test('retained legacy accounts are excluded from the chat model picker', async () => {
+test('API-key providers remain available while OAuth-only and unknown accounts are excluded from the chat model picker', async () => {
   const h = harness(); h.open();
-  h.behavior.accounts = [{ id: 'legacy', name: 'Old account', provider: 'anthropic' },
+  h.behavior.accounts = [{ id: 'anthropic-key', provider: 'anthropic' },
+    { id: 'openai-key', provider: 'openai' }, { id: 'oauth-only', provider: 'openai-codex' },
+    { id: 'unknown', provider: 'unknown' },
     { id: 'domestic', name: 'DeepSeek', provider: 'deepseek' }];
   await h.index.refreshAgentAccounts();
-  assert.deepEqual(plain(h.index.agentAccounts).map(account => account.id), ['domestic']);
+  assert.deepEqual(plain(h.index.agentAccounts).map(account => account.id), ['anthropic-key', 'openai-key', 'domestic']);
   assert.deepEqual(h.calls.agentConnects, []);
+});
+
+test('late editor events update only their originating task and ignore removed tasks and unchanged text', () => {
+  const h = harness(); h.open();
+  const first = h.index.task().id;
+  h.index.tasks = h.index.tasks.concat([{ ...h.index.task(), id: 'other-draft', draft: 'keep this' }]);
+  h.index.selectedTaskId = 'other-draft';
+  h.index.setDraft('late edit', first);
+  assert.equal(h.index.task().draft, 'keep this');
+  assert.equal(h.index.tasks.find(task => task.id === first).draft, 'late edit');
+  const unchanged = h.index.tasks;
+  h.index.setDraft('late edit', first); h.index.setDraft('ignored', 'deleted-task');
+  assert.equal(h.index.tasks, unchanged);
 });
 
 test('late acknowledgement of an older Agent message preserves the new draft the user is typing', async () => {
@@ -577,7 +592,9 @@ test('terminal appearance restores globally and saves before live publication wi
 test('terminal appearance failed persistence leaves selected font and live terminals unchanged', () => {
   const h = harness(); h.open(); h.index.restoreTerminalPreferences();
   h.behavior.appearanceSave = () => { throw Error('disk full'); };
-  h.index.saveTerminalPreferences({ fontId: 'fira-code', fontSize: 18 });
+  h.index.previewTerminalPreferences({ fontId: 'fira-code', fontSize: 18 });
+  assert.equal(h.calls.appearances.length, 0);
+  assert.throws(() => h.index.saveTerminalPreferences({ fontId: 'fira-code', fontSize: 18 }), /未能保存/);
   assert.deepEqual(plain(h.index.terminalPreferences), { fontId: 'hack', fontSize: 16 });
   assert.deepEqual(h.storage.get('terminalPreferences'), { fontId: 'hack', fontSize: 16 });
   assert.deepEqual(h.calls.appearances, []);

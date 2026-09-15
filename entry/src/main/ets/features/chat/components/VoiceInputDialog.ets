@@ -7,6 +7,8 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 /** The microphone session belongs to this explicitly opened dialog, never to layout changes. */
 @Component
 export struct VoiceInputDialog {
+  @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
+  @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @Prop viewportWidth: number = 700;
   @Prop taskId: string = '';
   onText: (taskId: string, text: string) => void = (_taskId: string, _text: string): void => {};
@@ -81,13 +83,13 @@ export struct VoiceInputDialog {
                 .onClick(() => this.onClose())
               if (this.voiceBusy) {
                 Button('完成转写', { type: ButtonType.Normal }).height(44).layoutWeight(1)
-                  .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content'))
+                  .backgroundColor(this.appAccent).fontColor(this.appAccentContent)
                   .enabled(this.voiceStatus === '正在聆听').onClick(() => { this.finishVoice(); })
               } else {
                 Button({ type: ButtonType.Normal }) {
-                  ActionLabel({ label: '重试', icon: 'refresh', color: $r('app.color.accent_content'), textSize: 13 })
+                  ActionLabel({ label: '重试', icon: 'refresh', color: this.appAccentContent, textSize: 13 })
                 }.accessibilityText('重试').height(44).layoutWeight(1)
-                  .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content'))
+                  .backgroundColor(this.appAccent).fontColor(this.appAccentContent)
                   .onClick(() => { this.startVoice(); })
               }
             }.width('100%')

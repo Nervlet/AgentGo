@@ -45,6 +45,12 @@ function harness() {
 }
 const input = (id = 'account-1', patch = {}) => ({ id, provider: 'deepseek',
   baseUrl: 'https://models.example.test/v1', ...patch });
+function cloudConfig(provider) {
+  const config = JSON.parse(JSON.stringify(models.defaultAgentProviderConfig(provider)));
+  if (provider.startsWith('cloudflare-')) config.cloudflareAccountId = '0123456789abcdef0123456789abcdef';
+  if (provider === 'cloudflare-ai-gateway') config.cloudflareGatewayId = 'fixture-gateway';
+  return config;
+}
 const credentialInfo = (id, kind = 'password') => ({ id, name: 'SSH credential', kind,
   algorithm: '', publicKey: '', fingerprint: '', encryptedKey: false, createdAt: 1000 });
 
@@ -58,7 +64,7 @@ test('Chat reads a configured model Key without management authentication, inclu
   await assert.rejects(h.store.readKey(account.id, false), /锁定/);
   await assert.rejects(h.store.save(input(), 'replacement'), /authentication required/);
   await assert.rejects(h.store.remove(account.id), /authentication required/);
-  h.setAccounts([{ ...account, provider: 'openai' }]);
+  h.setAccounts([{ ...account, provider: 'openai-codex' }]);
   await assert.rejects(h.store.readKeyForConnection(account.id), /不支持的供应商/);
   h.setAccounts([]); await assert.rejects(h.store.readKeyForConnection(account.id), /删除/);
 });
@@ -200,7 +206,7 @@ test('account dirty detection survives layout changes and ignores unedited defau
 });
 
 test('removed and unknown providers reject the whole account file without changing metadata or any keys', async () => {
-  for (const provider of ['anthropic', 'openai', 'openai-compatible', 'unknown']) {
+  for (const provider of ['openai-codex', 'openai-compatible', 'legacy-provider', 'unknown']) {
     const h = harness();
     const saved = await h.store.save(input(), 'fixture-key');
     const current = await h.store.save(input('account-2', { provider: 'moonshotai-cn' }), 'another-fixture-key');
@@ -228,7 +234,8 @@ test('every current provider saves and reads its metadata and key through the sa
   const h = harness();
   for (const profile of agentProviderCatalog.AGENT_PROVIDER_PROFILES) {
     const saved = await h.store.save(input('account-' + profile.id, {
-      provider: profile.id, baseUrl: profile.baseUrl, model: profile.defaultModel
+      provider: profile.id, baseUrl: profile.baseUrlRequired ? 'https://fixture.openai.azure.com' : profile.baseUrl,
+      config: cloudConfig(profile.id), model: profile.defaultModel
     }), 'fixture-' + profile.id);
     assert.equal(models.validAgentAccount(saved), true);
     assert.equal(saved.provider, profile.id);
@@ -265,7 +272,8 @@ test('concurrent first-time saves cannot create two configurations for one provi
 test('every untouched provider form is clean and clearing one provider leaves others intact', async () => {
   const h = harness();
   for (const profile of agentProviderCatalog.AGENT_PROVIDER_PROFILES) {
-    const draft = input('provider-' + profile.id, { provider: profile.id, baseUrl: profile.baseUrl, model: profile.defaultModel });
+    const draft = input('provider-' + profile.id, { provider: profile.id, baseUrl: profile.baseUrl, model: profile.defaultModel,
+      config: models.defaultAgentProviderConfig(profile.id) });
     assert.equal(models.agentAccountDirty(draft, undefined, false), false, profile.id);
   }
   await h.store.save(input('first'), 'first-key');
@@ -288,4 +296,62 @@ test('provider settings save without a model and cannot overwrite the initial mo
   const resaved = await h.store.save(input('account-1', { model: 'cannot-set-from-settings' }), '');
   assert.equal(resaved.model, undefined);
   assert.equal(resaved.credentialId, saved.credentialId);
+});
+
+
+test('cloud routing configuration is public and durable while Keys remain only in the encrypted vault', async () => {
+  for (const [provider, baseUrl, config] of [
+    ['amazon-bedrock', '', { region: 'eu-west-1' }],
+    ['azure-openai-responses', 'https://fixture.openai.azure.com', { azureDeployment: 'chat-deployment', azureApiVersion: '2025-04-01-preview' }],
+    ['cloudflare-workers-ai', '', { cloudflareAccountId: '0123456789abcdef0123456789abcdef' }],
+    ['cloudflare-ai-gateway', '', { cloudflareAccountId: '0123456789abcdef0123456789abcdef', cloudflareGatewayId: 'production' }]
+  ]) {
+    const h = harness(), key = 'cloud-key-' + provider;
+    const draft = input('cloud-account', { provider, baseUrl, config: { ...config, apiKey: 'must-not-enter-public-config' }, apiKey: 'must-not-enter-metadata' });
+    const saved = await h.store.save(draft, key);
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.config)), config, provider);
+    assert.deepEqual(JSON.parse(JSON.stringify((await h.store.list())[0].config)), config);
+    assert.equal(await h.store.readKeyForConnection(saved.id), key);
+    for (const serialized of [JSON.stringify(h.accounts()), JSON.stringify(h.credentials())]) {
+      assert.equal(serialized.includes(key), false); assert.equal(serialized.includes('must-not-enter'), false);
+    }
+    assert.equal((await h.vault.list(['apiKey'])).length, 1); assert.equal((await h.vault.list()).length, 0);
+    const field = Object.keys(config)[0]; saved.config[field] = 'caller-mutation'; draft.config[field] = 'draft-mutation';
+    assert.deepEqual(JSON.parse(JSON.stringify((await h.store.list())[0].config)), config, 'metadata must not alias returned or draft config');
+  }
+});
+
+test('changing a cloud route requires a replacement Key and invalidates old verification atomically', async () => {
+  for (const [provider, baseUrl, config, changed] of [
+    ['amazon-bedrock', '', { region: 'us-east-1' }, { region: 'eu-west-1' }],
+    ['azure-openai-responses', 'https://fixture.openai.azure.com', { azureDeployment: 'original', azureApiVersion: 'v1' }, { azureDeployment: 'replacement', azureApiVersion: 'v1' }],
+    ['cloudflare-ai-gateway', '', { cloudflareAccountId: '0123456789abcdef0123456789abcdef', cloudflareGatewayId: 'original' },
+      { cloudflareAccountId: 'abcdef0123456789abcdef0123456789', cloudflareGatewayId: 'replacement' }]
+  ]) {
+    const h = harness(); const originalInput = input('cloud-account', { provider, baseUrl, config });
+    const original = await h.store.save(originalInput, 'original-cloud-key');
+    await h.store.setValidation(original.id, original.updatedAt, 'verified');
+    const nextInput = { ...originalInput, config: changed };
+    assert.equal(models.agentCanKeepKey(nextInput, original), false);
+    assert.equal(models.agentAccountDirty(nextInput, original, false), true);
+    await assert.rejects(h.store.save(nextInput, ''), /重新填写/);
+    assert.equal(await h.store.readKeyForConnection(original.id), 'original-cloud-key');
+    assert.equal((await h.store.list())[0].validation, 'verified');
+    const saved = await h.store.save(nextInput, 'replacement-cloud-key');
+    assert.equal(saved.validation, 'unverified'); assert.equal(saved.validatedAt, 0);
+    assert.notEqual(saved.credentialId, original.credentialId); assert.equal(h.credentials().length, 1);
+    await h.store.setValidation(original.id, original.updatedAt, 'verified');
+    assert.equal((await h.store.list())[0].validation, 'unverified');
+  }
+});
+
+test('invalid and missing cloud routing fields never replace a saved configuration or its Key', async () => {
+  const h = harness(); const config = cloudConfig('cloudflare-ai-gateway');
+  const original = await h.store.save(input('cloud-account', { provider: 'cloudflare-ai-gateway', baseUrl: '', config }), 'original-key');
+  const metadata = JSON.stringify(h.accounts()), keys = JSON.stringify(h.credentials());
+  for (const invalid of [undefined, {}, { ...config, cloudflareAccountId: 'not-a-cloudflare-id' },
+    { ...config, cloudflareGatewayId: '../gateway' }, { ...config, region: 'us-east-1' }, { ...config, cloudflareAccountId: 123 }]) {
+    await assert.rejects(h.store.save(input(original.id, { provider: original.provider, baseUrl: '', config: invalid }), 'replacement'));
+    assert.equal(JSON.stringify(h.accounts()), metadata); assert.equal(JSON.stringify(h.credentials()), keys);
+  }
 });

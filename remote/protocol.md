@@ -2,7 +2,7 @@
 
 Transport: UTF-8 JSONL over an SSH exec channel without a PTY. stdout is protocol only. Every request and response includes v: 1 and a nonempty string id (max 160 characters). Requests use {v,id,method,params}; success responses use {v,id,result}; failures use {v,id,error:{code,message}}. Events use {v:1,event:{sessionId,runId,seq,type,time,data}}. time is ISO-8601; seq is a strictly increasing integer per session. runId may be null for session events.
 
-Credentials occur only in run.start and credentials.check request bodies, never response/events/journal/command line. Secret values are not request-deduplication material. Models: {provider:string,modelId:string,baseUrl?:string,thinkingLevel?:"off"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max"}, restricted to the maintained providers in src/provider-catalog.mjs. baseUrl must be an absolute HTTPS URL (HTTP allowed only for loopback). API key credential: {apiKey:string}.
+Credentials occur only in run.start and credentials.check request bodies, never response/events/journal/command line. Secret values are not request-deduplication material. Models: {provider:string,modelId:string,baseUrl?:string,thinkingLevel?:"off"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max",config?:{region?:string,azureDeployment?:string,azureApiVersion?:string,cloudflareAccountId?:string,cloudflareGatewayId?:string}}, restricted to the 39 API-Key-capable providers in src/provider-catalog.mjs. A nonempty baseUrl must be an absolute HTTPS URL (HTTP allowed only for loopback), without embedded credentials, query or fragment. An empty optional baseUrl preserves the provider's native model endpoint; Azure requires an explicit endpoint. Only the selected provider's public config fields are accepted, and configured defaults are applied. These fields may be persisted with the model selection and must not contain credentials. Changing provider, endpoint or public configuration requires the App to supply the key again. API key credential: {apiKey:string}. OAuth-only openai-codex is not supported. Radius accepts modelId:"auto" to select a model from its bounded authenticated directory at run start.
 
 ## Methods
 
@@ -50,7 +50,7 @@ Read/bash/edit/write/grep/find/ls execute directly with the remote SSH account p
 
 Use the bundled Node executable to run src/cli.mjs bridge --data-dir <absolute-path>. bridge starts an independent daemon if needed, connects to a private Unix socket, and forwards JSONL. Manual developer command: node src/cli.mjs daemon --data-dir <path>. No remote npm/Node installation occurs at runtime. The package installs dependencies only when preparing the release. Supported first-release targets: darwin-arm64 and linux-x64; compatible Node 22 runtime (minimum 22.19.0, exact bundled version pinned by release manifest).
 
-Upgrade: server.shutdownIfIdle({}) -> {stopping:true}, then disconnect all bridges and shut down daemon. Active workers reject with UPGRADE_BUSY. hello additionally returns sdkReady:boolean. CLI --version prints 0.1.5; CLI health emits runtime/version metadata without loading Pi.
+Upgrade: server.shutdownIfIdle({}) -> {stopping:true}, then disconnect all bridges and shut down daemon. Active workers reject with UPGRADE_BUSY. hello additionally returns sdkReady:boolean. CLI --version prints 0.1.6; CLI health emits runtime/version metadata without loading Pi.
 
 ### run.lookup
 

@@ -1,3 +1,4 @@
+import { SettingsHeader } from './SettingsHeader';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
@@ -25,6 +26,9 @@ export struct CredentialsPage {
   onClose: () => void = (): void => {};
   onChanged: () => void = (): void => {};
   onDeleted: (id: string) => void = (_id: string): void => {};
+  @State private showCreate: boolean = false;
+  @StorageProp('appAccentColor') private accent: string = '#355ADB';
+  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private items: CredentialInfo[] = [];
   @State @Watch('reportEditorState') private page: string = 'list';
   @State private selectedId: string = '';
@@ -184,10 +188,10 @@ export struct CredentialsPage {
   }
   @Builder private action(id: string, label: string, action: () => void, icon: string = '') {
     Button({ type: ButtonType.Normal }) {
-      if (icon) ActionLabel({ label, icon, textSize: 13 })
-      else Text(label).fontSize(14).fontColor($r('app.color.text_primary'))
-    }.id(id).height(44).width('100%').borderRadius(8).accessibilityText(label)
-      .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(action)
+      if (icon) ActionLabel({ label, icon, textSize: 13, color: id.startsWith('credential-save') ? this.accentContent : $r('app.color.text_primary') })
+      else Text(label).fontSize(14).fontColor(id.startsWith('credential-save') ? this.accentContent : $r('app.color.text_primary'))
+    }.id(id).height(44).width('100%').padding({ left: 8, right: 8 }).borderRadius(8).accessibilityText(label)
+      .backgroundColor(id.startsWith('credential-save') ? this.accent : $r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(action)
   }
   @Builder private nameField() {
     Text('名称').fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -195,38 +199,88 @@ export struct CredentialsPage {
       .fontSize(14).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
       .onChange((value: string) => { this.name = value; })
   }
-  @Builder private list() {
-    Row() {
-      Text(this.unlocked ? '管理已解锁 · 5 分钟内可复用' : '凭据管理已锁定').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.unlocked ? '立即锁定' : '解锁', icon: this.unlocked ? 'lock' : 'key', textSize: 13 })
-      }.id('vault-lock-toggle').height(44).accessibilityText(this.unlocked ? '立即锁定凭据管理' : '解锁凭据管理')
-        .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.busy)
-        .onClick(() => { if (CredentialRuntime.vault().isUnlocked()) { CredentialRuntime.vault().lock(); this.unlocked = false; } else this.unlock(); })
-    }.width('100%')
-    if (!this.items.length) {
-      Text('保存一次，连接时直接使用').fontSize(19).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('密钥和密码在这台设备上加密保存，连接时自动使用；管理凭据时验证身份。').fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
-    }
-    if (!this.selectionKind || this.selectionKind === 'privateKey') {
-      this.action('credential-generate', '生成 SSH 密钥', () => this.open('generate'), 'key')
-      this.action('credential-import', '导入已有私钥', () => this.open('import'), 'upload')
-    }
-    if (!this.selectionKind || this.selectionKind === 'password') this.action('credential-add-password', '添加登录密码', () => this.open('password'), 'plus')
-    ForEach(this.items.filter((item: CredentialInfo) => !this.selectionMode || !this.selectionKind || item.kind === this.selectionKind), (item: CredentialInfo) => {
-      Button({ type: ButtonType.Normal }) {
+  private visibleItems(): CredentialInfo[] {
+    return this.items.filter((item: CredentialInfo) => !this.selectionMode || !this.selectionKind || item.kind === this.selectionKind);
+  }
+  private connectionCount(id: string): number {
+    return this.hosts.filter((host: HostProfile) => host.credentialId === id).length;
+  }
+  private createColumns(): number {
+    if (this.viewportWidth < 600) return 1;
+    return this.selectionKind === 'privateKey' ? 2 : this.selectionKind === 'password' ? 1 : 3;
+  }
+  @Builder private credentialCard(item: CredentialInfo) {
+    Button({ type: ButtonType.Normal }) {
+      Column({ space: 10 }) {
         Row({ space: 10 }) {
-          WorkbenchIcon({ name: 'shield', iconSize: 20 })
-          Column({ space: 4 }) {
-            Text(item.name).fontSize(14).fontColor($r('app.color.text_primary')).width('100%').maxLines(1)
-            Text(item.kind === 'password' ? '登录密码' : item.algorithm + ' · ' + item.fingerprint.slice(0, 22) + '…')
+          Row() { WorkbenchIcon({ name: item.kind === 'password' ? 'lock' : 'key', iconSize: 20 }) }
+            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(10)
+            .backgroundColor($r('app.color.panel_background'))
+          Column({ space: 3 }) {
+            Text(item.name).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(item.kind === 'password' ? 'SSH 登录密码' : item.algorithm || 'SSH 私钥')
               .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
-        }.padding(12).width('100%')
-      }.id('credential-item-' + item.id).width('100%').padding(0).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).enabled(!this.busy).onClick(() => this.detail(item))
-    }, (item: CredentialInfo) => item.id)
+        }.width('100%')
+        Text(item.kind === 'password' ? '已加密保存在这台设备上' : item.fingerprint || '已保存 SSH 私钥')
+          .fontSize(11).fontFamily(item.kind === 'password' ? 'HarmonyOS Sans' : 'monospace')
+          .lineHeight(16).fontColor($r('app.color.text_secondary')).maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_ALL)
+          .width('100%').height(32)
+        Row({ space: 8 }) {
+          WorkbenchIcon({ name: 'server', iconSize: 14, color: $r('app.color.text_muted') })
+          Text(this.connectionCount(item.id) > 0 ? '关联 ' + this.connectionCount(item.id) + ' 个连接' : '尚未绑定连接')
+            .fontSize(11).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        }.width('100%').constraintSize({ minHeight: 20 })
+      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
+    }.id('credential-item-' + item.id).width('100%').padding(0).borderRadius(14)
+      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+      .accessibilityText('管理' + (item.kind === 'password' ? '密码 ' : '密钥 ') + item.name + '，关联 ' + this.connectionCount(item.id) + ' 个连接')
+      .enabled(!this.busy).onClick(() => this.detail(item))
+  }
+  @Builder private list() {
+    Row({ space: 8 }) {
+      WorkbenchIcon({ name: this.unlocked ? 'shield' : 'lock', iconSize: 16, color: $r('app.color.text_secondary') })
+      Text(this.unlocked ? '管理已解锁 · 5 分钟内可复用' : '凭据管理已锁定').fontSize(12)
+        .fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Button({ type: ButtonType.Normal }) {
+        ActionLabel({ label: this.unlocked ? '立即锁定' : '解锁', icon: this.unlocked ? 'lock' : 'key', textSize: 13 })
+      }.id('vault-lock-toggle').height(44).accessibilityText(this.unlocked ? '立即锁定凭据管理' : '解锁凭据管理')
+        .padding({ left: 8, right: 8 }).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.busy)
+        .onClick(() => { if (CredentialRuntime.vault().isUnlocked()) { CredentialRuntime.vault().lock(); this.unlocked = false; } else this.unlock(); })
+    }.width('100%')
+    if (this.showCreate) {
+    GridRow({ columns: this.createColumns(), gutter: 8 }) {
+      if (!this.selectionKind || this.selectionKind === 'privateKey') {
+        GridCol() { this.action('credential-generate', '生成密钥', () => this.open('generate'), 'key') }
+        GridCol() { this.action('credential-import', '导入私钥', () => this.open('import'), 'upload') }
+      }
+      if (!this.selectionKind || this.selectionKind === 'password') {
+        GridCol() { this.action('credential-add-password', '添加密码', () => this.open('password'), 'plus') }
+      }
+    }.id('credential-create-actions').width('100%')
+    }
+    Row() {
+      Text('已保存的凭据').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Text(this.visibleItems().length + ' 项').fontSize(11).fontColor($r('app.color.text_muted'))
+    }.width('100%').padding({ top: 4 })
+    if (!this.visibleItems().length) {
+      Column({ space: 6 }) {
+        Text('保存一次，连接时直接使用').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text('密钥和密码在这台设备上加密保存，连接时自动使用；管理凭据时验证身份。')
+          .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+      }.id('credentials-empty').width('100%').padding(16).alignItems(HorizontalAlign.Start)
+        .borderRadius(12).border({ width: 1, radius: 14, color: $r('app.color.divider_color') })
+        .backgroundColor($r('app.color.raised_background'))
+    } else {
+      GridRow({ columns: this.viewportWidth >= 580 ? 2 : 1, gutter: 12 }) {
+        ForEach(this.visibleItems(), (item: CredentialInfo) => {
+          GridCol() { this.credentialCard(item) }
+        }, (item: CredentialInfo) => item.id)
+      }.id('credential-cards').width('100%')
+    }
     Text('锁定仅保护凭据管理，不影响终端和 Chat 连接。离开 App 超过 30 秒后，再次管理凭据需验证身份。')
       .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
   }
@@ -290,14 +344,10 @@ export struct CredentialsPage {
   }
   build() {
     Column() {
-      Row() {
-        if (this.rootBackVisible || this.page !== 'list') {
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
-            .id('credentials-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent).enabled(!this.busy).onClick(() => this.back())
-        }
-        Text(this.title()).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          .padding({ left: this.rootBackVisible || this.page !== 'list' ? 0 : 16 })
-      }.height(44).width('100%').border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
+      SettingsHeader({ title: this.title(), description: this.page === 'list' ? '在本机安全保存 SSH 密钥与登录密码。' : '',
+        backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.busy && !this.leaveConfirm,
+        actionLabel: this.page === 'list' ? '添加凭据' : '', actionId: 'credential-add',
+        onBack: () => this.back(), onAction: () => { this.showCreate = !this.showCreate; } })
       if (this.leaveConfirm) {
         Column({ space: 8 }) {
           Text('尚有未保存的更改').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
@@ -319,8 +369,8 @@ export struct CredentialsPage {
           if (this.busy) LoadingProgress().width(24).height(24)
           if (this.error) Text(this.error).id('credential-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
           if (this.notice) Text(this.notice).id('credential-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-        }.padding(16).width(Math.min(680, this.viewportWidth)).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
-      }.width('100%').layoutWeight(1).align(Alignment.Top)
+        }.padding({ left: 20, right: 20, bottom: 24 }).width(Math.min(this.page === 'list' ? 1000 : 680, this.viewportWidth)).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
+      }.width('100%').layoutWeight(1).align(Alignment.TopStart)
     }.id('credentials-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }
 }

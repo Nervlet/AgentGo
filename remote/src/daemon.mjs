@@ -8,7 +8,7 @@ import { JsonLineDecoder, sendFrame } from './jsonl.mjs';
 import { fail, text, cursor, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
 import { BUILTIN_PLUGINS } from './plugins.mjs';
-export const VERSION = '0.1.5';
+export const VERSION = '0.1.6';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.

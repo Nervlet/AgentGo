@@ -2,11 +2,11 @@
   "version": 1,
   "asset": "terminal",
   "sources": {
-    "sha256": "4f32c9073bc884dd9a77ec55aa8fc2be6c61d03d34a8ef4ac846a76c5751077d",
+    "sha256": "9879307c4210e278d792d9997942e1a3f37dec6c4056ecb2d78ba453588dd3ca",
     "files": 38
   },
   "outputs": {
-    "sha256": "e8596e13c4a8ffec89323a4e3483c694d4bb09e6f20c3395c90877f327bd459e",
+    "sha256": "98310af23e72835d5f71b339e081cf7ec89f5fb4131b4cd2f1289e74202996ed",
     "files": 33
   }
 }

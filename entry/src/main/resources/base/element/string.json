@@ -6,15 +6,15 @@
     },
     {
       "name": "module_desc",
-      "value": "A native HarmonyOS SSH client"
+      "value": "AgentGo SSH and remote agent workbench"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Nervlet SSH main ability"
+      "value": "AgentGo main ability"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Nervlet SSH"
+      "value": "AgentGo"
     }
   ]
 }

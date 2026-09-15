@@ -27,7 +27,8 @@ assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.Diagno
 const plain = value => JSON.parse(JSON.stringify(value));
 function account(provider = 'deepseek') {
   return { id: 'saved-' + provider, provider,
-    baseUrl: model.defaultAgentBaseUrl(provider),
+    baseUrl: model.defaultAgentBaseUrl(provider) || (provider === 'azure-openai-responses' ? 'https://fixture.openai.azure.com' : ''),
+    config: { ...model.defaultAgentProviderConfig(provider), ...(provider.startsWith('cloudflare-') ? { cloudflareAccountId: 'a'.repeat(32), ...(provider === 'cloudflare-ai-gateway' ? { cloudflareGatewayId: 'fixture-gateway' } : {}) } : {}) },
     model: model.defaultAgentModel(provider), credentialId: 'credential-existing',
     validation: 'unverified', validatedAt: 0, createdAt: 1000, updatedAt: 1000 };
 }
@@ -52,7 +53,7 @@ function harness(initial = []) {
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, store: () => store, newId: () => 'new-' + ++nextId } }
   };
   const result = { exports: {} };
-  runInNewContext(compiled.outputText, { exports: result.exports, require(name) {
+  runInNewContext(compiled.outputText, { exports: result.exports, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const page = new result.exports.AgentAccountsPage();
@@ -78,12 +79,13 @@ test('all providers open clean default forms without a name or a separate accoun
   }
 });
 
-test('wide entry opens the configured provider; narrow entry remains a provider list', async () => {
+test('wide and narrow entry both show the provider card gallery', async () => {
   for (const width of [390, 715]) {
     const saved = account('moonshotai-cn'), { page } = harness([saved]); page.viewportWidth = width;
     await page.initialize();
-    assert.equal(page.page, width >= 640 ? 'detail' : 'list');
-    if (width >= 640) { assert.equal(page.provider, saved.provider); assert.equal(page.selectedId, saved.id); }
+    assert.equal(page.page, 'list');
+    assert.equal(page.selectedId, '');
+    assert.equal(page.visibleProfiles()[0].id, saved.provider);
     assert.equal(page.providerStatus('moonshotai-cn'), '已配置');
     assert.equal(page.providerStatus('deepseek'), '未配置');
   }
@@ -154,18 +156,18 @@ test('folding, busy state and outer navigation preserve the selected provider an
   assert.equal(page.apiKey, 'draft-fixture');
 });
 
-test('back returns to the provider list on narrow screens and exits the category on wide screens', () => {
+test('back returns to the card gallery before exiting the category at every width', () => {
   for (const width of [390, 715]) {
     const { page, calls } = harness(); page.viewportWidth = width; page.open('deepseek'); page.back();
-    if (width === 390) { assert.equal(page.page, 'list'); assert.equal(calls.closes, 0); }
-    else assert.equal(calls.closes, 1);
+    assert.equal(page.page, 'list'); assert.equal(calls.closes, 0);
+    page.back(); assert.equal(calls.closes, 1);
   }
 });
 
 test('the account list Scroll stays mounted through folding and only its layout visibility changes', () => {
   // A conditional parent would destroy the native Scroll and its position. Extract the actual
   // unconditional node and execute its modifiers instead of mirroring the layout calculation.
-  const scroll = source.match(/Row\(\)\s*\{\s*(Scroll\(\)\s*\{\s*this\.providerList\(\)\s*\}[\s\S]*?)\n\s*if \(this\.split\(\) \|\| this\.page !== 'list'\) this\.content\(\)/)?.[1];
+  const scroll = source.match(/Row\(\)\s*\{\s*(Scroll\(\)\s*\{\s*this\.providerList\(\)\s*\}[\s\S]*?)\n\s*if \(this\.page === 'detail'\) this\.content\(\)/)?.[1];
   assert.ok(scroll, 'The list Scroll must be a direct, unconditional child of the layout Row');
   const expression = scroll.replace(/Scroll\(\)\s*\{\s*this\.providerList\(\)\s*\}/, 'Scroll()');
   const evaluate = new Function('Scroll', 'Visibility', 'Alignment', '$r',
@@ -178,8 +180,8 @@ test('the account list Scroll stays mounted through folding and only its layout 
   for (const width of [1000, 350, 1000]) {
     page.viewportWidth = width; render.call(page);
     assert.equal(attributes.id, 'agent-providers-list');
-    assert.equal(attributes.visibility, width >= 640 ? 'visible' : 'none');
-    assert.equal(attributes.width, width >= 640 ? 200 : '100%');
+    assert.equal(attributes.visibility, 'none');
+    assert.equal(attributes.width, '100%');
     assert.deepEqual(plain(page.input()), draft); assert.equal(page.apiKey, 'pending-key');
   }
   page.viewportWidth = 350; page.page = 'list'; render.call(page);
@@ -195,4 +197,47 @@ test('retired model metadata does not block saving provider credentials or expos
   assert.equal(calls.saves[0].input.id, saved.id); assert.equal(calls.saves[0].key, '');
   assert.equal('model' in calls.saves[0].input, false);
   assert.equal(source.includes("id('agent-account-model')"), false);
+});
+
+
+test('card search and configured filter preserve the active editor draft', () => {
+  const { page } = harness([account('deepseek'), account('moonshotai-cn')]);
+  page.open('cloudflare-ai-gateway');
+  page.config = model.withAgentConfigValue(page.config, 'cloudflareAccountId', 'draft-account');
+  page.config = model.withAgentConfigValue(page.config, 'cloudflareGatewayId', 'draft-gateway');
+  page.apiKey = 'pending-fixture';
+  const draft = plain(page.input());
+  page.search = 'DEEPSEEK';
+  assert.deepEqual(Array.from(page.visibleProfiles(), item => item.id), ['deepseek']);
+  page.search = ''; page.configuredOnly = true;
+  assert.deepEqual(new Set(Array.from(page.visibleProfiles(), item => item.id)), new Set(['deepseek', 'moonshotai-cn']));
+  for (const width of [390, 715, 1200, 390]) {
+    page.viewportWidth = width;
+    assert.deepEqual(plain(page.input()), draft); assert.equal(page.apiKey, 'pending-fixture');
+  }
+  page.back(); assert.equal(page.leaveConfirm, true);
+  page.cancelLeave(); assert.deepEqual(plain(page.input()), draft);
+  page.search = 'nothing-matches'; assert.equal(page.visibleProfiles().length, 0);
+});
+
+test('changing cloud routing fields requires a new key and is protected when leaving', () => {
+  const saved = account('cloudflare-ai-gateway'), { page, calls } = harness([saved]);
+  page.open(saved.provider); assert.equal(page.canKeepKey(), true);
+  page.config = model.withAgentConfigValue(page.config, 'cloudflareAccountId', 'b'.repeat(32));
+  assert.equal(page.editorStatus().dirty, true); assert.equal(page.canKeepKey(), false); assert.equal(page.canSave(), false);
+  page.tryLeave(9, ''); assert.equal(page.leaveConfirm, true); assert.deepEqual(calls.leaveAllowed, []);
+  page.cancelLeave(); assert.equal(model.agentConfigValue(page.config, 'cloudflareAccountId'), 'b'.repeat(32));
+});
+
+
+test('configured landing and searchable add catalog preserve drafts without a third navigation column', () => {
+  const { page, calls } = harness([account('deepseek'), account('openai')]);
+  assert.deepEqual(new Set(Array.from(page.displayedProfiles(), item => item.id)), new Set(['deepseek', 'openai']));
+  page.openCatalog(); assert.equal(page.page, 'catalog'); assert.equal(page.editorStatus().dirty, false);
+  assert.equal(page.displayedProfiles().length, catalog.AGENT_PROVIDER_PROFILES.length);
+  page.search = 'moonshot';
+  assert.ok(page.displayedProfiles().length > 0); assert.ok(page.displayedProfiles().every(item => item.id.includes('moonshot')));
+  page.tryLeave(31, ''); assert.deepEqual(calls.leaveAllowed, [31]);
+  page.open('openai'); page.apiKey = 'pending-fixture'; page.back(); assert.equal(page.leaveConfirm, true);
+  page.cancelLeave(); assert.equal(page.apiKey, 'pending-fixture');
 });

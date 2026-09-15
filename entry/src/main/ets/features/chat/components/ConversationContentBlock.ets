@@ -7,12 +7,15 @@ import { MarkdownMessage } from './MarkdownMessage';
 @Component
 export struct ConversationContentBlock {
   @ObjectLink block: ChatContentBlockState;
+  @Prop detailsInline: boolean = true;
   onBeforeResize: () => void = (): void => {};
+  onContentChanged: () => void = (): void => {};
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
   aboutToDisappear(): void { this.selections.dispose(); }
 
   private toggle(): void {
     ChatTextSelection.dismiss(); this.onBeforeResize(); this.block.expanded = !this.block.expanded;
+    this.onContentChanged();
   }
 
   private statusLabel(): string {
@@ -46,7 +49,7 @@ export struct ConversationContentBlock {
       }.id('conversation-tool-' + this.block.id).width('100%').height(44).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(toolDisplayName(this.block.toolName) + '，' + this.statusLabel() + '，' + (this.block.expanded ? '收起详情' : '展开详情'))
         .onClick(() => this.toggle())
-      if (this.block.expanded) {
+      if (this.block.expanded && this.detailsInline) {
         Column({ space: 6 }) {
           if (this.block.input) {
             Text('输入').fontSize(11).fontColor($r('app.color.text_muted'))
@@ -77,7 +80,7 @@ export struct ConversationContentBlock {
       }.id('conversation-thinking-' + this.block.id).width('100%').height(44).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起思考内容' : '展开思考内容')
         .onClick(() => this.toggle())
-      if (this.block.expanded) MarkdownMessage({ source: this.block.text })
+      if (this.block.expanded && this.detailsInline) MarkdownMessage({ source: this.block.text })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 

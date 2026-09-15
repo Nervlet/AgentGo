@@ -513,13 +513,15 @@ export class AgentRuntime {
       const selectedId = local.pending?.accountId || session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
       const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);
       if (!account) throw new Error('请先在设置中配置模型供应商');
-      if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请选择国内供应商后重试');
-      const model: AgentModel = local.pending?.model ?? { provider: account.provider,
-        modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl,
+      if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请重新选择');
+      const configuredModel: AgentModel = { provider: account.provider,
+        modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl, config: account.config,
         thinkingLevel: agentModelThinkingLevel(account.provider, agentSessionModelId(account, session.modelId), session.thinkingLevel) };
+      const model: AgentModel = local.pending?.model ?? configuredModel;
       if (!local.pending && !agentProviderModels(account.provider).some((item) => item.id === model.modelId))
         throw new Error('所选模型不在当前支持目录中，请在聊天中重新选择');
-      if (local.pending && (local.pending.model.provider !== account.provider || local.pending.model.baseUrl !== account.baseUrl)) throw new Error('待确认消息的模型配置已变更，请先恢复原配置后重试');
+      if (local.pending && (local.pending.model.provider !== account.provider || local.pending.model.baseUrl !== account.baseUrl ||
+        JSON.stringify(local.pending.model.config) !== JSON.stringify(account.config))) throw new Error('待确认消息的模型配置已变更，请先恢复原配置后重试');
       pendingCreated = local.pending === undefined;
       const pending: PendingAgentRun = local.pending ?? { requestId: 'run-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
         prompt, accountId: account.id, model, target: this.target(task, host) };
@@ -555,7 +557,7 @@ export class AgentRuntime {
     } finally { apiKey = ''; session.sending = false; this.publish(session); }
   }
   async verify(account: AgentAccountInfo, task: TaskSession | undefined): Promise<AgentAccountValidation> {
-    if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请在设置中选择国内供应商');
+    if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请在设置中重新选择');
     if (!agentSupportsValidation(account.provider)) throw new Error('此服务暂不提供模型列表验证；保存后可直接用于任务，不会自动发送生成请求');
     if (!task) throw new Error('请先进入一个项目会话并连接远端 Agent，再验证账号');
     const session = this.session(task.id);
@@ -563,8 +565,9 @@ export class AgentRuntime {
     let apiKey = '';
     try {
       apiKey = await AgentAccountRuntime.store().readKeyForConnection(account.id);
-      const result = await session.rpc.request('credentials.check', { model: { provider: account.provider,
-        modelId: defaultAgentModel(account.provider), baseUrl: account.baseUrl }, credential: { apiKey } });
+      const model: AgentModel = { provider: account.provider,
+        modelId: defaultAgentModel(account.provider), baseUrl: account.baseUrl, config: account.config };
+      const result = await session.rpc.request('credentials.check', { model, credential: { apiKey } });
       // Settings verify provider access, not a particular model or its inference quota.
       return result.valid === true ? 'verified' : 'failed';
     } finally { apiKey = ''; }

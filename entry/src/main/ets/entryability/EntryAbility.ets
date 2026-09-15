@@ -1,3 +1,4 @@
+import { AppAppearanceRuntime } from '../features/settings/service/AppAppearanceRuntime';
 import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
 import {
   AbilityConstant,
@@ -20,10 +21,12 @@ export default class EntryAbility extends UIAbility {
   private mainWindow?: window.Window;
 
   private updateSystemBarTheme(colorMode?: ConfigurationConstant.ColorMode): void {
-    const isDark = colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    const theme = AppAppearanceRuntime.preferences().theme;
+    const isDark = theme === 'dark' || (theme === 'system' && (colorMode ?? this.context.config.colorMode) === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
     const contentColor = isDark ? '#F4F5F7' : '#191B20';
 
     AppStorage.setOrCreate('isDarkMode', isDark);
+    AppAppearanceRuntime.refreshColors(isDark);
 
     this.mainWindow?.setWindowSystemBarProperties({
       // Page backgrounds and modal scrims draw through the system safe areas.
@@ -39,6 +42,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    AppAppearanceRuntime.configure(this.context);
     if (BuildProfile.DEBUG) {
       webview.WebviewController.setWebDebuggingAccess(true);
     }

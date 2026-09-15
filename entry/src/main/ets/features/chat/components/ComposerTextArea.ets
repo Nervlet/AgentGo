@@ -1,0 +1,73 @@
+import { FrameUpdate } from '../../../shared/model/FrameUpdate';
+
+/** Own the editor's geometry so typing/IME layout does not invalidate the conversation tree. */
+@Component
+export struct ComposerTextArea {
+  @Prop taskId: string = '';
+  @Prop @Watch('onValueChanged') value: string = '';
+  @Prop placeholder: string = '';
+  onDraft: (taskId: string, value: string) => void = () => {};
+  onComposing: (taskId: string, composing: boolean) => void = () => {};
+  @State private inputHeight: number = 36;
+  private controller: TextAreaController = new TextAreaController();
+  private measurement: FrameUpdate = new FrameUpdate(true);
+  private mounted: boolean = false;
+  private composing: boolean = false;
+
+  aboutToAppear(): void { this.mounted = true; this.measure(); }
+  aboutToDisappear(): void {
+    this.mounted = false; this.measurement.cancel(); this.setComposing(false);
+  }
+
+  private setComposing(composing: boolean): void {
+    if (this.composing === composing) return;
+    this.composing = composing; this.onComposing(this.taskId, composing);
+  }
+
+  private onValueChanged(): void {
+    // Clear/send/voice insertion also update geometry, even without a native onChange event.
+    if (!this.value && !this.composing) this.inputHeight = 36;
+    this.measure();
+  }
+
+  private changed(value: string, preview?: PreviewText): void {
+    this.setComposing((preview?.value.length ?? 0) > 0);
+    this.onDraft(this.taskId, value);
+    this.measure();
+  }
+
+  private measure(): void {
+    if (!this.mounted) return;
+    const context = this.getUIContext();
+    // Read after native text layout, including soft wraps and IME preview text. Never count '\n'.
+    this.measurement.request(context, (): void => {
+      if (!this.mounted) return;
+      const rect = this.controller.getTextContentRect();
+      if (!rect || !Number.isFinite(rect.height) || rect.height < 0) return;
+      const height = Math.min(116, Math.max(36, Math.ceil(context.px2vp(rect.height)) + 12));
+      if (height !== this.inputHeight) this.inputHeight = height;
+    });
+  }
+
+  build() {
+    TextArea({ text: this.value, placeholder: this.placeholder, controller: this.controller })
+      .width('100%')
+      .height(this.inputHeight)
+      .padding({ left: 10, right: 10, top: 8, bottom: 4 })
+      .fontSize(14)
+      .lineHeight(20)
+      .fontColor($r('app.color.text_primary'))
+      .placeholderColor($r('app.color.text_muted'))
+      .backgroundColor(Color.Transparent)
+      .borderRadius(12)
+      .align(Alignment.TopStart)
+      .enterKeyType(EnterKeyType.NEW_LINE)
+      // A height limit keeps all text editable/scrollable; maxLines would clip long drafts.
+      .onChange((value: string, preview?: PreviewText): void => this.changed(value, preview))
+      .onSizeChange((oldSize: SizeOptions, newSize: SizeOptions): void => {
+        if (oldSize.width !== newSize.width) this.measure();
+      })
+      .onEditChange((): void => this.measure())
+      .id('session-draft-input').accessibilityText('Agent 任务输入框')
+  }
+}

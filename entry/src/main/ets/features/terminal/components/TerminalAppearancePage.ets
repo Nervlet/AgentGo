@@ -1,9 +1,12 @@
 import {
   TerminalPreferences, TerminalFontChoice, TerminalFontId, TERMINAL_FONT_CHOICES,
   MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE, defaultTerminalPreferences,
-  terminalFontChoice, resizeTerminalFont
+  terminalFontChoice
 } from '../model/TerminalPreferences';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { AppAppearance, AppTheme, AppAccent, defaultAppAppearance, appAccentColor } from '../../settings/model/AppAppearance';
+import { AppAppearanceRuntime } from '../../settings/service/AppAppearanceRuntime';
+import { SettingsHeader } from '../../settings/components/SettingsHeader';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 @Component
@@ -12,12 +15,22 @@ export struct TerminalAppearancePage {
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
   onChange: (value: TerminalPreferences) => void = (_value: TerminalPreferences): void => {};
+  onPreview: (value: TerminalPreferences) => void = (_value: TerminalPreferences): void => {};
   onClose: () => void = (): void => {};
 
+  @State private appearance: AppAppearance = defaultAppAppearance();
+  @StorageProp('appAccentColor') private accent: string = '#355ADB';
+  @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
+  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
+  @StorageProp('isDarkMode') private dark: boolean = false;
+  @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
+  private pendingTerminal?: TerminalPreferences;
   @State private previewFonts: string[] = [];
   @State private error: string = '';
 
   aboutToAppear(): void {
+    this.appearance = AppAppearanceRuntime.preferences();
+    this.error = AppStorage.get<string>('appAppearanceError') ?? '';
     // Register each weight under its own family: FontOptions has no weight descriptor.
     const fonts = this.getUIContext().getFont();
     try {
@@ -37,7 +50,26 @@ export struct TerminalAppearancePage {
     } catch (_) {}
   }
 
-  private splitPreview(): boolean { return this.viewportWidth >= 680; }
+  aboutToDisappear(): void { this.flush(); }
+  private foregroundChanged(): void { if (!this.foreground) this.flush(); }
+  private flush(): void {
+    try { AppAppearanceRuntime.commitPreview(); } catch (_) { this.error = '界面字号未能保存，请重试'; }
+    this.appearance = AppAppearanceRuntime.preferences();
+    if (this.pendingTerminal) { const value = this.pendingTerminal; this.pendingTerminal = undefined; this.change(value); }
+  }
+  private changeAppearance(theme: AppTheme, accent: AppAccent, size: number, commit: boolean = true): void {
+    const next: AppAppearance = { theme, accent, fontSize: Math.round(size) };
+    this.error = '';
+    try {
+      if (commit) AppAppearanceRuntime.save(next); else AppAppearanceRuntime.preview(next);
+      this.appearance = AppAppearanceRuntime.preferences();
+    } catch (_) { this.error = 'App 外观未能保存，请重试'; }
+  }
+  private resizeTerminal(value: number, mode: SliderChangeMode): void {
+    const next: TerminalPreferences = { fontId: this.preferences.fontId, fontSize: Math.round(value) };
+    this.pendingTerminal = next; this.onPreview(next);
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
+  }
   private previewAvailable(): boolean {
     return this.preferences.fontId === 'system-mono' || this.previewFonts.indexOf(this.preferences.fontId) >= 0;
   }
@@ -47,6 +79,7 @@ export struct TerminalAppearancePage {
     return bold ? choice.previewBoldFamily : choice.previewFamily;
   }
   private change(value: TerminalPreferences): void {
+    this.pendingTerminal = undefined;
     this.error = '';
     try { this.onChange(value); }
     catch (_) { this.error = '外观设置未能保存，请重试'; }
@@ -55,43 +88,31 @@ export struct TerminalAppearancePage {
     if (id !== this.preferences.fontId) this.change({ fontId: id, fontSize: this.preferences.fontSize });
   }
 
-  @Builder private fontOption(choice: TerminalFontChoice) {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: 8 }) {
-        Column({ space: 3 }) {
-          Text(choice.label).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text(choice.description).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        if (choice.id === this.preferences.fontId) {
-          WorkbenchIcon({ name: 'check', iconSize: 18 })
-        }
-      }.width('100%').padding({ left: 12, right: 12, top: 9, bottom: 9 })
-    }.id('terminal-font-' + choice.id).width('100%').constraintSize({ minHeight: 56 }).padding(0).borderRadius(8)
-      .backgroundColor(choice.id === this.preferences.fontId ? $r('app.color.raised_background') : Color.Transparent)
-      .accessibilityText(choice.label + (choice.id === this.preferences.fontId ? '，已选中' : ''))
-      .onClick(() => this.selectFont(choice.id))
+  private fontOptions(): SelectOption[] {
+    return TERMINAL_FONT_CHOICES.map((choice: TerminalFontChoice): SelectOption => ({ value: choice.label }));
   }
 
   @Builder private preferencesControls() {
     Column({ space: 10 }) {
       Text('字体').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
-      Column({ space: 2 }) {
-        ForEach(TERMINAL_FONT_CHOICES, (choice: TerminalFontChoice) => { this.fontOption(choice) }, (choice: TerminalFontChoice) => choice.id)
-      }.width('100%')
+      Select(this.fontOptions()).id('terminal-font-select').width('100%').height(44).borderRadius(8)
+        .selected(TERMINAL_FONT_CHOICES.findIndex((choice: TerminalFontChoice) => choice.id === this.preferences.fontId))
+        .value(terminalFontChoice(this.preferences.fontId).label).font({ size: 14 }).fontColor($r('app.color.text_primary'))
+        .backgroundColor($r('app.color.raised_background')).accessibilityText('终端字体')
+        .onSelect((index: number) => { if (index >= 0 && index < TERMINAL_FONT_CHOICES.length) this.selectFont(TERMINAL_FONT_CHOICES[index].id); })
       Row() {
-        Text('字号').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'minus', iconSize: 20, color: $r('app.color.text_primary') }) }.id('terminal-font-size-decrease').width(44).height(44).padding(0).fontSize(22)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(8)
-          .enabled(this.preferences.fontSize > MIN_TERMINAL_FONT_SIZE).accessibilityText('减小终端字号')
-          .onClick(() => this.change(resizeTerminalFont(this.preferences, -1)))
-        Text(this.preferences.fontSize.toString()).id('terminal-font-size').width(44).textAlign(TextAlign.Center).fontSize(15)
-          .fontColor($r('app.color.text_primary')).accessibilityText('终端字号 ' + this.preferences.fontSize)
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'plus', iconSize: 20, color: $r('app.color.text_primary') }) }.id('terminal-font-size-increase').width(44).height(44).padding(0).fontSize(22)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(8)
-          .enabled(this.preferences.fontSize < MAX_TERMINAL_FONT_SIZE).accessibilityText('增大终端字号')
-          .onClick(() => this.change(resizeTerminalFont(this.preferences, 1)))
+        Text('终端文字大小').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text(this.preferences.fontSize.toString()).id('terminal-font-size').fontSize(13).fontColor(this.accent)
       }.width('100%')
-      Text('选择后立即应用到终端，并自动保存。').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
+      Slider({ value: this.preferences.fontSize, min: MIN_TERMINAL_FONT_SIZE, max: MAX_TERMINAL_FONT_SIZE, step: 1 })
+        .id('terminal-font-size-slider').width('100%').height(44).selectedColor(this.accent).blockColor(this.accent)
+        .trackColor($r('app.color.selected_background')).accessibilityText('终端文字大小，12 到 22')
+        .onChange((value: number, mode: SliderChangeMode) => this.resizeTerminal(value, mode))
+      Row() {
+        Text('12').fontSize(11).fontColor($r('app.color.text_muted'))
+        Blank()
+        Text('22').fontSize(11).fontColor($r('app.color.text_muted'))
+      }.width('100%')
       Button({ type: ButtonType.Normal }) {
         ActionLabel({ label: '恢复默认', icon: 'refresh', color: $r('app.color.text_secondary') })
       }.id('terminal-appearance-reset').height(44).fontSize(13).padding({ left: 10, right: 10 })
@@ -110,19 +131,19 @@ export struct TerminalAppearancePage {
       Scroll() {
         Column({ space: 8 }) {
           Text('$ nvim src/main.ts').fontFamily(this.previewFamily(true)).fontWeight(FontWeight.Bold)
-            .fontSize(this.preferences.fontSize).fontColor($r('app.color.text_primary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_primary')).maxLines(1)
           Text('const ready = true;').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize).fontColor($r('app.color.success_color')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.success_color')).maxLines(1)
           Text('0O  1lI  {} [] ()  => !=').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize).fontColor($r('app.color.text_primary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_primary')).maxLines(1)
           Text('0123456789  abcdefghij').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize).fontColor($r('app.color.text_primary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_primary')).maxLines(1)
           if (this.preferences.fontId !== 'system-mono' && this.previewAvailable()) {
             Text('\uf07c src  \uf121 main.ts  \ue0a0 main').id('terminal-font-preview-icons').fontFamily(this.previewFamily())
-              .fontWeight(FontWeight.Normal).fontSize(this.preferences.fontSize).fontColor($r('app.color.text_secondary')).maxLines(1)
+              .fontWeight(FontWeight.Normal).fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_secondary')).maxLines(1)
           }
           Text('终端中文 · Terminal').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize).fontColor($r('app.color.text_secondary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_secondary')).maxLines(1)
         }.padding(14).alignItems(HorizontalAlign.Start)
       }.id('terminal-font-preview').width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
         .backgroundColor($r('app.color.panel_background')).borderRadius(8).align(Alignment.TopStart)
@@ -136,29 +157,77 @@ export struct TerminalAppearancePage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
+  @Builder private themeOption(theme: AppTheme, title: string) {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 6 }) {
+        WorkbenchIcon({ name: theme === 'system' ? 'layout' : theme === 'light' ? 'sun' : 'moon', iconSize: 16,
+          color: this.appearance.theme === theme ? this.accent : $r('app.color.text_secondary') })
+        Text(title).fontSize(12).maxLines(2).fontColor(this.appearance.theme === theme ? this.accent : $r('app.color.text_primary'))
+      }.justifyContent(FlexAlign.Center)
+    }.id('app-theme-' + theme).layoutWeight(1).height(48).padding(0).borderRadius(9)
+      .backgroundColor(this.appearance.theme === theme ? this.accentBackground : $r('app.color.raised_background'))
+      .accessibilityText(title + (this.appearance.theme === theme ? '，已选中' : ''))
+      .onClick(() => this.changeAppearance(theme, this.appearance.accent, this.appearance.fontSize))
+  }
+  @Builder private accentOption(accent: AppAccent, label: string) {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 6 }) {
+        Circle().width(16).height(16).fill(appAccentColor(accent, this.dark))
+        Text(label).fontSize(12).fontColor($r('app.color.text_primary'))
+        if (this.appearance.accent === accent) WorkbenchIcon({ name: 'check', iconSize: 14, color: this.accent })
+      }.justifyContent(FlexAlign.Center)
+    }.id('app-accent-' + accent).layoutWeight(1).height(44).padding(0).borderRadius(8)
+      .backgroundColor(this.appearance.accent === accent ? this.accentBackground : Color.Transparent)
+      .accessibilityText(label + (this.appearance.accent === accent ? '，已选中' : ''))
+      .onClick(() => this.changeAppearance(this.appearance.theme, accent, this.appearance.fontSize))
+  }
+  @Builder private appControls() {
+    Column({ space: 16 }) {
+      Text('主题与颜色').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Row({ space: 8 }) {
+        this.themeOption('system', '跟随系统')
+        this.themeOption('light', '浅色')
+        this.themeOption('dark', '深色')
+      }.width('100%')
+      Text('强调色').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Row({ space: 8 }) { this.accentOption('blue', '蓝色'); this.accentOption('green', '绿色'); this.accentOption('violet', '紫色') }.width('100%')
+    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
+      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+    Column({ space: 8 }) {
+      Row() {
+        Text('界面文字大小').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text(this.appearance.fontSize.toString()).fontSize(13).fontColor(this.accent)
+      }.width('100%')
+      Text('拖动实时调整菜单、设置与会话界面的文字。').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Slider({ value: this.appearance.fontSize, min: 12, max: 20, step: 1 }).id('app-font-size-slider')
+        .width('100%').height(44).selectedColor(this.accent).blockColor(this.accent).trackColor($r('app.color.selected_background'))
+        .accessibilityText('界面文字大小，12 到 20')
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.changeAppearance(this.appearance.theme, this.appearance.accent, value, false);
+          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
+        })
+      Row() { Text('12').fontSize(11).fontColor($r('app.color.text_muted')); Blank(); Text('20').fontSize(11).fontColor($r('app.color.text_muted')) }.width('100%')
+      Column({ space: 6 }) {
+        Text('让远程工作更顺手').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text('连接机器，开始你的下一项任务。').fontSize(12).fontColor($r('app.color.text_secondary'))
+      }.width('100%').padding(14).borderRadius(8).backgroundColor($r('app.color.raised_background')).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
+      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+  }
   build() {
     Column() {
-      Row() {
-        if (this.rootBackVisible) {
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
-            .id('terminal-appearance-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent).onClick(() => this.onClose())
-        }
-        Text('终端外观').fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          .layoutWeight(1).padding({ left: this.rootBackVisible ? 0 : 16 })
-      }.height(44).width('100%').border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
+      SettingsHeader({ title: 'App 外观', description: '主题、界面字号与独立的终端字体。', backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
-        Column({ space: 12 }) {
-          if (this.splitPreview()) {
-            Row({ space: 24 }) {
-              Column() { this.preferencesControls() }.width(250)
-              Column() { this.fontPreview() }.layoutWeight(1)
-            }.width('100%').alignItems(VerticalAlign.Top)
-          } else {
+        Column({ space: 16 }) {
+          this.appControls()
+          Column({ space: 12 }) {
+            Text('终端').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             this.preferencesControls()
             this.fontPreview()
-          }
+          }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
+            .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
           if (this.error) Text(this.error).fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
-        }.width('100%').constraintSize({ maxWidth: 940 }).padding(16).alignItems(HorizontalAlign.Start)
+        }.width('100%').constraintSize({ maxWidth: 760 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
       }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
     }.id('terminal-appearance-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

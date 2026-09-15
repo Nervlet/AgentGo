@@ -1,7 +1,7 @@
 import { CredentialInfo } from '../credentials/Credential';
 import {
   AgentAccountInfo, AgentAccountInput, AgentAccountStorage, AgentAccountValidation,
-  validAgentAccount, validAgentProvider, normalizeAgentBaseUrl, copyAgentAccount, agentProviderLabel
+  validAgentAccount, validAgentProvider, normalizeAgentAccountBaseUrl, normalizeAgentProviderConfig, agentCanKeepKey, copyAgentAccount, agentProviderLabel
 } from './AgentAccount';
 import { CredentialVault } from '../credentials/CredentialVault';
 
@@ -62,9 +62,10 @@ export class AgentAccountStore {
       typeof apiKey !== 'string' || apiKey.length > 16384 || /[\u0000-\u0020\u007f]/.test(apiKey)) {
       throw new Error('请检查供应商和 API Key');
     }
-    const baseUrl = normalizeAgentBaseUrl(input.baseUrl);
+    const baseUrl = normalizeAgentAccountBaseUrl(input.provider, input.baseUrl);
+    const config = normalizeAgentProviderConfig(input.provider, input.config);
     const snapshot: AgentAccountInput = { id: input.id, provider: input.provider,
-      baseUrl };
+      baseUrl, config };
     let result: AgentAccountInfo | undefined = undefined;
     try {
       await this.change(async (): Promise<void> => {
@@ -75,8 +76,8 @@ export class AgentAccountStore {
           throw new Error('该供应商已配置，请重新打开后编辑');
         }
         if (!apiKey && !existing) throw new Error('请填写 API Key');
-        if (!apiKey && existing && (existing.provider !== snapshot.provider || existing.baseUrl !== baseUrl)) {
-          throw new Error('更换服务地址或服务商时，请重新填写 API Key');
+        if (!apiKey && existing && !agentCanKeepKey(snapshot, existing)) {
+          throw new Error('更换服务地址、服务商或云配置时，请重新填写 API Key');
         }
         await this.vault.unlock();
         // Existing references must resolve before accepting an unchanged key.
@@ -85,11 +86,10 @@ export class AgentAccountStore {
           key.secret = ''; key.passphrase = '';
         }
         const credentialId = apiKey ? 'agent-key-' + this.newId() : existing!.credentialId;
-        const changed = !existing || !!apiKey || existing.provider !== snapshot.provider ||
-          existing.baseUrl !== baseUrl;
+        const changed = !existing || !!apiKey || !agentCanKeepKey(snapshot, existing);
         const now = Math.max(this.clock(), existing ? existing.updatedAt + 1 : 0);
         const next: AgentAccountInfo = { id: snapshot.id, provider: snapshot.provider,
-          baseUrl, model: existing?.model, credentialId, validation: changed ? 'unverified' : existing!.validation,
+          baseUrl, config, model: existing?.model, credentialId, validation: changed ? 'unverified' : existing!.validation,
           validatedAt: changed ? 0 : existing!.validatedAt, createdAt: existing?.createdAt ?? now, updatedAt: now };
         let staged = false;
         try {

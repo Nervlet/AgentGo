@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
+import { conversationListModel, frameModel } from '../helpers/conversation-list-model.mjs';
 
 const require = createRequire(import.meta.url);
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
@@ -51,13 +52,30 @@ function harness() {
   const calls = { scroll: [], dismiss: 0, dispose: 0, begin: 0, cancel: 0, jump: [] };
   const timers = new Map();
   let nextTimer = 0;
+  let pane;
   class Scroller {
-    offset = 0;
+    _offset = 0;
     limit = 2000;
+    positions = new Map();
+    get offset() { return this._offset; }
+    set offset(value) {
+      this._offset = value;
+      if (pane) pane.firstVisible = Math.min(pane.listData.totalCount() - 1, Math.max(0, Math.floor(value / (400 / 3))));
+    }
     currentOffset() { return { xOffset: 0, yOffset: this.offset }; }
     isAtEnd() { return this.offset >= this.limit; }
     scrollTo(options) { calls.scroll.push({ kind: 'position', ...plain(options) }); this.offset = options.yOffset; }
     scrollEdge(edge) { calls.scroll.push({ kind: 'edge', edge }); this.offset = this.limit; }
+    scrollToIndex(index, _smooth, align, options) {
+      calls.scroll.push({ kind: 'index', index, align });
+      this.offset = align === 'end' ? this.limit : this.top(index) + (options?.extraOffset ?? 0);
+    }
+    scrollBy(_x, y) { calls.scroll.push({ kind: 'delta', y }); this.offset += y; }
+    top(index) { return this.positions.get(index) ?? index * (400 / 3); }
+    getItemRect(index) {
+      const y = this.top(index) - this.offset, height = 400 / 3;
+      return { x: 0, y, width: 300, height: y + height <= 0 || y >= 600 ? 0 : height };
+    }
   }
   const branches = new Map();
   const intervals = new Map();
@@ -86,12 +104,15 @@ function harness() {
     '../model/ConversationPresentation': conversationPresentation,
     '../model/ModelPickerPresentation': pickerPresentation,
     '../model/MarkdownPresentation': presentation,
+    '../model/ConversationListData': conversationListModel(),
+    '../../../shared/model/FrameUpdate': frameModel,
+    '@kit.ArkUI': { LengthMetrics: { vp: value => value } },
     '../service/ChatTextSelection': {
       ChatTextSelection: { dismiss() { calls.dismiss++; } },
       ChatTextSelectionOwner: class { dispose() { calls.dispose++; } }
     }
   };
-  const globals = { SliderChangeMode: { Begin: 0, Moving: 1, End: 2, Click: 3 }, Scroller, TouchType, ScrollSource, Edge: { Bottom: 'bottom' },
+  const globals = { ScrollAlign: { START: 'start', END: 'end' }, SliderChangeMode: { Begin: 0, Moving: 1, End: 2, Click: 3 }, Scroller, TouchType, ScrollSource, Edge: { Bottom: 'bottom' },
     setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
     setInterval(callback) { const id = ++nextTimer; intervals.set(id, callback); return id; },
@@ -106,8 +127,9 @@ function harness() {
     return new exports[name]();
   }
   const picker = load(pickerCode, 'ModelPickerCard');
-  const pane = load(paneCode, 'ConversationPane');
-  pane.getUIContext = () => ({ getHostContext: () => ({}) });
+  pane = load(paneCode, 'ConversationPane');
+  pane.getUIContext = () => ({ getHostContext: () => ({}),
+    postFrameCallback: callback => { timers.set(++nextTimer, () => callback.onFrame(0)); } });
   const rail = load(navigatorCode, 'ConversationNavigator');
   rail.trackHeight = 412;
   rail.onBegin = () => { calls.begin++; pane.beginNavigation(); };
@@ -135,8 +157,8 @@ function harness() {
     return next;
   }
   function measure() {
-    for (let index = 0; index < pane.anchors.length; index++) {
-      pane.measureMessage(pane.task.id, pane.anchors[index].messageId, 6 + index * 400);
+    for (let index = 0; index < pane.listData.totalCount(); index++) {
+      pane.measureRow(pane.task.id, pane.listData.getData(index).id, 400 / 3);
     }
     syncRail();
   }
@@ -176,10 +198,10 @@ test('scrubbing previews the selected turn without moving chat and release jumps
   assert.equal(h.rail.previewId, '');
   assert.equal(h.calls.begin, 1);
   assert.deepEqual(h.calls.jump, ['anchor-first-user-3']);
-  assert.deepEqual(h.calls.scroll, [{ kind: 'position', xOffset: 0, yOffset: 1200, animation: false }]);
+  assert.deepEqual(h.calls.scroll, [{ kind: 'index', index: 9, align: 'start' }]);
   assert.equal(h.pane.activeAnchor, 3);
   assert.equal(h.pane.followByTask.get('first'), false);
-  assert.equal(h.pane.scrollOffsets.get('first'), 1200);
+  assert.deepEqual(plain(h.pane.readingPositions.get('first')), { rowId: 'first:first-user-3:message', offset: 0 });
   assert.ok(h.calls.dismiss >= 2, 'preview and jump dismiss native text selection');
 });
 
@@ -195,7 +217,7 @@ test('cancel restores the original follow preference; an old-history reader rema
     assert.equal(h.rail.previewId, '');
     assert.equal(h.calls.cancel, 1);
     h.flush();
-    assert.deepEqual(h.calls.scroll, following ? [{ kind: 'edge', edge: 'bottom' }] : []);
+    assert.deepEqual(h.calls.scroll, following ? [{ kind: 'index', index: h.pane.listData.totalCount(), align: 'end' }] : []);
     assert.equal(h.pane.hasUnseenOutput, !following);
     h.rail.cancelPreview(); assert.equal(h.calls.cancel, 1, 'repeated lifecycle cancellation is idempotent');
   }
@@ -213,9 +235,9 @@ test('streaming output cannot pull a reader or an active preview to latest; expl
   h.pane.jumpToLatest(); h.flush();
   assert.equal(h.pane.followLatest, true); assert.equal(h.pane.hasUnseenOutput, false);
   assert.equal(h.pane.followByTask.get('first'), true);
-  assert.deepEqual(h.calls.scroll, [{ kind: 'edge', edge: 'bottom' }]);
+  assert.deepEqual(h.calls.scroll, [{ kind: 'index', index: h.pane.listData.totalCount(), align: 'end' }]);
   h.calls.scroll.length = 0; h.scroller.limit += 100; h.pane.onAgentContentChanged(); h.flush();
-  assert.deepEqual(h.calls.scroll, [{ kind: 'edge', edge: 'bottom' }]);
+  assert.deepEqual(h.calls.scroll, [{ kind: 'index', index: h.pane.listData.totalCount(), align: 'end' }]);
 });
 
 test('starting preview cancels already queued stream scrolling and unavailable anchors restore following', () => {
@@ -223,7 +245,7 @@ test('starting preview cancels already queued stream scrolling and unavailable a
   assert.equal(h.timers.size, 1);
   h.touch(TouchType.Down, [[1, 106]]); h.flush();
   assert.deepEqual(h.calls.scroll, []);
-  h.pane.messagePositions.delete('first-user-1');
+  h.pane.listData.messageIndexes.delete('first-user-1');
   h.touch(TouchType.Up, [[1, 106]]); h.flush();
   assert.equal(h.pane.followLatest, true);
   assert.deepEqual(h.calls.scroll, [], 'restoring following at the existing bottom need not scroll again');
@@ -283,8 +305,8 @@ test('switching sessions cancels previews and restores each session offset and f
   const second = h.open(task('second')); h.flush();
   assert.equal(h.rail.previewId, ''); assert.equal(h.pane.navigationActive, false);
   assert.equal(h.pane.followLatest, true); assert.equal(h.scroller.offset, h.scroller.limit);
-  assert.equal(h.pane.messagePositions.size, 0, 'positions must be measured in the new session');
-  assert.equal(h.pane.scrollOffsets.get(first.id), 523);
+  assert.equal(h.pane.listData.messageIndex('first-user-1'), -1, 'previous session indexes must be discarded');
+  assert.equal(h.pane.readingPositions.get(first.id).offset, 123);
   assert.equal(h.pane.followByTask.get(first.id), false);
   h.scroller.offset = 915; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
   h.open(first); h.flush();
@@ -296,9 +318,9 @@ test('switching sessions cancels previews and restores each session offset and f
 
 test('a prior session scroll timer cannot restore its offset into the next session', () => {
   const h = harness(); h.ready();
-  h.pane.followLatest = false; h.pane.scheduleScroll(333);
+  h.pane.followLatest = false; h.pane.scheduleScroll();
   const staleCallback = [...h.timers.values()][0];
-  h.pane.scrollOffsets.set('second', 777); h.pane.followByTask.set('second', false);
+  h.pane.readingPositions.set('second', { rowId: 'second:second-assistant-1:0:md:0-paragraph-0', offset: 777 - 5 * (400 / 3) }); h.pane.followByTask.set('second', false);
   h.open(task('second'));
   assert.equal(h.timers.size, 2, 'switch replaces the old scroll timer and starts an auxiliary baseline batch');
   assert.equal([...h.timers.values()].includes(staleCallback), false);
@@ -317,7 +339,7 @@ test('user scroll completion updates following, while programmatic completion ne
   h.pane.hasUnseenOutput = true; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
   assert.equal(h.pane.followLatest, true); assert.equal(h.pane.hasUnseenOutput, false);
   h.scroller.offset = 500; h.pane.userWillScroll(ScrollSource.FLING); h.pane.scrollStopped();
-  assert.equal(h.pane.followLatest, false); assert.equal(h.pane.scrollOffsets.get('first'), 500);
+  assert.equal(h.pane.followLatest, false); assert.equal(h.pane.readingPositions.get('first').offset, 100);
 });
 
 test('navigator requires at least twenty user turns and strictly more than two screens', () => {
@@ -370,29 +392,26 @@ test('visibility belongs to each task and short tasks never inherit an earlier l
   h.open(first); h.flush(); assert.equal(h.pane.showNavigator(), false, 'cleared history loses eligibility');
 });
 
-test('visibility checks use the final layout batch and ignore measurements from a previous task', () => {
+test('visibility checks use the final frame and ignore callbacks from a previous task', () => {
   const h = harness(); h.open(task('old', 20)); h.flush();
   h.pane.historyHeight = 400; h.pane.contentHeight = 1800; h.pane.scheduleMeasurements();
   h.pane.historyHeight = 1000; h.pane.scheduleMeasurements(); h.flush();
-  assert.equal(h.pane.showNavigator(), false, 'an intermediate height cannot latch the rail');
+  assert.equal(h.pane.showNavigator(), false);
   h.pane.historyHeight = 600; h.pane.contentHeight = 2000; h.pane.scheduleMeasurements();
   const stale = [...h.timers.values()][0];
-  h.open(task('new', 20));
-  assert.equal(h.pane.contentHeight, 0); stale(); h.flush();
-  assert.equal(h.pane.showNavigator(), false, 'new task has no measured overflow yet');
+  h.open(task('new', 1)); const height = h.pane.contentHeight; stale(); h.flush();
+  assert.equal(h.pane.contentHeight, height); assert.equal(h.pane.showNavigator(), false);
 });
 
-test('measured anchors follow actual content positions and ignore stale or invalid measurements', () => {
+test('navigation reaches an unmounted turn by index and ignores stale row measurements', () => {
   const h = harness(); h.ready();
-  h.pane.measureMessage('old-session', 'first-user-1', 8);
-  h.pane.measureMessage('first', 'first-user-1', NaN);
-  assert.equal(h.pane.messagePositions.get('first-user-1'), 406);
+  const row = h.pane.listData.getData(3); const height = h.pane.contentHeight;
+  h.pane.measureRow('old-session', row.id, 9999); h.pane.measureRow('first', row.id, NaN);
+  assert.equal(h.pane.contentHeight, height);
   h.scroller.offset = 500; h.pane.updateActiveAnchor(); assert.equal(h.pane.activeAnchor, 1);
-  h.pane.measureMessage('first', 'first-user-1', 900); h.flush();
-  assert.equal(h.pane.activeAnchor, 0, 'late Markdown layout uses the new measured position');
-  h.scroller.offset = 1200; h.pane.updateActiveAnchor(); assert.equal(h.pane.activeAnchor, 3);
-  h.pane.jumpToAnchor('anchor-first-user-1');
-  assert.equal(h.scroller.offset, 894, 'jump uses measured height instead of uniform turn estimates');
+  h.pane.jumpToAnchor('anchor-first-user-4');
+  assert.equal(h.pane.activeAnchor, 4); assert.equal(h.scroller.offset, 1600);
+  assert.deepEqual(h.calls.scroll.at(-1), { kind: 'index', index: 12, align: 'start' });
 });
 
 test('disappearance cancels gestures and timers while retaining the session reading position', () => {
@@ -402,7 +421,7 @@ test('disappearance cancels gestures and timers while retaining the session read
   assert.equal(h.calls.dispose, 1); assert.equal(h.calls.cancel, 1);
   assert.equal(h.rail.previewId, ''); assert.equal(h.timers.size, 0);
   assert.deepEqual(h.calls.scroll, []);
-  assert.equal(h.pane.scrollOffsets.get('first'), 642); assert.equal(h.pane.followByTask.get('first'), false);
+  assert.ok(Math.abs(h.pane.readingPositions.get('first').offset - (642 - 4 * (400 / 3))) < 0.001); assert.equal(h.pane.followByTask.get('first'), false);
 });
 
 
@@ -472,12 +491,12 @@ test('changed tool records still follow new output or notify an old-history read
     h.pane.executionHistory = ['Read README'];
     h.scroller.limit += 100; h.pane.onAuxiliaryContentChanged(); h.flush(); h.flush();
     assert.equal(h.pane.hasUnseenOutput, !following);
-    assert.deepEqual(h.calls.scroll, following ? [{ kind: 'edge', edge: 'bottom' }] : []);
+    assert.deepEqual(h.calls.scroll, following ? [{ kind: 'index', index: h.pane.listData.totalCount(), align: 'end' }] : []);
     h.calls.scroll.length = 0; h.pane.hasUnseenOutput = false;
     h.pane.executionHistory = ['Read config'];
     h.scroller.limit += 100; h.pane.onAuxiliaryContentChanged(); h.flush(); h.flush();
     assert.equal(h.pane.hasUnseenOutput, !following, 'same-length arrays can have changed content');
-    assert.deepEqual(h.calls.scroll, following ? [{ kind: 'edge', edge: 'bottom' }] : []);
+    assert.deepEqual(h.calls.scroll, following ? [{ kind: 'index', index: h.pane.listData.totalCount(), align: 'end' }] : []);
   }
 });
 
@@ -530,7 +549,7 @@ test('scheduled latest scrolling is idempotent at the bottom and resumes only wh
   for (let index = 0; index < 5; index++) { h.pane.onAgentContentChanged(); h.flush(); }
   assert.deepEqual(h.calls.scroll, [], 'an unchanged bottom must not receive repeated scrollEdge calls');
   h.scroller.limit += 200; h.pane.onAgentContentChanged(); h.flush();
-  assert.deepEqual(h.calls.scroll, [{ kind: 'edge', edge: 'bottom' }]);
+  assert.deepEqual(h.calls.scroll, [{ kind: 'index', index: h.pane.listData.totalCount(), align: 'end' }]);
   h.pane.jumpToLatest(); h.flush(); assert.equal(h.calls.scroll.length, 1);
 });
 
@@ -547,6 +566,8 @@ test('composer selection matches the sender default and requires a configured pr
   pane.accounts=[{id:'a',provider:'deepseek'}, {id:'b',provider:'qwen-token-plan-cn'}];
   assert.equal(pane.activeModelId(),agentAccountModel.defaultAgentModel('deepseek'));
   assert.equal(pane.canSend(),true);
+  pane.composerComposing=true; assert.equal(pane.canSend(),false);
+  pane.composerComposing=false; assert.equal(pane.canSend(),true);
   pane.selectedAccountId='a'; pane.selectedModelId='deepseek-v4-pro';
   assert.equal(pane.activeModelName(),'deepseek-v4-pro');
   assert.equal(pane.isModelSelected('a','deepseek-v4-pro'),true);
@@ -619,84 +640,56 @@ test('model selector leaves disjoint add, voice and send touch targets in a narr
 });
 
 
-test('sidebar reflow keeps the bottom in layout with no delayed correction or message reload', () => {
+test('sidebar reflow coalesces visible row measurements into one frame without rebuilding messages', () => {
   const h = harness(); h.ready(); const messages = h.pane.displayedMessages;
-  h.pane.contentSizeChanged({ width: 700, height: 2600 });
-  h.pane.viewportSizeChanged({ width: 700, height: 600 });
-  h.flush(); h.calls.scroll.length = 0;
-  h.pane.onAgentContentChanged();
-  assert.notEqual(h.pane.scrollTimer, -1, 'simulate a stream timer already queued before resize');
-  h.pane.contentSizeChanged({ width: 380, height: 4200 });
-  assert.equal(h.scroller.offset, 3600, 'must already be corrected before timers run');
-  assert.equal(h.pane.scrollTimer, -1);
-  assert.equal(h.pane.followLatest, true);
-  assert.equal(h.pane.hasUnseenOutput, false);
-  assert.equal(h.pane.displayedMessages, messages);
-  assert.deepEqual(h.calls.scroll, [{ kind: 'position', xOffset: 0, yOffset: 3600, animation: false }]);
-  h.flush(); h.flush(); assert.equal(h.calls.scroll.length, 1, 'no second jump in a later frame');
-  h.pane.contentSizeChanged({ width: 700, height: 2600 });
-  assert.equal(h.scroller.offset, 2000, 'widening stays at the newly measured bottom too');
-});
-
-test('layout sizes can arrive in either order and hidden or invalid sizes cannot reset reading position', () => {
-  for (const order of ['content-first', 'viewport-first']) {
-    const h = harness(); h.ready();
-    h.pane.contentSizeChanged({ height: 2600 }); h.pane.viewportSizeChanged({ height: 600 });
-    h.calls.scroll.length = 0;
-    if (order === 'content-first') {
-      h.pane.contentSizeChanged({ height: 3000 }); h.pane.viewportSizeChanged({ height: 800 });
-    } else {
-      h.pane.viewportSizeChanged({ height: 800 }); h.pane.contentSizeChanged({ height: 3000 });
-    }
-    assert.equal(h.scroller.offset, 2200, order);
-    h.flush(); h.calls.scroll.length = 0;
-    h.pane.contentSizeChanged({ height: 3000.1 }); h.pane.viewportSizeChanged({ height: 800 });
-    assert.deepEqual(h.calls.scroll, [], 'sub-pixel rounding does not trigger redundant scrolling');
-    h.pane.paneVisible = false;
-    h.pane.contentSizeChanged({ height: 100 }); h.pane.viewportSizeChanged({ height: 200 });
-    assert.deepEqual(h.calls.scroll, []);
-    for (const height of [0, -1, NaN, Infinity]) {
-      h.pane.contentSizeChanged({ height }); h.pane.viewportSizeChanged({ height });
-    }
-    assert.equal(h.pane.contentHeight, 100); assert.equal(h.pane.scrollViewportHeight, 200);
-    assert.equal(h.scroller.offset, 2200);
-  }
-});
-
-test('resizing while reading history or scrubbing never forces latest or changes unread state', () => {
-  for (const mode of ['history', 'scrubbing', 'dragging']) {
-    const h = harness(); h.ready(); h.scroller.offset = 523;
-    h.pane.followLatest = false;
-    h.pane.navigationActive = mode === 'scrubbing'; h.pane.userScrolling = mode === 'dragging';
-    h.pane.contentSizeChanged({ width: 400, height: 4200 });
-    h.pane.viewportSizeChanged({ width: 400, height: 600 });
-    h.flush(); h.flush();
-    assert.equal(h.scroller.offset, 523, mode);
-    assert.equal(h.pane.followLatest, false); assert.equal(h.pane.hasUnseenOutput, false);
-    assert.deepEqual(h.calls.scroll, []);
-  }
-});
-
-test('late Markdown height growth follows immediately while a manual history scroll remains untouched', () => {
-  const h = harness(); h.ready();
-  h.pane.viewportSizeChanged({ height: 600 }); h.pane.contentSizeChanged({ height: 2600 });
-  h.flush(); h.calls.scroll.length = 0;
-  h.pane.contentSizeChanged({ height: 2750 });
-  assert.equal(h.scroller.offset, 2150);
+  const rows = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => h.pane.listData.getData(i));
+  h.scroller.limit = 3600;
+  for (let i = 0; i < 500; i++) h.pane.measureRow('first', rows[12 + i % 3].id, 100 + i);
+  h.pane.viewportSizeChanged({ width: 380, height: 600 });
+  assert.equal(h.timers.size, 1); assert.deepEqual(h.calls.scroll, []);
+  h.flush(); assert.equal(h.scroller.offset, 3600); assert.equal(h.calls.scroll.length, 1);
   h.flush(); assert.equal(h.calls.scroll.length, 1);
+  assert.equal(h.pane.displayedMessages, messages);
+  rows.forEach((row, i) => assert.equal(h.pane.listData.getData(i), row));
+});
+
+test('hidden panes and invalid viewport sizes cannot reset reading position', () => {
+  const h = harness(); h.ready(); h.pane.paneVisible = false;
+  h.scroller.offset = 523; h.scroller.limit = 3000;
+  h.pane.viewportSizeChanged({ height: 800 });
+  for (const height of [0, -1, NaN, Infinity]) h.pane.viewportSizeChanged({ height });
+  h.flush(); assert.equal(h.scroller.offset, 523); assert.deepEqual(h.calls.scroll, []);
+  assert.equal(h.pane.scrollViewportHeight, 800);
+});
+
+test('resizing while reading or scrubbing never forces latest or changes unread state', () => {
+  for (const mode of ['history', 'scrubbing', 'dragging']) {
+    const h = harness(); h.ready(); h.scroller.offset = 523; h.pane.followLatest = false;
+    h.pane.navigationActive = mode === 'scrubbing'; h.pane.userScrolling = mode === 'dragging';
+    h.pane.viewportSizeChanged({ width: 400, height: 600 }); h.flush(); h.flush();
+    assert.equal(h.scroller.offset, 523); assert.equal(h.pane.followLatest, false);
+    assert.equal(h.pane.hasUnseenOutput, false); assert.deepEqual(h.calls.scroll, []);
+  }
+});
+
+test('late Markdown height growth follows on the next frame while a history reader stays put', () => {
+  const h = harness(); h.ready(); h.scroller.limit += 150;
+  const row = h.pane.listData.getData(14);
+  h.pane.measureRow('first', row.id, 200); h.flush();
+  assert.equal(h.scroller.offset, 2150); assert.equal(h.calls.scroll.length, 1);
   h.pane.userWillScroll(ScrollSource.DRAG); h.scroller.offset = 1100; h.pane.scrollStopped();
-  h.pane.contentSizeChanged({ height: 3000 }); h.flush();
-  assert.equal(h.scroller.offset, 1100); assert.equal(h.pane.followLatest, false);
+  h.calls.scroll.length = 0; h.scroller.limit += 200;
+  h.pane.measureRow('first', row.id, 400); h.flush();
+  assert.equal(h.scroller.offset, 1100); assert.equal(h.pane.followLatest, false); assert.deepEqual(h.calls.scroll, []);
 });
 
-test('chat layout binds synchronous size correction and keeps top spacing independent of either sidebar', () => {
+test('history uses a bounded native lazy list with indexed navigation and no outer Scroll', () => {
   const source = sources.get('ConversationPane');
-  assert.match(source, /onSizeChange\([^\n]*this\.contentSizeChanged\(size\)/);
-  assert.match(source, /onSizeChange\([^\n]*this\.viewportSizeChanged\(size\)/);
-  const messageScroll = source.slice(source.indexOf('Scroll(this.messageScroller)'), source.indexOf('.onScrollStop('));
-  assert.doesNotMatch(messageScroll, /top: this\.(toolsVisible|projectsVisible)\s*\?/);
+  assert.match(source, /List\(\{ scroller: this.messageScroller \}\)/);
+  assert.match(source, /LazyForEach\(this.listData/); assert.match(source, /cachedCount\(3\)/);
+  assert.match(source, /maintainVisibleContentPosition\(true\)/);
+  assert.doesNotMatch(source, /Scroll\(this.messageScroller\)|ForEach\(this.displayedMessages/);
 });
-
 
 test('composer branch context follows the project, ignores late results and pauses outside the visible foreground', () => {
   const h = harness();
@@ -755,14 +748,14 @@ test('legacy text process cannot hide unstructured execution records', () => {
   assert.equal(h.pane.hasUnseenOutput, true);
 });
 
-test('fold reflow keeps the same reading anchor while returning to history top clears an obsolete anchor', () => {
+test('fold reflow preserves a content-block anchor and scrolling to the top replaces it', () => {
   const h = harness(); h.ready(); h.scroller.offset = 523;
   h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
-  assert.equal(h.pane.readingAnchorId, 'first-user-1');
-  h.pane.measureMessage('first', 'first-user-1', 806);
-  assert.equal(h.scroller.offset, 923); assert.equal(h.pane.followLatest, false);
+  assert.equal(h.pane.readingAnchorId, 'first:first-user-1:message');
+  h.scroller.positions.set(3, 480); h.pane.viewportSizeChanged({ width: 390, height: 600 });
+  h.flush(); assert.equal(h.scroller.offset, 603); assert.equal(h.pane.followLatest, false);
   h.scroller.offset = 0; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
-  assert.equal(h.pane.readingAnchorId, ''); h.calls.scroll.length = 0;
-  h.pane.measureMessage('first', 'first-user-1', 1206);
+  assert.equal(h.pane.readingAnchorId, 'first:first-user-0:message'); h.calls.scroll.length = 0;
+  h.scroller.positions.set(3, 700); h.pane.scheduleMeasurements(); h.flush();
   assert.equal(h.scroller.offset, 0); assert.deepEqual(h.calls.scroll, []);
 });

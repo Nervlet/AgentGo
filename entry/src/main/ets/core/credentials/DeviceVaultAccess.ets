@@ -13,7 +13,7 @@ export class DeviceVaultAccess implements VaultAccess {
     const instance = userAuth.getUserAuthInstance({
       challenge: cryptoFramework.createRandom().generateRandomSync(32).data,
       authType: types, authTrustLevel: userAuth.AuthTrustLevel.ATL1
-    }, { title: '解锁 Nervlet 密钥与密码' });
+    }, { title: '解锁 AgentGo 密钥与密码' });
     return new Promise<void>((resolve, reject) => {
       let completed: boolean = false;
       const finish = (success: boolean): void => {

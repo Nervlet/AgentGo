@@ -2,7 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { AgentModel } from './AgentProtocol';
-import { normalizeAgentBaseUrl, validAgentProvider, validAgentThinkingLevel } from './AgentAccount';
+import { AgentProvider, defaultAgentBaseUrl, normalizeAgentAccountBaseUrl, normalizeAgentProviderConfig,
+  validAgentProvider, validAgentThinkingLevel } from './AgentAccount';
 export interface PendingAgentRun { requestId: string; prompt: string; accountId: string; model: AgentModel; target: string; }
 export interface AgentLocalSession { taskId: string; accountId: string; modelId?: string; thinkingLevel?: string; enabled: boolean; afterSeq: number; pending?: PendingAgentRun; }
 /** Local routing and outbox only; model credentials are never stored here. */
@@ -39,11 +40,13 @@ export class AgentSessionCache {
       typeof pending.model.modelId !== 'string' || !pending.model.modelId.trim() || pending.model.modelId.length > 200 ||
       /[\u0000-\u001f\u007f]/.test(pending.model.modelId)) return false;
     if (pending.model.thinkingLevel !== undefined && !validAgentThinkingLevel(pending.model.thinkingLevel)) return false;
-    if (pending.model.baseUrl !== undefined) {
-      if (typeof pending.model.baseUrl !== 'string') return false;
-      try { if (normalizeAgentBaseUrl(pending.model.baseUrl) !== pending.model.baseUrl) return false; }
-      catch (_) { return false; }
-    }
+    if (pending.model.baseUrl !== undefined && typeof pending.model.baseUrl !== 'string') return false;
+    try {
+      const provider = pending.model.provider as AgentProvider;
+      const baseUrl = pending.model.baseUrl ?? defaultAgentBaseUrl(provider);
+      if (normalizeAgentAccountBaseUrl(provider, baseUrl) !== baseUrl) return false;
+      normalizeAgentProviderConfig(provider, pending.model.config);
+    } catch (_) { return false; }
     return true;
   }
   load(): void {
@@ -71,7 +74,8 @@ export class AgentSessionCache {
     let pending: PendingAgentRun | undefined;
     if (record.pending) pending = { requestId: record.pending.requestId, prompt: record.pending.prompt, target: record.pending.target,
       accountId: record.pending.accountId, model: { provider: record.pending.model.provider,
-        modelId: record.pending.model.modelId, thinkingLevel: record.pending.model.thinkingLevel, baseUrl: record.pending.model.baseUrl } };
+        modelId: record.pending.model.modelId, thinkingLevel: record.pending.model.thinkingLevel, baseUrl: record.pending.model.baseUrl,
+        config: normalizeAgentProviderConfig(record.pending.model.provider as AgentProvider, record.pending.model.config) } };
     return { taskId: record.taskId, accountId: record.accountId, modelId: record.modelId, thinkingLevel: record.thinkingLevel, enabled: record.enabled, afterSeq: record.afterSeq, pending };
   }
   put(record: AgentLocalSession): void {

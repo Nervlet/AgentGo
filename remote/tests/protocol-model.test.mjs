@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {AGENT_PROVIDERS} from '../src/provider-catalog.mjs';
 import {JsonLineDecoder} from '../src/jsonl.mjs';
-import {normalizeModel,checkCredentials} from '../src/model.mjs';
+import {normalizeModel,checkCredentials,normalizeProviderConfig} from '../src/model.mjs';
 import {workerEnvironment} from '../src/environment.mjs';
 import {SecretSafeText,redact} from '../src/secrets.mjs';
 test('JSONL handles fragmented UTF-8 and rejects oversized frames',()=>{
@@ -11,10 +11,11 @@ test('JSONL handles fragmented UTF-8 and rejects oversized frames',()=>{
  const bytes=Buffer.from(JSON.stringify({prompt:'折叠手机😀'})+'\n');for(const byte of bytes)decoder.push(Buffer.from([byte]));
  assert.deepEqual(values,[{prompt:'折叠手机😀'}]);decoder.push(Buffer.alloc(1024*1024+1,97));assert.equal(errors.at(-1).code,'FRAME_TOO_LARGE');
 });
-test('model selection accepts the domestic catalog and rejects removed providers',()=>{
- assert.equal(AGENT_PROVIDERS.length,9);
- for(const provider of AGENT_PROVIDERS)assert.deepEqual(normalizeModel({provider:provider.id,modelId:provider.defaultModel}),{provider:provider.id,modelId:provider.defaultModel,baseUrl:provider.baseUrl});
- for(const provider of ['anthropic','openai','openai-compatible','unknown',undefined])assert.throws(()=>normalizeModel({provider,modelId:'m'}),{code:'INVALID_MODEL'});
+function selection(provider){return {provider:provider.id,modelId:provider.defaultModel,baseUrl:provider.baseUrlRequired?'https://resource.openai.azure.com':provider.baseUrl,config:provider.id.startsWith('cloudflare-')?{cloudflareAccountId:'a'.repeat(32),...(provider.id==='cloudflare-ai-gateway'?{cloudflareGatewayId:'test-gateway'}:{})}:undefined};}
+test('model selection accepts all API Key providers and rejects OAuth-only providers',()=>{
+ assert.equal(AGENT_PROVIDERS.length,39);
+ for(const provider of AGENT_PROVIDERS){const normalized=normalizeModel(selection(provider));assert.equal(normalized.provider,provider.id);assert.equal(normalized.modelId,provider.defaultModel);assert.deepEqual(normalized.config,normalizeProviderConfig(provider,selection(provider).config));}
+ for(const provider of ['openai-codex','openai-compatible','unknown',undefined])assert.throws(()=>normalizeModel({provider,modelId:'m'}),{code:'INVALID_MODEL'});
 });
 test('provider address rejects embedded credentials and unsafe schemes while allowing secure gateways',()=>{
  for(const baseUrl of ['http://example.com/v1','https://user:key@example.com/v1','https://example.com/v1?key=test','https://example.com/v1#key','file:///tmp/key'])assert.throws(()=>normalizeModel({provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl}),{code:'INVALID_MODEL'});
@@ -22,12 +23,13 @@ test('provider address rejects embedded credentials and unsafe schemes while all
 });
 test('credential checks use the catalog endpoint and protocol without a generation request',async()=>{
  for(const provider of AGENT_PROVIDERS.filter(p=>p.validationApi!=='none')){
-  let options;const result=await checkCredentials({model:{provider:provider.id,modelId:provider.defaultModel},credential:{apiKey:'test-only-key'}},async(url,o)=>{
+  let options;const result=await checkCredentials({model:selection(provider),credential:{apiKey:'test-only-key'}},async(url,o)=>{
    assert.equal(url,provider.baseUrl+provider.modelsPath);options=o;
-   return new Response(JSON.stringify({data:[{id:provider.defaultModel}]}));
+   return new Response(JSON.stringify(provider.validationApi==='google'?{models:[{name:'models/'+provider.defaultModel}]}:{data:[{id:provider.defaultModel}]}));
   });
   assert.equal(options.method,'GET');assert.equal(options.body,undefined);assert.equal(options.redirect,'error');
   if(provider.validationApi==='anthropic'){assert.equal(options.headers['x-api-key'],'test-only-key');assert.equal(options.headers['anthropic-version'],'2023-06-01');assert.equal(options.headers.Authorization,undefined);}
+  else if(provider.validationApi==='google'){assert.equal(options.headers['x-goog-api-key'],'test-only-key');assert.equal(options.headers.Authorization,undefined);}
   else{assert.equal(options.headers.Authorization,'Bearer test-only-key');assert.equal(options.headers['x-api-key'],undefined);}
   assert.equal(result.valid,true);assert.equal(result.modelAvailable,true);assert.ok(!JSON.stringify(result).includes('test-only-key'));
  }
@@ -36,7 +38,7 @@ test('providers without a verified non-generating endpoint never send the creden
  const providers=AGENT_PROVIDERS.filter(p=>p.validationApi==='none');assert.ok(providers.length>0);
  for(const provider of providers){
   let requested=false;
-  await assert.rejects(()=>checkCredentials({model:{provider:provider.id,modelId:provider.defaultModel},credential:{apiKey:'test-only-key'}},async()=>{requested=true;throw Error('must not send');}),{code:'UNSUPPORTED_VALIDATION'});
+  await assert.rejects(()=>checkCredentials({model:selection(provider),credential:{apiKey:'test-only-key'}},async()=>{requested=true;throw Error('must not send');}),{code:'UNSUPPORTED_VALIDATION'});
   assert.equal(requested,false);
  }
 });

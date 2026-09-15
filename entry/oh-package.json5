@@ -1,7 +1,7 @@
 {
   "name": "entry",
   "version": "1.0.0",
-  "description": "Nervlet SSH application entry module",
+  "description": "AgentGo application entry module",
   "main": "",
   "author": "Nervlet",
   "license": "",

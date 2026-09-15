@@ -7,6 +7,8 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 @Component
 export struct ProjectEditor {
+  @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
+  @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @Prop @Watch('loadProject') project: ProjectProfile;
   @Prop hosts: HostProfile[];
   @Prop compact: boolean = false;
@@ -179,7 +181,7 @@ export struct ProjectEditor {
             } }).layoutWeight(1)
           }, (host: HostProfile) => host.id)
           if (this.showSaveButton) Button('使用此目录', { type: ButtonType.Normal }).height(44).width('100%')
-            .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).enabled(!!this.pickedDirectory)
+            .backgroundColor(this.appAccent).fontColor(this.appAccentContent).enabled(!!this.pickedDirectory)
             .onClick(() => this.useDirectory())
         }.width('100%').height(this.directoryPickerHeight)
       } else {
@@ -205,12 +207,12 @@ export struct ProjectEditor {
         }.id('project-leave-confirm').width('100%').alignItems(HorizontalAlign.Start)
       }
       Column({ space: 10 }) {
-        this.field('project-name', '项目名称', this.name, '例如 Nervlet', (value: string): void => { this.name = value; this.error = ''; })
+        this.field('project-name', '项目名称', this.name, '例如 AgentGo', (value: string): void => { this.name = value; this.error = ''; })
         this.address()
         if (this.error) Text(this.error).id('project-error').fontSize(12).fontColor($r('app.color.error_color')).width('100%').wordBreak(WordBreak.BREAK_ALL)
         if (this.showSaveButton) {
           Button(this.saving ? '正在保存…' : '保存项目', { type: ButtonType.Normal }).id('project-save').width('100%').height(44).borderRadius(8)
-            .backgroundColor($r('app.color.accent_color')).fontColor($r('app.color.accent_content')).onClick(() => this.save())
+            .backgroundColor(this.appAccent).fontColor(this.appAccentContent).onClick(() => this.save())
         }
       }.width('100%').alignItems(HorizontalAlign.Start).enabled(!this.saving && !this.leaveConfirm)
     }.width('100%').padding(this.compact ? 8 : 16).alignItems(HorizontalAlign.Start)

@@ -4,6 +4,7 @@ import { privateDirectory } from './paths.mjs';
 import { RemoteError, fail } from './errors.mjs';
 import { redact } from './secrets.mjs';
 import { normalizeModel, apiKeyFrom } from './model.mjs';
+import { installProviderFetchGuard, prepareProviderRuntime, radiusGateway } from './provider-runtime.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
 export {PI_VERSION};
 
@@ -28,6 +29,11 @@ export async function createPiRun(config, {onEvent,load=loadPi}={}) {
   const selection=normalizeModel(config.model);
   const apiKey=apiKeyFrom(config.credential);
   const {sdk,ai}=await load();
+  const releaseFetch=installProviderFetchGuard(selection.provider==='radius' ? radiusGateway(selection) : undefined);
+  try { return await buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch}); }
+  catch(error) { releaseFetch();throw error; }
+}
+async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch}) {
   const agentDir=privateDirectory(path.join(config.sessionDir,'runtime'));
   const loaderDir=privateDirectory(path.join(agentDir,'empty-project'));
   const piDir=privateDirectory(path.join(config.sessionDir,'pi'));
@@ -35,25 +41,7 @@ export async function createPiRun(config, {onEvent,load=loadPi}={}) {
     compaction:{enabled:true},retry:{enabled:true,maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[]
   });
-  const modelRuntime=await sdk.ModelRuntime.create({credentials:new ai.InMemoryCredentialStore(),modelsPath:null,allowModelNetwork:false});
-  const provider=selection.provider;
-  // Override only the address of a Pi built-in provider. Its protocol, model
-  // catalog, reasoning support and limits continue to come from the pinned SDK.
-  modelRuntime.registerProvider(provider,{baseUrl:selection.baseUrl});
-  const model=modelRuntime.getModel(provider,selection.modelId);
-  if(!model)fail('MODEL_NOT_FOUND','当前 Pi 内置目录中没有此模型，请选择推荐模型或检查模型名称');
-  const thinkingLevel=selection.thinkingLevel ?? ai.clampThinkingLevel(model,'off');
-  if(!ai.getSupportedThinkingLevels(model).includes(thinkingLevel))fail('INVALID_MODEL','当前模型不支持此推理强度，请重新选择');
-  await modelRuntime.setRuntimeApiKey(provider,apiKey);
-  // Pi owns the protocol and payload. Only constrain its supported HTTP fetch
-  // option so credentials never follow endpoint/domain redirects implicitly.
-  const nativeStreamSimple=modelRuntime.streamSimple.bind(modelRuntime);
-  modelRuntime.streamSimple=(model,context,options={})=>{
-    const fetchImpl=options.fetch ?? fetch;
-    return nativeStreamSimple(model,context,{
-      ...options,fetch:(input,init)=>fetchImpl(input,{...init,redirect:'error'})
-    });
-  };
+  const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai);
   const privacy={name:'nervlet-credential-privacy',factory(pi){
     pi.on('message_end',event=>({message:redact(event.message,apiKey)}));
   }};
@@ -88,6 +76,6 @@ export async function createPiRun(config, {onEvent,load=loadPi}={}) {
       if(last?.stopReason==='aborted')fail('RUN_ABORTED','任务已中断');
     },
     abort:()=>session.abort(),
-    dispose(){unsubscribe();session.dispose();}
+    dispose(){try{unsubscribe();session.dispose();}finally{releaseFetch();}}
   };
 }

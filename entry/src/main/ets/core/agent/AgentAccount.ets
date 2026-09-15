@@ -1,15 +1,17 @@
-import { AGENT_PROVIDER_PROFILES, AgentProviderModel } from './AgentProviderCatalog';
+import { AGENT_PROVIDER_PROFILES, AgentProviderModel, AgentProviderConfigKey } from './AgentProviderCatalog';
+import { AgentModelConfig } from './AgentProtocol';
 
-export type AgentProvider = 'deepseek' | 'moonshotai-cn' | 'kimi-coding' | 'minimax-cn' |
-  'zai-coding-cn' | 'qwen-token-plan-cn' | 'xiaomi' | 'xiaomi-token-plan-cn' | 'ant-ling';
+export type AgentProvider = "deepseek" | "moonshotai-cn" | "kimi-coding" | "minimax-cn" | "zai-coding-cn" | "qwen-token-plan-cn" | "xiaomi" | "xiaomi-token-plan-cn" | "ant-ling" | "amazon-bedrock" | "anthropic" | "azure-openai-responses" | "baseten" | "cerebras" | "cloudflare-ai-gateway" | "cloudflare-workers-ai" | "fireworks" | "github-copilot" | "google" | "google-vertex" | "groq" | "huggingface" | "minimax" | "mistral" | "moonshotai" | "nvidia" | "openai" | "opencode-go" | "opencode" | "openrouter" | "qwen-token-plan" | "qwen-token-plan-individual" | "radius" | "together" | "vercel-ai-gateway" | "xai" | "xiaomi-token-plan-ams" | "xiaomi-token-plan-sgp" | "zai";
 export const DEFAULT_AGENT_PROVIDER: AgentProvider = 'deepseek';
 export type AgentAccountValidation = 'unverified' | 'verified' | 'failed';
 
 /** Public configuration only. API keys belong exclusively to CredentialVault. */
+export type AgentProviderConfig = AgentModelConfig;
 export interface AgentAccountInfo {
   id: string;
   provider: AgentProvider;
   baseUrl: string;
+  config?: AgentProviderConfig;
   /** Initial choice for sessions created before model selection moved into chat. */
   model?: string;
   credentialId: string;
@@ -23,6 +25,7 @@ export interface AgentAccountInput {
   id: string;
   provider: AgentProvider;
   baseUrl: string;
+  config?: AgentProviderConfig;
 }
 
 export interface AgentAccountStorage {
@@ -80,8 +83,70 @@ export function normalizeAgentBaseUrl(value: string): string {
   return normalized;
 }
 
+export function agentConfigValue(config: AgentProviderConfig | undefined, key: AgentProviderConfigKey): string {
+  if (key === 'region') return config?.region ?? '';
+  if (key === 'azureDeployment') return config?.azureDeployment ?? '';
+  if (key === 'azureApiVersion') return config?.azureApiVersion ?? '';
+  if (key === 'cloudflareAccountId') return config?.cloudflareAccountId ?? '';
+  return config?.cloudflareGatewayId ?? '';
+}
+export function copyAgentProviderConfig(config: AgentProviderConfig | undefined): AgentProviderConfig {
+  return { region: config?.region, azureDeployment: config?.azureDeployment, azureApiVersion: config?.azureApiVersion,
+    cloudflareAccountId: config?.cloudflareAccountId, cloudflareGatewayId: config?.cloudflareGatewayId };
+}
+export function withAgentConfigValue(config: AgentProviderConfig | undefined, key: AgentProviderConfigKey, value: string): AgentProviderConfig {
+  const next = copyAgentProviderConfig(config);
+  if (key === 'region') next.region = value;
+  else if (key === 'azureDeployment') next.azureDeployment = value;
+  else if (key === 'azureApiVersion') next.azureApiVersion = value;
+  else if (key === 'cloudflareAccountId') next.cloudflareAccountId = value;
+  else next.cloudflareGatewayId = value;
+  return next;
+}
+export function defaultAgentProviderConfig(provider: AgentProvider): AgentProviderConfig {
+  let config: AgentProviderConfig = {};
+  const profile = AGENT_PROVIDER_PROFILES.find((item) => item.id === provider);
+  for (const field of profile?.configFields ?? []) if (field.defaultValue) config = withAgentConfigValue(config, field.key, field.defaultValue);
+  return config;
+}
+export function normalizeAgentProviderConfig(provider: AgentProvider, config: AgentProviderConfig | undefined): AgentProviderConfig | undefined {
+  const profile = AGENT_PROVIDER_PROFILES.find((item) => item.id === provider);
+  if (!profile) throw new Error('请选择有效的模型供应商');
+  if (config !== undefined && (!config || typeof config !== 'object' || Array.isArray(config))) throw new Error('模型服务配置无效');
+  const keys: AgentProviderConfigKey[] = ['region', 'azureDeployment', 'azureApiVersion', 'cloudflareAccountId', 'cloudflareGatewayId'];
+  let normalized: AgentProviderConfig = {};
+  let populated: boolean = false;
+  for (const key of keys) {
+    const raw = agentConfigValue(config, key);
+    if (typeof raw !== 'string') throw new Error('模型服务配置无效');
+    const field = profile.configFields.find((item) => item.key === key);
+    if (!field) { if (raw) throw new Error('此供应商不支持所填配置字段'); continue; }
+    const value = raw.trim() || field.defaultValue;
+    if (!value && field.required) throw new Error('请填写' + field.label);
+    if (!value) continue;
+    const valid = key === 'cloudflareAccountId' ? /^[a-fA-F0-9]{32}$/.test(value) :
+      key === 'region' ? /^[a-z]{2}(?:-[a-z0-9]+)+-\d+$/.test(value) : /^[a-zA-Z0-9._-]{1,200}$/.test(value);
+    if (!valid) throw new Error(field.label + '格式无效');
+    normalized = withAgentConfigValue(normalized, key, value); populated = true;
+  }
+  return populated ? normalized : undefined;
+}
+export function normalizeAgentAccountBaseUrl(provider: AgentProvider, value: string): string {
+  if (value.trim()) return normalizeAgentBaseUrl(value);
+  if (AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.baseUrlRequired) throw new Error('请填写模型服务资源端点');
+  return '';
+}
+export function agentCanKeepKey(input: AgentAccountInput, saved: AgentAccountInfo | undefined): boolean {
+  if (!saved || input.provider !== saved.provider) return false;
+  try {
+    return normalizeAgentAccountBaseUrl(input.provider, input.baseUrl) === saved.baseUrl &&
+      JSON.stringify(normalizeAgentProviderConfig(input.provider, input.config)) === JSON.stringify(normalizeAgentProviderConfig(saved.provider, saved.config));
+  } catch (_) { return false; }
+}
+
 export function copyAgentAccount(account: AgentAccountInfo): AgentAccountInfo {
   return { id: account.id, provider: account.provider, baseUrl: account.baseUrl,
+    config: normalizeAgentProviderConfig(account.provider, account.config),
     model: typeof account.model === 'string' && agentProviderModels(account.provider).some((item) => item.id === account.model) ? account.model : undefined, credentialId: account.credentialId, validation: account.validation,
     validatedAt: account.validatedAt, createdAt: account.createdAt, updatedAt: account.updatedAt };
 }
@@ -95,14 +160,14 @@ export function validAgentAccount(account: AgentAccountInfo): boolean {
     !Number.isFinite(account.createdAt) || account.createdAt < 0 ||
     !Number.isFinite(account.updatedAt) || account.updatedAt < account.createdAt ||
     !Number.isFinite(account.validatedAt) || account.validatedAt < 0) return false;
-  try { return normalizeAgentBaseUrl(account.baseUrl) === account.baseUrl; } catch (_) { return false; }
+  try { normalizeAgentProviderConfig(account.provider, account.config); return normalizeAgentAccountBaseUrl(account.provider, account.baseUrl) === account.baseUrl; } catch (_) { return false; }
 }
 
 export function agentAccountDirty(input: AgentAccountInput, saved: AgentAccountInfo | undefined, hasKey: boolean): boolean {
   if (hasKey) return true;
-  if (!saved) return input.baseUrl !== defaultAgentBaseUrl(input.provider);
-  return input.provider !== saved.provider ||
-    input.baseUrl.trim().replace(/\/+$/, '') !== saved.baseUrl;
+  if (!saved) return input.baseUrl !== defaultAgentBaseUrl(input.provider) ||
+    JSON.stringify(copyAgentProviderConfig(input.config)) !== JSON.stringify(copyAgentProviderConfig(defaultAgentProviderConfig(input.provider)));
+  return !agentCanKeepKey(input, saved);
 }
 
 /** Shared by the composer and sender so an implicit initial choice always matches the request. */

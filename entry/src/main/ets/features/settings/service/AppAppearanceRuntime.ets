@@ -1,0 +1,45 @@
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { AppAppearance, copyAppAppearance, defaultAppAppearance, validAppAppearance, appAccentColor, appAccentBackground } from '../model/AppAppearance';
+import { AppAppearanceStore } from './AppAppearanceStore';
+
+export class AppAppearanceRuntime {
+  private static context?: common.UIAbilityContext;
+  private static store?: AppAppearanceStore;
+  private static current: AppAppearance = defaultAppAppearance();
+  private static saved: AppAppearance = defaultAppAppearance();
+  static configure(context: common.UIAbilityContext): void {
+    AppAppearanceRuntime.context = context; AppAppearanceRuntime.store = new AppAppearanceStore(context);
+    try { AppAppearanceRuntime.saved = AppAppearanceRuntime.store.load(); }
+    catch (_) { AppStorage.setOrCreate('appAppearanceError', '外观配置暂时无法读取，已使用默认外观'); }
+    AppAppearanceRuntime.apply(AppAppearanceRuntime.saved, true);
+  }
+  static preferences(): AppAppearance { return copyAppAppearance(AppAppearanceRuntime.current); }
+  static refreshColors(dark: boolean): void {
+    AppStorage.setOrCreate('appAccentColor', appAccentColor(AppAppearanceRuntime.current.accent, dark));
+    AppStorage.setOrCreate('appAccentBackground', appAccentBackground(AppAppearanceRuntime.current.accent, dark));
+    AppStorage.setOrCreate('appAccentContent', dark ? '#11151C' : '#FFFFFF');
+  }
+  private static apply(value: AppAppearance, force: boolean = false): void {
+    if (!validAppAppearance(value)) throw new Error('外观设置无效');
+    const previous = AppAppearanceRuntime.current;
+    AppAppearanceRuntime.current = copyAppAppearance(value);
+    const context = AppAppearanceRuntime.context?.getApplicationContext();
+    if (force || previous.theme !== value.theme) {
+      context?.setColorMode(value.theme === 'system' ? ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET :
+        value.theme === 'dark' ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK : ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
+    }
+    if (force || previous.fontSize !== value.fontSize) context?.setFontSizeScale(value.fontSize / 14);
+    AppAppearanceRuntime.refreshColors(value.theme === 'dark' || (value.theme === 'system' && (AppStorage.get<boolean>('isDarkMode') ?? false)));
+    AppStorage.setOrCreate<AppAppearance>('appAppearance', copyAppAppearance(value));
+  }
+  static preview(value: AppAppearance): void { AppAppearanceRuntime.apply(value); }
+  static save(value: AppAppearance): void {
+    if (!AppAppearanceRuntime.store) throw new Error('外观设置尚未就绪');
+    AppAppearanceRuntime.store.save(value); AppAppearanceRuntime.saved = copyAppAppearance(value); AppAppearanceRuntime.apply(value);
+  }
+  static commitPreview(): void {
+    if (JSON.stringify(AppAppearanceRuntime.current) === JSON.stringify(AppAppearanceRuntime.saved)) return;
+    try { AppAppearanceRuntime.save(AppAppearanceRuntime.current); }
+    catch (error) { AppAppearanceRuntime.apply(AppAppearanceRuntime.saved); throw error as Error; }
+  }
+}

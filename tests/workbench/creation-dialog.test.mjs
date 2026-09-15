@@ -28,7 +28,7 @@ const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor
 const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectEditor.ets', import.meta.url), 'utf8');
 const logic = source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
   .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@Watch\([^\r\n)]*\)[ \t]*/g, '')
+  .replace(/@(Watch|StorageProp)\([^\r\n)]*\)[ \t]*/g, '')
   .replace(/@(Component|Prop|State)\b[ \t]*/g, '')
   .replace(/export struct ProjectEditor\s*\{/, 'export class ProjectEditor {');
 const compiled = ts.transpileModule(logic, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
@@ -112,6 +112,7 @@ test('machine-scoped project creation presets the requested host and keeps it ac
 function voiceDialog() {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/VoiceInputDialog.ets', import.meta.url), 'utf8');
   const logic = source.replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
+    .replace(/@StorageProp\([^\r\n)]*\)[ \t]*/g, '')
     .replace(/@(Component|Prop|State)\b[ \t]*/g, '')
     .replace('export struct VoiceInputDialog', 'export class VoiceInputDialog');
   const code = ts.transpileModule(logic, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;

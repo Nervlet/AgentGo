@@ -25,3 +25,6 @@ Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Ha
 - Nerd Fonts — Ryan L McIntyre and contributors; top-level notice in `NerdFonts-LICENSE.txt`. Each family README preserves the release icon-set authors, source URLs, versions and license table; the `licenses/` directory retains the glyph source notices supplied in the same upstream tag. See `NerdFonts-license-audit.md` for the upstream component breakdown, including unresolved upstream labels.
 
 [Official font release](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1).
+
+- Provider brand icons — @lobehub/icons-static-svg 1.95.0 (MIT), copyright (c) 2023 LobeHub; [source](https://github.com/lobehub/lobe-icons). License: rawfile/licenses/lobehub-icons.txt. Brand marks remain the property of their respective owners.
+- Ant Ling and Radius brand marks identify their services. Sources: [Ant Ling](https://mdn.alipayobjects.com/huamei_yj1ans/afts/img/g8JZRrqn3R8AAAAAQCAAAAgADqLdAQFr/original), [Radius](https://radius.earendil.com/assets/radius/favicon.svg). SVG dimensions and monochrome rendering were normalized for native display.

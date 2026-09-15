@@ -5,23 +5,41 @@ import { normalizeModel } from '../../remote/src/model.mjs';
 import { syncAgentProviders } from '../../scripts/sync-agent-providers.mjs';
 import { agentProviderCatalog, agentAccountModel } from '../helpers/agent-account-model.mjs';
 
-test('all supported domestic providers resolve to the same real Pi models and endpoints in native and remote catalogs', async () => {
+function providerFixture(provider) {
+  return Object.fromEntries(provider.configFields.map(field => [field.key, field.defaultValue ||
+    (field.key === 'cloudflareAccountId' ? '0123456789abcdef0123456789abcdef' : field.required ? 'fixture-gateway' : '')]));
+}
+
+test('all 39 API Key providers expose matching native and remote capabilities from pinned Pi', async () => {
   await syncAgentProviders(true);
-  assert.equal(AGENT_PROVIDERS.length, 9);
+  assert.equal(AGENT_PROVIDERS.length, 39);
+  assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 39);
   for (const provider of AGENT_PROVIDERS) {
     const native = agentProviderCatalog.AGENT_PROVIDER_PROFILES.find(item => item.id === provider.id);
     const models = await piProviderModels(provider.id);
     assert.equal(native.baseUrl, provider.baseUrl);
     assert.equal(native.defaultModel, provider.defaultModel);
-    assert.ok(models.some(model => model.id === provider.defaultModel));
-    assert.deepEqual(Array.from(native.models, model => model.id), models.map(model => model.id));
+    if (provider.id === 'radius') {
+      assert.equal(provider.defaultModel, 'auto');
+      assert.deepEqual(Array.from(native.models, model => model.id), ['auto']);
+      assert.deepEqual(Array.from(native.models[0].thinkingLevels), ['off']);
+    } else {
+      assert.ok(models.some(model => model.id === provider.defaultModel), provider.id);
+      assert.deepEqual(Array.from(native.models, model => model.id), models.map(model => model.id));
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(native.configFields)), provider.configFields);
+    assert.equal(native.baseUrlRequired, provider.baseUrlRequired);
     assert.equal(agentAccountModel.validAgentProvider(provider.id), true);
-    assert.equal(normalizeModel({ provider: provider.id, modelId: provider.defaultModel }).baseUrl, provider.baseUrl);
+    const config = providerFixture(provider);
+    const baseUrl = provider.baseUrlRequired ? 'https://fixture.openai.azure.com' : provider.baseUrl;
+    const normalized = normalizeModel({ provider: provider.id, modelId: provider.defaultModel, baseUrl, config });
+    assert.equal(normalized.baseUrl, baseUrl);
+    assert.deepEqual(JSON.parse(JSON.stringify(agentAccountModel.normalizeAgentProviderConfig(provider.id, config) ?? {})), normalized.config ?? {});
   }
 });
 
-test('legacy and international providers are never offered or accepted for new execution', () => {
-  for (const provider of ['anthropic', 'openai', 'openai-compatible', 'moonshotai', 'minimax', 'zai', 'qwen-token-plan', 'unknown']) {
+test('OAuth-only, fabricated and unknown provider aliases are not offered as API Key services', () => {
+  for (const provider of ['openai-codex', 'openai-compatible', 'legacy-provider', 'unknown']) {
     assert.equal(agentAccountModel.validAgentProvider(provider), false);
     assert.equal(agentProviderCatalog.AGENT_PROVIDER_PROFILES.some(item => item.id === provider), false);
     assert.throws(() => normalizeModel({ provider, modelId: 'fixture' }), { code: 'INVALID_MODEL' });
@@ -29,7 +47,7 @@ test('legacy and international providers are never offered or accepted for new e
 });
 
 test('only documented model-list endpoints offer no-generation validation', () => {
-  const supported = ['deepseek', 'moonshotai-cn', 'kimi-coding', 'minimax-cn', 'xiaomi'];
+  const supported = ['deepseek', 'moonshotai-cn', 'kimi-coding', 'minimax-cn', 'xiaomi', 'anthropic', 'google', 'groq', 'mistral', 'openai'];
   for (const provider of AGENT_PROVIDERS) {
     assert.equal(agentAccountModel.agentSupportsValidation(provider.id), supported.includes(provider.id));
   }

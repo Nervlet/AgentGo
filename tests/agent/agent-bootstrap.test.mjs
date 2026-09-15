@@ -146,10 +146,10 @@ test('cache misses on different versions, full hashes, platforms or SSH identiti
   }
   const standalone=harness();assert.equal(await standalone.bootstrap.cached(host),undefined);assert.equal(standalone.calls.length,0);
 });
-test('structured conversation release invalidates the previous runtime cache and returns the new hello version',async()=>{
-  const cache=cacheHarness(cachedRecord({version:'0.1.4'}));
+test('API-key provider release invalidates the previous runtime cache and returns the new hello version',async()=>{
+  const cache=cacheHarness(cachedRecord({version:'0.1.5'}));
   const h=harness([{stdout:probe},{stdout:target.sha256}],{cache,manifest:{...manifest,version:REMOTE_VERSION}});
-  assert.equal(REMOTE_VERSION,'0.1.5');
+  assert.equal(REMOTE_VERSION,'0.1.6');
   assert.equal(await h.bootstrap.cached(host),undefined);
   assert.equal(h.calls.length,0);
   const prepared=await h.bootstrap.prepare(host);

@@ -50,7 +50,7 @@ export class VoiceInputService {
       }
       if (permission.authResults.length !== 1 ||
         permission.authResults[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
-        throw new Error('未获得麦克风权限，请在系统设置中允许 Nervlet 使用麦克风。');
+        throw new Error('未获得麦克风权限，请在系统设置中允许 AgentGo 使用麦克风。');
       }
       this.emitStatus('正在准备');
       const params: speechRecognizer.CreateEngineParams = {
@@ -284,7 +284,7 @@ export class VoiceInputService {
 
   private codeMessage(code: number): string {
     if (code === 201) {
-      return '未获得麦克风权限，请在系统设置中允许 Nervlet 使用麦克风。';
+      return '未获得麦克风权限，请在系统设置中允许 AgentGo 使用麦克风。';
     }
     if (code === 801 || code === 1002200001) {
       return '当前设备的离线语音识别不可用，请使用键盘输入。';
