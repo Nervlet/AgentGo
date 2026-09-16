@@ -11,8 +11,8 @@ export interface ProjectHostGroup {
 
 export interface ProjectNavigationRow {
   id: string;
-  kind: 'host' | 'project' | 'task' | 'empty';
-  group: ProjectHostGroup;
+  kind: 'host' | 'project' | 'task' | 'empty' | 'global';
+  group?: ProjectHostGroup;
   project?: ProjectProfile;
   task?: TaskSession;
 }
@@ -40,17 +40,22 @@ export function projectNavigationRows(groups: ProjectHostGroup[], tasks: TaskSes
   groups.forEach((group: ProjectHostGroup) => {
     rows.push({ id: 'host-' + group.id, kind: 'host', group });
     if (navigation.collapsedHostIds.includes(group.id)) return;
-    if (group.projects.length === 0) rows.push({ id: 'empty-host-' + group.id, kind: 'empty', group });
+    if (manage && group.projects.length === 0) rows.push({ id: 'empty-host-' + group.id, kind: 'empty', group });
     group.projects.forEach((project: ProjectProfile) => {
       rows.push({ id: 'project-' + project.id, kind: 'project', group, project });
       if (!manage && navigation.collapsedProjectIds.includes(project.id)) return;
       const children = tasks.filter((task: TaskSession) => task.projectId === project.id &&
         (archived || manage || !isTaskDraft(task)) &&
         (archived ? (project.archived === true || task.archived === true) : !task.archived));
-      if (!archived && children.length === 0) rows.push({ id: 'empty-project-' + project.id, kind: 'empty', group, project });
+      if (manage && !archived && children.length === 0) rows.push({ id: 'empty-project-' + project.id, kind: 'empty', group, project });
       children.forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', group, project, task }));
     });
   });
+  // Global sessions are independent of the machine tree and always follow it.
+  const globalTasks = tasks.filter((task: TaskSession) => task.scope === 'global' &&
+    (archived ? task.archived === true : !task.archived) && (archived || manage || !isTaskDraft(task)));
+  if (!archived || globalTasks.length > 0) rows.push({ id: 'global-sessions', kind: 'global' });
+  globalTasks.forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', task }));
   return rows;
 }
 

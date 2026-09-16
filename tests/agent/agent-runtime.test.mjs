@@ -11,7 +11,7 @@ class AgentRemoteError extends Error { constructor(code,message){super(message);
 const normalize = value => JSON.parse(JSON.stringify(value));
 function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
   savedAccounts=[account], checkResult={valid:true,modelAvailable:true}, cachedInstallation=false, bridgeExit, bridgeError,
-  capabilities=['sessions.resume'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation}={}) {
+  capabilities=['sessions.resume'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest}={}) {
   const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[];
   let releaseStage; const stageGate=pauseStage?new Promise(resolve=>{releaseStage=resolve;}):Promise.resolve();
   let invalidations=0, cacheRelease, bridgeOpens=0;
@@ -47,6 +47,8 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
     close(){this.rejectHello?.(new Error('RPC connection closed'));}
     async request(method,params,timeout){
       calls.push({method,params:normalize(params),timeout});
+      const featureResult = await featureRequest?.(method, params, {snapshot, calls});
+      if (featureResult !== undefined) return featureResult;
       if(method==='hello'){
         if(blockNextHello){blockNextHello=false;return new Promise((resolve,reject)=>{
           releaseHello=()=>resolve({protocolVersion:1,version:'0.1.2',capabilities});rejectHello=reject;this.rejectHello=reject;
@@ -931,4 +933,275 @@ test('outbox cloud config uses a whitelist and rejects malformed routes without 
   }
   disk.seed([{ ...record, pending: { ...record.pending, model: { ...record.pending.model, config: {} } } }]);
   assert.throws(() => new disk.Cache().load(), /损坏/);
+});
+
+const featureCaps=['sessions.resume','runs.queue','session.usage','session.compact','session.fork'];
+const activeFeatureSnapshot={status:'running',activeRunId:'feature-run'};
+const featureQueue=(status='queued')=>({requestId:'queue-existing',runId:'feature-run',mode:'steer',prompt:'Inspect the race first',status});
+test('running input is queued with the same target run and no credential read or premature conversation bubble',async()=>{
+ const h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot}); await h.runtime.connect(task,host);
+ await h.runtime.enqueue({...task,draft:'Inspect the race first'},host,'steer');
+ const request=h.calls.find(call=>call.method==='run.enqueue');
+ assert.equal(request.params.runId,'feature-run'); assert.equal(request.params.mode,'steer');
+ assert.equal(request.params.prompt,'Inspect the race first'); assert.equal(h.keyReads(),0);
+ assert.equal(h.runtime.view(task.id).snapshot.messages.length,0);
+ assert.equal(h.records.get(task.id).control,undefined);
+ assert.ok(h.views.some(view=>view.acceptedPrompt==='Inspect the race first'));
+});
+test('uncertain queue acceptance keeps the stable ID and payload, then reconnect lookup clears it without replay',async()=>{
+ let accepted=false;
+ const h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot,featureRequest:async(method)=>{
+  if(method==='run.enqueue')throw Error('lost queue ACK');
+  if(method==='run.lookup')return {accepted};
+ }});
+ await h.runtime.connect(task,host); await assert.rejects(h.runtime.enqueue(task,host,'followUp'),/ACK/);
+ const pending=normalize(h.records.get(task.id).control);
+ assert.equal(h.runtime.view(task.id).queue[0].status,'unknown');
+ await assert.rejects(h.runtime.send(task,host),/待处理/);
+ await assert.rejects(h.runtime.enqueue({...task,draft:'newer text'},host,'steer'),/ACK/);
+ const requests=h.calls.filter(call=>call.method==='run.enqueue');
+ assert.equal(requests[0].params.requestId,requests[1].params.requestId);
+ assert.equal(requests[1].params.prompt,pending.prompt); assert.equal(requests[1].params.mode,'followUp');
+ accepted=true; h.runtime.disconnect(task.id); await h.runtime.connect(task,host);
+ assert.equal(h.records.get(task.id).control,undefined); assert.equal(h.keyReads(),0);
+ assert.equal(h.calls.filter(call=>call.method==='run.enqueue').length,2);
+ assert.ok(h.views.some(view=>view.acceptedPrompt===task.draft));
+});
+test('unaccepted queued outbox can be cancelled after lookup without sending or changing a newer draft',async()=>{
+ const h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot,featureRequest:async(method)=>{
+  if(method==='run.enqueue')throw Error('lost ACK');
+  if(method==='run.lookup')return {accepted:false};
+ }});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.enqueue(task,host,'steer'));
+ const id=h.records.get(task.id).control.requestId;
+ await h.runtime.cancelQueued(task.id,id);
+ assert.equal(h.records.get(task.id).control,undefined);
+ assert.equal(h.calls.some(call=>call.method==='run.queueCancel'),false);
+ assert.equal(h.views.some(view=>view.acceptedPrompt),false);
+});
+test('queued cancellation uses the entry run ID and refreshes server-authoritative status',async()=>{
+ const entry=featureQueue(); const h=harness({capabilities:featureCaps,snapshotPatch:{...activeFeatureSnapshot,queue:[entry]},featureRequest:async(method,params,{snapshot})=>{
+  if(method==='run.queueCancel'){assert.equal(params.runId,entry.runId);snapshot.queue=[{...entry,status:'cancelled'}];return {requested:true,requestId:entry.requestId};}
+ }});
+ await h.runtime.connect(task,host);await h.runtime.cancelQueued(task.id,entry.requestId);
+ assert.equal(h.runtime.view(task.id).queue[0].status,'cancelled'); assert.equal(h.keyReads(),0);
+ await assert.rejects(h.runtime.cancelQueued(task.id,entry.requestId),/已处理/);
+});
+test('feature controls are gated by capabilities, current run, and their original machine',async()=>{
+ const old=harness();await old.runtime.connect(task,host);
+ await assert.rejects(old.runtime.enqueue(task,host,'steer'),/不支持/);
+ await assert.rejects(old.runtime.compact(task.id),/不支持/);
+ const idle=harness({capabilities:featureCaps});await idle.runtime.connect(task,host);
+ await assert.rejects(idle.runtime.enqueue(task,host,'steer'),/已结束/);
+ const h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot});await h.runtime.connect(task,host);
+ await assert.rejects(h.runtime.compact(task.id),/结束后/);
+ await assert.rejects(h.runtime.enqueue(task,{...host,hostname:'other'},'steer'),/连接已变更/);
+ assert.equal(h.keyReads(),0);
+});
+test('manual compaction preserves an uncertain operation ID and does not clear the composer or persist credentials',async()=>{
+ let accepted=false; const h=harness({capabilities:featureCaps,featureRequest:async(method)=>{
+  if(method==='session.compact')throw Error('lost compact ACK');
+  if(method==='run.lookup')return {accepted,kind:'compact'};
+ }});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.compact(task.id),/ACK/);
+ const pending=h.records.get(task.id).control;
+ assert.equal(pending.kind,'compact');assert.equal(pending.prompt,'');
+ assert.equal(JSON.stringify([...h.records.values()]).includes(secret),false);
+ assert.equal(JSON.stringify(h.views).includes(secret),false);
+ assert.equal(h.views.some(view=>view.acceptedPrompt),false);
+ accepted=true; await h.runtime.compact(task.id);
+ assert.equal(h.calls.filter(call=>call.method==='session.compact').length,1);
+ assert.equal(h.keyReads(),1);assert.equal(h.records.get(task.id).control,undefined);
+});
+test('well-formed queue rejection releases outbox while event delivery never re-enqueues on replay',async()=>{
+ const h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot,featureRequest:async(method)=>{
+  if(method==='run.enqueue')throw new AgentRemoteError('QUEUE_FULL','queue full');
+ }});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.enqueue(task,host,'followUp'),/full/);
+ assert.equal(h.records.get(task.id).control,undefined);
+ const event={sessionId:task.id,runId:'feature-run',seq:1,type:'session.queue',time:'2026-09-15T00:00:00Z',data:{queue:[featureQueue()]}};
+ h.emit(event);h.emit(event);
+ assert.equal(h.runtime.view(task.id).queue.length,1);
+ assert.equal(h.calls.filter(call=>call.method==='run.enqueue').length,1);
+});
+test('fork uses real returned history, durable target routing and draft acknowledgement across recreation',async()=>{
+ const sourceMessage={id:'user-prior',role:'user',text:'Original source with /work/image.png',runId:'prior',createdAt:'2026-09-15T00:00:00Z'};
+ const targetTask={...task,id:'task-branch',draft:sourceMessage.text};let loseAck=true;
+ const branchSnapshot={sessionId:targetTask.id,cwd:'/project',projectId:task.projectId,title:'Branch',status:'idle',activeRunId:null,latestSeq:0,updatedAt:'2026-09-15T00:00:00Z',messages:[]};
+ const h=harness({capabilities:featureCaps,snapshotPatch:{messages:[sourceMessage]},featureRequest:async(method,params)=>{
+  if(method==='session.fork'){
+   assert.equal(params.sourceSessionId,task.id);assert.equal(params.targetSessionId,targetTask.id);assert.equal(params.messageId,sourceMessage.id);
+   if(loseAck)throw Error('lost fork ACK');
+   return {snapshot:normalize(branchSnapshot),draft:sourceMessage.text,duplicate:true};
+  }
+  if(method==='session.resume'&&params.sessionId===targetTask.id)return {snapshot:normalize(branchSnapshot)};
+ }});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.fork(task,host,sourceMessage.id,targetTask),/ACK/);
+ assert.equal(h.records.get(targetTask.id).fork.sourceSessionId,task.id);
+ assert.equal(h.runtime.view(task.id).snapshot.messages.length,1,'source remains untouched');
+ loseAck=false;await h.runtime.connect(targetTask,host);
+ assert.equal(h.records.get(targetTask.id).fork,undefined);
+ assert.equal(h.runtime.view(targetTask.id).forkDraft,sourceMessage.text);
+ assert.equal(h.runtime.view(targetTask.id).snapshot.messages.length,0,'selected source is excluded from target context');
+ assert.equal(h.keyReads(),0);
+ h.runtime.sessions.delete(targetTask.id);
+ assert.equal(h.runtime.view(targetTask.id).forkDraft,sourceMessage.text,'draft survives native runtime recreation');
+ h.runtime.acknowledgeForkDraft(targetTask.id);
+ assert.equal(h.records.get(targetTask.id).forkDraft,undefined);
+ assert.equal(h.runtime.view(targetTask.id).forkDraft,undefined);
+});
+
+test('authoritative queue event before a lost reply confirms delivery and clears the draft only once',async()=>{
+ let h;h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot,featureRequest:async(method,params)=>{
+  if(method==='run.enqueue'){
+   h.emit({sessionId:task.id,runId:'feature-run',seq:1,type:'session.queue',time:'2026-09-15T00:00:00Z',
+    data:{queue:[{requestId:params.requestId,runId:params.runId,mode:params.mode,prompt:params.prompt,status:'queued'}]}});
+   throw Error('reply lost after event');
+  }
+ }});
+ await h.runtime.connect(task,host);await h.runtime.enqueue(task,host,'steer');
+ assert.equal(h.records.get(task.id).control,undefined);
+ assert.equal(h.runtime.view(task.id).queue[0].status,'queued');
+ assert.equal(h.views.filter(view=>view.acceptedPrompt===task.draft).length,1);
+ assert.equal(h.runtime.view(task.id).error,'');
+});
+test('compaction started event before a lost reply confirms execution without a prompt bubble',async()=>{
+ let h;h=harness({capabilities:featureCaps,featureRequest:async(method,params)=>{
+  if(method==='session.compact'){
+   h.emit({sessionId:task.id,runId:'compact-active',seq:1,type:'run.started',time:'2026-09-15T00:00:00Z',
+    data:{requestId:params.requestId,operation:'compact'}});
+   throw Error('reply lost after start');
+  }
+ }});
+ await h.runtime.connect(task,host);await h.runtime.compact(task.id);
+ assert.equal(h.records.get(task.id).control,undefined);
+ assert.equal(h.runtime.view(task.id).snapshot.activeRunId,'compact-active');
+ assert.equal(h.runtime.view(task.id).snapshot.messages.length,0);
+ assert.equal(h.runtime.view(task.id).error,'');assert.equal(h.views.some(view=>view.acceptedPrompt),false);
+});
+
+for (const rejectionCode of ['RUN_CONFLICT','QUEUE_LIMIT']) {
+ test('definitive '+rejectionCode+' enqueue rejection releases control and retains the unsent draft',async()=>{
+  const h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot,featureRequest:async(method)=>{
+   if(method==='run.enqueue')throw new AgentRemoteError(rejectionCode,'Task ended or queue full');
+  }});
+  await h.runtime.connect(task,host);await assert.rejects(h.runtime.enqueue(task,host,'followUp'),/Task ended/);
+  assert.equal(h.records.get(task.id).control,undefined);assert.equal(h.runtime.view(task.id).queue.length,0);
+  assert.equal(h.views.some(view=>view.acceptedPrompt),false);assert.equal(h.keyReads(),0);
+ });
+}
+
+const visionAccount={...account,model:'deepseek-v4-flash-vision-exp'};
+const visionAttachment=(path='/home/dev/.nervlet-attachments/photo.png')=>({id:'11111111-1111-4111-a111-111111111111',name:'photo.png',size:8,transferred:8,status:'ready',
+ remotePath:path,target,error:'',mimeType:'image/png',localPath:'/app/chat-attachments/11111111-1111-4111-a111-111111111111'});
+test('image send passes explicit vision references and keeps local preview paths out of RPC payloads',async()=>{
+ const h=harness({savedAccounts:[visionAccount],capabilities:['sessions.resume','input.images']});
+ await h.runtime.send({...task,attachments:[visionAttachment()]},host);
+ const request=h.calls.find(call=>call.method==='run.start');
+ assert.deepEqual(request.params.images,[{path:visionAttachment().remotePath,mimeType:'image/png'}]);
+ assert.equal(JSON.stringify(request.params).includes('/app/chat-attachments'),false);
+ assert.equal(h.records.get(task.id).pending,undefined);
+});
+test('non-vision models and old remote components reject images before key access or run creation',async()=>{
+ for(const options of [{savedAccounts:[account],capabilities:['sessions.resume','input.images']},{savedAccounts:[visionAccount]}]){
+  const h=harness(options);await assert.rejects(h.runtime.send({...task,attachments:[visionAttachment()]},host),/不支持/);
+  assert.equal(h.calls.some(call=>call.method==='run.start'),false);assert.equal(h.keyReads(),0);
+  assert.equal(h.records.get(task.id)?.pending,undefined);
+ }
+});
+test('uncertain image send retries its original picture and ID even after the composer changes',async()=>{
+ const h=harness({savedAccounts:[visionAccount],capabilities:['sessions.resume','input.images'],runError:Error('lost image ACK')});
+ await assert.rejects(h.runtime.send({...task,attachments:[visionAttachment()]},host),/ACK/);
+ const saved=normalize(h.records.get(task.id).pending);
+ await assert.rejects(h.runtime.send({...task,draft:'New prompt',attachments:[visionAttachment('/new.png')]},host),/ACK/);
+ const requests=h.calls.filter(call=>call.method==='run.start');
+ assert.equal(requests[1].params.requestId,saved.requestId);assert.deepEqual(requests[1].params.images,saved.images);
+ assert.equal(requests[1].params.prompt,saved.prompt);assert.equal(JSON.stringify([...h.records.values()]).includes('/app/chat-attachments'),false);
+});
+test('uncertain queued pictures retain vision metadata in pending view and retry exactly once per request',async()=>{
+ const h=harness({capabilities:[...featureCaps,'input.images'],snapshotPatch:activeFeatureSnapshot,featureRequest:async(method)=>{
+  if(method==='run.enqueue')throw Error('lost image queue ACK');
+ }});
+ await h.runtime.connect(task,host);
+ await assert.rejects(h.runtime.enqueue({...task,attachments:[visionAttachment()]},host,'followUp'),/ACK/);
+ const pending=normalize(h.records.get(task.id).control);
+ assert.deepEqual(normalize(h.runtime.view(task.id).queue[0].images),pending.images);
+ await assert.rejects(h.runtime.enqueue({...task,draft:'New prompt',attachments:[visionAttachment('/new.png')]},host,'steer'),/ACK/);
+ const requests=h.calls.filter(call=>call.method==='run.enqueue');
+ assert.equal(requests[1].params.requestId,pending.requestId);assert.deepEqual(requests[1].params.images,pending.images);
+ assert.equal(requests[1].params.mode,'followUp');
+});
+
+const resourceFixture = () => [
+  {id:'skill-code',kind:'skill',name:'explain-code',description:'Explain selected code',path:'/project/.pi/skills/explain-code/SKILL.md',command:'/skill:explain-code'},
+  {id:'prompt-review',kind:'prompt',name:'review',description:'Review a change',path:'/home/dev/.pi/agent/prompts/review.md',command:'/review'}
+];
+test('session resources uses the connected task protocol and returns independent display metadata without reading a key',async()=>{
+  const resources=resourceFixture();const h=harness({capabilities:['sessions.resume','session.resources'],featureRequest:async method=>method==='session.resources'?{resources}:undefined});
+  await h.runtime.connect(task,host);const result=await h.runtime.resources(task.id);
+  assert.deepEqual(h.calls.filter(call=>call.method==='session.resources').map(call=>call.params),[{sessionId:task.id}]);
+  assert.deepEqual(normalize(result),resources);assert.notStrictEqual(result,resources);assert.notStrictEqual(result[0],resources[0]);
+  resources[0].description='changed after RPC';assert.equal(result[0].description,'Explain selected code');
+  result[1].command='/changed-locally';assert.equal(resources[1].command,'/review');
+  assert.equal(h.keyReads(),0);assert.equal(h.calls.some(call=>call.method==='run.start'||call.method==='run.enqueue'),false);
+});
+test('session resources accepts the remote protocol maximum resource name and an empty catalog',async()=>{
+  const fullName='p'.repeat(250),name=fullName.slice(0,200),resources=[{id:'long-prompt',kind:'prompt',name,description:'',path:'/project/.pi/prompts/'+fullName+'.md',command:'/'+fullName}];
+  const h=harness({capabilities:['sessions.resume','session.resources'],featureRequest:async method=>method==='session.resources'?{resources}:undefined});
+  await h.runtime.connect(task,host);assert.deepEqual(normalize(await h.runtime.resources(task.id)),resources);
+  resources.splice(0);assert.deepEqual(normalize(await h.runtime.resources(task.id)),[]);
+});
+test('session resources cannot dispatch against an unsupported or disconnected remote',async()=>{
+  const unsupported=harness();await unsupported.runtime.connect(task,host);
+  await assert.rejects(unsupported.runtime.resources(task.id),/暂不支持/);
+  assert.equal(unsupported.calls.some(call=>call.method==='session.resources'),false);
+  const disconnected=harness({capabilities:['sessions.resume','session.resources']});await disconnected.runtime.connect(task,host);disconnected.runtime.disconnect(task.id);
+  await assert.rejects(disconnected.runtime.resources(task.id),/重连/);
+  assert.equal(disconnected.calls.some(call=>call.method==='session.resources'),false);
+});
+test('malformed session resource catalogs cannot reach command insertion',async()=>{
+  const skill=resourceFixture()[0];const badReplies=[{}, {resources:null}, {resources:{}}, {resources:[skill,skill]},
+    ...[{kind:'extension'},{path:'relative/SKILL.md'},{path:'/project/line\nname.md'},
+      {command:'/skill:explain-code\nrun'},{name:''},{name:'x'.repeat(201)},
+      {description:'x'.repeat(2001)},{id:''}].map(patch=>({resources:[{...skill,...patch}]})),
+    {resources:Array.from({length:257},(_,index)=>({...skill,id:'resource-'+index}))}];
+  for(const reply of badReplies){
+    const h=harness({capabilities:['sessions.resume','session.resources'],featureRequest:async method=>method==='session.resources'?reply:undefined});
+    await h.runtime.connect(task,host);await assert.rejects(h.runtime.resources(task.id),/命令列表格式无效/);
+    assert.equal(h.runtime.view(task.id).connected,true);assert.equal(h.keyReads(),0);
+    assert.equal(h.calls.some(call=>call.method==='run.start'||call.method==='run.enqueue'),false);
+  }
+});
+for(const change of ['disconnect','replace'])test('an asynchronous resource result from an old connection is rejected after '+change,async()=>{
+  let release,requests=0;const resources=resourceFixture();
+  const h=harness({capabilities:['sessions.resume','session.resources'],featureRequest:async method=>{
+    if(method!=='session.resources')return undefined;
+    if(++requests===1)return new Promise(resolve=>{release=()=>resolve({resources});});
+    return {resources:[resources[1]]};
+  }});
+  await h.runtime.connect(task,host);const pending=h.runtime.resources(task.id);const rejected=assert.rejects(pending,/连接已改变/);
+  assert.equal(typeof release,'function');
+  if(change==='disconnect')h.runtime.disconnect(task.id);else await h.runtime.connect(task,{...host,hostname:'another-machine'});
+  release();await rejected;
+  assert.equal(h.runtime.view(task.id).connected,change==='replace');
+  if(change==='replace')assert.deepEqual(normalize(await h.runtime.resources(task.id)),[resources[1]]);
+  assert.equal(h.calls.some(call=>call.method==='run.start'||call.method==='run.enqueue'),false);
+});
+
+test('an image-only native draft starts one vision run and acknowledges the generated prompt',async()=>{
+ const h=harness({savedAccounts:[visionAccount],capabilities:['sessions.resume','input.images']});
+ await h.runtime.send({...task,draft:'',attachments:[visionAttachment()]},host);
+ const requests=h.calls.filter(call=>call.method==='run.start');assert.equal(requests.length,1);
+ assert.match(requests[0].params.prompt,/^请查看我添加的图片/);
+ assert.deepEqual(requests[0].params.images,[{path:visionAttachment().remotePath,mimeType:'image/png'}]);
+ assert.ok(h.views.some(view=>view.acceptedPrompt===requests[0].params.prompt));assert.equal(h.records.get(task.id).pending,undefined);
+});
+
+test('global dispatch preserves target draft both after immediate acceptance and lost-response recovery',async()=>{
+ const h=harness();await h.runtime.send(task,host,true);assert.ok(!h.views.some(v=>v.acceptedPrompt));
+ const lost=harness({runError:new Error('network timeout')});await assert.rejects(lost.runtime.send(task,host,true),/timeout/);
+ assert.equal(lost.records.get(task.id).pending.preserveDraft,true);
+ const recovered=harness({lookupAccepted:true});recovered.records.set(task.id,lost.records.get(task.id));
+ await recovered.runtime.connect(task,host);assert.equal(recovered.records.get(task.id).pending,undefined);assert.ok(!recovered.views.some(v=>v.acceptedPrompt));
+ assert.ok(!recovered.calls.some(c=>c.method==='run.start'));
 });

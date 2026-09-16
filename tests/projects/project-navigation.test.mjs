@@ -80,11 +80,56 @@ test('blank and typed drafts stay out of the sidebar while explicit management k
     const before = plain(draft);
     const rows = nav.projectNavigationRows(groups, [draft], expanded, false, false);
     assert.ok(!rows.some(row => row.kind === 'task'));
-    assert.ok(rows.some(row => row.id === 'empty-project-' + project.id));
+    assert.ok(rows.some(row => row.id === 'project-' + project.id));
+    assert.ok(!rows.some(row => row.kind === 'empty'));
     assert.deepEqual(plain(draft), before);
     const management = nav.projectNavigationRows(groups, [draft], expanded, false, true);
     assert.ok(management.some(row => row.task?.id === draft.id));
   }
+});
+
+test('global sessions follow every machine and project in normal, manage and archive lists', () => {
+  for (const mode of ['projects', 'manage', 'archives']) {
+    const f = fixture();
+    const global = model.newGlobalTask();
+    global.messages = [{ id: 'global-user', role: 'user', text: '调整外观', time: '10:00' }];
+    const archive = mode === 'archives';
+    if (archive) [...f.tasks, global].forEach(task => { task.archived = true; });
+    const tasks = [global, ...f.tasks];
+    const groups = nav.projectHostGroups(f.hosts, f.projects, tasks, archive);
+    for (const navigation of [expanded, { collapsedHostIds: f.hosts.map(host => host.id), collapsedProjectIds: [] }]) {
+      const before = plain({ tasks, navigation });
+      const rows = nav.projectNavigationRows(groups, tasks, navigation, archive, mode === 'manage');
+      assert.deepEqual(plain(rows.slice(-2).map(row => row.id)), ['global-sessions', 'task-' + global.id]);
+      assert.ok(rows.slice(0, -2).every(row => row.kind !== 'global' && row.task?.scope !== 'global'));
+      assert.deepEqual(plain({ tasks, navigation }), before);
+    }
+  }
+});
+
+test('global creation remains available without machines while drafts and archives stay filtered', () => {
+  const draft = model.newGlobalTask();
+  const archived = { ...model.newGlobalTask(), archived: true };
+  const tasks = [draft, archived];
+  assert.deepEqual(plain(nav.projectNavigationRows([], tasks, expanded, false, false).map(row => row.id)), ['global-sessions']);
+  assert.deepEqual(plain(nav.projectNavigationRows([], tasks, expanded, true, false).map(row => row.id)), ['global-sessions', 'task-' + archived.id]);
+  assert.deepEqual(plain(nav.projectNavigationRows([], [draft], expanded, true, false)), []);
+  draft.messages = [{ id: 'first-user', role: 'user', text: '你好', time: '10:00' }];
+  const rows = nav.projectNavigationRows([], tasks, expanded, false, false);
+  assert.deepEqual(plain(rows.map(row => row.id)), ['global-sessions', 'task-' + draft.id]);
+});
+
+test('archiving the last project session leaves only its project header, not a new-session placeholder', () => {
+  const f = fixture();
+  f.tasks.forEach(task => { task.archived = true; });
+  const groups = nav.projectHostGroups(f.hosts, f.projects, f.tasks, false);
+  const rows = nav.projectNavigationRows(groups, f.tasks, expanded, false, false);
+  assert.ok(rows.some(row => row.id === 'project-' + f.projects[0].id));
+  assert.ok(rows.some(row => row.id === 'host-empty'));
+  assert.ok(!rows.some(row => row.kind === 'task' || row.kind === 'empty'));
+  const managed = nav.projectNavigationRows(groups, f.tasks, expanded, false, true);
+  assert.ok(managed.some(row => row.id === 'empty-project-' + f.projects[0].id));
+  assert.ok(managed.some(row => row.id === 'empty-host-empty'));
 });
 
 test('the first user turn publishes one stable sidebar row, including after persistence and repeated snapshots', () => {

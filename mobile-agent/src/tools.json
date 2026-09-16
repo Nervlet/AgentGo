@@ -1,0 +1,290 @@
+[
+  {
+    "name": "list_projects",
+    "description": "列出项目 ID、名称、机器和目录，包含归档状态。",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_hosts",
+    "description": "列出已配置的 SSH 机器，不返回凭据。",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_sessions",
+    "description": "列出全局或指定项目的会话及状态；不指定 projectId 时列出全部。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_session",
+    "description": "读取指定会话已同步到手机的最近消息和运行状态，不改变当前页面。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "sessionId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_session",
+    "description": "在指定项目创建会话；不传 projectId 则创建独立全局会话。保留当前页面和草稿。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_project",
+    "description": "使用已配置机器和明确的绝对目录创建项目，不更换已有项目的执行地址。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "hostId": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "hostId",
+        "directory",
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rename_session",
+    "description": "重命名指定会话。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "sessionId",
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "archive_session",
+    "description": "归档或恢复指定会话，不删除历史；执行中的会话不能归档。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "archived": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sessionId",
+        "archived"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_message",
+    "description": "向指定项目的远程会话发送任务，保留该会话已有草稿和当前页面。返回受理状态，使用 read_session 查询结果。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128000
+        }
+      },
+      "required": [
+        "sessionId",
+        "prompt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "stop_session",
+    "description": "停止指定会话中的运行，仅在用户要求停止时使用。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sessionId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_models",
+    "description": "列出已配置模型服务的公开信息和手机支持情况；传入 accountId 后分页列出模型，可按 query 筛选。不返回密钥。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_session_model",
+    "description": "给指定会话选择已配置的模型；不能更改执行中的会话。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "accountId": {
+          "type": "string"
+        },
+        "modelId": {
+          "type": "string"
+        },
+        "thinkingLevel": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sessionId",
+        "accountId",
+        "modelId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_settings",
+    "description": "读取 App 主题、强调色、界面字号和终端字号。",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_settings",
+    "description": "修改 App 外观设置，未传入的字段保持原值。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string",
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ]
+        },
+        "accent": {
+          "type": "string",
+          "enum": [
+            "blue",
+            "green",
+            "violet"
+          ]
+        },
+        "fontSize": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 20
+        },
+        "terminalFontSize": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 22
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+]

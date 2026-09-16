@@ -4,6 +4,7 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 /** Sidebar content only: persistence, navigation guards and terminal lifetime stay with the caller. */
 @Component
 export struct SessionManagementPage {
+  @Prop globalSession: boolean = false;
   @Prop kind: string = 'task';
   @Prop name: string = '';
   @Prop projectName: string = '';
@@ -49,7 +50,9 @@ export struct SessionManagementPage {
       if (this.error) Text(this.error).id('management-error').fontSize(12).lineHeight(18)
         .fontColor($r('app.color.error_color')).width('100%').wordBreak(WordBreak.BREAK_ALL)
       if (this.kind === 'project') this.action('management-edit-project', '项目设置', 'edit', this.onEditProject)
-      if (this.kind === 'task' || this.directory.length > 0) {
+      if (this.globalSession) {
+        Text('全局会话 · 手机执行').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      } else if (this.kind === 'task' || this.directory.length > 0) {
         Divider().color($r('app.color.divider_color'))
         Column({ space: 5 }) {
           if (this.kind === 'task') Text(this.projectName).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)

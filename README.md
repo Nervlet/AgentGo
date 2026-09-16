@@ -1,12 +1,15 @@
 # AgentGo
 
-鸿蒙手机上的远程 SSH 工作台，优先适配阔折叠手机。真实 SSH 和内置 Pi Agent 已接入。
+鸿蒙手机上的远程 SSH 工作台，优先适配阔折叠手机。真实 SSH、远程 Pi Agent 和手机全局助手已接入。
 
 ## 当前可用
 
-- 启动直接进入项目工作台，独立起始页、演示入口和模拟执行均已移除。没有连接时直接添加 SSH 配置。
+- 启动直接进入项目工作台，独立起始页、演示入口和模拟执行均已移除。没有 SSH 连接时也可使用独立全局会话。
+- **全局会话**独立于机器与项目，手机运行 Pi 轻量核心，通过 App 工具管理项目、会话、模型选择与外观；不需要先添加 SSH。新建草稿在首次发送后才显示到侧栏。
+- 全局助手使用已配置且适合手机执行的 API Key 模型。Bedrock、Copilot、Vertex、Codex OAuth 与 Radius 暂不用于手机会话；项目会话保留原支持范围。全局会话暂不提供附件、远程 Skills、压缩与分叉入口。
+- 手机执行在离开 App 时停止，历史和上下文保存在本机；返回后由用户继续发送，不自动重放未确认的修改。已经交给远程会话的任务继续由远端运行。
 - 一个项目绑定一台 SSH 机器上的一个工作目录，会话自动继承该环境；更换机器或目录需新建项目。
-- 左侧导航按「机器 → 项目目录 → 会话」分组，记住机器和项目的展开状态；机器旁添加项目会预选该连接，项目旁新建会话，长按机器管理连接。
+- 左侧顶部为独立「全局会话」，项目会话按「机器 → 项目目录 → 会话」分组，记住机器和项目的展开状态；机器旁添加项目会预选该连接，项目旁新建会话，长按机器管理连接。
 - 新建项目、新建会话使用居中悬浮对话框；重命名、归档、历史清理和项目设置在左侧栏内完成。
 - 支持地址、端口、用户名配置，密码、OpenSSH / PEM 私钥与加密私钥口令认证。
 - 首次连接确认 SHA-256 主机指纹；同一地址和端口的指纹变化时重新确认，确认之前不发送登录凭据。
@@ -20,7 +23,9 @@
 - 保留紧凑布局、左右面板开合、系统深浅色、项目分组，以及本机任务草稿和历史记录。
 - Chat 助手消息采用原生 Markdown 排版，支持标题、强调、引用、列表、链接、表格、行内代码及带高亮和复制的代码块。宽表格和代码可横向滚动，流式更新保留已存在的消息与块；图片显示为手动打开的链接，不自动加载远程资源。
 
-首次使用：**添加 SSH 连接 → 选择目录 → 核对主机指纹 → 输入凭据 → 终端**。已有项目可从左侧新建会话，名称可留空。
+全局助手：**设置 → 模型服务 → 配置 API Key → 全局会话旁新建 → 发送消息**。
+
+远程项目首次使用：**添加 SSH 连接 → 选择目录 → 核对主机指纹 → 输入凭据 → 终端**。已有项目可从左侧新建会话，名称可留空。
 
 免重复输入：**设置 → 密钥与密码 → 生成 / 导入 / 保存 → SSH 连接 → 登录凭据 → 选择并保存**。新生成的密钥需要先将公钥添加到远程账户的 `~/.ssh/authorized_keys`。
 
@@ -36,10 +41,11 @@ Agent 的模型供应商配置、远端安装、发送、停止与恢复已实�
 
 目标 HarmonyOS 6.1 / API 23，最低 API 12。将 build-profile.example.json5 复制为 build-profile.json5，用 DevEco Studio 配置自己的设备签名。本机签名文件不纳入版本控制。
 
+    npm ci --prefix mobile-agent
     node scripts/prepare-agent-runtime.mjs
     node scripts/build-hap.mjs
 
-构建会离线核对终端网页、Markdown 与远端运行包的源码和产物摘要，遗漏重建会明确报错。完整运行包缺失或陈旧时默认构建失败；仅检查 ArkTS/Native 编译可使用 node scripts/build-hap.mjs --compile-only，其产物不代表 Agent 已可用。
+构建使用 Node 22.19+，会从 `mobile-agent/` 的固定版本依赖重建手机 Pi 包（不嵌入 Node）。构建会离线核对终端网页、Markdown 与远端运行包的源码和产物摘要，遗漏重建会明确报错。完整运行包缺失或陈旧时默认构建失败；仅检查 ArkTS/Native 编译可使用 node scripts/build-hap.mjs --compile-only，其产物不代表 Agent 已可用。
 
 首次构建自动下载并校验固定版本的 OpenSSL / libssh2，交叉编译到 .native-deps/，后续构建复用缓存。需要联网、macOS make / Perl 和 DevEco SDK。默认 arm64-v8a；其他安装位置通过 DEVECO_STUDIO_HOME、OHOS_NDK_HOME 指定，额外 ABI 通过 OHOS_ARCH 准备依赖并在项目中配置。
 
@@ -85,7 +91,7 @@ ArkTS 源码位于 `entry/src/main/ets/`。页面入口负责组织工作台，�
 | `shared/` | 通用图标、对话框和编辑状态 |
 | `vendor/chat-markdown/` | 自动生成的离线解析器，修改源文件后重新构建 |
 
-`core` 不依赖页面或 feature 组件。Native SSH 与密钥实现继续位于 `entry/src/main/cpp/`；`remote/` 是独立的远端 Pi 服务；`web-terminal/`、`chat-markdown/` 是对应生成产物的源码。旧 `prototype/` 已移除。
+`core` 不依赖页面或 feature 组件。Native SSH 与密钥实现继续位于 `entry/src/main/cpp/`；`remote/` 是独立的远端 Pi 服务；`mobile-agent/` 提供在本地 ArkWeb 中执行的 Pi 核心和受控原生桥接；`web-terminal/`、`chat-markdown/` 是对应生成产物的源码。旧 `prototype/` 已移除。
 
 `tests/` 按功能组织客户端回归，`remote/tests/` 和 `chat-markdown/test/` 随各自子项目维护。统一通过 `node scripts/test.mjs` 执行，也可选择 `client`、`remote`、`markdown`、`e2e`。真实 SSH 探针仍需按 [测试运行说明](tests/ssh/README.md) 显式启动本地测试服务器。
 

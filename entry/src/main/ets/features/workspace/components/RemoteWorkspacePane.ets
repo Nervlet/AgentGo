@@ -7,9 +7,10 @@ import { SshConnectionPane } from '../../connections/components/SshConnectionPan
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../service/RemoteWorkspaceRuntime';
 import { WorkspaceView, emptyWorkspaceView } from '../service/RemoteWorkspaceController';
-import { RemoteEntry, GitChange, GitGraphRow, DiffLine, displayPath, fileLanguage, parentPath } from '../model/RemoteWorkspaceModels';
+import { RemoteEntry, GitChange, GitCommit, DiffLine, displayPath, fileLanguage, parentPath } from '../model/RemoteWorkspaceModels';
 import { RemoteCodeView } from './RemoteCodeView';
-import { GitGraphMark } from './GitGraphMark';
+import { GitHistoryList } from './GitHistoryList';
+import { gitHistoryListWidth } from '../model/GitHistoryPresentation';
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
 import { ChatTextSelection } from '../../chat/service/ChatTextSelection';
 
@@ -36,7 +37,6 @@ export struct RemoteWorkspacePane {
   private attachedKey: string = '';
   private fileScroller: Scroller = new Scroller();
   private changesScroller: Scroller = new Scroller();
-  private graphScroller: Scroller = new Scroller();
   aboutToAppear(): void { this.attach(); }
   aboutToDisappear(): void { this.detachView?.(); this.detachConnection?.(); this.attachedKey = ''; }
   private attach(): void {
@@ -256,66 +256,20 @@ export struct RemoteWorkspacePane {
       }.width('100%').layoutWeight(1)
     }.width('100%').height('100%')
   }
-  @Builder private branchMenu() {
-    Menu() {
-      MenuItem({ content: '所有分支' }).onClick(() => this.handle?.controller.history(false, ''))
-      ForEach(this.view.refs, (ref: string) => {
-        MenuItem({ content: ref.replace(/^refs\/(heads|remotes)\//, '') }).onClick(() => this.handle?.controller.history(false, ref))
-      }, (ref: string) => ref)
-    }
-  }
   @Builder private historyList() {
-    Column() {
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: 6 }) {
-          WorkbenchIcon({ name: 'git', iconSize: 15 })
-          Text(this.view.ref.replace(/^refs\/(heads|remotes)\//, '') || '所有分支').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(1)
-          WorkbenchIcon({ name: 'chevron-down', iconSize: 14 })
-        }.width('100%')
-      }.id('remote-branch-filter').height(44).width('100%').padding({ left: 10, right: 10 }).borderRadius(0)
-        .backgroundColor(Color.Transparent).bindMenu(this.branchMenu)
-      List({ scroller: this.graphScroller, space: 0 }) {
-        if (this.view.historyRoot) ListItem() {
-          Text('仓库 · ' + displayPath(this.view.historyRoot)).fontSize(10).fontColor($r('app.color.text_muted'))
-            .maxLines(2).padding({ left: 10, right: 8, top: 4, bottom: 6 }).width('100%')
-        }
-        if (this.view.historyError || this.view.graph.length === 0) {
-          ListItem() { this.loadState(this.view.historyLoading, this.view.historyError, '此仓库还没有提交', () => this.handle?.controller.history()) }
-        }
-          ForEach(this.view.graph, (row: GitGraphRow) => {
-            ListItem() {
-              Button({ type: ButtonType.Normal }) {
-                Row({ space: 4 }) {
-                  GitGraphMark({ row })
-                  Column({ space: 3 }) {
-                    Text(row.commit.subject).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-                    Text(row.commit.refs || row.commit.hash.slice(0, 7) + ' · ' + row.commit.author).fontSize(10)
-                      .fontColor(row.commit.refs ? $r('app.color.syntax_property') : $r('app.color.text_muted')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-                  }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-                }.width('100%').height(56)
-              }.id('remote-commit-' + row.commit.hash.slice(0, 7)).height(56).width('100%').padding({ left: 4, right: 8 }).borderRadius(0)
-                .backgroundColor(this.view.commit?.hash === row.commit.hash ? $r('app.color.selected_background') : Color.Transparent)
-                .onClick(() => this.handle?.controller.openCommit(row.commit))
-            }
-          }, (row: GitGraphRow) => row.commit.hash + ':' + row.lane + ':' + row.commit.refs + ':' + JSON.stringify(row.edges))
-          if (this.view.historyMore) {
-            ListItem() {
-              Button('加载更早的提交', { type: ButtonType.Normal }).width('100%').height(44).fontSize(12)
-                .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).enabled(!this.view.historyLoading)
-                .onClick(() => this.handle?.controller.history(true))
-            }
-          }
-      }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None)
-    }.width('100%').height('100%')
+    GitHistoryList({ graph: this.view.graph, selectedHash: this.view.commit?.hash ?? '', ref: this.view.ref, refs: this.view.refs,
+      loading: this.view.historyLoading, error: this.view.historyError, more: this.view.historyMore,
+      availableWidth: gitHistoryListWidth(this.widthValue), onSelect: (commit: GitCommit) => this.handle?.controller.openCommit(commit),
+      onFilter: (ref: string) => this.handle?.controller.history(false, ref), onMore: () => this.handle?.controller.history(true),
+      onRetry: () => this.handle?.controller.retryHistory() })
   }
   @Builder private commitDetail() {
     Column() {
       if (!this.view.commit) this.note('选择提交查看详情和文件改动')
       else if (this.view.commitChange) {
         Row() {
-          this.icon('chevron-left', '返回提交文件列表', 'remote-commit-diff-back', () => this.handle?.controller.closeCommitDiff())
           Text(displayPath(this.view.commitChange.path)).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
-        }.height(44).width('100%')
+        }.height(36).width('100%').padding({ left: 10, right: 10 })
         this.diffPreview(this.view.commitDiff, this.view.commitDiffLoading, this.view.commitDiffError, this.view.commit.hash + this.view.commitChange.id,
           () => { if (this.view.commitChange) this.handle?.controller.openCommitDiff(this.view.commitChange); })
       } else {
@@ -342,12 +296,23 @@ export struct RemoteWorkspacePane {
   }
   @Builder private history() {
     Column() {
-      this.header(this.view.commit && !this.wide() ? this.view.commit.hash.slice(0, 7) : '提交历史', !!this.view.commit, () => this.handle?.controller.closeCommit())
       Row() {
-        Column() { this.historyList() }.width(this.listWidth(!!this.view.commit)).height('100%')
-          .visibility(this.wide() || !this.view.commit ? Visibility.Visible : Visibility.None).clip(true)
-        Column() { this.commitDetail() }.width(this.detailWidth(!!this.view.commit)).height('100%')
-          .visibility(this.wide() || !!this.view.commit ? Visibility.Visible : Visibility.None)
+        if (this.view.commit) this.icon('chevron-left', this.view.commitChange ? '返回提交详情' : '返回提交历史', 'remote-back', () => {
+          if (this.view.commitChange) this.handle?.controller.closeCommitDiff();
+          else this.handle?.controller.closeCommit();
+        })
+        Text(this.view.commit && !this.wide() ? this.view.commitChange ? '文件改动' : '提交详情' : '提交历史')
+          .fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1).padding({ left: this.view.commit ? 0 : 10 })
+        if (this.view.historyLoading) LoadingProgress().width(18).height(18).margin({ right: 5 })
+        this.icon('refresh', '刷新提交历史', 'remote-refresh', () => this.refresh())
+      }.width('100%').height(44).padding({ right: this.topReserved })
+        .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+      Stack({ alignContent: Alignment.TopStart }) {
+        Column() { this.historyList() }.width(gitHistoryListWidth(this.widthValue)).height('100%')
+          .visibility(this.wide() || !this.view.commit ? Visibility.Visible : Visibility.Hidden).clip(true)
+        Column() { this.commitDetail() }.width(this.wide() ? this.widthValue - gitHistoryListWidth(this.widthValue) : this.widthValue).height('100%')
+          .position({ x: this.wide() ? gitHistoryListWidth(this.widthValue) : 0, y: 0 })
+          .visibility(this.wide() || !!this.view.commit ? Visibility.Visible : Visibility.Hidden)
           .border({ width: { left: this.wide() ? 0.5 : 0 }, color: $r('app.color.divider_color') }).clip(true)
       }.width('100%').layoutWeight(1)
     }.width('100%').height('100%')

@@ -1,3 +1,4 @@
+import {sessionResources} from './session-resources.mjs';
 import fs from 'node:fs';
 import net from 'node:net';
 import {randomUUID} from 'node:crypto';
@@ -8,7 +9,7 @@ import { JsonLineDecoder, sendFrame } from './jsonl.mjs';
 import { fail, text, cursor, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
 import { BUILTIN_PLUGINS } from './plugins.mjs';
-export const VERSION = '0.1.6';
+export const VERSION = '0.1.8';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -57,7 +58,7 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
             case 'hello':
               if(p.protocolVersion!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','plugins.builtin','upgrade.idle']};break;
+              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','plugins.builtin','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources']};break;
             case 'plugins.list':result={plugins:BUILTIN_PLUGINS};break;
             case 'credentials.check':result=await check(p);break;
             case 'session.ensure':result=store.ensure(p);break;
@@ -80,7 +81,12 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
               result={snapshot:store.snapshot(p.sessionId),replayed:events.length};break;
             }
             case 'session.unsubscribe':subscribed.delete(p.sessionId);result={unsubscribed:true};break;
+            case 'session.resources':{const snapshot=store.snapshot(p.sessionId);result=await sessionResources({cwd:snapshot.cwd,sessionDir:store.directory(snapshot.sessionId)});break;}
             case 'run.start':result=runs.start(p);break;
+            case 'run.enqueue':result=runs.enqueue(p);break;
+            case 'run.queueCancel':result=runs.cancelQueued(p);break;
+            case 'session.compact':result=runs.compact(p);break;
+            case 'session.fork':result=await runs.forkSessionAt(p);break;
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
             case 'server.shutdownIfIdle':

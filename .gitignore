@@ -24,3 +24,6 @@ local.properties
 
 # Local design notes and verification reports during rapid iteration
 /docs/
+
+# Generated from pinned mobile Pi dependencies
+/entry/src/main/resources/rawfile/mobile-agent/

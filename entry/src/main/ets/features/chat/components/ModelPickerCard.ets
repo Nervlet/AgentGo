@@ -1,179 +1,188 @@
-import { AgentAccountInfo, agentProviderLabel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
+import { AgentAccountInfo, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ProviderIcon } from '../../../shared/components/ProviderIcon';
+import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
 import { ModelPickerGroup, modelDisplayName, modelPickerGroups } from '../model/ModelPickerPresentation';
 
-/** One anchored surface: effort controls and searchable models share navigation, never stacked dialogs. */
+/** One persistent surface keeps search, model selection and effort together across window changes. */
 @Component
 export struct ModelPickerCard {
   @Prop accounts: AgentAccountInfo[] = [];
   @Prop accountId: string = '';
   @Prop modelId: string = '';
   @Prop modelName: string = '';
-  @Prop @Watch('resetPreview') thinkingLevel: string = 'off';
-  @Prop @Watch('resetPreview') levels: string[] = [];
+  @Prop thinkingLevel: string = 'off';
+  @Prop levels: string[] = [];
   @Prop selectionEnabled: boolean = true;
   @Prop availableHeight: number = 600;
+  @Prop availableWidth: number = 360;
+  @Prop @Watch('onVisibleChanged') visible: boolean = false;
+  @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
+  @StorageProp('appAccentColor') private accent: string = '#4B78E6';
+  @StorageProp('appAccentBackground') private accentBackground: string = '#EAF0FF';
   onSelectModel: (accountId: string, modelId: string) => void = () => {};
   onSelectThinking: (level: string) => void = () => {};
   onAccounts: () => void = () => {};
   onClose: () => void = () => {};
-  @State private showModels: boolean = false;
   @State private query: string = '';
-  @State private previewIndex: number = -1;
+  private listScroller: Scroller = new Scroller();
+  private panelScroller: Scroller = new Scroller();
+  private labelWidths: Map<string, number> = new Map<string, number>();
 
-  aboutToAppear(): void { this.showModels = !this.modelName || this.levels.length === 0; }
-  private resetPreview(): void { this.previewIndex = -1; }
-  private selectedIndex(): number { return Math.max(0, this.levels.indexOf(this.thinkingLevel)); }
-  private displayedIndex(): number { return this.previewIndex < 0 ? this.selectedIndex() : this.previewIndex; }
-  private displayedLevel(): string { return this.levels[this.displayedIndex()] ?? this.thinkingLevel; }
-  private providerLabel(): string {
-    const account = this.accounts.find((item: AgentAccountInfo) => item.id === this.accountId);
-    return account ? agentProviderLabel(account.provider) : '选择已配置的模型服务';
+  private onVisibleChanged(): void {
+    if (!this.visible) return;
+    this.query = '';
+    this.listScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+    this.panelScroller.scrollTo({ xOffset: 0, yOffset: 0 });
   }
   private groups(): ModelPickerGroup[] { return modelPickerGroups(this.accounts, this.query); }
-  private modelListHeight(): number {
-    const groups = this.groups();
-    const contentHeight = groups.reduce((height: number, group: ModelPickerGroup) => height + 30 + group.models.length * 48, 0);
-    return Math.min(Math.max(96, contentHeight), Math.max(96, Math.min(312, this.availableHeight - 224)));
+  private selected(group: ModelPickerGroup, model: AgentProviderModel): boolean {
+    return group.accountId === this.accountId && model.id === this.modelId;
   }
-  private slide(value: number, mode: SliderChangeMode): void {
-    if (!this.selectionEnabled || this.levels.length < 2) return;
-    const index = Math.max(0, Math.min(this.levels.length - 1, Math.round(value)));
-    this.previewIndex = index;
-    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      if (this.levels[index] !== this.thinkingLevel) this.onSelectThinking(this.levels[index]);
-      this.resetPreview();
+  private modelRowHeight(model: AgentProviderModel): number {
+    const scale = this.appearance.fontSize / 14;
+    const label = modelDisplayName(model.name), key = this.appearance.fontSize + ':' + label;
+    let width = this.labelWidths.get(key);
+    if (width === undefined) {
+      const context = this.getUIContext();
+      width = context.px2vp(Number(context.getMeasureUtils().measureTextSize({ textContent: label, fontSize: '14fp', fontWeight: 500 }).width) || 0);
+      if (this.labelWidths.size > 1000) this.labelWidths.clear();
+      this.labelWidths.set(key, width);
     }
+    const lines = Math.min(2, Math.max(1, Math.ceil(width / Math.max(40, this.availableWidth - 68))));
+    return Math.max(44, Math.ceil(lines * 20 * scale + 16));
+  }
+  private panelMaxHeight(): number { return Math.max(120, this.availableHeight - 100); }
+  private modelListHeight(): number {
+    const content = this.groups().reduce((height: number, group: ModelPickerGroup): number =>
+      height + 32 + group.models.reduce((sum: number, model: AgentProviderModel): number => sum + this.modelRowHeight(model), 0), 0);
+    const effort = this.modelId ? (this.levels.length > 1 ? 80 : 34) : 0;
+    const chrome = 16 + 44 + 48 + 44 + effort + (this.selectionEnabled ? 0 : 24);
+    return Math.min(Math.max(64, content), Math.max(48, Math.min(300, this.panelMaxHeight() - chrome)));
+  }
+  private effortWidth(): number { return Math.max(this.availableWidth - 28, this.levels.length * 46 + 2); }
+  private chooseThinking(level: string): void {
+    if (this.selectionEnabled && this.levels.length > 1 && this.levels.includes(level) && level !== this.thinkingLevel)
+      this.onSelectThinking(level);
   }
   private selectModel(accountId: string, modelId: string): void {
-    if (!this.selectionEnabled) return;
-    this.query = ''; this.showModels = false; this.resetPreview();
-    if (accountId !== this.accountId || modelId !== this.modelId) this.onSelectModel(accountId, modelId);
+    if (!this.selectionEnabled || (accountId === this.accountId && modelId === this.modelId)) return;
+    const group = this.groups().find((item: ModelPickerGroup) => item.accountId === accountId);
+    if (group?.models.some((model: AgentProviderModel) => model.id === modelId)) this.onSelectModel(accountId, modelId);
   }
 
-  @Builder
-  private closeButton() {
-    Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 17 }) }
-      .id('model-picker-close').width(44).height(44).padding(0).borderRadius(22)
-      .backgroundColor(Color.Transparent).accessibilityText('关闭模型选择器').onClick(this.onClose)
+  @Builder private header() {
+    Row() {
+      Text('选择模型').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        .layoutWeight(1).padding({ left: 8 })
+      Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
+        .id('model-picker-close').width(44).height(44).padding(0).borderRadius(22)
+        .backgroundColor(Color.Transparent).accessibilityText('关闭模型选择器').onClick(this.onClose)
+    }.width('100%').height(44)
   }
 
-  @Builder
-  private effortCard() {
-    Row({ space: 0 }) {
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: 10 }) {
-          WorkbenchIcon({ name: 'agent', iconSize: 22, color: $r('app.color.text_primary') })
-          Column({ space: 3 }) {
-            Text(modelDisplayName(this.modelName)).fontSize(16).fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary')).maxLines(2).width('100%')
-            Text(this.providerLabel()).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1).width('100%')
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
-        }.width('100%').padding({ top: 8, bottom: 8 })
-      }.id('model-picker-models').layoutWeight(1).constraintSize({ minHeight: 56 }).padding({ left: 8, right: 0 })
-        .backgroundColor(Color.Transparent).accessibilityText('切换模型，当前为' + modelDisplayName(this.modelName))
-        .onClick(() => { this.showModels = true; this.query = ''; })
-      this.closeButton()
-    }.width('100%')
-    if (this.levels.length > 1) {
+  @Builder private effortControls() {
+    if (this.modelId) {
       Column({ space: 0 }) {
-        Row() {
-          Text('推理强度').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-          Text(agentThinkingLabel(this.displayedLevel())).id('model-picker-effort-value').fontSize(18)
-            .fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        }.width('100%').height(30)
-        Slider({ value: this.displayedIndex(), min: 0, max: this.levels.length - 1, step: 1, style: SliderStyle.OutSet })
-          .id('model-picker-effort-slider').width('100%').height(44).trackThickness(8)
-          .blockSize({ width: 24, height: 24 }).blockColor($r('app.color.text_primary'))
-          .trackColor($r('app.color.selected_background')).selectedColor($r('app.color.text_secondary'))
-          .showSteps(true).stepSize(4).stepColor($r('app.color.text_muted')).enabled(this.selectionEnabled)
-          .accessibilityText('推理强度，当前' + agentThinkingLabel(this.displayedLevel()))
-          .onChange((value: number, mode: SliderChangeMode) => this.slide(value, mode))
-        Row() {
-          ForEach(this.levels, (level: string, index: number) => {
-            Text(agentThinkingLabel(level)).fontSize(11)
-              .fontColor(index === this.displayedIndex() ? $r('app.color.text_primary') : $r('app.color.text_muted'))
-              .layoutWeight(1).textAlign(index === 0 ? TextAlign.Start : index === this.levels.length - 1 ? TextAlign.End : TextAlign.Center)
-          }, (level: string) => level)
-        }.width('100%')
-      }.width('100%').padding({ left: 12, right: 12, top: 8, bottom: 16 })
-    } else {
-      Text('此模型没有可调的推理档位').fontSize(12).fontColor($r('app.color.text_muted'))
-        .width('100%').padding({ left: 12, right: 12, top: 8, bottom: 16 })
+        Row({ space: 8 }) {
+          Text('思考强度').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text(this.levels.length > 1 ? modelDisplayName(this.modelName) : '此模型无需调整')
+            .fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1).textAlign(TextAlign.End)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }.width('100%').height(24)
+        if (this.levels.length > 1) {
+          Scroll() {
+            Row({ space: 2 }) {
+              ForEach(this.levels, (level: string) => {
+                Button({ type: ButtonType.Normal }) {
+                  Text(agentThinkingLabel(level)).fontSize(12).maxLines(1)
+                    .fontWeight(level === this.thinkingLevel ? FontWeight.Medium : FontWeight.Normal)
+                    .fontColor(level === this.thinkingLevel ? this.accent : $r('app.color.text_secondary'))
+                }.id('model-picker-effort-' + level).height(44).layoutWeight(1).padding(0)
+                  .backgroundColor(level === this.thinkingLevel ? this.accentBackground : Color.Transparent)
+                  .border({ radius: 8, width: 0 }).enabled(this.selectionEnabled)
+                  .accessibilityText(agentThinkingLabel(level) + (level === this.thinkingLevel ? '，已选中' : ''))
+                  .onClick(() => this.chooseThinking(level))
+              }, (level: string) => level)
+            }.width(this.effortWidth()).height(48).padding(2).borderRadius(10)
+              .backgroundColor($r('app.color.raised_background'))
+          }.id('model-picker-effort-options').width('100%').height(48)
+            .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
+        }
+      }.width('100%').padding({ left: 6, right: 6, top: 4, bottom: 4 })
+        .border({ width: { top: 0.5 }, color: $r('app.color.divider_color') })
     }
     if (!this.selectionEnabled) {
-      Text('当前任务结束后可切换').fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
-        .padding({ left: 12, right: 12, bottom: 10 })
+      Text('当前任务结束后可切换').fontSize(11).fontColor($r('app.color.text_muted')).width('100%').height(24).padding({ left: 6 })
     }
   }
 
-  @Builder
-  private modelRow(group: ModelPickerGroup, model: AgentProviderModel) {
+  @Builder private modelRow(group: ModelPickerGroup, model: AgentProviderModel) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 8 }) {
-        Text(modelDisplayName(model.name)).fontSize(14).fontColor($r('app.color.text_primary'))
-          .maxLines(2).layoutWeight(1).textAlign(TextAlign.Start)
-        if (group.accountId === this.accountId && model.id === this.modelId) {
-          WorkbenchIcon({ name: 'check', iconSize: 18, color: $r('app.color.text_primary') })
-        }
+        Text(modelDisplayName(model.name)).fontSize(14).lineHeight(20)
+          .fontColor(this.selected(group, model) ? this.accent : $r('app.color.text_primary'))
+          .fontWeight(this.selected(group, model) ? FontWeight.Medium : FontWeight.Normal)
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.Start)
+        Stack() {
+          if (this.selected(group, model)) WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
+        }.width(18).height(18)
       }.width('100%')
-    }.id('agent-select-model-' + group.provider + '-' + model.id).width('100%').height(48)
-      .padding({ left: 12, right: 12 }).borderRadius(8)
-      .backgroundColor(group.accountId === this.accountId && model.id === this.modelId ? $r('app.color.selected_background') : Color.Transparent)
-      .enabled(this.selectionEnabled).accessibilityText(group.label + '，' + model.id +
-        (group.accountId === this.accountId && model.id === this.modelId ? '，已选中' : ''))
+    }.id('agent-select-model-' + group.provider + '-' + model.id).width('100%').height(this.modelRowHeight(model))
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 }).border({ radius: 10, width: 0 })
+      .backgroundColor(this.selected(group, model) ? this.accentBackground : Color.Transparent)
+      .enabled(this.selectionEnabled).accessibilityText(group.label + '，' + model.id + (this.selected(group, model) ? '，已选中' : ''))
       .onClick(() => this.selectModel(group.accountId, model.id))
   }
 
-  @Builder
-  private modelsList() {
-    Row() {
-      if (this.modelName && this.levels.length > 0) {
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 17 }) }
-          .id('model-picker-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText('返回推理设置').onClick(() => { this.showModels = false; this.query = ''; })
-      }
-      Text('选择模型').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        .layoutWeight(1).padding({ left: this.modelName ? 0 : 12 })
-      this.closeButton()
-    }.width('100%')
-    TextInput({ text: this.query, placeholder: '搜索模型或供应商' })
-      .id('model-picker-search').height(44).width('100%').fontSize(13).fontColor($r('app.color.text_primary'))
-      .placeholderColor($r('app.color.text_muted')).backgroundColor($r('app.color.raised_background')).borderRadius(10)
-      .padding({ left: 12, right: 12 }).onChange((value: string) => { this.query = value; })
-      .accessibilityText('搜索模型或供应商')
-    Scroll() {
+  @Builder private modelsList() {
+    Scroll(this.listScroller) {
       Column({ space: 0 }) {
         ForEach(this.groups(), (group: ModelPickerGroup) => {
-          Text(group.label).fontSize(11).fontColor($r('app.color.text_muted')).height(30).width('100%')
-            .padding({ left: 12, right: 12 }).textAlign(TextAlign.Start)
+          Row({ space: 6 }) {
+            ProviderIcon({ provider: group.provider, iconSize: 16, compact: true })
+            Text(group.label).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+          }.height(32).width('100%').padding({ left: 8, right: 8 })
           ForEach(group.models, (model: AgentProviderModel) => { this.modelRow(group, model) }, (model: AgentProviderModel) => model.id)
         }, (group: ModelPickerGroup) => group.accountId + ':' + group.models.map((model: AgentProviderModel) => model.id).join(','))
         if (this.groups().length === 0) {
           Text(this.accounts.length === 0 ? '先配置一个模型服务' : '没有匹配的模型')
-            .fontSize(13).fontColor($r('app.color.text_muted')).width('100%').height(96).textAlign(TextAlign.Center)
+            .fontSize(13).fontColor($r('app.color.text_muted')).width('100%').height(64).textAlign(TextAlign.Center)
         }
       }.width('100%')
     }.id('model-picker-list').width('100%').height(this.modelListHeight())
       .align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None)
+  }
+
+  @Builder private serviceLink() {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 8 }) {
-        WorkbenchIcon({ name: 'settings', iconSize: 16 })
+        WorkbenchIcon({ name: 'settings', iconSize: 15 })
         Text('配置模型服务').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1).textAlign(TextAlign.Start)
         WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
       }.width('100%')
-    }.id('agent-manage-accounts').width('100%').height(44).padding({ left: 12, right: 12 })
+    }.id('agent-manage-accounts').width('100%').height(44).padding({ left: 8, right: 8 })
       .backgroundColor(Color.Transparent).accessibilityText('配置模型服务').onClick(this.onAccounts)
   }
 
   build() {
-    Column({ space: 0 }) {
-      if (this.showModels) this.modelsList()
-      else this.effortCard()
-    }.id('model-picker-card').width('100%').padding(8).borderRadius(20)
-      .border({ width: 0.5, color: $r('app.color.divider_color') })
+    Scroll(this.panelScroller) {
+      Column({ space: 0 }) {
+        this.header()
+        TextInput({ text: this.query, placeholder: '搜索模型或服务' })
+          .id('model-picker-search').height(44).width('100%').fontSize(13).fontColor($r('app.color.text_primary'))
+          .placeholderColor($r('app.color.text_muted')).backgroundColor($r('app.color.raised_background')).borderRadius(10)
+          .padding({ left: 12, right: 12 }).margin({ bottom: 4 })
+          .onChange((value: string) => { this.query = value; this.listScroller.scrollTo({ xOffset: 0, yOffset: 0 }); })
+          .accessibilityText('搜索模型或服务')
+        this.modelsList()
+        this.effortControls()
+        this.serviceLink()
+      }.width('100%').padding(8)
+    }.id('model-picker-card').width('100%').constraintSize({ maxHeight: this.panelMaxHeight() })
+      .align(Alignment.TopStart).scrollBar(BarState.Off).edgeEffect(EdgeEffect.None)
+      .border({ width: 0.5, color: $r('app.color.divider_color'), radius: 16 }).borderRadius(16).clip(true)
       .backgroundColor($r('app.color.panel_background'))
   }
 }

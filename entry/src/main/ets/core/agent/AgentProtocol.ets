@@ -1,3 +1,6 @@
+export interface AgentImageInput { path: string; mimeType: string; }
+export interface AgentToolDiff { path: string; patch: string; added: number; removed: number; truncated: boolean; }
+export interface AgentResource { id: string; kind: 'skill' | 'prompt'; name: string; description: string; path: string; command: string; }
 export interface AgentModelConfig {
   region?: string; azureDeployment?: string; azureApiVersion?: string;
   cloudflareAccountId?: string; cloudflareGatewayId?: string;
@@ -7,37 +10,52 @@ export interface AgentCredential { apiKey: string; }
 export interface AgentParams {
   protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string;
   afterSeq?: number; requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
-  runId?: string;
+  runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
+  sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
 }
 export interface AgentError { code: string; message: string; }
 export type AgentMessageStatus = 'streaming' | 'completed' | 'failed' | 'interrupted';
 export interface AgentContentBlock {
   type: 'text' | 'thinking' | 'toolCall' | 'image';
-  text?: string; toolCallId?: string; toolName?: string; input?: string; output?: string;
+  text?: string; toolCallId?: string; toolName?: string; input?: string; output?: string; diff?: AgentToolDiff;
   status?: 'running' | 'completed' | 'failed' | 'interrupted'; mimeType?: string; data?: string;
 }
 export interface AgentMessage {
   id: string; role: string; text: string; runId: string; createdAt: string;
-  content?: AgentContentBlock[]; status?: AgentMessageStatus; error?: string;
+  content?: AgentContentBlock[]; status?: AgentMessageStatus; error?: string; piEntryId?: string; images?: AgentImageInput[];
+}
+export type AgentQueueMode = 'steer' | 'followUp';
+export interface AgentQueuedMessage {
+  requestId: string; runId: string; mode: AgentQueueMode; prompt: string;
+  status: 'queued' | 'delivered' | 'cancelled' | 'failed' | 'interrupted' | 'sending' | 'unknown';
+  messageId?: string; error?: string; images?: AgentImageInput[];
+}
+export interface AgentTokenUsage { input: number; output: number; cacheRead: number; cacheWrite: number; total: number; }
+export interface AgentContextUsage { tokens: number | null; contextWindow: number; percent: number | null; }
+export interface AgentUsage { tokens: AgentTokenUsage; cost: number; contextUsage?: AgentContextUsage; }
+export interface AgentActivity {
+  type: 'idle' | 'compacting' | 'retrying'; attempt?: number; maxAttempts?: number; delayMs?: number;
+  message?: string; summary?: string; tokensBefore?: number; tokensAfter?: number;
 }
 export interface AgentSnapshot {
   sessionId: string; cwd: string; projectId: string; title: string; status: string;
   activeRunId: string | null; latestSeq: number; updatedAt: string;
-  messages: AgentMessage[]; lastError?: AgentError;
+  messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
 }
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentResult {
-  sessionId?: string; sdkReady?: boolean;
+  sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
   accepted?: boolean; duplicate?: boolean; runId?: string; valid?: boolean; checkedAt?: string;
-  modelAvailable?: boolean; plugins?: AgentPlugin[];
+  modelAvailable?: boolean; plugins?: AgentPlugin[]; requestId?: string; requested?: boolean; kind?: string; status?: string; draft?: string;
 }
 export interface AgentEventData {
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;
   contentIndex?: number; contentType?: 'text' | 'thinking'; content?: AgentContentBlock[];
   status?: AgentMessageStatus; error?: string;
-  toolCallId?: string; toolName?: string; input?: Object;
-  code?: string; message?: string; reason?: string; isError?: boolean;
+  toolCallId?: string; toolName?: string; input?: Object; diff?: AgentToolDiff; images?: AgentImageInput[];
+  code?: string; message?: string; reason?: string; isError?: boolean; operation?: string; piEntryId?: string;
+  queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
 }
 export interface AgentEvent { sessionId: string; runId: string | null; seq: number; type: string; time: string; data: AgentEventData; }
 export interface AgentEnvelope { v: number; id?: string; result?: AgentResult; error?: AgentError; event?: AgentEvent; }

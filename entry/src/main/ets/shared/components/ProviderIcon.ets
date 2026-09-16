@@ -3,6 +3,7 @@
 export struct ProviderIcon {
   @Prop provider: string = '';
   @Prop iconSize: number = 28;
+  @Prop compact: boolean = false;
   private source(): Resource {
     switch (this.provider) {
       case 'moonshotai-cn': return $r('app.media.provider_moonshot');
@@ -57,7 +58,7 @@ export struct ProviderIcon {
         Image(this.source()).width(this.iconSize).height(this.iconSize).objectFit(ImageFit.Contain)
           .draggable(false).accessibilityLevel('no')
       }
-    }.width(this.iconSize + 12).height(this.iconSize + 12).borderRadius(10)
-      .backgroundColor(this.provider === 'kimi-coding' ? '#101114' : $r('app.color.raised_background'))
+    }.width(this.iconSize + (this.compact ? 4 : 12)).height(this.iconSize + (this.compact ? 4 : 12)).borderRadius(this.compact ? 4 : 10)
+      .backgroundColor(this.provider === 'kimi-coding' ? '#101114' : this.compact ? Color.Transparent : $r('app.color.raised_background'))
   }
 }

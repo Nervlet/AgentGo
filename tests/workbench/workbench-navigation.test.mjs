@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -111,7 +112,19 @@ function harness() {
     forget: id => { calls.agentForgotten.push(id); calls.order.push('forget'); },
     subscribe() {}, unsubscribe() {}, detachAll() {}
   };
+  const localSessions = new Map();
+  const localManager = {
+    open(task) { if (!localSessions.has(task.id)) localSessions.set(task.id, { ...agentManager.view(task.id), connected: true, status: '手机 Agent 已就绪', capabilities: ['app.tools'], queue: [] }); return localSessions.get(task.id); },
+    view(id) { return localSessions.get(id) ?? agentManager.view(id); },
+    async send(task) { calls.localSends.push(plain(task)); },
+    async selectModel(...args) { calls.localSelects.push(args); },
+    subscribe() {}, unsubscribe() {}, detach() {}, retryEngine() {}, setForeground() {}, setTools() {}, stop() {}, assertCanForget() {}, forget() {}
+  };
+  calls.localSends = []; calls.localSelects = [];
   const dependencies = {
+    '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
+    '../features/workbench/service/AppToolService': { AppToolService: class {} },
+    '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
     '../features/chat/service/AttachmentFiles': { AttachmentFiles: class { async remove() {} } },
     '../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     '../features/workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: { dispose() {}, back: () => false, hostKey: host => JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]), detachHost: id => calls.workspaceDetaches.push(id) } },
@@ -119,6 +132,7 @@ function harness() {
     '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
       createData: (type, value) => ({ type, value }), getSystemPasteboard: () => ({ setData: async data => calls.copied.push(data) }) } },
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
     '@kit.ArkUI': { KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' } },
     '../features/terminal/service/TerminalPreferencesStore': { TerminalPreferencesStore },
     '../core/storage/WorkbenchStore': { WorkbenchStore: Store },
@@ -161,7 +175,7 @@ function harness() {
     const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback());
   }
   function open(state = fixture()) { index.applyState(state); index.ready = true; return state; }
-  return { index, calls, storage, manager, terminalStates, behavior, animations, flushTimers, open };
+  return { index, calls, storage, localManager, manager, terminalStates, behavior, animations, flushTimers, open };
 }
 
 test('project sidebar buttons and swipe-close dismiss chat selection before moving the layout at either width', () => {
@@ -1460,4 +1474,75 @@ test('changing a saved machine during upload rejects late completion instead of 
   h.index.hosts = h.index.hosts.map(host => ({ ...host, hostname: 'another-machine.local' }));
   u.finish(); await adding; assert.equal(h.index.task().attachments[0].status, 'error');
   assert.equal(h.index.task().attachments[0].remotePath, '');
+});
+
+test('photo selection carries vision metadata to the original task through navigation', async () => {
+  const h = harness(); const u = uploadFixture(h, { pauseSelection: true });
+  const service = h.index.attachmentService; let strict;
+  service.selectImages = service.select;
+  service.prepare = async (_uri, _target, imagesOnly) => { strict = imagesOnly; return { ...u.file, name: 'photo.png', mimeType: 'image/png' }; };
+  const adding = h.index.addAttachments(true);
+  h.index.selectedTaskId = u.state.tasks.find(task => task.id !== u.origin.id).id;
+  h.index.updateViewportWidth(400); u.select(['photo://selected']);
+  while (!u.calls.uploads.length) await new Promise(resolve => setImmediate(resolve));
+  u.finish(); await adding;
+  assert.equal(strict, true); assert.equal(h.index.task().attachments, undefined);
+  const original = h.index.tasks.find(task => task.id === u.origin.id);
+  assert.equal(original.attachments[0].mimeType, 'image/png'); assert.equal(original.attachments[0].status, 'ready');
+});
+
+test('combined photo limit rejects the new photo before upload and preserves existing attachments', async () => {
+  const h = harness(); const u = uploadFixture(h); const service = h.index.attachmentService;
+  const large = 20 * 1024 * 1024;
+  h.index.task().attachments = [{ ...u.file, id: '22222222-2222-4222-a222-222222222222', size: large, transferred: large,
+    status: 'ready', mimeType: 'image/png', remotePath: '/remote/existing.png' }];
+  service.selectImages = service.select;
+  service.prepare = async () => ({ ...u.file, size: large, name: 'large.png', mimeType: 'image/png' });
+  await h.index.addAttachments(true);
+  assert.equal(h.index.task().attachments.length, 1); assert.deepEqual(u.calls.uploads, []);
+  assert.deepEqual(u.calls.removed, [u.file.id]); assert.match(h.calls.toasts.at(-1), /32 MB/);
+});
+
+test('restored queued images preserve draft text, use the task location and deduplicate references', () => {
+  const h = harness(); h.open(); const task = h.index.task(); task.draft = 'Existing draft';
+  const image = { path: '/remote/photo.png', mimeType: 'image/png' };
+  const prompt = 'Describe this image\n\n已上传文件（当前机器上的绝对路径）：\n' + JSON.stringify({ name: 'photo.png', path: image.path });
+  const entry = { requestId: 'cancelled-image', status: 'cancelled', prompt, images: [image] };
+  h.index.restoreQueuedImages(entry);
+  assert.equal(h.index.task().draft, 'Existing draft\n\nDescribe this image');
+  assert.equal(h.index.task().attachments.length, 1);
+  assert.equal(h.index.task().attachments[0].mimeType, image.mimeType);
+  assert.equal(h.index.task().attachments[0].status, 'ready');
+  const target = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets').attachmentTarget(h.index.host(), task.directory);
+  assert.equal(h.index.task().attachments[0].target, target);
+  h.index.restoreQueuedImages(entry); assert.equal(h.index.task().attachments.length, 1);
+  assert.deepEqual(h.calls.agentSends, []);
+});
+
+test('restoring too many queued images keeps the whole current draft unchanged', () => {
+  const h = harness(); h.open(); h.index.task().draft = 'Keep me';
+  h.index.task().attachments = Array.from({ length: 10 }, (_, i) => ({ id: 'existing-' + i, remotePath: '/existing/' + i }));
+  const before = plain(h.index.task());
+  h.index.restoreQueuedImages({ prompt: 'New request', images: [{ path: '/new.png', mimeType: 'image/png' }] });
+  assert.deepEqual(plain(h.index.task()), before); assert.match(h.calls.toasts.at(-1), /10/);
+});
+
+
+test('global session works with zero machines, reuses its hidden draft, and sends through the phone runtime', async () => {
+  const h = harness(); h.open(model.emptyWorkbench()); h.index.openGlobalTask();
+  const id = h.index.selectedTaskId; assert.ok(id.startsWith('global-')); assert.equal(h.index.tasks.length,1);
+  h.index.onSelectedTaskChanged(); h.index.setDraft('管理项目',id); h.index.openGlobalTask();
+  assert.equal(h.index.selectedTaskId,id); assert.equal(h.index.task().draft,'管理项目');
+  assert.equal(h.index.hosts.length,0); assert.equal(h.index.projects.length,0); assert.equal(h.index.workspaces.length,0);
+  assert.equal(h.index.toolsOpen,false); assert.equal(h.index.navigationRows().filter(r=>r.kind==='task').length,0);
+  await h.index.send(); assert.equal(h.calls.localSends.length,1); assert.equal(h.calls.agentSends.length,0); assert.equal(h.calls.agentEnsures.length,0);
+  h.index.selectAgentModel('account','model'); await Promise.resolve(); assert.equal(h.calls.localSelects.length,1); assert.equal(h.calls.agentSelects.length,0);
+});
+test('switching between project and global sessions across fold widths retains each draft, tool selection and layout preference', () => {
+  const h=harness();const state=h.open();const project=state.tasks[1];h.index.selectTask(project);h.index.setDraft('项目草稿',project.id);
+  const before=plain(h.index.workspace());h.index.openGlobalTask();const global=h.index.task();h.index.setDraft('全局草稿',global.id);
+  for(const width of [380,980,380])h.index.updateViewportWidth(width);
+  assert.equal(h.index.task().scope,'global');assert.equal(h.index.toolsOpen,false);assert.equal(h.index.workspaces.length,state.workspaces.length);
+  h.index.selectTask(h.index.tasks.find(t=>t.id===project.id));assert.equal(h.index.toolsOpen,true);assert.equal(h.index.task().draft,'项目草稿');assert.deepEqual(plain(h.index.workspace()),before);
+  h.index.selectTask(h.index.tasks.find(t=>t.id===global.id));assert.equal(h.index.task().draft,'全局草稿');assert.equal(h.index.toolsOpen,false);
 });

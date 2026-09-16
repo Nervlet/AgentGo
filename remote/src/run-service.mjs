@@ -1,3 +1,7 @@
+import {imageReferences,readImageInputs} from './image-input.mjs';
+import fs from 'node:fs';
+import { randomUUID, createHash } from 'node:crypto';
+import { forkPiSession } from './pi-fork.mjs';
 import { fork } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,25 +13,27 @@ import { workerEnvironment } from './environment.mjs';
 import {readLease,writeLease,clearLease,processAlive} from './worker-leases.mjs';
 const workerFile = fileURLToPath(new URL('./worker.mjs', import.meta.url));
 export class RunService {
-  constructor(store, { workerFactory, maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable } = {}) {
+  constructor(store, { workerFactory, maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable, forkSession = forkPiSession } = {}) {
     this.store = store; this.active = new Map(); this.maxWorkers = maxWorkers; this.stopTimeoutMs = stopTimeoutMs; this.sdkReady = sdkReady;
-    this.recovering = new Map();
+    this.recovering = new Map();this.mutating=new Set();this.forkSession=forkSession;
     for (const summary of store.list()) {const lease=readLease(store.directory(summary.sessionId));if(lease)this.recovering.set(summary.sessionId,{...lease,cwd:summary.cwd});}
     this.workerFactory = workerFactory ?? (() => fork(workerFile, [], { stdio: ['ignore','ignore','ignore','ipc'], env: workerEnvironment(), detached: true, serialization: 'json' }));
   }
   isBusy() {
     for(const [sessionId,lease] of this.recovering)if(!processAlive(lease.pid)){clearLease(this.store.directory(sessionId),lease.runId);this.recovering.delete(sessionId);}
-    return this.active.size > 0 || this.recovering.size > 0;
+    return this.active.size > 0 || this.recovering.size > 0 || this.mutating.size>0;
   }
-  start(params) {
+  start(params, operation='prompt') {
     const snapshot = this.store.snapshot(params.sessionId);
-    const requestId = text(params.requestId, '请求标识', 160), prompt = text(params.prompt, '消息', 128000), model = normalizeModel(params.model);
-    const hash = this.store.requestHash(prompt, model);
+    const requestId = text(params.requestId, '请求标识', 160), prompt = operation==='compact' ? (params.customInstructions===undefined?'':text(params.customInstructions,'整理要求',8000)) : text(params.prompt, '消息', 128000), model = normalizeModel(params.model);
+    const images=operation==='compact'?[]:imageReferences(params.images);
+    const hash = this.store.requestHash(prompt, model, operation,images);
     const existing = this.store.existingRequest(snapshot.sessionId, requestId, hash);
     if (existing) return {accepted:true,runId:existing.runId,duplicate:true};
+    readImageInputs(images,{metadataOnly:true});
     const apiKey = apiKeyFrom(params.credential);
     if (!this.sdkReady()) fail('SDK_MISSING', '远端 Pi 运行依赖尚未安装完整，请重新准备远端组件');
-    if (snapshot.activeRunId || this.active.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
+    if (snapshot.activeRunId || this.active.has(snapshot.sessionId) || this.mutating.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
     if (this.active.size >= this.maxWorkers) fail('CAPACITY_EXCEEDED', '远端并发任务已满，请稍后重试');
     this.isBusy();
     for (const running of [...this.active.values(),...this.recovering.values()]) {
@@ -38,11 +44,11 @@ export class RunService {
     }
     const record = this.store.record(snapshot.sessionId);
     if (record.events.length >= 100000) fail('STATE_LIMIT', '此会话记录较多，请新建会话');
-    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model);
+    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images);
     let child;
     try { child = this.workerFactory(); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
-    const running = { child, runId, cwd:snapshot.cwd, result:null, stopping:false, timer:null };
+    const running = { child, runId, operation, cwd:snapshot.cwd, result:null, stopping:false, timer:null };
     this.active.set(snapshot.sessionId, running);
     child.on('message', message => this.handleWorker(snapshot.sessionId, running, message));
     child.on('error', () => {
@@ -54,7 +60,7 @@ export class RunService {
     try{if(Number.isInteger(child.pid))writeLease(this.store.directory(snapshot.sessionId),{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
-    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,sessionDir:this.store.directory(snapshot.sessionId),prompt,model,credential:{apiKey}}, error => {
+    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,sessionDir:this.store.directory(snapshot.sessionId),prompt,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential:{apiKey}}, error => {
       if (error && this.active.get(snapshot.sessionId)===running) { running.result={type:'run.failed',data:{code:'WORKER_START_FAILED',message:'无法向执行进程发送任务'}}; this.kill(running); }
     }); } catch {
       // Acceptance is durable already. A failed IPC handoff must not look like a rejected request.
@@ -67,14 +73,72 @@ export class RunService {
     const record=this.store.record(params.sessionId);
     const requestId=text(params.requestId,'请求标识',160);
     const entry=record.requests.get(requestId);
-    return entry?{accepted:true,runId:entry.runId}:{accepted:false};
+    return entry?{accepted:true,runId:entry.runId,...(entry.kind?{kind:entry.kind}:{}),...(entry.kind==='queue'?{status:record.snapshot.queue?.find(item=>item.requestId===requestId)?.status??'settled'}:{})}:{accepted:false};
+  }
+  compact(params){return this.start(params,'compact');}
+  enqueue(params){
+    const snapshot=this.store.snapshot(params.sessionId);
+    const runId=text(params.runId,'运行标识',160),requestId=text(params.requestId,'请求标识',160),prompt=text(params.prompt,'消息',32000);
+    const mode=params.mode;if(!['steer','followUp'].includes(mode))fail('INVALID_ARGUMENT','队列方式无效');
+    const images=imageReferences(params.images);
+    const hash=createHash('sha256').update(JSON.stringify({runId,prompt,mode,...(images.length?{images}:{})})).digest('hex');
+    const existing=this.store.existingRequest(snapshot.sessionId,requestId,hash);
+    if(existing)return {accepted:true,runId:existing.runId,requestId,duplicate:true};
+    readImageInputs(images,{metadataOnly:true});
+    const running=this.active.get(snapshot.sessionId);
+    if(!running||running.runId!==runId||running.stopping||running.result||running.operation==='compact')fail('RUN_CONFLICT','任务已结束或无法接受新消息，请刷新后发送');
+    const queue=snapshot.queue??[];if(queue.filter(item=>item.status==='queued').length>=20)fail('QUEUE_LIMIT','待执行消息已满，请等待或取消部分消息');
+    const item={requestId,runId,mode,prompt,...(images.length?{images}:{}),status:'queued',messageId:'user-'+runId+'-'+createHash('sha256').update(requestId).digest('hex').slice(0,16)};
+    this.store.append(snapshot.sessionId,runId,'session.queue',{queue:[...queue.filter(item=>item.status==='queued'),...queue.filter(item=>item.status!=='queued').slice(-30),item],request:{requestId,hash}});
+    this.sendControl(snapshot.sessionId,running,{type:'enqueue',item});
+    return {accepted:true,runId,requestId,duplicate:false};
+  }
+  cancelQueued(params){
+    const snapshot=this.store.snapshot(params.sessionId),requestId=text(params.requestId,'请求标识',160),runId=text(params.runId,'运行标识',160);
+    const item=snapshot.queue?.find(item=>item.requestId===requestId);
+    if(!item)fail('QUEUE_NOT_FOUND','队列消息不存在');
+    if(item.runId!==runId)fail('RUN_CONFLICT','运行任务已改变，请刷新');
+    const running=this.active.get(snapshot.sessionId);
+    if(item.status==='queued'&&running?.runId===runId&&!running.result)this.sendControl(snapshot.sessionId,running,{type:'queueCancel',requestId});
+    return {requested:true,requestId};
+  }
+  sendControl(sessionId,running,message){
+    const failed=()=>{if(this.active.get(sessionId)!==running||running.result)return;running.result={type:'run.interrupted',data:{code:'WORKER_IPC_FAILED',message:'执行进程通信中断，队列消息是否执行请先核对'}};this.kill(running);};
+    try{running.child.send(message,error=>{if(error)failed();});}catch{failed();}
+  }
+  updateQueue(sessionId,running,requestId,status,error){
+    if(!['delivered','cancelled','failed'].includes(status))return;
+    const queue=this.store.snapshot(sessionId).queue??[],item=queue.find(item=>item.requestId===requestId&&item.runId===running.runId);
+    if(!item||item.status!=='queued')return;
+    item.status=status;if(error)item.error=String(error).slice(0,1000);
+    this.store.append(sessionId,running.runId,'session.queue',{queue});
+  }
+  async forkSessionAt(params){
+    const source=this.store.snapshot(params.sourceSessionId);const target=params.targetSessionId;this.store.directory(target);
+    const messageId=text(params.messageId,'消息标识',240);
+    const existing=this.store.sessions.get(target)?.snapshot;
+    if(existing){if(existing.fork?.sourceSessionId===source.sessionId&&existing.fork?.messageId===messageId)return {snapshot:this.store.snapshot(target),draft:existing.fork.draft,duplicate:true};fail('SESSION_CONFLICT','目标会话已存在');}
+    this.isBusy();
+    if(source.activeRunId||this.active.has(source.sessionId)||this.recovering.has(source.sessionId)||this.mutating.has(source.sessionId)||this.mutating.has(target))fail('RUN_ACTIVE','请等当前任务结束后再创建分支');
+    const index=source.messages.findIndex(item=>item.id===messageId&&item.role==='user');const message=source.messages[index];
+    if(!message)fail('FORK_UNAVAILABLE','只能从已有的用户消息创建分支');
+    this.mutating.add(source.sessionId);this.mutating.add(target);
+    const stage=this.store.directory(target)+'.fork-'+randomUUID();
+    try{
+      await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,entryId:message.piEntryId,userMessages:source.messages.filter(item=>item.role==='user').map(item=>item.text),userIndex:source.messages.slice(0,index).filter(item=>item.role==='user').length});
+      const draft=message.text;const fork={sourceSessionId:source.sessionId,messageId,draft};
+      const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},source.messages.slice(0,index),fork);
+      return {snapshot,draft,duplicate:false};
+    }finally{this.mutating.delete(source.sessionId);this.mutating.delete(target);fs.rmSync(stage,{recursive:true,force:true});}
   }
   handleWorker(sessionId, running, message) {
     if (this.active.get(sessionId)!==running || !message || running.result) return;
     try {
       if (message.type === 'event') {
-        if (!['message.delta','message.completed','tool.started','tool.output','tool.completed'].includes(message.eventType)) return;
+        if (!['message.delta','message.completed','message.user','message.context','tool.started','tool.output','tool.completed','session.activity','session.usage'].includes(message.eventType)) return;
         this.store.append(sessionId,running.runId,message.eventType,message.data);
+      } else if(message.type==='queue'){
+        this.updateQueue(sessionId,running,message.requestId,message.status,message.error);
       } else if (message.type === 'end') {
         running.result = running.stopping ? {type:'run.stopped',data:{reason:'用户停止'}}
           : message.error ? {type:'run.failed',data:message.error} : {type:'run.completed',data:{}};

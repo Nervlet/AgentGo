@@ -1,3 +1,5 @@
+import { presentToolDiff, ToolDiffChunk, ToolDiffPresentation, toolDiffFileName, toolDiffNotice, toolDiffCount } from '../model/ToolDiffPresentation';
+import { ToolDiffView } from './ToolDiffView';
 import { ChatContentBlockState } from '../model/MarkdownPresentation';
 import { toolDisplayName, toolInputPreview } from '../model/ConversationPresentation';
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
@@ -10,6 +12,9 @@ export struct ConversationContentBlock {
   @Prop detailsInline: boolean = true;
   onBeforeResize: () => void = (): void => {};
   onContentChanged: () => void = (): void => {};
+  private cachedDiffSource: string = '';
+  private cachedDiffTruncated: boolean = false;
+  private cachedDiff?: ToolDiffPresentation;
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
   aboutToDisappear(): void { this.selections.dispose(); }
 
@@ -24,6 +29,28 @@ export struct ConversationContentBlock {
     if (this.block.status === 'interrupted') return '已中断';
     if (this.block.status === 'completed') return '完成';
     return '等待执行';
+  }
+
+  private toolTarget(): string {
+    return this.block.diff ? toolDiffFileName(this.block.diff.path) : toolInputPreview(this.block.input);
+  }
+  private diffPresentation(): ToolDiffPresentation {
+    const diff = this.block.diff;
+    if (!diff) return { chunks: [], truncated: false, parsed: false };
+    if (!this.cachedDiff || this.cachedDiffSource !== diff.patch || this.cachedDiffTruncated !== diff.truncated) {
+      this.cachedDiff = presentToolDiff(diff, this.block.id + ':');
+      this.cachedDiffSource = diff.patch; this.cachedDiffTruncated = diff.truncated;
+    }
+    return this.cachedDiff;
+  }
+  private diffChunks(): ToolDiffChunk[] { return this.diffPresentation().chunks; }
+  private diffNotice(): string {
+    return toolDiffNotice(this.block.diff, this.block.status, this.diffPresentation().truncated);
+  }
+  private accessibilityLabel(): string {
+    const diff = this.block.diff;
+    return toolDisplayName(this.block.toolName) + '，' + (diff ? diff.path + '，新增 ' + diff.added + ' 行，删除 ' + diff.removed + ' 行，' : '') +
+      this.statusLabel() + '，' + (this.block.expanded ? '收起详情' : '展开详情');
   }
 
   @Builder private selectableText(text: string, key: string) {
@@ -41,24 +68,38 @@ export struct ConversationContentBlock {
           else WorkbenchIcon({ name: this.block.status === 'completed' ? 'check' : this.block.status === 'failed' ? 'close' : 'terminal', iconSize: 14,
             color: this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted') })
           Text(toolDisplayName(this.block.toolName)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1)
-          Text(toolInputPreview(this.block.input)).fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text(this.toolTarget()).fontSize(12).fontColor($r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          Text(this.statusLabel()).fontSize(11).fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted'))
+          if (this.block.diff) {
+            Row({ space: 5 }) {
+              Text('+' + toolDiffCount(this.block.diff.added)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.success_color'))
+              Text('−' + toolDiffCount(this.block.diff.removed)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.error_color'))
+            }
+          } else {
+            Text(this.statusLabel()).fontSize(11).fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted'))
+          }
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-tool-' + this.block.id).width('100%').height(44).padding(0)
-        .backgroundColor(Color.Transparent).accessibilityText(toolDisplayName(this.block.toolName) + '，' + this.statusLabel() + '，' + (this.block.expanded ? '收起详情' : '展开详情'))
+        .backgroundColor(Color.Transparent).accessibilityText(this.accessibilityLabel())
         .onClick(() => this.toggle())
       if (this.block.expanded && this.detailsInline) {
         Column({ space: 6 }) {
-          if (this.block.input) {
+          if (this.block.diff) {
+            Text((this.diffPresentation().truncated ? (this.block.diff.patch.trim() ? '部分差异 · ' : '差异预览不可用 · ') : '') + this.block.diff.path).fontSize(11).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
+            ForEach(this.diffChunks(), (chunk: ToolDiffChunk) => { ToolDiffView({ chunk }) }, (chunk: ToolDiffChunk) => chunk.id)
+            if (this.diffNotice()) Text(this.diffNotice()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+          } else if ((this.block.toolName === 'write' || this.block.toolName === 'edit') && this.diffNotice()) {
+            Text(this.diffNotice()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+          }
+          if (this.block.input && !this.block.diff) {
             Text('输入').fontSize(11).fontColor($r('app.color.text_muted'))
             this.selectableText(this.block.input, 'input')
           }
-          if (this.block.output) {
+          if (this.block.output && (!this.block.diff || this.block.status === 'failed')) {
             Text('输出预览').fontSize(11).fontColor($r('app.color.text_muted'))
             this.selectableText(this.block.output, 'output')
-          } else if (this.block.status !== 'running') {
+          } else if (this.block.status !== 'running' && !this.block.diff) {
             Text('没有文本输出').fontSize(12).fontColor($r('app.color.text_muted'))
           }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, bottom: 10 })
@@ -71,7 +112,7 @@ export struct ConversationContentBlock {
     Column() {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 6 }) {
-          WorkbenchIcon({ name: 'agent', iconSize: 14 })
+          Image($r('app.media.agentgo_brand')).width(14).height(14).objectFit(ImageFit.Contain).borderRadius(3).clip(true).draggable(false).accessibilityLevel('no')
           Text('思考').fontSize(12).fontColor($r('app.color.text_secondary'))
           Text(this.block.text.trim().split('\n')[0]).fontSize(12).fontColor($r('app.color.text_muted'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)

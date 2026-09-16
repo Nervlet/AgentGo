@@ -8,6 +8,7 @@ export const dataOperations = { ADD: 'add', DELETE: 'delete', CHANGE: 'change', 
 export function conversationListModel(parser = parseMarkdown) {
   return loadEts('entry/src/main/ets/features/chat/model/ConversationListData.ets', {
     './MarkdownPresentation': presentationModel,
+    './ToolDiffPresentation': loadEts('entry/src/main/ets/features/chat/model/ToolDiffPresentation.ets', {}, { Observed: value => value }),
     '../../../vendor/chat-markdown/index': { parseMarkdown: parser }
   }, { Observed: value => value, DataOperationType: dataOperations });
 }

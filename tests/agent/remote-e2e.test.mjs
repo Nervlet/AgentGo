@@ -104,6 +104,8 @@ test('an old-version idle daemon is replaced through the existing shutdown gate 
  // A separate CLI/daemon fixture advertises the previous release version. It
  // exercises real sockets, locks and processes rather than mocking the upgrade RPC.
  await fs.cp(path.dirname(fileURLToPath(new URL('../../remote/src/cli.mjs',import.meta.url))),oldSrc,{recursive:true});
+ // The copied source uses the same installed runtime dependencies as a real release.
+ await fs.symlink(fileURLToPath(new URL('../../remote/node_modules',import.meta.url)),path.join(root,'old-release','node_modules'),'dir');
  const daemonFile=path.join(oldSrc,'daemon.mjs');const daemonSource=await fs.readFile(daemonFile,'utf8');
  assert.ok(daemonSource.includes("export const VERSION = '"+VERSION+"';"));
  await fs.writeFile(daemonFile,daemonSource.replace("export const VERSION = '"+VERSION+"';","export const VERSION = '0.1.1';"));

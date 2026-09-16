@@ -1,11 +1,11 @@
-import { attachmentPrompt, attachmentTarget } from '../workspace/TaskAttachment';
+import { attachmentPrompt, attachmentTarget, attachmentImageInputs } from '../workspace/TaskAttachment';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
-import { AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
-import { AgentEvent, AgentSnapshot, AgentModel, AgentResult, AgentParams } from './AgentProtocol';
-import { applyAgentEvent, validAgentMessage } from './AgentState';
+import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
+import { AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource } from './AgentProtocol';
+import { applyAgentEvent, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, copyAgentQueue, validAgentResources } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
 import { KnownHostsStore } from '../ssh/KnownHostsStore';
@@ -15,10 +15,11 @@ import { SshExecChannel } from '../ssh/SshExecChannel';
 import { RemoteBootstrap, RemoteInstallation, REMOTE_INSTALLATION_MISSING_SENTINEL, REMOTE_INSTALLATION_MISSING_EXIT_CODE } from './RemoteBootstrap';
 import { RemoteInstallationCache } from './RemoteInstallationCache';
 import { AgentRpcClient, AgentRemoteError } from './AgentRpcClient';
-import { AgentSessionCache, PendingAgentRun } from './AgentSessionCache';
+import { AgentSessionCache, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
 export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string;
-  snapshot?: AgentSnapshot; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[];
+  snapshot?: AgentSnapshot; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
+  queue: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity; forkDraft?: string;
 }
 export type AgentViewListener = (view: AgentView) => void;
 class RemoteInstallationMissingError extends Error {}
@@ -36,6 +37,7 @@ class ManagedAgent {
   generation: number = 0;
   sending: boolean = false;
   acceptedPrompt: string = '';
+  forkDraft?: string;
   connected: boolean = false;
   busy: boolean = false;
   status: string = '尚未连接 Agent';
@@ -46,6 +48,7 @@ class ManagedAgent {
   snapshot?: AgentSnapshot;
   sshState: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   tools: string[] = [];
+  capabilities: string[] = [];
   channel?: SshExecChannel;
   rpc?: AgentRpcClient;
   connecting?: Promise<void>;
@@ -112,6 +115,7 @@ export class AgentRuntime {
       session = new ManagedAgent(); session.taskId = taskId;
       try {
         const saved = this.cache.get(taskId);
+        session.forkDraft = saved.forkDraft;
         session.accountId = saved.pending?.accountId ?? saved.accountId;
         session.modelId = saved.pending?.model.modelId ?? saved.modelId ?? '';
         session.thinkingLevel = saved.pending ? (saved.pending.model.thinkingLevel ?? '') : (saved.thinkingLevel ?? '');
@@ -123,7 +127,18 @@ export class AgentRuntime {
   view(taskId: string): AgentView {
     const session = this.session(taskId);
     return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.status, error: session.error,
-      accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools };
+      accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
+      queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft };
+  }
+  private queueView(session: ManagedAgent): AgentQueuedMessage[] {
+    const queue = copyAgentQueue(session.snapshot?.queue);
+    try {
+      const pending = this.cache.get(session.taskId).control;
+      if (pending?.kind === 'queue' && !queue.some((entry: AgentQueuedMessage) => entry.requestId === pending.requestId))
+        queue.push({ requestId: pending.requestId, runId: pending.runId ?? '', mode: pending.mode ?? 'followUp',
+          prompt: pending.prompt, images: pending.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })), status: session.sending ? 'sending' : 'unknown', error: session.sending ? undefined : '发送结果待确认，请重连同步' });
+    } catch (_) {}
+    return queue;
   }
   subscribe(listener: AgentViewListener): void { this.listeners.add(listener); }
   unsubscribe(listener: AgentViewListener): void { this.listeners.delete(listener); }
@@ -144,10 +159,11 @@ export class AgentRuntime {
         throw new Error('此模型不支持所选推理强度');
       const level = agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? session.thinkingLevel);
       const record = this.cache.get(taskId);
+      if (record.control) throw new Error('请先确认或取消待处理操作，再切换模型');
       if (record.pending) {
         if (!session.connected || !session.rpc) throw new Error('请先重连，确认上次消息是否已被接受');
         const result = await session.rpc.request('run.lookup', { sessionId: taskId, requestId: record.pending.requestId });
-        if (result.accepted === true) session.acceptedPrompt = record.pending.prompt;
+        if (result.accepted === true) session.acceptedPrompt = record.pending.preserveDraft ? '' : record.pending.prompt;
         else if (result.accepted !== false) throw new Error('远端未能确认上次发送结果');
         record.pending = undefined; this.cache.put(record);
         if (result.accepted === true) await this.synchronize(session);
@@ -242,7 +258,8 @@ export class AgentRuntime {
     const target = this.target(task, host);
     this.prepareAutomaticTarget(session, this.automaticTarget(task, host));
     try {
-      const pending = this.cache.get(task.id).pending;
+      const record = this.cache.get(task.id);
+      const pending = record.pending ?? record.control ?? record.fork;
       if (pending && pending.target !== target) throw new Error('待确认请求属于原连接，请恢复原连接并同步，或在新的会话中使用此连接');
     } catch (error) {
       this.connectionFailed(session); session.error = (error as Error).message; this.publish(session);
@@ -342,6 +359,7 @@ export class AgentRuntime {
       bootstrap.remember(host, installation);
       const params: AgentParams = { sessionId: task.id, cwd: task.directory, projectId: task.projectId, title: task.title };
       const syncStarted = Date.now();
+      await this.restoreFork(session, task);
       const result = await this.attachedRequest(session, 'session.resume', params);
       if (session.generation !== generation) throw new Error('连接已取消');
       if (!result.snapshot) throw new Error('远端缺少会话快照');
@@ -361,8 +379,10 @@ export class AgentRuntime {
         const lookup = await this.attachedRequest(session, 'run.lookup', { sessionId: task.id, requestId: pending.pending.requestId });
         this.timing(generation, 'pending-lookup', Date.now() - lookupStarted);
         if (session.generation !== generation) throw new Error('连接已取消');
-        if (lookup.accepted) { session.acceptedPrompt = pending.pending.prompt; pending.pending = undefined; this.cache.put(pending); }
+        if (lookup.accepted) { session.acceptedPrompt = pending.pending.preserveDraft ? '' : pending.pending.prompt; pending.pending = undefined; this.cache.put(pending); }
       }
+      await this.reconcileControl(session);
+      if (session.generation !== generation) throw new Error('连接已取消');
       session.connected = true; complete = true; session.status = this.statusLabel(session.snapshot!);
       session.automaticFailures = 0; session.automaticRetryAt = 0;
       this.publish(session);
@@ -413,13 +433,15 @@ export class AgentRuntime {
     }
     if (!Array.isArray(hello.capabilities) || !hello.capabilities.includes('sessions.resume'))
       throw new Error('远端 Agent 缺少 sessions.resume 能力，请更新远端组件后重试');
+    session.capabilities = hello.capabilities.filter((value: string) => typeof value === 'string' && value.length <= 100).slice(0, 100);
   }
   private validSnapshot(snapshot: AgentSnapshot): boolean {
     if (!snapshot || typeof snapshot.sessionId !== 'string' || typeof snapshot.cwd !== 'string' ||
       typeof snapshot.projectId !== 'string' || typeof snapshot.title !== 'string' ||
       !['idle', 'running', 'failed', 'interrupted'].includes(snapshot.status) ||
       !Number.isSafeInteger(snapshot.latestSeq) || snapshot.latestSeq < 0 || typeof snapshot.updatedAt !== 'string' ||
-      !Array.isArray(snapshot.messages)) return false;
+      !Array.isArray(snapshot.messages) || !validAgentQueue(snapshot.queue) || !validAgentUsage(snapshot.usage) ||
+      !validAgentActivity(snapshot.activity)) return false;
     const active = snapshot.status === 'running';
     if (active ? typeof snapshot.activeRunId !== 'string' || !snapshot.activeRunId : snapshot.activeRunId !== null) return false;
     if (snapshot.lastError && (typeof snapshot.lastError.code !== 'string' || typeof snapshot.lastError.message !== 'string')) return false;
@@ -459,7 +481,17 @@ export class AgentRuntime {
       if (event.type === 'run.started' && event.data.requestId) {
         const local = this.cache.get(session.taskId);
         if (local.pending?.requestId === event.data.requestId) {
-          session.acceptedPrompt = local.pending.prompt; local.pending = undefined; this.cache.put(local);
+          session.acceptedPrompt = local.pending.preserveDraft ? '' : local.pending.prompt; local.pending = undefined; this.cache.put(local);
+        }
+      }
+      if (event.type === 'session.queue' || event.type === 'message.user' || event.type === 'run.started') {
+        const local = this.cache.get(session.taskId);
+        const pending = local.control;
+        if (pending && ((pending.kind === 'compact' && event.type === 'run.started' && event.data.requestId === pending.requestId) ||
+          (pending.kind === 'queue' && (event.data.requestId === pending.requestId ||
+            session.snapshot.queue?.some((entry: AgentQueuedMessage) => entry.requestId === pending.requestId))))) {
+          if (pending.kind === 'queue') session.acceptedPrompt = pending.prompt;
+          local.control = undefined; this.cache.put(local);
         }
       }
       session.status = this.statusLabel(session.snapshot);
@@ -479,15 +511,22 @@ export class AgentRuntime {
     } catch (error) { if (session.generation === generation) session.error = (error as Error).message; }
     finally { if (session.generation === generation) { session.synchronizing = false; this.publish(session); } }
   }
-  async send(task: TaskSession, host: HostProfile): Promise<void> {
+  async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false): Promise<void> {
     const session = this.session(task.id);
     if (session.busy || session.sending) throw new Error('正在准备连接，请稍候');
+    if (preserveDraft) {
+      const record = this.cache.get(task.id);
+      if (record.pending || record.control || record.fork || session.snapshot?.activeRunId) throw new Error('目标会话有运行中或待确认操作，请先处理');
+    }
     session.sending = true; session.error = ''; this.publish(session);
     let apiKey = ''; let requestSent = false; let pendingCreated = false; let operationGeneration = session.generation;
     const foregroundEpoch = this.foregroundEpoch;
     try {
       const before = this.cache.get(task.id);
+      if (before.control) throw new Error('请先重连确认或取消待处理操作，再发送新消息');
+      if (before.fork) throw new Error('正在恢复分支上下文，请先重连后发送');
       const prompt = before.pending ? before.pending.prompt : attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory));
+      const images = before.pending ? before.pending.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory));
       if (!prompt) return;
       if (!before.pending && !(await AgentAccountRuntime.store().list()).some((account: AgentAccountInfo) => validAgentProvider(account.provider)))
         throw new Error('请先在设置中配置模型供应商');
@@ -503,7 +542,7 @@ export class AgentRuntime {
       if (local.pending) {
         const lookup = await session.rpc!.request('run.lookup', { sessionId: task.id, requestId: local.pending.requestId });
         if (lookup.accepted === true) {
-          session.acceptedPrompt = local.pending.prompt; local.pending = undefined; this.cache.put(local); return;
+          session.acceptedPrompt = local.pending.preserveDraft ? '' : local.pending.prompt; local.pending = undefined; this.cache.put(local); return;
         }
         if (lookup.accepted !== false) throw new Error('远端未能确认上次发送结果');
       }
@@ -522,9 +561,14 @@ export class AgentRuntime {
         throw new Error('所选模型不在当前支持目录中，请在聊天中重新选择');
       if (local.pending && (local.pending.model.provider !== account.provider || local.pending.model.baseUrl !== account.baseUrl ||
         JSON.stringify(local.pending.model.config) !== JSON.stringify(account.config))) throw new Error('待确认消息的模型配置已变更，请先恢复原配置后重试');
+      if (images?.length) {
+        this.requireCapability(session, 'input.images');
+        if (agentProviderModels(model.provider as AgentProvider).find((item) => item.id === model.modelId)?.supportsImages === false)
+          throw new Error('当前模型不支持图片识别，请选择支持图片的模型后发送');
+      }
       pendingCreated = local.pending === undefined;
       const pending: PendingAgentRun = local.pending ?? { requestId: 'run-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
-        prompt, accountId: account.id, model, target: this.target(task, host) };
+        preserveDraft: preserveDraft || undefined, prompt, images: images?.length ? images : undefined, accountId: account.id, model, target: this.target(task, host) };
       local.enabled = true; local.accountId = account.id; local.modelId = model.modelId; local.thinkingLevel = model.thinkingLevel; local.pending = pending; this.cache.put(local);
       session.accountId = account.id; session.modelId = model.modelId; session.thinkingLevel = model.thinkingLevel ?? '';
       apiKey = await AgentAccountRuntime.store().readKeyForConnection(account.id);
@@ -533,14 +577,14 @@ export class AgentRuntime {
       if (!session.connected || !session.rpc) throw new Error('连接已断开，请重连后重试发送');
       requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
-        prompt: pending.prompt, model: pending.model, credential: { apiKey } });
+        prompt: pending.prompt, images: pending.images, model: pending.model, credential: { apiKey } });
       if (!result.accepted) throw new Error('远端尚未接受消息');
       local.pending = undefined; this.cache.put(local);
-      session.acceptedPrompt = pending.prompt;
+      session.acceptedPrompt = pending.preserveDraft ? '' : pending.prompt;
     } catch (error) {
       const rejected = requestSent && error instanceof AgentRemoteError &&
         ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'SDK_MISSING', 'SESSION_NOT_FOUND',
-          'RUN_ACTIVE', 'CAPACITY_EXCEEDED', 'WORKSPACE_BUSY', 'STATE_LIMIT'].includes((error as AgentRemoteError).code);
+          'RUN_ACTIVE', 'CAPACITY_EXCEEDED', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
       if ((pendingCreated && !requestSent) || rejected) {
         // Only definite non-delivery can release the outbox. Transport uncertainty retains its stable ID.
         try {
@@ -555,6 +599,200 @@ export class AgentRuntime {
         session.error = message;
       throw new Error(message);
     } finally { apiKey = ''; session.sending = false; this.publish(session); }
+  }
+  async resources(taskId: string): Promise<AgentResource[]> {
+    const session = this.session(taskId); this.requireCapability(session, 'session.resources');
+    const rpc = session.rpc; const generation = session.generation;
+    const result = await rpc!.request('session.resources', { sessionId: taskId });
+    if (session.rpc !== rpc || session.generation !== generation || !session.connected) throw new Error('连接已改变，请重新加载命令');
+    if (!validAgentResources(result.resources)) throw new Error('远端命令列表格式无效，请更新远端组件');
+    return result.resources!.map((item: AgentResource): AgentResource => ({ id: item.id, kind: item.kind,
+      name: item.name, description: item.description, path: item.path, command: item.command }));
+  }
+
+  private requireCapability(session: ManagedAgent, capability: string): void {
+    if (!session.connected || !session.rpc) throw new Error('请先重连以确认远端任务状态');
+    if (!session.capabilities.includes(capability)) throw new Error('远端暂不支持此能力，请更新远端组件后重试');
+  }
+  private async reconcileControl(session: ManagedAgent): Promise<boolean> {
+    const pending = this.cache.get(session.taskId).control;
+    if (!pending) return false;
+    const generation = session.generation; const rpc = session.rpc;
+    if (!rpc) throw new Error('请先重连确认待处理操作');
+    const result = await rpc.request('run.lookup', { sessionId: session.taskId, requestId: pending.requestId });
+    if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+    if (result.accepted !== true && result.accepted !== false) throw new Error('远端未能确认待处理操作');
+    if (!result.accepted) return false;
+    const record = this.cache.get(session.taskId);
+    if (record.control?.requestId === pending.requestId) {
+      record.control = undefined; this.cache.put(record);
+      if (pending.kind === 'queue') session.acceptedPrompt = pending.prompt;
+    }
+    return true;
+  }
+  private clearControl(taskId: string, requestId: string): void {
+    const record = this.cache.get(taskId);
+    if (record.control?.requestId === requestId) { record.control = undefined; this.cache.put(record); }
+  }
+  private rejectedControl(error: Error): boolean {
+    return error instanceof AgentRemoteError && ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'SDK_MISSING',
+      'SESSION_NOT_FOUND', 'RUN_ACTIVE', 'RUN_NOT_ACTIVE', 'RUN_NOT_FOUND', 'RUN_MISMATCH', 'CAPACITY_EXCEEDED',
+      'QUEUE_FULL', 'QUEUE_LIMIT', 'RUN_CONFLICT', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
+  }
+  async enqueue(task: TaskSession, host: HostProfile, mode: AgentQueueMode): Promise<void> {
+    const session = this.session(task.id);
+    this.requireCapability(session, 'runs.queue');
+    if (session.target !== this.target(task, host)) throw new Error('当前连接已变更，请先重连');
+    if (session.busy || session.sending) throw new Error('正在处理上一项操作，请稍候');
+    if (mode !== 'steer' && mode !== 'followUp') throw new Error('请选择补充指导或后续执行');
+    session.sending = true; session.error = ''; this.publish(session);
+    const generation = session.generation; const rpc = session.rpc!;
+    let requestId = ''; let sent = false; let created = false;
+    try {
+      let record = this.cache.get(task.id);
+      if (record.pending || record.fork || (record.control && record.control.kind !== 'queue'))
+        throw new Error('请先确认上一项待处理操作');
+      if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
+      record = this.cache.get(task.id);
+      const prompt = record.control?.prompt ?? attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory));
+      const images = record.control ? record.control.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory));
+      if (images?.length) this.requireCapability(session, 'input.images');
+      if (!prompt.trim()) return;
+      const runId = session.snapshot?.activeRunId;
+      if (!runId) throw new Error('当前任务已结束，请直接发送消息');
+      if (record.control && (record.control.target !== session.target || record.control.runId !== runId))
+        throw new Error('待确认消息属于之前的任务，请先取消后重新发送');
+      created = !record.control;
+      const pending: PendingAgentControl = record.control ?? { requestId: 'queue-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
+        kind: 'queue', target: session.target, runId, prompt, mode, images: images?.length ? images : undefined };
+      requestId = pending.requestId; record.control = pending; this.cache.put(record); this.publish(session);
+      if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error('连接已取消');
+      sent = true;
+      const result = await rpc.request('run.enqueue', { sessionId: task.id, runId: pending.runId, requestId,
+        prompt: pending.prompt, mode: pending.mode, images: pending.images });
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+      if (result.accepted !== true) throw new Error('远端未能确认消息是否已加入队列');
+      const stillPending = this.cache.get(task.id).control?.requestId === requestId;
+      this.clearControl(task.id, requestId);
+      if (stillPending) session.acceptedPrompt = pending.prompt;
+      await this.synchronize(session);
+    } catch (error) {
+      // A sequenced queue event can confirm acceptance before a transport loses the RPC reply.
+      if (sent && requestId && session.generation === generation &&
+        this.cache.get(task.id).control?.requestId !== requestId) return;
+      if (requestId && ((created && !sent) || this.rejectedControl(error as Error))) this.clearControl(task.id, requestId);
+      if (session.generation === generation) session.error = (error as Error).message;
+      throw new Error((error as Error).message);
+    } finally { session.sending = false; this.publish(session); }
+  }
+  async cancelQueued(taskId: string, requestId: string): Promise<void> {
+    const session = this.session(taskId); this.requireCapability(session, 'runs.queue');
+    if (session.busy || session.sending) throw new Error('正在处理上一项操作，请稍候');
+    const record = this.cache.get(taskId); const pending = record.control;
+    const entry = session.snapshot?.queue?.find((item: AgentQueuedMessage) => item.requestId === requestId);
+    if ((!pending || pending.kind !== 'queue' || pending.requestId !== requestId) && (!entry || entry.status !== 'queued'))
+      throw new Error('该消息已处理，请刷新后查看');
+    const generation = session.generation; const rpc = session.rpc!;
+    session.sending = true; this.publish(session);
+    try {
+      if (pending?.requestId === requestId) {
+        const accepted = await this.reconcileControl(session);
+        if (!accepted) { this.clearControl(taskId, requestId); return; }
+      }
+      const result = await rpc.request('run.queueCancel', { sessionId: taskId, runId: entry?.runId ?? pending?.runId, requestId });
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+      if (result.requested !== true) throw new Error('远端未能确认取消结果，请重连同步');
+      await this.synchronize(session);
+    } finally { session.sending = false; this.publish(session); }
+  }
+  async compact(taskId: string): Promise<void> {
+    const session = this.session(taskId); this.requireCapability(session, 'session.compact');
+    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('请在当前任务结束后整理上下文');
+    session.busy = true; session.error = ''; this.publish(session);
+    const generation = session.generation; const rpc = session.rpc!;
+    let apiKey = ''; let sent = false; let requestId = ''; let created = false;
+    try {
+      let record = this.cache.get(taskId);
+      if (record.pending || record.fork || (record.control && record.control.kind !== 'compact'))
+        throw new Error('请先确认上一项待处理操作');
+      if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
+      record = this.cache.get(taskId);
+      const accounts = await AgentAccountRuntime.store().list();
+      const selectedId = session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
+      const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);
+      if (!account || !validAgentProvider(account.provider)) throw new Error('请先配置模型供应商');
+      const modelId = agentSessionModelId(account, session.modelId);
+      if (!agentProviderModels(account.provider).some((item) => item.id === modelId))
+        throw new Error('所选模型已不可用，请重新选择');
+      const model: AgentModel = { provider: account.provider, modelId, baseUrl: account.baseUrl, config: account.config,
+        thinkingLevel: agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel) };
+      apiKey = await AgentAccountRuntime.store().readKeyForConnection(account.id);
+      if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error('连接已取消');
+      created = !record.control;
+      const pending: PendingAgentControl = record.control ?? { requestId: 'compact-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
+        kind: 'compact', target: session.target, prompt: '' };
+      requestId = pending.requestId; record.control = pending; this.cache.put(record);
+      sent = true;
+      const result = await rpc.request('session.compact', { sessionId: taskId, requestId, model, credential: { apiKey } });
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+      if (result.accepted !== true) throw new Error('远端未能确认上下文整理是否开始');
+      this.clearControl(taskId, requestId); await this.synchronize(session);
+    } catch (error) {
+      // run.started is authoritative even when its acceptance reply was lost.
+      if (sent && requestId && session.generation === generation &&
+        this.cache.get(taskId).control?.requestId !== requestId) return;
+      if (requestId && ((created && !sent) || this.rejectedControl(error as Error))) this.clearControl(taskId, requestId);
+      if (session.generation === generation) session.error = (error as Error).message;
+      throw new Error((error as Error).message);
+    } finally { apiKey = ''; if (session.generation === generation) { session.busy = false; this.publish(session); } }
+  }
+  private async restoreFork(session: ManagedAgent, task: TaskSession): Promise<void> {
+    const record = this.cache.get(task.id); const fork = record.fork;
+    if (!fork) return;
+    if (!session.capabilities.includes('session.fork')) throw new Error('远端暂不支持恢复分支，请更新远端组件');
+    const generation = session.generation; const rpc = session.rpc!;
+    const result = await rpc.request('session.fork', { sourceSessionId: fork.sourceSessionId, targetSessionId: task.id,
+      messageId: fork.messageId, projectId: task.projectId, title: task.title });
+    if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+    if (!result.snapshot || typeof result.draft !== 'string') throw new Error('远端分支上下文不完整，请重连恢复');
+    this.acceptSnapshot(session, result.snapshot, true);
+    record.fork = undefined; record.forkDraft = result.draft; this.cache.put(record); session.forkDraft = result.draft;
+  }
+  acknowledgeForkDraft(taskId: string): void {
+    const record = this.cache.get(taskId);
+    if (record.forkDraft !== undefined) { record.forkDraft = undefined; this.cache.put(record); }
+    const session = this.session(taskId); session.forkDraft = undefined;
+  }
+  async fork(sourceTask: TaskSession, host: HostProfile, messageId: string, targetTask: TaskSession): Promise<string> {
+    const source = this.session(sourceTask.id); this.requireCapability(source, 'session.fork');
+    if (source.busy || source.sending || source.snapshot?.activeRunId) throw new Error('请在当前任务结束后创建分支');
+    if (sourceTask.id === targetTask.id || sourceTask.projectId !== targetTask.projectId ||
+      sourceTask.directory !== targetTask.directory || source.target !== this.target(sourceTask, host))
+      throw new Error('会话分支必须保留当前项目和工作目录');
+    const message = source.snapshot?.messages.find((item) => item.id === messageId && item.role === 'user');
+    if (!message) throw new Error('该用户消息已不存在，请刷新后重试');
+    const sourceRecord = this.cache.get(sourceTask.id);
+    if (sourceRecord.pending || sourceRecord.control || sourceRecord.fork) throw new Error('请先确认上一项待处理操作');
+    const target = this.session(targetTask.id); const record = this.cache.get(targetTask.id);
+    if (record.enabled && (!record.fork || record.fork.sourceSessionId !== sourceTask.id || record.fork.messageId !== messageId))
+      throw new Error('目标会话已存在，请恢复已有分支');
+    record.enabled = true; record.accountId = source.accountId; record.modelId = source.modelId || undefined;
+    record.thinkingLevel = source.thinkingLevel || undefined;
+    record.fork = { sourceSessionId: sourceTask.id, messageId, target: this.target(targetTask, host) };
+    this.cache.put(record);
+    target.sourceTask = targetTask; target.hostId = host.id; target.target = this.target(targetTask, host);
+    target.accountId = source.accountId; target.modelId = source.modelId; target.thinkingLevel = source.thinkingLevel;
+    const generation = source.generation; const rpc = source.rpc!;
+    source.busy = true; this.publish(source);
+    try {
+      const result = await rpc.request('session.fork', { sourceSessionId: sourceTask.id, targetSessionId: targetTask.id,
+        messageId, projectId: targetTask.projectId, title: targetTask.title });
+      if (source.generation !== generation || source.rpc !== rpc) throw new Error('连接已取消');
+      if (!result.snapshot || typeof result.draft !== 'string') throw new Error('远端分支上下文不完整，请重连恢复');
+      this.acceptSnapshot(target, result.snapshot);
+      record.fork = undefined; record.forkDraft = result.draft; this.cache.put(record); target.forkDraft = result.draft; this.publish(target);
+      return result.draft;
+    } finally { if (source.generation === generation) { source.busy = false; this.publish(source); } }
   }
   async verify(account: AgentAccountInfo, task: TaskSession | undefined): Promise<AgentAccountValidation> {
     if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请在设置中重新选择');
@@ -591,7 +829,7 @@ export class AgentRuntime {
     if (!record.enabled) return;
     const session = this.session(taskId);
     if (!session.connected || !session.snapshot) throw new Error('请先恢复并重连此会话，确认远端任务状态后再清理历史');
-    if (session.busy || session.sending || session.snapshot.activeRunId || record.pending)
+    if (session.busy || session.sending || session.snapshot.activeRunId || record.pending || record.control || record.fork)
       throw new Error('此会话仍有执行中或待确认的任务，请先处理完成再清理历史');
   }
   forget(taskId: string): void {

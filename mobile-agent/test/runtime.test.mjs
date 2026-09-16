@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createPhoneRuntime, recoverMessages } from '../src/runtime.mjs';
+import { createNativeFetch } from '../src/transport.mjs';
+import { AssistantMessageEventStream } from '@earendil-works/pi-ai';
+const scope = { taskId: 'global-test', runId: 'run-test' };
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+test('native Fetch streams UTF-8 before completion and respects status/headers', async () => {
+  const sent = []; const t = createNativeFetch(v => sent.push(v), scope);
+  const pending = t.fetch('https://model.example/v1', { method: 'POST', body: '{}' }); await tick();
+  const id = sent[0].id;
+  t.receive({kind:'http.headers',id,status:200,headers:{'content-type':'text/event-stream','content-encoding':'gzip'}});
+  const response = await pending; assert.equal(response.status,200); assert.equal(response.headers.get('content-encoding'),null);
+  const reader = response.body.getReader(); const bytes = new TextEncoder().encode('你好');
+  t.receive({kind:'http.chunk',id,data:Buffer.from(bytes.slice(0,2)).toString('base64')});
+  assert.deepEqual((await reader.read()).value,bytes.slice(0,2));
+  t.receive({kind:'http.chunk',id,data:Buffer.from(bytes.slice(2)).toString('base64')});
+  assert.deepEqual((await reader.read()).value,bytes.slice(2));
+  t.receive({kind:'http.end',id}); assert.equal((await reader.read()).done,true);
+});
+test('native Fetch preserves non-2xx errors and abort cancels native work', async () => {
+  const sent=[];const t=createNativeFetch(v=>sent.push(v),scope);const controller=new AbortController();
+  const pending=t.fetch('https://model.example/v1',{signal:controller.signal});const rejection=assert.rejects(pending,{name:'AbortError'});
+  await tick();controller.abort();await rejection;assert.ok(sent.some(v=>v.kind==='http.cancel'));
+  const failed=t.fetch('https://model.example/v1');await tick();const id=sent.at(-1).id;
+  t.receive({kind:'http.headers',id,status:401,headers:{}});t.receive({kind:'http.chunk',id,data:btoa('invalid key')});t.receive({kind:'http.end',id});
+  const response=await failed;assert.equal(response.ok,false);assert.equal(await response.text(),'invalid key');
+});
+test('restoring an interrupted mutation adds an uncertain result without repeating the call',()=>{
+  const call={role:'assistant',content:[{type:'toolCall',id:'t1',name:'archive_session',arguments:{sessionId:'other',archived:true}}]};
+  const restored=recoverMessages([{role:'user',content:'archive'},call]);assert.equal(restored.length,3);
+  assert.equal(restored[2].toolCallId,'t1');assert.equal(restored[2].isError,true);assert.match(restored[2].content[0].text,/不要自动重复/);
+  assert.equal(recoverMessages(restored).length,3);
+});
+const model={id:'fake',name:'Fake',provider:'test',api:'openai-completions',baseUrl:'https://model.example/v1',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:32000,maxTokens:1000};
+function answer(content,stopReason='stop') {return {role:'assistant',content,api:model.api,provider:model.provider,model:model.id,stopReason,timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};}
+function stream(message) { const s=new AssistantMessageEventStream(); queueMicrotask(()=>{s.push({type:'start',partial:message});s.push({type:'done',reason:message.stopReason,message});s.end(message);});return s; }
+test('actual Pi Agent executes native tool, persists before mutation, then continues the model',async()=>{
+  const packets=[];let turns=0;let runtime;let finish;
+  const completed=new Promise(r=>{finish=r;});
+  runtime=createPhoneRuntime(packet=>{
+    packets.push(packet);
+    if(packet.kind==='checkpoint'||packet.kind==='tool')queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:packet.id,result:packet.kind==='tool'?'[]':''}));
+    if(packet.type?.startsWith('run.'))finish(packet);
+  },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'list-1',name:'list_projects',arguments:{}}],'toolUse'):answer([{type:'text',text:'没有项目'}]))}});
+  runtime.receive({...scope,kind:'start',prompt:'列出项目',context:'[]',selection:{provider:'test',modelId:'fake'}});
+  const end=await completed;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,2);
+  const tool=packets.findIndex(p=>p.kind==='tool');assert.ok(tool>0);assert.ok(packets.slice(0,tool).some(p=>p.kind==='checkpoint'&&p.context.includes('list-1')));
+  assert.equal(packets.filter(p=>p.kind==='tool').length,1);assert.ok(packets.some(p=>p.type==='tool.completed'));
+  const context=JSON.parse(packets.filter(p=>p.kind==='checkpoint').at(-1).context);
+  assert.ok(context.some(m=>m.role==='toolResult'&&m.toolCallId==='list-1'));
+});
+test('actual Pi validation rejects invalid native tool arguments without invoking business service',async()=>{
+  let turns=0;const calls=[];let runtime;let finish;const done=new Promise(r=>finish=r);
+  runtime=createPhoneRuntime(p=>{calls.push(p);if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:p.id}));if(p.type?.startsWith('run.'))finish(p);},
+    {models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'bad',name:'archive_session',arguments:{sessionId:'a',archived:'yes'}}],'toolUse'):answer([{type:'text',text:'参数错误'}]))}});
+  runtime.receive({...scope,kind:'start',prompt:'测试',context:'[]',selection:{provider:'test',modelId:'fake'}});
+  await done;assert.equal(calls.filter(p=>p.kind==='tool').length,0);assert.ok(calls.some(p=>p.type==='tool.completed'&&p.data.isError));
+});
+
+
+test('real Pi DeepSeek adapter completes over native bridge with a credential reference and custom endpoint', async()=>{
+  const packets=[];let runtime;let finish;const done=new Promise(r=>finish=r);
+  runtime=createPhoneRuntime(p=>{
+    packets.push(p);
+    if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:p.id}));
+    if(p.kind==='http')queueMicrotask(()=>{
+      runtime.receive({...scope,kind:'http.headers',id:p.id,status:200,headers:{'content-type':'text/event-stream'}});
+      const chunk={id:'c1',object:'chat.completion.chunk',created:100,model:'deepseek-v4-flash',choices:[{index:0,delta:{role:'assistant',content:'手机已就绪'},finish_reason:null}]};
+      const end={...chunk,choices:[{index:0,delta:{},finish_reason:'stop'}]};
+      const data='data: '+JSON.stringify(chunk)+'\n\ndata: '+JSON.stringify(end)+'\n\ndata: [DONE]\n\n';
+      runtime.receive({...scope,kind:'http.chunk',id:p.id,data:Buffer.from(data).toString('base64')});
+      runtime.receive({...scope,kind:'http.end',id:p.id});
+    });
+    if(p.type?.startsWith('run.'))finish(p);
+  });
+  runtime.receive({...scope,kind:'start',prompt:'你好',context:'[]',selection:{provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'https://custom.example/v1',thinkingLevel:'off'}});
+  const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));
+  const request=packets.find(p=>p.kind==='http');assert.equal(request.url,'https://custom.example/v1/chat/completions');
+  assert.equal(request.headers.authorization,'Bearer agentgo-key-'+scope.runId);
+  assert.ok(packets.some(p=>p.type==='message.delta'&&p.data.delta==='手机已就绪'));
+});

@@ -13,6 +13,8 @@ import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 // Layout and tabs only. SSH lifetime is owned by SshSessionManager.
 @Component
 export struct ToolWorkspacePane {
+  @StorageProp('appAccentColor') private accent: string = '#4B78E6';
+  @StorageProp('appAccentBackground') private accentBackground: string = '#EAF0FF';
   @Prop @Watch('onWorkspaceChanged') workspace: ProjectWorkspace;
   @Prop task: TaskSession;
   @Prop host: HostProfile;
@@ -318,16 +320,16 @@ export struct ToolWorkspacePane {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 5 }) {
         WorkbenchIcon({ name: this.toolIcon(tab.kind), iconSize: 18,
-          color: this.railEntrySelected(tab) ? $r('app.color.text_primary') : $r('app.color.text_secondary') })
+          color: this.railEntrySelected(tab) ? this.accent : $r('app.color.text_secondary') })
         if (this.paneWidth >= 440) {
           Text(this.toolLabel(tab)).fontSize(12)
-            .fontColor(this.railEntrySelected(tab) ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+            .fontColor(this.railEntrySelected(tab) ? this.accent : $r('app.color.text_secondary'))
             .maxLines(1)
         }
       }.justifyContent(FlexAlign.Center)
     }.id('tool-rail-' + tab.id).width(this.toolTabWidth()).height(44).padding(0).borderRadius(0)
-      .backgroundColor(this.railEntrySelected(tab) ? $r('app.color.selected_background') : Color.Transparent)
-      .border({ width: { bottom: 2 }, color: this.railEntrySelected(tab) ? $r('app.color.text_secondary') : Color.Transparent })
+      .backgroundColor(this.railEntrySelected(tab) ? this.accentBackground : Color.Transparent)
+      .border({ width: { bottom: 2 }, color: this.railEntrySelected(tab) ? this.accent : Color.Transparent })
       .accessibilityText(tab.label + (this.railEntrySelected(tab) ? '，已选中' : ''))
       .onClick((): void => this.openRailEntry(tab))
   }

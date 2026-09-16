@@ -1046,3 +1046,49 @@ test('malformed structured history cannot overwrite the last valid saved convers
     assert.deepEqual(normalize(await h.restart().load()), normalize(original));
   }
 });
+
+
+test('fork preview and original draft attachments survive restart with only known fields', async () => {
+  const h = harness(); const state = h.model.currentWorkbench(); const task = state.tasks[0];
+  const attachment = { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', name: 'notes.txt', size: 1, transferred: 1,
+    status: 'ready', remotePath: '/tmp/notes.txt', target: 'host', error: '', privateExtra: 'not-persisted-sentinel' };
+  task.draft = 'Edited branch'; task.attachments = [];
+  task.forkDraft = { messageId: task.messages[0].id, sourceLabel: task.title, originalDraft: 'Original input',
+    originalAttachments: [attachment], privateExtra: 'not-persisted-sentinel' };
+  task.messages[0].piEntryId = 'pi-user-entry';
+  await h.store.save(state); task.forkDraft.originalDraft = 'Later mutation';
+  const loaded = await h.restart().load(); const restored = loaded.tasks[0];
+  assert.equal(restored.draft, 'Edited branch'); assert.equal(restored.forkDraft.originalDraft, 'Original input');
+  assert.equal(restored.forkDraft.originalAttachments[0].id, attachment.id);
+  assert.equal(restored.forkDraft.originalAttachments[0].privateExtra, undefined);
+  assert.equal(restored.messages[0].piEntryId, 'pi-user-entry');
+  assert.equal(restored.forkDraft.privateExtra, undefined);
+  for (const value of h.savedValues()) assert.ok(!value.includes('not-persisted-sentinel'));
+});
+
+test('pending fork identity survives restart before RPC routing and cannot point at its own session', async () => {
+  const h = harness(); const state = h.model.currentWorkbench(); const source = state.tasks[0]; const target = state.tasks[1];
+  source.forkDraft = { messageId: source.messages[0].id, sourceLabel: source.title, originalDraft: 'Original', targetTaskId: target.id };
+  target.forkOrigin = { sourceTaskId: source.id, messageId: source.messages[0].id, contextReady: false };
+  await h.store.save(state); const restored = await h.restart().load();
+  assert.deepEqual(normalize(restored.tasks[1].forkOrigin), normalize(target.forkOrigin));
+  assert.equal(restored.tasks[0].forkDraft.targetTaskId, target.id);
+  target.forkOrigin.sourceTaskId = target.id; await assert.rejects(h.store.save(state));
+  assert.equal((await h.restart().load()).tasks[1].forkOrigin.sourceTaskId, source.id);
+});
+
+
+test('global conversations persist without any host, project or workspace and retain their scope after rename/archive',async()=>{
+  const h=harness();const state=h.model.emptyWorkbench();const task=h.model.newGlobalTask();task.draft='未发送草稿';
+  state.tasks=[task];state.selectedTaskId=task.id;await h.store.save(state);
+  const restored=await h.store.load();assert.equal(restored.tasks[0].scope,'global');assert.equal(restored.tasks[0].draft,'未发送草稿');assert.equal(restored.hosts.length,0);assert.equal(restored.projects.length,0);
+  const management=loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets',{'./WorkbenchModels':h.model});
+  let next=management.renameTask(restored,task.id,'我的全局会话');next=management.setTaskArchived(next,task.id,true);await h.store.save(next);
+  next=management.setTaskArchived(await h.store.load(),task.id,false);assert.equal(next.tasks[0].scope,'global');assert.equal(next.selectedTaskId,task.id);
+  await h.store.save(next);assert.equal((await h.store.load()).tasks[0].title,'我的全局会话');
+});
+test('global scope cannot smuggle an SSH address or project binding into persistence',async()=>{
+  const h=harness();const state=h.model.emptyWorkbench();const task=h.model.newGlobalTask();state.tasks=[task];
+  for(const key of ['hostId','projectId','locationId','directory','project']) { const invalid=normalize(state);invalid.tasks[0][key]='unexpected';await assert.rejects(h.store.save(invalid),/不完整/); }
+  const valid=normalize(state);await h.store.save(valid);assert.equal((await h.store.load()).tasks.length,1);
+});

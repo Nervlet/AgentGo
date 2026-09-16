@@ -1,9 +1,18 @@
+import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource } from '../../../core/agent/AgentProtocol';
+import { ConversationSessionControl } from './ConversationSessionControl';
+import { ConversationQueueBar } from './ConversationQueueBar';
+import { ComposerActions } from './ComposerActions';
+import { insertResourceCommand } from '../model/ConversationResources';
+import { activityLabel } from '../model/ConversationSessionPresentation';
 import { TaskAttachment, attachmentSize, attachmentTarget } from '../../../core/workspace/TaskAttachment';
 import { common } from '@kit.AbilityKit';
+import { pasteboard } from '@kit.BasicServicesKit';
+import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../../workspace/service/RemoteWorkspaceRuntime';
 import { WorkspaceView } from '../../workspace/service/RemoteWorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ChatMessage, TaskSession, ToolKind, workspaceKey } from '../../../core/workspace/WorkbenchModels';
+import { ChatMessage, TaskSession, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { agentProviderLabel, AgentAccountInfo, agentProviderModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
@@ -23,18 +32,40 @@ import { ConversationAnchor, ConversationNavigationCache, conversationAnchors } 
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
 
 interface ConversationReadingPosition { rowId: string; offset: number; }
+interface ForkReadingPosition { rowId: string; offset: number; following: boolean; unseen: boolean; }
 
 /** Remote Agent conversation. Layout changes never create or stop a remote run. */
 @Component
 export struct ConversationPane {
+  @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
+  @StorageProp('appAccentColor') private accent: string = '#4B78E6';
+  @State private composerFocused: boolean = false;
+  @State private resolvedDirectory: string = '';
   @Prop
   @Watch('onTaskChanged')
   task: TaskSession;
-  @Prop @Watch('syncBranchContext') host: HostProfile;
+  @Prop @Watch('syncBranchContext') host: HostProfile | undefined = undefined;
   @Prop agentStatus: string = '未连接';
   @Prop agentError: string = '';
   @Prop @Watch('syncBranchContext') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
+  @Prop capabilities: string[] = [];
+  @Prop queue: AgentQueuedMessage[] = [];
+  @Prop usage: AgentUsage | undefined = undefined;
+  @Prop activity: AgentActivity | undefined = undefined;
+  @State private queueMode: 'steer' | 'followUp' = 'steer';
+  @State private queueModeOpen: boolean = false;
+  private globalSession(): boolean { return isGlobalTask(this.task); }
+  private inForkPreview(): boolean { return this.task.forkDraft !== undefined; }
+  private forkMessageId(): string { return this.task.forkDraft?.messageId ?? ''; }
+  private forkSourceLabel(): string { return this.task.forkDraft?.sourceLabel ?? ''; }
+  onCancelFork: () => void = () => {};
+  private displayedForkId: string = '';
+  private forkReadingPositions: Map<string, ForkReadingPosition> = new Map<string, ForkReadingPosition>();
+  onEnqueue: (mode: 'steer' | 'followUp') => void = () => {};
+  onCancelQueued: (requestId: string) => void = () => {};
+  onCompact: () => void = () => {};
+  onFork: (messageId: string) => void = () => {};
   @Prop accounts: AgentAccountInfo[] = [];
   @Prop selectedAccountId: string = '';
   @Prop selectedModelId: string = '';
@@ -56,6 +87,9 @@ export struct ConversationPane {
   onOpenTool: (kind: ToolKind) => void = (_kind: ToolKind): void => {};
   @Prop attachmentsBusy: boolean = false;
   onAddAttachments: () => void = (): void => {};
+  onAddImages: () => void = (): void => {};
+  onResources: () => Promise<AgentResource[]> = async () => [];
+  onRestoreQueuedImages: (entry: AgentQueuedMessage) => void = () => {};
   onRemoveAttachment: (id: string) => void = (_id: string): void => {};
   onRetryAttachment: (id: string) => void = (_id: string): void => {};
   onVoice: () => void = (): void => {};
@@ -76,6 +110,7 @@ export struct ConversationPane {
   private anchorRows: number[] = [];
   private followByTask: Map<string, boolean> = new Map<string, boolean>();
   private expandedProcesses: Set<string> = new Set<string>();
+  private expandedContentByTask: Map<string, Set<string>> = new Map<string, Set<string>>();
   private readingAnchorId: string = '';
   private readingAnchorOffset: number = 0;
   @State private displayedMessages: ChatMessageState[] = [];
@@ -111,6 +146,7 @@ export struct ConversationPane {
   }
 
   aboutToDisappear(): void {
+    this.rememberContentDisclosure();
     this.clearBranchContext();
     this.selections.dispose();
     this.cancelMeasurements();
@@ -126,23 +162,31 @@ export struct ConversationPane {
 
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
-    if (switched) { this.rememberScrollOffset(); this.cancelListRefresh(); }
-    const visible = conversationDisplayMessages(this.task.messages, this.running());
+    if (switched) { this.rememberContentDisclosure(); this.composerFocused = false; this.rememberScrollOffset(); this.cancelListRefresh(); }
+    const forkId = this.inForkPreview() ? this.forkMessageId() : '';
+    const forkChanged = !switched && this.displayedForkId !== forkId;
+    if (forkChanged && forkId && !this.displayedForkId) {
+      this.rememberReadingAnchor();
+      this.forkReadingPositions.set(this.task.id, { rowId: this.readingAnchorId, offset: this.readingAnchorOffset,
+        following: this.followLatest, unseen: this.hasUnseenOutput });
+    }
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview());
     const contentChanged = switched || this.messagesChanged(visible);
     if (contentChanged) {
       this.displayedMessages = updateChatMessages(switched ? [] : this.displayedMessages, visible);
       this.displayedMessages.forEach((message: ChatMessageState) => {
         if (message.kind === 'process') message.expanded = this.expandedProcesses.has(this.task.id + ':' + message.id);
       });
+      this.restoreContentDisclosure();
     }
     if (switched) this.navigationCache.clear();
     if (contentChanged) {
       this.anchors = conversationAnchors(visible.filter((message: ConversationDisplayMessage) => message.kind !== 'process'), this.navigationCache);
-      this.conversationTurns = this.task.messages.filter((message: ChatMessage) => message.role === 'user').length;
+      this.conversationTurns = this.previewMessages().filter((message: ChatMessage) => message.role === 'user').length;
     }
     if (switched) {
-      this.composerComposing = false;
-      this.modelPickerOpen = false;
+      this.composerComposing = false; this.queueMode = 'steer';
+      this.modelPickerOpen = false; this.queueModeOpen = false;
       this.cancelNavigation();
       this.cancelScroll();
       this.cancelMeasurements();
@@ -164,6 +208,14 @@ export struct ConversationPane {
       this.scheduleListRefresh();
       this.onAgentContentChanged();
     }
+    if (forkChanged) {
+      this.cancelNavigation(); this.cancelScroll(); this.userScrolling = false; this.refreshList();
+      const reading = forkId ? undefined : this.forkReadingPositions.get(this.task.id);
+      this.followLatest = reading?.following ?? true; this.hasUnseenOutput = reading?.unseen ?? false;
+      this.readingAnchorId = reading?.rowId ?? ''; this.readingAnchorOffset = reading?.offset ?? 0;
+      this.scheduleScroll();
+    }
+    this.displayedForkId = forkId;
     if (switched || this.branchTaskStatus !== this.task.status) {
       this.branchTaskStatus = this.task.status; this.syncBranchContext();
     }
@@ -200,6 +252,43 @@ export struct ConversationPane {
     this.refreshList(); this.scheduleMeasurements();
   }
 
+  private rememberContentDisclosure(): void {
+    if (!this.visibleTaskId) return;
+    const expanded = this.expandedContentByTask.get(this.visibleTaskId) ?? new Set<string>();
+    let readingBlock = '';
+    this.displayedMessages.forEach((message: ChatMessageState) => {
+      message.items.concat(message.blocks).forEach((block) => {
+        if (block.type !== 'toolCall' && block.type !== 'thinking') return;
+        if (block.expanded) expanded.add(block.id); else expanded.delete(block.id);
+        if (block.expanded && this.readingAnchorId.startsWith(this.visibleTaskId + ':' + block.id + ':')) readingBlock = block.id;
+      });
+    });
+    // Retain recent disclosures, plus the current reading block, without caching entire transcripts.
+    if (readingBlock) { expanded.delete(readingBlock); expanded.add(readingBlock); }
+    const retained = new Set<string>(Array.from(expanded).slice(-512));
+    this.expandedContentByTask.delete(this.visibleTaskId);
+    if (retained.size > 0) this.expandedContentByTask.set(this.visibleTaskId, retained);
+    while (this.expandedContentByTask.size > 32) {
+      this.expandedContentByTask.delete(Array.from(this.expandedContentByTask.keys())[0]);
+    }
+  }
+
+  private restoreContentDisclosure(): void {
+    const expanded = this.expandedContentByTask.get(this.task.id);
+    if (!expanded) return;
+    const active = new Set<string>();
+    this.displayedMessages.forEach((message: ChatMessageState) => {
+      message.items.concat(message.blocks).forEach((block) => {
+        if (block.type !== 'toolCall' && block.type !== 'thinking') return;
+        active.add(block.id); block.expanded = expanded.has(block.id);
+      });
+    });
+    // Fork preview temporarily hides later blocks; they remain available when preview is cancelled.
+    if (!this.inForkPreview()) expanded.forEach((id: string) => { if (!active.has(id)) expanded.delete(id); });
+    this.expandedContentByTask.delete(this.task.id);
+    if (expanded.size > 0) this.expandedContentByTask.set(this.task.id, expanded);
+  }
+
   private cancelListRefresh(): void { if (this.listTimer !== -1) clearTimeout(this.listTimer); this.listTimer = -1; }
   private scheduleListRefresh(): void {
     if (this.listTimer !== -1) return;
@@ -215,7 +304,7 @@ export struct ConversationPane {
     this.anchorRows = this.anchors.map((anchor: ConversationAnchor) => this.listData.messageIndex(anchor.messageId));
     this.contentHeight = this.listData.estimatedHeight();
   }
-  private contentDisclosureChanged(): void { this.refreshList(); this.scheduleMeasurements(); }
+  private contentDisclosureChanged(): void { this.rememberContentDisclosure(); this.refreshList(); this.scheduleMeasurements(); }
 
   private rememberReadingAnchor(): void {
     if (this.followLatest) { this.readingAnchorId = ''; return; }
@@ -231,7 +320,16 @@ export struct ConversationPane {
 
   private restoreReadingAnchor(): void {
     if (!this.readingAnchorId || this.followLatest || this.userScrolling || this.navigationActive || !this.paneVisible) return;
-    const index = this.listData.indexOf(this.readingAnchorId);
+    let index = this.listData.indexOf(this.readingAnchorId);
+    if (index < 0) {
+      // An evicted disclosure or a shortened diff may remove the saved slice; restore its tool header.
+      for (let candidate = 0; candidate < this.listData.totalCount(); candidate++) {
+        const row = this.listData.getData(candidate);
+        if (row.kind === 'content' && row.content && this.readingAnchorId.startsWith(this.task.id + ':' + row.content.id + ':')) {
+          index = candidate; this.readingAnchorId = row.id; this.readingAnchorOffset = 0; break;
+        }
+      }
+    }
     if (index < 0) return;
     this.restoringScroll = true;
     try {
@@ -421,6 +519,11 @@ export struct ConversationPane {
     this.readingPositions.set(this.visibleTaskId, { rowId: this.readingAnchorId, offset: 0 });
   }
 
+  private previewMessages(): ChatMessage[] {
+    if (!this.inForkPreview() || !this.forkMessageId()) return this.task.messages;
+    const index = this.task.messages.findIndex((message: ChatMessage) => message.id === this.forkMessageId());
+    return index < 0 ? this.task.messages : this.task.messages.slice(0, index + 1);
+  }
   private running(): boolean { return this.task.status === 'running' || this.task.status === 'waiting'; }
   private activeAccount(): AgentAccountInfo | undefined {
     return this.selectedAccountId ? this.accounts.find((account: AgentAccountInfo) => account.id === this.selectedAccountId) : this.accounts[0];
@@ -463,31 +566,102 @@ export struct ConversationPane {
     return account !== undefined && agentProviderModels(account.provider).some((model: AgentProviderModel) => this.isModelSelected(account.id, model.id));
   }
   private canSend(): boolean {
-    return this.agentConnected && !this.agentBusy && !this.running() && !this.composerComposing && this.modelAvailable() &&
-      !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== attachmentTarget(this.host, this.task.directory)) &&
+    return this.agentConnected && !this.agentBusy && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&
+      this.activity?.type !== 'compacting' && !this.composerComposing && this.modelAvailable() &&
+      !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== attachmentTarget(this.host!, this.task.directory)) &&
       (this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0);
   }
-  private send(): void { if (this.canSend()) { this.jumpToLatest(); this.onSend(); } }
+  private send(): void {
+    if (!this.canSend()) return;
+    this.jumpToLatest();
+    if (this.running()) this.onEnqueue(this.queueMode); else this.onSend();
+  }
+  private restoreQueuedEntry(entry: AgentQueuedMessage): void {
+    if (entry.images?.length) { this.onRestoreQueuedImages(entry); return; }
+    this.restoreQueued(entry.prompt);
+  }
+  private useCommand(command: string): void {
+    if (this.inForkPreview() && this.agentBusy) return;
+    this.onDraft(insertResourceCommand(this.task.draft, command), this.task.id);
+  }
+  private restoreQueued(prompt: string): void {
+    const draft = this.task.draft.trim();
+    this.onDraft(draft ? this.task.draft + '\n\n' + prompt : prompt, this.task.id);
+  }
+  // Keep the project composer stable while SSH restores capabilities and usage.
+  private showSessionControl(): boolean { return !this.globalSession() || this.capabilities.includes('session.usage'); }
+  private canFork(message: ChatMessageState): boolean {
+    return message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
+  }
   private placeholder(): string {
-    if (this.running()) return '继续写下一条任务…';
-    return '描述任务，或粘贴代码…';
+    if (this.inForkPreview()) return '修改这条问题，发送后创建分叉…';
+    if (this.running()) return this.queueMode === 'steer' ? '补充指导，在本轮响应后处理…' : '安排下一步，当前任务完成后执行…';
+    return this.globalSession() ? '管理会话、调整设置，或安排项目任务…' : '描述任务，或粘贴代码…';
   }
 
   private onPaneVisibilityChanged(): void {
-    if (!this.paneVisible) this.modelPickerOpen = false;
+    if (!this.paneVisible) { this.modelPickerOpen = false; this.queueModeOpen = false; }
     this.syncBranchContext();
   }
-  private modelPickerWidth(): number { return Math.min(360, Math.max(200, this.viewportWidth - 24)); }
+  private modelPickerWidth(): number {
+    return this.viewportWidth < 600 ? Math.max(120, this.viewportWidth - 16) : Math.min(380, this.viewportWidth - 24);
+  }
+  private showThinking(): boolean {
+    return this.historyWidth >= 420 * this.appearance.fontSize / 14 && this.thinkingOptions().length > 1 && this.activeThinkingLevel() !== 'off';
+  }
+  private measuredLabel(text: string, size: number): number {
+    const context = this.getUIContext();
+    return context.px2vp(Number(context.getMeasureUtils().measureTextSize({ textContent: text, fontSize: size + 'fp' }).width) || 0);
+  }
   private modelPillWidth(): number {
-    const contentWidth = modelDisplayName(this.activeModelName() || '选择模型').length * 7 +
-      (this.historyWidth >= 420 && this.thinkingOptions().length > 1 && this.activeThinkingLevel() !== 'off' ? 86 : 24);
-    return Math.min(contentWidth, 300, Math.max(72, this.historyWidth - 156));
+    const contentWidth = this.measuredLabel(modelDisplayName(this.activeModelName()) || '选择模型', 12) +
+      (this.showThinking() ? this.measuredLabel('思考·' + agentThinkingLabel(this.activeThinkingLevel()), 11) + 4 : 0) +
+      (this.activeAccount() ? 20 : 0) + 32;
+    return Math.min(contentWidth, 320 * this.appearance.fontSize / 14, Math.max(44, this.historyWidth - this.composerReservedWidth()));
+  }
+
+  private queueControls(): boolean { return this.running() && !this.inForkPreview() && this.capabilities.includes('runs.queue'); }
+  private queueSendLabelVisible(): boolean { return this.historyWidth >= 380 * this.appearance.fontSize / 14; }
+  private composerReservedWidth(): number {
+    return (this.globalSession() ? 112 : 156) + (this.showSessionControl() ? 44 : 0) + (this.queueControls() ? 44 + (this.queueSendLabelVisible() ? 20 : 0) : 0);
+  }
+  private selectQueueMode(mode: 'steer' | 'followUp'): void { this.queueMode = mode; this.queueModeOpen = false; }
+  private runStatusText(): string { return activityLabel(this.activity) || this.agentStatus; }
+  @Builder private queueModeMenu() {
+    Column({ space: 2 }) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        Row({ space: 10 }) {
+          WorkbenchIcon({ name: 'return', iconSize: 18 })
+          Column({ space: 3 }) {
+            Text('补充指导').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text('本轮响应后处理').fontSize(11).fontColor($r('app.color.text_secondary'))
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          if (this.queueMode === 'steer') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
+        }.width('100%').padding(10)
+      }.id('queue-mode-steer').width('100%').constraintSize({ minHeight: 56 }).padding(0)
+        .backgroundColor(this.queueMode === 'steer' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
+        .onClick(() => this.selectQueueMode('steer'))
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        Row({ space: 10 }) {
+          WorkbenchIcon({ name: 'history', iconSize: 18 })
+          Column({ space: 3 }) {
+            Text('稍后执行').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text('当前任务完成后处理').fontSize(11).fontColor($r('app.color.text_secondary'))
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          if (this.queueMode === 'followUp') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
+        }.width('100%').padding(10)
+      }.id('queue-mode-follow-up').width('100%').constraintSize({ minHeight: 56 }).padding(0)
+        .backgroundColor(this.queueMode === 'followUp' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
+        .onClick(() => this.selectQueueMode('followUp'))
+    }.width(Math.max(180, Math.min(270, this.historyWidth - 16))).padding(5).borderRadius(14)
+      .backgroundColor($r('app.color.panel_background')).border({ width: 1, color: $r('app.color.divider_color') })
   }
 
   @Builder private modelPicker() {
     ModelPickerCard({ accounts: this.accounts, accountId: this.activeAccount()?.id ?? '',
       modelId: this.activeModelId(), modelName: this.activeModelName(), thinkingLevel: this.activeThinkingLevel(),
       levels: this.thinkingOptions(), selectionEnabled: !this.running() && !this.agentBusy, availableHeight: this.viewportHeight,
+      availableWidth: this.modelPickerWidth(), visible: this.modelPickerOpen,
       onSelectModel: (accountId: string, modelId: string) => this.onSelectModel(accountId, modelId),
       onSelectThinking: (level: string) => this.chooseThinkingLevel(level),
       onAccounts: () => { this.modelPickerOpen = false; this.onAccounts(); },
@@ -498,11 +672,14 @@ export struct ConversationPane {
     // The tool shortcut stays independent of the global project sidebar handle.
     Row() {
       Blank().layoutWeight(1).hitTestBehavior(HitTestMode.None)
-      if (!this.toolsVisible) {
-        Button({ type: ButtonType.Normal }) {
-          WorkbenchIcon({ name: this.toolKind, iconSize: 18 })
+      if (!this.globalSession() && !this.toolsVisible) {
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
+          Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
+            .width(32).height(32).borderRadius(10)
+            .backgroundColor($r('app.color.sidebar_handle_background'))
+            .border({ width: 0.5, color: $r('app.color.divider_color'), radius: 10 })
         }.id('chat-open-tools').width(44).height(44).padding(0).borderRadius(12)
-          .backgroundColor($r('app.color.panel_background')).accessibilityText('展开工具区')
+          .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText('展开工具区')
           .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
       }
     }.width('100%').padding({ left: 4, right: 4, top: 4 }).alignItems(VerticalAlign.Top)
@@ -538,6 +715,7 @@ export struct ConversationPane {
   }
 
   private machineAddress(): string {
+    if (!this.host) return '';
     const hostname = this.host.hostname.includes(':') ? '[' + this.host.hostname + ']' : this.host.hostname;
     return this.host.username + '@' + hostname + (this.host.port === 22 ? '' : ':' + this.host.port);
   }
@@ -545,14 +723,15 @@ export struct ConversationPane {
   @Builder private welcome() {
     Column({ space: 16 }) {
       if (this.historyHeight >= 210) {
-        WorkbenchIcon({ name: 'session-start', iconSize: 56, color: $r('app.color.text_muted') })
+        Image($r('app.media.agentgo_brand')).width(56).height(56).objectFit(ImageFit.Contain).borderRadius(14).clip(true)
+          .draggable(false).accessibilityLevel('no')
       }
-      Text('想在 ' + this.task.project + ' 中完成什么？')
+      Text(this.globalSession() ? '今天想交给 AgentGo 什么？' : '想在 ' + this.task.project + ' 中完成什么？')
         .id('conversation-welcome-title').fontSize(this.historyWidth >= 560 ? 26 : 22)
         .fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         .textAlign(TextAlign.Center).width('100%').maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.historyHeight >= 150) {
-        Text('描述问题、编写代码或排查故障，从第一条消息开始。')
+        Text(this.globalSession() ? '管理 App、查看项目进度，或让不同会话协作。' : '描述问题、编写代码或排查故障，从第一条消息开始。')
           .fontSize(13).lineHeight(21).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center).width('100%')
       }
     }.id('conversation-welcome').width('100%').constraintSize({ maxWidth: 600 })
@@ -563,11 +742,11 @@ export struct ConversationPane {
   private clearBranchContext(): void {
     if (this.branchTimer !== -1) clearInterval(this.branchTimer);
     this.branchTimer = -1; this.detachBranch?.(); this.detachBranch = undefined;
-    this.branchHandle = undefined; this.branchKey = ''; this.gitBranch = '';
+    this.branchHandle = undefined; this.branchKey = ''; this.gitBranch = ''; this.resolvedDirectory = '';
   }
 
   private syncBranchContext(): void {
-    if (!this.branchForeground || !this.paneVisible || !this.host || this.host.removed || this.task.hostId !== this.host.id) {
+    if (this.globalSession() || !this.branchForeground || !this.paneVisible || !this.host || this.host.removed || this.task.hostId !== this.host.id) {
       this.clearBranchContext(); return;
     }
     const key = RemoteWorkspaceRuntime.hostKey(this.host) + '\0' + workspaceKey(this.task.hostId, this.task.directory);
@@ -578,7 +757,7 @@ export struct ConversationPane {
           this.host, workspaceKey(this.task.hostId, this.task.directory), this.task.directory);
         this.branchHandle = handle; this.branchKey = key;
         this.detachBranch = handle.controller.subscribe((view: WorkspaceView) => {
-          if (this.branchKey === key) this.gitBranch = view.branch;
+          if (this.branchKey === key) { this.gitBranch = view.branch; this.resolvedDirectory = view.rootPath; }
         });
       } catch (_) { return; }
     }
@@ -591,38 +770,60 @@ export struct ConversationPane {
     if (!handle || !this.branchForeground || !this.paneVisible) return;
     const phase = handle.connection.state.phase;
     // Optional context must not create a second manual authentication flow.
-    if (phase !== 'ready' && (!this.agentConnected || !this.host.credentialId || !['idle', 'closed', 'error'].includes(phase))) return;
+    if (phase !== 'ready' && (!this.agentConnected || !this.host?.credentialId || !['idle', 'closed', 'error'].includes(phase))) return;
     handle.controller.refreshBranch();
   }
 
-  @Builder private composerContext() {
-    Scroll() {
-      Row({ space: 12 }) {
-        Row({ space: 5 }) {
-          WorkbenchIcon({ name: 'server', iconSize: 14 })
-          Text(this.host.name).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
-        }.id('composer-machine').accessibilityText('机器：' + this.host.name + '，' + this.machineAddress())
-        Row({ space: 5 }) {
-          WorkbenchIcon({ name: 'folder', iconSize: 14 })
-          Text(this.task.directory).fontSize(12).fontColor($r('app.color.text_secondary'))
-            .maxLines(1).copyOption(CopyOptions.InApp)
-        }.id('composer-directory').accessibilityText('工作目录：' + this.task.directory)
-        if (this.gitBranch) {
-          Row({ space: 5 }) {
-            WorkbenchIcon({ name: 'git', iconSize: 14 })
-            Text(this.gitBranch).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
-          }.id('composer-branch').accessibilityText('Git 分支：' + this.gitBranch)
-        }
-      }.padding({ left: 6, right: 6 }).height(24).alignItems(VerticalAlign.Center)
-    }.id('composer-context').width('100%').height(24).align(Alignment.Start)
-      .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+  private displayDirectory(): string {
+    return this.resolvedDirectory || (this.task.directory.startsWith('/') ? this.task.directory : '连接后显示目录');
   }
 
+  private async showDirectory(): Promise<void> {
+    const path = this.resolvedDirectory || this.task.directory;
+    try {
+      const result = await this.getUIContext().getPromptAction().showDialog({ title: '工作目录', message: path,
+        buttons: [{ text: '关闭', color: this.accent }, { text: '复制路径', color: this.accent }] });
+      if (result.index === 1) await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, path));
+    } catch (_) {}
+  }
+
+  @Builder private composerContext() {
+    if (this.globalSession()) {
+      Row({ space: 6 }) {
+        Image($r('app.media.agentgo_brand')).width(15).height(15).borderRadius(4).clip(true).draggable(false)
+        Text('全局会话').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text('·').fontSize(12).fontColor($r('app.color.text_muted'))
+        Text('手机执行').fontSize(12).fontColor($r('app.color.text_muted'))
+      }.id('composer-global-context').width('100%').height(24).padding({ left: 6, right: 6 })
+    } else Row({ space: 8 }) {
+      Row({ space: 5 }) {
+        WorkbenchIcon({ name: 'server', iconSize: 14 })
+        Text((this.host?.name ?? '')).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: Math.max(40, Math.min(110, this.historyWidth * 0.22)) })
+      }.id('composer-machine').accessibilityText('机器：' + (this.host?.name ?? '') + '，' + this.machineAddress())
+      Row({ space: 5 }) {
+        WorkbenchIcon({ name: 'folder', iconSize: 14 })
+        Text(this.displayDirectory()).fontSize(12).fontColor($r('app.color.text_secondary'))
+          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER)
+      }.id('composer-directory').layoutWeight(1).height(24)
+        .accessibilityText('工作目录：' + this.displayDirectory() + '，点击查看或复制完整路径')
+        .onClick(() => this.showDirectory())
+      if (this.gitBranch) {
+        Row({ space: 5 }) {
+          WorkbenchIcon({ name: 'git', iconSize: 14 })
+          Text(this.gitBranch).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: Math.max(40, Math.min(150, this.historyWidth * 0.25)) }).copyOption(CopyOptions.InApp)
+        }.id('composer-branch').accessibilityText('Git 分支：' + this.gitBranch)
+      }
+    }.id('composer-context').width('100%').height(24).padding({ left: 6, right: 6 }).alignItems(VerticalAlign.Center)
+  }
 
   private attachmentLabel(file: TaskAttachment): string {
-    if (file.target !== attachmentTarget(this.host, this.task.directory)) return '机器变更 · 重传';
+    if (file.target !== attachmentTarget(this.host!, this.task.directory)) return '机器变更 · 重传';
     if (file.status === 'error') return '失败 · 重试';
-    if (file.status === 'ready') return attachmentSize(file.size);
+    if (file.status === 'ready') return file.mimeType ? '图片识别' : attachmentSize(file.size);
     return file.size > 0 ? '上传 ' + Math.min(99, Math.floor(file.transferred * 100 / file.size)) + '%' : '上传中…';
   }
 
@@ -633,14 +834,17 @@ export struct ConversationPane {
           Row({ space: 0 }) {
             Button({ type: ButtonType.Normal }) {
               Row({ space: 6 }) {
-                WorkbenchIcon({ name: file.status === 'ready' ? 'file' : file.status === 'error' ? 'refresh' : 'upload', iconSize: 15 })
+                if (file.mimeType && file.localPath) {
+                  Image(file.localPath).width(30).height(30).objectFit(ImageFit.Cover).borderRadius(6).clip(true).draggable(false)
+                    .accessibilityText('图片预览')
+                } else WorkbenchIcon({ name: file.status === 'ready' ? (file.mimeType ? 'image' : 'file') : file.status === 'error' ? 'refresh' : 'upload', iconSize: 15 })
                 Text(file.name).fontSize(12).fontColor($r('app.color.text_primary')).constraintSize({ maxWidth: 120 })
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                 Text(this.attachmentLabel(file)).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
               }.padding({ left: 8, right: 2 })
             }.id('composer-attachment-' + file.id).height(44).padding(0).backgroundColor(Color.Transparent)
               .accessibilityText(file.name + '，' + (file.error || this.attachmentLabel(file)))
-              .onClick(() => { if (file.status === 'error' || file.target !== attachmentTarget(this.host, this.task.directory)) this.onRetryAttachment(file.id); })
+              .onClick(() => { if (file.status === 'error' || file.target !== attachmentTarget(this.host!, this.task.directory)) this.onRetryAttachment(file.id); })
             Button({ type: ButtonType.Normal }) {
               WorkbenchIcon({ name: 'close', iconSize: 13 })
             }.id('composer-remove-attachment-' + file.id).width(44).height(44).padding(0)
@@ -656,79 +860,123 @@ export struct ConversationPane {
   @Builder
   private composer() {
     Column({ space: 0 }) {
+      if (!this.inForkPreview()) {
+        ForEach([this.task.id], (taskId: string) => {
+          ConversationQueueBar({ taskId, queue: this.queue, connected: this.agentConnected, busy: this.agentBusy,
+            availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
+            onCancel: (requestId: string) => { if (taskId === this.task.id) this.onCancelQueued(requestId); },
+            onRestore: (entry: AgentQueuedMessage) => { if (taskId === this.task.id) this.restoreQueuedEntry(entry); } })
+        }, (taskId: string) => taskId)
+      }
       this.composerContext()
       Column({ space: 0 }) {
+        if (this.inForkPreview()) {
+          Row({ space: 7 }) {
+            WorkbenchIcon({ name: 'fork', iconSize: 16, color: this.accent })
+            Column({ space: 2 }) {
+              Text('分叉草稿').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
+              Text(this.forkSourceLabel() || '修改问题后发送，原会话保留').fontSize(11).fontColor($r('app.color.text_secondary'))
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            Button({ type: ButtonType.Normal, stateEffect: false }) {
+              WorkbenchIcon({ name: 'close', iconSize: 15, color: $r('app.color.text_secondary') })
+            }.id('composer-cancel-fork').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
+              .enabled(!this.agentBusy).accessibilityText('取消分叉并恢复原草稿').onClick(() => this.onCancelFork())
+          }.id('composer-fork-source').width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10 })
+            .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+        }
         if ((this.task.attachments?.length ?? 0) > 0) this.composerAttachments()
         ForEach([this.task.id], (taskId: string) => {
           ComposerTextArea({ taskId, value: this.task.draft, placeholder: this.placeholder(),
             onDraft: (id: string, value: string) => this.onDraft(value, id),
+            onFocusChanged: (id: string, focused: boolean) => { if (id === this.task.id) this.composerFocused = focused; },
             onComposing: (id: string, composing: boolean) => { if (id === this.task.id) this.composerComposing = composing; } })
+            .enabled(!(this.inForkPreview() && this.agentBusy))
         }, (taskId: string) => taskId)
         Row({ space: 0 }) {
-          Button({ type: ButtonType.Normal }) {
-            WorkbenchIcon({ name: 'plus', iconSize: 23, color: $r('app.color.text_primary') })
-          }.id('composer-add-attachment').width(44).height(44).padding(0).borderRadius(22)
-            .backgroundColor(Color.Transparent).enabled(!this.attachmentsBusy && !this.host.removed)
-            .accessibilityText('添加并上传文件')
-            .onClick(() => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.onAddAttachments(); })
+          ForEach([this.task.id], (taskId: string) => {
+            if (!this.globalSession()) ComposerActions({ taskId, actionsEnabled: !this.attachmentsBusy && !this.host?.removed && !(this.inForkPreview() && this.agentBusy),
+              availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
+              onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
+              onAddFiles: () => this.onAddAttachments(), onAddImages: () => this.onAddImages(),
+              onResources: () => this.onResources(), onCommand: (command: string) => this.useCommand(command) })
+          }, (taskId: string) => taskId)
+          if (this.showSessionControl()) {
+            ForEach([this.task.id], (taskId: string) => {
+              ConversationSessionControl({ taskId, usage: this.inForkPreview() ? undefined : this.usage, activity: this.activity,
+                supported: this.capabilities.includes('session.usage'), connected: this.agentConnected, busy: this.agentBusy, running: this.running(),
+                canCompact: !this.inForkPreview() && this.capabilities.includes('session.compact'), availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
+                onCompact: () => this.onCompact() })
+            }, (taskId: string) => taskId)
+          }
           Row() {
-            Button({ type: ButtonType.Normal }) {
+            Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
-                Text(modelDisplayName(this.activeModelName()) || '选择模型').fontSize(12).fontColor($r('app.color.text_secondary'))
-                  .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-                if (this.historyWidth >= 420 && this.thinkingOptions().length > 1 && this.activeThinkingLevel() !== 'off') {
+                if (this.modelPillWidth() < 64) {
+                  ProviderIcon({ provider: this.activeAccount()?.provider ?? '', iconSize: 16, compact: true })
+                } else {
+                  if (this.activeAccount() && this.modelPillWidth() >= 120) ProviderIcon({ provider: this.activeAccount()?.provider ?? '', iconSize: 16, compact: true })
+                  Text(modelDisplayName(this.activeModelName()) || '选择模型').fontSize(12).fontColor($r('app.color.text_primary'))
+                    .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+                }
+                if (this.showThinking() && this.modelPillWidth() >= 200 * this.appearance.fontSize / 14) {
                   Text('思考·' + agentThinkingLabel(this.activeThinkingLevel())).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
                 }
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 12, color: $r('app.color.text_muted') })
-              }.width('100%').height(44).padding({ left: 6, right: 2 })
+              }.width('100%').height(44).padding({ left: 4, right: 4 })
             }.id('composer-account').height(44).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
               .borderRadius(10)
               .accessibilityText('选择模型：' + (this.activeAccountName() ? this.activeAccountName() + '，' + this.composerModelLabel() : '尚未配置'))
-              .onClick(() => { ChatTextSelection.dismiss(); this.modelPickerOpen = !this.modelPickerOpen; })
+              .onClick(() => { ChatTextSelection.dismiss(); this.queueModeOpen = false; this.modelPickerOpen = !this.modelPickerOpen; })
               .onDisAppear(() => { this.modelPickerOpen = false; })
               .bindPopup(this.modelPickerOpen, { builder: this.modelPicker, placement: Placement.Top,
                 width: this.modelPickerWidth(), popupColor: Color.Transparent, enableArrow: false,
-                radius: 20, targetSpace: 8, autoCancel: true, focusable: true,
+                radius: 16, targetSpace: 8, autoCancel: true, focusable: true,
                 onStateChange: (event) => { if (!event.isVisible) this.modelPickerOpen = false; } })
-          }.layoutWeight(1).justifyContent(FlexAlign.End)
-          Button({ type: ButtonType.Normal }) {
-            WorkbenchIcon({ name: 'mic', iconSize: 19, color: $r('app.color.text_secondary') })
+          }.layoutWeight(1).justifyContent(FlexAlign.Start)
+          if (!this.running()) {
+            Button({ type: ButtonType.Normal, stateEffect: false }) {
+              WorkbenchIcon({ name: 'mic', iconSize: 19, color: $r('app.color.text_secondary') })
+            }.id('composer-voice').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
+              .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText('语音输入').onClick(() => this.onVoice())
+          } else {
+            Button({ type: ButtonType.Normal, stateEffect: false }) {
+              Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
+            }.id('agent-stop').width(44).height(44).padding(0).borderRadius(10).backgroundColor(Color.Transparent)
+              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? '停止手机 Agent' : '停止当前远端任务').onClick(() => this.onStop())
           }
-          .id('composer-voice')
-          .width(44)
-          .height(44)
-          .padding(0)
-          .backgroundColor(Color.Transparent)
-          .borderRadius(8)
-          .accessibilityText('语音输入')
-          .onClick((): void => this.onVoice())
-          Button({ type: ButtonType.Normal }) {
-            Stack() {
-              if (this.running()) {
-                Rect().width(11).height(11).radius(2).fill($r('app.color.app_background'))
-              } else {
-                WorkbenchIcon({ name: 'send', iconSize: 19, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted') })
-              }
-            }.width(32).height(32).borderRadius(16)
-              .backgroundColor(this.running() || this.canSend() ? $r('app.color.text_primary') : $r('app.color.raised_background'))
-          }.id(this.running() ? 'agent-stop' : 'agent-send').width(44).height(44).padding(0).borderRadius(22)
-            .backgroundColor(Color.Transparent)
-            .enabled(this.running() ? this.agentConnected && !this.agentBusy : this.canSend())
-            .accessibilityText(this.running() ? '停止当前远端任务' : '发送到远端 Agent')
-            .onClick(() => { if (this.running()) this.onStop(); else this.send(); })
-        }
-        .width('100%')
-        .padding({ left: 4, right: 0, bottom: 0 })
-      }
-      .width('100%')
-      .id('composer-input-card')
-      .borderRadius(16)
-      .backgroundColor($r('app.color.panel_background'))
-      .border({ width: 1, color: $r('app.color.divider_color') })
-    }
-    .width('100%')
-    .padding({ left: 6, right: 6, top: 0, bottom: 2 })
-    .backgroundColor($r('app.color.app_background'))
+          Row({ space: 0 }) {
+            Button({ type: ButtonType.Normal, stateEffect: false }) {
+              Row({ space: 3 }) {
+                if (this.queueControls() && this.queueSendLabelVisible()) {
+                  Text(this.queueMode === 'steer' ? '补充' : '排队').fontSize(12).maxLines(1)
+                    .fontColor(this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted'))
+                }
+                WorkbenchIcon({ name: 'send', iconSize: 17, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted') })
+              }.justifyContent(FlexAlign.Center)
+            }.id('agent-send').width(this.queueControls() && this.queueSendLabelVisible() ? 64 : 44).height(44).padding(0)
+              .backgroundColor(Color.Transparent).enabled(this.canSend())
+              .accessibilityText(this.queueControls() ? (this.queueMode === 'steer' ? '发送补充指导' : '加入稍后执行队列') : (this.inForkPreview() ? '创建分叉并发送' : this.globalSession() ? '发送给全局助手' : '发送到远端 Agent'))
+              .onClick(() => this.send())
+            if (this.queueControls()) {
+              Button({ type: ButtonType.Normal, stateEffect: false }) {
+                WorkbenchIcon({ name: 'chevron-down', iconSize: 14, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_secondary') })
+              }.id('composer-queue-mode').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
+                .border({ width: { left: 0.5 }, color: $r('app.color.divider_color') })
+                .accessibilityText('发送方式：' + (this.queueMode === 'steer' ? '补充指导' : '稍后执行'))
+                .onClick(() => { this.modelPickerOpen = false; this.queueModeOpen = !this.queueModeOpen; })
+                .bindPopup(this.queueModeOpen, { builder: this.queueModeMenu, placement: Placement.Top,
+                  width: Math.max(180, Math.min(270, this.historyWidth - 16)), popupColor: Color.Transparent, enableArrow: false,
+                  radius: 14, targetSpace: 8, autoCancel: true, focusable: true,
+                  onStateChange: (event) => { if (!event.isVisible) this.queueModeOpen = false; } })
+            }
+          }.height(44).borderRadius(12).clip(true)
+            .backgroundColor(this.canSend() ? $r('app.color.text_primary') : $r('app.color.raised_background'))
+        }.width('100%').padding({ left: 2, right: 2, bottom: 2 })
+      }.width('100%').id('composer-input-card').borderRadius(16)
+        .backgroundColor($r('app.color.panel_background'))
+        .border({ width: 1, color: this.composerFocused ? this.accent : $r('app.color.divider_color'), radius: 16 })
+    }.width('100%').padding({ left: 6, right: 6, top: 0, bottom: 2 }).backgroundColor($r('app.color.app_background'))
   }
 
   build() {
@@ -738,18 +986,18 @@ export struct ConversationPane {
         List({ scroller: this.messageScroller }) {
           LazyForEach(this.listData, (row: ConversationListRow) => {
             ListItem() {
-              ConversationListItem({ row: row, onBeforeResize: () => this.beforeDisclosure(),
+              ConversationListItem({ row: row, forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
                 onToggleProcess: () => this.toggleProcess(row.message), onContentChanged: () => this.contentDisclosureChanged() })
             }.id('conversation-row-' + row.id).width('100%')
               .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
           }, (row: ConversationListRow) => row.id)
           ListItem() {
           Column() {
-            if (this.executionHistory.length > 0 && !this.hasStructuredProcess()) this.executionRecords()
-            if (this.agentConnected && this.running() && !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running)) {
+            if (!this.inForkPreview() && this.executionHistory.length > 0 && !this.hasStructuredProcess()) this.executionRecords()
+            if (!this.inForkPreview() && this.agentConnected && this.running() && (activityLabel(this.activity) || !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running))) {
               Row({ space: 6 }) {
                 LoadingProgress().width(16).height(16)
-                Text(this.agentStatus).fontSize(12).fontColor($r('app.color.text_secondary'))
+                Text(this.runStatusText()).fontSize(12).fontColor($r('app.color.text_secondary'))
               }.height(28).width('100%')
             }
           }
@@ -780,7 +1028,7 @@ export struct ConversationPane {
             onBegin: () => this.beginNavigation(), onCancel: () => this.cancelNavigation(),
             onJump: (id: string) => this.jumpToAnchor(id), onLatest: () => this.jumpToLatest() })
             // The tool shortcut occupies the top 48vp of this edge when closed.
-            .padding({ top: this.toolsVisible ? 0 : 48 })
+            .padding({ top: this.globalSession() || this.toolsVisible ? 0 : 48 })
             .zIndex(2)
         }
       }.width('100%').height('100%').clip(false).alignItems(VerticalAlign.Top)

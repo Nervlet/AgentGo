@@ -1,6 +1,11 @@
+import { LocalAgentHost } from '../features/chat/components/LocalAgentHost';
+import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
+import { AppToolService } from '../features/workbench/service/AppToolService';
+import { supportsLocalProvider } from '../core/agent/local/LocalModelPolicy';
+import { isGlobalTask, newGlobalTask, reusableGlobalDraft } from '../core/workspace/WorkbenchModels';
 import { AppBrand } from '../shared/components/AppBrand';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
-import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, attachmentTarget } from '../core/workspace/TaskAttachment';
+import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, MAX_IMAGE_TOTAL_SIZE, attachmentTarget, attachmentDraftFromPrompt } from '../core/workspace/TaskAttachment';
 import { SshCommandSession } from '../core/ssh/SshCommandSession';
 import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
 import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
@@ -13,9 +18,10 @@ import { TerminalPreferencesStore } from '../features/terminal/service/TerminalP
 import { AgentRuntime, AgentView } from '../core/agent/AgentRuntime';
 import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
 import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '../core/agent/AgentAccount';
-import { AgentMessage } from '../core/agent/AgentProtocol';
+import { AgentMessage, AgentImageInput, AgentQueuedMessage, AgentResource } from '../core/agent/AgentProtocol';
+import { util } from '@kit.ArkTS';
 import { SshConnectionPane } from '../features/connections/components/SshConnectionPane';
-import { ChatMessage, activeWorkspaceTool } from '../core/workspace/WorkbenchModels';
+import { ChatMessage, activeWorkspaceTool, copyTaskForkDraft, copyTaskForkOrigin } from '../core/workspace/WorkbenchModels';
 import { SafeAreaPaint } from '../shared/components/SafeAreaPaint';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -170,8 +176,9 @@ struct Index {
   @State private settingsScrollRequest: number = 0;
   private saveErrorShown: boolean = false;
   @State private agentAccounts: AgentAccountInfo[] = [];
-  @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [],
+  @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [], capabilities: [], queue: [],
     sshState: { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
+  private appTools?: AppToolService;
   private agentListener: (view: AgentView) => void = (view: AgentView): void => this.onAgentView(view);
   private previousRealTaskId: string = '';
   private lastAgentEntryTaskId: string = '';
@@ -198,6 +205,8 @@ struct Index {
     WorkbenchWindowController.setFullscreen(false);
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.persist();
+    LocalAgentRuntime.manager().unsubscribe(this.agentListener);
+    LocalAgentRuntime.manager().detach();
     AgentRuntime.manager().unsubscribe(this.agentListener);
     AgentRuntime.manager().detachAll();
     RemoteWorkspaceRuntime.dispose();
@@ -206,6 +215,7 @@ struct Index {
   }
 
   private onForegroundChanged(): void {
+    if (this.ready) LocalAgentRuntime.manager().setForeground(this.workbenchForeground);
     if (!this.workbenchForeground) {
       if (this.attachmentBusy) this.cancelAttachmentUploads();
       this.resetSplitResize();
@@ -258,6 +268,17 @@ struct Index {
     this.refreshCredentials();
     AgentRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     AgentRuntime.manager().subscribe(this.agentListener);
+    LocalAgentRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    LocalAgentRuntime.manager().subscribe(this.agentListener);
+    this.appTools = new AppToolService({ snapshot: () => this.snapshot(),
+      commit: async (state: PersistedWorkbench): Promise<void> => {
+        if (!this.store || !this.ready) throw new Error('工作台尚未就绪');
+        this.applyState(state); await this.store.save(this.snapshot());
+      },
+      canMutate: () => this.ready && !this.managementBusy && !this.projectSaving && !this.setupSaving &&
+        !this.projectPageOpen && !this.setupOpen && this.settingsPages.length === 0,
+      terminal: () => copyTerminalPreferences(this.terminalPreferences), saveTerminal: (value: TerminalPreferences) => this.saveTerminalPreferences(value) });
+    LocalAgentRuntime.manager().setTools((name, args, sourceId) => this.appTools!.execute(name, args, sourceId));
     this.refreshAgentAccounts();
     this.store = new WorkbenchStore(this.getUIContext().getHostContext() as common.UIAbilityContext);
     try {
@@ -273,7 +294,7 @@ struct Index {
       const selected = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
       this.navigationRevealId = selected ? (isTaskDraft(selected) ? 'project-' + selected.projectId : 'task-' + selected.id) : '';
       workspaceAdded = this.ensureTaskWorkspace();
-      this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
+      this.toolsOpen = this.selectedTaskId && !isGlobalTask(this.task()) ? this.workspace().toolsVisible !== false : false;
       const savedSetup = cleanSetup(data.setupDraft);
       if (savedSetup) { this.setupDraft = savedSetup; this.setupPending = true; }
     } catch (error) {
@@ -284,6 +305,9 @@ struct Index {
     this.projectNavExpanded = true;
     this.ready = true;
     if (workspaceAdded) this.saveSoon();
+    this.tasks.filter((task: TaskSession) => isGlobalTask(task)).forEach((task: TaskSession) => {
+      try { this.onAgentView(LocalAgentRuntime.manager().open(task)); } catch (error) { this.toast((error as Error).message); }
+    });
     this.onSelectedTaskChanged();
   }
 
@@ -780,7 +804,10 @@ struct Index {
 
   private revealProject(projectId: string, taskId: string = ''): void {
     const project = this.projects.find((item: ProjectProfile) => item.id === projectId);
-    if (!project) return;
+    if (!project) {
+      if (isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId))) this.navigationRevealId = 'task-' + taskId;
+      return;
+    }
     this.setProjectNavigation(revealProjectNavigation(this.navigationSnapshot(), project));
     const task = this.tasks.find((item: TaskSession) => item.id === taskId);
     this.navigationRevealId = task && !isTaskDraft(task) ? 'task-' + taskId : 'project-' + projectId;
@@ -895,7 +922,7 @@ struct Index {
   /** Create once from navigation/load events; rendering only reads the stored workspace. */
   private ensureTaskWorkspace(): boolean {
     const task = this.task();
-    if (!task || this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory))) return false;
+    if (!task || isGlobalTask(task) || this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory))) return false;
     this.workspaces = this.workspaces.concat([newWorkspace(task.hostId, task.directory)]);
     return true;
   }
@@ -907,9 +934,10 @@ struct Index {
     return workspace;
   }
   private copyTask(task: TaskSession): TaskSession {
-    return { id: task.id, title: task.title, hostId: task.hostId, project: task.project,
+    return { id: task.id, scope: task.scope, title: task.title, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
        directory: task.directory, agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), archived: task.archived,
+      forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
       messages: task.messages.slice(), reviewed: task.reviewed };
   }
 
@@ -927,7 +955,7 @@ struct Index {
 
   private setDraft(value: string, taskId: string = this.selectedTaskId): void {
     const original = this.tasks.find((task: TaskSession) => task.id === taskId);
-    if (!original || original.draft === value) return;
+    if (!original || original.draft === value || (this.forkBusy && original.forkDraft !== undefined)) return;
     const task = this.copyTask(original); task.draft = value; this.updateTask(task);
   }
 
@@ -937,22 +965,27 @@ struct Index {
     return this.attachmentService;
   }
 
-  private async addAttachments(): Promise<void> {
-    if (this.attachmentBusy || this.attachmentPicking) return;
+  private async addAttachments(imagesOnly: boolean = false): Promise<void> {
+    if (this.forkBusy || this.attachmentBusy || this.attachmentPicking) return;
     const original = this.task(); const host = this.host();
     if (!original || !host || host.removed) return;
     const files = this.attachmentFiles(); const epoch = this.attachmentEpoch;
     this.attachmentPicking = true;
     const prepared: TaskAttachment[] = [];
     try {
-      const uris = await files.select(MAX_ATTACHMENTS - (original.attachments?.length ?? 0));
+      const remaining = MAX_ATTACHMENTS - (original.attachments?.length ?? 0);
+      const uris = imagesOnly ? await files.selectImages(remaining) : await files.select(remaining);
       for (const uri of uris) {
         if (epoch !== this.attachmentEpoch) break;
         try {
-          const file = await files.prepare(uri, attachmentTarget(host, original.directory));
+          const file = await files.prepare(uri, attachmentTarget(host, original.directory), imagesOnly);
           const current = this.tasks.find((task: TaskSession) => task.id === original.id);
           if (epoch !== this.attachmentEpoch || !current || current.hostId !== original.hostId || current.directory !== original.directory) {
             await files.remove(file.id); continue;
+          }
+          if (file.mimeType && (current.attachments ?? []).filter((item: TaskAttachment) => !!item.mimeType)
+            .reduce((sum: number, item: TaskAttachment) => sum + item.size, file.size) > MAX_IMAGE_TOTAL_SIZE) {
+            await files.remove(file.id); throw new Error('每条消息的图片合计不能超过 32 MB');
           }
           const next = this.copyTask(current); next.attachments = (next.attachments ?? []).concat([file]);
           this.updateTask(next); prepared.push(file);
@@ -961,6 +994,31 @@ struct Index {
     } catch (error) { this.toast((error as Error).message); }
     finally { this.attachmentPicking = false; }
     if (prepared.length && epoch === this.attachmentEpoch) await this.uploadAttachments(original, host, prepared);
+  }
+
+  private async loadResources(): Promise<AgentResource[]> {
+    const task = this.task(); const host = this.host();
+    if (!task || !host || host.removed) throw new Error('请先选择可用项目');
+    if (task.forkOrigin && !task.forkOrigin.contextReady) throw new Error('分支上下文正在恢复，请稍后重试');
+    await AgentRuntime.manager().connect(task, host);
+    return AgentRuntime.manager().resources(task.id);
+  }
+  private imageAttachments(images: AgentImageInput[] | undefined, task: TaskSession): TaskAttachment[] {
+    const host = this.hosts.find((item: HostProfile) => item.id === task.hostId);
+    if (!host || !images?.length) return [];
+    return images.map((image: AgentImageInput): TaskAttachment => ({ id: util.generateRandomUUID(),
+      name: image.path.slice(image.path.lastIndexOf('/') + 1).slice(0, 255) || '图片', size: 0, transferred: 0,
+      remotePath: image.path, mimeType: image.mimeType, target: attachmentTarget(host, task.directory), status: 'ready', error: '' }));
+  }
+  private restoreQueuedImages(entry: AgentQueuedMessage): void {
+    const original = this.task(); if (!original || this.forkBusy) return;
+    const restored = this.imageAttachments(entry.images, original).filter((file: TaskAttachment) =>
+      !original.attachments?.some((current: TaskAttachment) => current.remotePath === file.remotePath));
+    if ((original.attachments?.length ?? 0) + restored.length > MAX_ATTACHMENTS) { this.toast('附件超过 10 个，请先移除部分附件'); return; }
+    const next = this.copyTask(original);
+    const prompt = attachmentDraftFromPrompt(entry.prompt, entry.images);
+    next.draft = next.draft.trim() ? next.draft + '\n\n' + prompt : prompt;
+    next.attachments = (next.attachments ?? []).concat(restored); this.updateTask(next);
   }
 
   private updateAttachment(taskId: string, file: TaskAttachment): void {
@@ -1023,10 +1081,16 @@ struct Index {
   }
 
   private removeAttachment(id: string): void {
-    const current = this.task(); if (!current) return;
+    const current = this.task(); if (!current || this.forkBusy) return;
     const next = this.copyTask(current);
     next.attachments = (next.attachments ?? []).filter((file: TaskAttachment) => file.id !== id);
-    this.updateTask(next); this.attachmentFiles().remove(id);
+    this.updateTask(next); this.removeUnreferencedAttachment(id);
+  }
+
+  private removeUnreferencedAttachment(id: string): void {
+    if (this.tasks.some((task: TaskSession) => task.attachments?.some((file: TaskAttachment) => file.id === id) ||
+      task.forkDraft?.originalAttachments?.some((file: TaskAttachment) => file.id === id))) return;
+    this.attachmentFiles().remove(id);
   }
 
   private cancelAttachmentUploads(): void {
@@ -1052,10 +1116,158 @@ struct Index {
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }
 
-  private async send(): Promise<void> {
+  private async enqueueAgent(mode: 'steer' | 'followUp'): Promise<void> {
     const task = this.task(); const host = this.host(); if (!task || !host) return;
-    try { await AgentRuntime.manager().send(task, host); }
+    try { await AgentRuntime.manager().enqueue(task, host, mode); }
     catch (error) { this.toast((error as Error).message); }
+  }
+  private async cancelQueuedAgent(requestId: string): Promise<void> {
+    try { await AgentRuntime.manager().cancelQueued(this.selectedTaskId, requestId); }
+    catch (error) { this.toast((error as Error).message); }
+  }
+  private async compactAgent(): Promise<void> {
+    try { await AgentRuntime.manager().compact(this.selectedTaskId); }
+    catch (error) { this.toast((error as Error).message); }
+  }
+  @State private forkBusy: boolean = false;
+  private async forkAgent(messageId: string): Promise<void> {
+    if (this.forkBusy || !this.store || this.attachmentBusy || this.attachmentPicking) return;
+    const source = this.task();
+    const message = source?.messages.find((item: ChatMessage) => item.id === messageId && item.role === 'user');
+    if (!source || !message || source.forkDraft || source.status === 'running') return;
+    const preview = this.copyTask(source);
+    preview.forkDraft = { messageId, sourceLabel: source.title, originalDraft: source.draft,
+      originalAttachments: source.attachments?.map((file: TaskAttachment) => copyAttachment(file)) };
+    preview.draft = attachmentDraftFromPrompt(message.text, message.images); preview.attachments = this.imageAttachments(message.images, source);
+    this.forkBusy = true;
+    try {
+      // Opening a preview is entirely local: no target identity or remote session exists yet.
+      this.updateTask(preview);
+      await this.store.save(this.snapshot());
+    } catch (error) { this.toast((error as Error).message); }
+    finally { this.forkBusy = false; }
+  }
+
+  private restoreForkSource(source: TaskSession): TaskSession {
+    const restored = this.copyTask(source); const preview = source.forkDraft;
+    if (!preview) return restored;
+    restored.draft = preview.originalDraft;
+    restored.attachments = preview.originalAttachments?.map((file: TaskAttachment) => copyAttachment(file, true));
+    restored.forkDraft = undefined;
+    return restored;
+  }
+
+  private cancelForkPreview(): void {
+    const source = this.task(); if (this.forkBusy || !source?.forkDraft) return;
+    if (this.attachmentBusy || this.attachmentPicking) this.cancelAttachmentUploads();
+    const targetId = source.forkDraft.targetTaskId;
+    const target = targetId ? this.tasks.find((item: TaskSession) => item.id === targetId) : undefined;
+    const keepTarget = !!target && AgentRuntime.manager().isEnabled(target.id);
+    const restored = this.restoreForkSource(source);
+    this.tasks = this.tasks.filter((item: TaskSession) => keepTarget || item.id !== targetId).map((item: TaskSession): TaskSession => {
+      if (item.id === source.id) return restored;
+      if (keepTarget && item.id === targetId) { const pending = this.copyTask(item); pending.status = 'waiting'; return pending; }
+      return item;
+    });
+    this.saveSoon();
+    (source.attachments ?? []).forEach((file: TaskAttachment) => this.removeUnreferencedAttachment(file.id));
+    if (keepTarget) this.toast('已返回原会话，待确认的分支草稿已保留');
+  }
+
+  private async markForkContextReady(taskId: string): Promise<void> {
+    const task = this.tasks.find((item: TaskSession) => item.id === taskId);
+    if (!task?.forkOrigin || task.forkOrigin.contextReady || !this.store) return;
+    const ready = this.copyTask(task); ready.forkOrigin!.contextReady = true;
+    this.updateTask(ready); await this.store.save(this.snapshot());
+  }
+
+  private async prepareForkTarget(target: TaskSession, host: HostProfile): Promise<void> {
+    const origin = target.forkOrigin; if (!origin || origin.contextReady) return;
+    const manager = AgentRuntime.manager();
+    if (!manager.isEnabled(target.id)) {
+      // A crash between saving the target and routing the RPC must not create an empty ordinary session.
+      const source = this.tasks.find((item: TaskSession) => item.id === origin.sourceTaskId);
+      if (!source) throw new Error('原会话已不存在，无法恢复分支上下文');
+      await manager.connect(source, host);
+      await manager.fork(source, host, origin.messageId.startsWith('agent-') ? origin.messageId.slice(6) : origin.messageId, target);
+    } else {
+      // The existing durable fork route recovers a lost reply using the same target ID.
+      await manager.connect(target, host);
+    }
+    await this.markForkContextReady(target.id);
+  }
+
+  private async publishForkTarget(sourceId: string, targetId: string): Promise<void> {
+    if (!this.store) throw new Error('会话存储尚未就绪');
+    const source = this.tasks.find((item: TaskSession) => item.id === sourceId);
+    const target = this.tasks.find((item: TaskSession) => item.id === targetId);
+    if (!source?.forkDraft || !target) throw new Error('分支草稿已变化，请重新打开后重试');
+    const restored = this.restoreForkSource(source); const branch = this.copyTask(target);
+    if (branch.forkOrigin?.contextReady !== true) branch.status = 'waiting';
+    this.tasks = [branch].concat(this.tasks.filter((item: TaskSession) => item.id !== targetId)
+      .map((item: TaskSession) => item.id === sourceId ? restored : item));
+    this.selectedTaskId = targetId; this.revealProject(branch.projectId, targetId);
+    await this.store.save(this.snapshot());
+    if (branch.forkOrigin?.contextReady === true) AgentRuntime.manager().acknowledgeForkDraft(targetId);
+  }
+
+  private async sendForkDraft(source: TaskSession, host: HostProfile): Promise<void> {
+    const preview = source.forkDraft; if (!preview || !this.store || this.forkBusy) return;
+    const project = this.projects.find((item: ProjectProfile) => item.id === source.projectId);
+    const location = project ? this.sessionLocation(project) : undefined;
+    if (!project || !location) return;
+    const existing = preview.targetTaskId ? this.tasks.find((item: TaskSession) => item.id === preview.targetTaskId) : undefined;
+    const target = existing ? this.copyTask(existing) : newProjectTask(project, location, host, source.title + ' · 分叉');
+    target.draft = source.draft; target.attachments = source.attachments?.map((file: TaskAttachment) => copyAttachment(file));
+    target.forkOrigin = target.forkOrigin ?? { sourceTaskId: source.id, messageId: preview.messageId, contextReady: false };
+    let published = false;
+    this.forkBusy = true;
+    try {
+      // Publish the routing identity to local state atomically before any await, so a queued
+      // saveSoon or background snapshot cannot overwrite it with a source-only snapshot.
+      this.tasks = [target].concat(this.tasks.filter((item: TaskSession) => item.id !== target.id)
+        .map((item: TaskSession): TaskSession => {
+          if (item.id !== source.id || !item.forkDraft) return item;
+          const retained = this.copyTask(item); retained.forkDraft!.targetTaskId = target.id; return retained;
+        }));
+      // No RPC starts until the target and its source link have been made durable.
+      await this.store.save(this.snapshot());
+      await this.prepareForkTarget(target, host);
+      await this.publishForkTarget(source.id, target.id); published = true;
+      // Selection may already be connecting the target; wait for that same connection before sending.
+      await AgentRuntime.manager().connect(target, host);
+      const current = this.tasks.find((item: TaskSession) => item.id === target.id);
+      if (current) await AgentRuntime.manager().send(current, host);
+    } catch (error) {
+      if (!published && this.tasks.some((item: TaskSession) => item.id === target.id)) {
+        if (AgentRuntime.manager().isEnabled(target.id)) {
+          // An uncertain reply keeps the same branch and editable prompt; it never auto-replays the send.
+          try { await this.publishForkTarget(source.id, target.id); } catch (_) {}
+        } else {
+          this.tasks = this.tasks.filter((item: TaskSession) => item.id !== target.id).map((item: TaskSession): TaskSession => {
+            if (item.id !== source.id || !item.forkDraft) return item;
+            const retained = this.copyTask(item); retained.forkDraft!.targetTaskId = undefined; return retained;
+          });
+          this.saveSoon();
+        }
+      }
+      this.toast((error as Error).message);
+    } finally { this.forkBusy = false; }
+  }
+
+  private async send(): Promise<void> {
+    const task = this.task(); if (!task || this.forkBusy) return;
+    if (isGlobalTask(task)) {
+      try { await LocalAgentRuntime.manager().send(task); } catch (error) { this.toast((error as Error).message); }
+      return;
+    }
+    const host = this.host(); if (!host) return;
+    if (task.forkDraft) { await this.sendForkDraft(task, host); return; }
+    try {
+      if (task.forkOrigin && !task.forkOrigin.contextReady) await this.prepareForkTarget(task, host);
+      const current = this.tasks.find((item: TaskSession) => item.id === task.id);
+      if (current) await AgentRuntime.manager().send(current, host);
+    } catch (error) { this.toast((error as Error).message); }
   }
 
   private onSelectedTaskChanged(resume: boolean = false): void {
@@ -1065,10 +1277,17 @@ struct Index {
     if (this.ensureTaskWorkspace()) this.saveSoon();
     const entered = this.lastAgentEntryTaskId !== this.selectedTaskId;
     this.lastAgentEntryTaskId = this.selectedTaskId;
+    if (isGlobalTask(this.task())) {
+      this.toolsOpen = false;
+      try { this.agentView = LocalAgentRuntime.manager().open(this.task()); }
+      catch (error) { this.agentView = LocalAgentRuntime.manager().view(this.selectedTaskId); this.agentView.error = (error as Error).message; }
+      this.refreshAgentAccounts(); return;
+    }
     this.agentView = AgentRuntime.manager().view(this.selectedTaskId);
     this.refreshAgentAccounts();
     const task = this.task(); const host = this.host();
-    if (task && host && !host.removed)
+    if (task && host && !host.removed &&
+      (!task.forkOrigin || task.forkOrigin.contextReady || AgentRuntime.manager().isEnabled(task.id)))
       AgentRuntime.manager().ensureConnected(task, host, resume === true || entered).catch(() => {});
   }
 
@@ -1077,10 +1296,19 @@ struct Index {
     if (!view.snapshot) return;
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
     if (!original) return;
-    const task = projectAgentConversation(original, view.snapshot, view.acceptedPrompt ?? '');
+    let task = projectAgentConversation(original, view.snapshot, view.acceptedPrompt ?? '');
+    if (view.forkDraft !== undefined && task.forkOrigin && !task.forkOrigin.contextReady) {
+      task = this.copyTask(task); task.forkOrigin!.contextReady = true;
+    }
     if (task !== original) {
       (original.attachments ?? []).forEach((file: TaskAttachment) => {
-        if (!task.attachments?.some((item: TaskAttachment) => item.id === file.id)) this.attachmentFiles().remove(file.id);
+        if (!task.attachments?.some((item: TaskAttachment) => item.id === file.id)) {
+          // Projection may drop sent files while another local draft still retains them.
+          const retained = this.tasks.some((other: TaskSession) => (other.id !== task.id &&
+            other.attachments?.some((item: TaskAttachment) => item.id === file.id)) ||
+            other.forkDraft?.originalAttachments?.some((item: TaskAttachment) => item.id === file.id));
+          if (!retained) this.attachmentFiles().remove(file.id);
+        }
       });
       this.updateTask(task);
       if (isTaskDraft(original) && !isTaskDraft(task)) {
@@ -1089,6 +1317,18 @@ struct Index {
         if (task.id === this.selectedTaskId) this.revealProject(task.projectId, task.id);
       }
     }
+    if (view.forkDraft !== undefined) this.acknowledgeRecoveredFork(view);
+  }
+
+  private forkDraftSaving: Set<string> = new Set<string>();
+  private async acknowledgeRecoveredFork(view: AgentView): Promise<void> {
+    if (view.forkDraft === undefined || this.forkDraftSaving.has(view.taskId) || !this.store) return;
+    this.forkDraftSaving.add(view.taskId);
+    try {
+      // The source prompt was saved with the target before forking. Keep any subsequent edits intact.
+      await this.store.save(this.snapshot());
+      AgentRuntime.manager().acknowledgeForkDraft(view.taskId);
+    } catch (_) {} finally { this.forkDraftSaving.delete(view.taskId); }
   }
 
   private agentNeedsInteraction(): boolean {
@@ -1103,17 +1343,25 @@ struct Index {
   }
 
   private connectAgent(): void {
+    if (isGlobalTask(this.task())) {
+      LocalAgentRuntime.manager().retryEngine();
+      try { this.agentView = LocalAgentRuntime.manager().open(this.task()); } catch (error) { this.toast((error as Error).message); }
+      return;
+    }
     if (!this.task() || !this.host()) return;
-    AgentRuntime.manager().connect(this.task(), this.host()).catch((error: Error) => this.toast(error.message));
+    const task = this.task(); const host = this.host();
+    this.prepareForkTarget(task, host).then(() => AgentRuntime.manager().connect(task, host))
+      .catch((error: Error) => this.toast(error.message));
   }
 
   private selectAgentModel(id: string, modelId: string, thinkingLevel?: string): void {
     if (!this.task()) return;
-    AgentRuntime.manager().selectModel(this.task().id, id, modelId, thinkingLevel).catch((error: Error) => this.toast(error.message));
+    (isGlobalTask(this.task()) ? LocalAgentRuntime.manager().selectModel(this.task().id, id, modelId, thinkingLevel) :
+      AgentRuntime.manager().selectModel(this.task().id, id, modelId, thinkingLevel)).catch((error: Error) => this.toast(error.message));
   }
 
   private async stopAgent(): Promise<void> {
-    try { await AgentRuntime.manager().stop(this.task().id); }
+    try { if (isGlobalTask(this.task())) LocalAgentRuntime.manager().stop(this.task().id); else await AgentRuntime.manager().stop(this.task().id); }
     catch (error) { this.toast((error as Error).message); }
   }
 
@@ -1148,14 +1396,14 @@ struct Index {
 
   private setToolsVisible(visible: boolean): void {
     this.resetSplitResize();
-    this.toolsOpen = visible;
-    if (!this.task()) return;
+    this.toolsOpen = visible && !isGlobalTask(this.task());
+    if (!this.task() || isGlobalTask(this.task())) return;
     const workspace = this.workspace(); workspace.toolsVisible = visible; this.updateWorkspace(workspace);
   }
 
   private openTool(kind: ToolKind, createNew: boolean = false): void {
     this.dismissKeyboard();
-    if (!this.task() || (kind === 'terminal' && createNew && this.host().removed)) return;
+    if (!this.task() || isGlobalTask(this.task()) || (kind === 'terminal' && createNew && this.host().removed)) return;
     const workspace = this.workspace();
     if (kind === 'terminal' && !createNew) this.updateWorkspace(activateTool(workspace, TERMINAL_GROUP_ID));
     else {
@@ -1188,7 +1436,7 @@ struct Index {
     this.navigateSafely(() => {
       this.selectedTaskId = task.id; this.ensureTaskWorkspace(); this.revealProject(task.projectId, task.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
-      this.dismissOverlays(); this.toolsOpen = this.workspace().toolsVisible !== false; this.saveSoon();
+      this.dismissOverlays(); this.toolsOpen = !isGlobalTask(task) && this.workspace().toolsVisible !== false; this.saveSoon();
     });
   }
 
@@ -1330,6 +1578,18 @@ struct Index {
     return location && this.configuredHosts().some((host: HostProfile) => host.id === location.hostId) ? location : undefined;
   }
   private sessionProjects(): ProjectProfile[] { return this.projects.filter((project: ProjectProfile) => this.sessionLocation(project) !== undefined); }
+  private openGlobalTask(): void {
+    this.navigateSafely(() => {
+      const task = reusableGlobalDraft(this.tasks, this.selectedTaskId) ?? newGlobalTask();
+      if (!this.tasks.some((item: TaskSession) => item.id === task.id)) this.tasks = [task].concat(this.tasks);
+      this.toolsOpen = false; this.wideToolsMaximized = false; this.selectedTaskId = task.id;
+      this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = ''; this.projectListMode = 'projects';
+      this.dismissKeyboard(); this.dismissOverlays(); this.persist();
+    });
+  }
+  private conversationAccounts(): AgentAccountInfo[] {
+    return isGlobalTask(this.task()) ? this.agentAccounts.filter((account: AgentAccountInfo) => supportsLocalProvider(account.provider)) : this.agentAccounts;
+  }
   private openNewTask(projectId: string = ''): void {
     this.navigateSafely(() => {
       const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
@@ -1370,7 +1630,7 @@ struct Index {
     }
     this.selectedTaskId = next.selectedTaskId; this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
     if (this.ensureTaskWorkspace()) this.saveSoon();
-    this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
+    this.toolsOpen = this.selectedTaskId && !isGlobalTask(this.task()) ? this.workspace().toolsVisible !== false : false;
   }
 
   private openManagement(kind: string, id: string): void {
@@ -1399,6 +1659,7 @@ struct Index {
     return this.managedKind === 'project' ? this.managedProject()?.locations[0]?.directory ?? '' : this.managedTask()?.directory ?? '';
   }
   private managedHostLabel(): string {
+    if (this.managedKind !== 'project' && isGlobalTask(this.managedTask())) return '全局会话 · 手机执行';
     const hostId = this.managedKind === 'project' ? this.managedProject()?.locations[0]?.hostId : this.managedTask()?.hostId;
     const host = this.hosts.find((item: HostProfile) => item.id === hostId);
     return host ? host.name + (host.removed ? ' · 已移除' : '') : (this.managedKind === 'project' ? '未配置连接' : '连接不可用');
@@ -1427,9 +1688,9 @@ struct Index {
       else if (action === 'archive') next = this.managedKind === 'project' ? setProjectArchived(before, this.managedId, !this.managedArchived()) : setTaskArchived(before, this.managedId, !this.managedArchived());
       else next = this.managedKind === 'project' ? deleteArchivedProject(before, this.managedId) : deleteArchivedTask(before, this.managedId);
       const removedTasks = before.tasks.filter((task: TaskSession) => !next.tasks.some((item: TaskSession) => item.id === task.id));
-      removedTasks.forEach((task: TaskSession) => AgentRuntime.manager().assertCanForget(task.id));
+      removedTasks.forEach((task: TaskSession) => { if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id); else AgentRuntime.manager().assertCanForget(task.id); });
       await this.store.save(next);
-      removedTasks.forEach((task: TaskSession) => AgentRuntime.manager().forget(task.id));
+      removedTasks.forEach((task: TaskSession) => { if (isGlobalTask(task)) LocalAgentRuntime.manager().forget(task.id); else AgentRuntime.manager().forget(task.id); });
       before.workspaces.filter((workspace: ProjectWorkspace) => !next.workspaces.some((item: ProjectWorkspace) => item.id === workspace.id))
         .forEach((workspace: ProjectWorkspace) => workspace.tabs.forEach((tab: ToolSession) => {
           if (tab.kind === 'terminal') { SshRuntime.manager().close(tab.id); TerminalViewStateStore.remove(tab.id); }
@@ -1449,7 +1710,7 @@ struct Index {
   @Builder
   private workbench() {
     Column() {
-      if (this.host().removed && !this.toolFullscreen()) {
+      if (!isGlobalTask(this.task()) && this.host().removed && !this.toolFullscreen()) {
         Row({ space: 8 }) {
           Text('连接已移除 · 历史保留').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
@@ -1461,20 +1722,27 @@ struct Index {
       Row() {
         Column() {
           ConversationPane({ agentStatus: this.agentView.status, agentError: this.agentView.error,
-            agentConnected: this.agentView.connected, agentBusy: this.agentView.busy,
-            accounts: this.agentAccounts, selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel,
+            agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy,
+            capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
+            onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },
+            onCancelQueued: (requestId: string) => { this.cancelQueuedAgent(requestId); },
+            onCancelFork: () => this.cancelForkPreview(),
+            onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
+            accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel,
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
             paneVisible: this.chatVisible() && !this.agentNeedsInteraction(),
             onConnectAgent: () => this.connectAgent(), onAccounts: () => this.openAgentAccounts(),
             onSelectModel: (id: string, modelId: string, thinkingLevel?: string) => this.selectAgentModel(id, modelId, thinkingLevel), onStop: () => { this.stopAgent(); },
-            task: this.task(), host: this.host(),
+            task: this.task(), host: isGlobalTask(this.task()) ? undefined : this.host(),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
-            toolKind: activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
+            toolKind: isGlobalTask(this.task()) ? 'terminal' : activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
             onToggleTools: () => this.toggleWorkspace(),
             onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: () => this.send(),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
             attachmentsBusy: this.attachmentBusy || this.attachmentPicking,
-            onAddAttachments: () => this.addAttachments(), onRemoveAttachment: (id: string) => this.removeAttachment(id),
+            onAddAttachments: () => this.addAttachments(), onAddImages: () => this.addAttachments(true),
+            onResources: () => this.loadResources(), onRestoreQueuedImages: (entry: AgentQueuedMessage) => this.restoreQueuedImages(entry),
+            onRemoveAttachment: (id: string) => this.removeAttachment(id),
             onRetryAttachment: (id: string) => this.retryAttachment(id),
             onVoice: () => { this.startVoice(); } }).layoutWeight(1).width('100%')
             .visibility(this.agentNeedsInteraction() ? Visibility.None : Visibility.Visible)
@@ -1492,7 +1760,7 @@ struct Index {
               onResizeCancel: () => this.cancelSplitResize()
             })
           }
-          Column() {
+          if (!isGlobalTask(this.task())) Column() {
             ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
               paneVisible: this.toolsOpen && this.workspaceVisible(),
               railHidden: this.railHidden, fullscreen: this.toolFullscreen(),
@@ -1515,9 +1783,9 @@ struct Index {
   @Builder
   private emptyWorkspace() {
     Column({ space: 8 }) {
-      AppBrand({ iconSize: 48, textSize: 21, subtitle: 'SSH 连接与远程 Agent' })
+      AppBrand({ iconSize: 48, textSize: 21, subtitle: '全局助手与项目 Agent' })
         .id('empty-workspace-brand').padding({ bottom: 12 })
-      Text(this.configuredHosts().length === 0 ? '添加 SSH 连接后即可开始。' : '打开项目列表，选择或新建会话。')
+      Text(this.configuredHosts().length === 0 ? '直接开始全局会话，或连接机器处理项目。' : '开始全局会话，或打开项目继续工作。')
         .fontSize(13).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
         ActionLabel({ label: this.configuredHosts().length === 0 ? '添加连接' : '新建会话', icon: this.configuredHosts().length === 0 ? 'plus' : 'compose', color: $r('app.color.text_primary'), textSize: 13 })
@@ -1525,6 +1793,10 @@ struct Index {
         .id('empty-workspace-action').height(44).fontSize(13).padding({ left: 14, right: 14 }).borderRadius(8)
         .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
         .onClick(() => { if (this.configuredHosts().length === 0) this.addConnectionFromWorkspace(); else this.openNewTask(); })
+      Button({ type: ButtonType.Normal }) {
+        ActionLabel({ label: '新建全局会话', icon: 'compose', textSize: 13 })
+      }.id('empty-global-session').height(44).padding({ left: 14, right: 14 }).borderRadius(8)
+        .backgroundColor($r('app.color.selected_background')).onClick(() => this.openGlobalTask())
       if (this.setupPending) {
         Button({ type: ButtonType.Normal }) {
           ActionLabel({ label: '继续配置', icon: 'edit', color: $r('app.color.text_secondary'), textSize: 12 })
@@ -1542,14 +1814,9 @@ struct Index {
         .hitTestBehavior(HitTestMode.None)
       Column() {
         Row() {
-          AppBrand({ iconSize: 28, textSize: 14, subtitle: this.projectListTitle() })
+          AppBrand({ iconSize: 26, textSize: 16, subtitle: this.projectListMode === 'projects' ? '' : this.projectListTitle() })
             .id('project-list-title').layoutWeight(1)
-          if (this.projectListMode === 'projects') {
-            Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'plus' }) }
-              .id('drawer-add').width(44).height(44).padding(0).borderRadius(6)
-              .backgroundColor(Color.Transparent).accessibilityText('新建项目').onClick(() => this.openProject())
-          }
-        }.width('100%').height(44).padding({ left: 18, right: 4 })
+        }.width('100%').height(52).padding({ left: 18, right: 8 })
         if ((this.projectListMode === 'manage')) Text('点选项目或会话进行管理').fontSize(11).fontColor($r('app.color.text_muted'))
           .width('100%').padding({ left: 12, top: 4, bottom: 4 })
         if (this.navigationRows().length === 0) {
@@ -1567,7 +1834,7 @@ struct Index {
             manageMode: (this.projectListMode === 'manage'), archivedView: (this.projectListMode === 'archives'), scroller: this.projectNavigationScroller,
             revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
             onToggleHost: (id: string) => this.toggleMachine(id), onToggleProject: (id: string) => this.toggleProject(id),
-            onNewProject: (id: string) => this.openProjectOnHost(id), onNewTask: (id: string) => this.openNewTask(id),
+            onNewGlobal: () => this.openGlobalTask(), onNewProject: (id: string) => this.openProjectOnHost(id), onNewTask: (id: string) => this.openNewTask(id),
             onManageHost: (host: HostProfile) => this.manageMachine(host),
             onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),
             onManageTask: (task: TaskSession) => this.openManagement('task', task.id), onSelectTask: (task: TaskSession) => this.selectTask(task)
@@ -1680,7 +1947,7 @@ struct Index {
 
   @Builder
   private historyPage() {
-    SessionManagementPage({ kind: this.managedKind, name: this.managedName, archived: this.managedArchived(),
+    SessionManagementPage({ globalSession: isGlobalTask(this.managedTask()), kind: this.managedKind, name: this.managedName, archived: this.managedArchived(),
       projectName: this.managedTask()?.project ?? '', hostName: this.managedHostLabel(), directory: this.managedDirectory(),
       onInsertDirectory: () => this.insertManagedDirectory(),
       busy: this.managementBusy, error: this.managementError, deleteConfirm: this.historyDeleteConfirm,
@@ -1749,6 +2016,7 @@ struct Index {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
+      if (this.ready) LocalAgentHost()
       Column().width('100%').height('100%').backgroundColor($r('app.color.app_background'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).hitTestBehavior(HitTestMode.None)
       Row() {
@@ -1766,7 +2034,7 @@ struct Index {
                 Text('正在打开工作台').fontSize(13).fontColor($r('app.color.text_secondary'))
               }
             }.padding(24)
-          } else if (this.selectedTaskId && this.tasks.length > 0 && this.hosts.length > 0) this.workbench()
+          } else if (this.selectedTaskId && this.tasks.length > 0) this.workbench()
           else this.emptyWorkspace()
         }.layoutWeight(1).height('100%')
       }.id('workbench-surface').width('100%').height(this.workbenchHeight()).position({ x: 0, y: 0 })

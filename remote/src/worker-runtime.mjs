@@ -1,3 +1,5 @@
+import {patchDiff,normalizedDiff} from './tool-diff.mjs';
+import path from 'node:path';
 import { createPiRun } from './pi-adapter.mjs';
 import { redact, SecretSafeText } from './secrets.mjs';
 import { RemoteError, fail } from './errors.mjs';
@@ -7,6 +9,25 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
   const secret = config.credential.apiKey;
   let agent, stopping=false, messageId='', number=0, timer, lastMessageError;
   let streams = new Map(), pending = [];
+  let inputs=[],initialUserSeen=false,finished=false,rebuilding=false;
+  async function dispatch(item){item.phase='submitting';const expanded=await agent.enqueue(item.mode,item.prompt,item.images);item.expanded=typeof expanded==='string'?expanded:item.prompt;item.phase='submitted';}
+  function reconcileQueue(event){
+    if(rebuilding)return;
+    for(const mode of ['steer','followUp']){
+      const remaining=[...(mode==='steer'?event.steering:event.followUp)];
+      for(const item of [...inputs].reverse().filter(item=>item.status==='queued'&&item.phase==='submitted'&&item.mode===mode)){
+        const index=remaining.lastIndexOf(item.expanded??item.prompt);if(index>=0)remaining.splice(index,1);else item.phase='taken';
+      }
+    }
+  }
+  const contexts=[],toolInputs=new Map();
+  const inputText=message=>contentText(message?.content);
+  function queueState(item,status,error){item.status=status;send({type:'queue',requestId:item.requestId,status,...(error?{error:redact(error,secret)}:{})});}
+  function usage(raw){
+    if(!raw)return;const count=value=>Number.isFinite(value)&&value>=0?value:0;
+    const tokens=Object.fromEntries(['input','output','cacheRead','cacheWrite','total'].map(key=>[key,count(raw.tokens?.[key])]));
+    const c=raw.contextUsage;publish('session.usage',{usage:{tokens,cost:count(raw.cost),...(c?{contextUsage:{tokens:c.tokens===null?null:count(c.tokens),contextWindow:count(c.contextWindow),percent:c.percent===null?null:count(c.percent)}}:{})}});
+  }
   function publish(eventType, data) { send({type:'event',eventType,data:redact(data,secret)}); }
   function schedule() { if (!timer) timer=setTimeout(flush,80); }
   function flush() {
@@ -35,7 +56,27 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
     return streams.get(key);
   }
   function event(event) {
-    if (event.type==='message_start' && event.message?.role==='assistant') {
+    if(event.type==='queue_update'){reconcileQueue(event);
+    }else if(event.type==='message_start'&&event.message?.role==='user'){
+      let id='user-'+config.runId;
+      if(!initialUserSeen)initialUserSeen=true;
+      else{
+        const prompt=inputText(event.message);
+        const item=inputs.find(item=>item.status==='queued'&&item.phase==='taken'&&(item.expanded??item.prompt)===prompt)??inputs.find(item=>item.status==='queued'&&item.mode==='steer'&&(item.expanded??item.prompt)===prompt)??inputs.find(item=>item.status==='queued'&&(item.expanded??item.prompt)===prompt);
+        if(!item)return;
+        id=item.messageId;queueState(item,'delivered');publish('message.user',{messageId:id,text:item.prompt,requestId:item.requestId,...(item.images?.length?{images:item.images}:{})});
+      }
+      contexts.push({id,message:event.message,text:inputText(event.message)});
+    }else if(event.type==='nervlet_user_entry'){
+      const index=contexts.findIndex(item=>item.message===event.message||(item.text===inputText(event.message)&&item.message.timestamp===event.message.timestamp));
+      if(index>=0){const [item]=contexts.splice(index,1);publish('message.context',{messageId:item.id,piEntryId:event.entryId});}
+    }else if(event.type==='nervlet_usage'){usage(event.usage);
+    }else if(event.type==='compaction_start'){publish('session.activity',{activity:{type:'compacting',message:event.reason==='manual'?'正在整理上下文':'正在自动整理上下文'}});
+    }else if(event.type==='compaction_end'){
+      publish('session.activity',{activity:{type:'idle',...(event.result?{summary:String(event.result.summary??'').slice(0,8000),tokensBefore:event.result.tokensBefore}:{}),message:event.errorMessage?'上下文整理失败':event.aborted?'已取消上下文整理':'上下文已整理'}});usage(agent?.usage?.());
+    }else if(event.type==='auto_retry_start'){publish('session.activity',{activity:{type:'retrying',attempt:event.attempt,maxAttempts:event.maxAttempts,delayMs:event.delayMs,message:'模型请求暂未成功，正在重试'}});
+    }else if(event.type==='auto_retry_end'){publish('session.activity',{activity:{type:'idle',message:event.success?'已恢复响应':'重试已结束'}});
+    }else if (event.type==='message_start' && event.message?.role==='assistant') {
       finishText();messageId='assistant-'+config.runId+'-'+(++number);streams=new Map();
     } else if (event.type==='message_update') {
       const update=event.assistantMessageEvent;
@@ -56,6 +97,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
       messageId='';streams=new Map();
     } else if (event.type==='tool_execution_start') {
       finishText();
+      if(['edit','write'].includes(event.toolName)&&typeof event.args?.path==='string')toolInputs.set(event.toolCallId,{path:path.resolve(config.cwd??'.',event.args.path),toolName:event.toolName});
       const input=redact(event.args,secret);
       const preview=inputPreview(input);
       publish('tool.started',{toolCallId:event.toolCallId,toolName:event.toolName,input:preview.length>TOOL_INPUT_LIMIT ? preview : input});
@@ -63,7 +105,10 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
       // Pi updates are replacement previews; sanitize the full value before clipping.
       publish('tool.output',{toolCallId:event.toolCallId,text:redact(contentText(event.partialResult?.content),secret).slice(-8000)});
     } else if (event.type==='tool_execution_end') {
-      publish('tool.completed',{toolCallId:event.toolCallId,toolName:event.toolName,isError:!!event.isError,text:redact(contentText(event.result?.content),secret).slice(-TOOL_OUTPUT_LIMIT)});
+      const input=toolInputs.get(event.toolCallId);toolInputs.delete(event.toolCallId);
+      const raw=!event.isError&&input?(event.result?.details?.agentgoDiff??(input.toolName==='edit'?patchDiff(redact(input.path,secret),redact(event.result?.details?.patch,secret)):undefined)):undefined;
+      const diff=normalizedDiff(redact(raw,secret));
+      publish('tool.completed',{toolCallId:event.toolCallId,toolName:event.toolName,isError:!!event.isError,text:redact(contentText(event.result?.content),secret).slice(-TOOL_OUTPUT_LIMIT),...(diff?{diff}:{})});
     }
   }
   return {
@@ -71,11 +116,26 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
       try {
         agent=await createRun(config,{onEvent:event});
         if (stopping) { await agent.abort();return; }
-        await agent.prompt();
+        for(const item of inputs.filter(item=>item.status==='queued'))await dispatch(item);
+        if(config.operation==='compact')await agent.compact();else await agent.prompt();
+        usage(agent.usage?.());
         if (!stopping) return lastMessageError;
       } catch (error) {
         if (!stopping) return {code:error instanceof RemoteError ? error.code : 'AGENT_ERROR',message:error instanceof RemoteError ? redact(error.message,secret) : 'Agent 请求失败，请检查模型配置与远端网络'};
-      } finally { finishText();agent?.dispose(); }
+      } finally { finished=true;finishText();agent?.dispose(); }
+    },
+    async enqueue(item){
+      if(inputs.some(existing=>existing.requestId===item.requestId))return;
+      if(stopping||finished||config.operation==='compact'){queueState(item,'failed','任务已结束或正在整理上下文，消息未执行');return;}
+      const input={...item,status:'queued',phase:'waiting'};inputs.push(input);
+      try{if(agent)await dispatch(input);}catch(error){queueState(input,'failed',error instanceof RemoteError?error.message+'，消息未执行':'无法加入执行队列，消息未执行');}
+    },
+    async cancel(requestId){
+      const item=inputs.find(item=>item.requestId===requestId&&item.status==='queued');if(!item||item.phase==='taken')return;
+      queueState(item,'cancelled');
+      if(agent)try{rebuilding=true;const rebuilt=agent.replaceQueue(inputs.filter(input=>input.status==='queued'&&input.phase==='submitted'));rebuilding=false;await rebuilt;}catch{
+        rebuilding=false;for(const pending of inputs.filter(input=>input.status==='queued'&&input.phase!=='taken'))queueState(pending,'failed','队列更新失败，消息未执行');await agent.abort();
+      }
     },
     async stop() { stopping=true;await agent?.abort(); }
   };

@@ -26,7 +26,7 @@ export function visibleMessageBlocks(message: ChatMessage): AgentContentBlock[] 
 function displayMessage(message: ChatMessage, content: AgentContentBlock[]): ConversationDisplayMessage {
   return { id: message.id, role: message.role, text: content.filter((block: AgentContentBlock) => block.type === 'text')
     .map((block: AgentContentBlock) => block.text ?? '').join('\n'), time: message.time,
-    runId: message.runId, content, status: message.status, error: message.error, kind: 'message' };
+    runId: message.runId, piEntryId: message.piEntryId, content, status: message.status, error: message.error, kind: 'message' };
 }
 
 function appendAssistantTurn(result: ConversationDisplayMessage[], messages: ChatMessage[], anchorId: string,

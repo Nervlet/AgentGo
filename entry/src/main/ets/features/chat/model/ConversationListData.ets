@@ -1,3 +1,4 @@
+import { ToolDiffChunk, ToolDiffPresentation, presentToolDiff, toolDiffNotice } from './ToolDiffPresentation';
 import { parseMarkdown } from '../../../vendor/chat-markdown/index';
 import { ChatMessageState, ChatContentBlockState, MarkdownBlockState, updateMarkdownBlocks } from './MarkdownPresentation';
 
@@ -9,11 +10,18 @@ export class ConversationListRow {
   message: ChatMessageState;
   content?: ChatContentBlockState;
   markdown?: MarkdownBlockState;
+  diff?: ToolDiffChunk;
   text: string = '';
   inset: boolean = false;
   constructor(id: string, kind: string, message: ChatMessageState) {
     this.id = id; this.kind = kind; this.message = message; this.messageId = message.id;
   }
+}
+
+class ParsedToolDiff {
+  source: string = '';
+  truncated: boolean = false;
+  presentation: ToolDiffPresentation = { chunks: [], truncated: false, parsed: false };
 }
 
 class ParsedContent {
@@ -27,6 +35,7 @@ export class ConversationListData implements IDataSource {
   private listeners: DataChangeListener[] = [];
   private taskId: string = '';
   private parsed: Map<string, ParsedContent> = new Map<string, ParsedContent>();
+  private diffs: Map<string, ParsedToolDiff> = new Map<string, ParsedToolDiff>();
   private rowIndexes: Map<string, number> = new Map<string, number>();
   private messageIndexes: Map<string, number> = new Map<string, number>();
   private heights: Map<string, number> = new Map<string, number>();
@@ -50,6 +59,8 @@ export class ConversationListData implements IDataSource {
   }
   private estimate(row: ConversationListRow): number {
     if (row.kind === 'header') return 24;
+    if (row.kind === 'toolDiff' && row.diff) return 37 + row.diff.lines.length * 22;
+    if (row.kind === 'toolNote') return 32;
     if (row.kind === 'markdown') {
       if (row.markdown?.kind === 'code') return 66 + row.markdown.code.split('\n').length * 19;
       if (row.markdown?.kind === 'table') return 40 * row.markdown.rows.length;
@@ -67,19 +78,28 @@ export class ConversationListData implements IDataSource {
     }
     return parsed.blocks;
   }
+  private diff(content: ChatContentBlockState): ToolDiffPresentation {
+    let parsed = this.diffs.get(content.id);
+    if (!parsed) { parsed = new ParsedToolDiff(); this.diffs.set(content.id, parsed); }
+    if (content.diff && (parsed.source !== content.diff.patch || parsed.truncated !== content.diff.truncated)) {
+      parsed.source = content.diff.patch; parsed.truncated = content.diff.truncated;
+      parsed.presentation = presentToolDiff(content.diff, content.id + ':');
+    }
+    return parsed.presentation;
+  }
   update(taskId: string, messages: ChatMessageState[]): void {
     const switched = taskId !== this.taskId;
-    if (switched) { this.parsed.clear(); this.heights.clear(); }
+    if (switched) { this.parsed.clear(); this.diffs.clear(); this.heights.clear(); }
     const existing = new Map<string, ConversationListRow>();
     if (!switched) this.rows.forEach((row: ConversationListRow) => existing.set(row.id, row));
     const next: ConversationListRow[] = [];
     const active = new Set<string>();
     const add = (id: string, kind: string, message: ChatMessageState, content?: ChatContentBlockState,
-      markdown?: MarkdownBlockState, inset: boolean = false, text: string = ''): void => {
+      markdown?: MarkdownBlockState, inset: boolean = false, text: string = '', diff?: ToolDiffChunk): void => {
       const key = taskId + ':' + id;
       const row = existing.get(key) ?? new ConversationListRow(key, kind, message);
       row.kind = kind; row.message = message; row.content = content; row.markdown = markdown;
-      row.inset = inset; row.text = text;
+      row.inset = inset; row.text = text; row.diff = diff;
       next.push(row);
     };
     const addMarkdown = (message: ChatMessageState, content: ChatContentBlockState, inset: boolean): void => {
@@ -94,9 +114,25 @@ export class ConversationListData implements IDataSource {
         add(content.id + ':content', 'content', message, content, undefined, inset);
         if (content.expanded && content.type === 'thinking') addMarkdown(message, content, inset);
         if (content.expanded && content.type === 'toolCall') {
-          if (content.input) add(content.id + ':input', 'toolText', message, content, undefined, inset, '输入\n' + content.input);
-          if (content.output) add(content.id + ':output', 'toolText', message, content, undefined, inset, '输出预览\n' + content.output);
-          else if (content.status !== 'running') add(content.id + ':empty', 'toolText', message, content, undefined, inset, '没有文本输出');
+          if (content.diff) {
+            const diff = this.diff(content);
+            add(content.id + ':diff-path', 'toolNote', message, content, undefined, inset, (diff.truncated ? (content.diff.patch.trim() ? '部分差异 · ' : '差异预览不可用 · ') : '') + content.diff.path);
+            diff.chunks.forEach((chunk: ToolDiffChunk) => {
+              add(content.id + ':diff:' + chunk.id, 'toolDiff', message, content, undefined, inset, '', chunk);
+            });
+            const notice = toolDiffNotice(content.diff, content.status, diff.truncated);
+            if (notice) add(content.id + ':diff-notice', 'toolNote', message, content, undefined, inset, notice);
+            if (content.status === 'failed' && content.output)
+              add(content.id + ':output', 'toolText', message, content, undefined, inset, '执行错误\n' + content.output);
+          } else {
+            if (content.toolName === 'write' || content.toolName === 'edit') {
+              const notice = toolDiffNotice(undefined, content.status);
+              if (notice) add(content.id + ':diff-notice', 'toolNote', message, content, undefined, inset, notice);
+            }
+            if (content.input) add(content.id + ':input', 'toolText', message, content, undefined, inset, '输入\n' + content.input);
+            if (content.output) add(content.id + ':output', 'toolText', message, content, undefined, inset, '输出预览\n' + content.output);
+            else if (content.status !== 'running') add(content.id + ':empty', 'toolText', message, content, undefined, inset, '没有文本输出');
+          }
         }
       }
     };
@@ -118,6 +154,7 @@ export class ConversationListData implements IDataSource {
       message.items.forEach((block: ChatContentBlockState) => active.add(block.id));
     });
     this.parsed.forEach((_value: ParsedContent, key: string) => { if (!active.has(key)) this.parsed.delete(key); });
+    this.diffs.forEach((_value: ParsedToolDiff, key: string) => { if (!active.has(key)) this.diffs.delete(key); });
     let prefix = 0;
     while (prefix < this.rows.length && prefix < next.length && this.rows[prefix].id === next[prefix].id) prefix++;
     let suffix = 0;
@@ -128,7 +165,10 @@ export class ConversationListData implements IDataSource {
     this.taskId = taskId;
     if (switched) {
       this.rows = next; this.reindex();
-      this.listeners.forEach((listener: DataChangeListener) => listener.onDataReloaded());
+      // LazyForEach forbids mixing legacy notifications with onDatasetChange for one listener.
+      this.listeners.forEach((listener: DataChangeListener) => listener.onDatasetChange([
+        { type: DataOperationType.RELOAD }
+      ]));
     } else {
       if (removed > 0) {
         this.rows.splice(prefix, removed);

@@ -188,8 +188,8 @@ test('composer branch read handles normal directories, unborn branches, changes 
 
 test('branch refresh deduplicates reads, hides absent branches and preserves open tool details', async () => {
   let resolve, calls = 0;
-  const c = new RemoteWorkspaceController({ branch() { calls++; return new Promise(r => { resolve = r; }); } });
-  c.view.filePath = 'keep.ts'; c.view.change = { id: 'selected' }; c.view.diff = [{ text: 'keep patch' }];
+  const c = new RemoteWorkspaceController({ context() { calls++; return new Promise(r => { resolve = branch => r({ branch, directory: '/home/test/project' }); }); } });
+  c.view.rootPath = '/home/test/project'; c.view.filePath = 'keep.ts'; c.view.change = { id: 'selected' }; c.view.diff = [{ text: 'keep patch' }];
   const before = plain(c.view); let notifications = 0; c.subscribe(() => notifications++);
   const first = c.refreshBranch(), second = c.refreshBranch();
   assert.strictEqual(first, second); assert.equal(calls, 1); resolve('main'); await first;
@@ -199,6 +199,126 @@ test('branch refresh deduplicates reads, hides absent branches and preserves ope
   const late = c.refreshBranch();
   c.service.status = async () => ({ root: '/repo', branch: 'newer', changes: [] });
   await c.status(); resolve('stale'); await late; assert.equal(c.view.branch, 'newer');
-  c.service.branch = async () => { throw Error('Disconnected'); };
+  c.service.context = async () => { throw Error('Disconnected'); };
   await c.refreshBranch(); assert.equal(c.view.branch, '');
+});
+
+
+test('composer context resolves home and exact quoted directories without changing the file browser location', async t => {
+  const dir = await fixture(t), nested = join(dir, "project ' 中文\nfolder"); await mkdir(nested);
+  const service = new api.RemoteWorkspaceService(runner, nested);
+  const context = await service.context(); assert.equal(context.branch, ''); assert.equal(context.directory, (await service.list('', 1)).path);
+  const home = await new api.RemoteWorkspaceService(runner, '~/').context(); assert.ok(home.directory.startsWith('/')); assert.equal(home.directory.includes('~'), false);
+  const c = new RemoteWorkspaceController(service); c.view.path = 'child'; c.view.resolvedPath = '/old/child'; c.view.filePath = 'child/file.ts';
+  await c.refreshBranch(); assert.equal(c.view.rootPath, context.directory); assert.equal(c.view.path, 'child'); assert.equal(c.view.resolvedPath, '/old/child'); assert.equal(c.view.filePath, 'child/file.ts');
+});
+
+
+test('a failed branch switch cannot append commits from the previous branch', async () => {
+ const calls=[]; let fail=true;
+ const make=hash=>({hash,parents:[],author:'a',timestamp:0,refs:'',subject:hash});
+ const c=new RemoteWorkspaceController({async history(limit,ref,offset){
+  calls.push({ref,offset});
+  if (ref==='refs/heads/b' && fail) throw Error('temporarily offline');
+  return {root:'/r',refs:[],commits:[make(ref==='refs/heads/b'?'b':'a')],more:true};
+ }});
+ await c.history(false,'refs/heads/a');
+ await c.history(false,'refs/heads/b');
+ assert.equal(c.view.historyLoaded,false);assert.equal(c.view.historyMore,false);assert.equal(c.view.graph.length,0);
+ fail=false;await c.history(true);
+ assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['b']);
+ assert.equal(calls.at(-1).offset,0);
+});
+
+
+test('history snapshots include detached HEAD, symbolic HEAD and tag changes',async t=>{
+ const dir=await repo(t);await git(dir,'commit','--allow-empty','-m','root');await git(dir,'branch','other');
+ const service=new api.RemoteWorkspaceService(runner,dir),main=await service.history(40,'');
+ await git(dir,'checkout','other');const other=await service.history(40,'');
+ assert.notEqual(other.snapshot,main.snapshot,'checkout to a same-tip branch changes HEAD decoration');
+ await git(dir,'checkout','--detach');await git(dir,'commit','--allow-empty','-m','detached work');
+ const detached=await service.history(40,'');assert.equal(detached.commits[0].subject,'detached work');
+ assert(detached.commits[0].refs.includes('HEAD'));
+ await git(dir,'tag','snapshot-tag','HEAD~1');const tagged=await service.history(40,'');
+ assert.notEqual(tagged.snapshot,detached.snapshot,'all-ref history also tracks tags outside the branch picker');
+ assert.deepEqual(plain(tagged.refs),plain(detached.refs));
+});
+
+test('history restarts from the first page when a real Git branch moves between pages',async t=>{
+ const dir=await repo(t);for(const message of ['a','b','c','d'])await git(dir,'commit','--allow-empty','-m',message);
+ const service=new api.RemoteWorkspaceService(runner,dir),calls=[];
+ const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);return service.history(2,ref,offset);}});
+ await c.history(false,'refs/heads/main');assert.deepEqual(plain(c.view.graph.map(r=>r.commit.subject)),['d','c']);
+ const selected=c.view.graph[1].commit;c.view.commit=selected;
+ await git(dir,'update-ref','refs/heads/main','HEAD~1');await c.history(true);
+ assert.deepEqual(calls,[0,2,0]);assert.deepEqual(plain(c.view.graph.map(r=>r.commit.subject)),['c','b']);
+ assert.equal(c.view.commit,selected,'pagination refresh preserves the selected commit and its details');
+ await c.history(true);assert.deepEqual(calls,[0,2,0,2]);
+ assert.deepEqual(plain(c.view.graph.map(r=>r.commit.subject)),['c','b','a']);assert.equal(c.view.historyMore,false);
+});
+
+test('history reads retry once when refs change during the Git log command',async t=>{
+ const dir=await repo(t);await git(dir,'commit','--allow-empty','-m','root');let calls=0;
+ const movingRunner={async run(command){calls++;return runner.run(command.replace('history_after=$(history_snapshot)',
+  'git update-ref refs/heads/race HEAD\nhistory_after=$(history_snapshot)'));}};
+ const history=await new api.RemoteWorkspaceService(movingRunner,dir).history(40,'');
+ assert.equal(calls,2);assert(history.snapshot.includes('refs/heads/race '));
+ assert.deepEqual(plain(history.commits.map(c=>c.subject)),['root']);assert(history.refs.includes('refs/heads/race'));
+});
+
+test('history reads stop retrying when refs keep changing',async t=>{
+ const dir=await repo(t);await git(dir,'commit','--allow-empty','-m','root');let calls=0;
+ const movingRunner={async run(command){calls++;return runner.run(command.replace('history_after=$(history_snapshot)',
+  'git update-ref refs/heads/race-'+calls+' HEAD\nhistory_after=$(history_snapshot)'));}};
+ await assert.rejects(new api.RemoteWorkspaceService(movingRunner,dir).history(40,''),/正在变化/);assert.equal(calls,2);
+});
+
+test('pagination refresh is bounded even when every returned snapshot changes',async()=>{
+ const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash});
+ const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);return {root:'/r',refs:[],
+  commits:[make('page-'+calls.length)],more:true,snapshot:'snapshot-'+calls.length};}});
+ await c.history();await c.history(true);assert.deepEqual(calls,[0,1,0]);
+ assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['page-3']);assert.equal(c.view.historyLoading,false);
+});
+
+test('a late snapshot refresh cannot replace a newly selected branch',async()=>{
+ let aCalls=0,releaseReload,enteredReload;
+ const reloadEntered=new Promise(resolve=>enteredReload=resolve),reloadResult=new Promise(resolve=>releaseReload=resolve);
+ const make=(hash,snapshot)=>({root:'/r',refs:[],commits:[{hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash}],more:true,snapshot});
+ const c=new RemoteWorkspaceController({async history(limit,ref,offset){
+  if(ref==='refs/heads/b')return make('b','b1');
+  aCalls++;if(aCalls===1)return make('a','a1');if(aCalls===2)return make('old-a-page','a2');
+  enteredReload();return reloadResult;
+ }});
+ await c.history(false,'refs/heads/a');const pending=c.history(true);await reloadEntered;
+ await c.history(false,'refs/heads/b');releaseReload(make('late-a','a2'));await pending;
+ assert.equal(c.view.ref,'refs/heads/b');assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['b']);
+ assert.equal(c.view.historyError,'');assert.equal(c.view.historyLoading,false);
+});
+
+
+test('retrying a failed history page retains earlier pages and resumes its offset',async()=>{
+ const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash});let fail=true;
+ const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);
+  if(offset===2&&fail)throw Error('page temporarily unavailable');
+  return {root:'/r',refs:[],commits:[make(['a','b','c'][offset])],more:offset<2,snapshot:'stable'};
+ }});
+ await c.history();await c.history(true);await c.history(true);
+ assert.deepEqual(calls,[0,1,2]);assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['a','b']);
+ assert.equal(c.view.historyError,'page temporarily unavailable');
+ fail=false;await c.retryHistory();assert.deepEqual(calls,[0,1,2,2]);
+ assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['a','b','c']);assert.equal(c.view.historyError,'');
+ assert.equal(c.view.historyMore,false);
+});
+
+test('retrying a failed snapshot refresh restarts at the first page',async()=>{
+ const calls=[],make=(hash,snapshot)=>({root:'/r',refs:[],commits:[{hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash}],more:true,snapshot});
+ const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);
+  if(calls.length===1)return make('old','before');if(calls.length===2)return make('changed-page','after');
+  if(calls.length===3)throw Error('refresh temporarily unavailable');return make('new-head','after');
+ }});
+ await c.history();await c.history(true);assert.deepEqual(calls,[0,1,0]);
+ assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['old']);
+ await c.retryHistory();assert.deepEqual(calls,[0,1,0,0]);
+ assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['new-head']);assert.equal(c.view.historyError,'');
 });

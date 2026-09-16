@@ -5,9 +5,9 @@ export type ChangeScope = 'working' | 'staged' | 'untracked' | 'commit';
 export interface GitChange { id: string; path: string; previousPath: string; status: string; scope: ChangeScope; }
 export interface GitStatus { root: string; branch: string; changes: GitChange[]; }
 export interface GitCommit { hash: string; parents: string[]; author: string; timestamp: number; refs: string; subject: string; }
-export interface GitHistory { root: string; commits: GitCommit[]; refs: string[]; more: boolean; }
-export interface GitEdge { from: number; to: number; upper: boolean; }
-export interface GitGraphRow { commit: GitCommit; lane: number; lanes: number; edges: GitEdge[]; }
+export interface GitHistory { root: string; commits: GitCommit[]; refs: string[]; more: boolean; snapshot?: string; }
+export interface GitEdge { from: number; to: number; upper: boolean; colorIndex: number; }
+export interface GitGraphRow { commit: GitCommit; lane: number; lanes: number; colorIndex: number; edges: GitEdge[]; }
 export interface DiffLine { text: string; kind: string; oldLine: string; newLine: string; }
 
 export function parentPath(path: string): string {
@@ -72,23 +72,50 @@ export function parseLog(raw: string): GitCommit[] {
   }
   return commits;
 }
-// Track parent hashes across rows, including merges and lanes that continue beyond this page.
+interface GitGraphTrack { hash: string; colorIndex: number; }
+
+// Rows arrive in topological order. Keep live tracks in stable columns and reuse only
+// vacant slots. A parent outside this page remains a live track, so adding another
+// page never changes the geometry or colors of rows that are already visible.
 export function buildGitGraph(commits: GitCommit[]): GitGraphRow[] {
-  const rows: GitGraphRow[] = []; let lanes: string[] = [];
+  const rows: GitGraphRow[] = [];
+  const tracks: GitGraphTrack[] = [];
+  let nextColor = 0;
   commits.forEach((commit: GitCommit) => {
-    let lane = lanes.indexOf(commit.hash);
-    if (lane < 0) { lane = lanes.length; lanes.push(commit.hash); }
-    const before = lanes.slice(); const after = lanes.slice(); after.splice(lane, 1);
-    commit.parents.forEach((parent: string, index: number) => {
-      if (!after.includes(parent)) after.splice(Math.min(lane + index, after.length), 0, parent);
-    });
+    const before = tracks.slice();
+    let lane = tracks.findIndex((track: GitGraphTrack) => track.hash === commit.hash);
+    if (lane < 0) {
+      lane = tracks.findIndex((track: GitGraphTrack) => track.hash.length === 0);
+      if (lane < 0) lane = tracks.length;
+      tracks[lane] = { hash: commit.hash, colorIndex: nextColor++ };
+    }
+    const colorIndex = tracks[lane].colorIndex;
+    tracks[lane] = { hash: '', colorIndex: -1 };
     const edges: GitEdge[] = [];
-    before.forEach((hash: string, from: number) => {
-      edges.push({ from, to: from, upper: true });
-      if (hash !== commit.hash) edges.push({ from, to: after.indexOf(hash), upper: false });
+    before.forEach((track: GitGraphTrack, column: number) => {
+      if (!track.hash) return;
+      edges.push({ from: column, to: column, upper: true, colorIndex: track.colorIndex });
+      if (column !== lane) {
+        edges.push({ from: column, to: column, upper: false, colorIndex: track.colorIndex });
+      }
     });
-    commit.parents.forEach((parent: string) => edges.push({ from: lane, to: after.indexOf(parent), upper: false }));
-    rows.push({ commit, lane, lanes: Math.max(before.length, after.length), edges }); lanes = after;
+    const parents: string[] = [];
+    commit.parents.forEach((parent: string) => {
+      if (parent && parent !== commit.hash && !parents.includes(parent)) parents.push(parent);
+    });
+    parents.forEach((parent: string, index: number) => {
+      let target = tracks.findIndex((track: GitGraphTrack) => track.hash === parent);
+      if (target < 0) {
+        // The first parent continues this commit's track. Other parents branch
+        // into free columns; an existing parent track is shared on convergence.
+        target = index === 0 ? lane : tracks.findIndex((track: GitGraphTrack) => !track.hash);
+        if (target < 0) target = tracks.length;
+        tracks[target] = { hash: parent, colorIndex: index === 0 ? colorIndex : nextColor++ };
+      }
+      edges.push({ from: lane, to: target, upper: false, colorIndex: tracks[target].colorIndex });
+    });
+    rows.push({ commit, lane, lanes: Math.max(lane + 1, before.length, tracks.length), colorIndex, edges });
+    while (tracks.length > 0 && !tracks[tracks.length - 1].hash) tracks.pop();
   });
   return rows;
 }

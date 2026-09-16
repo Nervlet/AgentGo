@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadEts } from '../helpers/ets-loader.mjs';
+const origins=loadEts('entry/src/main/ets/core/agent/local/LocalModelOrigins.ets');
+const policy=loadEts('entry/src/main/ets/core/agent/local/LocalModelPolicy.ets',{'./LocalModelOrigins':origins});
+const account={provider:'deepseek',baseUrl:'https://model.example/v1'};
+const packet={taskId:'global-1',runId:'run-1',id:'run-1-http-1',url:'https://model.example/v1/chat/completions',method:'POST',headers:{authorization:'Bearer agentgo-key-run-1'},body:'{}'};
+const bytes=s=>new TextEncoder().encode(s).buffer;
+function harness(fetcher){
+ const calls=[],events=[];let closed=0,cancelled=0;
+ const session={fetch:async request=>{calls.push(request);return fetcher(request.options.tracing.httpEventsHandler);},cancel(){cancelled++;},close(){closed++;}};
+ class Request {constructor(url,method,headers,body,_a,_b,options){Object.assign(this,{url,method,headers,body,options});}}
+ const {LocalAgentHttp}=loadEts('entry/src/main/ets/core/agent/local/LocalAgentHttp.ets',{'@kit.RemoteCommunicationKit':{rcp:{createSession:()=>session,Request}},'@kit.ArkTS':{util:{Base64Helper:class{encodeToStringSync(v){return Buffer.from(v).toString('base64');}},TextEncoder:class{encodeInto(v){return new TextEncoder().encode(v);}}}},'./LocalModelPolicy':policy});
+ const http=new LocalAgentHttp();return {http,calls,events,get closed(){return closed;},get cancelled(){return cancelled;},send:value=>events.push(value)};
+}
+test('native stream delivers partial output before fetch finishes, injects key only at allowed origin and disables redirects',async()=>{
+ let finish;const done=new Promise(r=>finish=r);
+ const h=harness(async events=>{events.onStatusCodeReceive(200);events.onHeaderReceive({'content-type':'text/event-stream','set-cookie':'secret-cookie'});events.onDataReceive(bytes('data: hello\n\n'));await done;return {statusCode:200};});
+ const work=h.http.request(packet,account,'private-key',h.send);
+ assert.equal(h.calls[0].headers.authorization,'Bearer private-key');assert.equal(h.calls[0].options.transfer.autoRedirect,false);
+ assert.equal(h.events[0].kind,'http.headers');assert.equal(h.events[1].kind,'http.chunk');
+ assert.ok(!JSON.stringify(h.events).includes('private-key'));assert.ok(!JSON.stringify(h.events).includes('secret-cookie'));
+ finish();await work;assert.equal(h.events.at(-1).kind,'http.end');assert.equal(h.closed,1);
+});
+test('native error responses preserve HTTP status but redact provider bodies that can echo credentials',async()=>{
+ for(const reportStatus of [true,false]){
+  const h=harness(async events=>{if(reportStatus)events.onStatusCodeReceive(401);events.onHeaderReceive({'content-type':'text/plain'});events.onDataReceive(bytes('invalid private-key'));return {statusCode:401};});
+  await h.http.request(packet,account,'private-key',h.send);
+  assert.equal(h.events[0].status,401);const body=h.events.filter(e=>e.kind==='http.chunk').map(e=>Buffer.from(e.data,'base64').toString()).join('');
+  assert.match(body,/HTTP 401/);assert.ok(!body.includes('private-key'));
+ }
+});
+test('native cancellation ignores late data and completion, and blocked origins never open a connection',async()=>{
+ let handler,finish;const done=new Promise(r=>finish=r);const h=harness(async events=>{handler=events;await done;return {statusCode:200};});
+ await assert.rejects(h.http.request({...packet,url:'https://model.example.attacker.invalid/v1'},account,'private-key',h.send),/配置/);assert.equal(h.calls.length,0);
+ const work=h.http.request(packet,account,'private-key',h.send);h.http.cancelRun('run-1');handler.onStatusCodeReceive(200);handler.onDataReceive(bytes('late'));finish();await work;
+ assert.equal(h.events.length,0);assert.equal(h.cancelled,1);assert.equal(h.closed,1);
+});
+test('provider origin policy rejects userinfo and ambiguous addresses while allowing explicit local endpoints',()=>{
+ for(const url of ['https://model.example@attacker.invalid','https://model.example\\@attacker.invalid','https://model.example.invalid','https://model.example/\nsecret'])assert.equal(policy.modelRequestAllowed(url,account),false,url);
+ assert.equal(policy.modelRequestAllowed('http://192.168.1.10:11434/v1/chat/completions',{provider:'openai',baseUrl:'http://192.168.1.10:11434/v1'}),true);
+ assert.equal(policy.modelRequestAllowed('https://api.deepseek.com/chat/completions',{provider:'deepseek',baseUrl:''}),true);
+ assert.equal(policy.supportsLocalProvider('openai-codex'),false);
+});

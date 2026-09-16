@@ -29,6 +29,8 @@ export class RemoteWorkspaceController {
   private commitDiffRequest: number = 0;
   private directoryLimit: number = 500;
   private historyOffset: number = 0;
+  private historySnapshot?: string;
+  private historyRetryMore: boolean = false;
   private historyCommits: GitCommit[] = [];
   private service: RemoteWorkspaceService;
   constructor(service: RemoteWorkspaceService) { this.service = service; }
@@ -80,10 +82,12 @@ export class RemoteWorkspaceController {
     if (this.branchRead) return this.branchRead;
     const request = ++this.branchRequest;
     const read = (async (): Promise<void> => {
-      let branch = '';
-      try { branch = await this.service.branch(); } catch (_) {}
-      if (request === this.branchRequest && this.view.branch !== branch) {
-        this.view.branch = branch; this.publish();
+      let branch = '', directory = '';
+      try { const context = await this.service.context(); branch = context.branch; directory = context.directory; } catch (_) {}
+      if (request === this.branchRequest && (this.view.branch !== branch || (directory && this.view.rootPath !== directory))) {
+        this.view.branch = branch;
+        if (directory) this.view.rootPath = directory;
+        this.publish();
       }
     })();
     this.branchRead = read;
@@ -111,17 +115,28 @@ export class RemoteWorkspaceController {
     finally { if (request === this.diffRequest) { this.view.diffLoading = false; this.publish(); } }
   }
   closeChange(): void { this.diffRequest++; this.view.change = undefined; this.view.diff = []; this.view.diffLoading = false; this.publish(); }
+  retryHistory(): Promise<void> { return this.history(this.historyRetryMore); }
   async history(more: boolean = false, ref: string = this.view.ref): Promise<void> {
     const request = ++this.historyRequest;
-    if (ref !== this.view.ref) { more = false; this.view.graph = []; this.closeCommit(); }
-    const offset = more ? this.historyOffset : 0;
+    if (ref !== this.view.ref) {
+      more = false; this.historyCommits = []; this.historyOffset = 0; this.historySnapshot = undefined;
+      this.view.graph = []; this.view.historyMore = false; this.view.historyLoaded = false; this.closeCommit();
+    }
+    if (more && (!this.view.historyLoaded || !this.view.historyMore)) more = false;
+    let offset = more ? this.historyOffset : 0;
+    this.historyRetryMore = more;
     this.view.ref = ref; this.view.historyLoading = true; this.view.historyError = ''; this.publish();
     try {
-      const history = await this.service.history(40, ref, offset); if (request !== this.historyRequest) return;
+      let history = await this.service.history(40, ref, offset); if (request !== this.historyRequest) return;
+      if (more && this.historySnapshot !== undefined && history.snapshot !== undefined && this.historySnapshot !== history.snapshot) {
+        // A moving branch changes --skip positions. Replace the page sequence instead of mixing histories.
+        more = false; offset = 0; this.historyRetryMore = false;
+        history = await this.service.history(40, ref, offset); if (request !== this.historyRequest) return;
+      }
       this.view.historyRoot = history.root; this.view.refs = history.refs;
       const previous = more ? this.historyCommits : [];
       this.historyCommits = previous.concat(history.commits.filter((commit: GitCommit) => !previous.some((item: GitCommit) => item.hash === commit.hash)));
-      this.historyOffset = offset + history.commits.length;
+      this.historyOffset = offset + history.commits.length; this.historySnapshot = history.snapshot;
       this.view.graph = buildGitGraph(this.historyCommits);
       this.view.historyMore = history.more; this.view.historyLoaded = true;
     } catch (error) { if (request === this.historyRequest) this.view.historyError = (error as Error).message; }

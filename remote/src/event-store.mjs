@@ -1,3 +1,4 @@
+import {normalizedDiff} from './tool-diff.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -34,7 +35,7 @@ export class EventStore extends EventEmitter {
     }
   }
   emptyRecord(sessionId) {
-    return { snapshot: { sessionId, cwd: '', projectId: '', title: '', status: 'idle', activeRunId: null, latestSeq: 0, updatedAt: '', messages: [] }, events: [], bytes: 0, requests: new Map() };
+    return { snapshot: { sessionId, cwd: '', projectId: '', title: '', status: 'idle', activeRunId: null, latestSeq: 0, updatedAt: '', messages: [], queue: [], activity: {type:'idle'} }, events: [], bytes: 0, requests: new Map() };
   }
   directory(sessionId) { return path.join(this.root, identifier(sessionId)); }
   record(sessionId) { const record = this.sessions.get(identifier(sessionId)); if (!record) fail('SESSION_NOT_FOUND', '会话不存在'); return record; }
@@ -62,7 +63,7 @@ export class EventStore extends EventEmitter {
     const size = Buffer.byteLength(JSON.stringify(event)) + 1;
     if (!finished.has(type) && size > 2 * 1024 * 1024) fail('STATE_LIMIT', '单条会话内容过大，请减少内容后重试');
     if (!finished.has(type) && (record.bytes + size > 64 * 1024 * 1024 || record.events.length >= 100000)) fail('STATE_LIMIT', '会话记录达到上限，请新建会话');
-    if (type === 'run.started' || type.startsWith('message.') || type.startsWith('tool.')) {
+    if (type === 'run.started' || type.startsWith('message.') || type.startsWith('tool.') || type.startsWith('session.')) {
       const next = structuredClone(record.snapshot); const preview = {...record,snapshot:next,requests:new Map(record.requests)};this.apply(preview,event);
       if (Buffer.byteLength(JSON.stringify(next)) > 2 * 1024 * 1024) fail('STATE_LIMIT', '会话内容较多，请新建会话');
     }
@@ -74,8 +75,20 @@ export class EventStore extends EventEmitter {
     if (event.type === 'session.created') { Object.assign(s, d); }
     else if (event.type === 'run.started') {
       s.status = 'running'; s.activeRunId = event.runId; delete s.lastError;
-      record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash});
-      s.messages.push({id:'user-' + event.runId,role:'user',text:d.prompt,runId:event.runId,createdAt:event.time});
+      record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash,...(d.operation==='compact'?{kind:'compact'}:{})});
+      s.activity={type:d.operation==='compact'?'compacting':'idle'};
+      if(d.operation!=='compact')s.messages.push({id:'user-' + event.runId,role:'user',text:d.prompt,...(d.images?.length?{images:structuredClone(d.images)}:{}),runId:event.runId,createdAt:event.time});
+    } else if(event.type==='session.queue'){
+      s.queue=structuredClone(d.queue);
+      if(d.request)record.requests.set(d.request.requestId,{runId:event.runId,hash:d.request.hash,kind:'queue'});
+    } else if(event.type==='session.usage'){s.usage=structuredClone(d.usage);
+    } else if(event.type==='session.activity'){s.activity=structuredClone(d.activity);
+    } else if(event.type==='session.forked'){
+      s.messages=structuredClone(d.messages);s.fork=structuredClone(d.fork);
+    } else if(event.type==='message.user'){
+      if(!s.messages.some(message=>message.id===d.messageId))s.messages.push({id:d.messageId,role:'user',text:d.text,...(d.images?.length?{images:structuredClone(d.images)}:{}),runId:event.runId,createdAt:event.time,...(d.requestId?{requestId:d.requestId}:{})});
+    } else if(event.type==='message.context'){
+      const message=s.messages.find(item=>item.id===d.messageId&&item.role==='user');if(message)message.piEntryId=d.piEntryId;
     } else if (event.type === 'message.delta') {
       if (typeof d.delta !== 'string' || !d.delta) return;
       const message = this.assistantMessage(s, event, d.messageId);
@@ -102,6 +115,7 @@ export class EventStore extends EventEmitter {
           const previous = previousTools.get(block.toolCallId);
           if (previous) {
             if (previous.status && previous.status !== 'running') block.status = previous.status;
+            if(previous.diff)block.diff=structuredClone(previous.diff);
             if (previous.output !== undefined) block.output = previous.output;
             if (block.input === undefined && previous.input !== undefined) block.input = previous.input;
           }
@@ -134,10 +148,12 @@ export class EventStore extends EventEmitter {
       if (event.type === 'tool.started') { block.input = inputPreview(d.input);block.status ??= 'running'; }
       else {
         block.output = typeof d.text === 'string' ? d.text.slice(-TOOL_OUTPUT_LIMIT) : '';
-        if (event.type === 'tool.completed') block.status = d.isError ? 'failed' : 'completed';
+        if (event.type === 'tool.completed') {block.status = d.isError ? 'failed' : 'completed';const diff=normalizedDiff(d.diff);if(diff&&!d.isError)block.diff=diff;}
       }
     } else if (finished.has(event.type)) {
       s.activeRunId = null;
+      s.activity={...s.activity,type:'idle'};
+      for(const item of s.queue??[])if(item.runId===event.runId&&item.status==='queued'){item.status=event.type==='run.completed'?'failed':'interrupted';item.error=event.type==='run.completed'?'任务已结束，消息未执行':'任务已中断，消息未确认执行，请核对后重试';}
       s.status = event.type === 'run.interrupted' ? 'interrupted' : event.type === 'run.failed' ? 'failed' : 'idle';
       if (event.type === 'run.failed' || event.type === 'run.interrupted') s.lastError = {code:d.code ?? 'REMOTE_ERROR',message:d.message ?? '远端执行中断'};
       for (const message of s.messages) {
@@ -156,14 +172,25 @@ export class EventStore extends EventEmitter {
     if (!message) { message = {id,role:'assistant',text:'',runId:event.runId,createdAt:event.time};snapshot.messages.push(message); }
     return message;
   }
-  requestHash(prompt, model) { return createHash('sha256').update(JSON.stringify({prompt,model})).digest('hex'); }
+  requestHash(prompt, model, operation='prompt', images=[]) { return createHash('sha256').update(JSON.stringify({prompt,model,...(images.length?{images}:{}),...(operation==='compact'?{operation}:{})})).digest('hex'); }
   existingRequest(sessionId, requestId, hash) {
     const request = this.record(sessionId).requests.get(requestId);
     if (request && request.hash !== hash) fail('REQUEST_CONFLICT', '此请求标识已用于不同内容');
     return request;
   }
-  begin(sessionId, requestId, prompt, model) {
-    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,payloadHash:this.requestHash(prompt,model)}); return runId;
+  begin(sessionId, requestId, prompt, model, operation='prompt', images=[]) {
+    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(images.length?{images}:{}),...(operation==='compact'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images)}); return runId;
+  }
+  commitFork(stage,params,messages,fork){
+    const sessionId=identifier(params.sessionId);if(this.sessions.has(sessionId)||fs.existsSync(this.directory(sessionId)))fail('SESSION_CONFLICT','目标会话已存在');
+    if(this.sessions.size>=200)fail('CAPACITY_EXCEEDED','远端会话数量达到当前版本上限');
+    const record=this.emptyRecord(sessionId);const time=new Date().toISOString();
+    const events=[{sessionId,runId:null,seq:1,type:'session.created',time,data:{cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200)}},{sessionId,runId:null,seq:2,type:'session.forked',time,data:{messages,fork}}];
+    for(const event of events){this.apply(record,event);record.events.push(event);}
+    if(Buffer.byteLength(JSON.stringify(record.snapshot))>2*1024*1024)fail('STATE_LIMIT','会话内容较多，无法创建分支');
+    privateDirectory(stage);for(const event of events)durableAppend(path.join(stage,'events.jsonl'),event);
+    record.bytes=fs.statSync(path.join(stage,'events.jsonl')).size;fs.renameSync(stage,this.directory(sessionId));this.sessions.set(sessionId,record);
+    for(const event of events)this.emit('event',event);return this.snapshot(sessionId);
   }
   recoverInterrupted() {
     for (const {snapshot:s} of this.sessions.values()) if (s.activeRunId) {

@@ -42,8 +42,12 @@ export struct WorkbenchIcon {
       case 'chevron-right': return 'M9 5 L16 12 L9 19';
       case 'terminal': return 'M4 5 L10 11 L4 17 M12 19 H20';
       case 'diff': return 'M5 3 H14 L19 8 V21 H5 Z M14 3 V8 H19 M9 12 H15 M12 9 V15 M9 18 H15';
+      case 'fork': return 'M6 2 A2 2 0 1 1 6 6 A2 2 0 1 1 6 2 M6 6 V18 M6 18 A2 2 0 1 1 6 22 A2 2 0 1 1 6 18 M18 2 A2 2 0 1 1 18 6 A2 2 0 1 1 18 2 M18 6 V8 Q18 13 12 13 H6';
       case 'git': return 'M6 2 A2 2 0 1 1 6 6 A2 2 0 1 1 6 2 M6 6 V10 M6 10 A2 2 0 1 1 6 14 A2 2 0 1 1 6 10 M6 14 V18 M6 18 A2 2 0 1 1 6 22 A2 2 0 1 1 6 18 M18 3 A2 2 0 1 1 18 7 A2 2 0 1 1 18 3 M18 7 V8 Q18 12 14 12 H8';
       case 'tree': return 'M4 3 H10 V8 H4 Z M14 15 H21 V21 H14 Z M4 8 V18 H14 M10 5 H17 V15';
+      case 'image': return 'M4 3 H20 V21 H4 Z M4 16 L9 11 L13 15 L16 12 L20 16 M16 6 A1 1 0 1 1 16 8 A1 1 0 1 1 16 6';
+      case 'command': return 'M9 9 H15 V15 H9 Z M9 9 H6 A3 3 0 1 1 9 6 V9 M15 9 V6 A3 3 0 1 1 18 9 H15 M15 15 H18 A3 3 0 1 1 15 18 V15 M9 15 V18 A3 3 0 1 1 6 15 H9';
+      case 'skill': return 'M12 2 L15 8 L22 9 L17 14 L18 21 L12 18 L6 21 L7 14 L2 9 L9 8 Z';
       case 'file': return 'M5 3 H14 L20 9 V21 H5 Z M14 3 V9 H20 M8 13 H16 M8 17 H14';
       case 'home': return 'M3 10 L12 3 L21 10 M5 9 V21 H10 V14 H14 V21 H19 V9';
       case 'folder-plus': return 'M3 6 H10 L12 9 H21 V20 H3 Z M12 11 V18 M8.5 14.5 H15.5';

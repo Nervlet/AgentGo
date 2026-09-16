@@ -1,4 +1,4 @@
-import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectLocation, ProjectWorkspace, workspaceKey } from './WorkbenchModels';
+import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectLocation, ProjectWorkspace, workspaceKey, copyTaskForkDraft, copyTaskForkOrigin } from './WorkbenchModels';
 
 function checkedName(value: string, label: string): string {
   const name = value.trim();
@@ -8,9 +8,10 @@ function checkedName(value: string, label: string): string {
 }
 
 export function copyTaskSession(task: TaskSession): TaskSession {
-  return { id: task.id, title: task.title, hostId: task.hostId, project: task.project,
+  return { id: task.id, scope: task.scope, title: task.title, hostId: task.hostId, project: task.project,
     projectId: task.projectId, locationId: task.locationId, directory: task.directory,
     agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), messages: task.messages.slice(),
+    forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
     reviewed: task.reviewed, archived: task.archived };
 }
 
@@ -20,8 +21,8 @@ export function copyProjectProfile(project: ProjectProfile): ProjectProfile {
 }
 
 function taskVisible(task: TaskSession, projects: ProjectProfile[]): boolean {
-  return task.archived !== true && projects.some((project: ProjectProfile) =>
-    project.id === task.projectId && project.archived !== true);
+  return task.archived !== true && (task.scope === 'global' || projects.some((project: ProjectProfile) =>
+    project.id === task.projectId && project.archived !== true));
 }
 
 /** Historical sessions with a removed connection remain discoverable. */

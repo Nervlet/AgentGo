@@ -3,9 +3,9 @@ import { cleanSetup } from '../workspace/Onboarding';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { HostProfile } from '../ssh/HostProfile';
-import { validAgentContent, validAgentMessageStatus, copyAgentContent } from '../agent/AgentState';
+import { validAgentContent, validAgentMessageStatus, copyAgentContent, validAgentImages, copyAgentImages } from '../agent/AgentState';
 import {
-  ChatMessage, ProjectNavigationState, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, ToolSession,
+  ChatMessage, ProjectNavigationState, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, TaskForkDraft, TaskForkOrigin, copyTaskForkDraft, copyTaskForkOrigin, ToolSession,
   emptyWorkbench, workspaceKey, TERMINAL_GROUP_ID, CURRENT_WORKBENCH_VERSION
 } from '../workspace/WorkbenchModels';
 
@@ -90,18 +90,38 @@ function validMessage(message: ChatMessage): boolean {
     (message.role === 'user' || message.role === 'assistant' || message.role === 'system') &&
     typeof message.text === 'string' && typeof message.time === 'string' &&
     (message.runId === undefined || typeof message.runId === 'string') &&
-    validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
+    (message.piEntryId === undefined || typeof message.piEntryId === 'string') &&
+    validAgentImages(message.images) && validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
     (message.error === undefined || typeof message.error === 'string');
+}
+
+function validForkDraft(value?: TaskForkDraft): boolean {
+  if (value === undefined) return true;
+  return !!value && typeof value.messageId === 'string' && value.messageId.length > 0 && value.messageId.length <= 220 &&
+    typeof value.sourceLabel === 'string' && typeof value.originalDraft === 'string' &&
+    (value.targetTaskId === undefined || (typeof value.targetTaskId === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value.targetTaskId))) &&
+    (value.originalAttachments === undefined || (Array.isArray(value.originalAttachments) &&
+      value.originalAttachments.length <= MAX_ATTACHMENTS && value.originalAttachments.every(validAttachment) &&
+      uniqueIds(value.originalAttachments.map((file: TaskAttachment) => file.id))));
+}
+
+function validForkOrigin(value?: TaskForkOrigin): boolean {
+  return value === undefined || (!!value && typeof value.sourceTaskId === 'string' &&
+    /^[a-zA-Z0-9_-]{1,100}$/.test(value.sourceTaskId) && typeof value.messageId === 'string' &&
+    value.messageId.length > 0 && value.messageId.length <= 220 && typeof value.contextReady === 'boolean');
 }
 
 function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
   return !!task && typeof task.id === 'string' && task.id.length > 0 &&
     typeof task.title === 'string' && typeof task.hostId === 'string' &&
-    hosts.some((host: HostProfile) => host.id === task.hostId) &&
+    (task.scope === 'global' ? task.hostId === '' && task.projectId === '' && task.locationId === '' &&
+      task.project === '' && task.directory === '' && !task.forkDraft && !task.forkOrigin && !(task.attachments?.length) :
+      (task.scope === undefined || task.scope === 'project') && hosts.some((host: HostProfile) => host.id === task.hostId)) &&
     typeof task.project === 'string' && typeof task.directory === 'string' &&
     task.agent === 'pi' &&
     (task.status === 'idle' || task.status === 'running' || task.status === 'waiting' || task.status === 'completed') &&
-    typeof task.draft === 'string' && (task.attachments === undefined || (Array.isArray(task.attachments) &&
+    typeof task.draft === 'string' && validForkDraft(task.forkDraft) && validForkOrigin(task.forkOrigin) &&
+    task.forkDraft?.targetTaskId !== task.id && task.forkOrigin?.sourceTaskId !== task.id && (task.attachments === undefined || (Array.isArray(task.attachments) &&
       task.attachments.length <= MAX_ATTACHMENTS && task.attachments.every(validAttachment) && uniqueIds(task.attachments.map((file: TaskAttachment) => file.id)))) && Array.isArray(task.messages) &&
     task.messages.every((message: ChatMessage) => validMessage(message)) &&
     typeof task.reviewed === 'boolean' &&
@@ -165,7 +185,7 @@ function validProjectBindings(state: PersistedWorkbench): boolean {
     state.projects.every((project: ProjectProfile) => validProject(project, state.hosts) &&
       project.locations.length <= 1) &&
     uniqueIds(state.projects.map((project: ProjectProfile) => project.id)) &&
-    state.tasks.every((task: TaskSession) => state.projects.some((project: ProjectProfile) =>
+    state.tasks.every((task: TaskSession) => task.scope === 'global' || state.projects.some((project: ProjectProfile) =>
       project.id === task.projectId && project.name === task.project &&
       project.locations.some((location: ProjectLocation) => location.id === task.locationId &&
         location.hostId === task.hostId && location.directory === task.directory)));
@@ -213,13 +233,14 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
   const tasks: TaskSession[] = state.tasks.map((task: TaskSession): TaskSession => {
     const messages: ChatMessage[] = task.messages.map((message: ChatMessage): ChatMessage => {
       return { id: message.id, role: message.role, text: message.text, time: message.time,
-        runId: message.runId, content: copyAgentContent(message.content), status: message.status, error: message.error };
+        runId: message.runId, piEntryId: message.piEntryId, images: copyAgentImages(message.images), content: copyAgentContent(message.content), status: message.status, error: message.error };
     });
     return {
-      id: task.id, title: task.title, hostId: task.hostId, project: task.project,
+      id: task.id, scope: task.scope, title: task.title, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
-      directory: task.directory, agent: task.agent, status: task.status,
+      directory: task.directory, agent: task.agent, status: restore && task.scope === 'global' && task.status === 'running' ? 'idle' : task.status,
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),
+      forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
       draft: task.draft, messages: messages, reviewed: task.reviewed, archived: task.archived
     };
   });

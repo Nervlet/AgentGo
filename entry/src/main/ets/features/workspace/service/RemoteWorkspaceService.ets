@@ -39,8 +39,8 @@ export function fileCommand(directory: string, path: string): string {
     'head -c ' + FILE_PREVIEW_BYTES + ' "$file" | base64\n';
 }
 /** Cheap context read: no working-tree scan and no error panel for ordinary directories. */
-export function branchCommand(directory: string): string {
-  return directoryPrelude(directory) + 'git rev-parse --git-dir >/dev/null 2>&1 || exit 0\n' +
+export function branchCommand(directory: string, includeDirectory: boolean = false): string {
+  return directoryPrelude(directory) + (includeDirectory ? 'printf "%s\\000" "$PWD"\n' : '') + 'git rev-parse --git-dir >/dev/null 2>&1 || exit 0\n' +
     'git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null\n';
 }
 export function statusCommand(directory: string): string {
@@ -71,15 +71,23 @@ export function historyCommand(directory: string, limit: number, ref: string, of
   const count = Math.max(1, Math.min(400, Math.floor(limit)));
   return directoryPrelude(directory, true) + 'printf "%s\\000" "$PWD"\n' +
     GIT + 'for-each-ref --format="%(refname)" refs/heads refs/remotes || exit 1\nprintf "\\000"\n' +
+    'history_snapshot() {\n' +
+    GIT + 'for-each-ref --format="%(refname) %(objectname)" || return 1\n' +
+    GIT + 'rev-parse --verify -q HEAD 2>/dev/null || :\n' +
+    GIT + 'symbolic-ref -q HEAD 2>/dev/null || :\n}\n' +
+    'history_before=$(history_snapshot) || exit 1\nprintf "%s\\000" "$history_before"\n' +
     (ref ? GIT + 'rev-parse --verify ' + shellQuote(ref + '^{commit}') + ' >/dev/null || exit 1\n' : '') +
     GIT + 'log --topo-order --decorate=short -z --format="%H%x00%P%x00%an%x00%at%x00%D%x00%s" -n ' + (count + 1) + ' ' +
-    '--skip=' + Math.max(0, Math.floor(offset)) + ' ' + (ref ? shellQuote(ref) : '--all') + ' --\n';
+    '--skip=' + Math.max(0, Math.floor(offset)) + ' ' + (ref ? shellQuote(ref) : '--all') + ' -- || exit 1\n' +
+    'history_after=$(history_snapshot) || exit 1\nprintf "\\000%s" "$history_after"\n';
 }
 export function commitFilesCommand(directory: string, commit: GitCommit): string {
   return directoryPrelude(directory, true) + (commit.parents.length > 0 ?
     GIT + 'diff --name-status -z --find-renames ' + commitId(commit.parents[0]) + ' ' + commitId(commit.hash) + ' --' :
     GIT + 'diff-tree --root --no-commit-id --name-status -z -r --find-renames ' + commitId(commit.hash) + ' --');
 }
+export interface RemoteWorkspaceContext { directory: string; branch: string; }
+
 export class RemoteWorkspaceService implements RemoteDirectorySource {
   private runner: SshCommandRunner;
   private directory: string;
@@ -114,7 +122,13 @@ export class RemoteWorkspaceService implements RemoteDirectorySource {
     return { path, size, binary, truncated: size > FILE_PREVIEW_BYTES || lines.length > 4000,
       text: lines.slice(0, 4000).join('\n') }; 
   }
-  async branch(): Promise<string> { return (await this.read(branchCommand(this.directory))).trim(); }
+  async branch(): Promise<string> { return (await this.context()).branch; }
+  async context(): Promise<RemoteWorkspaceContext> {
+    const raw = await this.read(branchCommand(this.directory, true)), split = raw.indexOf('\0');
+    const directory = split >= 0 ? raw.slice(0, split) : '';
+    if (!directory.startsWith('/')) throw new Error('工作目录解析失败');
+    return { directory, branch: raw.slice(split + 1).trim() };
+  }
   async status(): Promise<GitStatus> {
     const raw = await this.read(statusCommand(this.directory)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
     return { root: raw.slice(0, first), branch: raw.slice(first + 1, second), changes: parseStatus(raw.slice(second + 1)) };
@@ -129,10 +143,20 @@ export class RemoteWorkspaceService implements RemoteDirectorySource {
   }
   async history(limit: number, ref: string, offset: number = 0): Promise<GitHistory> {
     if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error('无效的分支');
-    const raw = await this.read(historyCommand(this.directory, limit, ref, offset)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
-    const commits = parseLog(raw.slice(second + 1));
-    return { root: raw.slice(0, first), refs: raw.slice(first + 1, second).trim().split('\n').filter((s: string) => s.length > 0),
-      commits: commits.slice(0, limit), more: commits.length > limit };
+    const count = Math.max(1, Math.min(400, Math.floor(limit)));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const raw = await this.read(historyCommand(this.directory, count, ref, offset));
+      const first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
+      const third = raw.indexOf('\0', second + 1), last = raw.lastIndexOf('\0');
+      if (first < 0 || second < 0 || third < 0 || last <= third) throw new Error('Git 历史读取不完整，请重试');
+      const snapshot = raw.slice(second + 1, third);
+      // A checkout, fetch or rebase during this read must not publish a mixed page.
+      if (snapshot !== raw.slice(last + 1)) continue;
+      const commits = parseLog(raw.slice(third + 1, last));
+      return { root: raw.slice(0, first), refs: raw.slice(first + 1, second).trim().split('\n').filter((s: string) => s.length > 0),
+        commits: commits.slice(0, count), more: commits.length > count, snapshot };
+    }
+    throw new Error('Git 提交正在变化，请稍后刷新重试');
   }
   async commitFiles(commit: GitCommit): Promise<GitChange[]> { return parseCommitFiles(await this.read(commitFilesCommand(this.directory, commit))); }
 }

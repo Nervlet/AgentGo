@@ -278,3 +278,46 @@ test('reasoning level is validated and persisted for session selection and its p
   assert.throws(()=>cacheHarness([{...selected,pending:{...selected.pending,model:{...selected.pending.model,thinkingLevel:invalid}}}]).cache.load(),/损坏/);
  }
 });
+
+test('control and fork recovery cache whitelists safe metadata and waits for explicit draft acknowledgement',()=>{
+ const record={...local(),pending:undefined,control:{requestId:'q-control',kind:'queue',target:local().pending.target,
+  runId:'running-id',mode:'steer',prompt:'Supplement',credential:{apiKey:'control-secret'}},
+  fork:{sourceSessionId:'source-session',messageId:'user-source',target:local().pending.target,apiKey:'fork-secret'},forkDraft:'Original question'};
+ const h=cacheHarness();h.cache.put(record);const reopened=cacheHarness(h.disk());
+ assert.equal(reopened.cache.get('task-1').control.prompt,'Supplement');
+ assert.equal(reopened.cache.get('task-1').fork.sourceSessionId,'source-session');
+ assert.equal(reopened.cache.get('task-1').forkDraft,'Original question');
+ assert.equal(h.text().includes('secret'),false);
+ for(const control of [{...record.control,kind:'other'},{...record.control,mode:'other'},{...record.control,target:'wrong'},{...record.control,runId:''}])
+  assert.throws(()=>h.cache.put({...record,control}),/无效/);
+ for(const fork of [{...record.fork,sourceSessionId:'task-1'},{...record.fork,messageId:''},{...record.fork,target:'wrong'}])
+  assert.throws(()=>h.cache.put({...record,fork}),/无效/);
+});
+
+test('image outboxes survive restart with exact remote metadata and never retain binary payloads', () => {
+  const record=local();record.pending.images=[{path:'/home/dev/.nervlet-attachments/photo.png',mimeType:'image/png',data:'must-not-persist',localPath:'/app/photo'}];
+  record.control={requestId:'queue-1',kind:'queue',target:record.pending.target,runId:'run-1',prompt:'Follow image',mode:'followUp',images:record.pending.images};
+  const h=cacheHarness();h.cache.put(record);
+  const saved=h.cache.get(record.taskId);assert.equal(saved.pending.images[0].path,record.pending.images[0].path);
+  assert.deepEqual(Object.keys(saved.pending.images[0]).sort(),['mimeType','path']);
+  assert.deepEqual(Object.keys(saved.control.images[0]).sort(),['mimeType','path']);
+  saved.pending.images[0].path='/changed';assert.equal(h.cache.get(record.taskId).pending.images[0].path,record.pending.images[0].path);
+  assert.equal(h.text().includes('must-not-persist'),false);assert.equal(h.text().includes('/app/photo'),false);
+  const restored=cacheHarness(h.disk()).cache.get(record.taskId);
+  assert.equal(restored.pending.images[0].mimeType,'image/png');assert.equal(restored.control.images[0].path,record.pending.images[0].path);
+});
+test('corrupt image metadata is rejected without overwriting durable outboxes', () => {
+  for(const images of [[{path:'relative.png',mimeType:'image/png'}],[{path:'/image',mimeType:'image/heic'}],
+    [{path:'/image'+String.fromCharCode(0),mimeType:'image/png'}],Array.from({length:11},()=>({path:'/image',mimeType:'image/png'}))]){
+    const record=local();record.pending.images=images;
+    assert.throws(()=>cacheHarness([record]).cache.load(),/损坏/);
+  }
+  const record=local();record.control={requestId:'compact-1',kind:'compact',target:record.pending.target,prompt:'',images:[{path:'/image',mimeType:'image/png'}]};
+  assert.throws(()=>cacheHarness([record]).cache.load(),/损坏/);
+});
+
+test('outbox persists draft ownership across process restart and rejects non-boolean flags',()=>{
+ const value=local();value.pending.preserveDraft=true;const h=cacheHarness();h.cache.put(value);
+ assert.equal(cacheHarness(h.disk()).cache.get(value.taskId).pending.preserveDraft,true);
+ value.pending.preserveDraft='yes';assert.throws(()=>h.cache.put(value),/无效/);
+});

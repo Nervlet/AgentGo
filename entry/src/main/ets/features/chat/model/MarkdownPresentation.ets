@@ -1,5 +1,5 @@
 import { MarkdownBlock, MarkdownRun, MarkdownHighlight, MarkdownRow } from '../../../vendor/chat-markdown/index';
-import { AgentContentBlock } from '../../../core/agent/AgentProtocol';
+import { AgentContentBlock, AgentToolDiff } from '../../../core/agent/AgentProtocol';
 import { ConversationDisplayMessage, ConversationProcessItem, processSummary } from './ConversationPresentation';
 
 @Observed
@@ -47,6 +47,7 @@ export class ChatContentBlockState {
   output: string = '';
   status: string = '';
   imageSource: string = '';
+  diff?: AgentToolDiff;
   expanded: boolean = false;
   private revision: string = '';
   constructor(id: string, block: AgentContentBlock) { this.id = id; this.update(block); }
@@ -55,6 +56,7 @@ export class ChatContentBlockState {
     if (revision === this.revision) return;
     this.revision = revision;
     this.type = block.type; this.text = block.text ?? ''; this.toolName = block.toolName ?? '';
+    this.diff = block.diff;
     this.input = block.input ?? ''; this.output = block.output ?? ''; this.status = block.status ?? '';
     this.imageSource = block.type === 'image' && block.data ? 'data:' + block.mimeType + ';base64,' + block.data : '';
   }
@@ -76,6 +78,7 @@ export class ChatMessageState {
   role: string;
   text: string;
   time: string;
+  piEntryId: string = '';
   kind: string = 'message';
   error: string = '';
   status: string = '';
@@ -94,6 +97,7 @@ export class ChatMessageState {
     if (this.matches(message)) return;
     this.revision = JSON.stringify(message);
     this.role = message.role; this.text = message.text; this.time = message.time;
+    this.piEntryId = message.piEntryId ?? '';
     this.kind = message.kind ?? 'message'; this.error = message.error ?? ''; this.status = message.status ?? '';
     this.running = message.running ?? false;
     const items = message.items ?? [];

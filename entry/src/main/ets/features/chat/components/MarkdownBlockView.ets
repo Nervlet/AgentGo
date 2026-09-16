@@ -1,3 +1,5 @@
+import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { MarkdownTableColumn, markdownTableColumns, markdownTableWidths } from '../model/MarkdownTableLayout';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { MarkdownBlockState } from '../model/MarkdownPresentation';
@@ -20,6 +22,12 @@ export struct MarkdownBlockView {
   private tableScroller: Scroller = new Scroller();
   @State private copied: boolean = false;
   @State private tableWidth: number = 0;
+  @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
+  private cachedRows?: MarkdownRow[];
+  private columns: MarkdownTableColumn[] = [];
+  private columnWidths: number[] = [];
+  private cachedWidth: number = -1;
+  private cachedScale: number = -1;
   private copiedTimer: number = -1;
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
 
@@ -60,9 +68,22 @@ export struct MarkdownBlockView {
   private cellAlignment(value: string): TextAlign {
     return value === 'center' ? TextAlign.Center : value === 'right' ? TextAlign.End : TextAlign.Start;
   }
-  private cellWidth(): number {
-    const columns = this.block.rows[0]?.cells.length ?? 1;
-    return Math.max(120, this.tableWidth / Math.max(1, columns));
+  private cellWidth(index: number): number {
+    const scale = this.appearance.fontSize / 14;
+    if (this.cachedRows !== this.block.rows) {
+      this.cachedRows = this.block.rows; this.columns = markdownTableColumns(this.block.rows); this.cachedWidth = -1;
+    }
+    if (this.cachedWidth !== this.tableWidth || this.cachedScale !== scale) {
+      this.columnWidths = markdownTableWidths(this.columns, this.tableWidth, scale);
+      this.cachedWidth = this.tableWidth; this.cachedScale = scale;
+    }
+    return this.columnWidths[index] ?? 64 * scale;
+  }
+
+  private tableDisplayWidth(): number {
+    this.cellWidth(0);
+    const contentWidth = this.columnWidths.reduce((sum: number, width: number): number => sum + width, 0) + 1;
+    return Math.max(1, Math.min(this.tableWidth + 1, contentWidth));
   }
 
   // A single object-literal argument keeps streamed runs reactive inside the builder.
@@ -111,24 +132,26 @@ export struct MarkdownBlockView {
   }
 
   @Builder private tableBlock() {
-    Scroll(this.tableScroller) {
-      Column({ space: 0 }) {
-        ForEach(this.block.rows, (row: MarkdownRow, rowIndex: number) => {
-          Row({ space: 0 }) {
-            ForEach(row.cells, (cell: MarkdownCell, cellIndex: number) => {
-              Column() { this.inlineText({ runs: cell.runs, header: row.header, align: cell.align,
-                key: 'cell-' + rowIndex + '-' + cellIndex + ':' + JSON.stringify(row) }) }
-                .width(this.cellWidth()).padding(8).alignItems(HorizontalAlign.Start)
-            }, (cell: MarkdownCell, index: number) => index + ':' + JSON.stringify(cell))
-          }.alignItems(VerticalAlign.Top)
-            .backgroundColor(row.header ? $r('app.color.selected_background') : Color.Transparent)
-            .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
-        }, (row: MarkdownRow, index: number) => index + ':' + JSON.stringify(row))
-      }.backgroundColor($r('app.color.panel_background'))
-    }.id('markdown-table-' + this.block.id).width('100%').scrollable(ScrollDirection.Horizontal)
+    Row() {
+      Scroll(this.tableScroller) {
+        Column({ space: 0 }) {
+          ForEach(this.block.rows, (row: MarkdownRow, rowIndex: number) => {
+            Row({ space: 0 }) {
+              ForEach(row.cells, (cell: MarkdownCell, cellIndex: number) => {
+                Column() { this.inlineText({ runs: cell.runs, header: row.header, align: cell.align,
+                  key: 'cell-' + rowIndex + '-' + cellIndex + ':' + JSON.stringify(row) }) }
+                  .width(this.cellWidth(cellIndex)).padding(8).alignItems(HorizontalAlign.Start)
+              }, (cell: MarkdownCell, index: number) => index + ':' + JSON.stringify(cell))
+            }.alignItems(VerticalAlign.Top)
+              .backgroundColor(row.header ? $r('app.color.selected_background') : Color.Transparent)
+              .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+          }, (row: MarkdownRow, index: number) => index + ':' + JSON.stringify(row))
+        }.backgroundColor($r('app.color.panel_background'))
+      }.id('markdown-table-' + this.block.id).width(this.tableDisplayWidth()).scrollable(ScrollDirection.Horizontal)
+        .align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3).edgeEffect(EdgeEffect.None)
+        .border({ width: 0.5, color: $r('app.color.divider_color') }).borderRadius(6).clip(true)
+    }.width('100%').alignItems(VerticalAlign.Top)
       .onAreaChange((_oldArea: Area, area: Area) => { this.tableWidth = Math.max(0, Number(area.width) - 1); })
-      .align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3).edgeEffect(EdgeEffect.None)
-      .border({ width: 0.5, color: $r('app.color.divider_color') }).borderRadius(6).clip(true)
   }
 
   build() {

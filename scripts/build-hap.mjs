@@ -26,6 +26,8 @@ if (argumentsList.includes('--compile-only')) {
   try { await validatePreparedRuntime(); }
   catch (error) { console.error(error.message); process.exit(1); }
 }
+const mobile = spawnSync(process.execPath, [path.join(root, 'mobile-agent/build.mjs')], { cwd: root, env: process.env, stdio: 'inherit' });
+if (mobile.status !== 0) process.exit(mobile.status ?? 1);
 const dependencies = spawnSync(node, [path.join(root, 'scripts/prepare-ssh-deps.mjs')], { cwd: root, env: process.env, stdio: 'inherit' });
 if (dependencies.status !== 0) process.exit(dependencies.status ?? 1);
 const result = spawnSync(node, [hvigor, '--mode', 'module', '-p', 'product=default',

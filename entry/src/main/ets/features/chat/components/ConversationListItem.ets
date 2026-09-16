@@ -1,14 +1,16 @@
+import { ToolDiffView } from './ToolDiffView';
 import { ConversationListRow } from '../model/ConversationListData';
 import { ConversationMessage } from './ConversationMessage';
 import { ConversationProcess } from './ConversationProcess';
 import { ConversationContentBlock } from './ConversationContentBlock';
 import { MarkdownBlockView } from './MarkdownBlockView';
-import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
 
 @Component
 export struct ConversationListItem {
   @ObjectLink row: ConversationListRow;
+  @Prop forkEnabled: boolean = false;
+  onFork: () => void = () => {};
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
   onContentChanged: () => void = () => {};
@@ -17,11 +19,12 @@ export struct ConversationListItem {
   build() {
     Column() {
       if (this.row.kind === 'message') {
-        ConversationMessage({ message: this.row.message, onBeforeResize: () => this.onBeforeResize() })
+        ConversationMessage({ message: this.row.message, forkEnabled: this.forkEnabled, onFork: () => this.onFork(), onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'header') {
         Row({ space: 6 }) {
-          WorkbenchIcon({ name: 'agent', iconSize: 16, color: $r('app.color.text_secondary') })
-          Text('助手').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
+            .borderRadius(4).clip(true).draggable(false).accessibilityLevel('no')
+          Text($r('app.string.EntryAbility_label')).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           Blank()
           Text(this.row.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
         }.width('100%').padding({ top: 2 })
@@ -30,6 +33,11 @@ export struct ConversationListItem {
           onToggle: () => this.onToggleProcess(), onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'markdown' && this.row.markdown) {
         MarkdownBlockView({ block: this.row.markdown })
+      } else if (this.row.kind === 'toolDiff' && this.row.diff) {
+        ToolDiffView({ chunk: this.row.diff })
+      } else if (this.row.kind === 'toolNote') {
+        Text(this.row.text).width('100%').fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+          .padding({ left: 8, right: 8, top: 2, bottom: 2 }).wordBreak(WordBreak.BREAK_ALL)
       } else if (this.row.kind === 'content' && this.row.content) {
         ConversationContentBlock({ block: this.row.content, detailsInline: false,
           onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })

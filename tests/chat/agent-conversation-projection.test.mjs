@@ -273,3 +273,22 @@ test('run identity, failure and interrupted status changes are visible even when
     assert.strictEqual(project(next, structuredClone(changed)), next);
   }
 });
+
+
+test('a delayed source acceptance never clears the local fork preview or its retained original input', () => {
+  const file = { id: 'original', name: 'original.txt', size: 1, transferred: 1, status: 'ready', remotePath: '/tmp/original', target: 'host', error: '' };
+  const branchFile = { ...file, id: 'preview', name: 'preview.txt', remotePath: '/tmp/preview' };
+  const original = freezeDeep(task({ draft: '检查连接', attachments: [branchFile],
+    forkDraft: { messageId: 'agent-u1', sourceLabel: 'Source', originalDraft: 'Original unsent draft', originalAttachments: [file] } }));
+  const next = project(original, snapshot(), '检查连接');
+  assert.equal(next.draft, '检查连接'); assert.strictEqual(next.forkDraft, original.forkDraft);
+  assert.equal(next.forkDraft.originalDraft, 'Original unsent draft');
+  assert.strictEqual(next.attachments[0], branchFile); assert.strictEqual(next.forkDraft.originalAttachments[0], file);
+  assert.strictEqual(project(next, snapshot(), '检查连接'), next);
+});
+
+test('an unresolved fork origin survives snapshot updates until context confirmation', () => {
+  const original = task({ forkOrigin: { sourceTaskId: 'source', messageId: 'agent-u1', contextReady: false }, draft: 'Edited branch' });
+  const next = project(original, snapshot());
+  assert.deepEqual(next.forkOrigin, original.forkOrigin); assert.equal(next.draft, 'Edited branch');
+});

@@ -4,13 +4,23 @@ import { parseMarkdown } from '../../chat-markdown/src/index.js';
 import { conversationListModel, presentationModel, frameModel } from '../helpers/conversation-list-model.mjs';
 
 const plain = value => JSON.parse(JSON.stringify(value));
-function fixture() {
+function fixture(registerImmediately = true) {
   let parses = 0;
   const { ConversationListData } = conversationListModel(source => { parses++; return parseMarkdown(source); });
   const data = new ConversationListData(), changes = [];
-  data.registerDataChangeListener({ onDataReloaded: () => changes.push('reload'),
-    onDatasetChange: operations => changes.push(...plain(operations)) });
-  return { data, changes, parses: () => parses };
+  // ArkUI binds one update API family to each LazyForEach listener for its lifetime.
+  let notificationFamily;
+  const useFamily = family => {
+    if (notificationFamily && notificationFamily !== family) throw new Error('onDatasetChange cannot be used with other interface');
+    notificationFamily = family;
+  };
+  const listener = {
+    onDataReloaded() { useFamily('legacy'); changes.push({ type: 'reload' }); },
+    onDatasetChange(operations) { useFamily('batch'); changes.push(...plain(operations)); }
+  };
+  const register = () => data.registerDataChangeListener(listener);
+  if (registerImmediately) register();
+  return { data, changes, register, parses: () => parses };
 }
 const message = (id, text, role = 'assistant') => new presentationModel.ChatMessageState({ id, role, text, time: '12:00' });
 const rows = data => Array.from({ length: data.totalCount() }, (_, i) => data.getData(i));
@@ -86,7 +96,7 @@ test('a replaced session releases its cached content, measurements and old navig
   h.data.measure(h.data.getData(1).id, 10000);
   h.changes.length = 0; h.data.update('second', [message('new', 'New text')]);
   assert.equal(h.data.messageIndex('old'), -1); assert.equal(h.data.messageIndex('new'), 0);
-  assert.ok(h.data.estimatedHeight() < 10000); assert.deepEqual(h.changes, ['reload']);
+  assert.ok(h.data.estimatedHeight() < 10000); assert.deepEqual(h.changes, [{ type: 'reload' }]);
   h.data.measure('first:old:header', 20000); assert.ok(h.data.estimatedHeight() < 10000);
 });
 
@@ -98,4 +108,41 @@ test('frame coalescing runs the newest update once and cancelled callbacks canno
   frame.request(context, () => updates.push('stale')); const stale = callbacks.shift(); frame.cancel();
   frame.request(context, () => updates.push('new')); stale.onFrame(0); callbacks.shift().onFrame(0);
   assert.deepEqual(updates, [499, 'new']);
+});
+
+
+test('one mounted list can stream, switch repeatedly through empty sessions and restore its history', () => {
+  const h=fixture();
+  const answer=message('answer','First block');
+  h.data.update('first',[answer]);
+  for(let i=0;i<20;i++) {
+    h.changes.length=0;
+    answer.update({id:'answer',role:'assistant',text:'First block\n\nReply '+i,time:'12:00'});
+    h.data.update('first',[answer]);
+    assert.equal(h.data.getData(h.data.totalCount()-1).markdown.runs[0].text,'Reply '+i);
+    h.data.update('second',[message('second-user','Other question','user')]);
+    h.data.update('empty',[]); assert.equal(h.data.totalCount(),0);
+    h.data.update('empty',[message('draft-user','First question','user')]);
+    assert.equal(h.data.messageIndex('draft-user'),0);
+    h.data.update('first',[answer]); assert.equal(h.data.messageIndex('answer'),0);
+    assert.ok(h.changes.some(change=>change.type==='add'));
+    assert.ok(h.changes.some(change=>change.type==='reload'));
+  }
+});
+
+
+test('late native listener registration permits batch updates followed by session switches and fork preview cancellation', () => {
+  const h=fixture(false);
+  const first=[message('user','Original question','user'),message('reply','Reply')];
+  h.data.update('first',first); h.register();
+  const continued=first.concat(message('next','Continue','user'));
+  h.data.update('first',continued); assert.deepEqual(h.changes,[{type:'add',index:3,count:1}]);
+  h.data.update('second',[message('other','Other session','user')]);
+  h.data.update('first',continued);
+  const original=rows(h.data)[0];
+  h.changes.length=0; h.data.update('first',continued.slice(0,1));
+  assert.deepEqual(h.changes,[{type:'delete',index:1,count:3}]);
+  h.data.update('first',continued); assert.equal(h.data.getData(0),original);
+  assert.deepEqual(h.changes.at(-1),{type:'add',index:1,count:3});
+  h.data.update('second',[]); assert.deepEqual(h.changes.at(-1),{type:'reload'});
 });

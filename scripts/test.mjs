@@ -21,6 +21,7 @@ async function discover(directory) {
 }
 const files = [];
 if (suite === 'all' || suite === 'client') files.push(...(await discover('tests')).filter(file => !file.endsWith('remote-e2e.test.mjs')));
+if (suite === 'all' || suite === 'client') files.push(...await discover('mobile-agent/test'));
 if (suite === 'all' || suite === 'remote') files.push(...await discover('remote/tests'));
 if (suite === 'all' || suite === 'markdown') files.push(...await discover('chat-markdown/test'));
 if (suite === 'all' || suite === 'e2e') files.push('tests/agent/remote-e2e.test.mjs');

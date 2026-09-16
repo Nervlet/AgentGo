@@ -1,4 +1,5 @@
 // The journal stores display content only, never provider signatures or metadata.
+import {normalizedDiff} from './tool-diff.mjs';
 import { fail } from './errors.mjs';
 
 export const TOOL_INPUT_LIMIT = 8000;
@@ -28,7 +29,8 @@ export function conversationContent(value) {
       return [{type:'toolCall',toolCallId:id,toolName:part.toolName ?? part.name ?? '',
         ...(part.input !== undefined || part.arguments !== undefined ? {input:inputPreview(part.input ?? part.arguments)} : {}),
         status:['running','completed','failed','interrupted'].includes(part.status) ? part.status : 'running',
-        ...(typeof part.output === 'string' ? {output:part.output.slice(-TOOL_OUTPUT_LIMIT)} : {})}];
+        ...(typeof part.output === 'string' ? {output:part.output.slice(-TOOL_OUTPUT_LIMIT)} : {}),
+        ...(normalizedDiff(part.diff)?{diff:normalizedDiff(part.diff)}:{})}];
     }
     if (part?.type === 'image' && typeof part.data === 'string' && typeof part.mimeType === 'string') {
       return [{type:'image',data:part.data,mimeType:part.mimeType}];
@@ -50,6 +52,7 @@ export function boundRestoredConversation(snapshot, limit=2*1024*1024) {
   let size=bytes(snapshot);
   if (size <= limit) return false;
   const target=limit-64*1024;
+  for(const message of snapshot.messages)for(const block of message.content??[]){if(size<=target)break;if(block.diff?.patch){const original=bytes(block.diff);block.diff={...block.diff,patch:'',truncated:true};size+=bytes(block.diff)-original;}}
   for (const field of ['output','input']) {
     for (const message of snapshot.messages) {
       for (const block of message.content ?? []) {

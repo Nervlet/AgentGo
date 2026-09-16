@@ -37,6 +37,7 @@ function compileController(name) {
 const paneCode = compileController('ConversationPane');
 const navigatorCode = compileController('ConversationNavigator');
 const pickerCode = compileController('ModelPickerCard');
+const sessionControlCode = compileController('ConversationSessionControl');
 const plain = value => JSON.parse(JSON.stringify(value));
 const TouchType = { Down: 0, Up: 1, Move: 2, Cancel: 3 };
 const ScrollSource = { DRAG: 0, FLING: 1, SCROLLER: 2, SCROLLER_ANIMATION: 3, EDGE_EFFECT: 4 };
@@ -60,7 +61,7 @@ function harness() {
     get offset() { return this._offset; }
     set offset(value) {
       this._offset = value;
-      if (pane) pane.firstVisible = Math.min(pane.listData.totalCount() - 1, Math.max(0, Math.floor(value / (400 / 3))));
+      if (pane && this === pane.messageScroller) pane.firstVisible = Math.min(pane.listData.totalCount() - 1, Math.max(0, Math.floor(value / (400 / 3))));
     }
     currentOffset() { return { xOffset: 0, yOffset: this.offset }; }
     isAtEnd() { return this.offset >= this.limit; }
@@ -87,8 +88,8 @@ function harness() {
       if (!branches.has(key)) {
         const listeners = new Set();
         const handle = { connection: { state: { phase: 'idle' } }, reads: 0, listeners,
-          emit(branch) { listeners.forEach(fn => fn({ branch })); },
-          controller: { subscribe(fn) { listeners.add(fn); fn({ branch: '' }); return () => listeners.delete(fn); },
+          emit(branch, rootPath = '') { listeners.forEach(fn => fn({ branch, rootPath })); },
+          controller: { subscribe(fn) { listeners.add(fn); fn({ branch: '', rootPath: '' }); return () => listeners.delete(fn); },
             refreshBranch() { handle.reads++; return Promise.resolve(); } } };
         branches.set(key, handle);
       }
@@ -96,12 +97,16 @@ function harness() {
     }
   };
   const dependencies = {
+    '@kit.BasicServicesKit': { pasteboard: {} },
+    '../../settings/model/AppAppearance': loadEts('entry/src/main/ets/features/settings/model/AppAppearance.ets'),
     '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     '../../../core/workspace/WorkbenchModels': workspaceModel,
     '../../workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: branchRuntime },
     '../../../core/agent/AgentAccount': agentAccountModel,
+    '../model/ConversationResources': loadEts('entry/src/main/ets/features/chat/model/ConversationResources.ets'),
     '../model/ConversationNavigation': navigation,
     '../model/ConversationPresentation': conversationPresentation,
+    '../model/ConversationSessionPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationSessionPresentation.ets'),
     '../model/ModelPickerPresentation': pickerPresentation,
     '../model/MarkdownPresentation': presentation,
     '../model/ConversationListData': conversationListModel(),
@@ -127,9 +132,12 @@ function harness() {
     return new exports[name]();
   }
   const picker = load(pickerCode, 'ModelPickerCard');
+  const sessionControl = load(sessionControlCode, 'ConversationSessionControl');
   pane = load(paneCode, 'ConversationPane');
-  pane.getUIContext = () => ({ getHostContext: () => ({}),
+  pane.getUIContext = () => ({ getHostContext: () => ({}), px2vp: value => value / 2.75,
+    getMeasureUtils: () => ({ measureTextSize: options => ({ width: Array.from(options.textContent).reduce((sum, character) => sum + (character.codePointAt(0) > 255 ? 1 : 0.55), 0) * parseFloat(options.fontSize) * pane.appearance.fontSize / 14 * 2.75 }) }),
     postFrameCallback: callback => { timers.set(++nextTimer, () => callback.onFrame(0)); } });
+  picker.getUIContext = pane.getUIContext;
   const rail = load(navigatorCode, 'ConversationNavigator');
   rail.trackHeight = 412;
   rail.onBegin = () => { calls.begin++; pane.beginNavigation(); };
@@ -168,7 +176,7 @@ function harness() {
     assert.equal(stopped, true, 'rail gestures must not become sidebar swipes');
   }
   function ready() { open(); flush(); measure(); flush(); calls.scroll.length = 0; }
-  return { picker, pane, rail, calls, timers, branches, intervals, flush, open, measure, touch, syncRail, ready, scroller: pane.messageScroller };
+  return { picker, sessionControl, pane, rail, calls, timers, branches, intervals, flush, open, measure, touch, syncRail, ready, scroller: pane.messageScroller };
 }
 
 test('right-edge preview opens left within narrow and wide conversation panes', () => {
@@ -594,16 +602,14 @@ test('chat offers only the selected model reasoning levels without changing scro
 });
 
 
-test('model picker scrubs locally and applies exactly one supported effort on release', () => {
+test('model picker applies only a supported changed effort and keeps the panel open', () => {
   const { picker } = harness(), changes = [];
-  picker.levels = ['off', 'low', 'high', 'max']; picker.thinkingLevel = 'off';
-  picker.onSelectThinking = level => changes.push(level);
-  picker.slide(1, 0); picker.slide(2.2, 1);
-  assert.equal(picker.displayedLevel(), 'high'); assert.deepEqual(changes, []);
-  picker.slide(2, 2); assert.deepEqual(changes, ['high']);
-  picker.thinkingLevel = 'high'; picker.slide(2, 3); assert.deepEqual(changes, ['high']);
-  picker.selectionEnabled = false; picker.slide(3, 2); assert.deepEqual(changes, ['high']);
-  picker.selectionEnabled = true; picker.levels = ['high']; picker.slide(0, 2); assert.deepEqual(changes, ['high']);
+  picker.levels = ['off', 'low', 'high', 'max']; picker.thinkingLevel = 'off'; picker.visible = true;
+  picker.onSelectThinking = level => { changes.push(level); picker.thinkingLevel = level; };
+  picker.chooseThinking('high'); assert.deepEqual(changes, ['high']); assert.equal(picker.visible, true);
+  picker.chooseThinking('high'); picker.chooseThinking('invalid'); assert.deepEqual(changes, ['high']);
+  picker.selectionEnabled = false; picker.chooseThinking('max'); assert.deepEqual(changes, ['high']);
+  picker.selectionEnabled = true; picker.levels = ['high']; picker.chooseThinking('high'); assert.deepEqual(changes, ['high']);
 });
 
 test('model picker lists configured providers only, searches API and display names, and submits unchanged IDs', () => {
@@ -620,18 +626,19 @@ test('model picker lists configured providers only, searches API and display nam
   picker.selectionEnabled = false; picker.selectModel('b', 'Ling-2.6-1T'); assert.equal(selections.length, 1);
 });
 
-test('resizing model picker keeps query and page while explicit task navigation dismisses stale popover', () => {
+test('resizing model picker keeps search and selection while task navigation dismisses stale popover', () => {
   const h = harness(); h.ready(); const { picker, pane } = h;
-  picker.showModels = true; picker.query = 'flash'; picker.availableHeight = 320;
-  assert.equal(picker.modelListHeight(), 96);
-  picker.availableHeight = 800; assert.equal(picker.showModels, true); assert.equal(picker.query, 'flash');
+  picker.query = 'flash'; picker.availableHeight = 320; picker.accountId = 'a'; picker.modelId = 'deepseek-v4-flash';
+  picker.levels = ['off','high']; assert.ok(picker.modelListHeight() >= 48);
+  picker.availableHeight = 800; picker.availableWidth = 420;
+  assert.equal(picker.query, 'flash'); assert.equal(picker.modelId, 'deepseek-v4-flash');
   pane.modelPickerOpen = true; pane.paneVisible = false; pane.onPaneVisibilityChanged(); assert.equal(pane.modelPickerOpen, false);
   pane.modelPickerOpen = true; h.open(task('next')); assert.equal(pane.modelPickerOpen, false);
 });
 
 
 test('model selector leaves disjoint add, voice and send touch targets in a narrow split pane', () => {
-  const { pane } = harness(); pane.accounts = [{ id: 'a', provider: 'deepseek' }];
+  const { pane } = harness(); pane.task = task(); pane.accounts = [{ id: 'a', provider: 'deepseek' }];
   pane.selectedAccountId = 'a'; pane.selectedModelId = 'deepseek-v4-flash-vision-exp';
   for (const width of [280, 320, 360, 720]) {
     pane.historyWidth = width;
@@ -758,4 +765,236 @@ test('fold reflow preserves a content-block anchor and scrolling to the top repl
   assert.equal(h.pane.readingAnchorId, 'first:first-user-0:message'); h.calls.scroll.length = 0;
   h.scroller.positions.set(3, 700); h.pane.scheduleMeasurements(); h.flush();
   assert.equal(h.scroller.offset, 0); assert.deepEqual(h.calls.scroll, []);
+});
+
+
+test('composer model measurement follows app font size while keeping action targets separate', () => {
+  const h = harness(); h.pane.accounts = [{ id: 'key', provider: 'deepseek' }]; h.pane.selectedAccountId = 'key';
+  h.pane.task = task(); h.pane.historyWidth = 800;
+  h.pane.activeModelName = () => 'DeepSeek V4 Flash';
+  h.pane.appearance.fontSize = 14; const normal = h.pane.modelPillWidth();
+  h.pane.appearance.fontSize = 20; assert.ok(h.pane.modelPillWidth() > normal);
+  for (const width of [280, 320, 390, 500]) {
+    h.pane.historyWidth = width;
+    assert.ok(h.pane.modelPillWidth() <= width - 156); assert.ok(h.pane.modelPillWidth() >= 44);
+  }
+});
+
+test('composer directory shows only the current project root and clears on host or task changes', () => {
+  const h = harness(); const first = task(); first.hostId = 'host'; first.directory = '~/';
+  h.pane.host = { id: 'host', hostname: 'machine', username: 'user', port: 22, credentialId: 'key' };
+  h.pane.agentConnected = true; h.open(first);
+  assert.equal(h.pane.displayDirectory(), '连接后显示目录');
+  const handle = [...h.branches.values()][0]; handle.emit('main', '/home/user');
+  assert.equal(h.pane.displayDirectory(), '/home/user');
+  const next = { ...task('next'), hostId: 'host', directory: '/srv/next' }; h.open(next);
+  handle.emit('stale', '/home/stale'); assert.equal(h.pane.displayDirectory(), '/srv/next');
+});
+
+
+test('selecting a model preserves the current filter and ignores stale or unknown options', () => {
+  const { picker } = harness(), selections = [];
+  picker.accounts = [{ id: 'a', provider: 'deepseek' }]; picker.accountId = 'a'; picker.modelId = 'deepseek-v4-flash';
+  picker.query = 'pro'; picker.onSelectModel = (...args) => selections.push(args);
+  picker.selectModel('a', 'deepseek-v4-pro'); assert.deepEqual(selections, [['a', 'deepseek-v4-pro']]); assert.equal(picker.query, 'pro');
+  picker.selectModel('missing', 'deepseek-v4-pro'); picker.selectModel('a', 'invented-model'); assert.equal(selections.length, 1);
+});
+
+test('large type and narrow panels grow long model rows while bounding list height', () => {
+  const { picker } = harness(); picker.accounts = [{ id: 'a', provider: 'deepseek' }];
+  const model = { name: 'DeepSeek V4 Flash Vision experimental preview' };
+  picker.availableWidth = 280; picker.appearance.fontSize = 20;
+  assert.ok(picker.modelRowHeight(model) >= 2 * 20 * 20 / 14 + 16);
+  for (const height of [220, 320, 600, 900]) {
+    picker.availableHeight = height; assert.ok(picker.modelListHeight() >= 48); assert.ok(picker.modelListHeight() <= 300);
+  }
+  picker.availableWidth = 280; picker.levels = ['off','minimal','low','medium','high','xhigh','max'];
+  assert.ok(picker.effortWidth() >= picker.levels.length * 44 + 2 * (picker.levels.length - 1) + 4);
+});
+
+test('compact popup uses the window width and expanded popup remains anchored and bounded', () => {
+  const { pane } = harness();
+  for (const width of [280, 320, 460, 599]) { pane.viewportWidth = width; assert.equal(pane.modelPickerWidth(), width - 16); }
+  for (const width of [600, 900, 1200]) { pane.viewportWidth = width; assert.equal(pane.modelPickerWidth(), 380); }
+});
+
+
+test('running composer sends explicit queue mode, preserves stop, and blocks IME or compaction', () => {
+  const h=harness(); h.open(); const p=h.pane; p.task.draft='Steering'; p.task.status='running'; p.agentConnected=true;
+  p.accounts=[{id:'a',provider:'deepseek'}]; const calls=[]; p.onEnqueue=mode=>calls.push(mode); p.onSend=()=>calls.push('send');
+  assert.equal(p.canSend(),false);
+  p.capabilities=['runs.queue']; assert.equal(p.canSend(),true); p.send();
+  p.queueMode='followUp'; p.send(); assert.deepEqual(calls,['steer','followUp']);
+  p.composerComposing=true; p.send(); assert.equal(calls.length,2);
+  p.composerComposing=false; p.activity={type:'compacting'}; assert.equal(p.canSend(),false);
+  p.activity={type:'idle'}; p.agentConnected=false; assert.equal(p.canSend(),false);
+});
+test('restoring failed queued input preserves the current draft and never sends it', () => {
+  const h=harness();h.open();const p=h.pane;const drafts=[];p.task.draft='Still editing';p.onDraft=(...args)=>drafts.push(args);
+  p.restoreQueued('Failed message');assert.deepEqual(drafts,[['Still editing\n\nFailed message',p.task.id]]);
+});
+test('historical user fork capability is gated by connection and settled run', () => {
+  const h=harness();h.open();const p=h.pane;p.capabilities=['session.fork'];p.agentConnected=true;
+  assert.equal(p.canFork({role:'user'}),true);assert.equal(p.canFork({role:'assistant'}),false);
+  p.task.status='running';assert.equal(p.canFork({role:'user'}),false);
+});
+
+
+test('fork preview truncates only the presented history and cancellation restores the original reading anchor', () => {
+  const h=harness(); h.ready(); const original=h.pane.task; const messages=original.messages;
+  h.scroller.offset=523; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
+  h.pane.hasUnseenOutput=true;
+  const anchor=h.pane.readingAnchorId, offset=h.pane.readingAnchorOffset;
+  h.open({...original, draft:'Edited question', forkDraft:{messageId:'first-user-2',sourceLabel:'Original',originalDraft:'Unsent'}});
+  h.flush(); assert.equal(h.pane.previewMessages().length,5);
+  assert.equal(messages.length,10); assert.equal(h.pane.task.messages,messages);
+  assert.equal(h.pane.followLatest,true); assert.equal(h.pane.canFork({role:'user'}),false);
+  h.pane.historyWidth=280; h.pane.viewportSizeChanged({width:280,height:400}); h.flush();
+  assert.equal(h.pane.inForkPreview(),true); assert.equal(h.pane.task.draft,'Edited question');
+  h.open(original); h.flush();
+  assert.equal(h.pane.previewMessages().length,10); assert.equal(h.pane.followLatest,false);
+  assert.equal(h.pane.hasUnseenOutput,true); assert.equal(h.pane.readingAnchorId,anchor);
+  assert.equal(h.pane.readingAnchorOffset,offset); assert.equal(h.scroller.offset,523);
+});
+
+test('switching from a fork preview preserves another conversation reading position and returns to the preview', () => {
+  const h=harness(); h.open(task('other')); h.flush();
+  h.scroller.offset=400; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
+  const anchor=h.pane.readingAnchorId; const other=h.pane.task;
+  const source=task('source'); h.open(source); h.flush();
+  const preview={...source,forkDraft:{messageId:'source-user-1',sourceLabel:'Source',originalDraft:''}};
+  h.open(preview); h.flush(); h.open(other); h.flush();
+  assert.equal(h.pane.followLatest,false); assert.equal(h.pane.readingAnchorId,anchor);
+  h.open(preview); h.flush(); assert.equal(h.pane.inForkPreview(),true);
+  assert.equal(h.pane.previewMessages().at(-1).id,'source-user-1');
+});
+
+test('context and queued send controls retain 44vp hit targets in narrow and large-type panes', () => {
+  const h=harness(); h.open(); const p=h.pane; p.capabilities=['session.usage','runs.queue'];
+  p.accounts=[{id:'a',provider:'deepseek'}]; p.activeModelName=()=> 'DeepSeek V4 Flash';
+  for(const status of ['idle','running']) for(const fontSize of [14,20]) for(const width of [280,320,390,500,800]) {
+    p.task.status=status; p.appearance.fontSize=fontSize; p.historyWidth=width;
+    const actions=44*4+(p.queueControls()?44+(p.queueSendLabelVisible()?20:0):0);
+    assert.ok(p.modelPillWidth()>=44); assert.ok(p.modelPillWidth()+actions+16<=width,
+      status+' '+fontSize+' '+width+' must keep controls separate');
+  }
+  p.task.status='running'; p.task.draft='edit'; p.agentConnected=true;
+  p.task.forkDraft={messageId:'first-user-1',sourceLabel:'Source',originalDraft:''};
+  assert.equal(p.queueControls(),false); assert.equal(p.canSend(),false,'preview may never enqueue into the source run');
+});
+
+test('project context control and model width are stable before, during and after remote capability restoration', () => {
+  const h = harness(); const p = h.pane;
+  p.accounts = [{ id: 'a', provider: 'deepseek' }]; p.activeModelName = () => 'DeepSeek V4 Flash';
+  for (const fontSize of [14, 20]) for (const width of [280, 390, 800]) {
+    p.appearance.fontSize = fontSize; p.historyWidth = width;
+    for (const id of ['first', 'second', 'first']) {
+      p.capabilities = []; p.agentConnected = false; p.usage = undefined;
+      h.open(task(id));
+      assert.equal(p.showSessionControl(), true, 'ring is present on the initial local frame');
+      const before = p.modelPillWidth(), reserved = p.composerReservedWidth();
+      for (const capabilities of [[], ['sessions.resume'], ['sessions.resume', 'session.usage']]) {
+        p.capabilities = capabilities; p.agentConnected = capabilities.length > 0;
+        assert.equal(p.showSessionControl(), true);
+        assert.equal(p.modelPillWidth(), before, 'capability replies must not shift the model selector');
+        assert.equal(p.composerReservedWidth(), reserved);
+      }
+      p.usage = { contextUsage: { percent: 37 } };
+      assert.equal(p.modelPillWidth(), before, 'numeric usage updates keep the same layout');
+    }
+  }
+  h.open({ ...task('global'), scope: 'global' }); p.capabilities = ['app.tools'];
+  assert.equal(p.showSessionControl(), false, 'phone sessions still follow their own capabilities');
+});
+
+test('context details distinguish connecting, unsupported and unreported usage without inventing zero', () => {
+  const { sessionControl: control } = harness();
+  assert.equal(control.percent(), '—'); assert.match(control.usageHint(), /连接后/);
+  control.connected = true;
+  assert.match(control.usageHint(), /暂不提供/); assert.equal(control.percent(), '—');
+  control.supported = true;
+  assert.match(control.usageHint(), /发送消息后/); assert.equal(control.percent(), '—');
+  control.usage = { contextUsage: { percent: 37 } }; control.connected = false;
+  assert.equal(control.percent(), '37'); assert.match(control.usageHint(), /最近一次/);
+  control.usage = undefined;
+  assert.equal(control.percent(), '—'); assert.match(control.usageHint(), /连接后/);
+});
+
+
+function diffTask(id = 'diff', count = 1) {
+  return { id, status: 'idle', draft: '', messages: [
+    { id: id + '-user', role: 'user', text: 'Edit files', time: '10:00' },
+    { id: id + '-assistant', role: 'assistant', text: '', time: '10:01', runId: 'run', content:
+      Array.from({ length: count }, (_, index) => ({ type: 'toolCall', toolCallId: 'edit-' + index, toolName: 'edit', status: 'completed',
+        diff: { path: 'src/file-' + index + '.ts', patch: '@@ -1 +1 @@\n-old\n+new\n', added: 1, removed: 1, truncated: false } })) }
+  ] };
+}
+function expandDiff(h, next = diffTask()) {
+  h.open(next); h.flush();
+  const process = h.pane.displayedMessages.find(message => message.kind === 'process');
+  if (!process.expanded) h.pane.toggleProcess(process);
+  h.pane.beforeDisclosure(); process.items.forEach(block => { block.expanded = true; }); h.pane.contentDisclosureChanged(); h.flush();
+  return process;
+}
+
+test('tool diff disclosure and its reading slice survive fold resizing and returning from another session', () => {
+  const h = harness(), source = diffTask(); expandDiff(h, source);
+  const index = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => i).find(i => h.pane.listData.getData(i).kind === 'toolDiff');
+  h.scroller.offset = h.scroller.top(index) + 12; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
+  const anchor = h.pane.readingAnchorId, offset = h.pane.readingAnchorOffset;
+  for (const width of [280, 940, 320]) { h.pane.historyWidth = width; h.pane.viewportSizeChanged({ width, height: 600 }); h.pane.onTaskChanged(); h.flush(); }
+  assert.equal(h.pane.displayedMessages[1].items[0].expanded, true);
+  h.open(task('other', 1)); h.flush(); h.open(source); h.flush();
+  assert.equal(h.pane.displayedMessages[1].expanded, true); assert.equal(h.pane.displayedMessages[1].items[0].expanded, true);
+  assert.equal(h.pane.readingAnchorId, anchor); assert.equal(h.pane.readingAnchorOffset, offset);
+  assert.equal(h.pane.listData.getData(h.pane.listData.indexOf(anchor)).kind, 'toolDiff');
+  assert.equal(h.scroller.offset, h.scroller.top(index) + 12);
+});
+
+test('tool disclosure survives cancelled fork preview and explicit collapse stays collapsed after switching', () => {
+  const h = harness(), source = diffTask(); expandDiff(h, source);
+  h.open({ ...source, forkDraft: { messageId: 'diff-user', sourceLabel: 'Original', originalDraft: '' } }); h.flush();
+  assert.equal(h.pane.displayedMessages.length, 1);
+  h.open(source); h.flush(); assert.equal(h.pane.displayedMessages[1].items[0].expanded, true);
+  h.pane.beforeDisclosure(); h.pane.displayedMessages[1].items[0].expanded = false; h.pane.contentDisclosureChanged();
+  h.open(task('other', 1)); h.flush(); h.open(source); h.flush();
+  assert.equal(h.pane.displayedMessages[1].items[0].expanded, false);
+});
+
+test('disclosure history is bounded and an evicted diff anchor falls back to its visible tool header', () => {
+  const h = harness(), first = diffTask('first-diff'); expandDiff(h, first);
+  const index = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => i).find(i => h.pane.listData.getData(i).kind === 'toolDiff');
+  h.scroller.offset = h.scroller.top(index) + 12; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
+  for (let i = 0; i < 34; i++) expandDiff(h, diffTask('later-' + i));
+  assert.ok(h.pane.expandedContentByTask.size <= 32); assert.equal(h.pane.expandedContentByTask.has(first.id), false);
+  h.open(first); h.flush();
+  assert.equal(h.pane.displayedMessages[1].items[0].expanded, false);
+  const anchor = h.pane.listData.getData(h.pane.listData.indexOf(h.pane.readingAnchorId));
+  assert.equal(anchor.kind, 'content'); assert.equal(anchor.content.toolName, 'edit'); assert.equal(h.pane.readingAnchorOffset, 0);
+});
+
+test('one session disclosure cache has a fixed bound, prioritizes its reading block and releases removed history', () => {
+  const h = harness(), source = diffTask('many-diffs', 520); expandDiff(h, source);
+  const block = h.pane.displayedMessages[1].items[0]; h.pane.readingAnchorId = source.id + ':' + block.id + ':diff:' + block.id + ':chunk-0';
+  h.pane.rememberContentDisclosure();
+  const retained = h.pane.expandedContentByTask.get(source.id);
+  assert.equal(retained.size, 512); assert.equal(retained.has(block.id), true);
+  h.open({ ...source, messages: source.messages.slice(0, 1) }); h.flush();
+  assert.equal(h.pane.expandedContentByTask.has(source.id), false);
+});
+
+test('queue sheet callbacks captured for an old task cannot cancel or restore into the newly selected session', () => {
+  const h = harness(); h.open(task('first', 1));
+  const source = sources.get('ConversationPane');
+  const cancelBody = source.match(/onCancel: \(requestId: string\) => \{([^}]+)\}/)?.[1];
+  const restoreBody = source.match(/onRestore: \(entry: AgentQueuedMessage\) => \{([^}]+)\}/)?.[1];
+  assert.ok(cancelBody); assert.ok(restoreBody);
+  const cancel = new Function('taskId', 'requestId', cancelBody).bind(h.pane, 'first');
+  const restore = new Function('taskId', 'entry', restoreBody).bind(h.pane, 'first');
+  const calls = []; h.pane.onCancelQueued = id => calls.push(['cancel', id]); h.pane.restoreQueuedEntry = entry => calls.push(['restore', entry.requestId]);
+  cancel('queue-1'); restore({ requestId: 'queue-1' });
+  assert.deepEqual(calls, [['cancel', 'queue-1'], ['restore', 'queue-1']]);
+  h.open(task('second', 1)); calls.length = 0;
+  cancel('queue-1'); restore({ requestId: 'queue-1', prompt: 'Old image', images: [{ path: '/work/image.png', mimeType: 'image/png' }] });
+  assert.deepEqual(calls, []);
 });

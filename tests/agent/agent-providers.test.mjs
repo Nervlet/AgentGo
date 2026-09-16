@@ -26,6 +26,7 @@ test('all 39 API Key providers expose matching native and remote capabilities fr
     } else {
       assert.ok(models.some(model => model.id === provider.defaultModel), provider.id);
       assert.deepEqual(Array.from(native.models, model => model.id), models.map(model => model.id));
+      for (const model of models) assert.equal(native.models.find(item => item.id === model.id).supportsImages, model.input.includes('image'), provider.id + '/' + model.id);
     }
     assert.deepEqual(JSON.parse(JSON.stringify(native.configFields)), provider.configFields);
     assert.equal(native.baseUrlRequired, provider.baseUrlRequired);

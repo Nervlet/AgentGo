@@ -1,4 +1,5 @@
 import { HostProfile } from '../ssh/HostProfile';
+import { AgentImageInput } from '../agent/AgentProtocol';
 export interface TaskAttachment {
   id: string;
   name: string;
@@ -8,10 +9,39 @@ export interface TaskAttachment {
   remotePath: string;
   target: string;
   error: string;
+  mimeType?: string;
+  localPath?: string;
 }
 
 export const MAX_ATTACHMENT_SIZE: number = 50 * 1024 * 1024;
 export const MAX_ATTACHMENTS: number = 10;
+export const MAX_IMAGE_SIZE: number = 20 * 1024 * 1024;
+export const MAX_IMAGE_TOTAL_SIZE: number = 32 * 1024 * 1024;
+export function supportedImageMimeType(value: string): boolean {
+  return ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(value);
+}
+/** File signatures, never names/extensions, decide whether an upload enters model vision. */
+export function attachmentImageMimeType(bytes: Uint8Array): string {
+  if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71 &&
+    bytes[4] === 13 && bytes[5] === 10 && bytes[6] === 26 && bytes[7] === 10) return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'image/jpeg';
+  if (bytes.length >= 6 && bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 56 &&
+    (bytes[4] === 55 || bytes[4] === 57) && bytes[5] === 97) return 'image/gif';
+  if (bytes.length >= 12 && bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 &&
+    bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80) return 'image/webp';
+  return '';
+}
+export function attachmentImageInputs(files: TaskAttachment[] = [], target: string = ''): AgentImageInput[] {
+  if (files.length > MAX_ATTACHMENTS) throw new Error('每条消息最多添加 10 个文件');
+  if (target && files.some((file: TaskAttachment) => file.target !== target)) throw new Error('附件所属机器已变更，请点击附件重新上传');
+  if (files.some((file: TaskAttachment) => file.status !== 'ready')) throw new Error('请等待文件上传完成，或移除上传失败的文件');
+  const images = files.filter((file: TaskAttachment) => !!file.mimeType);
+  if (images.some((file: TaskAttachment) => !supportedImageMimeType(file.mimeType ?? '') || file.size > MAX_IMAGE_SIZE))
+    throw new Error('图片识别支持 PNG、JPEG、WebP、GIF，每张不超过 20 MB');
+  if (images.reduce((total: number, file: TaskAttachment) => total + file.size, 0) > MAX_IMAGE_TOTAL_SIZE)
+    throw new Error('每条消息的图片合计不能超过 32 MB，请减少图片后发送');
+  return images.map((file: TaskAttachment): AgentImageInput => ({ path: file.remotePath, mimeType: file.mimeType ?? '' }));
+}
 const ATTACHMENT_MARKER: string = '\n\n已上传文件（当前机器上的绝对路径）：\n';
 const FILE_ONLY_PROMPT: string = '请查看我添加的文件。';
 
@@ -22,14 +52,17 @@ export function validAttachment(file: TaskAttachment): boolean {
     ['uploading', 'ready', 'error'].includes(file.status) &&
     Number.isSafeInteger(file.transferred) && file.transferred >= 0 && file.transferred <= file.size &&
     typeof file.target === 'string' && file.target.length > 0 && typeof file.remotePath === 'string' && !/[\x00-\x1f]/.test(file.remotePath) &&
-    (file.status !== 'ready' || file.remotePath.startsWith('/')) && typeof file.error === 'string';
+    (file.status !== 'ready' || file.remotePath.startsWith('/')) && typeof file.error === 'string' &&
+    (file.mimeType === undefined || (typeof file.mimeType === 'string' && supportedImageMimeType(file.mimeType) && file.size <= MAX_IMAGE_SIZE)) &&
+    (file.localPath === undefined || (typeof file.localPath === 'string' && file.localPath.startsWith('/') &&
+      file.localPath.endsWith('/chat-attachments/' + file.id) && !/[\x00-\x1f]/.test(file.localPath)));
 }
 
 export function copyAttachment(file: TaskAttachment, restore: boolean = false): TaskAttachment {
   const interrupted = restore && file.status === 'uploading';
   return { id: file.id, name: file.name, size: file.size, transferred: file.transferred,
     target: file.target, status: interrupted ? 'error' : file.status, remotePath: file.remotePath,
-    error: interrupted ? '上传已中断，点击重试' : file.error };
+    error: interrupted ? '上传已中断，点击重试' : file.error, mimeType: file.mimeType, localPath: file.localPath };
 }
 
 function attachmentReference(file: TaskAttachment): string {
@@ -44,7 +77,30 @@ export function attachmentPrompt(draft: string, files: TaskAttachment[] = [], ta
   if (target && files.some((file: TaskAttachment) => file.target !== target)) throw new Error('附件所属机器已变更，请点击附件重新上传');
   if (files.some((file: TaskAttachment) => file.status !== 'ready')) throw new Error('请等待文件上传完成，或移除上传失败的文件');
   if (!files.length) return draft.trim();
-  return (draft.trim() || FILE_ONLY_PROMPT) + ATTACHMENT_MARKER + files.map(attachmentReference).join('\n');
+  return (draft.trim() || (files.every((file: TaskAttachment) => !!file.mimeType) ? '请查看我添加的图片。' : FILE_ONLY_PROMPT)) + ATTACHMENT_MARKER + files.map(attachmentReference).join('\n');
+}
+
+interface AttachmentReference { name: string; path: string; }
+/** Restore editable text without duplicating image references that are represented by image chips. */
+export function attachmentDraftFromPrompt(prompt: string, images?: AgentImageInput[]): string {
+  if (!images?.length) return prompt;
+  const marker = prompt.lastIndexOf(ATTACHMENT_MARKER);
+  if (marker < 0) return prompt;
+  const lines = prompt.slice(marker + ATTACHMENT_MARKER.length).split('\n');
+  if (!lines.length || lines.length > MAX_ATTACHMENTS) return prompt;
+  const retained: string[] = [];
+  let removed = false;
+  for (const line of lines) {
+    let reference: AttachmentReference;
+    try { reference = JSON.parse(line) as AttachmentReference; } catch (_) { return prompt; }
+    // Only the exact generated footer format may be rewritten. Prose, extra fields and manual edits stay intact.
+    if (!reference || typeof reference.name !== 'string' || !reference.name || typeof reference.path !== 'string' ||
+      !reference.path.startsWith('/') || JSON.stringify({ name: reference.name, path: reference.path } as AttachmentReference) !== line) return prompt;
+    if (images.some((image: AgentImageInput) => image.path === reference.path)) removed = true;
+    else retained.push(line);
+  }
+  if (!removed) return prompt;
+  return prompt.slice(0, marker) + (retained.length ? ATTACHMENT_MARKER + retained.join('\n') : '');
 }
 
 export interface AcceptedAttachmentDraft { draft: string; attachments: TaskAttachment[]; }

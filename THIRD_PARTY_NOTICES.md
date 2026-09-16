@@ -28,3 +28,7 @@ Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Ha
 
 - Provider brand icons — @lobehub/icons-static-svg 1.95.0 (MIT), copyright (c) 2023 LobeHub; [source](https://github.com/lobehub/lobe-icons). License: rawfile/licenses/lobehub-icons.txt. Brand marks remain the property of their respective owners.
 - Ant Ling and Radius brand marks identify their services. Sources: [Ant Ling](https://mdn.alipayobjects.com/huamei_yj1ans/afts/img/g8JZRrqn3R8AAAAAQCAAAAgADqLdAQFr/original), [Radius](https://radius.earendil.com/assets/radius/favicon.svg). SVG dimensions and monochrome rendering were normalized for native display.
+
+## Mobile global Agent
+
+Global conversations bundle the browser build of `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` 0.85.1 (MIT), with provider SDKs and transitive dependencies pinned in `mobile-agent/package-lock.json`. `mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, App tools, persistence and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.

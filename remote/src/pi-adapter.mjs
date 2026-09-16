@@ -5,6 +5,9 @@ import { RemoteError, fail } from './errors.mjs';
 import { redact } from './secrets.mjs';
 import { normalizeModel, apiKeyFrom } from './model.mjs';
 import { installProviderFetchGuard, prepareProviderRuntime, radiusGateway } from './provider-runtime.mjs';
+import {createResourceLoader} from './session-resources.mjs';
+import {modelImages} from './image-input.mjs';
+import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
 export {PI_VERSION};
 
@@ -35,24 +38,21 @@ export async function createPiRun(config, {onEvent,load=loadPi}={}) {
 }
 async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch}) {
   const agentDir=privateDirectory(path.join(config.sessionDir,'runtime'));
-  const loaderDir=privateDirectory(path.join(agentDir,'empty-project'));
   const piDir=privateDirectory(path.join(config.sessionDir,'pi'));
   const settingsManager=sdk.SettingsManager.inMemory({
     compaction:{enabled:true},retry:{enabled:true,maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[]
   });
   const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai);
+  const images=modelImages(model,config.images);
   const privacy={name:'nervlet-credential-privacy',factory(pi){
     pi.on('message_end',event=>({message:redact(event.message,apiKey)}));
   }};
-  const resourceLoader=new sdk.DefaultResourceLoader({
-    cwd:loaderDir,agentDir,settingsManager,
-    noExtensions:true,noSkills:true,noPromptTemplates:true,noThemes:true,noContextFiles:true,
+  const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
     extensionFactories:[privacy],
     agentsFilesOverride:()=>({agentsFiles:projectContext(config.cwd)}),
-    systemPrompt:'',appendSystemPrompt:['You are Nervlet, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.']
+    systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.']
   });
-  await resourceLoader.reload();
   const loadedExtensions=resourceLoader.getExtensions();
   const privacyHook=loadedExtensions.extensions.find(extension=>extension.path==='<inline:nervlet-credential-privacy>');
   if(!privacyHook?.handlers.get('message_end')?.length)fail('PLUGIN_INIT_FAILED','内置凭据保护未挂载，任务未运行');
@@ -60,16 +60,31 @@ async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch})
   const sessionManager=sdk.SessionManager.continueRecent(config.cwd,piDir);
   const {session}=await sdk.createAgentSession({
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
-    tools:['read','bash','edit','write','grep','find','ls']
+    tools:['read','bash','edit','write','grep','find','ls'],customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
   });
   let extensionError=false;
   await session.bindExtensions({mode:'print',onError:()=>{extensionError=true;void session.abort();},abortHandler:()=>{void session.abort();}});
   const requiredTools=['read','bash','edit','write','grep','find','ls'];
   if(requiredTools.some(name=>!session.getActiveToolNames().includes(name))){session.dispose();fail('SDK_INCOMPATIBLE','Pi 编码工具未完整加载，任务未运行');}
-  const unsubscribe=session.subscribe(onEvent);
+  const unsubscribe=session.subscribe(event=>{
+    onEvent?.(event);
+    if(event.type==='message_end'){
+      queueMicrotask(()=>{
+        if(event.message?.role==='user'){
+          const entry=[...sessionManager.getEntries()].reverse().find(item=>item.type==='message'&&item.message===event.message);
+          if(entry)onEvent?.({type:'nervlet_user_entry',message:event.message,entryId:entry.id});
+        }
+        onEvent?.({type:'nervlet_usage',usage:session.getSessionStats()});
+      });
+    }
+  });
   return {
+    async compact(){return session.compact(config.customInstructions);},
+    usage:()=>session.getSessionStats(),
+    async enqueue(mode,prompt,refs){const pictures=modelImages(model,refs);await (mode==='steer'?session.steer(prompt,pictures):session.followUp(prompt,pictures));return (mode==='steer'?session.getSteeringMessages():session.getFollowUpMessages()).at(-1)??prompt;},
+    replaceQueue(items){session.clearQueue();return Promise.all(items.map(item=>{const pictures=modelImages(model,item.images);return item.mode==='steer'?session.steer(item.prompt,pictures):session.followUp(item.prompt,pictures);}));},
     async prompt(){
-      await session.prompt(config.prompt,{expandPromptTemplates:false,source:'rpc'});
+      await session.prompt(config.prompt,{expandPromptTemplates:true,images,source:'rpc'});
       if(extensionError)fail('PLUGIN_EXECUTION_FAILED','内置组件执行失败，任务已停止');
       const last=[...session.messages].reverse().find(message=>message.role==='assistant');
       if(last?.stopReason==='error')fail('PROVIDER_ERROR','模型请求失败，请检查凭据、模型名称或远端网络');

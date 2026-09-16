@@ -1,7 +1,7 @@
 import { TaskAttachment } from './TaskAttachment';
 import { SetupDraft } from './Onboarding';
 import { HostProfile } from '../ssh/HostProfile';
-import { AgentContentBlock, AgentMessageStatus } from '../agent/AgentProtocol';
+import { AgentContentBlock, AgentMessageStatus, AgentImageInput } from '../agent/AgentProtocol';
 
 export const CURRENT_WORKBENCH_VERSION: number = 4;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
@@ -13,6 +13,8 @@ export interface ChatMessage {
   text: string;
   time: string;
   runId?: string;
+  piEntryId?: string;
+  images?: AgentImageInput[];
   content?: AgentContentBlock[];
   status?: AgentMessageStatus;
   error?: string;
@@ -35,7 +37,40 @@ export interface ProjectProfile {
   archived?: boolean;
 }
 
+/** A branch preview belongs to the source locally until its first send. */
+export interface TaskForkDraft {
+  messageId: string;
+  sourceLabel: string;
+  originalDraft: string;
+  originalAttachments?: TaskAttachment[];
+  targetTaskId?: string;
+}
+
+/** Retained until the remote pi branch has been confirmed, including across a lost reply. */
+export interface TaskForkOrigin {
+  sourceTaskId: string;
+  messageId: string;
+  contextReady: boolean;
+}
+
+export function copyTaskForkDraft(value?: TaskForkDraft, restore: boolean = false): TaskForkDraft | undefined {
+  return value ? { messageId: value.messageId, sourceLabel: value.sourceLabel, originalDraft: value.originalDraft,
+    originalAttachments: value.originalAttachments?.map((file: TaskAttachment): TaskAttachment => {
+      const interrupted = restore && file.status === 'uploading';
+      return { id: file.id, name: file.name, size: file.size, transferred: file.transferred, target: file.target,
+        status: interrupted ? 'error' : file.status, remotePath: file.remotePath, mimeType: file.mimeType, localPath: file.localPath,
+        error: interrupted ? '上传已中断，点击重试' : file.error };
+    }),
+    targetTaskId: value.targetTaskId } : undefined;
+}
+
+export function copyTaskForkOrigin(value?: TaskForkOrigin): TaskForkOrigin | undefined {
+  return value ? { sourceTaskId: value.sourceTaskId, messageId: value.messageId, contextReady: value.contextReady } : undefined;
+}
+
 export interface TaskSession {
+  /** Missing scope denotes an existing SSH project session. Global sessions own no execution address. */
+  scope?: 'global' | 'project';
   id: string;
   title: string;
   hostId: string;
@@ -47,6 +82,8 @@ export interface TaskSession {
   status: TaskStatus;
   draft: string;
   attachments?: TaskAttachment[];
+  forkDraft?: TaskForkDraft;
+  forkOrigin?: TaskForkOrigin;
   messages: ChatMessage[];
   reviewed: boolean;
   archived?: boolean;
@@ -128,15 +165,30 @@ export function newTask(host: HostProfile, title: string, project: string,
   };
 }
 
+export function isGlobalTask(task: TaskSession | undefined): boolean { return task?.scope === 'global'; }
+
+export function newGlobalTask(): TaskSession {
+  return { id: makeId('global'), scope: 'global', title: '新会话', hostId: '', project: '', projectId: '',
+    locationId: '', directory: '', agent: 'pi', status: 'idle', draft: '', messages: [], reviewed: false };
+}
+
+export function reusableGlobalDraft(tasks: TaskSession[], selectedTaskId: string = ''): TaskSession | undefined {
+  const drafts = tasks.filter((task: TaskSession) => isGlobalTask(task) && !task.archived && isTaskDraft(task));
+  return drafts.find((task: TaskSession) => task.id === selectedTaskId) ??
+    drafts.find((task: TaskSession) => task.draft.trim().length > 0) ?? drafts[0];
+}
+
 /** Unsent input stays recoverable locally without becoming a conversation in the sidebar. */
 export function isTaskDraft(task: TaskSession): boolean {
+  // A fork target exists only after Send. Even an empty first-message branch must remain recoverable.
+  if (task.forkOrigin) return false;
   return task.status === 'idle' && !task.messages.some((message: ChatMessage) =>
     message.role === 'user' || message.role === 'assistant');
 }
 
 export function reusableProjectDraft(tasks: TaskSession[], project: ProjectProfile,
   location: ProjectLocation, selectedTaskId: string = ''): TaskSession | undefined {
-  const drafts = tasks.filter((task: TaskSession) => !task.archived && isTaskDraft(task) &&
+  const drafts = tasks.filter((task: TaskSession) => !task.archived && !task.forkOrigin && isTaskDraft(task) &&
     task.projectId === project.id && task.locationId === location.id &&
     task.hostId === location.hostId && task.directory === location.directory);
   return drafts.find((task: TaskSession) => task.id === selectedTaskId) ??

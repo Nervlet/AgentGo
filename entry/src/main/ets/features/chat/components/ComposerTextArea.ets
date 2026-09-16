@@ -7,6 +7,7 @@ export struct ComposerTextArea {
   @Prop @Watch('onValueChanged') value: string = '';
   @Prop placeholder: string = '';
   onDraft: (taskId: string, value: string) => void = () => {};
+  onFocusChanged: (taskId: string, focused: boolean) => void = () => {};
   onComposing: (taskId: string, composing: boolean) => void = () => {};
   @State private inputHeight: number = 36;
   private controller: TextAreaController = new TextAreaController();
@@ -16,7 +17,7 @@ export struct ComposerTextArea {
 
   aboutToAppear(): void { this.mounted = true; this.measure(); }
   aboutToDisappear(): void {
-    this.mounted = false; this.measurement.cancel(); this.setComposing(false);
+    this.mounted = false; this.measurement.cancel(); this.setComposing(false); this.onFocusChanged(this.taskId, false);
   }
 
   private setComposing(composing: boolean): void {
@@ -68,6 +69,8 @@ export struct ComposerTextArea {
         if (oldSize.width !== newSize.width) this.measure();
       })
       .onEditChange((): void => this.measure())
+      .onFocus(() => this.onFocusChanged(this.taskId, true))
+      .onBlur(() => this.onFocusChanged(this.taskId, false))
       .id('session-draft-input').accessibilityText('Agent 任务输入框')
   }
 }
