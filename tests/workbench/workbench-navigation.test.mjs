@@ -19,7 +19,7 @@ assert.match(source, /^\s*@Builder\b/m, 'Index must expose ArkUI builders');
 const logic = source
   .replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
   .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g, '')
+  .replace(/@(StorageProp|StorageLink|Watch)\([^\r\n)]*\)[ \t]*/g, '')
   .replace(/@(Entry|Component|State)\b[ \t]*/g, '')
   .replace(/^struct Index\s*\{/m, 'export class Index {');
 assert.match(logic, /export class Index/);
@@ -79,7 +79,12 @@ function harness() {
     terminalPreferences: { fontId: 'hack', fontSize: 16 }, appearanceSave: () => {},
     agentSend: async () => {}, forgetBlocked: new Set() };
   class Store {
-    async load() { return behavior.load(); }
+    current = model.emptyWorkbench();
+    stage(value) { this.current = value; }
+    snapshot() { return this.current; }
+    subscribe() { return () => {}; }
+    async commit(base, value) { await this.save(value); this.current = value; }
+    async load() { this.current = await behavior.load(); return this.current; }
     async save(value) { calls.saves.push(plain(value)); calls.order.push('save'); return behavior.save(value); }
   }
   class TerminalPreferencesStore {
@@ -123,7 +128,14 @@ function harness() {
   calls.localSends = []; calls.localSelects = [];
   const dependencies = {
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
-    '../features/workbench/service/AppToolService': { AppToolService: class {} },
+    '../core/application/ApplicationRuntime': { ApplicationRuntime: {
+      configure() {}, workbench: () => new Store(),
+      settings: () => ({ terminal: () => plain(behavior.terminalPreferences),
+        previewTerminal: value => { storage.set('terminalPreferences', plain(value)); index.terminalPreferences = plain(value); },
+        saveTerminal: value => { behavior.appearanceSave(value); calls.appearances.push(plain(value));
+          behavior.terminalPreferences = plain(value); storage.set('terminalPreferences', plain(value)); index.terminalPreferences = plain(value); } })
+    } },
+    '../core/application/PluginService': { PluginService: { setHosts() {} } },
     '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
     '../features/chat/service/AttachmentFiles': { AttachmentFiles: class { async remove() {} } },
     '../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
@@ -1545,4 +1557,18 @@ test('switching between project and global sessions across fold widths retains e
   assert.equal(h.index.task().scope,'global');assert.equal(h.index.toolsOpen,false);assert.equal(h.index.workspaces.length,state.workspaces.length);
   h.index.selectTask(h.index.tasks.find(t=>t.id===project.id));assert.equal(h.index.toolsOpen,true);assert.equal(h.index.task().draft,'项目草稿');assert.deepEqual(plain(h.index.workspace()),before);
   h.index.selectTask(h.index.tasks.find(t=>t.id===global.id));assert.equal(h.index.task().draft,'全局草稿');assert.equal(h.index.toolsOpen,false);
+});
+
+
+test('Agent rename refreshes the sidebar without overwriting an open rename form', async () => {
+  const h = harness(); const state = h.open(); const task = state.tasks[0];
+  h.index.openManagement('task', task.id); h.index.managedName = 'My unfinished title';
+  h.index.syncApplicationState({ ...state, tasks: state.tasks.map(item => item.id === task.id ? { ...item, title: 'Renamed by Agent' } : item) });
+  assert.equal(h.index.managedTask().title, 'Renamed by Agent');
+  assert.equal(h.index.managedName, 'My unfinished title');
+  const writesBefore = h.calls.saves.length; await h.index.manageHistory('save');
+  assert.match(h.index.managementError, /其他位置修改/);
+  assert.equal(h.index.managedName, 'My unfinished title');
+  assert.equal(h.index.managedTask().title, 'Renamed by Agent');
+  assert.equal(h.calls.saves.length, writesBefore);
 });

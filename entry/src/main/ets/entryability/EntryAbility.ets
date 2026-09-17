@@ -1,3 +1,4 @@
+import { ApplicationRuntime } from '../core/application/ApplicationRuntime';
 import { AppAppearanceRuntime } from '../features/settings/service/AppAppearanceRuntime';
 import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
 import {
@@ -14,6 +15,7 @@ import BuildProfile from 'BuildProfile';
 import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
 import { AgentRuntime } from '../core/agent/AgentRuntime';
 import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
+import { NetworkProxyRuntime } from '../core/network/NetworkProxyRuntime';
 
 const DOMAIN = 0x0000;
 
@@ -43,6 +45,7 @@ export default class EntryAbility extends UIAbility {
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     AppAppearanceRuntime.configure(this.context);
+    NetworkProxyRuntime.configure(this.context);
     if (BuildProfile.DEBUG) {
       webview.WebviewController.setWebDebuggingAccess(true);
     }
@@ -50,6 +53,8 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    ApplicationRuntime.dispose();
+    NetworkProxyRuntime.dispose();
     RemoteWorkspaceRuntime.dispose();
     WorkbenchWindowController.detach();
     CredentialRuntime.lock();

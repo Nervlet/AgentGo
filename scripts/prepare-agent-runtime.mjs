@@ -7,8 +7,9 @@ import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 
-export const VERSION = '0.1.8';
+export const VERSION = '0.1.9';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -225,7 +226,9 @@ async function download(url, destination) {
   } finally { await fs.rm(temporary,{force:true}); }
 }
 export async function packDirectory(directory, outputFile) {
-  await command('/usr/bin/tar',['-czf',outputFile,'-C',directory,'bin','remote'],directory,{...process.env,COPYFILE_DISABLE:'1'});
+  const entries=['bin','remote'];
+  try { if((await fs.stat(path.join(directory,'plugins'))).isDirectory())entries.push('plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
+  await command('/usr/bin/tar',['-czf',outputFile,'-C',directory,...entries],directory,{...process.env,COPYFILE_DISABLE:'1'});
   const bytes=await fs.readFile(outputFile);
   return {sha256:sha256(bytes),size:bytes.length};
 }
@@ -260,13 +263,17 @@ export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'remo
   const walk=async(dir,relative)=>{
     for(const name of (await fs.readdir(dir)).sort()) {
       const absolute=path.join(dir,name),next=relative+'/'+name,info=await fs.lstat(absolute);
+      if(name==='node_modules')continue;
       if(info.isDirectory()) await walk(absolute,next);
       else if(info.isFile()) await include(next,absolute);
       else throw Error('Remote source must contain only regular files/directories: '+next);
     }
   };
   await walk(path.join(remoteDirectory,'src'),'src');
+  const plugins=path.join(path.dirname(remoteDirectory),'plugins');
+  try { await fs.access(plugins);await walk(plugins,'plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
   await include('prepare-agent-runtime.mjs',builderPath);
+  await include('prepare-mihomo-runtime.mjs',path.join(repo,'scripts/prepare-mihomo-runtime.mjs'));
   return hash.digest('hex');
 }
 /** Read-only release gate. No downloads, installs, or generation during ordinary HAP builds. */
@@ -330,6 +337,10 @@ export async function prepare(options) {
       const nodeInfo=await fs.lstat(nodePath);
       if(!nodeInfo.isFile() || binaryPlatform(await fs.readFile(nodePath))!==platform) throw Error('Node runtime architecture mismatch: '+platform);
       await fs.rename(path.join(bundle,'LICENSE'),path.join(bundle,'bin/NODE_LICENSE'));
+      const mihomo=await prepareMihomoRuntime(platform,{offline:options.offline});
+      await fs.copyFile(mihomo.executable,path.join(bundle,'bin/mihomo'));
+      await fs.chmod(path.join(bundle,'bin/mihomo'),0o700);
+      await fs.copyFile(path.join(repo,'third_party/mihomo/LICENSE'),path.join(bundle,'bin/MIHOMO_LICENSE'));
       await fs.cp(path.join(source,'src'),path.join(remote,'src'),{recursive:true});
       await fs.copyFile(path.join(source,'package.json'),path.join(remote,'package.json'));
       await fs.copyFile(path.join(source,'package-lock.json'),path.join(remote,'package-lock.json'));
@@ -340,6 +351,16 @@ export async function prepare(options) {
       await command(options.npm,npmArgs,remote);
       await prepareTargetDependencies(path.join(remote,'node_modules'),platform,lock);
       await auditDependencies(path.join(remote,'node_modules'),platform,sdkVersion);
+      const pluginSource=path.join(repo,'plugins');
+      const pluginDestination=path.join(bundle,'plugins');
+      await fs.cp(pluginSource,pluginDestination,{recursive:true,filter:sourcePath=>!sourcePath.split(path.sep).includes('node_modules')});
+      for(const name of await fs.readdir(path.join(pluginDestination,'packages'))) {
+        const plugin=path.join(pluginDestination,'packages',name);
+        if(!(await fs.stat(plugin)).isDirectory())continue;
+        const packageFile=path.join(plugin,'package.json');
+        try {await fs.access(packageFile);}catch{continue;}
+        await command(options.npm,[...npmArgs,'--legacy-peer-deps'],plugin);
+      }
       const temporaryArchive=path.join(stage,platform+'.tar.gz');
       const integrity=await packDirectory(bundle,temporaryArchive);
       const assetName='nervlet-remote-'+VERSION+'-'+platform+'-'+integrity.sha256.slice(0,12)+'.tar.gz';
@@ -355,6 +376,16 @@ export async function prepare(options) {
     const temporaryManifest=path.join(options.output,'manifest.json.partial');
     await fs.writeFile(temporaryManifest,JSON.stringify(manifest,null,2)+'\n');
     await fs.rename(temporaryManifest,path.join(options.output,'manifest.json'));
+    // Historical content-addressed archives are build backups, not HAP resources.
+    // Retain them in the cache after publishing the new manifest to avoid shipping
+    // every previous release (and every intermediate build) on the phone.
+    const keep=new Set(manifest.targets.map(target=>path.basename(target.asset)));
+    const retired=path.join(options.cache,'retired');
+    await fs.mkdir(retired,{recursive:true});
+    for(const name of await fs.readdir(options.output)) {
+      if(/^nervlet-remote-[A-Za-z0-9.-]+-[a-f0-9]{12}\.tar\.gz$/.test(name) && !keep.has(name))
+        await fs.rename(path.join(options.output,name),path.join(retired,name));
+    }
     return manifest;
   } finally {await fs.rm(stage,{recursive:true,force:true});}
 }

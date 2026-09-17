@@ -93,3 +93,14 @@ test('changing authentication clears incompatible credentials while keeping an u
   draft.port = 'not-a-port'; assert.throws(() => draft.profile(), /端口/);
   assert.equal(draft.name, 'Dev'); assert.equal(draft.credentialId, 'password');
 });
+
+
+test('network plugin detail keeps its category and returns to the catalog across fold changes',()=>{
+ const pages=nav.openSettingsPage(['overview','plugins'],'plugin-proxy');
+ assert.equal(nav.settingsCategory(pages),'plugins');assert.equal(nav.settingsRootDetail(pages),false);
+ for(const width of [390,940,390]){
+  assert.equal(nav.adaptSettingsPages(pages,width),pages);
+  assert.equal(nav.selectSettingsCategory(pages,'plugins'),pages);
+  assert.deepEqual(plain(nav.backSettingsPage(pages,width)),['overview','plugins']);
+ }
+});

@@ -1,0 +1,36 @@
+{
+  "name": "@agentgo/pi-network-proxy",
+  "version": "0.1.0",
+  "description": "Optional app-scoped Mihomo networking for Pi and AgentGo",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/extension.mjs",
+    "./service": "./src/service.mjs",
+    "./transport": "./src/transport.mjs"
+  },
+  "pi": {
+    "extensions": [
+      "./src/extension.mjs"
+    ]
+  },
+  "dependencies": {
+    "undici": "7.29.1",
+    "yaml": "2.9.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=0.85.1"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22.21.0"
+  }
+}

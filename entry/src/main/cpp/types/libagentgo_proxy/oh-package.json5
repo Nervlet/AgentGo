@@ -1,0 +1,6 @@
+{
+  "name": "libagentgo_proxy.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "AgentGo private Mihomo network runtime"
+}

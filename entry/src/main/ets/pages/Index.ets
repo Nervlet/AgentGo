@@ -1,6 +1,7 @@
 import { LocalAgentHost } from '../features/chat/components/LocalAgentHost';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
-import { AppToolService } from '../features/workbench/service/AppToolService';
+import { ApplicationRuntime } from '../core/application/ApplicationRuntime';
+import { ApplicationWorkbench, ApplicationChangeSource } from '../core/application/ApplicationWorkbench';
 import { supportsLocalProvider } from '../core/agent/local/LocalModelPolicy';
 import { isGlobalTask, newGlobalTask, reusableGlobalDraft } from '../core/workspace/WorkbenchModels';
 import { AppBrand } from '../shared/components/AppBrand';
@@ -14,7 +15,6 @@ import { SettingsPage } from '../features/settings/components/SettingsPage';
 import { HostEditorState } from '../features/settings/model/HostEditorState';
 import { SettingsEditorState } from '../features/settings/model/SettingsEditorState';
 import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../features/terminal/model/TerminalPreferences';
-import { TerminalPreferencesStore } from '../features/terminal/service/TerminalPreferencesStore';
 import { AgentRuntime, AgentView } from '../core/agent/AgentRuntime';
 import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
 import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '../core/agent/AgentAccount';
@@ -41,7 +41,6 @@ import { SessionManagementPage } from '../features/projects/components/SessionMa
 import { SshConnectionState } from '../core/ssh/SshConnectionState';
 import { EditorStatus } from '../shared/model/EditorStatus';
 import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
-import { WorkbenchStore } from '../core/storage/WorkbenchStore';
 import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
 import { VoiceInputDialog } from '../features/chat/components/VoiceInputDialog';
 import { ProjectSidebarHandle } from '../features/projects/components/ProjectSidebarHandle';
@@ -167,9 +166,8 @@ struct Index {
   @State private hostEditor: HostEditorState = new HostEditorState();
   @State private settingsEditors: SettingsEditorState = new SettingsEditorState();
   @State private newHostId: string = '';
-  @State private terminalPreferences: TerminalPreferences = defaultTerminalPreferences();
-  private terminalPreferencesStore?: TerminalPreferencesStore;
-  private store?: WorkbenchStore;
+  @StorageLink('terminalPreferences') private terminalPreferences: TerminalPreferences = defaultTerminalPreferences();
+  private store?: ApplicationWorkbench;
   private voiceTaskId: string = '';
   private saveTimer: number = -1;
   private dragStart: number = 0;
@@ -178,7 +176,7 @@ struct Index {
   @State private agentAccounts: AgentAccountInfo[] = [];
   @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [], capabilities: [], queue: [],
     sshState: { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
-  private appTools?: AppToolService;
+  private unsubscribeApplication?: () => void;
   private agentListener: (view: AgentView) => void = (view: AgentView): void => this.onAgentView(view);
   private previousRealTaskId: string = '';
   private lastAgentEntryTaskId: string = '';
@@ -197,6 +195,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.unsubscribeApplication?.(); this.unsubscribeApplication = undefined;
     this.cancelAttachmentUploads();
     this.resetSplitResize();
     this.restoreGeneration += 1;
@@ -241,6 +240,7 @@ struct Index {
     if (this.connectionOpen) { this.closeConnectionPage(); return true; }
     if (this.activeSettingsPage() === 'credentials') { this.settingsEditors.credentialsBack += 1; return true; }
     if (this.activeSettingsPage() === 'accounts') { this.settingsEditors.accountsBack += 1; return true; }
+    if (this.activeSettingsPage() === 'agents') { this.settingsEditors.instructionsBack += 1; return true; }
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
@@ -263,24 +263,20 @@ struct Index {
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.saveTimer = -1;
     let workspaceAdded = false;
-    this.restoreTerminalPreferences();
     SshRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     this.refreshCredentials();
     AgentRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     AgentRuntime.manager().subscribe(this.agentListener);
     LocalAgentRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     LocalAgentRuntime.manager().subscribe(this.agentListener);
-    this.appTools = new AppToolService({ snapshot: () => this.snapshot(),
-      commit: async (state: PersistedWorkbench): Promise<void> => {
-        if (!this.store || !this.ready) throw new Error('工作台尚未就绪');
-        this.applyState(state); await this.store.save(this.snapshot());
-      },
-      canMutate: () => this.ready && !this.managementBusy && !this.projectSaving && !this.setupSaving &&
-        !this.projectPageOpen && !this.setupOpen && this.settingsPages.length === 0,
-      terminal: () => copyTerminalPreferences(this.terminalPreferences), saveTerminal: (value: TerminalPreferences) => this.saveTerminalPreferences(value) });
-    LocalAgentRuntime.manager().setTools((name, args, sourceId) => this.appTools!.execute(name, args, sourceId));
+    ApplicationRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    this.store = ApplicationRuntime.workbench();
+    this.unsubscribeApplication?.();
+    this.unsubscribeApplication = this.store.subscribe((state: PersistedWorkbench, source: ApplicationChangeSource): void => {
+      if (this.ready && source !== 'ui') this.syncApplicationState(state);
+    });
+    this.restoreTerminalPreferences();
     this.refreshAgentAccounts();
-    this.store = new WorkbenchStore(this.getUIContext().getHostContext() as common.UIAbilityContext);
     try {
       const data = await this.store.load();
       if (generation !== this.restoreGeneration) return;
@@ -312,28 +308,29 @@ struct Index {
   }
 
   private restoreTerminalPreferences(): void {
-    this.terminalPreferencesStore = new TerminalPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext);
-    try { this.terminalPreferences = this.terminalPreferencesStore.load(); }
+    try { ApplicationRuntime.settings().previewTerminal(ApplicationRuntime.settings().terminal()); }
     catch (_) { this.toast('终端外观暂时无法读取，已使用默认字体'); }
-    AppStorage.setOrCreate<TerminalPreferences>('terminalPreferences', copyTerminalPreferences(this.terminalPreferences));
   }
 
   private previewTerminalPreferences(value: TerminalPreferences): void {
-    this.terminalPreferences = copyTerminalPreferences(value);
-    AppStorage.setOrCreate<TerminalPreferences>('terminalPreferences', copyTerminalPreferences(value));
+    ApplicationRuntime.settings().previewTerminal(value);
   }
 
   private saveTerminalPreferences(value: TerminalPreferences): void {
-    try {
-      if (!this.terminalPreferencesStore) throw new Error('终端外观尚未就绪');
-      this.terminalPreferencesStore.save(value);
-      this.terminalPreferences = { fontId: value.fontId, fontSize: value.fontSize };
-      AppStorage.setOrCreate<TerminalPreferences>('terminalPreferences', copyTerminalPreferences(this.terminalPreferences));
-    } catch (_) {
-      if (this.terminalPreferencesStore) this.previewTerminalPreferences(this.terminalPreferencesStore.load());
-      this.toast('未能保存终端外观，请检查可用存储空间后重试');
+    try { ApplicationRuntime.settings().saveTerminal(value); }
+    catch (_) {
+      this.restoreTerminalPreferences(); this.toast('未能保存终端外观，请检查可用存储空间后重试');
       throw new Error('未能保存终端外观');
     }
+  }
+
+  private syncApplicationState(next: PersistedWorkbench): void {
+    const changedSelection = this.selectedTaskId !== next.selectedTaskId;
+    this.hosts = next.hosts; this.projects = next.projects; this.tasks = next.tasks; this.workspaces = next.workspaces;
+    this.setProjectNavigation(cleanProjectNavigation(next.projectNavigation ?? this.navigationSnapshot(), this.hosts, this.projects));
+    this.selectedTaskId = next.selectedTaskId;
+    this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
+    if (changedSelection) this.toolsOpen = this.selectedTaskId && !isGlobalTask(this.task()) ? this.workspace().toolsVisible !== false : false;
   }
 
   private snapshot(): PersistedWorkbench {
@@ -343,7 +340,7 @@ struct Index {
 
   private persist(): void {
     // Backgrounding during restore must never overwrite an existing snapshot with the initial empty arrays.
-    if (!this.ready || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving) return;
+    if (!this.ready) return;
     this.store?.save(this.snapshot()).catch(() => {
       if (!this.saveErrorShown) { this.saveErrorShown = true; this.toast('未能保存到本机，请检查可用存储空间'); }
     });
@@ -351,6 +348,7 @@ struct Index {
 
   private saveSoon(): void {
     if (!this.ready) return;
+    this.store?.stage(this.snapshot());
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => { this.saveTimer = -1; this.persist(); }, 250);
   }
@@ -446,7 +444,7 @@ struct Index {
   }
 
   private navigateSafely(action: () => void): void {
-    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy) {
+    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy || this.settingsEditors.instructionsEditorState.busy) {
       this.toast('正在保存，请稍候'); return;
     }
     this.dismissKeyboard();
@@ -455,6 +453,9 @@ struct Index {
     }
     if (this.activeSettingsPage() === 'accounts') {
       this.pendingNavigation = action; this.settingsEditors.accountsLeaveRequest += 1; return;
+    }
+    if (this.activeSettingsPage() === 'agents') {
+      this.pendingNavigation = action; this.settingsEditors.instructionsLeaveRequest += 1; return;
     }
     if (this.projectPageOpen) {
       if (!this.projectInDialog) this.ensureProjectNavigation();
@@ -636,7 +637,7 @@ struct Index {
       if (draft.step === 1) {
         const credential = this.credentials.find((item: CredentialInfo) => item.id === this.setupCredentialId);
         const next = prepareSetupHost(this.snapshot(), draft, this.setupCredentialId, credential?.kind === 'password' || credential?.kind === 'privateKey' ? credential.kind : undefined);
-        await this.store.save(next); this.applyState(next);
+        await this.store.commit(this.snapshot(), next); this.applyState(this.store.snapshot());
         const host = this.hosts.find((item: HostProfile) => item.id === next.setupDraft?.hostId)!;
         this.startDirectConnection(host, true);
       } else {
@@ -644,8 +645,8 @@ struct Index {
           throw new Error('终端已断开，请返回终端重新连接后再绑定项目');
         const next = attachSetupTerminal(finishSetup(this.snapshot(), draft), this.connectionSessionId,
           this.workspaces.map((item: ProjectWorkspace) => item.id));
-        await this.store.save(next);
-        this.applyState(next); this.connectionSessionId = ''; this.connectionReady = false; this.connectionOriginSetup = false;
+        await this.store.commit(this.snapshot(), next);
+        this.applyState(this.store.snapshot()); this.connectionSessionId = ''; this.connectionReady = false; this.connectionOriginSetup = false;
         this.connectionOpen = false; this.setupOpen = false;
         this.toolsOpen = true; this.dismissOverlays();
         this.toast('项目已绑定，当前终端保持原位置');
@@ -723,7 +724,7 @@ struct Index {
   private returnFromSettingsPage(): void {
     if (this.hostEditor.deleteBusy) return;
     if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return; }
-    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts') { this.popSettingsPage(); return; }
+    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents') { this.popSettingsPage(); return; }
     this.navigateSafely(() => this.popSettingsPage());
   }
 
@@ -865,10 +866,10 @@ struct Index {
       return task;
     });
     this.projectSaving = true; this.projectError = '';
-    try { await this.store.save(next); } catch (_) {
+    try { await this.store.commit(this.snapshot(), next); } catch (_) {
       this.projectSaving = false; this.projectError = '保存未完成，请检查存储空间后重试'; return;
     }
-    this.projects = next.projects; this.tasks = next.tasks; this.projectSaving = false;
+    this.syncApplicationState(this.store.snapshot()); this.projectSaving = false;
     this.revealProject(project.id);
     this.dismissKeyboard(); this.finishProjectEditor(project);
     this.toast('项目已保存');
@@ -1555,16 +1556,14 @@ struct Index {
     if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     try {
       // Persist the complete replacement before closing terminals or updating the UI.
-      await this.store.save(next);
+      await this.store.commit(this.snapshot(), next);
     } catch (_) {
       this.hostEditor.deleteBusy = false; this.hostEditor.error = '删除未完成，连接仍保留。请检查存储空间后重试。'; return;
     }
     before.tasks.filter((task: TaskSession) => task.hostId === this.hostEditor.id).forEach((task: TaskSession) => AgentRuntime.manager().disconnect(task.id));
     RemoteWorkspaceRuntime.detachHost(this.hostEditor.id);
     impact.terminalIds.forEach((id: string) => SshRuntime.manager().disconnect(id));
-    this.hosts = next.hosts; this.projects = next.projects; this.tasks = next.tasks; this.workspaces = next.workspaces;
-    this.selectedTaskId = next.selectedTaskId; this.ensureTaskWorkspace();
-    this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
+    this.syncApplicationState(this.store.snapshot()); this.ensureTaskWorkspace();
     if (this.newHostId === this.hostEditor.id) this.newHostId = '';
     if (!this.tasks.some((task: TaskSession) => task.id === this.previousRealTaskId)) this.previousRealTaskId = '';
     this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject('新项目');
@@ -1633,12 +1632,15 @@ struct Index {
     this.toolsOpen = this.selectedTaskId && !isGlobalTask(this.task()) ? this.workspace().toolsVisible !== false : false;
   }
 
+  private managedBaselineName: string = '';
+
   private openManagement(kind: string, id: string): void {
     this.navigateSafely(() => {
       this.managementReturnToProjects = true;
       this.managedKind = kind; this.managedId = id;
       this.managedName = kind === 'project' ? this.projects.find((item: ProjectProfile) => item.id === id)?.name ?? '' :
         this.tasks.find((item: TaskSession) => item.id === id)?.title ?? '';
+      this.managedBaselineName = this.managedName;
       this.managementError = ''; this.historyDeleteConfirm = false;
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.dismissOverlays(); this.ensureProjectNavigation();
     });
@@ -1684,18 +1686,21 @@ struct Index {
     if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     try {
       const before = this.snapshot(); let next: PersistedWorkbench;
+      const currentName = this.managedKind === 'project' ? this.managedProject()?.name : this.managedTask()?.title;
+      if (action === 'save' && currentName !== this.managedBaselineName)
+        throw new Error('名称已在其他位置修改，当前输入已保留；请重新打开后合并');
       if (action === 'save') next = this.managedKind === 'project' ? renameProject(before, this.managedId, this.managedName) : renameTask(before, this.managedId, this.managedName);
       else if (action === 'archive') next = this.managedKind === 'project' ? setProjectArchived(before, this.managedId, !this.managedArchived()) : setTaskArchived(before, this.managedId, !this.managedArchived());
       else next = this.managedKind === 'project' ? deleteArchivedProject(before, this.managedId) : deleteArchivedTask(before, this.managedId);
       const removedTasks = before.tasks.filter((task: TaskSession) => !next.tasks.some((item: TaskSession) => item.id === task.id));
       removedTasks.forEach((task: TaskSession) => { if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id); else AgentRuntime.manager().assertCanForget(task.id); });
-      await this.store.save(next);
+      await this.store.commit(this.snapshot(), next);
       removedTasks.forEach((task: TaskSession) => { if (isGlobalTask(task)) LocalAgentRuntime.manager().forget(task.id); else AgentRuntime.manager().forget(task.id); });
       before.workspaces.filter((workspace: ProjectWorkspace) => !next.workspaces.some((item: ProjectWorkspace) => item.id === workspace.id))
         .forEach((workspace: ProjectWorkspace) => workspace.tabs.forEach((tab: ToolSession) => {
           if (tab.kind === 'terminal') { SshRuntime.manager().close(tab.id); TerminalViewStateStore.remove(tab.id); }
         }));
-      this.applyState(next); this.finishManagement(); this.toast(action === 'delete' ? '本地历史已清理' : '已保存');
+      this.applyState(this.store.snapshot()); this.finishManagement(); this.toast(action === 'delete' ? '本地历史已清理' : '已保存');
     } catch (error) { this.managementError = (error as Error).message || '保存失败，请重试'; }
     this.managementBusy = false;
   }
@@ -1993,7 +1998,7 @@ struct Index {
   @Builder
   private settingsPage() {
     SettingsPage({ settingsPages: this.settingsPages, viewportWidth: this.viewportWidth,
-      hosts: this.configuredHosts(), credentials: this.credentials, agentAccounts: this.agentAccounts,
+      hosts: this.configuredHosts(), projects: this.projects, credentials: this.credentials, agentAccounts: this.agentAccounts,
       terminalPreferences: this.terminalPreferences, hostEditor: this.hostEditor, editors: this.settingsEditors,
       scrollRequest: this.settingsScrollRequest, backLabel: this.settingsBackLabel(),
       removalDescription: this.hostEditor.deleteConfirm ? this.hostRemovalDescription() : '',

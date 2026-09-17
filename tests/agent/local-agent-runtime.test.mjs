@@ -37,6 +37,28 @@ test('native mutation is journaled before execution and duplicate tool call IDs 
   assert.equal(calls,1);assert.equal(h.records.get(h.task.id).receipts[0].state,'completed');assert.equal(h.commands.at(-1).result,'done');
   await h.runtime.handle(JSON.stringify({...packet,runId:'stale',toolCallId:'other'}));assert.equal(calls,1);
 });
+test('large project instruction JSON returns intact with its revision and durable duplicate receipts',async()=>{
+ const h=harness();const start=await h.start();let calls=0;
+ const document={path:'/work/project/AGENTS.md',exists:true,content:'# Project instructions\n'+('Keep this line intact.\n'.repeat(5000)),revision:'sha256:'+'a'.repeat(64)};
+ const result=JSON.stringify(document);assert.ok(result.length>60000);assert.ok(result.length<1024*1024);
+ h.runtime.setTools(async(name,args)=>{calls++;assert.equal(name,'read_project_instructions');assert.equal(args.projectId,'project-1');assert.equal(h.records.get(h.task.id).receipts[0].state,'started');return result;});
+ const packet={kind:'tool',taskId:h.task.id,runId:start.runId,id:'read-request',toolCallId:'read-instructions',name:'read_project_instructions',args:{projectId:'project-1'}};
+ await h.runtime.handle(JSON.stringify(packet));
+ const first=h.commands.at(-1);assert.equal(first.error,'');assert.equal(first.result,result);assert.deepEqual(JSON.parse(first.result),document);
+ const receipt=h.records.get(h.task.id).receipts[0];assert.equal(receipt.state,'completed');assert.equal(receipt.result,result);
+ await h.runtime.handle(JSON.stringify({...packet,id:'lost-ack-retry'}));
+ assert.equal(calls,1);assert.equal(h.commands.at(-1).id,'lost-ack-retry');assert.equal(h.commands.at(-1).result,result);assert.equal(JSON.parse(h.commands.at(-1).result).revision,document.revision);
+});
+test('tool result size limit reports an explicit error and never truncates or reexecutes an oversized result',async()=>{
+ const h=harness();const start=await h.start();let calls=0;
+ const result=JSON.stringify({content:'x'.repeat(1024*1024),revision:'sha256:'+'b'.repeat(64)});
+ h.runtime.setTools(async()=>{calls++;return result;});
+ const packet={kind:'tool',taskId:h.task.id,runId:start.runId,id:'large-result',toolCallId:'large-write-result',name:'write_project_instructions',args:{projectId:'project-1',content:'changed',expectedRevision:'missing'}};
+ await h.runtime.handle(JSON.stringify(packet));assert.equal(calls,1);
+ assert.equal(h.commands.at(-1).result,'');assert.match(h.commands.at(-1).error,/结果过大/);
+ const receipt=h.records.get(h.task.id).receipts[0];assert.equal(receipt.state,'started');assert.equal(receipt.result,undefined);
+ await h.runtime.handle(JSON.stringify({...packet,id:'retry-oversize'}));assert.equal(calls,1);assert.equal(h.commands.at(-1).result,'');assert.match(h.commands.at(-1).error,/未确认/);
+});
 test('failed durable checkpoint blocks mutation and stopped runs reject late tool dispatch',async()=>{
   const h=harness();const start=await h.start();let calls=0;h.runtime.setTools(async()=>{calls++;return 'changed';});h.failSave();
   await h.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:start.runId,id:'1',toolCallId:'1',name:'rename_session',args:{}}));

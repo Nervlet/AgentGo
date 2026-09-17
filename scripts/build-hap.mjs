@@ -30,6 +30,8 @@ const mobile = spawnSync(process.execPath, [path.join(root, 'mobile-agent/build.
 if (mobile.status !== 0) process.exit(mobile.status ?? 1);
 const dependencies = spawnSync(node, [path.join(root, 'scripts/prepare-ssh-deps.mjs')], { cwd: root, env: process.env, stdio: 'inherit' });
 if (dependencies.status !== 0) process.exit(dependencies.status ?? 1);
+const proxyCore = spawnSync(process.execPath, [path.join(root, 'scripts/prepare-mihomo-native.mjs')], { cwd: root, env: process.env, stdio: 'inherit' });
+if (proxyCore.status !== 0) process.exit(proxyCore.status ?? 1);
 const result = spawnSync(node, [hvigor, '--mode', 'module', '-p', 'product=default',
   '-p', 'module=entry@default', '-p', 'buildMode=debug', 'assembleHap', '--no-daemon'], {
   cwd: root,

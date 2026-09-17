@@ -3,6 +3,7 @@ import { util } from '@kit.ArkTS';
 import { AgentAccountInfo } from '../AgentAccount';
 import { LocalAgentPacket, LocalAgentCommand } from './LocalAgentProtocol';
 import { modelRequestAllowed } from './LocalModelPolicy';
+import { NetworkProxyRuntime, NetworkProxyLease } from '../../network/NetworkProxyRuntime';
 class NativeTransfer { session: rcp.Session; taskId: string; runId: string;
   constructor(session: rcp.Session, taskId: string, runId: string) { this.session = session; this.taskId = taskId; this.runId = runId; } }
 export class LocalAgentHttp {
@@ -35,7 +36,14 @@ export class LocalAgentHttp {
       if (status < 300) buffered.forEach((data: string) => send({ kind: 'http.chunk', taskId, runId, id, data }));
       buffered.length = 0;
     };
+    let lease: NetworkProxyLease | undefined = undefined;
+    let proxyReady = false;
+    try {
+    lease = await NetworkProxyRuntime.acquireLocal();
+    proxyReady = true;
+    if (!active()) return;
     const request = new rcp.Request(address, packet.method === 'GET' ? 'GET' : 'POST', headers, packet.body || undefined, undefined, undefined, {
+      proxy: lease.proxy,
       transfer: { autoRedirect: false, timeout: { connectMs: 20000, transferMs: 180000 } },
       tracing: { verbose: false, httpEventsHandler: {
         onStatusCodeReceive: (code: number): void => { status = code; },
@@ -54,7 +62,6 @@ export class LocalAgentHttp {
         }
       } }
     });
-    try {
       const response = await session.fetch(request);
       if (!active()) return;
       status = response.statusCode; start();
@@ -64,7 +71,8 @@ export class LocalAgentHttp {
       }
       send({ kind: 'http.end', taskId, runId, id });
     } catch (_) {
-      if (active()) send({ kind: 'http.error', taskId, runId, id, error: '手机无法连接模型服务，请检查网络和服务地址' });
-    } finally { key = ''; if (active()) { this.transfers.delete(id); session.close(); } }
+      if (active()) send({ kind: 'http.error', taskId, runId, id, error: proxyReady ?
+        '手机无法连接模型服务，请检查网络、代理和服务地址' : '本机代理准备失败，请在设置中检查网络代理配置' });
+    } finally { lease?.release(); key = ''; if (active()) { this.transfers.delete(id); session.close(); } }
   }
 }

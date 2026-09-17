@@ -8,8 +8,8 @@ import { RunService, sdkAvailable } from './run-service.mjs';
 import { JsonLineDecoder, sendFrame } from './jsonl.mjs';
 import { fail, text, cursor, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
-import { BUILTIN_PLUGINS } from './plugins.mjs';
-export const VERSION = '0.1.8';
+import { BuiltinPluginService } from './plugins.mjs';
+export const VERSION = '0.1.9';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -29,16 +29,18 @@ function acquireLock(paths) {
     }finally{fs.unlinkSync(reaper);}
   }finally{fs.unlinkSync(claim);}
 }
-export async function startDaemon({dataDir,runOptions={},check=checkCredentials}={}) {
+export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=checkCredentials}={}) {
   process.umask(0o077);
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
   const sockets=new Set();let closing=false;
-  let store,runs,server;
+  let store,runs,server,plugins;
   function releaseLock(){try{const owner=JSON.parse(fs.readFileSync(paths.lock,'utf8'));if(owner.pid===process.pid)fs.unlinkSync(paths.lock);}catch{}}
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
-    store=new EventStore(paths.data);store.recoverInterrupted();runs=new RunService(store,runOptions);
+    store=new EventStore(paths.data);store.recoverInterrupted();
+    plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>runs?.isBusy()??false});
+    runs=new RunService(store,{...runOptions,pluginEnvironment:()=>plugins.environment()});
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
       const subscribed=new Set();let initialized=false,queue=Promise.resolve();
@@ -58,9 +60,9 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
             case 'hello':
               if(p.protocolVersion!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','plugins.builtin','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources']};break;
-            case 'plugins.list':result={plugins:BUILTIN_PLUGINS};break;
-            case 'credentials.check':result=await check(p);break;
+              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources']};break;
+            case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
+            case 'credentials.check':await plugins.prepare();result=await check(p,(input,init)=>plugins.fetch(input,init));break;
             case 'session.ensure':result=store.ensure(p);break;
             case 'session.resume':{
               // The snapshot is the initial event boundary. Do not await between
@@ -82,10 +84,10 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
             }
             case 'session.unsubscribe':subscribed.delete(p.sessionId);result={unsubscribed:true};break;
             case 'session.resources':{const snapshot=store.snapshot(p.sessionId);result=await sessionResources({cwd:snapshot.cwd,sessionDir:store.directory(snapshot.sessionId)});break;}
-            case 'run.start':result=runs.start(p);break;
+            case 'run.start':if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
             case 'run.enqueue':result=runs.enqueue(p);break;
             case 'run.queueCancel':result=runs.cancelQueued(p);break;
-            case 'session.compact':result=runs.compact(p);break;
+            case 'session.compact':if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.compact(p);break;
             case 'session.fork':result=await runs.forkSessionAt(p);break;
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
@@ -98,22 +100,24 @@ export async function startDaemon({dataDir,runOptions={},check=checkCredentials}
           if(closing)setImmediate(()=>{void close();});
         }catch(error){sendFrame(socket,{v:1,id,error:publicError(error)});}
       }
-      const decoder=new JsonLineDecoder(request=>{queue=queue.then(()=>handle(request)).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:1,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();});
+      // JSON escaping can expand a valid 512 KiB subscription beyond 1 MiB.
+      // Match the App frame budget; individual methods retain their own limits.
+      const decoder=new JsonLineDecoder(request=>{queue=queue.then(()=>handle(request)).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:1,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();},4*1024*1024);
       socket.on('data',data=>decoder.push(data));
     });
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(paths.socket,()=>{server.off('error',reject);resolve();});});
     fs.chmodSync(paths.socket,0o600);
-  }catch(error){releaseLock();throw error;}
+  }catch(error){await plugins?.close();releaseLock();throw error;}
   let closePromise;
   function close(){
     if(closePromise)return closePromise;
     closing=true;
     closePromise=(async()=>{
-      await runs.shutdown();
+      await runs.shutdown();await plugins.close();
       for(const socket of sockets){socket.end();setTimeout(()=>socket.destroy(),200).unref();}
       await new Promise(resolve=>server.close(resolve));releaseLock();
       try{fs.unlinkSync(paths.socket);}catch{}
     })();return closePromise;
   }
-  return {store,runs,paths,server,close};
+  return {store,runs,plugins,paths,server,close};
 }

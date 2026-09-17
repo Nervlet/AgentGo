@@ -64,7 +64,7 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai) {
   const env=providerRequestEnv({...selection,modelId:model.id});
   const nativeStreamSimple=modelRuntime.streamSimple.bind(modelRuntime);
   modelRuntime.streamSimple=(requestModel,context,options={})=>{
-    const scoped={...options,env:{...options.env,...env}};
+    const scoped={...options,env:{...options.env,...proxyProviderEnvironment(),...env}};
     if (requestModel.api==='google-generative-ai' || requestModel.api==='google-vertex') {
       // These SDKs reject any custom options.fetch, then use globalThis.fetch.
       delete scoped.fetch;
@@ -76,3 +76,4 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai) {
   };
   return {modelRuntime,model,thinkingLevel};
 }
+import { proxyProviderEnvironment } from '../../plugins/packages/network-proxy/src/transport.mjs';

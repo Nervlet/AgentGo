@@ -1,5 +1,8 @@
+import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
 import { SettingsHeader } from './SettingsHeader';
 import { FeedbackPage } from './FeedbackPage';
+import { BuiltinPluginsPage } from './BuiltinPluginsPage';
+import { AgentsInstructionsPage } from './AgentsInstructionsPage';
 import { AppBrand } from '../../../shared/components/AppBrand';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialInfo } from '../../../core/credentials/Credential';
@@ -23,6 +26,7 @@ export struct SettingsPage {
   @Prop settingsPages: SettingsPageRoute[] = [];
   @Prop viewportWidth: number = 700;
   @Prop hosts: HostProfile[] = [];
+  @Prop projects: ProjectProfile[] = [];
   @Prop credentials: CredentialInfo[] = [];
   @Prop agentAccounts: AgentAccountInfo[] = [];
   @Prop terminalPreferences: TerminalPreferences;
@@ -70,7 +74,9 @@ export struct SettingsPage {
   private settingsDetailBackVisible(): boolean { return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages); }
   private settingsPageTitle(): string {
     if (this.activeSettingsPage() === 'accounts') return '模型服务';
-    if (this.activeSettingsPage() === 'plugins') return '内置插件';
+    if (this.activeSettingsPage() === 'agents') return 'AGENTS.md';
+    if (this.activeSettingsPage() === 'plugins') return '插件';
+    if (this.activeSettingsPage() === 'plugin-proxy') return '网络代理';
     if (this.activeSettingsPage() === 'terminal') return 'App 外观';
     if (this.activeSettingsPage() === 'connections') return 'SSH 连接';
     if (this.activeSettingsPage() === 'host') return this.hostEditor.id ? '编辑连接' : '添加连接';
@@ -106,7 +112,8 @@ export struct SettingsPage {
         this.credentials.length + ' 项', (): void => this.onOpenPage('credentials'))
       Text('工作偏好').fontSize(12).fontColor($r('app.color.text_muted')).padding({ top: 12 }).width('100%')
       this.settingsRow('settings-terminal', 'palette', 'App 外观', '主题、界面字号与终端字体', '', (): void => this.onOpenPage('terminal'))
-      this.settingsRow('settings-plugins', 'settings', '内置插件', '查看随远端组件提供的能力', '', (): void => this.onOpenPage('plugins'))
+      this.settingsRow('settings-agents', 'file', 'AGENTS.md', '查看与编辑远程项目指令', '', (): void => this.onOpenPage('agents'))
+      this.settingsRow('settings-plugins', 'settings', '插件', '按需启用网络代理与 Agent 扩展', '', (): void => this.onOpenPage('plugins'))
       Text('帮助与支持').fontSize(12).fontColor($r('app.color.text_muted')).padding({ top: 12 }).width('100%')
       this.settingsRow('settings-feedback', 'chat', '问题与反馈', '问题、建议与本地草稿', '', (): void => this.onOpenPage('feedback'))
       AppBrand({ iconSize: 26, textSize: 13 }).padding({ top: 18, bottom: 6 })
@@ -175,14 +182,6 @@ export struct SettingsPage {
     }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
 
-  @Builder private builtinPlugins() {
-    Column({ space: 12 }) {
-      Text('由 AgentGo 维护，随远端组件一起安装和更新。').fontSize(13).fontColor($r('app.color.text_secondary'))
-      Text('项目上下文').fontSize(14).fontColor($r('app.color.text_primary'))
-      Text('读取当前项目的 AGENTS.md，使用固定的内置扩展。').fontSize(12).fontColor($r('app.color.text_secondary'))
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(16)
-  }
-
   @Builder
   private settingsDetailPage() {
     Column() {
@@ -195,7 +194,11 @@ export struct SettingsPage {
         Column() {
           if (this.activeSettingsPage() === 'overview') this.settingsOverview()
           else if (this.activeSettingsPage() === 'connections') this.connectionSettings()
-          else if (this.activeSettingsPage() === 'plugins') this.builtinPlugins()
+          else if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
+            BuiltinPluginsPage({ hosts: this.hosts, viewportWidth: Math.min(1000, this.settingsDetailWidth()),
+              showNetwork: this.activeSettingsPage() === 'plugin-proxy',
+              onOpenNetwork: (): void => this.onOpenPage('plugin-proxy') })
+          }
           else HostEditor({ hostEditor: this.hostEditor, credentials: this.credentials,
             savedName: this.hosts.find((host: HostProfile) => host.id === this.hostEditor.id)?.name ?? '',
             removalDescription: this.removalDescription, onManageCredentials: this.onManageCredentials,
@@ -205,7 +208,7 @@ export struct SettingsPage {
               .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(13).enabled(!this.hostEditor.deleteBusy)
               .onClick(() => this.onRequestHostRemoval())
           }
-        }.width(Math.min(this.activeSettingsPage() === 'connections' ? 1000 : 680, this.settingsDetailWidth()))
+        }.width(Math.min(this.activeSettingsPage() === 'connections' || this.activeSettingsPage() === 'plugins' ? 1000 : 680, this.settingsDetailWidth()))
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }
@@ -236,6 +239,13 @@ export struct SettingsPage {
             onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
             onClose: () => this.onBack(), onChanged: () => { this.onAccountsChanged(); },
             onVerify: (account: AgentAccountInfo) => this.onVerifyAccount(account) })
+        } else if (this.activeSettingsPage() === 'agents') {
+          AgentsInstructionsPage({ projects: this.projects, hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
+            backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),
+            leaveRequest: this.editors.instructionsLeaveRequest,
+            onEditorState: (state: EditorStatus) => { this.editors.instructionsEditorState = state; },
+            onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
+            onClose: () => this.onBack() })
         } else if (this.activeSettingsPage() === 'terminal') {
           TerminalAppearancePage({ preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
             rootBackVisible: this.settingsDetailBackVisible(), onChange: (value: TerminalPreferences) => this.onTerminalChange(value),

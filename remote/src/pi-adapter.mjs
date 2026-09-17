@@ -9,6 +9,8 @@ import {createResourceLoader} from './session-resources.mjs';
 import {modelImages} from './image-input.mjs';
 import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
+import { builtinExtensionFactories } from './plugins.mjs';
+import { installProxyTransport } from '../../plugins/packages/network-proxy/src/transport.mjs';
 export {PI_VERSION};
 
 export async function loadPi() {
@@ -31,10 +33,14 @@ function projectContext(cwd) {
 export async function createPiRun(config, {onEvent,load=loadPi}={}) {
   const selection=normalizeModel(config.model);
   const apiKey=apiKeyFrom(config.credential);
-  const {sdk,ai}=await load();
-  const releaseFetch=installProviderFetchGuard(selection.provider==='radius' ? radiusGateway(selection) : undefined);
-  try { return await buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch}); }
-  catch(error) { releaseFetch();throw error; }
+  const releaseProxy=installProxyTransport();
+  let releaseGuard=()=>{};
+  const releaseFetch=()=>{releaseGuard();releaseProxy();};
+  try {
+    const {sdk,ai}=await load();
+    releaseGuard=installProviderFetchGuard(selection.provider==='radius' ? radiusGateway(selection) : undefined);
+    return await buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch});
+  } catch(error) { releaseFetch();throw error; }
 }
 async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch}) {
   const agentDir=privateDirectory(path.join(config.sessionDir,'runtime'));
@@ -49,7 +55,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch})
     pi.on('message_end',event=>({message:redact(event.message,apiKey)}));
   }};
   const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
-    extensionFactories:[privacy],
+    extensionFactories:[privacy,...builtinExtensionFactories()],
     agentsFilesOverride:()=>({agentsFiles:projectContext(config.cwd)}),
     systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.']
   });
@@ -60,7 +66,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch})
   const sessionManager=sdk.SessionManager.continueRecent(config.cwd,piDir);
   const {session}=await sdk.createAgentSession({
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
-    tools:['read','bash','edit','write','grep','find','ls'],customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
+    tools:['read','bash','edit','write','grep','find','ls',...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])],customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
   });
   let extensionError=false;
   await session.bindExtensions({mode:'print',onError:()=>{extensionError=true;void session.abort();},abortHandler:()=>{void session.abort();}});

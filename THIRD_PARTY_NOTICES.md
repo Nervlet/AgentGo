@@ -32,3 +32,11 @@ Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Ha
 ## Mobile global Agent
 
 Global conversations bundle the browser build of `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` 0.85.1 (MIT), with provider SDKs and transitive dependencies pinned in `mobile-agent/package-lock.json`. `mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, App tools, persistence and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
+
+## Optional network proxy
+
+Mihomo v1.19.31 (MetaCubeX and contributors) is distributed under GPL-3.0. Its complete upstream license is bundled as `rawfile/licenses/mihomo.txt` and `bin/MIHOMO_LICENSE` in remote runtimes. [Corresponding upstream source](https://github.com/MetaCubeX/mihomo/tree/v1.19.31). Remote release archives are SHA-256 pinned in `scripts/prepare-mihomo-runtime.mjs`; the native source integration and build instructions are kept with the native bridge.
+
+The optional Pi package is organized under `plugins/packages/network-proxy`. Its JavaScript dependency versions and integrity values are fixed in that package's lockfile; undici (MIT) and yaml (ISC) retain their upstream LICENSE files in the bundled runtime.
+
+The phone runtime embeds Mihomo outbound adapters in `libagentgo_mihomo.so`; the app-owned HTTP/CONNECT listener exposes only an authenticated loopback endpoint. Exact source archives and SHA-256 values are recorded in `scripts/mihomo-native-lock.json`. Build with `node scripts/prepare-mihomo-native.mjs`. The isolated [Go toolchain fork](https://github.com/jgowdy/go/tree/1a087d05b5cf9573876b18812d8d5516f16bbe57) adds ARM64 general-dynamic TLS required by the OHOS musl loader. Go is BSD-3-Clause; its full license is bundled in `rawfile/licenses/go-native-proxy.txt`. No third-party application UI or VPN service code is included.

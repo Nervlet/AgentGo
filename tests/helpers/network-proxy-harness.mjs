@@ -1,0 +1,20 @@
+import {loadEts} from './ets-loader.mjs';
+export const models=loadEts('entry/src/main/ets/core/network/NetworkProxyModels.ets',{'@kit.ArkTS':{url:{URL:{parseURL:s=>new URL(s)}}}});
+const {NetworkProxyConfig,NetworkProxyStatus}=models;
+export const enabled=(more={})=>({...new NetworkProxyConfig(),enabled:true,subscriptionContent:'proxies: []',...more});
+export function harness(saved={}) {
+ const disk=new Map(Object.entries(saved)),calls=[],remoteCalls=[];let writeError=false,startError=false,running=false,chosen='node-a',downloads=0;
+ class Store {async load(t){return structuredClone(disk.get(t)??new NetworkProxyConfig());}async save(t,c){if(writeError)throw Error('disk full');disk.set(t,structuredClone(c));}}
+ class Native {
+ async apply(c){calls.push(['apply',structuredClone(c)]);if(startError&&c.enabled)throw Error('start failed');running=c.enabled;chosen=c.selectedNode||'node-a';return this.status();}
+ configuration(){return running?{url:'http://127.0.0.1:12345'}:'no-proxy';}
+ async status(){return {...new NetworkProxyStatus(),state:running?'running':'disabled',node:chosen,nodes:[{name:'node-a',type:'http',delay:-1},{name:'node-b',type:'http',delay:-1}]};}
+ async select(n){chosen=n;return this.status();} async test(){return this.status();}async dispose(){running=false;calls.push(['dispose']);}
+ }
+ class Remote{async request(host,method,params){remoteCalls.push({host,method,params});return {status:params.config?.enabled===false?'disabled':'ready',selectedNode:params.node||'remote-node',updatedAt:123,nodes:[{name:'remote-node',type:'http'}]};}dispose(){}}
+ const {NetworkProxyRuntime:runtime}=loadEts('entry/src/main/ets/core/network/NetworkProxyRuntime.ets',{
+ '../credentials/CredentialRuntime':{CredentialRuntime:{configure(){}}},'./NetworkProxyModels':models,'./NetworkProxyStore':{NetworkProxyStore:Store},'./NetworkProxyNative':{NetworkProxyNative:Native},'./NetworkProxyRemote':{NetworkProxyRemote:Remote},'./NetworkProxySubscription':{fetchProxySubscription:async()=>{downloads++;return 'downloaded-yaml';}}
+ });
+ runtime.configure({filesDir:'/private'});runtime.setHosts([{id:'ssh-1',hostname:'host',port:22,username:'me'}]);
+ return {runtime,disk,calls,remoteCalls,set writeError(v){writeError=v;},set startError(v){startError=v;},get downloads(){return downloads;},get running(){return running;},get chosen(){return chosen;}};
+}

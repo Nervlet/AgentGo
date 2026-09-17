@@ -171,7 +171,8 @@ export class LocalAgentRuntime {
           session.record.receipts.push(receipt); this.store.save(session.record);
           try {
             const result = await this.tools(packet.name, packet.args, taskId);
-            receipt.result = result.slice(0, 60000); receipt.state = 'completed'; this.store.save(session.record);
+            if (result.length > 1024 * 1024) throw new Error('工具结果过大，请缩小查询范围后重试');
+            receipt.result = result; receipt.state = 'completed'; this.store.save(session.record);
             await reply(receipt.result);
           } catch (error) { await reply('', (error as Error).message); }
         };

@@ -1,5 +1,5 @@
-export type SettingsPageRoute = 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'plugins' | 'terminal' | 'feedback';
-export type SettingsCategory = 'connections' | 'credentials' | 'accounts' | 'plugins' | 'terminal' | 'feedback';
+export type SettingsPageRoute = 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback';
+export type SettingsCategory = 'connections' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'terminal' | 'feedback';
 
 export function settingsUseSplit(width: number): boolean {
   return Number.isFinite(width) && width >= 600;
@@ -11,7 +11,8 @@ export function settingsSidebarWidth(width: number): number {
 
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
-  if (page === 'accounts' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback') return page;
+  if (page === 'plugin-proxy') return 'plugins';
+  if (page === 'accounts' || page === 'agents' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback') return page;
   return 'connections';
 }
 
@@ -27,7 +28,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'plugins' || page === 'terminal' || page === 'feedback') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'plugins' || page === 'terminal' || page === 'feedback') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.

@@ -6,7 +6,7 @@
   "author": "Nervlet",
   "license": "",
   "dependencies": {
-    "libssh_core.so": "file:./src/main/cpp/types/libssh_core"
+    "libssh_core.so": "file:./src/main/cpp/types/libssh_core",
+    "libagentgo_proxy.so": "file:./src/main/cpp/types/libagentgo_proxy"
   }
 }
-

@@ -13,11 +13,12 @@ import { workerEnvironment } from './environment.mjs';
 import {readLease,writeLease,clearLease,processAlive} from './worker-leases.mjs';
 const workerFile = fileURLToPath(new URL('./worker.mjs', import.meta.url));
 export class RunService {
-  constructor(store, { workerFactory, maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable, forkSession = forkPiSession } = {}) {
+  constructor(store, { workerFactory, pluginEnvironment = () => ({}), maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable, forkSession = forkPiSession } = {}) {
     this.store = store; this.active = new Map(); this.maxWorkers = maxWorkers; this.stopTimeoutMs = stopTimeoutMs; this.sdkReady = sdkReady;
     this.recovering = new Map();this.mutating=new Set();this.forkSession=forkSession;
     for (const summary of store.list()) {const lease=readLease(store.directory(summary.sessionId));if(lease)this.recovering.set(summary.sessionId,{...lease,cwd:summary.cwd});}
-    this.workerFactory = workerFactory ?? (() => fork(workerFile, [], { stdio: ['ignore','ignore','ignore','ipc'], env: workerEnvironment(), detached: true, serialization: 'json' }));
+    this.pluginEnvironment = pluginEnvironment;
+    this.workerFactory = workerFactory ?? ((env) => fork(workerFile, [], { stdio: ['ignore','ignore','ignore','ipc'], env, detached: true, serialization: 'json' }));
   }
   isBusy() {
     for(const [sessionId,lease] of this.recovering)if(!processAlive(lease.pid)){clearLease(this.store.directory(sessionId),lease.runId);this.recovering.delete(sessionId);}
@@ -44,9 +45,10 @@ export class RunService {
     }
     const record = this.store.record(snapshot.sessionId);
     if (record.events.length >= 100000) fail('STATE_LIMIT', '此会话记录较多，请新建会话');
+    const env = { ...workerEnvironment(), ...this.pluginEnvironment() };
     const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images);
     let child;
-    try { child = this.workerFactory(); }
+    try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
     const running = { child, runId, operation, cwd:snapshot.cwd, result:null, stopping:false, timer:null };
     this.active.set(snapshot.sessionId, running);

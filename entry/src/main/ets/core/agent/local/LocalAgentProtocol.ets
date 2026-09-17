@@ -1,5 +1,7 @@
 import { AgentEventData, AgentModel, AgentSnapshot } from '../AgentProtocol';
 export interface AppToolArgs {
+  targetId?: string; pluginId?: string; enabled?: boolean; mode?: string; subscriptionUrl?: string; subscriptionContent?: string;
+  expectedRevision?: string; node?: string; content?: string;
   projectId?: string; sessionId?: string; title?: string; prompt?: string; archived?: boolean;
   accountId?: string; modelId?: string; thinkingLevel?: string; hostId?: string; directory?: string;
   theme?: string; accent?: string; fontSize?: number; terminalFontSize?: number; limit?: number; offset?: number; query?: string;

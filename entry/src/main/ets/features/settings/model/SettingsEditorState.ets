@@ -11,4 +11,7 @@ export class SettingsEditorState {
   accountsEditorState: EditorStatus = { dirty: false, busy: false };
   accountsLeaveRequest: number = 0;
   accountsBack: number = 0;
+  instructionsEditorState: EditorStatus = { dirty: false, busy: false };
+  instructionsLeaveRequest: number = 0;
+  instructionsBack: number = 0;
 }

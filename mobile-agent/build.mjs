@@ -2,6 +2,8 @@ import { build } from 'esbuild';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { syncApplicationCapabilities } from '../scripts/sync-application-capabilities.mjs';
+await syncApplicationCapabilities({ check: true });
 const out = fileURLToPath(new URL('../entry/src/main/resources/rawfile/mobile-agent/', import.meta.url));
 await fs.mkdir(out, { recursive: true });
 const bundled = await build({ metafile: true, entryPoints: [fileURLToPath(new URL('src/index.mjs', import.meta.url))], bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: true, outfile: out + 'agent.js', legalComments: 'eof' });

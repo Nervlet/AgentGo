@@ -1,3 +1,4 @@
+import { NetworkProxyConfig } from '../network/NetworkProxyModels';
 export interface AgentImageInput { path: string; mimeType: string; }
 export interface AgentToolDiff { path: string; patch: string; added: number; removed: number; truncated: boolean; }
 export interface AgentResource { id: string; kind: 'skill' | 'prompt'; name: string; description: string; path: string; command: string; }
@@ -12,6 +13,7 @@ export interface AgentParams {
   afterSeq?: number; requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
+  pluginId?: string; config?: NetworkProxyConfig; node?: string;
 }
 export interface AgentError { code: string; message: string; }
 export type AgentMessageStatus = 'streaming' | 'completed' | 'failed' | 'interrupted';
@@ -43,11 +45,14 @@ export interface AgentSnapshot {
   messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
 }
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
+export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
   sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
   accepted?: boolean; duplicate?: boolean; runId?: string; valid?: boolean; checkedAt?: string;
   modelAvailable?: boolean; plugins?: AgentPlugin[]; requestId?: string; requested?: boolean; kind?: string; status?: string; draft?: string;
+  enabled?: boolean; coreAvailable?: boolean; configured?: boolean; selectedNode?: string;
+  nodes?: AgentProxyNode[]; updatedAt?: number; message?: string; node?: string; delay?: number; ok?: boolean;
 }
 export interface AgentEventData {
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;

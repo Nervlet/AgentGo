@@ -1,0 +1,151 @@
+import { url } from '@kit.ArkTS';
+
+export type NetworkProxyMode = 'rule' | 'global';
+export const MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES: number = 512 * 1024;
+export const MAX_NETWORK_PROXY_URL_LENGTH: number = 4096;
+export const MAX_NETWORK_PROXY_NODE_LENGTH: number = 160;
+
+export class NetworkProxyConfig {
+  enabled: boolean = false;
+  subscriptionUrl: string = '';
+  subscriptionContent: string = '';
+  mode: NetworkProxyMode = 'rule';
+  selectedNode: string = '';
+  /** App-owned optimistic concurrency version, persisted inside the encrypted payload. */
+  revision?: number;
+}
+
+/** Omitted subscription fields preserve the existing encrypted secret. */
+export class NetworkProxyPatch {
+  enabled?: boolean;
+  subscriptionUrl?: string;
+  subscriptionContent?: string;
+  mode?: NetworkProxyMode;
+  selectedNode?: string;
+}
+
+export class PublicNetworkProxyConfig {
+  enabled: boolean = false;
+  mode: NetworkProxyMode = 'rule';
+  selectedNode: string = '';
+  hasSubscriptionUrl: boolean = false;
+  hasSubscriptionContent: boolean = false;
+}
+
+export class NetworkProxyNode {
+  name: string = '';
+  type: string = '';
+  delay: number = -1;
+}
+
+export class NetworkProxyStatus {
+  state: string = 'disabled';
+  message: string = '';
+  node: string = '';
+  version: string = '';
+  updatedAt: number = 0;
+  nodes: NetworkProxyNode[] = [];
+}
+
+export class NetworkProxySnapshot {
+  targetId: string = 'local';
+  revision: number = 0;
+  config: PublicNetworkProxyConfig = new PublicNetworkProxyConfig();
+  status: NetworkProxyStatus = new NetworkProxyStatus();
+}
+
+export class NetworkProxyOperationError extends Error {
+  code: string;
+  constructor(code: string, message: string) { super(message); this.code = code; }
+}
+
+export function publicNetworkProxyConfig(config: NetworkProxyConfig): PublicNetworkProxyConfig {
+  return { enabled: config.enabled, mode: config.mode, selectedNode: config.selectedNode,
+    hasSubscriptionUrl: config.subscriptionUrl.length > 0, hasSubscriptionContent: config.subscriptionContent.length > 0 };
+}
+
+export function copyNetworkProxyStatus(status: NetworkProxyStatus): NetworkProxyStatus {
+  return { state: status.state, message: status.message, node: status.node, version: status.version,
+    updatedAt: status.updatedAt, nodes: status.nodes.map((node: NetworkProxyNode): NetworkProxyNode =>
+      ({ name: node.name, type: node.type, delay: node.delay })) };
+}
+
+export function copyNetworkProxyConfig(value: NetworkProxyConfig): NetworkProxyConfig {
+  return { enabled: value.enabled, subscriptionUrl: value.subscriptionUrl,
+    subscriptionContent: value.subscriptionContent, mode: value.mode, selectedNode: value.selectedNode, revision: value.revision };
+}
+
+export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: NetworkProxyPatch): NetworkProxyConfig {
+  if (!patch || Array.isArray(patch) || typeof patch !== 'object') throw new NetworkProxyOperationError('INVALID_ARGUMENT', '代理配置修改无效');
+  const fields = ['enabled', 'mode', 'selectedNode', 'subscriptionUrl', 'subscriptionContent'];
+  if (Object.keys(patch).some((key: string): boolean => !fields.includes(key)))
+    throw new NetworkProxyOperationError('INVALID_ARGUMENT', '代理配置包含不支持的字段');
+  const next = copyNetworkProxyConfig(previous);
+  if (patch.enabled !== undefined) next.enabled = patch.enabled;
+  if (patch.mode !== undefined) next.mode = patch.mode;
+  if (patch.selectedNode !== undefined) next.selectedNode = patch.selectedNode;
+  if (patch.subscriptionUrl !== undefined) {
+    next.subscriptionUrl = patch.subscriptionUrl;
+    if (patch.subscriptionContent === undefined && patch.subscriptionUrl !== previous.subscriptionUrl) next.subscriptionContent = '';
+  }
+  if (patch.subscriptionContent !== undefined) {
+    next.subscriptionContent = patch.subscriptionContent;
+    if (patch.subscriptionUrl === undefined && patch.subscriptionContent.length > 0) next.subscriptionUrl = '';
+  }
+  return validateNetworkProxyConfig(next);
+}
+
+export function validateNetworkProxyTarget(targetId: string): string {
+  if (typeof targetId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(targetId)) throw new Error('代理配置所属设备无效');
+  return targetId;
+}
+
+/** Count wire bytes without keeping another unencrypted copy of a subscription. */
+function utf8Size(value: string): number {
+  let bytes = 0;
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const low = value.charCodeAt(index + 1);
+      if (!(low >= 0xdc00 && low <= 0xdfff)) throw new Error('代理配置包含无效的 Unicode 字符');
+      bytes += 4; index += 1;
+    } else {
+      if (code >= 0xdc00 && code <= 0xdfff) throw new Error('代理配置包含无效的 Unicode 字符');
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+function validateSubscriptionUrl(value: string): void {
+  if (!value) return;
+  try {
+    if (!/^https:\/\//i.test(value) || /[\s\\\u0000-\u001f\u007f]/.test(value)) throw new Error('invalid');
+    const address = url.URL.parseURL(value);
+    // Do not allow userinfo, including an otherwise empty userinfo prefix.
+    const authority = value.slice(value.indexOf('://') + 3).split(/[/?#]/)[0];
+    if (address.protocol !== 'https:' || !address.hostname || address.username || address.password ||
+      address.hash || value.includes('#') || !authority || authority.includes('@') ||
+      (address.port && (!/^\d+$/.test(address.port) || Number(address.port) < 1 || Number(address.port) > 65535))) throw new Error('invalid');
+  } catch (_) { throw new Error('订阅地址必须为有效的 HTTPS 地址，不能包含登录凭据或片段'); }
+}
+
+export function validateNetworkProxyConfig(value: NetworkProxyConfig): NetworkProxyConfig {
+  if (!value || Array.isArray(value) || typeof value.enabled !== 'boolean' || !['rule', 'global'].includes(value.mode) ||
+    typeof value.subscriptionUrl !== 'string' || typeof value.subscriptionContent !== 'string' ||
+    typeof value.selectedNode !== 'string' || value.subscriptionUrl.length > MAX_NETWORK_PROXY_URL_LENGTH ||
+    value.subscriptionContent.length > MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES || value.selectedNode.length > MAX_NETWORK_PROXY_NODE_LENGTH ||
+    /[\u0000-\u001f\u007f]/.test(value.selectedNode) ||
+    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.subscriptionContent) ||
+    (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 0))) throw new Error('代理配置格式无效');
+  const result = copyNetworkProxyConfig(value);
+  result.subscriptionUrl = result.subscriptionUrl.trim();
+  result.subscriptionContent = result.subscriptionContent.trim();
+  utf8Size(result.subscriptionUrl); utf8Size(result.selectedNode);
+  if (utf8Size(value.subscriptionContent) > MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES) throw new Error('订阅内容超过 512 KiB');
+  validateSubscriptionUrl(result.subscriptionUrl);
+  if (result.enabled && !result.subscriptionUrl && !result.subscriptionContent) throw new Error('请填写订阅地址或导入配置内容');
+  return result;
+}

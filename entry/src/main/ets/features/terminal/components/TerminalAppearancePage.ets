@@ -18,7 +18,7 @@ export struct TerminalAppearancePage {
   onPreview: (value: TerminalPreferences) => void = (_value: TerminalPreferences): void => {};
   onClose: () => void = (): void => {};
 
-  @State private appearance: AppAppearance = defaultAppAppearance();
+  @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';

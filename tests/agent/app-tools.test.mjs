@@ -7,19 +7,43 @@ const management=loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.
 const appearanceModel=loadEts('entry/src/main/ets/features/settings/model/AppAppearance.ets');
 const terminalModel=loadEts('entry/src/main/ets/features/terminal/model/TerminalPreferences.ets');
 const plain=v=>JSON.parse(JSON.stringify(v));
+const definitions=loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
+const validation=loadEts('entry/src/main/ets/core/application/CapabilityValidation.ets',{'./CapabilityDefinitions':definitions});
+const workbenchModel=loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets',{'../workspace/WorkbenchModels':model});
+const instructionsModel=loadEts('entry/src/main/ets/core/instructions/ProjectInstructionsModels.ets');
 function harness(){
- let state=model.emptyWorkbench(),writable=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences();
- const sent=[],calls=[],views=new Map();
+ let state=model.emptyWorkbench(),ready=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences();
+ const sent=[],calls=[],views=new Map(),pluginCalls=[],instructionCalls=[];let revision=1;
+ const pluginConfig={enabled:false,mode:'rule',subscriptionUrl:'https://subscription.invalid/secret-token',subscriptionContent:'private-node-password'};
+ const publicPlugin=()=>({pluginId:'network-proxy',targetId:'local',revision:'proxy-'+revision,config:{enabled:pluginConfig.enabled,mode:pluginConfig.mode,hasSubscription:true},status:{state:pluginConfig.enabled?'running':'disabled',nodes:[{name:'Node A',type:'http'}]}});
+ const pluginGet=async(pluginId,targetId)=>{if(pluginId!=='network-proxy')throw Error('找不到插件');if(targetId!=='local'&&!state.hosts.some(h=>h.id===targetId&&!h.removed))throw Error('找不到机器');return {...publicPlugin(),targetId};};
+ const pluginMutate=async(name,pluginId,targetId,args,expectedRevision)=>{
+  pluginCalls.push({name,pluginId,targetId,args:plain(args),expectedRevision});const before=await pluginGet(pluginId,targetId);
+  if(expectedRevision!==undefined&&expectedRevision!==before.revision)return {applied:false,errorCode:'REVISION_CONFLICT',message:'配置已更新',snapshot:before};
+  if(name==='configure')for(const [key,value] of Object.entries(args))if(value!==undefined)pluginConfig[key]=value;
+  revision++;return {applied:true,errorCode:'',message:'已完成',snapshot:{...publicPlugin(),targetId}};
+ };
+ const plugins={PluginService:{list:async()=>[{id:'network-proxy',name:'网络代理',targets:[{targetId:'local'}]}],get:pluginGet,
+  configure:(id,target,patch,expected)=>pluginMutate('configure',id,target,patch,expected),update:(id,target,expected)=>pluginMutate('update',id,target,{},expected),
+  selectNode:(id,target,node,expected)=>pluginMutate('select',id,target,{node},expected),test:(id,target)=>pluginMutate('test',id,target,{},undefined)}};
+ let instructions={path:'/work/app/AGENTS.md',content:'# Original',revision:'sha256:'+'1'.repeat(64),exists:true};
+ const projectInstructions={ProjectInstructionsRuntime:{read:async target=>{instructionCalls.push({name:'read',target:plain(target)});return plain(instructions);},write:async(target,content,expectedRevision)=>{
+  instructionCalls.push({name:'write',target:plain(target),content,expectedRevision});instructionsModel.validateInstructionsRevision(expectedRevision);instructionsModel.instructionsContentBytes(content);
+  if(expectedRevision!==instructions.revision)throw Error('REVISION_CONFLICT: 指令已更新');instructions={...instructions,content,revision:'sha256:'+'2'.repeat(64)};return plain(instructions);
+ }}};
  const manager={view:id=>views.get(id)||{busy:false,connected:false},open:task=>manager.view(task.id),send:async(task,host,preserve)=>sent.push({task:plain(task),host:plain(host),preserve}),stop:async id=>calls.push(id),selectModel:async(...args)=>calls.push(args)};
  const accounts=[{id:'account-1',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'private-credential',apiKey:'private-key'}];
- const {AppToolService}=loadEts('entry/src/main/ets/features/workbench/service/AppToolService.ets',{
- '../../../core/agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../../../core/agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},
- '../../../core/agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>accounts})}},'../../../core/agent/AgentAccount':agentAccountModel,
- '../../../core/agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../../../core/workspace/WorkbenchModels':model,'../../../core/workspace/WorkbenchManagement':management,
- '../../settings/model/AppAppearance':appearanceModel,'../../settings/service/AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>plain(appearance),save:v=>{appearance=plain(v);}}},'../../terminal/model/TerminalPreferences':terminalModel
+ const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
+ './CapabilityValidation':validation,'./PluginService':plugins,'../instructions/ProjectInstructionsRuntime':projectInstructions,'../instructions/ProjectInstructionsModels':instructionsModel,
+ '../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},
+ '../agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>accounts})}},'../agent/AgentAccount':agentAccountModel,
+ '../agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
+ '../../features/settings/model/AppAppearance':appearanceModel,'../../features/settings/service/AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>plain(appearance),save:v=>{appearance=plain(v);}}},'../../features/terminal/model/TerminalPreferences':terminalModel
  });
- const service=new AppToolService({snapshot:()=>plain(state),commit:async value=>{state=plain(value);},canMutate:()=>writable,terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
- return {service,views,sent,calls,state:()=>state,replace:v=>{state=plain(v);},lock:()=>{writable=false;},appearance:()=>appearance,terminal:()=>terminal};
+ const application=new applicationModule.ApplicationService({snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
+ const {AppToolService}=loadEts('entry/src/main/ets/features/workbench/service/AppToolService.ets',{'../../../core/application/ApplicationService':applicationModule});
+ const service=new AppToolService(application);
+ return {service,application,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
 }
 test('App tools create independent global sessions with zero hosts and preserve the currently selected draft',async()=>{
  const h=harness();const source=model.newGlobalTask();source.draft='未发送';h.replace({...model.emptyWorkbench(),tasks:[source],selectedTaskId:source.id});
@@ -45,8 +69,46 @@ test('model tools expose public account metadata and bounded paginated model cho
  const first=JSON.parse(await h.service.execute('list_models',{accountId:'account-1',limit:1},'source'))[0];assert.equal(first.models.length,1);assert.equal(first.nextOffset,1);
  const second=JSON.parse(await h.service.execute('list_models',{accountId:'account-1',limit:1,offset:1},'source'))[0];assert.notEqual(first.models[0].id,second.models[0].id);
 });
-test('settings tools update only requested values, validate ranges and refuse mutation during form editing',async()=>{
+test('settings tools update only requested values and require initialized application state',async()=>{
  const h=harness();await h.service.execute('update_settings',{fontSize:18},'source');assert.equal(h.appearance().fontSize,18);assert.equal(h.appearance().theme,'system');assert.equal(h.terminal().fontSize,14);
  await assert.rejects(h.service.execute('update_settings',{terminalFontSize:99},'source'),/无效/);assert.equal(h.terminal().fontSize,14);
- h.lock();await assert.rejects(h.service.execute('update_settings',{theme:'dark'},'source'),/正在编辑/);assert.equal(h.appearance().theme,'system');assert.ok(await h.service.execute('get_settings',{},'source'));
+ h.notReady();await assert.rejects(h.service.execute('update_settings',{theme:'dark'},'source'),/尚未就绪/);assert.equal(h.appearance().theme,'system');await assert.rejects(h.service.execute('get_settings',{},'source'),/尚未就绪/);
+});
+
+test('plugin tools route explicit IDs and string revisions through the shared service without secret readback',async()=>{
+ const h=harness();const host={id:'ssh-1',name:'Saved host',hostname:'example.test',port:22,username:'dev',credentialId:'ssh-secret'};
+ h.replace({...model.emptyWorkbench(),hosts:[host]});
+ const listed=JSON.parse(await h.service.execute('list_plugins',{},'source'));assert.deepEqual(listed.targets.map(target=>target.id),['local','ssh-1']);
+ const before=JSON.parse(await h.service.execute('get_plugin_config',{targetId:'local',pluginId:'network-proxy'},'source'));assert.equal(before.revision,'proxy-1');
+ const configured=await h.service.execute('configure_plugin',{targetId:'local',pluginId:'network-proxy',enabled:true,subscriptionUrl:'https://subscription.invalid/user-secret',expectedRevision:before.revision},'source');
+ assert.equal(JSON.parse(configured).snapshot.config.enabled,true);assert.equal(h.pluginCalls[0].expectedRevision,'proxy-1');
+ assert.equal(h.pluginCalls[0].args.subscriptionUrl,'https://subscription.invalid/user-secret');
+ const publicRead=await h.service.execute('get_plugin_config',{targetId:'local',pluginId:'network-proxy'},'source');
+ for(const output of [configured,publicRead,JSON.stringify(listed)])for(const secret of ['user-secret','secret-token','private-node-password','ssh-secret'])assert.ok(!output.includes(secret));
+ await assert.rejects(h.service.execute('configure_plugin',{targetId:'local',pluginId:'network-proxy',enabled:false,expectedRevision:'proxy-1'},'source'),/REVISION_CONFLICT/);
+ const selected=JSON.parse(await h.service.execute('select_plugin_node',{targetId:'local',pluginId:'network-proxy',node:'Node A',expectedRevision:'proxy-2'},'source'));assert.equal(selected.applied,true);
+ assert.equal(JSON.parse(await h.service.execute('test_plugin_connection',{targetId:'ssh-1',pluginId:'network-proxy'},'source')).applied,true);
+ assert.equal(JSON.parse(await h.service.execute('update_plugin_subscription',{targetId:'local',pluginId:'network-proxy'},'source')).applied,true);
+ await assert.rejects(h.service.execute('get_plugin_config',{targetId:'guessed-host',pluginId:'network-proxy'},'source'),/找不到机器/);
+});
+
+test('project instruction tools resolve the saved project location and require the current string revision',async()=>{
+ const h=harness();const host={id:'ssh-1',name:'Saved host',hostname:'example.test',port:22,username:'dev',credentialId:'ssh-secret'};
+ const project=model.bindProjectLocation(model.newProject('app'),host,'/work/app');h.replace({...model.emptyWorkbench(),hosts:[host],projects:[project]});
+ const before=JSON.parse(await h.service.execute('read_project_instructions',{projectId:project.id},'source'));
+ assert.equal(before.path,'/work/app/AGENTS.md');assert.equal(h.instructionCalls[0].target.host.id,'ssh-1');assert.equal(h.instructionCalls[0].target.directory,'/work/app');
+ const result=JSON.parse(await h.service.execute('write_project_instructions',{projectId:project.id,content:'# Updated',expectedRevision:before.revision},'source'));
+ assert.equal(result.content,'# Updated');assert.notEqual(result.revision,before.revision);assert.equal(h.instructionCalls[1].expectedRevision,before.revision);
+ await assert.rejects(h.service.execute('write_project_instructions',{projectId:project.id,content:'stale',expectedRevision:before.revision},'source'),/REVISION_CONFLICT/);
+ await assert.rejects(h.service.execute('read_project_instructions',{projectId:'guessed-project'},'source'),/不存在/);
+ assert.ok(!JSON.stringify(result).includes('ssh-secret'));
+});
+
+test('native capability validation rejects wrong revisions and unknown fields before domain dispatch',async()=>{
+ const h=harness();
+ for(const args of [{targetId:'local',pluginId:'network-proxy',expectedRevision:3},{targetId:'local',pluginId:'network-proxy',config:{enabled:true}},{targetId:'local',pluginId:'unexpected'}])
+  await assert.rejects(h.service.execute('configure_plugin',args,'source'),/参数/);
+ await assert.rejects(h.service.execute('write_project_instructions',{projectId:'project-1',content:'replacement'},'source'),/expectedRevision/);
+ await assert.rejects(h.service.execute('unknown_tool',{},'source'),/不支持/);
+ assert.equal(h.pluginCalls.length,0);assert.equal(h.instructionCalls.length,0);
 });

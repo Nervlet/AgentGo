@@ -1,0 +1,18 @@
+{
+  "core": {
+    "version": "1.19.31",
+    "url": "https://codeload.github.com/MetaCubeX/mihomo/tar.gz/refs/tags/v1.19.31",
+    "sha256": "5a04aa9cf4520e06fa1c13d37b6aca49209479690722d485c40034ab17f8581f",
+    "directory": "mihomo-1.19.31",
+    "license": "GPL-3.0-only"
+  },
+  "go": {
+    "revision": "1a087d05b5cf9573876b18812d8d5516f16bbe57",
+    "url": "https://codeload.github.com/jgowdy/go/tar.gz/1a087d05b5cf9573876b18812d8d5516f16bbe57",
+    "sha256": "1e3eb2838bad39afdb215a9ea87d64c3a2094a15f681a96f11407e84c7a33476",
+    "directory": "go-1a087d05b5cf9573876b18812d8d5516f16bbe57",
+    "version": "devel go1.27-1a087d05b5",
+    "license": "BSD-3-Clause",
+    "reason": "ARM64 General Dynamic TLS (TLSDESC) for OHOS musl dlopen; upstream Go initial-exec TLS is incompatible"
+  }
+}
