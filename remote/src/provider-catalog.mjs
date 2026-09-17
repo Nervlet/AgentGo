@@ -1,6 +1,19 @@
-// API Key providers from pinned Pi 0.85.1. OAuth-only OpenAI Codex is excluded.
+// Providers from pinned Pi 0.85.1. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
+  {
+    "id": "openai-codex",
+    "label": "OpenAI Codex",
+    "authType": "oauth",
+    "baseUrl": "https://chatgpt.com/backend-api",
+    "defaultModel": "gpt-5.6-sol",
+    "keyHint": "使用 ChatGPT 账号登录授权；短期访问令牌由手机管理，不支持填写 API Key。",
+    "modelsPath": "",
+    "validationApi": "none",
+    "baseUrlRequired": false,
+    "baseUrlHint": "使用 OpenAI Codex 官方服务，不支持自定义地址。",
+    "configFields": []
+  },
   {
     "id": "deepseek",
     "label": "DeepSeek",

@@ -10,14 +10,15 @@ function providerFixture(provider) {
     (field.key === 'cloudflareAccountId' ? '0123456789abcdef0123456789abcdef' : field.required ? 'fixture-gateway' : '')]));
 }
 
-test('all 39 API Key providers expose matching native and remote capabilities from pinned Pi', async () => {
+test('39 API Key providers and OAuth Codex expose matching native and remote capabilities from pinned Pi', async () => {
   await syncAgentProviders(true);
-  assert.equal(AGENT_PROVIDERS.length, 39);
-  assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 39);
+  assert.equal(AGENT_PROVIDERS.length, 40);
+  assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 40);
   for (const provider of AGENT_PROVIDERS) {
     const native = agentProviderCatalog.AGENT_PROVIDER_PROFILES.find(item => item.id === provider.id);
     const models = await piProviderModels(provider.id);
     assert.equal(native.baseUrl, provider.baseUrl);
+    assert.equal(native.authType, provider.authType ?? 'apiKey');
     assert.equal(native.defaultModel, provider.defaultModel);
     if (provider.id === 'radius') {
       assert.equal(provider.defaultModel, 'auto');
@@ -39,8 +40,8 @@ test('all 39 API Key providers expose matching native and remote capabilities fr
   }
 });
 
-test('OAuth-only, fabricated and unknown provider aliases are not offered as API Key services', () => {
-  for (const provider of ['openai-codex', 'openai-compatible', 'legacy-provider', 'unknown']) {
+test('fabricated and unknown provider aliases are not offered as model services', () => {
+  for (const provider of ['openai-compatible', 'legacy-provider', 'unknown']) {
     assert.equal(agentAccountModel.validAgentProvider(provider), false);
     assert.equal(agentProviderCatalog.AGENT_PROVIDER_PROFILES.some(item => item.id === provider), false);
     assert.throws(() => normalizeModel({ provider, modelId: 'fixture' }), { code: 'INVALID_MODEL' });

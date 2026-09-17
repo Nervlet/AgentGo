@@ -211,7 +211,7 @@ test('outbox malformed or duplicate records leave the original file intact and c
 });
 
 test('removed or unknown outbox providers fail closed without losing request identity or overwriting other sessions', () => {
-  for (const provider of ['openai-codex', 'openai-compatible', 'unknown']) {
+  for (const provider of ['removed-provider', 'openai-compatible', 'unknown']) {
     const invalid = local(); invalid.pending.model.provider = provider;
     const h = cacheHarness([invalid, local('task-2')]), before = h.text();
     assert.throws(() => h.cache.get('task-1'), /不支持的模型供应商.*原文件已保留/);

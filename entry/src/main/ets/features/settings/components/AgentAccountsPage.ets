@@ -1,3 +1,7 @@
+import { CodexAccountPanel } from './CodexAccountPanel';
+import { HostProfile } from '../../../core/ssh/HostProfile';
+import { CodexLoginState } from '../../../core/agent/oauth/CodexOAuth';
+import { codexLoginPending, codexLoginLabel } from '../model/CodexAccountEditor';
 import { SettingsHeader } from './SettingsHeader';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { common } from '@kit.AbilityKit';
@@ -17,6 +21,7 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 @Component
 export struct AgentAccountsPage {
+  @Prop hosts: HostProfile[] = [];
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
@@ -34,6 +39,12 @@ export struct AgentAccountsPage {
 
   @State private items: AgentAccountInfo[] = [];
   @State private loaded: boolean = false;
+  @State private codexEditor: EditorStatus = { dirty: false, busy: false };
+  @State private codexDiscard: number = 0;
+  @State private codexLogin: CodexLoginState = { status: 'idle', verificationUri: '', userCode: '', expiresAt: 0, message: '', accountId: '' };
+  private stopAccounts: (() => void) | undefined = undefined;
+  private stopLogin: (() => void) | undefined = undefined;
+  private refreshRequest: number = 0;
   @State @Watch('reportEditorState') private page: string = 'list';
   @State private selectedId: string = '';
   @State @Watch('reportEditorState') private provider: AgentProvider = DEFAULT_AGENT_PROVIDER;
@@ -59,18 +70,21 @@ export struct AgentAccountsPage {
   aboutToAppear(): void {
     this.active = true;
     AgentAccountRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    this.codexLogin = AgentAccountRuntime.codexLoginStatus();
+    this.stopAccounts = AgentAccountRuntime.subscribe((): void => { this.refreshAccounts(); });
+    this.stopLogin = AgentAccountRuntime.subscribeCodexLogin((state: CodexLoginState): void => { if (this.active) this.codexLogin = state; });
     this.initialize(); this.reportEditorState();
   }
   aboutToDisappear(): void {
-    this.active = false; this.apiKey = ''; this.onEditorState({ dirty: false, busy: false });
+    this.active = false; this.stopAccounts?.(); this.stopLogin?.(); this.stopAccounts = undefined; this.stopLogin = undefined; this.refreshRequest++; this.apiKey = ''; this.onEditorState({ dirty: false, busy: false });
   }
-  private foregroundChanged(): void { if (!this.foreground) this.apiKey = ''; }
+  private foregroundChanged(): void { if (this.foreground && this.loaded) this.refreshAccounts(); }
   private profile(): AgentProviderProfile { return AGENT_PROVIDER_PROFILES.find((item: AgentProviderProfile) => item.id === this.provider)!; }
   private cardColumns(): number { return this.viewportWidth >= 980 ? 3 : this.viewportWidth >= 580 ? 2 : 1; }
   private visibleProfiles(): AgentProviderProfile[] {
     const query = this.search.trim().toLowerCase();
     return AGENT_PROVIDER_PROFILES.filter((profile: AgentProviderProfile) =>
-      (!this.configuredOnly || this.configured(profile.id) !== undefined) &&
+      profile.id !== 'openai-codex' && (!this.configuredOnly || this.configured(profile.id) !== undefined) &&
       (!query || (profile.id + ' ' + profile.label).toLowerCase().includes(query)))
       .sort((a: AgentProviderProfile, b: AgentProviderProfile) => Number(this.configured(b.id) !== undefined) - Number(this.configured(a.id) !== undefined));
   }
@@ -86,7 +100,8 @@ export struct AgentAccountsPage {
     return { id: this.selectedId, provider: this.provider, baseUrl: this.baseUrl, config: copyAgentProviderConfig(this.config) };
   }
   private editorStatus(): EditorStatus {
-    return { dirty: this.page === 'detail' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0), busy: this.busy };
+    return { dirty: this.page === 'codex' ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0),
+      busy: this.busy || (this.page === 'codex' && this.codexEditor.busy) };
   }
   private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
   private dismissKeyboard(): void {
@@ -115,6 +130,7 @@ export struct AgentAccountsPage {
   private discardAndLeave(): void {
     const request = this.pendingLeave; const target = this.pendingPage;
     this.pendingLeave = 0; this.pendingPage = ''; this.leaveConfirm = false; this.apiKey = '';
+    if (this.page === 'codex') { this.codexDiscard++; this.codexEditor = { dirty: false, busy: false }; }
     if (request > 0) this.onLeaveAllowed(request);
     else if (target) this.open(target);
     else this.performBack();
@@ -126,16 +142,18 @@ export struct AgentAccountsPage {
     this.error = ''; this.notice = ''; this.deleting = false; this.reportEditorState();
   }
   private async initialize(): Promise<void> {
+    const request = ++this.refreshRequest;
     this.busy = true; this.error = '';
     try {
       const items = await AgentAccountRuntime.store().list();
-      if (!this.active) return;
+      if (!this.active || request !== this.refreshRequest) return;
       this.items = items; this.loaded = true;
     } catch (error) {
-      if (this.active) this.error = (error as Error).message || '模型配置暂时无法读取，请重试';
+      if (this.active && request === this.refreshRequest) this.error = (error as Error).message || '模型配置暂时无法读取，请重试';
     } finally { this.busy = false; }
   }
   private open(target: string): void {
+    if (target === 'openai-codex') { this.page = 'codex'; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
     if (!validAgentProvider(target)) return;
     const provider = target as AgentProvider;
     const changedProvider = this.page !== 'list' && provider !== this.provider;
@@ -148,6 +166,25 @@ export struct AgentAccountsPage {
     this.advanced = this.baseUrl !== defaultAgentBaseUrl(provider);
     this.page = 'detail'; this.reportEditorState();
     if (changedProvider) this.editorScroller.scrollEdge(Edge.Top);
+  }
+  private async refreshAccounts(): Promise<void> {
+    const request = ++this.refreshRequest;
+    try {
+      const items = await AgentAccountRuntime.store().list();
+      if (!this.active || request !== this.refreshRequest) return;
+      this.items = items; this.loaded = true; this.onChanged();
+    } catch (_) { if (this.active && request === this.refreshRequest) this.error = '账号状态暂时无法读取，请重试。'; }
+  }
+  private codexChanged(): void { this.refreshAccounts(); }
+  private showCodexCard(): boolean {
+    if (this.page !== 'catalog') return this.configured('openai-codex') !== undefined;
+    const query = this.search.trim().toLowerCase();
+    return (!this.configuredOnly || !!this.configured('openai-codex')) &&
+      (!query || ('openai codex chatgpt 登录授权').includes(query));
+  }
+  private codexStatus(): string {
+    if (this.configured('openai-codex')) return '已登录 ChatGPT';
+    return codexLoginPending(this.codexLogin) ? codexLoginLabel(this.codexLogin) : '未登录';
   }
   private canKeepKey(): boolean {
     return agentCanKeepKey(this.input(), this.selected());
@@ -206,7 +243,7 @@ export struct AgentAccountsPage {
       .enabled(enabled() && !this.busy && !this.leaveConfirm).onClick(action)
   }
   private displayedProfiles(): AgentProviderProfile[] {
-    return this.page === 'catalog' ? this.visibleProfiles() : AGENT_PROVIDER_PROFILES.filter((item: AgentProviderProfile) => this.configured(item.id) !== undefined);
+    return this.page === 'catalog' ? this.visibleProfiles() : AGENT_PROVIDER_PROFILES.filter((item: AgentProviderProfile) => item.id !== 'openai-codex' && this.configured(item.id) !== undefined);
   }
   private openCatalog(): void {
     if (!this.loaded || this.busy || this.leaveConfirm) return;
@@ -241,25 +278,51 @@ export struct AgentAccountsPage {
       .accessibilityText(profile.label + '，' + this.providerStatus(profile.id))
       .enabled(this.loaded && !this.busy && !this.leaveConfirm).onClick(() => this.tryLeave(0, profile.id))
   }
+  @Builder private codexCard() {
+    Button({ type: ButtonType.Normal }) {
+      Column({ space: 12 }) {
+        Row({ space: 10 }) {
+          ProviderIcon({ provider: 'openai-codex', iconSize: 25 })
+          Column({ space: 4 }) {
+            Text('OpenAI Codex').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text('ChatGPT 账号授权').fontSize(10).fontColor($r('app.color.text_muted'))
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
+        }.width('100%')
+        if (this.page === 'catalog') {
+          Text('登录 ChatGPT 后使用 Codex，无需 API Key。').fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary')).width('100%').height(34)
+        }
+        Row({ space: 6 }) {
+          Circle().width(5).height(5).fill(this.configured('openai-codex') ? $r('app.color.success_color') : $r('app.color.text_muted'))
+          Text(this.codexStatus()).fontSize(11).fontColor($r('app.color.text_secondary'))
+          Blank()
+          Text('OAuth').fontSize(10).fontColor($r('app.color.text_muted'))
+        }.width('100%')
+      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
+    }.id('agent-provider-openai-codex').width('100%').padding(0).borderRadius(14)
+      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+      .accessibilityText('OpenAI Codex，' + this.codexStatus()).enabled(this.loaded && !this.busy && !this.leaveConfirm)
+      .onClick(() => this.tryLeave(0, 'openai-codex'))
+  }
   @Builder private providerList() {
     Column({ space: 16 }) {
       if (this.page === 'catalog') {
         TextInput({ text: this.search, placeholder: '搜索名称，例如 DeepSeek、OpenAI' }).id('agent-provider-search').height(44).maxLength(100).fontSize(13)
           .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).borderRadius(10)
           .onChange((value: string) => { this.search = value; })
-        Text('支持 ' + AGENT_PROVIDER_PROFILES.length + ' 家 API Key 服务').fontSize(12).fontColor($r('app.color.text_muted'))
+        Text('支持 ChatGPT 登录与 ' + AGENT_PROVIDER_PROFILES.filter((profile: AgentProviderProfile) => profile.id !== 'openai-codex').length + ' 家 API Key 服务').fontSize(12).fontColor($r('app.color.text_muted'))
       } else if (this.items.length > 0) {
         Text('已配置 · ' + this.items.length).fontSize(12).fontColor($r('app.color.text_secondary'))
       }
-      if (!this.loaded && this.error) {
+      if (this.error) {
         Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
         this.action('agent-providers-retry', '重新读取', () => this.initialize(), 'refresh')
       }
-      if (this.loaded && this.displayedProfiles().length === 0) {
+      if (this.loaded && this.displayedProfiles().length === 0 && !this.showCodexCard()) {
         Column({ space: 10 }) {
           WorkbenchIcon({ name: this.page === 'catalog' ? 'search' : 'agent', iconSize: 28 })
           Text(this.page === 'catalog' ? '没有找到匹配的模型服务' : '添加你的第一个模型服务').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text(this.page === 'catalog' ? '试试其他名称或供应商标识。' : '配置 API Key 后，即可在会话中选择对应模型。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+          Text(this.page === 'catalog' ? '试试其他名称或供应商标识。' : '配置 API Key 或登录 ChatGPT 后，即可在会话中选择对应模型。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
           if (this.page === 'list') {
             Button('添加服务', { type: ButtonType.Normal }).height(44).padding({ left: 16, right: 16 }).borderRadius(9)
               .backgroundColor(this.accent).fontColor(this.accentContent).fontSize(13).onClick(() => this.openCatalog())
@@ -268,6 +331,7 @@ export struct AgentAccountsPage {
           .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
       }
       GridRow({ columns: this.cardColumns(), gutter: 12 }) {
+        if (this.showCodexCard()) GridCol() { this.codexCard() }
         ForEach(this.displayedProfiles(), (profile: AgentProviderProfile) => {
           GridCol() { this.providerCard(profile) }
         }, (profile: AgentProviderProfile) => profile.id)
@@ -372,9 +436,9 @@ export struct AgentAccountsPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.page === 'catalog' ? '添加模型服务' : this.page === 'detail' ? '配置服务' : '模型服务',
-        description: this.page === 'detail' ? '' : this.page === 'catalog' ? '选择供应商，使用自己的 API Key。' : '管理已配置的模型服务与访问凭据。',
-        backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.busy && !this.leaveConfirm,
+      SettingsHeader({ title: this.page === 'catalog' ? '添加模型服务' : this.page === 'codex' ? 'ChatGPT 账号' : this.page === 'detail' ? '配置服务' : '模型服务',
+        description: this.page === 'detail' || this.page === 'codex' ? '' : this.page === 'catalog' ? '选择供应商，通过 API Key 或账号授权接入。' : '管理已配置的模型服务与访问凭据。',
+        backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.editorStatus().busy && !this.leaveConfirm,
         actionLabel: this.page === 'list' ? '添加服务' : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
       if (this.leaveConfirm) {
         Column({ space: 8 }) {
@@ -387,10 +451,21 @@ export struct AgentAccountsPage {
           }.width('100%')
         }.padding(12).width('100%').alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.panel_background'))
       }
+      if (this.page === 'codex' && this.error) {
+        Row({ space: 8 }) {
+          Text(this.error).fontSize(12).fontColor($r('app.color.error_color')).layoutWeight(1)
+          Button('重试', { type: ButtonType.Normal }).height(44).backgroundColor(Color.Transparent).fontColor(this.accent)
+            .onClick(() => { this.error = ''; this.refreshAccounts(); })
+        }.width('100%').padding({ left: 20, right: 20 })
+      }
       Row() {
         Scroll() { this.providerList() }.id('agent-providers-list').width('100%').height('100%')
-          .visibility(this.page !== 'detail' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
+          .visibility(this.page !== 'detail' && this.page !== 'codex' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
         if (this.page === 'detail') this.content()
+        CodexAccountPanel({ accounts: this.items, hosts: this.hosts, discardRequest: this.codexDiscard, blocked: this.leaveConfirm,
+          onEditorState: (status: EditorStatus): void => { this.codexEditor = status; this.reportEditorState(); },
+          onChanged: (): void => this.codexChanged(), onDeleted: (id: string): void => this.onDeleted(id) })
+          .width(this.page === 'codex' ? '100%' : 0).height('100%').visibility(this.page === 'codex' ? Visibility.Visible : Visibility.None)
       }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
     }.id('agent-accounts-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

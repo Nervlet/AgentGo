@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
+import { credentialReference } from '../helpers/local-credential-reference.mjs';
 const origins=loadEts('entry/src/main/ets/core/agent/local/LocalModelOrigins.ets');
 const policy=loadEts('entry/src/main/ets/core/agent/local/LocalModelPolicy.ets',{'./LocalModelOrigins':origins});
 const account={provider:'deepseek',baseUrl:'https://model.example/v1'};
@@ -10,13 +11,13 @@ function harness(fetcher, acquire=async()=>({proxy:'no-proxy',release(){}})){
  const calls=[],events=[];let closed=0,cancelled=0;
  const session={fetch:async request=>{calls.push(request);return fetcher(request.options.tracing.httpEventsHandler);},cancel(){cancelled++;},close(){closed++;}};
  class Request {constructor(url,method,headers,body,_a,_b,options){Object.assign(this,{url,method,headers,body,options});}}
- const {LocalAgentHttp}=loadEts('entry/src/main/ets/core/agent/local/LocalAgentHttp.ets',{'@kit.RemoteCommunicationKit':{rcp:{createSession:()=>session,Request}},'@kit.ArkTS':{util:{Base64Helper:class{encodeToStringSync(v){return Buffer.from(v).toString('base64');}},TextEncoder:class{encodeInto(v){return new TextEncoder().encode(v);}}}},'./LocalModelPolicy':policy,'../../network/NetworkProxyRuntime':{NetworkProxyRuntime:{acquireLocal:acquire}}});
+ const {LocalAgentHttp}=loadEts('entry/src/main/ets/core/agent/local/LocalAgentHttp.ets',{'@kit.RemoteCommunicationKit':{rcp:{createSession:()=>session,Request}},'@kit.ArkTS':{util:{Base64Helper:class{encodeToStringSync(v){return Buffer.from(v).toString('base64');}},TextEncoder:class{encodeInto(v){return new TextEncoder().encode(v);}}}},'./LocalModelPolicy':policy,'./LocalCredentialReference':credentialReference,'../../network/NetworkProxyRuntime':{NetworkProxyRuntime:{acquireLocal:acquire}}});
  const http=new LocalAgentHttp();return {http,calls,events,get closed(){return closed;},get cancelled(){return cancelled;},send:value=>events.push(value)};
 }
 test('native stream delivers partial output before fetch finishes, injects key only at allowed origin and disables redirects',async()=>{
  let finish;const done=new Promise(r=>finish=r);
  const h=harness(async events=>{events.onStatusCodeReceive(200);events.onHeaderReceive({'content-type':'text/event-stream','set-cookie':'secret-cookie'});events.onDataReceive(bytes('data: hello\n\n'));await done;return {statusCode:200};});
- const work=h.http.request(packet,account,'private-key',h.send);await new Promise(setImmediate);
+ const work=h.http.request(packet,account,{apiKey:'private-key'},h.send);await new Promise(setImmediate);
  assert.equal(h.calls[0].headers.authorization,'Bearer private-key');assert.equal(h.calls[0].options.transfer.autoRedirect,false);
  assert.equal(h.events[0].kind,'http.headers');assert.equal(h.events[1].kind,'http.chunk');
  assert.ok(!JSON.stringify(h.events).includes('private-key'));assert.ok(!JSON.stringify(h.events).includes('secret-cookie'));
@@ -25,38 +26,60 @@ test('native stream delivers partial output before fetch finishes, injects key o
 test('native error responses preserve HTTP status but redact provider bodies that can echo credentials',async()=>{
  for(const reportStatus of [true,false]){
   const h=harness(async events=>{if(reportStatus)events.onStatusCodeReceive(401);events.onHeaderReceive({'content-type':'text/plain'});events.onDataReceive(bytes('invalid private-key'));return {statusCode:401};});
-  await h.http.request(packet,account,'private-key',h.send);
+  await h.http.request(packet,account,{apiKey:'private-key'},h.send);
   assert.equal(h.events[0].status,401);const body=h.events.filter(e=>e.kind==='http.chunk').map(e=>Buffer.from(e.data,'base64').toString()).join('');
   assert.match(body,/HTTP 401/);assert.ok(!body.includes('private-key'));
  }
 });
 test('native cancellation ignores late data and completion, and blocked origins never open a connection',async()=>{
  let handler,finish;const done=new Promise(r=>finish=r);const h=harness(async events=>{handler=events;await done;return {statusCode:200};});
- await assert.rejects(h.http.request({...packet,url:'https://model.example.attacker.invalid/v1'},account,'private-key',h.send),/配置/);assert.equal(h.calls.length,0);
- const work=h.http.request(packet,account,'private-key',h.send);await new Promise(setImmediate);h.http.cancelRun('run-1');handler.onStatusCodeReceive(200);handler.onDataReceive(bytes('late'));finish();await work;
+ await assert.rejects(h.http.request({...packet,url:'https://model.example.attacker.invalid/v1'},account,{apiKey:'private-key'},h.send),/配置/);assert.equal(h.calls.length,0);
+ const work=h.http.request(packet,account,{apiKey:'private-key'},h.send);await new Promise(setImmediate);h.http.cancelRun('run-1');handler.onStatusCodeReceive(200);handler.onDataReceive(bytes('late'));finish();await work;
  assert.equal(h.events.length,0);assert.equal(h.cancelled,1);assert.equal(h.closed,1);
 });
 test('provider origin policy rejects userinfo and ambiguous addresses while allowing explicit local endpoints',()=>{
  for(const url of ['https://model.example@attacker.invalid','https://model.example\\@attacker.invalid','https://model.example.invalid','https://model.example/\nsecret'])assert.equal(policy.modelRequestAllowed(url,account),false,url);
  assert.equal(policy.modelRequestAllowed('http://192.168.1.10:11434/v1/chat/completions',{provider:'openai',baseUrl:'http://192.168.1.10:11434/v1'}),true);
  assert.equal(policy.modelRequestAllowed('https://api.deepseek.com/chat/completions',{provider:'deepseek',baseUrl:''}),true);
- assert.equal(policy.supportsLocalProvider('openai-codex'),false);
+ assert.equal(policy.supportsLocalProvider('openai-codex'),true);
 });
 
 test('model request waits for proxy and forwards explicit native proxy settings, releasing after transfer',async()=>{
  let ready; let released=0; const proxy={url:'http://127.0.0.1:19090',security:{serverAuthentication:{credential:{username:'u',password:'p'}}}};
  const h=harness(async()=>({statusCode:200}),()=>new Promise(r=>ready=r));
- const work=h.http.request(packet,account,'private-key',h.send);assert.equal(h.calls.length,0);
+ const work=h.http.request(packet,account,{apiKey:'private-key'},h.send);assert.equal(h.calls.length,0);
  ready({proxy,release(){released++;}});await work;assert.deepEqual(h.calls[0].options.proxy,proxy);assert.equal(released,1);
  assert.ok(!JSON.stringify(h.events).includes('19090'));
 });
 test('cancelling while proxy initializes never starts the model request or leaks a proxy lease',async()=>{
  let ready;let released=0;const h=harness(async()=>({statusCode:200}),()=>new Promise(r=>ready=r));
- const work=h.http.request(packet,account,'private-key',h.send);h.http.cancelRun('run-1');
+ const work=h.http.request(packet,account,{apiKey:'private-key'},h.send);h.http.cancelRun('run-1');
  ready({proxy:'no-proxy',release(){released++;}});await work;assert.equal(h.calls.length,0);assert.equal(h.events.length,0);assert.equal(released,1);assert.equal(h.closed,1);
 });
 test('enabled proxy failure does not silently fall back to direct model transport',async()=>{
  const h=harness(async()=>({statusCode:200}),async()=>{throw new Error('private subscription token');});
- await h.http.request(packet,account,'private-key',h.send);assert.equal(h.calls.length,0);assert.equal(h.events.length,1);
+ await h.http.request(packet,account,{apiKey:'private-key'},h.send);assert.equal(h.calls.length,0);assert.equal(h.events.length,1);
  assert.equal(h.events[0].kind,'http.error');assert.ok(!JSON.stringify(h.events).includes('private'));assert.equal(h.closed,1);
+});
+
+test('Codex exchanges a public account reference for native-only access credentials',async()=>{
+ const codex={provider:'openai-codex',authType:'oauth',baseUrl:'https://chatgpt.com/backend-api',oauth:{accountId:'account-123'}};
+ const credential={apiKey:'native-only-access-token',authType:'oauth',accountId:'account-123',expiresAt:Date.now()+60000};
+ const reference=credentialReference.localCredentialReference(packet.runId,credential.accountId);
+ assert.equal(JSON.parse(Buffer.from(reference.split('.')[1],'base64')).run,packet.runId);
+ const request={...packet,url:'https://chatgpt.com/backend-api/codex/responses',headers:{authorization:'Bearer '+reference,'chatgpt-account-id':credential.accountId}};
+ const h=harness(async events=>{events.onStatusCodeReceive(200);events.onHeaderReceive({'content-type':'text/event-stream'});return {statusCode:200};});
+ await h.http.request(request,codex,credential,h.send);
+ assert.equal(h.calls[0].headers.Authorization,'Bearer native-only-access-token');
+ assert.equal(h.calls[0].headers['chatgpt-account-id'],'account-123');
+ assert.ok(!JSON.stringify(h.events).includes('native-only-access-token'));
+ for(const bad of [{url:'https://chatgpt.com/backend-api/other'},{url:'https://chatgpt.com/backend-api/codex/responses?redirect=1'},
+   {headers:{authorization:'Bearer agentgo-key-'+packet.runId}},
+   {headers:{authorization:'Bearer '+reference,'chatgpt-account-id':'other'}}]){
+   await assert.rejects(h.http.request({...request,...bad},codex,credential,h.send));
+ }
+ await assert.rejects(h.http.request(request,{...codex,baseUrl:'https://evil.invalid'},credential,h.send));
+ await assert.rejects(h.http.request(request,codex,{...credential,expiresAt:0},h.send));
+ await assert.rejects(h.http.request(request,codex,{...credential,accountId:'different'},h.send));
+ assert.equal(h.calls.length,1);
 });

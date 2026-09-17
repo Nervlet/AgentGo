@@ -28,6 +28,7 @@ export struct ProviderIcon {
       case 'cloudflare-workers-ai': return $r('app.media.provider_cloudflare_color');
       case 'opencode-go': return $r('app.media.provider_opencode');
       case 'opencode': return $r('app.media.provider_opencode');
+      case 'openai-codex':
       case 'openai': return $r('app.media.provider_openai');
       case 'xai': return $r('app.media.provider_xai');
       case 'amazon-bedrock': return $r('app.media.provider_bedrock_color');
@@ -48,7 +49,7 @@ export struct ProviderIcon {
       default: return $r('app.media.provider_openai');
     }
   }
-  private monochrome(): boolean { return this.provider === 'moonshotai-cn' || this.provider === 'xiaomi' || this.provider === 'xiaomi-token-plan-cn' || this.provider === 'ant-ling' || this.provider === 'anthropic' || this.provider === 'baseten' || this.provider === 'github-copilot' || this.provider === 'groq' || this.provider === 'moonshotai' || this.provider === 'openai' || this.provider === 'opencode-go' || this.provider === 'opencode' || this.provider === 'openrouter' || this.provider === 'radius' || this.provider === 'vercel-ai-gateway' || this.provider === 'xai' || this.provider === 'xiaomi-token-plan-ams' || this.provider === 'xiaomi-token-plan-sgp' || this.provider === 'zai'; }
+  private monochrome(): boolean { return this.provider === 'moonshotai-cn' || this.provider === 'xiaomi' || this.provider === 'xiaomi-token-plan-cn' || this.provider === 'ant-ling' || this.provider === 'anthropic' || this.provider === 'baseten' || this.provider === 'github-copilot' || this.provider === 'groq' || this.provider === 'moonshotai' || this.provider === 'openai' || this.provider === 'openai-codex' || this.provider === 'opencode-go' || this.provider === 'opencode' || this.provider === 'openrouter' || this.provider === 'radius' || this.provider === 'vercel-ai-gateway' || this.provider === 'xai' || this.provider === 'xiaomi-token-plan-ams' || this.provider === 'xiaomi-token-plan-sgp' || this.provider === 'zai'; }
   build() {
     Stack() {
       if (this.monochrome()) {

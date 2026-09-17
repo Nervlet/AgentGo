@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {sdkAvailable} from './dependencies.mjs';
 export {sdkAvailable};
 import { fail, text } from './errors.mjs';
-import { normalizeModel, apiKeyFrom } from './model.mjs';
+import { normalizeModel, normalizeCredential } from './model.mjs';
 import { workerEnvironment } from './environment.mjs';
 import {readLease,writeLease,clearLease,processAlive} from './worker-leases.mjs';
 const workerFile = fileURLToPath(new URL('./worker.mjs', import.meta.url));
@@ -32,7 +32,7 @@ export class RunService {
     const existing = this.store.existingRequest(snapshot.sessionId, requestId, hash);
     if (existing) return {accepted:true,runId:existing.runId,duplicate:true};
     readImageInputs(images,{metadataOnly:true});
-    const apiKey = apiKeyFrom(params.credential);
+    const credential = normalizeCredential(model, params.credential);
     if (!this.sdkReady()) fail('SDK_MISSING', '远端 Pi 运行依赖尚未安装完整，请重新准备远端组件');
     if (snapshot.activeRunId || this.active.has(snapshot.sessionId) || this.mutating.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
     if (this.active.size >= this.maxWorkers) fail('CAPACITY_EXCEEDED', '远端并发任务已满，请稍后重试');
@@ -62,7 +62,7 @@ export class RunService {
     try{if(Number.isInteger(child.pid))writeLease(this.store.directory(snapshot.sessionId),{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
-    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,sessionDir:this.store.directory(snapshot.sessionId),prompt,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential:{apiKey}}, error => {
+    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,sessionDir:this.store.directory(snapshot.sessionId),prompt,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
       if (error && this.active.get(snapshot.sessionId)===running) { running.result={type:'run.failed',data:{code:'WORKER_START_FAILED',message:'无法向执行进程发送任务'}}; this.kill(running); }
     }); } catch {
       // Acceptance is durable already. A failed IPC handoff must not look like a rejected request.

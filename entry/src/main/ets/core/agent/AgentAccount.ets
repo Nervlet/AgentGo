@@ -1,13 +1,17 @@
 import { AGENT_PROVIDER_PROFILES, AgentProviderModel, AgentProviderConfigKey } from './AgentProviderCatalog';
-import { AgentModelConfig } from './AgentProtocol';
+import { AgentModelConfig, AgentCredential } from './AgentProtocol';
 
-export type AgentProvider = "deepseek" | "moonshotai-cn" | "kimi-coding" | "minimax-cn" | "zai-coding-cn" | "qwen-token-plan-cn" | "xiaomi" | "xiaomi-token-plan-cn" | "ant-ling" | "amazon-bedrock" | "anthropic" | "azure-openai-responses" | "baseten" | "cerebras" | "cloudflare-ai-gateway" | "cloudflare-workers-ai" | "fireworks" | "github-copilot" | "google" | "google-vertex" | "groq" | "huggingface" | "minimax" | "mistral" | "moonshotai" | "nvidia" | "openai" | "opencode-go" | "opencode" | "openrouter" | "qwen-token-plan" | "qwen-token-plan-individual" | "radius" | "together" | "vercel-ai-gateway" | "xai" | "xiaomi-token-plan-ams" | "xiaomi-token-plan-sgp" | "zai";
+export type AgentProvider = "deepseek" | "moonshotai-cn" | "kimi-coding" | "minimax-cn" | "zai-coding-cn" | "qwen-token-plan-cn" | "xiaomi" | "xiaomi-token-plan-cn" | "ant-ling" | "amazon-bedrock" | "anthropic" | "azure-openai-responses" | "baseten" | "cerebras" | "cloudflare-ai-gateway" | "cloudflare-workers-ai" | "fireworks" | "github-copilot" | "google" | "google-vertex" | "groq" | "huggingface" | "minimax" | "mistral" | "moonshotai" | "nvidia" | "openai" | "openai-codex" | "opencode-go" | "opencode" | "openrouter" | "qwen-token-plan" | "qwen-token-plan-individual" | "radius" | "together" | "vercel-ai-gateway" | "xai" | "xiaomi-token-plan-ams" | "xiaomi-token-plan-sgp" | "zai";
 export const DEFAULT_AGENT_PROVIDER: AgentProvider = 'deepseek';
 export type AgentAccountValidation = 'unverified' | 'verified' | 'failed';
 
 /** Public configuration only. API keys belong exclusively to CredentialVault. */
 export type AgentProviderConfig = AgentModelConfig;
+export interface AgentOAuthInfo { accountId: string; expiresAt: number; allowedHostIds: string[]; }
+export interface AgentConnectionCredential extends AgentCredential {}
 export interface AgentAccountInfo {
+  authType?: 'apiKey' | 'oauth';
+  oauth?: AgentOAuthInfo;
   id: string;
   provider: AgentProvider;
   baseUrl: string;
@@ -59,6 +63,7 @@ export function agentSupportsValidation(provider: AgentProvider): boolean {
 
 export function agentValidationLabel(account: AgentAccountInfo): string {
   if (!validAgentProvider(account.provider)) return '供应商无效';
+  if (account.authType === 'oauth') return account.oauth && account.oauth.expiresAt > Date.now() ? '已登录 · 自动续期' : '已登录 · 待刷新';
   if (account.validation === 'verified') return '模型列表验证通过';
   if (account.validation === 'failed') return '验证未通过';
   return '已保存 · 未验证';
@@ -137,7 +142,7 @@ export function normalizeAgentAccountBaseUrl(provider: AgentProvider, value: str
   return '';
 }
 export function agentCanKeepKey(input: AgentAccountInput, saved: AgentAccountInfo | undefined): boolean {
-  if (!saved || input.provider !== saved.provider) return false;
+  if (!saved || saved.authType === 'oauth' || input.provider !== saved.provider) return false;
   try {
     return normalizeAgentAccountBaseUrl(input.provider, input.baseUrl) === saved.baseUrl &&
       JSON.stringify(normalizeAgentProviderConfig(input.provider, input.config)) === JSON.stringify(normalizeAgentProviderConfig(saved.provider, saved.config));
@@ -145,7 +150,9 @@ export function agentCanKeepKey(input: AgentAccountInput, saved: AgentAccountInf
 }
 
 export function copyAgentAccount(account: AgentAccountInfo): AgentAccountInfo {
-  return { id: account.id, provider: account.provider, baseUrl: account.baseUrl,
+  return { authType: account.authType, oauth: account.oauth ? { accountId: account.oauth.accountId,
+    expiresAt: account.oauth.expiresAt, allowedHostIds: account.oauth.allowedHostIds.slice() } : undefined,
+    id: account.id, provider: account.provider, baseUrl: account.baseUrl,
     config: normalizeAgentProviderConfig(account.provider, account.config),
     model: typeof account.model === 'string' && agentProviderModels(account.provider).some((item) => item.id === account.model) ? account.model : undefined, credentialId: account.credentialId, validation: account.validation,
     validatedAt: account.validatedAt, createdAt: account.createdAt, updatedAt: account.updatedAt };
@@ -160,6 +167,16 @@ export function validAgentAccount(account: AgentAccountInfo): boolean {
     !Number.isFinite(account.createdAt) || account.createdAt < 0 ||
     !Number.isFinite(account.updatedAt) || account.updatedAt < account.createdAt ||
     !Number.isFinite(account.validatedAt) || account.validatedAt < 0) return false;
+  if (account.authType !== undefined && account.authType !== 'apiKey' && account.authType !== 'oauth') return false;
+  if (account.provider === 'openai-codex') {
+    const oauth = account.oauth;
+    if (account.authType !== 'oauth' || !oauth || !/^agent-oauth-[a-zA-Z0-9-]{1,80}$/.test(account.credentialId) ||
+      typeof oauth.accountId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(oauth.accountId) ||
+      !Number.isSafeInteger(oauth.expiresAt) || oauth.expiresAt <= 0 || !Array.isArray(oauth.allowedHostIds) ||
+      oauth.allowedHostIds.length > 100 || new Set<string>(oauth.allowedHostIds).size !== oauth.allowedHostIds.length ||
+      oauth.allowedHostIds.some((id: string): boolean => typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(id) || id === 'local') ||
+      account.baseUrl !== 'https://chatgpt.com/backend-api') return false;
+  } else if (account.authType === 'oauth' || account.oauth !== undefined) return false;
   try { normalizeAgentProviderConfig(account.provider, account.config); return normalizeAgentAccountBaseUrl(account.provider, account.baseUrl) === account.baseUrl; } catch (_) { return false; }
 }
 

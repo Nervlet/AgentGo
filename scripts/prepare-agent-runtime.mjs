@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 
-export const VERSION = '0.1.9';
+export const VERSION = '0.1.10';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({

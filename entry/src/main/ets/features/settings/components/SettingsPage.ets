@@ -233,7 +233,7 @@ export struct SettingsPage {
             onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
             onDeleted: (id: string) => this.onCredentialDeleted(id) })
         } else if (this.activeSettingsPage() === 'accounts') {
-          AgentAccountsPage({ viewportWidth: this.settingsDetailWidth(), backRequest: this.editors.accountsBack,
+          AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), backRequest: this.editors.accountsBack,
             rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,
             onEditorState: (state: EditorStatus) => { this.editors.accountsEditorState = state; },
             onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),

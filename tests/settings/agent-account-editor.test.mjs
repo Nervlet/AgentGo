@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets');
 const model = loadEts('entry/src/main/ets/core/agent/AgentAccount.ets', { './AgentProviderCatalog': catalog });
+const codexEditor = loadEts('entry/src/main/ets/features/settings/model/CodexAccountEditor.ets');
 const editor = loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/AgentAccountsPage.ets', import.meta.url), 'utf8');
 // Run the component's real controller; ArkUI-only builders and state decorators do not execute in Node.
@@ -48,9 +49,9 @@ function harness(initial = []) {
     async remove(id) { calls.deletes.push(id); items = items.filter(item => item.id !== id); }
   };
   const dependencies = {
-    '../../../core/agent/AgentAccount': model, '../../../core/agent/AgentProviderCatalog': catalog, '../../../shared/model/EditorStatus': editor,
+    '../model/CodexAccountEditor': codexEditor, '../../../core/agent/AgentAccount': model, '../../../core/agent/AgentProviderCatalog': catalog, '../../../shared/model/EditorStatus': editor,
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
-    '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, store: () => store, newId: () => 'new-' + ++nextId } }
+    '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, codexLoginStatus: () => ({ status: 'idle', verificationUri: '', userCode: '', expiresAt: 0, message: '', accountId: '' }), subscribe: () => () => {}, subscribeCodexLogin: () => () => {}, store: () => store, newId: () => 'new-' + ++nextId } }
   };
   const result = { exports: {} };
   runInNewContext(compiled.outputText, { exports: result.exports, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
@@ -63,12 +64,12 @@ function harness(initial = []) {
   page.onLeaveAllowed = id => calls.leaveAllowed.push(id);
   page.onLeaveCancelled = id => calls.leaveCancelled.push(id);
   page.onVerify = async value => { calls.verifies.push(plain(value)); return 'verified'; };
-  return { page, calls, failRead: message => { readError = message; } };
+  return { page, calls, store, failRead: message => { readError = message; } };
 }
 
 
 test('all providers open clean default forms without a name or a separate account creation step', () => {
-  for (const profile of catalog.AGENT_PROVIDER_PROFILES) {
+  for (const profile of catalog.AGENT_PROVIDER_PROFILES.filter(item => item.id !== 'openai-codex')) {
     const { page } = harness(); page.open(profile.id);
     assert.equal(page.provider, profile.id);
     assert.equal(page.baseUrl, profile.baseUrl); assert.equal('model' in page.input(), false);
@@ -128,7 +129,7 @@ test('existing configuration editing preserves its ID and keeps the encrypted ke
 });
 
 test('unsupported and dirty forms cannot invoke a verification request', async () => {
-  for (const profile of catalog.AGENT_PROVIDER_PROFILES) {
+  for (const profile of catalog.AGENT_PROVIDER_PROFILES.filter(item => item.id !== 'openai-codex')) {
     const saved = account(profile.id), { page, calls } = harness([saved]); page.open(saved.provider);
     page.baseUrl += '/unsaved'; await page.verify(); assert.equal(calls.verifies.length, 0);
     page.open(saved.provider); await page.verify();
@@ -234,10 +235,56 @@ test('configured landing and searchable add catalog preserve drafts without a th
   const { page, calls } = harness([account('deepseek'), account('openai')]);
   assert.deepEqual(new Set(Array.from(page.displayedProfiles(), item => item.id)), new Set(['deepseek', 'openai']));
   page.openCatalog(); assert.equal(page.page, 'catalog'); assert.equal(page.editorStatus().dirty, false);
-  assert.equal(page.displayedProfiles().length, catalog.AGENT_PROVIDER_PROFILES.length);
+  assert.equal(page.displayedProfiles().length, catalog.AGENT_PROVIDER_PROFILES.filter(item => item.id !== 'openai-codex').length);
   page.search = 'moonshot';
   assert.ok(page.displayedProfiles().length > 0); assert.ok(page.displayedProfiles().every(item => item.id.includes('moonshot')));
   page.tryLeave(31, ''); assert.deepEqual(calls.leaveAllowed, [31]);
   page.open('openai'); page.apiKey = 'pending-fixture'; page.back(); assert.equal(page.leaveConfirm, true);
   page.cancelLeave(); assert.equal(page.apiKey, 'pending-fixture');
+});
+
+
+test('Codex login opens a dedicated panel without API key metadata or resetting a pending key draft', () => {
+  const { page } = harness(); page.open('deepseek'); page.apiKey = 'pending-key';
+  page.tryLeave(0, 'openai-codex'); assert.equal(page.leaveConfirm, true); assert.equal(page.page, 'detail');
+  page.cancelLeave(); assert.equal(page.apiKey, 'pending-key');
+  page.foreground = false; page.foregroundChanged(); assert.equal(page.apiKey, 'pending-key');
+  page.tryLeave(0, 'openai-codex'); page.discardAndLeave(); assert.equal(page.page, 'codex'); assert.equal(page.apiKey, '');
+  assert.equal(page.editorStatus().dirty, false);
+  page.back(); assert.equal(page.page, 'list'); assert.equal(page.showCodexCard(), false);
+  page.openCatalog(); assert.equal(page.showCodexCard(), true);
+});
+
+test('Codex machine draft participates in outer navigation and is discarded only after confirmation', () => {
+  const { page, calls } = harness(); page.open('openai-codex');
+  page.codexEditor = { dirty: true, busy: false }; page.tryLeave(91, '');
+  assert.equal(page.leaveConfirm, true); page.cancelLeave(); assert.equal(page.codexDiscard, 0);
+  assert.deepEqual(calls.leaveCancelled, [91]);
+  page.tryLeave(92, ''); page.discardAndLeave(); assert.equal(page.codexDiscard, 1);
+  assert.deepEqual(calls.leaveAllowed, [92]);
+  page.codexEditor = { dirty: true, busy: true }; page.tryLeave(93, '');
+  assert.deepEqual(calls.leaveCancelled, [91, 93]);
+});
+
+test('OAuth progress and catalog search reflect a resumable login while API key forms retain their draft', async () => {
+  const { page } = harness([account()]); page.open('deepseek'); page.apiKey = 'draft-value';
+  page.codexLogin = { status: 'pending' }; assert.equal(page.codexStatus(), '等待浏览器授权');
+  assert.equal(page.showCodexCard(), false);
+  await page.refreshAccounts(); assert.equal(page.apiKey, 'draft-value'); assert.equal(page.page, 'detail');
+  page.page = 'catalog'; page.search = 'chatgpt'; assert.equal(page.showCodexCard(), true);
+  page.search = 'deepseek'; assert.equal(page.showCodexCard(), false);
+  page.search = ''; page.configuredOnly = true; assert.equal(page.showCodexCard(), false);
+  page.page = 'list'; page.items = [account('openai-codex')];
+  assert.equal(page.showCodexCard(), true); assert.equal(page.codexStatus(), '已登录 ChatGPT');
+  page.items = []; assert.equal(page.showCodexCard(), false);
+  page.openCatalog(); assert.equal(page.showCodexCard(), true);
+});
+
+
+test('a late initial list read cannot replace a newer authorization notification', async () => {
+  const { page, store } = harness(); const reads = [];
+  store.list = () => new Promise(resolve => reads.push(resolve));
+  const first = page.initialize(); const latest = page.refreshAccounts();
+  reads[1]([account('openai')]); await latest; reads[0]([]); await first;
+  assert.deepEqual(Array.from(page.items, item => item.provider), ['openai']); assert.equal(page.busy, false);
 });

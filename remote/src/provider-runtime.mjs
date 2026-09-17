@@ -1,5 +1,5 @@
 import { fail } from './errors.mjs';
-import { normalizeServiceUrl, providerRequestEnv } from './model.mjs';
+import { normalizeServiceUrl, providerRequestEnv, normalizeCredential } from './model.mjs';
 import { findAgentProvider } from './provider-catalog.mjs';
 
 export function radiusGateway(selection) { return selection.baseUrl || findAgentProvider('radius').baseUrl; }
@@ -39,14 +39,36 @@ export function installProviderFetchGuard(radiusGateway) {
   };
 }
 
-export async function prepareProviderRuntime(selection, apiKey, sdk, ai) {
+export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credential) {
+  if (selection.provider === 'openai-codex') normalizeCredential(selection,credential);
   const modelRuntime=await sdk.ModelRuntime.create({credentials:new ai.InMemoryCredentialStore(),
     modelsStore:new ai.InMemoryModelsStore(),modelsPath:null,allowModelNetwork:false,refreshOnCreate:false});
   const provider=selection.provider;
-  if (provider==='radius') {
+  if (provider==='openai-codex') {
+    // Pi's OAuth-only provider intentionally ignores setRuntimeApiKey on its own.
+    // Adapt only the already-validated phone token; no env lookup, key login or refresh.
+    const native=modelRuntime.getProvider(provider);
+    const brokered=()=>normalizeCredential(selection,credential);
+    modelRuntime.registerNativeProvider({...native,auth:{...native.auth,apiKey:{
+      name:'App OAuth access token',
+      check:async({credential:stored,signal})=>{
+        signal.throwIfAborted();
+        if (!stored?.key) return undefined;
+        if (stored.key !== brokered().apiKey) fail('INVALID_CREDENTIAL','Codex 登录授权不匹配');
+        return {type:'oauth',source:'App OAuth broker'};
+      },
+      resolve:async({credential:stored,signal})=>{
+        signal.throwIfAborted();
+        if (!stored?.key) return undefined;
+        const token=brokered();
+        if (stored.key !== token.apiKey) fail('INVALID_CREDENTIAL','Codex 登录授权不匹配');
+        return {auth:{apiKey:token.apiKey},source:'App OAuth broker'};
+      }
+    }}});
+  } else if (provider==='radius') {
     const {radiusProvider}=await import('@earendil-works/pi-ai/providers/radius');
     modelRuntime.registerNativeProvider(radiusProvider({gateway:radiusGateway(selection)}));
-  } else if (selection.baseUrl) {
+  } else if (selection.baseUrl && provider !== 'openai-codex') {
     // Empty keeps model-specific native routing (OpenCode/OpenRouter/Cloudflare).
     modelRuntime.registerProvider(provider,{baseUrl:selection.baseUrl});
   }
@@ -65,6 +87,10 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai) {
   const nativeStreamSimple=modelRuntime.streamSimple.bind(modelRuntime);
   modelRuntime.streamSimple=(requestModel,context,options={})=>{
     const scoped={...options,env:{...options.env,...proxyProviderEnvironment(),...env}};
+    if (provider === 'openai-codex') {
+      normalizeCredential(selection,credential);
+      scoped.transport='sse';
+    }
     if (requestModel.api==='google-generative-ai' || requestModel.api==='google-vertex') {
       // These SDKs reject any custom options.fetch, then use globalThis.fetch.
       delete scoped.fetch;

@@ -7,9 +7,10 @@ import { agentAccountModel as models, agentProviderCatalog } from '../helpers/ag
 const credentialModel = loadEts('entry/src/main/ets/core/credentials/Credential.ets');
 const { CredentialVault } = loadEts('entry/src/main/ets/core/credentials/CredentialVault.ets', { './Credential': credentialModel });
 const { AgentAccountStore } = loadEts('entry/src/main/ets/core/agent/AgentAccountStore.ets', {
-  './AgentAccount': models
+  './AgentAccount': models, './oauth/OAuthCredential': loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets')
 });
 
+const keyProfiles = agentProviderCatalog.AGENT_PROVIDER_PROFILES.filter(profile => profile.authType !== 'oauth');
 function harness() {
   let accounts = [], credentials = [], nextId = 0, time = 1000, metadataFails = false, vaultFails = false;
   let authenticate = async () => {};
@@ -143,10 +144,10 @@ test('failed metadata replacement preserves the previous account and key, and re
 
 test('concurrent account saves and deletes are serialized without lost records', async () => {
   const h = harness();
-  await Promise.all(Array.from({ length: 8 }, (_, index) => h.store.save(input('account-' + index, { provider: agentProviderCatalog.AGENT_PROVIDER_PROFILES[index].id }), 'key-' + index)));
+  await Promise.all(Array.from({ length: 8 }, (_, index) => h.store.save(input('account-' + index, { provider: keyProfiles[index].id }), 'key-' + index)));
   assert.equal(h.accounts().length, 8);
   assert.equal(h.credentials().length, 8);
-  await Promise.all([h.store.remove('account-0'), h.store.remove('account-1'), h.store.save(input('account-8', { provider: agentProviderCatalog.AGENT_PROVIDER_PROFILES[8].id }), 'key-8')]);
+  await Promise.all([h.store.remove('account-0'), h.store.remove('account-1'), h.store.save(input('account-8', { provider: keyProfiles[8].id }), 'key-8')]);
   assert.equal(h.accounts().length, 7);
   assert.equal(h.credentials().length, 7);
   assert.equal(await h.store.readKey('account-8', false), 'key-8');
@@ -206,7 +207,7 @@ test('account dirty detection survives layout changes and ignores unedited defau
 });
 
 test('removed and unknown providers reject the whole account file without changing metadata or any keys', async () => {
-  for (const provider of ['openai-codex', 'openai-compatible', 'legacy-provider', 'unknown']) {
+  for (const provider of ['openai-compatible', 'legacy-provider', 'unknown']) {
     const h = harness();
     const saved = await h.store.save(input(), 'fixture-key');
     const current = await h.store.save(input('account-2', { provider: 'moonshotai-cn' }), 'another-fixture-key');
@@ -232,7 +233,7 @@ test('removed and unknown providers reject the whole account file without changi
 
 test('every current provider saves and reads its metadata and key through the same validator', async () => {
   const h = harness();
-  for (const profile of agentProviderCatalog.AGENT_PROVIDER_PROFILES) {
+  for (const profile of keyProfiles) {
     const saved = await h.store.save(input('account-' + profile.id, {
       provider: profile.id, baseUrl: profile.baseUrlRequired ? 'https://fixture.openai.azure.com' : profile.baseUrl,
       config: cloudConfig(profile.id), model: profile.defaultModel
@@ -241,7 +242,7 @@ test('every current provider saves and reads its metadata and key through the sa
     assert.equal(saved.provider, profile.id);
     assert.equal(await h.store.readKeyForConnection(saved.id), 'fixture-' + profile.id);
   }
-  assert.equal((await h.store.list()).length, agentProviderCatalog.AGENT_PROVIDER_PROFILES.length);
+  assert.equal((await h.store.list()).length, keyProfiles.length);
 });
 
 
@@ -271,7 +272,7 @@ test('concurrent first-time saves cannot create two configurations for one provi
 
 test('every untouched provider form is clean and clearing one provider leaves others intact', async () => {
   const h = harness();
-  for (const profile of agentProviderCatalog.AGENT_PROVIDER_PROFILES) {
+  for (const profile of keyProfiles) {
     const draft = input('provider-' + profile.id, { provider: profile.id, baseUrl: profile.baseUrl, model: profile.defaultModel,
       config: models.defaultAgentProviderConfig(profile.id) });
     assert.equal(models.agentAccountDirty(draft, undefined, false), false, profile.id);

@@ -7,12 +7,15 @@ function harness(reply = {}) {
   const session = {
     async fetch(value) {
       request = value;
-      for (const size of reply.chunks ?? []) {
-        value.options.tracing.httpEventsHandler.onDataReceive(new ArrayBuffer(size));
+      if (reply.error) throw reply.error;
+      const payload = Buffer.from(reply.content ?? 'proxies:\n  - name: node');
+      let offset = 0;
+      for (const size of reply.chunks ?? [payload.length]) {
+        const data = new Uint8Array(size); data.set(payload.subarray(offset, offset + size)); offset += size;
+        value.options.tracing.httpEventsHandler.onDataReceive(data.buffer);
         if (cancelled) throw new Error('cancelled URL https://sub.example/private-token');
       }
-      if (reply.error) throw reply.error;
-      return { statusCode: reply.status ?? 200, toString: () => reply.content ?? 'proxies:\n  - name: node' };
+      return { statusCode: reply.status ?? 200, body: undefined, toString: () => { throw Error('RCP streaming response has no body'); } };
     },
     cancel() { cancelled++; }, close() { closed++; }
   };
@@ -24,7 +27,7 @@ function harness(reply = {}) {
   class Encoder { encodeInto(text) { return Uint8Array.from(Buffer.from(text)); } }
   const { fetchProxySubscription } = loadEts('entry/src/main/ets/core/network/NetworkProxySubscription.ets', {
     '@kit.RemoteCommunicationKit': { rcp: { createSession: () => session, Request } },
-    '@kit.ArkTS': { util: { TextEncoder: Encoder } }
+    '@kit.ArkTS': { util: { TextEncoder: Encoder, TextDecoder: class { decodeToString(bytes) { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } } } }
   });
   return { fetch: proxy => fetchProxySubscription('https://sub.example/private-token', proxy ?? 'no-proxy'),
     get request() { return request; }, get closed() { return closed; }, get cancelled() { return cancelled; } };
@@ -35,6 +38,7 @@ test('subscription fetch uses chosen app proxy, bounded timeouts and no redirect
   assert.equal(await h.fetch(proxy), 'proxies:\n  - name: node');
   assert.equal(h.request.options.proxy, proxy);
   assert.equal(h.request.method, 'GET');
+  assert.equal(h.request.headers['User-Agent'], 'clash.meta');
   assert.equal(h.request.options.transfer.autoRedirect, false);
   assert.equal(h.request.options.tracing.verbose, false);
   assert.ok(h.request.options.transfer.timeout.connectMs > 0 && h.request.options.transfer.timeout.transferMs <= 45000);
@@ -57,4 +61,17 @@ test('subscription fetch enforces streaming and decoded UTF-8 limits without exp
   const secret = harness({ error: new Error('TLS failed at https://sub.example/private-token') });
   await assert.rejects(secret.fetch(), error => error.message.includes('无法下载') && !error.message.includes('private-token'));
   assert.equal(secret.closed, 1);
+});
+
+test('subscription errors expose only numeric transport codes', async () => {
+  for (const code of [2300060, 'private-token']) {
+    const h = harness({ error: Object.assign(new Error('private-token'), { code }) });
+    await assert.rejects(h.fetch(), e => !e.message.includes('private-token') && (typeof code !== 'number' || e.message.includes(String(code))));
+  }
+});
+
+test('subscription streaming preserves UTF-8 split across response chunks', async () => {
+  const content = 'proxies: 日本节点 🌏';
+  const h = harness({ content, chunks: Array(Buffer.byteLength(content)).fill(1) });
+  assert.equal(await h.fetch(), content);
 });

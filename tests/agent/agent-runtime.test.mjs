@@ -76,7 +76,7 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
     '../ssh/SshCore':{nativeSshDataTransport:()=>({})},
     '../ssh/KnownHostsStore':{KnownHostsStore:class{}},
     '../credentials/CredentialRuntime':{CredentialRuntime:{connections:()=>({})}},
-    './AgentAccountRuntime':{AgentAccountRuntime:{configure(){},store:()=>accounts}},
+    './AgentAccountRuntime':{AgentAccountRuntime:{configure(){},store:()=>accounts,async credentialForConnection(id,hostId){const a=savedAccounts.find(v=>v.id===id);if(a?.authType==='oauth'&&!a.oauth.allowedHostIds.includes(hostId))throw Error('尚未授权此机器');return {apiKey:await accounts.readKeyForConnection(id),...(a?.authType==='oauth'?{authType:'oauth',accountId:a.oauth.accountId,expiresAt:a.oauth.expiresAt}:{})};}}},
     '../ssh/SshExecChannel':{SshExecChannel:Channel},
     './RemoteBootstrap':{RemoteBootstrap:Bootstrap,REMOTE_INSTALLATION_MISSING_SENTINEL:'NERVLET_INSTALLATION_MISSING_V1',REMOTE_INSTALLATION_MISSING_EXIT_CODE:72},
     './RemoteInstallationCache':{RemoteInstallationCache:class{}},
@@ -99,8 +99,20 @@ test('a run uses an independent connection and never persists or publishes the A
   assert.equal(JSON.stringify([...h.records.values()]).includes(secret),false);
   assert.equal(JSON.stringify(h.views).includes(secret),false);
 });
+
+test('Codex checks remote capability and host grant before forwarding short-lived credentials',async()=>{
+ const codex={...account,provider:'openai-codex',model:'gpt-5.6-sol',baseUrl:'https://chatgpt.com/backend-api',authType:'oauth',oauth:{accountId:'account-123',expiresAt:Date.now()+60000,allowedHostIds:[host.id]}};
+ const old=harness({savedAccounts:[codex]});await assert.rejects(old.runtime.send(task,host),/更新远端/);
+ assert.equal(old.keyReads(),0);assert.ok(!old.calls.some(c=>c.method==='run.start'));
+ const denied=harness({savedAccounts:[{...codex,oauth:{...codex.oauth,allowedHostIds:[]}}],capabilities:['sessions.resume','credentials.oauth.openai-codex']});
+ await assert.rejects(denied.runtime.send(task,host),/授权此机器/);assert.equal(denied.keyReads(),0);
+ const h=harness({savedAccounts:[codex],capabilities:['sessions.resume','credentials.oauth.openai-codex']});await h.runtime.send(task,host);
+ const sent=h.calls.find(c=>c.method==='run.start').params.credential;
+ assert.deepEqual(sent,{apiKey:secret,authType:'oauth',accountId:'account-123',expiresAt:codex.oauth.expiresAt});
+ assert.ok(!('refreshToken' in sent));assert.ok(!JSON.stringify([...h.records.values(),h.views]).includes(secret));
+});
 test('removed providers cannot be selected, validated or sent to a new run',async()=>{
-  const legacy={...account,provider:'openai-codex'};
+  const legacy={...account,provider:'removed-provider'};
   const h=harness({savedAccounts:[legacy]});
   await assert.rejects(h.runtime.selectModel(task.id,legacy.id,account.model),/暂不支持/);
   await assert.rejects(h.runtime.verify(legacy,task),/暂不支持/);
@@ -185,7 +197,7 @@ test('unknown delivery remains pinned to its original machine',async()=>{
   assert.equal(h.calls.length,count);
 });
 test('new key-read failures and explicit pre-acceptance rejection release the outbox',async()=>{
-  for(const options of [{readKeyError:new Error('locked')},{runError:new AgentRemoteError('INVALID_MODEL','bad model')}]){
+  for(const options of [{readKeyError:new Error('locked')},{runError:new AgentRemoteError('INVALID_MODEL','bad model')},{runError:new AgentRemoteError('CREDENTIAL_EXPIRED','expired')}]){
     const h=harness(options);await assert.rejects(h.runtime.send(task,host));
     assert.equal(h.records.get(task.id).pending,undefined);
     await h.runtime.selectModel(task.id,account.id,'deepseek-v4-pro');
@@ -705,7 +717,7 @@ test('a model key returning after background or replacement cannot submit on the
 
 test('all catalog models can be selected locally and sessions keep independent provider/model choices', async () => {
   const providers = agentProviderCatalog.AGENT_PROVIDER_PROFILES.map(profile => profile.id);
-  assert.equal(providers.length, 39);
+  assert.equal(providers.length, 40);
   const savedAccounts = providers.map(provider => ({ ...account, id: 'account-' + provider, provider, model: undefined }));
   const h = harness({ savedAccounts });
   for (const entry of savedAccounts) {
@@ -715,8 +727,9 @@ test('all catalog models can be selected locally and sessions keep independent p
     }
   }
   assert.equal(h.calls.length, 0); assert.equal(h.keyReads(), 0);
-  await h.runtime.selectModel('task-a', savedAccounts[0].id, 'deepseek-v4-flash');
-  await h.runtime.selectModel('task-b', savedAccounts[0].id, 'deepseek-v4-pro');
+  const deepseek = savedAccounts.find(a=>a.provider==='deepseek');
+  await h.runtime.selectModel('task-a', deepseek.id, 'deepseek-v4-flash');
+  await h.runtime.selectModel('task-b', deepseek.id, 'deepseek-v4-pro');
   assert.equal(h.runtime.view('task-a').modelId, 'deepseek-v4-flash');
   assert.equal(h.runtime.view('task-b').modelId, 'deepseek-v4-pro');
   const restarted = harness({ savedAccounts });
@@ -1012,6 +1025,13 @@ test('manual compaction preserves an uncertain operation ID and does not clear t
  accepted=true; await h.runtime.compact(task.id);
  assert.equal(h.calls.filter(call=>call.method==='session.compact').length,1);
  assert.equal(h.keyReads(),1);assert.equal(h.records.get(task.id).control,undefined);
+});
+test('an expired credential rejected before compaction starts releases its pending control',async()=>{
+ const h=harness({capabilities:featureCaps,featureRequest:async(method)=>{
+   if(method==='session.compact')throw new AgentRemoteError('CREDENTIAL_EXPIRED','expired');
+ }});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.compact(task.id),/expired/);
+ assert.equal(h.records.get(task.id).control,undefined);
 });
 test('well-formed queue rejection releases outbox while event delivery never re-enqueues on replay',async()=>{
  const h=harness({capabilities:featureCaps,snapshotPatch:activeFeatureSnapshot,featureRequest:async(method)=>{

@@ -15,7 +15,7 @@ export async function nativeProviderCatalog() {
     if (provider.baseUrl && provider.id !== 'radius' && models.some(model => model.baseUrl !== provider.baseUrl)) {
       throw new Error('Provider endpoint differs from the pinned Pi registry: ' + provider.id);
     }
-    return { id: provider.id, label: provider.label, baseUrl: provider.baseUrl,
+    return { id: provider.id, label: provider.label, authType: provider.authType ?? 'apiKey', baseUrl: provider.baseUrl,
       defaultModel: provider.defaultModel, keyHint: provider.keyHint,
       baseUrlRequired: provider.baseUrlRequired, baseUrlHint: provider.baseUrlHint, configFields: provider.configFields,
       validationSupported: provider.validationApi !== 'none',
@@ -28,7 +28,7 @@ export async function nativeProviderCatalog() {
     "export type AgentProviderConfigKey = 'region' | 'azureDeployment' | 'azureApiVersion' | 'cloudflareAccountId' | 'cloudflareGatewayId';\n" +
     'export interface AgentProviderConfigField { key: AgentProviderConfigKey; label: string; placeholder: string; required: boolean; defaultValue: string; }\n' +
     'export interface AgentProviderProfile {\n' +
-    '  id: string; label: string; baseUrl: string; defaultModel: string; keyHint: string;\n' +
+    "  id: string; label: string; authType: 'apiKey' | 'oauth'; baseUrl: string; defaultModel: string; keyHint: string;\n" +
     '  validationSupported: boolean; models: AgentProviderModel[];\n' +
     '  baseUrlRequired: boolean; baseUrlHint: string; configFields: AgentProviderConfigField[];\n' +
     '}\n\n' +

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { loadEts } from '../helpers/ets-loader.mjs';
+import { credentialReference } from '../helpers/local-credential-reference.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const state=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
@@ -13,8 +14,8 @@ function harness(initial=new Map()) {
   class Store {load(id){return records.has(id)?plain(records.get(id)):undefined;}save(value){if(failSave)throw Error('disk full');records.set(value.taskId,plain(value));}remove(id){records.delete(id);}}
   const module=loadEts('entry/src/main/ets/core/agent/local/LocalAgentRuntime.ets',{
     '@kit.ArkTS':{util:{generateRandomUUID:randomUUID}},'../../workspace/WorkbenchModels':model,'../AgentAccount':agentAccountModel,
-    '../AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>[account],readKeyForConnection:async()=> 'secret-never-in-packet'})}},
-    '../AgentState':state,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
+    '../AgentAccountRuntime':{AgentAccountRuntime:{credentialForConnection:async()=>({apiKey:'secret-never-in-packet',authType:account.authType,accountId:account.oauth?.accountId,expiresAt:account.oauth?.expiresAt}),store:()=>({list:async()=>[account],readKeyForConnection:async()=> 'secret-never-in-packet'})}},
+    '../AgentState':state,'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
     './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key});}}}
   },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
   module.LocalAgentRuntime.configure({});const runtime=module.LocalAgentRuntime.manager();runtime.attach(async command=>commands.push(plain(command)),()=>{});runtime.subscribe(view=>views.push(plain(view)));
@@ -28,6 +29,15 @@ test('global runtime starts with no SSH and never puts credentials in its JS com
   await assert.rejects(h.runtime.send(h.task),/执行中/);
   await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}}));
   assert.equal(h.runtime.view(h.task.id).snapshot.status,'idle');
+});
+
+test('Codex global session sends only a public account reference into Pi and resolves each HTTP credential natively',async()=>{
+ const h=harness();Object.assign(h.account,{provider:'openai-codex',authType:'oauth',baseUrl:'https://chatgpt.com/backend-api',oauth:{accountId:'account-123',expiresAt:Date.now()+60000,allowedHostIds:[]}});
+ const start=await h.start();assert.equal(start.selection.provider,'openai-codex');
+ assert.equal(JSON.parse(Buffer.from(start.credentialReference.split('.')[1],'base64'))['https://api.openai.com/auth'].chatgpt_account_id,'account-123');
+ await h.runtime.handle(JSON.stringify({kind:'http',taskId:h.task.id,runId:start.runId,id:start.runId+'-http-1',url:'https://chatgpt.com/backend-api/codex/responses',method:'POST'}));
+ assert.equal(h.http.length,1);
+ assert.ok(!JSON.stringify([...h.records.values(),h.commands,h.views]).includes('secret-never-in-packet'));
 });
 test('native mutation is journaled before execution and duplicate tool call IDs do not execute twice',async()=>{
   const h=harness();const start=await h.start();let calls=0;

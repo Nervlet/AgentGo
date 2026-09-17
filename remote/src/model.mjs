@@ -1,5 +1,6 @@
 import { fail, text } from './errors.mjs';
 import { findAgentProvider } from './provider-catalog.mjs';
+export const CODEX_BASE_URL = 'https://chatgpt.com/backend-api';
 
 export function normalizeServiceUrl(address) {
   if (typeof address !== 'string' || !address || address.length > 2048 || /[\\\u0000-\u0020\u007f]/.test(address)) fail('INVALID_MODEL','模型服务地址无效');
@@ -44,12 +45,13 @@ export function providerRequestEnv(model) {
 }
 export function normalizeModel(value) {
   const provider = findAgentProvider(value?.provider);
-  if (!provider) fail('INVALID_MODEL', '请选择受支持的 API Key 模型服务');
+  if (!provider) fail('INVALID_MODEL', '请选择受支持的模型服务');
   const modelId = text(value.modelId, '模型名称', 200).trim();
   if (value.baseUrl !== undefined && typeof value.baseUrl !== 'string') fail('INVALID_MODEL','模型服务地址无效');
   const address = (value.baseUrl ?? provider.baseUrl).trim();
   if (!address && provider.baseUrlRequired) fail('INVALID_MODEL','请填写'+provider.label+'资源端点');
   const baseUrl = address ? normalizeServiceUrl(address) : '';
+  if (provider.id === 'openai-codex' && baseUrl !== CODEX_BASE_URL) fail('INVALID_MODEL', 'Codex 登录授权仅支持官方服务地址');
   const model = { provider: provider.id, modelId, baseUrl };
   const config=normalizeProviderConfig(provider,value.config);
   if (config) model.config=config;
@@ -67,10 +69,43 @@ export function apiKeyFrom(value) {
   if (/[\r\n]/.test(key)) fail('INVALID_CREDENTIAL', 'API Key 不能包含换行');
   return key;
 }
+// Validate the broker's access token locally, never refresh it or claim to verify its signature.
+// OpenAI remains the token authority; these checks bind routing/account metadata and expiry.
+export function normalizeCredential(model, value, now = Date.now()) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+    Object.keys(value).some(key => !['apiKey','authType','accountId','expiresAt'].includes(key)))
+    fail('INVALID_CREDENTIAL', '凭据格式无效，请重新连接模型服务');
+  if (model.provider !== 'openai-codex') {
+    if ((value.authType !== undefined && value.authType !== 'apiKey') || value.accountId !== undefined || value.expiresAt !== undefined)
+      fail('INVALID_CREDENTIAL', '此服务需要 API Key 凭据');
+    return {apiKey:apiKeyFrom(value)};
+  }
+  if (model.baseUrl !== CODEX_BASE_URL || value.authType !== 'oauth' || typeof value.apiKey !== 'string' ||
+    value.apiKey.length > 16384 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value.apiKey))
+    fail('INVALID_CREDENTIAL', 'Codex 需要有效的登录授权，请重新登录');
+  if (typeof value.accountId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(value.accountId) ||
+    !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= 0)
+    fail('INVALID_CREDENTIAL', 'Codex 登录信息不完整，请重新登录');
+  let header, payload;
+  try {
+    const parts=value.apiKey.split('.');
+    header=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'));
+    payload=JSON.parse(Buffer.from(parts[1],'base64url').toString('utf8'));
+  } catch { fail('INVALID_CREDENTIAL', 'Codex 登录授权格式无效，请重新登录'); }
+  if (!header || typeof header.alg !== 'string' || header.alg.toLowerCase() === 'none' ||
+    payload?.['https://api.openai.com/auth']?.chatgpt_account_id !== value.accountId ||
+    !Number.isSafeInteger(payload.exp) || payload.exp <= 0 || !Number.isSafeInteger(payload.exp * 1000))
+    fail('INVALID_CREDENTIAL', 'Codex 登录账号或有效期不匹配，请重新登录');
+  const expiresAt=Math.min(value.expiresAt,payload.exp * 1000);
+  if (expiresAt <= now) fail('CREDENTIAL_EXPIRED', 'Codex 登录已过期，请在手机刷新授权后重试');
+  if (payload.nbf !== undefined && (!Number.isFinite(payload.nbf) || payload.nbf * 1000 > now + 30000))
+    fail('INVALID_CREDENTIAL', 'Codex 登录授权尚未生效，请稍后重试');
+  return {apiKey:value.apiKey,authType:'oauth',accountId:value.accountId,expiresAt};
+}
 export async function checkCredentials(params, fetchImpl = fetch) {
   const model = normalizeModel(params.model);
   const provider = findAgentProvider(model.provider);
-  const key = apiKeyFrom(params.credential);
+  const key = normalizeCredential(model, params.credential).apiKey;
   // Never issue a billable generation merely to validate a key. Some coding-plan
   // endpoints expose messages only; keeping them unverified is the honest result.
   if (provider.validationApi === 'none' || !provider.modelsPath) {

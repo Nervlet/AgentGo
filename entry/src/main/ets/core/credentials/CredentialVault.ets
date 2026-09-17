@@ -94,6 +94,11 @@ export class CredentialVault implements SavedCredentialProvider {
       throw new Error('凭据读取已取消，请重试');
     }
   }
+  /** OAuth uses its own sealed records but follows the same foreground-only connection boundary. */
+  connectionGuard(): () => void {
+    this.requireReadAccess(false); const epoch = this.epoch; const connectionEpoch = this.connectionEpoch;
+    return (): void => { this.requireReadContext(false, epoch, connectionEpoch); };
+  }
 
   private async readSecret(id: string, kind: string, management: boolean): Promise<CredentialSecret> {
     this.requireReadAccess(management); const epoch = this.epoch; const connectionEpoch = this.connectionEpoch;

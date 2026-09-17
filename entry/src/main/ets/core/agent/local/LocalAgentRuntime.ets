@@ -10,6 +10,7 @@ import { LocalAgentPacket, LocalAgentCommand, LocalAgentRecord, LocalToolExecuto
 import { LocalAgentStore } from './LocalAgentStore';
 import { LocalAgentHttp } from './LocalAgentHttp';
 import { supportsLocalProvider } from './LocalModelPolicy';
+import { localCredentialReference } from './LocalCredentialReference';
 class LocalSession {
   record: LocalAgentRecord; busy: boolean = false; error: string = ''; stopping: boolean = false;
   account?: AgentAccountInfo; publishTimer: number = -1;
@@ -102,8 +103,9 @@ export class LocalAgentRuntime {
     try {
       const accounts = (await AgentAccountRuntime.store().list()).filter((account: AgentAccountInfo) => supportsLocalProvider(account.provider));
       const account = session.record.accountId ? accounts.find((value: AgentAccountInfo) => value.id === session.record.accountId) : accounts[0];
-      if (!account) throw new Error('请先配置并选择可在手机使用的 API Key 模型');
-      let key = await AgentAccountRuntime.store().readKeyForConnection(account.id); key = '';
+      if (!account) throw new Error('请先配置并选择可在手机使用的模型服务');
+      const credential = await AgentAccountRuntime.credentialForConnection(account.id);
+      credential.apiKey = '';
       if (!this.foreground || !this.engineReady) throw new Error('已暂停发送，请返回 App 后重试');
       const modelId = agentSessionModelId(account, session.record.modelId);
       if (!agentProviderModels(account.provider).some((model) => model.id === modelId)) throw new Error('请重新选择模型');
@@ -114,6 +116,7 @@ export class LocalAgentRuntime {
       this.event(session, runId, 'run.started', { prompt });
       this.store.save(session.record); this.publish(session, prompt);
       await this.sendCommand({ kind: 'start', taskId: task.id, runId, prompt, context: session.record.context,
+        credentialReference: localCredentialReference(runId, credential.accountId),
         selection: { provider: account.provider, modelId, thinkingLevel: session.record.thinkingLevel,
           baseUrl: account.baseUrl, config: account.config } });
     } catch (error) {
@@ -181,9 +184,11 @@ export class LocalAgentRuntime {
         if (session.stopping || !this.foreground || !session.account) throw new Error('执行已停止');
         const account = (await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo) => value.id === session.record.accountId);
         if (!account || account.updatedAt !== session.account.updatedAt) throw new Error('模型配置已更改，请重新发送');
-        const key = await AgentAccountRuntime.store().readKeyForConnection(account.id);
+        const credential = await AgentAccountRuntime.credentialForConnection(account.id);
         if (session.stopping || session.record.snapshot.activeRunId !== runId) return;
-        await this.http.request(packet, account, key, (value: LocalAgentCommand) => { this.sendCommand(value).catch(() => {}); });
+        try {
+          await this.http.request(packet, account, credential, (value: LocalAgentCommand) => { this.sendCommand(value).catch(() => {}); });
+        } finally { credential.apiKey = ''; }
       } else if (packet.kind === 'http.cancel' && packet.id?.startsWith(runId + '-http-')) this.http.cancel(packet.id);
     } catch (error) {
       const message = (error as Error).message || '手机 Agent 操作失败';

@@ -18,6 +18,7 @@ export interface LocalAgentRecord {
 }
 export interface LocalAgentCommand {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
+  credentialReference?: string;
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }
 export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string) => Promise<string>;

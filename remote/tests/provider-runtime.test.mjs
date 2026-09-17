@@ -26,12 +26,12 @@ async function infer(runtime,model) {
   return runtime.streamSimple(model,{messages:[{role:'user',content:'synthetic request',timestamp:1}]},{maxTokens:32,maxRetries:0}).result();
 }
 
-test('catalog covers all 39 pinned API Key providers without enabling OAuth-only Codex',async t=>{
-  assert.deepEqual(AGENT_PROVIDERS.map(item=>item.id).sort(),builtinProviders().filter(item=>item.auth.apiKey).map(item=>item.id).sort());
-  assert.equal(AGENT_PROVIDERS.length,39);assert.equal(profile('openai-codex'),undefined);
+test('catalog covers all 39 pinned API Key providers and the explicit OAuth-only Codex profile',async t=>{
+  assert.deepEqual(AGENT_PROVIDERS.filter(item=>item.authType!=='oauth').map(item=>item.id).sort(),builtinProviders().filter(item=>item.auth.apiKey).map(item=>item.id).sort());
+  assert.equal(AGENT_PROVIDERS.length,40);assert.equal(profile('openai-codex').authType,'oauth');
   mockFetch(t,async()=>radiusConfig());const release=installProviderFetchGuard('https://radius.pi.dev');t.after(release);
   const {sdk,ai}=await loadPi();
-  for (const item of AGENT_PROVIDERS) {
+  for (const item of AGENT_PROVIDERS.filter(item=>item.authType!=='oauth')) {
     const choice=selection(item.id);
     const prepared=await prepareProviderRuntime(choice,key,sdk,ai);
     assert.ok(prepared.model.contextWindow>0,item.id);assert.ok(prepared.model.maxTokens>0,item.id);

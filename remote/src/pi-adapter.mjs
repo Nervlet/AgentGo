@@ -3,7 +3,7 @@ import path from 'node:path';
 import { privateDirectory } from './paths.mjs';
 import { RemoteError, fail } from './errors.mjs';
 import { redact } from './secrets.mjs';
-import { normalizeModel, apiKeyFrom } from './model.mjs';
+import { normalizeModel, normalizeCredential } from './model.mjs';
 import { installProviderFetchGuard, prepareProviderRuntime, radiusGateway } from './provider-runtime.mjs';
 import {createResourceLoader} from './session-resources.mjs';
 import {modelImages} from './image-input.mjs';
@@ -32,27 +32,29 @@ function projectContext(cwd) {
 // SDK-specific logic is isolated here; the App protocol never forwards Pi internal events.
 export async function createPiRun(config, {onEvent,load=loadPi}={}) {
   const selection=normalizeModel(config.model);
-  const apiKey=apiKeyFrom(config.credential);
+  const credential=normalizeCredential(selection,config.credential);
+  const apiKey=credential.apiKey;
   const releaseProxy=installProxyTransport();
   let releaseGuard=()=>{};
   const releaseFetch=()=>{releaseGuard();releaseProxy();};
   try {
     const {sdk,ai}=await load();
     releaseGuard=installProviderFetchGuard(selection.provider==='radius' ? radiusGateway(selection) : undefined);
-    return await buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch});
+    return await buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,releaseFetch});
   } catch(error) { releaseFetch();throw error; }
 }
-async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch}) {
+async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,releaseFetch}) {
   const agentDir=privateDirectory(path.join(config.sessionDir,'runtime'));
   const piDir=privateDirectory(path.join(config.sessionDir,'pi'));
   const settingsManager=sdk.SettingsManager.inMemory({
     compaction:{enabled:true},retry:{enabled:true,maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[]
   });
-  const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai);
+  const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai,credential);
   const images=modelImages(model,config.images);
   const privacy={name:'nervlet-credential-privacy',factory(pi){
-    pi.on('message_end',event=>({message:redact(event.message,apiKey)}));
+    pi.on('message_end',event=>({message:redact(selection.provider==='openai-codex' && event.message?.role==='assistant' && event.message.stopReason==='error'
+      ? {...event.message,errorMessage:'Codex 请求失败，请在手机刷新登录授权后重新发起任务，并检查网络与账号权限'} : event.message,apiKey)}));
   }};
   const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
     extensionFactories:[privacy,...builtinExtensionFactories()],
@@ -93,7 +95,8 @@ async function buildPiRun(config,{onEvent,selection,apiKey,sdk,ai,releaseFetch})
       await session.prompt(config.prompt,{expandPromptTemplates:true,images,source:'rpc'});
       if(extensionError)fail('PLUGIN_EXECUTION_FAILED','内置组件执行失败，任务已停止');
       const last=[...session.messages].reverse().find(message=>message.role==='assistant');
-      if(last?.stopReason==='error')fail('PROVIDER_ERROR','模型请求失败，请检查凭据、模型名称或远端网络');
+      if(last?.stopReason==='error')fail('PROVIDER_ERROR',selection.provider==='openai-codex' ?
+        'Codex 请求失败，请在手机刷新登录授权后重新发起任务，并检查网络与账号权限' : '模型请求失败，请检查凭据、模型名称或远端网络');
       if(last?.stopReason==='aborted')fail('RUN_ABORTED','任务已中断');
     },
     abort:()=>session.abort(),

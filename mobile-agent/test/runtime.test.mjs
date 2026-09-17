@@ -81,3 +81,24 @@ test('real Pi DeepSeek adapter completes over native bridge with a credential re
   assert.equal(request.headers.authorization,'Bearer agentgo-key-'+scope.runId);
   assert.ok(packets.some(p=>p.type==='message.delta'&&p.data.delta==='手机已就绪'));
 });
+
+test('real Pi Codex adapter uses native SSE with an unsigned public account reference',async()=>{
+ const packets=[];let runtime,finish;const done=new Promise(r=>finish=r);
+ const reference='eyJhbGciOiJub25lIn0.'+Buffer.from(JSON.stringify({'https://api.openai.com/auth':{chatgpt_account_id:'account-123'},run:scope.runId})).toString('base64')+'.agentgo-reference';
+ runtime=createPhoneRuntime(p=>{
+   packets.push(p);
+   if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:p.id}));
+   if(p.kind==='http')queueMicrotask(()=>{
+     runtime.receive({...scope,kind:'http.headers',id:p.id,status:401,headers:{'content-type':'application/json'}});
+     runtime.receive({...scope,kind:'http.chunk',id:p.id,data:Buffer.from('{"error":{"message":"Please sign in again"}}').toString('base64')});
+     runtime.receive({...scope,kind:'http.end',id:p.id});
+   });
+   if(p.type?.startsWith('run.'))finish(p);
+ });
+ runtime.receive({...scope,kind:'start',prompt:'你好',context:'[]',credentialReference:reference,selection:{provider:'openai-codex',modelId:'gpt-5.6-sol',baseUrl:'https://chatgpt.com/backend-api',thinkingLevel:'low'}});
+ const end=await done;assert.equal(end.type,'run.failed');
+ const request=packets.find(p=>p.kind==='http');assert.ok(request,JSON.stringify(end));
+ assert.equal(request.url,'https://chatgpt.com/backend-api/codex/responses');
+ assert.equal(request.headers.authorization,'Bearer '+reference);assert.equal(request.headers['chatgpt-account-id'],'account-123');
+ assert.equal(request.headers.accept,'text/event-stream');
+});

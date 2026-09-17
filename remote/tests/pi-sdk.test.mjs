@@ -38,6 +38,7 @@ test('every maintained provider resolves a real Pi model and preserves native ca
   assert.ok(original,provider.id+' default missing from installed Pi');
   assert.equal(original.provider,provider.id);if(provider.baseUrl)assert.equal(original.baseUrl,provider.baseUrl);
   assert.ok(original.contextWindow>0);assert.ok(original.maxTokens>0);apis.add(original.api);
+  if (provider.authType==='oauth') continue;
   const baseUrl='http://127.0.0.1:1/'+provider.id;
   runtime.registerProvider(provider.id,{baseUrl});
   const overridden=runtime.getModel(provider.id,provider.defaultModel);
@@ -45,9 +46,9 @@ test('every maintained provider resolves a real Pi model and preserves native ca
  }
  assert.ok(apis.has('anthropic-messages'));assert.ok(apis.has('openai-completions'));
 });
-test('Pi adapter rejects OAuth-only and unknown providers before SDK loading and never synthesizes unknown models',{timeout:20000},async t=>{
+test('Pi adapter rejects unknown providers before SDK loading and never synthesizes unknown models',{timeout:20000},async t=>{
  let loaded=false;
- for(const provider of ['openai-codex','openai-compatible','unknown'])await assert.rejects(()=>createPiRun({model:{provider,modelId:'m'},credential:{apiKey:'test-only-key'}},{load:async()=>{loaded=true;throw Error('must not load');}}),{code:'INVALID_MODEL'});
+ for(const provider of ['openai-compatible','unknown'])await assert.rejects(()=>createPiRun({model:{provider,modelId:'m'},credential:{apiKey:'test-only-key'}},{load:async()=>{loaded=true;throw Error('must not load');}}),{code:'INVALID_MODEL'});
  assert.equal(loaded,false);
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-model-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider:'deepseek',modelId:'model-not-in-pi'},credential:{apiKey:'test-only-key'}},{onEvent:()=>{}}),{code:'MODEL_NOT_FOUND'});

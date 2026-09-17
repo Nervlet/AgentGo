@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
 import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
-import { AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource } from './AgentProtocol';
+import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource } from './AgentProtocol';
 import { applyAgentEvent, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, copyAgentQueue, validAgentResources } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
@@ -519,7 +519,7 @@ export class AgentRuntime {
       if (record.pending || record.control || record.fork || session.snapshot?.activeRunId) throw new Error('目标会话有运行中或待确认操作，请先处理');
     }
     session.sending = true; session.error = ''; this.publish(session);
-    let apiKey = ''; let requestSent = false; let pendingCreated = false; let operationGeneration = session.generation;
+    let credential: AgentCredential | undefined = undefined; let requestSent = false; let pendingCreated = false; let operationGeneration = session.generation;
     const foregroundEpoch = this.foregroundEpoch;
     try {
       const before = this.cache.get(task.id);
@@ -571,19 +571,19 @@ export class AgentRuntime {
         preserveDraft: preserveDraft || undefined, prompt, images: images?.length ? images : undefined, accountId: account.id, model, target: this.target(task, host) };
       local.enabled = true; local.accountId = account.id; local.modelId = model.modelId; local.thinkingLevel = model.thinkingLevel; local.pending = pending; this.cache.put(local);
       session.accountId = account.id; session.modelId = model.modelId; session.thinkingLevel = model.thinkingLevel ?? '';
-      apiKey = await AgentAccountRuntime.store().readKeyForConnection(account.id);
+      credential = await this.connectionCredential(session, account);
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
         throw new Error('连接已取消');
       if (!session.connected || !session.rpc) throw new Error('连接已断开，请重连后重试发送');
       requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
-        prompt: pending.prompt, images: pending.images, model: pending.model, credential: { apiKey } });
+        prompt: pending.prompt, images: pending.images, model: pending.model, credential });
       if (!result.accepted) throw new Error('远端尚未接受消息');
       local.pending = undefined; this.cache.put(local);
       session.acceptedPrompt = pending.preserveDraft ? '' : pending.prompt;
     } catch (error) {
       const rejected = requestSent && error instanceof AgentRemoteError &&
-        ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'SDK_MISSING', 'SESSION_NOT_FOUND',
+        ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'CREDENTIAL_EXPIRED', 'SDK_MISSING', 'SESSION_NOT_FOUND',
           'RUN_ACTIVE', 'CAPACITY_EXCEEDED', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
       if ((pendingCreated && !requestSent) || rejected) {
         // Only definite non-delivery can release the outbox. Transport uncertainty retains its stable ID.
@@ -598,7 +598,12 @@ export class AgentRuntime {
       if (session.generation === operationGeneration && foregroundEpoch === this.foregroundEpoch && !session.backgroundPaused)
         session.error = message;
       throw new Error(message);
-    } finally { apiKey = ''; session.sending = false; this.publish(session); }
+    } finally { if (credential) credential.apiKey = '';  session.sending = false; this.publish(session); }
+  }
+  private async connectionCredential(session: ManagedAgent, account: AgentAccountInfo): Promise<AgentCredential> {
+    if (!session.hostId) throw new Error('远端机器尚未确定，请重新连接');
+    if (account.provider === 'openai-codex') this.requireCapability(session, 'credentials.oauth.openai-codex');
+    return AgentAccountRuntime.credentialForConnection(account.id, session.hostId);
   }
   async resources(taskId: string): Promise<AgentResource[]> {
     const session = this.session(taskId); this.requireCapability(session, 'session.resources');
@@ -635,7 +640,7 @@ export class AgentRuntime {
     if (record.control?.requestId === requestId) { record.control = undefined; this.cache.put(record); }
   }
   private rejectedControl(error: Error): boolean {
-    return error instanceof AgentRemoteError && ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'SDK_MISSING',
+    return error instanceof AgentRemoteError && ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'CREDENTIAL_EXPIRED', 'SDK_MISSING',
       'SESSION_NOT_FOUND', 'RUN_ACTIVE', 'RUN_NOT_ACTIVE', 'RUN_NOT_FOUND', 'RUN_MISMATCH', 'CAPACITY_EXCEEDED',
       'QUEUE_FULL', 'QUEUE_LIMIT', 'RUN_CONFLICT', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
   }
@@ -710,7 +715,7 @@ export class AgentRuntime {
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('请在当前任务结束后整理上下文');
     session.busy = true; session.error = ''; this.publish(session);
     const generation = session.generation; const rpc = session.rpc!;
-    let apiKey = ''; let sent = false; let requestId = ''; let created = false;
+    let credential: AgentCredential | undefined = undefined; let sent = false; let requestId = ''; let created = false;
     try {
       let record = this.cache.get(taskId);
       if (record.pending || record.fork || (record.control && record.control.kind !== 'compact'))
@@ -726,14 +731,14 @@ export class AgentRuntime {
         throw new Error('所选模型已不可用，请重新选择');
       const model: AgentModel = { provider: account.provider, modelId, baseUrl: account.baseUrl, config: account.config,
         thinkingLevel: agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel) };
-      apiKey = await AgentAccountRuntime.store().readKeyForConnection(account.id);
+      credential = await this.connectionCredential(session, account);
       if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error('连接已取消');
       created = !record.control;
       const pending: PendingAgentControl = record.control ?? { requestId: 'compact-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
         kind: 'compact', target: session.target, prompt: '' };
       requestId = pending.requestId; record.control = pending; this.cache.put(record);
       sent = true;
-      const result = await rpc.request('session.compact', { sessionId: taskId, requestId, model, credential: { apiKey } });
+      const result = await rpc.request('session.compact', { sessionId: taskId, requestId, model, credential });
       if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
       if (result.accepted !== true) throw new Error('远端未能确认上下文整理是否开始');
       this.clearControl(taskId, requestId); await this.synchronize(session);
@@ -744,7 +749,7 @@ export class AgentRuntime {
       if (requestId && ((created && !sent) || this.rejectedControl(error as Error))) this.clearControl(taskId, requestId);
       if (session.generation === generation) session.error = (error as Error).message;
       throw new Error((error as Error).message);
-    } finally { apiKey = ''; if (session.generation === generation) { session.busy = false; this.publish(session); } }
+    } finally { if (credential) credential.apiKey = '';  if (session.generation === generation) { session.busy = false; this.publish(session); } }
   }
   private async restoreFork(session: ManagedAgent, task: TaskSession): Promise<void> {
     const record = this.cache.get(task.id); const fork = record.fork;
@@ -800,15 +805,15 @@ export class AgentRuntime {
     if (!task) throw new Error('请先进入一个项目会话并连接远端 Agent，再验证账号');
     const session = this.session(task.id);
     if (!session.connected || !session.rpc) throw new Error('请先连接当前项目的远端 Agent，再验证账号');
-    let apiKey = '';
+    let credential: AgentCredential | undefined = undefined;
     try {
-      apiKey = await AgentAccountRuntime.store().readKeyForConnection(account.id);
+      credential = await this.connectionCredential(session, account);
       const model: AgentModel = { provider: account.provider,
         modelId: defaultAgentModel(account.provider), baseUrl: account.baseUrl, config: account.config };
-      const result = await session.rpc.request('credentials.check', { model, credential: { apiKey } });
+      const result = await session.rpc.request('credentials.check', { model, credential });
       // Settings verify provider access, not a particular model or its inference quota.
       return result.valid === true ? 'verified' : 'failed';
-    } finally { apiKey = ''; }
+    } finally { if (credential) credential.apiKey = '';  }
   }
   async stop(taskId: string): Promise<void> {
     const session = this.session(taskId); const runId = session.snapshot?.activeRunId;
