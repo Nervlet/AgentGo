@@ -30,7 +30,7 @@ export struct ConversationListItem {
         }.width('100%').padding({ top: 2 })
       } else if (this.row.kind === 'process') {
         ConversationProcess({ message: this.row.message, detailsInline: false,
-          onToggle: () => this.onToggleProcess(), onBeforeResize: () => this.onBeforeResize() })
+          onToggle: () => this.onToggleProcess(), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
       } else if (this.row.kind === 'markdown' && this.row.markdown) {
         MarkdownBlockView({ block: this.row.markdown })
       } else if (this.row.kind === 'toolDiff' && this.row.diff) {

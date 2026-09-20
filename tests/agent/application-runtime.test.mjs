@@ -14,7 +14,7 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
   '../storage/WorkbenchStore':{WorkbenchStore},'./ApplicationWorkbench':workbench,'./ApplicationService':{ApplicationService},'./ApplicationSettings':{ApplicationSettings},
   '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;}};}}},
   '../agent/AgentRuntime':{AgentRuntime:{configure:()=>{remoteConfigured=true;}}},
-  '../instructions/ProjectInstructionsRuntime':{ProjectInstructionsRuntime:{configure:()=>{instructionsConfigured++;},dispose:()=>{instructionsDisposed++;}}},
+  '../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{instructionsConfigured++;},dispose:()=>{instructionsDisposed++;}}},
   './PluginService':{PluginService:{initialize:()=>{initialized++;},setHosts:hosts=>seeded.push(hosts.map(host=>host.id))}}
  });
  ApplicationRuntime.configure({});ApplicationRuntime.configure({});assert.equal(localConfigured,true);assert.equal(remoteConfigured,true);assert.equal(initialized,1);assert.equal(instructionsConfigured,1);
@@ -37,7 +37,7 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
    '../agent/AgentRuntime':{AgentRuntime:{configure:()=>{}}},
    '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{if(++localAttempts===1&&failure==='local')throw Error('initialization failed');localConfigured=true;},
     manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;}};}}},
-   '../instructions/ProjectInstructionsRuntime':{ProjectInstructionsRuntime:{configure:()=>{},dispose:()=>{}}},
+   '../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{},dispose:()=>{}}},
    './PluginService':{PluginService:{initialize:()=>{if(++pluginAttempts===1&&failure==='plugin')throw Error('initialization failed');},setHosts:hosts=>{seeded=hosts.map(host=>host.id);}}}
   });
   assert.throws(()=>ApplicationRuntime.configure({}),/initialization failed/);

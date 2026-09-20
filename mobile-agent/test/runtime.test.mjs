@@ -102,3 +102,17 @@ test('real Pi Codex adapter uses native SSE with an unsigned public account refe
  assert.equal(request.headers.authorization,'Bearer '+reference);assert.equal(request.headers['chatgpt-account-id'],'account-123');
  assert.equal(request.headers.accept,'text/event-stream');
 });
+
+test('actual phone Pi receives current machine guidance in the system prompt without persisting it in messages',async()=>{
+ const seen=[],checkpoints=[];let runtime,finish;
+ runtime=createPhoneRuntime(packet=>{
+  if(packet.kind==='checkpoint'){checkpoints.push(packet.context);queueMicrotask(()=>runtime.receive({...packet,kind:'reply'}));}
+  if(packet.type?.startsWith('run.'))finish(packet);
+ },{models:{getModel:()=>model,streamSimple:(_model,context)=>{seen.push(context.systemPrompt);return stream(answer([{type:'text',text:'done'}]));}}});
+ for(const [index,machineInstructions] of ['FIRST MACHINE RULE','SECOND MACHINE RULE',''].entries()){
+  const done=new Promise(resolve=>{finish=resolve;});runtime.receive({...scope,runId:'machine-'+index,kind:'start',prompt:'hello',machineInstructions,context:'[]',selection:{provider:'test',modelId:'fake'}});
+  assert.equal((await done).type,'run.completed');await tick();
+ }
+ assert.ok(seen[0].includes('FIRST MACHINE RULE'));assert.ok(seen[1].includes('SECOND MACHINE RULE'));assert.ok(!seen[1].includes('FIRST MACHINE RULE'));assert.ok(!seen[2].includes('MACHINE RULE'));
+ assert.ok(checkpoints.every(text=>!text.includes('MACHINE RULE')));
+});

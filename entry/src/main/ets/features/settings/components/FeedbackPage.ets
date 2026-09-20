@@ -100,7 +100,7 @@ export struct FeedbackPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: '问题与反馈', description: '记录遇到的问题，也欢迎分享你的建议。', backVisible: this.rootBackVisible, onBack: this.onClose })
+      SettingsHeader({ title: '问题与反馈', description: '记录问题和建议，草稿自动保存在本机。', backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         Column({ space: 16 }) {
           Column({ space: 14 }) {
@@ -143,13 +143,14 @@ export struct FeedbackPage {
             Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
             if (!this.loaded) Button('重新读取').height(44).onClick(() => this.load())
           }
-          Row({ space: 12 }) {
-            Button('保存草稿', { type: ButtonType.Normal }).id('feedback-save').height(44).padding({ left: 18, right: 18 })
-              .borderRadius(10).backgroundColor(this.accent).fontColor(this.accentContent).fontSize(13)
-              .enabled(this.loaded).onClick(() => this.flush(true))
-            Text(this.pending ? '有未保存的更改' : this.savedAt > 0 ? '草稿已保存在本机' : '填写后自动保存草稿')
-              .fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
-          }.width('100%')
+          Row({ space: 8 }) {
+            WorkbenchIcon({ name: this.error ? 'refresh' : this.pending ? 'history' : 'check', iconSize: 16, color: $r('app.color.text_muted') })
+            Text(this.error ? '草稿尚未保存' : this.pending ? '正在保存草稿…' : this.savedAt > 0 ? '草稿已自动保存在本机' : '填写后自动保存草稿')
+              .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+            if (this.error && this.loaded) Button('重试保存', { type: ButtonType.Normal }).id('feedback-save').height(44)
+              .padding({ left: 12, right: 12 }).borderRadius(10).backgroundColor($r('app.color.raised_background'))
+              .fontColor(this.accent).fontSize(13).onClick(() => this.flush(true))
+          }.width('100%').constraintSize({ minHeight: 44 })
           Text('接收服务尚未配置。文字和截图仅保存在本机，不会上传。').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
         }.width('100%').constraintSize({ maxWidth: 760 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)

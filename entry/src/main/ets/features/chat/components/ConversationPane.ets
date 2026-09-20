@@ -21,7 +21,7 @@ import { AgentConnectionPane } from './AgentConnectionPane';
 import { ModelPickerCard } from './ModelPickerCard';
 import { ComposerTextArea } from './ComposerTextArea';
 import { modelDisplayName } from '../model/ModelPickerPresentation';
-import { ChatMessageState, updateChatMessages } from '../model/MarkdownPresentation';
+import { ChatMessageState, ChatContentBlockState, updateChatMessages } from '../model/MarkdownPresentation';
 import { ConversationListItem } from './ConversationListItem';
 import { ConversationListData, ConversationListRow } from '../model/ConversationListData';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
@@ -110,6 +110,7 @@ export struct ConversationPane {
   private anchorRows: number[] = [];
   private followByTask: Map<string, boolean> = new Map<string, boolean>();
   private expandedProcesses: Set<string> = new Set<string>();
+  private processRunning: Map<string, boolean> = new Map<string, boolean>();
   private expandedContentByTask: Map<string, Set<string>> = new Map<string, Set<string>>();
   private readingAnchorId: string = '';
   private readingAnchorOffset: number = 0;
@@ -174,10 +175,8 @@ export struct ConversationPane {
     const contentChanged = switched || this.messagesChanged(visible);
     if (contentChanged) {
       this.displayedMessages = updateChatMessages(switched ? [] : this.displayedMessages, visible);
-      this.displayedMessages.forEach((message: ChatMessageState) => {
-        if (message.kind === 'process') message.expanded = this.expandedProcesses.has(this.task.id + ':' + message.id);
-      });
       this.restoreContentDisclosure();
+      this.displayedMessages.forEach((message: ChatMessageState) => this.syncProcessDisclosure(message));
     }
     if (switched) this.navigationCache.clear();
     if (contentChanged) {
@@ -241,6 +240,22 @@ export struct ConversationPane {
     ChatTextSelection.dismiss(); this.cancelScroll();
     this.followLatest = false; this.navigationActive = false;
     this.rememberReadingAnchor(); this.rememberScrollOffset();
+  }
+
+  private syncProcessDisclosure(message: ChatMessageState): void {
+    if (message.kind !== 'process') return;
+    const key = this.task.id + ':' + message.id;
+    if (!this.inForkPreview()) {
+      const wasRunning = this.processRunning.get(key);
+      if (message.running && wasRunning !== true) this.expandedProcesses.add(key);
+      if (!message.running && wasRunning === true) {
+        this.expandedProcesses.delete(key);
+        const expanded = this.expandedContentByTask.get(this.task.id);
+        message.items.forEach((block: ChatContentBlockState) => { block.expanded = false; expanded?.delete(block.id); });
+      }
+      this.processRunning.set(key, message.running);
+    }
+    message.expanded = this.expandedProcesses.has(key);
   }
 
   private toggleProcess(message: ChatMessageState): void {
@@ -606,18 +621,29 @@ export struct ConversationPane {
   private modelPickerWidth(): number {
     return this.viewportWidth < 600 ? Math.max(120, this.viewportWidth - 16) : Math.min(380, this.viewportWidth - 24);
   }
-  private showThinking(): boolean {
-    return this.historyWidth >= 420 * this.appearance.fontSize / 14 && this.thinkingOptions().length > 1 && this.activeThinkingLevel() !== 'off';
-  }
   private measuredLabel(text: string, size: number): number {
     const context = this.getUIContext();
     return context.px2vp(Number(context.getMeasureUtils().measureTextSize({ textContent: text, fontSize: size + 'fp' }).width) || 0);
   }
+  private modelPillAvailableWidth(): number {
+    return Math.max(44, this.historyWidth - this.composerReservedWidth());
+  }
+  private modelPillLabelWidth(): number {
+    // 8vp padding, 12vp chevron, a 20vp provider mark and 4vp gaps.
+    return this.measuredLabel(modelDisplayName(this.activeModelName()) || '选择模型', 12) + (this.activeAccount() ? 48 : 24);
+  }
+  private showModelName(): boolean {
+    return this.modelPillAvailableWidth() >= Math.ceil((this.activeAccount() ? 48 : 24) + this.measuredLabel('…', 12));
+  }
+  private showThinking(): boolean {
+    // The model name gets priority; show effort only when both labels fit in full.
+    return this.thinkingOptions().length > 1 && this.activeThinkingLevel() !== 'off' &&
+      Math.ceil(this.modelPillLabelWidth() + this.measuredLabel('思考·' + agentThinkingLabel(this.activeThinkingLevel()), 11) + 4) <= this.modelPillAvailableWidth();
+  }
   private modelPillWidth(): number {
-    const contentWidth = this.measuredLabel(modelDisplayName(this.activeModelName()) || '选择模型', 12) +
-      (this.showThinking() ? this.measuredLabel('思考·' + agentThinkingLabel(this.activeThinkingLevel()), 11) + 4 : 0) +
-      (this.activeAccount() ? 20 : 0) + 32;
-    return Math.min(contentWidth, 320 * this.appearance.fontSize / 14, Math.max(44, this.historyWidth - this.composerReservedWidth()));
+    const contentWidth = this.modelPillLabelWidth() +
+      (this.showThinking() ? this.measuredLabel('思考·' + agentThinkingLabel(this.activeThinkingLevel()), 11) + 4 : 0);
+    return Math.max(44, Math.min(Math.ceil(contentWidth), this.modelPillAvailableWidth()));
   }
 
   private queueControls(): boolean { return this.running() && !this.inForkPreview() && this.capabilities.includes('runs.queue'); }
@@ -912,14 +938,12 @@ export struct ConversationPane {
           Row() {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
-                if (this.modelPillWidth() < 64) {
-                  ProviderIcon({ provider: this.activeAccount()?.provider ?? '', iconSize: 16, compact: true })
-                } else {
-                  if (this.activeAccount() && this.modelPillWidth() >= 120) ProviderIcon({ provider: this.activeAccount()?.provider ?? '', iconSize: 16, compact: true })
+                if (this.activeAccount()) ProviderIcon({ provider: this.activeAccount()?.provider ?? '', iconSize: 16, compact: true }).flexShrink(0)
+                if (this.showModelName()) {
                   Text(modelDisplayName(this.activeModelName()) || '选择模型').fontSize(12).fontColor($r('app.color.text_primary'))
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
                 }
-                if (this.showThinking() && this.modelPillWidth() >= 200 * this.appearance.fontSize / 14) {
+                if (this.showThinking()) {
                   Text('思考·' + agentThinkingLabel(this.activeThinkingLevel())).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
                 }
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 12, color: $r('app.color.text_muted') })

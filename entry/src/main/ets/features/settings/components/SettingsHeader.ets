@@ -20,7 +20,7 @@ export struct SettingsHeader {
           .accessibilityText('返回').enabled(this.actionEnabled).onClick(this.onBack)
       }
       Column({ space: 5 }) {
-        Text(this.title).fontSize(21).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+        Text(this.title).fontSize(19).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.description) Text(this.description).fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -33,7 +33,7 @@ export struct SettingsHeader {
         }.id(this.actionId).height(44).padding({ left: 12, right: 12 }).borderRadius(10)
           .backgroundColor(this.accent).enabled(this.actionEnabled).accessibilityText(this.actionLabel).onClick(this.onAction)
       }
-    }.width('100%').padding({ left: this.backVisible ? 8 : 20, right: 20, top: 18, bottom: 18 })
+    }.width('100%').padding({ left: this.backVisible ? 8 : 20, right: 20, top: 16, bottom: 16 })
       .alignItems(VerticalAlign.Center)
   }
 }

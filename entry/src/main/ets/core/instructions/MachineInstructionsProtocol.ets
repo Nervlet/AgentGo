@@ -1,4 +1,4 @@
-import { ProjectInstructionsDocument, ProjectInstructionsError, instructionsContentBytes, validateInstructionsRevision } from './ProjectInstructionsModels';
+import { MachineInstructionsDocument, MachineInstructionsError, instructionsContentBytes, validateInstructionsRevision } from './MachineInstructionsModels';
 
 export const INSTRUCTIONS_RESPONSE_PREFIX: string = 'AGENTGO_INSTRUCTIONS_V1\t';
 export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
@@ -22,8 +22,6 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "    try:",
   "        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)",
   "    except FileNotFoundError:",
-  "        if not os.path.isdir(os.path.dirname(path)):",
-  "            fail('DIRECTORY_MISSING', '项目工作目录已不存在')",
   "        return {'path': path, 'content': '', 'revision': 'missing', 'exists': False}, 0o600",
   "    except OSError as error:",
   "        if os.path.islink(path):",
@@ -58,13 +56,28 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "    finally:",
   "        os.close(descriptor)",
   "",
+  "def machine_directory(create=False):",
+  "    home = os.path.expanduser('~')",
+  "    if not os.path.isabs(home) or not os.path.isdir(home):",
+  "        fail('INVALID_TARGET', 'SSH 登录用户的主目录不可用')",
+  "    directory = home",
+  "    for part in ('.pi', 'agent'):",
+  "        directory = os.path.join(directory, part)",
+  "        if create:",
+  "            try: os.mkdir(directory, 0o700)",
+  "            except FileExistsError: pass",
+  "        try:",
+  "            info = os.lstat(directory)",
+  "        except FileNotFoundError:",
+  "            continue",
+  "        if not stat.S_ISDIR(info.st_mode):",
+  "            fail('INVALID_TARGET', '机器指令目录不是普通目录，请检查 ~/.pi/agent')",
+  "    return directory",
+  "",
   "def execute(request):",
-  "    directory = request.get('directory')",
-  "    if not isinstance(directory, str) or not (directory.startswith('/') or directory.startswith('~/')) or any(ord(ch) < 32 or ord(ch) == 127 for ch in directory):",
-  "        fail('INVALID_TARGET', '项目工作目录无效')",
-  "    directory = os.path.realpath(os.path.expanduser(directory))",
-  "    if not os.path.isdir(directory):",
-  "        fail('DIRECTORY_MISSING', '项目工作目录已不存在或无法访问')",
+  "    if 'directory' in request:",
+  "        fail('INVALID_TARGET', '机器指令使用固定路径，不能指定项目目录')",
+  "    directory = machine_directory()",
   "    path = os.path.join(directory, 'AGENTS.md')",
   "    if request.get('action') == 'read':",
   "        return snapshot(path)[0]",
@@ -81,6 +94,7 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "        fail('TOO_LARGE', 'AGENTS.md 不能超过 128 KiB')",
   "    if not isinstance(expected, str) or (expected != 'missing' and not (expected.startswith('sha256:') and len(expected) == 71 and all(ch in '0123456789abcdef' for ch in expected[7:]))):",
   "        fail('INVALID_REVISION', '请先读取当前 AGENTS.md，再保存修改')",
+  "    machine_directory(create=True)",
   "    lock_directory = os.path.expanduser('~/.nervlet/instructions-locks')",
   "    os.makedirs(lock_directory, mode=0o700, exist_ok=True)",
   "    if os.path.islink(lock_directory) or not os.path.isdir(lock_directory):",
@@ -133,7 +147,7 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "except Failure as error:",
   "    result = {'error': {'code': error.code, 'message': error.message}}",
   "except PermissionError:",
-  "    result = {'error': {'code': 'PERMISSION_DENIED', 'message': '没有权限访问项目目录或 AGENTS.md'}}",
+  "    result = {'error': {'code': 'PERMISSION_DENIED', 'message': '没有权限访问机器指令目录或 AGENTS.md'}}",
   "except (ValueError, UnicodeError):",
   "    result = {'error': {'code': 'INVALID_REQUEST', 'message': '指令文件请求或内容格式无效'}}",
   "except OSError:",
@@ -145,25 +159,25 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
 ].join('\n');
 
 interface InstructionsReplyError { code: string; message: string; }
-interface InstructionsReply { document?: ProjectInstructionsDocument; error?: InstructionsReplyError; }
+interface InstructionsReply { document?: MachineInstructionsDocument; error?: InstructionsReplyError; }
 
 export function instructionsCommand(): string {
   return "python3 -c '" + INSTRUCTIONS_REMOTE_SCRIPT.split("'").join("'\\''") + "'";
 }
-export function parseInstructionsReply(output: string): ProjectInstructionsDocument {
+export function parseInstructionsReply(output: string): MachineInstructionsDocument {
   const lines = output.split('\n').filter((line: string) => line.startsWith(INSTRUCTIONS_RESPONSE_PREFIX));
-  if (lines.length !== 1) throw new ProjectInstructionsError('INVALID_RESPONSE', '远端返回不完整，请重新读取 AGENTS.md');
+  if (lines.length !== 1) throw new MachineInstructionsError('INVALID_RESPONSE', '远端返回不完整，请重新读取 AGENTS.md');
   let reply: InstructionsReply;
   try { reply = JSON.parse(lines[0].slice(INSTRUCTIONS_RESPONSE_PREFIX.length)) as InstructionsReply; }
-  catch (_) { throw new ProjectInstructionsError('INVALID_RESPONSE', '远端返回无法解析，请重新读取 AGENTS.md'); }
+  catch (_) { throw new MachineInstructionsError('INVALID_RESPONSE', '远端返回无法解析，请重新读取 AGENTS.md'); }
   if (reply?.error && typeof reply.error.code === 'string' && typeof reply.error.message === 'string')
-    throw new ProjectInstructionsError(reply.error.code.slice(0, 80), reply.error.message.slice(0, 400));
+    throw new MachineInstructionsError(reply.error.code.slice(0, 80), reply.error.message.slice(0, 400));
   const document = reply?.document;
   if (!document || typeof document.path !== 'string' || !document.path.startsWith('/') || !document.path.endsWith('/AGENTS.md') ||
     typeof document.exists !== 'boolean' || typeof document.content !== 'string')
-    throw new ProjectInstructionsError('INVALID_RESPONSE', '远端指令文件返回无效');
+    throw new MachineInstructionsError('INVALID_RESPONSE', '远端指令文件返回无效');
   instructionsContentBytes(document.content); validateInstructionsRevision(document.revision);
   if (document.exists === (document.revision === 'missing') || (!document.exists && document.content !== ''))
-    throw new ProjectInstructionsError('INVALID_RESPONSE', '远端文件状态不一致，请重新读取');
+    throw new MachineInstructionsError('INVALID_RESPONSE', '远端文件状态不一致，请重新读取');
   return { path: document.path, content: document.content, revision: document.revision, exists: document.exists };
 }

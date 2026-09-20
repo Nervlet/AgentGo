@@ -17,6 +17,7 @@ export class NetworkProxyConfig {
 
 /** Omitted subscription fields preserve the existing encrypted secret. */
 export class NetworkProxyPatch {
+  reuseLocalSubscription?: boolean;
   enabled?: boolean;
   subscriptionUrl?: string;
   subscriptionContent?: string;
@@ -75,12 +76,22 @@ export function copyNetworkProxyConfig(value: NetworkProxyConfig): NetworkProxyC
     subscriptionContent: value.subscriptionContent, mode: value.mode, selectedNode: value.selectedNode, revision: value.revision };
 }
 
-export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: NetworkProxyPatch): NetworkProxyConfig {
+export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: NetworkProxyPatch, local?: NetworkProxyConfig): NetworkProxyConfig {
   if (!patch || Array.isArray(patch) || typeof patch !== 'object') throw new NetworkProxyOperationError('INVALID_ARGUMENT', '代理配置修改无效');
-  const fields = ['enabled', 'mode', 'selectedNode', 'subscriptionUrl', 'subscriptionContent'];
+  const fields = ['enabled', 'mode', 'selectedNode', 'subscriptionUrl', 'subscriptionContent', 'reuseLocalSubscription'];
   if (Object.keys(patch).some((key: string): boolean => !fields.includes(key)))
     throw new NetworkProxyOperationError('INVALID_ARGUMENT', '代理配置包含不支持的字段');
+  if (patch.reuseLocalSubscription !== undefined && typeof patch.reuseLocalSubscription !== 'boolean')
+    throw new NetworkProxyOperationError('INVALID_ARGUMENT', '复用订阅参数无效');
   const next = copyNetworkProxyConfig(previous);
+  if (patch.reuseLocalSubscription) {
+    if (patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined)
+      throw new NetworkProxyOperationError('INVALID_ARGUMENT', '复用本机订阅时不能同时填写其他订阅');
+    if (!local?.subscriptionUrl) throw new NetworkProxyOperationError('LOCAL_SUBSCRIPTION_MISSING', '本机尚未保存订阅链接，请先配置本机订阅');
+    next.subscriptionUrl = local.subscriptionUrl;
+    next.subscriptionContent = local.subscriptionContent;
+    next.selectedNode = local.selectedNode;
+  }
   if (patch.enabled !== undefined) next.enabled = patch.enabled;
   if (patch.mode !== undefined) next.mode = patch.mode;
   if (patch.selectedNode !== undefined) next.selectedNode = patch.selectedNode;

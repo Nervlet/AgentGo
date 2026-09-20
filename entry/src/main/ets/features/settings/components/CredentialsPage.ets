@@ -1,3 +1,5 @@
+import { SettingsSection } from './SettingsSection';
+import { SettingsSaveBar } from './SettingsSaveBar';
 import { SettingsHeader } from './SettingsHeader';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -189,9 +191,9 @@ export struct CredentialsPage {
   @Builder private action(id: string, label: string, action: () => void, icon: string = '') {
     Button({ type: ButtonType.Normal }) {
       if (icon) ActionLabel({ label, icon, textSize: 13, color: id.startsWith('credential-save') ? this.accentContent : $r('app.color.text_primary') })
-      else Text(label).fontSize(14).fontColor(id.startsWith('credential-save') ? this.accentContent : $r('app.color.text_primary'))
+      else Text(label).fontSize(13).fontColor(id.startsWith('credential-delete') ? $r('app.color.error_color') : $r('app.color.text_primary'))
     }.id(id).height(44).width('100%').padding({ left: 8, right: 8 }).borderRadius(8).accessibilityText(label)
-      .backgroundColor(id.startsWith('credential-save') ? this.accent : $r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(action)
+      .backgroundColor(id.startsWith('credential-delete') ? Color.Transparent : $r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(action)
   }
   @Builder private nameField() {
     Text('名称').fontSize(12).fontColor($r('app.color.text_secondary'))
@@ -301,7 +303,8 @@ export struct CredentialsPage {
       TextInput({ text: this.secret, placeholder: 'SSH 登录密码' }).id('credential-password').height(44).type(InputType.Password)
         .maxLength(4096).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
     }
-    this.action('credential-save-new', this.page === 'generate' ? '生成并安全保存' : '安全保存', () => this.saveNew())
+    SettingsSaveBar({ actionId: 'credential-save-new', label: this.page === 'generate' ? '生成并保存' : '保存凭据',
+      status: '凭据加密保存在本机', actionEnabled: !this.leaveConfirm, busy: this.busy, onSave: () => this.saveNew() })
   }
   @Builder private details() {
     this.nameField()
@@ -323,7 +326,8 @@ export struct CredentialsPage {
           .onChange((value: string) => { if (this.selected()?.kind === 'password') this.secret = value; else this.passphrase = value; })
       }
     }
-    this.action('credential-save-detail', '保存修改', () => this.saveDetail())
+    SettingsSaveBar({ actionId: 'credential-save-detail', status: this.editorStatus().dirty ? '有未保存的更改' : '已保存',
+      actionEnabled: this.editorStatus().dirty && !this.leaveConfirm, busy: this.busy, onSave: () => this.saveDetail() })
     if (this.selectionMode && (!this.selectionKind || this.selected()?.kind === this.selectionKind)) {
       Button('使用此凭据', { type: ButtonType.Normal }).id('credential-use-selected').height(44).width('100%').fontSize(14).borderRadius(8)
         .backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
@@ -364,12 +368,12 @@ export struct CredentialsPage {
       Scroll() {
         Column({ space: 12 }) {
           if (this.page === 'list') this.list()
-          else if (this.page === 'detail') this.details()
-          else this.editor()
+          else if (this.page === 'detail') SettingsSection({ title: '凭据信息', body: () => { this.details(); } })
+          else SettingsSection({ title: this.page === 'generate' ? '生成新密钥' : '登录凭据', body: () => { this.editor(); } })
           if (this.busy) LoadingProgress().width(24).height(24)
           if (this.error) Text(this.error).id('credential-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
           if (this.notice) Text(this.notice).id('credential-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-        }.padding({ left: 20, right: 20, bottom: 24 }).width(Math.min(this.page === 'list' ? 1000 : 680, this.viewportWidth)).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
+        }.padding({ left: 20, right: 20, bottom: 24 }).width(Math.min(this.page === 'list' ? 1100 : 760, this.viewportWidth)).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart)
     }.id('credentials-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import { fail, identifier, text } from './errors.mjs';
 import { privateDirectory, canonicalCwd, durableAppend } from './paths.mjs';
-import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS, boundRestoredConversation } from './conversation-content.mjs';
+import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS, boundRestoredConversation, planToolPreviewTrim } from './conversation-content.mjs';
 
 const finished = new Set(['run.completed','run.failed','run.stopped','run.interrupted']);
 export class EventStore extends EventEmitter {
@@ -65,7 +65,17 @@ export class EventStore extends EventEmitter {
     if (!finished.has(type) && (record.bytes + size > 64 * 1024 * 1024 || record.events.length >= 100000)) fail('STATE_LIMIT', '会话记录达到上限，请新建会话');
     if (type === 'run.started' || type.startsWith('message.') || type.startsWith('tool.') || type.startsWith('session.')) {
       const next = structuredClone(record.snapshot); const preview = {...record,snapshot:next,requests:new Map(record.requests)};this.apply(preview,event);
-      if (Buffer.byteLength(JSON.stringify(next)) > 2 * 1024 * 1024) fail('STATE_LIMIT', '会话内容较多，请新建会话');
+      const projectedBytes=Buffer.byteLength(JSON.stringify(next));
+      if (projectedBytes > 2 * 1024 * 1024) {
+        const previews=type==='session.toolPreviews'?[]:planToolPreviewTrim(record.snapshot,projectedBytes,data);
+        if(!previews.length)fail('STATE_LIMIT', '会话显示内容达到上限，请从消息处分叉或新建会话继续；完整记录已保留');
+        const trimmed=structuredClone(record.snapshot), trial={...record,snapshot:trimmed,requests:new Map(record.requests)};
+        this.apply(trial,{...event,type:'session.toolPreviews',data:{previews}});
+        this.apply(trial,event);
+        if(Buffer.byteLength(JSON.stringify(trimmed))>2*1024*1024)fail('STATE_LIMIT','会话显示内容达到上限，请从消息处分叉继续；完整记录已保留');
+        this.append(sessionId,runId,'session.toolPreviews',{previews});
+        return this.append(sessionId,runId,type,data);
+      }
     }
     durableAppend(path.join(this.directory(sessionId), 'events.jsonl'), event);record.bytes += size;
     this.apply(record, event); record.events.push(event); this.emit('event', event); return event;
@@ -73,6 +83,15 @@ export class EventStore extends EventEmitter {
   apply(record, event) {
     const s = record.snapshot, d = event.data; s.latestSeq = event.seq; s.updatedAt = event.time;
     if (event.type === 'session.created') { Object.assign(s, d); }
+    else if(event.type==='session.toolPreviews') {
+      for(const patch of d.previews) {
+        const block=s.messages.find(message=>message.id===patch.messageId)?.content?.find(block=>block.type==='toolCall'&&block.toolCallId===patch.toolCallId);
+        if(!block)fail('STATE_CORRUPT','工具预览记录不匹配');
+        if(patch.input!==undefined)block.input=patch.input;
+        if(patch.output!==undefined)block.output=patch.output;
+        if(patch.diff!==undefined)block.diff=structuredClone(patch.diff);
+      }
+    }
     else if (event.type === 'run.started') {
       s.status = 'running'; s.activeRunId = event.runId; delete s.lastError;
       record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash,...(d.operation==='compact'?{kind:'compact'}:{})});

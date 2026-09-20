@@ -1,6 +1,6 @@
 import { AppBrand } from '../../../shared/components/AppBrand';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
-import { SettingsCategory } from '../model/SettingsNavigation';
+import { SettingsCategory, SETTINGS_GROUPS, SettingsNavigationGroup, SettingsNavigationItem } from '../model/SettingsNavigation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 @Component
@@ -51,17 +51,12 @@ export struct SettingsSidebar {
         }.height(44).width('100%').border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
         Scroll() {
           Column({ space: 3 }) {
-            this.group('连接与服务')
-            this.item('connections', 'server', 'SSH 连接')
-            this.item('accounts', 'agent', '模型服务')
-            this.group('安全')
-            this.item('credentials', 'shield', '密钥与密码')
-            this.group('工作偏好')
-            this.item('terminal', 'palette', 'App 外观')
-            this.item('agents', 'file', 'AGENTS.md')
-            this.item('plugins', 'settings', '插件')
-            this.group('帮助与支持')
-            this.item('feedback', 'chat', '问题与反馈')
+            ForEach(SETTINGS_GROUPS, (group: SettingsNavigationGroup) => {
+              this.group(group.title)
+              ForEach(group.items, (entry: SettingsNavigationItem) => {
+                this.item(entry.category, entry.icon, entry.title)
+              }, (entry: SettingsNavigationItem) => entry.category)
+            }, (group: SettingsNavigationGroup) => group.title)
           }.width('100%').padding({ left: 8, right: 8, bottom: 12 })
         }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
         AppBrand({ iconSize: 26, textSize: 12 })

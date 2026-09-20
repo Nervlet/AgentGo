@@ -493,14 +493,15 @@ test('account refresh and per-session model selection never connect SSH or activ
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.writes, []);
 });
 
-test('API-key providers remain available while OAuth-only and unknown accounts are excluded from the chat model picker', async () => {
+test('configured API-key and Codex accounts are available while unsupported providers stay excluded', async () => {
   const h = harness(); h.open();
   h.behavior.accounts = [{ id: 'anthropic-key', provider: 'anthropic' },
-    { id: 'openai-key', provider: 'openai' }, { id: 'oauth-only', provider: 'openai-codex' },
+    { id: 'openai-key', provider: 'openai' }, { id: 'codex-login', provider: 'openai-codex', authType: 'oauth' },
+    { id: 'unsupported-oauth', provider: 'google-antigravity' },
     { id: 'unknown', provider: 'unknown' },
     { id: 'domestic', name: 'DeepSeek', provider: 'deepseek' }];
   await h.index.refreshAgentAccounts();
-  assert.deepEqual(plain(h.index.agentAccounts).map(account => account.id), ['anthropic-key', 'openai-key', 'domestic']);
+  assert.deepEqual(plain(h.index.agentAccounts).map(account => account.id), ['anthropic-key', 'openai-key', 'codex-login', 'domestic']);
   assert.deepEqual(h.calls.agentConnects, []);
 });
 
@@ -1101,8 +1102,11 @@ test('settings exit restores the source list mode and sidebar visibility across 
       h.index.openSettingsPage('plugins');
       assert.equal(h.index.activeSettingsPage(), 'plugins');
       h.index.updateViewportWidth(to);
-      if (exit === 'exit') h.index.exitSettings();
-      else {
+      if (exit === 'exit') {
+        h.index.exitSettings();
+        assert.equal(h.index.settingsEditors.pluginsLeaveRequest, 1);
+        h.index.finishPendingNavigation(); // Plugin editor authorizes departure after checking drafts.
+      } else {
         for (let i = 0; i < 5 && h.index.settingsPages.length > 0; i++) h.index.returnFromSettingsPage();
       }
       assert.equal(h.index.settingsPages.length, 0);
@@ -1571,4 +1575,28 @@ test('Agent rename refreshes the sidebar without overwriting an open rename form
   assert.equal(h.index.managedName, 'My unfinished title');
   assert.equal(h.index.managedTask().title, 'Renamed by Agent');
   assert.equal(h.calls.saves.length, writesBefore);
+});
+
+test('plugin navigation uses editor authorization and busy state before changing settings routes',()=>{
+ const h=harness();h.open();h.index.openSettings();h.index.openSettingsPage('plugins');h.index.openSettingsPage('plugin-proxy');
+ h.index.settingsEditors.pluginsEditorState={dirty:true,busy:false};h.index.selectSettingsCategory('accounts');
+ assert.equal(h.index.activeSettingsPage(),'plugin-proxy');assert.equal(h.index.settingsEditors.pluginsLeaveRequest,1);
+ h.index.cancelPendingNavigation();assert.equal(h.index.activeSettingsPage(),'plugin-proxy');
+ h.index.selectSettingsCategory('accounts');h.index.finishPendingNavigation();assert.equal(h.index.activeSettingsPage(),'accounts');
+ h.index.openSettingsPage('plugin-proxy');h.index.settingsEditors.pluginsEditorState={dirty:false,busy:true};h.index.exitSettings();
+ assert.equal(h.index.activeSettingsPage(),'plugin-proxy');h.index.settingsEditors.pluginsEditorState={dirty:false,busy:false};
+ h.index.onBackPress();assert.equal(h.index.settingsEditors.pluginsBack,1);assert.equal(h.index.activeSettingsPage(),'plugin-proxy');
+});
+
+
+test('instructions navigation delegates to its editor instead of showing the generic saving toast',()=>{
+ const h=harness();h.open();h.index.openAgentAccounts();h.index.settingsPages=['agents'];
+ for(const busy of [false,true]){
+  h.index.settingsEditors.instructionsEditorState={dirty:true,busy};
+  const before=h.index.settingsEditors.instructionsLeaveRequest;
+  h.index.selectSettingsCategory('plugins');
+  assert.equal(h.index.settingsEditors.instructionsLeaveRequest,before+1);
+  assert.equal(h.index.activeSettingsPage(),'agents');assert.equal(h.calls.toasts.length,0);
+  h.index.cancelPendingNavigation();
+ }
 });

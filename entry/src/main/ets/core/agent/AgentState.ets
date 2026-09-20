@@ -173,7 +173,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     (event.type === 'run.started' ? previous.activeRunId !== null : previous.activeRunId !== event.runId))) {
     throw new Error('远端运行标识不一致，需要重新同步');
   }
-  const messages = event.type.startsWith('session.') ? previous.messages : previous.messages.map((message: AgentMessage): AgentMessage => {
+  const messages = event.type.startsWith('session.') && event.type !== 'session.toolPreviews' ? previous.messages : previous.messages.map((message: AgentMessage): AgentMessage => {
     return { id: message.id, role: message.role, text: message.text, runId: message.runId, createdAt: message.createdAt,
       content: copyAgentContent(message.content), status: message.status, error: message.error, piEntryId: message.piEntryId, images: copyAgentImages(message.images) };
   });
@@ -188,6 +188,22 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     const id = 'user-' + event.runId;
     if (data.operation !== 'compact' && !messages.some((item: AgentMessage) => item.id === id))
       messages.push({ id, role: 'user', text: data.prompt ?? '', runId: event.runId ?? '', createdAt: event.time, images: copyAgentImages(data.images) });
+  } else if (event.type === 'session.toolPreviews') {
+    if (!Array.isArray(data.previews) || !data.previews.length || data.previews.length > 512)
+      throw new Error('远端工具预览无效，需要重新同步');
+    for (const patch of data.previews) {
+      if (!patch || typeof patch.messageId !== 'string' || typeof patch.toolCallId !== 'string' ||
+        (patch.input !== undefined && (typeof patch.input !== 'string' || patch.input.length > 640)) ||
+        (patch.output !== undefined && (typeof patch.output !== 'string' || patch.output.length > 640)) ||
+        !validAgentToolDiff(patch.diff) || (patch.diff !== undefined && (!!patch.diff.patch || !patch.diff.truncated)))
+        throw new Error('远端工具预览无效，需要重新同步');
+      const block = messages.find((item: AgentMessage) => item.id === patch.messageId)?.content?.find(
+        (item: AgentContentBlock) => item.type === 'toolCall' && item.toolCallId === patch.toolCallId);
+      if (!block || block.status === 'running') throw new Error('远端工具预览不匹配，需要重新同步');
+      if (patch.input !== undefined) block.input = patch.input;
+      if (patch.output !== undefined) block.output = patch.output;
+      if (patch.diff !== undefined) block.diff = copyAgentToolDiff(patch.diff);
+    }
   } else if (event.type === 'session.queue') {
     if (!data.queue || !validAgentQueue(data.queue)) throw new Error('远端消息队列无效，需要重新同步');
     next.queue = copyAgentQueue(data.queue);

@@ -1,3 +1,5 @@
+import { SettingsSection } from './SettingsSection';
+import { SettingsSaveBar } from './SettingsSaveBar';
 import { HostEditorState } from '../model/HostEditorState';
 import { CredentialInfo } from '../../../core/credentials/Credential';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -20,7 +22,7 @@ export struct HostEditor {
   private field(label: string, value: string, placeholder: string, changed: (value: string) => void) {
     Column({ space: 5 }) {
       Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      TextInput({ text: value, placeholder }).height(44).fontSize(16).borderRadius(8)
+      TextInput({ text: value, placeholder }).height(44).fontSize(14).borderRadius(10)
         .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
         .placeholderColor($r('app.color.text_muted')).onChange(changed)
     }.width('100%').alignItems(HorizontalAlign.Start)
@@ -68,22 +70,26 @@ export struct HostEditor {
   }
 
 
-  @Builder
-  private hostForm() {
-    Column({ space: 12 }) {
+  @Builder private connectionFields() {
+    Column({ space: 14 }) {
       this.field('名称', this.hostEditor.name, '例如 Mac mini', (value: string) => { this.hostEditor.name = value; })
       this.field('主机地址', this.hostEditor.address, 'IP 地址或域名', (value: string) => { this.hostEditor.address = value; })
-      this.field('用户名', this.hostEditor.username, '例如 dev', (value: string) => { this.hostEditor.username = value; })
-      this.field('端口', this.hostEditor.port, '22', (value: string) => { this.hostEditor.port = value; })
-      Text('认证方式').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      Row({ space: 12 }) {
+        Column() { this.field('用户名', this.hostEditor.username, '例如 dev', (value: string) => { this.hostEditor.username = value; }) }.layoutWeight(1)
+        Column() { this.field('端口', this.hostEditor.port, '22', (value: string) => { this.hostEditor.port = value; }) }.width(96)
+      }.width('100%')
+    }.width('100%')
+  }
+  @Builder private authenticationFields() {
+    Column({ space: 12 }) {
       Row({ space: 8 }) {
-        Button('SSH 密钥', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1)
+        Button('SSH 密钥', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1).borderRadius(10)
           .fontColor($r('app.color.text_primary')).backgroundColor(this.hostEditor.authentication === 'privateKey' ? $r('app.color.selected_background') : $r('app.color.raised_background'))
           .onClick(() => { this.hostEditor.chooseAuthentication('privateKey'); })
-        Button('密码', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1)
+        Button('密码', { type: ButtonType.Normal }).height(44).fontSize(13).layoutWeight(1).borderRadius(10)
           .fontColor($r('app.color.text_primary')).backgroundColor(this.hostEditor.authentication === 'password' ? $r('app.color.selected_background') : $r('app.color.raised_background'))
           .onClick(() => { this.hostEditor.chooseAuthentication('password'); })
-      }
+      }.width('100%')
       Text('登录凭据').fontSize(12).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
         Row() {
@@ -91,18 +97,23 @@ export struct HostEditor {
             .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
           WorkbenchIcon({ name: 'chevron-down', iconSize: 16 })
         }.width('100%')
-      }.id('host-credential-select').height(44).width('100%').padding({ left: 12, right: 12 }).borderRadius(8)
+      }.id('host-credential-select').height(44).width('100%').padding({ left: 12, right: 12 }).borderRadius(10)
         .backgroundColor($r('app.color.raised_background')).bindMenu(this.credentialMenu)
-      Text('连接验证主机指纹后使用所选凭据。凭据加密保存在本机，连接配置只记录绑定关系。')
-        .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
-      if (this.hostEditor.error) Text(this.hostEditor.error).fontSize(12).fontColor($r('app.color.error_color'))
+      Text('可复用已保存的密钥或密码，也可在连接时输入。').fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+  @Builder private hostForm() {
+    Column({ space: 16 }) {
+      SettingsSection({ title: '连接信息', body: () => { this.connectionFields(); } })
+      SettingsSection({ title: '身份认证', body: () => { this.authenticationFields(); } })
+      if (this.hostEditor.error) Text(this.hostEditor.error).fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
+      SettingsSaveBar({ actionId: 'host-save', label: '保存连接', status: this.hostEditor.dirty() ? '有未保存的更改' : this.hostEditor.id ? '已保存' : '填写连接信息后保存',
+        actionEnabled: !this.hostEditor.deleteBusy, onSave: () => this.onSave() })
       Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: '测试连接', icon: 'terminal', color: $r('app.color.text_primary'), textSize: 13 })
-      }.accessibilityText('连接测试 · 打开终端').id('host-test').width('100%').height(44).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.onTest())
-      Button('保存连接', { type: ButtonType.Normal }).id('host-save').width('100%').height(44).borderRadius(8)
-        .backgroundColor(this.appAccent).fontColor(this.appAccentContent).onClick(() => this.onSave())
-    }.padding(16).width('100%').alignItems(HorizontalAlign.Start)
+        ActionLabel({ label: '连接并打开终端', icon: 'terminal', color: $r('app.color.text_secondary'), textSize: 13 })
+      }.accessibilityText('连接并打开终端').id('host-test').height(44).padding({ left: 12, right: 12 }).borderRadius(10)
+        .backgroundColor(Color.Transparent).onClick(() => this.onTest())
+    }.padding({ left: 20, right: 20, bottom: 20 }).width('100%').alignItems(HorizontalAlign.Start)
   }
 
 

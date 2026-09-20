@@ -116,3 +116,32 @@ export function boundRestoredConversation(snapshot, limit=2*1024*1024) {
   if (bytes(snapshot) > 3*1024*1024) fail('STATE_LIMIT', '历史会话内容过大，完整记录已保留');
   return true;
 }
+
+// Reclaim display space only. Full tool events and the Pi context stay on disk.
+// Keep recent tools and anything still running intact; journal each preview change
+// so live clients and a restart reconstruct the same bounded display.
+export function planToolPreviewTrim(snapshot, projectedBytes, eventData, target=1536*1024) {
+  const bytes=value=>Buffer.byteLength(JSON.stringify(value));
+  const previews=[];
+  let reclaimed=0;
+  for(const message of snapshot.messages.slice(0,-8)) {
+    if(message.id===eventData.messageId)continue;
+    for(const block of message.content??[]) {
+      if(block.type!=='toolCall'||block.status==='running'||block.toolCallId===eventData.toolCallId)continue;
+      const patch={messageId:message.id,toolCallId:block.toolCallId};
+      for(const field of ['output','input']) {
+        if(typeof block[field]!=='string'||block[field].length<=640)continue;
+        const shortened='…（较早的工具'+(field==='output'?'输出':'输入')+'已缩短，完整记录保留在远端）\n'+
+          (field==='output'?block[field].slice(-512):block[field].slice(0,512));
+        if(bytes(shortened)<bytes(block[field]))patch[field]=shortened;
+      }
+      if(block.diff?.patch)patch.diff={...block.diff,patch:'',truncated:true};
+      if(Object.keys(patch).length===2)continue;
+      const {messageId,toolCallId,...changes}=patch;
+      reclaimed+=bytes(block)-bytes({...block,...changes});previews.push(patch);
+      if(projectedBytes-reclaimed<=target)return previews;
+      if(previews.length>=512||bytes(previews)>1024*1024)return [];
+    }
+  }
+  return projectedBytes-reclaimed<=2*1024*1024-64*1024?previews:[];
+}

@@ -59,6 +59,7 @@ export class ConversationListData implements IDataSource {
   }
   private estimate(row: ConversationListRow): number {
     if (row.kind === 'header') return 24;
+    if (row.kind === 'process' && row.message.running && row.message.expanded) return 54 + Math.min(3, row.message.items.length) * 52;
     if (row.kind === 'toolDiff' && row.diff) return 37 + row.diff.lines.length * 22;
     if (row.kind === 'toolNote') return 32;
     if (row.kind === 'markdown') {
@@ -139,7 +140,7 @@ export class ConversationListData implements IDataSource {
     messages.forEach((message: ChatMessageState) => {
       if (message.kind === 'process') {
         add(message.id + ':process', 'process', message);
-        if (message.expanded) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
+        if (message.expanded && !message.running) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
       } else if (message.role !== 'assistant') {
         add(message.id + ':message', 'message', message);
       } else if (message.blocks.length > 0 || message.error) {

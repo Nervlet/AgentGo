@@ -1,3 +1,5 @@
+import { SettingsSection } from './SettingsSection';
+import { SettingsSaveBar } from './SettingsSaveBar';
 import { CodexAccountPanel } from './CodexAccountPanel';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CodexLoginState } from '../../../core/agent/oauth/CodexOAuth';
@@ -47,6 +49,9 @@ export struct AgentAccountsPage {
   private refreshRequest: number = 0;
   @State @Watch('reportEditorState') private page: string = 'list';
   @State private selectedId: string = '';
+  private detailOrigin: string = 'list';
+  private listScroller: Scroller = new Scroller();
+  private catalogScroller: Scroller = new Scroller();
   @State @Watch('reportEditorState') private provider: AgentProvider = DEFAULT_AGENT_PROVIDER;
   @State @Watch('reportEditorState') private baseUrl: string = defaultAgentBaseUrl(DEFAULT_AGENT_PROVIDER);
   @State @Watch('reportEditorState') private config: AgentProviderConfig = defaultAgentProviderConfig(DEFAULT_AGENT_PROVIDER);
@@ -138,7 +143,7 @@ export struct AgentAccountsPage {
   private performBack(): void {
     if (this.busy) return;
     if (this.page === 'list') { this.onClose(); return; }
-    this.page = 'list'; this.selectedId = ''; this.apiKey = '';
+    this.page = this.page === 'catalog' ? 'list' : this.detailOrigin; this.selectedId = ''; this.apiKey = '';
     this.error = ''; this.notice = ''; this.deleting = false; this.reportEditorState();
   }
   private async initialize(): Promise<void> {
@@ -153,6 +158,7 @@ export struct AgentAccountsPage {
     } finally { this.busy = false; }
   }
   private open(target: string): void {
+    if (this.page === 'list' || this.page === 'catalog') this.detailOrigin = this.page;
     if (target === 'openai-codex') { this.page = 'codex'; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
     if (!validAgentProvider(target)) return;
     const provider = target as AgentProvider;
@@ -341,14 +347,8 @@ export struct AgentAccountsPage {
   @Builder private fieldLabel(label: string) {
     Text(label).fontSize(12).fontColor($r('app.color.text_secondary'))
   }
-  @Builder private editor() {
-    Row({ space: 12 }) {
-      ProviderIcon({ provider: this.provider, iconSize: 30 })
-      Column({ space: 4 }) {
-        Text(agentProviderLabel(this.provider)).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text(this.providerStatus(this.provider)).fontSize(12).fontColor($r('app.color.text_secondary'))
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-    }.width('100%').padding({ bottom: 12 })
+  @Builder private authenticationFields() {
+    Column({ space: 10 }) {
     Text(this.canKeepKey() ? 'API Key / Token · 留空保留已有凭据' : 'API Key / Token')
       .id('agent-provider-key-label').fontSize(12).fontColor($r('app.color.text_secondary'))
     TextInput({ text: this.apiKey, placeholder: !validAgentProvider(this.provider) ? '请先选择支持的供应商' :
@@ -362,6 +362,17 @@ export struct AgentAccountsPage {
       Text('Key 加密保存在手机。更换服务地址或连接配置时，需要重新填写 Key。')
         .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
     }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+  @Builder private editor() {
+    Row({ space: 12 }) {
+      ProviderIcon({ provider: this.provider, iconSize: 30 })
+      Column({ space: 4 }) {
+        Text(agentProviderLabel(this.provider)).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(this.providerStatus(this.provider)).fontSize(12).fontColor($r('app.color.text_secondary'))
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ bottom: 12 })
+    SettingsSection({ title: '访问凭据', body: () => { this.authenticationFields(); } })
     if (!this.profile().baseUrlRequired && this.profile().configFields.length === 0) {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 6 }) {
@@ -388,14 +399,10 @@ export struct AgentAccountsPage {
       }, (field: AgentProviderConfigField) => this.provider + '-' + field.key)
     }
     Text('保存后，可在聊天中选择该供应商支持的模型。').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
-    Row({ space: 10 }) {
-      Button('保存配置', { type: ButtonType.Normal }).id('agent-account-save').height(44).padding({ left: 18, right: 18 })
-        .borderRadius(9).backgroundColor(this.accent).fontColor(this.accentContent).fontSize(13)
-        .enabled(this.canSave() && !this.busy && !this.leaveConfirm).onClick(() => this.save())
-      Button('返回', { type: ButtonType.Normal }).height(44).padding({ left: 16, right: 16 }).borderRadius(9)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_secondary')).fontSize(13)
-        .enabled(!this.busy && !this.leaveConfirm).onClick(() => this.back())
-    }.width('100%').padding({ top: 6, bottom: 10 })
+    SettingsSaveBar({ actionId: 'agent-account-save', label: '保存配置',
+      status: this.editorStatus().dirty ? '有未保存的更改' : this.selected() ? '配置已保存' : '填写凭据后保存',
+      actionEnabled: this.canSave() && !this.leaveConfirm && (this.editorStatus().dirty || !this.selected()), busy: this.busy,
+      onSave: () => this.save() })
     if (validAgentProvider(this.provider) && !agentSupportsValidation(this.provider)) {
       Text('无需先验证，保存后可直接用于任务。这里不会发送生成请求。')
         .id('agent-account-validation-unavailable').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
@@ -418,7 +425,7 @@ export struct AgentAccountsPage {
       Button('清除本机配置', { type: ButtonType.Normal }).id('agent-account-delete').height(44).padding({ left: 0, right: 12 })
         .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(12).onClick(() => { this.deleting = !this.deleting; })
       if (this.deleting) {
-        Text('清除该供应商的本地配置和 Key。供应商会保留在列表中，正在远端运行的任务不受影响。')
+        Text('清除本机凭据后，可在“添加服务”中重新配置。正在远端运行的任务不受影响。')
           .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
         this.action('agent-account-delete-confirm', '确认清除', () => this.remove(), 'trash')
       }
@@ -431,7 +438,7 @@ export struct AgentAccountsPage {
         if (this.busy) LoadingProgress().width(24).height(24)
         if (this.error) Text(this.error).id('agent-account-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
         if (this.notice) Text(this.notice).id('agent-account-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-      }.width('100%').constraintSize({ maxWidth: 720 }).padding(20).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
+      }.width('100%').constraintSize({ maxWidth: 760 }).padding(20).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
     }.layoutWeight(1).height('100%').align(Alignment.TopStart)
   }
   build() {
@@ -459,7 +466,7 @@ export struct AgentAccountsPage {
         }.width('100%').padding({ left: 20, right: 20 })
       }
       Row() {
-        Scroll() { this.providerList() }.id('agent-providers-list').width('100%').height('100%')
+        Scroll(this.page === 'catalog' ? this.catalogScroller : this.listScroller) { this.providerList() }.id('agent-providers-list').width('100%').height('100%')
           .visibility(this.page !== 'detail' && this.page !== 'codex' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
         if (this.page === 'detail') this.content()
         CodexAccountPanel({ accounts: this.items, hosts: this.hosts, discardRequest: this.codexDiscard, blocked: this.leaveConfirm,

@@ -1,4 +1,5 @@
-import fs from 'node:fs';
+import { createCodexFailureTracker } from './codex-failure.mjs';
+import { agentInstructions } from './instructions.mjs';
 import path from 'node:path';
 import { privateDirectory } from './paths.mjs';
 import { RemoteError, fail } from './errors.mjs';
@@ -24,11 +25,6 @@ export async function loadPi() {
     fail(['ERR_MODULE_NOT_FOUND','MODULE_NOT_FOUND'].includes(error.code)?'SDK_MISSING':'SDK_INCOMPATIBLE','Pi 运行组件未完整安装或版本不兼容，请重新准备远端组件');
   }
 }
-function projectContext(cwd) {
-  const file=path.join(cwd,'AGENTS.md');
-  try {const stat=fs.lstatSync(file);if(!stat.isFile()||stat.size>128*1024)return [];return [{path:file,content:fs.readFileSync(file,'utf8')}];}
-  catch{return [];}
-}
 // SDK-specific logic is isolated here; the App protocol never forwards Pi internal events.
 export async function createPiRun(config, {onEvent,load=loadPi}={}) {
   const selection=normalizeModel(config.model);
@@ -50,15 +46,22 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     compaction:{enabled:true},retry:{enabled:true,maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[]
   });
-  const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai,credential);
+  const codexFailure=createCodexFailureTracker();let lastCodexFailure;
+  const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai,credential,codexFailure);
   const images=modelImages(model,config.images);
   const privacy={name:'nervlet-credential-privacy',factory(pi){
-    pi.on('message_end',event=>({message:redact(selection.provider==='openai-codex' && event.message?.role==='assistant' && event.message.stopReason==='error'
-      ? {...event.message,errorMessage:'Codex 请求失败，请在手机刷新登录授权后重新发起任务，并检查网络与账号权限'} : event.message,apiKey)}));
+    pi.on('message_end',event=>{
+      let message=event.message;
+      if(selection.provider==='openai-codex' && message?.role==='assistant') {
+        lastCodexFailure=message.stopReason==='error'?codexFailure.classify(message.errorMessage):undefined;
+        if(lastCodexFailure)message={...message,errorMessage:lastCodexFailure.message};
+      }
+      return {message:redact(message,apiKey)};
+    });
   }};
   const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
     extensionFactories:[privacy,...builtinExtensionFactories()],
-    agentsFilesOverride:()=>({agentsFiles:projectContext(config.cwd)}),
+    agentsFilesOverride:()=>({agentsFiles:agentInstructions(config.cwd,config.resourceHome)}),
     systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.']
   });
   const loadedExtensions=resourceLoader.getExtensions();
@@ -95,8 +98,12 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
       await session.prompt(config.prompt,{expandPromptTemplates:true,images,source:'rpc'});
       if(extensionError)fail('PLUGIN_EXECUTION_FAILED','内置组件执行失败，任务已停止');
       const last=[...session.messages].reverse().find(message=>message.role==='assistant');
-      if(last?.stopReason==='error')fail('PROVIDER_ERROR',selection.provider==='openai-codex' ?
-        'Codex 请求失败，请在手机刷新登录授权后重新发起任务，并检查网络与账号权限' : '模型请求失败，请检查凭据、模型名称或远端网络');
+      if(last?.stopReason==='error') {
+        if(selection.provider==='openai-codex') {
+          const failure=lastCodexFailure??codexFailure.classify(last.errorMessage);fail(failure.code,failure.message);
+        }
+        fail('PROVIDER_ERROR','模型请求失败，请检查凭据、模型名称或远端网络');
+      }
       if(last?.stopReason==='aborted')fail('RUN_ABORTED','任务已中断');
     },
     abort:()=>session.abort(),

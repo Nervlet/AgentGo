@@ -241,6 +241,7 @@ struct Index {
     if (this.activeSettingsPage() === 'credentials') { this.settingsEditors.credentialsBack += 1; return true; }
     if (this.activeSettingsPage() === 'accounts') { this.settingsEditors.accountsBack += 1; return true; }
     if (this.activeSettingsPage() === 'agents') { this.settingsEditors.instructionsBack += 1; return true; }
+    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') { this.settingsEditors.pluginsBack += 1; return true; }
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
@@ -444,7 +445,7 @@ struct Index {
   }
 
   private navigateSafely(action: () => void): void {
-    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy || this.settingsEditors.instructionsEditorState.busy) {
+    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy || this.settingsEditors.pluginsEditorState.busy) {
       this.toast('正在保存，请稍候'); return;
     }
     this.dismissKeyboard();
@@ -456,6 +457,9 @@ struct Index {
     }
     if (this.activeSettingsPage() === 'agents') {
       this.pendingNavigation = action; this.settingsEditors.instructionsLeaveRequest += 1; return;
+    }
+    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
+      this.pendingNavigation = action; this.settingsEditors.pluginsLeaveRequest += 1; return;
     }
     if (this.projectPageOpen) {
       if (!this.projectInDialog) this.ensureProjectNavigation();
@@ -724,7 +728,7 @@ struct Index {
   private returnFromSettingsPage(): void {
     if (this.hostEditor.deleteBusy) return;
     if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return; }
-    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents') { this.popSettingsPage(); return; }
+    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents' || this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') { this.popSettingsPage(); return; }
     this.navigateSafely(() => this.popSettingsPage());
   }
 

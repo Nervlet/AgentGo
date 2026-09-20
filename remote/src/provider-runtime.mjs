@@ -39,7 +39,7 @@ export function installProviderFetchGuard(radiusGateway) {
   };
 }
 
-export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credential) {
+export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credential, codexFailure) {
   if (selection.provider === 'openai-codex') normalizeCredential(selection,credential);
   const modelRuntime=await sdk.ModelRuntime.create({credentials:new ai.InMemoryCredentialStore(),
     modelsStore:new ai.InMemoryModelsStore(),modelsPath:null,allowModelNetwork:false,refreshOnCreate:false});
@@ -88,8 +88,13 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credent
   modelRuntime.streamSimple=(requestModel,context,options={})=>{
     const scoped={...options,env:{...options.env,...proxyProviderEnvironment(),...env}};
     if (provider === 'openai-codex') {
+      codexFailure?.reset();
       normalizeCredential(selection,credential);
       scoped.transport='sse';
+      scoped.onResponse=async(metadata,requestModel)=>{
+        codexFailure?.response(metadata.status);
+        await options.onResponse?.(metadata,requestModel);
+      };
     }
     if (requestModel.api==='google-generative-ai' || requestModel.api==='google-vertex') {
       // These SDKs reject any custom options.fetch, then use globalThis.fetch.

@@ -11,7 +11,7 @@ export function harness(saved={}) {
  async status(){return {...new NetworkProxyStatus(),state:running?'running':'disabled',node:chosen,nodes:[{name:'node-a',type:'http',delay:-1},{name:'node-b',type:'http',delay:-1}]};}
  async select(n){chosen=n;return this.status();} async test(){return this.status();}async dispose(){running=false;calls.push(['dispose']);}
  }
- class Remote{async request(host,method,params){remoteCalls.push({host,method,params});return {status:params.config?.enabled===false?'disabled':'ready',selectedNode:params.node||'remote-node',updatedAt:123,nodes:[{name:'remote-node',type:'http'}]};}dispose(){}}
+ class Remote{async request(host,method,params){remoteCalls.push(structuredClone({host,method,params}));return {status:params.config?.enabled===false?'disabled':'ready',selectedNode:params.node||'remote-node',updatedAt:123,nodes:[{name:'remote-node',type:'http'}]};}dispose(){}}
  const {NetworkProxyRuntime:runtime}=loadEts('entry/src/main/ets/core/network/NetworkProxyRuntime.ets',{
  '../credentials/CredentialRuntime':{CredentialRuntime:{configure(){}}},'./NetworkProxyModels':models,'./NetworkProxyStore':{NetworkProxyStore:Store},'./NetworkProxyNative':{NetworkProxyNative:Native},'./NetworkProxyRemote':{NetworkProxyRemote:Remote},'./NetworkProxySubscription':{fetchProxySubscription:async()=>{downloads++;return 'downloaded-yaml';}}
  });

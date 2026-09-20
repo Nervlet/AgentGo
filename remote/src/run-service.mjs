@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {sdkAvailable} from './dependencies.mjs';
 export {sdkAvailable};
-import { fail, text } from './errors.mjs';
+import { fail, text, RemoteError } from './errors.mjs';
 import { normalizeModel, normalizeCredential } from './model.mjs';
 import { workerEnvironment } from './environment.mjs';
 import {readLease,writeLease,clearLease,processAlive} from './worker-leases.mjs';
@@ -145,8 +145,11 @@ export class RunService {
         running.result = running.stopping ? {type:'run.stopped',data:{reason:'用户停止'}}
           : message.error ? {type:'run.failed',data:message.error} : {type:'run.completed',data:{}};
       }
-    } catch {
-      running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行状态，任务已停止'}};
+    } catch (error) {
+      const data=error instanceof RemoteError && error.code==='STATE_LIMIT'
+        ? {code:error.code,message:error.message}
+        : {code:'STATE_WRITE_FAILED',message:'无法保存执行状态，任务已停止'};
+      running.result={type:'run.failed',data};
       this.kill(running);
     }
   }

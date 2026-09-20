@@ -90,7 +90,13 @@ export class NetworkProxyRuntime {
     const captured = JSON.parse(JSON.stringify(patch)) as NetworkProxyPatch;
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
       const previous = await current.loadConfig(target); current.assertRevision(previous, expectedRevision);
-      const next = mergeNetworkProxyPatch(previous, captured);
+      let local: NetworkProxyConfig | undefined;
+      if (captured.reuseLocalSubscription === true) {
+        if (target === 'local') throw new NetworkProxyOperationError('INVALID_ARGUMENT', '请选择需要复用订阅的 SSH 机器');
+        current.host(target);
+        local = await current.serial('local', async (): Promise<NetworkProxyConfig> => current.loadConfig('local'));
+      }
+      const next = mergeNetworkProxyPatch(previous, captured, local);
       await current.apply(target, next, false); return current.snapshot(target);
     });
   }

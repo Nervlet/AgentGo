@@ -10,7 +10,7 @@ const plain=v=>JSON.parse(JSON.stringify(v));
 const definitions=loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
 const validation=loadEts('entry/src/main/ets/core/application/CapabilityValidation.ets',{'./CapabilityDefinitions':definitions});
 const workbenchModel=loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets',{'../workspace/WorkbenchModels':model});
-const instructionsModel=loadEts('entry/src/main/ets/core/instructions/ProjectInstructionsModels.ets');
+const instructionsModel=loadEts('entry/src/main/ets/core/instructions/MachineInstructionsModels.ets');
 function harness(){
  let state=model.emptyWorkbench(),ready=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences();
  const sent=[],calls=[],views=new Map(),pluginCalls=[],instructionCalls=[];let revision=1;
@@ -26,15 +26,15 @@ function harness(){
  const plugins={PluginService:{list:async()=>[{id:'network-proxy',name:'网络代理',targets:[{targetId:'local'}]}],get:pluginGet,
   configure:(id,target,patch,expected)=>pluginMutate('configure',id,target,patch,expected),update:(id,target,expected)=>pluginMutate('update',id,target,{},expected),
   selectNode:(id,target,node,expected)=>pluginMutate('select',id,target,{node},expected),test:(id,target)=>pluginMutate('test',id,target,{},undefined)}};
- let instructions={path:'/work/app/AGENTS.md',content:'# Original',revision:'sha256:'+'1'.repeat(64),exists:true};
- const projectInstructions={ProjectInstructionsRuntime:{read:async target=>{instructionCalls.push({name:'read',target:plain(target)});return plain(instructions);},write:async(target,content,expectedRevision)=>{
+ let instructions={path:'/home/dev/.pi/agent/AGENTS.md',content:'# Original',revision:'sha256:'+'1'.repeat(64),exists:true};
+ const machineInstructions={MachineInstructionsRuntime:{read:async target=>{instructionCalls.push({name:'read',target:plain(target)});return plain(instructions);},write:async(target,content,expectedRevision)=>{
   instructionCalls.push({name:'write',target:plain(target),content,expectedRevision});instructionsModel.validateInstructionsRevision(expectedRevision);instructionsModel.instructionsContentBytes(content);
   if(expectedRevision!==instructions.revision)throw Error('REVISION_CONFLICT: 指令已更新');instructions={...instructions,content,revision:'sha256:'+'2'.repeat(64)};return plain(instructions);
  }}};
  const manager={view:id=>views.get(id)||{busy:false,connected:false},open:task=>manager.view(task.id),send:async(task,host,preserve)=>sent.push({task:plain(task),host:plain(host),preserve}),stop:async id=>calls.push(id),selectModel:async(...args)=>calls.push(args)};
  const accounts=[{id:'account-1',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'private-credential',apiKey:'private-key'}];
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
- './CapabilityValidation':validation,'./PluginService':plugins,'../instructions/ProjectInstructionsRuntime':projectInstructions,'../instructions/ProjectInstructionsModels':instructionsModel,
+ './CapabilityValidation':validation,'./PluginService':plugins,'../instructions/MachineInstructionsRuntime':machineInstructions,'../instructions/MachineInstructionsModels':instructionsModel,
  '../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},
  '../agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>accounts})}},'../agent/AgentAccount':agentAccountModel,
  '../agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
@@ -92,15 +92,17 @@ test('plugin tools route explicit IDs and string revisions through the shared se
  await assert.rejects(h.service.execute('get_plugin_config',{targetId:'guessed-host',pluginId:'network-proxy'},'source'),/找不到机器/);
 });
 
-test('project instruction tools resolve the saved project location and require the current string revision',async()=>{
+test('machine instruction tools resolve a host without a project and require the current string revision',async()=>{
  const h=harness();const host={id:'ssh-1',name:'Saved host',hostname:'example.test',port:22,username:'dev',credentialId:'ssh-secret'};
- const project=model.bindProjectLocation(model.newProject('app'),host,'/work/app');h.replace({...model.emptyWorkbench(),hosts:[host],projects:[project]});
- const before=JSON.parse(await h.service.execute('read_project_instructions',{projectId:project.id},'source'));
- assert.equal(before.path,'/work/app/AGENTS.md');assert.equal(h.instructionCalls[0].target.host.id,'ssh-1');assert.equal(h.instructionCalls[0].target.directory,'/work/app');
- const result=JSON.parse(await h.service.execute('write_project_instructions',{projectId:project.id,content:'# Updated',expectedRevision:before.revision},'source'));
+ h.replace({...model.emptyWorkbench(),hosts:[host]});
+ const before=JSON.parse(await h.service.execute('read_machine_instructions',{targetId:host.id},'source'));
+ assert.equal(before.path,'/home/dev/.pi/agent/AGENTS.md');assert.equal(h.instructionCalls[0].target.host.id,'ssh-1');assert.equal(h.instructionCalls[0].target.directory,undefined);
+ const result=JSON.parse(await h.service.execute('write_machine_instructions',{targetId:host.id,content:'# Updated',expectedRevision:before.revision},'source'));
  assert.equal(result.content,'# Updated');assert.notEqual(result.revision,before.revision);assert.equal(h.instructionCalls[1].expectedRevision,before.revision);
- await assert.rejects(h.service.execute('write_project_instructions',{projectId:project.id,content:'stale',expectedRevision:before.revision},'source'),/REVISION_CONFLICT/);
- await assert.rejects(h.service.execute('read_project_instructions',{projectId:'guessed-project'},'source'),/不存在/);
+ await assert.rejects(h.service.execute('write_machine_instructions',{targetId:host.id,content:'stale',expectedRevision:before.revision},'source'),/REVISION_CONFLICT/);
+ await assert.rejects(h.service.execute('read_machine_instructions',{targetId:'guessed-host'},'source'),/不存在/);
+ await h.service.execute('read_machine_instructions',{targetId:'local'},'source');assert.equal(h.instructionCalls.at(-1).target.host,undefined);
+ await assert.rejects(h.service.execute('read_machine_instructions',{projectId:'project-1'},'source'),/参数/);
  assert.ok(!JSON.stringify(result).includes('ssh-secret'));
 });
 
@@ -108,7 +110,7 @@ test('native capability validation rejects wrong revisions and unknown fields be
  const h=harness();
  for(const args of [{targetId:'local',pluginId:'network-proxy',expectedRevision:3},{targetId:'local',pluginId:'network-proxy',config:{enabled:true}},{targetId:'local',pluginId:'unexpected'}])
   await assert.rejects(h.service.execute('configure_plugin',args,'source'),/参数/);
- await assert.rejects(h.service.execute('write_project_instructions',{projectId:'project-1',content:'replacement'},'source'),/expectedRevision/);
+ await assert.rejects(h.service.execute('write_machine_instructions',{targetId:'local',content:'replacement'},'source'),/expectedRevision/);
  await assert.rejects(h.service.execute('unknown_tool',{},'source'),/不支持/);
  assert.equal(h.pluginCalls.length,0);assert.equal(h.instructionCalls.length,0);
 });

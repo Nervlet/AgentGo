@@ -5,38 +5,46 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadEts } from '../helpers/ets-loader.mjs';
-const models = loadEts('entry/src/main/ets/core/instructions/ProjectInstructionsModels.ets');
-const protocol = loadEts('entry/src/main/ets/core/instructions/ProjectInstructionsProtocol.ets', { './ProjectInstructionsModels': models });
+const models = loadEts('entry/src/main/ets/core/instructions/MachineInstructionsModels.ets');
+const protocol = loadEts('entry/src/main/ets/core/instructions/MachineInstructionsProtocol.ets', { './MachineInstructionsModels': models });
 const host = { id: 'host-a', name: 'Host', hostname: 'example.test', port: 22, username: 'me', authentication: 'privateKey', credentialId: 'key' };
-const project = { id: 'project-a', name: 'Project', defaultLocationId: 'location', locations: [{ id: 'location', hostId: host.id, directory: '/project with spaces' }] };
 function fixture(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-instructions-'));
-  const directory = path.join(home, "project with 'quotes' and 中文"); fs.mkdirSync(directory);
+  const directory = path.join(home, '.pi', 'agent'); fs.mkdirSync(directory, {recursive:true});
   const file = path.join(directory, 'AGENTS.md');
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   function run(request, prefix = '', shell = false) {
     const executable = shell ? '/bin/sh' : '/usr/bin/python3';
     const args = shell ? ['-c', protocol.instructionsCommand()] : ['-c', prefix + protocol.INSTRUCTIONS_REMOTE_SCRIPT];
-    const result = spawnSync(executable, args, { input: JSON.stringify({ directory, ...request }), encoding: 'utf8',
+    const result = spawnSync(executable, args, { input: JSON.stringify(request), encoding: 'utf8',
       env: { ...process.env, HOME: home }, timeout: 10000, maxBuffer: 2 * 1024 * 1024 });
     assert.equal(result.error, undefined); assert.equal(result.status, 0, result.stderr);
     return protocol.parseInstructionsReply(result.stdout);
   }
   return { home, directory, file, run };
 }
-test('shared target resolution rejects removed or ambiguous addresses and measures real UTF-8 bytes', () => {
-  const target = models.resolveInstructionsTarget([project], [host], project.id);
-  assert.equal(target.directory, project.locations[0].directory); target.host.hostname = 'mutated'; assert.equal(host.hostname, 'example.test');
-  for (const [projects, hosts, id] of [[[], [host], project.id], [[project], [], project.id], [[project], [{ ...host, removed: true }], project.id],
-    [[{ ...project, locations: [] }], [host], project.id], [[{ ...project, locations: [...project.locations, { ...project.locations[0], id: 'other' }] }], [host], project.id]]) {
-    assert.throws(() => models.resolveInstructionsTarget(projects, hosts, id));
-  }
-  const retired = { ...project, locations: [...project.locations, { id: 'retired', hostId: 'gone', directory: '/gone', retired: true }] };
-  assert.equal(models.resolveInstructionsTarget([retired], [host], project.id).directory, project.locations[0].directory);
-  assert.throws(() => models.validateInstructionsTarget({ ...target, directory: 'relative' }));
-  assert.throws(() => models.validateInstructionsTarget({ ...target, directory: '/project\nother' }));
+test('machine targets need no project, retain SSH identity and reject removed or mismatched hosts', () => {
+  const target = models.resolveInstructionsTarget([host], host.id);
+  assert.equal(target.targetId, host.id); assert.equal(target.directory, undefined);
+  target.host.hostname = 'mutated'; assert.equal(host.hostname, 'example.test');
+  assert.equal(models.resolveInstructionsTarget([], 'local').host, undefined);
+  for (const hosts of [[], [{ ...host, removed:true }]]) assert.throws(() => models.resolveInstructionsTarget(hosts, host.id));
+  for (const invalid of [{...target,targetId:'other'}, {...target,targetId:'local'}, {...target,host:undefined}]) assert.throws(() => models.validateInstructionsTarget(invalid));
+  assert.notEqual(models.instructionsTargetKey(target),models.instructionsTargetKey({...target,host:{...target.host,username:'other'}}));
   assert.equal(models.instructionsContentBytes('🌏'.repeat(128 * 1024 / 4)), 128 * 1024);
   for (const text of ['🌏'.repeat(128 * 1024 / 4 + 1), '中'.repeat(45000), '\uD800', 'text\0secret']) assert.throws(() => models.instructionsContentBytes(text));
+});
+test('fixed machine path is read without creation, created on save and never touches project instructions', t => {
+  const f = fixture(t); fs.rmSync(path.join(f.home,'.pi'),{recursive:true});
+  const project = path.join(f.home,'project'); fs.mkdirSync(project); fs.writeFileSync(path.join(project,'AGENTS.md'),'project rules');
+  const before = f.run({action:'read'}); assert.equal(before.path,f.file); assert.equal(before.revision,'missing');
+  assert.equal(fs.existsSync(f.directory),false);
+  f.run({action:'write',content:'machine rules',expectedRevision:'missing'});
+  assert.equal(fs.readFileSync(f.file,'utf8'),'machine rules');
+  assert.equal(fs.readFileSync(path.join(project,'AGENTS.md'),'utf8'),'project rules');
+  assert.throws(()=>f.run({action:'write',directory:project,content:'overwrite',expectedRevision:'missing'}),e=>e.code==='INVALID_TARGET');
+  fs.rmSync(path.join(f.home,'.pi'),{recursive:true}); fs.symlinkSync(project,path.join(f.home,'.pi'));
+  assert.throws(()=>f.run({action:'read'}),e=>e.code==='INVALID_TARGET');
 });
 test('missing file differs from unreadable, non-UTF8, oversized and non-file content', t => {
   const f = fixture(t); const missing = f.run({ action: 'read' });
@@ -47,7 +55,7 @@ test('missing file differs from unreadable, non-UTF8, oversized and non-file con
   fs.rmdirSync(f.file); fs.writeFileSync(f.file, 'private'); fs.chmodSync(f.file, 0);
   if (process.getuid?.() !== 0) assert.throws(() => f.run({ action: 'read' }), error => error.code === 'PERMISSION_DENIED');
   fs.chmodSync(f.file, 0o600);
-  assert.throws(() => f.run({ action: 'read', directory: path.join(f.home, 'missing') }), error => error.code === 'DIRECTORY_MISSING');
+  assert.throws(() => f.run({ action: 'read', directory: path.join(f.home, 'missing') }), error => error.code === 'INVALID_TARGET');
 });
 test('create and atomic replace preserve bytes, quotes and permissions through actual shell command', t => {
   const f = fixture(t); const text = '# 工作约定\nUse \u0060npm test\u0060; keep $HOME and $(echo nope) literal.\n🌏\n';
@@ -67,7 +75,7 @@ test('external changes and create/delete conflicts never overwrite a different r
   fs.unlinkSync(f.file); assert.throws(() => f.run({ action: 'write', content: 'stale draft', expectedRevision: old.revision }), error => error.code === 'CONFLICT');
   assert.equal(fs.existsSync(f.file), false);
 });
-test('symlink AGENTS.md cannot redirect reads or writes outside bound project', t => {
+test('symlink AGENTS.md cannot redirect reads or writes outside machine instructions', t => {
   const f = fixture(t), outside = path.join(f.home, 'outside.md'); fs.writeFileSync(outside, 'outside'); fs.symlinkSync(outside, f.file);
   assert.throws(() => f.run({ action: 'read' }), error => error.code === 'SYMLINK');
   assert.throws(() => f.run({ action: 'write', content: 'replace', expectedRevision: 'missing' }), error => error.code === 'SYMLINK');

@@ -104,3 +104,10 @@ test('reasoning level passes to the worker and participates in durable request i
  assert.equal(start(restored.runs,{model:selected}).runId,first.runId);assert.equal(restored.children.length,0);
  assert.throws(()=>start(restored.runs,{model}),{code:'REQUEST_CONFLICT'});
 });
+
+ test('snapshot capacity errors remain actionable instead of pretending disk writes failed',t=>{
+ const {store}=fixture(t),{runs,children}=service(store);start(runs);
+ children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'large',delta:'x'.repeat(2*1024*1024)}});
+ const snapshot=store.snapshot('s1');assert.equal(snapshot.status,'failed');
+ assert.equal(snapshot.lastError.code,'STATE_LIMIT');assert.doesNotMatch(snapshot.lastError.message,/无法保存/);
+ });

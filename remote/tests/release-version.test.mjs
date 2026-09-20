@@ -6,6 +6,6 @@ import {VERSION as PACKAGE_VERSION, validateLock} from '../../scripts/prepare-ag
 test('daemon and packaged release versions are synchronized for the idle upgrade gate',async()=>{
  const pkg=JSON.parse(await fs.readFile(new URL('../package.json',import.meta.url),'utf8'));
  const lock=JSON.parse(await fs.readFile(new URL('../package-lock.json',import.meta.url),'utf8'));
- assert.equal(VERSION,'0.1.10');assert.equal(PACKAGE_VERSION,VERSION);assert.equal(pkg.version,VERSION);
+ assert.equal(VERSION,'0.1.13');assert.equal(PACKAGE_VERSION,VERSION);assert.equal(pkg.version,VERSION);
  assert.equal(lock.version,VERSION);assert.equal(lock.packages[''].version,VERSION);assert.equal(validateLock(pkg,lock),'0.85.1');
 });

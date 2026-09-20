@@ -1,3 +1,5 @@
+import { SettingsSaveBar } from './SettingsSaveBar';
+import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { NetworkProxyPatch, NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
 import { PluginService, PluginSnapshot, PluginOperationResult } from '../../../core/application/PluginService';
@@ -19,6 +21,15 @@ export struct BuiltinPluginsPage {
   @Prop viewportWidth: number = 680;
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @Prop @Watch('networkVisibilityChanged') showNetwork: boolean = false;
+  @Prop @Watch('requestLeave') leaveRequest: number = 0;
+  @Prop @Watch('back') backRequest: number = 0;
+  onClose: () => void = (): void => {};
+  onEditorState: (state: EditorStatus) => void = (_state: EditorStatus): void => {};
+  onLeaveAllowed: (id: number) => void = (_id: number): void => {};
+  onLeaveCancelled: (id: number) => void = (_id: number): void => {};
+  @State private catalogStates: PluginSnapshot[] = [];
+  @State private leaveConfirm: boolean = false;
+  private pendingLeave: number = 0;
   onOpenNetwork: () => void = (): void => {};
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
@@ -27,15 +38,15 @@ export struct BuiltinPluginsPage {
   @State private subscriptionConfigured: boolean = false;
   @State private targetId: string = 'local';
   @State private proxyEnabled: boolean = false;
-  @State private subscriptionUrl: string = '';
-  @State private subscriptionContent: string = '';
+  @State @Watch('reportEditorState') private subscriptionUrl: string = '';
+  @State @Watch('reportEditorState') private subscriptionContent: string = '';
   @State private source: string = 'url';
   @State private mode: 'rule' | 'global' = 'rule';
   @State private selectedNode: string = '';
   @State private revision: string = '0';
   @State private externalChanged: boolean = false;
-  @State private loaded: boolean = false;
-  @State private busy: boolean = false;
+  @State @Watch('reportEditorState') private loaded: boolean = false;
+  @State @Watch('reportEditorState') private busy: boolean = false;
   @State private progress: string = '';
   @State private error: string = '';
   @State private notice: string = '';
@@ -49,19 +60,70 @@ export struct BuiltinPluginsPage {
   aboutToAppear(): void {
     this.active = true;
     this.stopWatching = PluginService.subscribe((snapshot: PluginSnapshot): void => { this.observe(snapshot); });
-    this.hostsChanged(); this.networkVisibilityChanged();
+    this.hostsChanged(); this.networkVisibilityChanged(); this.reportEditorState();
   }
   aboutToDisappear(): void {
     this.active = false; this.request += 1;
-    this.stopWatching?.(); this.stopWatching = undefined;
+    this.stopWatching?.(); this.stopWatching = undefined; this.onEditorState({ dirty: false, busy: false });
+  }
+  private editorStatus(): EditorStatus {
+    let dirty = this.dirty();
+    this.drafts.forEach((draft: ProxyEditorDraft, target: string): void => {
+      if (target !== this.targetId && (draft.subscriptionUrl.length > 0 || draft.subscriptionContent.length > 0)) dirty = true;
+    });
+    return { dirty, busy: this.busy };
+  }
+  private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
+  private requestLeave(): void { this.tryLeave(this.leaveRequest); }
+  private back(): void { if (this.leaveConfirm) this.cancelLeave(); else this.tryLeave(0); }
+  private tryLeave(id: number): void {
+    const decision = editorLeaveDecision(this.editorStatus());
+    if (decision === 'busy') { if (id > 0) this.onLeaveCancelled(id); return; }
+    if (decision === 'confirm') { this.pendingLeave = id; this.leaveConfirm = true; return; }
+    if (id > 0) this.onLeaveAllowed(id); else this.onClose();
+  }
+  private cancelLeave(): void {
+    const id = this.pendingLeave; this.pendingLeave = 0; this.leaveConfirm = false;
+    if (id > 0) this.onLeaveCancelled(id);
+  }
+  private discardAndLeave(): void {
+    const id = this.pendingLeave; this.pendingLeave = 0; this.leaveConfirm = false;
+    this.drafts.clear(); this.subscriptionUrl = ''; this.subscriptionContent = '';
+    if (this.latestSnapshot) this.applySnapshot(this.latestSnapshot);
+    this.reportEditorState();
+    if (id > 0) this.onLeaveAllowed(id); else this.onClose();
   }
   private networkVisibilityChanged(): void {
     if (this.showNetwork && !this.loaded && !this.busy && this.active) this.loadTarget();
   }
   private hostsChanged(): void {
+    this.loadCatalog();
     if (this.targetId !== 'local' && !this.hosts.some((host: HostProfile): boolean => host.id === this.targetId && !host.removed) && !this.busy) {
       this.keepDraft(); this.targetId = 'local'; this.loaded = false; this.networkVisibilityChanged();
     }
+  }
+  private async loadCatalog(): Promise<void> {
+    const targets = ['local'].concat(this.availableHosts().map((host: HostProfile): string => host.id));
+    await Promise.all(targets.map(async (target: string): Promise<void> => {
+      try { const snapshot = await PluginService.get('network-proxy', target); if (this.active) this.observeCatalog(snapshot); } catch (_) {}
+    }));
+  }
+  private observeCatalog(snapshot: PluginSnapshot): void {
+    const old = this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === snapshot.targetId);
+    if (old && this.newerRevision(old.revision, snapshot.revision)) return;
+    this.catalogStates = this.catalogStates.filter((item: PluginSnapshot): boolean => item.targetId !== snapshot.targetId).concat([snapshot]);
+  }
+  private catalogStatus(): string {
+    const local = this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === 'local');
+    if (!local) return '正在读取本机配置…';
+    if (!local.config.hasSubscriptionUrl && !local.config.hasSubscriptionContent) return '本机未配置';
+    if (local.status.state === 'error') return '本机需要检查';
+    return local.config.enabled ? '本机已开启' : '本机已关闭';
+  }
+  private configuredMachineCount(): number {
+    return this.catalogStates.filter((item: PluginSnapshot): boolean => item.targetId !== 'local' &&
+      this.availableHosts().some((host: HostProfile): boolean => host.id === item.targetId) &&
+      (item.config.hasSubscriptionUrl || item.config.hasSubscriptionContent)).length;
   }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.removed !== true); }
   private targetOptions(): SelectOption[] {
@@ -80,7 +142,7 @@ export struct BuiltinPluginsPage {
     draft.editingSubscription = this.editingSubscription; draft.subscriptionUrl = this.subscriptionUrl;
     draft.subscriptionContent = this.subscriptionContent; draft.source = this.source; draft.revision = this.revision;
     draft.externalChanged = this.externalChanged; draft.snapshot = this.latestSnapshot;
-    this.drafts.set(this.targetId, draft);
+    this.drafts.set(this.targetId, draft); this.reportEditorState();
   }
   private applyPublic(snapshot: PluginSnapshot): void {
     this.proxyEnabled = snapshot.config.enabled; this.mode = snapshot.config.mode; this.selectedNode = snapshot.config.selectedNode;
@@ -95,6 +157,7 @@ export struct BuiltinPluginsPage {
   }
   private observe(snapshot: PluginSnapshot): void {
     if (!this.active || snapshot.pluginId !== 'network-proxy') return;
+    this.observeCatalog(snapshot);
     if (snapshot.targetId !== this.targetId) {
       const draft = this.drafts.get(snapshot.targetId);
       if (draft) { draft.snapshot = snapshot; draft.externalChanged = draft.externalChanged || snapshot.revision !== draft.revision; }
@@ -218,6 +281,14 @@ export struct BuiltinPluginsPage {
     const value = this.source === 'url' ? this.subscriptionUrl.trim() : this.subscriptionContent.trim();
     return this.loaded && !this.busy && !this.externalChanged && value.length > 0;
   }
+  private canReuseLocalSubscription(): boolean {
+    return this.targetId !== 'local' && this.loaded && !this.busy && !this.dirty() && !this.externalChanged &&
+      this.catalogStates.some((snapshot: PluginSnapshot): boolean => snapshot.targetId === 'local' && snapshot.config.hasSubscriptionUrl);
+  }
+  private async reuseLocalSubscription(): Promise<void> {
+    if (!this.canReuseLocalSubscription()) return;
+    await this.perform('save', '', { reuseLocalSubscription: true, enabled: true });
+  }
   private async saveSubscription(): Promise<void> {
     if (!this.canSubmitSubscription()) return;
     const patch: NetworkProxyPatch = { subscriptionUrl: this.source === 'url' ? this.subscriptionUrl.trim() : '',
@@ -273,18 +344,18 @@ export struct BuiltinPluginsPage {
       Column({ space: 14 }) {
         Row() {
           Row() { WorkbenchIcon({ name: 'link', iconSize: 23, color: this.accent }) }
-            .width(42).height(42).justifyContent(FlexAlign.Center).borderRadius(12).backgroundColor(this.accentBackground)
+            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(12).backgroundColor(this.accentBackground)
           Blank()
-          Text('可选插件').fontSize(10).fontColor($r('app.color.text_secondary'))
+          Text(this.catalogStatus()).fontSize(10).fontColor($r('app.color.text_secondary'))
             .padding({ left: 8, right: 8, top: 4, bottom: 4 }).borderRadius(6).backgroundColor($r('app.color.raised_background'))
         }.width('100%')
         Column({ space: 6 }) {
           Text('网络代理').fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text('通过 Mihomo 为模型与工具请求配置代理。').fontSize(12).lineHeight(18)
+          Text('为本机或 SSH 机器设置模型与工具的网络连接。').fontSize(12).lineHeight(18)
             .fontColor($r('app.color.text_secondary')).width('100%').height(36).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.width('100%').alignItems(HorizontalAlign.Start)
         Row({ space: 4 }) {
-          Text('本机 · SSH').fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
+          Text('SSH · ' + this.configuredMachineCount() + ' 台已配置').fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
           Text('配置').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
           WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: this.accent })
         }.width('100%').height(22)
@@ -303,7 +374,7 @@ export struct BuiltinPluginsPage {
           .font({ size: 13, weight: FontWeight.Medium }).fontColor($r('app.color.text_primary'))
           .backgroundColor(Color.Transparent).enabled(!this.busy).onSelect((index: number) => { this.selectTarget(index); })
       }.width('100%')
-      Text(this.scopeText()).fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
+      Text(this.scopeText() + ' · 开关、节点和策略即时应用').fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
     }.width('100%').padding({ bottom: 4 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private subscriptionEditor() {
@@ -317,6 +388,9 @@ export struct BuiltinPluginsPage {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.subscriptionConfigured) this.iconAction('proxy-cancel-edit', 'close', '取消更换订阅', () => { this.cancelSubscription(); })
       }.width('100%')
+      if (this.targetId !== 'local') {
+        this.textAction('proxy-reuse-local', '复用本机订阅并启用', () => { this.reuseLocalSubscription(); }, () => this.canReuseLocalSubscription())
+      }
       if (this.source === 'url') {
         TextInput({ text: this.subscriptionUrl, placeholder: '粘贴订阅链接' }).id('proxy-subscription-url')
           .height(48).fontSize(14).type(InputType.Password).maxLength(4096).borderRadius(9)
@@ -335,11 +409,9 @@ export struct BuiltinPluginsPage {
           .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).backgroundColor(Color.Transparent)
           .enabled(this.loaded && !this.busy).onClick(() => { this.changeSource(this.source === 'url' ? 'content' : 'url'); })
       }.width('100%').margin({ top: -8, bottom: -4 })
-      Button(this.busy ? '正在处理…' : this.subscriptionConfigured ? '保存更改' : '保存并启用', { type: ButtonType.Normal })
-        .id('proxy-save').height(46).width('100%').borderRadius(9).fontSize(14).fontWeight(FontWeight.Medium)
-        .fontColor(this.canSubmitSubscription() ? this.accentContent : $r('app.color.text_muted'))
-        .backgroundColor(this.canSubmitSubscription() ? this.accent : $r('app.color.raised_background'))
-        .enabled(this.canSubmitSubscription()).onClick(() => { this.saveSubscription(); })
+      SettingsSaveBar({ actionId: 'proxy-save', label: this.subscriptionConfigured ? '保存更改' : '保存并启用',
+        status: this.dirty() ? '订阅尚未保存' : '填写订阅后保存', actionEnabled: this.canSubmitSubscription(), busy: this.busy,
+        onSave: () => { this.saveSubscription(); } })
     }.id('proxy-subscription-editor').width('100%').padding(16).borderRadius(14)
       .backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
   }
@@ -441,9 +513,26 @@ export struct BuiltinPluginsPage {
     }.id('network-proxy-detail').width('100%').alignItems(HorizontalAlign.Start)
   }
   build() {
-    Column() {
-      if (this.showNetwork) this.networkDetail()
-      else this.pluginCatalog()
-    }.id('builtin-plugins-page').width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
+    Column({ space: 16 }) {
+      if (this.leaveConfirm) {
+        Column({ space: 10 }) {
+          Text('还有未保存的订阅').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text('离开会放弃当前及其他机器的订阅草稿。已应用的代理设置会保留。').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
+          Row({ space: 8 }) {
+            Button('继续编辑', { type: ButtonType.Normal }).id('proxy-keep-editing').height(44).layoutWeight(1).borderRadius(10)
+              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
+            Button('放弃并离开', { type: ButtonType.Normal }).id('proxy-discard-editing').height(44).layoutWeight(1).borderRadius(10)
+              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
+          }.width('100%')
+        }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
+      }
+      Scroll() {
+        Column() {
+          if (this.showNetwork) this.networkDetail()
+          else this.pluginCatalog()
+        }.width('100%').constraintSize({ maxWidth: this.showNetwork ? 760 : 1100 })
+          .padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start).enabled(!this.leaveConfirm)
+      }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
+    }.id('builtin-plugins-page').width('100%').height('100%').alignItems(HorizontalAlign.Start)
   }
 }

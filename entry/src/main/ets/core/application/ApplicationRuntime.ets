@@ -3,7 +3,7 @@ import { WorkbenchStore } from '../storage/WorkbenchStore';
 import { PersistedWorkbench } from '../workspace/WorkbenchModels';
 import { AgentRuntime } from '../agent/AgentRuntime';
 import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
-import { ProjectInstructionsRuntime } from '../instructions/ProjectInstructionsRuntime';
+import { MachineInstructionsRuntime } from '../instructions/MachineInstructionsRuntime';
 import { TerminalPreferences } from '../../features/terminal/model/TerminalPreferences';
 import { ApplicationWorkbench, WorkbenchPersistence } from './ApplicationWorkbench';
 import { ApplicationService } from './ApplicationService';
@@ -28,7 +28,7 @@ export class ApplicationRuntime {
     AgentRuntime.configure(context); LocalAgentRuntime.configure(context);
     const state = new ApplicationWorkbench(new WorkbenchStorageAdapter(context));
     const settings = new ApplicationSettings(context);
-    PluginService.initialize(context); ProjectInstructionsRuntime.configure(context);
+    PluginService.initialize(context); MachineInstructionsRuntime.configure(context);
     ApplicationRuntime.unsubscribeTargets = state.subscribe((value: PersistedWorkbench): void => PluginService.setHosts(value.hosts));
     const operations = new ApplicationService({ snapshot: () => state.snapshot(),
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => state.isReady(),
@@ -38,7 +38,7 @@ export class ApplicationRuntime {
   }
   static dispose(): void {
     ApplicationRuntime.unsubscribeTargets?.(); ApplicationRuntime.unsubscribeTargets = undefined;
-    ProjectInstructionsRuntime.dispose();
+    MachineInstructionsRuntime.dispose();
     ApplicationRuntime.state = undefined; ApplicationRuntime.operations = undefined; ApplicationRuntime.preferences = undefined;
   }
   static workbench(): ApplicationWorkbench {

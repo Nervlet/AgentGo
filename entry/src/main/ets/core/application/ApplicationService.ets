@@ -1,8 +1,8 @@
 import { validateCapabilityArgs } from './CapabilityValidation';
 import { PluginService, PluginOperationResult } from './PluginService';
 import { NetworkProxyPatch, NetworkProxyMode } from '../network/NetworkProxyModels';
-import { ProjectInstructionsRuntime } from '../instructions/ProjectInstructionsRuntime';
-import { resolveInstructionsTarget } from '../instructions/ProjectInstructionsModels';
+import { MachineInstructionsRuntime } from '../instructions/MachineInstructionsRuntime';
+import { resolveInstructionsTarget } from '../instructions/MachineInstructionsModels';
 import { AgentRuntime } from '../agent/AgentRuntime';
 import { AgentAccountRuntime } from '../agent/AgentAccountRuntime';
 import { AgentProviderModel } from '../agent/AgentProviderCatalog';
@@ -102,16 +102,16 @@ export class ApplicationService {
     if (name === 'get_plugin_config') return JSON.stringify(await PluginService.get(args.pluginId!, args.targetId!));
     if (name === 'configure_plugin') {
       const patch: NetworkProxyPatch = { enabled: args.enabled, mode: args.mode as NetworkProxyMode,
-        subscriptionUrl: args.subscriptionUrl, subscriptionContent: args.subscriptionContent };
+        subscriptionUrl: args.subscriptionUrl, subscriptionContent: args.subscriptionContent, reuseLocalSubscription: args.reuseLocalSubscription };
       return this.pluginResult(await PluginService.configure(args.pluginId!, args.targetId!, patch, args.expectedRevision));
     }
     if (name === 'update_plugin_subscription') return this.pluginResult(await PluginService.update(args.pluginId!, args.targetId!, args.expectedRevision));
     if (name === 'select_plugin_node') return this.pluginResult(await PluginService.selectNode(args.pluginId!, args.targetId!, args.node!, args.expectedRevision));
     if (name === 'test_plugin_connection') return this.pluginResult(await PluginService.test(args.pluginId!, args.targetId!));
-    if (name === 'read_project_instructions' || name === 'write_project_instructions') {
-      const target = resolveInstructionsTarget(state.projects, state.hosts, args.projectId!);
-      return JSON.stringify(name === 'read_project_instructions' ? await ProjectInstructionsRuntime.read(target) :
-        await ProjectInstructionsRuntime.write(target, args.content!, args.expectedRevision!));
+    if (name === 'read_machine_instructions' || name === 'write_machine_instructions') {
+      const target = resolveInstructionsTarget(state.hosts, args.targetId!);
+      return JSON.stringify(name === 'read_machine_instructions' ? await MachineInstructionsRuntime.read(target) :
+        await MachineInstructionsRuntime.write(target, args.content!, args.expectedRevision!));
     }
     if (name === 'get_settings') return JSON.stringify({ appearance: AppAppearanceRuntime.preferences(), terminal: this.context.terminal() });
     this.writable();

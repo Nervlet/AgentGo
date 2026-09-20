@@ -21,11 +21,11 @@ async function toolLoop(name, args) {
   const end = await done; assert.equal(end.type,'run.completed'); return packets;
 }
 
-test('real Pi exposes generated plugin and project-instruction tools with string revisions', async () => {
+test('real Pi exposes generated plugin and machine-instruction tools with string revisions', async () => {
   for (const [name,args] of [
     ['configure_plugin',{targetId:'local',pluginId:'network-proxy',enabled:true,mode:'rule',expectedRevision:'rev-previous'}],
     ['select_plugin_node',{targetId:'saved-host',pluginId:'network-proxy',node:'Node A',expectedRevision:'opaque:revision'}],
-    ['write_project_instructions',{projectId:'project-1',content:'# Project\n',expectedRevision:'missing'}]
+    ['write_machine_instructions',{targetId:'local',content:'# Machine\n',expectedRevision:'missing'}]
   ]) {
     const packets = await toolLoop(name,args);const call=packets.find(packet=>packet.kind==='tool');
     assert.ok(call,name+' did not reach the App bridge');assert.equal(call.name,name);assert.deepEqual(call.args,args);
@@ -41,7 +41,7 @@ test('real Pi rejects nested config, unknown plugins and missing write revisions
   for (const [name,args] of [
     ['configure_plugin',{targetId:'local',pluginId:'network-proxy',config:{enabled:true}}],
     ['configure_plugin',{targetId:'local',pluginId:'unregistered-plugin',enabled:true}],
-    ['write_project_instructions',{projectId:'project-1',content:'replacement'}]
+    ['write_machine_instructions',{targetId:'local',content:'replacement'}]
   ]) {
     const packets = await toolLoop(name,args);assert.equal(packets.filter(packet=>packet.kind==='tool').length,0,name+' dispatched invalid arguments');
     assert.ok(packets.some(packet=>packet.type==='tool.completed'&&packet.data.isError));

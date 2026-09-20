@@ -734,7 +734,8 @@ test('opening process details stays at the reading position and disclosure survi
   next.messages = [{ id: 'u', role: 'user', text: 'Inspect', time: '' },
     { id: 'p', role: 'assistant', text: '', time: '', content: [{ type: 'toolCall', toolCallId: 't', toolName: 'read', status: 'running' }] }];
   next.status = 'running'; h.open(next); h.flush(); h.calls.scroll.length = 0;
-  const process = h.pane.displayedMessages[1]; h.pane.toggleProcess(process); h.flush();
+  const process = h.pane.displayedMessages[1];
+  assert.equal(process.expanded, true); h.pane.toggleProcess(process); h.pane.toggleProcess(process); h.flush();
   assert.equal(process.expanded, true); assert.equal(h.pane.followLatest, false); assert.deepEqual(h.calls.scroll, []);
   h.pane.task.messages[1].content[0].output = 'updated output'; h.pane.onTaskChanged();
   h.pane.historyWidth = 350; h.pane.onTaskChanged(); h.flush();
@@ -997,4 +998,62 @@ test('queue sheet callbacks captured for an old task cannot cancel or restore in
   h.open(task('second', 1)); calls.length = 0;
   cancel('queue-1'); restore({ requestId: 'queue-1', prompt: 'Old image', images: [{ path: '/work/image.png', mimeType: 'image/png' }] });
   assert.deepEqual(calls, []);
+});
+
+
+test('model selector sizes to content and hides effort before truncating the model during reflow', () => {
+  const { pane: p } = harness(); p.task = { ...task(), scope: 'global', draft: 'Keep my draft' };
+  p.accounts = [{ id: 'codex', provider: 'openai-codex' }]; p.selectedAccountId = 'codex';
+  p.selectedModelId = 'gpt-5.4'; p.selectedThinkingLevel = 'high'; p.modelPickerOpen = true;
+  p.thinkingOptions = () => ['off', 'high']; p.activeThinkingLevel = () => 'high';
+  p.activeModelName = () => 'GPT-5.4'; p.historyWidth = 350;
+  assert.equal(p.showThinking(), true, 'short names can include effort even below the old 420vp breakpoint');
+  const shortWidth = p.modelPillWidth();
+  p.activeModelName = () => 'GPT 5.4 with a very long model display name'; p.historyWidth = 1000;
+  assert.ok(p.modelPillWidth() > 320, 'use available space instead of a fixed 320vp cap');
+  assert.equal(p.showThinking(), true); assert.ok(p.modelPillWidth() > shortWidth);
+  for (const fontSize of [14, 20]) {
+    p.appearance.fontSize = fontSize; p.historyWidth = 320;
+    assert.equal(p.showThinking(), false, 'effort yields space to the model name');
+    assert.equal(p.showModelName(), true); assert.ok(p.modelPillWidth() <= p.historyWidth - p.composerReservedWidth());
+    p.historyWidth = 160;
+    assert.equal(p.showModelName(), false, 'only hide the name when even an ellipsis cannot fit');
+    assert.ok(p.modelPillWidth() >= 44); assert.equal(p.showThinking(), false);
+    p.historyWidth = 1000; assert.equal(p.showThinking(), true); assert.equal(p.showModelName(), true);
+  }
+  assert.equal(p.modelPickerOpen, true); assert.equal(p.selectedModelId, 'gpt-5.4');
+  assert.equal(p.selectedThinkingLevel, 'high'); assert.equal(p.task.draft, 'Keep my draft');
+});
+
+
+test('live process opens once, stays bounded through folding, and collapses all details on completion', () => {
+  const h = harness(), source = { ...diffTask('live-tools', 20), status: 'running' };
+  h.open(source); h.flush();
+  let process = h.pane.displayedMessages.find(m => m.kind === 'process');
+  assert.equal(process.expanded, true);
+  assert.equal(h.pane.listData.totalCount(), 2, 'tool calls belong to the nested process list');
+  process.items[0].expanded = true; h.pane.contentDisclosureChanged();
+  for (const width of [280, 940, 320]) { h.pane.historyWidth = width; h.pane.viewportSizeChanged({width,height:600}); h.pane.onTaskChanged(); h.flush(); }
+  assert.equal(process.expanded, true); assert.equal(process.items[0].expanded, true);
+  h.pane.toggleProcess(process);
+  source.messages[1].content.push({type:'toolCall',toolName:'read',toolCallId:'later',status:'running'});
+  h.open(source); h.flush(); assert.equal(process.expanded, false, 'new output respects a manual collapse');
+  h.pane.toggleProcess(process);
+  const done = { ...source, status: 'idle', messages: source.messages.concat({id:'final',role:'assistant',text:'All done',time:'10:02'}) };
+  h.open(done); h.flush(); process = h.pane.displayedMessages.find(m => m.kind === 'process');
+  assert.equal(process.expanded, false); assert.ok(process.items.every(b => !b.expanded));
+  assert.ok(h.pane.displayedMessages.some(m => m.text === 'All done'));
+  h.pane.toggleProcess(process); h.open(done); h.flush();
+  assert.equal(process.expanded, true, 'a completed process can be manually reopened');
+});
+
+test('a process finished in another session collapses on return while fork previews do not end the live phase', () => {
+  const h=harness(), source={...diffTask('away-tools',4),status:'running'};
+  h.open(source);h.flush();let process=h.pane.displayedMessages[1];
+  h.pane.toggleProcess(process);
+  h.open({...source,forkDraft:{messageId:'away-tools-user',sourceLabel:'Original',originalDraft:''}});h.flush();
+  h.open(source);h.flush();assert.equal(h.pane.displayedMessages[1].expanded,false);
+  h.pane.toggleProcess(h.pane.displayedMessages[1]);
+  h.open(task('other',1));h.flush();h.open({...source,status:'failed'});h.flush();
+  assert.equal(h.pane.displayedMessages[1].expanded,false);
 });

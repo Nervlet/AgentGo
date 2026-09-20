@@ -1,3 +1,5 @@
+import { MachineInstructionsRuntime } from '../../instructions/MachineInstructionsRuntime';
+import { resolveInstructionsTarget } from '../../instructions/MachineInstructionsModels';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { TaskSession, isGlobalTask } from '../../workspace/WorkbenchModels';
@@ -106,6 +108,7 @@ export class LocalAgentRuntime {
       if (!account) throw new Error('请先配置并选择可在手机使用的模型服务');
       const credential = await AgentAccountRuntime.credentialForConnection(account.id);
       credential.apiKey = '';
+      const machineInstructions = await MachineInstructionsRuntime.read(resolveInstructionsTarget([], 'local'));
       if (!this.foreground || !this.engineReady) throw new Error('已暂停发送，请返回 App 后重试');
       const modelId = agentSessionModelId(account, session.record.modelId);
       if (!agentProviderModels(account.provider).some((model) => model.id === modelId)) throw new Error('请重新选择模型');
@@ -116,7 +119,7 @@ export class LocalAgentRuntime {
       this.event(session, runId, 'run.started', { prompt });
       this.store.save(session.record); this.publish(session, prompt);
       await this.sendCommand({ kind: 'start', taskId: task.id, runId, prompt, context: session.record.context,
-        credentialReference: localCredentialReference(runId, credential.accountId),
+        machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, credential.accountId),
         selection: { provider: account.provider, modelId, thinkingLevel: session.record.thinkingLevel,
           baseUrl: account.baseUrl, config: account.config } });
     } catch (error) {

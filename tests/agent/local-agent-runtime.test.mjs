@@ -10,17 +10,19 @@ const plain=v=>JSON.parse(JSON.stringify(v));const tick=()=>new Promise(r=>setTi
 function harness(initial=new Map()) {
   const records=new Map(initial),commands=[],views=[],http=[];
   const account={id:'a',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'hidden',updatedAt:1};
-  let failSave=false;
+  let failSave=false; const instructions={content:"",error:undefined};
   class Store {load(id){return records.has(id)?plain(records.get(id)):undefined;}save(value){if(failSave)throw Error('disk full');records.set(value.taskId,plain(value));}remove(id){records.delete(id);}}
   const module=loadEts('entry/src/main/ets/core/agent/local/LocalAgentRuntime.ets',{
     '@kit.ArkTS':{util:{generateRandomUUID:randomUUID}},'../../workspace/WorkbenchModels':model,'../AgentAccount':agentAccountModel,
     '../AgentAccountRuntime':{AgentAccountRuntime:{credentialForConnection:async()=>({apiKey:'secret-never-in-packet',authType:account.authType,accountId:account.oauth?.accountId,expiresAt:account.oauth?.expiresAt}),store:()=>({list:async()=>[account],readKeyForConnection:async()=> 'secret-never-in-packet'})}},
+    '../../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{read:async()=>{if(instructions.error)throw instructions.error;return {content:instructions.content};}}},
+    '../../instructions/MachineInstructionsModels':{resolveInstructionsTarget:()=>({targetId:'local'})},
     '../AgentState':state,'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
     './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key});}}}
   },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
   module.LocalAgentRuntime.configure({});const runtime=module.LocalAgentRuntime.manager();runtime.attach(async command=>commands.push(plain(command)),()=>{});runtime.subscribe(view=>views.push(plain(view)));
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
-  return {runtime,task,records,commands,views,http,account,failSave:()=>{failSave=true;},async start(){task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
+  return {runtime,task,records,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
 test('global runtime starts with no SSH and never puts credentials in its JS command or disk record',async()=>{
   const h=harness();const start=await h.start();assert.equal(start.selection.provider,'deepseek');assert.equal(start.selection.modelId,'deepseek-v4-flash');
@@ -47,12 +49,12 @@ test('native mutation is journaled before execution and duplicate tool call IDs 
   assert.equal(calls,1);assert.equal(h.records.get(h.task.id).receipts[0].state,'completed');assert.equal(h.commands.at(-1).result,'done');
   await h.runtime.handle(JSON.stringify({...packet,runId:'stale',toolCallId:'other'}));assert.equal(calls,1);
 });
-test('large project instruction JSON returns intact with its revision and durable duplicate receipts',async()=>{
+test('large machine instruction JSON returns intact with its revision and durable duplicate receipts',async()=>{
  const h=harness();const start=await h.start();let calls=0;
  const document={path:'/work/project/AGENTS.md',exists:true,content:'# Project instructions\n'+('Keep this line intact.\n'.repeat(5000)),revision:'sha256:'+'a'.repeat(64)};
  const result=JSON.stringify(document);assert.ok(result.length>60000);assert.ok(result.length<1024*1024);
- h.runtime.setTools(async(name,args)=>{calls++;assert.equal(name,'read_project_instructions');assert.equal(args.projectId,'project-1');assert.equal(h.records.get(h.task.id).receipts[0].state,'started');return result;});
- const packet={kind:'tool',taskId:h.task.id,runId:start.runId,id:'read-request',toolCallId:'read-instructions',name:'read_project_instructions',args:{projectId:'project-1'}};
+ h.runtime.setTools(async(name,args)=>{calls++;assert.equal(name,'read_machine_instructions');assert.equal(args.targetId,'local');assert.equal(h.records.get(h.task.id).receipts[0].state,'started');return result;});
+ const packet={kind:'tool',taskId:h.task.id,runId:start.runId,id:'read-request',toolCallId:'read-instructions',name:'read_machine_instructions',args:{targetId:'local'}};
  await h.runtime.handle(JSON.stringify(packet));
  const first=h.commands.at(-1);assert.equal(first.error,'');assert.equal(first.result,result);assert.deepEqual(JSON.parse(first.result),document);
  const receipt=h.records.get(h.task.id).receipts[0];assert.equal(receipt.state,'completed');assert.equal(receipt.result,result);
@@ -63,7 +65,7 @@ test('tool result size limit reports an explicit error and never truncates or re
  const h=harness();const start=await h.start();let calls=0;
  const result=JSON.stringify({content:'x'.repeat(1024*1024),revision:'sha256:'+'b'.repeat(64)});
  h.runtime.setTools(async()=>{calls++;return result;});
- const packet={kind:'tool',taskId:h.task.id,runId:start.runId,id:'large-result',toolCallId:'large-write-result',name:'write_project_instructions',args:{projectId:'project-1',content:'changed',expectedRevision:'missing'}};
+ const packet={kind:'tool',taskId:h.task.id,runId:start.runId,id:'large-result',toolCallId:'large-write-result',name:'write_machine_instructions',args:{targetId:'local',content:'changed',expectedRevision:'missing'}};
  await h.runtime.handle(JSON.stringify(packet));assert.equal(calls,1);
  assert.equal(h.commands.at(-1).result,'');assert.match(h.commands.at(-1).error,/结果过大/);
  const receipt=h.records.get(h.task.id).receipts[0];assert.equal(receipt.state,'started');assert.equal(receipt.result,undefined);
@@ -98,4 +100,16 @@ test('missing raw context never replaces existing visible conversation history',
 test('model selection restores previous state after persistence failure',async()=>{
  const h=harness();h.failSave();await assert.rejects(h.runtime.selectModel(h.task.id,'a','deepseek-v4-flash'),/disk full/);
  assert.equal(h.runtime.view(h.task.id).accountId,'');assert.equal(h.runtime.view(h.task.id).modelId,'');
+});
+
+test('each local turn reloads machine instructions before accepting the draft',async()=>{
+ const h=harness();h.instructions.content='Use Chinese';const first=await h.start();assert.equal(first.machineInstructions,'Use Chinese');
+ await h.runtime.handle(JSON.stringify({...first,kind:'event',type:'run.completed',data:{}}));
+ h.instructions.content='Be concise';h.task.draft='next';await h.runtime.send(h.task);
+ const second=h.commands.filter(c=>c.kind==='start').at(-1);assert.equal(second.machineInstructions,'Be concise');
+ assert.ok(!JSON.stringify([...h.records.values()]).includes('Be concise'));
+ await h.runtime.handle(JSON.stringify({...second,kind:'event',type:'run.completed',data:{}}));
+ h.instructions.error=Error('instructions unreadable');h.task.draft='keep draft';
+ await assert.rejects(h.runtime.send(h.task),/unreadable/);assert.equal(h.task.draft,'keep draft');
+ assert.equal(h.commands.filter(c=>c.kind==='start').length,2);assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);
 });

@@ -23,12 +23,12 @@ function harness(initial={}) {
  });
  service.initialize({filesDir:'/private'});service.setHosts([{id:'ssh-1',name:'Server',hostname:'host',port:22,username:'me'}]);
  const result={exports:{}};
- runInNewContext(compiled.outputText,{exports:result.exports,require(name){assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
+ runInNewContext(compiled.outputText,{exports:result.exports,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
  const page=new result.exports.BuiltinPluginsPage();page.hosts=[{id:'ssh-1',name:'Server'}];
  return {page,service,runtime};
 }
 
-test('plugin catalog defers configuration loading and SSH connections until detail opens',async()=>{
+test('plugin catalog reads saved summaries without starting proxy or contacting SSH',async()=>{
  const h=harness();h.page.aboutToAppear();assert.equal(h.runtime.calls.length,0);assert.equal(h.runtime.remoteCalls.length,0);
  h.page.showNetwork=true;h.page.networkVisibilityChanged();await new Promise(setImmediate);
  assert.equal(h.page.loaded,true);assert.equal(h.page.editingSubscription,true);assert.equal(h.page.subscriptionConfigured,false);
@@ -81,4 +81,36 @@ test('independent machine drafts survive navigation and offscreen Agent changes 
  await h.service.configure('network-proxy','ssh-1',{mode:'global'},'1');await h.page.selectTarget(1);
  assert.equal(h.page.subscriptionContent,'unsaved yaml');assert.equal(h.page.editingSubscription,true);assert.equal(h.page.mode,'global');
  assert.equal(h.page.externalChanged,true);assert.equal(h.page.revision,'1');
+});
+
+test('leaving settings protects every machine draft and ignores layout changes', async () => {
+ const {page}=harness(); const allowed=[],cancelled=[];let closed=0;
+ page.onLeaveAllowed=id=>allowed.push(id);page.onLeaveCancelled=id=>cancelled.push(id);page.onClose=()=>closed++;
+ await page.loadTarget();page.changeUrl('https://draft.example/private');await page.selectTarget(1);
+ assert.equal(page.dirty(),false);assert.equal(page.editorStatus().dirty,true);
+ for(const width of [390,940,390]){page.viewportWidth=width;assert.equal(page.editorStatus().dirty,true);}
+ page.leaveRequest=5;page.requestLeave();assert.equal(page.leaveConfirm,true);assert.deepEqual(allowed,[]);
+ page.cancelLeave();assert.deepEqual(cancelled,[5]);await page.selectTarget(0);assert.equal(page.subscriptionUrl,'https://draft.example/private');
+ page.leaveRequest=6;page.requestLeave();page.discardAndLeave();assert.deepEqual(allowed,[6]);assert.equal(page.editorStatus().dirty,false);
+ assert.equal(page.subscriptionUrl,'');assert.equal(page.drafts.size,0);page.back();assert.equal(closed,1);
+});
+test('plugin saves block navigation while pending and catalog follows Agent mutations',async()=>{
+ const {page,service}=harness({local:enabled({revision:1})});const cancelled=[];
+ page.onLeaveCancelled=id=>cancelled.push(id);page.aboutToAppear();await page.loadTarget();await page.loadCatalog();
+ assert.equal(page.catalogStatus(),'本机已开启');page.busy=true;page.tryLeave(8);assert.deepEqual(cancelled,[8]);assert.equal(page.leaveConfirm,false);
+ page.busy=false;await service.setEnabled('network-proxy','local',false,'1');assert.equal(page.catalogStatus(),'本机已关闭');
+ page.aboutToDisappear();
+});
+
+test('SSH editor reuses the local subscription without showing its secret or discarding typed drafts',async()=>{
+ const h=harness({local:enabled({subscriptionUrl:secretUrl,selectedNode:'node-a',revision:3})});
+ h.page.aboutToAppear();await h.page.loadCatalog();await h.page.selectTarget(1);
+ assert.equal(h.page.canReuseLocalSubscription(),true);
+ h.page.changeUrl('https://draft.example/config');await h.page.reuseLocalSubscription();
+ assert.equal(h.runtime.remoteCalls.length,0);assert.equal(h.page.subscriptionUrl,'https://draft.example/config');
+ h.page.changeUrl('');await h.page.reuseLocalSubscription();
+ assert.equal(h.runtime.disk.get('ssh-1').subscriptionUrl,secretUrl);
+ assert.equal(h.page.proxyEnabled,true);assert.equal(h.page.editingSubscription,false);
+ assert.equal(h.page.subscriptionUrl,'');assert.equal(h.page.subscriptionContent,'');
+ assert.equal(h.runtime.disk.get('local').revision,3);
 });

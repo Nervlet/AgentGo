@@ -1,6 +1,6 @@
 import { AgentEventData, AgentModel, AgentSnapshot } from '../AgentProtocol';
 export interface AppToolArgs {
-  targetId?: string; pluginId?: string; enabled?: boolean; mode?: string; subscriptionUrl?: string; subscriptionContent?: string;
+  targetId?: string; pluginId?: string; enabled?: boolean; mode?: string; subscriptionUrl?: string; subscriptionContent?: string; reuseLocalSubscription?: boolean;
   expectedRevision?: string; node?: string; content?: string;
   projectId?: string; sessionId?: string; title?: string; prompt?: string; archived?: boolean;
   accountId?: string; modelId?: string; thinkingLevel?: string; hostId?: string; directory?: string;
@@ -18,7 +18,7 @@ export interface LocalAgentRecord {
 }
 export interface LocalAgentCommand {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
-  credentialReference?: string;
+  credentialReference?: string; machineInstructions?: string;
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }
 export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string) => Promise<string>;

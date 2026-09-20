@@ -1,3 +1,4 @@
+import { SettingsSection } from '../../settings/components/SettingsSection';
 import {
   TerminalPreferences, TerminalFontChoice, TerminalFontId, TERMINAL_FONT_CHOICES,
   MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE, defaultTerminalPreferences,
@@ -207,27 +208,37 @@ export struct TerminalAppearancePage {
           if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
         })
       Row() { Text('12').fontSize(11).fontColor($r('app.color.text_muted')); Blank(); Text('20').fontSize(11).fontColor($r('app.color.text_muted')) }.width('100%')
-      Column({ space: 6 }) {
-        Text('让远程工作更顺手').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text('连接机器，开始你的下一项任务。').fontSize(12).fontColor($r('app.color.text_secondary'))
-      }.width('100%').padding(14).borderRadius(8).backgroundColor($r('app.color.raised_background')).alignItems(HorizontalAlign.Start)
     }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
       .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
   }
+  @Builder private livePreview() {
+    Column({ space: 18 }) {
+      Column({ space: 6 }) {
+        Text('AgentGo').fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text('连接机器，开始你的下一项任务。').fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
+        Text('这段文字随界面字号实时调整。').fontSize(11).fontColor($r('app.color.text_muted'))
+      }.width('100%').padding(14).borderRadius(10).backgroundColor($r('app.color.raised_background')).alignItems(HorizontalAlign.Start)
+      this.fontPreview()
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
   build() {
     Column() {
-      SettingsHeader({ title: 'App 外观', description: '主题、界面字号与独立的终端字体。', backVisible: this.rootBackVisible, onBack: this.onClose })
+      SettingsHeader({ title: 'App 外观', description: '更改立即生效，并自动保存。', backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         Column({ space: 16 }) {
-          this.appControls()
-          Column({ space: 12 }) {
-            Text('终端').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            this.preferencesControls()
-            this.fontPreview()
-          }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
-            .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+          GridRow({ columns: 12, gutter: 16 }) {
+            GridCol({ span: this.viewportWidth >= 720 ? 7 : 12 }) {
+              Column({ space: 16 }) {
+                this.appControls()
+                SettingsSection({ title: '终端字体', body: () => { this.preferencesControls(); } })
+              }.width('100%')
+            }
+            GridCol({ span: this.viewportWidth >= 720 ? 5 : 12 }) {
+              SettingsSection({ title: '实时预览', body: () => { this.livePreview(); } })
+            }
+          }.width('100%')
           if (this.error) Text(this.error).fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
-        }.width('100%').constraintSize({ maxWidth: 760 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
+        }.width('100%').constraintSize({ maxWidth: 1100 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
       }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
     }.id('terminal-appearance-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

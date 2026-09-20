@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const manifest = JSON.parse(await fs.readFile(path.join(root, 'application/capabilities.json'), 'utf8'));
 const copy = value => JSON.parse(JSON.stringify(value));
 const legacyNames = ['list_projects','list_hosts','list_sessions','read_session','create_session','create_project','rename_session','archive_session','send_message','stop_session','list_models','set_session_model','get_settings','update_settings'];
-const newNames = ['list_plugins','get_plugin_config','configure_plugin','update_plugin_subscription','select_plugin_node','test_plugin_connection','read_project_instructions','write_project_instructions'];
+const newNames = ['list_plugins','get_plugin_config','configure_plugin','update_plugin_subscription','select_plugin_node','test_plugin_connection','read_machine_instructions','write_machine_instructions'];
 
 test('one capability manifest generates identical Pi and native definitions while retaining all legacy tool names', async () => {
   await syncApplicationCapabilities({ check: true });
@@ -21,7 +21,7 @@ test('one capability manifest generates identical Pi and native definitions whil
   assert.deepEqual(tools.map(tool => tool.name), [...legacyNames, ...newNames]);
   const native = loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
   assert.deepEqual(copy(native.CAPABILITY_DEFINITIONS), manifest.capabilities);
-  assert.equal(native.findCapabilityDefinition('write_project_instructions').scope, 'project');
+  assert.equal(native.findCapabilityDefinition('write_machine_instructions').scope, 'target');
   assert.equal(native.findCapabilityDefinition('missing'), undefined);
 });
 
@@ -38,15 +38,15 @@ test('plugin contracts are flat, use discovered IDs and opaque string revisions,
     const properties = capability.inputSchema.properties;
     if (properties.expectedRevision) assert.equal(properties.expectedRevision.type, 'string');
     if (properties.pluginId) assert.deepEqual(properties.pluginId.enum, ['network-proxy']);
-    if (capability.scope === 'target') assert.match(capability.description, /不返回|不能查询回显/);
+    if (properties.pluginId || name === 'list_plugins') assert.match(capability.description, /不返回|不能查询回显/);
   }
   const configure = manifest.capabilities.find(item => item.name === 'configure_plugin');
   assert.deepEqual(configure.inputSchema.required, ['targetId','pluginId']);
   assert.deepEqual(configure.inputSchema.properties.mode.enum, ['rule','global']);
-  const write = manifest.capabilities.find(item => item.name === 'write_project_instructions');
-  assert.deepEqual(write.inputSchema.required, ['projectId','content','expectedRevision']);
+  const write = manifest.capabilities.find(item => item.name === 'write_machine_instructions');
+  assert.deepEqual(write.inputSchema.required, ['targetId','content','expectedRevision']);
   assert.equal(write.inputSchema.properties.expectedRevision.type, 'string');
-  assert.match(manifest.capabilities.find(item => item.name === 'read_project_instructions').description, /数据.*不得替代用户请求/);
+  assert.match(manifest.capabilities.find(item => item.name === 'read_machine_instructions').description, /数据.*不得替代用户请求/);
 });
 
 test('offline MCP description export shares schemas without providing a listener or an execution implementation', () => {

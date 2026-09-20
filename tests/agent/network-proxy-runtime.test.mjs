@@ -35,3 +35,24 @@ test('remote public status maps without leaking proxy credentials, and disposal 
  const status=await h.runtime.status('ssh-1');assert.equal(status.state,'running');assert.equal(status.updatedAt,123);assert.equal(status.nodes[0].delay,-1);assert.equal(observed.length,1);off();
  await h.runtime.status('ssh-1');assert.equal(observed.length,1);h.runtime.dispose();assert.throws(()=>h.runtime.status('local'),/未初始化/);
 });
+
+test('reusing the phone subscription configures SSH through the same runtime without exposing or modifying its source',async()=>{
+ const source=enabled({subscriptionUrl:'https://sub.example/private-token',selectedNode:'node-a',revision:7});
+ const h=harness({local:source});const snapshots=[];h.runtime.subscribeSnapshots(s=>snapshots.push(s));
+ const result=await h.runtime.configurePatch('ssh-1',{reuseLocalSubscription:true,enabled:true},0);
+ assert.equal(result.config.enabled,true);assert.equal(result.config.hasSubscriptionUrl,true);
+ assert.equal(h.disk.get('ssh-1').subscriptionUrl,source.subscriptionUrl);
+ assert.equal(h.remoteCalls.find(c=>c.method==='plugins.configure').params.config.selectedNode,'node-a');
+ assert.deepEqual(h.disk.get('local'),source);
+ assert.equal(JSON.stringify([result,snapshots]).includes('private-token'),false);
+ await assert.rejects(h.runtime.configurePatch('ssh-1',{reuseLocalSubscription:true},0),e=>e.code==='REVISION_CONFLICT');
+});
+test('subscription reuse rejects missing sources, mixed inputs and local self-copy without deadlock',async()=>{
+ const h=harness();
+ await assert.rejects(h.runtime.configurePatch('ssh-1',{reuseLocalSubscription:true,enabled:true}),e=>e.code==='LOCAL_SUBSCRIPTION_MISSING');
+ await assert.rejects(h.runtime.configurePatch('local',{reuseLocalSubscription:true}),e=>e.code==='INVALID_ARGUMENT');
+ const local=enabled({subscriptionUrl:'https://sub.example/secret'});
+ assert.throws(()=>models.mergeNetworkProxyPatch(new NetworkProxyConfig(),{reuseLocalSubscription:true,subscriptionUrl:'https://other.example'},local),e=>e.code==='INVALID_ARGUMENT');
+ assert.throws(()=>models.mergeNetworkProxyPatch(new NetworkProxyConfig(),{reuseLocalSubscription:'yes'},local),e=>e.code==='INVALID_ARGUMENT');
+ assert.equal(h.remoteCalls.length,0);assert.equal(h.disk.size,0);
+});

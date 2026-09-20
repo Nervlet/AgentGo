@@ -168,9 +168,9 @@ test('back returns to the card gallery before exiting the category at every widt
 test('the account list Scroll stays mounted through folding and only its layout visibility changes', () => {
   // A conditional parent would destroy the native Scroll and its position. Extract the actual
   // unconditional node and execute its modifiers instead of mirroring the layout calculation.
-  const scroll = source.match(/Row\(\)\s*\{\s*(Scroll\(\)\s*\{\s*this\.providerList\(\)\s*\}[\s\S]*?)\n\s*if \(this\.page === 'detail'\) this\.content\(\)/)?.[1];
+  const scroll = source.match(/Row\(\)\s*\{\s*(Scroll\([^\n]*?\)\s*\{\s*this\.providerList\(\)\s*\}[\s\S]*?)\n\s*if \(this\.page === 'detail'\) this\.content\(\)/)?.[1];
   assert.ok(scroll, 'The list Scroll must be a direct, unconditional child of the layout Row');
-  const expression = scroll.replace(/Scroll\(\)\s*\{\s*this\.providerList\(\)\s*\}/, 'Scroll()');
+  const expression = scroll.replace(/Scroll\([^\n]*?\)\s*\{\s*this\.providerList\(\)\s*\}/, 'Scroll()');
   const evaluate = new Function('Scroll', 'Visibility', 'Alignment', '$r',
     'return function () { return ' + expression + '; };');
   const attributes = {};
@@ -287,4 +287,12 @@ test('a late initial list read cannot replace a newer authorization notification
   const first = page.initialize(); const latest = page.refreshAccounts();
   reads[1]([account('openai')]); await latest; reads[0]([]); await first;
   assert.deepEqual(Array.from(page.items, item => item.provider), ['openai']); assert.equal(page.busy, false);
+});
+
+test('provider details return to their source catalog with search preserved across folding',()=>{
+ const {page,calls}=harness();page.openCatalog();page.search='openai';page.open('openai-codex');
+ for(const width of [390,940,390])page.viewportWidth=width;
+ page.back();assert.equal(page.page,'catalog');assert.equal(page.search,'openai');assert.equal(calls.closes,0);
+ page.open('openai');page.apiKey='unsaved';page.back();assert.equal(page.leaveConfirm,true);page.discardAndLeave();
+ assert.equal(page.page,'catalog');assert.equal(page.search,'openai');page.back();assert.equal(page.page,'list');
 });

@@ -10,6 +10,7 @@ import { MarkdownMessage } from './MarkdownMessage';
 export struct ConversationContentBlock {
   @ObjectLink block: ChatContentBlockState;
   @Prop detailsInline: boolean = true;
+  @Prop compactPreview: boolean = false;
   onBeforeResize: () => void = (): void => {};
   onContentChanged: () => void = (): void => {};
   private cachedDiffSource: string = '';
@@ -125,11 +126,29 @@ export struct ConversationContentBlock {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
+  @Builder private processNote() {
+    Column() {
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: 6 }) {
+          WorkbenchIcon({ name: this.block.status === 'failed' ? 'close' : 'history', iconSize: 14 })
+          Text(this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
+            .fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
+        }.width('100%')
+      }.id('conversation-process-note-' + this.block.id).width('100%').height(44).padding(0)
+        .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起过程说明' : '展开过程说明')
+        .onClick(() => this.toggle())
+      if (this.block.expanded) MarkdownMessage({ source: this.block.text })
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
   build() {
     if (this.block.type === 'toolCall') this.toolCall()
     else if (this.block.type === 'thinking') this.thinking()
+    else if (this.compactPreview && this.block.type === 'text') this.processNote()
     else if (this.block.type === 'image' && this.block.imageSource) {
-      Image(this.block.imageSource).width('100%').constraintSize({ maxHeight: 320 }).objectFit(ImageFit.Contain)
+      Image(this.block.imageSource).width('100%').constraintSize({ maxHeight: this.compactPreview ? 44 : 320 }).objectFit(ImageFit.Contain)
         .borderRadius(8).accessibilityText('助手返回的图片')
     } else if (this.block.text) {
       if (this.block.status === 'failed') {

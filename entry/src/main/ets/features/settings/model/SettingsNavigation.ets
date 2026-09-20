@@ -41,3 +41,31 @@ export function backSettingsPage(pages: SettingsPageRoute[], width: number = 0):
   if (settingsUseSplit(width) && settingsRootDetail(pages)) return [];
   return pages.slice(0, -1);
 }
+
+export interface SettingsNavigationItem {
+  category: SettingsCategory;
+  icon: string;
+  title: string;
+  description: string;
+}
+export interface SettingsNavigationGroup {
+  title: string;
+  items: SettingsNavigationItem[];
+}
+export const SETTINGS_GROUPS: SettingsNavigationGroup[] = [
+  { title: '连接与凭据', items: [
+    { category: 'connections', icon: 'server', title: 'SSH 连接', description: '远程机器与连接方式' },
+    { category: 'credentials', icon: 'shield', title: '密钥与密码', description: '安全保存和复用 SSH 登录凭据' }
+  ] },
+  { title: 'Agent', items: [
+    { category: 'accounts', icon: 'agent', title: '模型服务', description: 'API Key 与 ChatGPT 账号授权' },
+    { category: 'agents', icon: 'file', title: '机器指令', description: '管理本机和 SSH 机器的通用指令' },
+    { category: 'plugins', icon: 'settings', title: '插件', description: '网络代理与可选扩展' }
+  ] },
+  { title: '外观', items: [
+    { category: 'terminal', icon: 'palette', title: 'App 外观', description: '主题、界面字号与终端字体' }
+  ] },
+  { title: '帮助与支持', items: [
+    { category: 'feedback', icon: 'chat', title: '问题与反馈', description: '记录问题和建议，自动保存草稿' }
+  ] }
+];

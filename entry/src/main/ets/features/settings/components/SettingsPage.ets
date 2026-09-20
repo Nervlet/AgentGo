@@ -18,7 +18,7 @@ import { HostEditor } from './HostEditor';
 import { CredentialsPage } from './CredentialsPage';
 import { AgentAccountsPage } from './AgentAccountsPage';
 import { SettingsSidebar } from './SettingsSidebar';
-import { SettingsPageRoute, SettingsCategory, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
+import { SettingsPageRoute, SettingsCategory, SETTINGS_GROUPS, SettingsNavigationGroup, SettingsNavigationItem, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
 
 /** Owns the stable settings detail tree; routing decisions remain with the workbench. */
 @Component
@@ -74,7 +74,7 @@ export struct SettingsPage {
   private settingsDetailBackVisible(): boolean { return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages); }
   private settingsPageTitle(): string {
     if (this.activeSettingsPage() === 'accounts') return '模型服务';
-    if (this.activeSettingsPage() === 'agents') return 'AGENTS.md';
+    if (this.activeSettingsPage() === 'agents') return '机器指令';
     if (this.activeSettingsPage() === 'plugins') return '插件';
     if (this.activeSettingsPage() === 'plugin-proxy') return '网络代理';
     if (this.activeSettingsPage() === 'terminal') return 'App 外观';
@@ -102,20 +102,14 @@ export struct SettingsPage {
   @Builder
   private settingsOverview() {
     Column({ space: 10 }) {
-      Text('连接与服务').fontSize(12).fontColor($r('app.color.text_muted')).width('100%')
-      this.settingsRow('settings-connections', 'server', 'SSH 连接', '管理远程机器与连接配置',
-        this.configuredHosts().length + ' 台', (): void => this.onOpenPage('connections'))
-      this.settingsRow('settings-accounts', 'agent', '模型服务', '统一管理模型服务和 API Key',
-        this.agentAccounts.length + ' 项', (): void => this.onOpenPage('accounts'))
-      Text('安全').fontSize(12).fontColor($r('app.color.text_muted')).padding({ top: 12 }).width('100%')
-      this.settingsRow('settings-credentials', 'shield', '密钥与密码', '生成、导入与管理登录凭据',
-        this.credentials.length + ' 项', (): void => this.onOpenPage('credentials'))
-      Text('工作偏好').fontSize(12).fontColor($r('app.color.text_muted')).padding({ top: 12 }).width('100%')
-      this.settingsRow('settings-terminal', 'palette', 'App 外观', '主题、界面字号与终端字体', '', (): void => this.onOpenPage('terminal'))
-      this.settingsRow('settings-agents', 'file', 'AGENTS.md', '查看与编辑远程项目指令', '', (): void => this.onOpenPage('agents'))
-      this.settingsRow('settings-plugins', 'settings', '插件', '按需启用网络代理与 Agent 扩展', '', (): void => this.onOpenPage('plugins'))
-      Text('帮助与支持').fontSize(12).fontColor($r('app.color.text_muted')).padding({ top: 12 }).width('100%')
-      this.settingsRow('settings-feedback', 'chat', '问题与反馈', '问题、建议与本地草稿', '', (): void => this.onOpenPage('feedback'))
+      ForEach(SETTINGS_GROUPS, (group: SettingsNavigationGroup) => {
+        Text(group.title).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted')).padding({ top: 12 }).width('100%')
+        ForEach(group.items, (entry: SettingsNavigationItem) => {
+          this.settingsRow('settings-' + entry.category, entry.icon, entry.title, entry.description,
+            entry.category === 'connections' ? this.configuredHosts().length + ' 台' : entry.category === 'credentials' ? this.credentials.length + ' 项' :
+            entry.category === 'accounts' ? this.agentAccounts.length + ' 项' : '', (): void => this.onOpenPage(entry.category))
+        }, (entry: SettingsNavigationItem) => entry.category)
+      }, (group: SettingsNavigationGroup) => group.title)
       AppBrand({ iconSize: 26, textSize: 13 }).padding({ top: 18, bottom: 6 })
     }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
@@ -151,7 +145,7 @@ export struct SettingsPage {
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         }.width('100%').constraintSize({ minHeight: 20 })
       }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-    }.id('settings-host-' + host.id).width('100%').padding(0).borderRadius(12)
+    }.id('settings-host-' + host.id).width('100%').padding(0).borderRadius(14)
       .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
       .accessibilityText('编辑连接 ' + host.name + '，' + host.username + '@' + host.hostname + '，端口 ' + host.port.toString())
       .onClick(() => this.onOpenHost(host))
@@ -189,16 +183,21 @@ export struct SettingsPage {
         description: this.activeSettingsPage() === 'connections' ? '管理远程机器与 SSH 连接。' : '',
         backVisible: this.settingsDetailBackVisible(), actionEnabled: !this.hostEditor.deleteBusy,
         actionLabel: this.activeSettingsPage() === 'connections' ? '添加连接' : '', actionId: 'settings-add-host',
-        onBack: this.onBack, onAction: () => this.onOpenHost() })
-      Scroll(this.settingsScroller) {
+        onBack: () => {
+          if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') this.editors.pluginsBack++;
+          else this.onBack();
+        }, onAction: () => this.onOpenHost() })
+      if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
+        BuiltinPluginsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
+              leaveRequest: this.editors.pluginsLeaveRequest, backRequest: this.editors.pluginsBack,
+              onEditorState: (state: EditorStatus) => { this.editors.pluginsEditorState = state; },
+              onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
+              onClose: () => this.onBack(), showNetwork: this.activeSettingsPage() === 'plugin-proxy',
+              onOpenNetwork: (): void => this.onOpenPage('plugin-proxy') }).layoutWeight(1)
+      } else Scroll(this.settingsScroller) {
         Column() {
           if (this.activeSettingsPage() === 'overview') this.settingsOverview()
           else if (this.activeSettingsPage() === 'connections') this.connectionSettings()
-          else if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
-            BuiltinPluginsPage({ hosts: this.hosts, viewportWidth: Math.min(1000, this.settingsDetailWidth()),
-              showNetwork: this.activeSettingsPage() === 'plugin-proxy',
-              onOpenNetwork: (): void => this.onOpenPage('plugin-proxy') })
-          }
           else HostEditor({ hostEditor: this.hostEditor, credentials: this.credentials,
             savedName: this.hosts.find((host: HostProfile) => host.id === this.hostEditor.id)?.name ?? '',
             removalDescription: this.removalDescription, onManageCredentials: this.onManageCredentials,
@@ -208,7 +207,7 @@ export struct SettingsPage {
               .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(13).enabled(!this.hostEditor.deleteBusy)
               .onClick(() => this.onRequestHostRemoval())
           }
-        }.width(Math.min(this.activeSettingsPage() === 'connections' || this.activeSettingsPage() === 'plugins' ? 1000 : 680, this.settingsDetailWidth()))
+        }.width(Math.min(this.activeSettingsPage() === 'connections' || this.activeSettingsPage() === 'plugins' ? 1100 : 760, this.settingsDetailWidth()))
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }
@@ -240,7 +239,7 @@ export struct SettingsPage {
             onClose: () => this.onBack(), onChanged: () => { this.onAccountsChanged(); },
             onVerify: (account: AgentAccountInfo) => this.onVerifyAccount(account) })
         } else if (this.activeSettingsPage() === 'agents') {
-          AgentsInstructionsPage({ projects: this.projects, hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
+          AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
             backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),
             leaveRequest: this.editors.instructionsLeaveRequest,
             onEditorState: (state: EditorStatus) => { this.editors.instructionsEditorState = state; },

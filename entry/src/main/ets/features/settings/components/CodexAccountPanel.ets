@@ -1,3 +1,4 @@
+import { SettingsSaveBar } from './SettingsSaveBar';
 import { LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -215,7 +216,7 @@ export struct CodexAccountPanel {
       }.width('100%')
       Divider().color($r('app.color.divider_color'))
       Row() {
-        Text('授权给 SSH 机器').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text('使用范围 · SSH 机器').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Blank()
         Text(this.selectedHosts.length + ' 台已选').fontSize(11).fontColor($r('app.color.text_muted'))
       }.width('100%')
@@ -229,9 +230,8 @@ export struct CodexAccountPanel {
         Text('机器授权已在其他位置更改。你的选择已保留，请重新载入后再修改。').fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
         this.action('重新载入授权', 'refresh', 'codex-reload-hosts', () => this.discardChanges())
       } else {
-        Button(this.busy ? '正在保存…' : '保存机器授权', { type: ButtonType.Normal }).id('codex-save-hosts').height(44)
-          .padding({ left: 16, right: 16 }).borderRadius(9).backgroundColor(this.accent).fontColor(this.accentContent).fontSize(13)
-          .enabled(this.dirty() && !this.busy && !this.blocked).onClick(() => this.saveHosts())
+        SettingsSaveBar({ actionId: 'codex-save-hosts', label: '保存使用范围', status: this.dirty() ? '使用范围尚未保存' : '已保存',
+          actionEnabled: this.dirty() && !this.blocked && !this.externalChanged, busy: this.busy, onSave: () => this.saveHosts() })
       }
       Text('授权凭据加密保存在手机；使用远端会话时经 SSH 安全连接交给获准机器。')
         .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
@@ -265,7 +265,7 @@ export struct CodexAccountPanel {
         else this.loginCard()
         if (this.error) Text(this.error).id('codex-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
         if (this.notice) Text(this.notice).id('codex-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-      }.width('100%').constraintSize({ maxWidth: 720 }).padding({ left: 20, right: 20, top: 14, bottom: 24 }).alignItems(HorizontalAlign.Start)
+      }.width('100%').constraintSize({ maxWidth: 760 }).padding({ left: 20, right: 20, top: 14, bottom: 24 }).alignItems(HorizontalAlign.Start)
     }.id('codex-account-panel').width('100%').height('100%').align(Alignment.TopStart)
   }
 }

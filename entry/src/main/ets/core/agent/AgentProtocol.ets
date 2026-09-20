@@ -54,7 +54,11 @@ export interface AgentResult {
   enabled?: boolean; coreAvailable?: boolean; configured?: boolean; selectedNode?: string;
   nodes?: AgentProxyNode[]; updatedAt?: number; message?: string; node?: string; delay?: number; ok?: boolean;
 }
+export interface AgentToolPreview {
+  messageId: string; toolCallId: string; input?: string; output?: string; diff?: AgentToolDiff;
+}
 export interface AgentEventData {
+  previews?: AgentToolPreview[];
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;
   contentIndex?: number; contentType?: 'text' | 'thinking'; content?: AgentContentBlock[];
   status?: AgentMessageStatus; error?: string;
