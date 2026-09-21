@@ -13,6 +13,7 @@ export struct ConversationListItem {
   onFork: () => void = () => {};
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
+  onOpenProcessFile: (path: string) => void = () => {};
   onContentChanged: () => void = () => {};
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
   aboutToDisappear(): void { this.selections.dispose(); }
@@ -24,13 +25,13 @@ export struct ConversationListItem {
         Row({ space: 6 }) {
           Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
             .borderRadius(4).clip(true).draggable(false).accessibilityLevel('no')
-          Text($r('app.string.EntryAbility_label')).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.EntryAbility_label')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           Blank()
           Text(this.row.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
         }.width('100%').padding({ top: 2 })
       } else if (this.row.kind === 'process') {
         ConversationProcess({ message: this.row.message, detailsInline: false,
-          onToggle: () => this.onToggleProcess(), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
+          onToggle: () => this.onToggleProcess(), onOpenFile: (path: string) => this.onOpenProcessFile(path), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
       } else if (this.row.kind === 'markdown' && this.row.markdown) {
         MarkdownBlockView({ block: this.row.markdown })
       } else if (this.row.kind === 'toolDiff' && this.row.diff) {
@@ -49,7 +50,7 @@ export struct ConversationListItem {
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
-      .padding({ left: this.row.inset ? 14 : 0, right: this.row.inset ? 2 : 0, bottom: 5 })
-      .border({ width: { left: this.row.inset ? 1 : 0 }, color: $r('app.color.divider_color') })
+      .padding({ left: this.row.inset ? 10 : 0, right: this.row.inset ? 2 : 0, bottom: 5 })
+      .border({ width: { left: this.row.inset ? 0.5 : 0 }, color: $r('app.color.subtle_border') })
   }
 }

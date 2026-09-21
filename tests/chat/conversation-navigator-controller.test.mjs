@@ -1057,3 +1057,41 @@ test('a process finished in another session collapses on return while fork previ
   h.open(task('other',1));h.flush();h.open({...source,status:'failed'});h.flush();
   assert.equal(h.pane.displayedMessages[1].expanded,false);
 });
+
+test('file summary opens only matching diffs and retains selection across width and session changes', () => {
+  const h = harness(), source = diffTask('summary', 4);
+  source.messages[1].content[2].diff.path = 'src/file-0.ts';
+  h.open(source); h.flush();
+  const process = h.pane.displayedMessages[1];
+  assert.equal(process.expanded, false);
+  h.pane.openProcessFile(process, 'src/file-0.ts'); h.flush();
+  assert.equal(process.expanded, true);
+  assert.deepEqual(Array.from(process.items, b => b.expanded), [true, false, true, false]);
+  assert.equal(h.pane.followLatest, false);
+  assert.equal(h.pane.readingAnchorId, 'summary:' + process.items[0].id + ':content');
+  const openedRows = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => h.pane.listData.getData(i));
+  assert.equal(openedRows.filter(r => r.kind === 'toolDiff').length, 2);
+  for (const width of [280, 940, 320]) {
+    h.pane.historyWidth = width; h.pane.viewportSizeChanged({ width, height: 600 }); h.pane.onTaskChanged(); h.flush();
+    assert.equal(process.items[0].expanded, true);
+  }
+  h.open(task('other', 1)); h.flush();
+  const calls = h.calls.scroll.length;
+  h.pane.openProcessFile(process, 'src/file-0.ts');
+  assert.equal(h.calls.scroll.length, calls, 'a stale chip cannot jump in another session');
+  h.open(source); h.flush();
+  assert.deepEqual(Array.from(h.pane.displayedMessages[1].items, b => b.expanded), [true, false, true, false]);
+});
+
+test('only the same current error is hidden from the connection area', () => {
+  const h = harness(), source = task('error', 1);
+  source.messages[1].error = '模型服务暂不可用';
+  h.open(source); h.flush();
+  h.pane.agentError = '模型服务暂不可用';
+  assert.equal(h.pane.connectionError(), '');
+  h.pane.agentError = 'SSH 已断开';
+  assert.equal(h.pane.connectionError(), 'SSH 已断开');
+  h.open(task('healthy', 1)); h.flush();
+  h.pane.agentError = '模型服务暂不可用';
+  assert.equal(h.pane.connectionError(), '模型服务暂不可用');
+});

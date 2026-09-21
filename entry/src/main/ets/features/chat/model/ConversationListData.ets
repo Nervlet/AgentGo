@@ -60,6 +60,7 @@ export class ConversationListData implements IDataSource {
   private estimate(row: ConversationListRow): number {
     if (row.kind === 'header') return 24;
     if (row.kind === 'process' && row.message.running && row.message.expanded) return 54 + Math.min(3, row.message.items.length) * 52;
+    if (row.kind === 'process' && !row.message.expanded && row.message.changedFiles.length > 0) return 93;
     if (row.kind === 'toolDiff' && row.diff) return 37 + row.diff.lines.length * 22;
     if (row.kind === 'toolNote') return 32;
     if (row.kind === 'markdown') {

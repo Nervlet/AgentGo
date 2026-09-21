@@ -1818,14 +1818,14 @@ struct Index {
   @Builder
   private projectList() {
     Stack() {
-      Column().width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
+      Column().width('100%').height('100%').backgroundColor($r('app.color.sidebar_background'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .hitTestBehavior(HitTestMode.None)
       Column() {
         Row() {
           AppBrand({ iconSize: 26, textSize: 16, subtitle: this.projectListMode === 'projects' ? '' : this.projectListTitle() })
             .id('project-list-title').layoutWeight(1)
-        }.width('100%').height(52).padding({ left: 18, right: 8 })
+        }.width('100%').height(48).padding({ left: 18, right: 8 })
         if ((this.projectListMode === 'manage')) Text('点选项目或会话进行管理').fontSize(11).fontColor($r('app.color.text_muted'))
           .width('100%').padding({ left: 12, top: 4, bottom: 4 })
         if (this.navigationRows().length === 0) {
@@ -1852,14 +1852,14 @@ struct Index {
         ProjectSidebarFooter({ mode: this.projectListMode,
           onManage: () => this.changeProjectListMode('manage'), onArchives: () => this.changeProjectListMode('archives'),
           onReturn: () => this.changeProjectListMode('projects'), onSettings: () => this.openSettings() })
-      }.width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
+      }.width('100%').height('100%').backgroundColor($r('app.color.sidebar_background'))
     }.id('project-list').width('100%').height('100%')
   }
 
   @Builder
   private taskDrawer() {
     Stack() {
-      Column().width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
+      Column().width('100%').height('100%').backgroundColor($r('app.color.sidebar_background'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).hitTestBehavior(HitTestMode.None)
       Column() {
         if (this.leaveConfirm && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() })
@@ -1870,7 +1870,7 @@ struct Index {
         }.width('100%').layoutWeight(1)
       }.width('100%').height('100%')
     }.id('task-drawer').width(this.projectDrawerWidth()).height('100%')
-      .border({ width: { right: 0.5 }, color: $r('app.color.divider_color') })
+      .border({ width: { right: 0.5 }, color: $r('app.color.subtle_border') })
   }
 
   @Builder

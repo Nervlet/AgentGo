@@ -30,6 +30,6 @@ export struct ProjectSidebarFooter {
       }
       if (this.mode !== 'projects') Blank().layoutWeight(1)
     }.id('project-sidebar-footer').width('100%').padding({ left: 8, right: 8, top: 4, bottom: 4 })
-      .border({ width: { top: 0.5 }, color: $r('app.color.divider_color') })
+      .border({ width: { top: 0.5 }, color: $r('app.color.subtle_border') })
   }
 }

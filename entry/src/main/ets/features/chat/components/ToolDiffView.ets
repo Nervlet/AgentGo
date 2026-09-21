@@ -27,18 +27,18 @@ export struct ToolDiffView {
     return kind === 'meta' ? $r('app.color.text_muted') : $r('app.color.text_secondary');
   }
   private lineBackground(kind: string): ResourceColor {
-    return kind === 'add' ? '#14347957' : kind === 'remove' ? '#14BD4259' : Color.Transparent;
+    return kind === 'add' ? $r('app.color.diff_added_background') : kind === 'remove' ? $r('app.color.diff_removed_background') : Color.Transparent;
   }
   build() {
     Column({ space: 0 }) {
       Row({ space: 6 }) {
-        Text(this.chunk.header).fontSize(11).fontFamily('monospace').fontColor($r('app.color.accent_color'))
+        Text(this.chunk.header).fontSize(11).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         if (this.contentWidth() > this.availableWidth + 1) {
           Text('左右滑动').fontSize(11).fontColor($r('app.color.text_muted'))
         }
       }.width('100%').padding({ left: 8, right: 8, top: 5, bottom: 5 })
-        .backgroundColor($r('app.color.raised_background'))
+        .backgroundColor($r('app.color.subtle_background'))
       Scroll(this.scroller) {
         Column({ space: 0 }) {
           ForEach(this.chunk.lines, (line: ToolDiffLine) => {
@@ -60,8 +60,8 @@ export struct ToolDiffView {
         }.width(this.contentWidth()).alignItems(HorizontalAlign.Start).padding({ top: 3, bottom: 3 })
       }.id('tool-diff-' + this.chunk.id).width('100%').scrollable(ScrollDirection.Horizontal)
         .align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3).edgeEffect(EdgeEffect.None)
-    }.width('100%').borderRadius(7).clip(true).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 0.5, color: $r('app.color.divider_color') })
+    }.width('100%').borderRadius(10).clip(true).backgroundColor($r('app.color.panel_background'))
+      .border({ width: 0.5, color: $r('app.color.subtle_border') })
       .onAreaChange((_oldArea: Area, area: Area) => { this.availableWidth = Math.max(1, Number(area.width) - 1); })
   }
 }

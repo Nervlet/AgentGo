@@ -54,7 +54,7 @@ export struct ComposerTextArea {
     TextArea({ text: this.value, placeholder: this.placeholder, controller: this.controller })
       .width('100%')
       .height(this.inputHeight)
-      .padding({ left: 10, right: 10, top: 8, bottom: 4 })
+      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
       .fontSize(14)
       .lineHeight(20)
       .fontColor($r('app.color.text_primary'))

@@ -8,7 +8,6 @@ import { ConversationContentBlock } from './ConversationContentBlock';
 export struct ConversationMessage {
   @ObjectLink message: ChatMessageState;
   @Prop forkEnabled: boolean = false;
-  @StorageProp('appAccentColor') private accent: string = '#4B78E6';
   @State private copied: boolean = false;
   onFork: () => void = () => {};
   onBeforeResize: () => void = (): void => {};
@@ -42,11 +41,12 @@ export struct ConversationMessage {
             .fontColor($r('app.color.text_primary')).copyOption(CopyOptions.InApp)
             .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
             .padding({ left: 10, right: 10, top: 8, bottom: 8 })
-            .borderRadius(10).backgroundColor($r('app.color.raised_background'))
+            .borderRadius(12).backgroundColor($r('app.color.subtle_background'))
           Row({ space: 2 }) {
             if (this.message.time) {
               Text(this.message.time).fontSize(11).fontColor($r('app.color.text_muted')).margin({ right: 6 })
             }
+            Blank()
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
                 WorkbenchIcon({ name: this.copied ? 'check' : 'copy', iconSize: 13, color: $r('app.color.text_muted') })
@@ -58,8 +58,8 @@ export struct ConversationMessage {
               .accessibilityText(this.copied ? '消息已复制' : '复制这条消息').onClick(() => this.copyMessage())
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
-                WorkbenchIcon({ name: 'fork', iconSize: 14, color: this.accent })
-                Text('分叉继续').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
+                WorkbenchIcon({ name: 'fork', iconSize: 14, color: $r('app.color.text_secondary') })
+                Text('分叉继续').fontSize(12).fontColor($r('app.color.text_secondary'))
               }
             }.id('message-fork-' + this.message.id).height(32).constraintSize({ minWidth: 44 })
               .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
@@ -79,7 +79,7 @@ export struct ConversationMessage {
         Row({ space: 6 }) {
           Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
             .borderRadius(4).clip(true).draggable(false).accessibilityLevel('no')
-          Text($r('app.string.EntryAbility_label')).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text($r('app.string.EntryAbility_label')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           Blank()
           Text(this.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
         }.width('100%')

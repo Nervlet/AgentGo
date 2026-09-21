@@ -38,7 +38,6 @@ export struct AgentConnectionPane {
         Text(this.error).id('agent-connection-error').fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
           .width('100%').copyOption(CopyOptions.InApp)
       }
-    }.width('100%').padding({ left: 10, right: 10, top: 4, bottom: 8 }).borderRadius(10)
-      .backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ left: 4, right: 4, bottom: 4 }).alignItems(HorizontalAlign.Start)
   }
 }

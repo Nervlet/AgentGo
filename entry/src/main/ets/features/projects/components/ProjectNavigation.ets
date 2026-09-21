@@ -7,7 +7,6 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 @Component
 export struct ProjectNavigation {
   @StorageProp('appAccentColor') private accent: string = '#4B78E6';
-  @StorageProp('appAccentBackground') private accentBackground: string = '#EAF0FF';
   @Prop rows: ProjectNavigationRow[] = [];
   @Prop navigation: ProjectNavigationState = { collapsedHostIds: [], collapsedProjectIds: [] };
   @Prop selectedTaskId: string = '';
@@ -50,7 +49,7 @@ export struct ProjectNavigation {
       }
     }.id('global-sessions').height(44).width('100%').padding({ left: 10 })
       .margin({ top: this.rows[0]?.kind === 'global' ? 0 : 12 })
-      .border({ width: { top: this.rows[0]?.kind === 'global' ? 0 : 0.5 }, color: $r('app.color.divider_color') })
+      .border({ width: { top: this.rows[0]?.kind === 'global' ? 0 : 0.5 }, color: $r('app.color.subtle_border') })
   }
   @Builder private machineRow(group: ProjectHostGroup) {
     Row({ space: 0 }) {
@@ -81,7 +80,7 @@ export struct ProjectNavigation {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 8 }) {
           WorkbenchIcon({ name: this.manageMode || this.navigation.collapsedProjectIds.includes(project.id) ? 'folder' : 'folder-open', iconSize: 16 })
-          Text(project.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text(project.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.manageMode) WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
         }.width('100%')
@@ -99,22 +98,21 @@ export struct ProjectNavigation {
   }
   @Builder private taskRow(task: TaskSession) {
     Row({ space: 6 }) {
-      if (task.scope !== 'global') {
-        Column().width(1).height(44).backgroundColor($r('app.color.divider_color')).hitTestBehavior(HitTestMode.None)
-      }
       Button({ type: ButtonType.Normal, stateEffect: false }) {
-        Row({ space: 4 }) {
-          Text(task.title).fontSize(14).fontColor(task.id === this.selectedTaskId ? this.accent : $r('app.color.text_primary'))
+        Row({ space: 7 }) {
+          Column().width(3).height(14).borderRadius(2)
+            .backgroundColor(task.id === this.selectedTaskId ? this.accent : Color.Transparent).hitTestBehavior(HitTestMode.None)
+          Text(task.title).fontSize(14).fontColor($r('app.color.text_primary'))
             .fontWeight(task.id === this.selectedTaskId ? FontWeight.Medium : FontWeight.Normal).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           if (this.manageMode) WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
         }.width('100%').padding({ left: 10, right: 10 })
       }.id('task-session-' + task.id).layoutWeight(1).height(44).padding(0).borderRadius(9)
-        .backgroundColor(task.id === this.selectedTaskId ? this.accentBackground : Color.Transparent)
-        .accessibilityText(task.title + (this.manageMode ? '，点击管理会话' : '，点击打开，长按管理'))
+        .backgroundColor(task.id === this.selectedTaskId ? $r('app.color.navigation_selected') : Color.Transparent)
+        .accessibilityText(task.title + (task.id === this.selectedTaskId ? '，当前会话' : '') + (this.manageMode ? '，点击管理会话' : '，点击打开，长按管理'))
         .onClick(() => { if (this.manageMode) this.onManageTask(task); else this.onSelectTask(task); })
         .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageTask(task)))
-    }.width('100%').padding({ left: task.scope === 'global' ? 0 : 28 })
+    }.width('100%').padding({ left: task.scope === 'global' ? 0 : 20 })
   }
   @Builder private emptyRow(row: ProjectNavigationRow) {
     Text(row.project ? '暂无会话' : '暂无项目目录').fontSize(11).fontColor($r('app.color.text_muted'))

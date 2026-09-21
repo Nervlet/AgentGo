@@ -3,12 +3,14 @@ import { ChatMessageState, ChatContentBlockState } from '../model/MarkdownPresen
 import { toolDisplayName, toolInputPreview } from '../model/ConversationPresentation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ConversationContentBlock } from './ConversationContentBlock';
+import { ConversationChangedFiles } from './ConversationChangedFiles';
 
 @Component
 export struct ConversationProcess {
   @ObjectLink @Watch('processChanged') message: ChatMessageState;
   @Prop detailsInline: boolean = true;
   onToggle: () => void = (): void => {};
+  onOpenFile: (path: string) => void = () => {};
   onBeforeResize: () => void = (): void => {};
 
   onContentChanged: () => void = (): void => {};
@@ -62,14 +64,14 @@ export struct ConversationProcess {
 
   build() {
     Column({ space: 0 }) {
-      Button({ type: ButtonType.Normal }) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
           if (this.message.running) LoadingProgress().width(14).height(14)
           else WorkbenchIcon({ name: 'history', iconSize: 14, color: $r('app.color.text_muted') })
-          Text(this.message.summary).fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text(this.message.summary).fontSize(13).fontColor($r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           WorkbenchIcon({ name: this.message.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14 })
-        }.width('100%').padding({ left: 2, right: 4 })
+        }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-process-' + this.message.id).height(44).width('100%').padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.message.summary + '，' + (this.message.expanded ? '收起' : '展开'))
         .onClick(() => this.onToggle())
@@ -94,8 +96,7 @@ export struct ConversationProcess {
           .onDidScroll(() => { try { this.processOffset = this.processScroller.currentOffset().yOffset; } catch (_) {} })
           .onScrollStop(() => this.scrollStopped())
           .onTouch((event: TouchEvent) => { this.touching = event.type === TouchType.Down || event.type === TouchType.Move; })
-          .padding({ left: 14, right: 2 }).margin({ bottom: 8 })
-          .border({ width: { left: 1 }, color: $r('app.color.divider_color') })
+          .padding({ left: 6, right: 6 }).margin({ bottom: 6 })
       } else if (this.message.expanded && this.detailsInline) {
         Column({ space: 8 }) {
           ForEach(this.message.items, (item: ChatContentBlockState) => {
@@ -104,6 +105,11 @@ export struct ConversationProcess {
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 14, right: 2, bottom: 8 })
           .border({ width: { left: 1 }, color: $r('app.color.divider_color') })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start)
+      if (!this.message.running && !this.message.expanded && this.message.changedFiles.length > 0) {
+        ConversationChangedFiles({ files: this.message.changedFiles,
+          onOpen: (path: string) => this.onOpenFile(path), onShowAll: () => this.onToggle() })
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(12)
+      .backgroundColor(this.message.running && this.message.expanded ? $r('app.color.subtle_background') : Color.Transparent)
   }
 }

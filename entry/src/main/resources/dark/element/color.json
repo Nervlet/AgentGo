@@ -87,6 +87,34 @@
     {
       "name": "syntax_property",
       "value": "#A1BBD7"
+    },
+    {
+      "name": "subtle_background",
+      "value": "#191C21"
+    },
+    {
+      "name": "subtle_border",
+      "value": "#292D35"
+    },
+    {
+      "name": "composer_background",
+      "value": "#1B1E24"
+    },
+    {
+      "name": "sidebar_background",
+      "value": "#15171B"
+    },
+    {
+      "name": "navigation_selected",
+      "value": "#282D36"
+    },
+    {
+      "name": "diff_added_background",
+      "value": "#18347957"
+    },
+    {
+      "name": "diff_removed_background",
+      "value": "#18BD4259"
     }
   ]
 }

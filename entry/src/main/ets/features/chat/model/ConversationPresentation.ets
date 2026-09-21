@@ -101,10 +101,34 @@ export function toolInputPreview(input: string): string {
   return input.replace(/\s+/g, ' ').trim().slice(0, 180);
 }
 
-export function processSummary(items: ConversationProcessItem[], running: boolean): string {
+export interface ProcessFileChange { path: string; label: string; blockIds: string[]; }
+
+/** Confirmed tool changes, not a Git working-tree diff. Compute only when message content changes. */
+export function processFileChanges(items: ConversationProcessItem[]): ProcessFileChange[] {
+  const files = new Map<string, ProcessFileChange>();
+  const seen = new Set<string>();
+  items.forEach((item: ConversationProcessItem) => {
+    const diff = item.block.diff;
+    if (item.block.type !== 'toolCall' || item.block.status !== 'completed' || !diff?.path ||
+      (!diff.truncated && diff.added === 0 && diff.removed === 0)) return;
+    if (seen.has(item.id)) return;
+    seen.add(item.id);
+    const existing = files.get(diff.path);
+    if (existing) existing.blockIds.push(item.id);
+    else files.set(diff.path, { path: diff.path, label: diff.path.split('/').filter((part: string) => !!part).pop() || diff.path, blockIds: [item.id] });
+  });
+  const changes = Array.from(files.values());
+  const names = new Map<string, number>();
+  changes.forEach((file: ProcessFileChange) => names.set(file.label, (names.get(file.label) ?? 0) + 1));
+  changes.forEach((file: ProcessFileChange) => { if ((names.get(file.label) ?? 0) > 1) file.label = file.path; });
+  return changes;
+}
+
+export function processSummary(items: ConversationProcessItem[], running: boolean, changedFiles: number = processFileChanges(items).length): string {
   const tools = items.filter((item: ConversationProcessItem) => item.block.type === 'toolCall');
   const failed = tools.some((item: ConversationProcessItem) => item.block.status === 'failed');
   const interrupted = tools.some((item: ConversationProcessItem) => item.block.status === 'interrupted');
-  const prefix = running ? '正在处理' : failed ? '执行过程 · 有失败' : interrupted ? '执行过程 · 已中断' : '执行过程';
-  return prefix + (tools.length > 0 ? ' · ' + tools.length + ' 次工具调用' : ' · 思考与分析');
+  const prefix = running ? '正在处理' : changedFiles > 0 ? '修改了 ' + changedFiles + ' 个文件' : '执行过程';
+  const status = failed ? ' · 有失败' : interrupted ? ' · 已中断' : '';
+  return prefix + status + (tools.length > 0 ? ' · ' + tools.length + ' 次调用' : ' · 思考与分析');
 }

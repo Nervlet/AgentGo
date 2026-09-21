@@ -94,3 +94,30 @@ test('a replayed tool keeps its expanded identity when its fallback is adopted i
   const next = updateChatMessages(rows, display(adopted));
   assert.equal(next[1].items[0], rows[1].items[0]); assert.equal(next[1].items[0].expanded, true);
 });
+
+test('file summaries include confirmed changes only and distinguish equal names without parsing patches', () => {
+  const change = (id, path, status = 'completed', extra = {}) => ({ id, time: '', block: {
+    type: 'toolCall', toolName: 'edit', status,
+    diff: { path, patch: '', added: 1, removed: 1, truncated: false, ...extra }
+  } });
+  const items = [change('a', 'src/index.ts'), change('b', 'src/index.ts'),
+    change('c', 'tests/index.ts'), change('failed', 'secret.ts', 'failed'),
+    change('active', 'active.ts', 'running'), change('cancelled', 'cancelled.ts', 'interrupted'),
+    change('same', 'unchanged.ts', 'completed', { added: 0, removed: 0 }),
+    change('trimmed', 'image.bin', 'completed', { added: 0, removed: 0, truncated: true })];
+  const before = JSON.stringify(items);
+  assert.deepEqual(plain(presentation.processFileChanges(items)), [
+    { path: 'src/index.ts', label: 'src/index.ts', blockIds: ['a', 'b'] },
+    { path: 'tests/index.ts', label: 'tests/index.ts', blockIds: ['c'] },
+    { path: 'image.bin', label: 'image.bin', blockIds: ['trimmed'] }
+  ]);
+  assert.equal(JSON.stringify(items), before);
+  assert.match(presentation.processSummary(items, false), /修改了 3 个文件.*有失败/);
+  assert.match(presentation.processSummary(items, true), /^正在处理/);
+  const message = { ...msg('process', 'assistant'), kind: 'process', items };
+  const states = updateChatMessages([], [message]);
+  const cached = states[0].changedFiles;
+  assert.equal(updateChatMessages(states, [message])[0].changedFiles, cached);
+  const next = plain(message); next.items[4].block.status = 'completed';
+  assert.equal(updateChatMessages(states, [next])[0].changedFiles.length, 4);
+});

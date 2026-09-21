@@ -32,6 +32,14 @@ export struct ConversationContentBlock {
     return '等待执行';
   }
 
+  private toolIcon(): string {
+    if (this.block.diff || this.block.toolName === 'edit' || this.block.toolName === 'write') return 'diff';
+    if (this.block.toolName === 'read') return 'file';
+    if (this.block.toolName === 'grep' || this.block.toolName === 'find') return 'search';
+    if (this.block.toolName === 'ls') return 'folder';
+    return 'terminal';
+  }
+
   private toolTarget(): string {
     return this.block.diff ? toolDiffFileName(this.block.diff.path) : toolInputPreview(this.block.input);
   }
@@ -63,21 +71,25 @@ export struct ConversationContentBlock {
 
   @Builder private toolCall() {
     Column({ space: 0 }) {
-      Button({ type: ButtonType.Normal }) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
           if (this.block.status === 'running') LoadingProgress().width(14).height(14)
-          else WorkbenchIcon({ name: this.block.status === 'completed' ? 'check' : this.block.status === 'failed' ? 'close' : 'terminal', iconSize: 14,
-            color: this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted') })
-          Text(toolDisplayName(this.block.toolName)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1)
-          Text(this.toolTarget()).fontSize(12).fontColor($r('app.color.text_secondary'))
+          else WorkbenchIcon({ name: this.toolIcon(), iconSize: 15, color: $r('app.color.text_muted') })
+          Text(toolDisplayName(this.block.toolName)).fontSize(13).fontColor($r('app.color.text_secondary')).maxLines(1)
+            .constraintSize({ maxWidth: '32%' }).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.toolTarget()).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+            .padding({ left: 6, right: 6, top: 4, bottom: 4 }).borderRadius(6)
+            .backgroundColor($r('app.color.subtle_background'))
           if (this.block.diff) {
             Row({ space: 5 }) {
               Text('+' + toolDiffCount(this.block.diff.added)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.success_color'))
               Text('−' + toolDiffCount(this.block.diff.removed)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.error_color'))
             }
-          } else {
-            Text(this.statusLabel()).fontSize(11).fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted'))
+          } else if (this.block.status === 'completed') {
+            WorkbenchIcon({ name: 'check', iconSize: 13, color: $r('app.color.text_muted') })
+          } else if (this.block.status !== 'running') {
+            Text(this.statusLabel()).fontSize(12).fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted'))
           }
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
@@ -105,16 +117,16 @@ export struct ConversationContentBlock {
           }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, bottom: 10 })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(10).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 1, color: $r('app.color.divider_color') })
+    }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(10)
+      .backgroundColor(this.block.expanded ? $r('app.color.subtle_background') : Color.Transparent)
   }
 
   @Builder private thinking() {
     Column() {
-      Button({ type: ButtonType.Normal }) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
           Image($r('app.media.agentgo_brand')).width(14).height(14).objectFit(ImageFit.Contain).borderRadius(3).clip(true).draggable(false).accessibilityLevel('no')
-          Text('思考').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text('思考').fontSize(13).fontColor($r('app.color.text_secondary'))
           Text(this.block.text.trim().split('\n')[0]).fontSize(12).fontColor($r('app.color.text_muted'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
@@ -128,7 +140,7 @@ export struct ConversationContentBlock {
 
   @Builder private processNote() {
     Column() {
-      Button({ type: ButtonType.Normal }) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
           WorkbenchIcon({ name: this.block.status === 'failed' ? 'close' : 'history', iconSize: 14 })
           Text(this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
