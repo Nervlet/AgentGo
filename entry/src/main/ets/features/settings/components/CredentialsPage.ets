@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../../shared/components/StatusBadge';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSection } from './SettingsSection';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { SettingsHeader } from './SettingsHeader';
@@ -198,7 +200,7 @@ export struct CredentialsPage {
   @Builder private nameField() {
     Text('名称').fontSize(12).fontColor($r('app.color.text_secondary'))
     TextInput({ text: this.name, placeholder: '例如 Mac mini 登录密钥' }).id('credential-name').height(44).maxLength(80)
-      .fontSize(14).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+      .fontSize(14).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
       .onChange((value: string) => { this.name = value; })
   }
   private visibleItems(): CredentialInfo[] {
@@ -213,32 +215,34 @@ export struct CredentialsPage {
   }
   @Builder private credentialCard(item: CredentialInfo) {
     Button({ type: ButtonType.Normal }) {
-      Column({ space: 10 }) {
+      Column({ space: 12 }) {
         Row({ space: 10 }) {
-          Row() { WorkbenchIcon({ name: item.kind === 'password' ? 'lock' : 'key', iconSize: 20 }) }
-            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(10)
-            .backgroundColor($r('app.color.panel_background'))
+          Row() { WorkbenchIcon({ name: item.kind === 'password' ? 'lock' : 'key', iconSize: 20, color: $r('app.color.text_secondary') }) }
+            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.controlRadius)
+            .backgroundColor($r('app.color.component_inset'))
           Column({ space: 3 }) {
-            Text(item.name).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text(item.name).fontSize(15).lineHeight(20).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(item.kind === 'password' ? 'SSH 登录密码' : item.algorithm || 'SSH 私钥')
-              .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+              .fontSize(12).fontColor($r('app.color.text_muted')).width('100%')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
-        }.width('100%')
-        Text(item.kind === 'password' ? '已加密保存在这台设备上' : item.fingerprint || '已保存 SSH 私钥')
-          .fontSize(11).fontFamily(item.kind === 'password' ? 'HarmonyOS Sans' : 'monospace')
-          .lineHeight(16).fontColor($r('app.color.text_secondary')).maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_ALL)
-          .width('100%').height(32)
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
+        }.width('100%').constraintSize({ minHeight: 40 })
+        if (item.kind !== 'password') {
+          Text(item.fingerprint || '已保存 SSH 私钥').fontSize(12).fontFamily('monospace').lineHeight(18)
+            .fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }
+        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         Row({ space: 8 }) {
-          WorkbenchIcon({ name: 'server', iconSize: 14, color: $r('app.color.text_muted') })
-          Text(this.connectionCount(item.id) > 0 ? '关联 ' + this.connectionCount(item.id) + ' 个连接' : '尚未绑定连接')
-            .fontSize(11).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        }.width('100%').constraintSize({ minHeight: 20 })
-      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-    }.id('credential-item-' + item.id).width('100%').padding(0).borderRadius(14)
-      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+          StatusBadge({ label: '本机加密', dot: false })
+          Text(this.connectionCount(item.id) > 0 ? this.connectionCount(item.id) + ' 个关联连接' : '未绑定连接')
+            .fontSize(12).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        }.width('100%').constraintSize({ minHeight: 24 })
+      }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
+    }.id('credential-item-' + item.id).width('100%').padding(0).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface'))
       .accessibilityText('管理' + (item.kind === 'password' ? '密码 ' : '密钥 ') + item.name + '，关联 ' + this.connectionCount(item.id) + ' 个连接')
       .enabled(!this.busy).onClick(() => this.detail(item))
   }
@@ -275,7 +279,7 @@ export struct CredentialsPage {
           .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
       }.id('credentials-empty').width('100%').padding(16).alignItems(HorizontalAlign.Start)
         .borderRadius(12).border({ width: 1, radius: 14, color: $r('app.color.divider_color') })
-        .backgroundColor($r('app.color.raised_background'))
+        .backgroundColor($r('app.color.component_inset'))
     } else {
       GridRow({ columns: this.viewportWidth >= 580 ? 2 : 1, gutter: 12 }) {
         ForEach(this.visibleItems(), (item: CredentialInfo) => {
@@ -294,14 +298,14 @@ export struct CredentialsPage {
     } else if (this.page === 'import') {
       this.action('credential-choose-file', '选择私钥文件', () => this.chooseFile(), 'upload')
       TextArea({ text: this.secret, placeholder: '也可以粘贴完整的 OpenSSH / PEM 私钥' }).id('credential-private-key').height(136)
-        .fontSize(12).fontFamily('monospace').maxLength(65536).backgroundColor($r('app.color.raised_background'))
+        .fontSize(12).fontFamily('monospace').maxLength(65536).backgroundColor($r('app.color.component_inset'))
         .fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
       TextInput({ text: this.passphrase, placeholder: '私钥口令（如有）' }).id('credential-passphrase').height(44).type(InputType.Password)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.passphrase = value; })
+        .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.passphrase = value; })
       Text('支持 Ed25519、RSA。加密 OpenSSH 私钥的口令将在 SSH 连接时验证。').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
     } else {
       TextInput({ text: this.secret, placeholder: 'SSH 登录密码' }).id('credential-password').height(44).type(InputType.Password)
-        .maxLength(4096).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
+        .maxLength(4096).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
     }
     SettingsSaveBar({ actionId: 'credential-save-new', label: this.page === 'generate' ? '生成并保存' : '保存凭据',
       status: '凭据加密保存在本机', actionEnabled: !this.leaveConfirm, busy: this.busy, onSave: () => this.saveNew() })
@@ -313,7 +317,7 @@ export struct CredentialsPage {
       Text(this.selected()?.fingerprint ?? '').id('credential-fingerprint').fontSize(12).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary'))
       Text('公钥').fontSize(12).fontColor($r('app.color.text_secondary'))
       Text(this.selected()?.publicKey ?? '').id('credential-public-key').fontSize(11).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
-        .padding(12).width('100%').backgroundColor($r('app.color.raised_background')).borderRadius(8).fontColor($r('app.color.text_primary'))
+        .padding(12).width('100%').backgroundColor($r('app.color.component_inset')).borderRadius(8).fontColor($r('app.color.text_primary'))
       this.action('credential-copy-public', '复制公钥', () => this.copyPublic(), 'copy')
       Text('将公钥添加到远程账户的 ~/.ssh/authorized_keys，然后在 SSH 连接中选择这把密钥。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
     }
@@ -322,7 +326,7 @@ export struct CredentialsPage {
       if (this.updating) {
         TextInput({ text: this.selected()?.kind === 'password' ? this.secret : this.passphrase, placeholder: '输入新的密码或口令' })
           .id('credential-replacement').height(44).type(InputType.Password).maxLength(4096)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .onChange((value: string) => { if (this.selected()?.kind === 'password') this.secret = value; else this.passphrase = value; })
       }
     }
@@ -358,9 +362,9 @@ export struct CredentialsPage {
           Text('离开会放弃本次填写的内容。').fontSize(12).fontColor($r('app.color.text_secondary'))
           Row({ space: 8 }) {
             Button('继续编辑', { type: ButtonType.Normal }).id('credential-keep-editing').height(44).layoutWeight(1)
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
+              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
             Button('放弃更改', { type: ButtonType.Normal }).id('credential-discard-editing').height(44).layoutWeight(1)
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
+              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
           }.width('100%')
         }.id('credential-leave-confirm').width('100%').padding(12).alignItems(HorizontalAlign.Start)
           .backgroundColor($r('app.color.panel_background'))

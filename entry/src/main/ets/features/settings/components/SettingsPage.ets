@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../../shared/components/StatusBadge';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
 import { SettingsHeader } from './SettingsHeader';
 import { FeedbackPage } from './FeedbackPage';
@@ -122,31 +124,29 @@ export struct SettingsPage {
 
   @Builder private connectionCard(host: HostProfile) {
     Button({ type: ButtonType.Normal }) {
-      Column({ space: 10 }) {
+      Column({ space: 12 }) {
         Row({ space: 10 }) {
-          Row() { WorkbenchIcon({ name: 'server', iconSize: 20 }) }
-            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(10)
-            .backgroundColor($r('app.color.panel_background'))
+          Row() { WorkbenchIcon({ name: 'server', iconSize: 20, color: $r('app.color.text_secondary') }) }
+            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.controlRadius)
+            .backgroundColor($r('app.color.component_inset'))
           Column({ space: 3 }) {
-            Text(host.name).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text(host.name).fontSize(15).lineHeight(20).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-            Text(host.authentication === 'privateKey' ? 'SSH 密钥认证' : 'SSH 密码认证')
-              .fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+            Text(host.username + '@' + host.hostname + ':' + host.port).fontSize(12).fontFamily('monospace')
+              .fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
-        }.width('100%')
-        Text(host.username + '@' + host.hostname + ':' + host.port).fontSize(12).fontFamily('monospace')
-          .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%').height(22)
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
+        }.width('100%').constraintSize({ minHeight: 40 })
+        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         Row({ space: 8 }) {
-          WorkbenchIcon({ name: host.authentication === 'privateKey' ? 'key' : 'lock', iconSize: 14,
-            color: $r('app.color.text_muted') })
-          Text(this.connectionCredential(host)).fontSize(11).fontColor($r('app.color.text_secondary'))
+          StatusBadge({ label: host.authentication === 'privateKey' ? 'SSH 密钥' : 'SSH 密码', dot: false })
+          Text(this.connectionCredential(host)).fontSize(12).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        }.width('100%').constraintSize({ minHeight: 20 })
-      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-    }.id('settings-host-' + host.id).width('100%').padding(0).borderRadius(14)
-      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+        }.width('100%').constraintSize({ minHeight: 24 })
+      }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
+    }.id('settings-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface'))
       .accessibilityText('编辑连接 ' + host.name + '，' + host.username + '@' + host.hostname + '，端口 ' + host.port.toString())
       .onClick(() => this.onOpenHost(host))
   }

@@ -115,6 +115,42 @@
     {
       "name": "diff_removed_background",
       "value": "#18BD4259"
+    },
+    {
+      "name": "component_surface",
+      "value": "#202226"
+    },
+    {
+      "name": "component_inset",
+      "value": "#191B1F"
+    },
+    {
+      "name": "component_chip",
+      "value": "#2B2D33"
+    },
+    {
+      "name": "component_border",
+      "value": "#373A43"
+    },
+    {
+      "name": "component_highlight",
+      "value": "#484C58"
+    },
+    {
+      "name": "component_shadow",
+      "value": "#26000000"
+    },
+    {
+      "name": "status_success_background",
+      "value": "#1882CFA8"
+    },
+    {
+      "name": "status_warning_background",
+      "value": "#18D8B35E"
+    },
+    {
+      "name": "status_error_background",
+      "value": "#18EC8F9D"
     }
   ]
 }

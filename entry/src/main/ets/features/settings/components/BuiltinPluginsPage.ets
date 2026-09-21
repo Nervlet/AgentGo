@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../../shared/components/StatusBadge';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
 import { HostProfile } from '../../../core/ssh/HostProfile';
@@ -32,7 +34,6 @@ export struct BuiltinPluginsPage {
   private pendingLeave: number = 0;
   onOpenNetwork: () => void = (): void => {};
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private editingSubscription: boolean = false;
   @State private subscriptionConfigured: boolean = false;
@@ -119,6 +120,11 @@ export struct BuiltinPluginsPage {
     if (!local.config.hasSubscriptionUrl && !local.config.hasSubscriptionContent) return '本机未配置';
     if (local.status.state === 'error') return '本机需要检查';
     return local.config.enabled ? '本机已开启' : '本机已关闭';
+  }
+  private catalogTone(): string {
+    const local = this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === 'local');
+    if (local?.status.state === 'error') return 'warning';
+    return local?.config.enabled && local?.status.state === 'running' ? 'success' : 'neutral';
   }
   private configuredMachineCount(): number {
     return this.catalogStates.filter((item: PluginSnapshot): boolean => item.targetId !== 'local' &&
@@ -341,27 +347,28 @@ export struct BuiltinPluginsPage {
   }
   @Builder private networkPluginCard() {
     Button({ type: ButtonType.Normal }) {
-      Column({ space: 14 }) {
-        Row() {
-          Row() { WorkbenchIcon({ name: 'link', iconSize: 23, color: this.accent }) }
-            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(12).backgroundColor(this.accentBackground)
-          Blank()
-          Text(this.catalogStatus()).fontSize(10).fontColor($r('app.color.text_secondary'))
-            .padding({ left: 8, right: 8, top: 4, bottom: 4 }).borderRadius(6).backgroundColor($r('app.color.raised_background'))
-        }.width('100%')
-        Column({ space: 6 }) {
-          Text('网络代理').fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text('为本机或 SSH 机器设置模型与工具的网络连接。').fontSize(12).lineHeight(18)
-            .fontColor($r('app.color.text_secondary')).width('100%').height(36).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.width('100%').alignItems(HorizontalAlign.Start)
-        Row({ space: 4 }) {
-          Text('SSH · ' + this.configuredMachineCount() + ' 台已配置').fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
-          Text('配置').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
-          WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: this.accent })
-        }.width('100%').height(22)
-      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-    }.id('builtin-plugin-mihomo').width('100%').padding(0)
-      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+      Column({ space: 12 }) {
+        Row({ space: 10 }) {
+          Row() { WorkbenchIcon({ name: 'link', iconSize: 20, color: $r('app.color.text_secondary') }) }
+            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.controlRadius)
+            .backgroundColor($r('app.color.component_inset'))
+          Column({ space: 3 }) {
+            Text('网络代理').fontSize(15).lineHeight(20).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text('Mihomo').fontSize(12).fontColor($r('app.color.text_muted'))
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
+        }.width('100%').constraintSize({ minHeight: 40 })
+        Text('为本机与 SSH 机器配置网络连接。').fontSize(12).lineHeight(18)
+          .fontColor($r('app.color.text_secondary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+        Row({ space: 8 }) {
+          Row() { StatusBadge({ label: this.catalogStatus(), tone: this.catalogTone() }) }.layoutWeight(1)
+          Text('SSH · ' + this.configuredMachineCount()).fontSize(12).fontColor($r('app.color.text_muted'))
+        }.width('100%').constraintSize({ minHeight: 24 })
+      }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
+    }.id('builtin-plugin-mihomo').width('100%').padding(0).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface'))
       .accessibilityText('网络代理，可选插件，配置本机或 SSH 机器的 Mihomo').onClick(() => { this.onOpenNetwork(); })
   }
   @Builder private targetBar() {
@@ -394,12 +401,12 @@ export struct BuiltinPluginsPage {
       if (this.source === 'url') {
         TextInput({ text: this.subscriptionUrl, placeholder: '粘贴订阅链接' }).id('proxy-subscription-url')
           .height(48).fontSize(14).type(InputType.Password).maxLength(4096).borderRadius(9)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeUrl(value); })
       } else {
         TextArea({ text: this.subscriptionContent, placeholder: '粘贴 Clash / Mihomo YAML 配置' }).id('proxy-subscription-content')
           .height(144).fontSize(13).maxLength(524288).borderRadius(9)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeContent(value); })
       }
       Row() {
@@ -412,8 +419,9 @@ export struct BuiltinPluginsPage {
       SettingsSaveBar({ actionId: 'proxy-save', label: this.subscriptionConfigured ? '保存更改' : '保存并启用',
         status: this.dirty() ? '订阅尚未保存' : '填写订阅后保存', actionEnabled: this.canSubmitSubscription(), busy: this.busy,
         onSave: () => { this.saveSubscription(); } })
-    }.id('proxy-subscription-editor').width('100%').padding(16).borderRadius(14)
-      .backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
+    }.id('proxy-subscription-editor').width('100%').padding(14).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface')).alignItems(HorizontalAlign.Start)
   }
   @Builder private connectionCard() {
     Column({ space: 0 }) {
@@ -431,7 +439,7 @@ export struct BuiltinPluginsPage {
           .enabled(this.loaded && !this.busy && !this.editingSubscription).accessibilityText('启用网络代理，立即生效')
           .onChange((value: boolean) => { this.changeEnabled(value); })
       }.width('100%').constraintSize({ minHeight: 56 }).padding({ top: 4, bottom: 14 })
-      Divider().color($r('app.color.divider_color'))
+      Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       Row({ space: 4 }) {
         Text('当前节点').fontSize(12).fontColor($r('app.color.text_secondary'))
         if (this.currentStatus.nodes.length > 0) {
@@ -452,8 +460,9 @@ export struct BuiltinPluginsPage {
         this.textAction('proxy-test', '测试连接', () => { this.perform('test'); }, () => this.canOperate() && !this.editingSubscription)
         this.iconAction('proxy-refresh-status', 'refresh', '刷新连接状态', () => { this.refreshStatus(); })
       }.width('100%').margin({ bottom: -6 })
-    }.id('proxy-connection-card').width('100%').padding({ left: 16, right: 16, top: 12, bottom: 10 }).borderRadius(14)
-      .backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
+    }.id('proxy-connection-card').width('100%').padding({ left: 14, right: 14, top: 12, bottom: 10 }).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface')).alignItems(HorizontalAlign.Start)
   }
   @Builder private preferencesCard() {
     Column({ space: 0 }) {
@@ -466,7 +475,7 @@ export struct BuiltinPluginsPage {
         if (this.source === 'url') this.iconAction('proxy-update', 'refresh', '更新订阅', () => { this.perform('update'); }, () => this.canOperate())
         this.textAction('proxy-edit-subscription', '更换', () => { this.editingSubscription = true; this.notice = ''; this.error = ''; })
       }.width('100%').constraintSize({ minHeight: 62 })
-      Divider().color($r('app.color.divider_color'))
+      Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       Row({ space: 8 }) {
         Text('连接策略').fontSize(13).fontColor($r('app.color.text_primary'))
         Select([{ value: '规则分流' }, { value: '全部代理' }]).id('proxy-mode').layoutWeight(1).height(44)
@@ -476,8 +485,9 @@ export struct BuiltinPluginsPage {
       }.width('100%').constraintSize({ minHeight: 56 })
       Text(this.mode === 'rule' ? '国内常用服务直连，其余 Agent 请求走代理' : '全部 Agent 请求走代理，内网仍然直连')
         .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: 12 })
-    }.id('proxy-preferences-card').width('100%').padding({ left: 16, right: 12 }).borderRadius(14)
-      .backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
+    }.id('proxy-preferences-card').width('100%').padding({ left: 14, right: 12 }).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface')).alignItems(HorizontalAlign.Start)
   }
   @Builder private feedback() {
     if (this.externalChanged) {
@@ -520,9 +530,9 @@ export struct BuiltinPluginsPage {
           Text('离开会放弃当前及其他机器的订阅草稿。已应用的代理设置会保留。').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
           Row({ space: 8 }) {
             Button('继续编辑', { type: ButtonType.Normal }).id('proxy-keep-editing').height(44).layoutWeight(1).borderRadius(10)
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
+              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
             Button('放弃并离开', { type: ButtonType.Normal }).id('proxy-discard-editing').height(44).layoutWeight(1).borderRadius(10)
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
+              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
           }.width('100%')
         }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
       }

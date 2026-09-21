@@ -1,6 +1,8 @@
 import { ToolDiffChunk, ToolDiffLine } from '../model/ToolDiffPresentation';
 import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 
 /** One small, lazy-mounted hunk slice. Horizontal scrolling never captures vertical transcript scrolling. */
 @Component
@@ -31,14 +33,16 @@ export struct ToolDiffView {
   }
   build() {
     Column({ space: 0 }) {
-      Row({ space: 6 }) {
-        Text(this.chunk.header).fontSize(11).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
+      Row({ space: 7 }) {
+        WorkbenchIcon({ name: 'diff', iconSize: 14, color: $r('app.color.text_muted') })
+        Text(this.chunk.header).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         if (this.contentWidth() > this.availableWidth + 1) {
-          Text('左右滑动').fontSize(11).fontColor($r('app.color.text_muted'))
+          Text('左右滑动').fontSize(12).fontColor($r('app.color.text_muted'))
         }
-      }.width('100%').padding({ left: 8, right: 8, top: 5, bottom: 5 })
-        .backgroundColor($r('app.color.subtle_background'))
+      }.width('100%').padding({ left: 10, right: 10, top: 6, bottom: 6 })
+        .backgroundColor($r('app.color.component_surface'))
+        .border({ width: { bottom: 0.5 }, color: $r('app.color.component_border') })
       Scroll(this.scroller) {
         Column({ space: 0 }) {
           ForEach(this.chunk.lines, (line: ToolDiffLine) => {
@@ -60,8 +64,8 @@ export struct ToolDiffView {
         }.width(this.contentWidth()).alignItems(HorizontalAlign.Start).padding({ top: 3, bottom: 3 })
       }.id('tool-diff-' + this.chunk.id).width('100%').scrollable(ScrollDirection.Horizontal)
         .align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3).edgeEffect(EdgeEffect.None)
-    }.width('100%').borderRadius(10).clip(true).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 0.5, color: $r('app.color.subtle_border') })
+    }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).clip(true).backgroundColor($r('app.color.component_inset'))
+      .border({ width: 0.5, color: $r('app.color.component_border') })
       .onAreaChange((_oldArea: Area, area: Area) => { this.availableWidth = Math.max(1, Number(area.width) - 1); })
   }
 }

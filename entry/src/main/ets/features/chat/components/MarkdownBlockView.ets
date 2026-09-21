@@ -6,6 +6,8 @@ import { MarkdownBlockState } from '../model/MarkdownPresentation';
 import { MarkdownRun, MarkdownHighlight, MarkdownCell, MarkdownRow } from '../../../vendor/chat-markdown/index';
 import { openTerminalLink } from '../../terminal/service/TerminalLinkService';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
 
 interface MarkdownInlineContent {
@@ -107,15 +109,18 @@ export struct MarkdownBlockView {
 
   @Builder private codeBlock() {
     Column({ space: 0 }) {
-      Row() {
-        Text(this.block.language || '代码').fontSize(11).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Row({ space: 7 }) {
+        WorkbenchIcon({ name: 'terminal', iconSize: 15, color: $r('app.color.text_muted') })
+        Text(this.block.language || '代码').fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
+          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.copied ? '已复制' : '复制', icon: 'copy', textSize: 11, iconSize: 13 })
-        }.id('markdown-copy-' + this.block.id).height(44).padding({ left: 8, right: 8 })
-          .backgroundColor(Color.Transparent).accessibilityText('复制代码')
+          ActionLabel({ label: this.copied ? '已复制' : '复制', icon: this.copied ? 'check' : 'copy', textSize: 12, iconSize: 14 })
+        }.id('markdown-copy-' + this.block.id).height(44).constraintSize({ minWidth: 44 }).padding({ left: 8, right: 8 })
+          .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent).accessibilityText('复制代码')
           .onClick(() => this.copyCode())
       }.width('100%').height(44).padding({ left: 10, right: 2 })
-        .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+        .backgroundColor($r('app.color.component_surface'))
+        .border({ width: { bottom: 0.5 }, color: $r('app.color.component_border') })
       Scroll(this.codeScroller) {
         Text(undefined, { controller: this.selections.controller('code') }) {
           ForEach(this.block.highlight, (token: MarkdownHighlight) => {
@@ -127,8 +132,8 @@ export struct MarkdownBlockView {
           .onDisAppear(() => this.selections.release('code'))
       }.id('markdown-code-' + this.block.id).width('100%').scrollable(ScrollDirection.Horizontal)
         .align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3).edgeEffect(EdgeEffect.None)
-    }.width('100%').borderRadius(8).clip(true).backgroundColor($r('app.color.raised_background'))
-      .border({ width: 0.5, color: $r('app.color.divider_color') })
+    }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).clip(true).backgroundColor($r('app.color.component_inset'))
+      .border({ width: 0.5, color: $r('app.color.component_border') })
   }
 
   @Builder private tableBlock() {

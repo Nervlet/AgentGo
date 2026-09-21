@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ProcessFileChange } from '../model/ConversationPresentation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
@@ -16,8 +17,9 @@ export struct ConversationChangedFiles {
             WorkbenchIcon({ name: 'diff', iconSize: 14, color: $r('app.color.text_secondary') })
             Text(file.label).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER).layoutWeight(1)
-          }.height(28).width('100%').padding({ left: 8, right: 8 }).borderRadius(7)
-            .backgroundColor($r('app.color.subtle_background'))
+          }.height(28).width('100%').padding({ left: 8, right: 8 }).borderRadius(ComponentMetrics.chipRadius)
+            .backgroundColor($r('app.color.component_chip'))
+            .border({ width: 0.5, color: $r('app.color.component_border') })
         }.id('process-changed-file-' + file.blockIds[0]).height(44).layoutWeight(1).padding(0)
           .backgroundColor(Color.Transparent).accessibilityText('查看文件变更：' + file.path)
           .onClick(() => this.onOpen(file.path))

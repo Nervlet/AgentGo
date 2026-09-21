@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource } from '../../../core/agent/AgentProtocol';
 import { ConversationSessionControl } from './ConversationSessionControl';
 import { ConversationQueueBar } from './ConversationQueueBar';
@@ -902,7 +903,8 @@ export struct ConversationPane {
             }.id('composer-remove-attachment-' + file.id).width(44).height(44).padding(0)
               .backgroundColor(Color.Transparent).accessibilityText('移除附件 ' + file.name)
               .onClick(() => this.onRemoveAttachment(file.id))
-          }.height(44).borderRadius(10).backgroundColor($r('app.color.raised_background'))
+          }.height(44).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
+            .border({ width: 0.5, color: $r('app.color.component_border') })
         }, (file: TaskAttachment) => file.id + ":" + file.status + ":" + file.transferred + ":" + file.target + ":" + file.error)
       }.padding({ left: 6, right: 6 })
     }.id('composer-attachments').height(44).width('100%').margin({ top: 4 })
@@ -973,7 +975,9 @@ export struct ConversationPane {
                   Text('思考·' + agentThinkingLabel(this.activeThinkingLevel())).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(1)
                 }
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 12, color: $r('app.color.text_muted') })
-              }.width('100%').height(44).padding({ left: 4, right: 4 })
+              }.width('100%').height(30).padding({ left: 4, right: 4 })
+                .borderRadius(ComponentMetrics.controlRadius)
+                .backgroundColor(this.modelPickerOpen ? $r('app.color.component_chip') : Color.Transparent)
             }.id('composer-account').height(44).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
               .borderRadius(10)
               .accessibilityText('选择模型：' + (this.activeAccountName() ? this.activeAccountName() + '，' + this.composerModelLabel() : '尚未配置'))
@@ -1025,9 +1029,9 @@ export struct ConversationPane {
           }.height(44).borderRadius(22).clip(true)
             .backgroundColor(this.queueControls() ? (this.canSend() ? $r('app.color.text_primary') : $r('app.color.subtle_background')) : Color.Transparent)
         }.width('100%').padding({ left: 2, right: 2, bottom: 2 })
-      }.width('100%').id('composer-input-card').borderRadius(16)
-        .backgroundColor($r('app.color.composer_background'))
-        .border({ width: 0.5, color: this.composerFocused ? this.accent : $r('app.color.subtle_border'), radius: 16 })
+      }.width('100%').id('composer-input-card').borderRadius(ComponentMetrics.inputRadius)
+        .backgroundColor($r('app.color.component_surface'))
+        .border({ width: 0.75, color: this.composerFocused ? this.accent : $r('app.color.component_border'), radius: ComponentMetrics.inputRadius })
     }.width('100%').padding({ left: 6, right: 6, top: 0, bottom: 2 }).backgroundColor($r('app.color.app_background'))
   }
 

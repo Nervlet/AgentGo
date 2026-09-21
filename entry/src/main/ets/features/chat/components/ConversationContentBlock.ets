@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { presentToolDiff, ToolDiffChunk, ToolDiffPresentation, toolDiffFileName, toolDiffNotice, toolDiffCount } from '../model/ToolDiffPresentation';
 import { ToolDiffView } from './ToolDiffView';
 import { ChatContentBlockState } from '../model/MarkdownPresentation';
@@ -73,14 +74,19 @@ export struct ConversationContentBlock {
     Column({ space: 0 }) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
-          if (this.block.status === 'running') LoadingProgress().width(14).height(14)
-          else WorkbenchIcon({ name: this.toolIcon(), iconSize: 15, color: $r('app.color.text_muted') })
+          Row() {
+            if (this.block.status === 'running') LoadingProgress().width(14).height(14)
+            else WorkbenchIcon({ name: this.toolIcon(), iconSize: 14, color: $r('app.color.text_secondary') })
+          }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
+            .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
           Text(toolDisplayName(this.block.toolName)).fontSize(13).fontColor($r('app.color.text_secondary')).maxLines(1)
             .constraintSize({ maxWidth: '32%' }).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.toolTarget()).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-            .padding({ left: 6, right: 6, top: 4, bottom: 4 }).borderRadius(6)
-            .backgroundColor($r('app.color.subtle_background'))
+          Row() {
+            Text(this.toolTarget()).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '100%' })
+              .padding({ left: 7, right: 7, top: 4, bottom: 4 }).borderRadius(ComponentMetrics.chipRadius)
+              .backgroundColor($r('app.color.component_chip'))
+          }.layoutWeight(1).justifyContent(FlexAlign.Start)
           if (this.block.diff) {
             Row({ space: 5 }) {
               Text('+' + toolDiffCount(this.block.diff.added)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.success_color'))
@@ -117,20 +123,23 @@ export struct ConversationContentBlock {
           }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, bottom: 10 })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(10)
-      .backgroundColor(this.block.expanded ? $r('app.color.subtle_background') : Color.Transparent)
+    }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(ComponentMetrics.controlRadius)
+      .backgroundColor(this.block.expanded ? $r('app.color.component_inset') : Color.Transparent)
   }
 
   @Builder private thinking() {
     Column() {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
-          Image($r('app.media.agentgo_brand')).width(14).height(14).objectFit(ImageFit.Contain).borderRadius(3).clip(true).draggable(false).accessibilityLevel('no')
+          Row() {
+            Image($r('app.media.agentgo_brand')).width(14).height(14).objectFit(ImageFit.Contain).borderRadius(3).clip(true).draggable(false).accessibilityLevel('no')
+          }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
+            .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
           Text('思考').fontSize(13).fontColor($r('app.color.text_secondary'))
           Text(this.block.text.trim().split('\n')[0]).fontSize(12).fontColor($r('app.color.text_muted'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
-        }.width('100%')
+        }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-thinking-' + this.block.id).width('100%').height(44).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起思考内容' : '展开思考内容')
         .onClick(() => this.toggle())
@@ -142,12 +151,15 @@ export struct ConversationContentBlock {
     Column() {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
-          WorkbenchIcon({ name: this.block.status === 'failed' ? 'close' : 'history', iconSize: 14 })
+          Row() {
+            WorkbenchIcon({ name: this.block.status === 'failed' ? 'close' : 'history', iconSize: 14 })
+          }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
+            .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
           Text(this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
             .fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
-        }.width('100%')
+        }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-process-note-' + this.block.id).width('100%').height(44).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起过程说明' : '展开过程说明')
         .onClick(() => this.toggle())

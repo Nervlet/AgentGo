@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../../shared/components/StatusBadge';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSection } from './SettingsSection';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { CodexAccountPanel } from './CodexAccountPanel';
@@ -245,7 +247,7 @@ export struct AgentAccountsPage {
       if (icon) ActionLabel({ label, icon, textSize: 13 })
       else Text(label).fontSize(14).fontColor($r('app.color.text_primary'))
     }.id(id).height(44).width('100%').borderRadius(8).accessibilityText(label)
-      .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+      .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
       .enabled(enabled() && !this.busy && !this.leaveConfirm).onClick(action)
   }
   private displayedProfiles(): AgentProviderProfile[] {
@@ -259,28 +261,31 @@ export struct AgentAccountsPage {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 12 }) {
         Row({ space: 10 }) {
-          ProviderIcon({ provider: profile.id, iconSize: 25 })
-          Column({ space: 4 }) {
-            Text(profile.label).fontSize(14).lineHeight(19).fontWeight(FontWeight.Medium)
+          Row() { ProviderIcon({ provider: profile.id, iconSize: 24 }) }
+            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.controlRadius)
+            .backgroundColor($r('app.color.component_inset'))
+          Column({ space: 3 }) {
+            Text(profile.label).fontSize(15).lineHeight(20).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(profile.id).fontSize(10).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(profile.id).fontSize(12).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
-        }.width('100%')
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
+        }.width('100%').constraintSize({ minHeight: 40 })
         if (this.page === 'catalog') {
-          Text(profile.keyHint).fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary'))
-            .width('100%').height(34).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(profile.keyHint).fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
+            .width('100%').constraintSize({ minHeight: 36 }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
-        Row({ space: 6 }) {
-          Circle().width(5).height(5).fill(this.configured(profile.id)?.validation === 'failed' ? $r('app.color.error_color') :
-            this.configured(profile.id) ? $r('app.color.success_color') : $r('app.color.text_muted'))
-          Text(this.providerStatus(profile.id)).fontSize(11).fontColor($r('app.color.text_secondary'))
-          Blank()
-          Text(this.configured(profile.id) ? 'API Key 已加密' : 'API Key / Token').fontSize(10).fontColor($r('app.color.text_muted'))
-        }.width('100%')
-      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-    }.id('agent-provider-' + profile.id).width('100%').padding(0).borderRadius(14)
-      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+        Row({ space: 8 }) {
+          Row() {
+            StatusBadge({ label: this.providerStatus(profile.id), tone: this.configured(profile.id)?.validation === 'failed' ? 'error' : this.configured(profile.id) ? 'success' : 'neutral' })
+          }.layoutWeight(1)
+          Text('API Key').fontSize(12).fontColor($r('app.color.text_muted'))
+        }.width('100%').constraintSize({ minHeight: 24 })
+      }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
+    }.id('agent-provider-' + profile.id).width('100%').padding(0).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface'))
       .accessibilityText(profile.label + '，' + this.providerStatus(profile.id))
       .enabled(this.loaded && !this.busy && !this.leaveConfirm).onClick(() => this.tryLeave(0, profile.id))
   }
@@ -288,25 +293,31 @@ export struct AgentAccountsPage {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 12 }) {
         Row({ space: 10 }) {
-          ProviderIcon({ provider: 'openai-codex', iconSize: 25 })
-          Column({ space: 4 }) {
-            Text('OpenAI Codex').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text('ChatGPT 账号授权').fontSize(10).fontColor($r('app.color.text_muted'))
+          Row() { ProviderIcon({ provider: 'openai-codex', iconSize: 24 }) }
+            .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.controlRadius)
+            .backgroundColor($r('app.color.component_inset'))
+          Column({ space: 3 }) {
+            Text('OpenAI Codex').fontSize(15).lineHeight(20).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text('ChatGPT 账号').fontSize(12).fontColor($r('app.color.text_muted'))
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          WorkbenchIcon({ name: 'chevron-right', iconSize: 16 })
-        }.width('100%')
+          WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
+        }.width('100%').constraintSize({ minHeight: 40 })
         if (this.page === 'catalog') {
-          Text('登录 ChatGPT 后使用 Codex，无需 API Key。').fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary')).width('100%').height(34)
+          Text('登录 ChatGPT 后使用 Codex，无需 API Key。').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
+            .width('100%').constraintSize({ minHeight: 36 }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
-        Row({ space: 6 }) {
-          Circle().width(5).height(5).fill(this.configured('openai-codex') ? $r('app.color.success_color') : $r('app.color.text_muted'))
-          Text(this.codexStatus()).fontSize(11).fontColor($r('app.color.text_secondary'))
-          Blank()
-          Text('OAuth').fontSize(10).fontColor($r('app.color.text_muted'))
-        }.width('100%')
-      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-    }.id('agent-provider-openai-codex').width('100%').padding(0).borderRadius(14)
-      .border({ width: 1, radius: 14, color: $r('app.color.divider_color') }).backgroundColor($r('app.color.panel_background'))
+        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+        Row({ space: 8 }) {
+          Row() {
+            StatusBadge({ label: this.codexStatus(), tone: this.configured('openai-codex') ? 'success' : 'neutral' })
+          }.layoutWeight(1)
+          Text('OAuth').fontSize(12).fontColor($r('app.color.text_muted'))
+        }.width('100%').constraintSize({ minHeight: 24 })
+      }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
+    }.id('agent-provider-openai-codex').width('100%').padding(0).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_surface'))
       .accessibilityText('OpenAI Codex，' + this.codexStatus()).enabled(this.loaded && !this.busy && !this.leaveConfirm)
       .onClick(() => this.tryLeave(0, 'openai-codex'))
   }
@@ -354,7 +365,7 @@ export struct AgentAccountsPage {
     TextInput({ text: this.apiKey, placeholder: !validAgentProvider(this.provider) ? '请先选择支持的供应商' :
       this.canKeepKey() ? '输入新 Key 或 Token 以替换' : '输入对应供应商的 API Key 或 Token' })
       .id('agent-account-key').height(44).type(InputType.Password).maxLength(16384)
-      .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+      .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
       .enabled(validAgentProvider(this.provider)).onChange((value: string) => { this.apiKey = value; })
     if (validAgentProvider(this.provider)) {
       Text(agentProviderHint(this.provider)).id('agent-account-key-hint')
@@ -385,7 +396,7 @@ export struct AgentAccountsPage {
     if (this.advanced || this.profile().baseUrlRequired || this.profile().configFields.length > 0) {
       this.fieldLabel(this.profile().baseUrlRequired ? '服务地址 · 必填' : '服务地址 · 可选')
       TextInput({ text: this.baseUrl, placeholder: this.profile().baseUrlRequired ? '供应商服务地址' : '留空使用供应商默认地址' }).id('agent-account-base-url').height(44).maxLength(2048)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+        .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
         .enabled(validAgentProvider(this.provider)).onChange((value: string) => { this.baseUrl = value; })
       if (this.profile().baseUrlHint) {
         Text(this.profile().baseUrlHint).fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary'))
@@ -394,7 +405,7 @@ export struct AgentAccountsPage {
         this.fieldLabel(field.label + (field.required ? ' · 必填' : ' · 可选'))
         TextInput({ text: agentConfigValue(this.config, field.key), placeholder: field.placeholder })
           .id('agent-account-config-' + field.key).height(44).maxLength(256)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .onChange((value: string) => { this.config = withAgentConfigValue(this.config, field.key, value); })
       }, (field: AgentProviderConfigField) => this.provider + '-' + field.key)
     }
@@ -417,7 +428,7 @@ export struct AgentAccountsPage {
         Button({ type: ButtonType.Normal }) {
           ActionLabel({ label: '通过远端验证', icon: 'shield', textSize: 13 })
         }.id('agent-account-verify').height(44).width('100%').borderRadius(8).accessibilityText('通过当前 SSH 远端读取供应商模型列表')
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(!this.busy && !this.leaveConfirm && !this.editorStatus().dirty).onClick(() => this.verify())
         Text(this.editorStatus().dirty ? '先保存修改，再验证。' : '验证会将 Key 经 SSH 交给当前远端，只读取模型列表，不发送生成请求。')
           .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
@@ -452,9 +463,9 @@ export struct AgentAccountsPage {
           Text('尚有未保存的更改').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           Row({ space: 8 }) {
             Button('继续编辑', { type: ButtonType.Normal }).id('agent-account-keep-editing').height(44).layoutWeight(1)
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
+              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
             Button('放弃更改', { type: ButtonType.Normal }).id('agent-account-discard-editing').height(44).layoutWeight(1)
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
+              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
           }.width('100%')
         }.padding(12).width('100%').alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.panel_background'))
       }

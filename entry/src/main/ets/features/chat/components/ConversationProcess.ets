@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ConversationProcessData, processViewportHeight } from '../model/ConversationProcessData';
 import { ChatMessageState, ChatContentBlockState } from '../model/MarkdownPresentation';
 import { toolDisplayName, toolInputPreview } from '../model/ConversationPresentation';
@@ -66,12 +67,17 @@ export struct ConversationProcess {
     Column({ space: 0 }) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 6 }) {
-          if (this.message.running) LoadingProgress().width(14).height(14)
-          else WorkbenchIcon({ name: 'history', iconSize: 14, color: $r('app.color.text_muted') })
+          Row() {
+            if (this.message.running) LoadingProgress().width(14).height(14)
+            else WorkbenchIcon({ name: 'history', iconSize: 14, color: $r('app.color.text_secondary') })
+          }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
+            .borderRadius(12).backgroundColor($r('app.color.component_chip'))
           Text(this.message.summary).fontSize(13).fontColor($r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           WorkbenchIcon({ name: this.message.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14 })
-        }.width('100%').padding({ left: 8, right: 8 })
+        }.width('100%').height(34).padding({ left: 5, right: 9 }).borderRadius(17)
+          .backgroundColor($r('app.color.component_surface'))
+          .border({ width: 0.5, color: $r('app.color.component_border') })
       }.id('conversation-process-' + this.message.id).height(44).width('100%').padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.message.summary + '，' + (this.message.expanded ? '收起' : '展开'))
         .onClick(() => this.onToggle())
@@ -109,7 +115,6 @@ export struct ConversationProcess {
         ConversationChangedFiles({ files: this.message.changedFiles,
           onOpen: (path: string) => this.onOpenFile(path), onShowAll: () => this.onToggle() })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(12)
-      .backgroundColor(this.message.running && this.message.expanded ? $r('app.color.subtle_background') : Color.Transparent)
+    }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(ComponentMetrics.surfaceRadius)
   }
 }
