@@ -151,7 +151,7 @@ export class RemoteBootstrap {
     return this.manifestPromise;
   }
   private installation(host: HostProfile, probe: RemoteProbe, manifest: RemoteManifest, target: RemoteTarget): RemoteInstallation {
-    const base = probe.home + '/.nervlet/remote';
+    const base = probe.home + '/.agentgo/remote';
     const record: CachedRemoteInstallation = { key: remoteInstallationKey(host), home: probe.home, platform: probe.platform,
       version: manifest.version, sha256: target.sha256, verifiedAt: Date.now() };
     return { version: manifest.version, command: remoteBridgeCommand(remoteVersionDirectory(base, manifest.version, target), base, target.sha256),
@@ -215,7 +215,7 @@ export class RemoteBootstrap {
     const raw = await this.timed('probe', (): Promise<string> => this.checked(host,
       "printf '\\nNERVLET_PROBE_V1\\n%s\\n' \"$HOME\"; uname -s; uname -m"));
     const probe = parseRemoteProbe(raw); const target = selectRemoteTarget(manifest, probe.platform);
-    const base = probe.home + '/.nervlet/remote';
+    const base = probe.home + '/.agentgo/remote';
     const destination = remoteVersionDirectory(base, manifest.version, target);
     const transferKey = JSON.stringify([remoteInstallationKey(host), target.sha256, this.resumeScope]);
     const installed = await this.timed('marker', (): Promise<string> => this.checked(host,

@@ -16,7 +16,7 @@ test('browser bundle completes a real Pi tool loop without Node globals or dynam
   if(p.kind==='http')queueMicrotask(()=>{
    const tool=++turns===1;
    const delta=tool?{role:'assistant',tool_calls:[{index:0,id:'rename-1',type:'function',function:{name:'rename_session',arguments:'{"sessionId":"target-session","title":"新名称"}'}}]}:{role:'assistant',content:'已完成'};
-   const chunk={id:'c1',object:'chat.completion.chunk',created:1,model:'deepseek-v4-flash',choices:[{index:0,delta,finish_reason:null}]};
+   const chunk={id:'c1',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason:null}]};
    const end={...chunk,choices:[{index:0,delta:{},finish_reason:tool?'tool_calls':'stop'}]};
    deliver({kind:'http.headers',id:p.id,status:200,headers:{'content-type':'text/event-stream'}});
    deliver({kind:'http.chunk',id:p.id,data:Buffer.from('data: '+JSON.stringify(chunk)+'\n\ndata: '+JSON.stringify(end)+'\n\ndata: [DONE]\n\n').toString('base64')});
@@ -26,7 +26,7 @@ test('browser bundle completes a real Pi tool loop without Node globals or dynam
  }};
  context=createContext(sandbox,{codeGeneration:{strings:false,wasm:false}});runInContext(outputFiles[0].text,context,{timeout:5000});
  assert.equal(packets[0].kind,'ready');assert.equal(context.process,undefined);assert.equal(context.Buffer,undefined);
- deliver({kind:'start',prompt:'给指定会话改名',context:'[]',selection:{provider:'deepseek',modelId:'deepseek-v4-flash',thinkingLevel:'off'}});
+ deliver({kind:'start',prompt:'给指定会话改名',context:'[]',selection:{provider:'deepseek',modelId:'deepseek-flash',thinkingLevel:'off'}});
  const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,2);
  const tool=packets.find(p=>p.kind==='tool');assert.ok(tool,JSON.stringify(packets.filter(p=>p.type==='tool.completed')));assert.equal(tool.name,'rename_session');assert.equal(tool.args.sessionId,'target-session');
  assert.ok(packets.some(p=>p.type==='message.delta'&&p.data.delta==='已完成'));

@@ -59,8 +59,11 @@ export struct SettingsSidebar {
             }, (group: SettingsNavigationGroup) => group.title)
           }.width('100%').padding({ left: 8, right: 8, bottom: 12 })
         }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
-        AppBrand({ iconSize: 26, textSize: 12 })
-          .id('settings-sidebar-brand').padding({ left: 18, right: 18, top: 12, bottom: 16 })
+        Button({ type: ButtonType.Normal }) {
+          AppBrand({ iconSize: 26, textSize: 12 })
+        }.id('settings-sidebar-brand').width('100%').height(56).padding({ left: 18, right: 18 })
+          .borderRadius(0).backgroundColor(this.selected === 'about' ? this.accentBackground : Color.Transparent)
+          .accessibilityText('关于 AgentGo，查看版本信息').onClick(() => this.onSelect('about'))
       }.id('settings-sidebar').width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
         .border({ width: { right: 1 }, color: $r('app.color.divider_color') })
     }.width('100%').height('100%')

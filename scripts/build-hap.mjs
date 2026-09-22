@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { validatePreparedRuntime } from './prepare-agent-runtime.mjs';
 import { syncAgentProviders } from './sync-agent-providers.mjs';
+import { syncBuildVersions } from './sync-build-versions.mjs';
 import { validateLocalAssets } from './local-assets.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,6 +27,7 @@ if (argumentsList.includes('--compile-only')) {
   try { await validatePreparedRuntime(); }
   catch (error) { console.error(error.message); process.exit(1); }
 }
+await syncBuildVersions();
 const mobile = spawnSync(process.execPath, [path.join(root, 'mobile-agent/build.mjs')], { cwd: root, env: process.env, stdio: 'inherit' });
 if (mobile.status !== 0) process.exit(mobile.status ?? 1);
 const dependencies = spawnSync(node, [path.join(root, 'scripts/prepare-ssh-deps.mjs')], { cwd: root, env: process.env, stdio: 'inherit' });

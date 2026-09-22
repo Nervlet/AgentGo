@@ -13,7 +13,7 @@ test('installed Pi loads direct coding tools and only the maintained privacy ext
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  fs.mkdirSync(path.join(root,'.pi/agent'),{recursive:true});fs.writeFileSync(path.join(root,'.pi/agent/AGENTS.md'),'machine test rules');fs.writeFileSync(path.join(root,'AGENTS.md'),'project test rules');
  const {sdk,ai}=await loadPi();let session,loader;
- const run=await createPiRun({sessionDir:root,cwd:root,resourceHome:root,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'test-only-never-sent'}},{
+ const run=await createPiRun({sessionDir:root,cwd:root,resourceHome:root,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'test-only-never-sent'}},{
   load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;loader=options.resourceLoader;return result;}}}),
   onEvent:()=>{}
  });t.after(()=>run.dispose());
@@ -28,7 +28,7 @@ test('installed Pi loads direct coding tools and only the maintained privacy ext
  }
  assert.match(loader.getAppendSystemPrompt().join("\n"),/tools execute directly/);
  assert.deepEqual(loader.getAgentsFiles().agentsFiles.map(file=>file.content),['machine test rules','project test rules']);
- assert.match(session.agent.state.systemPrompt,/machine test rules/);assert.match(session.agent.state.systemPrompt,/project test rules/);
+ assert.match(session.systemPrompt,/machine test rules/);assert.match(session.systemPrompt,/project test rules/);
  assert.equal(fs.existsSync(path.join(root,'runtime','auth.json')),false);
 });
 
@@ -113,9 +113,9 @@ test('selected reasoning effort reaches the installed Pi session and the provide
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
  const {sdk,ai}=await loadPi();
  for(const level of ['high','off','max','low']){
-  let session;const run=await createPiRun({sessionDir:root,cwd:root,prompt:'Local request fixture',model:{provider:'deepseek',modelId:'deepseek-v4-flash',thinkingLevel:level,baseUrl:'http://127.0.0.1:'+server.address().port},credential:{apiKey:'synthetic-fixture-key'}},{load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;return result;}}}),onEvent:()=>{}});
+  let session;const run=await createPiRun({sessionDir:root,cwd:root,prompt:'Local request fixture',model:{provider:'deepseek',modelId:'deepseek-flash',thinkingLevel:level,baseUrl:'http://127.0.0.1:'+server.address().port},credential:{apiKey:'synthetic-fixture-key'}},{load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;return result;}}}),onEvent:()=>{}});
   try{assert.equal(session.thinkingLevel,level);await assert.rejects(()=>run.prompt(),{code:'PROVIDER_ERROR'});}finally{run.dispose();}
-  const body=requests.at(-1);assert.equal(body.model,'deepseek-v4-flash');
+  const body=requests.at(-1);assert.equal(body.model,'deepseek-flash');
   if(level==='off')assert.equal(body.thinking?.type,'disabled');
   else {assert.equal(body.thinking?.type,'enabled');assert.equal(body.reasoning_effort,level);}
  }
@@ -123,7 +123,31 @@ test('selected reasoning effort reaches the installed Pi session and the provide
 
 test('a model cannot silently accept unsupported reasoning effort',{timeout:20000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-thinking-invalid-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- for(const [provider,modelId,thinkingLevel] of [['deepseek','deepseek-v4-flash','medium'],['ant-ling','Ling-2.6-1T','high']]){
+ for(const [provider,modelId,thinkingLevel] of [['deepseek','deepseek-flash','medium'],['ant-ling','Ling-2.6-1T','high']]){
   await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider,modelId,thinkingLevel},credential:{apiKey:'unused-fixture'}},{onEvent:()=>{}}),{code:'INVALID_MODEL'});
  }
+});
+
+
+test('Pi 0.87 resumes provider context from durable entries and keeps edits out of raw history', {timeout:20000}, async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-context-087-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {sdk,ai}=await loadPi();const manager=sdk.SessionManager.create(root,path.join(root,'pi'));
+ const raw=manager.appendMessage({role:'user',content:'original historic question',timestamp:Date.now()});
+ manager.appendMessage({role:'assistant',content:[{type:'text',text:'historic answer'}],api:'openai-completions',provider:'deepseek',model:'deepseek-flash',stopReason:'stop',timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}});
+ manager.appendContextEdit(raw,{content:'edited provider question'});
+ let captured;const events=[];
+ const run=await createPiRun({sessionDir:root,cwd:root,resourceHome:root,prompt:'continue here',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'local-fixture-key'}},{
+  onEvent:e=>events.push(e),load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{
+   const result=await sdk.createAgentSession(options);
+   result.session.agent.streamFunction=(model,context)=>{
+    captured=structuredClone(context);const stream=new ai.AssistantMessageEventStream();
+    const message={role:'assistant',content:[{type:'text',text:'resumed'}],api:model.api,provider:model.provider,model:model.id,stopReason:'stop',timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};
+    queueMicrotask(()=>stream.push({type:'done',reason:'stop',message}));return stream;
+   };return result;
+  }}})
+ });try{await run.prompt();}finally{run.dispose();}
+ const input=JSON.stringify(captured.messages);assert.ok(input.includes('edited provider question'));assert.ok(input.includes('historic answer'));assert.ok(input.includes('continue here'));assert.ok(!input.includes('original historic question'));
+ assert.ok(ai.getCurrentTools(captured.messages).some(tool=>tool.name==='bash'));assert.ok(ai.getCurrentSystemPrompt(captured.messages).includes('AgentGo'));
+ const restored=sdk.SessionManager.continueRecent(root,path.join(root,'pi'));assert.equal(restored.getEntry(raw).message.content,'original historic question');
+ assert.ok(events.some(e=>e.type==='nervlet_user_entry'&&e.entryId));assert.ok(events.some(e=>e.type==='turn_end'));assert.ok(events.some(e=>e.type==='agent_end'));
 });

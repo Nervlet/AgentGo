@@ -6,7 +6,7 @@ import path from 'node:path';
 import {EventEmitter} from 'node:events';
 import {EventStore} from '../src/event-store.mjs';
 import {RunService} from '../src/run-service.mjs';
-const model={provider:'deepseek',modelId:'deepseek-v4-flash'};
+const model={provider:'deepseek',modelId:'deepseek-flash'};
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const cwd=path.join(root,'project');fs.mkdirSync(cwd);const store=new EventStore(root);store.ensure({sessionId:'s1',cwd});return {root,cwd,store};}
 class Child extends EventEmitter{sent=[];send(message,callback){this.sent.push(message);callback?.();}kill(){this.emit('exit',0);}}
 function service(store){const children=[];const runs=new RunService(store,{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;},stopTimeoutMs:10});return {runs,children};}
@@ -41,7 +41,7 @@ test('stop interrupts a running tool and waits for worker exit before releasing 
  assert.equal(store.record('s1').events.at(-1).type,'run.stopped');
 });
 test('restart marks active runs interrupted and only repairs incomplete journal tail',t=>{
- const {root,store}=fixture(t);store.begin('s1','one','prompt',{provider:'deepseek',modelId:'deepseek-v4-flash'});
+ const {root,store}=fixture(t);store.begin('s1','one','prompt',{provider:'deepseek',modelId:'deepseek-flash'});
  const file=path.join(store.directory('s1'),'events.jsonl');fs.appendFileSync(file,'{"partial":');
  const loaded=new EventStore(root);loaded.recoverInterrupted();assert.equal(loaded.snapshot('s1').status,'interrupted');
  const last=loaded.record('s1').events.at(-1);assert.equal(last.seq,3);assert.equal(last.data.code,'REMOTE_RESTARTED');

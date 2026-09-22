@@ -12,7 +12,7 @@ import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
 import {EventStore} from '../src/event-store.mjs';
 import {RunService} from '../src/run-service.mjs';
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGHEAAAAASUVORK5CYII=','base64');
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP////8J+wP9o9FJCgAAAABJRU5ErkJggg==','base64');
 const credential={apiKey:'synthetic-private-test-key'},model={provider:'openai',modelId:'gpt-4o-mini'};
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-capability-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const image=path.join(root,'photo.png');fs.writeFileSync(image,png);return {root,images:[{path:image,mimeType:'image/png'}]};}
 function answer(selected,content=[{type:'text',text:'Synthetic answer'}],reason='stop'){return {role:'assistant',content,api:selected.api,provider:selected.provider,model:selected.id,stopReason:reason,timestamp:Date.now(),usage:{input:10,output:2,cacheRead:0,cacheWrite:0,totalTokens:12,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};}

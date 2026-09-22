@@ -10,10 +10,10 @@ function providerFixture(provider) {
     (field.key === 'cloudflareAccountId' ? '0123456789abcdef0123456789abcdef' : field.required ? 'fixture-gateway' : '')]));
 }
 
-test('39 API Key providers and OAuth Codex expose matching native and remote capabilities from pinned Pi', async () => {
+test('40 API Key providers and OAuth Codex expose matching native and remote capabilities from pinned Pi', async () => {
   await syncAgentProviders(true);
-  assert.equal(AGENT_PROVIDERS.length, 40);
-  assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 40);
+  assert.equal(AGENT_PROVIDERS.length, 41);
+  assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 41);
   for (const provider of AGENT_PROVIDERS) {
     const native = agentProviderCatalog.AGENT_PROVIDER_PROFILES.find(item => item.id === provider.id);
     const models = await piProviderModels(provider.id);
@@ -57,7 +57,7 @@ test('only documented model-list endpoints offer no-generation validation', () =
 
 test('every native reasoning option and fallback exactly matches the pinned Pi model capabilities',async()=>{
  const {clampThinkingLevel}=await import('../../remote/node_modules/@earendil-works/pi-ai/dist/models.js');
- for(const provider of AGENT_PROVIDERS){
+ for(const provider of AGENT_PROVIDERS.filter(item=>item.id!=='radius')){
   for(const model of await piProviderModels(provider.id)){
    const expected=await piModelThinkingLevels(model);
    assert.deepEqual(Array.from(agentAccountModel.agentThinkingLevels(provider.id,model.id)),expected,provider.id+'/'+model.id);

@@ -95,7 +95,7 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "    if not isinstance(expected, str) or (expected != 'missing' and not (expected.startswith('sha256:') and len(expected) == 71 and all(ch in '0123456789abcdef' for ch in expected[7:]))):",
   "        fail('INVALID_REVISION', '请先读取当前 AGENTS.md，再保存修改')",
   "    machine_directory(create=True)",
-  "    lock_directory = os.path.expanduser('~/.nervlet/instructions-locks')",
+  "    lock_directory = os.path.expanduser('~/.agentgo/instructions-locks')",
   "    os.makedirs(lock_directory, mode=0o700, exist_ok=True)",
   "    if os.path.islink(lock_directory) or not os.path.isdir(lock_directory):",
   "        fail('LOCK_FAILED', '无法安全创建指令文件锁')",

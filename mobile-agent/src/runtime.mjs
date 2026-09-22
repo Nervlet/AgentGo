@@ -65,12 +65,17 @@ export function createPhoneRuntime(send, { models = builtinModels(), AgentClass 
           if (signal?.aborted) throw new Error('已停止');
           if (++toolCount > 40) throw new Error('本次操作次数已达上限，请继续发送消息');
           // Persist the assistant call before any native side effect.
-          await request(scope, 'checkpoint', { context: JSON.stringify(agent.state.messages) });
+          await request(scope, 'checkpoint', { context: JSON.stringify(agent.state.messages.filter(message => message.role !== 'system')) });
           if (signal?.aborted) throw new Error('已停止');
           const value = await request(scope, 'tool', { toolCallId, name: tool.name, args });
           return { content: [{ type: 'text', text: value }], details: {} };
         } })) },
-      toolExecution: 'sequential', shouldStopAfterTurn: () => ++turns >= 20,
+      toolExecution: 'sequential',
+      finishTurn: ({ message }) => {
+        // Pi 0.87 also calls this boundary for hard exits; keep their failure status.
+        if (message.stopReason === 'error' || message.stopReason === 'aborted') return;
+        if (++turns >= 20) return { action: 'end' };
+      },
       streamFn: (m, context, options) => {
         const scoped = { ...options, apiKey: token, env: environment(selection), transport: 'sse' };
         if (m.api !== 'google-generative-ai') scoped.fetch = transport.fetch;
@@ -93,11 +98,11 @@ export function createPhoneRuntime(send, { models = builtinModels(), AgentClass 
         status: e.message.stopReason === 'error' ? 'failed' : e.message.stopReason === 'aborted' ? 'interrupted' : 'completed' });
       if (e.type === 'tool_execution_start') event('tool.started', { toolCallId: e.toolCallId, toolName: e.toolName, input: e.args });
       if (e.type === 'tool_execution_end') event('tool.completed', { toolCallId: e.toolCallId, toolName: e.toolName, text: plain(e.result.content), isError: e.isError });
-      if (e.type === 'message_end' || e.type === 'tool_execution_end') await request(scope, 'checkpoint', { context: JSON.stringify(agent.state.messages) });
+      if (e.type === 'message_end' || e.type === 'tool_execution_end') await request(scope, 'checkpoint', { context: JSON.stringify(agent.state.messages.filter(message => message.role !== 'system')) });
     });
     try {
       await agent.prompt(command.prompt);
-      await request(scope, 'checkpoint', { context: JSON.stringify(agent.state.messages) });
+      await request(scope, 'checkpoint', { context: JSON.stringify(agent.state.messages.filter(message => message.role !== 'system')) });
       const last = agent.state.messages.filter(m => m.role === 'assistant').at(-1);
       event(last?.stopReason === 'error' ? 'run.failed' : last?.stopReason === 'aborted' ? 'run.stopped' : 'run.completed',
         { message: last?.errorMessage, code: 'LOCAL_MODEL_ERROR' });

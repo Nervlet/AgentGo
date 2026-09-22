@@ -47,8 +47,8 @@ test('manifest rejects ambiguous duplicate targets, traversal and unknown sizes'
   assert.throws(()=>selectRemoteTarget({...manifest,targets:[{...target,size:NaN}]},'darwin-arm64'),/校验信息无效/);
 });
 test('same-version rebuilds have different immutable install destinations',()=>{
-  const first=remoteVersionDirectory('/home/u/.nervlet/remote','0.1.0',target);
-  const second=remoteVersionDirectory('/home/u/.nervlet/remote','0.1.0',{...target,sha256:'b'.repeat(64)});
+  const first=remoteVersionDirectory('/home/u/.agentgo/remote','0.1.0',target);
+  const second=remoteVersionDirectory('/home/u/.agentgo/remote','0.1.0',{...target,sha256:'b'.repeat(64)});
   assert.notEqual(first,second);assert.match(first,/aaaaaaaaaaaa$/);
 });
 test('installation script locks publication and cleans only attempt-owned temporary paths',()=>{
@@ -150,7 +150,7 @@ test('optional plugin release invalidates legacy runtime caches and returns the 
  for (const legacyVersion of ['0.1.5','0.1.6','0.1.8']) {
   const cache=cacheHarness(cachedRecord({version:legacyVersion}));
   const h=harness([{stdout:probe},{stdout:target.sha256}],{cache,manifest:{...manifest,version:REMOTE_VERSION}});
-  assert.equal(REMOTE_VERSION,'0.1.13');
+  assert.equal(REMOTE_VERSION,'0.1.17');
   assert.equal(await h.bootstrap.cached(host),undefined);
   assert.equal(h.calls.length,0);
   const prepared=await h.bootstrap.prepare(host);

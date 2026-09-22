@@ -17,13 +17,13 @@ async function fixture(t, settings = true) {
   fs.mkdirSync(cwd); fs.mkdirSync(sourceDir);
   const manager = sdk.SessionManager.create(cwd, path.join(sourceDir, 'pi'));
   if (settings) {
-    manager.appendModelChange('deepseek', 'deepseek-v4-flash');
+    manager.appendModelChange('deepseek', 'deepseek-flash');
     manager.appendThinkingLevelChange('high');
   }
   const user = text => manager.appendMessage({ role: 'user', content: text, timestamp: Date.now() });
   const assistant = text => manager.appendMessage({
     role: 'assistant', content: [{ type: 'text', text }], api: 'openai-completions',
-    provider: 'deepseek', model: 'deepseek-v4-flash', stopReason: 'stop', timestamp: Date.now(),
+    provider: 'deepseek', model: 'deepseek-flash', stopReason: 'stop', timestamp: Date.now(),
     usage: { input: 4, output: 3, cacheRead: 0, cacheWrite: 0, totalTokens: 7,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
   });
@@ -77,7 +77,7 @@ test('forking first user retains prior model settings without adding a previous 
   const first = f.user('initial'); f.assistant('excluded');
   await f.fork(first);
   assert.deepEqual(f.resume().buildSessionContext(), {
-    messages: [], thinkingLevel: 'high', model: { provider: 'deepseek', modelId: 'deepseek-v4-flash' }
+    messages: [], thinkingLevel: 'high', model: { provider: 'deepseek', modelId: 'deepseek-flash' }
   });
 });
 
@@ -214,4 +214,24 @@ test('fork rejects a target inside the source before changing any source directo
     sourceDir: f.sourceDir, targetDir, cwd: f.cwd, entryId: chosen
   }, { load: () => loaded }), { code: 'INVALID_ARGUMENT' });
   assert.equal(fs.existsSync(path.dirname(targetDir)), false);
+});
+
+
+test('Pi 0.87 fork preserves context edits while retaining the original transcript', async t=>{
+ const f=await fixture(t);
+ const omitted=f.user('omit from model');f.assistant('old answer');
+ const replaced=f.user('original raw text');f.assistant('next answer');
+ f.manager.appendContextEdit(omitted,null);
+ const edit=f.manager.appendContextEdit(replaced,{content:'replacement for model'});
+ const chosen=f.user('fork here');f.assistant('excluded future');
+ const before=fs.readFileSync(f.manager.getSessionFile());
+ await f.fork(chosen);const resumed=f.resume();
+ assert.equal(resumed.getEntry(omitted).message.content,'omit from model');
+ assert.equal(resumed.getEntry(replaced).message.content,'original raw text');
+ assert.equal(resumed.getEntry(edit).type,'context_edit');
+ const context=JSON.stringify(resumed.buildSessionContext().messages);
+ assert.ok(context.includes('replacement for model'));
+ assert.ok(!context.includes('original raw text'));assert.ok(!context.includes('omit from model'));
+ assert.ok(!context.includes('excluded future'));
+ assert.deepEqual(fs.readFileSync(f.manager.getSessionFile()),before);
 });

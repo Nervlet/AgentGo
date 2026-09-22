@@ -14,7 +14,7 @@ if(args[0]==='--version'){process.stdout.write(VERSION+'\n');}
 else if(args[0]==='health'){process.stdout.write(JSON.stringify({version:VERSION,node:process.versions.node,platform:process.platform,arch:process.arch,protocolVersion:1})+'\n');}
 else {
   const dataIndex=args.indexOf('--data-dir');
-  const dataDir=dataIndex>=0?args[dataIndex+1]:path.join(os.homedir(),'.nervlet','remote','data');
+  const dataDir=dataIndex>=0?args[dataIndex+1]:path.join(os.homedir(),'.agentgo','remote','data');
   if(!dataDir||!['bridge','daemon'].includes(args[0])){process.stderr.write('Usage: node src/cli.mjs bridge|daemon [--data-dir PATH]\n');process.exitCode=2;}
   else if(args[0]==='daemon'){
     try {const daemon=await startDaemon({dataDir});if(!daemon)process.exitCode=0;else {const stop=()=>{void daemon.close().then(()=>{process.exitCode=0;});};process.on('SIGTERM',stop);process.on('SIGINT',stop);}}

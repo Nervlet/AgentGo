@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 
-export const VERSION = '0.1.13';
+export const VERSION = '0.1.17';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -90,13 +90,13 @@ export async function auditLifecycle(metadata, packageDirectory, platform, modul
   const scripts = Object.fromEntries(['preinstall','install','postinstall'].filter(key => metadata.scripts?.[key]).map(key => [key, metadata.scripts[key]]));
   if (!Object.keys(scripts).length) return;
   const exact = expected => JSON.stringify(scripts) === JSON.stringify(expected);
-  if (metadata.name === '@google/genai' && metadata.version === '1.52.0' && exact({preinstall: "echo 'preinstall: no-op'"})) return;
+  if (metadata.name === '@google/genai' && ['1.52.0', '2.21.0'].includes(metadata.version) && exact({preinstall: "echo 'preinstall: no-op'"})) return;
   if (metadata.name === 'protobufjs' && ['7.6.5','7.6.6'].includes(metadata.version) && exact({postinstall:'node scripts/postinstall'})) {
     // This script only warns about dependent version schemes; no runtime files are generated.
     const bytes = await fs.readFile(path.join(packageDirectory,'scripts/postinstall.js'));
     if (sha256(bytes) === '5af8463b97ee8e309b4a2111f9479bacdf0c180de0ca0155527679b1fc6d9e6c') return;
   }
-  if (metadata.name === 'esbuild' && metadata.version === '0.28.1' && exact({postinstall:'node install.js'})) {
+  if (metadata.name === 'esbuild' && ['0.28.1', '0.28.2'].includes(metadata.version) && exact({postinstall:'node install.js'})) {
     // The shipped JS loader resolves a platform optional dependency without install.js.
     // install.js only validates/optimizes that binary, or downloads a missing fallback.
     const install = await fs.readFile(path.join(packageDirectory,'install.js'));
@@ -135,15 +135,15 @@ export async function prepareTargetDependencies(directory, platform, lock) {
     const esbuild = name.startsWith('@esbuild/');
     const clipboard = name.startsWith('@mariozechner/clipboard-');
     if (esbuild || clipboard) {
-      if (entry.optional !== true || entry.version !== (esbuild ? '0.28.1' : '0.3.9'))
+      if (entry.optional !== true || !(esbuild ? ['0.28.1', '0.28.2'] : ['0.3.9']).includes(entry.version))
         throw Error('Platform pruning recipe needs review: ' + name);
       const wanted = esbuild ? '@esbuild/' + platform : '@mariozechner/clipboard-' + platform + (platform === 'linux-x64' ? '-gnu' : '');
       if (name !== wanted) await remove(relative);
     }
     if (name === '@earendil-works/pi-tui') {
-      if (entry.version !== '0.85.1') throw Error('Pi TUI native pruning recipe needs review');
+      if (entry.version !== '0.87.0') throw Error('Pi TUI native pruning recipe needs review');
       // The reviewed loader branches on process.platform/arch before constructing these paths.
-      for (const candidate of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64']) {
+      for (const candidate of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) {
         if (candidate !== platform) await remove(relative + '/native/' + candidate.split('-')[0] + '/prebuilds/' + candidate);
       }
     }

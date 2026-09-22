@@ -7,7 +7,7 @@ import {EventStore} from '../src/event-store.mjs';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
 import {RemoteError} from '../src/errors.mjs';
 
-const model={provider:'deepseek',modelId:'deepseek-v4-flash'};
+const model={provider:'deepseek',modelId:'deepseek-flash'};
 const secret='test-secret-123';
 function fixture(t) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-content-'));

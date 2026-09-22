@@ -58,6 +58,10 @@ test('terminal appearance is an independent settings category and folding preser
   assert.deepEqual(plain(nav.backSettingsPage(terminal, 940)), []);
 });
 
+test('archives are a workspace destination rather than a settings category', () => {
+  assert.equal(nav.SETTINGS_GROUPS.flatMap(g => g.items).some(i => i.category === 'archives'), false);
+});
+
 const observed = { Observed: value => value };
 const { HostEditorState } = loadEts('entry/src/main/ets/features/settings/model/HostEditorState.ets', {
   '../../../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets')
@@ -103,4 +107,14 @@ test('network plugin detail keeps its category and returns to the catalog across
   assert.equal(nav.selectSettingsCategory(pages,'plugins'),pages);
   assert.deepEqual(plain(nav.backSettingsPage(pages,width)),['overview','plugins']);
  }
+});
+
+test('about versions opens from the brand and keeps its route across folded layouts', () => {
+  const pages = nav.selectSettingsCategory(['overview', 'accounts'], 'about');
+  assert.deepEqual(plain(pages), ['overview', 'about']);
+  assert.equal(nav.settingsCategory(pages), 'about');
+  assert.equal(nav.settingsRootDetail(pages), true);
+  for (const width of [390, 940, 390]) assert.equal(nav.adaptSettingsPages(pages, width), pages);
+  assert.deepEqual(plain(nav.backSettingsPage(pages, 390)), ['overview']);
+  assert.deepEqual(plain(nav.backSettingsPage(pages, 940)), []);
 });

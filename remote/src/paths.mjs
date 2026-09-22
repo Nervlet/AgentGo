@@ -13,7 +13,7 @@ export function privateDirectory(directory) {
 export function runtimePaths(dataDir) {
   const data = privateDirectory(path.resolve(dataDir));
   // macOS Unix sockets have a short path limit. A per-user directory prevents other users claiming the socket.
-  const socketRoot = privateDirectory(path.join(os.tmpdir(), 'nervlet-' + (process.getuid?.() ?? 'user')));
+  const socketRoot = privateDirectory(path.join(os.tmpdir(), 'agentgo-' + (process.getuid?.() ?? 'user')));
   const key = createHash('sha256').update(data).digest('hex').slice(0, 20);
   return { data, socket: path.join(socketRoot, key + '.sock'), lock: path.join(socketRoot, key + '.lock') };
 }

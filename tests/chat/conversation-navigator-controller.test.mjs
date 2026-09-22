@@ -589,9 +589,9 @@ test('composer selection matches the sender default and requires a configured pr
 
 test('chat offers only the selected model reasoning levels without changing scroll or starting a task',()=>{
  const h=harness();h.open();const pane=h.pane,choices=[];pane.accounts=[{id:'a',provider:'deepseek'},{id:'b',provider:'ant-ling'}];
- pane.selectedAccountId='a';pane.selectedModelId='deepseek-v4-flash';pane.onSelectModel=(...args)=>choices.push(args);
+ pane.selectedAccountId='a';pane.selectedModelId='deepseek-flash';pane.onSelectModel=(...args)=>choices.push(args);
  assert.deepEqual(Array.from(pane.thinkingOptions()),['off','low','high','max']);
- pane.chooseThinkingLevel('high');assert.deepEqual(choices,[['a','deepseek-v4-flash','high']]);
+ pane.chooseThinkingLevel('high');assert.deepEqual(choices,[['a','deepseek-flash','high']]);
  pane.selectedThinkingLevel='high';assert.match(pane.composerModelLabel(),/高$/);
  pane.chooseThinkingLevel('medium');assert.equal(choices.length,1);
  pane.agentBusy=true;pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.agentBusy=false;
@@ -615,10 +615,10 @@ test('model picker applies only a supported changed effort and keeps the panel o
 test('model picker lists configured providers only, searches API and display names, and submits unchanged IDs', () => {
   const { picker } = harness(), selections = [];
   picker.accounts = [{ id: 'a', provider: 'deepseek' }, { id: 'b', provider: 'ant-ling' }];
-  picker.accountId = 'a'; picker.modelId = 'deepseek-v4-flash';
+  picker.accountId = 'a'; picker.modelId = 'deepseek-flash';
   assert.deepEqual(Array.from(picker.groups(), group => group.accountId), ['a', 'b']);
-  picker.query = 'deepseek flash vision';
-  assert.deepEqual(Array.from(picker.groups()[0].models, model => model.id), ['deepseek-v4-flash-vision-exp']);
+  picker.query = 'deepseek flash';
+  assert.deepEqual(Array.from(picker.groups()[0].models, model => model.id), ['deepseek-flash']);
   picker.query = '  V4 PRO  '; assert.equal(picker.groups()[0].models[0].id, 'deepseek-v4-pro');
   picker.query = 'unknown'; assert.equal(picker.groups().length, 0);
   picker.query = ''; picker.onSelectModel = (...args) => selections.push(args);
@@ -628,10 +628,10 @@ test('model picker lists configured providers only, searches API and display nam
 
 test('resizing model picker keeps search and selection while task navigation dismisses stale popover', () => {
   const h = harness(); h.ready(); const { picker, pane } = h;
-  picker.query = 'flash'; picker.availableHeight = 320; picker.accountId = 'a'; picker.modelId = 'deepseek-v4-flash';
+  picker.query = 'flash'; picker.availableHeight = 320; picker.accountId = 'a'; picker.modelId = 'deepseek-flash';
   picker.levels = ['off','high']; assert.ok(picker.modelListHeight() >= 48);
   picker.availableHeight = 800; picker.availableWidth = 420;
-  assert.equal(picker.query, 'flash'); assert.equal(picker.modelId, 'deepseek-v4-flash');
+  assert.equal(picker.query, 'flash'); assert.equal(picker.modelId, 'deepseek-flash');
   pane.modelPickerOpen = true; pane.paneVisible = false; pane.onPaneVisibilityChanged(); assert.equal(pane.modelPickerOpen, false);
   pane.modelPickerOpen = true; h.open(task('next')); assert.equal(pane.modelPickerOpen, false);
 });
@@ -795,7 +795,7 @@ test('composer directory shows only the current project root and clears on host 
 
 test('selecting a model preserves the current filter and ignores stale or unknown options', () => {
   const { picker } = harness(), selections = [];
-  picker.accounts = [{ id: 'a', provider: 'deepseek' }]; picker.accountId = 'a'; picker.modelId = 'deepseek-v4-flash';
+  picker.accounts = [{ id: 'a', provider: 'deepseek' }]; picker.accountId = 'a'; picker.modelId = 'deepseek-flash';
   picker.query = 'pro'; picker.onSelectModel = (...args) => selections.push(args);
   picker.selectModel('a', 'deepseek-v4-pro'); assert.deepEqual(selections, [['a', 'deepseek-v4-pro']]); assert.equal(picker.query, 'pro');
   picker.selectModel('missing', 'deepseek-v4-pro'); picker.selectModel('a', 'invented-model'); assert.equal(selections.length, 1);

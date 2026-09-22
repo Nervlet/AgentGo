@@ -8,7 +8,7 @@ import {EventStore} from '../src/event-store.mjs';
 import {RunService} from '../src/run-service.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
-const model={provider:'deepseek',modelId:'deepseek-v4-flash'},credential={apiKey:'private-key-never-persist'};
+const model={provider:'deepseek',modelId:'deepseek-flash'},credential={apiKey:'private-key-never-persist'};
 class Child extends EventEmitter{sent=[];send(message,callback){this.sent.push(message);callback?.();}kill(){this.emit('exit',0);}}
 function fixture(t,options={}){const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-features-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const store=new EventStore(root);store.ensure({sessionId:'source',cwd:root});const children=[];const runs=new RunService(store,{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;},...options});return {root,store,runs,children};}
 const start=runs=>runs.start({sessionId:'source',requestId:'initial',prompt:'Original',model,credential});

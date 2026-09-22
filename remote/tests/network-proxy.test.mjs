@@ -155,7 +155,7 @@ test('proxy environment reaches the child before fork and is never persisted in 
   const {directory}=await fixture(t);const store=new EventStore(directory);store.ensure({sessionId:'scoped',cwd:directory});let captured;
   class Child extends EventEmitter { send(){} kill(){this.emit('exit',0);} }
   const child=new Child();const runs=new RunService(store,{sdkReady:()=>true,pluginEnvironment:()=>({HTTPS_PROXY:'http://local-secret@127.0.0.1:7890',NODE_USE_ENV_PROXY:'1'}),workerFactory:env=>{captured=env;return child;}});
-  runs.start({sessionId:'scoped',requestId:'one',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'test-key'}});
+  runs.start({sessionId:'scoped',requestId:'one',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'test-key'}});
   assert.equal(captured.NODE_USE_ENV_PROXY,'1');assert.ok(captured.HTTPS_PROXY.includes('local-secret'));
   assert.ok(!JSON.stringify(store.record('scoped').events).includes('local-secret'));child.emit('message',{type:'end'});child.emit('exit',0);
 });
@@ -189,7 +189,7 @@ test('daemon RPC applies proxy before credential validation and workers; active 
   await client.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:true,subscriptionContent:content}});
   assert.equal((await client.call('credentials.check',{})).valid,true);assert.equal(checked,true);
   await client.call('session.ensure',{sessionId:'proxy-session',cwd:directory});
-  const params={sessionId:'proxy-session',requestId:'request-one',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'test-never-networked'}};
+  const params={sessionId:'proxy-session',requestId:'request-one',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'test-never-networked'}};
   const accepted=await client.call('run.start',params);assert.equal(capturedEnv.NODE_USE_ENV_PROXY,'1');
   await assert.rejects(client.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:false}}),{code:'PLUGIN_BUSY'});
   const core=daemon.plugins.network.child;core.kill('SIGTERM');await new Promise(r=>core.once('exit',r));
@@ -204,7 +204,7 @@ test('installed Pi loads optional proxy tools alongside privacy and the direct c
   const env=service.environment();const saved=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));Object.assign(process.env,env);
   t.after(()=>{for(const [key,value] of Object.entries(saved)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
   const {sdk,ai}=await loadPi();let session,loader;
-  const run=await createPiRun({sessionDir:directory,cwd:directory,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'never-sent'}},{
+  const run=await createPiRun({sessionDir:directory,cwd:directory,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'never-sent'}},{
     load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const value=await sdk.createAgentSession(options);session=value.session;loader=options.resourceLoader;return value;}}})
   });t.after(()=>run.dispose());
   assert.deepEqual(loader.getExtensions().extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-network-proxy>']);

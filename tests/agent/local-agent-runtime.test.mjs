@@ -25,7 +25,7 @@ function harness(initial=new Map()) {
   return {runtime,task,records,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
 test('global runtime starts with no SSH and never puts credentials in its JS command or disk record',async()=>{
-  const h=harness();const start=await h.start();assert.equal(start.selection.provider,'deepseek');assert.equal(start.selection.modelId,'deepseek-v4-flash');
+  const h=harness();const start=await h.start();assert.equal(start.selection.provider,'deepseek');assert.equal(start.selection.modelId,'deepseek-flash');
   assert.equal(h.runtime.view(h.task.id).snapshot.status,'running');assert.equal(h.views.filter(v=>v.acceptedPrompt==='查询项目').length,1);
   assert.ok(!JSON.stringify([...h.records.values(),h.commands,h.views]).includes('secret-never-in-packet'));
   await assert.rejects(h.runtime.send(h.task),/执行中/);
@@ -98,7 +98,7 @@ test('missing raw context never replaces existing visible conversation history',
  assert.throws(()=>h.runtime.open(task),/上下文文件缺失/);assert.equal(task.messages[0].text,'保留');
 });
 test('model selection restores previous state after persistence failure',async()=>{
- const h=harness();h.failSave();await assert.rejects(h.runtime.selectModel(h.task.id,'a','deepseek-v4-flash'),/disk full/);
+ const h=harness();h.failSave();await assert.rejects(h.runtime.selectModel(h.task.id,'a','deepseek-flash'),/disk full/);
  assert.equal(h.runtime.view(h.task.id).accountId,'');assert.equal(h.runtime.view(h.task.id).modelId,'');
 });
 

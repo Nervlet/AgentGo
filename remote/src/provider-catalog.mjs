@@ -1,6 +1,18 @@
-// Providers from pinned Pi 0.85.1. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 0.87.0. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
+{
+  "id": "meta",
+  "label": "Meta",
+  "baseUrl": "https://api.meta.ai/v1",
+  "defaultModel": "muse-spark-1.3",
+  "keyHint": "使用 Meta Model API Key。",
+  "modelsPath": "",
+  "validationApi": "none",
+  "baseUrlRequired": false,
+  "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",
+  "configFields": []
+},
   {
     "id": "openai-codex",
     "label": "OpenAI Codex",
@@ -18,7 +30,7 @@ export const AGENT_PROVIDERS = [
     "id": "deepseek",
     "label": "DeepSeek",
     "baseUrl": "https://api.deepseek.com",
-    "defaultModel": "deepseek-v4-flash",
+    "defaultModel": "deepseek-flash",
     "keyHint": "使用 DeepSeek 开放平台 API Key。",
     "modelsPath": "/models",
     "validationApi": "bearer",
@@ -197,7 +209,7 @@ export const AGENT_PROVIDERS = [
     "id": "cerebras",
     "label": "Cerebras",
     "baseUrl": "https://api.cerebras.ai/v1",
-    "defaultModel": "gemma-4-31b",
+    "defaultModel": "qwen-3.8-27b",
     "keyHint": "使用 Cerebras 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",
@@ -352,7 +364,7 @@ export const AGENT_PROVIDERS = [
     "id": "moonshotai",
     "label": "Moonshot AI",
     "baseUrl": "https://api.moonshot.ai/v1",
-    "defaultModel": "kimi-k2-0711-preview",
+    "defaultModel": "kimi-k2.7-code",
     "keyHint": "使用 Moonshot AI 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",
@@ -364,7 +376,7 @@ export const AGENT_PROVIDERS = [
     "id": "nvidia",
     "label": "NVIDIA",
     "baseUrl": "https://integrate.api.nvidia.com/v1",
-    "defaultModel": "deepseek-ai/deepseek-v4-flash-0731",
+    "defaultModel": "nvidia/nemotron-3-super-120b-a12b",
     "keyHint": "使用 NVIDIA 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",

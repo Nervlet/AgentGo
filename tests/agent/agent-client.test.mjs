@@ -255,13 +255,13 @@ test('removing one local Agent session is atomic, leaves other outboxes untouche
 test('session model choices survive atomic persistence and restart separately from immutable pending runs', () => {
   const h=cacheHarness();
   h.cache.put({...local('task-one'),modelId:'deepseek-v4-pro'});
-  h.cache.put({...local('task-two'),modelId:'deepseek-v4-flash',pending:undefined});
+  h.cache.put({...local('task-two'),modelId:'deepseek-flash',pending:undefined});
   const reopened=cacheHarness(h.disk());
   assert.equal(reopened.cache.get('task-one').modelId,'deepseek-v4-pro');
-  assert.equal(reopened.cache.get('task-two').modelId,'deepseek-v4-flash');
+  assert.equal(reopened.cache.get('task-two').modelId,'deepseek-flash');
   assert.equal(reopened.cache.get('task-one').pending.model.modelId,'test-model');
   const before=h.text(); h.fail('rename');
-  assert.throws(()=>h.cache.put({...local('task-one'),modelId:'deepseek-v4-flash'}),/rename failed/);
+  assert.throws(()=>h.cache.put({...local('task-one'),modelId:'deepseek-flash'}),/rename failed/);
   assert.equal(h.text(),before); assert.equal(h.cache.get('task-one').modelId,'deepseek-v4-pro');
   for (const modelId of ['', 'bad\nmodel', 'x'.repeat(201), 42]) {
     assert.throws(()=>cacheHarness([{...local(),modelId}]).cache.load(),/损坏/);

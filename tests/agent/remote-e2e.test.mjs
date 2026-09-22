@@ -33,7 +33,7 @@ async function until(read,predicate,description){
   await delay(60);
  }throw Error('Timed out: '+description+' '+JSON.stringify(value));
 }
-function sse(response,delta,finishReason=null){response.write('data: '+JSON.stringify({id:'controlled-completion',object:'chat.completion.chunk',created:1,model:'deepseek-v4-flash',choices:[{index:0,delta,finish_reason:finishReason}]})+'\n\n');}
+function sse(response,delta,finishReason=null){response.write('data: '+JSON.stringify({id:'controlled-completion',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason:finishReason}]})+'\n\n');}
 test('actual Pi executes write, edit, bash and read directly while bridge detach and resume preserve the run',{timeout:60000},async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-e2e-'));const dataDir=path.join(root,'data'),project=path.join(root,'project');await fs.mkdir(project);
  let requests=0,daemonPid,releaseWrite,releaseRest;const clients=[];
@@ -46,10 +46,10 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
   {name:'read',args:{path:'direct.txt'}}
  ];
  const server=http.createServer(async(request,response)=>{
-  if(new URL(request.url,'http://localhost').pathname==='/v1/models'){response.setHeader('content-type','application/json');response.end(JSON.stringify({data:[{id:'deepseek-v4-flash'}]}));return;}
+  if(new URL(request.url,'http://localhost').pathname==='/v1/models'){response.setHeader('content-type','application/json');response.end(JSON.stringify({data:[{id:'deepseek-flash'}]}));return;}
   if(request.url!=='/v1/chat/completions'){response.writeHead(404);response.end();return;}
   const chunks=[];for await(const chunk of request)chunks.push(chunk);
-  const body=JSON.parse(Buffer.concat(chunks));assert.equal(request.headers.authorization,'Bearer '+fakeKey);assert.equal(body.model,'deepseek-v4-flash');
+  const body=JSON.parse(Buffer.concat(chunks));assert.equal(request.headers.authorization,'Bearer '+fakeKey);assert.equal(body.model,'deepseek-flash');
   requests++;if(requests===1)await writeGate;else if(requests===2)await restGate;response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
   sse(response,{role:'assistant'});
   const call=calls[requests-1];
@@ -72,7 +72,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  assert.ok(hello.capabilities.includes('sessions.resume'));assert.equal(hello.capabilities.includes('approvals'),false);
  await first.call('session.resume',{sessionId:'e2e-task',cwd:project,projectId:'test-project',title:'Controlled E2E'});
  assert.deepEqual(first.events,[]);
- const model={provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'};
+ const model={provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'};
  const checked=await first.call('credentials.check',{model,credential:{apiKey:fakeKey}});assert.equal(checked.modelAvailable,true);
  const accepted=await first.call('run.start',{sessionId:'e2e-task',requestId:'one-write',prompt:'Create direct.txt with direct execution, edit it to direct edit, then inspect it using bash and read.',model,credential:{apiKey:fakeKey}});
  assert.equal(accepted.accepted,true);

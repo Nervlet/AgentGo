@@ -10,6 +10,81 @@ export interface AgentProviderProfile {
 
 export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
   {
+    "id": "meta",
+    "label": "Meta",
+    "authType": "apiKey",
+    "baseUrl": "https://api.meta.ai/v1",
+    "defaultModel": "muse-spark-1.3",
+    "keyHint": "使用 Meta Model API Key。",
+    "baseUrlRequired": false,
+    "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",
+    "configFields": [],
+    "validationSupported": false,
+    "models": [
+      {
+        "id": "muse-spark-1.1",
+        "name": "muse-spark-1.1",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "muse-spark-1.2",
+        "name": "muse-spark-1.2",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "muse-spark-1.2-contributor",
+        "name": "muse-spark-1.2-contributor",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "muse-spark-1.3",
+        "name": "muse-spark-1.3",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "muse-spark-1.3-contributor",
+        "name": "muse-spark-1.3-contributor",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      }
+    ]
+  },
+  {
     "id": "openai-codex",
     "label": "OpenAI Codex",
     "authType": "oauth",
@@ -33,32 +108,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "xhigh"
         ],
         "supportsImages": false
-      },
-      {
-        "id": "gpt-5.4",
-        "name": "gpt-5.4",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "gpt-5.4-mini",
-        "name": "gpt-5.4-mini",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh"
-        ],
-        "supportsImages": true
       },
       {
         "id": "gpt-5.5",
@@ -135,7 +184,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
     "label": "DeepSeek",
     "authType": "apiKey",
     "baseUrl": "https://api.deepseek.com",
-    "defaultModel": "deepseek-v4-flash",
+    "defaultModel": "deepseek-flash",
     "keyHint": "使用 DeepSeek 开放平台 API Key。",
     "baseUrlRequired": false,
     "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",
@@ -143,19 +192,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
     "validationSupported": true,
     "models": [
       {
-        "id": "deepseek-v4-flash",
-        "name": "deepseek-v4-flash",
-        "thinkingLevels": [
-          "off",
-          "low",
-          "high",
-          "max"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "deepseek-v4-flash-vision-exp",
-        "name": "deepseek-v4-flash-vision-exp",
+        "id": "deepseek-flash",
+        "name": "deepseek-flash",
         "thinkingLevels": [
           "off",
           "low",
@@ -188,66 +226,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
     "configFields": [],
     "validationSupported": true,
     "models": [
-      {
-        "id": "kimi-k2-0711-preview",
-        "name": "kimi-k2-0711-preview",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-0905-preview",
-        "name": "kimi-k2-0905-preview",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-thinking",
-        "name": "kimi-k2-thinking",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-thinking-turbo",
-        "name": "kimi-k2-thinking-turbo",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-turbo-preview",
-        "name": "kimi-k2-turbo-preview",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2.5",
-        "name": "kimi-k2.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
       {
         "id": "kimi-k2.6",
         "name": "kimi-k2.6",
@@ -330,11 +308,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "kimi-for-coding",
         "name": "kimi-for-coding",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": true
       },
@@ -427,62 +403,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "glm-4.7",
-        "name": "glm-4.7",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "glm-5-turbo",
-        "name": "glm-5-turbo",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "glm-5.1",
-        "name": "glm-5.1",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "glm-5.2",
-        "name": "glm-5.2",
-        "thinkingLevels": [
-          "off",
-          "high",
-          "max"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "glm-5.2-highspeed",
-        "name": "glm-5.2-highspeed",
-        "thinkingLevels": [
-          "off",
-          "high",
-          "max"
-        ],
-        "supportsImages": false
-      },
-      {
         "id": "glm-5.3",
         "name": "glm-5.3",
         "thinkingLevels": [
@@ -511,18 +431,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "max"
         ],
         "supportsImages": false
-      },
-      {
-        "id": "glm-5v-turbo",
-        "name": "glm-5v-turbo",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
       }
     ]
   },
@@ -599,6 +507,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "deepseek-v4.1-flash",
+        "name": "deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "glm-5",
         "name": "glm-5",
         "thinkingLevels": [
@@ -622,6 +540,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "glm-5.2",
         "name": "glm-5.2",
         "thinkingLevels": [
+          "high",
+          "max"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "glm-5.3",
+        "name": "glm-5.3",
+        "thinkingLevels": [
+          "low",
           "high",
           "max"
         ],
@@ -1059,6 +987,42 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "apac.amazon.nova-lite-v1:0",
+        "name": "apac.amazon.nova-lite-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "apac.amazon.nova-micro-v1:0",
+        "name": "apac.amazon.nova-micro-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "apac.amazon.nova-pro-v1:0",
+        "name": "apac.amazon.nova-pro-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "apac.anthropic.claude-sonnet-4-20250514-v1:0",
+        "name": "apac.anthropic.claude-sonnet-4-20250514-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "au.anthropic.claude-haiku-4-5-20251001-v1:0",
         "name": "au.anthropic.claude-haiku-4-5-20251001-v1:0",
         "thinkingLevels": [
@@ -1079,6 +1043,20 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "low",
           "medium",
           "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "au.anthropic.claude-opus-4-7",
+        "name": "au.anthropic.claude-opus-4-7",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
           "max"
         ],
         "supportsImages": true
@@ -1151,16 +1129,12 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "deepseek.r1-v1:0",
-        "name": "deepseek.r1-v1:0",
+        "id": "ca.amazon.nova-lite-v1:0",
+        "name": "ca.amazon.nova-lite-v1:0",
         "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
+          "off"
         ],
-        "supportsImages": false
+        "supportsImages": true
       },
       {
         "id": "deepseek.v3-v1:0",
@@ -1185,6 +1159,42 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "eu.amazon.nova-2-lite-v1:0",
+        "name": "eu.amazon.nova-2-lite-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "eu.amazon.nova-lite-v1:0",
+        "name": "eu.amazon.nova-lite-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "eu.amazon.nova-micro-v1:0",
+        "name": "eu.amazon.nova-micro-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "eu.amazon.nova-pro-v1:0",
+        "name": "eu.amazon.nova-pro-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
       },
       {
         "id": "eu.anthropic.claude-fable-5",
@@ -1279,6 +1289,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "eu.anthropic.claude-sonnet-4-20250514-v1:0",
+        "name": "eu.anthropic.claude-sonnet-4-20250514-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "eu.anthropic.claude-sonnet-4-5-20250929-v1:0",
         "name": "eu.anthropic.claude-sonnet-4-5-20250929-v1:0",
         "thinkingLevels": [
@@ -1314,6 +1336,26 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high",
           "xhigh",
           "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "eu.mistral.pixtral-large-2502-v1:0",
+        "name": "eu.mistral.pixtral-large-2502-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "global.amazon.nova-2-lite-v1:0",
+        "name": "global.amazon.nova-2-lite-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
         ],
         "supportsImages": true
       },
@@ -1423,6 +1465,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "global.anthropic.claude-sonnet-4-20250514-v1:0",
+        "name": "global.anthropic.claude-sonnet-4-20250514-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
         "name": "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
         "thinkingLevels": [
@@ -1501,18 +1555,101 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "google.gemma-3-27b-it",
-        "name": "google.gemma-3-27b-it",
+        "id": "global.openai.gpt-6-astra",
+        "name": "global.openai.gpt-6-astra",
         "thinkingLevels": [
-          "off"
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
         ],
         "supportsImages": true
       },
       {
-        "id": "google.gemma-3-4b-it",
-        "name": "google.gemma-3-4b-it",
+        "id": "global.xai.grok-4.6",
+        "name": "global.xai.grok-4.6",
         "thinkingLevels": [
-          "off"
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "google.gemma-4-26b-a4b",
+        "name": "google.gemma-4-26b-a4b",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "google.gemma-4-31b",
+        "name": "google.gemma-4-31b",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "google.gemma-4-e2b",
+        "name": "google.gemma-4-e2b",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "in.openai.gpt-5.6-luna",
+        "name": "in.openai.gpt-5.6-luna",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "in.openai.gpt-5.6-terra",
+        "name": "in.openai.gpt-5.6-terra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "jp.amazon.nova-2-lite-v1:0",
+        "name": "jp.amazon.nova-2-lite-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
         ],
         "supportsImages": true
       },
@@ -1711,7 +1848,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "thinkingLevels": [
           "off"
         ],
-        "supportsImages": false
+        "supportsImages": true
       },
       {
         "id": "mistral.ministral-3-3b-instruct",
@@ -1727,7 +1864,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "thinkingLevels": [
           "off"
         ],
-        "supportsImages": false
+        "supportsImages": true
       },
       {
         "id": "mistral.mistral-large-3-675b-instruct",
@@ -1891,6 +2028,19 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "openai.gpt-6-astra",
+        "name": "openai.gpt-6-astra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "openai.gpt-oss-120b",
         "name": "openai.gpt-oss-120b",
         "thinkingLevels": [
@@ -1942,7 +2092,11 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "openai.gpt-oss-safeguard-120b",
         "name": "openai.gpt-oss-safeguard-120b",
         "thinkingLevels": [
-          "off"
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
         ],
         "supportsImages": false
       },
@@ -1950,7 +2104,11 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "openai.gpt-oss-safeguard-20b",
         "name": "openai.gpt-oss-safeguard-20b",
         "thinkingLevels": [
-          "off"
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
         ],
         "supportsImages": false
       },
@@ -1994,11 +2152,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "qwen.qwen3-coder-next",
         "name": "qwen.qwen3-coder-next",
         "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
+          "off"
         ],
         "supportsImages": false
       },
@@ -2013,6 +2167,74 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "qwen.qwen3-vl-235b-a22b",
         "name": "qwen.qwen3-vl-235b-a22b",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us-gov.openai.gpt-oss-120b-1:0",
+        "name": "us-gov.openai.gpt-oss-120b-1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "us-gov.openai.gpt-oss-20b-1:0",
+        "name": "us-gov.openai.gpt-oss-20b-1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "us.amazon.nova-2-lite-v1:0",
+        "name": "us.amazon.nova-2-lite-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.amazon.nova-lite-v1:0",
+        "name": "us.amazon.nova-lite-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.amazon.nova-micro-v1:0",
+        "name": "us.amazon.nova-micro-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "us.amazon.nova-premier-v1:0",
+        "name": "us.amazon.nova-premier-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.amazon.nova-pro-v1:0",
+        "name": "us.amazon.nova-pro-v1:0",
         "thinkingLevels": [
           "off"
         ],
@@ -2136,6 +2358,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+        "name": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
         "name": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
         "thinkingLevels": [
@@ -2175,14 +2409,26 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "us.deepseek.r1-v1:0",
-        "name": "us.deepseek.r1-v1:0",
+        "id": "us.meta.llama3-1-70b-instruct-v1:0",
+        "name": "us.meta.llama3-1-70b-instruct-v1:0",
         "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
+          "off"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "us.meta.llama3-1-8b-instruct-v1:0",
+        "name": "us.meta.llama3-1-8b-instruct-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "us.meta.llama3-3-70b-instruct-v1:0",
+        "name": "us.meta.llama3-3-70b-instruct-v1:0",
+        "thinkingLevels": [
+          "off"
         ],
         "supportsImages": false
       },
@@ -2199,6 +2445,102 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "us.meta.llama4-scout-17b-instruct-v1:0",
         "thinkingLevels": [
           "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.mistral.pixtral-large-2502-v1:0",
+        "name": "us.mistral.pixtral-large-2502-v1:0",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.openai.gpt-5.6-luna",
+        "name": "us.openai.gpt-5.6-luna",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.openai.gpt-5.6-sol",
+        "name": "us.openai.gpt-5.6-sol",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.openai.gpt-5.6-terra",
+        "name": "us.openai.gpt-5.6-terra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.openai.gpt-6-astra",
+        "name": "us.openai.gpt-6-astra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.writer.palmyra-x4-v1:0",
+        "name": "us.writer.palmyra-x4-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "us.writer.palmyra-x5-v1:0",
+        "name": "us.writer.palmyra-x5-v1:0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "us.xai.grok-4.6",
+        "name": "us.xai.grok-4.6",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
         ],
         "supportsImages": true
       },
@@ -2978,6 +3320,17 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "name": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "moonshotai/Kimi-K2.5",
         "name": "moonshotai/Kimi-K2.5",
         "thinkingLevels": [
@@ -3130,7 +3483,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high",
           "max"
         ],
-        "supportsImages": false
+        "supportsImages": true
       },
       {
         "id": "zai-org/GLM-5.3-Fast",
@@ -3160,24 +3513,13 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
     "label": "Cerebras",
     "authType": "apiKey",
     "baseUrl": "https://api.cerebras.ai/v1",
-    "defaultModel": "gemma-4-31b",
+    "defaultModel": "qwen-3.8-27b",
     "keyHint": "使用 Cerebras 的 API Key；按对应账号权限及额度计费。",
     "baseUrlRequired": false,
     "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",
     "configFields": [],
     "validationSupported": false,
     "models": [
-      {
-        "id": "gemma-4-31b",
-        "name": "gemma-4-31b",
-        "thinkingLevels": [
-          "off",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
       {
         "id": "gpt-oss-120b",
         "name": "gpt-oss-120b",
@@ -3187,6 +3529,17 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "qwen-3.8-27b",
+        "name": "qwen-3.8-27b",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
       }
     ]
   },
@@ -3741,6 +4094,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "gpt-6-astra",
+        "name": "gpt-6-astra",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "o3",
         "name": "o3",
         "thinkingLevels": [
@@ -3816,8 +4181,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "@cf/google/gemma-4-26b-a4b-it",
         "name": "@cf/google/gemma-4-26b-a4b-it",
         "thinkingLevels": [
-          "low",
-          "medium",
+          "off",
           "high"
         ],
         "supportsImages": true
@@ -3858,8 +4222,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "@cf/moonshotai/kimi-k2.6",
         "name": "@cf/moonshotai/kimi-k2.6",
         "thinkingLevels": [
-          "low",
-          "medium",
+          "off",
           "high"
         ],
         "supportsImages": true
@@ -3868,6 +4231,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "@cf/moonshotai/kimi-k2.7-code",
         "name": "@cf/moonshotai/kimi-k2.7-code",
         "thinkingLevels": [
+          "off",
+          "minimal",
           "low",
           "medium",
           "high"
@@ -3932,6 +4297,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "@cf/zai-org/glm-4.7-flash",
         "name": "@cf/zai-org/glm-4.7-flash",
         "thinkingLevels": [
+          "off",
+          "minimal",
           "low",
           "medium",
           "high"
@@ -3942,9 +4309,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "@cf/zai-org/glm-5.2",
         "name": "@cf/zai-org/glm-5.2",
         "thinkingLevels": [
-          "low",
-          "medium",
-          "high"
+          "off",
+          "high",
+          "max"
         ],
         "supportsImages": false
       },
@@ -3953,8 +4320,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "@cf/zai-org/glm-5.3",
         "thinkingLevels": [
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": false
       },
@@ -3962,11 +4329,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "@cf/zai-org/glm-5.3-flash",
         "name": "@cf/zai-org/glm-5.3-flash",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": true
       }
@@ -3989,10 +4354,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/models/deepseek-v4-flash-0731",
         "thinkingLevels": [
           "off",
-          "minimal",
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": false
       },
@@ -4001,31 +4365,48 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/models/deepseek-v4-flash-vision-exp",
         "thinkingLevels": [
           "off",
-          "minimal",
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": true
+      },
+      {
+        "id": "accounts/fireworks/models/deepseek-v4-pro",
+        "name": "accounts/fireworks/models/deepseek-v4-pro",
+        "thinkingLevels": [
+          "off",
+          "high",
+          "max"
+        ],
+        "supportsImages": false
       },
       {
         "id": "accounts/fireworks/models/deepseek-v4-pro-0813",
         "name": "accounts/fireworks/models/deepseek-v4-pro-0813",
         "thinkingLevels": [
           "off",
-          "minimal",
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "accounts/fireworks/models/deepseek-v4p1-flash",
+        "name": "accounts/fireworks/models/deepseek-v4p1-flash",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
       },
       {
         "id": "accounts/fireworks/models/gpt-oss-120b",
         "name": "accounts/fireworks/models/gpt-oss-120b",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
           "medium",
           "high"
@@ -4069,26 +4450,33 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "accounts/fireworks/models/minimax-m3",
-        "name": "accounts/fireworks/models/minimax-m3",
+        "id": "accounts/fireworks/models/minimax-m2p7",
+        "name": "accounts/fireworks/models/minimax-m2p7",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
           "medium",
           "high"
         ],
-        "supportsImages": true
+        "supportsImages": false
+      },
+      {
+        "id": "accounts/fireworks/models/minimax-m3",
+        "name": "accounts/fireworks/models/minimax-m3",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
       },
       {
         "id": "accounts/fireworks/models/muse-glimmer-30b",
         "name": "accounts/fireworks/models/muse-glimmer-30b",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
           "medium",
-          "high"
+          "high",
+          "xhigh"
         ],
         "supportsImages": true
       },
@@ -4121,7 +4509,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/models/qwen3p7-plus",
         "thinkingLevels": [
           "off",
-          "minimal",
           "low",
           "medium",
           "high"
@@ -4133,10 +4520,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/models/qwen3p8-2p4t-a95b",
         "thinkingLevels": [
           "off",
-          "minimal",
           "low",
           "medium",
-          "high"
+          "xhigh"
         ],
         "supportsImages": false
       },
@@ -4145,7 +4531,61 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/models/qwen3p8-max",
         "thinkingLevels": [
           "off",
-          "minimal",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "accounts/fireworks/routers/deepseek-flash-latest",
+        "name": "accounts/fireworks/routers/deepseek-flash-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "accounts/fireworks/routers/deepseek-pro-latest",
+        "name": "accounts/fireworks/routers/deepseek-pro-latest",
+        "thinkingLevels": [
+          "off",
+          "high",
+          "max"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "accounts/fireworks/routers/kimi-fast-latest",
+        "name": "accounts/fireworks/routers/kimi-fast-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "accounts/fireworks/routers/kimi-latest",
+        "name": "accounts/fireworks/routers/kimi-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "accounts/fireworks/routers/minimax-latest",
+        "name": "accounts/fireworks/routers/minimax-latest",
+        "thinkingLevels": [
           "low",
           "medium",
           "high"
@@ -4153,12 +4593,22 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "accounts/fireworks/routers/qwen-max-latest",
+        "name": "accounts/fireworks/routers/qwen-max-latest",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "accounts/fireworks/models/glm-5p2",
         "name": "accounts/fireworks/models/glm-5p2",
         "thinkingLevels": [
           "off",
-          "low",
-          "medium",
           "high",
           "max"
         ],
@@ -4189,7 +4639,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/models/kimi-k3",
         "thinkingLevels": [
           "low",
-          "medium",
           "high",
           "max"
         ],
@@ -4200,8 +4649,46 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/routers/glm-5p2-fast",
         "thinkingLevels": [
           "off",
+          "high",
+          "max"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "accounts/fireworks/routers/glm-5p3-fast",
+        "name": "accounts/fireworks/routers/glm-5p3-fast",
+        "thinkingLevels": [
           "low",
-          "medium",
+          "high",
+          "max"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "accounts/fireworks/routers/glm-fast-latest",
+        "name": "accounts/fireworks/routers/glm-fast-latest",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "accounts/fireworks/routers/glm-flash-latest",
+        "name": "accounts/fireworks/routers/glm-flash-latest",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "accounts/fireworks/routers/glm-latest",
+        "name": "accounts/fireworks/routers/glm-latest",
+        "thinkingLevels": [
+          "low",
           "high",
           "max"
         ],
@@ -4212,7 +4699,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "accounts/fireworks/routers/kimi-k3-fast",
         "thinkingLevels": [
           "low",
-          "medium",
           "high",
           "max"
         ],
@@ -4388,20 +4874,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "gpt-6-astra",
-        "name": "gpt-6-astra",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "kimi-k2.7-code",
         "name": "kimi-k2.7-code",
         "thinkingLevels": [
@@ -4527,6 +4999,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gpt-5.6-terra",
         "thinkingLevels": [
           "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "gpt-6-astra",
+        "name": "gpt-6-astra",
+        "thinkingLevels": [
           "low",
           "medium",
           "high",
@@ -4689,8 +5173,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gemini-3.1-flash-lite-image",
         "thinkingLevels": [
           "minimal",
-          "low",
-          "medium",
           "high"
         ],
         "supportsImages": true
@@ -4722,6 +5204,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gemini-3.1-pro-preview",
         "thinkingLevels": [
           "low",
+          "medium",
           "high"
         ],
         "supportsImages": true
@@ -4731,6 +5214,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gemini-3.1-pro-preview-customtools",
         "thinkingLevels": [
           "low",
+          "medium",
           "high"
         ],
         "supportsImages": true
@@ -4772,7 +5256,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "gemini-3.7-flash",
         "name": "gemini-3.7-flash",
         "thinkingLevels": [
-          "minimal",
           "low",
           "medium",
           "high"
@@ -4783,7 +5266,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "gemini-3.8-flash",
         "name": "gemini-3.8-flash",
         "thinkingLevels": [
-          "minimal",
           "low",
           "medium",
           "high"
@@ -4907,6 +5389,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gemini-3.1-pro-preview",
         "thinkingLevels": [
           "low",
+          "medium",
           "high"
         ],
         "supportsImages": true
@@ -4916,6 +5399,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gemini-3.1-pro-preview-customtools",
         "thinkingLevels": [
           "low",
+          "medium",
           "high"
         ],
         "supportsImages": true
@@ -4957,7 +5441,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "gemini-3.7-flash",
         "name": "gemini-3.7-flash",
         "thinkingLevels": [
-          "minimal",
           "low",
           "medium",
           "high"
@@ -4968,7 +5451,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "gemini-3.8-flash",
         "name": "gemini-3.8-flash",
         "thinkingLevels": [
-          "minimal",
           "low",
           "medium",
           "high"
@@ -5526,6 +6008,42 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "name": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "google/gemma-3-12b-it",
+        "name": "google/gemma-3-12b-it",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "google/gemma-3-27b-it",
+        "name": "google/gemma-3-27b-it",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "google/gemma-3-4b-it",
+        "name": "google/gemma-3-4b-it",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "google/gemma-4-26B-A4B-it",
         "name": "google/gemma-4-26B-A4B-it",
         "thinkingLevels": [
@@ -5687,6 +6205,15 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "thinkingLevels": [
           "off",
           "low",
+          "high"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "tencent/Hy4-preview",
+        "name": "tencent/Hy4-preview",
+        "thinkingLevels": [
+          "off",
           "high"
         ],
         "supportsImages": false
@@ -6204,6 +6731,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "zai-glm-5-3",
+        "name": "zai-glm-5-3",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
       }
     ]
   },
@@ -6212,73 +6751,13 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
     "label": "Moonshot AI",
     "authType": "apiKey",
     "baseUrl": "https://api.moonshot.ai/v1",
-    "defaultModel": "kimi-k2-0711-preview",
+    "defaultModel": "kimi-k2.7-code",
     "keyHint": "使用 Moonshot AI 的 API Key；按对应账号权限及额度计费。",
     "baseUrlRequired": false,
     "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",
     "configFields": [],
     "validationSupported": false,
     "models": [
-      {
-        "id": "kimi-k2-0711-preview",
-        "name": "kimi-k2-0711-preview",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-0905-preview",
-        "name": "kimi-k2-0905-preview",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-thinking",
-        "name": "kimi-k2-thinking",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-thinking-turbo",
-        "name": "kimi-k2-thinking-turbo",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2-turbo-preview",
-        "name": "kimi-k2-turbo-preview",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kimi-k2.5",
-        "name": "kimi-k2.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
       {
         "id": "kimi-k2.6",
         "name": "kimi-k2.6",
@@ -6330,33 +6809,13 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
     "label": "NVIDIA",
     "authType": "apiKey",
     "baseUrl": "https://integrate.api.nvidia.com/v1",
-    "defaultModel": "deepseek-ai/deepseek-v4-flash-0731",
+    "defaultModel": "nvidia/nemotron-3-super-120b-a12b",
     "keyHint": "使用 NVIDIA 的 API Key；按对应账号权限及额度计费。",
     "baseUrlRequired": false,
     "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",
     "configFields": [],
     "validationSupported": false,
     "models": [
-      {
-        "id": "deepseek-ai/deepseek-v4-flash-0731",
-        "name": "deepseek-ai/deepseek-v4-flash-0731",
-        "thinkingLevels": [
-          "off",
-          "high",
-          "max"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "deepseek-ai/deepseek-v4-pro-0813",
-        "name": "deepseek-ai/deepseek-v4-pro-0813",
-        "thinkingLevels": [
-          "off",
-          "high",
-          "max"
-        ],
-        "supportsImages": false
-      },
       {
         "id": "google/gemma-3-12b-it",
         "name": "google/gemma-3-12b-it",
@@ -6392,18 +6851,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "meta/muse-glimmer-30b",
         "name": "meta/muse-glimmer-30b",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "minimaxai/minimax-m3",
-        "name": "minimaxai/minimax-m3",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -6548,6 +6995,30 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "z-ai/glm-5.3",
+        "name": "z-ai/glm-5.3",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "z-ai/glm-5.3-flash",
+        "name": "z-ai/glm-5.3-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
       }
     ]
   },
@@ -7027,6 +7498,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "deepseek-v4.1-flash",
+        "name": "deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "glm-5.1",
         "name": "glm-5.1",
         "thinkingLevels": [
@@ -7164,15 +7645,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
-        "id": "omen-alpha",
-        "name": "omen-alpha",
-        "thinkingLevels": [
-          "low",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "qwen3.6-plus",
         "name": "qwen3.6-plus",
         "thinkingLevels": [
@@ -7233,6 +7705,17 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "grok-4.6",
         "name": "grok-4.6",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "grok-4.7",
+        "name": "grok-4.7",
         "thinkingLevels": [
           "low",
           "medium",
@@ -7460,6 +7943,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "qwen3.8-flash",
+        "name": "qwen3.8-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "gemini-3-flash",
         "name": "gemini-3-flash",
         "thinkingLevels": [
@@ -7475,6 +7970,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gemini-3.1-pro",
         "thinkingLevels": [
           "low",
+          "medium",
           "high"
         ],
         "supportsImages": true
@@ -7516,7 +8012,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "gemini-3.7-flash",
         "name": "gemini-3.7-flash",
         "thinkingLevels": [
-          "minimal",
           "low",
           "medium",
           "high"
@@ -7527,7 +8022,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "gemini-3.8-flash",
         "name": "gemini-3.8-flash",
         "thinkingLevels": [
-          "minimal",
           "low",
           "medium",
           "high"
@@ -7574,6 +8068,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "max"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "name": "deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
       },
       {
         "id": "glm-5",
@@ -8035,8 +8539,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "low",
           "medium",
           "high",
-          "xhigh",
-          "max"
+          "xhigh"
         ],
         "supportsImages": true
       },
@@ -8101,18 +8604,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "anthropic/claude-haiku-4.5",
         "name": "anthropic/claude-haiku-4.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "anthropic/claude-opus-4",
-        "name": "anthropic/claude-opus-4",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -8188,6 +8679,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "anthropic/claude-opus-5",
         "name": "anthropic/claude-opus-5",
         "thinkingLevels": [
+          "off",
           "low",
           "medium",
           "high",
@@ -8693,8 +9185,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "deepseek/deepseek-v4-flash-0731",
         "thinkingLevels": [
           "off",
+          "low",
           "high",
-          "xhigh"
+          "max"
         ],
         "supportsImages": false
       },
@@ -8703,8 +9196,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "deepseek/deepseek-v4-flash-0731:batch",
         "thinkingLevels": [
           "off",
+          "low",
           "high",
-          "xhigh"
+          "max"
         ],
         "supportsImages": false
       },
@@ -8713,8 +9207,20 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "deepseek/deepseek-v4-flash-vision-exp",
         "thinkingLevels": [
           "off",
+          "low",
           "high",
-          "xhigh"
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "deepseek/deepseek-v4-flash-vision-exp:batch",
+        "name": "deepseek/deepseek-v4-flash-vision-exp:batch",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
         ],
         "supportsImages": true
       },
@@ -8733,8 +9239,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "deepseek/deepseek-v4-pro-0813",
         "thinkingLevels": [
           "off",
+          "low",
           "high",
-          "xhigh"
+          "max"
         ],
         "supportsImages": false
       },
@@ -8743,10 +9250,22 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "deepseek/deepseek-v4-pro-0813:batch",
         "thinkingLevels": [
           "off",
+          "low",
           "high",
-          "xhigh"
+          "max"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "deepseek/deepseek-v4.1-flash",
+        "name": "deepseek/deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
       },
       {
         "id": "dots-studio/dots-3-note-preview:free",
@@ -8822,17 +9341,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "google/gemini-2.5-pro-preview",
         "name": "google/gemini-2.5-pro-preview",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "google/gemini-2.5-pro-preview-05-06",
-        "name": "google/gemini-2.5-pro-preview-05-06",
         "thinkingLevels": [
           "minimal",
           "low",
@@ -9112,18 +9620,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "google/gemma-4-31b-it:batch",
-        "name": "google/gemma-4-31b-it:batch",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "google/gemma-4-31b-it:free",
         "name": "google/gemma-4-31b-it:free",
         "thinkingLevels": [
@@ -9156,8 +9652,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
-        "id": "inception/mercury-2.5-preview",
-        "name": "inception/mercury-2.5-preview",
+        "id": "inception/mercury-2.5",
+        "name": "inception/mercury-2.5",
         "thinkingLevels": [
           "low",
           "medium",
@@ -9212,6 +9708,30 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "inclusionai/ling-3.0-flash-vl",
+        "name": "inclusionai/ling-3.0-flash-vl",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "inclusionai/ling-3.0-flash-vl:free",
+        "name": "inclusionai/ling-3.0-flash-vl:free",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
       },
       {
         "id": "kwaipilot/kat-coder-pro-v2",
@@ -9433,17 +9953,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
-        "id": "minimax/minimax-m2.7:free",
-        "name": "minimax/minimax-m2.7:free",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
         "id": "minimax/minimax-m3",
         "name": "minimax/minimax-m3",
         "thinkingLevels": [
@@ -9468,20 +9977,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "minimax/minimax-m3:free",
-        "name": "minimax/minimax-m3:free",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "mistralai/codestral-2508",
         "name": "mistralai/codestral-2508",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "mistralai/codestral-2508:batch",
+        "name": "mistralai/codestral-2508:batch",
         "thinkingLevels": [
           "off"
         ],
@@ -9520,6 +10025,14 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "mistralai/ministral-8b-2512:batch",
+        "name": "mistralai/ministral-8b-2512:batch",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "mistralai/mistral-large",
         "name": "mistralai/mistral-large",
         "thinkingLevels": [
@@ -9536,8 +10049,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
-        "id": "mistralai/mistral-large-2512",
-        "name": "mistralai/mistral-large-2512",
+        "id": "mistralai/mistral-large-2512:batch",
+        "name": "mistralai/mistral-large-2512:batch",
         "thinkingLevels": [
           "off"
         ],
@@ -9578,6 +10091,14 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "mistralai/mistral-medium-3.1:batch",
+        "name": "mistralai/mistral-medium-3.1:batch",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "mistralai/mistral-nemo",
         "name": "mistralai/mistral-nemo",
         "thinkingLevels": [
@@ -9599,6 +10120,23 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "thinkingLevels": [
           "off",
           "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "mistralai/mistral-small-2603:batch",
+        "name": "mistralai/mistral-small-2603:batch",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "mistralai/mistral-small-3.1-24b-instruct",
+        "name": "mistralai/mistral-small-3.1-24b-instruct",
+        "thinkingLevels": [
+          "off"
         ],
         "supportsImages": true
       },
@@ -9711,24 +10249,20 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "nex-agi/nex-n2-mini",
-        "name": "nex-agi/nex-n2-mini",
+        "id": "nex-agi/nex-n2.5-mini:free",
+        "name": "nex-agi/nex-n2.5-mini:free",
         "thinkingLevels": [
           "off",
-          "minimal",
-          "low",
           "medium",
           "high"
         ],
         "supportsImages": true
       },
       {
-        "id": "nex-agi/nex-n2-pro",
-        "name": "nex-agi/nex-n2-pro",
+        "id": "nex-agi/nex-n2.5-pro:free",
+        "name": "nex-agi/nex-n2.5-pro:free",
         "thinkingLevels": [
           "off",
-          "minimal",
-          "low",
           "medium",
           "high"
         ],
@@ -9869,14 +10403,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "off"
         ],
         "supportsImages": true
-      },
-      {
-        "id": "openai/gpt-4-turbo-preview",
-        "name": "openai/gpt-4-turbo-preview",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
       },
       {
         "id": "openai/gpt-4-turbo:batch",
@@ -10823,6 +11349,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "prism-ml/ternary-bonsai-2-27b",
+        "name": "prism-ml/ternary-bonsai-2-27b",
+        "thinkingLevels": [
+          "off",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "qwen/qwen-2.5-72b-instruct",
         "name": "qwen/qwen-2.5-72b-instruct",
         "thinkingLevels": [
@@ -11332,6 +11868,17 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "qwen/qwen3.8-27b:free",
+        "name": "qwen/qwen3.8-27b:free",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "qwen/qwen3.8-flash",
         "name": "qwen/qwen3.8-flash",
         "thinkingLevels": [
@@ -11372,8 +11919,28 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "sakana/fugu-max",
+        "name": "sakana/fugu-max",
+        "thinkingLevels": [
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "sakana/fugu-ultra",
         "name": "sakana/fugu-ultra",
+        "thinkingLevels": [
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "sakana/fugu-ultra-v2",
+        "name": "sakana/fugu-ultra-v2",
         "thinkingLevels": [
           "high",
           "xhigh",
@@ -11450,14 +12017,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
-        "id": "thedrummer/unslopnemo-12b",
-        "name": "thedrummer/unslopnemo-12b",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
         "id": "thinkingmachines/inkling",
         "name": "thinkingmachines/inkling",
         "thinkingLevels": [
@@ -11473,19 +12032,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "thinkingmachines/inkling-small",
         "name": "thinkingmachines/inkling-small",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "max"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "thinkingmachines/inkling-small:batch",
-        "name": "thinkingmachines/inkling-small:batch",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -11536,6 +12082,14 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "unbiased/pareto",
+        "name": "unbiased/pareto",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "upstage/solar-pro-3",
         "name": "upstage/solar-pro-3",
         "thinkingLevels": [
@@ -11555,7 +12109,9 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "minimal",
           "low",
           "medium",
-          "high"
+          "high",
+          "xhigh",
+          "max"
         ],
         "supportsImages": false
       },
@@ -11606,6 +12162,17 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "x-ai/grok-4.6",
         "name": "x-ai/grok-4.6",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "x-ai/grok-4.7",
+        "name": "x-ai/grok-4.7",
         "thinkingLevels": [
           "low",
           "medium",
@@ -11780,8 +12347,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
-        "id": "z-ai/glm-5.2:free",
-        "name": "z-ai/glm-5.2:free",
+        "id": "z-ai/glm-5.2:batch",
+        "name": "z-ai/glm-5.2:batch",
         "thinkingLevels": [
           "off",
           "high",
@@ -11818,6 +12385,26 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "max"
         ],
         "supportsImages": true
+      },
+      {
+        "id": "z-ai/glm-5.3-flashx",
+        "name": "z-ai/glm-5.3-flashx",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "z-ai/glm-5.3:batch",
+        "name": "z-ai/glm-5.3:batch",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": false
       },
       {
         "id": "z-ai/glm-5v-turbo",
@@ -11882,12 +12469,35 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "~deepseek/deepseek-flash-latest",
+        "name": "~deepseek/deepseek-flash-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "~deepseek/deepseek-pro-latest",
+        "name": "~deepseek/deepseek-pro-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": false
+      },
+      {
         "id": "~deepseek/deepseek-v4-flash-latest",
         "name": "~deepseek/deepseek-v4-flash-latest",
         "thinkingLevels": [
           "off",
+          "low",
           "high",
-          "xhigh"
+          "max"
         ],
         "supportsImages": false
       },
@@ -11923,8 +12533,20 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "~openai/gpt-latest",
-        "name": "~openai/gpt-latest",
+        "id": "~openai/gpt-astra-latest",
+        "name": "~openai/gpt-astra-latest",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "~openai/gpt-luna-latest",
+        "name": "~openai/gpt-luna-latest",
         "thinkingLevels": [
           "off",
           "low",
@@ -11944,6 +12566,32 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "medium",
           "high",
           "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "~openai/gpt-sol-latest",
+        "name": "~openai/gpt-sol-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "~openai/gpt-terra-latest",
+        "name": "~openai/gpt-terra-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
         ],
         "supportsImages": true
       },
@@ -12053,6 +12701,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "deepseek-v4.1-flash",
+        "name": "deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "glm-5",
         "name": "glm-5",
         "thinkingLevels": [
@@ -12076,6 +12734,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "id": "glm-5.2",
         "name": "glm-5.2",
         "thinkingLevels": [
+          "high",
+          "max"
+        ],
+        "supportsImages": false
+      },
+      {
+        "id": "glm-5.3",
+        "name": "glm-5.3",
+        "thinkingLevels": [
+          "low",
           "high",
           "max"
         ],
@@ -12403,6 +13071,15 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "name": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true
       },
       {
         "id": "google/gemma-4-31B-it",
@@ -12828,18 +13505,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "alibaba/qwen3.8-flash-next",
-        "name": "alibaba/qwen3.8-flash-next",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "alibaba/qwen3.8-max",
         "name": "alibaba/qwen3.8-max",
         "thinkingLevels": [
@@ -12854,6 +13519,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "alibaba/qwen3.8-max-0902",
         "name": "alibaba/qwen3.8-max-0902",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "alibaba/qwen3.8-omni-flash",
+        "name": "alibaba/qwen3.8-omni-flash",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -13140,6 +13817,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "bytedance/seed-2.1-turbo",
+        "name": "bytedance/seed-2.1-turbo",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "cohere/command-a",
         "name": "cohere/command-a",
         "thinkingLevels": [
@@ -13258,6 +13947,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "high"
         ],
         "supportsImages": false
+      },
+      {
+        "id": "deepseek/deepseek-v4.1-flash",
+        "name": "deepseek/deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
       },
       {
         "id": "google/gemini-2.5-flash",
@@ -13428,6 +14129,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "inception/mercury-2.5",
+        "name": "inception/mercury-2.5",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
+      },
+      {
         "id": "inception/mercury-coder-small",
         "name": "inception/mercury-coder-small",
         "thinkingLevels": [
@@ -13496,52 +14209,32 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "inclusionai/ling-3.0-flash-vl",
+        "name": "inclusionai/ling-3.0-flash-vl",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "inclusionai/ling-3.0-flash-vl-free",
+        "name": "inclusionai/ling-3.0-flash-vl-free",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "interfaze/interfaze-beta",
         "name": "interfaze/interfaze-beta",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "kwaipilot/kat-coder-air-v2.5",
-        "name": "kwaipilot/kat-coder-air-v2.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "kwaipilot/kat-coder-pro-v1",
-        "name": "kwaipilot/kat-coder-pro-v1",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kwaipilot/kat-coder-pro-v2",
-        "name": "kwaipilot/kat-coder-pro-v2",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "kwaipilot/kat-coder-pro-v2.5",
-        "name": "kwaipilot/kat-coder-pro-v2.5",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -13736,18 +14429,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
-        "id": "minimax/minimax-m2.7-free",
-        "name": "minimax/minimax-m2.7-free",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
         "id": "minimax/minimax-m2.7-highspeed",
         "name": "minimax/minimax-m2.7-highspeed",
         "thinkingLevels": [
@@ -13772,40 +14453,12 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "minimax/minimax-m3-free",
-        "name": "minimax/minimax-m3-free",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "mistral/codestral",
         "name": "mistral/codestral",
         "thinkingLevels": [
           "off"
         ],
         "supportsImages": false
-      },
-      {
-        "id": "mistral/devstral-2",
-        "name": "mistral/devstral-2",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "mistral/devstral-small-2",
-        "name": "mistral/devstral-small-2",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true
       },
       {
         "id": "mistral/ministral-14b",
@@ -13840,14 +14493,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "mistral/mistral-medium",
-        "name": "mistral/mistral-medium",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "mistral/mistral-medium-3.5",
         "name": "mistral/mistral-medium-3.5",
         "thinkingLevels": [
@@ -13865,7 +14510,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "thinkingLevels": [
           "off"
         ],
-        "supportsImages": true
+        "supportsImages": false
       },
       {
         "id": "mistral/mistral-small",
@@ -13876,12 +14521,12 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "mistral/pixtral-12b",
-        "name": "mistral/pixtral-12b",
+        "id": "mixedbread/toast-1",
+        "name": "mixedbread/toast-1",
         "thinkingLevels": [
           "off"
         ],
-        "supportsImages": true
+        "supportsImages": false
       },
       {
         "id": "moonshotai/kimi-k2",
@@ -14740,8 +15385,56 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": false
       },
       {
+        "id": "quiverai/arrow-2",
+        "name": "quiverai/arrow-2",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "quiverai/arrow-2-telos",
+        "name": "quiverai/arrow-2-telos",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "sakana/fugu-max",
+        "name": "sakana/fugu-max",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "sakana/fugu-ultra",
         "name": "sakana/fugu-ultra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "sakana/fugu-ultra-v2",
+        "name": "sakana/fugu-ultra-v2",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -14884,6 +15577,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "spacexai/grok-4.7",
+        "name": "spacexai/grok-4.7",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "spacexai/grok-build-0.1",
         "name": "spacexai/grok-build-0.1",
         "thinkingLevels": [
@@ -14982,18 +15687,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "xiaomi/mimo-v2.5-pro",
         "name": "xiaomi/mimo-v2.5-pro",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false
-      },
-      {
-        "id": "xiaomi/mimo-v2.5-pro-ultraspeed",
-        "name": "xiaomi/mimo-v2.5-pro-ultraspeed",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -15184,8 +15877,8 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "zai/glm-5.3-promo-50",
-        "name": "zai/glm-5.3-promo-50",
+        "id": "zai/glm-5.3-flashx",
+        "name": "zai/glm-5.3-flashx",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -15193,7 +15886,7 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "medium",
           "high"
         ],
-        "supportsImages": false
+        "supportsImages": true
       },
       {
         "id": "zai/glm-5v-turbo",

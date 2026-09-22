@@ -14,7 +14,7 @@ test('long tool-heavy sessions reclaim previews live, replay identically, and ca
  const store=new EventStore(root);store.ensure({sessionId:'long',cwd:root});
  let phone=store.snapshot('long');const trims=[];
  store.on('event',event=>{phone=applyAgentEvent(phone,plain(event));if(event.type==='session.toolPreviews')trims.push(event);});
- const model={provider:'deepseek',modelId:'deepseek-v4-flash'};
+ const model={provider:'deepseek',modelId:'deepseek-flash'};
  const run=store.begin('long','request-1','Keep my original question',model);
  store.append('long',run,'message.completed',{messageId:'intro',text:'Keep this explanation.'});
  for(let i=0;i<180;i++) {

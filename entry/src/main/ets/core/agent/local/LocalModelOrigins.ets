@@ -47,6 +47,9 @@ export const LOCAL_MODEL_ORIGINS: Record<string, string[]> = {
   "kimi-coding": [
     "https://api.kimi.com"
   ],
+  "meta": [
+    "https://api.meta.ai"
+  ],
   "minimax": [
     "https://api.minimax.io"
   ],
@@ -89,7 +92,9 @@ export const LOCAL_MODEL_ORIGINS: Record<string, string[]> = {
   "qwen-token-plan-individual": [
     "https://token-plan.ap-southeast-1.maas.aliyuncs.com"
   ],
-  "radius": [],
+  "radius": [
+    "https://radius.pi.dev"
+  ],
   "together": [
     "https://api.together.ai"
   ],

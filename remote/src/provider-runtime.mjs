@@ -41,8 +41,9 @@ export function installProviderFetchGuard(radiusGateway) {
 
 export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credential, codexFailure) {
   if (selection.provider === 'openai-codex') normalizeCredential(selection,credential);
+  const modelsStore=new ai.InMemoryModelsStore();
   const modelRuntime=await sdk.ModelRuntime.create({credentials:new ai.InMemoryCredentialStore(),
-    modelsStore:new ai.InMemoryModelsStore(),modelsPath:null,allowModelNetwork:false,refreshOnCreate:false});
+    modelsStore,modelsPath:null,allowModelNetwork:false,refreshOnCreate:false});
   const provider=selection.provider;
   if (provider==='openai-codex') {
     // Pi's OAuth-only provider intentionally ignores setRuntimeApiKey on its own.
@@ -77,7 +78,8 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credent
     const result=await modelRuntime.refresh({allowNetwork:true,providers:[provider],signal:AbortSignal.timeout(12000)});
     if (result.aborted || result.errors.has(provider)) fail('MODEL_CATALOG_UNAVAILABLE','无法读取 Radius 模型目录，请检查 Key、网关地址和远端网络');
   }
-  let model=provider==='radius' && selection.modelId==='auto' ? modelRuntime.getModels(provider)[0] : modelRuntime.getModel(provider,selection.modelId);
+  const discovered=provider==='radius' ? await modelsStore.read(provider) : undefined;
+  let model=provider==='radius' && selection.modelId==='auto' ? discovered?.models[0] : modelRuntime.getModel(provider,selection.modelId);
   if (!model) fail('MODEL_NOT_FOUND',provider==='radius' ? 'Radius 没有返回可用模型，请检查账号权限' : '当前 Pi 内置目录中没有此模型，请选择推荐模型或检查模型名称');
   if (provider==='radius') model={...model,baseUrl:normalizeServiceUrl(model.baseUrl)};
   const requested=provider==='radius' && selection.modelId==='auto' && selection.thinkingLevel==='off' ? undefined : selection.thinkingLevel;

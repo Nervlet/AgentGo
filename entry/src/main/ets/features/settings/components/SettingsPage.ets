@@ -1,3 +1,4 @@
+import { AboutPage } from './AboutPage';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
@@ -112,7 +113,9 @@ export struct SettingsPage {
             entry.category === 'accounts' ? this.agentAccounts.length + ' 项' : '', (): void => this.onOpenPage(entry.category))
         }, (entry: SettingsNavigationItem) => entry.category)
       }, (group: SettingsNavigationGroup) => group.title)
-      AppBrand({ iconSize: 26, textSize: 13 }).padding({ top: 18, bottom: 6 })
+      Button({ type: ButtonType.Normal }) { AppBrand({ iconSize: 26, textSize: 13 }) }
+        .id('settings-about').height(56).padding({ left: 0, right: 16 }).backgroundColor(Color.Transparent)
+        .accessibilityText('关于 AgentGo，查看版本信息').onClick(() => this.onOpenPage('about'))
     }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
 
@@ -250,6 +253,8 @@ export struct SettingsPage {
             rootBackVisible: this.settingsDetailBackVisible(), onChange: (value: TerminalPreferences) => this.onTerminalChange(value),
             onPreview: (value: TerminalPreferences) => this.onTerminalPreview(value),
             onClose: () => this.onBack() })
+        } else if (this.activeSettingsPage() === 'about') {
+          AboutPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
         } else if (this.activeSettingsPage() === 'feedback') {
           FeedbackPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
         } else this.settingsDetailPage()

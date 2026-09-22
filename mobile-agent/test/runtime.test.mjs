@@ -1,3 +1,4 @@
+import { getCurrentSystemPrompt } from '@earendil-works/pi-ai';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPhoneRuntime, recoverMessages } from '../src/runtime.mjs';
@@ -67,7 +68,7 @@ test('real Pi DeepSeek adapter completes over native bridge with a credential re
     if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:p.id}));
     if(p.kind==='http')queueMicrotask(()=>{
       runtime.receive({...scope,kind:'http.headers',id:p.id,status:200,headers:{'content-type':'text/event-stream'}});
-      const chunk={id:'c1',object:'chat.completion.chunk',created:100,model:'deepseek-v4-flash',choices:[{index:0,delta:{role:'assistant',content:'手机已就绪'},finish_reason:null}]};
+      const chunk={id:'c1',object:'chat.completion.chunk',created:100,model:'deepseek-flash',choices:[{index:0,delta:{role:'assistant',content:'手机已就绪'},finish_reason:null}]};
       const end={...chunk,choices:[{index:0,delta:{},finish_reason:'stop'}]};
       const data='data: '+JSON.stringify(chunk)+'\n\ndata: '+JSON.stringify(end)+'\n\ndata: [DONE]\n\n';
       runtime.receive({...scope,kind:'http.chunk',id:p.id,data:Buffer.from(data).toString('base64')});
@@ -75,7 +76,7 @@ test('real Pi DeepSeek adapter completes over native bridge with a credential re
     });
     if(p.type?.startsWith('run.'))finish(p);
   });
-  runtime.receive({...scope,kind:'start',prompt:'你好',context:'[]',selection:{provider:'deepseek',modelId:'deepseek-v4-flash',baseUrl:'https://custom.example/v1',thinkingLevel:'off'}});
+  runtime.receive({...scope,kind:'start',prompt:'你好',context:'[]',selection:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'https://custom.example/v1',thinkingLevel:'off'}});
   const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));
   const request=packets.find(p=>p.kind==='http');assert.equal(request.url,'https://custom.example/v1/chat/completions');
   assert.equal(request.headers.authorization,'Bearer agentgo-key-'+scope.runId);
@@ -108,11 +109,52 @@ test('actual phone Pi receives current machine guidance in the system prompt wit
  runtime=createPhoneRuntime(packet=>{
   if(packet.kind==='checkpoint'){checkpoints.push(packet.context);queueMicrotask(()=>runtime.receive({...packet,kind:'reply'}));}
   if(packet.type?.startsWith('run.'))finish(packet);
- },{models:{getModel:()=>model,streamSimple:(_model,context)=>{seen.push(context.systemPrompt);return stream(answer([{type:'text',text:'done'}]));}}});
+ },{models:{getModel:()=>model,streamSimple:(_model,context)=>{seen.push(getCurrentSystemPrompt(context.messages));return stream(answer([{type:'text',text:'done'}]));}}});
  for(const [index,machineInstructions] of ['FIRST MACHINE RULE','SECOND MACHINE RULE',''].entries()){
   const done=new Promise(resolve=>{finish=resolve;});runtime.receive({...scope,runId:'machine-'+index,kind:'start',prompt:'hello',machineInstructions,context:'[]',selection:{provider:'test',modelId:'fake'}});
   assert.equal((await done).type,'run.completed');await tick();
  }
  assert.ok(seen[0].includes('FIRST MACHINE RULE'));assert.ok(seen[1].includes('SECOND MACHINE RULE'));assert.ok(!seen[1].includes('FIRST MACHINE RULE'));assert.ok(!seen[2].includes('MACHINE RULE'));
  assert.ok(checkpoints.every(text=>!text.includes('MACHINE RULE')));
+});
+
+
+test('Pi 0.87 finishTurn stops a repeated tool loop after 20 completed turns and resumes from its checkpoint', {timeout:10000}, async()=>{
+ const packets=[];let runtime,finish,requests=0;let resume=false;
+ runtime=createPhoneRuntime(p=>{
+  packets.push(p);
+  if(p.kind==='checkpoint'||p.kind==='tool')queueMicrotask(()=>runtime.receive({...p,kind:'reply',result:p.kind==='tool'?'[]':''}));
+  if(p.type?.startsWith('run.'))finish(p);
+ },{models:{getModel:()=>model,streamSimple:(_m,context)=>{
+  requests++;
+  if(resume){assert.equal(context.messages.filter(m=>m.role==='toolResult').length,20);return stream(answer([{type:'text',text:'continued'}]));}
+  assert.ok(requests<=20,'turn limit must prevent another provider request');
+  return stream(answer([{type:'toolCall',id:'loop-'+requests,name:'list_projects',arguments:{}}],'toolUse'));
+ }}});
+ const first=new Promise(r=>finish=r);
+ runtime.receive({...scope,kind:'start',prompt:'list',context:'[]',selection:{provider:'test',modelId:'fake'}});
+ assert.equal((await first).type,'run.completed');await tick();
+ assert.equal(requests,20);assert.equal(packets.filter(p=>p.kind==='tool').length,20);
+ const context=packets.filter(p=>p.kind==='checkpoint').at(-1).context;
+ assert.equal(JSON.parse(context).filter(m=>m.role==='toolResult').length,20);
+ resume=true;const second=new Promise(r=>finish=r);
+ runtime.receive({...scope,runId:'resumed',kind:'start',prompt:'continue',context,selection:{provider:'test',modelId:'fake'}});
+ assert.equal((await second).type,'run.completed');assert.equal(requests,21);
+ assert.equal(packets.filter(p=>p.kind==='tool').length,20);
+});
+
+test('Pi 0.87 hard exits remain failed or stopped without retrying native tools', {timeout:10000}, async()=>{
+ for(const reason of ['error','aborted']){
+  let runtime,finish,requests=0;const packets=[];const done=new Promise(r=>finish=r);
+  runtime=createPhoneRuntime(p=>{
+   packets.push(p);if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...p,kind:'reply'}));
+   if(p.type?.startsWith('run.'))finish(p);
+  },{models:{getModel:()=>model,streamSimple:()=>{
+   requests++;const message={...answer([],reason),errorMessage:'synthetic '+reason};
+   const s=new AssistantMessageEventStream();queueMicrotask(()=>{s.push({type:'error',reason,error:message});s.end(message);});return s;
+  }}});
+  runtime.receive({...scope,runId:reason,kind:'start',prompt:'hello',context:'[]',selection:{provider:'test',modelId:'fake'}});
+  const end=await done;assert.equal(end.type,reason==='error'?'run.failed':'run.stopped');
+  assert.equal(requests,1);assert.equal(packets.filter(p=>p.kind==='tool').length,0);
+ }
 });
