@@ -9,7 +9,7 @@ function fixture(options = {}) {
   const calls = [];
   const warnings = [];
   let avoidListener;
-  const area = { topRect: { top: 0, height: 0 }, rightRect: { width: 0 }, bottomRect: { height: 0 } };
+  const area = { topRect: { top: 0, height: 0 }, rightRect: { width: 0 }, bottomRect: { height: 0 }, leftRect: { width: 0 } };
   const navigationArea = { bottomRect: { height: 0 } };
   const keyboardArea = { bottomRect: { height: 0 } };
   const fakeWindow = {
@@ -120,6 +120,7 @@ test('destroying a window during a pending hide restores chrome and detaches its
   assert.deepEqual(f.fakeWindow.bars, ['status', 'navigation']);
   assert.equal(f.storage.get('workbenchCutoutTop'), 0);
   assert.equal(f.storage.get('workbenchCutoutRight'), 0);
+  assert.equal(f.storage.get('workbenchCutoutBottom'), 0); assert.equal(f.storage.get('workbenchCutoutLeft'), 0);
 });
 
 test('a failed layout request still restores bars and does not start an automatic retry loop', async () => {
@@ -153,11 +154,12 @@ test('a pre-existing immersive layout is retained when leaving focus mode', asyn
   assert.deepEqual(f.fakeWindow.bars, ['status', 'navigation']);
 });
 
-test('cutout changes update only the floating-button offsets in vp and reset after detaching', async () => {
+test('cutout changes update content and control insets in vp and reset after detaching', async () => {
   const f = fixture();
   f.controller.attach(f.fakeWindow);
   await flush();
-  f.cutout({ topRect: { top: 4, height: 48 }, rightRect: { width: 16 } });
+  f.cutout({ topRect: { top: 4, height: 48 }, rightRect: { width: 16 }, bottomRect: { height: 20 }, leftRect: { width: 24 } });
+  assert.equal(f.storage.get('workbenchCutoutBottom'), 10); assert.equal(f.storage.get('workbenchCutoutLeft'), 12);
   assert.equal(f.storage.get('workbenchCutoutTop'), 26);
   assert.equal(f.storage.get('workbenchCutoutRight'), 8);
   f.cutout({ topRect: { top: 0, height: 0 }, rightRect: { width: 0 } });

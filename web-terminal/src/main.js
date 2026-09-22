@@ -262,7 +262,9 @@ window.terminalApi = {
     terminal.clear();
   },
   focus() {
+    if (!terminalActive || !terminalOpened || terminal.options.disableStdin) return false;
     terminal.focus();
+    return document.activeElement === terminal.textarea;
   },
   fit() {
     fitAndNotify();

@@ -8,7 +8,11 @@ const plain = value => JSON.parse(JSON.stringify(value));
 function prepared() {
   const state = model.emptyWorkbench();
   state.hosts.push({ id: 'host', name: 'Mac mini', hostname: 'example.test', username: 'dev', port: 22, authentication: 'privateKey' });
-  return setup.finishSetup(state, { ...setup.emptySetup(), hostId: 'host', directory: '~/work', prompt: '' });
+  const result = setup.finishSetup(state, { ...setup.emptySetup(), hostId: 'host', directory: '~/work', prompt: '' });
+  // Exercise compatibility with older workspaces containing an unused terminal placeholder.
+  const workspace = result.workspaces[0];
+  result.workspaces[0] = model.addTool({ ...workspace, tabs: [], activeTabId: '' }, 'terminal');
+  return result;
 }
 
 test('a proven fresh placeholder is replaced by the live SSH terminal without changing task identity', () => {

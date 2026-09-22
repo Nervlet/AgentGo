@@ -75,13 +75,14 @@ async function webTerminal(colorMode = 'light', { initiallyVisible = true, colum
   const callbacks = [];
   class MockTerminal {
     constructor(options) {
-      this.options = options; this.cols = columns; this.rows = rows; this.unicode = {};
+      this.textarea = {}; this.options = options; this.cols = columns; this.rows = rows; this.unicode = {};
       this.lines = new Map();
       this.buffer = { active: { baseY: 100, viewportY: 100,
         getLine: index => ({ translateToString: () => this.lines.get(index) ?? 'line-' + index }) } };
     }
     loadAddon() {} open() {} onData(handler) { this.input = handler; }
     blur() { this.blurred = true; }
+    focus() { this.focusCount = (this.focusCount ?? 0) + 1; context.document.activeElement = this.textarea; }
     onScroll(callback) { this.scrolled = callback; }
     scrollToLine(line) { this.buffer.active.viewportY = line; this.scrolled?.(); }
     scrollToBottom() { this.scrollToLine(this.buffer.active.baseY); }
@@ -175,4 +176,12 @@ test('first reveal resends unchanged geometry when the native hidden pane discar
   assert.equal(terminal.buffer.active.viewportY, 12);
   api.setActive(true);
   assert.equal(nativeResizes.length, 1, 'repeated active state does not send redundant resize requests');
+});
+
+test('terminal focus acknowledges the real input element and refuses hidden or read-only terminals', async () => {
+  const web=await webTerminal();
+  assert.equal(web.api.focus(),true);assert.equal(web.terminal.focusCount,1);
+  web.api.setActive(false);assert.equal(web.api.focus(),false);assert.equal(web.terminal.focusCount,1);
+  web.api.setActive(true);web.api.setReadOnly(true);assert.equal(web.api.focus(),false);
+  web.api.setReadOnly(false);assert.equal(web.api.focus(),true);assert.equal(web.terminal.focusCount,2);
 });

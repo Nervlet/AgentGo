@@ -81,3 +81,13 @@ test('split drag keeps normal minimum widths and adds resisted slide only past t
     assert.equal(workbenchSplitPreview(width, start, 1e6).progress, 1, 'cannot slide beyond the screen');
   }
 });
+
+test('fullscreen tool content clears all cutouts and rounded corners without adding padding to split layouts', () => {
+  const {fullscreenToolInsets,FULLSCREEN_TOOL_ACTION_HEIGHT}=loadEts('entry/src/main/ets/app/navigation/WorkbenchLayout.ets');
+  const plain=v=>JSON.parse(JSON.stringify(v));
+  assert.deepEqual(plain(fullscreenToolInsets(false,40,30,25,30)),{top:0,right:0,bottom:0,left:0});
+  assert.deepEqual(plain(fullscreenToolInsets(true,0,0,0,0)),{top:8,right:16,bottom:16,left:16});
+  assert.deepEqual(plain(fullscreenToolInsets(true,40,30,25,35)),{top:40,right:30,bottom:25,left:35});
+  assert.deepEqual(plain(fullscreenToolInsets(true,NaN,-2,Infinity,-1)),{top:8,right:16,bottom:16,left:16});
+  assert.ok(FULLSCREEN_TOOL_ACTION_HEIGHT>=44,'the exit control must have its own touch row above terminal text');
+});

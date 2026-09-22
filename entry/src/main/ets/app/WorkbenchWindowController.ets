@@ -66,9 +66,11 @@ class WindowFocusBinding {
     if (this.released) return;
     try {
       const ui = this.mainWindow.getUIContext();
-      // Only the floating exit control uses these insets; the tool still fills the window.
+      // Tool content and its controls share these physical display exclusions.
       AppStorage.setOrCreate('workbenchCutoutTop', ui.px2vp(Math.max(0, area.topRect.top + area.topRect.height)));
       AppStorage.setOrCreate('workbenchCutoutRight', ui.px2vp(Math.max(0, area.rightRect.width)));
+      AppStorage.setOrCreate('workbenchCutoutBottom', ui.px2vp(Math.max(0, area.bottomRect.height)));
+      AppStorage.setOrCreate('workbenchCutoutLeft', ui.px2vp(Math.max(0, area.leftRect.width)));
     } catch { }
   }
 
@@ -109,6 +111,8 @@ export class WorkbenchWindowController {
     WorkbenchWindowController.binding?.release();
     AppStorage.setOrCreate('workbenchCutoutTop', 0);
     AppStorage.setOrCreate('workbenchCutoutRight', 0);
+    AppStorage.setOrCreate('workbenchCutoutBottom', 0);
+    AppStorage.setOrCreate('workbenchCutoutLeft', 0);
     AppStorage.setOrCreate('workbenchNavigationBottom', 0);
     AppStorage.setOrCreate('workbenchKeyboardVisible', false);
     const binding = new WindowFocusBinding(mainWindow);
@@ -132,6 +136,8 @@ export class WorkbenchWindowController {
     WorkbenchWindowController.fullscreen = false;
     AppStorage.setOrCreate('workbenchCutoutTop', 0);
     AppStorage.setOrCreate('workbenchCutoutRight', 0);
+    AppStorage.setOrCreate('workbenchCutoutBottom', 0);
+    AppStorage.setOrCreate('workbenchCutoutLeft', 0);
     AppStorage.setOrCreate('workbenchNavigationBottom', 0);
     AppStorage.setOrCreate('workbenchKeyboardVisible', false);
   }

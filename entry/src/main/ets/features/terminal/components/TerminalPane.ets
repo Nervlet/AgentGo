@@ -29,6 +29,8 @@ export struct TerminalPane {
   @Prop directory: string = '';
   @Prop showStatusBar: boolean = true;
   @Prop @Watch('onVisibilityChanged') visibleInWorkspace: boolean = true;
+  @Prop @Watch('onFocusRequestChanged') focusRequest: number = 0;
+  onFocusHandled: (request: number) => void = (_request: number): void => {};
   @StorageProp('terminalPreferences') @Watch('syncAppearance')
   private appearance: TerminalPreferences = defaultTerminalPreferences();
   @State private appearanceNotice: string = '';
@@ -47,6 +49,12 @@ export struct TerminalPane {
   private webReady: boolean = false;
   private active: boolean = false;
   private listener?: TerminalListener;
+  private focusTimer: number = -1;
+  private focusEpoch: number = 0;
+  private focusInFlightEpoch: number = -1;
+  private focusAttempts: number = 0;
+  private handledFocusRequest: number = 0;
+  private webFocused: boolean = false;
 
   aboutToAppear(): void {
     this.active = true;
@@ -69,6 +77,7 @@ export struct TerminalPane {
       if (output) this.historyAvailable = true;
       if (generationChanged && this.host.removed && this.webReady) this.restoreHistory();
       if (output && this.webReady) this.write(output);
+      this.scheduleTerminalFocus();
     };
     manager.subscribe(this.sessionId, this.listener);
     this.ensureConnection();
@@ -89,7 +98,9 @@ export struct TerminalPane {
     });
     this.bridge.setColorMode(this.dark ? 'dark' : 'light');
     this.bridge.setRenderedHandler((generation: number) => {
-      if (this.active && generation === this.state.generation) this.webPainted = true;
+      if (this.active && generation === this.state.generation) {
+        this.webPainted = true; this.scheduleTerminalFocus();
+      }
     });
     this.bridge.setReadyHandler(() => {
       this.webReady = true; this.syncTheme(); this.syncAppearance();
@@ -100,6 +111,7 @@ export struct TerminalPane {
 
   aboutToDisappear(): void {
     this.active = false;
+    this.finishFocusRequest();
     SshRuntime.manager().setViewVisible(this.sessionId, false);
     if (this.listener) SshRuntime.manager().unsubscribe(this.sessionId, this.listener);
     this.listener = undefined; this.webReady = false; this.webPainted = false;
@@ -123,6 +135,7 @@ export struct TerminalPane {
   }
   private onHostChanged(): void {
     this.ensureConnection();
+    if (this.host.removed) this.finishFocusRequest();
     if (this.webReady) {
       this.javascript('window.terminalApi?.setReadOnly(' + (this.host.removed === true) + ')');
       if (this.host.removed) this.restoreHistory();
@@ -141,8 +154,63 @@ export struct TerminalPane {
 
   private onVisibilityChanged(): void {
     this.ensureConnection();
-    if (!this.visibleInWorkspace) this.dismissKeyboard();
+    if (!this.visibleInWorkspace) {
+      this.finishFocusRequest();
+      if (this.webFocused) this.dismissKeyboard();
+    }
     if (this.webReady) this.javascript('window.terminalApi?.setActive(' + this.visibleInWorkspace + ')');
+    this.scheduleTerminalFocus();
+  }
+
+  private onFocusRequestChanged(): void {
+    this.focusEpoch++; this.focusAttempts = 0;
+    if (this.focusTimer !== -1) clearTimeout(this.focusTimer);
+    this.focusTimer = -1; this.scheduleTerminalFocus();
+  }
+
+  private focusReady(request: number, epoch: number): boolean {
+    return request > 0 && request === this.focusRequest && request !== this.handledFocusRequest && epoch === this.focusEpoch &&
+      this.active && this.visibleInWorkspace && this.webReady && this.webPainted && this.state.phase === 'ready' &&
+      !this.host.removed && !this.link;
+  }
+
+  private scheduleTerminalFocus(): void {
+    if (this.focusTimer !== -1 || this.focusInFlightEpoch === this.focusEpoch || this.focusAttempts >= 3 ||
+      !this.focusReady(this.focusRequest, this.focusEpoch)) return;
+    const request = this.focusRequest; const epoch = this.focusEpoch;
+    // Let ArkUI apply Web visibility before asking the native input client to attach.
+    this.focusTimer = setTimeout((): void => {
+      this.focusTimer = -1; this.focusTerminal(request, epoch);
+    }, this.focusAttempts === 0 ? 0 : 80);
+  }
+
+  private async focusTerminal(request: number, epoch: number): Promise<void> {
+    if (!this.focusReady(request, epoch)) return;
+    this.focusInFlightEpoch = epoch;
+    this.focusAttempts++;
+    try {
+      this.controller.requestFocus();
+      const focused = await this.controller.runJavaScript('window.terminalApi?.focus() === true');
+      if (!this.focusReady(request, epoch)) return;
+      if (focused !== 'true') throw new Error('Terminal input is not ready');
+      await inputMethod.getController().showTextInput();
+      if (this.focusReady(request, epoch)) this.finishFocusRequest();
+    } catch (_) {
+      if (!this.focusReady(request, epoch)) return;
+      if (this.focusAttempts >= 3) this.finishFocusRequest();
+    } finally {
+      if (this.focusInFlightEpoch === epoch) this.focusInFlightEpoch = -1;
+      if (this.focusReady(request, epoch)) this.scheduleTerminalFocus();
+    }
+  }
+
+  private finishFocusRequest(): void {
+    this.focusEpoch++;
+    if (this.focusTimer !== -1) clearTimeout(this.focusTimer);
+    this.focusTimer = -1;
+    if (this.focusRequest > 0 && this.handledFocusRequest !== this.focusRequest) {
+      this.handledFocusRequest = this.focusRequest; this.onFocusHandled(this.focusRequest);
+    }
   }
   private javascript(code: string): void { this.controller.runJavaScript(code).catch(() => {}); }
   private dismissKeyboard(): void {
@@ -219,6 +287,8 @@ export struct TerminalPane {
             .width('100%').height('100%').javaScriptAccess(true).domStorageAccess(false)
             .backgroundColor(this.dark ? '#101114' : '#FFFFFF').opacity(this.webPainted ? 1 : 0)
             .fileAccess(false).onlineImageAccess(false)
+            .onFocus(() => { this.webFocused = true; })
+            .onBlur(() => { this.webFocused = false; this.finishFocusRequest(); })
             .onOverrideUrlLoading(() => this.webReady)
             .onControllerAttached(() => {
               this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge',

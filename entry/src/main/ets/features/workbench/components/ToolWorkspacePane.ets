@@ -6,7 +6,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, toolRailEntries, TERMINAL_GROUP_ID, rememberedTerminalId, activeWorkspaceTool } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
-import { WorkbenchLayoutAction } from '../../../app/navigation/WorkbenchLayout';
+import { WorkbenchLayoutAction, fullscreenToolInsets, FULLSCREEN_TOOL_ACTION_HEIGHT } from '../../../app/navigation/WorkbenchLayout';
 import { SshRuntime } from '../../../core/ssh/SshRuntime';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 
@@ -19,12 +19,17 @@ export struct ToolWorkspacePane {
   @Prop task: TaskSession;
   @Prop host: HostProfile;
   @Prop paneVisible: boolean = true;
+  @Prop terminalFocusTarget: string = '';
+  @Prop terminalFocusRequest: number = 0;
+  onTerminalFocusHandled: (id: string, request: number) => void = (_id: string, _request: number): void => {};
   @Prop @Watch('onRailVisibilityChanged') railHidden: boolean = false;
   @Prop @Watch('onFullscreenChanged') fullscreen: boolean = false;
   @Prop chatHidden: boolean = false;
   @StorageProp('isDarkMode') private dark: boolean = true;
   @StorageProp('workbenchCutoutTop') private cutoutTop: number = 0;
   @StorageProp('workbenchCutoutRight') private cutoutRight: number = 0;
+  @StorageProp('workbenchCutoutBottom') private cutoutBottom: number = 0;
+  @StorageProp('workbenchCutoutLeft') private cutoutLeft: number = 0;
   onLayoutAction: (action: WorkbenchLayoutAction) => void = (_action: WorkbenchLayoutAction): void => {};
   onSelect: (id: string) => void = (_id: string): void => {};
   onAdd: (kind: ToolKind) => void = (_kind: ToolKind): void => {};
@@ -119,16 +124,8 @@ export struct ToolWorkspacePane {
     }, 40);
   }
 
-  private toolOrder(kind: ToolKind): number {
-    if (kind === 'terminal') return 0;
-    if (kind === 'tree') return 1;
-    if (kind === 'diff') return 2;
-    return 3;
-  }
-
   private railEntries(): ToolRailEntry[] {
-    return toolRailEntries().sort((left: ToolRailEntry, right: ToolRailEntry): number =>
-      this.toolOrder(left.kind) - this.toolOrder(right.kind));
+    return toolRailEntries();
   }
 
   private toolLabel(entry: ToolRailEntry): string {
@@ -267,7 +264,7 @@ export struct ToolWorkspacePane {
     Button({ type: ButtonType.Normal }) {
       WorkbenchIcon({ name: 'collapse', iconSize: 18, color: $r('app.color.text_secondary') })
     }.id('workspace-exit-fullscreen').width(44).height(44).padding(0).borderRadius(8)
-      .margin({ top: 4 + this.cutoutTop, right: 4 + this.cutoutRight })
+      .margin({ top: 2, right: 0 })
       .backgroundColor($r('app.color.panel_background')).accessibilityText('退出全屏')
       .onClick((): void => this.onMaximize())
   }
@@ -306,6 +303,8 @@ export struct ToolWorkspacePane {
       ForEach([rememberedTerminalId(this.workspace)], (id: string) => {
         TerminalPane({ sessionId: id, host: this.host, directory: this.workspace.directory,
           visibleInWorkspace: this.paneVisible && this.activeKind() === 'terminal',
+          focusRequest: this.terminalFocusTarget === id ? this.terminalFocusRequest : 0,
+          onFocusHandled: (request: number) => this.onTerminalFocusHandled(id, request),
           showStatusBar: false,
           onStateChanged: (sessionId: string, state: SshConnectionState) => {
             if (sessionId === this.workspace.activeTabId) { this.activeTerminalStateId = sessionId; this.activeTerminalPhase = state.phase; }
@@ -373,10 +372,11 @@ export struct ToolWorkspacePane {
         Stack({ alignContent: Alignment.TopEnd }) {
           // Keep the last terminal mounted when switching tools; its SSH and viewport stay intact.
           Column() { this.terminalContent() }.width('100%').height('100%')
+            .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : 0 })
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
           RemoteWorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host,
             kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal',
-            topReserved: this.fullscreen ? 48 : this.railHidden ? 96 : 0,
+            topReserved: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 96 : 0,
             onManageCredentials: this.onManageWorkspaceCredentials })
             .width('100%').height('100%').visibility(this.activeKind() === 'terminal' ? Visibility.Hidden : Visibility.Visible)
           if (!this.fullscreen && this.railHidden && this.activeKind() !== 'terminal' ) {
@@ -388,7 +388,8 @@ export struct ToolWorkspacePane {
           if (this.fullscreen) this.exitFullscreenButton()
         }.width('100%').layoutWeight(1).clip(true)
       }.width('100%').height('100%').clip(true)
-        .backgroundColor($r('app.color.panel_background'))
+        .padding(fullscreenToolInsets(this.fullscreen, this.cutoutTop, this.cutoutRight, this.cutoutBottom, this.cutoutLeft))
+        .backgroundColor(this.fullscreen && this.activeKind() === 'terminal' ? (this.dark ? '#101114' : '#FFFFFF') : $r('app.color.panel_background'))
     }.width('100%').height('100%')
       .onAreaChange((_oldArea: Area, newArea: Area): void => {
         const width = Number(newArea.width);

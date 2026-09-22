@@ -3,6 +3,21 @@ export const WORKBENCH_SPLIT_MIN_WIDTH: number = 600;
 export const WORKBENCH_PROJECT_WIDTH: number = 192;
 export const WORKBENCH_DIVIDER_WIDTH: number = 1;
 export const WORKBENCH_TOOL_MIN_WIDTH: number = 308;
+export const FULLSCREEN_TOOL_ACTION_HEIGHT: number = 48;
+
+export interface ToolContentInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Cutout APIs do not include rounded display corners, so keep a small inset even when they report zero. */
+export function fullscreenToolInsets(fullscreen: boolean, top: number, right: number, bottom: number, left: number): ToolContentInsets {
+  if (!fullscreen) return { top: 0, right: 0, bottom: 0, left: 0 };
+  return { top: Math.max(8, Number.isFinite(top) ? top : 0), right: Math.max(16, Number.isFinite(right) ? right : 0),
+    bottom: Math.max(16, Number.isFinite(bottom) ? bottom : 0), left: Math.max(16, Number.isFinite(left) ? left : 0) };
+}
 
 // Budget the rail, project list and both panes together before choosing a layout.
 export function canDockWorkbenchProjects(viewportWidth: number): boolean {
