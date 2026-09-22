@@ -114,6 +114,8 @@ function validForkOrigin(value?: TaskForkOrigin): boolean {
 function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
   return !!task && typeof task.id === 'string' && task.id.length > 0 &&
     typeof task.title === 'string' && typeof task.hostId === 'string' &&
+    (task.titleSource === undefined || ['placeholder', 'fallback', 'auto', 'manual'].includes(task.titleSource)) &&
+    (task.titleRevision === undefined || Number.isSafeInteger(task.titleRevision) && task.titleRevision >= 0) &&
     (task.scope === 'global' ? task.hostId === '' && task.projectId === '' && task.locationId === '' &&
       task.project === '' && task.directory === '' && !task.forkDraft && !task.forkOrigin && !(task.attachments?.length) :
       (task.scope === undefined || task.scope === 'project') && hosts.some((host: HostProfile) => host.id === task.hostId)) &&
@@ -241,7 +243,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
         runId: message.runId, piEntryId: message.piEntryId, images: copyAgentImages(message.images), content: copyAgentContent(message.content), status: message.status, error: message.error };
     });
     return {
-      id: task.id, scope: task.scope, title: task.title, hostId: task.hostId, project: task.project,
+      id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
       directory: task.directory, agent: task.agent, status: restore && task.scope === 'global' && task.status === 'running' ? 'idle' : task.status,
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),

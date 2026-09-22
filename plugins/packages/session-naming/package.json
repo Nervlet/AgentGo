@@ -1,0 +1,27 @@
+{
+  "name": "@agentgo/pi-session-naming",
+  "version": "0.1.0",
+  "description": "Default-on shared session naming for AgentGo and Pi",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "src"
+  ],
+  "exports": {
+    ".": "./src/extension.mjs",
+    "./core": "./src/core.mjs"
+  },
+  "pi": {
+    "extensions": [
+      "./src/extension.mjs"
+    ]
+  },
+  "agentgo": {
+    "id": "session-naming",
+    "defaultEnabled": true,
+    "settingsScope": "app"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -8,7 +8,12 @@ const secretUrl = 'https://subscription.example/config?token=secret-token';
 const secretContent = 'proxies: [{name: node-a, password: secret-password}]';
 function serviceHarness(saved = {}) {
   const runtime = harness(saved);
+  let namingDisk;
+  const { SessionNamingPreferences } = loadEts('entry/src/main/ets/core/application/SessionNamingPreferences.ets', {
+    '../../features/settings/service/SettingsFile': { readSettingsFile: () => namingDisk, writeSettingsFile: (_path, value) => { namingDisk = value; } }
+  });
   const { PluginService: service } = loadEts('entry/src/main/ets/core/application/PluginService.ets', {
+    './SessionNamingPreferences': { SessionNamingPreferences },
     '../network/NetworkProxyRuntime': { NetworkProxyRuntime: runtime.runtime }, '../network/NetworkProxyModels': models
   });
   service.initialize({ filesDir: '/private' });
@@ -98,3 +103,12 @@ test('a public read model cannot be written back as a secret-clearing configurat
   assert.equal(result.applied, false); assert.equal(result.errorCode, 'INVALID_ARGUMENT');
   assert.equal(h.runtime.disk.get('local').subscriptionContent, secretContent); assert.equal(h.runtime.calls.length, 0);
 });
+
+ test('session naming defaults on, changes are revision guarded and visible to subscribers',async()=>{
+  const h=serviceHarness();const id='session-naming';const list=await h.service.list();assert.ok(list.some(p=>p.id===id));
+  assert.equal((await h.service.get(id,'local')).config.enabled,true);const events=[];const off=h.service.subscribe(s=>events.push(s));
+  const changed=await h.service.setEnabled(id,'local',false,'0');assert.equal(changed.applied,true);assert.equal(changed.snapshot.revision,'1');assert.equal(events.at(-1).pluginId,id);
+  assert.equal((await h.service.setEnabled(id,'local',true,'0')).applied,false);assert.equal((await h.service.get(id,'local')).config.enabled,false);
+  assert.equal((await h.service.configure(id,'local',{mode:'global'},'1')).applied,false);
+  await assert.rejects(h.service.get(id,'ssh-1'),/统一设置/);assert.equal(h.runtime.remoteCalls.length,0);off();
+ });

@@ -132,3 +132,13 @@ test('project rename rollback keeps newer session bindings consistent with the r
  const after=h.workbench.snapshot();const retained=after.tasks.find(item=>item.id===task.id);assert.equal(retained.draft,'Keep this draft');
  assert.equal(after.projects.find(item=>item.id===retained.projectId).name,retained.project,'project display metadata must not invalidate a surviving session');
 });
+
+ test('background effects observe durable state only after successful persistence',async()=>{
+ const h=harness();await h.workbench.load();const seen=[];const off=h.workbench.subscribePersistence(()=>seen.push(h.workbench.durableSnapshot().tasks[0].title));
+ const original=h.workbench.snapshot(),id=original.tasks[0].id;
+ const pending=h.workbench.commit(original,editTask(original,id,{title:'Generated',titleSource:'auto',titleRevision:1}));await tick();
+ assert.equal(h.workbench.snapshot().tasks[0].title,'Generated');assert.equal(h.workbench.durableSnapshot().tasks[0].title,'Original');assert.deepEqual(seen,[]);
+ h.writes[0].gate.reject(Error('disk full'));await assert.rejects(pending,/disk full/);assert.equal(h.workbench.durableSnapshot().tasks[0].title,'Original');assert.deepEqual(seen,[]);
+ const base=h.workbench.snapshot();const saved=h.workbench.commit(base,editTask(base,id,{title:'Manual',titleSource:'manual',titleRevision:1}));await tick();h.writes[1].gate.resolve();await saved;
+ assert.deepEqual(seen,['Manual']);assert.equal(h.workbench.durableSnapshot().tasks[0].title,'Manual');off();
+ });

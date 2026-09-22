@@ -13,6 +13,11 @@ import { LocalAgentStore } from './LocalAgentStore';
 import { LocalAgentHttp } from './LocalAgentHttp';
 import { supportsLocalProvider } from './LocalModelPolicy';
 import { localCredentialReference } from './LocalCredentialReference';
+interface LocalNamingMessage { role: string; text: string; }
+class LocalNamingJob {
+  taskId: string = ''; runId: string = ''; account?: AgentAccountInfo; timer: number = -1;
+  resolve: (title: string | null) => void = () => {};
+}
 class LocalSession {
   record: LocalAgentRecord; busy: boolean = false; error: string = ''; stopping: boolean = false;
   account?: AgentAccountInfo; publishTimer: number = -1;
@@ -21,6 +26,7 @@ class LocalSession {
 export class LocalAgentRuntime {
   private static current?: LocalAgentRuntime;
   private store: LocalAgentStore;
+  private naming: Map<string, LocalNamingJob> = new Map<string, LocalNamingJob>();
   private sessions: Map<string, LocalSession> = new Map<string, LocalSession>();
   private listeners: Set<AgentViewListener> = new Set<AgentViewListener>();
   private sender?: (command: LocalAgentCommand) => Promise<void>;
@@ -37,11 +43,13 @@ export class LocalAgentRuntime {
   attach(sender: (command: LocalAgentCommand) => Promise<void>, restart: () => void): void { this.sender = sender; this.restart = restart; this.engineReady = false; }
   retryEngine(): void { if (!this.engineReady) this.restart?.(); }
   detach(): void {
+    this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
     this.engineReady = false; this.sender = undefined;
     this.sessions.forEach((session: LocalSession) => { if (session.record.snapshot.activeRunId) this.interrupt(session, '手机执行环境已关闭，可继续发送消息'); this.publish(session); });
   }
   setForeground(active: boolean): void {
     this.foreground = active;
+    if (!active) this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
     if (!active) this.sessions.forEach((session: LocalSession) => { if (session.record.snapshot.activeRunId) this.stop(session.record.taskId); });
   }
   open(task: TaskSession): AgentView {
@@ -77,6 +85,63 @@ export class LocalAgentRuntime {
     await this.sender(command);
   }
   private session(id: string): LocalSession { const session = this.sessions.get(id); if (!session) throw new Error('全局会话未打开'); return session; }
+  private finishTitle(job: LocalNamingJob, title: string | null): void {
+    if (this.naming.get(job.taskId) !== job) return;
+    this.naming.delete(job.taskId); clearTimeout(job.timer); this.http.cancelRun(job.runId); job.resolve(title);
+  }
+  cancelTitle(taskId: string): void {
+    const job = this.naming.get(taskId); if (!job) return;
+    this.finishTitle(job, null);
+    this.sendCommand({kind: 'name.stop', taskId, runId: job.runId}).catch(() => {});
+  }
+  async syncTitle(task: TaskSession): Promise<void> {
+    this.cancelTitle(task.id);
+    const session = this.sessions.get(task.id); if (!session) return;
+    const previous = session.record.snapshot.title; const revision = session.record.snapshot.titleRevision;
+    session.record.snapshot.title = task.title; session.record.snapshot.titleRevision = task.titleRevision ?? 0;
+    try { this.store.save(session.record); } catch (error) { session.record.snapshot.title = previous; session.record.snapshot.titleRevision = revision; throw error as Error; }
+    this.publish(session);
+  }
+  async generateTitle(task: TaskSession): Promise<string | null> {
+    this.open(task); const session = this.session(task.id); this.assertIdle(session);
+    if (!this.foreground || !this.engineReady) throw new Error('请在前台打开 AgentGo 后生成标题');
+    if (this.naming.has(task.id)) throw new Error('标题正在生成');
+    const job = new LocalNamingJob(); job.taskId = task.id; job.runId = 'naming-' + util.generateRandomUUID();
+    const pending = new Promise<string | null>((resolve) => { job.resolve = resolve; });
+    this.naming.set(task.id, job); job.timer = setTimeout(() => this.cancelTitle(task.id), 22000);
+    try {
+      const account = (await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo) => value.id === session.record.accountId);
+      if (!account || !supportsLocalProvider(account.provider)) throw new Error('请先选择可用的手机模型');
+      const credential = await AgentAccountRuntime.credentialForConnection(account.id); credential.apiKey = '';
+      if (this.naming.get(task.id) !== job || !this.foreground || session.record.snapshot.activeRunId) { this.cancelTitle(task.id); return null; }
+      job.account = account;
+      const messages = task.messages.filter((m) => ['user', 'assistant'].includes(m.role) && m.text && m.status !== 'failed' && m.status !== 'interrupted');
+      const selected = messages.length > 6 ? [messages[0]].concat(messages.slice(-5)) : messages;
+      await this.sendCommand({ kind: 'name', taskId: task.id, runId: job.runId, title: task.title,
+        context: JSON.stringify(selected.map((m): LocalNamingMessage => ({role: m.role, text: m.text.slice(0,1800)}))),
+        credentialReference: localCredentialReference(job.runId, credential.accountId),
+        selection: {provider: account.provider, modelId: session.record.modelId, baseUrl: account.baseUrl, config: account.config} });
+    } catch (_) { this.cancelTitle(task.id); }
+    return pending;
+  }
+  private async handleNaming(packet: LocalAgentPacket, job: LocalNamingJob): Promise<void> {
+    if (packet.kind === 'name.result') {
+      const title = typeof packet.title === 'string' && packet.title.trim().length > 0 && packet.title.length <= 80 ? packet.title.trim() : null;
+      this.finishTitle(job, title); return;
+    }
+    if (packet.kind === 'http.cancel') { if (packet.id?.startsWith(job.runId + '-http-')) this.http.cancel(packet.id); return; }
+    if (packet.kind !== 'http') return;
+    try {
+      if (!this.foreground || !job.account) throw new Error('命名已取消');
+      const account = (await AgentAccountRuntime.store().list()).find((a: AgentAccountInfo) => a.id === job.account?.id);
+      if (!account || account.updatedAt !== job.account.updatedAt) throw new Error('模型配置已更新');
+      const credential = await AgentAccountRuntime.credentialForConnection(account.id);
+      try {
+        if (this.naming.get(job.taskId) !== job) return;
+        await this.http.request(packet, account, credential, (value: LocalAgentCommand) => { this.sendCommand(value).catch(() => {}); });
+      } finally { credential.apiKey = ''; }
+    } catch (_) { if (this.naming.get(job.taskId) === job) await this.sendCommand({kind: 'http.error', taskId: job.taskId, runId: job.runId, id: packet.id, error: '标题请求未完成'}); }
+  }
   async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string): Promise<void> {
     const session = this.session(taskId); this.assertIdle(session);
     const account = (await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo) => value.id === accountId);
@@ -96,6 +161,7 @@ export class LocalAgentRuntime {
     if (session.busy || session.record.snapshot.activeRunId) throw new Error('会话执行中，请结束后再操作');
   }
   async send(task: TaskSession): Promise<void> {
+    this.cancelTitle(task.id);
     this.open(task); const session = this.session(task.id); this.assertIdle(session);
     if (task.archived || !this.foreground) throw new Error('请在前台打开未归档的全局会话');
     const prompt = task.draft.trim(); if (!prompt) return;
@@ -136,7 +202,7 @@ export class LocalAgentRuntime {
     setTimeout(() => { if (session.record.snapshot.activeRunId === runId) this.interrupt(session, '手机执行已停止；未确认的操作请先查询结果'); }, 3000);
   }
   assertCanForget(taskId: string): void { const session = this.sessions.get(taskId); if (session) this.assertIdle(session); }
-  forget(taskId: string): void { this.assertCanForget(taskId); this.store.remove(taskId); this.sessions.delete(taskId); }
+  forget(taskId: string): void { this.assertCanForget(taskId); this.cancelTitle(taskId); this.store.remove(taskId); this.sessions.delete(taskId); }
   private event(session: LocalSession, runId: string, type: string, data: AgentEventData): void {
     const event: AgentEvent = { sessionId: session.record.taskId, runId, seq: session.record.snapshot.latestSeq + 1, type, time: new Date().toISOString(), data };
     session.record.snapshot = applyAgentEvent(session.record.snapshot, event);
@@ -153,6 +219,8 @@ export class LocalAgentRuntime {
     if (raw.length > 10 * 1024 * 1024) return;
     const packet = JSON.parse(raw) as LocalAgentPacket;
     if (packet.kind === 'ready') { this.engineReady = true; this.sessions.forEach((s: LocalSession) => this.publish(s)); return; }
+    const naming = this.naming.get(packet.taskId ?? '');
+    if (naming && packet.runId === naming.runId) { await this.handleNaming(packet, naming); return; }
     const session = this.sessions.get(packet.taskId ?? ''); const runId = packet.runId ?? '';
     if (!session || !runId || session.record.snapshot.activeRunId !== runId) return;
     const taskId = session.record.taskId;

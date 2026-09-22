@@ -30,6 +30,7 @@ export interface ApplicationContext {
   snapshot: () => PersistedWorkbench;
   commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>;
   ready: () => boolean;
+  regenerateTitle?: (sessionId: string) => Promise<string>;
   terminal: () => TerminalPreferences;
   saveTerminal: (value: TerminalPreferences) => void;
 }
@@ -99,8 +100,17 @@ export class ApplicationService {
     if (name === 'list_plugins') {
       const targets: TargetSummary[] = [{ id: 'local', name: '此手机' }];
       state.hosts.filter((host: HostProfile) => !host.removed).forEach((host: HostProfile) => { targets.push({ id: host.id, name: host.name }); });
-      if (args.targetId) return JSON.stringify(await PluginService.get('network-proxy', args.targetId));
+      if (args.targetId) {
+        const available = (await PluginService.list()).filter((plugin) => plugin.targets.some((target) => target.targetId === args.targetId));
+        if (available.length === 0) throw new Error('找不到指定配置位置');
+        return JSON.stringify(await Promise.all(available.map((plugin) => PluginService.get(plugin.id, args.targetId!))));
+      }
       return JSON.stringify({ targets, plugins: await PluginService.list() });
+    }
+    if (name === 'regenerate_session_title') {
+      const task = this.task(args); this.idle(task);
+      if (!this.context.regenerateTitle) throw new Error('自动命名尚未就绪');
+      return JSON.stringify({ sessionId: task.id, title: await this.context.regenerateTitle(task.id) });
     }
     if (name === 'get_plugin_config') return JSON.stringify(await PluginService.get(args.pluginId!, args.targetId!));
     if (name === 'configure_plugin') {
@@ -138,7 +148,7 @@ export class ApplicationService {
         if (!project || !location || !host) throw new Error('指定项目不存在或连接已移除');
         task = newProjectTask(project, location, host, '新会话');
       }
-      if (args.title) task.title = this.text(args.title, '会话名称', 80);
+      if (args.title) { task.title = this.text(args.title, '会话名称', 80); task.titleSource = 'manual'; }
       state.tasks = [task].concat(state.tasks); await this.context.commit(base, state);
       if (isGlobalTask(task)) LocalAgentRuntime.manager().open(task);
       return JSON.stringify({ sessionId: task.id, scope: isGlobalTask(task) ? 'global' : 'project', draft: true });

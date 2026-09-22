@@ -148,6 +148,32 @@ export class AgentRuntime {
     const view = this.view(session.taskId); session.acceptedPrompt = ''; this.listeners.forEach((listener: AgentViewListener) => listener(view));
   }
   isEnabled(taskId: string): boolean { try { return this.cache.get(taskId).enabled; } catch (_) { return false; } }
+  cancelTitle(taskId: string): void {
+    const session = this.sessions.get(taskId);
+    if (session?.connected && session.rpc && session.capabilities.includes('session.title'))
+      session.rpc.request('session.title.cancel', { sessionId: taskId }).catch(() => {});
+  }
+  async syncTitle(task: TaskSession): Promise<void> {
+    const session = this.sessions.get(task.id);
+    if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title') || sessionDeletionPending(task.id)) return;
+    await session.rpc.request('session.title.set', { sessionId: task.id, title: task.title, titleRevision: task.titleRevision ?? 0 });
+  }
+  async generateTitle(task: TaskSession): Promise<string | null> {
+    const session = this.sessions.get(task.id);
+    if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title')) throw new Error('请先连接支持自动命名的远程 Agent');
+    if (session.busy || session.sending || session.snapshot?.activeRunId || sessionDeletionPending(task.id)) throw new Error('请等当前回复完成后生成标题');
+    const generation = session.generation; const rpc = session.rpc;
+    const account = (await AgentAccountRuntime.store().list()).find((item: AgentAccountInfo) => item.id === session.accountId);
+    if (!account) throw new Error('请先选择模型服务');
+    let credential: AgentCredential | undefined;
+    try {
+      credential = await this.connectionCredential(session, account);
+      if (session.generation !== generation || session.rpc !== rpc || session.snapshot?.activeRunId) return null;
+      const result = await rpc.request('session.title.generate', { sessionId: task.id,
+        model: { provider: account.provider, modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl, config: account.config }, credential }, 25000);
+      return session.generation === generation && session.rpc === rpc ? result.title ?? null : null;
+    } finally { if (credential) credential.apiKey = ''; }
+  }
   async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string): Promise<void> {
     const session = this.session(taskId);
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('当前任务执行中，请结束后再切换模型');
@@ -441,6 +467,7 @@ export class AgentRuntime {
   private validSnapshot(snapshot: AgentSnapshot): boolean {
     if (!snapshot || typeof snapshot.sessionId !== 'string' || typeof snapshot.cwd !== 'string' ||
       typeof snapshot.projectId !== 'string' || typeof snapshot.title !== 'string' ||
+      (snapshot.titleRevision !== undefined && (!Number.isSafeInteger(snapshot.titleRevision) || snapshot.titleRevision < 0)) ||
       !['idle', 'running', 'failed', 'interrupted'].includes(snapshot.status) ||
       !Number.isSafeInteger(snapshot.latestSeq) || snapshot.latestSeq < 0 || typeof snapshot.updatedAt !== 'string' ||
       !Array.isArray(snapshot.messages) || !validAgentQueue(snapshot.queue) || !validAgentUsage(snapshot.usage) ||

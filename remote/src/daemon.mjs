@@ -9,7 +9,8 @@ import { JsonLineDecoder, sendFrame } from './jsonl.mjs';
 import { fail, text, cursor, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
-export const VERSION = '0.1.17';
+import { SessionTitleService } from './session-title-service.mjs';
+export const VERSION = '0.1.18';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -34,13 +35,14 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
   const sockets=new Set();let closing=false;
-  let store,runs,server,plugins;
+  let store,runs,server,plugins,titles;
   function releaseLock(){try{const owner=JSON.parse(fs.readFileSync(paths.lock,'utf8'));if(owner.pid===process.pid)fs.unlinkSync(paths.lock);}catch{}}
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
     store=new EventStore(paths.data);store.recoverInterrupted();
     plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>runs?.isBusy()??false});
     runs=new RunService(store,{...runOptions,pluginEnvironment:()=>plugins.environment()});
+    titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
       const subscribed=new Set();let initialized=false,queue=Promise.resolve();
@@ -60,7 +62,7 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
             case 'hello':
               if(p.protocolVersion!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete']};break;
+              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete','session.title']};break;
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'credentials.check':await plugins.prepare();result=await check(p,(input,init)=>plugins.fetch(input,init));break;
             case 'session.ensure':result=store.ensure(p);break;
@@ -72,7 +74,10 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
               subscribed.add(snapshot.sessionId);
               result={snapshot};break;
             }
-            case 'session.delete':result=runs.deleteSession(p);subscribed.delete(p.sessionId);break;
+            case 'session.title.generate':await plugins.prepare();result=await titles.generate(p);break;
+            case 'session.title.cancel':titles.cancel(p.sessionId);result={cancelled:true};break;
+            case 'session.title.set':titles.cancel(p.sessionId);result=store.setTitle(p);break;
+            case 'session.delete':titles.cancel(p.sessionId);result=runs.deleteSession(p);subscribed.delete(p.sessionId);break;
             case 'session.list':result={sessions:store.list()};break;
             case 'session.read':result=store.snapshot(p.sessionId);break;
             case 'session.subscribe':{
@@ -85,10 +90,10 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
             }
             case 'session.unsubscribe':subscribed.delete(p.sessionId);result={unsubscribed:true};break;
             case 'session.resources':{const snapshot=store.snapshot(p.sessionId);result=await sessionResources({cwd:snapshot.cwd,sessionDir:store.directory(snapshot.sessionId)});break;}
-            case 'run.start':if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
+            case 'run.start':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
             case 'run.enqueue':result=runs.enqueue(p);break;
             case 'run.queueCancel':result=runs.cancelQueued(p);break;
-            case 'session.compact':if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.compact(p);break;
+            case 'session.compact':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.compact(p);break;
             case 'session.fork':result=await runs.forkSessionAt(p);break;
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
@@ -103,7 +108,11 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
       }
       // JSON escaping can expand a valid 512 KiB subscription beyond 1 MiB.
       // Match the App frame budget; individual methods retain their own limits.
-      const decoder=new JsonLineDecoder(request=>{queue=queue.then(()=>handle(request)).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:1,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();},4*1024*1024);
+      const decoder=new JsonLineDecoder(request=>{queue=queue.then(()=>{
+        // Naming must not serialize the next user prompt behind a model request.
+        if(request?.method==='session.title.generate'){void handle(request);return;}
+        return handle(request);
+      }).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:1,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();},4*1024*1024);
       socket.on('data',data=>decoder.push(data));
     });
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(paths.socket,()=>{server.off('error',reject);resolve();});});
@@ -114,11 +123,11 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
     if(closePromise)return closePromise;
     closing=true;
     closePromise=(async()=>{
-      await runs.shutdown();await plugins.close();
+      titles.close();await runs.shutdown();await plugins.close();
       for(const socket of sockets){socket.end();setTimeout(()=>socket.destroy(),200).unref();}
       await new Promise(resolve=>server.close(resolve));releaseLock();
       try{fs.unlinkSync(paths.socket);}catch{}
     })();return closePromise;
   }
-  return {store,runs,plugins,paths,server,close};
+  return {store,runs,plugins,titles,paths,server,close};
 }

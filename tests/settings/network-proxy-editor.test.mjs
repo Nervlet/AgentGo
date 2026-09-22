@@ -18,7 +18,12 @@ assert.deepEqual(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCatego
 const secretUrl='https://saved.example/config?token=private-secret';
 function harness(initial={}) {
  const runtime=runtimeHarness(initial);
+ let namingDisk;
+ const {SessionNamingPreferences}=loadEts('entry/src/main/ets/core/application/SessionNamingPreferences.ets',{
+  '../../features/settings/service/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
+ });
  const {PluginService:service}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
+  './SessionNamingPreferences':{SessionNamingPreferences},
   '../network/NetworkProxyRuntime':{NetworkProxyRuntime:runtime.runtime},'../network/NetworkProxyModels':models
  });
  service.initialize({filesDir:'/private'});service.setHosts([{id:'ssh-1',name:'Server',hostname:'host',port:22,username:'me'}]);
@@ -113,4 +118,59 @@ test('SSH editor reuses the local subscription without showing its secret or dis
  assert.equal(h.page.proxyEnabled,true);assert.equal(h.page.editingSubscription,false);
  assert.equal(h.page.subscriptionUrl,'');assert.equal(h.page.subscriptionContent,'');
  assert.equal(h.runtime.disk.get('local').revision,3);
+});
+
+ test('naming card reflects Agent changes and stays independent from unsaved proxy drafts',async()=>{
+  const h=harness();h.page.aboutToAppear();await h.page.loadTarget();await h.page.loadNaming();h.page.changeUrl('https://draft.example/config');
+  assert.equal(h.page.namingEnabled,true);await h.service.setEnabled('session-naming','local',false,'0');assert.equal(h.page.namingEnabled,false);assert.equal(h.page.subscriptionUrl,'https://draft.example/config');
+  h.page.viewportWidth=320;assert.equal(h.page.namingEnabled,false);assert.equal(h.page.subscriptionUrl,'https://draft.example/config');
+  await h.page.changeNaming(true);assert.equal((await h.service.get('session-naming','local')).config.enabled,true);assert.equal(h.page.subscriptionUrl,'https://draft.example/config');h.page.aboutToDisappear();
+ });
+
+
+test('catalog switch changes only the phone and preserves SSH subscription drafts', async () => {
+ const h=harness({local:enabled({revision:2}),'ssh-1':enabled({revision:5})});
+ h.page.aboutToAppear();await h.page.loadCatalog();await h.page.selectTarget(1);
+ h.page.editingSubscription=true;h.page.changeContent('unsaved SSH subscription');
+ await h.page.changeCatalogProxy(false);
+ assert.equal(h.runtime.disk.get('local').enabled,false);assert.equal(h.runtime.disk.get('local').revision,3);
+ assert.equal(h.runtime.disk.get('ssh-1').enabled,true);assert.equal(h.runtime.disk.get('ssh-1').revision,5);
+ assert.equal(h.page.targetId,'ssh-1');assert.equal(h.page.subscriptionContent,'unsaved SSH subscription');
+ assert.equal(h.page.proxyEnabled,true);assert.equal(h.page.catalogStatus(),'本机已关闭');
+ h.page.aboutToDisappear();
+});
+
+test('unconfigured proxy switches explain the prerequisite without issuing an enable request', async () => {
+ const h=harness();h.page.aboutToAppear();await h.page.loadCatalog();
+ assert.equal(h.page.canChangeCatalogProxy(),false);assert.match(h.page.catalogHint(),/请先添加订阅/);
+ await h.page.changeCatalogProxy(true);assert.equal(h.runtime.calls.length,0);
+ await h.page.loadTarget();assert.equal(h.page.canChangeEnabled(),false);assert.equal(h.page.displayState(),'未配置订阅');
+ assert.match(h.page.connectionHint(),/请先添加订阅/);await h.page.changeEnabled(true);
+ assert.equal(h.runtime.disk.has('local'),false);assert.equal(h.page.proxyEnabled,false);assert.equal(h.page.editingSubscription,true);
+ h.page.aboutToDisappear();
+});
+
+test('catalog toggle failure leaves the saved setting and local drafts protected', async () => {
+ const h=harness({local:enabled({enabled:false,revision:2})});h.page.aboutToAppear();await h.page.loadCatalog();
+ h.runtime.startError=true;await h.page.changeCatalogProxy(true);
+ assert.equal(h.runtime.disk.get('local').enabled,false);assert.equal(h.page.localProxy().config.enabled,false);
+ assert.match(h.page.catalogError,/start failed/);assert.equal(h.page.catalogBusy,false);
+ await h.page.loadTarget();h.page.editingSubscription=true;h.page.changeUrl('https://draft.example/config');
+ assert.equal(h.page.canChangeCatalogProxy(),false);assert.equal(h.page.canChangeEnabled(),false);
+ const calls=h.runtime.calls.length;await h.page.changeCatalogProxy(true);assert.equal(h.runtime.calls.length,calls);
+ assert.equal(h.page.subscriptionUrl,'https://draft.example/config');h.page.aboutToDisappear();
+});
+
+
+test('a delayed catalog response cannot roll back a newer Agent configuration', async () => {
+ const h=harness({local:enabled({revision:1})});h.page.aboutToAppear();await h.page.loadTarget();await h.page.loadCatalog();
+ const setEnabled=h.service.setEnabled.bind(h.service);
+ h.service.setEnabled=async (...args)=>{
+  const result=await setEnabled(...args);
+  await h.service.configure('network-proxy','local',{enabled:true},result.snapshot.revision);
+  return result;
+ };
+ await h.page.changeCatalogProxy(false);
+ assert.equal(h.page.localProxy().config.enabled,true);assert.equal(h.page.proxyEnabled,true);
+ assert.equal(h.page.revision,'3');assert.equal(h.page.catalogBusy,false);h.page.aboutToDisappear();
 });

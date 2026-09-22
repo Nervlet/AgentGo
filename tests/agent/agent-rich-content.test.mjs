@@ -35,6 +35,7 @@ function storeHarness() {
   let values = new Map();
   let durable = new Map();
   const preferences = {
+    async getAll() { return Object.fromEntries(values); },
     async get(key, fallback) { return values.has(key) ? values.get(key) : fallback; },
     async put(key, value) { assert.ok(typeof value !== 'string' || value.length <= 8192); values.set(key, value); },
     async delete(key) { values.delete(key); },

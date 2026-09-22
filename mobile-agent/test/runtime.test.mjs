@@ -158,3 +158,15 @@ test('Pi 0.87 hard exits remain failed or stopped without retrying native tools'
   assert.equal(requests,1);assert.equal(packets.filter(p=>p.kind==='tool').length,0);
  }
 });
+
+ test('session naming completes with the current transport without invoking tools or persisting chat context',async()=>{
+  const packets=[];let optionsSeen;const runtime=createPhoneRuntime(p=>packets.push(p),{models:{getModel:()=>model,streamSimple:(_model,ctx,options)=>{optionsSeen=options;assert.equal(ctx.tools,undefined);assert.match(ctx.messages[0].content[0].text,/修复登录/);return stream(answer([{type:'text',text:'修复登录超时'}]));}}});
+  runtime.receive({...scope,kind:'name',context:JSON.stringify([{role:'user',text:'修复登录超时'}]),selection:{provider:'test',modelId:'fake'}});await tick();await tick();
+  assert.equal(packets.find(p=>p.kind==='name.result').title,'修复登录超时');assert.equal(packets.some(p=>['tool','checkpoint','event'].includes(p.kind)),false);assert.equal(typeof optionsSeen.fetch,'function');assert.match(optionsSeen.apiKey,/agentgo-key/);
+ });
+ test('new prompt cancels background naming without blocking the actual Agent',async()=>{
+  const packets=[];let calls=0,namingSignal,runtime;runtime=createPhoneRuntime(p=>{packets.push(p);if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...scope,runId:'real-run',kind:'reply',id:p.id}));},{models:{getModel:()=>model,streamSimple:(_m,_c,options)=>{if(++calls===1){namingSignal=options.signal;return {result:()=>new Promise(()=>{})};}return stream(answer([{type:'text',text:'正常回复'}]));}}});
+  runtime.receive({...scope,kind:'name',context:JSON.stringify([{role:'user',text:'修复登录超时'}]),selection:{provider:'test',modelId:'fake'}});await tick();
+  runtime.receive({...scope,runId:'real-run',kind:'start',prompt:'继续修复',context:'[]',selection:{provider:'test',modelId:'fake'}});await tick();await tick();
+  assert.equal(namingSignal.aborted,true);assert.ok(packets.some(p=>p.type==='run.completed'));assert.equal(packets.some(p=>p.kind==='name.result'),false);
+ });

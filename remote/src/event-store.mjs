@@ -63,6 +63,14 @@ export class EventStore extends EventEmitter {
     catch(error) { this.sessions.delete(sessionId); throw error; }
     return this.snapshot(sessionId);
   }
+  setTitle(params) {
+    const current=this.snapshot(params.sessionId);
+    const title=text(params.title,'会话名称',80),revision=params.titleRevision;
+    if(!Number.isSafeInteger(revision)||revision<0)fail('INVALID_ARGUMENT','标题版本无效');
+    if(revision<(current.titleRevision??0))return {updated:false};
+    if(title!==current.title||revision!==(current.titleRevision??0))this.append(current.sessionId,null,'session.title',{title,titleRevision:revision});
+    return {updated:true};
+  }
   deleteSession(params) {
     const sessionId = identifier(params.sessionId), record = this.sessions.get(sessionId);
     const expectedProject = text(params.projectId, '项目标识', 200), suppliedCwd = text(params.cwd, '目录', 4096);
@@ -103,7 +111,8 @@ export class EventStore extends EventEmitter {
     this.apply(record, event); record.events.push(event); this.emit('event', event); return event;
   }
   apply(record, event) {
-    const s = record.snapshot, d = event.data; s.latestSeq = event.seq; s.updatedAt = event.time;
+    const s = record.snapshot, d = event.data;
+    if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;} s.latestSeq = event.seq; s.updatedAt = event.time;
     if (event.type === 'session.created') { Object.assign(s, d); }
     else if(event.type==='session.toolPreviews') {
       for(const patch of d.previews) {

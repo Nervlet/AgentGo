@@ -1030,7 +1030,7 @@ struct Index {
     return workspace;
   }
   private copyTask(task: TaskSession): TaskSession {
-    return { id: task.id, scope: task.scope, title: task.title, hostId: task.hostId, project: task.project,
+    return { id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
        directory: task.directory, agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), archived: task.archived, pinned: task.pinned,
       forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
@@ -1841,6 +1841,15 @@ struct Index {
     return this.tasks.find((item: TaskSession) => item.id === this.managedId)?.archived === true;
   }
 
+  private async regenerateSessionTitle(): Promise<void> {
+    if (this.managementBusy || this.managedKind !== 'task') return;
+    const id = this.managedId; this.managementBusy = true; this.managementError = '';
+    try {
+      const title = await ApplicationRuntime.sessionNaming().regenerate(id);
+      if (this.managedId === id) { this.managedName = title; this.managedBaselineName = title; }
+    } catch (error) { if (this.managedId === id) this.managementError = (error as Error).message; }
+    finally { this.managementBusy = false; }
+  }
   private async manageHistory(action: string): Promise<void> {
     if (this.managementBusy || !this.store || (action === 'delete' && !this.historyDeleteConfirm)) return;
     this.managementBusy = true; this.managementError = '';
@@ -2128,6 +2137,7 @@ struct Index {
       onInsertDirectory: () => this.insertManagedDirectory(),
       busy: this.managementBusy, error: this.managementError, deleteConfirm: this.historyDeleteConfirm,
       onName: (value: string) => { this.managedName = value; }, onSave: () => this.manageHistory('save'),
+      onRegenerateTitle: () => { this.regenerateSessionTitle(); },
       onToggleArchive: () => this.navigateSafely(() => { this.manageHistory('archive'); }),
       onEditProject: () => this.openProject(this.projects.find((item: ProjectProfile) => item.id === this.managedId)),
       onRequestDelete: () => { this.historyDeleteConfirm = true; }, onCancelDelete: () => { this.historyDeleteConfirm = false; },

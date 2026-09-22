@@ -8,7 +8,7 @@ export interface AppToolArgs {
 }
 export interface LocalAgentPacket {
   kind: string; taskId?: string; runId?: string; id?: string; type?: string; data?: AgentEventData;
-  context?: string; toolCallId?: string; name?: string; args?: AppToolArgs;
+  title?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs;
   url?: string; method?: string; headers?: Record<string, string>; body?: string;
 }
 export interface LocalToolReceipt { id: string; state: 'started' | 'completed'; result?: string; }
@@ -18,7 +18,7 @@ export interface LocalAgentRecord {
 }
 export interface LocalAgentCommand {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
-  credentialReference?: string; machineInstructions?: string;
+  title?: string; credentialReference?: string; machineInstructions?: string;
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }
 export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string) => Promise<string>;

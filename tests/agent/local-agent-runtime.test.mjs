@@ -18,7 +18,7 @@ function harness(initial=new Map()) {
     '../../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{read:async()=>{if(instructions.error)throw instructions.error;return {content:instructions.content};}}},
     '../../instructions/MachineInstructionsModels':{resolveInstructionsTarget:()=>({targetId:'local'})},
     '../AgentState':state,'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
-    './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key});}}}
+    './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key:plain(key)});}}}
   },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
   module.LocalAgentRuntime.configure({});const runtime=module.LocalAgentRuntime.manager();runtime.attach(async command=>commands.push(plain(command)),()=>{});runtime.subscribe(view=>views.push(plain(view)));
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
@@ -113,3 +113,18 @@ test('each local turn reloads machine instructions before accepting the draft',a
  await assert.rejects(h.runtime.send(h.task),/unreadable/);assert.equal(h.task.draft,'keep draft');
  assert.equal(h.commands.filter(c=>c.kind==='start').length,2);assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);
 });
+
+ test('native naming reuses credentials privately, remains idle and persists synchronized title metadata',async()=>{
+  const h=harness();const start=await h.start();await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'message.completed',data:{messageId:'a',text:'登录超时已修复',status:'completed'}}));await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}}));
+  h.task.messages=h.runtime.view(h.task.id).snapshot.messages;const pending=h.runtime.generateTitle(h.task);await tick();await tick();const name=h.commands.find(c=>c.kind==='name');assert.ok(name);assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);assert.match(name.context,/登录/);
+  await h.runtime.handle(JSON.stringify({kind:'http',taskId:h.task.id,runId:name.runId,id:name.runId+'-http-1',url:'https://api.deepseek.com/chat/completions',method:'POST'}));assert.equal(h.http.length,1);assert.equal(h.http[0].key.apiKey,'secret-never-in-packet');
+  await h.runtime.handle(JSON.stringify({...name,kind:'name.result',title:'修复登录超时'}));assert.equal(await pending,'修复登录超时');
+  await h.runtime.syncTitle({...h.task,title:'修复登录超时',titleSource:'auto',titleRevision:1});assert.equal(h.records.get(h.task.id).snapshot.titleRevision,1);
+  assert.ok(!JSON.stringify([...h.records.values(),h.commands,h.views]).includes('secret-never-in-packet'));
+ });
+ test('manual title synchronization cancels background naming and discards late native results',async()=>{
+  const h=harness();const start=await h.start();await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}}));h.task.messages=[{role:'user',text:'修复登录超时'}];
+  const pending=h.runtime.generateTitle(h.task);await tick();await tick();const name=h.commands.find(c=>c.kind==='name');assert.ok(name);
+  await h.runtime.syncTitle({...h.task,title:'人工名称',titleRevision:1});assert.equal(await pending,null);
+  await h.runtime.handle(JSON.stringify({...name,kind:'name.result',title:'迟到'}));assert.equal(h.runtime.view(h.task.id).snapshot.title,'人工名称');
+ });

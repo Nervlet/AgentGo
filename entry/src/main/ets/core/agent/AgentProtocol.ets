@@ -9,7 +9,7 @@ export interface AgentModelConfig {
 export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
-  protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string;
+  protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
   afterSeq?: number; requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
@@ -40,14 +40,14 @@ export interface AgentActivity {
   message?: string; summary?: string; tokensBefore?: number; tokensAfter?: number;
 }
 export interface AgentSnapshot {
-  sessionId: string; cwd: string; projectId: string; title: string; status: string;
+  sessionId: string; cwd: string; projectId: string; title: string; titleRevision?: number; status: string;
   activeRunId: string | null; latestSeq: number; updatedAt: string;
   messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
 }
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
-  deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
+  title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
   accepted?: boolean; duplicate?: boolean; runId?: string; valid?: boolean; checkedAt?: string;
   modelAvailable?: boolean; plugins?: AgentPlugin[]; requestId?: string; requested?: boolean; kind?: string; status?: string; draft?: string;
@@ -58,7 +58,7 @@ export interface AgentToolPreview {
   messageId: string; toolCallId: string; input?: string; output?: string; diff?: AgentToolDiff;
 }
 export interface AgentEventData {
-  previews?: AgentToolPreview[];
+  title?: string; titleRevision?: number; previews?: AgentToolPreview[];
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;
   contentIndex?: number; contentType?: 'text' | 'thinking'; content?: AgentContentBlock[];
   status?: AgentMessageStatus; error?: string;

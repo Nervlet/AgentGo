@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadEts} from '../helpers/ets-loader.mjs';
+const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
+const management=loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets',{'./WorkbenchModels':model});
+const wait=async()=>{for(let i=0;i<6;i++)await new Promise(resolve=>setTimeout(resolve,0));};
+function harness(scope='global') {
+ let current={...model.emptyWorkbench(),projects:[{id:'p'}],tasks:[{...model.newGlobalTask(),id:'task',scope,projectId:'p',title:'修复登录超时',titleSource:'fallback',titleRevision:0}]};
+ let saved=current;
+ let config={enabled:true,revision:0},resolveTitle,calls=0;const listeners=new Set(),states=new Set(),configs=new Set();
+ const view={taskId:'task',connected:true,busy:false,capabilities:['session.title'],snapshot:{title:'新会话',titleRevision:0,activeRunId:null,messages:[{id:'u',runId:'r',role:'user',text:'修复登录超时',status:'completed'},{id:'a',runId:'r',role:'assistant',text:'已修复',status:'completed'}]}};
+ const runtime={cancelTitle(){resolveTitle?.(null);},subscribe:l=>listeners.add(l),unsubscribe:l=>listeners.delete(l),async syncTitle(task){view.snapshot.title=task.title;view.snapshot.titleRevision=task.titleRevision;emit();},generateTitle(){calls++;return new Promise(r=>resolveTitle=r);}};
+ const state={durableSnapshot:()=>saved,subscribePersistence:l=>{states.add(l);return ()=>states.delete(l);},isReady:()=>true,snapshot:()=>current,subscribe:l=>{states.add(l);return ()=>states.delete(l);},async commit(_base,next){current=next;saved=next;for(const l of states)l();}};
+ const {SessionNamingCoordinator}=loadEts('entry/src/main/ets/core/application/SessionNamingCoordinator.ets',{
+  './SessionNamingPreferences':{SessionNamingPreferences:{view:()=>({...config}),subscribe:l=>{configs.add(l);return ()=>configs.delete(l);}}},
+  '../agent/AgentRuntime':{AgentRuntime:{manager:()=>runtime}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>runtime}},
+  '../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,'../workspace/SessionDeletion':{sessionDeletionPending:()=>false}
+ },{setTimeout,clearTimeout});
+ const coordinator=new SessionNamingCoordinator(state);function emit(){for(const l of listeners)l({...view});}
+ return {coordinator,view,emit,get calls(){return calls;},get task(){return current.tasks[0];},resolve:title=>resolveTitle(title),
+  change(patch){current={...current,tasks:[{...current.tasks[0],...patch}]};saved=current;for(const l of states)l();},
+  stage(patch){current={...current,tasks:[{...current.tasks[0],...patch}]};for(const l of states)l();},persist(){saved=current;for(const l of states)l();},disable(){config={enabled:false,revision:1};for(const l of configs)l();}};
+}
+for(const scope of ['global','project'])test(scope+' names once, syncs title, preserves selected session and manual ownership',async()=>{
+ const h=harness(scope);h.emit();await wait();assert.equal(h.calls,1);h.resolve('修复会话登录超时');await wait();
+ assert.equal(h.task.title,'修复会话登录超时');assert.equal(h.task.titleSource,'auto');assert.equal(h.task.titleRevision,1);assert.equal(h.view.snapshot.title,h.task.title);
+ h.emit();await wait();assert.equal(h.calls,1);h.coordinator.dispose();
+});
+for(const scenario of ['rename','archive','disable','newTurn','disconnect'])test('late title cannot overwrite '+scenario,async()=>{
+ const h=harness();h.emit();await wait();assert.equal(h.calls,1);
+ if(scenario==='rename')h.change({title:'我的名称',titleSource:'manual',titleRevision:1});
+ if(scenario==='archive')h.change({archived:true});if(scenario==='disable')h.disable();
+ if(scenario==='disconnect')h.view.connected=false;
+ if(scenario==='newTurn')h.view.snapshot.messages.push({id:'u2',runId:'r2',role:'user',text:'下一步',status:'completed'});
+ h.emit();h.resolve('迟到的标题');await wait();assert.notEqual(h.task.title,'迟到的标题');h.coordinator.dispose();
+});
+test('old titles and manual default-looking names are not automatically rewritten',async()=>{
+ for(const titleSource of [undefined,'manual','auto']){const h=harness();h.change({titleSource});h.emit();await wait();assert.equal(h.calls,0);h.coordinator.dispose();}
+});
+test('failed generation is not retried on every view update',async()=>{
+ const h=harness();h.emit();await wait();h.resolve(null);await wait();for(let i=0;i<5;i++)h.emit();await wait();assert.equal(h.calls,1);assert.equal(h.task.titleSource,'fallback');h.coordinator.dispose();
+});
+test('explicit regeneration replaces manual title only while original revision is unchanged',async()=>{
+ const h=harness();h.change({titleSource:'manual'});h.emit();await wait();const pending=h.coordinator.regenerate('task');h.resolve('用户请求的新标题');assert.equal(await pending,'用户请求的新标题');assert.equal(h.task.titleSource,'manual');h.coordinator.dispose();
+});
+test('manual rename of an unchanged fallback still establishes ownership',()=>{
+ const task={...model.newGlobalTask(),title:'新会话'};const renamed=management.renameTask({...model.emptyWorkbench(),tasks:[task]},task.id,'新会话').tasks[0];assert.equal(renamed.titleSource,'manual');assert.equal(renamed.titleRevision,1);
+});
+
+ test('automatic generation waits for fallback persistence before starting its background request',async()=>{
+  const h=harness();h.stage({title:'刚生成的首条消息摘要'});h.emit();await wait();assert.equal(h.calls,0);
+  h.persist();await wait();assert.equal(h.calls,1);h.resolve('概括真实任务');await wait();assert.equal(h.task.titleSource,'auto');h.coordinator.dispose();
+ });
+ test('older remote without title capability stays idle rather than looping on synchronization',async()=>{
+  const h=harness('project');h.view.capabilities=[];h.emit();await wait();assert.equal(h.calls,0);assert.equal(h.view.snapshot.title,'新会话');h.coordinator.dispose();
+ });
+
+ test('deferred vague turns cannot exhaust automatic naming before a concrete request',async()=>{
+  const h=harness();for(let i=0;i<4;i++){h.view.snapshot.messages=[{id:'u'+i,runId:'r'+i,role:'user',text:i<3?'你好':'修复登录超时',status:'completed'},{id:'a'+i,runId:'r'+i,role:'assistant',text:'回复',status:'completed'}];h.emit();await wait();assert.equal(h.calls,i+1);h.resolve(i<3?null:'修复登录超时');await wait();}
+  assert.equal(h.task.titleSource,'auto');h.coordinator.dispose();
+ });

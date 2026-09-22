@@ -330,7 +330,7 @@
   },
   {
     "name": "get_plugin_config",
-    "description": "读取指定目标内置插件的公开配置、运行状态及 revision；不返回订阅地址、订阅原文、密钥或节点凭据。先用 list_plugins 和 list_hosts 确定 ID，不得猜测。",
+    "description": "读取指定目标内置插件的公开配置、运行状态及 revision；不返回订阅地址、订阅原文、密钥或节点凭据。先用 list_plugins 和 list_hosts 确定 ID，不得猜测。 会话自动命名 session-naming 为 App 统一设置，targetId 使用 local，只支持 enabled 开关，同时影响全局和 SSH 会话。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -344,7 +344,8 @@
         "pluginId": {
           "type": "string",
           "enum": [
-            "network-proxy"
+            "network-proxy",
+            "session-naming"
           ],
           "description": "查询工具返回的内置插件 ID，目前为 network-proxy。"
         }
@@ -358,7 +359,7 @@
   },
   {
     "name": "configure_plugin",
-    "description": "修改已查询目标的插件配置，未传字段保持原值。先读 get_plugin_config，建议带回 expectedRevision。订阅仅使用用户明确提供的内容，或在用户要求时用 reuseLocalSubscription 复用本机已保存的订阅链接；结果只返回公开配置，不能查询回显订阅原文或凭据。不得猜测 ID。",
+    "description": "修改已查询目标的插件配置，未传字段保持原值。先读 get_plugin_config，建议带回 expectedRevision。订阅仅使用用户明确提供的内容，或在用户要求时用 reuseLocalSubscription 复用本机已保存的订阅链接；结果只返回公开配置，不能查询回显订阅原文或凭据。不得猜测 ID。 会话自动命名 session-naming 为 App 统一设置，targetId 使用 local，只支持 enabled 开关，同时影响全局和 SSH 会话。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -372,7 +373,8 @@
         "pluginId": {
           "type": "string",
           "enum": [
-            "network-proxy"
+            "network-proxy",
+            "session-naming"
           ],
           "description": "查询工具返回的内置插件 ID，目前为 network-proxy。"
         },
@@ -568,6 +570,22 @@
         "targetId",
         "content",
         "expectedRevision"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "regenerate_session_title",
+    "description": "为已连接且空闲的会话重新生成标题；使用当前模型发起一次简短请求。显式请求会替换现有名称并作为手动名称保留。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sessionId"
       ],
       "additionalProperties": false
     }

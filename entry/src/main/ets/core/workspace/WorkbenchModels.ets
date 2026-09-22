@@ -73,6 +73,8 @@ export interface TaskSession {
   scope?: 'global' | 'project';
   id: string;
   title: string;
+  titleSource?: 'placeholder' | 'fallback' | 'auto' | 'manual';
+  titleRevision?: number;
   hostId: string;
   project: string;
   projectId: string;
@@ -157,6 +159,7 @@ export function newTask(host: HostProfile, title: string, project: string,
   return {
     id: makeId('task'),
     title: title.trim() || '新任务',
+    titleSource: !title.trim() || ['新会话', '新任务', 'SSH 终端'].includes(title.trim()) ? 'placeholder' : 'manual', titleRevision: 0,
     hostId: host.id,
     project: project.trim() || '远程项目',
     projectId: '', locationId: '',
@@ -172,7 +175,7 @@ export function newTask(host: HostProfile, title: string, project: string,
 export function isGlobalTask(task: TaskSession | undefined): boolean { return task?.scope === 'global'; }
 
 export function newGlobalTask(): TaskSession {
-  return { id: makeId('global'), scope: 'global', title: '新会话', hostId: '', project: '', projectId: '',
+  return { id: makeId('global'), scope: 'global', title: '新会话', titleSource: 'placeholder', titleRevision: 0, hostId: '', project: '', projectId: '',
     locationId: '', directory: '', agent: 'pi', status: 'idle', draft: '', messages: [], reviewed: false };
 }
 

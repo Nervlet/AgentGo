@@ -17,6 +17,7 @@ export struct SessionManagementPage {
   @Prop deleteConfirm: boolean = false;
   onName: (value: string) => void = (_value: string): void => {};
   onSave: () => void = (): void => {};
+  onRegenerateTitle: () => void = (): void => {};
   onToggleArchive: () => void = (): void => {};
   onEditProject: () => void = (): void => {};
   onRequestDelete: () => void = (): void => {};
@@ -47,6 +48,7 @@ export struct SessionManagementPage {
         .height(44).width('100%').fontSize(13).borderRadius(8)
         .backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
         .enabled(!this.busy && this.name.trim().length > 0).onClick(this.onSave)
+      if (this.kind === 'task' && !this.archived) this.action('management-regenerate-title', '重新生成标题', 'refresh', this.onRegenerateTitle)
       if (this.error) Text(this.error).id('management-error').fontSize(12).lineHeight(18)
         .fontColor($r('app.color.error_color')).width('100%').wordBreak(WordBreak.BREAK_ALL)
       if (this.kind === 'project') this.action('management-edit-project', '项目设置', 'edit', this.onEditProject)

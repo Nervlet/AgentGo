@@ -1,0 +1,30 @@
+import {loadPi} from './pi-adapter.mjs';
+import {prepareProviderRuntime,installProviderFetchGuard,radiusGateway} from './provider-runtime.mjs';
+import {installProxyTransport} from '../../plugins/packages/network-proxy/src/transport.mjs';
+import {generateSessionTitle} from '../../plugins/packages/session-naming/src/core.mjs';
+import {normalizeModel,normalizeCredential} from './model.mjs';
+import {redact} from './secrets.mjs';
+let started=false;
+process.umask(0o077);
+process.on('disconnect',()=>process.exit(0));
+process.on('message',async config=>{
+  if(started||config?.type!=='generate')return;started=true;
+  const releaseProxy=installProxyTransport();let releaseGuard=()=>{};
+  let title=null;
+  try {
+    const selection=normalizeModel(config.model),credential=normalizeCredential(selection,config.credential);
+    releaseGuard=installProviderFetchGuard(selection.provider==='radius'?radiusGateway(selection):undefined);
+    const {sdk,ai}=await loadPi();
+    const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime({...selection,thinkingLevel:undefined},credential.apiKey,sdk,ai,credential);
+    title=await generateSessionTitle(config.messages,{
+      currentTitle:config.currentTitle,
+      complete:async(prompt,signal)=>{
+        const result=await modelRuntime.streamSimple(model,{messages:[{role:'user',content:[{type:'text',text:prompt}],timestamp:Date.now()}]},
+          {signal,maxTokens: 1024,reasoning:thinkingLevel}).result();
+        if(result.stopReason==='error'||result.stopReason==='aborted')return '';
+        return redact(result.content.filter(b=>b.type==='text').map(b=>b.text).join(''),credential.apiKey);
+      }
+    });
+  }catch{}finally{releaseGuard();releaseProxy();if(config.credential)config.credential.apiKey='';}
+  if(process.connected)process.send({title},()=>process.exit(0));else process.exit(0);
+});

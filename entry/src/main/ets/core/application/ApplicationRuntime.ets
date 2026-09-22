@@ -9,6 +9,7 @@ import { ApplicationWorkbench, WorkbenchPersistence } from './ApplicationWorkben
 import { ApplicationService } from './ApplicationService';
 import { ApplicationSettings } from './ApplicationSettings';
 import { PluginService } from './PluginService';
+import { SessionNamingCoordinator } from './SessionNamingCoordinator';
 
 class WorkbenchStorageAdapter implements WorkbenchPersistence {
   private storage: WorkbenchStore;
@@ -19,6 +20,7 @@ class WorkbenchStorageAdapter implements WorkbenchPersistence {
 
 /** Composition root. Pages subscribe to this state; they never supply the Agent's state. */
 export class ApplicationRuntime {
+  private static naming?: SessionNamingCoordinator;
   private static state?: ApplicationWorkbench;
   private static operations?: ApplicationService;
   private static preferences?: ApplicationSettings;
@@ -32,11 +34,17 @@ export class ApplicationRuntime {
     ApplicationRuntime.unsubscribeTargets = state.subscribe((value: PersistedWorkbench): void => PluginService.setHosts(value.hosts));
     const operations = new ApplicationService({ snapshot: () => state.snapshot(),
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => state.isReady(),
+      regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id),
       terminal: () => settings.terminal(), saveTerminal: (value: TerminalPreferences) => settings.saveTerminal(value) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
+    ApplicationRuntime.naming = new SessionNamingCoordinator(state);
     LocalAgentRuntime.manager().setTools((name, args, sourceId) => ApplicationRuntime.service().execute(name, args, sourceId));
   }
+  static sessionNaming(): SessionNamingCoordinator {
+    if (!ApplicationRuntime.naming) throw new Error('自动命名尚未就绪'); return ApplicationRuntime.naming;
+  }
   static dispose(): void {
+    ApplicationRuntime.naming?.dispose(); ApplicationRuntime.naming = undefined;
     ApplicationRuntime.unsubscribeTargets?.(); ApplicationRuntime.unsubscribeTargets = undefined;
     MachineInstructionsRuntime.dispose();
     ApplicationRuntime.state = undefined; ApplicationRuntime.operations = undefined; ApplicationRuntime.preferences = undefined;

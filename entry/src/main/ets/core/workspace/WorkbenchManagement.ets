@@ -8,7 +8,7 @@ function checkedName(value: string, label: string): string {
 }
 
 export function copyTaskSession(task: TaskSession): TaskSession {
-  return { id: task.id, scope: task.scope, title: task.title, hostId: task.hostId, project: task.project,
+  return { id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,
     projectId: task.projectId, locationId: task.locationId, directory: task.directory,
     agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), messages: task.messages.slice(),
     forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
@@ -43,8 +43,8 @@ export function renameTask(state: PersistedWorkbench, taskId: string, title: str
   const target = state.tasks.find((task: TaskSession) => task.id === taskId);
   if (!target) return state;
   const name = checkedName(title, '会话名称');
-  if (name === target.title) return state;
-  const next = copyTaskSession(target); next.title = name;
+  if (name === target.title && target.titleSource === 'manual') return state;
+  const next = copyTaskSession(target); next.title = name; next.titleSource = 'manual'; next.titleRevision = (target.titleRevision ?? 0) + 1;
   const tasks = state.tasks.map((task: TaskSession) => task.id === taskId ? next : task);
   // Renaming a history item must not navigate away from the item being read.
   return { version: state.version, hosts: state.hosts, tasks, projects: state.projects, workspaces: state.workspaces,

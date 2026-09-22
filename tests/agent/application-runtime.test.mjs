@@ -15,7 +15,8 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
   '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;}};}}},
   '../agent/AgentRuntime':{AgentRuntime:{configure:()=>{remoteConfigured=true;}}},
   '../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{instructionsConfigured++;},dispose:()=>{instructionsDisposed++;}}},
-  './PluginService':{PluginService:{initialize:()=>{initialized++;},setHosts:hosts=>seeded.push(hosts.map(host=>host.id))}}
+  './SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
+   './PluginService':{PluginService:{initialize:()=>{initialized++;},setHosts:hosts=>seeded.push(hosts.map(host=>host.id))}}
  });
  ApplicationRuntime.configure({});ApplicationRuntime.configure({});assert.equal(localConfigured,true);assert.equal(remoteConfigured,true);assert.equal(initialized,1);assert.equal(instructionsConfigured,1);
  await ApplicationRuntime.workbench().load();assert.equal(loads,1);assert.deepEqual(seeded,[['saved-host']]);
@@ -38,6 +39,7 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
    '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{if(++localAttempts===1&&failure==='local')throw Error('initialization failed');localConfigured=true;},
     manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;}};}}},
    '../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{},dispose:()=>{}}},
+   './SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
    './PluginService':{PluginService:{initialize:()=>{if(++pluginAttempts===1&&failure==='plugin')throw Error('initialization failed');},setHosts:hosts=>{seeded=hosts.map(host=>host.id);}}}
   });
   assert.throws(()=>ApplicationRuntime.configure({}),/initialization failed/);

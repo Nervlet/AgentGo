@@ -174,3 +174,14 @@ test('running, recovering and fork-mutating sessions refuse deletion',{timeout:1
  await assert.rejects(client.call('session.delete',params),{code:'RUN_ACTIVE'});child.emit('message',{type:'end'});child.emit('exit',0);
  assert.equal((await client.call('session.delete',params)).deleted,true);
 });
+
+ test('background naming never blocks the socket and explicit rename cancels its late result',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-title-rpc-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const children=[];
+ const daemon=await startDaemon({dataDir:root,runOptions:{titleOptions:{workerFactory:()=>{const child=new Child();children.push(child);return child;}}}});t.after(()=>daemon.close());
+ const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());const hello=await client.call('hello',{protocolVersion:1});assert.ok(hello.capabilities.includes('session.title'));
+ await client.call('session.ensure',{sessionId:'task-1',cwd:root,title:'原名称'});
+ const pending=client.call('session.title.generate',{sessionId:'task-1',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'test-only'}});
+ for(let i=0;!children.length&&i<100;i++)await new Promise(r=>setTimeout(r,5));assert.equal(children.length,1);
+ await client.call('session.title.set',{sessionId:'task-1',title:'我的名称',titleRevision:1});assert.deepEqual(await pending,{title:null});
+ assert.equal(daemon.store.snapshot('task-1').title,'我的名称');children[0].emit('message',{title:'迟到'});assert.equal(daemon.store.snapshot('task-1').title,'我的名称');
+ });

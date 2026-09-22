@@ -108,6 +108,17 @@ export function mergeWorkbench(base: PersistedWorkbench, next: PersistedWorkbenc
 
 /** Owns application data independently of any mounted page. All durable writes share one queue. */
 export class ApplicationWorkbench {
+  private durable: PersistedWorkbench = emptyWorkbench();
+  private durableListeners: (() => void)[] = [];
+  durableSnapshot(): PersistedWorkbench { return this.durable; }
+  subscribePersistence(listener: () => void): () => void {
+    this.durableListeners.push(listener);
+    return () => { this.durableListeners = this.durableListeners.filter((item: () => void) => item !== listener); };
+  }
+  private persisted(state: PersistedWorkbench): void {
+    this.durable = state;
+    this.durableListeners.slice().forEach((listener: () => void) => { try { listener(); } catch (_) {} });
+  }
   private current: PersistedWorkbench = emptyWorkbench();
   private loaded: boolean = false;
   private loading?: Promise<PersistedWorkbench>;
@@ -125,7 +136,7 @@ export class ApplicationWorkbench {
   async load(): Promise<PersistedWorkbench> {
     if (this.loaded) return this.snapshot();
     if (!this.loading) this.loading = this.persistence.load().then((state: PersistedWorkbench) => {
-      this.loaded = true; this.publish(state, 'load'); return this.snapshot();
+      this.loaded = true; this.persisted(state); this.publish(state, 'load'); return this.snapshot();
     }).finally(() => { this.loading = undefined; });
     return this.loading;
   }
@@ -146,14 +157,16 @@ export class ApplicationWorkbench {
   }
   save(state: PersistedWorkbench): Promise<void> {
     this.stage(state);
-    return this.enqueue(async (): Promise<void> => { await this.persistence.save(this.snapshot()); });
+    return this.enqueue(async (): Promise<void> => {
+      const value = this.snapshot(); await this.persistence.save(value); this.persisted(value);
+    });
   }
   commit(base: PersistedWorkbench, next: PersistedWorkbench): Promise<void> {
     return this.enqueue(async (): Promise<void> => {
       if (!this.loaded) throw new Error('工作台尚未就绪');
       const before = this.snapshot(); const candidate = mergeWorkbench(base, next, before);
       this.publish(candidate, 'command');
-      try { await this.persistence.save(candidate); }
+      try { await this.persistence.save(candidate); this.persisted(candidate); }
       catch (error) {
         // Undo only this command, retaining newer drafts, stream events and unrelated edits.
         this.publish(mergeWorkbench(candidate, before, this.snapshot(), true), 'rollback');

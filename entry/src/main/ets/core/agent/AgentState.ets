@@ -178,11 +178,14 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
       content: copyAgentContent(message.content), status: message.status, error: message.error, piEntryId: message.piEntryId, images: copyAgentImages(message.images) };
   });
   const next: AgentSnapshot = { sessionId: previous.sessionId, cwd: previous.cwd, projectId: previous.projectId,
-    title: previous.title, status: previous.status, activeRunId: previous.activeRunId,
+    title: previous.title, titleRevision: previous.titleRevision, status: previous.status, activeRunId: previous.activeRunId,
     latestSeq: event.seq, updatedAt: event.time, messages, lastError: previous.lastError,
     queue: previous.queue, usage: previous.usage, activity: previous.activity };
   const data = event.data;
-  if (event.type === 'run.started') {
+  if (event.type === 'session.title') {
+    if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > 80 || !Number.isSafeInteger(data.titleRevision) || data.titleRevision! < 0) throw new Error('远端标题无效');
+    next.title = data.title; next.titleRevision = data.titleRevision;
+  } else if (event.type === 'run.started') {
     if (!validAgentImages(data.images) || (data.operation !== 'compact' && typeof data.prompt !== 'string')) throw new Error('远端任务内容无效，需要重新同步');
     next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;
     const id = 'user-' + event.runId;
