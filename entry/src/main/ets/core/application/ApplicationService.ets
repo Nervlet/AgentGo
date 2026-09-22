@@ -1,3 +1,4 @@
+import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { validateCapabilityArgs } from './CapabilityValidation';
 import { PluginService, PluginOperationResult } from './PluginService';
 import { NetworkProxyPatch, NetworkProxyMode } from '../network/NetworkProxyModels';
@@ -14,14 +15,14 @@ import { supportsLocalProvider } from '../agent/local/LocalModelPolicy';
 import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 import { HostProfile } from '../ssh/HostProfile';
 import { PersistedWorkbench, TaskSession, ProjectProfile, isGlobalTask, newGlobalTask, newProject, bindProjectLocation, newProjectTask } from '../workspace/WorkbenchModels';
-import { copyTaskSession, renameTask, setTaskArchived } from '../workspace/WorkbenchManagement';
+import { copyTaskSession, renameTask, setTaskArchived, setTaskPinned } from '../workspace/WorkbenchManagement';
 import { AppAppearance, AppTheme, AppAccent, validAppAppearance } from '../../features/settings/model/AppAppearance';
 import { AppAppearanceRuntime } from '../../features/settings/service/AppAppearanceRuntime';
 import { TerminalPreferences, validTerminalPreferences } from '../../features/terminal/model/TerminalPreferences';
 interface TargetSummary { id: string; name: string; }
 interface HostSummary { id: string; name: string; hostname: string; port: number; username: string; }
 interface ProjectSummary { id: string; name: string; archived: boolean; hostId?: string; directory?: string; }
-interface SessionSummary { id: string; title: string; scope: string; projectId?: string; hostId?: string; status: string; archived: boolean; messageCount: number; }
+interface SessionSummary { id: string; title: string; scope: string; projectId?: string; hostId?: string; status: string; archived: boolean; pinned: boolean; messageCount: number; }
 interface ToolSummary { name?: string; status?: string; output?: string; }
 interface MessageSummary { role: string; text: string; status?: string; tools?: ToolSummary[]; }
 interface AccountSummary { id: string; provider: string; baseUrl: string; localSupported: boolean; modelCount: number; models?: AgentProviderModel[]; nextOffset?: number; }
@@ -46,6 +47,7 @@ export class ApplicationService {
   }
   private task(args: AppToolArgs): TaskSession {
     const id = this.text(args.sessionId, '会话 ID');
+    if (sessionDeletionPending(id)) throw new Error('此会话正在删除，请稍后重试');
     const task = this.context.snapshot().tasks.find((value: TaskSession) => value.id === id);
     if (!task) throw new Error('指定会话不存在，请先列出会话');
     return task;
@@ -73,9 +75,10 @@ export class ApplicationService {
     if (name === 'list_projects') return JSON.stringify(state.projects.map((p: ProjectProfile): ProjectSummary =>
       ({ id: p.id, name: p.name, archived: p.archived === true, hostId: p.locations[0]?.hostId, directory: p.locations[0]?.directory })));
     if (name === 'list_sessions') return JSON.stringify(state.tasks.filter((t: TaskSession) => (!args.projectId || t.projectId === args.projectId) &&
-      (args.archived === undefined || (t.archived === true) === args.archived)).slice(0, Math.max(1, Math.min(100, args.limit ?? 50))).map((t: TaskSession): SessionSummary =>
+      (args.archived === undefined || (t.archived === true) === args.archived) &&
+      (args.pinned === undefined || (t.pinned === true) === args.pinned)).slice(0, Math.max(1, Math.min(100, args.limit ?? 50))).map((t: TaskSession): SessionSummary =>
       ({ id: t.id, title: t.title, scope: isGlobalTask(t) ? 'global' : 'project', projectId: t.projectId || undefined,
-        hostId: t.hostId || undefined, status: t.status, archived: t.archived === true, messageCount: t.messages.length })));
+        hostId: t.hostId || undefined, status: t.status, archived: t.archived === true, pinned: t.pinned === true, messageCount: t.messages.length })));
     if (name === 'read_session') {
       const task = this.task(args); const view = isGlobalTask(task) ? LocalAgentRuntime.manager().open(task) : AgentRuntime.manager().view(task.id);
       return JSON.stringify({ sessionId: task.id, title: task.title, status: view.snapshot?.status ?? task.status, connected: view.connected,
@@ -145,9 +148,16 @@ export class ApplicationService {
       await this.context.commit(base, renameTask(state, task.id, this.text(args.title, '会话名称', 80))); return '会话已重命名';
     }
     if (name === 'archive_session') {
-      const task = this.task(args); this.idle(task);
+      const task = this.task(args);
       if (typeof args.archived !== 'boolean') throw new Error('请明确指定是否归档');
+      // Recovery only makes history visible; an old running snapshot must not block it.
+      if (args.archived) this.idle(task);
       await this.context.commit(base, setTaskArchived(state, task.id, args.archived)); return args.archived ? '会话已归档，历史保留' : '会话已恢复';
+    }
+    if (name === 'pin_session') {
+      const task = this.task(args);
+      if (typeof args.pinned !== 'boolean') throw new Error('请明确指定是否置顶');
+      await this.context.commit(base, setTaskPinned(state, task.id, args.pinned)); return args.pinned ? '会话已置顶' : '已取消置顶';
     }
     if (name === 'send_message') {
       const task = this.task(args); this.idle(task); const host = this.host(task);

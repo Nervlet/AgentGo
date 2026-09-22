@@ -134,6 +134,33 @@ test('history cleanup requires archive and keeps a workspace shared by another t
   assert.equal(management.deleteArchivedTask(withoutSibling, sibling.id), withoutSibling);
 });
 
+test('pin and unpin preserve work and selection, while archive clears pin without restoring it later', () => {
+  const state = fixture(); const task = state.tasks[0]; const before = plain(state);
+  const pinned = management.setTaskPinned(state, task.id, true);
+  assert.equal(pinned.tasks[0].pinned, true); assert.equal(pinned.selectedTaskId, state.selectedTaskId);
+  assert.equal(pinned.workspaces, state.workspaces); assert.deepEqual(plain(pinned.tasks[0].messages), before.tasks[0].messages);
+  assert.equal(pinned.tasks[0].draft, task.draft); assert.deepEqual(plain(state), before);
+  assert.equal(management.setTaskPinned(pinned, task.id, true), pinned);
+  assert.equal(management.renameTask(pinned, task.id, 'Renamed').tasks[0].pinned, true);
+  assert.equal(management.renameProject(pinned, task.projectId, 'New project name').tasks[0].pinned, true);
+  const unpinned = management.setTaskPinned(pinned, task.id, false);
+  assert.equal(unpinned.tasks[0].pinned, false); assert.equal(unpinned.selectedTaskId, state.selectedTaskId);
+  const archived = management.setTaskArchived(pinned, task.id, true);
+  assert.equal(archived.tasks[0].pinned, false); assert.equal(archived.selectedTaskId, state.tasks[1].id);
+  assert.equal(management.setTaskArchived(archived, task.id, false).tasks[0].pinned, false);
+  assert.throws(() => management.setTaskPinned(archived, task.id, true), /未归档/);
+  assert.throws(() => management.setTaskPinned(state, state.tasks[1].id, true), /已开始/);
+});
+
+test('restoring a session in an archived project requires restoring its parent and retains sibling archives', () => {
+  const state = fixture(); const task = state.tasks[0];
+  const archived = management.setProjectArchived(management.setTaskArchived(state, task.id, true), task.projectId, true);
+  assert.throws(() => management.setTaskArchived(archived, task.id, false), /先恢复所属项目/);
+  const projectRestored = management.setProjectArchived(archived, task.projectId, false);
+  assert.equal(projectRestored.tasks[0].archived, true);
+  assert.equal(management.setTaskArchived(projectRestored, task.id, false).tasks[0].archived, false);
+});
+
 test('project cleanup retains workspaces referenced by other projects and unrelated orphan workspaces', () => {
   const state = fixture();
   const otherProject = model.bindProjectLocation(model.newProject('Shared checkout'), state.hosts[0], '~/app');

@@ -43,6 +43,31 @@ export function branchCommand(directory: string, includeDirectory: boolean = fal
   return directoryPrelude(directory) + (includeDirectory ? 'printf "%s\\000" "$PWD"\n' : '') + 'git rev-parse --git-dir >/dev/null 2>&1 || exit 0\n' +
     'git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null\n';
 }
+export interface GitBranchChoice { ref: string; name: string; remote: boolean; }
+export interface GitBranchChoices { currentRef: string; head: string; branches: GitBranchChoice[]; }
+
+export function branchesCommand(directory: string): string {
+  return directoryPrelude(directory, true) +
+    'current=$(git symbolic-ref -q HEAD 2>/dev/null || :)\nhead=$(git rev-parse --verify -q HEAD 2>/dev/null || :)\n' +
+    'printf "%s\\000%s\\000" "$current" "$head"\n' +
+    GIT + 'for-each-ref --sort=refname --format="%(refname)%00%(symref)%00" refs/heads refs/remotes\n';
+}
+
+/** Check the observed checkout again on the remote host; never stash, reset or force. */
+export function switchBranchCommand(directory: string, ref: string, currentRef: string, head: string): string {
+  const remote = ref.startsWith('refs/remotes/');
+  if ((!ref.startsWith('refs/heads/') && !remote) || ref.includes('\0') || ref.endsWith('/HEAD')) throw new Error('无效的分支');
+  const target = remote ? ref : ref.slice('refs/heads/'.length);
+  return directoryPrelude(directory, true) +
+    'git check-ref-format ' + shellQuote(ref) + ' || exit 1\n' +
+    'git show-ref --verify --quiet ' + shellQuote(ref) + ' || { printf "分支已不存在，请刷新后重试"; exit 1; }\n' +
+    'current=$(git symbolic-ref -q HEAD 2>/dev/null || :)\nhead=$(git rev-parse --verify -q HEAD 2>/dev/null || :)\n' +
+    '[ "$current" = ' + shellQuote(currentRef) + ' ] && [ "$head" = ' + shellQuote(head) +
+    ' ] || { printf "工作目录的分支或提交已变化，请刷新后重试"; exit 1; }\n' +
+    'dirty=$(' + GIT + 'status --porcelain=v1 --untracked-files=normal --ignore-submodules=none) || exit 1\n' +
+    '[ -z "$dirty" ] || { printf "工作目录有未提交的修改，请先提交或自行处理后再切换分支"; exit 1; }\n' +
+    GIT + 'switch --no-overwrite-ignore --no-recurse-submodules --no-guess ' + (remote ? '--track ' : '') + '-- ' + shellQuote(target) + '\n';
+}
 export function statusCommand(directory: string): string {
   return directoryPrelude(directory, true) + 'printf "%s\\000" "$PWD"\n' +
     'branch=$(git symbolic-ref --short -q HEAD || git rev-parse --short HEAD)\nprintf "%s\\000" "$branch"\n' +
@@ -123,6 +148,21 @@ export class RemoteWorkspaceService implements RemoteDirectorySource {
       text: lines.slice(0, 4000).join('\n') }; 
   }
   async branch(): Promise<string> { return (await this.context()).branch; }
+  async branches(): Promise<GitBranchChoices> {
+    const fields = (await this.read(branchesCommand(this.directory))).split('\0');
+    if (fields.length < 3) throw new Error('分支列表读取不完整，请重试');
+    const branches: GitBranchChoice[] = [];
+    for (let i = 2; i + 1 < fields.length; i += 2) {
+      const ref = fields[i].trim();
+      if (fields[i + 1] || (!ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/'))) continue;
+      const remote = ref.startsWith('refs/remotes/');
+      branches.push({ ref, name: ref.slice(remote ? 'refs/remotes/'.length : 'refs/heads/'.length), remote });
+    }
+    return { currentRef: fields[0], head: fields[1], branches };
+  }
+  async switchBranch(ref: string, currentRef: string, head: string): Promise<void> {
+    await this.read(switchBranchCommand(this.directory, ref, currentRef, head));
+  }
   async context(): Promise<RemoteWorkspaceContext> {
     const raw = await this.read(branchCommand(this.directory, true)), split = raw.indexOf('\0');
     const directory = split >= 0 ? raw.slice(0, split) : '';

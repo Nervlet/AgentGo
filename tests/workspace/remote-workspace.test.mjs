@@ -20,6 +20,58 @@ async function git(dir,...args){return (await exec('/usr/bin/git',['-c','core.ho
 async function repo(t){const dir=await fixture(t);await git(dir,'init','-b','main','--template=');await git(dir,'config','user.name','Test');await git(dir,'config','user.email','test@example.invalid');return dir;}
 async function commit(dir,message){await git(dir,'add','--all');await git(dir,'commit','-m',message);return git(dir,'rev-parse','HEAD');}
 const plain = value=>JSON.parse(JSON.stringify(value));
+test('branch menu lists local and remote branches and safely switches an exact local ref', async t => {
+ const dir=await repo(t);await writeFile(join(dir,'base'),'main');const hash=await commit(dir,'base');
+ const hostile="feature/quote'$(touch-SENTINEL)";await git(dir,'branch',hostile);await git(dir,'update-ref','refs/remotes/origin/remote',hash);
+ await git(dir,'symbolic-ref','refs/remotes/origin/HEAD','refs/remotes/origin/remote');
+ const service=new api.RemoteWorkspaceService(runner,dir),choices=await service.branches();
+ assert.equal(choices.currentRef,'refs/heads/main');assert.equal(choices.head,hash);
+ assert(choices.branches.some(branch=>branch.name===hostile&&!branch.remote));assert(choices.branches.some(branch=>branch.name==='origin/remote'&&branch.remote));
+ assert(!choices.branches.some(branch=>branch.ref.endsWith('/HEAD')));
+ await service.switchBranch('refs/heads/'+hostile,choices.currentRef,choices.head);assert.equal(await service.branch(),hostile);
+ await assert.rejects(stat(join(dir,'SENTINEL')));await assert.rejects(service.switchBranch('refs/tags/invalid','',''),/无效/);
+});
+test('branch switching rejects stale checkout, tracked changes, untracked files and ignored file collisions without losing them', async t => {
+ const dir=await repo(t);await writeFile(join(dir,'base'),'main');await commit(dir,'base');await git(dir,'checkout','-b','feature');
+ await writeFile(join(dir,'ignored'),'branch content');await commit(dir,'feature');await git(dir,'checkout','main');
+ await writeFile(join(dir,'.gitignore'),'ignored\n');await commit(dir,'ignore');
+ const service=new api.RemoteWorkspaceService(runner,dir);let choices=await service.branches();
+ await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,'old-head'),/变化/);
+ await writeFile(join(dir,'base'),'local changes');await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,choices.head),/未提交/);
+ assert.equal((await exec('/bin/cat',[join(dir,'base')])).stdout,'local changes');await git(dir,'restore','base');
+ await writeFile(join(dir,'new-file'),'untracked');await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,choices.head),/未提交/);await rm(join(dir,'new-file'));
+ await writeFile(join(dir,'ignored'),'keep ignored');await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,choices.head));
+ assert.equal(await service.branch(),'main');assert.equal((await exec('/bin/cat',[join(dir,'ignored')])).stdout,'keep ignored');
+ await rm(join(dir,'ignored'));await service.switchBranch('refs/heads/feature',choices.currentRef,choices.head);assert.equal(await service.branch(),'feature');
+ await assert.rejects(service.switchBranch('refs/heads/main',choices.currentRef,choices.head),/变化/);
+});
+test('remote branch selection creates a tracking branch without fetching or resetting an existing branch', async t => {
+ const source=await repo(t);await writeFile(join(source,'base'),'main');await commit(source,'main');await git(source,'branch','feature');
+ const parent=await fixture(t),dir=join(parent,'clone');await git(parent,'clone',source,dir);
+ const service=new api.RemoteWorkspaceService(runner,dir);let choices=await service.branches();
+ await service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head);
+ assert.equal(await service.branch(),'feature');assert.equal(await git(dir,'rev-parse','--abbrev-ref','@{upstream}'),'origin/feature');
+ choices=await service.branches();await service.switchBranch('refs/heads/main',choices.currentRef,choices.head);choices=await service.branches();
+ await assert.rejects(service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head));assert.equal(await service.branch(),'main');
+});
+test('switching branch refreshes existing workspace views and rejects duplicate mutations', async () => {
+ let finish;const calls=[];const service={switchBranch:()=>new Promise(resolve=>{finish=resolve;}),context:async()=>({branch:'feature',directory:'/repo'})};
+ const c=new RemoteWorkspaceController(service);c.view.directoryLoaded=true;c.view.changesLoaded=true;c.view.historyLoaded=true;c.view.filePath='src/file';
+ c.list=()=>calls.push('files');c.status=()=>calls.push('diff');c.history=()=>calls.push('history');c.openFile=path=>calls.push(path);
+ const pending=c.switchBranch('refs/heads/feature','refs/heads/main','hash');await assert.rejects(c.switchBranch('same','',''),/正在切换/);
+ finish();await pending;assert.equal(c.view.branch,'feature');assert.deepEqual(calls,['files','src/file','diff','history']);
+});
+test('checkout restarts first-time workspace reads that were still loading and ignores their stale results', async () => {
+ let finishOld;const pendingOld=new Promise(resolve=>{finishOld=resolve;});let directoryReads=0,historyReads=0;
+ const service={switchBranch:async()=>{},context:async()=>({branch:'feature',directory:'/repo'}),
+   list:async()=>++directoryReads===1?pendingOld:{path:'/repo',entries:[{name:'new'}],more:false},
+   history:async()=>({root:'/repo',refs:[],commits:[],more:false,snapshot:String(++historyReads)})};
+ const c=new RemoteWorkspaceController(service);const old=c.list();c.view.historyLoading=true;
+ await c.switchBranch('refs/heads/feature','refs/heads/main','hash');await Promise.resolve();
+ finishOld({path:'/repo',entries:[{name:'old'}],more:false});await old;
+ assert.equal(directoryReads,2);assert.equal(c.view.entries[0].name,'new');assert.equal(c.view.directoryLoaded,true);
+ assert.equal(historyReads,1);assert.equal(c.view.historyLoaded,true);
+});
 test('breadcrumbs retain the project root and exact clickable paths at every depth',()=>{
  const path="Desktop/中文 ' 目录/line\nbreak",crumbs=models.workspaceBreadcrumbs('/home/test/',path,'');
  assert.deepEqual(plain(crumbs),[

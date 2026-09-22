@@ -49,5 +49,5 @@ export class LocalAgentStore {
     } finally { fileIo.closeSync(file); }
     fileIo.renameSync(path + '.tmp', path);
   }
-  remove(id: string): void { const path = this.path(id); if (fileIo.accessSync(path)) fileIo.unlinkSync(path); }
+  remove(id: string): void { const path = this.path(id); if (fileIo.accessSync(path)) fileIo.unlinkSync(path); if (fileIo.accessSync(path + '.tmp')) fileIo.unlinkSync(path + '.tmp'); }
 }

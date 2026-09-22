@@ -1,4 +1,4 @@
-import { RemoteWorkspaceService } from './RemoteWorkspaceService';
+import { RemoteWorkspaceService, GitBranchChoices } from './RemoteWorkspaceService';
 import { RemoteEntry, RemoteFile, GitChange, GitCommit, GitGraphRow, DiffLine, buildGitGraph, parseDiff, parentPath } from '../model/RemoteWorkspaceModels';
 export interface WorkspaceView {
   path: string; resolvedPath: string; rootPath: string; entries: RemoteEntry[]; directoryMore: boolean; directoryLoading: boolean; directoryError: string; directoryLoaded: boolean;
@@ -23,6 +23,7 @@ export class RemoteWorkspaceController {
   private changesRequest: number = 0;
   private branchRequest: number = 0;
   private branchRead?: Promise<void>;
+  private branchChanging: boolean = false;
   private diffRequest: number = 0;
   private historyRequest: number = 0;
   private commitRequest: number = 0;
@@ -78,6 +79,29 @@ export class RemoteWorkspaceController {
     finally { if (request === this.fileRequest) { this.view.fileLoading = false; this.publish(); } }
   }
   closeFile(): void { this.fileRequest++; this.view.filePath = ''; this.view.file = undefined; this.view.fileLoading = false; this.view.fileError = ''; this.publish(); }
+  branches(): Promise<GitBranchChoices> { return this.service.branches(); }
+  async switchBranch(ref: string, currentRef: string, head: string): Promise<void> {
+    if (this.branchChanging) throw new Error('正在切换分支，请稍后');
+    this.branchChanging = true;
+    try {
+      await this.service.switchBranch(ref, currentRef, head);
+      const refreshDirectory = this.view.directoryLoaded || this.view.directoryLoading;
+      const refreshChanges = this.view.changesLoaded || this.view.changesLoading;
+      const refreshHistory = this.view.historyLoaded || this.view.historyLoading;
+      // Invalidate every outstanding read before refreshing the shared workspace.
+      this.branchRequest++; this.branchRead = undefined;
+      this.directoryRequest++; this.fileRequest++; this.changesRequest++; this.diffRequest++;
+      this.historyRequest++; this.commitRequest++; this.commitDiffRequest++;
+      this.view.directoryLoading = false; this.view.fileLoading = false; this.view.changesLoading = false;
+      this.view.historyLoading = false; this.view.commitLoading = false; this.view.commitDiffLoading = false;
+      this.closeChange(); this.closeCommit();
+      await this.refreshBranch();
+      if (refreshDirectory) this.list();
+      if (this.view.filePath) this.openFile(this.view.filePath);
+      if (refreshChanges) this.status();
+      if (refreshHistory) this.history(false);
+    } finally { this.branchChanging = false; }
+  }
   refreshBranch(): Promise<void> {
     if (this.branchRead) return this.branchRead;
     const request = ++this.branchRequest;

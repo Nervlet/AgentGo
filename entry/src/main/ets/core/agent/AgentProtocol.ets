@@ -47,7 +47,7 @@ export interface AgentSnapshot {
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
-  sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
+  deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
   accepted?: boolean; duplicate?: boolean; runId?: string; valid?: boolean; checkedAt?: string;
   modelAvailable?: boolean; plugins?: AgentPlugin[]; requestId?: string; requested?: boolean; kind?: string; status?: string; draft?: string;

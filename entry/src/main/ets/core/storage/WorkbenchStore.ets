@@ -125,7 +125,8 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
       task.attachments.length <= MAX_ATTACHMENTS && task.attachments.every(validAttachment) && uniqueIds(task.attachments.map((file: TaskAttachment) => file.id)))) && Array.isArray(task.messages) &&
     task.messages.every((message: ChatMessage) => validMessage(message)) &&
     typeof task.reviewed === 'boolean' &&
-    (task.archived === undefined || typeof task.archived === 'boolean');
+    (task.archived === undefined || typeof task.archived === 'boolean') &&
+    (task.pinned === undefined || typeof task.pinned === 'boolean');
 }
 
 function validTool(tool: ToolSession): boolean {
@@ -196,11 +197,15 @@ function validProjectNavigation(value?: ProjectNavigationState): boolean {
   return !!value && Array.isArray(value.collapsedHostIds) && Array.isArray(value.collapsedProjectIds) &&
     value.collapsedHostIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
     value.collapsedProjectIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
-    uniqueIds(value.collapsedHostIds) && uniqueIds(value.collapsedProjectIds);
+    uniqueIds(value.collapsedHostIds) && uniqueIds(value.collapsedProjectIds) &&
+    (value.pinnedCollapsed === undefined || typeof value.pinnedCollapsed === 'boolean') &&
+    (value.remoteCollapsed === undefined || typeof value.remoteCollapsed === 'boolean') &&
+    (value.globalCollapsed === undefined || typeof value.globalCollapsed === 'boolean');
 }
 
 function copyProjectNavigation(value?: ProjectNavigationState): ProjectNavigationState | undefined {
-  return value ? { collapsedHostIds: value.collapsedHostIds.slice(), collapsedProjectIds: value.collapsedProjectIds.slice() } : undefined;
+  return value ? { collapsedHostIds: value.collapsedHostIds.slice(), collapsedProjectIds: value.collapsedProjectIds.slice(),
+    pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: value.remoteCollapsed, globalCollapsed: value.globalCollapsed } : undefined;
 }
 
 function validState(state: PersistedWorkbench): boolean {
@@ -241,7 +246,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       directory: task.directory, agent: task.agent, status: restore && task.scope === 'global' && task.status === 'running' ? 'idle' : task.status,
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),
       forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
-      draft: task.draft, messages: messages, reviewed: task.reviewed, archived: task.archived
+      draft: task.draft, messages: messages, reviewed: task.reviewed, archived: task.archived, pinned: task.pinned
     };
   });
   const workspaces: ProjectWorkspace[] = state.workspaces.map((workspace: ProjectWorkspace): ProjectWorkspace => {
@@ -312,7 +317,6 @@ export class WorkbenchStore {
     const serialized: string = JSON.stringify(persistedCopy(state));
     this.pendingSave = this.pendingSave.catch(() => {}).then(async (): Promise<void> => {
       const storage: preferences.Preferences = await preferences.getPreferences(this.context, { name: STORE_NAME });
-      const previous: preferences.ValueType = await storage.get(STATE_KEY, '');
       this.saveRevision += 1;
       const chunks: string[] = splitSnapshot(serialized);
       if (chunks.length > 10000) {
@@ -328,19 +332,14 @@ export class WorkbenchStore {
       await storage.flush();
       await storage.put(STATE_KEY, JSON.stringify(manifest));
       await storage.flush();
-      if (typeof previous === 'string' && previous.length > 0) {
-        try {
-          const oldManifest: ChunkManifest = JSON.parse(previous) as ChunkManifest;
-          if (validManifest(oldManifest) && oldManifest.generation !== manifest.generation) {
-            for (let index: number = 0; index < oldManifest.count; index += 1) {
-              await storage.delete(chunkKey(oldManifest, index));
-            }
-            await storage.flush();
-          }
-        } catch {
-          // Snapshot is already durable. Cleanup can be retried by a later app revision.
-        }
+      // Retire every obsolete generation, including snapshots left by an interrupted older save.
+      // Publish and flush the new manifest first so cleanup never removes the last readable state.
+      const values = await storage.getAll();
+      const prefix = STATE_KEY + '_' + manifest.generation + '_';
+      for (const key of Object.keys(values)) {
+        if (key.startsWith(STATE_KEY + '_') && !key.startsWith(prefix)) await storage.delete(key);
       }
+      await storage.flush();
     });
     await this.pendingSave;
   }

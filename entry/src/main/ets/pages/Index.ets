@@ -1,3 +1,5 @@
+import { ArchivedSessionsPage } from '../features/archives/components/ArchivedSessionsPage';
+import { deleteSessionEverywhere, sessionDeletionPending } from '../core/workspace/SessionDeletion';
 import { LocalAgentHost } from '../features/chat/components/LocalAgentHost';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
 import { ApplicationRuntime } from '../core/application/ApplicationRuntime';
@@ -8,7 +10,8 @@ import { AppBrand } from '../shared/components/AppBrand';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
 import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, MAX_IMAGE_TOTAL_SIZE, attachmentTarget, attachmentDraftFromPrompt } from '../core/workspace/TaskAttachment';
 import { SshCommandSession } from '../core/ssh/SshCommandSession';
-import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
+import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../features/workspace/service/RemoteWorkspaceRuntime';
+import { GitBranchChoices } from '../features/workspace/service/RemoteWorkspaceService';
 import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
 import { NavigationGuardBar } from '../shared/components/NavigationGuardBar';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
@@ -57,7 +60,7 @@ import { ActionLabel } from '../shared/components/ActionLabel';
 import { ProjectEditor } from '../features/projects/components/ProjectEditor';
 import { ProjectNavigation } from '../features/projects/components/ProjectNavigation';
 import { ProjectSidebarFooter } from '../features/projects/components/ProjectSidebarFooter';
-import { ProjectListMode, ProjectNavigationRow, projectHostGroups, projectNavigationRows, cleanProjectNavigation,
+import { ProjectNavigationRow, sidebarNavigationRows, cleanProjectNavigation,
   restoreProjectNavigation, revealProjectNavigation, toggleNavigationId } from '../features/projects/model/ProjectNavigation';
 import { SshRuntime } from '../core/ssh/SshRuntime';
 import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
@@ -85,9 +88,13 @@ struct Index {
   @State private projects: ProjectProfile[] = [];
   @State private collapsedProjectIds: string[] = [];
   @State private collapsedHostIds: string[] = [];
+  @State private pinnedCollapsed: boolean = false;
+  @State private remoteCollapsed: boolean = false;
+  @State private globalCollapsed: boolean = false;
   @State private navigationRevealId: string = '';
+  @State private contextSwitchHostId: string = '';
   @State private projectInitialHostId: string = '';
-  private projectNavigationScroller: Scroller = new Scroller();
+  private projectNavigationScroller: ListScroller = new ListScroller();
   @State private projectDraft: ProjectProfile = newProject('新项目');
   private createAfterProject: boolean = false;
   @State private workspaces: ProjectWorkspace[] = [];
@@ -99,11 +106,17 @@ struct Index {
   @StorageProp('workbenchNavigationBottom') private navigationBottom: number = 0;
   @StorageProp('workbenchKeyboardVisible') private keyboardVisible: boolean = false;
   @State @Watch('onFocusLayoutChanged') private toolsOpen: boolean = false;
+  @State private terminalFocusRequest: number = 0;
+  @State private terminalFocusTarget: string = '';
   // Explicit focus is independent of width; compact single-pane layout never enables it.
   @State @Watch('onFocusLayoutChanged') private wideToolsMaximized: boolean = false;
   @State private projectNavExpanded: boolean = false;
   @State private sidebarHidden: boolean = false;
-  @State private projectListMode: ProjectListMode = 'projects';
+  @State private sessionActionBusy: boolean = false;
+  @State private archiveError: string = '';
+  @State private archivesOpen: boolean = false;
+  @State private archiveBackRequest: number = 0;
+  private archivesReturnToNavigation: boolean = false;
   private settingsReturnToProjectNavigation: boolean = false;
   private managementReturnToProjects: boolean = false;
   @State @Watch('onCreationDialogChanged') private projectPageOpen: boolean = false;
@@ -227,6 +240,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.archivesOpen) { this.archiveBackRequest++; return true; }
     if (this.creationDialogOpen()) {
       if (this.leaveConfirm) this.cancelPendingNavigation();
       else this.closeCreationDialog();
@@ -378,11 +392,12 @@ struct Index {
   }
 
   private taskDrawerVisible(): boolean {
-    return !this.toolFullscreen() && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.canPinProjects() &&
+    return !this.archivesOpen && !this.toolFullscreen() && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.canPinProjects() &&
       !this.sidebarHidden && (this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
   }
 
   private dismissKeyboard(): void {
+    this.terminalFocusTarget = '';
     ChatTextSelection.dismiss();
     try {
       this.getUIContext().getFocusController().clearFocus();
@@ -484,7 +499,7 @@ struct Index {
   private cancelPendingNavigation(): void { this.pendingNavigation = undefined; this.leaveConfirm = false; this.projectExitPending = false; }
   private canPinProjects(): boolean { return canDockWorkbenchProjects(this.viewportWidth); }
   private pinnedProjectsVisible(): boolean {
-    return !this.toolFullscreen() && !this.sidebarHidden && this.canPinProjects() && (this.projectNavExpanded || this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
+    return !this.archivesOpen && !this.toolFullscreen() && !this.sidebarHidden && this.canPinProjects() && (this.projectNavExpanded || this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
   }
   private projectNavWidth(): number { return WORKBENCH_PROJECT_WIDTH; }
   private projectDrawerWidth(): number {
@@ -567,18 +582,8 @@ struct Index {
   private toolVisibleWidth(): number {
     return this.toolsOpen ? Math.max(0, this.toolContentWidth() - this.splitOverdrag) : 0;
   }
-  private projectListTitle(): string {
-    return this.projectListMode === 'archives' ? '归档' : this.projectListMode === 'manage' ? '管理项目' : '项目';
-  }
-
-  private changeProjectListMode(mode: ProjectListMode): void {
-    if (mode === this.projectListMode) return;
-    this.navigateSafely(() => { this.navigationRevealId = ''; this.projectListMode = mode; });
-  }
-
   private backFromProjectList(): boolean {
     if (!this.pinnedProjectsVisible() && !this.taskDrawerVisible()) return false;
-    if (this.projectListMode !== 'projects') { this.changeProjectListMode('projects'); return true; }
     if (!this.canPinProjects()) { this.closeProjectNavigation(); return true; }
     return false;
   }
@@ -668,6 +673,46 @@ struct Index {
     SshRuntime.manager().connect(this.connectionSessionId, host, '~/');
   }
 
+  private openArchives(): void {
+    this.navigateSafely(() => {
+      this.archivesReturnToNavigation = this.pinnedProjectsVisible() || this.taskDrawerVisible();
+      this.dismissKeyboard(); this.dismissOverlays(); this.archiveError = ''; this.archivesOpen = true;
+    });
+  }
+  private closeArchives(): void {
+    if (this.sessionActionBusy) return;
+    this.dismissKeyboard(); this.archivesOpen = false;
+    if (this.archivesReturnToNavigation) this.ensureProjectNavigation();
+    this.archivesReturnToNavigation = false;
+  }
+  private async deleteArchivedSession(id: string): Promise<void> {
+    if (this.sessionActionBusy || !this.store) return;
+    this.sessionActionBusy = true; this.archiveError = ''; this.dismissKeyboard();
+    try {
+      this.store.stage(this.snapshot());
+      await deleteSessionEverywhere(id, {
+        snapshot: () => this.store!.snapshot(), commit: (base: PersistedWorkbench, next: PersistedWorkbench) => this.store!.commit(base, next),
+        eraseRemote: (task: TaskSession, host: HostProfile) => AgentRuntime.manager().deleteRemoteSession(task, host),
+        eraseLocal: async (task: TaskSession): Promise<void> => {
+          if (isGlobalTask(task)) LocalAgentRuntime.manager().forget(task.id);
+          else AgentRuntime.manager().eraseLocalHistory(task.id);
+          const files = (task.attachments ?? []).concat(task.forkDraft?.originalAttachments ?? []);
+          for (const file of files) {
+            const shared = this.tasks.some((other: TaskSession) => other.id !== task.id &&
+              ((other.attachments ?? []).concat(other.forkDraft?.originalAttachments ?? [])).some((item: TaskAttachment) => item.id === file.id));
+            if (!shared) await this.attachmentFiles().remove(file.id);
+          }
+        },
+        release: (_task: TaskSession, workspaces: ProjectWorkspace[]): void => {
+          workspaces.forEach((workspace: ProjectWorkspace) => workspace.tabs.forEach((tab: ToolSession) => {
+            if (tab.kind === 'terminal') { SshRuntime.manager().close(tab.id); TerminalViewStateStore.remove(tab.id); }
+          }));
+        }
+      });
+      this.toast('会话已彻底删除');
+    } catch (error) { this.archiveError = ((error as Error).message || '删除未完成') + '。归档记录保留时可重试。'; }
+    finally { this.sessionActionBusy = false; }
+  }
   private openSettings(): void {
     this.navigateSafely(() => { this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = ''; this.openSettingsPage('overview'); });
   }
@@ -783,7 +828,7 @@ struct Index {
     const parent = this.settingsPages[this.settingsPages.length - 2];
     if (parent === 'connections') return '返回 SSH 连接';
     if (parent === 'overview') return '返回设置';
-    return this.settingsReturnToProjectNavigation ? '返回' + this.projectListTitle() : '返回工作台';
+    return this.settingsReturnToProjectNavigation ? '返回会话' : '返回工作台';
   }
 
   private configuredHosts(): HostProfile[] {
@@ -795,22 +840,75 @@ struct Index {
   }
 
   private navigationSnapshot(): ProjectNavigationState {
-    return { collapsedHostIds: this.collapsedHostIds.slice(), collapsedProjectIds: this.collapsedProjectIds.slice() };
+    return { collapsedHostIds: this.collapsedHostIds.slice(), collapsedProjectIds: this.collapsedProjectIds.slice(),
+      pinnedCollapsed: this.pinnedCollapsed, remoteCollapsed: this.remoteCollapsed, globalCollapsed: this.globalCollapsed };
   }
 
   private setProjectNavigation(value: ProjectNavigationState): void {
     this.collapsedHostIds = value.collapsedHostIds; this.collapsedProjectIds = value.collapsedProjectIds;
+    this.pinnedCollapsed = value.pinnedCollapsed === true;
+    this.remoteCollapsed = value.remoteCollapsed === true; this.globalCollapsed = value.globalCollapsed === true;
   }
 
   private navigationRows(): ProjectNavigationRow[] {
-    return projectNavigationRows(projectHostGroups(this.hosts, this.projects, this.tasks, (this.projectListMode === 'archives')),
-      this.tasks, this.navigationSnapshot(), (this.projectListMode === 'archives'), (this.projectListMode === 'manage'));
+    return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot());
+  }
+
+  private togglePinnedSessions(): void {
+    ChatTextSelection.dismiss(); this.navigationRevealId = '';
+    try { this.projectNavigationScroller.closeAllSwipeActions(); }
+    catch (_) { /* A fold transition can temporarily detach the list controller. */ }
+    this.pinnedCollapsed = !this.pinnedCollapsed; this.saveSoon();
+  }
+
+  private toggleSidebarSection(section: 'remote' | 'global'): void {
+    ChatTextSelection.dismiss(); this.navigationRevealId = '';
+    try { this.projectNavigationScroller.closeAllSwipeActions(); }
+    catch (_) { /* The list can detach during a fold transition. */ }
+    if (section === 'remote') this.remoteCollapsed = !this.remoteCollapsed;
+    else this.globalCollapsed = !this.globalCollapsed;
+    this.saveSoon();
+  }
+
+  private async changeSessionOrganization(id: string, action: string): Promise<void> {
+    if (this.sessionActionBusy || !this.store) return;
+    const task = this.tasks.find((item: TaskSession) => item.id === id);
+    if (!task) return;
+    if (action === 'archive' && (this.voiceTaskId === id || (this.selectedTaskId === id &&
+      (this.attachmentBusy || this.attachmentPicking || this.forkBusy)))) {
+      this.toast('请先完成当前会话的上传、分叉或语音输入'); return;
+    }
+    this.sessionActionBusy = true; this.archiveError = '';
+    try {
+      this.store.stage(this.snapshot());
+      const result = action === 'pin' ?
+        await ApplicationRuntime.service().execute('pin_session', { sessionId: id, pinned: !task.pinned }, '') :
+        await ApplicationRuntime.service().execute('archive_session', { sessionId: id, archived: action === 'archive' }, '');
+      this.toast(result);
+    } catch (error) {
+      const message = (error as Error).message || '操作失败，请重试';
+      if (action === 'restore') this.archiveError = message;
+      else this.toast(message);
+    } finally { this.sessionActionBusy = false; }
+  }
+
+  private async restoreArchivedProject(id: string): Promise<void> {
+    if (this.sessionActionBusy || !this.store) return;
+    this.sessionActionBusy = true; this.archiveError = '';
+    try {
+      const before = this.snapshot(); this.store.stage(before);
+      await this.store.commit(before, setProjectArchived(before, id, false));
+      this.toast('项目已恢复');
+    } catch (error) { this.archiveError = (error as Error).message || '恢复失败，请重试'; }
+    finally { this.sessionActionBusy = false; }
   }
 
   private revealProject(projectId: string, taskId: string = ''): void {
     const project = this.projects.find((item: ProjectProfile) => item.id === projectId);
     if (!project) {
-      if (isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId))) this.navigationRevealId = 'task-' + taskId;
+      if (isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId))) {
+        this.globalCollapsed = false; this.navigationRevealId = 'task-' + taskId;
+      }
       return;
     }
     this.setProjectNavigation(revealProjectNavigation(this.navigationSnapshot(), project));
@@ -818,25 +916,18 @@ struct Index {
     this.navigationRevealId = task && !isTaskDraft(task) ? 'task-' + taskId : 'project-' + projectId;
   }
 
-  private toggleMachine(id: string): void {
-    ChatTextSelection.dismiss(); this.navigationRevealId = '';
-    this.collapsedHostIds = toggleNavigationId(this.collapsedHostIds, id); this.saveSoon();
-  }
-
   private toggleProject(id: string): void {
     ChatTextSelection.dismiss(); this.navigationRevealId = '';
     this.collapsedProjectIds = toggleNavigationId(this.collapsedProjectIds, id); this.saveSoon();
   }
 
-  private openProjectOnHost(id: string): void {
-    const host = this.configuredHosts().find((item: HostProfile) => item.id === id);
-    if (!host) { this.toast('连接已不可用，请在设置中检查'); return; }
-    this.openProject(undefined, false, host.id);
+  private toggleMachine(id: string): void {
+    ChatTextSelection.dismiss(); this.navigationRevealId = '';
+    this.collapsedHostIds = toggleNavigationId(this.collapsedHostIds, id); this.saveSoon();
   }
 
   private manageMachine(host: HostProfile): void {
-    if (host.removed) return;
-    this.navigateSafely(() => this.openHost(host));
+    if (!host.removed) this.navigateSafely(() => this.openHost(host));
   }
 
   private openProject(project?: ProjectProfile, createTaskAfter: boolean = false, initialHostId: string = ''): void {
@@ -941,7 +1032,7 @@ struct Index {
   private copyTask(task: TaskSession): TaskSession {
     return { id: task.id, scope: task.scope, title: task.title, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
-       directory: task.directory, agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), archived: task.archived,
+       directory: task.directory, agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), archived: task.archived, pinned: task.pinned,
       forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
       messages: task.messages.slice(), reviewed: task.reviewed };
   }
@@ -959,6 +1050,7 @@ struct Index {
   }
 
   private setDraft(value: string, taskId: string = this.selectedTaskId): void {
+    this.terminalFocusTarget = '';
     const original = this.tasks.find((task: TaskSession) => task.id === taskId);
     if (!original || original.draft === value || (this.forkBusy && original.forkDraft !== undefined)) return;
     const task = this.copyTask(original); task.draft = value; this.updateTask(task);
@@ -1123,6 +1215,7 @@ struct Index {
 
   private async enqueueAgent(mode: 'steer' | 'followUp'): Promise<void> {
     const task = this.task(); const host = this.host(); if (!task || !host) return;
+    if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
     try { await AgentRuntime.manager().enqueue(task, host, mode); }
     catch (error) { this.toast((error as Error).message); }
   }
@@ -1262,6 +1355,7 @@ struct Index {
 
   private async send(): Promise<void> {
     const task = this.task(); if (!task || this.forkBusy) return;
+    if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
     if (isGlobalTask(task)) {
       try { await LocalAgentRuntime.manager().send(task); } catch (error) { this.toast((error as Error).message); }
       return;
@@ -1281,6 +1375,7 @@ struct Index {
     if (!this.ready || !this.selectedTaskId) return;
     if (this.ensureTaskWorkspace()) this.saveSoon();
     const entered = this.lastAgentEntryTaskId !== this.selectedTaskId;
+    if (entered) this.terminalFocusTarget = '';
     this.lastAgentEntryTaskId = this.selectedTaskId;
     if (isGlobalTask(this.task())) {
       this.toolsOpen = false;
@@ -1297,6 +1392,7 @@ struct Index {
   }
 
   private onAgentView(view: AgentView): void {
+    if (sessionDeletionPending(view.taskId)) return;
     if (view.taskId === this.selectedTaskId) this.agentView = view;
     if (!view.snapshot) return;
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
@@ -1407,7 +1503,8 @@ struct Index {
   }
 
   private openTool(kind: ToolKind, createNew: boolean = false): void {
-    this.dismissKeyboard();
+    if (kind !== 'terminal') this.dismissKeyboard();
+    else ChatTextSelection.dismiss();
     if (!this.task() || isGlobalTask(this.task()) || (kind === 'terminal' && createNew && this.host().removed)) return;
     const workspace = this.workspace();
     if (kind === 'terminal' && !createNew) this.updateWorkspace(activateTool(workspace, TERMINAL_GROUP_ID));
@@ -1417,7 +1514,7 @@ struct Index {
       else this.updateWorkspace(addTool(workspace, kind));
     }
     this.setToolsVisible(true);
-    if (kind === 'terminal') this.connectActiveTerminal();
+    if (kind === 'terminal') { this.connectActiveTerminal(); this.requestTerminalFocus(); }
   }
 
   private connectActiveTerminal(): void {
@@ -1428,7 +1525,19 @@ struct Index {
       SshRuntime.manager().connect(terminal.id, this.host(), workspace.directory);
   }
 
-  private selectTool(id: string): void { this.dismissKeyboard(); this.updateWorkspace(activateTool(this.workspace(), id)); }
+  private requestTerminalFocus(): void {
+    const terminal = activeWorkspaceTool(this.workspace());
+    if (terminal?.kind !== 'terminal' || this.host().removed) { this.terminalFocusTarget = ''; return; }
+    this.terminalFocusTarget = terminal.id; this.terminalFocusRequest++;
+  }
+
+  private selectTool(id: string): void {
+    const next = activateTool(this.workspace(), id);
+    if (activeWorkspaceTool(next)?.kind !== 'terminal') this.dismissKeyboard();
+    else ChatTextSelection.dismiss();
+    this.updateWorkspace(next);
+    if (activeWorkspaceTool(next)?.kind === 'terminal') this.requestTerminalFocus();
+  }
 
   private closeTool(id: string): void {
     const workspace = this.workspaces.find((item: ProjectWorkspace) => item.tabs.some((tab: ToolSession) => tab.id === id));
@@ -1437,9 +1546,11 @@ struct Index {
     this.updateWorkspace(removeTool(workspace, id));
   }
 
-  private selectTask(task: TaskSession): void {
+  private selectTask(task: TaskSession, pinnedShortcut: boolean = false): void {
     this.navigateSafely(() => {
-      this.selectedTaskId = task.id; this.ensureTaskWorkspace(); this.revealProject(task.projectId, task.id);
+      this.selectedTaskId = task.id; this.ensureTaskWorkspace();
+      if (pinnedShortcut && task.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + task.id;
+      else this.revealProject(task.projectId, task.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
       this.dismissOverlays(); this.toolsOpen = !isGlobalTask(task) && this.workspace().toolsVisible !== false; this.saveSoon();
     });
@@ -1470,7 +1581,7 @@ struct Index {
 
   private workspaceVisible(): boolean {
     if (this.toolFullscreen()) return this.workbenchForeground;
-    return this.workbenchForeground && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.taskDrawerVisible() &&
+    return !this.archivesOpen && this.workbenchForeground && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.taskDrawerVisible() &&
       (this.activeOverlay === '' || (this.activeOverlay === 'tasks' && this.canPinProjects()));
   }
   private returnToChat(): void { this.dismissKeyboard(); this.setToolsVisible(false); }
@@ -1586,12 +1697,58 @@ struct Index {
       const task = reusableGlobalDraft(this.tasks, this.selectedTaskId) ?? newGlobalTask();
       if (!this.tasks.some((item: TaskSession) => item.id === task.id)) this.tasks = [task].concat(this.tasks);
       this.toolsOpen = false; this.wideToolsMaximized = false; this.selectedTaskId = task.id;
-      this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = ''; this.projectListMode = 'projects';
+      this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = '';
       this.dismissKeyboard(); this.dismissOverlays(); this.persist();
     });
   }
   private conversationAccounts(): AgentAccountInfo[] {
     return isGlobalTask(this.task()) ? this.agentAccounts.filter((account: AgentAccountInfo) => supportsLocalProvider(account.provider)) : this.agentAccounts;
+  }
+  private openNewConversation(): void {
+    const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
+    if (current?.projectId) this.openNewTask(current.projectId);
+    else this.openGlobalTask();
+  }
+  private canChooseSessionContext(): boolean {
+    const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
+    return current !== undefined && !current.archived && isTaskDraft(current) && !current.forkDraft && !this.agentView.busy &&
+      !this.forkBusy && !this.attachmentBusy && !this.attachmentPicking && !this.contextSwitchHostId;
+  }
+  private chooseSessionProject(taskId: string, projectId: string): void {
+    if (taskId !== this.selectedTaskId || !this.canChooseSessionContext()) return;
+    this.navigateSafely(() => {
+      if (taskId === this.selectedTaskId && this.canChooseSessionContext()) this.createTask(projectId);
+    });
+  }
+  private chooseGlobalContext(taskId: string): void {
+    if (taskId === this.selectedTaskId && this.canChooseSessionContext()) this.openGlobalTask();
+  }
+  private createContextProject(taskId: string, hostId: string): void {
+    if (taskId === this.selectedTaskId && this.canChooseSessionContext() && this.configuredHosts().some((host: HostProfile) => host.id === hostId))
+      this.openProject(undefined, true, hostId);
+  }
+  private contextWorkspace(taskId: string): RemoteWorkspaceHandle {
+    const task = this.tasks.find((item: TaskSession) => item.id === taskId);
+    const host = this.configuredHosts().find((item: HostProfile) => item.id === task?.hostId);
+    if (!task || !host || task.id !== this.selectedTaskId || isGlobalTask(task)) throw new Error('会话环境已变化，请重新打开分支菜单');
+    const handle = RemoteWorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext,
+      host, workspaceKey(host.id, task.directory), task.directory);
+    if (handle.connection.state.phase !== 'ready' && (!this.agentView.connected || !host.credentialId || handle.connection.state.requiresInteraction))
+      throw new Error('请先连接当前机器，再读取分支');
+    return handle;
+  }
+  private loadContextBranches(taskId: string): Promise<GitBranchChoices> { return this.contextWorkspace(taskId).controller.branches(); }
+  private async switchContextBranch(taskId: string, ref: string, currentRef: string, head: string): Promise<void> {
+    if (taskId !== this.selectedTaskId || !this.canChooseSessionContext()) throw new Error('当前会话暂时不能切换分支');
+    const task = this.task();
+    // A project may be a subdirectory or an alias of another session's checkout.
+    if (this.tasks.some((item: TaskSession) => item.hostId === task.hostId &&
+      (item.status === 'running' || AgentRuntime.manager().view(item.id).busy)))
+      throw new Error('此机器有会话正在执行，请结束后再切换分支');
+    const handle = this.contextWorkspace(taskId);
+    this.contextSwitchHostId = task.hostId;
+    try { await handle.controller.switchBranch(ref, currentRef, head); }
+    finally { this.contextSwitchHostId = ''; }
   }
   private openNewTask(projectId: string = ''): void {
     this.navigateSafely(() => {
@@ -1616,7 +1773,7 @@ struct Index {
     this.revealProject(project.id, task.id);
     if (!this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(host.id, location.directory)))
       this.workspaces = this.workspaces.concat([newWorkspace(host.id, location.directory)]);
-    this.dismissKeyboard(); this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = ''; this.projectListMode = 'projects';
+    this.dismissKeyboard(); this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = '';
     this.dismissOverlays(); this.wideToolsMaximized = false;
     this.toolsOpen = this.workspace().toolsVisible !== false;
     if (workbenchPaneMode(this.contentWidth(), this.toolsOpen, false) !== 'split') this.setToolsVisible(false);
@@ -1743,6 +1900,14 @@ struct Index {
             onConnectAgent: () => this.connectAgent(), onAccounts: () => this.openAgentAccounts(),
             onSelectModel: (id: string, modelId: string, thinkingLevel?: string) => this.selectAgentModel(id, modelId, thinkingLevel), onStop: () => { this.stopAgent(); },
             task: this.task(), host: isGlobalTask(this.task()) ? undefined : this.host(),
+            canChooseContext: this.canChooseSessionContext(), contextChanging: !!this.contextSwitchHostId && this.task().hostId === this.contextSwitchHostId,
+            contextHosts: this.configuredHosts(), contextProjects: this.sessionProjects(),
+            onContextProject: (taskId: string, projectId: string) => this.chooseSessionProject(taskId, projectId),
+            onContextGlobal: (taskId: string) => this.chooseGlobalContext(taskId),
+            onContextNewProject: (taskId: string, hostId: string) => this.createContextProject(taskId, hostId),
+            onContextNewHost: () => this.addConnectionFromWorkspace(),
+            onContextBranches: (taskId: string) => this.loadContextBranches(taskId),
+            onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => this.switchContextBranch(taskId, ref, currentRef, head),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
             toolKind: isGlobalTask(this.task()) ? 'terminal' : activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
             onToggleTools: () => this.toggleWorkspace(),
@@ -1772,6 +1937,10 @@ struct Index {
           if (!isGlobalTask(this.task())) Column() {
             ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
               paneVisible: this.toolsOpen && this.workspaceVisible(),
+              terminalFocusTarget: this.terminalFocusTarget, terminalFocusRequest: this.terminalFocusRequest,
+              onTerminalFocusHandled: (id: string, request: number) => {
+                if (this.terminalFocusTarget === id && this.terminalFocusRequest === request) this.terminalFocusTarget = '';
+              },
               railHidden: this.railHidden, fullscreen: this.toolFullscreen(),
               chatHidden: !this.chatVisible(),
               onLayoutAction: (action: WorkbenchLayoutAction) => this.changeLayout(action),
@@ -1797,15 +1966,16 @@ struct Index {
       Text(this.configuredHosts().length === 0 ? '直接开始全局会话，或连接机器处理项目。' : '开始全局会话，或打开项目继续工作。')
         .fontSize(13).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.configuredHosts().length === 0 ? '添加连接' : '新建会话', icon: this.configuredHosts().length === 0 ? 'plus' : 'compose', color: $r('app.color.text_primary'), textSize: 13 })
-      }.accessibilityText(this.configuredHosts().length === 0 ? '添加 SSH 连接' : '新建会话')
+        ActionLabel({ label: '新会话', icon: 'compose', color: $r('app.color.text_primary'), textSize: 13 })
+      }.accessibilityText('新会话')
         .id('empty-workspace-action').height(44).fontSize(13).padding({ left: 14, right: 14 }).borderRadius(8)
         .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-        .onClick(() => { if (this.configuredHosts().length === 0) this.addConnectionFromWorkspace(); else this.openNewTask(); })
+        .onClick(() => this.openNewConversation())
       Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: '新建全局会话', icon: 'compose', textSize: 13 })
-      }.id('empty-global-session').height(44).padding({ left: 14, right: 14 }).borderRadius(8)
-        .backgroundColor($r('app.color.selected_background')).onClick(() => this.openGlobalTask())
+        ActionLabel({ label: this.configuredHosts().length === 0 ? '添加 SSH 连接' : '添加项目', icon: 'folder-plus', textSize: 13 })
+      }.id('empty-workspace-project').height(44).padding({ left: 14, right: 14 }).borderRadius(8)
+        .backgroundColor(Color.Transparent)
+        .onClick(() => { if (this.configuredHosts().length === 0) this.addConnectionFromWorkspace(); else this.openProject(); })
       if (this.setupPending) {
         Button({ type: ButtonType.Normal }) {
           ActionLabel({ label: '继续配置', icon: 'edit', color: $r('app.color.text_secondary'), textSize: 12 })
@@ -1823,35 +1993,30 @@ struct Index {
         .hitTestBehavior(HitTestMode.None)
       Column() {
         Row() {
-          AppBrand({ iconSize: 26, textSize: 16, subtitle: this.projectListMode === 'projects' ? '' : this.projectListTitle() })
+          AppBrand({ iconSize: 26, textSize: 16 })
             .id('project-list-title').layoutWeight(1)
         }.width('100%').height(48).padding({ left: 18, right: 8 })
-        if ((this.projectListMode === 'manage')) Text('点选项目或会话进行管理').fontSize(11).fontColor($r('app.color.text_muted'))
-          .width('100%').padding({ left: 12, top: 4, bottom: 4 })
-        if (this.navigationRows().length === 0) {
-          Column({ space: 8 }) {
-            Text((this.projectListMode === 'archives') ? '暂无归档项目或会话' : '添加 SSH 连接，开始创建项目').fontSize(12)
-              .fontColor($r('app.color.text_secondary')).width('100%')
-            if (this.projectListMode === 'projects') {
-              Button({ type: ButtonType.Normal }) { ActionLabel({ label: '添加连接', icon: 'plus', textSize: 13 }) }
-                .id('navigation-add-first-host').width('100%').height(44).backgroundColor(Color.Transparent)
-                .onClick(() => this.addConnectionFromWorkspace())
-            }
-          }.layoutWeight(1).width('100%').padding(12).alignItems(HorizontalAlign.Start)
-        } else {
-          ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
-            manageMode: (this.projectListMode === 'manage'), archivedView: (this.projectListMode === 'archives'), scroller: this.projectNavigationScroller,
-            revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
-            onToggleHost: (id: string) => this.toggleMachine(id), onToggleProject: (id: string) => this.toggleProject(id),
-            onNewGlobal: () => this.openGlobalTask(), onNewProject: (id: string) => this.openProjectOnHost(id), onNewTask: (id: string) => this.openNewTask(id),
-            onManageHost: (host: HostProfile) => this.manageMachine(host),
-            onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),
-            onManageTask: (task: TaskSession) => this.openManagement('task', task.id), onSelectTask: (task: TaskSession) => this.selectTask(task)
-          }).layoutWeight(1).width('100%')
-        }
-        ProjectSidebarFooter({ mode: this.projectListMode,
-          onManage: () => this.changeProjectListMode('manage'), onArchives: () => this.changeProjectListMode('archives'),
-          onReturn: () => this.changeProjectListMode('projects'), onSettings: () => this.openSettings() })
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
+          Row({ space: 8 }) {
+            WorkbenchIcon({ name: 'compose', iconSize: 14, strokeWidth: 1.4 })
+            Text('新会话').fontSize(13).fontColor($r('app.color.text_secondary'))
+          }.width('100%')
+        }.id('sidebar-primary-action').height(44).width('100%').padding({ left: 18, right: 18 })
+          .backgroundColor(Color.Transparent).accessibilityText('新会话，沿用当前环境').onClick(() => this.openNewConversation())
+        ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
+          actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller,
+          revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
+          onTogglePinned: () => this.togglePinnedSessions(),
+          onToggleSection: (section: 'remote' | 'global') => this.toggleSidebarSection(section),
+          onToggleHost: (id: string) => this.toggleMachine(id), onManageHost: (host: HostProfile) => this.manageMachine(host),
+          onToggleProject: (id: string) => this.toggleProject(id),
+          onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),
+          onManageTask: (task: TaskSession) => this.openManagement('task', task.id),
+          onSelectTask: (task: TaskSession, pinnedShortcut: boolean) => this.selectTask(task, pinnedShortcut),
+          onArchiveTask: (task: TaskSession) => this.changeSessionOrganization(task.id, 'archive'),
+          onTogglePin: (task: TaskSession) => this.changeSessionOrganization(task.id, 'pin')
+        }).layoutWeight(1).width('100%')
+        ProjectSidebarFooter({ onSettings: () => this.openSettings(), onArchives: () => this.openArchives() })
       }.width('100%').height('100%').backgroundColor($r('app.color.sidebar_background'))
     }.id('project-list').width('100%').height('100%')
   }
@@ -1920,7 +2085,9 @@ struct Index {
       }.id('creation-project-content').width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3)
     } else {
       ProjectSessionPicker({ projects: this.sessionProjects(), hosts: this.configuredHosts(),
-        onSelect: (id: string) => this.createTask(id), onNewProject: () => this.openProject(undefined, true) })
+        selectedProjectId: this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)?.projectId ?? '',
+        globalSelected: isGlobalTask(this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)),
+        onSelect: (id: string) => this.createTask(id), onGlobal: () => this.openGlobalTask(), onNewProject: () => this.openProject(undefined, true) })
     }
   }
 
@@ -1946,7 +2113,7 @@ struct Index {
 
   @Builder
   private creationModal() {
-    CreationDialog({ title: this.projectDirectoryOpen ? '选择工作目录' : this.projectPageOpen ? (this.projects.some((project: ProjectProfile) => project.id === this.projectDraft.id) ? '项目设置' : '新建项目') : '选择项目',
+    CreationDialog({ title: this.projectDirectoryOpen ? '选择工作目录' : this.projectPageOpen ? (this.projects.some((project: ProjectProfile) => project.id === this.projectDraft.id) ? '项目设置' : '新建项目') : '选择会话环境',
       dialogWidth: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).width,
       dialogHeight: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).height,
       back: this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession, busy: this.projectSaving || this.projectExitPending,
@@ -2048,7 +2215,7 @@ struct Index {
         }.layoutWeight(1).height('100%')
       }.id('workbench-surface').width('100%').height(this.workbenchHeight()).position({ x: 0, y: 0 })
         .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
-        .visibility(this.settingsPages.length > 0 || this.setupOpen || this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
+        .visibility(this.archivesOpen || this.settingsPages.length > 0 || this.setupOpen || this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
       if (this.taskDrawerVisible()) {
         Column().id('drawer-dismiss').width('100%').height('100%').backgroundColor('#66000000')
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).onClick(() => this.closeProjectNavigation())
@@ -2060,7 +2227,7 @@ struct Index {
           .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
-      if (this.ready && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
+      if (this.ready && !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
         !this.toolFullscreen() && !this.creationDialogOpen() && this.activeOverlay !== 'voice') {
         ProjectSidebarHandle({ expanded: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
           onToggle: () => this.changeLayout('projects') })
@@ -2072,6 +2239,13 @@ struct Index {
           .visibility(this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
           .enabled(!this.connectionOpen)
           .accessibilityLevel(this.connectionOpen ? 'no-hide-descendants' : 'auto')
+      }
+      if (this.archivesOpen) {
+        ArchivedSessionsPage({tasks: this.tasks, projects: this.projects, hosts: this.hosts, availableWidth: this.viewportWidth,
+          backRequest: this.archiveBackRequest, busy: this.sessionActionBusy, error: this.archiveError,
+          onRestore: (id: string) => this.changeSessionOrganization(id, 'restore'),
+          onRestoreProject: (id: string) => this.restoreArchivedProject(id),
+          onDelete: (id: string) => this.deleteArchivedSession(id), onClose: () => this.closeArchives()})
       }
       if (this.setupOpen) {
         SetupPane({ directoryBackRequest: this.setupDirectoryBackRequest, onDirectoryState: (open: boolean) => { this.setupDirectoryOpen = open; }, draft: this.setupDraft, hosts: this.configuredHosts(), viewportWidth: this.viewportWidth, error: this.setupError,

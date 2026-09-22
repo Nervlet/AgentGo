@@ -40,6 +40,8 @@ function harness(nextEvent,{eventAfterResume=true}={}){
  }
  class Bootstrap{async cached(){return undefined;}remember(){}async prepare(){return {version:'0.1.2',command:'fixture-bridge'};}}
  const {AgentRuntime}=loadEts('entry/src/main/ets/core/agent/AgentRuntime.ets',{
+ '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
+ '../network/NetworkProxyRemote':{NetworkProxyRemote:class{}},
     '../workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
   '@kit.PerformanceAnalysisKit':{hilog:{info(){}}},
   './RemoteInstallationCache':{RemoteInstallationCache:class{}},

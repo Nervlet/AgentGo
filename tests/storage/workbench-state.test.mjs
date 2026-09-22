@@ -46,6 +46,7 @@ function harness() {
   let durable = new Map();
   let failAfterFlushes = 0;
   const preferences = {
+    async getAll() { return Object.fromEntries(values); },
     async get(key, defaultValue) {
       return values.has(key) ? values.get(key) : defaultValue;
     },
@@ -174,7 +175,8 @@ test('terminals can multiply; other tool kinds activate the existing tab without
   let workspace = model.addTool(initial, 'terminal');
   workspace = model.addTool(workspace, 'terminal');
   assert.equal(initial.tabs.length, 1);
-  assert.deepEqual(normalize(workspace.tabs.map(tab => tab.label)), ['终端 1', '终端 2', '终端 3']);
+  assert.equal(model.activeWorkspaceTool(initial).kind, 'tree');
+  assert.deepEqual(normalize(workspace.tabs.map(tab => tab.label)), ['文件树', '终端 1', '终端 2']);
   for (const kind of ['diff', 'git', 'tree', 'file']) {
     workspace = model.addTool(workspace, kind);
     const existingId = workspace.activeTabId;
@@ -418,11 +420,11 @@ test('the rail keeps four permanent destinations while all terminal sessions ret
   const original = normalize(workspace.tabs);
   const rail = model.toolRailEntries();
   assert.equal(rail.filter(entry => entry.kind === 'terminal').length, 1);
-  assert.equal(rail[0].id, model.TERMINAL_GROUP_ID);
-  assert.equal(rail[0].label, '终端');
+  assert.equal(rail[3].id, model.TERMINAL_GROUP_ID);
+  assert.equal(rail[3].label, '终端');
   assert.equal(workspace.tabs.filter(tab => tab.kind === 'terminal').length, 6);
   assert.deepEqual(normalize(workspace.tabs), original);
-  assert.deepEqual(normalize(rail.map(entry => entry.kind)), ['terminal', 'git', 'diff', 'tree']);
+  assert.deepEqual(normalize(rail.map(entry => entry.kind)), ['tree', 'diff', 'git', 'terminal']);
 });
 
 test('returning to the terminal group restores the last terminal after other tools and restart', async () => {
@@ -692,7 +694,7 @@ test('host deletion reports exactly the affected locations, local sessions and t
   const impact = hostRemoval.hostRemovalImpact(state, 'host-a');
   assert.deepEqual(normalize(impact.projectNames), ['Shared', 'Only A']);
   assert.equal(impact.locationCount, 2); assert.equal(impact.taskCount, 1);
-  assert.deepEqual(normalize(impact.terminalIds), normalize(state.workspaces[0].tabs.map(tab => tab.id)));
+  assert.deepEqual(normalize(impact.terminalIds), normalize(state.workspaces[0].tabs.filter(tab => tab.kind === 'terminal').map(tab => tab.id)));
 });
 
 test('confirmed host deletion retires connection and locations while preserving all session history across restart', async () => {
@@ -897,7 +899,7 @@ test('v4 rejects a second execution address', async () => {
 
 test('navigation expansion round-trips with history and survives project management and connection removal', async () => {
   const h = harness(); const state = removalFixture(h.model);
-  state.projectNavigation = { collapsedHostIds: [state.hosts[1].id], collapsedProjectIds: [state.projects[1].id] };
+  state.projectNavigation = { collapsedHostIds: [state.hosts[1].id], collapsedProjectIds: [state.projects[1].id], pinnedCollapsed: true };
   const before = normalize(state.projectNavigation);
   const saving = h.store.save(state); state.projectNavigation.collapsedHostIds.push('later-mutation'); await saving;
   const restored = await h.restart().load(); assert.deepEqual(normalize(restored.projectNavigation), before);
@@ -911,7 +913,8 @@ test('navigation expansion round-trips with history and survives project managem
 test('invalid navigation preferences cannot overwrite history and additional fields are not persisted', async () => {
   const h = harness(); const valid = h.model.currentWorkbench();
   for (const projectNavigation of [null, {}, { collapsedHostIds: 'host', collapsedProjectIds: [] },
-    { collapsedHostIds: [1], collapsedProjectIds: [] }, { collapsedHostIds: ['a', 'a'], collapsedProjectIds: [] }]) {
+    { collapsedHostIds: [1], collapsedProjectIds: [] }, { collapsedHostIds: ['a', 'a'], collapsedProjectIds: [] },
+    { collapsedHostIds: [], collapsedProjectIds: [], pinnedCollapsed: 'true' }]) {
     await assert.rejects(h.store.save({ ...valid, projectNavigation }), /不完整/);
   }
   valid.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], secret: 'do-not-persist-extra-fields' };
@@ -1091,4 +1094,51 @@ test('global scope cannot smuggle an SSH address or project binding into persist
   const h=harness();const state=h.model.emptyWorkbench();const task=h.model.newGlobalTask();state.tasks=[task];
   for(const key of ['hostId','projectId','locationId','directory','project']) { const invalid=normalize(state);invalid.tasks[0][key]='unexpected';await assert.rejects(h.store.save(invalid),/不完整/); }
   const valid=normalize(state);await h.store.save(valid);assert.equal((await h.store.load()).tasks.length,1);
+});
+
+test('project and global pins survive restart, old records stay compatible, and invalid pin data never overwrites history', async () => {
+  const h = harness(); const state = h.model.currentWorkbench();
+  const global = h.model.newGlobalTask(); global.pinned = true;
+  state.tasks[0].pinned = true; state.tasks.push(global);
+  await h.store.save(state); const restored = await h.restart().load();
+  assert.equal(restored.tasks[0].pinned, true); assert.equal(restored.tasks.find(t => t.id === global.id).pinned, true);
+  assert.equal(restored.tasks[1].pinned, undefined);
+  const invalid = normalize(restored); invalid.tasks[0].pinned = 'yes';
+  await assert.rejects(h.store.save(invalid), /不完整/);
+  assert.equal((await h.restart().load()).tasks[0].pinned, true);
+  restored.tasks[0].pinned = false; await h.store.save(restored);
+  assert.equal((await h.restart().load()).tasks[0].pinned, false);
+});
+
+test('pinned disclosure preference round-trips for collapsed, expanded and older saved navigation', async () => {
+  for (const pinnedCollapsed of [undefined, false, true]) {
+    const h = harness(); const state = h.model.currentWorkbench();
+    state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], pinnedCollapsed };
+    const before = normalize(state.projectNavigation);
+    const saving = h.store.save(state); state.projectNavigation.pinnedCollapsed = !pinnedCollapsed; await saving;
+    const restored = await h.restart().load(); assert.deepEqual(normalize(restored.projectNavigation), before);
+  }
+});
+
+test('remote and global sidebar disclosure preferences survive restart and reject invalid values', async () => {
+  for (const value of [undefined, false, true]) {
+    const h=harness(); const state=h.model.currentWorkbench();
+    state.projectNavigation={collapsedHostIds:[],collapsedProjectIds:[],remoteCollapsed:value,globalCollapsed:value};
+    await h.store.save(state);
+    assert.deepEqual(normalize((await h.restart().load()).projectNavigation),normalize(state.projectNavigation));
+    for (const key of ['remoteCollapsed','globalCollapsed']) {
+      await assert.rejects(h.store.save({...state,projectNavigation:{...state.projectNavigation,[key]:'true'}}),/不完整/);
+    }
+  }
+});
+
+
+test('saving after deletion removes orphan generations without removing the current snapshot or unrelated preferences', async () => {
+  const h=harness();const state=h.model.currentWorkbench();await h.store.save(state);
+  const entries=h.savedEntries();entries.set('workbench_v1_20-1_0','old deleted conversation');entries.set('unrelated-setting','keep');h.seedEntries(entries);
+  state.tasks=state.tasks.slice(1);state.selectedTaskId=state.tasks[0]?.id??'';await h.store.save(state);
+  assert.equal(h.savedValues().includes('old deleted conversation'),false);assert.equal(h.savedEntries().get('unrelated-setting'),'keep');
+  const manifest=JSON.parse(h.savedEntries().get('workbench_v1'));
+  for(const key of h.savedEntries().keys())if(key.startsWith('workbench_v1_'))assert.ok(key.startsWith('workbench_v1_'+manifest.generation+'_'));
+  assert.equal((await h.restart().load()).tasks.length,1);
 });

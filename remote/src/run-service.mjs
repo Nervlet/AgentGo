@@ -115,6 +115,14 @@ export class RunService {
     item.status=status;if(error)item.error=String(error).slice(0,1000);
     this.store.append(sessionId,running.runId,'session.queue',{queue});
   }
+  deleteSession(params) {
+    const directory = this.store.directory(params.sessionId); this.isBusy();
+    const lease = readLease(directory);
+    if (lease && processAlive(lease.pid)) fail('RUN_ACTIVE', '此会话的执行进程尚未退出');
+    if (this.active.has(params.sessionId) || this.recovering.has(params.sessionId) || this.mutating.has(params.sessionId))
+      fail('RUN_ACTIVE', '此会话仍在执行或创建分支，请结束后再删除');
+    return this.store.deleteSession(params);
+  }
   async forkSessionAt(params){
     const source=this.store.snapshot(params.sourceSessionId);const target=params.targetSessionId;this.store.directory(target);
     const messageId=text(params.messageId,'消息标识',240);

@@ -1,29 +1,28 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, ProjectNavigationState } from '../../../core/workspace/WorkbenchModels';
-import { ProjectHostGroup, ProjectNavigationRow } from '../model/ProjectNavigation';
+import { ProjectNavigationRow } from '../model/ProjectNavigation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
-/** Flat, keyed rows render a shallow tree; execution and persistence belong to the page. */
+/** Machine → project → session. Stable row keys preserve the tree's scroll position. */
 @Component
 export struct ProjectNavigation {
-  @StorageProp('appAccentColor') private accent: string = '#4B78E6';
   @Prop rows: ProjectNavigationRow[] = [];
   @Prop navigation: ProjectNavigationState = { collapsedHostIds: [], collapsedProjectIds: [] };
   @Prop selectedTaskId: string = '';
-  @Prop manageMode: boolean = false;
-  @Prop archivedView: boolean = false;
+  @Prop actionBusy: boolean = false;
   @Prop @Watch('revealSelection') revealId: string = '';
-  scroller: Scroller = new Scroller();
+  scroller: ListScroller = new ListScroller();
   onRevealHandled: (id: string) => void = (_id: string): void => {};
   onToggleHost: (id: string) => void = (_id: string): void => {};
-  onToggleProject: (id: string) => void = (_id: string): void => {};
-  onNewProject: (hostId: string) => void = (_id: string): void => {};
-  onNewGlobal: () => void = () => {};
-  onNewTask: (projectId: string) => void = (_id: string): void => {};
+  onTogglePinned: () => void = (): void => {};
+  onToggleSection: (section: 'remote' | 'global') => void = (_section: 'remote' | 'global'): void => {};
   onManageHost: (host: HostProfile) => void = (_host: HostProfile): void => {};
+  onToggleProject: (id: string) => void = (_id: string): void => {};
   onManageProject: (project: ProjectProfile) => void = (_project: ProjectProfile): void => {};
   onManageTask: (task: TaskSession) => void = (_task: TaskSession): void => {};
-  onSelectTask: (task: TaskSession) => void = (_task: TaskSession): void => {};
+  onSelectTask: (task: TaskSession, pinnedShortcut: boolean) => void = (_task: TaskSession, _pinnedShortcut: boolean): void => {};
+  onArchiveTask: (task: TaskSession) => void = (_task: TaskSession): void => {};
+  onTogglePin: (task: TaskSession) => void = (_task: TaskSession): void => {};
   private revealTimer: number = -1;
 
   aboutToDisappear(): void { if (this.revealTimer !== -1) clearTimeout(this.revealTimer); }
@@ -39,94 +38,154 @@ export struct ProjectNavigation {
       this.onRevealHandled(requested);
     }, 0);
   }
-  @Builder private globalRow() {
+  private sectionCollapsed(section: 'remote' | 'global'): boolean {
+    return section === 'remote' ? this.navigation.remoteCollapsed === true : this.navigation.globalCollapsed === true;
+  }
+
+  @Builder private sectionRow(section: 'remote' | 'global', label: string) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Row({ space: 8 }) {
+        Text(label).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted')).layoutWeight(1)
+        WorkbenchIcon({ name: this.sectionCollapsed(section) ? 'chevron-right' : 'chevron-down',
+          iconSize: 12, strokeWidth: 1.4, color: $r('app.color.text_muted') })
+      }.width('100%')
+    }.id(section === 'remote' ? 'remote-machines' : 'global-sessions').height(44).width('100%')
+      .padding({ left: 10, right: 8 }).borderRadius(6).backgroundColor(Color.Transparent)
+      .accessibilityText(label + (this.sectionCollapsed(section) ? '，已收起，点击展开' : '，已展开，点击收起'))
+      .onClick(() => this.onToggleSection(section))
+  }
+
+  private pinnedCount(): number {
+    return this.rows.find((row: ProjectNavigationRow) => row.kind === 'pinned')?.count ?? 0;
+  }
+
+  @Builder private pinnedRow() {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Row({ space: 8 }) {
+        Text('已置顶').fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted')).layoutWeight(1)
+        Text(this.pinnedCount().toString()).fontSize(11).fontColor($r('app.color.text_muted'))
+        WorkbenchIcon({ name: this.navigation.pinnedCollapsed ? 'chevron-right' : 'chevron-down',
+          iconSize: 12, strokeWidth: 1.4, color: $r('app.color.text_muted') })
+      }.width('100%')
+    }.id('sidebar-pinned').height(44).width('100%').padding({ left: 10, right: 8 }).borderRadius(6)
+      .backgroundColor(Color.Transparent)
+      .accessibilityText('已置顶，' + this.pinnedCount() + ' 个会话，' + (this.navigation.pinnedCollapsed ? '已收起，点击展开' : '已展开，点击收起'))
+      .onClick(() => this.onTogglePinned())
+  }
+
+  @Builder private hostRow(host: HostProfile) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Row({ space: 8 }) {
+        WorkbenchIcon({ name: this.navigation.collapsedHostIds.includes(host.id) ? 'server-collapsed' : 'server',
+          iconSize: 15, strokeWidth: 1.4 })
+        Text(host.name).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (host.removed) Text('已移除').fontSize(10).fontColor($r('app.color.text_muted'))
+        WorkbenchIcon({ name: this.navigation.collapsedHostIds.includes(host.id) ? 'chevron-right' : 'chevron-down',
+          iconSize: 12, strokeWidth: 1.4, color: $r('app.color.text_muted') })
+      }.width('100%')
+    }.id('machine-group-' + host.id).width('100%').height(44).padding({ left: 10, right: 8 }).borderRadius(6)
+      .margin({ top: this.rows[0]?.group?.id === host.id ? 0 : 8 }).backgroundColor(Color.Transparent)
+      .accessibilityText(host.name + (this.navigation.collapsedHostIds.includes(host.id) ? '，已收起，点击展开项目' : '，已展开，点击收起项目') + '，长按管理机器')
+      .onClick(() => this.onToggleHost(host.id))
+      .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageHost(host)))
+  }
+
+  @Builder private projectRow(project: ProjectProfile, host: HostProfile) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Row({ space: 8 }) {
+        WorkbenchIcon({ name: this.navigation.collapsedProjectIds.includes(project.id) ? 'folder' : 'folder-open',
+          iconSize: 14, strokeWidth: 1.4 })
+        Text(project.name).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }.width('100%')
+    }.id('project-group-' + project.id).height(44).width('100%').padding({ left: 24, right: 8 }).borderRadius(6)
+      .backgroundColor(Color.Transparent).accessibilityText(project.name + '，机器：' + host.name +
+        (host.removed ? '，连接已移除' : '') + '，' + (project.locations[0]?.directory ?? '待配置') +
+        (this.navigation.collapsedProjectIds.includes(project.id) ?
+          '，已收起，点击展开会话，长按管理项目' : '，已展开，点击收起会话，长按管理项目'))
+      .onClick(() => this.onToggleProject(project.id))
+      .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageProject(project)))
+  }
+
+  @Builder private taskRow(task: TaskSession, context: string, pinnedShortcut: boolean) {
     Row() {
-      Text('全局会话').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      if (!this.archivedView && !this.manageMode) {
-        Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'compose', iconSize: 18 }) }
-          .id('global-new-session').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText('新建全局会话，不绑定机器或项目').onClick(this.onNewGlobal)
+      if (pinnedShortcut) {
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
+          WorkbenchIcon({ name: 'pin', iconSize: 14, strokeWidth: 1.4 })
+        }.id('session-unpin-' + task.id).width(44).height(44).padding(0).backgroundColor(Color.Transparent)
+          .enabled(!this.actionBusy).accessibilityText('取消置顶：' + task.title)
+          .onClick(() => { this.scroller.closeAllSwipeActions(); this.onTogglePin(task); })
       }
-    }.id('global-sessions').height(44).width('100%').padding({ left: 10 })
-      .margin({ top: this.rows[0]?.kind === 'global' ? 0 : 12 })
-      .border({ width: { top: this.rows[0]?.kind === 'global' ? 0 : 0.5 }, color: $r('app.color.subtle_border') })
-  }
-  @Builder private machineRow(group: ProjectHostGroup) {
-    Row({ space: 0 }) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 8 }) {
-          WorkbenchIcon({ name: this.navigation.collapsedHostIds.includes(group.id) ? 'server-collapsed' : 'server', iconSize: 16 })
-          Text(group.host.name + (group.host.removed ? ' · 已移除' : ''))
-            .fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
-            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (!pinnedShortcut && task.scope === 'global') WorkbenchIcon({ name: 'chat', iconSize: 14, strokeWidth: 1.4 })
+          Column({ space: 3 }) {
+            Text(task.title).fontSize(13).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Normal)
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+            if (pinnedShortcut) Text(context).fontSize(10).fontColor($r('app.color.text_muted'))
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          if (task.pinned && !pinnedShortcut) WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4 })
         }.width('100%')
-      }.id('machine-group-' + group.id).height(44).layoutWeight(1).padding({ left: 10, right: 4 }).borderRadius(9)
-        .backgroundColor(Color.Transparent).accessibilityText(group.host.name +
-          (this.navigation.collapsedHostIds.includes(group.id) ? '，已收起，点击展开项目' : '，已展开，点击收起项目') +
-          (!group.host.removed ? '，长按管理连接' : ''))
-        .onClick(() => this.onToggleHost(group.id))
-        .gesture(LongPressGesture({ repeat: false }).onAction(() => {
-          if (!group.host.removed) this.onManageHost(group.host);
-        }))
-      if (!this.manageMode && !this.archivedView && !group.host.removed) {
-        Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'folder-plus', iconSize: 18 }) }
-          .id('machine-new-project-' + group.id).width(44).height(44).padding(0).borderRadius(9).backgroundColor(Color.Transparent)
-          .accessibilityText('在 ' + group.host.name + ' 添加项目目录').onClick(() => this.onNewProject(group.id))
-      }
-    }.width('100%').margin({ top: this.rows[0]?.id === 'host-' + group.id ? 0 : 8 })
-  }
-  @Builder private projectRow(project: ProjectProfile) {
-    Row({ space: 0 }) {
-      Button({ type: ButtonType.Normal, stateEffect: false }) {
-        Row({ space: 8 }) {
-          WorkbenchIcon({ name: this.manageMode || this.navigation.collapsedProjectIds.includes(project.id) ? 'folder' : 'folder-open', iconSize: 16 })
-          Text(project.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.manageMode) WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
-        }.width('100%')
-      }.id('project-group-' + project.id).height(44).layoutWeight(1).padding({ left: 8, right: 4 }).borderRadius(9)
-        .backgroundColor(Color.Transparent).accessibilityText(project.name + '，' + (project.locations[0]?.directory ?? '待配置') +
-          (this.manageMode ? '，点击管理项目' : (this.navigation.collapsedProjectIds.includes(project.id) ? '，已收起，点击展开会话，长按查看项目' : '，已展开，点击收起会话，长按查看项目')))
-        .onClick(() => { if (this.manageMode) this.onManageProject(project); else this.onToggleProject(project.id); })
-        .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageProject(project)))
-      if (!this.manageMode && !this.archivedView) {
-        Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'compose', iconSize: 18 }) }
-          .id('project-new-task-' + project.id).width(44).height(44).padding(0).borderRadius(9).backgroundColor(Color.Transparent)
-          .accessibilityText('在 ' + project.name + ' 新建会话').onClick(() => this.onNewTask(project.id))
-      }
-    }.width('100%').padding({ left: 12 })
-  }
-  @Builder private taskRow(task: TaskSession) {
-    Row({ space: 6 }) {
-      Button({ type: ButtonType.Normal, stateEffect: false }) {
-        Row({ space: 7 }) {
-          Column().width(3).height(14).borderRadius(2)
-            .backgroundColor(task.id === this.selectedTaskId ? this.accent : Color.Transparent).hitTestBehavior(HitTestMode.None)
-          Text(task.title).fontSize(14).fontColor($r('app.color.text_primary'))
-            .fontWeight(task.id === this.selectedTaskId ? FontWeight.Medium : FontWeight.Normal).maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          if (this.manageMode) WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
-        }.width('100%').padding({ left: 10, right: 10 })
-      }.id('task-session-' + task.id).layoutWeight(1).height(44).padding(0).borderRadius(9)
-        .backgroundColor(task.id === this.selectedTaskId ? $r('app.color.navigation_selected') : Color.Transparent)
-        .accessibilityText(task.title + (task.id === this.selectedTaskId ? '，当前会话' : '') + (this.manageMode ? '，点击管理会话' : '，点击打开，长按管理'))
-        .onClick(() => { if (this.manageMode) this.onManageTask(task); else this.onSelectTask(task); })
+      }.id((pinnedShortcut ? 'pinned-task-session-' : 'task-session-') + task.id).layoutWeight(1).height(pinnedShortcut ? 56 : 44)
+        .padding({ left: pinnedShortcut ? 0 : task.scope === 'global' ? 10 : 46, right: 8 })
+        .backgroundColor(Color.Transparent)
+        .accessibilityText(task.title + (task.pinned ? '，已置顶' : '') +
+          (task.id === this.selectedTaskId ? '，当前会话' : '') + '，左滑可归档或置顶，长按管理')
+        .onClick(() => { this.scroller.closeAllSwipeActions(); this.onSelectTask(task, pinnedShortcut); })
         .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageTask(task)))
-    }.width('100%').padding({ left: task.scope === 'global' ? 0 : 20 })
+    }.width('100%').height(pinnedShortcut ? 56 : 44).borderRadius(6)
+      .backgroundColor(task.id === this.selectedTaskId ? $r('app.color.navigation_selected') : $r('app.color.sidebar_background'))
   }
-  @Builder private emptyRow(row: ProjectNavigationRow) {
-    Text(row.project ? '暂无会话' : '暂无项目目录').fontSize(11).fontColor($r('app.color.text_muted'))
-      .width('100%').height(32).textAlign(TextAlign.Start).padding({ left: row.project ? 45 : 44 })
+
+  @Builder private taskActions(task: TaskSession, pinnedShortcut: boolean) {
+    Row({ space: 2 }) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        Column({ space: 2 }) {
+          WorkbenchIcon({ name: task.pinned ? 'unpin' : 'pin', iconSize: 15, strokeWidth: 1.4 })
+          Text(task.pinned ? '取消置顶' : '置顶').fontSize(10).fontColor($r('app.color.text_secondary'))
+        }
+      }.id((pinnedShortcut ? 'pinned-session-swipe-pin-' : 'session-swipe-pin-') + task.id).width(60).height(pinnedShortcut ? 56 : 44).padding(0).borderRadius(6)
+        .backgroundColor($r('app.color.component_highlight')).enabled(!this.actionBusy)
+        .accessibilityText(task.pinned ? '取消置顶' : '置顶会话')
+        .onClick(() => { this.scroller.closeAllSwipeActions(); this.onTogglePin(task); })
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        Column({ space: 2 }) {
+          WorkbenchIcon({ name: 'archive', iconSize: 15, strokeWidth: 1.4 })
+          Text('归档').fontSize(10).fontColor($r('app.color.text_secondary'))
+        }
+      }.id((pinnedShortcut ? 'pinned-session-swipe-archive-' : 'session-swipe-archive-') + task.id).width(52).height(pinnedShortcut ? 56 : 44).padding(0).borderRadius(6)
+        .backgroundColor($r('app.color.component_inset')).enabled(!this.actionBusy)
+        .accessibilityText('归档会话')
+        .onClick(() => { this.scroller.closeAllSwipeActions(); this.onArchiveTask(task); })
+    }.height(pinnedShortcut ? 56 : 44).padding({ left: 4 })
   }
+
   build() {
     List({ scroller: this.scroller, space: 0 }) {
       ForEach(this.rows, (row: ProjectNavigationRow) => {
-        ListItem() {
-          if (row.kind === 'global') this.globalRow()
-          else if (row.kind === 'host' && row.group) this.machineRow(row.group)
-          else if (row.kind === 'project' && row.project) this.projectRow(row.project)
-          else if (row.kind === 'task' && row.task) this.taskRow(row.task)
-          else this.emptyRow(row)
+        if ((row.kind === 'task' || row.kind === 'pinned-task') && row.task) {
+          ListItem() {
+            this.taskRow(row.task, row.task.scope === 'global' ? '全局会话' :
+              (row.group?.host.name ?? '已移除的机器') + ' · ' + (row.project?.name ?? row.task.project), row.kind === 'pinned-task')
+          }.width('100%').swipeAction({ end: () => { this.taskActions(row.task!, row.kind === 'pinned-task') }, edgeEffect: SwipeEdgeEffect.None })
+        } else ListItem() {
+          if (row.kind === 'pinned') this.pinnedRow()
+          else if (row.kind === 'pinned-empty') {
+            Text('左滑会话即可置顶').fontSize(11).fontColor($r('app.color.text_muted'))
+              .width('100%').height(32).textAlign(TextAlign.Start).padding({ left: 32 })
+          }
+          else if (row.kind === 'remote') this.sectionRow('remote', '远程机器')
+          else if (row.kind === 'global') this.sectionRow('global', '全局会话')
+          else if (row.kind === 'separator') {
+            Divider().strokeWidth(0.5).color($r('app.color.component_border')).opacity(0.55)
+              .margin({ left: 10, right: 8, top: 8, bottom: 8 })
+          }
+          else if (row.kind === 'host' && row.group) this.hostRow(row.group.host)
+          else if (row.kind === 'project' && row.project && row.group) this.projectRow(row.project, row.group.host)
+          else Text(row.project ? '暂无会话' : '暂无项目').fontSize(11).fontColor($r('app.color.text_muted'))
+            .width('100%').height(32).textAlign(TextAlign.Start).padding({ left: row.project ? 46 : 24 })
         }.width('100%')
       }, (row: ProjectNavigationRow) => row.id)
     }.id('project-navigation-tree').width('100%').height('100%').padding({ left: 8, right: 8, top: 4, bottom: 8 })

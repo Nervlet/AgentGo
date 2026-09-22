@@ -37,6 +37,7 @@ const hostEditorModel = loadEts('entry/src/main/ets/features/settings/model/Host
 }, observed);
 const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', {}, observed);
 const models = {
+  '../core/workspace/SessionDeletion': {sessionDeletionPending:()=>false},
   '../features/settings/model/HostEditorState': hostEditorModel,
   '../features/settings/model/SettingsEditorState': settingsEditorModel,
   '../core/agent/AgentAccount': agentAccountModel,
@@ -91,7 +92,7 @@ function harness() {
     load() { return plain(behavior.terminalPreferences); }
     save(value) { behavior.appearanceSave(value); calls.appearances.push(plain(value)); }
   }
-  class Scroller { scrollTo() {} scrollEdge() {} }
+  class Scroller { scrollTo() {} scrollEdge() {} closeAllSwipeActions() {} }
   const manager = {
     savedHostUpdated() {},
     state(id) { return terminalStates.get(id) ?? { phase: 'idle', generation: 0, hostId: '', credentialId: '' }; },
@@ -139,7 +140,9 @@ function harness() {
     '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
     '../features/chat/service/AttachmentFiles': { AttachmentFiles: class { async remove() {} } },
     '../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
-    '../features/workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: { dispose() {}, back: () => false, hostKey: host => JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]), detachHost: id => calls.workspaceDetaches.push(id) } },
+    '../features/workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: { dispose() {}, back: () => false,
+      open: (...args) => { assert.ok(behavior.workspaceHandle, 'Configure a workspace handle for this operation'); calls.workspaceOpen = args; return behavior.workspaceHandle; },
+      hostKey: host => JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]), detachHost: id => calls.workspaceDetaches.push(id) } },
     ...models,
     '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
       createData: (type, value) => ({ type, value }), getSystemPasteboard: () => ({ setData: async data => calls.copied.push(data) }) } },
@@ -163,7 +166,7 @@ function harness() {
   const storage = new Map();
   const module = { exports: {} };
   runInNewContext(compiled.outputText, {
-    exports: module.exports, Scroller, AppStorage: { setOrCreate: (key, value) => storage.set(key, plain(value)) }, Edge: { Top: 'top', Bottom: 'bottom' },
+    exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => storage.set(key, plain(value)) }, Edge: { Top: 'top', Bottom: 'bottom' },
     KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' }, Curve: { EaseOut: 'ease-out', Friction: 'friction' },
     setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
     clearTimeout(id) { timers.delete(id); },
@@ -401,11 +404,11 @@ test('independent layout controls preserve terminal data and the selected sessio
 test('management opened from project navigation returns to the list across both fold directions', () => {
   for (const [from, to] of [[480, 940], [940, 480], [480, 480]]) {
     const h = harness(); const state = h.open(); h.index.viewportWidth = from;
-    h.index.openTaskDrawer(); h.index.projectListMode = 'manage';
+    h.index.openTaskDrawer(); h.index.pinnedCollapsed = true;
     h.index.openManagement('task', state.tasks[1].id);
     assert.equal(h.index.selectedTaskId, state.selectedTaskId);
     h.index.viewportWidth = to; h.index.closeManagement();
-    assert.equal(h.index.managedKind, ''); assert.equal(h.index.projectListMode, 'manage');
+    assert.equal(h.index.managedKind, ''); assert.equal(h.index.pinnedCollapsed, true);
     assert.equal(to >= 792 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
     assert.equal(h.index.selectedTaskId, state.selectedTaskId);
     assert.deepEqual(h.calls.connects, []);
@@ -482,7 +485,7 @@ test('saving model accounts blocks exit and switching sessions until the editor 
 
 test('account refresh and per-session model selection never connect SSH or activate a different workspace tool', async () => {
   const h = harness(); const state = h.open(); const before = plain(h.index.workspaces);
-  h.behavior.accounts = [{ id: 'account-1', name: 'Development', provider: 'deepseek', model: 'deepseek-v4-flash',
+  h.behavior.accounts = [{ id: 'account-1', name: 'Development', provider: 'deepseek', model: 'deepseek-flash',
     baseUrl: 'https://api.example.test/v1', credentialId: 'agent-key-1', validation: 'unverified',
     createdAt: 1, updatedAt: 1, validatedAt: 0 }];
   await h.index.refreshAgentAccounts();
@@ -682,7 +685,7 @@ test('project editing and saving return to its originating list after a fold cha
 test('management remains in the sidebar while the right workspace keeps its session, tool and draft', () => {
   const h = harness(); const state = h.open(); h.index.viewportWidth = 940; h.index.toolsOpen = true;
   h.index.setDraft('keep this draft'); const before = plain(h.index.workspaces);
-  h.index.openTaskDrawer(); h.index.projectListMode = 'manage';
+  h.index.openTaskDrawer(); h.index.pinnedCollapsed = true;
   h.index.openManagement('task', state.tasks[1].id);
   assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.workspaceVisible(), true);
   assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.equal(h.index.task().draft, 'keep this draft');
@@ -971,11 +974,70 @@ test('global new session uses the active project or the only available project',
   assert.equal(h.index.task().projectId, state.projects[1].id); assert.equal(h.index.creationDialogOpen(), false);
 });
 
+test('the unified new-session entry opens a hidden draft in the current environment and keeps global sessions global', () => {
+  const h = harness(); const state = h.open();
+  h.index.tasks[0].messages = [{ id: 'first', role: 'user', text: 'Previous request', time: '10:00' }];
+  h.index.openNewConversation();
+  const projectDraft = h.index.task();
+  assert.equal(projectDraft.projectId, state.projects[0].id);
+  assert.equal(h.index.creationDialogOpen(), false);
+  assert.ok(!h.index.navigationRows().some(row => row.task?.id === projectDraft.id));
+  h.index.openGlobalTask(); h.index.setDraft('手机上的草稿');
+  const globalId = h.index.selectedTaskId; const taskCount = h.index.tasks.length;
+  h.index.openNewConversation();
+  assert.equal(h.index.selectedTaskId, globalId); assert.equal(h.index.task().scope, 'global');
+  assert.equal(h.index.task().draft, '手机上的草稿'); assert.equal(h.index.tasks.length, taskCount);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentSends, []);
+  const empty = harness(); empty.open(model.emptyWorkbench()); empty.index.openNewConversation();
+  assert.equal(empty.index.task().scope, 'global'); assert.equal(empty.index.creationDialogOpen(), false);
+});
+
+test('choosing a draft environment across fold changes preserves each project and global draft without publishing or sending them', () => {
+  const h = harness(); const state = h.open();
+  h.index.setDraft('第一个项目草稿');
+  h.index.tasks[1].draft = '第二个项目草稿';
+  const firstId = h.index.selectedTaskId; const terminalIds = h.index.workspaces.map(workspace => workspace.tabs[0].id);
+  assert.equal(h.index.canChooseSessionContext(), true);
+  for (const width of [390, 940, 680]) h.index.updateViewportWidth(width);
+  assert.equal(h.index.selectedTaskId, firstId); assert.equal(h.index.task().draft, '第一个项目草稿');
+  assert.equal(h.index.newTaskPageOpen, false);
+  h.index.chooseSessionProject(firstId, state.projects[1].id);
+  assert.equal(h.index.task().draft, '第二个项目草稿'); assert.equal(h.index.tasks.length, state.tasks.length);
+  h.index.chooseGlobalContext(h.index.selectedTaskId); h.index.setDraft('全局草稿');
+  const globalId = h.index.selectedTaskId;
+  h.index.chooseSessionProject(globalId, state.projects[0].id);
+  assert.equal(h.index.selectedTaskId, firstId); assert.equal(h.index.task().draft, '第一个项目草稿');
+  assert.equal(h.index.tasks.find(task => task.id === globalId).draft, '全局草稿');
+  assert.ok(!h.index.navigationRows().some(row => row.kind === 'task'));
+  assert.deepEqual(h.index.workspaces.map(workspace => workspace.tabs[0].id), terminalIds);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.agentSends, []);
+});
+
+test('environment selection is unavailable for established conversations, active work and attachment operations', () => {
+  for (const busy of ['agent', 'attachments', 'picker', 'fork', 'history']) {
+    const h = harness(); h.open();
+    if (busy === 'agent') h.index.agentView.busy = true;
+    if (busy === 'attachments') h.index.attachmentBusy = true;
+    if (busy === 'picker') h.index.attachmentPicking = true;
+    if (busy === 'fork') h.index.forkBusy = true;
+    if (busy === 'history') h.index.tasks[0].messages = [{ id: 'user', role: 'user', text: 'sent', time: '10:00' }];
+    const before = plain(h.index.snapshot());
+    h.index.chooseSessionProject(h.index.selectedTaskId, h.index.projects[1].id);
+    h.index.chooseGlobalContext(h.index.selectedTaskId);
+    assert.equal(h.index.canChooseSessionContext(), false); assert.equal(h.index.creationDialogOpen(), false);
+    assert.deepEqual(plain(h.index.snapshot()), before);
+  }
+  const h = harness(); h.open(); h.index.hosts[0].removed = true;
+  const before = plain(h.index.snapshot()); h.index.openNewConversation();
+  assert.deepEqual(plain(h.index.snapshot()), before); assert.match(h.calls.toasts.at(-1), /项目连接不可用/);
+});
+
 test('machine and project collapse persist without changing session, terminal, draft or fold preferences', () => {
   const h = harness(); const state = h.open(); h.index.tasks[0].draft = 'Do not lose this';
   h.index.wideToolsMaximized = false; h.index.splitRatio = 0.43;
   const tasks = plain(h.index.tasks), workspaces = plain(h.index.workspaces);
-  h.index.toggleMachine(state.hosts[0].id); h.index.toggleProject(state.projects[0].id);
+  h.index.toggleProject(state.projects[0].id);
+  h.index.toggleMachine(state.hosts[0].id);
   const navigation = plain(h.index.snapshot().projectNavigation);
   for (const width of [390, 940, 680, 390]) h.index.updateViewportWidth(width);
   assert.deepEqual(plain(h.index.snapshot().projectNavigation), navigation);
@@ -985,134 +1047,167 @@ test('machine and project collapse persist without changing session, terminal, d
   h.flushTimers(); assert.deepEqual(h.calls.saves.at(-1).projectNavigation, navigation);
 });
 
-test('creating from a machine presets its connection and cancellation preserves the navigation and current work', () => {
-  const h = harness(); const state = h.open(); const other = { ...state.hosts[0], id: 'second-machine', name: 'Second' };
-  h.index.hosts.push(other); h.index.collapsedHostIds = [other.id];
-  const before = plain(h.index.snapshot()); h.index.openProjectOnHost(other.id);
-  assert.equal(h.index.projectInDialog, true); assert.equal(h.index.projectInitialHostId, other.id);
-  h.index.updateViewportWidth(390); assert.equal(h.index.projectInitialHostId, other.id);
-  h.index.closeCreationDialog(); h.index.finishPendingNavigation();
-  assert.deepEqual(plain(h.index.snapshot()), before); assert.deepEqual(h.calls.connects, []);
-  h.index.openProjectOnHost('missing'); assert.equal(h.index.projectPageOpen, false);
+test('context project choices ignore stale tasks and preselect the explicitly chosen SSH machine for project creation', () => {
+  const h = harness(), state = h.open(), firstId = h.index.selectedTaskId;
+  const host = { ...state.hosts[0], id: 'other', name: 'Other SSH' }; h.index.hosts.push(host);
+  h.index.chooseSessionProject('stale-task', state.projects[1].id); assert.equal(h.index.selectedTaskId, firstId);
+  h.index.createContextProject(firstId, host.id); assert.equal(h.index.projectInitialHostId, host.id);
+  assert.equal(h.index.projectPageOpen, true); assert.equal(h.index.newTaskPageOpen, false);
+  assert.equal(h.index.selectedTaskId, firstId); assert.deepEqual(h.calls.agentSends, []);
 });
 
-test('restore and explicit session selection reveal their machine and project but foreground events respect manual collapse', async () => {
+test('branch selection checks current context and running sessions, and blocks sends until the checkout settles', async () => {
+  const h = harness(), state = h.open(); const calls = []; let finish;
+  h.behavior.workspaceHandle = { connection: { state: { phase: 'ready' } }, controller: {
+    branches: async () => ({ currentRef: 'refs/heads/main', head: 'abc', branches: [] }),
+    switchBranch: (...args) => { calls.push(args); return new Promise(resolve => { finish = resolve; }); }
+  } };
+  const taskId = h.index.selectedTaskId;
+  const choices = await h.index.loadContextBranches(taskId); assert.equal(choices.head, 'abc');
+  assert.equal(h.calls.workspaceOpen[1].id, state.hosts[0].id); assert.equal(h.calls.workspaceOpen[3], '~/first');
+  await assert.rejects(h.index.switchContextBranch('stale', 'refs/heads/feature', choices.currentRef, choices.head), /暂时不能/);
+  h.index.tasks[1].status = 'running';
+  await assert.rejects(h.index.switchContextBranch(taskId, 'refs/heads/feature', choices.currentRef, choices.head), /正在执行/);
+  assert.equal(calls.length, 0); h.index.tasks[1].status = 'idle';
+  const pending = h.index.switchContextBranch(taskId, 'refs/heads/feature', choices.currentRef, choices.head);
+  assert.equal(h.index.canChooseSessionContext(), false); await h.index.send(); assert.equal(h.calls.agentSends.length, 0);
+  assert.equal(h.index.contextSwitchHostId, state.hosts[0].id); assert.equal(calls.length, 1);
+  finish(); await pending; assert.equal(h.index.contextSwitchHostId, ''); assert.equal(h.index.canChooseSessionContext(), true);
+  h.behavior.workspaceHandle.controller.switchBranch = async () => { throw Error('dirty worktree'); };
+  await assert.rejects(h.index.switchContextBranch(taskId, 'refs/heads/feature', choices.currentRef, choices.head), /dirty/);
+  assert.equal(h.index.contextSwitchHostId, ''); assert.equal(h.index.task().projectId, state.projects[0].id);
+});
+
+test('project creation with pinned sessions collapsed presets the current machine and cancellation preserves navigation and current work', () => {
+  const h = harness(); const state = h.open(); const other = { ...state.hosts[0], id: 'second-machine', name: 'Second' };
+  h.index.hosts.push(other); h.index.collapsedHostIds = [other.id];
+  h.index.togglePinnedSessions();
+  const before = plain(h.index.snapshot()); h.index.openProject();
+  assert.equal(h.index.projectInDialog, true); assert.equal(h.index.projectInitialHostId, state.hosts[0].id);
+  h.index.updateViewportWidth(390); assert.equal(h.index.projectInitialHostId, state.hosts[0].id);
+  h.index.closeCreationDialog(); h.index.finishPendingNavigation();
+  assert.deepEqual(plain(h.index.snapshot()), before); assert.deepEqual(h.calls.connects, []);
+  assert.equal(h.index.pinnedCollapsed, true); assert.equal(h.index.projectPageOpen, false);
+});
+
+test('restore and explicit session selection reveal the project but foreground events respect manual collapse', async () => {
   const h = harness(); const state = fixture(); state.projectNavigation = { collapsedHostIds: [state.hosts[0].id], collapsedProjectIds: state.projects.map(p => p.id) };
   state.tasks[1].messages = [{ id: 'previous-question', role: 'user', text: 'Previous question', time: '09:00' }];
   h.behavior.load = async () => state; await h.index.restore();
   assert.ok(!h.index.collapsedHostIds.includes(state.hosts[0].id));
   assert.ok(!h.index.collapsedProjectIds.includes(state.projects[0].id)); assert.ok(h.index.collapsedProjectIds.includes(state.projects[1].id));
-  h.index.toggleMachine(state.hosts[0].id); h.index.workbenchForeground = true; h.index.onForegroundChanged();
-  assert.ok(h.index.collapsedHostIds.includes(state.hosts[0].id));
+  h.index.toggleProject(state.projects[0].id); h.index.workbenchForeground = true; h.index.onForegroundChanged();
+  assert.ok(h.index.collapsedProjectIds.includes(state.projects[0].id));
   h.index.selectTask(state.tasks[1]);
   assert.ok(!h.index.collapsedHostIds.includes(state.hosts[0].id)); assert.ok(!h.index.collapsedProjectIds.includes(state.projects[1].id));
   assert.equal(h.index.navigationRevealId, 'task-' + state.tasks[1].id);
 });
 
-test('machine management opens the existing connection editor and returns to the same workspace', () => {
+test('machine settings open the connection editor and return to the same workspace', () => {
   const h = harness(); const state = h.open(); const before = plain(h.index.snapshot());
-  h.index.manageMachine(state.hosts[0]); assert.equal(h.index.hostEditor.id, state.hosts[0].id);
+  h.index.openHost(state.hosts[0]); assert.equal(h.index.hostEditor.id, state.hosts[0].id);
   assert.equal(h.index.activeSettingsPage(), 'host'); h.index.returnFromSettingsPage();
   assert.equal(h.index.settingsPages.length, 0); assert.deepEqual(plain(h.index.snapshot()), before);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
 });
 
 
-test('project list modes keep the current work, group expansion and fold preferences unchanged', () => {
+test('pinned disclosure preserves the tree, current work and layout while saving only its collapse preference', () => {
   for (const width of [400, 940]) {
     const h = harness(); const state = h.open(); h.index.viewportWidth = width;
     h.index.openTaskDrawer(); h.index.restoreWorkspace(); h.index.setDraft('unfinished request');
     h.index.collapsedHostIds = [state.hosts[0].id]; h.index.collapsedProjectIds = [state.projects[1].id];
     h.index.splitRatio = 0.43; h.index.railHidden = true;
     const before = plain(h.index.snapshot());
-    for (const [mode, title] of [['manage', '管理项目'], ['projects', '项目'], ['archives', '归档'], ['projects', '项目']]) {
-      h.index.changeProjectListMode(mode);
-      assert.equal(h.index.projectListMode, mode); assert.equal(h.index.projectListTitle(), title);
+    const tree = plain(h.index.navigationRows().filter(row => !row.kind.startsWith('pinned')));
+    for (const collapsed of [true, false]) {
+      h.index.togglePinnedSessions();
+      const expected = { ...before, projectNavigation: { ...before.projectNavigation, pinnedCollapsed: collapsed } };
+      assert.equal(h.index.pinnedCollapsed, collapsed);
       assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
-      assert.deepEqual(plain(h.index.snapshot()), before);
+      assert.deepEqual(plain(h.index.snapshot()), expected);
+      assert.deepEqual(plain(h.index.navigationRows().filter(row => !row.kind.startsWith('pinned'))), tree);
       assert.equal(h.index.toolsOpen, true); assert.equal(h.index.wideToolsMaximized, false);
       assert.equal(h.index.splitRatio, 0.43); assert.equal(h.index.railHidden, true);
       h.index.updateViewportWidth(width === 400 ? 940 : 400); h.index.updateViewportWidth(width);
-      assert.equal(h.index.projectListMode, mode); assert.deepEqual(plain(h.index.snapshot()), before);
+      assert.equal(h.index.pinnedCollapsed, collapsed); assert.deepEqual(plain(h.index.snapshot()), expected);
+      h.flushTimers(); assert.equal(h.calls.saves.at(-1).projectNavigation.pinnedCollapsed, collapsed);
     }
     assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.writes, []);
     assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.agentDisconnects, []);
   }
 });
 
-test('system back leaves archive or management before dismissing the narrow drawer and never closes its tools', () => {
-  for (const width of [400, 940]) for (const mode of ['manage', 'archives']) {
-    const h = harness(); const state = h.open(); h.index.viewportWidth = width;
-    h.index.restoreWorkspace(); h.index.openTaskDrawer(); h.index.changeProjectListMode(mode);
-    const before = plain(h.index.snapshot());
-    assert.equal(h.index.onBackPress(), true);
-    assert.equal(h.index.projectListMode, 'projects'); assert.equal(h.index.toolsOpen, true);
-    assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
-    if (width < 792) {
-      assert.equal(h.index.onBackPress(), true);
-      assert.equal(h.index.taskDrawerVisible(), false); assert.equal(h.index.toolsOpen, true);
-    } else {
-      assert.equal(h.index.backFromProjectList(), false, 'ordinary docked navigation does not consume workspace back');
-      assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.toolsOpen, true);
-    }
-    assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(plain(h.index.snapshot()), before);
+test('pinned disclosure handles a temporarily detached controller and does not reset list scroll', () => {
+  const h = harness(); h.open(); const before = plain(h.index.snapshot()); let scrolls = 0;
+  h.index.projectNavigationScroller = { closeAllSwipeActions() { throw Error('100004: not bound'); }, scrollTo() { scrolls++; } };
+  assert.doesNotThrow(() => h.index.togglePinnedSessions()); assert.equal(h.index.pinnedCollapsed, true);
+  assert.doesNotThrow(() => h.index.togglePinnedSessions()); assert.equal(h.index.pinnedCollapsed, false);
+  assert.equal(scrolls, 0); assert.deepEqual(plain(h.index.snapshot()), before);
+});
+
+test('system back dismisses the narrow drawer directly, without a pinned-list navigation step', () => {
+  for (const collapsed of [false, true]) {
+    const h = harness(); h.open(); h.index.viewportWidth = 400; h.index.pinnedCollapsed = collapsed;
+    h.index.restoreWorkspace(); h.index.openTaskDrawer(); const before = plain(h.index.snapshot());
+    assert.equal(h.index.onBackPress(), true); assert.equal(h.index.taskDrawerVisible(), false);
+    assert.equal(h.index.toolsOpen, true); assert.equal(h.index.pinnedCollapsed, collapsed);
+    assert.deepEqual(plain(h.index.snapshot()), before);
+    h.index.updateViewportWidth(940); h.index.openTaskDrawer();
+    assert.equal(h.index.backFromProjectList(), false, 'docked navigation leaves back to the workspace');
+    assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.pinnedCollapsed, collapsed);
     assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
   }
 });
 
-test('a hidden project list cannot consume back and reopening keeps its list mode', () => {
-  for (const width of [400, 940]) for (const mode of ['manage', 'archives']) {
-    const h = harness(); h.open(); h.index.viewportWidth = width;
-    h.index.openTaskDrawer(); h.index.changeProjectListMode(mode); h.index.closeProjectNavigation();
-    assert.equal(h.index.backFromProjectList(), false);
-    assert.equal(h.index.projectListMode, mode);
-    h.index.openTaskDrawer(); assert.equal(h.index.projectListMode, mode);
+test('a hidden sidebar cannot consume back and reopening keeps its pinned disclosure state', () => {
+  for (const width of [400, 940]) for (const collapsed of [false, true]) {
+    const h = harness(); h.open(); h.index.viewportWidth = width; h.index.pinnedCollapsed = collapsed;
+    h.index.openTaskDrawer(); h.index.closeProjectNavigation();
+    assert.equal(h.index.backFromProjectList(), false); assert.equal(h.index.pinnedCollapsed, collapsed);
+    h.index.openTaskDrawer(); assert.equal(h.index.pinnedCollapsed, collapsed);
     assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
     assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
   }
 });
 
-test('detail back returns to its originating list mode and still guards an unsaved rename', () => {
-  for (const width of [400, 940]) for (const mode of ['projects', 'manage', 'archives']) {
-    const h = harness(); const state = h.open(); h.index.viewportWidth = width;
-    h.index.restoreWorkspace(); h.index.openTaskDrawer(); h.index.changeProjectListMode(mode);
+test('detail back preserves pinned disclosure and still guards an unsaved rename', () => {
+  for (const width of [400, 940]) for (const collapsed of [false, true]) {
+    const h = harness(); const state = h.open(); h.index.viewportWidth = width; h.index.pinnedCollapsed = collapsed;
+    h.index.restoreWorkspace(); h.index.openTaskDrawer();
     h.index.openManagement('task', state.tasks[1].id); h.index.managedName = 'unsaved rename';
     const before = plain(h.index.snapshot());
     assert.equal(h.index.onBackPress(), true);
     assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.managedKind, 'task');
-    assert.equal(h.index.projectListMode, mode); assert.equal(h.index.toolsOpen, true);
+    assert.equal(h.index.pinnedCollapsed, collapsed); assert.equal(h.index.toolsOpen, true);
     h.index.cancelPendingNavigation(); assert.equal(h.index.managedName, 'unsaved rename');
     h.index.onBackPress(); h.index.finishPendingNavigation();
     assert.equal(h.index.managedKind, ''); assert.equal(h.index.leaveConfirm, false);
-    assert.equal(h.index.projectListMode, mode);
+    assert.equal(h.index.pinnedCollapsed, collapsed);
     assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), true);
     assert.equal(h.index.toolsOpen, true); assert.deepEqual(plain(h.index.snapshot()), before);
     assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
   }
 });
 
-test('settings exit restores the source list mode and sidebar visibility across nesting and fold changes', () => {
+test('settings exit preserves pinned disclosure and sidebar visibility across nesting and fold changes', () => {
   for (const [from, to] of [[400, 400], [940, 940], [400, 940], [940, 400]]) {
-    for (const mode of ['projects', 'manage', 'archives']) for (const visible of [false, true]) for (const exit of ['exit', 'back']) {
-      const h = harness(); h.open(); h.index.viewportWidth = from;
-      h.index.restoreWorkspace(); h.index.openTaskDrawer(); h.index.changeProjectListMode(mode);
+    for (const collapsed of [false, true]) for (const visible of [false, true]) for (const exit of ['exit', 'back']) {
+      const h = harness(); h.open(); h.index.viewportWidth = from; h.index.pinnedCollapsed = collapsed;
+      h.index.restoreWorkspace(); h.index.openTaskDrawer();
       if (!visible) h.index.closeProjectNavigation();
       const before = plain(h.index.snapshot());
       h.index.openSettings(); assert.ok(h.index.settingsPages.length > 0);
-      h.index.openSettingsPage('plugins');
-      assert.equal(h.index.activeSettingsPage(), 'plugins');
+      h.index.openSettingsPage('plugins'); assert.equal(h.index.activeSettingsPage(), 'plugins');
       h.index.updateViewportWidth(to);
       if (exit === 'exit') {
-        h.index.exitSettings();
-        assert.equal(h.index.settingsEditors.pluginsLeaveRequest, 1);
+        h.index.exitSettings(); assert.equal(h.index.settingsEditors.pluginsLeaveRequest, 1);
         h.index.finishPendingNavigation(); // Plugin editor authorizes departure after checking drafts.
       } else {
         for (let i = 0; i < 5 && h.index.settingsPages.length > 0; i++) h.index.returnFromSettingsPage();
       }
-      assert.equal(h.index.settingsPages.length, 0);
-      assert.equal(h.index.projectListMode, mode);
-      assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), visible,
-        mode + ' sidebar visibility after settings ' + exit + ' from ' + from + ' to ' + to);
+      assert.equal(h.index.settingsPages.length, 0); assert.equal(h.index.pinnedCollapsed, collapsed);
+      assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), visible);
       assert.equal(h.index.pinnedProjectsVisible(), visible && to >= 792);
       assert.equal(h.index.taskDrawerVisible(), visible && to < 792);
       assert.equal(h.index.toolsOpen, true); assert.equal(h.index.wideToolsMaximized, false);
@@ -1122,6 +1217,19 @@ test('settings exit restores the source list mode and sidebar visibility across 
   }
 });
 
+test('selecting a pinned shortcut leaves its machine collapsed and reveals the shortcut, not a duplicate tree row', () => {
+  const h = harness(); const state = h.open(); const task = state.tasks[1];
+  task.pinned = true; task.messages = [{ id: 'question', role: 'user', text: 'Question', time: '09:00' }];
+  h.index.collapsedHostIds = [task.hostId]; h.index.collapsedProjectIds = [task.projectId];
+  h.index.selectTask(task, true);
+  assert.equal(h.index.selectedTaskId, task.id); assert.equal(h.index.navigationRevealId, 'pinned-task-' + task.id);
+  assert.deepEqual(plain(h.index.collapsedHostIds), [task.hostId]);
+  assert.deepEqual(plain(h.index.collapsedProjectIds), [task.projectId]);
+  assert.ok(h.index.navigationRows().some(row => row.id === h.index.navigationRevealId));
+  h.index.togglePinnedSessions(); assert.equal(h.index.selectedTaskId, task.id);
+  assert.ok(!h.index.navigationRows().some(row => row.kind === 'pinned-task'));
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
 
 test('session entry requests one resume opportunity but repeated Watch property-name calls do not', () => {
   const h = harness(); const state = h.open();
@@ -1599,4 +1707,31 @@ test('instructions navigation delegates to its editor instead of showing the gen
   assert.equal(h.index.activeSettingsPage(),'agents');assert.equal(h.calls.toasts.length,0);
   h.index.cancelPendingNavigation();
  }
+});
+
+test('remote and global disclosure survives folding and settings without changing sessions or drafts', () => {
+  const h=harness();h.open();h.index.setDraft('keep draft');
+  const before=plain(h.index.snapshot());
+  h.index.toggleSidebarSection('remote');h.index.toggleSidebarSection('global');
+  for (const width of [400,940,400]) h.index.updateViewportWidth(width);
+  h.index.openSettings();h.index.exitSettings();
+  assert.equal(h.index.remoteCollapsed,true);assert.equal(h.index.globalCollapsed,true);
+  const after=plain(h.index.snapshot());
+  assert.deepEqual(after,{...before,projectNavigation:{...before.projectNavigation,remoteCollapsed:true,globalCollapsed:true}});
+  h.flushTimers();assert.equal(h.calls.saves.at(-1).projectNavigation.globalCollapsed,true);
+  assert.deepEqual(h.calls.connects,[]);assert.deepEqual(h.calls.closes,[]);
+});
+
+test('explicit terminal entry requests focus once per click, while tool changes and typing cancel a pending request', () => {
+  const h=harness();const state=h.open();const before=plain(h.index.tasks);
+  h.index.openTool('terminal',true);const id=h.index.workspace().activeTabId;
+  assert.equal(h.index.terminalFocusTarget,id);const first=h.index.terminalFocusRequest;assert.ok(first>0);
+  h.index.selectTool(id);assert.equal(h.index.terminalFocusRequest,first+1);assert.equal(h.index.terminalFocusTarget,id);
+  h.index.openTool('git');assert.equal(h.index.terminalFocusTarget,'');
+  h.index.selectTool(id);h.index.setDraft('typing chat');assert.equal(h.index.terminalFocusTarget,'');
+  h.index.selectTool(id);h.index.openSettings();assert.equal(h.index.terminalFocusTarget,'');h.index.exitSettings();
+  const requests=h.index.terminalFocusRequest;h.index.updateViewportWidth(400);h.index.updateViewportWidth(940);
+  assert.equal(h.index.terminalFocusRequest,requests);assert.equal(h.index.terminalFocusTarget,'');
+  assert.equal(h.index.selectedTaskId,state.selectedTaskId);assert.equal(h.index.task().draft,'typing chat');
+  assert.deepEqual(h.calls.closes,[]);
 });

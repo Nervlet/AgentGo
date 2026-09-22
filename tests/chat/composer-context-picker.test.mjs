@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { test } from 'node:test';
+const require = createRequire(import.meta.url);
+const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
+const plain = value => JSON.parse(JSON.stringify(value));
+function picker() {
+  const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ComposerContextPicker.ets', import.meta.url), 'utf8');
+  const logic = source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '').replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
+    .replace(/@Watch\([^\r\n)]*\)[ \t]*/g, '').replace(/@(Component|Prop|State)\b[ \t]*/g, '')
+    .replace(/^export struct ComposerContextPicker\s*\{/m, 'export class ComposerContextPicker {');
+  const compiled = ts.transpileModule(logic, { fileName: 'ComposerContextPicker.logic.ts', reportDiagnostics: true,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
+  assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
+  const module = { exports: {} };
+  runInNewContext(compiled.outputText, { module, exports: module.exports, Scroller: class { scrollTo() {} } });
+  const p = new module.exports.ComposerContextPicker(); p.taskId = 'a'; p.hostId = 'h1'; p.selectionEnabled = true;
+  return p;
+}
+function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
+
+test('browsing a machine is provisional and filters project identities without altering the current environment', () => {
+  const p = picker(); let switches = 0; p.onProject = () => switches++; p.onGlobal = () => switches++;
+  p.hosts = [{ id: 'h1', name: 'Dev', hostname: 'dev' }, { id: 'h2', name: 'Remote', hostname: 'remote' }, { id: 'old', name: 'Old', removed: true }];
+  p.projects = [
+    { id: 'p1', name: 'App', locations: [{ hostId: 'h1', directory: '/first' }] },
+    { id: 'p2', name: 'App', locations: [{ hostId: 'h2', directory: '/second' }] },
+    { id: 'p3', name: 'Archived', archived: true, locations: [{ hostId: 'h2', directory: '/old' }] }
+  ]; p.projectId = 'p1';
+  p.open('machine'); p.browse('h2');
+  assert.equal(p.menu, 'project'); assert.equal(p.hostLabel(), 'Remote');
+  assert.deepEqual(plain(p.matchingProjects()).map(project => project.id), ['p2']);
+  for (const width of [390, 980, 270]) { p.availableWidth = width; assert.equal(p.menu, 'project'); assert.equal(p.browsingHostId, 'h2'); assert.ok(p.menuWidth() <= width); }
+  assert.equal(switches, 0); assert.equal(p.hostId, 'h1'); assert.equal(p.projectId, 'p1');
+  p.close(); p.open('project'); assert.equal(p.browsingHostId, 'h1');
+  p.query = '/FIRST'; assert.deepEqual(plain(p.matchingProjects()).map(project => project.id), ['p1']);
+  p.query = ''; assert.equal(p.matchingHosts().length, 2);
+});
+
+test('closing, hiding or switching session ignores late branch responses and keeps the next menu intact', async () => {
+  for (const change of ['close', 'task', 'hide']) {
+    const p = picker(), d = deferred(); p.onBranches = () => d.promise;
+    const reading = p.loadBranches(); assert.equal(p.loading, true);
+    if (change === 'close') p.close();
+    if (change === 'task') { p.taskId = 'b'; p.taskChanged(); }
+    if (change === 'hide') { p.visible = false; p.visibilityChanged(); }
+    p.open('machine'); d.resolve({ currentRef: 'old', head: 'old', branches: [{ ref: 'old', name: 'old' }] }); await reading;
+    assert.equal(p.choices.branches.length, 0); assert.equal(p.error, ''); assert.equal(p.loading, false); assert.equal(p.menu, 'machine');
+  }
+});
+
+test('only the latest branch read publishes and a failed read remains retryable', async () => {
+  const p = picker(), old = deferred(), recent = deferred(); let count = 0;
+  p.onBranches = () => (++count === 1 ? old.promise : recent.promise);
+  const first = p.loadBranches(), second = p.loadBranches();
+  recent.resolve({ currentRef: 'new', head: 'new', branches: [] }); await second;
+  old.reject(Error('old failure')); await first; assert.equal(p.choices.head, 'new'); assert.equal(p.error, '');
+  p.onBranches = async () => { throw Error('offline'); }; await p.loadBranches(); assert.equal(p.error, 'offline'); assert.equal(p.loading, false);
+  p.onBranches = async () => ({ currentRef: 'main', head: 'current', branches: [] }); await p.loadBranches(); assert.equal(p.error, '');
+});
+
+test('branch choice is single flight, retains remote errors and cannot mutate a locked session', async () => {
+  const p = picker(), d = deferred(), calls = []; p.menu = 'branch';
+  p.choices = { currentRef: 'refs/heads/main', head: 'abc', branches: [] };
+  const feature = { ref: 'refs/heads/feature', name: 'feature', remote: false };
+  p.onBranch = (...args) => { calls.push(args); return d.promise; };
+  const switching = p.selectBranch(feature); await p.selectBranch(feature);
+  assert.equal(calls.length, 1); assert.deepEqual(calls[0], ['a', feature.ref, 'refs/heads/main', 'abc']);
+  d.reject(Error('uncommitted changes')); await switching;
+  assert.equal(p.menu, 'branch'); assert.equal(p.error, 'uncommitted changes'); assert.equal(p.switching, false);
+  p.selectionEnabled = false; await p.selectBranch(feature); assert.equal(calls.length, 1);
+  p.selectionEnabled = true; p.onBranch = async () => {}; await p.selectBranch(feature); assert.equal(p.menu, '');
+});
+
+test('a late checkout result cannot close or contaminate another session menu', async () => {
+  const p = picker(), d = deferred(); p.onBranch = () => d.promise;
+  const switching = p.selectBranch({ ref: 'refs/heads/feature' });
+  p.taskId = 'b'; p.taskChanged(); p.open('project');
+  d.reject(Error('old failure')); await switching;
+  assert.equal(p.menu, 'project'); assert.equal(p.error, ''); assert.equal(p.switching, false);
+});

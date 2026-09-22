@@ -87,6 +87,7 @@ export interface TaskSession {
   messages: ChatMessage[];
   reviewed: boolean;
   archived?: boolean;
+  pinned?: boolean;
 }
 
 export interface ToolSession {
@@ -119,6 +120,9 @@ export interface ProjectWorkspace {
 export interface ProjectNavigationState {
   collapsedHostIds: string[];
   collapsedProjectIds: string[];
+  pinnedCollapsed?: boolean;
+  remoteCollapsed?: boolean;
+  globalCollapsed?: boolean;
 }
 
 export interface PersistedWorkbench {
@@ -289,10 +293,10 @@ function toolLabel(kind: ToolKind): string {
 /** Permanent tool destinations are independent of the sessions opened inside them. */
 export function toolRailEntries(): ToolRailEntry[] {
   return [
-    { id: TERMINAL_GROUP_ID, kind: 'terminal', label: '终端' },
-    { id: 'git-group', kind: 'git', label: 'Git 图' },
+    { id: 'tree-group', kind: 'tree', label: '文件浏览' },
     { id: 'diff-group', kind: 'diff', label: 'Diff' },
-    { id: 'tree-group', kind: 'tree', label: '文件浏览' }
+    { id: 'git-group', kind: 'git', label: 'Git 图' },
+    { id: TERMINAL_GROUP_ID, kind: 'terminal', label: '终端' }
   ];
 }
 
@@ -375,5 +379,5 @@ export function newWorkspace(hostId: string, directory: string): ProjectWorkspac
     id: workspaceKey(hostId, directory), hostId: hostId,
     directory: directory.trim(), tabs: [], activeTabId: ''
   };
-  return addTool(workspace, 'terminal');
+  return addTool(workspace, 'tree');
 }

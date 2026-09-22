@@ -11,6 +11,11 @@ const finished = new Set(['run.completed','run.failed','run.stopped','run.interr
 export class EventStore extends EventEmitter {
   constructor(dataDir) {
     super(); this.root = privateDirectory(path.join(dataDir, 'sessions')); this.sessions = new Map();
+    this.deletedRoot = privateDirectory(path.join(dataDir, 'deleted-sessions'));
+    // IDs alone prevent stale clients from recreating erased conversations; no history is retained.
+    for (const name of fs.readdirSync(this.deletedRoot)) {
+      if (/^[A-Za-z0-9_-]{1,100}$/.test(name)) fs.rmSync(this.directory(name), {recursive:true, force:true});
+    }
     for (const item of fs.readdirSync(this.root, { withFileTypes: true })) {
       if (!item.isDirectory() || !/^[A-Za-z0-9_-]{1,100}$/.test(item.name)) continue;
       const file = path.join(this.root, item.name, 'events.jsonl');
@@ -38,7 +43,7 @@ export class EventStore extends EventEmitter {
     return { snapshot: { sessionId, cwd: '', projectId: '', title: '', status: 'idle', activeRunId: null, latestSeq: 0, updatedAt: '', messages: [], queue: [], activity: {type:'idle'} }, events: [], bytes: 0, requests: new Map() };
   }
   directory(sessionId) { return path.join(this.root, identifier(sessionId)); }
-  record(sessionId) { const record = this.sessions.get(identifier(sessionId)); if (!record) fail('SESSION_NOT_FOUND', '会话不存在'); return record; }
+  record(sessionId) { if (fs.existsSync(path.join(this.deletedRoot, identifier(sessionId)))) fail('SESSION_DELETED', '此会话已彻底删除'); const record = this.sessions.get(identifier(sessionId)); if (!record) fail('SESSION_NOT_FOUND', '会话不存在'); return record; }
   snapshot(sessionId) { return structuredClone(this.record(sessionId).snapshot); }
   eventsAfter(sessionId, afterSeq) {
     const record=this.record(sessionId);
@@ -48,7 +53,8 @@ export class EventStore extends EventEmitter {
   }
   list() { return [...this.sessions.values()].map(({snapshot:s}) => ({sessionId:s.sessionId,cwd:s.cwd,projectId:s.projectId,title:s.title,status:s.status,latestSeq:s.latestSeq,updatedAt:s.updatedAt})); }
   ensure(params) {
-    const sessionId = identifier(params.sessionId); const cwd = canonicalCwd(text(params.cwd, '目录', 4096));
+    const sessionId = identifier(params.sessionId);
+    if (fs.existsSync(path.join(this.deletedRoot, sessionId))) fail('SESSION_DELETED', '此会话已彻底删除，请新建会话'); const cwd = canonicalCwd(text(params.cwd, '目录', 4096));
     const existing = this.sessions.get(sessionId);
     if (existing) { if (existing.snapshot.cwd !== cwd) fail('SESSION_CONFLICT', '此会话已绑定其他目录'); return this.snapshot(sessionId); }
     if (this.sessions.size >= 200) fail('CAPACITY_EXCEEDED', '远端会话数量达到当前版本上限');
@@ -56,6 +62,22 @@ export class EventStore extends EventEmitter {
     try { this.append(sessionId, null, 'session.created', { cwd, projectId: typeof params.projectId === 'string' ? params.projectId.slice(0,200) : '', title: typeof params.title === 'string' ? params.title.slice(0,200) : path.basename(cwd) }); }
     catch(error) { this.sessions.delete(sessionId); throw error; }
     return this.snapshot(sessionId);
+  }
+  deleteSession(params) {
+    const sessionId = identifier(params.sessionId), record = this.sessions.get(sessionId);
+    const expectedProject = text(params.projectId, '项目标识', 200), suppliedCwd = text(params.cwd, '目录', 4096);
+    if (record) {
+      let expectedCwd; try { expectedCwd = canonicalCwd(suppliedCwd); } catch { expectedCwd = path.resolve(suppliedCwd); }
+      if (record.snapshot.projectId !== expectedProject || record.snapshot.cwd !== expectedCwd)
+        fail('SESSION_CONFLICT', '会话所属项目或目录不匹配，未删除');
+      if (record.snapshot.activeRunId) fail('RUN_ACTIVE', '当前会话仍有运行任务');
+    }
+    const marker = path.join(this.deletedRoot, sessionId);
+    // Persist the deletion intent before touching files. Retrying after disconnect or process death is safe.
+    if (!fs.existsSync(marker)) { durableAppend(marker, {deleted:true}); const fd=fs.openSync(this.deletedRoot,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);} }
+    fs.rmSync(this.directory(sessionId), {recursive:true, force:true});
+    this.sessions.delete(sessionId);
+    return {sessionId, deleted:true};
   }
   append(sessionId, runId, type, data) {
     const record = this.record(sessionId);
@@ -201,7 +223,7 @@ export class EventStore extends EventEmitter {
     const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(images.length?{images}:{}),...(operation==='compact'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images)}); return runId;
   }
   commitFork(stage,params,messages,fork){
-    const sessionId=identifier(params.sessionId);if(this.sessions.has(sessionId)||fs.existsSync(this.directory(sessionId)))fail('SESSION_CONFLICT','目标会话已存在');
+    const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');if(this.sessions.has(sessionId)||fs.existsSync(this.directory(sessionId)))fail('SESSION_CONFLICT','目标会话已存在');
     if(this.sessions.size>=200)fail('CAPACITY_EXCEEDED','远端会话数量达到当前版本上限');
     const record=this.emptyRecord(sessionId);const time=new Date().toISOString();
     const events=[{sessionId,runId:null,seq:1,type:'session.created',time,data:{cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200)}},{sessionId,runId:null,seq:2,type:'session.forked',time,data:{messages,fork}}];

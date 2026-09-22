@@ -1,3 +1,5 @@
+import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
+import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { attachmentPrompt, attachmentTarget, attachmentImageInputs } from '../workspace/TaskAttachment';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -252,6 +254,7 @@ export class AgentRuntime {
     });
   }
   connect(task: TaskSession, host: HostProfile): Promise<void> {
+    if (sessionDeletionPending(task.id)) return Promise.reject(new Error('此会话正在删除'));
     const session = this.session(task.id); session.sourceTask = task; session.hostId = host.id;
     if (host.removed) { this.disconnect(task.id); return Promise.reject(new Error('请选择可用的真实 SSH 连接')); }
     if (!this.foregroundActive) return Promise.reject(new Error('请返回 App 后连接'));
@@ -829,6 +832,17 @@ export class AgentRuntime {
     session.rpc?.close(); session.channel?.close(); session.rpc = undefined; session.channel = undefined; session.busy = false;
     session.status = '已断开连接'; session.error = '远端任务继续执行，重新连接可同步结果'; this.publish(session);
   }
+  async deleteRemoteSession(task: TaskSession, host: HostProfile): Promise<void> {
+    const record = this.cache.get(task.id); const session = this.sessions.get(task.id);
+    if (session?.busy || session?.sending || session?.snapshot?.activeRunId || record.pending || record.control || record.fork)
+      throw new Error('此会话仍在执行或有待确认操作，请先恢复会话并处理完成');
+    this.disconnect(task.id);
+    const remote = new NetworkProxyRemote(this.context, (): void => {}, 'session.delete', 'session-delete');
+    try {
+      const result = await remote.request(host, 'session.delete', {sessionId: task.id, projectId: task.projectId, cwd: task.directory});
+      if (result.deleted !== true || result.sessionId !== task.id) throw new Error('远程未确认删除，手机记录已保留，请重试');
+    } finally { remote.dispose(); }
+  }
   assertCanForget(taskId: string): void {
     const record = this.cache.get(taskId);
     if (!record.enabled) return;
@@ -836,6 +850,9 @@ export class AgentRuntime {
     if (!session.connected || !session.snapshot) throw new Error('请先恢复并重连此会话，确认远端任务状态后再清理历史');
     if (session.busy || session.sending || session.snapshot.activeRunId || record.pending || record.control || record.fork)
       throw new Error('此会话仍有执行中或待确认的任务，请先处理完成再清理历史');
+  }
+  eraseLocalHistory(taskId: string): void {
+    this.disconnect(taskId); this.cache.remove(taskId); this.sessions.delete(taskId);
   }
   forget(taskId: string): void {
     this.disconnect(taskId); this.sessions.delete(taskId);

@@ -177,10 +177,10 @@ test('replayed acceptance after a draft was cleared is a no-op and whitespace-on
 });
 
 test('local task metadata survives projection rather than being replaced by remote session metadata', () => {
-  const original = task({ agent: 'Codex', reviewed: false, archived: false });
+  const original = task({ agent: 'Codex', reviewed: false, archived: false, pinned: true });
   const next = project(original, snapshot({ status: 'running' }));
   for (const key of ['id', 'title', 'hostId', 'project', 'projectId', 'locationId', 'directory',
-    'agent', 'reviewed', 'archived']) assert.equal(next[key], original[key], key);
+    'agent', 'reviewed', 'archived', 'pinned']) assert.equal(next[key], original[key], key);
   const historical = task({ archived: undefined });
   assert.equal(project(historical, snapshot()).archived, undefined);
 });

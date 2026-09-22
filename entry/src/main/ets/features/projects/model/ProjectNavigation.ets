@@ -1,8 +1,6 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, ProjectNavigationState, isTaskDraft } from '../../../core/workspace/WorkbenchModels';
 
-export type ProjectListMode = 'projects' | 'manage' | 'archives';
-
 export interface ProjectHostGroup {
   id: string;
   host: HostProfile;
@@ -11,10 +9,40 @@ export interface ProjectHostGroup {
 
 export interface ProjectNavigationRow {
   id: string;
-  kind: 'host' | 'project' | 'task' | 'empty' | 'global';
+  kind: 'host' | 'project' | 'task' | 'empty' | 'global' | 'pinned' | 'pinned-task' | 'pinned-empty' | 'remote' | 'separator';
+  count?: number;
   group?: ProjectHostGroup;
   project?: ProjectProfile;
   task?: TaskSession;
+}
+
+/** Pinned conversations remain independent of the tree's expanded/collapsed state. */
+export function pinnedSessionRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[]): ProjectNavigationRow[] {
+  return tasks.filter((task: TaskSession) => task.pinned === true && !task.archived && !isTaskDraft(task) &&
+    (task.scope === 'global' || projects.some((project: ProjectProfile) => project.id === task.projectId && !project.archived)))
+    .map((task: TaskSession): ProjectNavigationRow => {
+      const project = projects.find((item: ProjectProfile) => item.id === task.projectId);
+      const host = hosts.find((item: HostProfile) => item.id === task.hostId);
+      return { id: 'pinned-task-' + task.id, kind: 'pinned-task', task, project,
+        group: host ? { id: host.id, host, projects: project ? [project] : [] } : undefined };
+    });
+}
+
+/** Pinned shortcuts and the machine tree share one list, with independent disclosure state. */
+export function sidebarNavigationRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[],
+  navigation: ProjectNavigationState): ProjectNavigationRow[] {
+  const pinned = pinnedSessionRows(hosts, projects, tasks);
+  const rows: ProjectNavigationRow[] = [{ id: 'pinned-sessions', kind: 'pinned', count: pinned.length }];
+  if (!navigation.pinnedCollapsed) {
+    if (pinned.length > 0) rows.push(...pinned);
+    else rows.push({ id: 'pinned-empty', kind: 'pinned-empty' });
+  }
+  const tree = projectNavigationRows(projectHostGroups(hosts, projects, tasks, false), tasks, navigation, false, false);
+  rows.push({ id: 'separator-remote', kind: 'separator' }, { id: 'remote-machines', kind: 'remote' });
+  if (!navigation.remoteCollapsed) rows.push(...tree.filter((row: ProjectNavigationRow) => row.kind !== 'global' && row.task?.scope !== 'global'));
+  rows.push({ id: 'separator-global', kind: 'separator' }, { id: 'global-sessions', kind: 'global' });
+  if (!navigation.globalCollapsed) rows.push(...tree.filter((row: ProjectNavigationRow) => row.task?.scope === 'global'));
+  return rows;
 }
 
 export function projectHostId(project: ProjectProfile): string {
@@ -51,7 +79,7 @@ export function projectNavigationRows(groups: ProjectHostGroup[], tasks: TaskSes
       children.forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', group, project, task }));
     });
   });
-  // Global sessions are independent of the machine tree and always follow it.
+  // Global sessions are independent of project groups and always follow them.
   const globalTasks = tasks.filter((task: TaskSession) => task.scope === 'global' &&
     (archived ? task.archived === true : !task.archived) && (archived || manage || !isTaskDraft(task)));
   if (!archived || globalTasks.length > 0) rows.push({ id: 'global-sessions', kind: 'global' });
@@ -64,13 +92,14 @@ export function cleanProjectNavigation(value: ProjectNavigationState, hosts: Hos
     collapsedHostIds: value.collapsedHostIds.filter((id: string, index: number) => value.collapsedHostIds.indexOf(id) === index &&
       hosts.some((host: HostProfile) => host.id === id)),
     collapsedProjectIds: value.collapsedProjectIds.filter((id: string, index: number) => value.collapsedProjectIds.indexOf(id) === index &&
-      projects.some((project: ProjectProfile) => project.id === id))
+      projects.some((project: ProjectProfile) => project.id === id)),
+    pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: value.remoteCollapsed, globalCollapsed: value.globalCollapsed
   };
 }
 
 export function revealProjectNavigation(value: ProjectNavigationState, project: ProjectProfile): ProjectNavigationState {
   return { collapsedHostIds: value.collapsedHostIds.filter((id: string) => id !== projectHostId(project)),
-    collapsedProjectIds: value.collapsedProjectIds.filter((id: string) => id !== project.id) };
+    collapsedProjectIds: value.collapsedProjectIds.filter((id: string) => id !== project.id), pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: false, globalCollapsed: value.globalCollapsed };
 }
 
 export function restoreProjectNavigation(value: ProjectNavigationState | undefined, hosts: HostProfile[], projects: ProjectProfile[],
@@ -82,7 +111,9 @@ export function restoreProjectNavigation(value: ProjectNavigationState | undefin
     collapsedProjectIds: projects.filter((project: ProjectProfile) => project.id !== (current?.id ?? groups[0]?.projects[0]?.id))
       .map((project: ProjectProfile) => project.id) };
   const clean = cleanProjectNavigation(initial, hosts, projects);
-  return current ? revealProjectNavigation(clean, current) : clean;
+  const restored = current ? revealProjectNavigation(clean, current) : clean;
+  restored.remoteCollapsed = clean.remoteCollapsed;
+  return restored;
 }
 
 export function toggleNavigationId(ids: string[], id: string): string[] {

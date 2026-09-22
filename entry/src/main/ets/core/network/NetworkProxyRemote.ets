@@ -27,8 +27,11 @@ export class NetworkProxyRemote {
   private installations: RemoteInstallationCache;
   private trust: KnownHostsStore;
   private closed: boolean = false;
+  private capability: string;
+  private purpose: string;
   private progress: (targetId: string, message: string) => void;
-  constructor(context: common.UIAbilityContext, progress: (targetId: string, message: string) => void) {
+  constructor(context: common.UIAbilityContext, progress: (targetId: string, message: string) => void, capability: string = 'plugins.configure', purpose: string = 'network-proxy') {
+    this.capability = capability; this.purpose = purpose;
     this.context = context; this.installations = new RemoteInstallationCache(context);
     this.trust = new KnownHostsStore(context); this.progress = progress;
   }
@@ -75,7 +78,7 @@ export class NetworkProxyRemote {
       await new Promise<void>((resolve) => setTimeout(resolve, 300));
       return await this.attach(connection, installation, false);
     }
-    if (!hello.capabilities?.includes('plugins.configure')) throw new Error('请更新远端组件以启用网络代理插件');
+    if (!hello.capabilities?.includes(this.capability)) throw new Error('远端组件不支持此操作，请更新后重试');
     connection.ready = true;
     const disconnected = (): void => { if (connection.channel === channel) this.closeConnection(connection); };
     channel.done.then(disconnected, disconnected);
@@ -100,7 +103,7 @@ export class NetworkProxyRemote {
       current.interactionMessage = '';
       const bootstrap = new RemoteBootstrap(this.context, (onData: (data: string) => void): SshExecChannel =>
         this.channel(current, onData), (message: string): void => this.progress(host.id, message), this.installations,
-        undefined, (): boolean => this.closed, 'network-proxy-' + host.id);
+        undefined, (): boolean => this.closed, this.purpose + '-' + host.id);
       let installation = await bootstrap.cached(host);
       if (installation) {
         try { await this.attach(current, installation, true); }
@@ -116,7 +119,7 @@ export class NetworkProxyRemote {
       }
       bootstrap.remember(host, installation);
     }
-    if (!current.rpc || !current.ready) throw new Error('远端代理管理尚未连接');
+    if (!current.rpc || !current.ready) throw new Error('远端管理尚未连接');
     return await current.rpc.request(method, params, 90000);
   }
   dispose(): void {

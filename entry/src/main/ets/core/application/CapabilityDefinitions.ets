@@ -54,6 +54,9 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
           "type": "integer",
           "minimum": 1,
           "maximum": 100
+        },
+        "pinned": {
+          "type": "boolean"
         }
       },
       "required": [],
@@ -172,6 +175,28 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
       "required": [
         "sessionId",
         "archived"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pin_session",
+    "description": "置顶或取消置顶指定会话，不切换当前页面。仅可置顶未归档且已开始的会话。",
+    "scope": "session",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sessionId",
+        "pinned"
       ],
       "additionalProperties": false
     }

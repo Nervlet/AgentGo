@@ -61,5 +61,5 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     projectId: original.projectId, locationId: original.locationId, directory: original.directory,
     attachments: original.attachments ? accepted.attachments : undefined,
     forkDraft: original.forkDraft, forkOrigin: original.forkOrigin,
-    agent: original.agent, status, draft, messages, reviewed: original.reviewed, archived: original.archived };
+    agent: original.agent, status, draft, messages, reviewed: original.reviewed, archived: original.archived, pinned: original.pinned };
 }

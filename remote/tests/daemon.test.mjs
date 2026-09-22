@@ -24,7 +24,7 @@ test('phone transport detach preserves worker; reconnect replays tool output and
  await assert.rejects(first.call('session.list'),{code:'HANDSHAKE_REQUIRED'});await first.call('hello',{protocolVersion:1});
  await first.call('session.ensure',{sessionId:'task-1',cwd:root,title:'test'});
  await first.call('session.subscribe',{sessionId:'task-1',afterSeq:0});
- const run=await first.call('run.start',{sessionId:'task-1',requestId:'id-1',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'unused-test-only-key'}});
+ const run=await first.call('run.start',{sessionId:'task-1',requestId:'id-1',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'unused-test-only-key'}});
  first.socket.destroy();assert.equal(daemon.runs.active.size,1);
  children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:'persisted while offline'}});
  children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tool-1',toolName:'bash',input:{command:'pwd'}}});
@@ -94,7 +94,7 @@ test('atomic reconnect preserves a running task, offline output and tool progres
  const params={sessionId:'active-session',cwd:root,title:'Resume existing work'};
  const first=await connect(daemon.paths.socket);t.after(()=>first.socket.destroy());await first.call('hello',{protocolVersion:1});
  await first.call('session.resume',params);
- const accepted=await first.call('run.start',{sessionId:params.sessionId,requestId:'unique-prompt',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-v4-flash'},credential:{apiKey:'unused-test-only-key'}});
+ const accepted=await first.call('run.start',{sessionId:params.sessionId,requestId:'unique-prompt',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'unused-test-only-key'}});
  first.socket.destroy();assert.equal(daemon.runs.active.size,1);
  children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'answer',delta:'continued offline'}});
  children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tool',toolName:'bash',input:{command:'pwd'}}});
@@ -142,4 +142,35 @@ test('one connection can resume separate project sessions and detach one without
  assert.equal(restored.snapshot.messages[0].text,'first output while detached');
  assert.equal(second.messages[0].text,'second output still connected');
  assert.equal(client.events.length,3,'resuming one project does not replay either project history');
+});
+
+
+test('permanent session deletion removes Pi history, protects project files and prevents recreation',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-delete-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const cwd=path.join(root,'project');fs.mkdirSync(cwd);fs.writeFileSync(path.join(cwd,'code.ts'),'keep');
+ const daemon=await startDaemon({dataDir:path.join(root,'data')});t.after(()=>daemon.close());
+ const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());
+ const hello=await client.call('hello',{protocolVersion:1});assert.ok(hello.capabilities.includes('session.delete'));
+ const params={sessionId:'delete-me',projectId:'project-1',cwd};await client.call('session.resume',params);
+ const dir=daemon.store.directory(params.sessionId);fs.mkdirSync(path.join(dir,'pi'));fs.writeFileSync(path.join(dir,'pi','history.jsonl'),'private history');
+ await client.call('session.ensure',{sessionId:'keep-me',projectId:'project-1',cwd});
+ await assert.rejects(client.call('session.delete',{...params,projectId:'wrong'}),{code:'SESSION_CONFLICT'});
+ assert.equal(fs.existsSync(dir),true);await assert.rejects(client.call('session.delete',{...params,sessionId:'../project'}),{code:'INVALID_ARGUMENT'});
+ assert.deepEqual(await client.call('session.delete',params),{sessionId:params.sessionId,deleted:true});
+ assert.equal(fs.existsSync(dir),false);assert.equal(fs.readFileSync(path.join(cwd,'code.ts'),'utf8'),'keep');
+ assert.deepEqual((await client.call('session.list')).sessions.map(s=>s.sessionId),['keep-me']);
+ assert.equal((await client.call('session.delete',params)).deleted,true);
+ await assert.rejects(client.call('session.resume',params),{code:'SESSION_DELETED'});
+ const {EventStore}=await import('../src/event-store.mjs');const reopened=new EventStore(path.join(root,'data'));
+ assert.throws(()=>reopened.ensure(params),{code:'SESSION_DELETED'});assert.equal(reopened.list().length,1);
+});
+test('running, recovering and fork-mutating sessions refuse deletion',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-delete-busy-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));let child;
+ const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{child=new Child();return child;}}});t.after(()=>daemon.close());
+ const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:1});
+ const params={sessionId:'busy',projectId:'p',cwd:root};await client.call('session.ensure',params);
+ for(const kind of ['mutating','recovering']){if(kind==='mutating')daemon.runs.mutating.add('busy');else daemon.runs.recovering.set('busy',{pid:process.pid,cwd:root,runId:'other'});await assert.rejects(client.call('session.delete',params),{code:'RUN_ACTIVE'});daemon.runs.mutating.clear();daemon.runs.recovering.clear();}
+ await client.call('run.start',{sessionId:'busy',requestId:'run',prompt:'test',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'test'}});
+ await assert.rejects(client.call('session.delete',params),{code:'RUN_ACTIVE'});child.emit('message',{type:'end'});child.emit('exit',0);
+ assert.equal((await client.call('session.delete',params)).deleted,true);
 });

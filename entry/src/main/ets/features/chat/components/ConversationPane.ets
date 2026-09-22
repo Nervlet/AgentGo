@@ -3,6 +3,8 @@ import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource } from '..
 import { ConversationSessionControl } from './ConversationSessionControl';
 import { ConversationQueueBar } from './ConversationQueueBar';
 import { ComposerActions } from './ComposerActions';
+import { ComposerContextPicker } from './ComposerContextPicker';
+import { GitBranchChoices } from '../../workspace/service/RemoteWorkspaceService';
 import { insertResourceCommand } from '../model/ConversationResources';
 import { activityLabel } from '../model/ConversationSessionPresentation';
 import { TaskAttachment, attachmentSize, attachmentTarget } from '../../../core/workspace/TaskAttachment';
@@ -13,7 +15,7 @@ import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../../workspace/service/RemoteWorkspaceRuntime';
 import { WorkspaceView } from '../../workspace/service/RemoteWorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ChatMessage, TaskSession, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
+import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { agentProviderLabel, AgentAccountInfo, agentProviderModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
@@ -72,6 +74,16 @@ export struct ConversationPane {
   @Prop selectedModelId: string = '';
   @Prop selectedThinkingLevel: string = '';
   @Prop projectsVisible: boolean = false;
+  @Prop canChooseContext: boolean = false;
+  @Prop contextChanging: boolean = false;
+  @Prop contextHosts: HostProfile[] = [];
+  @Prop contextProjects: ProjectProfile[] = [];
+  onContextProject: (taskId: string, projectId: string) => void = () => {};
+  onContextGlobal: (taskId: string) => void = () => {};
+  onContextNewProject: (taskId: string, hostId: string) => void = () => {};
+  onContextNewHost: () => void = () => {};
+  onContextBranches: (taskId: string) => Promise<GitBranchChoices> = async () => ({ currentRef: '', head: '', branches: [] });
+  onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => Promise<void> = async () => {};
   @Prop toolsVisible: boolean = false;
   @Prop toolKind: ToolKind = 'terminal';
   @Prop viewportWidth: number = 600;
@@ -604,7 +616,7 @@ export struct ConversationPane {
     return account !== undefined && agentProviderModels(account.provider).some((model: AgentProviderModel) => this.isModelSelected(account.id, model.id));
   }
   private canSend(): boolean {
-    return this.agentConnected && !this.agentBusy && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&
+    return this.agentConnected && !this.agentBusy && !this.contextChanging && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&
       this.activity?.type !== 'compacting' && !this.composerComposing && this.modelAvailable() &&
       !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== attachmentTarget(this.host!, this.task.directory)) &&
       (this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0);
@@ -841,36 +853,15 @@ export struct ConversationPane {
   }
 
   @Builder private composerContext() {
-    if (this.globalSession()) {
-      Row({ space: 6 }) {
-        Image($r('app.media.agentgo_brand')).width(15).height(15).borderRadius(4).clip(true).draggable(false)
-        Text('全局会话').fontSize(12).fontColor($r('app.color.text_secondary'))
-        Text('·').fontSize(12).fontColor($r('app.color.text_muted'))
-        Text('手机执行').fontSize(12).fontColor($r('app.color.text_muted'))
-      }.id('composer-global-context').width('100%').height(24).padding({ left: 6, right: 6 })
-    } else Row({ space: 8 }) {
-      Row({ space: 5 }) {
-        WorkbenchIcon({ name: 'server', iconSize: 14 })
-        Text((this.host?.name ?? '')).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .constraintSize({ maxWidth: Math.max(40, Math.min(110, this.historyWidth * 0.22)) })
-      }.id('composer-machine').accessibilityText('机器：' + (this.host?.name ?? '') + '，' + this.machineAddress())
-      Row({ space: 5 }) {
-        WorkbenchIcon({ name: 'folder', iconSize: 14 })
-        Text(this.displayDirectory()).fontSize(12).fontColor($r('app.color.text_secondary'))
-          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER)
-      }.id('composer-directory').layoutWeight(1).height(24)
-        .accessibilityText('工作目录：' + this.displayDirectory() + '，点击查看或复制完整路径')
-        .onClick(() => this.showDirectory())
-      if (this.gitBranch) {
-        Row({ space: 5 }) {
-          WorkbenchIcon({ name: 'git', iconSize: 14 })
-          Text(this.gitBranch).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .constraintSize({ maxWidth: Math.max(40, Math.min(150, this.historyWidth * 0.25)) }).copyOption(CopyOptions.InApp)
-        }.id('composer-branch').accessibilityText('Git 分支：' + this.gitBranch)
-      }
-    }.id('composer-context').width('100%').height(24).padding({ left: 6, right: 6 }).alignItems(VerticalAlign.Center)
+    ComposerContextPicker({ taskId: this.task.id, hostId: this.task.hostId, hostName: this.host?.name ?? '',
+      projectId: this.task.projectId, projectName: this.task.project, directory: this.displayDirectory(),
+      globalSession: this.globalSession(), branch: this.gitBranch, hosts: this.contextHosts, projects: this.contextProjects,
+      selectionEnabled: this.canChooseContext, changing: this.contextChanging, visible: this.paneVisible,
+      availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
+      onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
+      onProject: this.onContextProject, onGlobal: this.onContextGlobal, onNewProject: this.onContextNewProject,
+      onNewHost: this.onContextNewHost, onDirectory: () => this.showDirectory(),
+      onBranches: this.onContextBranches, onBranch: this.onContextBranch })
   }
 
   private attachmentLabel(file: TaskAttachment): string {

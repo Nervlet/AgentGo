@@ -2,6 +2,7 @@
 export struct WorkbenchIcon {
   @Prop name: string = 'terminal';
   @Prop iconSize: number = 18;
+  @Prop strokeWidth: number = 1.7;
   @Prop color: ResourceColor = $r('app.color.text_secondary');
 
   private glyphPath(): string {
@@ -22,6 +23,8 @@ export struct WorkbenchIcon {
       case 'minus': return 'M4 12 H20';
       case 'edit': return 'M14 5 L19 10 M4 20 L5 15 L16 4 Q17 3 18 4 L20 6 Q21 7 20 8 L9 19 Z M13 20 H21';
       case 'archive': return 'M3 4 H21 V9 H3 Z M5 9 V21 H19 V9 M9 13 H15';
+      case 'pin': return 'M8 3 H16 M9 3 V9 L6 14 V16 H18 V14 L15 9 V3 M12 16 V22';
+      case 'unpin': return 'M15 9 V3 H8 M9 3 V5 M7 11 L6 14 V16 H15 M12 16 V22 M3 3 L21 21';
       case 'trash': return 'M3 6 H21 M9 6 V3 H15 V6 M5 6 L6 21 H18 L19 6 M10 10 V17 M14 10 V17';
       case 'refresh': return 'M20 4 V9 H15 M20 9 A8 8 0 0 0 6 5 M4 20 V15 H9 M4 15 A8 8 0 0 0 18 19';
       case 'copy': return 'M8 8 H21 V21 H8 Z M16 8 V3 H3 V16 H8';
@@ -74,7 +77,7 @@ export struct WorkbenchIcon {
   build() {
     Shape() {
       Path().commands(this.glyphPath())
-        .fill(Color.Transparent).stroke(this.color).strokeWidth('1.7px')
+        .fill(Color.Transparent).stroke(this.color).strokeWidth(this.strokeWidth + 'px')
         .strokeLineCap(LineCapStyle.Round).strokeLineJoin(LineJoinStyle.Round)
     }
     // SVG path coordinates are px; an explicit px viewport keeps icons sized in vp on dense screens.

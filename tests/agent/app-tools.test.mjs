@@ -34,6 +34,7 @@ function harness(){
  const manager={view:id=>views.get(id)||{busy:false,connected:false},open:task=>manager.view(task.id),send:async(task,host,preserve)=>sent.push({task:plain(task),host:plain(host),preserve}),stop:async id=>calls.push(id),selectModel:async(...args)=>calls.push(args)};
  const accounts=[{id:'account-1',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'private-credential',apiKey:'private-key'}];
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
+ '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
  './CapabilityValidation':validation,'./PluginService':plugins,'../instructions/MachineInstructionsRuntime':machineInstructions,'../instructions/MachineInstructionsModels':instructionsModel,
  '../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},
  '../agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>accounts})}},'../agent/AgentAccount':agentAccountModel,
@@ -63,6 +64,25 @@ test('App tools route to explicit project session without changing its draft, at
  await assert.rejects(h.service.execute('send_message',{sessionId:'unknown',prompt:'任务'},source.id),/不存在/);
  h.views.set(target.id,{busy:true});await assert.rejects(h.service.execute('send_message',{sessionId:target.id,prompt:'再发'},source.id),/正在运行/);assert.equal(h.sent.length,1);
  assert.ok(!(await h.service.execute('list_hosts',{},source.id)).includes('ssh-private'));
+});
+
+test('shared pin capability retains selection and is queryable, and archive refuses busy sessions before clearing pin', async () => {
+ const h=harness(); const first=model.newGlobalTask(); const other=model.newGlobalTask();
+ first.messages=[{id:'u',role:'user',text:'work',time:'now'}]; first.draft='unsent';
+ h.replace({...model.emptyWorkbench(),tasks:[first,other],selectedTaskId:other.id});
+ await h.service.execute('pin_session',{sessionId:first.id,pinned:true},other.id);
+ assert.equal(h.state().tasks[0].pinned,true);assert.equal(h.state().selectedTaskId,other.id);assert.equal(h.state().tasks[0].draft,'unsent');
+ const pinned=JSON.parse(await h.service.execute('list_sessions',{pinned:true},other.id));assert.deepEqual(pinned.map(t=>t.id),[first.id]);assert.equal(pinned[0].pinned,true);
+ h.views.set(first.id,{busy:true});await assert.rejects(h.service.execute('archive_session',{sessionId:first.id,archived:true},other.id),/正在运行/);
+ assert.equal(h.state().tasks[0].pinned,true);assert.notEqual(h.state().tasks[0].archived,true);
+ await h.service.execute('pin_session',{sessionId:first.id,pinned:false},other.id);assert.equal(h.state().tasks[0].pinned,false);
+ h.views.delete(first.id);await h.service.execute('pin_session',{sessionId:first.id,pinned:true},other.id);
+ await h.service.execute('archive_session',{sessionId:first.id,archived:true},other.id);assert.equal(h.state().tasks[0].pinned,false);
+ await assert.rejects(h.service.execute('pin_session',{sessionId:first.id,pinned:true},other.id),/未归档/);
+ h.views.set(first.id,{busy:true,snapshot:{activeRunId:'old-run'}});
+ await h.service.execute('archive_session',{sessionId:first.id,archived:false},other.id);assert.equal(h.state().tasks[0].pinned,false);
+ assert.equal(h.state().tasks[0].archived,false,'restoring visibility must not be blocked by an old run snapshot');
+ await assert.rejects(h.service.execute('pin_session',{sessionId:first.id,pinned:'true'},other.id),/参数/);
 });
 test('model tools expose public account metadata and bounded paginated model choices only',async()=>{
  const h=harness();const metadata=await h.service.execute('list_models',{},'source');assert.ok(!metadata.includes('private'));const list=JSON.parse(metadata);assert.equal(list[0].models,undefined);assert.ok(list[0].modelCount>1);

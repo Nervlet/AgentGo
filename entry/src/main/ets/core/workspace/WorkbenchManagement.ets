@@ -1,4 +1,4 @@
-import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectLocation, ProjectWorkspace, workspaceKey, copyTaskForkDraft, copyTaskForkOrigin } from './WorkbenchModels';
+import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectLocation, ProjectWorkspace, workspaceKey, copyTaskForkDraft, copyTaskForkOrigin, isTaskDraft } from './WorkbenchModels';
 
 function checkedName(value: string, label: string): string {
   const name = value.trim();
@@ -12,7 +12,7 @@ export function copyTaskSession(task: TaskSession): TaskSession {
     projectId: task.projectId, locationId: task.locationId, directory: task.directory,
     agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), messages: task.messages.slice(),
     forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
-    reviewed: task.reviewed, archived: task.archived };
+    reviewed: task.reviewed, archived: task.archived, pinned: task.pinned };
 }
 
 export function copyProjectProfile(project: ProjectProfile): ProjectProfile {
@@ -53,9 +53,27 @@ export function renameTask(state: PersistedWorkbench, taskId: string, title: str
 
 export function setTaskArchived(state: PersistedWorkbench, taskId: string, archived: boolean): PersistedWorkbench {
   const target = state.tasks.find((task: TaskSession) => task.id === taskId);
-  if (!target || (target.archived === true) === archived) return state;
+  if (!target) return state;
+  if (!archived && state.projects.some((project: ProjectProfile) => project.id === target.projectId && project.archived))
+    throw new Error('请先恢复所属项目，再恢复会话');
+  if ((target.archived === true) === archived) return state;
   const next = copyTaskSession(target); next.archived = archived;
+  if (archived) next.pinned = false;
   return updatedState(state, state.tasks.map((task: TaskSession) => task.id === taskId ? next : task), state.projects);
+}
+
+export function setTaskPinned(state: PersistedWorkbench, taskId: string, pinned: boolean): PersistedWorkbench {
+  const target = state.tasks.find((task: TaskSession) => task.id === taskId);
+  if (!target) return state;
+  if (pinned && (!taskVisible(target, state.projects) || isTaskDraft(target)))
+    throw new Error('只能置顶未归档且已开始的会话');
+  if ((target.pinned === true) === pinned) return state;
+  const next = copyTaskSession(target); next.pinned = pinned;
+  // Pinning is organization only and never switches the selected conversation.
+  return { version: state.version, hosts: state.hosts, projects: state.projects,
+    tasks: state.tasks.map((task: TaskSession) => task.id === taskId ? next : task),
+    workspaces: state.workspaces, selectedTaskId: state.selectedTaskId,
+    setupDraft: state.setupDraft, projectNavigation: state.projectNavigation };
 }
 
 export function renameProject(state: PersistedWorkbench, projectId: string, name: string): PersistedWorkbench {

@@ -4,7 +4,7 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel, agentProviderCatalog } from '../helpers/agent-account-model.mjs';
 const task = {id:'task-1',directory:'~/project',projectId:'project-1',title:'Fix',draft:'Fix this'};
 const host = {id:'host-1',name:'Mac',hostname:'localhost',port:22,username:'dev',authentication:'privateKey'};
-const account = {id:'account-1',name:'Model',provider:'deepseek',model:'deepseek-v4-flash',baseUrl:'https://models.example/v1'};
+const account = {id:'account-1',name:'Model',provider:'deepseek',model:'deepseek-flash',baseUrl:'https://models.example/v1'};
 const secret = 'runtime-key-sentinel';
 const target = JSON.stringify([host.id,host.hostname,host.port,host.username,task.directory]);
 class AgentRemoteError extends Error { constructor(code,message){super(message);this.code=code;} }
@@ -70,6 +70,8 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
   const accounts={async list(){return savedAccounts;},async readKeyForConnection(){keyReads++;if(readKeyError)throw readKeyError;return secret;}};
   const reducer=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
   const {AgentRuntime}=loadEts('entry/src/main/ets/core/agent/AgentRuntime.ets',{
+ '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
+ '../network/NetworkProxyRemote':{NetworkProxyRemote:class{}},
     '../workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     './AgentAccount':agentAccountModel,
     './AgentState':reducer,
@@ -717,7 +719,7 @@ test('a model key returning after background or replacement cannot submit on the
 
 test('all catalog models can be selected locally and sessions keep independent provider/model choices', async () => {
   const providers = agentProviderCatalog.AGENT_PROVIDER_PROFILES.map(profile => profile.id);
-  assert.equal(providers.length, 40);
+  assert.equal(providers.length, 41);
   const savedAccounts = providers.map(provider => ({ ...account, id: 'account-' + provider, provider, model: undefined }));
   const h = harness({ savedAccounts });
   for (const entry of savedAccounts) {
@@ -728,13 +730,13 @@ test('all catalog models can be selected locally and sessions keep independent p
   }
   assert.equal(h.calls.length, 0); assert.equal(h.keyReads(), 0);
   const deepseek = savedAccounts.find(a=>a.provider==='deepseek');
-  await h.runtime.selectModel('task-a', deepseek.id, 'deepseek-v4-flash');
+  await h.runtime.selectModel('task-a', deepseek.id, 'deepseek-flash');
   await h.runtime.selectModel('task-b', deepseek.id, 'deepseek-v4-pro');
-  assert.equal(h.runtime.view('task-a').modelId, 'deepseek-v4-flash');
+  assert.equal(h.runtime.view('task-a').modelId, 'deepseek-flash');
   assert.equal(h.runtime.view('task-b').modelId, 'deepseek-v4-pro');
   const restarted = harness({ savedAccounts });
   for (const [id, record] of h.records) restarted.records.set(id, normalize(record));
-  assert.equal(restarted.runtime.view('task-a').modelId, 'deepseek-v4-flash');
+  assert.equal(restarted.runtime.view('task-a').modelId, 'deepseek-flash');
   assert.equal(restarted.runtime.view('task-b').modelId, 'deepseek-v4-pro');
 });
 
@@ -750,7 +752,7 @@ test('sending uses the chat selection without changing provider metadata or auth
 
 test('missing providers and foreign models cannot silently replace a saved chat selection', async () => {
   const h = harness(); await h.runtime.selectModel(task.id, account.id, 'deepseek-v4-pro');
-  await assert.rejects(h.runtime.selectModel(task.id, 'removed', 'deepseek-v4-flash'), /已移除/);
+  await assert.rejects(h.runtime.selectModel(task.id, 'removed', 'deepseek-flash'), /已移除/);
   await assert.rejects(h.runtime.selectModel(task.id, account.id, 'kimi-for-coding'), /不支持此模型/);
   assert.equal(h.runtime.view(task.id).modelId, 'deepseek-v4-pro');
   assert.equal(h.runtime.view(task.id).busy, false); assert.equal(h.keyReads(), 0);
@@ -761,7 +763,7 @@ test('a retry preserves the original model, request identity and prompt even whe
   await lost.runtime.selectModel(task.id, account.id, 'deepseek-v4-pro');
   await assert.rejects(lost.runtime.send(task, host), /timeout/);
   const record = normalize(lost.records.get(task.id));
-  const original = normalize(record.pending); record.modelId = 'deepseek-v4-flash';
+  const original = normalize(record.pending); record.modelId = 'deepseek-flash';
   const retry = harness(); retry.records.set(task.id, record);
   assert.equal(retry.runtime.view(task.id).modelId, original.model.modelId);
   await retry.runtime.send({...task,draft:'A newer draft'}, host);
@@ -806,8 +808,8 @@ test('model selection retains the synchronized snapshot after reconciling a prev
 
 test('reasoning effort is independent per session, restored after restart and sent with the model',async()=>{
  const h=harness();
- await h.runtime.selectModel(task.id,account.id,'deepseek-v4-flash','high');
- await h.runtime.selectModel('second',account.id,'deepseek-v4-flash','low');
+ await h.runtime.selectModel(task.id,account.id,'deepseek-flash','high');
+ await h.runtime.selectModel('second',account.id,'deepseek-flash','low');
  assert.equal(h.runtime.view(task.id).thinkingLevel,'high');assert.equal(h.runtime.view('second').thinkingLevel,'low');
  assert.equal(h.calls.length,0);assert.equal(h.keyReads(),0);
  const restarted=harness();for(const [id,record] of h.records)restarted.records.set(id,normalize(record));
@@ -818,7 +820,7 @@ test('reasoning effort is independent per session, restored after restart and se
 
 test('model changes clamp to supported effort and explicit unsupported selections are rejected',async()=>{
  const h=harness();
- await h.runtime.selectModel(task.id,account.id,'deepseek-v4-flash','low');
+ await h.runtime.selectModel(task.id,account.id,'deepseek-flash','low');
  await h.runtime.selectModel(task.id,account.id,'deepseek-v4-pro');
  assert.equal(h.runtime.view(task.id).thinkingLevel,'high');
  await assert.rejects(h.runtime.selectModel(task.id,account.id,'deepseek-v4-pro','low'),/不支持所选推理强度/);
@@ -1111,7 +1113,7 @@ for (const rejectionCode of ['RUN_CONFLICT','QUEUE_LIMIT']) {
  });
 }
 
-const visionAccount={...account,model:'deepseek-v4-flash-vision-exp'};
+const visionAccount={...account,model:'deepseek-flash'};
 const visionAttachment=(path='/home/dev/.nervlet-attachments/photo.png')=>({id:'11111111-1111-4111-a111-111111111111',name:'photo.png',size:8,transferred:8,status:'ready',
  remotePath:path,target,error:'',mimeType:'image/png',localPath:'/app/chat-attachments/11111111-1111-4111-a111-111111111111'});
 test('image send passes explicit vision references and keeps local preview paths out of RPC payloads',async()=>{
@@ -1123,7 +1125,7 @@ test('image send passes explicit vision references and keeps local preview paths
  assert.equal(h.records.get(task.id).pending,undefined);
 });
 test('non-vision models and old remote components reject images before key access or run creation',async()=>{
- for(const options of [{savedAccounts:[account],capabilities:['sessions.resume','input.images']},{savedAccounts:[visionAccount]}]){
+ for(const options of [{savedAccounts:[{...account,model:'deepseek-v4-pro'}],capabilities:['sessions.resume','input.images']},{savedAccounts:[visionAccount]}]){
   const h=harness(options);await assert.rejects(h.runtime.send({...task,attachments:[visionAttachment()]},host),/不支持/);
   assert.equal(h.calls.some(call=>call.method==='run.start'),false);assert.equal(h.keyReads(),0);
   assert.equal(h.records.get(task.id)?.pending,undefined);

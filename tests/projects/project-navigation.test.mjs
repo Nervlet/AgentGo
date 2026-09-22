@@ -6,6 +6,21 @@ const nav = loadEts('entry/src/main/ets/features/projects/model/ProjectNavigatio
 const plain = value => JSON.parse(JSON.stringify(value));
 const expanded = { collapsedHostIds: [], collapsedProjectIds: [] };
 
+test('pinned entry gathers project and global sessions while excluding drafts and all archives', () => {
+  const f = fixture(); const global = model.newGlobalTask();
+  global.messages = [{ id: 'g', role: 'user', text: 'work', time: 'now' }]; global.pinned = true;
+  f.tasks[0].pinned = true; f.tasks[1].pinned = true; f.projects[1].archived = true;
+  const draft = { ...model.newGlobalTask(), pinned: true };
+  const archived = { ...global, id: 'archived-global', archived: true };
+  const tasks = [f.tasks[0], global, f.tasks[1], draft, archived]; const before = plain(tasks);
+  const rows = nav.pinnedSessionRows(f.hosts, f.projects, tasks);
+  assert.deepEqual(plain(rows.map(row => row.task.id)), [f.tasks[0].id, global.id]);
+  assert.equal(rows[0].group.host.id, f.hosts[0].id); assert.equal(rows[0].project.id, f.projects[0].id);
+  assert.equal(rows[1].group, undefined); assert.deepEqual(plain(tasks), before);
+  f.hosts[0].removed = true;
+  assert.equal(nav.pinnedSessionRows(f.hosts, f.projects, tasks)[0].task.id, f.tasks[0].id, 'removed host history stays readable');
+});
+
 function fixture() {
   const host = { id: 'a', name: 'Same name', hostname: 'a.local', username: 'dev', port: 22, authentication: 'privateKey' };
   const hosts = [host, { ...host, id: 'b' }, { ...host, id: 'empty' }, { ...host, id: 'removed', removed: true }];
@@ -29,12 +44,15 @@ test('machine groups use real connection IDs, retain empty machines and removed 
   assert.deepEqual(plain(f), before);
 });
 
-test('collapsing a machine hides its descendants while collapsing a project hides only its sessions', () => {
+test('machine collapse hides its projects and sessions while project collapse hides only its sessions', () => {
   const f = fixture(); const groups = nav.projectHostGroups(f.hosts, f.projects, f.tasks, false);
   const before = plain(f);
   const rows = nav.projectNavigationRows(groups, f.tasks, { collapsedHostIds: ['a'], collapsedProjectIds: [f.projects[1].id] }, false, false);
-  assert.ok(rows.some(row => row.id === 'host-a')); assert.ok(!rows.some(row => row.project?.id === f.projects[0].id));
-  assert.ok(rows.some(row => row.id === 'project-' + f.projects[1].id)); assert.ok(!rows.some(row => row.kind === 'task'));
+  assert.equal(rows.filter(row => row.kind === 'host').length, 4);
+  assert.ok(!rows.some(row => row.id === 'project-' + f.projects[0].id));
+  assert.ok(!rows.some(row => row.task?.id === f.tasks[0].id));
+  assert.ok(rows.some(row => row.id === 'project-' + f.projects[1].id));
+  assert.ok(!rows.some(row => row.task?.id === f.tasks[1].id));
   assert.deepEqual(plain(f), before);
   const reopened = nav.projectNavigationRows(groups, f.tasks, expanded, false, false);
   assert.deepEqual(plain(reopened.filter(row => row.kind === 'task').map(row => row.task.id)), f.tasks.map(task => task.id));
@@ -88,7 +106,7 @@ test('blank and typed drafts stay out of the sidebar while explicit management k
   }
 });
 
-test('global sessions follow every machine and project in normal, manage and archive lists', () => {
+test('global sessions follow every project in normal, manage and archive lists', () => {
   for (const mode of ['projects', 'manage', 'archives']) {
     const f = fixture();
     const global = model.newGlobalTask();
@@ -130,6 +148,17 @@ test('archiving the last project session leaves only its project header, not a n
   const managed = nav.projectNavigationRows(groups, f.tasks, expanded, false, true);
   assert.ok(managed.some(row => row.id === 'empty-project-' + f.projects[0].id));
   assert.ok(managed.some(row => row.id === 'empty-host-empty'));
+});
+
+test('same-named projects stay separate across machines and retain the correct machine metadata', () => {
+  const f = fixture(); f.projects[1].name = f.projects[0].name;
+  const rows = nav.projectNavigationRows(nav.projectHostGroups(f.hosts, f.projects, f.tasks, false), f.tasks, expanded, false, false);
+  const projects = rows.filter(row => row.kind === 'project');
+  assert.equal(projects[0].project.name, projects[1].project.name);
+  assert.notEqual(projects[0].id, projects[1].id);
+  assert.equal(projects[0].group.host.id, f.tasks[0].hostId);
+  assert.equal(projects[1].group.host.id, f.tasks[1].hostId);
+  assert.equal(rows.filter(row => row.kind === 'host').length, f.hosts.length);
 });
 
 test('the first user turn publishes one stable sidebar row, including after persistence and repeated snapshots', () => {
@@ -177,5 +206,70 @@ test('draft reuse never takes archived, active, historical or differently bound 
     { messages: [{ id: 'a', role: 'assistant', text: 'recovered history', time: '10:00' }] }];
   for (const change of variations) {
     assert.equal(model.reusableProjectDraft([{ ...blank, ...change }], project, location), undefined);
+  }
+});
+
+test('inline pinned disclosure hides only shortcuts while keeping the complete tree and unique row keys', () => {
+  const f = fixture(); f.tasks[0].pinned = true;
+  const global = model.newGlobalTask(); global.pinned = true;
+  global.messages = [{ id: 'g', role: 'user', text: 'work', time: 'now' }]; f.tasks.push(global);
+  const navigation = { collapsedHostIds: ['b'], collapsedProjectIds: [f.projects[3].id], pinnedCollapsed: false };
+  const before = plain({ ...f, navigation });
+  const tree = nav.projectNavigationRows(nav.projectHostGroups(f.hosts, f.projects, f.tasks, false), f.tasks, navigation, false, false);
+  const open = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, navigation);
+  const closed = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, { ...navigation, pinnedCollapsed: true });
+  assert.deepEqual(plain(open[0]), { id: 'pinned-sessions', kind: 'pinned', count: 2 });
+  assert.deepEqual(plain(open.slice(1, 3).map(row => row.task.id)), [f.tasks[0].id, global.id]);
+  const content = rows => rows.filter(row => !['remote', 'separator'].includes(row.kind));
+  assert.deepEqual(plain(content(open.slice(3))), plain(tree)); assert.deepEqual(plain(content(closed.slice(1))), plain(tree));
+  for (const rows of [open, closed]) {
+    assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
+    assert.deepEqual(plain(rows.slice(-2).map(row => row.id)), ['global-sessions', 'task-' + global.id]);
+  }
+  assert.deepEqual(plain({ ...f, navigation }), before);
+});
+
+test('unpinning or archiving the last shortcut leaves an expandable empty group and the machine tree', () => {
+  const f = fixture(); const task = f.tasks[0]; task.pinned = true;
+  for (const change of [{ pinned: false }, { archived: true }]) {
+    const tasks = f.tasks.map(t => t.id === task.id ? { ...t, ...change } : t);
+    const rows = nav.sidebarNavigationRows(f.hosts, f.projects, tasks, expanded);
+    assert.equal(rows[0].count, 0); assert.equal(rows[1].kind, 'pinned-empty');
+    assert.ok(rows.some(row => row.kind === 'host')); assert.ok(rows.some(row => row.kind === 'project'));
+    assert.ok(!rows.some(row => row.kind === 'pinned-task'));
+    const closed = nav.sidebarNavigationRows(f.hosts, f.projects, tasks, { ...expanded, pinnedCollapsed: true });
+    assert.ok(!closed.some(row => row.kind === 'pinned-empty')); assert.equal(closed[0].kind, 'pinned');
+  }
+});
+
+test('restoring and revealing projects never reset a saved pinned disclosure choice', () => {
+  const f = fixture();
+  for (const pinnedCollapsed of [false, true]) {
+    const saved = { collapsedHostIds: ['a', 'stale'], collapsedProjectIds: [f.projects[0].id], pinnedCollapsed };
+    assert.equal(nav.cleanProjectNavigation(saved, f.hosts, f.projects).pinnedCollapsed, pinnedCollapsed);
+    assert.equal(nav.revealProjectNavigation(saved, f.projects[0]).pinnedCollapsed, pinnedCollapsed);
+    assert.equal(nav.restoreProjectNavigation(saved, f.hosts, f.projects, f.tasks[0]).pinnedCollapsed, pinnedCollapsed);
+  }
+  const legacy = nav.restoreProjectNavigation(expanded, f.hosts, f.projects, f.tasks[0]);
+  f.tasks[0].pinned = true;
+  assert.ok(nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, legacy).some(row => row.kind === 'pinned-task'));
+});
+
+test('three sidebar sections collapse independently and keep exactly two stable boundaries', () => {
+  const f = fixture(); f.tasks[0].pinned = true;
+  const global = model.newGlobalTask(); global.pinned = true;
+  global.messages = [{ id: 'g', role: 'user', text: 'work', time: 'now' }]; f.tasks.push(global);
+  for (const remoteCollapsed of [false, true]) for (const globalCollapsed of [false, true]) {
+    const navigation = { ...expanded, pinnedCollapsed: false, remoteCollapsed, globalCollapsed };
+    const rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, navigation);
+    assert.equal(rows.some(r => r.kind === 'host'), !remoteCollapsed);
+    assert.equal(rows.some(r => r.kind === 'task' && r.task.scope === 'global'), !globalCollapsed);
+    assert.equal(rows.filter(r => r.kind === 'pinned-task').length, 2);
+    assert.deepEqual(plain(rows.filter(r => ['pinned','remote','global','separator'].includes(r.kind)).map(r=>r.id)),
+      ['pinned-sessions','separator-remote','remote-machines','separator-global','global-sessions']);
+    assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
+    const restored = nav.restoreProjectNavigation(navigation,f.hosts,f.projects,f.tasks[0]);
+    assert.equal(restored.remoteCollapsed,remoteCollapsed); assert.equal(restored.globalCollapsed,globalCollapsed);
+    assert.equal(nav.revealProjectNavigation(navigation,f.projects[0]).remoteCollapsed,false);
   }
 });
