@@ -11,7 +11,7 @@ function harness(fetcher, acquire=async()=>({proxy:'no-proxy',release(){}})){
  const calls=[],events=[];let closed=0,cancelled=0;
  const session={fetch:async request=>{calls.push(request);return fetcher(request.options.tracing.httpEventsHandler);},cancel(){cancelled++;},close(){closed++;}};
  class Request {constructor(url,method,headers,body,_a,_b,options){Object.assign(this,{url,method,headers,body,options});}}
- const {LocalAgentHttp}=loadEts('entry/src/main/ets/core/agent/local/LocalAgentHttp.ets',{'@kit.RemoteCommunicationKit':{rcp:{createSession:()=>session,Request}},'@kit.ArkTS':{util:{Base64Helper:class{encodeToStringSync(v){return Buffer.from(v).toString('base64');}},TextEncoder:class{encodeInto(v){return new TextEncoder().encode(v);}}}},'./LocalModelPolicy':policy,'./LocalCredentialReference':credentialReference,'../../network/NetworkProxyRuntime':{NetworkProxyRuntime:{acquireLocal:acquire}}});
+ const {LocalAgentHttp}=loadEts('entry/src/main/ets/core/agent/local/LocalAgentHttp.ets',{'@kit.RemoteCommunicationKit':{rcp:{createSession:()=>session,Request}},'@kit.ArkTS':{util:{Base64Helper:class{encodeToStringSync(v){return Buffer.from(v).toString('base64');}},TextEncoder:class{encodeInto(v){return new TextEncoder().encode(v);}},TextDecoder:class{decodeToString(v){return new TextDecoder().decode(v);}}}},'./LocalModelPolicy':policy,'./LocalCredentialReference':credentialReference,'../../network/NetworkProxyRuntime':{NetworkProxyRuntime:{acquireLocal:acquire}}});
  const http=new LocalAgentHttp();return {http,calls,events,get closed(){return closed;},get cancelled(){return cancelled;},send:value=>events.push(value)};
 }
 test('native stream delivers partial output before fetch finishes, injects key only at allowed origin and disables redirects',async()=>{
@@ -82,4 +82,68 @@ test('Codex exchanges a public account reference for native-only access credenti
  await assert.rejects(h.http.request(request,codex,{...credential,expiresAt:0},h.send));
  await assert.rejects(h.http.request(request,codex,{...credential,accountId:'different'},h.send));
  assert.equal(h.calls.length,1);
+});
+
+
+test('proxy success headers cannot mask the final model HTTP error', async()=>{
+ for (const statusCallback of [true,false]) {
+  const h=harness(async events=>{
+   events.onStatusCodeReceive(200);events.onHeaderReceive({});
+   events.onHeaderReceive({'Content-Type':'application/json'});
+   if(statusCallback)events.onStatusCodeReceive(400);
+   events.onDataReceive(bytes(JSON.stringify({error:{message:'Unsupported model parameter'}})));
+   return {statusCode:400};
+  });
+  await h.http.request(packet,account,{apiKey:'private-key'},h.send);
+  assert.deepEqual(h.events.filter(e=>e.kind==='http.headers').map(e=>e.status),[400]);
+  const body=h.events.filter(e=>e.kind==='http.chunk').map(e=>Buffer.from(e.data,'base64').toString()).join('');
+  assert.match(body,/HTTP 400.*Unsupported model parameter/);
+  assert.equal(h.events.at(-1).kind,'http.end');
+ }
+});
+
+test('SSE body streams after proxy negotiation while deferred responses keep every byte',async()=>{
+ for (const statusKnown of [true,false]) {
+  let finish;const done=new Promise(r=>finish=r);
+  const h=harness(async events=>{
+   if(statusKnown){events.onStatusCodeReceive(200);events.onHeaderReceive({});}
+   events.onHeaderReceive({'Content-Type':'text/event-stream; charset=utf-8'});
+   events.onDataReceive(bytes('data: first\n\n'));await done;
+   events.onDataReceive(bytes('data: last\n\n'));return {statusCode:200};
+  });
+  const work=h.http.request(packet,account,{apiKey:'private-key'},h.send);await new Promise(setImmediate);
+  assert.equal(h.events.some(e=>e.kind==='http.chunk'),statusKnown);
+  finish();await work;
+  assert.equal(h.events[0].status,200);
+  assert.equal(h.events[0].headers['content-type'],'text/event-stream; charset=utf-8');
+  assert.equal(h.events.filter(e=>e.kind==='http.chunk').map(e=>Buffer.from(e.data,'base64').toString()).join(''),'data: first\n\ndata: last\n\n');
+  assert.equal(h.events.at(-1).kind,'http.end');
+ }
+});
+
+test('provider error details are bounded, decoded across chunks and redact secrets before forwarding',async()=>{
+ const message='参数无效 private-key agentgo-key-run-1 Bearer another-secret sk-examplecredential123 https://example.com/?token=secret';
+ const body=bytes(JSON.stringify({error:{message},debug:'raw internal body'}));
+ const h=harness(async events=>{
+  events.onStatusCodeReceive(400);events.onHeaderReceive({'content-type':'application/json'});
+  for(let offset=0;offset<body.byteLength;offset+=2)events.onDataReceive(body.slice(offset,offset+2));
+  return {statusCode:400};
+ });
+ await h.http.request(packet,account,{apiKey:'private-key'},h.send);
+ const text=h.events.filter(e=>e.kind==='http.chunk').map(e=>Buffer.from(e.data,'base64').toString()).join('');
+ assert.match(text,/参数无效/);assert.match(text,/redacted/);
+ for(const secret of ['private-key','agentgo-key-run-1','another-secret','sk-examplecredential123','token=secret','raw internal body'])assert.ok(!text.includes(secret),secret);
+ const oversized=harness(async events=>{events.onDataReceive(bytes(JSON.stringify({error:{message:'x'.repeat(20000)}})));return {statusCode:400};});
+ await oversized.http.request(packet,account,{apiKey:'private-key'},oversized.send);
+ assert.ok(oversized.events.filter(e=>e.kind==='http.chunk').map(e=>Buffer.from(e.data,'base64').toString()).join('').length<600);
+});
+
+test('a final HTTP error after SSE started fails the body rather than reporting a clean stream end',async()=>{
+ const h=harness(async events=>{
+  events.onStatusCodeReceive(200);events.onHeaderReceive({'content-type':'text/event-stream'});
+  events.onDataReceive(bytes('data: partial\n\n'));return {statusCode:502};
+ });
+ await h.http.request(packet,account,{apiKey:'private-key'},h.send);
+ assert.equal(h.events.at(-1).kind,'http.error');assert.match(h.events.at(-1).error,/HTTP 502/);
+ assert.equal(h.events.some(e=>e.kind==='http.end'),false);
 });

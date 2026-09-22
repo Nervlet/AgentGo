@@ -6,12 +6,33 @@ import { LocalAgentPacket, LocalAgentCommand } from './LocalAgentProtocol';
 import { modelRequestAllowed } from './LocalModelPolicy';
 import { localCredentialReference } from './LocalCredentialReference';
 import { NetworkProxyRuntime, NetworkProxyLease } from '../../network/NetworkProxyRuntime';
+interface ModelServiceError { message?: string; }
+interface ModelServiceErrorBody { error?: ModelServiceError | string; message?: string; }
 class NativeTransfer { session: rcp.Session; taskId: string; runId: string;
   constructor(session: rcp.Session, taskId: string, runId: string) { this.session = session; this.taskId = taskId; this.runId = runId; } }
 export class LocalAgentHttp {
   private transfers: Map<string, NativeTransfer> = new Map<string, NativeTransfer>();
   cancel(id: string): void { const transfer = this.transfers.get(id); if (transfer) { this.transfers.delete(id); transfer.session.cancel(); transfer.session.close(); } }
   cancelRun(runId: string): void { this.transfers.forEach((transfer: NativeTransfer, id: string) => { if (transfer.runId === runId) this.cancel(id); }); }
+  private errorMessage(status: number, body: Uint8Array, key: string, token: string, codex: boolean): string {
+    let detail = '';
+    try {
+      const value = JSON.parse(new util.TextDecoder('utf-8').decodeToString(body)) as ModelServiceErrorBody;
+      if (value && typeof value === 'object') {
+        if (typeof value.error === 'string') detail = value.error;
+        else if (value.error && typeof value.error.message === 'string') detail = value.error.message;
+        else if (typeof value.message === 'string') detail = value.message;
+      }
+    } catch (_) {}
+    if (key) detail = detail.split(key).join('[redacted]');
+    if (token) detail = detail.split(token).join('[redacted]');
+    detail = detail.replace(/Bearer\s+[^\s"',}]+/gi, 'Bearer [redacted]')
+      .replace(/(?:sk-|sk_)[A-Za-z0-9_-]{8,}/g, '[redacted]')
+      .replace(/https?:\/\/[^\s<>"']+/gi, '[URL]')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+    return '模型服务返回 HTTP ' + status + (detail ? '：' + detail : codex ?
+      '，请检查 ChatGPT 登录状态、可用额度和网络' : '，请检查 API Key、额度和服务地址');
+  }
   async request(packet: LocalAgentPacket, account: AgentAccountInfo, credential: AgentCredential, send: (value: LocalAgentCommand) => void): Promise<void> {
     const taskId = packet.taskId ?? ''; const runId = packet.runId ?? ''; const id = packet.id ?? '';
     let key = credential.apiKey;
@@ -48,8 +69,12 @@ export class LocalAgentHttp {
     const active = (): boolean => this.transfers.get(id) === transfer;
     let status = 0; let responseHeaders: Record<string, string> = {}; let sentHeaders = false;
     let received = 0; const buffered: string[] = []; const base64 = new util.Base64Helper();
-    const start = (): void => {
+    const errorBody = new Uint8Array(16384); let errorBytes = 0;
+    const start = (complete: boolean = false): void => {
       if (sentHeaders || status < 200 || !active()) return;
+      // Proxy CONNECT and informational headers can precede the actual response.
+      // Stream SSE only when its body arrives; defer other responses to final status.
+      if (!complete && (status >= 300 || !/^text\/event-stream(?:;|$)/i.test(responseHeaders['content-type'] ?? ''))) return;
       sentHeaders = true; send({ kind: 'http.headers', taskId, runId, id, status, headers: responseHeaders });
       if (status < 300) buffered.forEach((data: string) => send({ kind: 'http.chunk', taskId, runId, id, data }));
       buffered.length = 0;
@@ -67,12 +92,14 @@ export class LocalAgentHttp {
         onStatusCodeReceive: (code: number): void => { status = code; },
         onHeaderReceive: (values: rcp.ResponseHeaders): void => {
           responseHeaders = {}; Object.keys(values).forEach((name: string) => {
-            if (['content-type', 'retry-after', 'x-request-id'].includes(name.toLowerCase())) responseHeaders[name] = String(values[name]);
-          }); start();
+            if (['content-type', 'retry-after', 'x-request-id'].includes(name.toLowerCase())) responseHeaders[name.toLowerCase()] = String(values[name]);
+          });
         },
         onDataReceive: (chunk: ArrayBuffer): void => {
           if (!active()) return;
           received += chunk.byteLength;
+          const sample = new Uint8Array(chunk).subarray(0, errorBody.length - errorBytes);
+          errorBody.set(sample, errorBytes); errorBytes += sample.length;
           if (received > 16 * 1024 * 1024) { this.cancel(id); send({ kind: 'http.error', taskId, runId, id, error: '模型响应超过大小限制' }); return; }
           if (status >= 300) return;
           const data = base64.encodeToStringSync(new Uint8Array(chunk));
@@ -82,11 +109,13 @@ export class LocalAgentHttp {
     });
       const response = await session.fetch(request);
       if (!active()) return;
-      status = response.statusCode; start();
+      status = response.statusCode;
       if (status >= 300) {
-        const message = '模型服务返回 HTTP ' + status + (codex ? '，请检查 ChatGPT 登录状态、可用额度和网络' : '，请检查 API Key、额度和服务地址');
+        const message = this.errorMessage(status, errorBody.subarray(0, errorBytes), key, token, codex);
+        if (sentHeaders) { send({ kind: 'http.error', taskId, runId, id, error: message }); return; }
+        start(true);
         send({ kind: 'http.chunk', taskId, runId, id, data: base64.encodeToStringSync(new util.TextEncoder().encodeInto(message)) });
-      }
+      } else start(true);
       send({ kind: 'http.end', taskId, runId, id });
     } catch (_) {
       if (active()) send({ kind: 'http.error', taskId, runId, id, error: proxyReady ?
