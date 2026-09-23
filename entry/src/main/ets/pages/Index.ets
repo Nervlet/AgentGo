@@ -227,7 +227,7 @@ struct Index {
   }
 
   private onForegroundChanged(): void {
-    if (this.ready) LocalAgentRuntime.manager().setForeground(this.workbenchForeground);
+    // Execution lifecycle is owned by ApplicationRuntime, independent of this page.
     if (!this.workbenchForeground) {
       if (this.attachmentBusy) this.cancelAttachmentUploads();
       this.resetSplitResize();

@@ -8,12 +8,13 @@ const appearanceModel=loadEts('entry/src/main/ets/features/settings/model/AppApp
 const terminalModel=loadEts('entry/src/main/ets/features/terminal/model/TerminalPreferences.ets');
 const plain=v=>JSON.parse(JSON.stringify(v));
 const definitions=loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
+const discovery=loadEts('entry/src/main/ets/core/application/ToolDiscovery.ets',{'./CapabilityDefinitions':definitions});
 const validation=loadEts('entry/src/main/ets/core/application/CapabilityValidation.ets',{'./CapabilityDefinitions':definitions});
 const workbenchModel=loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets',{'../workspace/WorkbenchModels':model});
 const instructionsModel=loadEts('entry/src/main/ets/core/instructions/MachineInstructionsModels.ets');
 function harness(){
  let state=model.emptyWorkbench(),ready=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences();
- const sent=[],calls=[],views=new Map(),pluginCalls=[],instructionCalls=[];let revision=1;
+ const jobs=[],sent=[],calls=[],views=new Map(),pluginCalls=[],instructionCalls=[];let revision=1;
  const pluginConfig={enabled:false,mode:'rule',subscriptionUrl:'https://subscription.invalid/secret-token',subscriptionContent:'private-node-password'};
  const publicPlugin=()=>({pluginId:'network-proxy',targetId:'local',revision:'proxy-'+revision,config:{enabled:pluginConfig.enabled,mode:pluginConfig.mode,hasSubscription:true},status:{state:pluginConfig.enabled?'running':'disabled',nodes:[{name:'Node A',type:'http'}]}});
  const pluginGet=async(pluginId,targetId)=>{if(pluginId!=='network-proxy')throw Error('找不到插件');if(targetId!=='local'&&!state.hosts.some(h=>h.id===targetId&&!h.removed))throw Error('找不到机器');return {...publicPlugin(),targetId};};
@@ -35,16 +36,16 @@ function harness(){
  const accounts=[{id:'account-1',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'private-credential',apiKey:'private-key'}];
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
  '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
- './CapabilityValidation':validation,'./PluginService':plugins,'../instructions/MachineInstructionsRuntime':machineInstructions,'../instructions/MachineInstructionsModels':instructionsModel,
+ './ToolDiscovery':discovery,'./CapabilityValidation':validation,'./PluginService':plugins,'../instructions/MachineInstructionsRuntime':machineInstructions,'../instructions/MachineInstructionsModels':instructionsModel,
  '../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},
  '../agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>accounts})}},'../agent/AgentAccount':agentAccountModel,
  '../agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
  '../../features/settings/model/AppAppearance':appearanceModel,'../../features/settings/service/AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>plain(appearance),save:v=>{appearance=plain(v);}}},'../../features/terminal/model/TerminalPreferences':terminalModel
  });
- const application=new applicationModule.ApplicationService({snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
+ const application=new applicationModule.ApplicationService({jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}},snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
  const {AppToolService}=loadEts('entry/src/main/ets/features/workbench/service/AppToolService.ets',{'../../../core/application/ApplicationService':applicationModule});
  const service=new AppToolService(application);
- return {service,application,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
+ return {service,application,jobs,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
 }
 test('App tools create independent global sessions with zero hosts and preserve the currently selected draft',async()=>{
  const h=harness();const source=model.newGlobalTask();source.draft='未发送';h.replace({...model.emptyWorkbench(),tasks:[source],selectedTaskId:source.id});
@@ -58,11 +59,10 @@ test('App tools route to explicit project session without changing its draft, at
  const h=harness();const source=model.newGlobalTask();const host={id:'h',name:'server',hostname:'example.test',port:22,username:'dev',credentialId:'ssh-private'};
  const project=model.bindProjectLocation(model.newProject('app'),host,'/work/app');const target=model.newProjectTask(project,project.locations[0],host,'work');target.draft='用户草稿';target.attachments=[{id:'upload'}];
  h.replace({...model.emptyWorkbench(),hosts:[host],projects:[project],tasks:[source,target],selectedTaskId:source.id});
- await h.service.execute('send_message',{sessionId:target.id,prompt:'查找问题'},source.id);assert.equal(h.sent.length,1);assert.equal(h.sent[0].task.id,target.id);assert.equal(h.sent[0].task.draft,'查找问题');assert.deepEqual(h.sent[0].task.attachments,[]);assert.equal(h.sent[0].preserve,true);
+ const result=JSON.parse(await h.application.execute('send_message',{sessionId:target.id,prompt:'查找问题'},source.id,'send-1'));
+ assert.equal(result.jobId,'job-1');assert.equal(result.accepted,false);assert.equal(h.sent.length,0);
+ assert.deepEqual(h.jobs,[{name:'send_message',args:{sessionId:target.id,prompt:'查找问题'},source:source.id,operation:'send-1'}]);
  assert.equal(h.state().tasks[1].draft,'用户草稿');assert.equal(h.state().tasks[1].attachments.length,1);assert.equal(h.state().selectedTaskId,source.id);
- await assert.rejects(h.service.execute('send_message',{sessionId:source.id,prompt:'递归'},source.id),/不绑定机器/);
- await assert.rejects(h.service.execute('send_message',{sessionId:'unknown',prompt:'任务'},source.id),/不存在/);
- h.views.set(target.id,{busy:true});await assert.rejects(h.service.execute('send_message',{sessionId:target.id,prompt:'再发'},source.id),/正在运行/);assert.equal(h.sent.length,1);
  assert.ok(!(await h.service.execute('list_hosts',{},source.id)).includes('ssh-private'));
 });
 

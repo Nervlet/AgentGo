@@ -5,6 +5,6 @@ export class BuildVersions {
   static readonly mobilePiCore: string = "0.87.0";
   static readonly mobilePiAi: string = "0.87.0";
   static readonly remotePi: string = "0.87.0";
-  static readonly remoteRuntime: string = "0.1.18";
+  static readonly remoteRuntime: string = "0.1.19";
   static readonly remoteNode: string = "22.23.0";
 }

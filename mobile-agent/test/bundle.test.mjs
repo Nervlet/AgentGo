@@ -12,10 +12,10 @@ test('browser bundle completes a real Pi tool loop without Node globals or dynam
  for(const name of ['TextEncoder','TextDecoder','ReadableStream','WritableStream','TransformStream','Request','Response','Headers','AbortController','AbortSignal','URL','URLSearchParams','DOMException','FormData','Blob','crypto','setTimeout','clearTimeout','queueMicrotask','structuredClone','atob','btoa'])sandbox[name]=globalThis[name];
  sandbox.navigator={userAgent:'ArkWeb'};sandbox.window=sandbox;sandbox.self=sandbox;
  sandbox.agentgoNative={post(raw){const p=JSON.parse(raw);packets.push(p);
-  if(p.kind==='checkpoint'||p.kind==='tool')queueMicrotask(()=>deliver({kind:'reply',id:p.id,result:p.kind==='tool'?'已重命名':''}));
+  if(p.kind==='checkpoint'||p.kind==='tool')queueMicrotask(()=>deliver({kind:'reply',id:p.id,result:p.name==='discover_tools'?JSON.stringify({toolNames:['rename_session']}):p.kind==='tool'?'已重命名':''}));
   if(p.kind==='http')queueMicrotask(()=>{
-   const tool=++turns===1;
-   const delta=tool?{role:'assistant',tool_calls:[{index:0,id:'rename-1',type:'function',function:{name:'rename_session',arguments:'{"sessionId":"target-session","title":"新名称"}'}}]}:{role:'assistant',content:'已完成'};
+   const tool=++turns<=2;
+   const delta=turns===1?{role:'assistant',tool_calls:[{index:0,id:'discover-1',type:'function',function:{name:'discover_tools',arguments:'{"group":"sessions"}'}}]}:tool?{role:'assistant',tool_calls:[{index:0,id:'rename-1',type:'function',function:{name:'rename_session',arguments:'{"sessionId":"target-session","title":"新名称"}'}}]}:{role:'assistant',content:'已完成'};
    const chunk={id:'c1',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason:null}]};
    const end={...chunk,choices:[{index:0,delta:{},finish_reason:tool?'tool_calls':'stop'}]};
    deliver({kind:'http.headers',id:p.id,status:200,headers:{'content-type':'text/event-stream'}});
@@ -27,7 +27,7 @@ test('browser bundle completes a real Pi tool loop without Node globals or dynam
  context=createContext(sandbox,{codeGeneration:{strings:false,wasm:false}});runInContext(outputFiles[0].text,context,{timeout:5000});
  assert.equal(packets[0].kind,'ready');assert.equal(context.process,undefined);assert.equal(context.Buffer,undefined);
  deliver({kind:'start',prompt:'给指定会话改名',context:'[]',selection:{provider:'deepseek',modelId:'deepseek-flash',thinkingLevel:'off'}});
- const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,2);
- const tool=packets.find(p=>p.kind==='tool');assert.ok(tool,JSON.stringify(packets.filter(p=>p.type==='tool.completed')));assert.equal(tool.name,'rename_session');assert.equal(tool.args.sessionId,'target-session');
+ const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,3);
+ const tool=packets.find(p=>p.kind==='tool'&&p.name==='rename_session');assert.ok(tool,JSON.stringify(packets.filter(p=>p.type==='tool.completed')));assert.equal(tool.name,'rename_session');assert.equal(tool.args.sessionId,'target-session');
  assert.ok(packets.some(p=>p.type==='message.delta'&&p.data.delta==='已完成'));
 });

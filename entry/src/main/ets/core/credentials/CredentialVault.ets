@@ -22,6 +22,12 @@ export class CredentialVault implements SavedCredentialProvider {
   private backgroundAt: number = -1;
   private epoch: number = 0;
   private connectionEpoch: number = 0;
+  private backgroundExecution: boolean = false;
+  setBackgroundExecution(active: boolean): void {
+    if(this.backgroundExecution===active)return;
+    this.backgroundExecution=active;
+    if(!active&&this.backgroundAt>=0)this.connectionEpoch++;
+  }
   constructor(storage: CredentialStorage, cipher: CredentialCipher, access: VaultAccess,
     clock: () => number = (): number => Date.now()) {
     this.storage = storage; this.cipher = cipher; this.access = access; this.clock = clock;
@@ -34,7 +40,7 @@ export class CredentialVault implements SavedCredentialProvider {
   foreground(active: boolean): void {
     if (!active) {
       if (this.backgroundAt < 0) this.backgroundAt = this.clock();
-      this.connectionEpoch += 1;
+      if(!this.backgroundExecution)this.connectionEpoch += 1;
     }
     else {
       if (this.backgroundAt >= 0 && this.clock() - this.backgroundAt >= BACKGROUND_MS) this.lock();
@@ -85,7 +91,7 @@ export class CredentialVault implements SavedCredentialProvider {
   }
   private requireReadAccess(management: boolean): void {
     if (management) this.requireUnlocked();
-    else if (this.backgroundAt >= 0) throw new CredentialReadInterruptedError('BACKGROUND');
+    else if (this.backgroundAt >= 0 && !this.backgroundExecution) throw new CredentialReadInterruptedError('BACKGROUND');
   }
   private requireReadContext(management: boolean, epoch: number, connectionEpoch: number): void {
     this.requireReadAccess(management);

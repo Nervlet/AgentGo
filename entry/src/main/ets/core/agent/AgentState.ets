@@ -170,7 +170,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
   if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data)) throw new Error('远端事件内容无效，需要重新同步');
   const runEvent = event.type.startsWith('run.') || (event.type.startsWith('message.') && event.type !== 'message.context') || event.type.startsWith('tool.');
   if (runEvent && (typeof event.runId !== 'string' || !event.runId ||
-    (event.type === 'run.started' ? previous.activeRunId !== null : previous.activeRunId !== event.runId))) {
+    ((event.type === 'run.started' || event.type === 'run.resumed') ? previous.activeRunId !== null : previous.activeRunId !== event.runId))) {
     throw new Error('远端运行标识不一致，需要重新同步');
   }
   const messages = event.type.startsWith('session.') && event.type !== 'session.toolPreviews' ? previous.messages : previous.messages.map((message: AgentMessage): AgentMessage => {
@@ -185,6 +185,10 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
   if (event.type === 'session.title') {
     if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > 80 || !Number.isSafeInteger(data.titleRevision) || data.titleRevision! < 0) throw new Error('远端标题无效');
     next.title = data.title; next.titleRevision = data.titleRevision;
+  } else if (event.type === 'run.resumed') {
+    next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;
+  } else if (event.type === 'run.paused') {
+    settleRun(messages, event.runId ?? '', 'interrupted'); next.status = 'interrupted'; next.activeRunId = null; next.lastError = undefined;
   } else if (event.type === 'run.started') {
     if (!validAgentImages(data.images) || (data.operation !== 'compact' && typeof data.prompt !== 'string')) throw new Error('远端任务内容无效，需要重新同步');
     next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;

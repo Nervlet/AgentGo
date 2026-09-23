@@ -77,6 +77,21 @@ export class RunService {
     const entry=record.requests.get(requestId);
     return entry?{accepted:true,runId:entry.runId,...(entry.kind?{kind:entry.kind}:{}),...(entry.kind==='queue'?{status:record.snapshot.queue?.find(item=>item.requestId===requestId)?.status??'settled'}:{})}:{accepted:false};
   }
+  read(params) {
+    const record=this.store.record(params.sessionId),requestId=text(params.requestId,'请求标识',160);
+    const request=record.requests.get(requestId);
+    if(!request)fail('RUN_NOT_FOUND','远端未找到该委派请求；不要自动重复发送');
+    const runId=request.runId,events=record.events.filter(event=>event.runId===runId);
+    const end=[...events].reverse().find(event=>['run.completed','run.failed','run.stopped','run.interrupted'].includes(event.type));
+    const status=end?({'run.completed':'completed','run.failed':'failed','run.stopped':'cancelled','run.interrupted':'interrupted'}[end.type]):record.snapshot.activeRunId===runId?'running':'unknown';
+    const output=record.snapshot.messages.filter(message=>message.runId===runId&&message.role==='assistant').map(message=>message.text??'').filter(Boolean).join('\n\n');
+    const offset=params.offset??0,limit=params.limit??8000;
+    if(!Number.isSafeInteger(offset)||offset<0||offset>output.length||!Number.isSafeInteger(limit)||limit<1||limit>16000)fail('INVALID_CURSOR','输出游标或长度无效');
+    const nextOffset=Math.min(output.length,offset+limit);
+    return {delegatedRun:{sessionId:params.sessionId,requestId,runId,status,updatedAt:end?.time??events.at(-1)?.time??record.snapshot.updatedAt,
+      output:output.slice(offset,nextOffset),nextOffset,hasMore:nextOffset<output.length,error:end?.data?.message??'',
+      activity:record.snapshot.activeRunId===runId?record.snapshot.activity?.type:'idle'}};
+  }
   compact(params){return this.start(params,'compact');}
   enqueue(params){
     const snapshot=this.store.snapshot(params.sessionId);

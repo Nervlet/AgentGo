@@ -1,3 +1,4 @@
+import { ApplicationJobOutput } from '../application/ApplicationJobModels';
 import { NetworkProxyConfig } from '../network/NetworkProxyModels';
 export interface AgentImageInput { path: string; mimeType: string; }
 export interface AgentToolDiff { path: string; patch: string; added: number; removed: number; truncated: boolean; }
@@ -9,6 +10,7 @@ export interface AgentModelConfig {
 export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
+  jobId?: string; command?: string; timeoutSeconds?: number; offset?: number; limit?: number;
   protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
   afterSeq?: number; requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
@@ -47,6 +49,7 @@ export interface AgentSnapshot {
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
   title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
   accepted?: boolean; duplicate?: boolean; runId?: string; valid?: boolean; checkedAt?: string;

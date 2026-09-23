@@ -54,6 +54,12 @@ export class RemoteWorkspaceController {
     if (kind === 'diff') this.status();
     if (kind === 'git') { this.history(); if (this.view.commit) this.openCommit(this.view.commit); }
   }
+  refreshLoaded(): void {
+    this.refreshBranch();
+    if(this.view.directoryLoaded||this.view.directoryLoading)this.refresh('tree');
+    if(this.view.changesLoaded||this.view.changesLoading)this.refresh('diff');
+    if(this.view.historyLoaded||this.view.historyLoading)this.refresh('git');
+  }
   async list(path: string = this.view.path, more: boolean = false): Promise<void> {
     const request = ++this.directoryRequest, changed = path !== this.view.path;
     if (changed) { this.closeFile(); this.view.entries = []; this.directoryLimit = 500; }

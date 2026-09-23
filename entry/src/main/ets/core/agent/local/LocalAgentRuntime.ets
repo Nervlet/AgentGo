@@ -13,6 +13,8 @@ import { LocalAgentStore } from './LocalAgentStore';
 import { LocalAgentHttp } from './LocalAgentHttp';
 import { supportsLocalProvider } from './LocalModelPolicy';
 import { localCredentialReference } from './LocalCredentialReference';
+interface LocalPromptBlock { type: string; text: string; }
+interface LocalPromptMessage { role: string; content: LocalPromptBlock[]; timestamp: number; }
 interface LocalNamingMessage { role: string; text: string; }
 class LocalNamingJob {
   taskId: string = ''; runId: string = ''; account?: AgentAccountInfo; timer: number = -1;
@@ -20,6 +22,8 @@ class LocalNamingJob {
 }
 class LocalSession {
   record: LocalAgentRecord; busy: boolean = false; error: string = ''; stopping: boolean = false;
+  toolQueue: Promise<void> = Promise.resolve();
+  pausing: boolean = false;
   account?: AgentAccountInfo; publishTimer: number = -1;
   constructor(record: LocalAgentRecord) { this.record = record; }
 }
@@ -34,8 +38,56 @@ export class LocalAgentRuntime {
   private restart?: () => void;
   private foreground: boolean = true;
   private tools?: LocalToolExecutor;
+  private executable: () => boolean = (): boolean => this.foreground;
+  private activity: (id: string, active: boolean) => void = () => {};
+  setExecutionPolicy(executable: () => boolean, activity: (id: string, active: boolean) => void): void {this.executable=executable;this.activity=activity;}
+  executionChanged(active: boolean): void {
+    if(!active)this.sessions.forEach((session: LocalSession)=>this.pause(session));
+    else if(this.foreground)this.resumePending();
+  }
+  private resumePending(): void {
+    if(!this.foreground||!this.engineReady||!this.executable())return;
+    this.sessions.forEach((session: LocalSession)=>{if(session.record.resume?.paused&&!session.busy&&!session.pausing)this.resume(session).catch(()=>{});});
+  }
+  private pause(session: LocalSession): void {
+    const runId=session.record.snapshot.activeRunId;if(!runId||session.stopping||session.pausing)return;
+    session.pausing=true;if(session.record.resume)session.record.resume.paused=true;
+    try{this.store.save(session.record);}catch(_){session.error='后台进度保存失败';}
+    this.sendCommand({kind:'pause',taskId:session.record.taskId,runId}).catch(()=>this.settlePause(session,runId));
+    this.http.cancelRun(runId);
+    setTimeout(()=>{if(session.record.snapshot.activeRunId===runId)this.settlePause(session,runId);},2500);
+  }
+  private settlePause(session: LocalSession, runId: string): void {
+    if(session.record.snapshot.activeRunId!==runId)return;
+    if(session.record.resume)session.record.resume.paused=true;
+    this.event(session,runId,'run.paused',{});session.pausing=false;session.busy=false;session.stopping=false;
+    try{this.store.save(session.record);}catch(_){session.error='后台进度保存失败';}
+    this.publish(session);if(this.foreground)this.resumePending();
+  }
+  private async resume(session: LocalSession): Promise<void> {
+    if(!session.record.resume?.paused||session.busy||!this.foreground||!this.engineReady)return;
+    session.busy=true;this.publish(session);
+    try {
+      await session.toolQueue.catch(()=>{});
+      if(session.record.receipts.some((receipt: LocalToolReceipt)=>receipt.state==='started'))throw new Error('有操作结果尚未确认，请先查询任务状态后继续');
+      if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
+      const account=(await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo)=>value.id===session.record.accountId);
+      if(!account)throw new Error('恢复任务前请重新选择模型服务');
+      const credential=await AgentAccountRuntime.credentialForConnection(account.id);credential.apiKey='';
+      const instructions=await MachineInstructionsRuntime.read(resolveInstructionsTarget([],'local'));
+      if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
+      const runId='local-'+util.generateRandomUUID();session.account=account;session.error='';session.stopping=false;
+      session.record.resume.paused=false;this.event(session,runId,'run.resumed',{});this.store.save(session.record);this.publish(session);
+      await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,
+        context:session.record.context,receipts:session.record.receipts,machineInstructions:instructions.content,
+        credentialReference:localCredentialReference(runId,credential.accountId),selection:{provider:account.provider,modelId:session.record.modelId,
+        thinkingLevel:session.record.thinkingLevel,baseUrl:account.baseUrl,config:account.config}});
+    } catch(error) {
+      session.error=(error as Error).message;
+      const runId=session.record.snapshot.activeRunId;if(runId){this.event(session,runId,'run.paused',{});if(session.record.resume)session.record.resume.paused=true;this.store.save(session.record);}
+    } finally {session.busy=false;this.publish(session);}
+  }
   private http: LocalAgentHttp = new LocalAgentHttp();
-  private toolQueue: Promise<void> = Promise.resolve();
   private constructor(context: common.UIAbilityContext) { this.store = new LocalAgentStore(context); }
   static configure(context: common.UIAbilityContext): void { if (!LocalAgentRuntime.current) LocalAgentRuntime.current = new LocalAgentRuntime(context); }
   static manager(): LocalAgentRuntime { if (!LocalAgentRuntime.current) throw new Error('手机 Agent 尚未初始化'); return LocalAgentRuntime.current; }
@@ -45,12 +97,13 @@ export class LocalAgentRuntime {
   detach(): void {
     this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
     this.engineReady = false; this.sender = undefined;
-    this.sessions.forEach((session: LocalSession) => { if (session.record.snapshot.activeRunId) this.interrupt(session, '手机执行环境已关闭，可继续发送消息'); this.publish(session); });
+    this.sessions.forEach((session: LocalSession) => { const runId=session.record.snapshot.activeRunId; if(runId){this.http.cancelRun(runId);this.settlePause(session,runId);} this.publish(session); });
   }
   setForeground(active: boolean): void {
     this.foreground = active;
     if (!active) this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
-    if (!active) this.sessions.forEach((session: LocalSession) => { if (session.record.snapshot.activeRunId) this.stop(session.record.taskId); });
+    if(active){if(!this.engineReady)this.retryEngine();this.resumePending();}
+    else if(!this.executable())this.executionChanged(false);
   }
   open(task: TaskSession): AgentView {
     if (!isGlobalTask(task)) throw new Error('此会话不是全局会话');
@@ -61,14 +114,24 @@ export class LocalAgentRuntime {
         snapshot: { sessionId: task.id, cwd: '', projectId: '', title: task.title, status: 'idle', activeRunId: null,
           latestSeq: 0, updatedAt: new Date().toISOString(), messages: [] } };
       const session = new LocalSession(record); this.sessions.set(task.id, session);
-      if (record.snapshot.activeRunId) this.interrupt(session, '上次手机执行已中断。历史已保留，请先核对未确认操作的结果。');
+      if(record.snapshot.activeRunId){
+        if(record.resume){record.resume.paused=true;this.event(session,record.snapshot.activeRunId,'run.paused',{});this.store.save(record);}
+        else this.interrupt(session, '上次手机执行已中断。历史已保留，请先核对未确认操作的结果。');
+      }
+      if(record.resume?.paused)Promise.resolve().then(()=>this.resumePending());
     }
     return this.view(task.id);
+  }
+  restoreTasks(tasks: TaskSession[]): void {
+    this.sessions.forEach((session: LocalSession)=>{const task=tasks.find((item: TaskSession)=>item.id===session.record.taskId);
+      if(task?.archived&&session.record.resume?.paused)this.stop(task.id);
+    });
+    tasks.filter((task: TaskSession)=>isGlobalTask(task)&&!task.archived).forEach((task: TaskSession)=>{try{this.open(task);}catch(_){} });
   }
   view(taskId: string): AgentView {
     const session = this.sessions.get(taskId); const record = session?.record;
     return { taskId, connected: this.engineReady, busy: session?.busy ?? false,
-      status: session?.stopping ? '正在停止' : record?.snapshot.activeRunId ? '正在手机执行' : this.engineReady ? '手机 Agent 已就绪' : '正在准备手机 Agent',
+      status: session?.stopping ? '正在停止' : session?.pausing ? '正在保存后台进度' : record?.resume?.paused ? (session?.error ? '恢复受阻，请查看原因' : this.foreground ? '正在恢复任务' : '已暂停，返回 App 后继续') : record?.snapshot.activeRunId ? (this.foreground ? '正在手机执行' : '正在后台执行') : this.engineReady ? '手机 Agent 已就绪' : '正在准备手机 Agent',
       error: session?.error || record?.snapshot.lastError?.message || '', accountId: record?.accountId ?? '', modelId: record?.modelId ?? '', thinkingLevel: record?.thinkingLevel ?? '',
       snapshot: record?.snapshot, tools: [], capabilities: ['app.tools'], queue: [],
       sshState: { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
@@ -77,6 +140,7 @@ export class LocalAgentRuntime {
   unsubscribe(listener: AgentViewListener): void { this.listeners.delete(listener); }
   private publish(session: LocalSession, acceptedPrompt: string = ''): void {
     if (session.publishTimer !== -1) { clearTimeout(session.publishTimer); session.publishTimer = -1; }
+    this.activity(session.record.taskId,session.busy||!!session.record.snapshot.activeRunId);
     const view = this.view(session.record.taskId); if (acceptedPrompt) view.acceptedPrompt = acceptedPrompt;
     this.listeners.forEach((listener: AgentViewListener) => listener(view));
   }
@@ -182,9 +246,16 @@ export class LocalAgentRuntime {
       session.record.thinkingLevel = agentModelThinkingLevel(account.provider, modelId, session.record.thinkingLevel);
       session.account = account; session.stopping = false; session.record.receipts = [];
       const runId = 'local-' + util.generateRandomUUID();
+      // Commit the new prompt with the run marker before the Web engine can start.
+      const previousContext = session.record.context;
+      const message: LocalPromptMessage = { role: 'user', content: [{ type: 'text', text: prompt }], timestamp: Date.now() };
+      // Stored context is a validated JSON array; preserve provider-specific message fields.
+      const context = previousContext.trim();
+      session.record.context = context.slice(0, -1) + (JSON.parse(context).length ? ',' : '') + JSON.stringify(message) + ']';
+      session.record.resume={originRunId:runId,prompt,paused:false};
       this.event(session, runId, 'run.started', { prompt });
       this.store.save(session.record); this.publish(session, prompt);
-      await this.sendCommand({ kind: 'start', taskId: task.id, runId, prompt, context: session.record.context,
+      await this.sendCommand({ kind: 'start', taskId: task.id, runId, prompt, context: previousContext,
         machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, credential.accountId),
         selection: { provider: account.provider, modelId, thinkingLevel: session.record.thinkingLevel,
           baseUrl: account.baseUrl, config: account.config } });
@@ -196,7 +267,9 @@ export class LocalAgentRuntime {
   }
   stop(taskId: string): void {
     const session = this.sessions.get(taskId); const runId = session?.record.snapshot.activeRunId;
-    if (!session || !runId) return;
+    if(!session)return;
+    session.record.resume=undefined;session.pausing=false;try{this.store.save(session.record);}catch(_){session.error='停止状态保存失败，请检查存储空间';}
+    if(!runId){session.error='';this.publish(session);return;}
     session.stopping = true; this.http.cancelRun(runId); this.publish(session);
     this.sendCommand({ kind: 'stop', taskId, runId }).catch(() => this.interrupt(session, '手机执行已停止'));
     setTimeout(() => { if (session.record.snapshot.activeRunId === runId) this.interrupt(session, '手机执行已停止；未确认的操作请先查询结果'); }, 3000);
@@ -218,7 +291,7 @@ export class LocalAgentRuntime {
   private async handle(raw: string): Promise<void> {
     if (raw.length > 10 * 1024 * 1024) return;
     const packet = JSON.parse(raw) as LocalAgentPacket;
-    if (packet.kind === 'ready') { this.engineReady = true; this.sessions.forEach((s: LocalSession) => this.publish(s)); return; }
+    if (packet.kind === 'ready') { this.engineReady = true; this.sessions.forEach((s: LocalSession) => this.publish(s)); this.resumePending(); return; }
     const naming = this.naming.get(packet.taskId ?? '');
     if (naming && packet.runId === naming.runId) { await this.handleNaming(packet, naming); return; }
     const session = this.sessions.get(packet.taskId ?? ''); const runId = packet.runId ?? '';
@@ -226,33 +299,34 @@ export class LocalAgentRuntime {
     const taskId = session.record.taskId;
     const reply = (result: string = '', error: string = ''): Promise<void> => this.sendCommand({ kind: 'reply', taskId, runId, id: packet.id, result, error });
     try {
+      if(packet.kind==='event'&&packet.type==='run.paused'){this.settlePause(session,runId);return;}
       if (packet.kind === 'event') {
         if (!packet.type || !packet.data || !['message.delta', 'message.completed', 'tool.started', 'tool.completed', 'run.completed', 'run.failed', 'run.stopped'].includes(packet.type)) return;
         this.event(session, runId, packet.type, packet.data);
         if (packet.type !== 'message.delta') { this.store.save(session.record); this.publish(session); }
         else if (session.publishTimer === -1) session.publishTimer = setTimeout(() => this.publish(session), 50);
-        if (!session.record.snapshot.activeRunId) { this.http.cancelRun(runId); session.stopping = false; }
+        if (!session.record.snapshot.activeRunId) { this.http.cancelRun(runId); session.stopping = false; session.record.resume=undefined;this.store.save(session.record); }
       } else if (packet.kind === 'checkpoint') {
         if (typeof packet.context !== 'string' || packet.context.length > 4 * 1024 * 1024 || !Array.isArray(JSON.parse(packet.context))) throw new Error('全局会话上下文过大或无效');
         session.record.context = packet.context; this.store.save(session.record); await reply();
       } else if (packet.kind === 'tool') {
         const operation = async (): Promise<void> => {
-          if (session.stopping || session.record.snapshot.activeRunId !== runId || !this.foreground) { await reply('', '执行已停止'); return; }
+          if (session.stopping || session.record.snapshot.activeRunId !== runId || !this.executable() || session.pausing) { await reply('', '执行已停止'); return; }
           if (!packet.toolCallId || !packet.name || !packet.args || !this.tools) { await reply('', 'App 工具请求无效'); return; }
           const previous = session.record.receipts.find((r: LocalToolReceipt) => r.id === packet.toolCallId);
           if (previous) { await reply(previous.result ?? '', previous.state === 'started' ? '此操作结果未确认，请先查询，不可重复执行' : ''); return; }
           const receipt: LocalToolReceipt = { id: packet.toolCallId, state: 'started' };
           session.record.receipts.push(receipt); this.store.save(session.record);
           try {
-            const result = await this.tools(packet.name, packet.args, taskId);
+            const result = await this.tools(packet.name, packet.args, taskId, (session.record.resume?.originRunId ?? runId) + ":" + packet.toolCallId);
             if (result.length > 1024 * 1024) throw new Error('工具结果过大，请缩小查询范围后重试');
             receipt.result = result; receipt.state = 'completed'; this.store.save(session.record);
             await reply(receipt.result);
           } catch (error) { await reply('', (error as Error).message); }
         };
-        this.toolQueue = this.toolQueue.catch(() => {}).then(operation); await this.toolQueue;
+        session.toolQueue = session.toolQueue.catch(() => {}).then(operation); await session.toolQueue;
       } else if (packet.kind === 'http') {
-        if (session.stopping || !this.foreground || !session.account) throw new Error('执行已停止');
+        if (session.stopping || session.pausing || !this.executable() || !session.account) throw new Error('执行已停止');
         const account = (await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo) => value.id === session.record.accountId);
         if (!account || account.updatedAt !== session.account.updatedAt) throw new Error('模型配置已更改，请重新发送');
         const credential = await AgentAccountRuntime.credentialForConnection(account.id);

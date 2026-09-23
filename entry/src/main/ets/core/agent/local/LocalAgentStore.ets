@@ -28,7 +28,8 @@ export class LocalAgentStore {
       (record.snapshot.activeRunId !== null && (typeof record.snapshot.activeRunId !== 'string' || !record.snapshot.activeRunId)) ||
       !Array.isArray(record.receipts) || record.receipts.length > 40 || !record.receipts.every((r: LocalToolReceipt) =>
         !!r && typeof r.id === 'string' && !!r.id && ['started', 'completed'].includes(r.state) &&
-        (r.result === undefined || typeof r.result === 'string')) ||
+        (r.result === undefined || typeof r.result === 'string') && (r.error===undefined||typeof r.error==='boolean')) ||
+      (record.resume!==undefined&&(!record.resume||typeof record.resume.originRunId!=='string'||typeof record.resume.prompt!=='string'||record.resume.prompt.length>128000||typeof record.resume.paused!=='boolean')) ||
       new Set(record.receipts.map((r: LocalToolReceipt) => r.id)).size !== record.receipts.length ||
       typeof record.accountId !== 'string' || typeof record.modelId !== 'string' || typeof record.thinkingLevel !== 'string')
       throw new Error('全局会话记录无法读取，原文件已保留');

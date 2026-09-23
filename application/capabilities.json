@@ -11,7 +11,8 @@
         "properties": {},
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "projects"
     },
     {
       "name": "list_hosts",
@@ -23,7 +24,8 @@
         "properties": {},
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "projects"
     },
     {
       "name": "list_sessions",
@@ -50,7 +52,8 @@
         },
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "read_session",
@@ -73,7 +76,8 @@
           "sessionId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "create_session",
@@ -93,7 +97,8 @@
         },
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "create_project",
@@ -120,7 +125,8 @@
           "title"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "projects"
     },
     {
       "name": "rename_session",
@@ -144,7 +150,8 @@
           "title"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "archive_session",
@@ -166,7 +173,8 @@
           "archived"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "pin_session",
@@ -188,11 +196,12 @@
           "pinned"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "send_message",
-      "description": "向指定项目的远程会话发送任务，保留该会话已有草稿和当前页面。返回受理状态，使用 read_session 查询结果。",
+      "description": "异步给指定远程会话发送消息，立即返回持久化 jobId；默认忙时排队，不覆盖草稿。received 仅表示本机收件，accepted 才是远端接收，完成结果用 read_job/wait_jobs 查询。",
       "scope": "session",
       "readOnly": false,
       "inputSchema": {
@@ -205,6 +214,14 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128000
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "queue",
+              "reject"
+            ],
+            "description": "目标忙时排队等待或返回失败；不会打断当前任务。"
           }
         },
         "required": [
@@ -212,7 +229,8 @@
           "prompt"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "stop_session",
@@ -230,7 +248,8 @@
           "sessionId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "sessions"
     },
     {
       "name": "list_models",
@@ -260,7 +279,8 @@
         },
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "models"
     },
     {
       "name": "set_session_model",
@@ -289,7 +309,8 @@
           "modelId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "models"
     },
     {
       "name": "get_settings",
@@ -301,7 +322,8 @@
         "properties": {},
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "settings"
     },
     {
       "name": "update_settings",
@@ -340,7 +362,8 @@
         },
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "settings"
     },
     {
       "name": "list_plugins",
@@ -360,7 +383,8 @@
         },
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "group": "plugins"
     },
     {
       "name": "get_plugin_config",
@@ -391,7 +415,8 @@
           "pluginId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "plugins"
     },
     {
       "name": "configure_plugin",
@@ -454,7 +479,8 @@
           "pluginId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "plugins"
     },
     {
       "name": "update_plugin_subscription",
@@ -490,7 +516,8 @@
           "pluginId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "plugins"
     },
     {
       "name": "select_plugin_node",
@@ -533,7 +560,8 @@
           "node"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "plugins"
     },
     {
       "name": "test_plugin_connection",
@@ -563,7 +591,8 @@
           "pluginId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "plugins"
     },
     {
       "name": "read_machine_instructions",
@@ -585,7 +614,8 @@
           "targetId"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "instructions"
     },
     {
       "name": "write_machine_instructions",
@@ -620,7 +650,8 @@
           "expectedRevision"
         ],
         "additionalProperties": false
-      }
+      },
+      "group": "instructions"
     },
     {
       "name": "regenerate_session_title",
@@ -636,6 +667,263 @@
         },
         "required": [
           "sessionId"
+        ],
+        "additionalProperties": false
+      },
+      "group": "sessions"
+    },
+    {
+      "name": "discover_tools",
+      "description": "按需加载工具组。group 可选 sessions（会话管理）、projects（项目/机器）、models（模型）、plugins（插件/代理）、instructions（AGENTS.md）、settings（外观设置）；也可用中英文 query 查找。不传参数返回目录。返回的工具从下一轮模型请求起可调用，新用户任务需重新加载。",
+      "group": "core",
+      "scope": "app",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "enum": [
+              "sessions",
+              "projects",
+              "models",
+              "plugins",
+              "instructions",
+              "settings"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "find_targets",
+      "description": "统一查找真实的机器、项目、会话或历史任务。返回准确 ID；query 按名称/目录匹配，不扫描远端磁盘。找未登记目录请 remote_exec。不得猜测 ID。",
+      "group": "core",
+      "scope": "app",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "all",
+              "hosts",
+              "projects",
+              "sessions",
+              "jobs"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "hostId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remote_exec",
+      "description": "在已配置的 SSH 机器执行 shell 命令，不调用模型。立即返回持久化 jobId，使用 read_job/wait_jobs 查询输出与退出码，cancel_job 停止。独立于交互终端；手机断线不代表远端停止。directory 可省略使用远端 HOME，指定时必须绝对路径。禁止把口令/API Key 放入命令。仅执行用户授权的操作；不确定结果时查询原 jobId，不重复提交。",
+      "group": "core",
+      "scope": "app",
+      "readOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hostId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "directory": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32000
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          }
+        },
+        "required": [
+          "hostId",
+          "command"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delegate_session",
+      "description": "委派远程 Pi 执行用户任务，立即返回持久化 jobId。已有会话传 sessionId；新会话传 projectId，或 hostId+directory（验证真实目录后复用/登记项目）。prompt 必填；只创建空会话请加载 sessions 工具组。忙碌会话会拒绝，不打断现有任务。不得委派给全局会话或覆盖草稿。用 read_job/wait_jobs 查进度，只有 completed 才是完成。 可传 delivery=queue，在目标忙时排队；默认拒绝忙会话。",
+      "group": "core",
+      "scope": "app",
+      "readOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "hostId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "directory": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128000
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "queue",
+              "reject"
+            ],
+            "description": "目标忙时排队等待或返回失败；不会打断当前任务。"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_job",
+      "description": "读取命令或委派任务的真实远端状态；断线返回 unknown，不误判成功。offset 是输出字符游标，返回 nextOffset/hasMore；无新增时不重复回传旧输出。可跨全局会话和 App 重启查询。",
+      "group": "core",
+      "scope": "app",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16000
+          }
+        },
+        "required": [
+          "jobId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "wait_jobs",
+      "description": "等待最多 8 个任务任一个结束，或超时后返回简短状态；不返回重复的长输出。默认等待 10 秒，最多 20 秒，完成后 read_job 获取结果。手机后台不会持续运行此等待。",
+      "group": "core",
+      "scope": "app",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "jobIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "cancel_job",
+      "description": "取消指定任务。只针对该 jobId 对应的命令进程或 Pi runId，不停止同会话后来启动的任务。cancel_requested 仅代表发出请求，需查询到 cancelled 才算已停止。",
+      "group": "core",
+      "scope": "app",
+      "readOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "jobId"
         ],
         "additionalProperties": false
       }

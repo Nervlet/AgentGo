@@ -1,3 +1,5 @@
+import { discoverTools } from './ToolDiscovery';
+import { ApplicationJobOperations } from './ApplicationJobModels';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { validateCapabilityArgs } from './CapabilityValidation';
 import { PluginService, PluginOperationResult } from './PluginService';
@@ -19,6 +21,7 @@ import { copyTaskSession, renameTask, setTaskArchived, setTaskPinned } from '../
 import { AppAppearance, AppTheme, AppAccent, validAppAppearance } from '../../features/settings/model/AppAppearance';
 import { AppAppearanceRuntime } from '../../features/settings/service/AppAppearanceRuntime';
 import { TerminalPreferences, validTerminalPreferences } from '../../features/terminal/model/TerminalPreferences';
+interface FindTarget { kind: string; id: string; name: string; hostId?: string; projectId?: string; directory?: string; status?: string; sessionId?: string; sourceSessionId?: string; }
 interface TargetSummary { id: string; name: string; }
 interface HostSummary { id: string; name: string; hostname: string; port: number; username: string; }
 interface ProjectSummary { id: string; name: string; archived: boolean; hostId?: string; directory?: string; }
@@ -27,6 +30,7 @@ interface ToolSummary { name?: string; status?: string; output?: string; }
 interface MessageSummary { role: string; text: string; status?: string; tools?: ToolSummary[]; }
 interface AccountSummary { id: string; provider: string; baseUrl: string; localSupported: boolean; modelCount: number; models?: AgentProviderModel[]; nextOffset?: number; }
 export interface ApplicationContext {
+  jobs?: ApplicationJobOperations;
   snapshot: () => PersistedWorkbench;
   commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>;
   ready: () => boolean;
@@ -66,11 +70,24 @@ export class ApplicationService {
     if (task.archived || !project || project.archived || !host || host.removed) throw new Error('指定项目或连接不可用');
     return host;
   }
-  async execute(name: string, args: AppToolArgs, sourceId: string): Promise<string> {
+  async execute(name: string, args: AppToolArgs, sourceId: string, operationId: string = ''): Promise<string> {
     validateCapabilityArgs(name, args);
     this.writable();
+    if(name==='discover_tools')return discoverTools(args);
+    if(['remote_exec','delegate_session','send_message','read_job','wait_jobs','cancel_job'].includes(name)){if(!this.context.jobs)throw new Error('任务服务尚未就绪');return this.context.jobs.execute(name,args,sourceId,operationId);}
     const base = this.context.snapshot();
     const state = this.context.snapshot();
+    if(name==='find_targets') {
+      const kind=args.kind??'all',query=(args.query??'').trim().toLowerCase();
+      const matches=(value: string): boolean => !query||value.toLowerCase().includes(query);
+      const targets: FindTarget[]=[];
+      if(kind==='hosts'||kind==='all')state.hosts.filter((host: HostProfile): boolean=>!host.removed&&(!args.hostId||host.id===args.hostId)&&matches(host.name+' '+host.hostname)).forEach((host: HostProfile): void=>{targets.push({kind:'host',id:host.id,name:host.name});});
+      if(kind==='projects'||kind==='all')state.projects.filter((project: ProjectProfile): boolean=>(args.archived===undefined?!project.archived:(project.archived===true)===args.archived)&&(!args.projectId||project.id===args.projectId)&&project.locations.some(l=>!l.retired&&(!args.hostId||l.hostId===args.hostId))&&matches(project.name+' '+(project.locations[0]?.directory??''))).forEach((project: ProjectProfile): void=>{targets.push({kind:'project',id:project.id,name:project.name,hostId:project.locations[0]?.hostId,directory:project.locations[0]?.directory});});
+      if(kind==='sessions'||kind==='all')state.tasks.filter((task: TaskSession): boolean=>(args.archived===undefined?!task.archived:(task.archived===true)===args.archived)&&(!args.projectId||task.projectId===args.projectId)&&(!args.hostId||task.hostId===args.hostId)&&matches(task.title)).forEach((task: TaskSession): void=>{targets.push({kind:'session',id:task.id,name:task.title,hostId:task.hostId,projectId:task.projectId,status:task.status});});
+      if(kind==='jobs')this.context.jobs?.list().filter(job=>(!args.hostId||job.hostId===args.hostId)&&(!args.projectId||job.projectId===args.projectId)&&matches(job.id+' '+job.kind+' '+job.status)).forEach(job=>{targets.push({kind:'job',id:job.id,name:job.kind,hostId:job.hostId,projectId:job.projectId,sessionId:job.sessionId,sourceSessionId:job.sourceId,status:job.status});});
+      const offset=args.offset??0,limit=args.limit??30;
+      return JSON.stringify({targets:targets.slice(offset,offset+limit),nextOffset:offset+limit<targets.length?offset+limit:undefined,total:targets.length});
+    }
     if (name === 'list_hosts') return JSON.stringify(state.hosts.filter((h: HostProfile) => !h.removed).map((h: HostProfile): HostSummary =>
       ({ id: h.id, name: h.name, hostname: h.hostname, port: h.port, username: h.username })));
     if (name === 'list_projects') return JSON.stringify(state.projects.map((p: ProjectProfile): ProjectSummary =>
@@ -129,14 +146,9 @@ export class ApplicationService {
     if (name === 'get_settings') return JSON.stringify({ appearance: AppAppearanceRuntime.preferences(), terminal: this.context.terminal() });
     this.writable();
     if (name === 'create_project') {
-      const hostId = this.text(args.hostId, '机器 ID');
-      const host = state.hosts.find((h: HostProfile) => h.id === hostId && !h.removed);
-      if (!host) throw new Error('机器不存在，请先配置 SSH 连接');
-      const directory = this.text(args.directory, '工作目录', 4096);
-      if (!directory.startsWith('/')) throw new Error('请使用绝对路径');
-      const project = bindProjectLocation(newProject(this.text(args.title, '项目名称', 80)), host, directory);
-      state.projects = state.projects.concat([project]); await this.context.commit(base, state);
-      return JSON.stringify({ projectId: project.id, name: project.name, hostId, directory, directoryVerified: false });
+      if(!this.context.jobs)throw new Error('目录验证服务尚未就绪');
+      const directory=this.text(args.directory,'工作目录',4096);if(!directory.startsWith('/'))throw new Error('请使用绝对路径');
+      return this.context.jobs.verifyProject(this.text(args.hostId,'机器 ID'),directory,this.text(args.title,'项目名称',80));
     }
     if (name === 'create_session') {
       let task: TaskSession;
@@ -168,13 +180,6 @@ export class ApplicationService {
       const task = this.task(args);
       if (typeof args.pinned !== 'boolean') throw new Error('请明确指定是否置顶');
       await this.context.commit(base, setTaskPinned(state, task.id, args.pinned)); return args.pinned ? '会话已置顶' : '已取消置顶';
-    }
-    if (name === 'send_message') {
-      const task = this.task(args); this.idle(task); const host = this.host(task);
-      const copy = copyTaskSession(task); copy.draft = this.text(args.prompt, '任务内容', 128000); copy.attachments = []; copy.forkDraft = undefined;
-      if (task.forkDraft || (task.forkOrigin && !task.forkOrigin.contextReady)) throw new Error('目标会话有未完成的分叉，请先处理');
-      await AgentRuntime.manager().send(copy, host, true);
-      return JSON.stringify({ sessionId: task.id, accepted: true, message: '任务已发送，使用 read_session 查询进度' });
     }
     if (name === 'stop_session') {
       const task = this.task(args);

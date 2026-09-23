@@ -1,3 +1,4 @@
+import { CommandJobService, commandDirectory } from './command-jobs.mjs';
 import {sessionResources} from './session-resources.mjs';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -10,7 +11,7 @@ import { fail, text, cursor, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
-export const VERSION = '0.1.18';
+export const VERSION = '0.1.19';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -35,13 +36,14 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
   const sockets=new Set();let closing=false;
-  let store,runs,server,plugins,titles;
+  let store,runs,server,plugins,titles,commands;
   function releaseLock(){try{const owner=JSON.parse(fs.readFileSync(paths.lock,'utf8'));if(owner.pid===process.pid)fs.unlinkSync(paths.lock);}catch{}}
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
     store=new EventStore(paths.data);store.recoverInterrupted();
     plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>runs?.isBusy()??false});
     runs=new RunService(store,{...runOptions,pluginEnvironment:()=>plugins.environment()});
+    commands=new CommandJobService(paths.data,{environment:()=>plugins.environment()});
     titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
@@ -62,8 +64,13 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
             case 'hello':
               if(p.protocolVersion!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete','session.title']};break;
+              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
+            case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
+            case 'command.read':result=commands.read(p);break;
+            case 'command.cancel':result=commands.cancel(p);break;
+            case 'directory.verify':result={cwd:commandDirectory(p.cwd)};break;
+            case 'run.read':result=runs.read(p);break;
             case 'credentials.check':await plugins.prepare();result=await check(p,(input,init)=>plugins.fetch(input,init));break;
             case 'session.ensure':result=store.ensure(p);break;
             case 'session.resume':{
@@ -98,7 +105,7 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
             case 'server.shutdownIfIdle':
-              if(runs.isBusy())fail('UPGRADE_BUSY','远端有运行中的任务，空闲后再更新');
+              if(runs.isBusy()||commands.isBusy())fail('UPGRADE_BUSY','远端有运行中的任务，空闲后再更新');
               closing=true;result={stopping:true};break;
             default:fail('METHOD_NOT_FOUND','远端不支持此操作');
           }
@@ -129,5 +136,5 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
       try{fs.unlinkSync(paths.socket);}catch{}
     })();return closePromise;
   }
-  return {store,runs,plugins,titles,paths,server,close};
+  return {store,runs,plugins,titles,commands,paths,server,close};
 }

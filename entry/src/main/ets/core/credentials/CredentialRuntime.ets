@@ -24,5 +24,6 @@ export class CredentialRuntime {
   static foreground(active: boolean): void {
     CredentialRuntime.active = active; CredentialRuntime.instance?.foreground(active);
   }
+  static backgroundExecution(active: boolean): void { CredentialRuntime.instance?.setBackgroundExecution(active); }
   static lock(): void { CredentialRuntime.instance?.lock(); }
 }

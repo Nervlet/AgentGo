@@ -79,11 +79,11 @@ test('failed durable checkpoint blocks mutation and stopped runs reject late too
   await h.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:start.runId,id:'2',toolCallId:'2',name:'rename_session',args:{}}));
   assert.equal(calls,0);assert.match(h.commands.at(-1).error,/停止/);
 });
-test('reopening an interrupted run preserves history and journal without automatically issuing requests',async()=>{
+test('reopening a checkpointed run preserves history and resumes without a duplicate user prompt',async()=>{
   const h=harness();const start=await h.start();await h.runtime.handle(JSON.stringify({kind:'checkpoint',taskId:h.task.id,runId:start.runId,id:'checkpoint',context:'[{"role":"user","content":"saved"}]'}));
   const restarted=harness(h.records);const restored=restarted.runtime.open(h.task);
-  assert.equal(restored.snapshot.status,'interrupted');assert.equal(restored.snapshot.activeRunId,null);assert.match(restored.error,/中断/);
-  assert.equal(restarted.records.get(h.task.id).context,'[{"role":"user","content":"saved"}]');assert.equal(restarted.commands.length,0);
+  assert.equal(restored.snapshot.status,'interrupted');assert.equal(restored.snapshot.activeRunId,null);assert.equal(restored.error,'');
+  assert.equal(restarted.records.get(h.task.id).context,'[{"role":"user","content":"saved"}]');assert.equal(restarted.commands.length,0);await tick();await tick();assert.equal(restarted.commands.filter(c=>c.kind==='start').length,1);assert.equal(restarted.commands.find(c=>c.kind==='start').resume,true);
 });
 test('native HTTP only runs for current run/account and settings changes invalidate in-flight credentials',async()=>{
   const h=harness();const start=await h.start();h.account.updatedAt=2;
@@ -128,3 +128,37 @@ test('each local turn reloads machine instructions before accepting the draft',a
   await h.runtime.syncTitle({...h.task,title:'人工名称',titleRevision:1});assert.equal(await pending,null);
   await h.runtime.handle(JSON.stringify({...name,kind:'name.result',title:'迟到'}));assert.equal(h.runtime.view(h.task.id).snapshot.title,'人工名称');
  });
+
+test('waiting for a remote job blocks only its own global conversation and forwards a stable operation identity',async()=>{
+ const h=harness(),first=await h.start(),other=model.newGlobalTask();other.draft='settings';h.runtime.open(other);await h.runtime.send(other);
+ const second=h.commands.find(c=>c.kind==='start'&&c.taskId===other.id);let release;const pending=new Promise(resolve=>release=resolve);const identities=[];
+ h.runtime.setTools(async(name,_args,sourceId,operationId)=>{identities.push({sourceId,operationId});if(name==='wait_jobs')await pending;return name;});
+ const slow=h.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:first.runId,id:'wait',toolCallId:'wait-call',name:'wait_jobs',args:{jobIds:['job']}}));await tick();
+ try {
+   await Promise.race([h.runtime.handle(JSON.stringify({kind:'tool',taskId:other.id,runId:second.runId,id:'quick',toolCallId:'quick-call',name:'get_settings',args:{}})),new Promise((_,reject)=>setTimeout(()=>reject(Error('another conversation was blocked')),200))]);
+   assert.equal(h.commands.find(c=>c.id==='quick').result,'get_settings');assert.equal(h.commands.some(c=>c.id==='wait'),false);
+   assert.equal(identities[0].operationId,first.runId+':wait-call');
+ } finally {release();await slow;}
+});
+
+test('switching apps keeps native HTTP and tools active while the system execution allowance is valid',async()=>{const h=harness();let allowed=true;const activity=[];h.runtime.setExecutionPolicy(()=>allowed,(id,active)=>activity.push({id,active}));const start=await h.start();h.runtime.setForeground(false);assert.equal(h.commands.some(c=>c.kind==='stop'||c.kind==='pause'),false);let tools=0;h.runtime.setTools(async()=>{tools++;return 'ok';});await h.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:start.runId,id:'bg-tool',toolCallId:'bg-call',name:'find_targets',args:{}}));assert.equal(tools,1);await h.runtime.handle(JSON.stringify({kind:'http',taskId:h.task.id,runId:start.runId,id:start.runId+'-http-1',url:'https://api.deepseek.com',method:'POST'}));assert.equal(h.http.length,1);assert.equal(h.runtime.view(h.task.id).status,'正在后台执行');});
+test('quota expiry checkpoints a pause and foreground resumes without adding a second user message',async()=>{const h=harness();let allowed=true;h.runtime.setExecutionPolicy(()=>allowed,()=>{});const start=await h.start();h.runtime.setForeground(false);allowed=false;h.runtime.executionChanged(false);assert.equal(h.commands.at(-1).kind,'pause');assert.equal(h.records.get(h.task.id).resume.paused,true);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:start.runId,type:'run.paused',data:{}}));assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);allowed=true;h.runtime.setForeground(true);await tick();await tick();const resumed=h.commands.filter(c=>c.kind==='start').at(-1);assert.equal(resumed.resume,true);assert.notEqual(resumed.runId,start.runId);assert.equal(h.runtime.view(h.task.id).snapshot.messages.filter(m=>m.role==='user').length,1);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:resumed.runId,type:'run.completed',data:{}}));assert.equal(h.records.get(h.task.id).resume,undefined);});
+test('unconfirmed mutation after process loss prevents automatic replay and explicit stop clears recovery',async()=>{const h=harness();const start=await h.start();const record=h.records.get(h.task.id);record.receipts=[{id:'unsafe-call',state:'started'}];const restored=harness(h.records);restored.runtime.open(h.task);await tick();await tick();assert.equal(restored.commands.filter(c=>c.kind==='start').length,0);assert.match(restored.runtime.view(h.task.id).error,/尚未确认/);restored.runtime.stop(h.task.id);restored.runtime.setForeground(false);restored.runtime.setForeground(true);await tick();assert.equal(restored.records.get(h.task.id).resume,undefined);});
+
+test('archiving a paused global conversation clears automatic recovery',async()=>{const h=harness();let allowed=true;h.runtime.setExecutionPolicy(()=>allowed,()=>{});const start=await h.start();h.runtime.setForeground(false);allowed=false;h.runtime.executionChanged(false);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:start.runId,type:'run.paused',data:{}}));h.runtime.restoreTasks([{...h.task,archived:true}]);allowed=true;h.runtime.setForeground(true);await tick();assert.equal(h.records.get(h.task.id).resume,undefined);assert.equal(h.commands.filter(c=>c.kind==='start').length,1);});
+
+test('cold launch restores an accepted prompt even before sidebar messages or the first engine checkpoint',async()=>{
+ const h=harness();const first=await h.start();
+ await h.runtime.handle(JSON.stringify({kind:'checkpoint',taskId:h.task.id,runId:first.runId,id:'old',context:JSON.stringify([{role:'user',content:[{type:'text',text:'old question'}]},{role:'assistant',content:[{type:'text',text:'old answer'}],stopReason:'stop'}])}));
+ await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:first.runId,type:'run.completed',data:{}}));
+ h.task.draft='new question';await h.runtime.send(h.task);
+ const restored=harness(h.records);restored.runtime.restoreTasks([{...h.task,messages:[]}]);await tick();await tick();
+ const starts=restored.commands.filter(c=>c.kind==='start');assert.equal(starts.length,1);assert.equal(starts[0].resume,true);
+ const context=JSON.parse(starts[0].context);assert.equal(context.at(-1).content[0].text,'new question');assert.equal(context.filter(m=>m.role==='user').length,2);
+ restored.runtime.restoreTasks([{...h.task,messages:[]}]);restored.runtime.receive(JSON.stringify({kind:'ready'}));await tick();assert.equal(restored.commands.filter(c=>c.kind==='start').length,1);
+});
+test('cold launch does not resume explicitly stopped or archived conversations',async()=>{
+ const h=harness();await h.start();h.runtime.stop(h.task.id);
+ const stopped=harness(h.records);stopped.runtime.restoreTasks([{...h.task,messages:[]}]);await tick();await tick();assert.equal(stopped.commands.filter(c=>c.kind==='start').length,0);
+ const a=harness();await a.start();const archived=harness(a.records);archived.runtime.restoreTasks([{...a.task,archived:true}]);await tick();assert.equal(archived.commands.filter(c=>c.kind==='start').length,0);
+});

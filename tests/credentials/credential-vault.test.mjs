@@ -198,3 +198,5 @@ test('foreground reported before configure is retained without unlocking credent
   assert.equal(storageReads, 1); assert.equal(CredentialRuntime.vault().isUnlocked(), false);
   assert.equal(authentications, 0); assert.equal(decryptions, 0);
 });
+
+test('system granted background execution permits connection use but never unlocks management, and expiry invalidates guards',async()=>{const h=harness();await h.vault.save(info(),value);h.vault.lock();h.vault.setBackgroundExecution(true);const guard=h.vault.connectionGuard();h.vault.foreground(false);guard();assert.equal((await h.vault.readForConnection(info().id,'password')).secret,value.secret);await assert.rejects(h.vault.read(info().id,'password',false),/锁定/);h.vault.setBackgroundExecution(false);assert.throws(guard,/返回 App|取消/);await assert.rejects(h.vault.readForConnection(info().id,'password'),/返回 App/);});

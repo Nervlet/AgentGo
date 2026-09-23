@@ -541,7 +541,19 @@ export class AgentRuntime {
     } catch (error) { if (session.generation === generation) session.error = (error as Error).message; }
     finally { if (session.generation === generation) { session.synchronizing = false; this.publish(session); } }
   }
-  async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false): Promise<void> {
+  /** Stable request ID allows a coordinator to recover an uncertain send without duplicating the prompt. */
+  async delegate(task: TaskSession, host: HostProfile, requestId: string, onSubmit: () => void = (): void => {}): Promise<string> {
+    await this.connect(task,host);
+    const session=this.session(task.id);
+    const lookup=await session.rpc!.request('run.lookup',{sessionId:task.id,requestId});
+    if(lookup.accepted&&lookup.runId){onSubmit();return lookup.runId;}
+    if(session.snapshot?.activeRunId)throw new AgentRemoteError('RUN_ACTIVE','目标会话正在运行，请等待完成；未中断原任务');
+    await this.send(task,host,true,requestId,onSubmit);
+    const accepted=await session.rpc!.request('run.lookup',{sessionId:task.id,requestId});
+    if(!accepted.accepted||!accepted.runId)throw new Error('委派结果未确认，请通过 jobId 查询');
+    return accepted.runId;
+  }
+  async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false, delegatedRequestId?: string, onSubmit?: () => void): Promise<void> {
     const session = this.session(task.id);
     if (session.busy || session.sending) throw new Error('正在准备连接，请稍候');
     if (preserveDraft) {
@@ -597,7 +609,7 @@ export class AgentRuntime {
           throw new Error('当前模型不支持图片识别，请选择支持图片的模型后发送');
       }
       pendingCreated = local.pending === undefined;
-      const pending: PendingAgentRun = local.pending ?? { requestId: 'run-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
+      const pending: PendingAgentRun = local.pending ?? { requestId: delegatedRequestId ?? 'run-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
         preserveDraft: preserveDraft || undefined, prompt, images: images?.length ? images : undefined, accountId: account.id, model, target: this.target(task, host) };
       local.enabled = true; local.accountId = account.id; local.modelId = model.modelId; local.thinkingLevel = model.thinkingLevel; local.pending = pending; this.cache.put(local);
       session.accountId = account.id; session.modelId = model.modelId; session.thinkingLevel = model.thinkingLevel ?? '';
@@ -605,7 +617,7 @@ export class AgentRuntime {
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
         throw new Error('连接已取消');
       if (!session.connected || !session.rpc) throw new Error('连接已断开，请重连后重试发送');
-      requestSent = true;
+      onSubmit?.(); requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
         prompt: pending.prompt, images: pending.images, model: pending.model, credential });
       if (!result.accepted) throw new Error('远端尚未接受消息');
@@ -627,7 +639,7 @@ export class AgentRuntime {
       const message = (error as Error).message;
       if (session.generation === operationGeneration && foregroundEpoch === this.foregroundEpoch && !session.backgroundPaused)
         session.error = message;
-      throw new Error(message);
+      throw error as Error;
     } finally { if (credential) credential.apiKey = '';  session.sending = false; this.publish(session); }
   }
   private async connectionCredential(session: ManagedAgent, account: AgentAccountInfo): Promise<AgentCredential> {

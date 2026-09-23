@@ -18,7 +18,7 @@ test('one capability manifest generates identical Pi and native definitions whil
   await syncApplicationCapabilities({ check: true });
   const tools = JSON.parse(await fs.readFile(path.join(root, 'mobile-agent/src/tools.json'), 'utf8'));
   assert.deepEqual(tools, toPiToolDefinitions(manifest));
-  assert.deepEqual(tools.map(tool => tool.name), [...legacyNames.slice(0, 8), 'pin_session', ...legacyNames.slice(8), ...newNames, 'regenerate_session_title']);
+  assert.deepEqual(tools.map(tool => tool.name), [...legacyNames.slice(0, 8), 'pin_session', ...legacyNames.slice(8), ...newNames, 'regenerate_session_title','discover_tools','find_targets','remote_exec','delegate_session','read_job','wait_jobs','cancel_job']);
   const native = loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
   assert.deepEqual(copy(native.CAPABILITY_DEFINITIONS), manifest.capabilities);
   assert.equal(native.findCapabilityDefinition('write_machine_instructions').scope, 'target');
@@ -30,7 +30,7 @@ test('plugin contracts are flat, use discovered IDs and opaque string revisions,
     assert.equal(capability.inputSchema.additionalProperties, false);
     assert.ok(['app','target','project','session'].includes(capability.scope));
     assert.equal(typeof capability.readOnly, 'boolean');
-    for (const property of Object.values(capability.inputSchema.properties)) assert.ok(['string','integer','boolean'].includes(property.type));
+    for (const property of Object.values(capability.inputSchema.properties)) assert.ok(['string','integer','boolean','array'].includes(property.type));
   }
   for (const name of newNames) {
     const capability = manifest.capabilities.find(item => item.name === name);

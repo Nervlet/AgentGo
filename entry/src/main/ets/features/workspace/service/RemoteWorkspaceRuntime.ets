@@ -54,6 +54,11 @@ export class RemoteWorkspaceRuntime {
     if (!handle) return false;
     return handle.controller.back(kind);
   }
+  static refreshHost(hostId: string): void {
+    RemoteWorkspaceRuntime.views.forEach((view: RemoteWorkspaceHandle,key: string):void=>{
+      if(key.startsWith(hostId+'\0'))view.controller.refreshLoaded();
+    });
+  }
   static detachHost(hostId: string): void {
     RemoteWorkspaceRuntime.connections.forEach((connection: SshCommandSession, key: string) => {
       if (!key.startsWith(hostId + '\0')) return;

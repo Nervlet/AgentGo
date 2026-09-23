@@ -65,16 +65,16 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     WorkbenchWindowController.foreground(true);
+    ApplicationRuntime.foreground(true);
     CredentialRuntime.foreground(true);
-    AgentRuntime.foreground(true);
     AppStorage.setOrCreate('workbenchForeground', true);
   }
 
   onBackground(): void {
     RemoteWorkspaceRuntime.pause();
     WorkbenchWindowController.foreground(false);
+    ApplicationRuntime.foreground(false);
     CredentialRuntime.foreground(false);
-    AgentRuntime.foreground(false);
     AppStorage.setOrCreate('workbenchForeground', false);
   }
 

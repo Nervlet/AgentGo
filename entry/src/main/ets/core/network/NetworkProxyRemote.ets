@@ -15,6 +15,7 @@ class ProxyConnection {
   channel?: SshExecChannel;
   rpc?: AgentRpcClient;
   ready: boolean = false;
+  connecting?: Promise<void>;
   interactionMessage: string = '';
   constructor(host: HostProfile) { this.host = { id: host.id, name: host.name, hostname: host.hostname,
     port: host.port, username: host.username, authentication: host.authentication, credentialId: host.credentialId, removed: host.removed }; }
@@ -86,7 +87,9 @@ export class NetworkProxyRemote {
   async request(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult> {
     try { return await this.perform(host, method, params); }
     catch (error) {
-      throw new Error(this.connections.get(host.id)?.interactionMessage || (error as Error).message);
+      const interaction=this.connections.get(host.id)?.interactionMessage;
+      if(interaction)throw new Error(interaction);
+      throw error as Error;
     }
   }
   private async perform(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult> {
@@ -99,7 +102,8 @@ export class NetworkProxyRemote {
     }
     if (!connection) { connection = new ProxyConnection(host); this.connections.set(host.id, connection); }
     const current = connection;
-    if (!current.ready) {
+    if (!current.ready && !current.connecting) {
+      const operation=Promise.resolve().then(async (): Promise<void> => {
       current.interactionMessage = '';
       const bootstrap = new RemoteBootstrap(this.context, (onData: (data: string) => void): SshExecChannel =>
         this.channel(current, onData), (message: string): void => this.progress(host.id, message), this.installations,
@@ -118,7 +122,11 @@ export class NetworkProxyRemote {
         await this.attach(current, installation, true);
       }
       bootstrap.remember(host, installation);
+      });
+      current.connecting=operation;
+      operation.finally(()=>{if(current.connecting===operation)current.connecting=undefined;}).catch(()=>{});
     }
+    if(current.connecting)await current.connecting;
     if (!current.rpc || !current.ready) throw new Error('远端管理尚未连接');
     return await current.rpc.request(method, params, 90000);
   }

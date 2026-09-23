@@ -1,5 +1,6 @@
 import { AgentEventData, AgentModel, AgentSnapshot } from '../AgentProtocol';
 export interface AppToolArgs {
+  group?: string; kind?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
   targetId?: string; pluginId?: string; enabled?: boolean; mode?: string; subscriptionUrl?: string; subscriptionContent?: string; reuseLocalSubscription?: boolean;
   expectedRevision?: string; node?: string; content?: string;
   projectId?: string; sessionId?: string; title?: string; prompt?: string; archived?: boolean; pinned?: boolean;
@@ -11,14 +12,15 @@ export interface LocalAgentPacket {
   title?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs;
   url?: string; method?: string; headers?: Record<string, string>; body?: string;
 }
-export interface LocalToolReceipt { id: string; state: 'started' | 'completed'; result?: string; }
+export interface LocalToolReceipt { id: string; state: 'started' | 'completed'; result?: string; error?: boolean; }
+export interface LocalResume { originRunId: string; prompt: string; paused: boolean; }
 export interface LocalAgentRecord {
   version: number; taskId: string; accountId: string; modelId: string; thinkingLevel: string;
-  context: string; snapshot: AgentSnapshot; receipts: LocalToolReceipt[];
+  context: string; snapshot: AgentSnapshot; receipts: LocalToolReceipt[]; resume?: LocalResume;
 }
 export interface LocalAgentCommand {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
-  title?: string; credentialReference?: string; machineInstructions?: string;
+  title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean; receipts?: LocalToolReceipt[];
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }
-export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string) => Promise<string>;
+export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string, operationId?: string) => Promise<string>;

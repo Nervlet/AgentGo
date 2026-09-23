@@ -11,10 +11,14 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
  class ApplicationService {constructor(context){this.context=context;}async execute(name){return {name,ready:this.context.ready(),hosts:this.context.snapshot().hosts.map(host=>host.id)};}}
  class ApplicationSettings {terminal(){return {fontId:'default',fontSize:14};}saveTerminal(){}}
  const {ApplicationRuntime}=loadEts('entry/src/main/ets/core/application/ApplicationRuntime.ets',{
-  '../storage/WorkbenchStore':{WorkbenchStore},'./ApplicationWorkbench':workbench,'./ApplicationService':{ApplicationService},'./ApplicationSettings':{ApplicationSettings},
-  '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;}};}}},
-  '../agent/AgentRuntime':{AgentRuntime:{configure:()=>{remoteConfigured=true;}}},
+  '../workspace/WorkbenchModels':model,'../storage/WorkbenchStore':{WorkbenchStore},'./ApplicationWorkbench':workbench,'./ApplicationService':{ApplicationService},'./ApplicationSettings':{ApplicationSettings},
+  '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
+  '../agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{remoteConfigured=true;},manager:()=>({subscribe(){},unsubscribe(){}})}},
   '../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{instructionsConfigured++;},dispose:()=>{instructionsDisposed++;}}},
+  '../../features/workspace/service/RemoteWorkspaceRuntime':{RemoteWorkspaceRuntime:{refreshHost(){}}},
+  './BackgroundExecution':{BackgroundExecution:class{constructor(){}allowed(){return true;}foreground(){}activity(){}dispose(){}}},
+    './DeviceBackgroundDriver':{DeviceBackgroundDriver:class{}},'../credentials/CredentialRuntime':{CredentialRuntime:{backgroundExecution(){}}},
+  './ApplicationJobService':{ApplicationJobService:class{observe(){}dispose(){}setActive(){}}},'./ApplicationJobStore':{DeviceApplicationJobStore:class{}},'../network/NetworkProxyRemote':{NetworkProxyRemote:class{dispose(){}}},
   './SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
    './PluginService':{PluginService:{initialize:()=>{initialized++;},setHosts:hosts=>seeded.push(hosts.map(host=>host.id))}}
  });
@@ -34,12 +38,16 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
   class ApplicationSettings {terminal(){return {fontId:'default',fontSize:14};}saveTerminal(){}}
   class ApplicationService {constructor(context){this.context=context;}execute(){return Promise.resolve(this.context.ready());}}
   const {ApplicationRuntime}=loadEts('entry/src/main/ets/core/application/ApplicationRuntime.ets',{
-   '../storage/WorkbenchStore':{WorkbenchStore},'./ApplicationWorkbench':workbench,'./ApplicationService':{ApplicationService},'./ApplicationSettings':{ApplicationSettings},
-   '../agent/AgentRuntime':{AgentRuntime:{configure:()=>{}}},
+   '../workspace/WorkbenchModels':model,'../storage/WorkbenchStore':{WorkbenchStore},'./ApplicationWorkbench':workbench,'./ApplicationService':{ApplicationService},'./ApplicationSettings':{ApplicationSettings},
+   '../agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{},manager:()=>({subscribe(){},unsubscribe(){}})}},
    '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{if(++localAttempts===1&&failure==='local')throw Error('initialization failed');localConfigured=true;},
-    manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;}};}}},
+    manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
    '../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{},dispose:()=>{}}},
-   './SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
+   '../../features/workspace/service/RemoteWorkspaceRuntime':{RemoteWorkspaceRuntime:{refreshHost(){}}},
+  './BackgroundExecution':{BackgroundExecution:class{constructor(){}allowed(){return true;}foreground(){}activity(){}dispose(){}}},
+    './DeviceBackgroundDriver':{DeviceBackgroundDriver:class{}},'../credentials/CredentialRuntime':{CredentialRuntime:{backgroundExecution(){}}},
+  './ApplicationJobService':{ApplicationJobService:class{observe(){}dispose(){}setActive(){}}},'./ApplicationJobStore':{DeviceApplicationJobStore:class{}},'../network/NetworkProxyRemote':{NetworkProxyRemote:class{dispose(){}}},
+  './SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
    './PluginService':{PluginService:{initialize:()=>{if(++pluginAttempts===1&&failure==='plugin')throw Error('initialization failed');},setHosts:hosts=>{seeded=hosts.map(host=>host.id);}}}
   });
   assert.throws(()=>ApplicationRuntime.configure({}),/initialization failed/);

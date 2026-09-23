@@ -185,3 +185,16 @@ test('running, recovering and fork-mutating sessions refuse deletion',{timeout:1
  await client.call('session.title.set',{sessionId:'task-1',title:'我的名称',titleRevision:1});assert.deepEqual(await pending,{title:null});
  assert.equal(daemon.store.snapshot('task-1').title,'我的名称');children[0].emit('message',{title:'迟到'});assert.equal(daemon.store.snapshot('task-1').title,'我的名称');
  });
+
+test('command RPC prepares the configured proxy once, needs no Pi session and survives closing the phone bridge',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-command-rpc-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const daemon=await startDaemon({dataDir:root});t.after(()=>daemon.close());
+ const first=await connect(daemon.paths.socket);t.after(()=>first.socket.destroy());const hello=await first.call('hello',{protocolVersion:1});assert.ok(hello.capabilities.includes('jobs.command'));
+ assert.equal((await first.call('directory.verify',{cwd:root})).cwd,fs.realpathSync(root));
+ let preparations=0;const prepare=daemon.plugins.prepare.bind(daemon.plugins);daemon.plugins.prepare=async()=>{preparations++;return prepare();};
+ const command={jobId:'job-rpc',sourceSessionId:'global-test',cwd:root,command:'sleep 0.2; printf offline-result'};
+ await first.call('command.start',command);await first.call('command.start',command);assert.equal(preparations,1);first.socket.destroy();
+ const second=await connect(daemon.paths.socket);t.after(()=>second.socket.destroy());await second.call('hello',{protocolVersion:1});let result;
+ for(let n=0;n<100;n++){result=(await second.call('command.read',{jobId:'job-rpc'})).commandJob;if(result.status==='completed')break;await new Promise(resolve=>setTimeout(resolve,30));}
+ assert.equal(result.status,'completed');assert.equal(result.output,'offline-result');assert.equal(daemon.store.list().length,0);assert.equal(daemon.runs.active.size,0);
+});

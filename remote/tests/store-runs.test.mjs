@@ -111,3 +111,13 @@ test('reasoning level passes to the worker and participates in durable request i
  const snapshot=store.snapshot('s1');assert.equal(snapshot.status,'failed');
  assert.equal(snapshot.lastError.code,'STATE_LIMIT');assert.doesNotMatch(snapshot.lastError.message,/无法保存/);
  });
+
+test('delegated run reads and cancellation stay bound to the original run after a later user prompt',t=>{
+ const {store}=fixture(t),{runs,children}=service(store);const first=start(runs);
+ children[0].emit('message',{type:'event',eventType:'message.completed',data:{messageId:'reply-1',text:'first result'}});children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+ const second=start(runs,{requestId:'request-2',prompt:'later user task'});
+ const read=runs.read({sessionId:'s1',requestId:'request-1',limit:5}).delegatedRun;assert.equal(read.runId,first.runId);assert.equal(read.status,'completed');assert.equal(read.output,'first');assert.equal(read.hasMore,true);
+ assert.throws(()=>runs.stop({sessionId:'s1',runId:first.runId}),{code:'RUN_CONFLICT'});assert.equal(children[1].sent.some(m=>m.type==='stop'),false);
+ assert.equal(runs.read({sessionId:'s1',requestId:'request-2'}).delegatedRun.runId,second.runId);assert.throws(()=>runs.read({sessionId:'s1',requestId:'missing'}),{code:'RUN_NOT_FOUND'});
+ children[1].emit('message',{type:'end'});children[1].emit('exit',0);
+});

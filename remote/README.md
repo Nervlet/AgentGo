@@ -1,4 +1,4 @@
-# AgentGo Remote 0.1.18
+# AgentGo Remote 0.1.19
 
 Remote is an owner-only Unix-socket service reached through an SSH exec channel without a PTY. The phone uses the stable JSONL protocol in [protocol.md](protocol.md). It does not embed the Pi CLI, pi-server, or a public HTTP listener.
 

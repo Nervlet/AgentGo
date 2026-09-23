@@ -20,6 +20,10 @@ export function validateCapabilityArgs(name: string, args: AppToolArgs): void {
         (property.maxLength !== undefined && value.length > property.maxLength) ||
         (property.enum && !property.enum.includes(value)) || (property.pattern && !new RegExp(property.pattern).test(value)))
         throw new Error('参数无效：' + key);
+    } else if (property.type === 'array') {
+      if (!Array.isArray(value) || value.length < (property.minItems ?? 0) || value.length > (property.maxItems ?? 8) ||
+        !value.every((item: Object): boolean => typeof item === 'string' && item.length >= 1 && item.length <= 160) ||
+        new Set(value as string[]).size !== value.length) throw new Error('参数无效：' + key);
     } else if (property.type === 'boolean') {
       if (typeof value !== 'boolean') throw new Error('参数无效：' + key);
     } else if (property.type === 'number' || property.type === 'integer') {

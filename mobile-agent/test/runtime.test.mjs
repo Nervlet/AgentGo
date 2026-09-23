@@ -1,4 +1,4 @@
-import { getCurrentSystemPrompt } from '@earendil-works/pi-ai';
+import { getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPhoneRuntime, recoverMessages } from '../src/runtime.mjs';
@@ -44,7 +44,7 @@ test('actual Pi Agent executes native tool, persists before mutation, then conti
     packets.push(packet);
     if(packet.kind==='checkpoint'||packet.kind==='tool')queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:packet.id,result:packet.kind==='tool'?'[]':''}));
     if(packet.type?.startsWith('run.'))finish(packet);
-  },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'list-1',name:'list_projects',arguments:{}}],'toolUse'):answer([{type:'text',text:'没有项目'}]))}});
+  },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'list-1',name:'find_targets',arguments:{}}],'toolUse'):answer([{type:'text',text:'没有项目'}]))}});
   runtime.receive({...scope,kind:'start',prompt:'列出项目',context:'[]',selection:{provider:'test',modelId:'fake'}});
   const end=await completed;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,2);
   const tool=packets.findIndex(p=>p.kind==='tool');assert.ok(tool>0);assert.ok(packets.slice(0,tool).some(p=>p.kind==='checkpoint'&&p.context.includes('list-1')));
@@ -129,7 +129,7 @@ test('Pi 0.87 finishTurn stops a repeated tool loop after 20 completed turns and
   requests++;
   if(resume){assert.equal(context.messages.filter(m=>m.role==='toolResult').length,20);return stream(answer([{type:'text',text:'continued'}]));}
   assert.ok(requests<=20,'turn limit must prevent another provider request');
-  return stream(answer([{type:'toolCall',id:'loop-'+requests,name:'list_projects',arguments:{}}],'toolUse'));
+  return stream(answer([{type:'toolCall',id:'loop-'+requests,name:'find_targets',arguments:{}}],'toolUse'));
  }}});
  const first=new Promise(r=>finish=r);
  runtime.receive({...scope,kind:'start',prompt:'list',context:'[]',selection:{provider:'test',modelId:'fake'}});
@@ -170,3 +170,29 @@ test('Pi 0.87 hard exits remain failed or stopped without retrying native tools'
   runtime.receive({...scope,runId:'real-run',kind:'start',prompt:'继续修复',context:'[]',selection:{provider:'test',modelId:'fake'}});await tick();await tick();
   assert.equal(namingSignal.aborted,true);assert.ok(packets.some(p=>p.type==='run.completed'));assert.equal(packets.some(p=>p.kind==='name.result'),false);
  });
+
+test('Pi exposes seven core tools, loads discovered schemas on the next turn, and resets for a new user task',async()=>{
+ const packets=[],seen=[];let runtime,finish,turn=0,second=false;
+ runtime=createPhoneRuntime(packet=>{
+   packets.push(packet);if(packet.kind==='checkpoint'||packet.kind==='tool')queueMicrotask(()=>runtime.receive({...packet,kind:'reply',result:packet.name==='discover_tools'?JSON.stringify({toolNames:['create_session','archive_session']}):'{}'}));
+   if(packet.type?.startsWith('run.'))finish(packet);
+ },{models:{getModel:()=>model,streamSimple:(_model,context)=>{
+   seen.push(getCurrentTools(context.messages).map(tool=>tool.name));turn++;
+   if(second)return stream(answer([{type:'text',text:'fresh'}]));
+   if(turn===1)return stream(answer([{type:'toolCall',id:'discover',name:'discover_tools',arguments:{group:'sessions'}}],'toolUse'));
+   if(turn===2)return stream(answer([{type:'toolCall',id:'create',name:'create_session',arguments:{title:'new'}}],'toolUse'));
+   return stream(answer([{type:'text',text:'created'}]));
+ }}});
+ const first=new Promise(r=>finish=r);runtime.receive({...scope,kind:'start',prompt:'创建空会话',context:'[]',selection:{provider:'test',modelId:'fake'}});assert.equal((await first).type,'run.completed');await tick();
+ assert.equal(seen[0].length,7);assert.ok(!seen[0].includes('create_session'));assert.ok(seen[1].includes('create_session'));assert.ok(seen[2].includes('archive_session'));
+ assert.equal(packets.filter(p=>p.kind==='tool'&&p.name==='create_session').length,1);
+ second=true;const again=new Promise(r=>finish=r);const context=packets.filter(p=>p.kind==='checkpoint').at(-1).context;
+ runtime.receive({...scope,runId:'second',kind:'start',prompt:'hello',context,selection:{provider:'test',modelId:'fake'}});await again;assert.equal(seen.at(-1).length,7);
+});
+
+test('actual Pi pauses a streaming turn, checkpoints, and resumes without duplicating the prompt', {timeout:10000}, async()=>{
+ let runtime,finish,started,attempt=0;const packets=[];const began=new Promise(r=>started=r);
+ runtime=createPhoneRuntime(p=>{packets.push(p);if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...p,kind:'reply'}));if(p.type?.startsWith('run.'))finish(p);}, {models:{getModel:()=>model,streamSimple:(_m,ctx,options)=>{attempt++;assert.equal(ctx.messages.filter(m=>m.role==='user').length,1);if(attempt>1)return stream(answer([{type:'text',text:'resumed answer'}]));const s=new AssistantMessageEventStream();options.signal.addEventListener('abort',()=>{const m=answer([],'aborted');s.push({type:'error',reason:'aborted',error:m});s.end(m);},{once:true});started();return s;}}});
+ const paused=new Promise(r=>finish=r);runtime.receive({...scope,kind:'start',prompt:'keep working',context:'[]',selection:{provider:'test',modelId:'fake'}});await began;runtime.receive({...scope,kind:'pause'});assert.equal((await paused).type,'run.paused');await tick();const context=packets.filter(p=>p.kind==='checkpoint').at(-1).context;const done=new Promise(r=>finish=r);runtime.receive({...scope,runId:'resumed-run',kind:'start',resume:true,prompt:'keep working',context,selection:{provider:'test',modelId:'fake'}});assert.equal((await done).type,'run.completed');assert.equal(attempt,2);
+});
+test('checkpoint recovery uses committed tool receipts instead of repeating a mutation',()=>{const context=[{role:'assistant',content:[{type:'toolCall',id:'once',name:'send_message',arguments:{}}]}];const restored=recoverMessages(context,[{id:'once',state:'completed',result:'{"jobId":"job-existing"}'}]);assert.equal(restored.at(-1).isError,false);assert.match(restored.at(-1).content[0].text,/job-existing/);});
