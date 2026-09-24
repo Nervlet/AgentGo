@@ -1,11 +1,9 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
-const require=createRequire(import.meta.url);
-const ts=require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const resources=loadEts('entry/src/main/ets/features/chat/model/ConversationResources.ets');
 const plain=value=>JSON.parse(JSON.stringify(value));
 const catalog=[
@@ -30,14 +28,9 @@ test('selecting a resource preserves the complete draft, is idempotent, and neve
 });
 function controller() {
  const source=readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ComposerActions.ets',import.meta.url),'utf8');
- const logic=source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm,'').replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm,'')
-  .replace(/@(Watch|StorageProp)\([^\r\n)]*\)[ \t]*/g,'').replace(/@(Component|Prop|State)\b[ \t]*/g,'')
-  .replace(/^export struct ComposerActions\s*\{/m,'export class ComposerActions {');
- const compiled=ts.transpileModule(logic,{fileName:'ComposerActions.logic.ts',reportDiagnostics:true,
-  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}});
- assert.deepEqual(compiled.diagnostics.filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+ const compiled = compileArkUIController(source, 'ComposerActions');
  const module={exports:{}};
- runInNewContext(compiled.outputText,{module,exports:module.exports,require(name){if(name==='../model/ConversationResources')return resources;throw Error('Unexpected dependency '+name);},
+ runInNewContext(compiled,{module,exports:module.exports,require(name){if(name==='../model/ConversationResources')return resources;throw Error('Unexpected dependency '+name);},
   Scroller:class {scrollToIndex(){}},console});
  return new module.exports.ComposerActions();
 }

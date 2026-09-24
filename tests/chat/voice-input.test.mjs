@@ -1,39 +1,11 @@
-/*
- * Run: node --test tests/chat/voice-input.test.cjs
- * Uses TypeScript from project dependencies or the installed DevEco SDK.
- * For another SDK location set NERVLET_TYPESCRIPT_PATH to its TypeScript module.
- * The system permission and recognizer APIs are mocked; no microphone is accessed.
- */
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const test = require('node:test');
-
-function loadTypeScript() {
-  const candidates = [
-    process.env.NERVLET_TYPESCRIPT_PATH,
-    'typescript',
-    '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript'
-  ].filter(Boolean);
-  for (const candidate of candidates) {
-    try {
-      return require(candidate);
-    } catch (error) {
-      if (error.code !== 'MODULE_NOT_FOUND') throw error;
-    }
-  }
-  throw new Error('TypeScript is required. Set NERVLET_TYPESCRIPT_PATH to the DevEco SDK TypeScript module.');
-}
-
-const ts = loadTypeScript();
-const servicePath = path.resolve(__dirname, '../../entry/src/main/ets/features/chat/service/VoiceInputService.ets');
-const source = fs.readFileSync(servicePath, 'utf8').replace(/^import .*;\n/gm, '');
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2021, module: ts.ModuleKind.CommonJS },
-  reportDiagnostics: true
-});
-assert.equal(compiled.diagnostics.length, 0, 'Voice service should transpile without syntax diagnostics.');
+// System permission and recognizer APIs are mocked; no microphone is accessed.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import test from 'node:test';
+import { compileEts } from '../helpers/ets-loader.mjs';
+const source = fs.readFileSync(new URL('../../entry/src/main/ets/features/chat/service/VoiceInputService.ets', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
+const compiled = compileEts(source, 'VoiceInputService.ts');
 
 function deferred() {
   let resolve;
@@ -90,7 +62,7 @@ function harness(options = {}) {
     },
     clearTimeout(id) { timers.delete(id); }
   };
-  vm.runInNewContext(compiled.outputText, sandbox, { filename: servicePath });
+  vm.runInNewContext(compiled, sandbox, { filename: 'VoiceInputService.ets' });
   const service = new sandbox.exports.VoiceInputService({});
   return {
     service, engine, texts, statuses, timers,

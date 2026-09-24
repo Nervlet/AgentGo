@@ -1,20 +1,16 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { frameModel } from '../helpers/conversation-list-model.mjs';
 
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/workbench/components/WorkbenchSplitter.ets', import.meta.url), 'utf8');
-const logic = source.replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@(Component|Prop|State)\b[ \t]*/g, '').replace('export struct WorkbenchSplitter', 'export class WorkbenchSplitter');
-const compiled = ts.transpileModule(logic, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
+const compiled = compileArkUIController(source, 'WorkbenchSplitter');
 function harness() {
   const exports = {}, frames = [], moves = [], endings = [];
   let cancelled = 0;
-  runInNewContext(compiled.outputText, { exports, require(name) {
+  runInNewContext(compiled, { exports, require(name) {
     assert.equal(name, '../../../shared/model/FrameUpdate'); return frameModel;
   } });
   const splitter = new exports.WorkbenchSplitter();

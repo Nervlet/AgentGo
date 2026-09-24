@@ -1,35 +1,16 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 assert.match(source, /^\s*@Builder\b/m, 'Index must expose ArkUI builders');
-// Compile the actual methods, not a test-side implementation of their behavior.
-// ArkUI decorators alone are removed; emitted imports resolve through the harness.
-// Builders may be interspersed with controller methods. Strip each complete class-level UI member
-// using its two-space closing indentation instead of discarding all logic after the first builder.
-const logic = source
-  .replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
-  .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@(StorageProp|StorageLink|Watch)\([^\r\n)]*\)[ \t]*/g, '')
-  .replace(/@(Entry|Component|State)\b[ \t]*/g, '')
-  .replace(/^struct Index\s*\{/m, 'export class Index {');
-assert.match(logic, /export class Index/);
-assert.equal(/^\s*@\w+/m.test(logic), false, 'A new ArkUI decorator requires an explicit extraction update');
-const compiled = ts.transpileModule(logic, {
-  fileName: 'Index.logic.ts',
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  reportDiagnostics: true
-});
-assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
+const compiled = compileArkUIController(source, 'Index');
 const plain = value => JSON.parse(JSON.stringify(value));
 const observed = { Observed: value => value };
 const hostEditorModel = loadEts('entry/src/main/ets/features/settings/model/HostEditorState.ets', {
@@ -88,10 +69,6 @@ function harness() {
     async load() { this.current = await behavior.load(); return this.current; }
     async save(value) { calls.saves.push(plain(value)); calls.order.push('save'); return behavior.save(value); }
   }
-  class TerminalPreferencesStore {
-    load() { return plain(behavior.terminalPreferences); }
-    save(value) { behavior.appearanceSave(value); calls.appearances.push(plain(value)); }
-  }
   class Scroller { scrollTo() {} scrollEdge() {} closeAllSwipeActions() {} }
   const manager = {
     savedHostUpdated() {},
@@ -149,8 +126,6 @@ function harness() {
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
     '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
     '@kit.ArkUI': { KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' } },
-    '../features/terminal/service/TerminalPreferencesStore': { TerminalPreferencesStore },
-    '../core/storage/WorkbenchStore': { WorkbenchStore: Store },
     '../app/WorkbenchWindowController': { WorkbenchWindowController: { setFullscreen: value => calls.fullscreen.push(value) } },
     '../features/terminal/service/TerminalViewStateStore': { TerminalViewStateStore: { remove: id => calls.removedViews.push(id), clear() {} } },
     '../features/chat/service/ChatTextSelection': { ChatTextSelection: { dismiss: () => calls.selectionDismissals.push({
@@ -171,7 +146,7 @@ function harness() {
   });
   const storage = new Map();
   const module = { exports: {} };
-  runInNewContext(compiled.outputText, {
+  runInNewContext(compiled, {
     exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => storage.set(key, plain(value)) }, Edge: { Top: 'top', Bottom: 'bottom' },
     KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' }, Curve: { EaseOut: 'ease-out', Friction: 'friction' },
     setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
@@ -191,7 +166,7 @@ function harness() {
     getFocusController: () => ({ clearFocus() {} }),
     getPromptAction: () => ({ showToast: ({ message }) => calls.toasts.push(message) })
   });
-  index.store = new Store(); index.terminalPreferencesStore = new TerminalPreferencesStore();
+  index.store = new Store();
   function flushTimers() {
     const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback());
   }

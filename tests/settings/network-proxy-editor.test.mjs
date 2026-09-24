@@ -1,20 +1,13 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { models, harness as runtimeHarness, enabled } from '../helpers/network-proxy-harness.mjs';
-const require=createRequire(import.meta.url);
-const ts=require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const source=readFileSync(new URL('../../entry/src/main/ets/features/settings/components/BuiltinPluginsPage.ets',import.meta.url),'utf8');
 // Execute actual event handlers, leaving ArkUI rendering to device verification.
-const logic=(source.slice(0,source.indexOf('  @Builder'))+'\n}')
- .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g,'')
- .replace(/@(Component|State|Prop)\b[ \t]*/g,'')
- .replace('export struct BuiltinPluginsPage','export class BuiltinPluginsPage');
-const compiled=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error),[]);
+const compiled = compileArkUIController(source, 'BuiltinPluginsPage');
 const secretUrl='https://saved.example/config?token=private-secret';
 function harness(initial={}) {
  const runtime=runtimeHarness(initial);
@@ -28,7 +21,7 @@ function harness(initial={}) {
  });
  service.initialize({filesDir:'/private'});service.setHosts([{id:'ssh-1',name:'Server',hostname:'host',port:22,username:'me'}]);
  const result={exports:{}};
- runInNewContext(compiled.outputText,{exports:result.exports,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
+ runInNewContext(compiled,{exports:result.exports,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
  const page=new result.exports.BuiltinPluginsPage();page.hosts=[{id:'ssh-1',name:'Server'}];
  return {page,service,runtime};
 }

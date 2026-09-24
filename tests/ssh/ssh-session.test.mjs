@@ -1,12 +1,9 @@
+import { compileEts } from '../helpers/ets-loader.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
-const code = ts.transpileModule(readFileSync(new URL('../../entry/src/main/ets/core/ssh/SshSessionManager.ets', import.meta.url), 'utf8'),
-  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const code = compileEts(readFileSync(new URL('../../entry/src/main/ets/core/ssh/SshSessionManager.ets', import.meta.url), 'utf8'));
 const host = { id: 'host', hostname: 'dev.example', port: 22, username: 'dev', authentication: 'password' };
 function harness(credentials) {
   const callbacks = new Map(); let timer = 0, nextHandle = 0;

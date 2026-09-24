@@ -1,7 +1,7 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { presentationModel, dataOperations } from '../helpers/conversation-list-model.mjs';
@@ -22,11 +22,7 @@ test('live viewport grows up to three rows and 1000 calls retain stable lazy ite
 });
 
 const source=readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationProcess.ets',import.meta.url),'utf8');
-const logic=source.replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm,'')
- .replace(/@Watch\([^\r\n)]*\)[ \t]*/g,'').replace(/@(Component|ObjectLink|Prop)\b[ \t]*/g,'')
- .replace('export struct ConversationProcess','export class ConversationProcess');
-const ts=createRequire(import.meta.url)('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
-const code=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const code = compileArkUIController(source, 'ConversationProcess');
 function harness(){
  const timers=new Map(),calls=[];let id=0;
  const exports={};

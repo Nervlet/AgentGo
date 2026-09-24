@@ -1,22 +1,12 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const model = loadEts('entry/src/main/ets/features/settings/model/CodexAccountEditor.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/CodexAccountPanel.ets', import.meta.url), 'utf8');
-const logic = source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
-  .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g, '')
-  .replace(/@(Component|State|Prop)\b[ \t]*/g, '')
-  .replace(/export struct CodexAccountPanel\s*\{/m, 'export class CodexAccountPanel {');
-assert.equal(/^\s*@\w+/m.test(logic), false);
-const compiled = ts.transpileModule(logic, { fileName: 'CodexAccountPanel.logic.ts',
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, reportDiagnostics: true });
-assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
+const compiled = compileArkUIController(source, 'CodexAccountPanel');
 const plain = value => JSON.parse(JSON.stringify(value));
 const host = id => ({ id, name: id, hostname: id + '.test', username: 'alice', port: 22, authentication: 'privateKey' });
 const account = (ids = []) => ({ id: 'codex-account', provider: 'openai-codex', authType: 'oauth',
@@ -41,7 +31,7 @@ function harness(accounts = []) {
       getSystemPasteboard: () => ({ setData: async data => calls.clipboard.push(data) }) } }
   };
   const result = { exports: {} };
-  runInNewContext(compiled.outputText, { exports: result.exports, Scroller: class {}, setInterval: () => 1, clearInterval: () => {}, require(name) {
+  runInNewContext(compiled, { exports: result.exports, Scroller: class {}, setInterval: () => 1, clearInterval: () => {}, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const panel = new result.exports.CodexAccountPanel(); panel.accounts = structuredClone(accounts);

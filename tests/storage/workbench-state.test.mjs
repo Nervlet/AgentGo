@@ -1,37 +1,16 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { loadEts } from '../helpers/ets-loader.mjs';
+import { loadEts, compileEts } from '../helpers/ets-loader.mjs';
 
 const hostRemoval = loadEts('entry/src/main/ets/core/ssh/HostRemoval.ets');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const require = createRequire(import.meta.url);
-const candidates = [
-  process.env.NERVLET_TYPESCRIPT,
-  join(root, 'node_modules/typescript/lib/typescript.js'),
-  '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js',
-  '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor-ohos-plugin/node_modules/typescript/lib/typescript.js'
-].filter(Boolean);
-const compilerPath = candidates.find(existsSync);
-if (!compilerPath) {
-  throw new Error('TypeScript 未找到。将 NERVLET_TYPESCRIPT 指向已有的 typescript/lib/typescript.js 后重新运行。');
-}
-const ts = require(compilerPath);
-
 function compile(relativePath) {
-  const result = ts.transpileModule(readFileSync(join(root, relativePath), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    reportDiagnostics: true,
-    fileName: relativePath.replace(/\.ets$/, '.ts')
-  });
-  const errors = result.diagnostics.filter(diagnostic => diagnostic.category === ts.DiagnosticCategory.Error);
-  assert.equal(errors.length, 0, `TypeScript syntax errors in ${relativePath}`);
-  return result.outputText;
+  return compileEts(readFileSync(join(root, relativePath), 'utf8'), relativePath.replace(/\.ets$/, '.ts'));
 }
 
 // Execute the actual model/store sources; only the native Preferences API is mocked.

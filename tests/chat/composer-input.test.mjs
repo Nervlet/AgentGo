@@ -1,17 +1,12 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { frameModel } from '../helpers/conversation-list-model.mjs';
 
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ComposerTextArea.ets', import.meta.url), 'utf8');
-const logic = source.replace(/^  build\(\) \{[\s\S]*?^  }$/gm, '')
-  .replace(/@Watch\([^\r\n)]*\)[ \t]*/g, '').replace(/@(Component|Prop|State)\b[ \t]*/g, '')
-  .replace('export struct ComposerTextArea', 'export class ComposerTextArea');
-const compiled = ts.transpileModule(logic, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const compiled = compileArkUIController(source, 'ComposerTextArea');
 
 function harness() {
   const frames = [], drafts = [], compositions = [];

@@ -1,16 +1,10 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
-const require=createRequire(import.meta.url);
-const ts=require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const source=readFileSync(new URL('../../entry/src/main/ets/features/terminal/components/TerminalPane.ets',import.meta.url),'utf8');
-const logic=source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm,'').replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm,'')
-  .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g,'').replace(/@(Component|Prop|State)\b[ \t]*/g,'')
-  .replace('export struct TerminalPane','export class TerminalPane');
-const compiled=ts.transpileModule(logic,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error),[]);
+const compiled = compileArkUIController(source, 'TerminalPane');
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 function harness(){
   const calls={focus:0,keyboard:0,handled:[],code:[]};const timers=new Map();let sequence=0;
@@ -27,7 +21,7 @@ function harness(){
     '../../../core/ssh/SshRuntime':{SshRuntime:{manager:()=>({setViewVisible(){},ensureConnected(){}})}}
   };
   const module={exports:{}};
-  runInNewContext(compiled.outputText,{exports:module.exports,require(name){assert.ok(name in dependencies,name);return dependencies[name];},
+  runInNewContext(compiled,{exports:module.exports,require(name){assert.ok(name in dependencies,name);return dependencies[name];},
     setTimeout(fn){timers.set(++sequence,fn);return sequence;},clearTimeout(id){timers.delete(id);}});
   const pane=new module.exports.TerminalPane();pane.host={removed:false};pane.active=true;pane.state={phase:'ready'};
   pane.webReady=true;pane.webPainted=true;pane.onFocusHandled=id=>calls.handled.push(id);

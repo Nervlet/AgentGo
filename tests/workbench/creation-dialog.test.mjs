@@ -1,7 +1,7 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
@@ -23,19 +23,12 @@ test('creation dialogs fit compact, unfolded and keyboard-reduced windows withou
   assert.ok(creationDialogSize(940, 800, true).width > creationDialogSize(940, 800, false).width);
 });
 
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectEditor.ets', import.meta.url), 'utf8');
-const logic = source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
-  .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@(Watch|StorageProp)\([^\r\n)]*\)[ \t]*/g, '')
-  .replace(/@(Component|Prop|State)\b[ \t]*/g, '')
-  .replace(/export struct ProjectEditor\s*\{/, 'export class ProjectEditor {');
-const compiled = ts.transpileModule(logic, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
+const compiled = compileArkUIController(source, 'ProjectEditor');
 
 function editor() {
   const module = { exports: {} };
-  runInNewContext(compiled.outputText, { exports: module.exports, require(name) {
+  runInNewContext(compiled, { exports: module.exports, require(name) {
     if (name === '../../../core/workspace/WorkbenchModels') return model;
     if (name === '../../../core/workspace/Onboarding') return loadEts('entry/src/main/ets/core/workspace/Onboarding.ets', { './WorkbenchModels': model });
     if (name === '../../../shared/model/EditorStatus') return editorStatus;
@@ -111,11 +104,7 @@ test('machine-scoped project creation presets the requested host and keeps it ac
 
 function voiceDialog() {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/VoiceInputDialog.ets', import.meta.url), 'utf8');
-  const logic = source.replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-    .replace(/@StorageProp\([^\r\n)]*\)[ \t]*/g, '')
-    .replace(/@(Component|Prop|State)\b[ \t]*/g, '')
-    .replace('export struct VoiceInputDialog', 'export class VoiceInputDialog');
-  const code = ts.transpileModule(logic, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const code = compileArkUIController(source, 'VoiceInputDialog');
   const calls = { starts: [], cancels: 0, texts: [], completed: 0 };
   const timers = new Map(); let nextId = 0;
   class VoiceInputService {

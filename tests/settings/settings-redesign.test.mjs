@@ -1,7 +1,7 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
@@ -138,12 +138,8 @@ test('feedback category and form route survive repeated folding and preserve the
   assert.deepEqual(plain(nav.backSettingsPage(route, 390)), ['overview']); assert.deepEqual(plain(nav.backSettingsPage(route, 940)), []);
 });
 
-const ts = createRequire(import.meta.url)('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/FeedbackPage.ets', import.meta.url), 'utf8');
-const logic = source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '').replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g, '').replace(/@(Component|State|Prop)\b[ \t]*/g, '')
-  .replace('export struct FeedbackPage', 'export class FeedbackPage');
-const compiled = ts.transpileModule(logic, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const compiled = compileArkUIController(source, 'FeedbackPage');
 
 function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
   let saved = plain(initial), failure = false;

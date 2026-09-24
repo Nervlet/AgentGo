@@ -1,30 +1,17 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets');
 const model = loadEts('entry/src/main/ets/core/agent/AgentAccount.ets', { './AgentProviderCatalog': catalog });
 const codexEditor = loadEts('entry/src/main/ets/features/settings/model/CodexAccountEditor.ets');
 const editor = loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/AgentAccountsPage.ets', import.meta.url), 'utf8');
 // Run the component's real controller; ArkUI-only builders and state decorators do not execute in Node.
-const logic = source
-  .replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
-  .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-  .replace(/@(StorageProp|Watch)\([^\r\n)]*\)[ \t]*/g, '')
-  .replace(/@(Component|State|Prop)\b[ \t]*/g, '')
-  .replace(/export struct AgentAccountsPage\s*\{/m, 'export class AgentAccountsPage {');
-assert.equal(/^\s*@\w+/m.test(logic), false, 'New ArkUI decorators need an explicit controller extraction update');
-const compiled = ts.transpileModule(logic, {
-  fileName: 'AgentAccountsPage.logic.ts',
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, reportDiagnostics: true
-});
-assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
+const compiled = compileArkUIController(source, 'AgentAccountsPage');
 const plain = value => JSON.parse(JSON.stringify(value));
 function account(provider = 'deepseek') {
   return { id: 'saved-' + provider, provider,
@@ -54,7 +41,7 @@ function harness(initial = []) {
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, codexLoginStatus: () => ({ status: 'idle', verificationUri: '', userCode: '', expiresAt: 0, message: '', accountId: '' }), subscribe: () => () => {}, subscribeCodexLogin: () => () => {}, store: () => store, newId: () => 'new-' + ++nextId } }
   };
   const result = { exports: {} };
-  runInNewContext(compiled.outputText, { exports: result.exports, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
+  runInNewContext(compiled, { exports: result.exports, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const page = new result.exports.AgentAccountsPage();

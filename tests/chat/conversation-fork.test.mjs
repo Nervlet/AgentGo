@@ -2,11 +2,8 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { loadEts } from '../helpers/ets-loader.mjs';
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
+import { loadEts, compileEts } from '../helpers/ets-loader.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 const start = source.indexOf('  private async forkAgent('), end = source.indexOf('  private onSelectedTaskChanged(', start);
 assert.ok(start > 0 && end > start);
@@ -15,8 +12,7 @@ const attachmentEnd = source.indexOf('  private cancelAttachmentUploads(', attac
 const imageStart = source.indexOf('  private imageAttachments(');
 const imageEnd = source.indexOf('  private restoreQueuedImages(', imageStart);
 assert.ok(imageStart > 0 && imageEnd > imageStart);
-const code = ts.transpileModule('class Controller { ' + source.slice(start, end) + source.slice(attachmentStart, attachmentEnd) + source.slice(imageStart, imageEnd) + ' }; exports.Controller=Controller;',
-  { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText;
+const code = compileEts('class Controller { ' + source.slice(start, end) + source.slice(attachmentStart, attachmentEnd) + source.slice(imageStart, imageEnd) + ' }; exports.Controller=Controller;');
 const models = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const { copyTaskSession } = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': models });
 const { copyAttachment, attachmentTarget, attachmentDraftFromPrompt } = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');

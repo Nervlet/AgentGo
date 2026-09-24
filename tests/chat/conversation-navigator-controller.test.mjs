@@ -1,14 +1,12 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 import { conversationListModel, frameModel } from '../helpers/conversation-list-model.mjs';
 
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const navigation = loadEts('entry/src/main/ets/features/chat/model/ConversationNavigation.ets');
 const pickerPresentation = loadEts('entry/src/main/ets/features/chat/model/ModelPickerPresentation.ets', { '../../../core/agent/AgentAccount': agentAccountModel });
 const conversationPresentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
@@ -18,21 +16,7 @@ const sources = new Map();
 function compileController(name) {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/' + name + '.ets', import.meta.url), 'utf8');
   sources.set(name, source);
-  // Compile the production controller, removing only ArkUI view members and decorators.
-  const logic = source
-    .replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
-    .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-    .replace(/@(Watch|StorageProp)\([^\r\n)]*\)[ \t]*/g, '')
-    .replace(/@(Component|Prop|State)\b[ \t]*/g, '')
-    .replace(new RegExp('^export struct ' + name + '\\s*\\{', 'm'), 'export class ' + name + ' {');
-  assert.match(logic, new RegExp('export class ' + name));
-  assert.equal(/^\s*@\w+/m.test(logic), false, 'new decorators need an explicit controller extraction update');
-  const compiled = ts.transpileModule(logic, {
-    fileName: name + '.logic.ts', reportDiagnostics: true,
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
-  });
-  assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
-  return compiled.outputText;
+  return compileArkUIController(source, name);
 }
 const paneCode = compileController('ConversationPane');
 const navigatorCode = compileController('ConversationNavigator');

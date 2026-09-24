@@ -1,21 +1,14 @@
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
-const require = createRequire(import.meta.url);
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const plain = value => JSON.parse(JSON.stringify(value));
 function picker() {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ComposerContextPicker.ets', import.meta.url), 'utf8');
-  const logic = source.replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '').replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
-    .replace(/@Watch\([^\r\n)]*\)[ \t]*/g, '').replace(/@(Component|Prop|State)\b[ \t]*/g, '')
-    .replace(/^export struct ComposerContextPicker\s*\{/m, 'export class ComposerContextPicker {');
-  const compiled = ts.transpileModule(logic, { fileName: 'ComposerContextPicker.logic.ts', reportDiagnostics: true,
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
-  assert.deepEqual(compiled.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), []);
+  const compiled = compileArkUIController(source, 'ComposerContextPicker');
   const module = { exports: {} };
-  runInNewContext(compiled.outputText, { module, exports: module.exports, Scroller: class { scrollTo() {} } });
+  runInNewContext(compiled, { module, exports: module.exports, Scroller: class { scrollTo() {} } });
   const p = new module.exports.ComposerContextPicker(); p.taskId = 'a'; p.hostId = 'h1'; p.selectionEnabled = true;
   return p;
 }
