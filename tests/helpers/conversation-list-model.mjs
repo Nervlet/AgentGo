@@ -1,4 +1,4 @@
-import { parseMarkdown } from '../../chat-markdown/src/index.js';
+import { parseMarkdown } from '../../packages/chat-markdown/src/index.js';
 import { loadEts } from './ets-loader.mjs';
 
 export const presentationModel = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets', {

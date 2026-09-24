@@ -105,7 +105,7 @@ test('invalid block payloads and indexes are rejected without mutating accepted 
 
 
 test('native live reduction matches remote journal replay event by event across old and structured wire formats', async () => {
-  const { EventStore } = await import('../../remote/src/event-store.mjs');
+  const { EventStore } = await import('../../packages/remote/src/event-store.mjs');
   const store = Object.create(EventStore.prototype);
   const scenarios = [
     [
@@ -163,7 +163,7 @@ test('native live reduction matches remote journal replay event by event across 
 
 
 test('provider tool IDs reused across user turns keep globally unique fallback messages and matching remote snapshots', async () => {
-  const { EventStore } = await import('../../remote/src/event-store.mjs');
+  const { EventStore } = await import('../../packages/remote/src/event-store.mjs');
   const store = Object.create(EventStore.prototype), record = store.emptyRecord('session');
   store.apply(record, { sessionId: 'session', runId: null, seq: 1, type: 'session.created', time: when,
     data: { cwd: '/work', projectId: 'project', title: 'Task' } });

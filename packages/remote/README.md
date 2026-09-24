@@ -15,7 +15,7 @@ Remote is an owner-only Unix-socket service reached through an SSH exec channel 
 
 ## Runtime and installation
 
-The runtime is source ESM, so the release entry point is remote/src/cli.mjs; there is no dist build. Release layout: bin/node, remote/ and plugins/, including their production dependencies. The exact Node release and supported darwin-arm64 / linux-x64 targets are pinned in ../scripts/prepare-agent-runtime.mjs. Development and plugin tests require Node 22.21+; packaging requires npm 11+.
+The runtime is source ESM, so the release entry point is packages/remote/src/cli.mjs; there is no dist build. Release layout: bin/node, packages/remote/ and plugins/, including their production dependencies. The exact Node release and supported darwin-arm64 / linux-x64 targets are pinned in ../../scripts/prepare-agent-runtime.mjs. Development and plugin tests require Node 22.21+; packaging requires npm 11+.
 
 Both Pi dependencies are exactly pinned to 0.87.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v0.87.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
 
@@ -25,7 +25,7 @@ Both Pi dependencies are exactly pinned to 0.87.0 in package.json. Installed pac
 
 package-lock.json records the complete dependency tree. Use npm ci --ignore-scripts to install the locked dependencies; preserve third-party licenses and run check-sdk and the coding-tool integration gate using the bundled Node and each target platform.
 
-Commands, from remote/:
+Commands, from packages/remote/:
 
 ~~~sh
 node src/cli.mjs --version
@@ -67,4 +67,4 @@ The remote suite includes the real Unix-socket daemon test and installed-SDK gat
 
 The installed-SDK release gate is tests/pi-sdk.test.mjs. It verifies real factory registration, coding tools and the credential privacy hook without issuing a model generation request. Both release gates (SDK and Unix socket) remain required; the core suite passing does not substitute for them.
 
-The process integration test ../tests/agent/remote-e2e.test.mjs starts the real CLI bridge, detached daemon, per-run worker and Pi SDK against a controlled localhost OpenAI-compatible SSE fixture. It verifies a real file write while the first bridge is disconnected, resumes the same run, then executes edit, bash and read without any approval request. The fixture returns a synthetic Key in the assistant output; neither the final snapshot nor any stored file contains that Key. No external provider generation or paid model request was performed.
+The process integration test ../../tests/agent/remote-e2e.test.mjs starts the real CLI bridge, detached daemon, per-run worker and Pi SDK against a controlled localhost OpenAI-compatible SSE fixture. It verifies a real file write while the first bridge is disconnected, resumes the same run, then executes edit, bash and read without any approval request. The fixture returns a synthetic Key in the assistant output; neither the final snapshot nor any stored file contains that Key. No external provider generation or paid model request was performed.

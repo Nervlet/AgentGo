@@ -4,8 +4,8 @@ The application packages the following components. Their license texts are inclu
 
 - OpenSSL 3.5.8 — Apache-2.0; [upstream release](https://github.com/openssl/openssl/releases/tag/openssl-3.5.8), license OpenSSL.txt. Copyright The OpenSSL Project Authors.
 - libssh2 — BSD-3-Clause, pinned upstream commit 8e181e7a8e2ded832be63d2e0749d8ff8dc26cd6; [source](https://github.com/libssh2/libssh2/tree/8e181e7a8e2ded832be63d2e0749d8ff8dc26cd6), license libssh2.txt. This is a pinned source snapshot, not a claim of a newer numbered release.
-- xterm.js, @xterm/addon-fit, @xterm/addon-web-links and @xterm/addon-unicode11 — MIT; exact versions are pinned in web-terminal/package-lock.json; licenses xterm.txt, addon-fit.txt, addon-web-links.txt and addon-unicode11.txt. Copyright The xterm.js authors.
-- Chat Markdown uses markdown-it 15.0.2 (MIT) and highlight.js 11.12.0 (BSD-3-Clause), bundled offline for native rendering. Exact transitive versions are pinned in `chat-markdown/package-lock.json`; their license texts are included in `chat-markdown.txt`. `chat-markdown/build.mjs` regenerates both the parser bundle and the notices.
+- xterm.js, @xterm/addon-fit, @xterm/addon-web-links and @xterm/addon-unicode11 — MIT; exact versions are pinned in packages/web-terminal/package-lock.json; licenses xterm.txt, addon-fit.txt, addon-web-links.txt and addon-unicode11.txt. Copyright The xterm.js authors.
+- Chat Markdown uses markdown-it 15.0.2 (MIT) and highlight.js 11.12.0 (BSD-3-Clause), bundled offline for native rendering. Exact transitive versions are pinned in `packages/chat-markdown/package-lock.json`; their license texts are included in `chat-markdown.txt`. `packages/chat-markdown/build.mjs` regenerates both the parser bundle and the notices.
 
 Native archive SHA-256 checksums and cross-compilation options are fixed in scripts/prepare-ssh-deps.mjs. Upstream source is unmodified; build settings disable shared libraries, optional examples/tests and zlib compression.
 
@@ -17,7 +17,7 @@ The native conversation presentation references the turn/process/final-answer or
 
 ## Terminal fonts
 
-Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Hack are bundled unmodified. Original download URLs, release archive digests and individual TTF hashes are recorded in `web-terminal/public/fonts/manifest.json`; Vite copies the directory to `entry/src/main/resources/rawfile/terminal/fonts/` in the HAP.
+Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Hack are bundled unmodified. Original download URLs, release archive digests and individual TTF hashes are recorded in `packages/web-terminal/public/fonts/manifest.json`; Vite copies the directory to `entry/src/main/resources/rawfile/terminal/fonts/` in the HAP.
 
 - JetBrains Mono — JetBrains copyright, SIL OFL 1.1; `JetBrainsMono-LICENSE.txt`.
 - Fira Code — its upstream copyright holders, SIL OFL 1.1; `FiraCode-LICENSE.txt`.
@@ -31,7 +31,7 @@ Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Ha
 
 ## Mobile global Agent
 
-Global conversations bundle the browser build of `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` 0.85.1 (MIT), with provider SDKs and transitive dependencies pinned in `mobile-agent/package-lock.json`. `mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, App tools, persistence and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
+Global conversations bundle the browser build of `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` 0.85.1 (MIT), with provider SDKs and transitive dependencies pinned in `packages/mobile-agent/package-lock.json`. `packages/mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, App tools, persistence and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
 
 ## Optional network proxy
 

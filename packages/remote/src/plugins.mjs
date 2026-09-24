@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { NetworkProxyService, NetworkProxyError } from '../../plugins/packages/network-proxy/src/service.mjs';
-import { managedNetworkExtension } from '../../plugins/packages/network-proxy/src/extension.mjs';
+import { NetworkProxyService, NetworkProxyError } from '../../../plugins/packages/network-proxy/src/service.mjs';
+import { managedNetworkExtension } from '../../../plugins/packages/network-proxy/src/extension.mjs';
 import { fail, RemoteError } from './errors.mjs';
 
 export const BUILTIN_PLUGINS = Object.freeze([

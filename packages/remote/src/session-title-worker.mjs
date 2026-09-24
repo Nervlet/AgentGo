@@ -1,7 +1,7 @@
 import {loadPi} from './pi-adapter.mjs';
 import {prepareProviderRuntime,installProviderFetchGuard,radiusGateway} from './provider-runtime.mjs';
-import {installProxyTransport} from '../../plugins/packages/network-proxy/src/transport.mjs';
-import {generateSessionTitle} from '../../plugins/packages/session-naming/src/core.mjs';
+import {installProxyTransport} from '../../../plugins/packages/network-proxy/src/transport.mjs';
+import {generateSessionTitle} from '../../../plugins/packages/session-naming/src/core.mjs';
 import {normalizeModel,normalizeCredential} from './model.mjs';
 import {redact} from './secrets.mjs';
 let started=false;

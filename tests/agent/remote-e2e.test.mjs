@@ -6,9 +6,9 @@ import path from 'node:path';
 import http from 'node:http';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {runtimePaths} from '../../remote/src/paths.mjs';
-import {VERSION} from '../../remote/src/daemon.mjs';
-const cli=process.env.NERVLET_E2E_CLI || fileURLToPath(new URL('../../remote/src/cli.mjs',import.meta.url));
+import {runtimePaths} from '../../packages/remote/src/paths.mjs';
+import {VERSION} from '../../packages/remote/src/daemon.mjs';
+const cli=process.env.NERVLET_E2E_CLI || fileURLToPath(new URL('../../packages/remote/src/cli.mjs',import.meta.url));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const fakeKey='nervlet-e2e-synthetic-key-only';
 function bridge(dataDir,entrypoint=cli){
@@ -100,13 +100,13 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
 
 test('an old-version idle daemon is replaced through the existing shutdown gate without losing sessions',{timeout:20000},async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-upgrade-e2e-'));
- const dataDir=path.join(root,'data'),oldSrc=path.join(root,'old-release','remote','src');
+ const dataDir=path.join(root,'data'),oldSrc=path.join(root,'old-release','packages','remote','src');
  // A separate CLI/daemon fixture advertises the previous release version. It
  // exercises real sockets, locks and processes rather than mocking the upgrade RPC.
- await fs.cp(path.dirname(fileURLToPath(new URL('../../remote/src/cli.mjs',import.meta.url))),oldSrc,{recursive:true});
+ await fs.cp(path.dirname(fileURLToPath(new URL('../../packages/remote/src/cli.mjs',import.meta.url))),oldSrc,{recursive:true});
  // The copied source uses the same installed runtime dependencies as a real release.
- await fs.symlink(fileURLToPath(new URL('../../remote/node_modules',import.meta.url)),path.join(root,'old-release','remote','node_modules'),'dir');
-  // Built-in packages are siblings of remote/, matching the distributed runtime layout.
+ await fs.symlink(fileURLToPath(new URL('../../packages/remote/node_modules',import.meta.url)),path.join(root,'old-release','packages','remote','node_modules'),'dir');
+  // Keep packages/remote and root plugins aligned with the distributed runtime layout.
   await fs.cp(fileURLToPath(new URL('../../plugins',import.meta.url)),path.join(root,'old-release','plugins'),{recursive:true});
  const daemonFile=path.join(oldSrc,'daemon.mjs');const daemonSource=await fs.readFile(daemonFile,'utf8');
  assert.ok(daemonSource.includes("export const VERSION = '"+VERSION+"';"));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {EventStore} from '../../remote/src/event-store.mjs';
+import {EventStore} from '../../packages/remote/src/event-store.mjs';
 import {loadEts} from '../helpers/ets-loader.mjs';
 const {applyAgentEvent}=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
 const plain=value=>JSON.parse(JSON.stringify(value));

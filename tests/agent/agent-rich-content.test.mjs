@@ -203,7 +203,7 @@ test('persisted malformed rich content is refused without replacing previously d
 
 
 test('live native rich-content reduction matches the real remote journal across tool adoption and image queues', async () => {
-  const { EventStore } = await import('../../remote/src/event-store.mjs');
+  const { EventStore } = await import('../../packages/remote/src/event-store.mjs');
   const journal = Object.create(EventStore.prototype), record = journal.emptyRecord('session');
   journal.apply(record, { sessionId: 'session', runId: null, seq: 1, type: 'session.created', time: when,
     data: { cwd: '/work', projectId: 'project', title: 'Task' } });

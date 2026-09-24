@@ -26,7 +26,7 @@
 
 凭据经 HUKS 加密保存；系统身份验证可复用 5 分钟，离开 App 超过 30 秒锁定凭据，不主动断开已有连接。首次连接和主机指纹变化需确认后才发送 SSH 凭据。卸载或清除应用数据会丢失本机凭据；当前不提供私钥导出、云同步、SSH Agent 转发、跳板机或端口转发。
 
-远程任务可在手机断开后继续执行，本地任务能否持续在后台运行取决于系统。远程运行包支持 macOS ARM64 和 Linux x64，自动安装与升级遵循版本校验及空闲切换规则，详见 [远端服务说明](remote/README.md)和 [JSONL 协议](remote/protocol.md)。
+远程任务可在手机断开后继续执行，本地任务能否持续在后台运行取决于系统。远程运行包支持 macOS ARM64 和 Linux x64，自动安装与升级遵循版本校验及空闲切换规则，详见 [远端服务说明](packages/remote/README.md)和 [JSONL 协议](packages/remote/protocol.md)。
 
 ## 开发与构建
 
@@ -36,7 +36,7 @@
 2. 在仓库根目录准备手机和远程运行组件，再构建完整安装包：
 
 ```sh
-npm ci --prefix mobile-agent
+npm ci --prefix packages/mobile-agent
 node scripts/prepare-agent-runtime.mjs
 node scripts/build-hap.mjs
 ```
@@ -53,16 +53,34 @@ node scripts/build-hap.mjs
 | --- | --- |
 | 页面、原生交互 | `entry/src/main/ets/`，修改后构建 HAP |
 | SSH / 凭据 Native 实现 | `entry/src/main/cpp/` |
-| 手机 Pi | `mobile-agent/`；HAP 构建自动重建 |
-| 远程 Pi / 内置插件 | `remote/src/`、`plugins/packages/`；重跑 `prepare-agent-runtime.mjs` |
-| 终端网页 | `web-terminal/`；运行 `npm ci --prefix web-terminal`、`npm run build --prefix web-terminal` |
-| Markdown 解析器 | `chat-markdown/`；运行 `npm ci --prefix chat-markdown`、`npm run build --prefix chat-markdown` |
-| 应用工具契约 | `application/capabilities.json`；运行 `node scripts/sync-application-capabilities.mjs` |
+| 手机 Pi | `packages/mobile-agent/`；HAP 构建自动重建 |
+| 远程 Pi / 内置插件 | `packages/remote/src/`、`plugins/packages/`；重跑 `prepare-agent-runtime.mjs` |
+| 终端网页 | `packages/web-terminal/`；运行 `npm ci --prefix packages/web-terminal`、`npm run build --prefix packages/web-terminal` |
+| Markdown 解析器 | `packages/chat-markdown/`；运行 `npm ci --prefix packages/chat-markdown`、`npm run build --prefix packages/chat-markdown` |
+| 应用工具契约 | `packages/application/capabilities.json`；运行 `node scripts/sync-application-capabilities.mjs` |
 | 模型目录 | 锁定 Pi 依赖更新后运行 `node scripts/sync-agent-providers.mjs` |
 
 生成的模型目录、工具定义、Markdown 解析器和离线网页应通过对应脚本更新，不手工修改。应用工具元数据可导出为 MCP 格式，目前没有启动外部 MCP 服务。工作台仅支持当前 v4 数据格式，读取失败会阻止覆盖，不提供旧版本自动迁移。
 
 ## 模块职责
+
+根目录保留鸿蒙工程、插件和工程工具，独立构建模块统一放在 `packages/`：
+
+```text
+AppScope/          应用配置与资源
+entry/             鸿蒙原生 App
+hvigor/            鸿蒙构建配置
+packages/
+  application/     跨端工具能力契约
+  mobile-agent/    手机 Pi 核心
+  remote/          远端 Pi 服务
+  web-terminal/    终端网页
+  chat-markdown/   Markdown 解析器
+plugins/           按包组织的插件
+scripts/           仓库构建与同步脚本
+tests/             客户端与跨模块回归
+third_party/       第三方许可证
+```
 
 以下目录均相对于 `entry/src/main/ets/`：
 

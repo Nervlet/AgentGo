@@ -4,19 +4,19 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toPiToolDefinitions, toMcpToolDefinitions, validateCapabilityManifest } from '../../application/tool-definitions.mjs';
+import { toPiToolDefinitions, toMcpToolDefinitions, validateCapabilityManifest } from '../../packages/application/tool-definitions.mjs';
 import { syncApplicationCapabilities } from '../../scripts/sync-application-capabilities.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const manifest = JSON.parse(await fs.readFile(path.join(root, 'application/capabilities.json'), 'utf8'));
+const manifest = JSON.parse(await fs.readFile(path.join(root, 'packages/application/capabilities.json'), 'utf8'));
 const copy = value => JSON.parse(JSON.stringify(value));
 const legacyNames = ['list_projects','list_hosts','list_sessions','read_session','create_session','create_project','rename_session','archive_session','send_message','stop_session','list_models','set_session_model','get_settings','update_settings'];
 const newNames = ['list_plugins','get_plugin_config','configure_plugin','update_plugin_subscription','select_plugin_node','test_plugin_connection','read_machine_instructions','write_machine_instructions'];
 
 test('one capability manifest generates identical Pi and native definitions while retaining all legacy tool names', async () => {
   await syncApplicationCapabilities({ check: true });
-  const tools = JSON.parse(await fs.readFile(path.join(root, 'mobile-agent/src/tools.json'), 'utf8'));
+  const tools = JSON.parse(await fs.readFile(path.join(root, 'packages/mobile-agent/src/tools.json'), 'utf8'));
   assert.deepEqual(tools, toPiToolDefinitions(manifest));
   assert.deepEqual(tools.map(tool => tool.name), [...legacyNames.slice(0, 8), 'pin_session', ...legacyNames.slice(8), ...newNames, 'regenerate_session_title','discover_tools','find_targets','remote_exec','delegate_session','read_job','wait_jobs','cancel_job']);
   const native = loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
@@ -66,11 +66,11 @@ test('offline MCP description export shares schemas without providing a listener
 
 test('sync check detects both generated artifacts drifting and never writes during a check', async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agentgo-capabilities-')); t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  await fs.mkdir(path.join(directory, 'application')); await fs.writeFile(path.join(directory, 'application/capabilities.json'), JSON.stringify(manifest));
+  await fs.mkdir(path.join(directory, 'packages/application'), {recursive:true}); await fs.writeFile(path.join(directory, 'packages/application/capabilities.json'), JSON.stringify(manifest));
   await assert.rejects(syncApplicationCapabilities({ root: directory, check: true }), /mobile-agent\/src\/tools.json.*CapabilityDefinitions/);
-  await assert.rejects(fs.access(path.join(directory, 'mobile-agent/src/tools.json')));
+  await assert.rejects(fs.access(path.join(directory, 'packages/mobile-agent/src/tools.json')));
   await syncApplicationCapabilities({ root: directory }); await syncApplicationCapabilities({ root: directory, check: true });
-  const output = path.join(directory, 'mobile-agent/src/tools.json'); const changed = JSON.parse(await fs.readFile(output, 'utf8')); changed[0].description = 'manual edit';
+  const output = path.join(directory, 'packages/mobile-agent/src/tools.json'); const changed = JSON.parse(await fs.readFile(output, 'utf8')); changed[0].description = 'manual edit';
   await fs.writeFile(output, JSON.stringify(changed));
   await assert.rejects(syncApplicationCapabilities({ root: directory, check: true }), /定义已陈旧/);
   assert.equal(JSON.parse(await fs.readFile(output, 'utf8'))[0].description, 'manual edit');

@@ -6,8 +6,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export async function syncBuildVersions() {
   const read = async p => JSON.parse(await fs.readFile(path.join(root, p), 'utf8'));
   const app = (await read('AppScope/app.json5')).app;
-  const mobile = await read('mobile-agent/package.json');
-  const remote = await read('remote/package.json');
+  const mobile = await read('packages/mobile-agent/package.json');
+  const remote = await read('packages/remote/package.json');
   if (remote.version !== VERSION) throw Error('远程运行包版本未同步');
   const values = { appVersion: app.versionName, appBuild: String(app.versionCode),
     mobilePiCore: mobile.dependencies['@earendil-works/pi-agent-core'],

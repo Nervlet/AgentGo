@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AGENT_PROVIDERS, piProviderModels, piModelThinkingLevels } from '../../remote/src/provider-catalog.mjs';
-import { normalizeModel } from '../../remote/src/model.mjs';
+import { AGENT_PROVIDERS, piProviderModels, piModelThinkingLevels } from '../../packages/remote/src/provider-catalog.mjs';
+import { normalizeModel } from '../../packages/remote/src/model.mjs';
 import { syncAgentProviders } from '../../scripts/sync-agent-providers.mjs';
 import { agentProviderCatalog, agentAccountModel } from '../helpers/agent-account-model.mjs';
 
@@ -56,7 +56,7 @@ test('only documented model-list endpoints offer no-generation validation', () =
 });
 
 test('every native reasoning option and fallback exactly matches the pinned Pi model capabilities',async()=>{
- const {clampThinkingLevel}=await import('../../remote/node_modules/@earendil-works/pi-ai/dist/models.js');
+ const {clampThinkingLevel}=await import('../../packages/remote/node_modules/@earendil-works/pi-ai/dist/models.js');
  for(const provider of AGENT_PROVIDERS.filter(item=>item.id!=='radius')){
   for(const model of await piProviderModels(provider.id)){
    const expected=await piModelThinkingLevels(model);

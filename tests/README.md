@@ -3,18 +3,18 @@
 在仓库根目录使用 Node 22.21+。首次运行先准备各子包依赖：
 
 ```sh
-npm ci --prefix mobile-agent
-npm ci --prefix remote --ignore-scripts
-npm ci --prefix chat-markdown
+npm ci --prefix packages/mobile-agent
+npm ci --prefix packages/remote --ignore-scripts
+npm ci --prefix packages/chat-markdown
 npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-deps
 ```
 
 | 命令 | 范围 |
 | --- | --- |
 | `node scripts/test.mjs` | 以下全部测试 |
-| `node scripts/test.mjs client` | `tests/` 客户端逻辑与 `mobile-agent/test/` |
-| `node scripts/test.mjs remote` | `remote/tests/`，含 SDK 与 Unix socket 集成 |
-| `node scripts/test.mjs markdown` | `chat-markdown/test/` |
+| `node scripts/test.mjs client` | `tests/` 客户端逻辑与 `packages/mobile-agent/test/` |
+| `node scripts/test.mjs remote` | `packages/remote/tests/`，含 SDK 与 Unix socket 集成 |
+| `node scripts/test.mjs markdown` | `packages/chat-markdown/test/` |
 | `node scripts/test.mjs plugins` | `plugins/packages/*/test/` |
 | `node scripts/test.mjs e2e` | `tests/agent/remote-e2e.test.mjs`，本地进程端到端验证 |
 

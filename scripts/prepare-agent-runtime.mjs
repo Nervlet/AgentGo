@@ -38,15 +38,15 @@ export function verifyArchive(bytes, filename, sums) {
   if (sha256(bytes) !== expected) throw Error('Node archive SHA256 mismatch: ' + filename);
 }
 export function validateLock(pkg, lock) {
-  if (pkg.version !== VERSION) throw Error('remote/package.json version must match remote CLI ' + VERSION);
+  if (pkg.version !== VERSION) throw Error('packages/remote/package.json version must match remote CLI ' + VERSION);
   if (!lock || lock.lockfileVersion < 2 || !lock.packages || !lock.packages[''])
     throw Error('A complete npm package-lock.json (lockfileVersion >= 2) is required');
   const root = lock.packages[''];
   const dependencies = pkg.dependencies || {};
   if (JSON.stringify(Object.entries(dependencies).sort()) !== JSON.stringify(Object.entries(root.dependencies || {}).sort()))
-    throw Error('package-lock.json is out of sync with remote/package.json');
+    throw Error('package-lock.json is out of sync with packages/remote/package.json');
   const pinned = dependencies[SDK];
-  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pinned || '')) throw Error('Pin an exact production Pi SDK version in remote/package.json');
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pinned || '')) throw Error('Pin an exact production Pi SDK version in packages/remote/package.json');
   if (lock.packages['node_modules/' + SDK]?.version !== pinned) throw Error('Locked Pi SDK is missing or does not match package.json');
   for (const [location, entry] of Object.entries(lock.packages)) {
     if (!location) continue;
@@ -226,7 +226,7 @@ async function download(url, destination) {
   } finally { await fs.rm(temporary,{force:true}); }
 }
 export async function packDirectory(directory, outputFile) {
-  const entries=['bin','remote'];
+  const entries=['bin','packages/remote'];
   try { if((await fs.stat(path.join(directory,'plugins'))).isDirectory())entries.push('plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
   await command('/usr/bin/tar',['-czf',outputFile,'-C',directory,...entries],directory,{...process.env,COPYFILE_DISABLE:'1'});
   const bytes=await fs.readFile(outputFile);
@@ -255,7 +255,7 @@ export function parseArgs(args) {
   if(options.archives && !options.shasums) throw Error('Local archives require their trusted official --shasums file');
   return options;
 }
-export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'remote'), builderPath = fileURLToPath(import.meta.url)) {
+export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'packages/remote'), builderPath = fileURLToPath(import.meta.url)) {
   const hash=createHash('sha256');
   const include=async(relative,filename)=>{hash.update(relative+'\0');hash.update(await fs.readFile(filename));hash.update('\0');};
   await include('package.json',path.join(remoteDirectory,'package.json'));
@@ -270,7 +270,7 @@ export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'remo
     }
   };
   await walk(path.join(remoteDirectory,'src'),'src');
-  const plugins=path.join(path.dirname(remoteDirectory),'plugins');
+  const plugins=path.resolve(remoteDirectory,'../../plugins');
   try { await fs.access(plugins);await walk(plugins,'plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
   await include('prepare-agent-runtime.mjs',builderPath);
   await include('prepare-mihomo-runtime.mjs',path.join(repo,'scripts/prepare-mihomo-runtime.mjs'));
@@ -278,7 +278,7 @@ export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'remo
 }
 /** Read-only release gate. No downloads, installs, or generation during ordinary HAP builds. */
 export async function validatePreparedRuntime(options={}) {
-  const remote=options.remote || path.join(repo,'remote');
+  const remote=options.remote || path.join(repo,'packages/remote');
   const output=options.output || path.join(repo,'entry/src/main/resources/rawfile/remote');
   let manifest,pkg,lock;
   try {
@@ -304,10 +304,10 @@ export async function validatePreparedRuntime(options={}) {
   return manifest;
 }
 export async function prepare(options) {
-  const source=path.join(repo,'remote');
+  const source=path.join(repo,'packages/remote');
   let pkg,lock;
   try {pkg=JSON.parse(await fs.readFile(path.join(source,'package.json'),'utf8'));lock=JSON.parse(await fs.readFile(path.join(source,'package-lock.json'),'utf8'));}
-  catch {throw Error('remote/package.json and a complete package-lock.json are required; no runtime assets generated');}
+  catch {throw Error('packages/remote/package.json and a complete package-lock.json are required; no runtime assets generated');}
   const sdkVersion=validateLock(pkg,lock);
   const sourceDigest=await runtimeSourceDigest(source);
   const npmVersion=(await command(options.npm,['--version'],repo,process.env,true)).trim();
@@ -330,7 +330,7 @@ export async function prepare(options) {
       verifyArchive(await fs.readFile(archive),filename,sums);
       const top='node-v'+NODE_VERSION+'-'+platform;
       validateTarEntries(await command('/usr/bin/tar',['-tzf',archive],stage,process.env,true),top);
-      const bundle=path.join(stage,platform), remote=path.join(bundle,'remote');
+      const bundle=path.join(stage,platform), remote=path.join(bundle,'packages/remote');
       await fs.mkdir(remote,{recursive:true});
       await command('/usr/bin/tar',['-xzf',archive,'-C',bundle,'--strip-components=1',top+'/bin/node',top+'/LICENSE'],stage);
       const nodePath=path.join(bundle,'bin/node');

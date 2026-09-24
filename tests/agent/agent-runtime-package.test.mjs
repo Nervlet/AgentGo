@@ -77,11 +77,11 @@ test('offline mode cannot accidentally download Node archives',()=>{
   const args=parseArgs(['--offline','--node-archives','./archives','--shasums','./SHASUMS256.txt']);assert.equal(args.offline,true);
 });
 test('fixture tar has expected layout and matches manifest checksum; it is never published as runtime',()=>fixture(async dir=>{
-  const bundle=path.join(dir,'bundle');await fs.mkdir(path.join(bundle,'bin'),{recursive:true});await fs.mkdir(path.join(bundle,'remote/src'),{recursive:true});
-  await fs.writeFile(path.join(bundle,'bin/node'),'test fixture; not a Node executable');await fs.writeFile(path.join(bundle,'remote/src/cli.mjs'),'// not a production Agent');
+  const bundle=path.join(dir,'bundle');await fs.mkdir(path.join(bundle,'bin'),{recursive:true});await fs.mkdir(path.join(bundle,'packages/remote/src'),{recursive:true});
+  await fs.writeFile(path.join(bundle,'bin/node'),'test fixture; not a Node executable');await fs.writeFile(path.join(bundle,'packages/remote/src/cli.mjs'),'// not a production Agent');
   const archive=path.join(dir,'fixture.tar.gz'),integrity=await packDirectory(bundle,archive);
   assert.equal(integrity.sha256,sha256(await fs.readFile(archive)));assert.ok(integrity.size>0);
-  const listing=spawnSync('/usr/bin/tar',['-tzf',archive],{encoding:'utf8'});assert.equal(listing.status,0);assert.match(listing.stdout,/bin\/node/);assert.match(listing.stdout,/remote\/src\/cli.mjs/);
+  const listing=spawnSync('/usr/bin/tar',['-tzf',archive],{encoding:'utf8'});assert.equal(listing.status,0);assert.match(listing.stdout,/^bin\/node$/m);assert.match(listing.stdout,/^packages\/remote\/src\/cli\.mjs$/m);
   const manifest=manifestFor([{platform:'darwin-arm64',asset:'remote/fixture.tar.gz',...integrity}]);assert.equal(manifest.format,1);assert.equal(manifest.version,VERSION);
   assert.throws(()=>manifestFor([{...manifest.targets[0],asset:'../escape.tar.gz'}]),/Invalid/);
   assert.throws(()=>manifestFor([]),/Invalid/);
@@ -90,7 +90,7 @@ test('fixture tar has expected layout and matches manifest checksum; it is never
 // These are isolated fixtures, never rawfile assets or claimed runnable Agent packages.
 import { runtimeSourceDigest, validatePreparedRuntime, NODE_VERSION } from '../../scripts/prepare-agent-runtime.mjs';
 async function preparedFixture(dir) {
-  const remote=path.join(dir,'remote'),output=path.join(dir,'assets'),builder=path.join(dir,'builder.mjs');
+  const remote=path.join(dir,'packages/remote'),output=path.join(dir,'assets'),builder=path.join(dir,'builder.mjs');
   await fs.mkdir(path.join(remote,'src'),{recursive:true});await fs.mkdir(output);
   const {pkg,lock}=lockFixture();await fs.writeFile(path.join(remote,'package.json'),JSON.stringify(pkg));await fs.writeFile(path.join(remote,'package-lock.json'),JSON.stringify(lock));
   await fs.writeFile(path.join(remote,'src/cli.mjs'),'// source fixture');await fs.writeFile(builder,'// builder fixture');
@@ -113,6 +113,13 @@ test('release source fingerprint tracks builder and lockfile changes, not timest
   const options=await preparedFixture(dir);const before=await runtimeSourceDigest(options.remote,options.builderPath);
   await fs.utimes(path.join(options.remote,'src/cli.mjs'),new Date(),new Date());assert.equal(await runtimeSourceDigest(options.remote,options.builderPath),before);
   await fs.writeFile(options.builderPath,'// changed build recipe');assert.notEqual(await runtimeSourceDigest(options.remote,options.builderPath),before);
+  await assert.rejects(validatePreparedRuntime(options),/陈旧/);
+}));
+test('release gate tracks root plugins beside packages after a source directory move',()=>fixture(async dir=>{
+  const plugin=path.join(dir,'plugins/packages/example/src/index.mjs');
+  await fs.mkdir(path.dirname(plugin),{recursive:true});await fs.writeFile(plugin,'// plugin fixture');
+  const options=await preparedFixture(dir);await validatePreparedRuntime(options);
+  await fs.writeFile(plugin,'// plugin changed');
   await assert.rejects(validatePreparedRuntime(options),/陈旧/);
 }));
 test('full HAP gate requires all supported targets and preserves explicit runtime metadata',()=>fixture(async dir=>{

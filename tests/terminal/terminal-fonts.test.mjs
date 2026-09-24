@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import * as fontsModule from '../../web-terminal/src/terminal-fonts.js';
+import * as fontsModule from '../../packages/web-terminal/src/terminal-fonts.js';
 const { createTerminalFontLoader, createTerminalAppearanceController, normalizeTerminalAppearance, readTerminalAppearance } = fontsModule;
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function controlledFonts() {
@@ -93,7 +93,7 @@ function webTerminal(initialAppearance = { fontId: 'fira-code', fontSize: 16 }, 
       nativeBridge: { getTerminalAppearance: () => JSON.stringify(initialAppearance), getColorMode: () => 'dark',
         resize: (columns, rows) => resizes.push([columns, rows]), terminalReady: () => ready.push(true),
         terminalAppearanceChanged: state => statuses.push(JSON.parse(state)), terminalRendered: generation => rendered.push(generation) } } };
-  const source = readFileSync(new URL('../../web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
+  const source = readFileSync(new URL('../../packages/web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
   runInNewContext(source + '\nglobalThis.testTerminal = terminal;', context);
   return { ...font, api: context.window.terminalApi, terminal: context.testTerminal, ready, rendered, resizes, statuses, writes,
     openCount: () => openCount, resetCount: () => resetCount, setFit: action => { fitAction = action; },

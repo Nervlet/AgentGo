@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { captureLocalAssetSources, recordLocalAssets } from '../scripts/local-assets.mjs';
+import { captureLocalAssetSources, recordLocalAssets } from '../../scripts/local-assets.mjs';
 
 let buildSources;
 
@@ -29,7 +29,7 @@ export default defineConfig({
     }
   ],
   build: {
-    outDir: '../entry/src/main/resources/rawfile/terminal',
+    outDir: '../../entry/src/main/resources/rawfile/terminal',
     emptyOutDir: true,
     sourcemap: true,
     target: 'es2020',

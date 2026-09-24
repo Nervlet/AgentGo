@@ -51,14 +51,14 @@ export function remoteVersionDirectory(base: string, version: string, target: Re
 }
 function remoteInstallationCheck(destination: string, sha256: string): string {
   return 'test -x ' + remoteShellQuote(destination + '/bin/node') +
-    ' && test -f ' + remoteShellQuote(destination + '/remote/src/cli.mjs') +
+    ' && test -f ' + remoteShellQuote(destination + '/packages/remote/src/cli.mjs') +
     ' && test -f ' + remoteShellQuote(destination + '/.ready') +
     ' && test "$(cat ' + remoteShellQuote(destination + '/.ready') + ' 2>/dev/null)" = ' + remoteShellQuote(sha256);
 }
 /** Validate the cached installation inside the bridge SSH channel, without an extra handshake. */
 export function remoteBridgeCommand(destination: string, base: string, sha256: string): string {
   return remoteExecCommand('if ' + remoteInstallationCheck(destination, sha256) + '; then exec ' +
-    remoteShellQuote(destination + '/bin/node') + ' ' + remoteShellQuote(destination + '/remote/src/cli.mjs') +
+    remoteShellQuote(destination + '/bin/node') + ' ' + remoteShellQuote(destination + '/packages/remote/src/cli.mjs') +
     ' bridge --data-dir ' + remoteShellQuote(base + '/data') + '; else printf \'%s\\n\' ' +
     remoteShellQuote(REMOTE_INSTALLATION_MISSING_SENTINEL) + ' >&2; exit ' + REMOTE_INSTALLATION_MISSING_EXIT_CODE + '; fi');
 }
@@ -74,8 +74,8 @@ export function remoteInstallScript(destination: string, archive: string, stage:
     'else echo "缺少 SHA256 校验工具" >&2; exit 1; fi; ' +
     'set -- $actual; if test "$1" != ' + remoteShellQuote(sha256) + '; then rm -f ' + qArchive + '; echo "组件校验失败，下次连接将重新传输" >&2; exit 74; fi; ' +
     'mkdir ' + qStage + '; tar -xzf ' + qArchive + ' -C ' + qStage + '; ' +
-    'test -x ' + remoteShellQuote(stage + '/bin/node') + '; test -f ' + remoteShellQuote(stage + '/remote/src/cli.mjs') + '; ' +
-    'actualVersion=$(' + remoteShellQuote(stage + '/bin/node') + ' ' + remoteShellQuote(stage + '/remote/src/cli.mjs') + ' --version); ' +
+    'test -x ' + remoteShellQuote(stage + '/bin/node') + '; test -f ' + remoteShellQuote(stage + '/packages/remote/src/cli.mjs') + '; ' +
+    'actualVersion=$(' + remoteShellQuote(stage + '/bin/node') + ' ' + remoteShellQuote(stage + '/packages/remote/src/cli.mjs') + ' --version); ' +
     'test "$actualVersion" = ' + remoteShellQuote(version) + '; ' +
     'printf %s ' + remoteShellQuote(sha256) + ' > ' + remoteShellQuote(stage + '/.ready') + '; ' +
     // Keep an incomplete old tree: existing processes may still hold files from it.

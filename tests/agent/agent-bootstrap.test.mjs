@@ -92,10 +92,10 @@ import { createHash } from 'node:crypto';
 async function installFixture(fn) {
   const base=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-installer-fixture-'));
   try {
-    const payload=path.join(base,'payload');await fs.mkdir(path.join(payload,'bin'),{recursive:true});await fs.mkdir(path.join(payload,'remote/src'),{recursive:true});
+    const payload=path.join(base,'payload');await fs.mkdir(path.join(payload,'bin'),{recursive:true});await fs.mkdir(path.join(payload,'packages/remote/src'),{recursive:true});
     // Deliberately fake health executable for installer state tests; never published as runtime assets.
-    await fs.writeFile(path.join(payload,'bin/node'),'#!/bin/sh\nprintf %s 0.1.0\n',{mode:0o700});await fs.writeFile(path.join(payload,'remote/src/cli.mjs'),'// installer fixture only');
-    const archive=path.join(base,"incoming's file.tar.gz");const made=spawnSync('/usr/bin/tar',['-czf',archive,'-C',payload,'bin','remote'],{encoding:'utf8'});assert.equal(made.status,0,made.stderr);
+    await fs.writeFile(path.join(payload,'bin/node'),'#!/bin/sh\nprintf %s 0.1.0\n',{mode:0o700});await fs.writeFile(path.join(payload,'packages/remote/src/cli.mjs'),'// installer fixture only');
+    const archive=path.join(base,"incoming's file.tar.gz");const made=spawnSync('/usr/bin/tar',['-czf',archive,'-C',payload,'bin','packages'],{encoding:'utf8'});assert.equal(made.status,0,made.stderr);
     const hash=createHash('sha256').update(await fs.readFile(archive)).digest('hex');const destination=path.join(base,"version's directory"),stage=destination+'.staging-owned';
     await fn({base,archive,hash,destination,stage});
   }finally{await fs.rm(base,{recursive:true,force:true});}
@@ -188,14 +188,14 @@ test('bridge guard uses exact sentinel only for a missing or incomplete installa
     assert.equal(result.status,REMOTE_INSTALLATION_MISSING_EXIT_CODE);assert.equal(result.stdout,'');
     assert.equal(result.stderr,REMOTE_INSTALLATION_MISSING_SENTINEL+'\n');
   };
-  missing();await fs.mkdir(path.join(f.destination,'bin'));await fs.mkdir(path.join(f.destination,'remote/src'),{recursive:true});
+  missing();await fs.mkdir(path.join(f.destination,'bin'));await fs.mkdir(path.join(f.destination,'packages/remote/src'),{recursive:true});
   await fs.writeFile(path.join(f.destination,'bin/node'),'#!/bin/sh\nprintf "%s\\n" "$@"\n',{mode:0o700});missing();
-  await fs.writeFile(path.join(f.destination,'remote/src/cli.mjs'),'// fixture');missing();
+  await fs.writeFile(path.join(f.destination,'packages/remote/src/cli.mjs'),'// fixture');missing();
   await fs.writeFile(path.join(f.destination,'.ready'),f.hash.slice(0,12)+'f'.repeat(52));missing();
   await fs.writeFile(path.join(f.destination,'.ready'),f.hash);
   const ready=spawnSync('/bin/sh',['-c',command],{encoding:'utf8'});
   assert.equal(ready.status,0,ready.stderr);assert.equal(ready.stderr,'');
-  assert.deepEqual(ready.stdout.trimEnd().split('\n'),[path.join(f.destination,'remote/src/cli.mjs'),'bridge','--data-dir',path.join(base,'data')]);
+  assert.deepEqual(ready.stdout.trimEnd().split('\n'),[path.join(f.destination,'packages/remote/src/cli.mjs'),'bridge','--data-dir',path.join(base,'data')]);
   await fs.writeFile(path.join(f.destination,'bin/node'),'#!/bin/sh\nprintf %s "bridge failure" >&2\nexit 23\n',{mode:0o700});
   const failed=spawnSync('/bin/sh',['-c',command],{encoding:'utf8'});
   assert.equal(failed.status,23);assert.equal(failed.stderr,'bridge failure');
@@ -207,11 +207,11 @@ for(const damage of ['marker','node','cli']) {
     await fs.writeFile(path.join(f.destination,'.ready'),damage==='marker'?'wrong-complete-hash':f.hash);
     await fs.writeFile(path.join(f.destination,'keep-old-tree'),'old process resource');
     if(damage==='node')await fs.unlink(path.join(f.destination,'bin/node'));
-    if(damage==='cli')await fs.unlink(path.join(f.destination,'remote/src/cli.mjs'));
+    if(damage==='cli')await fs.unlink(path.join(f.destination,'packages/remote/src/cli.mjs'));
     const data=path.join(f.base,'data');await fs.mkdir(data);await fs.writeFile(path.join(data,'session.json'),'retained conversation');
     const result=spawnSync('/bin/sh',['-c',remoteInstallScript(f.destination,f.archive,f.stage,f.hash,'0.1.0')],{encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);assert.equal(await fs.readFile(path.join(f.destination,'.ready'),'utf8'),f.hash);
-    await fs.access(path.join(f.destination,'bin/node'));await fs.access(path.join(f.destination,'remote/src/cli.mjs'));
+    await fs.access(path.join(f.destination,'bin/node'));await fs.access(path.join(f.destination,'packages/remote/src/cli.mjs'));
     assert.equal(await fs.readFile(path.join(f.stage+'.previous','keep-old-tree'),'utf8'),'old process resource');
     assert.equal(await fs.readFile(path.join(data,'session.json'),'utf8'),'retained conversation');
     await assert.rejects(fs.access(f.stage),{code:'ENOENT'});await assert.rejects(fs.access(f.archive),{code:'ENOENT'});

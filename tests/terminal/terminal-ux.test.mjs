@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { loadEts } from '../helpers/ets-loader.mjs';
-import * as terminalFonts from '../../web-terminal/src/terminal-fonts.js';
+import * as terminalFonts from '../../packages/web-terminal/src/terminal-fonts.js';
 
 const { TerminalViewStateStore: views } = loadEts('entry/src/main/ets/features/terminal/service/TerminalViewStateStore.ets');
 const sample = (generation = 3) => ({ generation, columns: 80, viewportY: 12, baseY: 40, followOutput: false, anchor: 'saved line' });
@@ -99,7 +99,7 @@ async function webTerminal(colorMode = 'light', { initiallyVisible = true, colum
         terminalReady() { if (!nativeVisible) context.window.terminalApi.setActive(false); resolveReady(); },
         getColorMode: () => colorMode, terminalRendered: generation => rendered.push(generation), sendInput: value => input.push(value) } }
   };
-  const source = readFileSync(new URL('../../web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
+  const source = readFileSync(new URL('../../packages/web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
   runInNewContext(source + '\nglobalThis.testTerminal = terminal; globalThis.testFit = fitAndNotify;', context);
   await ready;
   return { terminal: context.testTerminal, api: context.window.terminalApi, fit: context.testFit,

@@ -109,4 +109,4 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credent
   };
   return {modelRuntime,model,thinkingLevel};
 }
-import { proxyProviderEnvironment } from '../../plugins/packages/network-proxy/src/transport.mjs';
+import { proxyProviderEnvironment } from '../../../plugins/packages/network-proxy/src/transport.mjs';

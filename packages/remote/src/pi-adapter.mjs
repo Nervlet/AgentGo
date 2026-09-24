@@ -11,7 +11,7 @@ import {modelImages} from './image-input.mjs';
 import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
 import { builtinExtensionFactories } from './plugins.mjs';
-import { installProxyTransport } from '../../plugins/packages/network-proxy/src/transport.mjs';
+import { installProxyTransport } from '../../../plugins/packages/network-proxy/src/transport.mjs';
 export {PI_VERSION};
 
 export async function loadPi() {

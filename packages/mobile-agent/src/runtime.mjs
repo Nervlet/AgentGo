@@ -1,4 +1,4 @@
-import { generateSessionTitle } from '../../plugins/packages/session-naming/src/core.mjs';
+import { generateSessionTitle } from '../../../plugins/packages/session-naming/src/core.mjs';
 import { Agent } from '@earendil-works/pi-agent-core';
 import { clampThinkingLevel } from '@earendil-works/pi-ai';
 import { builtinModels } from '@earendil-works/pi-ai/providers/all';

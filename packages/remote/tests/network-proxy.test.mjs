@@ -8,10 +8,10 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { NetworkProxyService } from '../../plugins/packages/network-proxy/src/service.mjs';
-import { subscriptionNodes, coreConfig } from '../../plugins/packages/network-proxy/src/config.mjs';
-import { sshArguments } from '../../plugins/packages/network-proxy/src/ssh-wrapper.mjs';
-import { installProxyTransport, proxyProviderEnvironment } from '../../plugins/packages/network-proxy/src/transport.mjs';
+import { NetworkProxyService } from '../../../plugins/packages/network-proxy/src/service.mjs';
+import { subscriptionNodes, coreConfig } from '../../../plugins/packages/network-proxy/src/config.mjs';
+import { sshArguments } from '../../../plugins/packages/network-proxy/src/ssh-wrapper.mjs';
+import { installProxyTransport, proxyProviderEnvironment } from '../../../plugins/packages/network-proxy/src/transport.mjs';
 import { BuiltinPluginService, builtinExtensionFactories } from '../src/plugins.mjs';
 import { workerEnvironment } from '../src/environment.mjs';
 import { RunService } from '../src/run-service.mjs';
@@ -213,7 +213,7 @@ test('installed Pi loads optional proxy tools alongside privacy and the direct c
 });
 
 test('real packaged Mihomo routes authenticated CONNECT and preserves streamed response chunks',{timeout:20000},async t=>{
-  const executable=process.env.AGENTGO_TEST_MIHOMO || fileURLToPath(new URL(`../../.native-deps/mihomo-remote/mihomo-${process.platform}-${process.arch}`,import.meta.url));
+  const executable=process.env.AGENTGO_TEST_MIHOMO || fileURLToPath(new URL(`../../../.native-deps/mihomo-remote/mihomo-${process.platform}-${process.arch}`,import.meta.url));
   try { await fs.access(executable); } catch { t.skip('packaged platform core not available in this checkout'); return; }
   const {directory}=await fixture(t);
   const server=http.createServer((_req,res)=>{res.setHeader('Content-Type','text/event-stream');res.write('data: first\n\n');setTimeout(()=>res.end('data: second\n\n'),80);});

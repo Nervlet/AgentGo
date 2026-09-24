@@ -7,17 +7,17 @@ const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const manifestVersion = 1;
 const definitions = {
   terminal: {
-    directory: 'web-terminal',
-    sources: ['scripts/local-assets.mjs', 'web-terminal/package.json', 'web-terminal/package-lock.json',
-      'web-terminal/vite.config.js', 'web-terminal/index.html', 'web-terminal/src', 'web-terminal/public'],
+    directory: 'packages/web-terminal',
+    sources: ['scripts/local-assets.mjs', 'packages/web-terminal/package.json', 'packages/web-terminal/package-lock.json',
+      'packages/web-terminal/vite.config.js', 'packages/web-terminal/index.html', 'packages/web-terminal/src', 'packages/web-terminal/public'],
     outputs: ['entry/src/main/resources/rawfile/terminal'],
     requiredOutputs: ['entry/src/main/resources/rawfile/terminal/index.html'],
     bundleDirectory: 'entry/src/main/resources/rawfile/terminal/assets'
   },
   markdown: {
-    directory: 'chat-markdown',
-    sources: ['scripts/local-assets.mjs', 'chat-markdown/package.json', 'chat-markdown/package-lock.json',
-      'chat-markdown/build.mjs', 'chat-markdown/src'],
+    directory: 'packages/chat-markdown',
+    sources: ['scripts/local-assets.mjs', 'packages/chat-markdown/package.json', 'packages/chat-markdown/package-lock.json',
+      'packages/chat-markdown/build.mjs', 'packages/chat-markdown/src'],
     outputs: ['entry/src/main/ets/vendor/chat-markdown', 'entry/src/main/resources/rawfile/licenses/chat-markdown.txt'],
     requiredOutputs: ['entry/src/main/ets/vendor/chat-markdown/index.js',
       'entry/src/main/ets/vendor/chat-markdown/index.d.ts',

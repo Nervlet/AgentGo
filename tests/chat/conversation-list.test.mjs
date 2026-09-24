@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseMarkdown } from '../../chat-markdown/src/index.js';
+import { parseMarkdown } from '../../packages/chat-markdown/src/index.js';
 import { conversationListModel, presentationModel, frameModel } from '../helpers/conversation-list-model.mjs';
 
 const plain = value => JSON.parse(JSON.stringify(value));

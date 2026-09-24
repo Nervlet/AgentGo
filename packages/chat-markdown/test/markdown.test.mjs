@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { parseMarkdown } from '../src/index.js';
-import { loadEts } from '../../tests/helpers/ets-loader.mjs';
+import { loadEts } from '../../../tests/helpers/ets-loader.mjs';
 const { updateMarkdownBlocks, updateChatMessages } = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
   { './ConversationPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets') }, { Observed: type => type });
 const plain = blocks => blocks.flatMap(block => block.runs.map(run => run.text)).join('\n');
@@ -72,7 +72,7 @@ test('incomplete Markdown and large content have readable lossless fallbacks', (
   const code = 'x\n'.repeat(20000); assert.equal(parseMarkdown('```js\n' + code)[0].code, code);
 });
 test('the checked-in bundled parser matches source output', async () => {
-  const source = await fs.readFile(new URL('../../entry/src/main/ets/vendor/chat-markdown/index.js', import.meta.url), 'utf8');
+  const source = await fs.readFile(new URL('../../../entry/src/main/ets/vendor/chat-markdown/index.js', import.meta.url), 'utf8');
   const bundle = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
   const example = '# 标题\n\n- **粗体**\n\n```bash\necho "你好"\n```\n\n|a|b|\n|-|-|\n|1|2|';
   assert.deepEqual(bundle.parseMarkdown(example), parseMarkdown(example));

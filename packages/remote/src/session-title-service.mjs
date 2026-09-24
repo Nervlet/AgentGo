@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {workerEnvironment} from './environment.mjs';
 import {normalizeModel,normalizeCredential} from './model.mjs';
 import {fail} from './errors.mjs';
-import {cleanSessionTitle} from '../../plugins/packages/session-naming/src/core.mjs';
+import {cleanSessionTitle} from '../../../plugins/packages/session-naming/src/core.mjs';
 const workerFile=fileURLToPath(new URL('./session-title-worker.mjs',import.meta.url));
 /** Read-only background model calls. A name never holds a workspace lease or creates a Pi session. */
 export class SessionTitleService {
