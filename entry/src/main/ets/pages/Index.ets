@@ -835,10 +835,6 @@ struct Index {
     return this.hosts.filter((host: HostProfile) => !host.removed);
   }
 
-  private visibleHosts(): HostProfile[] {
-    return this.configuredHosts();
-  }
-
   private navigationSnapshot(): ProjectNavigationState {
     return { collapsedHostIds: this.collapsedHostIds.slice(), collapsedProjectIds: this.collapsedProjectIds.slice(),
       pinnedCollapsed: this.pinnedCollapsed, remoteCollapsed: this.remoteCollapsed, globalCollapsed: this.globalCollapsed };

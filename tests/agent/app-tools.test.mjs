@@ -43,8 +43,7 @@ function harness(){
  '../../features/settings/model/AppAppearance':appearanceModel,'../../features/settings/service/AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>plain(appearance),save:v=>{appearance=plain(v);}}},'../../features/terminal/model/TerminalPreferences':terminalModel
  });
  const application=new applicationModule.ApplicationService({jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}},snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
- const {AppToolService}=loadEts('entry/src/main/ets/features/workbench/service/AppToolService.ets',{'../../../core/application/ApplicationService':applicationModule});
- const service=new AppToolService(application);
+ const service=application;
  return {service,application,jobs,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
 }
 test('App tools create independent global sessions with zero hosts and preserve the currently selected draft',async()=>{
