@@ -1,0 +1,61 @@
+import { ComponentMetrics } from '../model/ComponentMetrics';
+import { WorkbenchIcon } from './WorkbenchIcon';
+
+/** One input surface owns both the editable text and its trailing action. */
+@Component
+export struct FormField {
+  @Prop fieldId: string = '';
+  @Prop @Watch('resetVisibility') identity: string = '';
+  @Prop label: string = '';
+  @Prop @Watch('valueChanged') value: string = '';
+  @Prop placeholder: string = '';
+  @Prop helper: string = '';
+  @Prop error: string = '';
+  @Prop secret: boolean = false;
+  @Prop editable: boolean = true;
+  @Prop limit: number = 2048;
+  @State private revealed: boolean = false;
+  @State private focused: boolean = false;
+  @StorageProp('appAccentColor') private accent: string = '#355ADB';
+  @StorageProp('workbenchForeground') @Watch('resetVisibility') private foreground: boolean = true;
+  onChange: (value: string) => void = (_value: string): void => {};
+
+  private resetVisibility(): void { this.revealed = false; }
+  private valueChanged(): void { if (!this.value) this.revealed = false; }
+
+  build() {
+    Column({ space: ComponentMetrics.spaceSm }) {
+      Text(this.label).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary')).width('100%')
+      Row() {
+        TextInput({ text: this.value, placeholder: this.placeholder })
+          .id(this.fieldId).layoutWeight(1).height(ComponentMetrics.touchSize)
+          .type(this.secret ? InputType.Password : InputType.Normal)
+          .showPasswordIcon(false).showPassword(this.revealed)
+          .onSecurityStateChange((visible: boolean): void => { this.revealed = visible; })
+          .maxLength(this.limit).fontSize(ComponentMetrics.typeBody)
+          .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd })
+          .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
+          .fontColor(this.editable ? $r('app.color.text_primary') : $r('app.color.text_muted'))
+          .placeholderColor($r('app.color.text_muted')).enabled(this.editable)
+          .accessibilityText(this.label).onChange(this.onChange)
+          .onFocus(() => { this.focused = true; }).onBlur(() => { this.focused = false; })
+        if (this.secret) {
+          Button({ type: ButtonType.Normal }) {
+            WorkbenchIcon({ name: this.revealed ? 'eye-off' : 'eye', iconSize: ComponentMetrics.iconAction })
+          }.id(this.fieldId + '-visibility').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
+            .padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
+            .accessibilityText(this.revealed ? '隐藏 ' + this.label : '显示 ' + this.label)
+            .enabled(this.editable).onClick(() => { this.revealed = !this.revealed; })
+        }
+      }.width('100%').padding(1).borderRadius(ComponentMetrics.controlRadius)
+        .backgroundColor($r('app.color.component_inset'))
+        .border({ width: 1, color: this.error ? $r('app.color.error_color') : this.focused ? this.accent : $r('app.color.component_border') })
+      if (this.error || this.helper) {
+        Text(this.error || this.helper).id(this.fieldId + '-hint').width('100%')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
+          .fontColor(this.error ? $r('app.color.error_color') : $r('app.color.text_secondary'))
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+}

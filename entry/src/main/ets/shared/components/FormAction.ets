@@ -1,0 +1,38 @@
+import { ComponentMetrics } from '../model/ComponentMetrics';
+import { WorkbenchIcon } from './WorkbenchIcon';
+
+@Component
+export struct FormAction {
+  @Prop actionId: string = '';
+  @Prop label: string = '';
+  @Prop icon: string = '';
+  @Prop primary: boolean = false;
+  @Prop quiet: boolean = false;
+  @Prop destructive: boolean = false;
+  @Prop available: boolean = true;
+  @Prop busy: boolean = false;
+  @StorageProp('appAccentColor') private accent: string = '#355ADB';
+  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
+  onAction: () => void = (): void => {};
+
+  private contentColor(): ResourceColor {
+    if (!this.available && !this.busy) return $r('app.color.text_muted');
+    if (this.primary) return this.accentContent;
+    return this.destructive ? $r('app.color.error_color') : $r('app.color.text_primary');
+  }
+  build() {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: ComponentMetrics.spaceSm }) {
+        if (this.busy) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline).color(this.contentColor())
+        else if (this.icon) WorkbenchIcon({ name: this.icon, iconSize: ComponentMetrics.iconInline, color: this.contentColor() })
+        Text(this.label).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
+          .fontWeight(FontWeight.Medium).fontColor(this.contentColor())
+      }
+    }.id(this.actionId).constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: '100%' })
+      .padding({ left: this.quiet ? 0 : ComponentMetrics.spaceLg, right: this.quiet ? 0 : ComponentMetrics.spaceLg,
+        top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+      .backgroundColor(this.quiet ? Color.Transparent : this.primary && (this.available || this.busy) ? this.accent : $r('app.color.component_inset'))
+      .borderRadius(ComponentMetrics.controlRadius).opacity(1).enabled(this.available && !this.busy)
+      .accessibilityText(this.label).onClick(this.onAction)
+  }
+}

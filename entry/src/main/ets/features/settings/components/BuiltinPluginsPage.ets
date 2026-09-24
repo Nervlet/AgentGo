@@ -6,6 +6,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { NetworkProxyPatch, NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
 import { PluginService, PluginSnapshot, PluginOperationResult } from '../../../core/application/PluginService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { PluginIcon } from '../../../shared/components/PluginIcon';
 
 class ProxyEditorDraft {
   editingSubscription: boolean = false;
@@ -414,7 +415,7 @@ export struct BuiltinPluginsPage {
   @Builder private namingPluginCard() {
     Column({ space: 12 }) {
       Row({ space: 10 }) {
-        Row() { WorkbenchIcon({ name: 'edit', iconSize: 20, color: $r('app.color.text_secondary') }) }
+        Row() { PluginIcon({ pluginId: 'session-naming' }) }
           .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.component_inset'))
         Column({ space: 3 }) {
@@ -442,7 +443,7 @@ export struct BuiltinPluginsPage {
   @Builder private networkPluginCard() {
     Column({ space: 12 }) {
       Row({ space: 10 }) {
-        Row() { WorkbenchIcon({ name: 'link', iconSize: 20, color: $r('app.color.text_secondary') }) }
+        Row() { PluginIcon({ pluginId: 'network-proxy' }) }
           .width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.component_inset'))
         Column({ space: 3 }) {

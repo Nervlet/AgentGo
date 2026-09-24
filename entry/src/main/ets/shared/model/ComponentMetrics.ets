@@ -1,8 +1,32 @@
 export class ComponentMetrics {
+  // AgentGo's project scale. Values are vp (layout) or fp (type), not platform mandates.
   public static readonly surfaceRadius: number = 14;
   public static readonly popupRadius: number = 14;
   public static readonly inputRadius: number = 16;
   public static readonly controlRadius: number = 8;
   public static readonly chipRadius: number = 6;
   public static readonly touchSize: number = 44;
+
+  public static readonly spaceXs: number = 4;
+  public static readonly spaceSm: number = 8;
+  public static readonly spaceMd: number = 12;
+  public static readonly spaceLg: number = 16;
+  public static readonly spaceXl: number = 24;
+  public static readonly spaceSection: number = 32;
+  public static readonly pageInset: number = 20;
+  public static readonly surfaceInset: number = 14;
+
+  public static readonly typeCaption: number = 12;
+  public static readonly typeBody: number = 14;
+  public static readonly typeLabel: number = 15;
+  public static readonly typeHeading: number = 19;
+  public static readonly lineCaption: number = 18;
+  public static readonly lineBody: number = 22;
+  public static readonly lineHeading: number = 28;
+
+  public static readonly iconInline: number = 16;
+  public static readonly iconAction: number = 20;
+  public static readonly iconStroke: number = 1.7;
+  public static readonly rowMinHeight: number = 52;
+  public static readonly formMaxWidth: number = 640;
 }

@@ -40,3 +40,7 @@ Mihomo v1.19.31 (MetaCubeX and contributors) is distributed under GPL-3.0. Its c
 The optional Pi package is organized under `plugins/packages/network-proxy`. Its JavaScript dependency versions and integrity values are fixed in that package's lockfile; undici (MIT) and yaml (ISC) retain their upstream LICENSE files in the bundled runtime.
 
 The phone runtime embeds Mihomo outbound adapters in `libagentgo_mihomo.so`; the app-owned HTTP/CONNECT listener exposes only an authenticated loopback endpoint. Exact source archives and SHA-256 values are recorded in `scripts/mihomo-native-lock.json`. Build with `node scripts/prepare-mihomo-native.mjs`. The isolated [Go toolchain fork](https://github.com/jgowdy/go/tree/1a087d05b5cf9573876b18812d8d5516f16bbe57) adds ARM64 general-dynamic TLS required by the OHOS musl loader. Go is BSD-3-Clause; its full license is bundled in `rawfile/licenses/go-native-proxy.txt`. No third-party application UI or VPN service code is included.
+
+## Plugin icons
+
+Plugin marks use the unmodified `globe-simple`, `text-aa` and `puzzle-piece` duotone SVGs from [Phosphor Icons](https://github.com/phosphor-icons/core/tree/2b75f3ad12b420c9504ef05df8d2564a28f8500e), pinned to commit `2b75f3ad12b420c9504ef05df8d2564a28f8500e`. They are bundled as `plugin_network_proxy.svg`, `plugin_session_naming.svg` and `plugin_generic.svg`; ArkUI applies the App accent color while preserving the original geometry and duotone opacity. MIT license, copyright (c) 2023 Phosphor Icons; full notice: `rawfile/licenses/phosphor-icons.txt` inside the HAP.

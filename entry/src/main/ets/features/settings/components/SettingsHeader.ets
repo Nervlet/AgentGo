@@ -1,8 +1,12 @@
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ProviderIcon } from '../../../shared/components/ProviderIcon';
+import { PluginIcon } from '../../../shared/components/PluginIcon';
 
 @Component
 export struct SettingsHeader {
   @Prop title: string = '';
+  @Prop provider: string = '';
+  @Prop pluginId: string = '';
   @Prop description: string = '';
   @Prop backVisible: boolean = false;
   @Prop actionLabel: string = '';
@@ -19,6 +23,8 @@ export struct SettingsHeader {
           .width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
           .accessibilityText('返回').enabled(this.actionEnabled).onClick(this.onBack)
       }
+      if (this.provider) ProviderIcon({ provider: this.provider, iconSize: 24 })
+      else if (this.pluginId) PluginIcon({ pluginId: this.pluginId })
       Column({ space: 5 }) {
         Text(this.title).fontSize(19).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
