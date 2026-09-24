@@ -5,8 +5,8 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const native = loadEts('entry/src/main/ets/core/agent/AgentState.ets');
 const attachments = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
 const models = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
-const { projectAgentConversation: project } = loadEts('entry/src/main/ets/features/chat/model/AgentConversationProjection.ets',
-  { '../../../core/workspace/TaskAttachment': attachments });
+const { projectAgentConversation: project } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets',
+  { './TaskAttachment': attachments });
 const { currentWorkbench } = loadEts('tests/fixtures/CurrentWorkbench.fixture.ts',
   { '../../entry/src/main/ets/core/workspace/WorkbenchModels': models });
 const onboarding = loadEts('entry/src/main/ets/core/workspace/Onboarding.ets', { './WorkbenchModels': models });

@@ -165,7 +165,7 @@ test('the first user turn publishes one stable sidebar row, including after pers
   const f = fixture(); const project = f.projects[0];
   const draft = model.newProjectTask(project, project.locations[0], f.hosts[0], '新会话');
   draft.draft = '修复连接';
-  const projection = loadEts('entry/src/main/ets/features/chat/model/AgentConversationProjection.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
+  const projection = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
   const remote = { status: 'idle', messages: [] };
   let current = projection.projectAgentConversation(draft, remote);
   const groups = nav.projectHostGroups(f.hosts, f.projects, [current], false);

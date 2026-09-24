@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
-import { writeSettingsFile } from '../../features/settings/service/SettingsFile';
+import { writeSettingsFile } from '../storage/SettingsFile';
 import { MachineInstructionsDocument, MachineInstructionsError, MAX_MACHINE_INSTRUCTIONS_BYTES,
   instructionsContentBytes, validateInstructionsRevision } from './MachineInstructionsModels';
 

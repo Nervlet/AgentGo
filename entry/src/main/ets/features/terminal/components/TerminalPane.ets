@@ -4,7 +4,7 @@ import { inputMethod } from '@kit.IMEKit';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialInfo } from '../../../core/credentials/Credential';
-import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../model/TerminalPreferences';
+import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../../../core/settings/TerminalPreferences';
 import { TerminalBridge } from '../service/TerminalBridge';
 import { TerminalViewStateStore } from '../service/TerminalViewStateStore';
 import { validateTerminalLink, openTerminalLink, copyTerminalLink } from '../service/TerminalLinkService';

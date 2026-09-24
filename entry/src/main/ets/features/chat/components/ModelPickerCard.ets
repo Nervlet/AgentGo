@@ -3,7 +3,7 @@ import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ModelPickerGroup, modelDisplayName, modelPickerGroups } from '../model/ModelPickerPresentation';
 
 /** One persistent surface keeps search, model selection and effort together across window changes. */

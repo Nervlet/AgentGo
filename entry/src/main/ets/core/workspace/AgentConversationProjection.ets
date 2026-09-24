@@ -1,6 +1,6 @@
-import { acceptAttachmentPrompt, AcceptedAttachmentDraft } from '../../../core/workspace/TaskAttachment';
-import { AgentSnapshot, AgentMessage, AgentContentBlock, AgentImageInput, AgentToolDiff } from '../../../core/agent/AgentProtocol';
-import { ChatMessage, TaskSession, TaskStatus } from '../../../core/workspace/WorkbenchModels';
+import { acceptAttachmentPrompt, AcceptedAttachmentDraft } from './TaskAttachment';
+import { AgentSnapshot, AgentMessage, AgentContentBlock, AgentImageInput, AgentToolDiff } from '../agent/AgentProtocol';
+import { ChatMessage, TaskSession, TaskStatus } from './WorkbenchModels';
 
 function sameDiff(left?: AgentToolDiff, right?: AgentToolDiff): boolean {
   return left === right || (!!left && !!right && left.path === right.path && left.patch === right.patch &&

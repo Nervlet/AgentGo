@@ -18,9 +18,8 @@ import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 import { HostProfile } from '../ssh/HostProfile';
 import { PersistedWorkbench, TaskSession, ProjectProfile, isGlobalTask, newGlobalTask, newProject, bindProjectLocation, newProjectTask } from '../workspace/WorkbenchModels';
 import { copyTaskSession, renameTask, setTaskArchived, setTaskPinned } from '../workspace/WorkbenchManagement';
-import { AppAppearance, AppTheme, AppAccent, validAppAppearance } from '../../features/settings/model/AppAppearance';
-import { AppAppearanceRuntime } from '../../features/settings/service/AppAppearanceRuntime';
-import { TerminalPreferences, validTerminalPreferences } from '../../features/terminal/model/TerminalPreferences';
+import { AppAppearance, AppTheme, AppAccent, validAppAppearance } from '../settings/AppAppearance';
+import { TerminalPreferences, validTerminalPreferences } from '../settings/TerminalPreferences';
 interface FindTarget { kind: string; id: string; name: string; hostId?: string; projectId?: string; directory?: string; status?: string; sessionId?: string; sourceSessionId?: string; }
 interface TargetSummary { id: string; name: string; }
 interface HostSummary { id: string; name: string; hostname: string; port: number; username: string; }
@@ -35,6 +34,8 @@ export interface ApplicationContext {
   commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>;
   ready: () => boolean;
   regenerateTitle?: (sessionId: string) => Promise<string>;
+  appearance: () => AppAppearance;
+  saveAppearance: (value: AppAppearance) => void;
   terminal: () => TerminalPreferences;
   saveTerminal: (value: TerminalPreferences) => void;
 }
@@ -143,7 +144,7 @@ export class ApplicationService {
       return JSON.stringify(name === 'read_machine_instructions' ? await MachineInstructionsRuntime.read(target) :
         await MachineInstructionsRuntime.write(target, args.content!, args.expectedRevision!));
     }
-    if (name === 'get_settings') return JSON.stringify({ appearance: AppAppearanceRuntime.preferences(), terminal: this.context.terminal() });
+    if (name === 'get_settings') return JSON.stringify({ appearance: this.context.appearance(), terminal: this.context.terminal() });
     this.writable();
     if (name === 'create_project') {
       if(!this.context.jobs)throw new Error('目录验证服务尚未就绪');
@@ -195,12 +196,12 @@ export class ApplicationService {
       return '指定会话的模型已更新';
     }
     if (name === 'update_settings') {
-      const saved = AppAppearanceRuntime.preferences(); const terminal = this.context.terminal();
+      const saved = this.context.appearance(); const terminal = this.context.terminal();
       const appearance: AppAppearance = { theme: (args.theme ?? saved.theme) as AppTheme, accent: (args.accent ?? saved.accent) as AppAccent, fontSize: args.fontSize ?? saved.fontSize };
       const nextTerminal: TerminalPreferences = { fontId: terminal.fontId, fontSize: args.terminalFontSize ?? terminal.fontSize };
       if (!validAppAppearance(appearance) || !validTerminalPreferences(nextTerminal)) throw new Error('外观或字号参数无效');
       if (args.terminalFontSize !== undefined) this.context.saveTerminal(nextTerminal);
-      try { AppAppearanceRuntime.save(appearance); } catch (error) { this.context.saveTerminal(terminal); throw error as Error; }
+      try { this.context.saveAppearance(appearance); } catch (error) { this.context.saveTerminal(terminal); throw error as Error; }
       return JSON.stringify({ appearance, terminal: nextTerminal });
     }
     throw new Error('不支持的 App 工具');

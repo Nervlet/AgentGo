@@ -98,7 +98,7 @@ function harness() {
   };
   const dependencies = {
     '@kit.BasicServicesKit': { pasteboard: {} },
-    '../../settings/model/AppAppearance': loadEts('entry/src/main/ets/features/settings/model/AppAppearance.ets'),
+    '../../../core/settings/AppAppearance': loadEts('entry/src/main/ets/core/settings/AppAppearance.ets'),
     '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     '../../../core/workspace/WorkbenchModels': workspaceModel,
     '../../workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: branchRuntime },

@@ -1,4 +1,4 @@
-import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../model/TerminalPreferences';
+import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../../../core/settings/TerminalPreferences';
 
 export type TerminalInputHandler = (data: string) => void;
 export type TerminalResizeHandler = (columns: number, rows: number) => void;

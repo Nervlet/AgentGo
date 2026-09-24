@@ -7,7 +7,7 @@ import { HostProfile } from '../ssh/HostProfile';
 import { PersistedWorkbench, ProjectProfile, TaskSession, bindProjectLocation, newProject, newProjectTask, isGlobalTask } from '../workspace/WorkbenchModels';
 import { copyTaskSession } from '../workspace/WorkbenchManagement';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
-import { projectAgentConversation } from '../../features/chat/model/AgentConversationProjection';
+import { projectAgentConversation } from '../workspace/AgentConversationProjection';
 import { ApplicationJob, ApplicationJobOutput, ApplicationJobStore, ApplicationJobOperations, terminalApplicationJob } from './ApplicationJobModels';
 export interface JobRemote { request(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult>; }
 export interface JobAgent { sync(task: TaskSession, host: HostProfile): Promise<void>; delegate(task: TaskSession, host: HostProfile, requestId: string, onSubmit: () => void): Promise<string>; }

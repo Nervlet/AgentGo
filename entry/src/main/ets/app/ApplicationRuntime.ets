@@ -1,26 +1,27 @@
-import { RemoteWorkspaceRuntime } from '../../features/workspace/service/RemoteWorkspaceRuntime';
-import { HostProfile } from '../ssh/HostProfile';
-import { AgentParams, AgentResult } from '../agent/AgentProtocol';
-import { TaskSession } from '../workspace/WorkbenchModels';
-import { CredentialRuntime } from '../credentials/CredentialRuntime';
-import { BackgroundExecution } from './BackgroundExecution';
-import { DeviceBackgroundDriver } from './DeviceBackgroundDriver';
-import { ApplicationJobService, JobRemote, JobAgent } from './ApplicationJobService';
-import { DeviceApplicationJobStore } from './ApplicationJobStore';
-import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
-import { AgentView, AgentViewListener } from '../agent/AgentRuntime';
+import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
+import { AppAppearanceRuntime } from './AppAppearanceRuntime';
+import { HostProfile } from '../core/ssh/HostProfile';
+import { AgentParams, AgentResult } from '../core/agent/AgentProtocol';
+import { TaskSession } from '../core/workspace/WorkbenchModels';
+import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
+import { BackgroundExecution } from '../core/application/BackgroundExecution';
+import { DeviceBackgroundDriver } from '../core/application/DeviceBackgroundDriver';
+import { ApplicationJobService, JobRemote, JobAgent } from '../core/application/ApplicationJobService';
+import { DeviceApplicationJobStore } from '../core/application/ApplicationJobStore';
+import { NetworkProxyRemote } from '../core/network/NetworkProxyRemote';
+import { AgentView, AgentViewListener } from '../core/agent/AgentRuntime';
 import { common } from '@kit.AbilityKit';
-import { WorkbenchStore } from '../storage/WorkbenchStore';
-import { PersistedWorkbench } from '../workspace/WorkbenchModels';
-import { AgentRuntime } from '../agent/AgentRuntime';
-import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
-import { MachineInstructionsRuntime } from '../instructions/MachineInstructionsRuntime';
-import { TerminalPreferences } from '../../features/terminal/model/TerminalPreferences';
-import { ApplicationWorkbench, WorkbenchPersistence } from './ApplicationWorkbench';
-import { ApplicationService } from './ApplicationService';
-import { ApplicationSettings } from './ApplicationSettings';
-import { PluginService } from './PluginService';
-import { SessionNamingCoordinator } from './SessionNamingCoordinator';
+import { WorkbenchStore } from '../core/storage/WorkbenchStore';
+import { PersistedWorkbench } from '../core/workspace/WorkbenchModels';
+import { AgentRuntime } from '../core/agent/AgentRuntime';
+import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
+import { MachineInstructionsRuntime } from '../core/instructions/MachineInstructionsRuntime';
+import { TerminalPreferences } from '../core/settings/TerminalPreferences';
+import { ApplicationWorkbench, WorkbenchPersistence } from '../core/application/ApplicationWorkbench';
+import { ApplicationService } from '../core/application/ApplicationService';
+import { ApplicationSettings } from '../core/application/ApplicationSettings';
+import { PluginService } from '../core/application/PluginService';
+import { SessionNamingCoordinator } from '../core/application/SessionNamingCoordinator';
 
 class WorkbenchStorageAdapter implements WorkbenchPersistence {
   private storage: WorkbenchStore;
@@ -87,6 +88,7 @@ export class ApplicationRuntime {
     const operations = new ApplicationService({jobs, snapshot: () => state.snapshot(),
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => state.isReady(),
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id),
+      appearance: () => AppAppearanceRuntime.preferences(), saveAppearance: (value) => AppAppearanceRuntime.save(value),
       terminal: () => settings.terminal(), saveTerminal: (value: TerminalPreferences) => settings.saveTerminal(value) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
     ApplicationRuntime.naming = new SessionNamingCoordinator(state);

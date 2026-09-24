@@ -4,7 +4,7 @@ import { gitGraphWidth } from '../model/GitGraphLayout';
 import { WorkspaceListData } from '../model/WorkspaceListData';
 import { GitGraphMark } from './GitGraphMark';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 
 interface HistoryDisplayRow { graph: GitGraphRow; labels: GitRefLabel[]; height: number; date: string; }
 @Component

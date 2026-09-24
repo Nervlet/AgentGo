@@ -1,4 +1,4 @@
-import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { MarkdownTableColumn, markdownTableColumns, markdownTableWidths } from '../model/MarkdownTableLayout';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';

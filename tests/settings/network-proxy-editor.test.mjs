@@ -20,7 +20,7 @@ function harness(initial={}) {
  const runtime=runtimeHarness(initial);
  let namingDisk;
  const {SessionNamingPreferences}=loadEts('entry/src/main/ets/core/application/SessionNamingPreferences.ets',{
-  '../../features/settings/service/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
+  '../storage/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
  });
  const {PluginService:service}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
   './SessionNamingPreferences':{SessionNamingPreferences},

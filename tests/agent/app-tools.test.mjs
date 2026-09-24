@@ -4,8 +4,8 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const management=loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets',{'./WorkbenchModels':model});
-const appearanceModel=loadEts('entry/src/main/ets/features/settings/model/AppAppearance.ets');
-const terminalModel=loadEts('entry/src/main/ets/features/terminal/model/TerminalPreferences.ets');
+const appearanceModel=loadEts('entry/src/main/ets/core/settings/AppAppearance.ets');
+const terminalModel=loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets');
 const plain=v=>JSON.parse(JSON.stringify(v));
 const definitions=loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
 const discovery=loadEts('entry/src/main/ets/core/application/ToolDiscovery.ets',{'./CapabilityDefinitions':definitions});
@@ -40,9 +40,9 @@ function harness(){
  '../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},
  '../agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>accounts})}},'../agent/AgentAccount':agentAccountModel,
  '../agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
- '../../features/settings/model/AppAppearance':appearanceModel,'../../features/settings/service/AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>plain(appearance),save:v=>{appearance=plain(v);}}},'../../features/terminal/model/TerminalPreferences':terminalModel
+ '../settings/AppAppearance':appearanceModel,'../settings/TerminalPreferences':terminalModel
  });
- const application=new applicationModule.ApplicationService({jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}},snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
+ const application=new applicationModule.ApplicationService({jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}},snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,appearance:()=>plain(appearance),saveAppearance:v=>{appearance=plain(v);},terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
  const service=application;
  return {service,application,jobs,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
 }

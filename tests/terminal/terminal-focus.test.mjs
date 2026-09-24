@@ -19,7 +19,7 @@ function harness(){
   const dependencies={
     '@kit.ArkWeb':{webview:{WebviewController:Controller}},
     '@kit.IMEKit':{inputMethod:{getController:()=>({showTextInput:()=>{calls.keyboard++;return behavior.keyboard();},stopInputSession:async()=>{}})}},
-    '../model/TerminalPreferences':{defaultTerminalPreferences:()=>({})},
+    '../../../core/settings/TerminalPreferences':{defaultTerminalPreferences:()=>({})},
     '../service/TerminalBridge':{TerminalBridge:class{}},
     '../service/TerminalViewStateStore':{TerminalViewStateStore:{}},
     '../service/TerminalLinkService':{validateTerminalLink:()=>undefined},

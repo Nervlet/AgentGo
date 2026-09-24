@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const { projectAgentConversation: project } = loadEts('entry/src/main/ets/features/chat/model/AgentConversationProjection.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
+const { projectAgentConversation: project } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
 const plain = value => JSON.parse(JSON.stringify(value));
 const localMessage = (id, role, text, time = '09:00') => ({ id, role, text, time });
 const remoteMessage = (id, role, text, createdAt = '2026-09-13T09:20:30.000Z') =>

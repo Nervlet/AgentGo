@@ -3,10 +3,10 @@ import {
   TerminalPreferences, TerminalFontChoice, TerminalFontId, TERMINAL_FONT_CHOICES,
   MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE, defaultTerminalPreferences,
   terminalFontChoice
-} from '../model/TerminalPreferences';
+} from '../../../core/settings/TerminalPreferences';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { AppAppearance, AppTheme, AppAccent, defaultAppAppearance, appAccentColor } from '../../settings/model/AppAppearance';
-import { AppAppearanceRuntime } from '../../settings/service/AppAppearanceRuntime';
+import { AppAppearance, AppTheme, AppAccent, defaultAppAppearance, appAccentColor } from '../../../core/settings/AppAppearance';
+import { AppAppearanceRuntime } from '../../../app/AppAppearanceRuntime';
 import { SettingsHeader } from '../../settings/components/SettingsHeader';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 

@@ -41,9 +41,9 @@ const models = {
   '../features/settings/model/HostEditorState': hostEditorModel,
   '../features/settings/model/SettingsEditorState': settingsEditorModel,
   '../core/agent/AgentAccount': agentAccountModel,
-  '../features/chat/model/AgentConversationProjection': loadEts('entry/src/main/ets/features/chat/model/AgentConversationProjection.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') }),
+  '../core/workspace/AgentConversationProjection': loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') }),
   '../core/workspace/WorkbenchModels': model,
-  '../features/terminal/model/TerminalPreferences': loadEts('entry/src/main/ets/features/terminal/model/TerminalPreferences.ets'),
+  '../core/settings/TerminalPreferences': loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets'),
   '../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets'),
   '../core/ssh/HostRemoval': loadEts('entry/src/main/ets/core/ssh/HostRemoval.ets'),
   '../core/workspace/WorkbenchManagement': loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': model }),
@@ -129,7 +129,7 @@ function harness() {
   calls.localSends = []; calls.localSelects = [];
   const dependencies = {
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
-    '../core/application/ApplicationRuntime': { ApplicationRuntime: {
+    '../app/ApplicationRuntime': { ApplicationRuntime: {
       configure() {}, workbench: () => new Store(),
       settings: () => ({ terminal: () => plain(behavior.terminalPreferences),
         previewTerminal: value => { storage.set('terminalPreferences', plain(value)); index.terminalPreferences = plain(value); },

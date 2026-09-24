@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
-import { TerminalPreferences, copyTerminalPreferences } from '../../features/terminal/model/TerminalPreferences';
-import { TerminalPreferencesStore } from '../../features/terminal/service/TerminalPreferencesStore';
+import { TerminalPreferences, copyTerminalPreferences } from '../settings/TerminalPreferences';
+import { TerminalPreferencesStore } from '../settings/TerminalPreferencesStore';
 
 /** Shared by the settings controls and application tools; previews are intentionally transient. */
 export class ApplicationSettings {

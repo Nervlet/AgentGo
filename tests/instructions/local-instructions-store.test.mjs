@@ -15,9 +15,9 @@ function harness(t){
   readSync:(fd,buffer)=>fs.readSync(fd,new Uint8Array(buffer)),writeSync:(fd,buffer)=>fs.writeSync(fd,new Uint8Array(buffer)),
   renameSync:(from,to)=>{if(failRename)throw Error('injected rename failure');fs.renameSync(from,to);}};
  const ark={'@kit.ArkTS':{util:{TextEncoder:class{encodeInto(text){return new TextEncoder().encode(text);}},TextDecoder:class extends TextDecoder{decodeToString(bytes){return this.decode(bytes);}}}},'@kit.CoreFileKit':{fileIo}};
- const settings=loadEts('entry/src/main/ets/features/settings/service/SettingsFile.ets',ark);
+ const settings=loadEts('entry/src/main/ets/core/storage/SettingsFile.ets',ark);
  const {LocalInstructionsStore}=loadEts('entry/src/main/ets/core/instructions/LocalInstructionsStore.ets',{
-  ...ark,'./MachineInstructionsModels':models,'../../features/settings/service/SettingsFile':settings,
+  ...ark,'./MachineInstructionsModels':models,'../storage/SettingsFile':settings,
   '@kit.CryptoArchitectureKit':{cryptoFramework:{createMd:()=>{const hash=createHash('sha256');return{update:async({data})=>{hash.update(data);},digest:async()=>({data:hash.digest()})};}}}
  });
  return {store:new LocalInstructionsStore({filesDir:dir}),file:path.join(dir,'AGENTS.md'),fail:()=>{failRename=true;}};

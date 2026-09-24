@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { readSettingsFile, writeSettingsFile } from '../../features/settings/service/SettingsFile';
+import { readSettingsFile, writeSettingsFile } from '../storage/SettingsFile';
 export interface SessionNamingConfig { enabled: boolean; revision: number; }
 /** One App-level switch applies equally to phone and SSH sessions. */
 export class SessionNamingPreferences {

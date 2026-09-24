@@ -1,5 +1,5 @@
 import { ToolDiffChunk, ToolDiffLine } from '../model/ToolDiffPresentation';
-import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';

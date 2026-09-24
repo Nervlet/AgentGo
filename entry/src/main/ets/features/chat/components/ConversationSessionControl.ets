@@ -1,6 +1,6 @@
 import { AgentActivity, AgentUsage } from '../../../core/agent/AgentProtocol';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { activityLabel, contextLabel, contextPercent, contextProgress, costLabel, sessionPanelNarrow,
   sessionPanelScrollHeight, sessionPanelWidth, tokenLabel } from '../model/ConversationSessionPresentation';
 

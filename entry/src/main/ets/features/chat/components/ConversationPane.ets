@@ -10,7 +10,7 @@ import { activityLabel } from '../model/ConversationSessionPresentation';
 import { TaskAttachment, attachmentSize, attachmentTarget } from '../../../core/workspace/TaskAttachment';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { AppAppearance, defaultAppAppearance } from '../../settings/model/AppAppearance';
+import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../../workspace/service/RemoteWorkspaceRuntime';
 import { WorkspaceView } from '../../workspace/service/RemoteWorkspaceController';

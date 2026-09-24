@@ -1,5 +1,5 @@
-import { ApplicationRuntime } from '../core/application/ApplicationRuntime';
-import { AppAppearanceRuntime } from '../features/settings/service/AppAppearanceRuntime';
+import { ApplicationRuntime } from '../app/ApplicationRuntime';
+import { AppAppearanceRuntime } from '../app/AppAppearanceRuntime';
 import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
 import {
   AbilityConstant,

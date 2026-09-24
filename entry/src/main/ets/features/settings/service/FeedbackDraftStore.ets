@@ -3,7 +3,7 @@ import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { FeedbackDraft, FeedbackImage, emptyFeedbackDraft, validFeedbackDraft, validFeedbackImage,
   feedbackImageExtension, MAX_FEEDBACK_IMAGES, MAX_FEEDBACK_IMAGE_BYTES } from '../model/FeedbackDraft';
-import { readSettingsFile, writeSettingsFile } from './SettingsFile';
+import { readSettingsFile, writeSettingsFile } from '../../../core/storage/SettingsFile';
 
 export class FeedbackDraftStore {
   // Keep a failed text save available when navigating away; attachments are retained only by the caller after rollback.

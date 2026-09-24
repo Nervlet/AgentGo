@@ -29,7 +29,7 @@ function setup(saved=[]) {
  const {ApplicationJobService}=loadEts('entry/src/main/ets/core/application/ApplicationJobService.ets',{
  '@kit.ArkTS':{util:{generateRandomUUID:()=>String(++serial)}},'../agent/AgentRpcClient':{AgentRemoteError:RemoteError},'../workspace/WorkbenchModels':models,
  '../workspace/WorkbenchManagement':management,'../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
- '../../features/chat/model/AgentConversationProjection':{projectAgentConversation:(task,snapshot)=>({...task,messages:snapshot.messages})},'./ApplicationJobModels':jobModels
+ '../workspace/AgentConversationProjection':{projectAgentConversation:(task,snapshot)=>({...task,messages:snapshot.messages})},'./ApplicationJobModels':jobModels
  },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);if(ms>=3000)t.unref();return t;},clearTimeout});
  const storage={load:()=>Array.from(records.values()).map(plain),save:job=>records.set(job.id,plain(job))};
  const context={snapshot:()=>plain(state),commit:async(_base,next)=>{state=plain(next);}};

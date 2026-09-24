@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 const plain = value => JSON.parse(JSON.stringify(value));
-const appearance = loadEts('entry/src/main/ets/features/settings/model/AppAppearance.ets');
+const appearance = loadEts('entry/src/main/ets/core/settings/AppAppearance.ets');
 const feedback = loadEts('entry/src/main/ets/features/settings/model/FeedbackDraft.ets');
 const nav = loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets');
 const screenshot = (n = 1) => ({ id: `12345678-1234-1234-1234-${String(n).padStart(12, '0')}`, name: '截图.png', size: 128, extension: 'png' });
@@ -28,14 +28,14 @@ function filesHarness() {
     closeSync(file) { handles.delete(file.fd); },
     renameSync(from, to) { if (failure === 'rename') throw Error('disk'); files.set(to, files.get(from)); files.delete(from); }
   };
-  const settingsFile = loadEts('entry/src/main/ets/features/settings/service/SettingsFile.ets', {
+  const settingsFile = loadEts('entry/src/main/ets/core/storage/SettingsFile.ets', {
     '@kit.CoreFileKit': { fileIo }, '@kit.ArkTS': { util: { TextEncoder: class { encodeInto(text) { return new TextEncoder().encode(text); } } } }
   });
-  const { AppAppearanceStore } = loadEts('entry/src/main/ets/features/settings/service/AppAppearanceStore.ets', {
-    '../model/AppAppearance': appearance, './SettingsFile': settingsFile
+  const { AppAppearanceStore } = loadEts('entry/src/main/ets/core/settings/AppAppearanceStore.ets', {
+    './AppAppearance': appearance, '../storage/SettingsFile': settingsFile
   });
   const { FeedbackDraftStore } = loadEts('entry/src/main/ets/features/settings/service/FeedbackDraftStore.ets', {
-    '@kit.CoreFileKit': {}, '@kit.ArkTS': {}, '../model/FeedbackDraft': feedback, './SettingsFile': settingsFile
+    '@kit.CoreFileKit': {}, '@kit.ArkTS': {}, '../model/FeedbackDraft': feedback, '../../../core/storage/SettingsFile': settingsFile
   });
   return { files, handles, fail: value => { failure = value; },
     appearance: () => new AppAppearanceStore({ filesDir: '/app' }), feedback: () => new FeedbackDraftStore({ filesDir: '/app' }) };
@@ -102,10 +102,10 @@ test('feedback validates image count, real format signatures, size, identifiers 
 function runtimeHarness() {
   let saved = appearance.defaultAppAppearance(), fail = false;
   const storage = new Map(), writes = [], calls = { theme: [], scale: [] };
-  const { AppAppearanceRuntime: runtime } = loadEts('entry/src/main/ets/features/settings/service/AppAppearanceRuntime.ets', {
+  const { AppAppearanceRuntime: runtime } = loadEts('entry/src/main/ets/app/AppAppearanceRuntime.ets', {
     '@kit.AbilityKit': { ConfigurationConstant: { ColorMode: { COLOR_MODE_NOT_SET: -1, COLOR_MODE_LIGHT: 1, COLOR_MODE_DARK: 0 } } },
-    '../model/AppAppearance': appearance,
-    './AppAppearanceStore': { AppAppearanceStore: class { load() { return saved; } save(value) { if (fail) throw Error('disk full'); saved = plain(value); writes.push(saved); } } }
+    '../core/settings/AppAppearance': appearance,
+    '../core/settings/AppAppearanceStore': { AppAppearanceStore: class { load() { return saved; } save(value) { if (fail) throw Error('disk full'); saved = plain(value); writes.push(saved); } } }
   }, { AppStorage: { get: key => storage.get(key), setOrCreate: (key, value) => storage.set(key, plain(value)) } });
   runtime.configure({ getApplicationContext: () => ({ setColorMode: value => calls.theme.push(value), setFontSizeScale: value => calls.scale.push(value) }) });
   return { runtime, storage, writes, calls, fail: value => { fail = value; } };

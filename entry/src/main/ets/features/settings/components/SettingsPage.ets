@@ -11,7 +11,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialInfo } from '../../../core/credentials/Credential';
 import { AgentAccountInfo, AgentAccountValidation } from '../../../core/agent/AgentAccount';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
-import { TerminalPreferences } from '../../terminal/model/TerminalPreferences';
+import { TerminalPreferences } from '../../../core/settings/TerminalPreferences';
 import { TerminalAppearancePage } from '../../terminal/components/TerminalAppearancePage';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';

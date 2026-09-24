@@ -1,6 +1,6 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
-import { AppAppearance, copyAppAppearance, defaultAppAppearance, validAppAppearance, appAccentColor, appAccentBackground } from '../model/AppAppearance';
-import { AppAppearanceStore } from './AppAppearanceStore';
+import { AppAppearance, copyAppAppearance, defaultAppAppearance, validAppAppearance, appAccentColor, appAccentBackground } from '../core/settings/AppAppearance';
+import { AppAppearanceStore } from '../core/settings/AppAppearanceStore';
 
 export class AppAppearanceRuntime {
   private static context?: common.UIAbilityContext;

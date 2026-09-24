@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const model = loadEts('entry/src/main/ets/features/terminal/model/TerminalPreferences.ets');
+const model = loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function storeHarness(initial) {
@@ -31,10 +31,10 @@ function storeHarness(initial) {
       files.set(to, files.get(from)); files.delete(from);
     }
   };
-  const { TerminalPreferencesStore } = loadEts('entry/src/main/ets/features/terminal/service/TerminalPreferencesStore.ets', {
+  const { TerminalPreferencesStore } = loadEts('entry/src/main/ets/core/settings/TerminalPreferencesStore.ets', {
     '@kit.CoreFileKit': { fileIo }, '@kit.ArkTS': { util: { TextEncoder: class {
       encodeInto(value) { return new TextEncoder().encode(value); }
-    } } }, '../model/TerminalPreferences': model
+    } } }, './TerminalPreferences': model
   });
   const createStore = () => new TerminalPreferencesStore({ filesDir: '/app' });
   return { store: createStore(), createStore, text: () => files.get(path)?.toString('utf8'),

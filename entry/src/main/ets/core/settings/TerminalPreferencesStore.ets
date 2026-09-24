@@ -3,7 +3,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import {
   TerminalPreferences, copyTerminalPreferences, defaultTerminalPreferences, validTerminalPreferences
-} from '../model/TerminalPreferences';
+} from './TerminalPreferences';
 
 /** Small, independent appearance settings. Writes commit before the live preference changes. */
 export class TerminalPreferencesStore {

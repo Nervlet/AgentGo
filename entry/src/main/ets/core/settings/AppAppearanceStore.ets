@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
-import { AppAppearance, copyAppAppearance, defaultAppAppearance, validAppAppearance } from '../model/AppAppearance';
-import { readSettingsFile, writeSettingsFile } from './SettingsFile';
+import { AppAppearance, copyAppAppearance, defaultAppAppearance, validAppAppearance } from './AppAppearance';
+import { readSettingsFile, writeSettingsFile } from '../storage/SettingsFile';
 
 export class AppAppearanceStore {
   private path: string;
