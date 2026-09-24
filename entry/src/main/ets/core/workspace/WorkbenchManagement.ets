@@ -20,6 +20,17 @@ export function copyProjectProfile(project: ProjectProfile): ProjectProfile {
     locations: project.locations.slice(), defaultLocationId: project.defaultLocationId };
 }
 
+export function saveProjectProfile(state: PersistedWorkbench, project: ProjectProfile): PersistedWorkbench {
+  const projects = state.projects.some((item: ProjectProfile) => item.id === project.id) ?
+    state.projects.map((item: ProjectProfile) => item.id === project.id ? project : item) : state.projects.concat([project]);
+  const tasks = state.tasks.map((item: TaskSession): TaskSession => {
+    if (item.projectId !== project.id) return item;
+    const task = copyTaskSession(item); task.project = project.name; return task;
+  });
+  return { version: state.version, hosts: state.hosts, tasks, projects, workspaces: state.workspaces,
+    selectedTaskId: state.selectedTaskId, setupDraft: state.setupDraft, projectNavigation: state.projectNavigation };
+}
+
 function taskVisible(task: TaskSession, projects: ProjectProfile[]): boolean {
   return task.archived !== true && (task.scope === 'global' || projects.some((project: ProjectProfile) =>
     project.id === task.projectId && project.archived !== true));

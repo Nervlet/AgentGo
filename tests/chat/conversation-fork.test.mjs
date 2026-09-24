@@ -32,13 +32,13 @@ function harness(failure, state) {
       enabled.add(target.id); if (failure === 'uncertain') throw Error('lost ACK'); return 'Historical question'; },
     async send(task) { events.push(['send', task.id, task.draft]); if (failure === 'send') throw Error('send reply lost'); },
     acknowledgeForkDraft: id => events.push(['ack', id]) };
-  const out = {}; runInNewContext(code, { exports: out, isGlobalTask: models.isGlobalTask, AgentRuntime: { manager: () => manager }, copyAttachment, attachmentTarget, attachmentDraftFromPrompt, util: { generateRandomUUID: randomUUID },
+  const out = {}; runInNewContext(code, { exports: out, copyTaskSession, isGlobalTask: models.isGlobalTask, AgentRuntime: { manager: () => manager }, copyAttachment, attachmentTarget, attachmentDraftFromPrompt, util: { generateRandomUUID: randomUUID },
     newProjectTask: () => ({ id: 'branch-' + (++nextTarget), projectId: 'project', draft: '', status: 'idle', messages: [] }) });
   const p = new out.Controller(); Object.assign(p, { hosts: [{ id: 'host', hostname: 'machine', port: 22, username: 'user' }], tasks: state?.tasks ?? [original], projects: [{ id: 'project' }],
     selectedTaskId: state?.selectedTaskId ?? 'source', forkBusy: false, attachmentBusy: false, attachmentPicking: false,
     store: { async save(value) { events.push(['save', value.tasks.map(t => t.id)]); saved.push(plain(value)); } },
     task() { return this.tasks.find(t => t.id === this.selectedTaskId); }, host: () => ({ id: 'host' }), sessionLocation: () => ({ id: 'location' }),
-    copyTask: copyTaskSession, snapshot() { return { tasks: this.tasks, selectedTaskId: this.selectedTaskId }; },
+    snapshot() { return { tasks: this.tasks, selectedTaskId: this.selectedTaskId }; },
     updateTask(task) { this.tasks = this.tasks.map(t => t.id === task.id ? task : t); },
     attachmentFiles: () => ({ remove: id => events.push(['remove', id]) }),
     cancelAttachmentUploads() { this.attachmentBusy = false; },

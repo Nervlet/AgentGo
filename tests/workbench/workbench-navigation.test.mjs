@@ -163,6 +163,12 @@ function harness() {
     '../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { store: () => ({ list: async () => plain(behavior.accounts) }) } },
     '../features/chat/service/VoiceInputService': { VoiceInputService: class {} }
   };
+  dependencies['../app/WorkbenchHistory'] = loadEts('entry/src/main/ets/app/WorkbenchHistory.ets', {
+    ...dependencies,
+    '../core/workspace/SessionDeletion': loadEts('entry/src/main/ets/core/workspace/SessionDeletion.ets', {
+      './WorkbenchModels': model, './WorkbenchManagement': models['../core/workspace/WorkbenchManagement']
+    })
+  });
   const storage = new Map();
   const module = { exports: {} };
   runInNewContext(compiled.outputText, {
@@ -190,7 +196,7 @@ function harness() {
     const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback());
   }
   function open(state = fixture()) { index.applyState(state); index.ready = true; return state; }
-  return { index, calls, storage, localManager, manager, terminalStates, behavior, animations, flushTimers, open };
+  return { index, calls, storage, localManager, agentManager, manager, terminalStates, behavior, animations, flushTimers, open };
 }
 
 test('project sidebar buttons and swipe-close dismiss chat selection before moving the layout at either width', () => {
@@ -1734,4 +1740,36 @@ test('explicit terminal entry requests focus once per click, while tool changes 
   assert.equal(h.index.terminalFocusRequest,requests);assert.equal(h.index.terminalFocusTarget,'');
   assert.equal(h.index.selectedTaskId,state.selectedTaskId);assert.equal(h.index.task().draft,'typing chat');
   assert.deepEqual(h.calls.closes,[]);
+});
+
+
+test('permanent archive deletion removes remote history before local data and keeps shared attachments', async () => {
+  const h = harness(); const state = h.open(); const task = state.tasks[0]; task.archived = true;
+  task.attachments = [{ id: 'only-here' }, { id: 'shared' }];
+  task.forkDraft = { originalAttachments: [{ id: 'fork-only' }] };
+  state.tasks[1].attachments = [{ id: 'shared' }];
+  state.workspaces[0].tabs.push({ id: 'archive-terminal', kind: 'terminal' });
+  const order = [];
+  h.agentManager.deleteRemoteSession = async value => { assert.equal(value.id, task.id); order.push('remote'); };
+  h.agentManager.eraseLocalHistory = id => { assert.equal(id, task.id); order.push('local'); };
+  h.index.attachmentService = { remove: async id => { order.push(id); } };
+  h.behavior.save = async () => { order.push('commit'); };
+  await h.index.deleteArchivedSession(task.id);
+  assert.equal(h.index.archiveError, '');
+  assert.deepEqual(order, ['remote', 'local', 'only-here', 'fork-only', 'commit']);
+  assert.ok(!h.index.store.snapshot().tasks.some(item => item.id === task.id));
+  assert.deepEqual(h.calls.closes, ['archive-terminal']);
+  assert.deepEqual(h.calls.removedViews, h.calls.closes);
+});
+
+test('failed remote deletion retains the archive, local history and terminal views for retry', async () => {
+  const h = harness(); const state = h.open(); const task = state.tasks[0]; task.archived = true;
+  h.agentManager.deleteRemoteSession = async () => { throw Error('SSH unavailable'); };
+  h.agentManager.eraseLocalHistory = () => { assert.fail('Local history must remain'); };
+  h.index.attachmentService = { remove: async () => { assert.fail('Attachments must remain'); } };
+  await h.index.deleteArchivedSession(task.id);
+  assert.match(h.index.archiveError, /SSH unavailable/);
+  assert.equal(h.index.sessionActionBusy, false);
+  assert.ok(h.index.store.snapshot().tasks.some(item => item.id === task.id));
+  assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.removedViews, []);
 });

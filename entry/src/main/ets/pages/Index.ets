@@ -1,7 +1,8 @@
 import { ArchivedSessionsPage } from '../features/archives/components/ArchivedSessionsPage';
-import { deleteSessionEverywhere, sessionDeletionPending } from '../core/workspace/SessionDeletion';
+import { sessionDeletionPending } from '../core/workspace/SessionDeletion';
 import { LocalAgentHost } from '../features/chat/components/LocalAgentHost';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
+import { HistoryAction, WorkbenchHistory } from '../app/WorkbenchHistory';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
 import { ApplicationWorkbench, ApplicationChangeSource } from '../core/application/ApplicationWorkbench';
 import { supportsLocalProvider } from '../core/agent/local/LocalModelPolicy';
@@ -24,7 +25,7 @@ import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '..
 import { AgentMessage, AgentImageInput, AgentQueuedMessage, AgentResource } from '../core/agent/AgentProtocol';
 import { util } from '@kit.ArkTS';
 import { SshConnectionPane } from '../features/connections/components/SshConnectionPane';
-import { ChatMessage, activeWorkspaceTool, copyTaskForkDraft, copyTaskForkOrigin } from '../core/workspace/WorkbenchModels';
+import { ChatMessage, activeWorkspaceTool } from '../core/workspace/WorkbenchModels';
 import { SafeAreaPaint } from '../shared/components/SafeAreaPaint';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -37,8 +38,7 @@ import {
   newProject, newProjectTask, newWorkspace, workspaceKey, addTool, activateTool, removeTool, TERMINAL_GROUP_ID, rememberedTerminalId,
   CURRENT_WORKBENCH_VERSION, activeProjectLocations, isTaskDraft, reusableProjectDraft
 } from '../core/workspace/WorkbenchModels';
-import { renameTask, renameProject, setTaskArchived, setProjectArchived,
-  deleteArchivedTask, deleteArchivedProject } from '../core/workspace/WorkbenchManagement';
+import { copyTaskSession, saveProjectProfile, setProjectArchived } from '../core/workspace/WorkbenchManagement';
 import { attachSetupTerminal } from '../features/terminal/model/TerminalHandoff';
 import { SessionManagementPage } from '../features/projects/components/SessionManagementPage';
 import { SshConnectionState } from '../core/ssh/SshConnectionState';
@@ -690,25 +690,7 @@ struct Index {
     this.sessionActionBusy = true; this.archiveError = ''; this.dismissKeyboard();
     try {
       this.store.stage(this.snapshot());
-      await deleteSessionEverywhere(id, {
-        snapshot: () => this.store!.snapshot(), commit: (base: PersistedWorkbench, next: PersistedWorkbench) => this.store!.commit(base, next),
-        eraseRemote: (task: TaskSession, host: HostProfile) => AgentRuntime.manager().deleteRemoteSession(task, host),
-        eraseLocal: async (task: TaskSession): Promise<void> => {
-          if (isGlobalTask(task)) LocalAgentRuntime.manager().forget(task.id);
-          else AgentRuntime.manager().eraseLocalHistory(task.id);
-          const files = (task.attachments ?? []).concat(task.forkDraft?.originalAttachments ?? []);
-          for (const file of files) {
-            const shared = this.tasks.some((other: TaskSession) => other.id !== task.id &&
-              ((other.attachments ?? []).concat(other.forkDraft?.originalAttachments ?? [])).some((item: TaskAttachment) => item.id === file.id));
-            if (!shared) await this.attachmentFiles().remove(file.id);
-          }
-        },
-        release: (_task: TaskSession, workspaces: ProjectWorkspace[]): void => {
-          workspaces.forEach((workspace: ProjectWorkspace) => workspace.tabs.forEach((tab: ToolSession) => {
-            if (tab.kind === 'terminal') { SshRuntime.manager().close(tab.id); TerminalViewStateStore.remove(tab.id); }
-          }));
-        }
-      });
+      await WorkbenchHistory.deleteSession(this.store, id, (fileId: string) => this.attachmentFiles().remove(fileId));
       this.toast('会话已彻底删除');
     } catch (error) { this.archiveError = ((error as Error).message || '删除未完成') + '。归档记录保留时可重试。'; }
     finally { this.sessionActionBusy = false; }
@@ -947,15 +929,8 @@ struct Index {
 
   private async saveProject(project: ProjectProfile): Promise<void> {
     if (this.projectSaving || !this.store) return;
-    const next = this.snapshot();
-    next.projects = this.projects.some((item: ProjectProfile) => item.id === project.id) ?
-      this.projects.map((item: ProjectProfile) => item.id === project.id ? project : item) : this.projects.concat([project]);
+    const next = saveProjectProfile(this.snapshot(), project);
     next.projectNavigation = revealProjectNavigation(this.navigationSnapshot(), project);
-    next.tasks = this.tasks.map((item: TaskSession): TaskSession => {
-      const task = this.copyTask(item);
-      if (task.projectId === project.id) task.project = project.name;
-      return task;
-    });
     this.projectSaving = true; this.projectError = '';
     try { await this.store.commit(this.snapshot(), next); } catch (_) {
       this.projectSaving = false; this.projectError = '保存未完成，请检查存储空间后重试'; return;
@@ -998,7 +973,7 @@ struct Index {
     if (this.activeOverlay !== 'voice' || this.voiceTaskId !== taskId) return;
     const target = this.tasks.find((task: TaskSession) => task.id === taskId);
     if (!target) return;
-    const task = this.copyTask(target);
+    const task = copyTaskSession(target);
     task.draft = task.draft ? task.draft + '\n' + text : text;
     this.updateTask(task);
   }
@@ -1025,14 +1000,6 @@ struct Index {
     if (!workspace) throw new Error('当前任务的工作区尚未初始化');
     return workspace;
   }
-  private copyTask(task: TaskSession): TaskSession {
-    return { id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,
-      projectId: task.projectId, locationId: task.locationId,
-       directory: task.directory, agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), archived: task.archived, pinned: task.pinned,
-      forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
-      messages: task.messages.slice(), reviewed: task.reviewed };
-  }
-
   private updateTask(task: TaskSession): void {
     this.tasks = this.tasks.map((item: TaskSession) => item.id === task.id ? task : item);
     this.saveSoon();
@@ -1049,7 +1016,7 @@ struct Index {
     this.terminalFocusTarget = '';
     const original = this.tasks.find((task: TaskSession) => task.id === taskId);
     if (!original || original.draft === value || (this.forkBusy && original.forkDraft !== undefined)) return;
-    const task = this.copyTask(original); task.draft = value; this.updateTask(task);
+    const task = copyTaskSession(original); task.draft = value; this.updateTask(task);
   }
 
 
@@ -1080,7 +1047,7 @@ struct Index {
             .reduce((sum: number, item: TaskAttachment) => sum + item.size, file.size) > MAX_IMAGE_TOTAL_SIZE) {
             await files.remove(file.id); throw new Error('每条消息的图片合计不能超过 32 MB');
           }
-          const next = this.copyTask(current); next.attachments = (next.attachments ?? []).concat([file]);
+          const next = copyTaskSession(current); next.attachments = (next.attachments ?? []).concat([file]);
           this.updateTask(next); prepared.push(file);
         } catch (error) { this.toast((error as Error).message); }
       }
@@ -1108,7 +1075,7 @@ struct Index {
     const restored = this.imageAttachments(entry.images, original).filter((file: TaskAttachment) =>
       !original.attachments?.some((current: TaskAttachment) => current.remotePath === file.remotePath));
     if ((original.attachments?.length ?? 0) + restored.length > MAX_ATTACHMENTS) { this.toast('附件超过 10 个，请先移除部分附件'); return; }
-    const next = this.copyTask(original);
+    const next = copyTaskSession(original);
     const prompt = attachmentDraftFromPrompt(entry.prompt, entry.images);
     next.draft = next.draft.trim() ? next.draft + '\n\n' + prompt : prompt;
     next.attachments = (next.attachments ?? []).concat(restored); this.updateTask(next);
@@ -1117,7 +1084,7 @@ struct Index {
   private updateAttachment(taskId: string, file: TaskAttachment): void {
     const current = this.tasks.find((task: TaskSession) => task.id === taskId);
     if (!current?.attachments?.some((item: TaskAttachment) => item.id === file.id)) return;
-    const next = this.copyTask(current);
+    const next = copyTaskSession(current);
     next.attachments = current.attachments.map((item: TaskAttachment) => item.id === file.id ? copyAttachment(file) : item);
     this.updateTask(next);
   }
@@ -1175,7 +1142,7 @@ struct Index {
 
   private removeAttachment(id: string): void {
     const current = this.task(); if (!current || this.forkBusy) return;
-    const next = this.copyTask(current);
+    const next = copyTaskSession(current);
     next.attachments = (next.attachments ?? []).filter((file: TaskAttachment) => file.id !== id);
     this.updateTask(next); this.removeUnreferencedAttachment(id);
   }
@@ -1190,7 +1157,7 @@ struct Index {
     this.attachmentEpoch++; this.attachmentConnection?.close(); this.attachmentAuthOpen = false;
     this.tasks = this.tasks.map((task: TaskSession): TaskSession => {
       if (!task.attachments?.some((file: TaskAttachment) => file.status === 'uploading')) return task;
-      const next = this.copyTask(task);
+      const next = copyTaskSession(task);
       next.attachments = task.attachments.map((file: TaskAttachment) => copyAttachment(file, true));
       return next;
     });
@@ -1229,7 +1196,7 @@ struct Index {
     const source = this.task();
     const message = source?.messages.find((item: ChatMessage) => item.id === messageId && item.role === 'user');
     if (!source || !message || source.forkDraft || source.status === 'running') return;
-    const preview = this.copyTask(source);
+    const preview = copyTaskSession(source);
     preview.forkDraft = { messageId, sourceLabel: source.title, originalDraft: source.draft,
       originalAttachments: source.attachments?.map((file: TaskAttachment) => copyAttachment(file)) };
     preview.draft = attachmentDraftFromPrompt(message.text, message.images); preview.attachments = this.imageAttachments(message.images, source);
@@ -1243,7 +1210,7 @@ struct Index {
   }
 
   private restoreForkSource(source: TaskSession): TaskSession {
-    const restored = this.copyTask(source); const preview = source.forkDraft;
+    const restored = copyTaskSession(source); const preview = source.forkDraft;
     if (!preview) return restored;
     restored.draft = preview.originalDraft;
     restored.attachments = preview.originalAttachments?.map((file: TaskAttachment) => copyAttachment(file, true));
@@ -1260,7 +1227,7 @@ struct Index {
     const restored = this.restoreForkSource(source);
     this.tasks = this.tasks.filter((item: TaskSession) => keepTarget || item.id !== targetId).map((item: TaskSession): TaskSession => {
       if (item.id === source.id) return restored;
-      if (keepTarget && item.id === targetId) { const pending = this.copyTask(item); pending.status = 'waiting'; return pending; }
+      if (keepTarget && item.id === targetId) { const pending = copyTaskSession(item); pending.status = 'waiting'; return pending; }
       return item;
     });
     this.saveSoon();
@@ -1271,7 +1238,7 @@ struct Index {
   private async markForkContextReady(taskId: string): Promise<void> {
     const task = this.tasks.find((item: TaskSession) => item.id === taskId);
     if (!task?.forkOrigin || task.forkOrigin.contextReady || !this.store) return;
-    const ready = this.copyTask(task); ready.forkOrigin!.contextReady = true;
+    const ready = copyTaskSession(task); ready.forkOrigin!.contextReady = true;
     this.updateTask(ready); await this.store.save(this.snapshot());
   }
 
@@ -1296,7 +1263,7 @@ struct Index {
     const source = this.tasks.find((item: TaskSession) => item.id === sourceId);
     const target = this.tasks.find((item: TaskSession) => item.id === targetId);
     if (!source?.forkDraft || !target) throw new Error('分支草稿已变化，请重新打开后重试');
-    const restored = this.restoreForkSource(source); const branch = this.copyTask(target);
+    const restored = this.restoreForkSource(source); const branch = copyTaskSession(target);
     if (branch.forkOrigin?.contextReady !== true) branch.status = 'waiting';
     this.tasks = [branch].concat(this.tasks.filter((item: TaskSession) => item.id !== targetId)
       .map((item: TaskSession) => item.id === sourceId ? restored : item));
@@ -1311,7 +1278,7 @@ struct Index {
     const location = project ? this.sessionLocation(project) : undefined;
     if (!project || !location) return;
     const existing = preview.targetTaskId ? this.tasks.find((item: TaskSession) => item.id === preview.targetTaskId) : undefined;
-    const target = existing ? this.copyTask(existing) : newProjectTask(project, location, host, source.title + ' · 分叉');
+    const target = existing ? copyTaskSession(existing) : newProjectTask(project, location, host, source.title + ' · 分叉');
     target.draft = source.draft; target.attachments = source.attachments?.map((file: TaskAttachment) => copyAttachment(file));
     target.forkOrigin = target.forkOrigin ?? { sourceTaskId: source.id, messageId: preview.messageId, contextReady: false };
     let published = false;
@@ -1322,7 +1289,7 @@ struct Index {
       this.tasks = [target].concat(this.tasks.filter((item: TaskSession) => item.id !== target.id)
         .map((item: TaskSession): TaskSession => {
           if (item.id !== source.id || !item.forkDraft) return item;
-          const retained = this.copyTask(item); retained.forkDraft!.targetTaskId = target.id; return retained;
+          const retained = copyTaskSession(item); retained.forkDraft!.targetTaskId = target.id; return retained;
         }));
       // No RPC starts until the target and its source link have been made durable.
       await this.store.save(this.snapshot());
@@ -1340,7 +1307,7 @@ struct Index {
         } else {
           this.tasks = this.tasks.filter((item: TaskSession) => item.id !== target.id).map((item: TaskSession): TaskSession => {
             if (item.id !== source.id || !item.forkDraft) return item;
-            const retained = this.copyTask(item); retained.forkDraft!.targetTaskId = undefined; return retained;
+            const retained = copyTaskSession(item); retained.forkDraft!.targetTaskId = undefined; return retained;
           });
           this.saveSoon();
         }
@@ -1395,7 +1362,7 @@ struct Index {
     if (!original) return;
     let task = projectAgentConversation(original, view.snapshot, view.acceptedPrompt ?? '');
     if (view.forkDraft !== undefined && task.forkOrigin && !task.forkOrigin.contextReady) {
-      task = this.copyTask(task); task.forkOrigin!.contextReady = true;
+      task = copyTaskSession(task); task.forkOrigin!.contextReady = true;
     }
     if (task !== original) {
       (original.attachments ?? []).forEach((file: TaskAttachment) => {
@@ -1826,7 +1793,7 @@ struct Index {
   private insertManagedDirectory(): void {
     this.navigateSafely(() => {
       const task = this.managedTask(); if (!task) return;
-      const next = this.copyTask(task); const separator = next.draft.length > 0 && !next.draft.endsWith(' ') ? ' ' : '';
+      const next = copyTaskSession(task); const separator = next.draft.length > 0 && !next.draft.endsWith(' ') ? ' ' : '';
       next.draft += separator + next.directory + ' '; this.updateTask(next);
       this.selectedTaskId = task.id; this.revealProject(task.projectId, task.id); this.managementReturnToProjects = false; this.finishManagement(); this.returnToChat();
     });
@@ -1846,26 +1813,13 @@ struct Index {
     } catch (error) { if (this.managedId === id) this.managementError = (error as Error).message; }
     finally { this.managementBusy = false; }
   }
-  private async manageHistory(action: string): Promise<void> {
+  private async manageHistory(action: HistoryAction): Promise<void> {
     if (this.managementBusy || !this.store || (action === 'delete' && !this.historyDeleteConfirm)) return;
     this.managementBusy = true; this.managementError = '';
     if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     try {
-      const before = this.snapshot(); let next: PersistedWorkbench;
-      const currentName = this.managedKind === 'project' ? this.managedProject()?.name : this.managedTask()?.title;
-      if (action === 'save' && currentName !== this.managedBaselineName)
-        throw new Error('名称已在其他位置修改，当前输入已保留；请重新打开后合并');
-      if (action === 'save') next = this.managedKind === 'project' ? renameProject(before, this.managedId, this.managedName) : renameTask(before, this.managedId, this.managedName);
-      else if (action === 'archive') next = this.managedKind === 'project' ? setProjectArchived(before, this.managedId, !this.managedArchived()) : setTaskArchived(before, this.managedId, !this.managedArchived());
-      else next = this.managedKind === 'project' ? deleteArchivedProject(before, this.managedId) : deleteArchivedTask(before, this.managedId);
-      const removedTasks = before.tasks.filter((task: TaskSession) => !next.tasks.some((item: TaskSession) => item.id === task.id));
-      removedTasks.forEach((task: TaskSession) => { if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id); else AgentRuntime.manager().assertCanForget(task.id); });
-      await this.store.commit(this.snapshot(), next);
-      removedTasks.forEach((task: TaskSession) => { if (isGlobalTask(task)) LocalAgentRuntime.manager().forget(task.id); else AgentRuntime.manager().forget(task.id); });
-      before.workspaces.filter((workspace: ProjectWorkspace) => !next.workspaces.some((item: ProjectWorkspace) => item.id === workspace.id))
-        .forEach((workspace: ProjectWorkspace) => workspace.tabs.forEach((tab: ToolSession) => {
-          if (tab.kind === 'terminal') { SshRuntime.manager().close(tab.id); TerminalViewStateStore.remove(tab.id); }
-        }));
+      await WorkbenchHistory.edit(this.store, this.snapshot(), { kind: this.managedKind === 'project' ? 'project' : 'task',
+        id: this.managedId, action, name: this.managedName, baselineName: this.managedBaselineName });
       this.applyState(this.store.snapshot()); this.finishManagement(); this.toast(action === 'delete' ? '本地历史已清理' : '已保存');
     } catch (error) { this.managementError = (error as Error).message || '保存失败，请重试'; }
     this.managementBusy = false;
