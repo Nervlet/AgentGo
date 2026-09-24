@@ -47,11 +47,3 @@ writeBytes result can be backpressure; retry without dropping or resending alrea
 accepted chunks. finishInput drains input and sends EOF, while close cancels the
 whole connection. Failed/cancelled uploads leave a partial exclusive temporary
 file for the bootstrap owner to clean up safely.
-
-## Recorded validation
-
-On 2026-09-11 both loopback runners passed with the production Session.cpp.
-The PTY runner passed password, plain private key, encrypted private key and
-app-generated key cases; the data runner passed all exec/SFTP scenarios above,
-including the final file mode check.
-These host-side integration results do not imply device or remote Linux validation.

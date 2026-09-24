@@ -1,19 +1,27 @@
 # 测试
 
-在项目根目录使用 Node 22.12+：
+在仓库根目录使用 Node 22.21+。首次运行先准备各子包依赖：
 
 ```sh
-node scripts/test.mjs
-node scripts/test.mjs client
-node scripts/test.mjs remote
-node scripts/test.mjs markdown
-node scripts/test.mjs e2e
+npm ci --prefix mobile-agent
+npm ci --prefix remote --ignore-scripts
+npm ci --prefix chat-markdown
+npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-deps
 ```
 
-客户端测试按 agent、chat、credentials、projects、settings、ssh、storage、terminal、workbench、shared、tooling 分组。helpers 提供 ArkTS 转译与平台替身，fixtures 只描述当前 v4 的真实数据结构。
+| 命令 | 范围 |
+| --- | --- |
+| `node scripts/test.mjs` | 以下全部测试 |
+| `node scripts/test.mjs client` | `tests/` 客户端逻辑与 `mobile-agent/test/` |
+| `node scripts/test.mjs remote` | `remote/tests/`，含 SDK 与 Unix socket 集成 |
+| `node scripts/test.mjs markdown` | `chat-markdown/test/` |
+| `node scripts/test.mjs plugins` | `plugins/packages/*/test/` |
+| `node scripts/test.mjs e2e` | `tests/agent/remote-e2e.test.mjs`，本地进程端到端验证 |
 
-客户端逻辑默认使用 DevEco Studio 内置 TypeScript，也可设置 `NERVLET_TYPESCRIPT=/path/to/typescript/lib/typescript.js`。密钥测试需要 macOS clang 与 OpenSSL，默认使用 Homebrew 的 openssl@3，可通过 `NERVLET_TEST_OPENSSL` 指定目录。
+客户端测试按功能分组。所有 ArkTS 测试通过 `helpers/ets-loader.mjs` 选择编译器：优先 `NERVLET_TYPESCRIPT`，其次项目 TypeScript，最后 DevEco Studio。非默认位置可设置 `NERVLET_TYPESCRIPT=/path/to/typescript/lib/typescript.js`。组件控制器共用 `helpers/arkui-controller.mjs`，只移除原生视图和已知装饰器，执行生产代码中的真实方法。
 
-remote 和 e2e 需要先安装 `remote/` 锁定的 npm 依赖，markdown 需要 `chat-markdown/` 的依赖。E2E 启动临时本地模型服务和 Pi 进程，不使用真实模型账号；设置 `NERVLET_E2E_CLI` 可对打包后的远端 CLI 运行同一套用例。
+测试替身集中在 `helpers/`，数据样本放在 `fixtures/`。保留行为断言：保存失败不丢草稿、并发合并、协议恢复、凭据隔离、导航与折叠状态等；不以删除用例数量作为整理目标。新增业务规则优先直接测试模型或服务，组件测试只补充需要页面状态参与的交互。模块边界检查禁止 `core` 反向引用 `features`、`pages` 或 `app`。
 
-单元测试覆盖当前数据读写、坏数据防覆盖、会话生命周期、认证、自动恢复、长会话定位和导航状态；不再验证旧版自动迁移。真实 SSH 集成探针见 [ssh/README.md](ssh/README.md)。这些检查不替代 ArkTS 编译或折叠屏真机交互验证。
+密钥测试需要 macOS clang 与 OpenSSL，默认使用 Homebrew 的 openssl@3，可通过 `NERVLET_TEST_OPENSSL` 指定目录。E2E 启动临时本地模型服务和真实 Pi 进程，不使用真实模型账号；`NERVLET_E2E_CLI` 可指定打包后的 CLI。它验证进程与协议链路，不代表真实 provider 或手机网络已通过。
+
+真实 SSH 集成探针需要额外准备，见 [ssh/README.md](ssh/README.md)。逻辑测试不替代 ArkTS / Native 编译，也不替代真机深浅色、键盘、后台恢复及展开 / 折起检查。构建与测试日志放在临时目录或已忽略的产物目录，不提交逐轮验收记录。
