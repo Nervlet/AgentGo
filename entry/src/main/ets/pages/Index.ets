@@ -2179,6 +2179,7 @@ struct Index {
   @Builder
   private settingsPage() {
     SettingsPage({ settingsPages: this.settingsPages, viewportWidth: this.viewportWidth,
+      verificationHost: !isGlobalTask(this.task()) && this.agentView.connected ? (this.host()?.name ?? '') : '',
       hosts: this.configuredHosts(), projects: this.projects, credentials: this.credentials, agentAccounts: this.agentAccounts,
       terminalPreferences: this.terminalPreferences, hostEditor: this.hostEditor, editors: this.settingsEditors,
       scrollRequest: this.settingsScrollRequest, backLabel: this.settingsBackLabel(),

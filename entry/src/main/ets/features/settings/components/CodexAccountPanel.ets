@@ -1,4 +1,6 @@
-import { SettingsSaveBar } from './SettingsSaveBar';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -7,9 +9,7 @@ import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
 import { CodexLoginState } from '../../../core/agent/oauth/CodexOAuth';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
-import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { codexLoginPending, codexLoginLabel, sameCodexHosts, availableCodexHostIds, officialCodexVerificationUri } from '../model/CodexAccountEditor';
 
 /** Polling belongs to the runtime, so switching apps or pages preserves the login. */
@@ -17,6 +17,7 @@ import { codexLoginPending, codexLoginLabel, sameCodexHosts, availableCodexHostI
 export struct CodexAccountPanel {
   @Prop @Watch('accountsChanged') accounts: AgentAccountInfo[] = [];
   @Prop hosts: HostProfile[] = [];
+  @Prop viewportWidth: number = 700;
   @Prop @Watch('discardChanges') discardRequest: number = 0;
   @Prop blocked: boolean = false;
   onChanged: () => void = (): void => {};
@@ -31,6 +32,8 @@ export struct CodexAccountPanel {
   @State private error: string = '';
   @State private notice: string = '';
   @State private loggingOut: boolean = false;
+  @State private helpExpanded: boolean = false;
+  private scroller: Scroller = new Scroller();
   @State private now: number = Date.now();
   private active: boolean = true;
   private accountId: string = '';
@@ -142,130 +145,133 @@ export struct CodexAccountPanel {
     finally { this.busy = false; this.reportEditorState(); }
   }
   @Builder private action(label: string, icon: string, id: string, action: () => void, primary: boolean = false) {
-    Button({ type: ButtonType.Normal }) {
-      ActionLabel({ label, icon, textSize: 13, color: primary ? this.accentContent : $r('app.color.text_primary') })
-    }.id(id).height(44).padding({ left: 14, right: 14 }).borderRadius(9)
-      .backgroundColor(primary ? this.accent : $r('app.color.raised_background'))
-      .enabled(!this.busy && !this.blocked).onClick(action)
+    FormAction({ label, icon, actionId: id, primary, available: !this.busy && !this.blocked, onAction: action })
   }
   @Builder private loginCard() {
-    Column({ space: 12 }) {
+    Column({ space: ComponentMetrics.spaceLg }) {
       if (codexLoginPending(this.login)) {
-        Row({ space: 8 }) {
-          LoadingProgress().width(18).height(18)
-          Text(codexLoginLabel(this.login)).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Row({ space: ComponentMetrics.spaceSm }) {
+          LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline)
+          Text(codexLoginLabel(this.login)).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         }
         if (this.login.status === 'pending') {
-          Text('在官方页面输入验证码，完成后此处会自动更新。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
-          Row({ space: 10 }) {
+          Text('在官方页面输入验证码，完成后这里会自动更新。')
+            .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
+          Row({ space: ComponentMetrics.spaceSm }) {
             Text(this.login.userCode).id('codex-user-code').fontFamily('monospace').fontSize(26).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
-            Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: 19 }) }
-              .id('codex-copy-code').width(44).height(44).backgroundColor(Color.Transparent).borderRadius(8)
+            Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: ComponentMetrics.iconAction }) }
+              .id('codex-copy-code').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
               .accessibilityText('复制验证码').enabled(this.codeAvailable() && !this.blocked).onClick(() => this.copyCode())
-          }.padding({ left: 14, right: 6, top: 6, bottom: 6 }).borderRadius(10).width('100%').backgroundColor($r('app.color.raised_background'))
-          Text(this.timeRemaining()).fontSize(11).fontColor($r('app.color.text_muted'))
-          Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
-            this.action('打开官方授权页', 'link', 'codex-open-browser', () => this.openBrowser(), true)
-            this.action('取消登录', 'close', 'codex-cancel-login', () => this.cancelLogin())
+          }.padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceXs, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+            .borderRadius(ComponentMetrics.controlRadius).width('100%').backgroundColor($r('app.color.component_inset'))
+          Text(this.timeRemaining()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+          Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+            FormAction({ label: '打开官方授权页', icon: 'link', actionId: 'codex-open-browser', primary: true,
+              available: this.codeAvailable() && !this.blocked, onAction: (): void => { this.openBrowser(); } })
+            this.action('取消登录', '', 'codex-cancel-login', () => this.cancelLogin())
           }
         } else {
           Text(this.login.status === 'completing' ? '授权已确认，正在安全保存账号。' : '正在连接 OpenAI，请稍候。')
-            .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
-          this.action('取消登录', 'close', 'codex-cancel-login', () => this.cancelLogin())
+            .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+          this.action('取消登录', '', 'codex-cancel-login', () => this.cancelLogin())
         }
       } else {
-        Text(this.login.status === 'success' ? '登录你的 ChatGPT 账号' : codexLoginLabel(this.login)).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text((this.login.status !== 'success' ? this.login.message : '') || '使用 ChatGPT 账号授权，无需填写 API Key。可用模型与额度由该账号决定。')
-          .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+        Text('使用 ChatGPT 账号登录，无需 API Key。')
+          .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
+        if (this.login.status !== 'idle' && this.login.status !== 'success') {
+          FormFeedback({ error: true, message: this.login.message || codexLoginLabel(this.login) })
+        }
         this.action(this.login.status === 'idle' || this.login.status === 'success' ? '登录 ChatGPT' : '重新登录', 'link', 'codex-begin-login', () => this.beginLogin(), true)
       }
-    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private hostRow(host: HostProfile) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 10 }) {
-        WorkbenchIcon({ name: 'server', iconSize: 18 })
-        Column({ space: 3 }) {
-          Text(host.name).fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(host.username + '@' + host.hostname).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      Row({ space: ComponentMetrics.spaceMd }) {
+        WorkbenchIcon({ name: 'server', iconSize: ComponentMetrics.iconAction })
+        Column({ space: ComponentMetrics.spaceXs }) {
+          Text(host.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(host.username + '@' + host.hostname).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Row() {
-          if (this.selectedHosts.includes(host.id)) WorkbenchIcon({ name: 'check', iconSize: 15, color: this.accentContent })
-        }.width(22).height(22).justifyContent(FlexAlign.Center).borderRadius(6)
-          .border({ width: 1, color: this.selectedHosts.includes(host.id) ? this.accent : $r('app.color.divider_color') })
+          if (this.selectedHosts.includes(host.id)) WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
+        }.width(22).height(22).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.spaceXs)
+          .border({ width: 1, color: this.selectedHosts.includes(host.id) ? this.accent : $r('app.color.component_border') })
           .backgroundColor(this.selectedHosts.includes(host.id) ? this.accent : Color.Transparent)
-      }.width('100%').padding({ left: 12, right: 12, top: 11, bottom: 11 })
-    }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(10).backgroundColor($r('app.color.raised_background'))
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight }).padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
+    }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? '，已选择' : '，未选择'))
       .enabled(!this.busy && !this.blocked).onClick(() => this.toggleHost(host))
+    Divider().strokeWidth(0.5).color($r('app.color.component_border'))
   }
   @Builder private accountCard() {
-    Column({ space: 12 }) {
-      Row({ space: 9 }) {
-        WorkbenchIcon({ name: 'check', iconSize: 18, color: $r('app.color.success_color') })
-        Text('已登录 ChatGPT').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      }
-      Row({ space: 9 }) {
-        WorkbenchIcon({ name: 'phone', iconSize: 18 })
-        Column({ space: 3 }) {
-          Text('手机全局会话').fontSize(13).fontColor($r('app.color.text_primary'))
-          Text('已可用 · 在会话中选择 OpenAI Codex 模型').fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary'))
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    FormFeedback({ message: '已登录 ChatGPT' })
+    Column({ space: ComponentMetrics.spaceSm }) {
+      Text('使用范围').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text('勾选允许使用此账号的远程机器，修改后保存。')
+        .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+      Column() {
+        Row({ space: ComponentMetrics.spaceMd }) {
+          WorkbenchIcon({ name: 'phone', iconSize: ComponentMetrics.iconAction })
+          Text('手机全局会话').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text('已可用').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+        }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight })
+        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+        ForEach(this.availableHosts(), (host: HostProfile) => { this.hostRow(host) }, (host: HostProfile) => host.id)
       }.width('100%')
-      Divider().color($r('app.color.divider_color'))
-      Row() {
-        Text('使用范围 · SSH 机器').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Blank()
-        Text(this.selectedHosts.length + ' 台已选').fontSize(11).fontColor($r('app.color.text_muted'))
-      }.width('100%')
-      Text('仅所选机器可使用此账号。修改后点击保存，新添加的机器默认不授权。')
-        .fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary'))
-      ForEach(this.availableHosts(), (host: HostProfile) => { this.hostRow(host) }, (host: HostProfile) => host.id)
       if (this.availableHosts().length === 0) {
-        Text('还没有 SSH 机器，可先在“SSH 连接”中添加。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_muted'))
+        Text('在「SSH 连接」中添加机器后，可在此授权。')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
       }
-      if (this.externalChanged) {
-        Text('机器授权已在其他位置更改。你的选择已保留，请重新载入后再修改。').fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
-        this.action('重新载入授权', 'refresh', 'codex-reload-hosts', () => this.discardChanges())
-      } else {
-        SettingsSaveBar({ actionId: 'codex-save-hosts', label: '保存使用范围', status: this.dirty() ? '使用范围尚未保存' : '已保存',
-          actionEnabled: this.dirty() && !this.blocked && !this.externalChanged, busy: this.busy, onSave: () => this.saveHosts() })
-      }
-      Text('授权凭据加密保存在手机；使用远端会话时经 SSH 安全连接交给获准机器。')
-        .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
-    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
-    if (this.loggingOut) {
-      Column({ space: 8 }) {
-        Text('从 AgentGo 移除此授权；已启动的远端任务可能继续运行。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
-        Row({ space: 8 }) {
-          this.action('继续使用', 'check', 'codex-keep-account', () => { this.loggingOut = false; })
-          this.action('确认退出', 'exit', 'codex-confirm-logout', () => this.logout())
-        }
-      }.width('100%').padding(14).borderRadius(12).backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+    if (this.externalChanged) {
+      FormFeedback({ error: true, message: '授权已在其他位置更改。当前选择已保留，请重新载入后再修改。' })
+      this.action('重新载入授权', 'refresh', 'codex-reload-hosts', () => this.discardChanges())
     } else {
-      Button('退出 ChatGPT 登录', { type: ButtonType.Normal }).id('codex-logout').height(44).padding({ left: 0, right: 12 })
-        .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(12)
-        .enabled(!this.busy && !this.blocked).onClick(() => { this.loggingOut = true; })
+      FormAction({ actionId: 'codex-save-hosts', label: this.busy && !this.loggingOut ? '正在保存' : '保存使用范围', primary: true,
+        available: this.dirty() && !this.blocked && !this.externalChanged && !this.busy,
+        busy: this.busy && !this.loggingOut, onAction: (): void => { this.saveHosts(); } })
+    }
+  }
+  @Builder private help() {
+    Column({ space: ComponentMetrics.spaceSm }) {
+      FormAction({ label: '账号授权说明', quiet: true, icon: this.helpExpanded ? 'chevron-down' : 'chevron-right',
+        actionId: 'codex-account-help', onAction: (): void => { this.helpExpanded = !this.helpExpanded; } })
+      if (this.helpExpanded) {
+        Text('可用模型与额度由 ChatGPT 账号决定。凭据加密保存在手机，使用远端会话时经 SSH 交给获准机器。新增机器默认不授权。')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+  @Builder private logoutActions() {
+    FormAction({ label: '退出 ChatGPT 登录', actionId: 'codex-logout', quiet: true, destructive: true,
+      available: !this.busy && !this.blocked, onAction: (): void => { this.loggingOut = !this.loggingOut; } })
+    if (this.loggingOut) {
+      Column({ space: ComponentMetrics.spaceSm }) {
+        Text('从 AgentGo 移除此授权；已启动的远端任务可能继续运行。')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+        Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+          this.action('取消', '', 'codex-keep-account', () => { this.loggingOut = false; })
+          FormAction({ label: this.busy ? '正在退出' : '确认退出', actionId: 'codex-confirm-logout', destructive: true,
+            available: !this.busy && !this.blocked, busy: this.busy, onAction: (): void => { this.logout(); } })
+        }
+      }.width('100%').alignItems(HorizontalAlign.Start)
     }
   }
   build() {
-    Scroll() {
-      Column({ space: 14 }) {
-        Row({ space: 12 }) {
-          ProviderIcon({ provider: 'openai-codex', iconSize: 30 })
-          Column({ space: 3 }) {
-            Text('OpenAI Codex').fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text('ChatGPT 账号授权').fontSize(12).fontColor($r('app.color.text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        }.width('100%').padding({ bottom: 2 })
+    Scroll(this.scroller) {
+      Column({ space: ComponentMetrics.spaceXl }) {
         if (this.account()) this.accountCard()
         else this.loginCard()
-        if (this.error) Text(this.error).id('codex-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
-        if (this.notice) Text(this.notice).id('codex-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-      }.width('100%').constraintSize({ maxWidth: 760 }).padding({ left: 20, right: 20, top: 14, bottom: 24 }).alignItems(HorizontalAlign.Start)
+        if (this.error) FormFeedback({ message: this.error, error: true }).id('codex-error')
+        if (this.notice) FormFeedback({ message: this.notice }).id('codex-notice')
+        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+        this.help()
+        if (this.account()) this.logoutActions()
+      }.width(Math.min(this.viewportWidth, ComponentMetrics.formMaxWidth + ComponentMetrics.pageInset * 2))
+        .padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset,
+          top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSection }).alignItems(HorizontalAlign.Start)
     }.id('codex-account-panel').width('100%').height('100%').align(Alignment.TopStart)
   }
 }

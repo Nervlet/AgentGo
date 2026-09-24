@@ -117,6 +117,36 @@ test('a provider key can be saved without a name and clearing it leaves the prov
   assert.equal(page.apiKey, ''); assert.equal(page.canSave(), false); assert.equal(page.editorStatus().dirty, false);
 });
 
+test('failed credential writes retain the complete draft for retry, successful writes clear the plaintext key', async () => {
+  const { page, store, calls } = harness(); page.open('deepseek');
+  page.apiKey = 'fixture-key'; page.baseUrl = 'https://gateway.example.test/v1';
+  const save = store.save; store.save = async () => { throw Error('设备认证未完成'); };
+  await page.save();
+  assert.equal(page.apiKey, 'fixture-key'); assert.equal(page.baseUrl, 'https://gateway.example.test/v1');
+  assert.equal(page.editorStatus().dirty, true); assert.equal(page.busy, false); assert.equal(page.operation, '');
+  assert.equal(page.error, '设备认证未完成');
+  store.save = save; await page.save();
+  assert.equal(calls.saves.length, 1); assert.equal(page.apiKey, ''); assert.equal(page.editorStatus().dirty, false);
+});
+
+test('invalid endpoints and provider-specific fields show inline errors before credential storage is requested', async () => {
+  const { page, calls } = harness(); page.open('deepseek'); page.apiKey = 'fixture-key';
+  page.baseUrl = 'not-a-url'; await page.save();
+  assert.match(page.urlError, /URL/); assert.equal(calls.saves.length, 0); assert.equal(page.apiKey, 'fixture-key');
+  page.open('cloudflare-workers-ai'); page.apiKey = 'fixture-token'; await page.save();
+  assert.match(page.configError, /Account ID/); assert.equal(calls.saves.length, 0);
+  page.config = { cloudflareAccountId: 'a'.repeat(32) }; await page.save();
+  assert.equal(calls.saves.length, 1); assert.equal(page.configError, '');
+});
+
+test('API Key validation errors remain next to the field and disappear when another provider opens', async () => {
+  const { page, store } = harness(); page.open('deepseek'); page.apiKey = 'fixture key';
+  store.save = async () => { throw Error('请检查供应商和 API Key'); };
+  await page.save();
+  assert.match(page.keyError, /API Key/); assert.equal(page.error, ''); assert.equal(page.apiKey, 'fixture key');
+  page.open('openai'); assert.equal(page.keyError, ''); assert.equal(page.apiKey, '');
+});
+
 test('existing configuration editing preserves its ID and keeps the encrypted key unless the endpoint changes', async () => {
   const saved = account(), { page, calls } = harness([saved]); page.open(saved.provider);
   page.baseUrl += '/';

@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 const pages = [
   ['terminal/components/TerminalAppearancePage.ets', ['preferencesControls', 'livePreview']],
-  ['settings/components/AgentAccountsPage.ets', ['authenticationFields']],
   ['settings/components/CredentialsPage.ets', ['details', 'editor']],
   ['settings/components/HostEditor.ets', ['connectionFields', 'authenticationFields']]
 ];

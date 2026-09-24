@@ -41,7 +41,7 @@ function harness(accounts = []) {
       getSystemPasteboard: () => ({ setData: async data => calls.clipboard.push(data) }) } }
   };
   const result = { exports: {} };
-  runInNewContext(compiled.outputText, { exports: result.exports, setInterval: () => 1, clearInterval: () => {}, require(name) {
+  runInNewContext(compiled.outputText, { exports: result.exports, Scroller: class {}, setInterval: () => 1, clearInterval: () => {}, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const panel = new result.exports.CodexAccountPanel(); panel.accounts = structuredClone(accounts);

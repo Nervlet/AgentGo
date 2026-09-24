@@ -1,7 +1,9 @@
 import { StatusBadge } from '../../../shared/components/StatusBadge';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { SettingsSection } from './SettingsSection';
-import { SettingsSaveBar } from './SettingsSaveBar';
+import { FormField } from '../../../shared/components/FormField';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { LengthMetrics } from '@kit.ArkUI';
 import { CodexAccountPanel } from './CodexAccountPanel';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CodexLoginState } from '../../../core/agent/oauth/CodexOAuth';
@@ -15,7 +17,8 @@ import {
   agentProviderLabel, agentValidationLabel, defaultAgentBaseUrl, agentAccountDirty,
   DEFAULT_AGENT_PROVIDER, agentProviderHint,
   agentSupportsValidation, validAgentProvider, AgentProviderConfig,
-  defaultAgentProviderConfig, copyAgentProviderConfig, agentConfigValue, withAgentConfigValue, agentCanKeepKey
+  defaultAgentProviderConfig, copyAgentProviderConfig, agentConfigValue, withAgentConfigValue, agentCanKeepKey,
+  normalizeAgentAccountBaseUrl, normalizeAgentProviderConfig
 } from '../../../core/agent/AgentAccount';
 import { AGENT_PROVIDER_PROFILES, AgentProviderProfile, AgentProviderConfigField } from '../../../core/agent/AgentProviderCatalog';
 import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
@@ -27,6 +30,7 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 export struct AgentAccountsPage {
   @Prop hosts: HostProfile[] = [];
   @Prop viewportWidth: number = 700;
+  @Prop verificationHost: string = '';
   @Prop rootBackVisible: boolean = true;
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
   @Prop @Watch('onBackRequest') backRequest: number = 0;
@@ -59,13 +63,17 @@ export struct AgentAccountsPage {
   @State @Watch('reportEditorState') private config: AgentProviderConfig = defaultAgentProviderConfig(DEFAULT_AGENT_PROVIDER);
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
-  @State private advanced: boolean = false;
+  @State private helpExpanded: boolean = false;
   @State private search: string = '';
   @State private configuredOnly: boolean = false;
   @State @Watch('reportEditorState') private apiKey: string = '';
   @State @Watch('reportEditorState') private busy: boolean = false;
   @State private error: string = '';
   @State private notice: string = '';
+  @State private urlError: string = '';
+  @State private keyError: string = '';
+  @State private configError: string = '';
+  @State private operation: string = '';
   @State private deleting: boolean = false;
   @State private leaveConfirm: boolean = false;
   @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
@@ -167,11 +175,11 @@ export struct AgentAccountsPage {
     const changedProvider = this.page !== 'list' && provider !== this.provider;
     const item = this.configured(provider);
     this.apiKey = ''; this.error = ''; this.notice = ''; this.deleting = false;
+    this.urlError = ''; this.keyError = ''; this.configError = ''; this.helpExpanded = false;
     this.selectedId = item?.id ?? 'provider-' + provider;
     this.provider = provider;
     this.baseUrl = item?.baseUrl ?? defaultAgentBaseUrl(provider);
     this.config = item ? copyAgentProviderConfig(item.config) : defaultAgentProviderConfig(provider);
-    this.advanced = this.baseUrl !== defaultAgentBaseUrl(provider);
     this.page = 'detail'; this.reportEditorState();
     if (changedProvider) this.editorScroller.scrollEdge(Edge.Top);
   }
@@ -201,23 +209,39 @@ export struct AgentAccountsPage {
     return this.loaded && validAgentProvider(this.provider) &&
       (this.canKeepKey() || this.apiKey.trim().length > 0);
   }
+  private validateFields(): boolean {
+    this.urlError = ''; this.configError = ''; this.keyError = '';
+    try { normalizeAgentAccountBaseUrl(this.provider, this.baseUrl); }
+    catch (error) { this.urlError = (error as Error).message; }
+    try { normalizeAgentProviderConfig(this.provider, this.config); }
+    catch (error) { this.configError = (error as Error).message; }
+    return !this.urlError && !this.configError;
+  }
   private async save(): Promise<void> {
     if (this.busy || this.leaveConfirm || !this.canSave()) return;
+    this.error = ''; this.notice = '';
+    if (!this.validateFields()) return;
     const input = this.input(); let key = this.apiKey.trim();
-    this.busy = true; this.error = ''; this.notice = ''; this.apiKey = ''; this.dismissKeyboard();
+    this.busy = true; this.operation = 'save'; this.dismissKeyboard();
     try {
       const saved = await AgentAccountRuntime.store().save(input, key);
       if (!this.active) return;
       this.items = this.items.filter((item: AgentAccountInfo) => item.id !== saved.id).concat([saved]);
-      this.open(saved.provider); this.notice = '配置已保存，Key 已加密。'; this.onChanged();
-    } catch (error) { if (this.active) this.error = (error as Error).message; }
-    finally { key = ''; this.busy = false; }
+      this.open(saved.provider); this.notice = '配置已保存'; this.onChanged();
+    } catch (error) {
+      if (this.active) {
+        const message = (error as Error).message;
+        if (message.includes('API Key')) this.keyError = message;
+        else this.error = message || '保存失败，请重试';
+      }
+    }
+    finally { key = ''; this.busy = false; this.operation = ''; }
   }
   private async verify(): Promise<void> {
     const account = this.selected();
     if (!account || this.busy || this.leaveConfirm || this.editorStatus().dirty ||
       !validAgentProvider(account.provider) || !agentSupportsValidation(account.provider)) return;
-    this.busy = true; this.error = ''; this.notice = ''; this.dismissKeyboard();
+    this.busy = true; this.operation = 'verify'; this.error = ''; this.notice = ''; this.dismissKeyboard();
     try {
       const result = await this.onVerify(account);
       if (result === 'unverified') throw new Error('验证尚未完成，请检查远端连接后重试');
@@ -227,18 +251,18 @@ export struct AgentAccountsPage {
       this.notice = result === 'verified' ? '已读取供应商模型列表。模型调用权限与额度以实际运行结果为准。' : '';
       this.error = result === 'failed' ? '验证未通过，请检查 API Key、服务地址与模型权限。' : '';
     } catch (error) { if (this.active) this.error = (error as Error).message; }
-    finally { this.busy = false; }
+    finally { this.busy = false; this.operation = ''; }
   }
   private async remove(): Promise<void> {
     if (this.busy) return;
-    this.busy = true; this.error = ''; const id = this.selectedId;
+    this.busy = true; this.operation = 'remove'; this.error = ''; this.notice = ''; const id = this.selectedId;
     try {
       await AgentAccountRuntime.store().remove(id);
       if (!this.active) return;
       this.items = this.items.filter((item: AgentAccountInfo) => item.id !== id);
       this.open(this.provider); this.notice = '配置已清除，可以重新配置。'; this.onDeleted(id); this.onChanged();
     } catch (error) { if (this.active) this.error = (error as Error).message; }
-    finally { this.busy = false; }
+    finally { this.busy = false; this.operation = ''; }
   }
 
   // Read eligibility inside Button's observed update, not as a captured initial Boolean.
@@ -355,106 +379,107 @@ export struct AgentAccountsPage {
       }.id('agent-provider-cards').width('100%')
     }.width('100%').constraintSize({ maxWidth: 1100 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
-  @Builder private fieldLabel(label: string) {
-    Text(label).fontSize(12).fontColor($r('app.color.text_secondary'))
-  }
   @Builder private authenticationFields() {
-    Column({ space: 10 }) {
-    Text(this.canKeepKey() ? 'API Key / Token · 留空保留已有凭据' : 'API Key / Token')
-      .id('agent-provider-key-label').fontSize(12).fontColor($r('app.color.text_secondary'))
-    TextInput({ text: this.apiKey, placeholder: !validAgentProvider(this.provider) ? '请先选择支持的供应商' :
-      this.canKeepKey() ? '输入新 Key 或 Token 以替换' : '输入对应供应商的 API Key 或 Token' })
-      .id('agent-account-key').height(44).type(InputType.Password).maxLength(16384)
-      .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
-      .enabled(validAgentProvider(this.provider)).onChange((value: string) => { this.apiKey = value; })
-    if (validAgentProvider(this.provider)) {
-      Text(agentProviderHint(this.provider)).id('agent-account-key-hint')
-        .fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary'))
-      Text('Key 加密保存在手机。更换服务地址或连接配置时，需要重新填写 Key。')
-        .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
-    }
+    FormField({ fieldId: 'agent-account-key', identity: this.provider, label: 'API Key / Token',
+      value: this.apiKey, placeholder: this.canKeepKey() ? '输入新 Key 以替换' : '输入 API Key 或 Token',
+      secret: true, limit: 16384, editable: !this.busy && !this.leaveConfirm,
+      helper: this.canKeepKey() ? '留空即可保留已保存的 Key' : this.selected() ? '连接配置已改变，请重新填写 Key' : '',
+      error: this.keyError, onChange: (value: string): void => { this.apiKey = value; this.keyError = ''; this.notice = ''; } })
+  }
+  @Builder private help() {
+    Column({ space: ComponentMetrics.spaceSm }) {
+      FormAction({ actionId: 'agent-account-help', label: '凭据与验证说明', quiet: true,
+        icon: this.helpExpanded ? 'chevron-down' : 'chevron-right',
+        onAction: (): void => { this.helpExpanded = !this.helpExpanded; } })
+      if (this.helpExpanded) {
+        Text(agentProviderHint(this.provider)).id('agent-account-key-hint')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+        if (this.profile().baseUrlHint) {
+          Text(this.profile().baseUrlHint).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+        }
+        Text('Key 加密保存在手机。更换服务地址或连接配置时，需要重新填写 Key。')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+        Text(agentSupportsValidation(this.provider) ? '验证时，Key 经 SSH 交给当前远端，仅用于读取模型列表。实际调用权限与额度以运行结果为准。' : '此服务不提供模型列表验证，保存后可在会话中选择模型使用。')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private editor() {
-    Row({ space: 12 }) {
-      ProviderIcon({ provider: this.provider, iconSize: 30 })
-      Column({ space: 4 }) {
-        Text(agentProviderLabel(this.provider)).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text(this.providerStatus(this.provider)).fontSize(12).fontColor($r('app.color.text_secondary'))
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-    }.width('100%').padding({ bottom: 12 })
-    SettingsSection({ title: '访问凭据', body: () => { this.authenticationFields(); } })
-    if (!this.profile().baseUrlRequired && this.profile().configFields.length === 0) {
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: 6 }) {
-          WorkbenchIcon({ name: this.advanced ? 'chevron-down' : 'chevron-right', iconSize: 16 })
-          Text('高级设置 · 自定义服务地址').fontSize(12).fontColor($r('app.color.text_secondary'))
-        }.width('100%')
-      }.id('agent-account-advanced').width('100%').height(44).padding(0).backgroundColor(Color.Transparent)
-        .onClick(() => { this.advanced = !this.advanced; })
-    }
-    if (this.advanced || this.profile().baseUrlRequired || this.profile().configFields.length > 0) {
-      this.fieldLabel(this.profile().baseUrlRequired ? '服务地址 · 必填' : '服务地址 · 可选')
-      TextInput({ text: this.baseUrl, placeholder: this.profile().baseUrlRequired ? '供应商服务地址' : '留空使用供应商默认地址' }).id('agent-account-base-url').height(44).maxLength(2048)
-        .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
-        .enabled(validAgentProvider(this.provider)).onChange((value: string) => { this.baseUrl = value; })
-      if (this.profile().baseUrlHint) {
-        Text(this.profile().baseUrlHint).fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary'))
+    this.authenticationFields()
+    Column({ space: ComponentMetrics.spaceXs }) {
+      FormField({ fieldId: 'agent-account-base-url', label: this.profile().baseUrlRequired ? '服务地址 · 必填' : '服务地址',
+        value: this.baseUrl, placeholder: this.profile().baseUrlRequired ? '填写服务资源端点' : '留空使用供应商默认地址',
+        error: this.urlError, editable: !this.busy && !this.leaveConfirm,
+        onChange: (value: string): void => { this.baseUrl = value; this.urlError = ''; this.notice = ''; } })
+      if (this.baseUrl !== defaultAgentBaseUrl(this.provider)) {
+        FormAction({ actionId: 'agent-account-reset-url', label: '恢复默认地址', quiet: true,
+          available: !this.busy && !this.leaveConfirm,
+          onAction: (): void => { this.baseUrl = defaultAgentBaseUrl(this.provider); this.urlError = ''; this.notice = ''; } })
       }
-      ForEach(this.profile().configFields, (field: AgentProviderConfigField) => {
-        this.fieldLabel(field.label + (field.required ? ' · 必填' : ' · 可选'))
-        TextInput({ text: agentConfigValue(this.config, field.key), placeholder: field.placeholder })
-          .id('agent-account-config-' + field.key).height(44).maxLength(256)
-          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
-          .onChange((value: string) => { this.config = withAgentConfigValue(this.config, field.key, value); })
-      }, (field: AgentProviderConfigField) => this.provider + '-' + field.key)
-    }
-    Text('保存后，可在聊天中选择该供应商支持的模型。').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
-    SettingsSaveBar({ actionId: 'agent-account-save', label: '保存配置',
-      status: this.editorStatus().dirty ? '有未保存的更改' : this.selected() ? '配置已保存' : '填写凭据后保存',
-      actionEnabled: this.canSave() && !this.leaveConfirm && (this.editorStatus().dirty || !this.selected()), busy: this.busy,
-      onSave: () => this.save() })
-    if (validAgentProvider(this.provider) && !agentSupportsValidation(this.provider)) {
-      Text('无需先验证，保存后可直接用于任务。这里不会发送生成请求。')
-        .id('agent-account-validation-unavailable').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
-    }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+    ForEach(this.profile().configFields, (field: AgentProviderConfigField) => {
+      FormField({ fieldId: 'agent-account-config-' + field.key, label: field.label + (field.required ? ' · 必填' : ''),
+        value: agentConfigValue(this.config, field.key), placeholder: field.placeholder, limit: 256,
+        error: this.configError.includes(field.label) ? this.configError : '', editable: !this.busy && !this.leaveConfirm,
+        onChange: (value: string): void => { this.config = withAgentConfigValue(this.config, field.key, value); this.configError = ''; this.notice = ''; } })
+    }, (field: AgentProviderConfigField) => this.provider + '-' + field.key)
+    Column({ space: ComponentMetrics.spaceSm }) {
+      Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap,
+        space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+        FormAction({ actionId: 'agent-account-save', label: this.operation === 'save' ? '正在保存' : '保存配置', primary: true,
+          available: !this.busy && this.canSave() && !this.leaveConfirm && (this.editorStatus().dirty || !this.selected()),
+          busy: this.operation === 'save', onAction: (): void => { this.save(); } })
+        if (agentSupportsValidation(this.provider)) {
+          FormAction({ actionId: 'agent-account-verify', label: this.operation === 'verify' ? '正在验证' : '验证连接',
+            available: !!this.selected() && !!this.verificationHost && !this.busy && !this.leaveConfirm && !this.editorStatus().dirty,
+            busy: this.operation === 'verify', onAction: (): void => { this.verify(); } })
+        }
+      }.width('100%')
+      if (this.selected() && !this.editorStatus().dirty && !this.notice && !this.error) {
+        Text(agentValidationLabel(this.selected()!)).id('agent-account-validation')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
+          .fontColor(this.selected()?.validation === 'failed' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
+      }
+      if (agentSupportsValidation(this.provider)) {
+        Text(this.verificationHost ? '验证目标：' + this.verificationHost + (this.editorStatus().dirty ? ' · 请先保存修改' : '') : '连接 SSH 机器后可验证模型列表')
+          .id('agent-account-validation-target').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+      }
+      if (this.error) FormFeedback({ message: this.error, error: true }).id('agent-account-error')
+      if (this.notice) FormFeedback({ message: this.notice }).id('agent-account-notice')
+    }.width('100%').alignItems(HorizontalAlign.Start)
+    Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+    this.help()
     if (this.selected()) {
-      Text(this.editorStatus().dirty ? '修改尚未保存' : agentValidationLabel(this.selected()!))
-        .id('agent-account-validation').fontSize(12).fontColor($r('app.color.text_secondary'))
-      if (!this.editorStatus().dirty && (this.selected()?.validatedAt ?? 0) > 0) {
-        Text('上次验证：' + new Date(this.selected()!.validatedAt).toLocaleString()).fontSize(11).fontColor($r('app.color.text_muted'))
-      }
-      if (validAgentProvider(this.provider) && agentSupportsValidation(this.provider)) {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '通过远端验证', icon: 'shield', textSize: 13 })
-        }.id('agent-account-verify').height(44).width('100%').borderRadius(8).accessibilityText('通过当前 SSH 远端读取供应商模型列表')
-          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
-          .enabled(!this.busy && !this.leaveConfirm && !this.editorStatus().dirty).onClick(() => this.verify())
-        Text(this.editorStatus().dirty ? '先保存修改，再验证。' : '验证会将 Key 经 SSH 交给当前远端，只读取模型列表，不发送生成请求。')
-          .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
-      }
-      Button('清除本机配置', { type: ButtonType.Normal }).id('agent-account-delete').height(44).padding({ left: 0, right: 12 })
-        .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(12).onClick(() => { this.deleting = !this.deleting; })
+      FormAction({ actionId: 'agent-account-delete', label: '清除本机配置', quiet: true, destructive: true,
+        available: !this.busy && !this.leaveConfirm, onAction: (): void => { this.deleting = !this.deleting; } })
       if (this.deleting) {
-        Text('清除本机凭据后，可在“添加服务”中重新配置。正在远端运行的任务不受影响。')
-          .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
-        this.action('agent-account-delete-confirm', '确认清除', () => this.remove(), 'trash')
+        Column({ space: ComponentMetrics.spaceSm }) {
+          Text('清除手机上保存的凭据。正在远端运行的任务不受影响，之后可重新添加此服务。')
+            .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+          Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap,
+            space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+            FormAction({ label: '取消', actionId: 'agent-account-delete-cancel', available: !this.busy,
+              onAction: (): void => { this.deleting = false; } })
+            FormAction({ label: this.operation === 'remove' ? '正在清除' : '确认清除', actionId: 'agent-account-delete-confirm', destructive: true,
+              available: !this.busy && !this.leaveConfirm, busy: this.operation === 'remove', onAction: (): void => { this.remove(); } })
+          }
+        }.width('100%').alignItems(HorizontalAlign.Start)
       }
     }
   }
   @Builder private content() {
     Scroll(this.editorScroller) {
-      Column({ space: 10 }) {
+      Column({ space: ComponentMetrics.spaceXl }) {
         this.editor()
-        if (this.busy) LoadingProgress().width(24).height(24)
-        if (this.error) Text(this.error).id('agent-account-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
-        if (this.notice) Text(this.notice).id('agent-account-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-      }.width('100%').constraintSize({ maxWidth: 760 }).padding(20).alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.leaveConfirm)
+      }.width(Math.min(this.viewportWidth, ComponentMetrics.formMaxWidth + ComponentMetrics.pageInset * 2))
+        .padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset,
+          top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSection }).alignItems(HorizontalAlign.Start)
     }.layoutWeight(1).height('100%').align(Alignment.TopStart)
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.page === 'catalog' ? '添加模型服务' : this.page === 'codex' ? 'ChatGPT 账号' : this.page === 'detail' ? '配置服务' : '模型服务',
+      SettingsHeader({ title: this.page === 'catalog' ? '添加模型服务' : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : '模型服务',
+        provider: this.page === 'detail' ? this.provider : this.page === 'codex' ? 'openai-codex' : '',
         description: this.page === 'detail' || this.page === 'codex' ? '' : this.page === 'catalog' ? '选择供应商，通过 API Key 或账号授权接入。' : '管理已配置的模型服务与访问凭据。',
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.editorStatus().busy && !this.leaveConfirm,
         actionLabel: this.page === 'list' ? '添加服务' : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
@@ -480,7 +505,7 @@ export struct AgentAccountsPage {
         Scroll(this.page === 'catalog' ? this.catalogScroller : this.listScroller) { this.providerList() }.id('agent-providers-list').width('100%').height('100%')
           .visibility(this.page !== 'detail' && this.page !== 'codex' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
         if (this.page === 'detail') this.content()
-        CodexAccountPanel({ accounts: this.items, hosts: this.hosts, discardRequest: this.codexDiscard, blocked: this.leaveConfirm,
+        CodexAccountPanel({ accounts: this.items, hosts: this.hosts, viewportWidth: this.viewportWidth, discardRequest: this.codexDiscard, blocked: this.leaveConfirm,
           onEditorState: (status: EditorStatus): void => { this.codexEditor = status; this.reportEditorState(); },
           onChanged: (): void => this.codexChanged(), onDeleted: (id: string): void => this.onDeleted(id) })
           .width(this.page === 'codex' ? '100%' : 0).height('100%').visibility(this.page === 'codex' ? Visibility.Visible : Visibility.None)

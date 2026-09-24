@@ -28,6 +28,7 @@ import { SettingsPageRoute, SettingsCategory, SETTINGS_GROUPS, SettingsNavigatio
 export struct SettingsPage {
   @Prop settingsPages: SettingsPageRoute[] = [];
   @Prop viewportWidth: number = 700;
+  @Prop verificationHost: string = '';
   @Prop hosts: HostProfile[] = [];
   @Prop projects: ProjectProfile[] = [];
   @Prop credentials: CredentialInfo[] = [];
@@ -183,6 +184,7 @@ export struct SettingsPage {
   private settingsDetailPage() {
     Column() {
       SettingsHeader({ title: this.settingsPageTitle(),
+        pluginId: this.activeSettingsPage() === 'plugin-proxy' ? 'network-proxy' : '',
         description: this.activeSettingsPage() === 'connections' ? '管理远程机器与 SSH 连接。' : '',
         backVisible: this.settingsDetailBackVisible(), actionEnabled: !this.hostEditor.deleteBusy,
         actionLabel: this.activeSettingsPage() === 'connections' ? '添加连接' : '', actionId: 'settings-add-host',
@@ -235,7 +237,7 @@ export struct SettingsPage {
             onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
             onDeleted: (id: string) => this.onCredentialDeleted(id) })
         } else if (this.activeSettingsPage() === 'accounts') {
-          AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), backRequest: this.editors.accountsBack,
+          AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
             rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,
             onEditorState: (state: EditorStatus) => { this.editors.accountsEditorState = state; },
             onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
