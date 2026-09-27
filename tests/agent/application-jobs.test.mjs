@@ -34,7 +34,7 @@ function setup(saved=[]) {
  const storage={load:()=>Array.from(records.values()).map(plain),save:job=>records.set(job.id,plain(job))};
  const context={snapshot:()=>plain(state),commit:async(_base,next)=>{state=plain(next);}};
  const service=new ApplicationJobService(context,storage,remote,agent);
- return {service,calls,delegated,records,state:()=>state,replace:value=>{state=plain(value);},pause:value=>{hello=value;},read:value=>{remoteRead=value;},rejectDelegate:error=>{delegateError=error;},beforeSubmit:value=>{delegateWait=value;},restart:()=>new ApplicationJobService(context,storage,remote,agent)};
+ return {service,calls,delegated,records,setMembershipPolicy:policy=>{context.requireMembership=policy;},state:()=>state,replace:value=>{state=plain(value);},pause:value=>{hello=value;},read:value=>{remoteRead=value;},rejectDelegate:error=>{delegateError=error;},beforeSubmit:value=>{delegateWait=value;},restart:()=>new ApplicationJobService(context,storage,remote,agent)};
 }
 async function start(h,name,args,operation='operation-1'){const result=JSON.parse(await h.service.execute(name,args,'global-source',operation));await tick();await tick();return result.jobId;}
 test('command acceptance is durable and duplicate receipt returns the same job without replay',async()=>{
@@ -92,3 +92,12 @@ test('busy target queues a message and resumes in order without touching its dra
 test('queued messages survive restart and cancellation prevents later delivery',async()=>{const h=setup();await start(h,'delegate_session',{hostId:'h',directory:'/project',prompt:'first'});const target=h.state().tasks[0];h.service.setActive(false);const id=await start(h,'send_message',{sessionId:target.id,prompt:'persist'},'saved');assert.equal(h.records.get(id).status,'queued');h.service.dispose();const restored=h.restart();restored.setActive(true);await tick();await tick();assert.equal(h.records.get(id).accepted,true);assert.equal(h.delegated.filter(x=>x.requestId===id).length,1);restored.dispose();});
 
 test('cancel after target connection but before run submission cannot deliver a queued message',async()=>{const h=setup();await start(h,'delegate_session',{hostId:'h',directory:'/project',prompt:'first'});const target=h.state().tasks[0];let release;h.beforeSubmit(new Promise(r=>release=r));const id=await start(h,'send_message',{sessionId:target.id,prompt:'never-send'},'cancel-late');await h.service.execute('cancel_job',{jobId:id},'source','cancel');release();await tick();await tick();assert.equal(h.records.get(id).status,'cancelled');assert.equal(h.records.get(id).sent,false);assert.equal(h.delegated.length,1);h.service.dispose();});
+
+test('membership denies new jobs but preserves idempotent replies and reads for accepted jobs',async()=>{
+ const h=setup();const id=await start(h,'remote_exec',{hostId:'h',command:'pwd'});
+ h.setMembershipPolicy(()=>{throw Error('会员已到期');});
+ await assert.rejects(h.service.execute('remote_exec',{hostId:'h',command:'pwd'},'global-source','new-operation'),/会员已到期/);
+ const repeated=JSON.parse(await h.service.execute('remote_exec',{hostId:'h',command:'pwd'},'global-source','operation-1'));
+ assert.equal(repeated.jobId,id);assert.equal(h.records.size,1);
+ const output=JSON.parse(await h.service.execute('read_job',{jobId:id},'global-source','read'));assert.equal(output.status,'completed');h.service.dispose();
+});

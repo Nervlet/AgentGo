@@ -101,6 +101,24 @@ test('a run uses an independent connection and never persists or publishes the A
   assert.equal(JSON.stringify([...h.records.values()]).includes(secret),false);
   assert.equal(JSON.stringify(h.views).includes(secret),false);
 });
+test('membership rejects new runs before connecting but still reconciles an admitted pending request', async () => {
+  const fresh = harness(); fresh.runtime.setMembershipPolicy(() => { throw Error('会员已到期'); });
+  await assert.rejects(fresh.runtime.send(task,host), /会员已到期/);
+  assert.equal(fresh.prepareCount(), 0); assert.equal(fresh.keyReads(), 0); assert.equal(fresh.records.get(task.id)?.pending, undefined);
+  const pending = harness({lookupAccepted:true}); pending.runtime.setMembershipPolicy(() => { throw Error('会员已到期'); });
+  pending.records.set(task.id,{taskId:task.id,enabled:true,afterSeq:0,
+    pending:{target,requestId:'old-request',prompt:task.draft,accountId:account.id,model:{provider:account.provider,modelId:account.model}}});
+  await pending.runtime.send(task,host); assert.equal(pending.records.get(task.id).pending, undefined);
+  assert.equal(pending.calls.some(c=>c.method==='run.start'), false);
+});
+test('new queued messages and manual compaction share membership policy without writing an outbox', async () => {
+  const h = harness({capabilities:['sessions.resume','runs.queue','session.compact']}); await h.runtime.connect(task,host);
+  h.runtime.setMembershipPolicy(() => { throw Error('会员已到期'); });
+  await assert.rejects(h.runtime.enqueue(task,host,'followUp'), /会员已到期/);
+  await assert.rejects(h.runtime.compact(task.id), /会员已到期/);
+  assert.equal(h.records.get(task.id)?.control, undefined);
+  assert.equal(h.calls.some(c=>c.method==='run.enqueue'||c.method==='session.compact'), false);
+});
 
 test('Codex checks remote capability and host grant before forwarding short-lived credentials',async()=>{
  const codex={...account,provider:'openai-codex',model:'gpt-5.6-sol',baseUrl:'https://chatgpt.com/backend-api',authType:'oauth',oauth:{accountId:'account-123',expiresAt:Date.now()+60000,allowedHostIds:[host.id]}};

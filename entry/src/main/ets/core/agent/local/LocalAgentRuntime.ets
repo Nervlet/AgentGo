@@ -28,6 +28,8 @@ class LocalSession {
   constructor(record: LocalAgentRecord) { this.record = record; }
 }
 export class LocalAgentRuntime {
+  private requireMembership: () => void = (): void => {};
+  setMembershipPolicy(policy: () => void): void { this.requireMembership = policy; }
   private static current?: LocalAgentRuntime;
   private store: LocalAgentStore;
   private naming: Map<string, LocalNamingJob> = new Map<string, LocalNamingJob>();
@@ -225,6 +227,7 @@ export class LocalAgentRuntime {
     if (session.busy || session.record.snapshot.activeRunId) throw new Error('会话执行中，请结束后再操作');
   }
   async send(task: TaskSession): Promise<void> {
+    if (task.draft.trim()) this.requireMembership();
     this.cancelTitle(task.id);
     this.open(task); const session = this.session(task.id); this.assertIdle(session);
     if (task.archived || !this.foreground) throw new Error('请在前台打开未归档的全局会话');

@@ -6,16 +6,17 @@ import { CredentialCipher, CredentialRecord, CredentialStorage, SealedCredential
 const KEY_ALIAS = 'nervlet.credentials.aes-gcm.v1';
 export class HuksCredentialCipher implements CredentialCipher {
   private storage: CredentialStorage;
+  private keyAlias: string;
   private keyReady?: Promise<void>;
-  constructor(storage: CredentialStorage) { this.storage = storage; }
+  constructor(storage: CredentialStorage, keyAlias: string = KEY_ALIAS) { this.storage = storage; this.keyAlias = keyAlias; }
   private async ensureKey(): Promise<void> {
     if (!this.keyReady) this.keyReady = this.prepareKey();
     try { await this.keyReady; } catch (error) { this.keyReady = undefined; throw new Error((error as Error).message); }
   }
   private async prepareKey(): Promise<void> {
-    if (await huks.hasKeyItem(KEY_ALIAS, { properties: [] })) return;
+    if (await huks.hasKeyItem(this.keyAlias, { properties: [] })) return;
     if ((await this.storage.read()).length > 0) throw new Error('设备加密密钥不可用，请重新导入凭据');
-    await huks.generateKeyItem(KEY_ALIAS, { properties: [
+    await huks.generateKeyItem(this.keyAlias, { properties: [
       { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },
       { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 },
       { tag: huks.HuksTag.HUKS_TAG_PURPOSE, value: huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_ENCRYPT | huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_DECRYPT }
@@ -33,7 +34,7 @@ export class HuksCredentialCipher implements CredentialCipher {
     ];
     if (!encrypt) properties.push({ tag: huks.HuksTag.HUKS_TAG_AE_TAG, value: data.slice(-16) });
     const options: huks.HuksOptions = { properties, inData: encrypt ? data : data.slice(0, -16) };
-    const session = await huks.initSession(KEY_ALIAS, options);
+    const session = await huks.initSession(this.keyAlias, options);
     try {
       const result = await huks.finishSession(session.handle, options);
       if (!result.outData) throw new Error('设备加密服务未返回数据');

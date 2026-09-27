@@ -6,6 +6,7 @@ import { validatePreparedRuntime } from './prepare-agent-runtime.mjs';
 import { syncAgentProviders } from './sync-agent-providers.mjs';
 import { syncBuildVersions } from './sync-build-versions.mjs';
 import { validateLocalAssets } from './local-assets.mjs';
+import { validateMembershipBuild } from './validate-membership-config.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const studio = process.env.DEVECO_STUDIO_HOME || '/Applications/DevEco-Studio.app/Contents';
@@ -16,6 +17,7 @@ if (!fs.existsSync(node) || !fs.existsSync(hvigor)) {
   process.exit(1);
 }
 const argumentsList = process.argv.slice(2);
+await validateMembershipBuild();
 await syncAgentProviders(true);
 await validateLocalAssets();
 if (argumentsList.some(argument => argument !== '--compile-only')) {

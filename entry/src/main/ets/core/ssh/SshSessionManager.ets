@@ -28,6 +28,8 @@ class ManagedTerminal {
 }
 /** Owns live terminals; views subscribe without owning their network lifetimes. */
 export class SshSessionManager {
+  private requireMembership: () => void = (): void => {};
+  setMembershipPolicy(policy: () => void): void { this.requireMembership = policy; }
   private transport: SshTransport;
   private trustStore: HostTrustStore;
   private credentials?: SavedCredentialProvider;
@@ -85,6 +87,10 @@ export class SshSessionManager {
   }
   async connect(id: string, host: HostProfile, directory: string): Promise<void> {
     const terminal = this.terminal(id);
+    if (!host.removed) {
+      try { this.requireMembership(); }
+      catch (error) { if (!terminal.handle) this.publish(terminal, 'error', (error as Error).message); return; }
+    }
     if (terminal.handle) this.transport.close(terminal.handle);
     terminal.handle = 0; terminal.epoch += 1; const epoch = terminal.epoch;
     terminal.hostId = host.id; terminal.directory = directory;

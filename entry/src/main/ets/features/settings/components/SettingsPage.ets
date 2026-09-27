@@ -1,3 +1,4 @@
+import { MembershipPage } from './MembershipPage';
 import { AboutPage } from './AboutPage';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -236,6 +237,8 @@ export struct SettingsPage {
             onSelected: (credential: CredentialInfo) => this.onSelectCredential(credential),
             onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
             onDeleted: (id: string) => this.onCredentialDeleted(id) })
+        } else if (this.activeSettingsPage() === 'membership') {
+          MembershipPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
         } else if (this.activeSettingsPage() === 'accounts') {
           AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
             rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,

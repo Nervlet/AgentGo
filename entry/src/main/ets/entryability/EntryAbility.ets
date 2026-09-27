@@ -1,3 +1,4 @@
+import { MembershipRuntime } from '../app/MembershipRuntime';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
 import { AppAppearanceRuntime } from '../app/AppAppearanceRuntime';
 import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
@@ -46,6 +47,7 @@ export default class EntryAbility extends UIAbility {
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     AppAppearanceRuntime.configure(this.context);
+    MembershipRuntime.configure(this.context);
     NetworkProxyRuntime.configure(this.context);
     if (BuildProfile.DEBUG) {
       webview.WebviewController.setWebDebuggingAccess(true);
@@ -54,6 +56,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    MembershipRuntime.dispose();
     AgentAccountRuntime.cancelCodexLogin();
     ApplicationRuntime.dispose();
     NetworkProxyRuntime.dispose();
@@ -64,6 +67,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    MembershipRuntime.foreground(true);
     WorkbenchWindowController.foreground(true);
     ApplicationRuntime.foreground(true);
     CredentialRuntime.foreground(true);
@@ -71,6 +75,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    MembershipRuntime.foreground(false);
     RemoteWorkspaceRuntime.pause();
     WorkbenchWindowController.foreground(false);
     ApplicationRuntime.foreground(false);
