@@ -1,3 +1,5 @@
+import { CloudflareRuntime } from '../cloudflare/CloudflareRuntime';
+import { CloudflarePublicConfig } from '../cloudflare/CloudflareModels';
 import { SessionNamingPreferences } from './SessionNamingPreferences';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../ssh/HostProfile';
@@ -17,6 +19,7 @@ export class BuiltinPluginSummary {
   targets: PluginTarget[] = [];
 }
 export class PluginSnapshot {
+  cloudflare?: CloudflarePublicConfig;
   pluginId: string = 'network-proxy';
   targetId: string = 'local';
   targetName: string = '本机 · AgentGo';
@@ -35,12 +38,13 @@ type PluginListener = (snapshot: PluginSnapshot) => void;
 /** Shared application boundary for settings and Agent tools; secrets never leave it on reads. */
 export class PluginService {
   private static hosts: HostProfile[] = [];
-  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); }
+  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CloudflareRuntime.configure(context); }
   static setHosts(hosts: HostProfile[]): void {
     PluginService.hosts = hosts.map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name,
       hostname: host.hostname, port: host.port, username: host.username, authentication: host.authentication,
       credentialId: host.credentialId, removed: host.removed }));
     NetworkProxyRuntime.setHosts(PluginService.hosts);
+    CloudflareRuntime.setHosts(PluginService.hosts);
   }
   static list(): Promise<BuiltinPluginSummary[]> {
     const targets: PluginTarget[] = [{ targetId: 'local', name: '本机 · AgentGo', kind: 'local' }];
@@ -51,15 +55,21 @@ export class PluginService {
       description: '为本机 AgentGo 或指定 SSH 机器上的 Pi 配置应用内网络代理', targets }];
     plugins.push({ id: 'session-naming', name: '会话自动命名', description: '默认开启，首轮回复后生成简短标题；统一作用于全局和项目会话',
       targets: [{targetId: 'local', name: '全部会话 · App 统一设置', kind: 'app'}] });
+    plugins.push({ id: 'cloudflare-tunnel', name: 'Cloudflare Tunnel', description: '按 SSH 连接使用 Cloudflare Access 隧道；Service Token 仅在 App 安全表单配置',
+      targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') });
     return Promise.resolve(plugins);
   }
   static subscribe(listener: PluginListener): () => void {
     const stopNetwork = NetworkProxyRuntime.subscribeSnapshots((value: NetworkProxySnapshot): void => { listener(PluginService.present(value)); });
     const stopNaming = SessionNamingPreferences.subscribe(() => listener(PluginService.namingSnapshot()));
-    return () => { stopNetwork(); stopNaming(); };
+    const stopCloudflare = CloudflareRuntime.service().subscribe((target: string, value: CloudflarePublicConfig): void => {
+      listener(PluginService.cloudflareSnapshot(target, value));
+    });
+    return () => { stopNetwork(); stopNaming(); stopCloudflare(); };
   }
   static async get(pluginId: string, targetId: string, refresh: boolean = false): Promise<PluginSnapshot> {
     if (pluginId === 'session-naming') { PluginService.validateNamingTarget(targetId); return PluginService.namingSnapshot(); }
+    if (pluginId === 'cloudflare-tunnel') return PluginService.cloudflareSnapshot(targetId, await CloudflareRuntime.service().get(targetId));
     PluginService.validate(pluginId, targetId);
     return PluginService.present(await NetworkProxyRuntime.view(targetId, refresh));
   }
@@ -67,6 +77,7 @@ export class PluginService {
     return (await PluginService.get(pluginId, targetId, refresh)).status.nodes;
   }
   static configure(pluginId: string, targetId: string, patch: NetworkProxyPatch, expectedRevision?: string): Promise<PluginOperationResult> {
+    if (pluginId === 'cloudflare-tunnel') return PluginService.configureCloudflare(targetId, patch, expectedRevision);
     if (pluginId === 'session-naming') {
       try {
         PluginService.validateNamingTarget(targetId);
@@ -89,7 +100,34 @@ export class PluginService {
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.selectNodeView(targetId, node, PluginService.parseRevision(expectedRevision)));
   }
   static test(pluginId: string, targetId: string, expectedRevision?: string): Promise<PluginOperationResult> {
+    if (pluginId === 'cloudflare-tunnel') return PluginService.testCloudflare(targetId, expectedRevision);
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.testView(targetId, PluginService.parseRevision(expectedRevision)));
+  }
+  private static cloudflareSnapshot(target: string, value: CloudflarePublicConfig): PluginSnapshot {
+    return { pluginId: 'cloudflare-tunnel', targetId: target, targetName: PluginService.hosts.find((host: HostProfile): boolean => host.id === target)?.name ?? 'SSH 机器',
+      revision: value.revision.toString(), cloudflare: value,
+      config: { enabled: value.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
+      status: { state: value.enabled ? 'configured' : 'disabled', message: value.enabled ? '新 SSH 连接使用 Tunnel；现有会话保持不变' : '新 SSH 连接使用直接连接',
+        node: '', version: '0.1.0', updatedAt: 0, nodes: [] } };
+  }
+  private static async configureCloudflare(target: string, patch: NetworkProxyPatch, revision?: string): Promise<PluginOperationResult> {
+    let snapshot = new PluginSnapshot();
+    try {
+      snapshot = await PluginService.get('cloudflare-tunnel', target);
+      if (patch.enabled === undefined || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined ||
+        patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined) throw new Error('Cloudflare 工具仅支持 enabled 开关；域名与凭据请在 App 插件表单配置');
+      const value = await CloudflareRuntime.configureHost(target, { enabled: patch.enabled }, PluginService.parseRevision(revision) ?? Number(snapshot.revision));
+      snapshot = PluginService.cloudflareSnapshot(target, value);
+      return { applied: true, errorCode: '', message: snapshot.status.message, snapshot };
+    } catch (error) { return { applied: false, errorCode: 'CONFIGURATION_FAILED', message: (error as Error).message, snapshot }; }
+  }
+  private static async testCloudflare(target: string, revision?: string): Promise<PluginOperationResult> {
+    let snapshot = new PluginSnapshot();
+    try {
+      snapshot = await PluginService.get('cloudflare-tunnel', target);
+      const message = await CloudflareRuntime.test(target, PluginService.parseRevision(revision) ?? Number(snapshot.revision));
+      return { applied: true, errorCode: '', message, snapshot };
+    } catch (error) { return { applied: false, errorCode: 'TEST_FAILED', message: (error as Error).message, snapshot }; }
   }
   private static validateNamingTarget(targetId: string): void {
     if (targetId !== 'local') throw new Error('自动命名为 App 统一设置，请使用 local；同时影响本机与 SSH 会话');

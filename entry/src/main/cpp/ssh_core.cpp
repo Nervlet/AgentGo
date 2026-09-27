@@ -1,5 +1,6 @@
 #include "napi/native_api.h"
 #include "ssh/Session.h"
+#include "ssh/WebSocketTunnel.h"
 #include "credentials/KeyNapi.h"
 #include <cmath>
 #include <map>
@@ -66,10 +67,36 @@ napi_value CreateData(napi_env env, napi_callback_info info, nervlet::ssh::Sessi
     if (!session->start()) return number(env, 0);
     int id = nextId++; sessions[id] = session; return number(env, id);
 }
+// The endpoint remains the original SSH identity. Tunnel options never enter logs or snapshots.
+napi_value CreateTunnel(napi_env env, napi_callback_info info) {
+    size_t argc = 10; napi_value args[10]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc != 10) return number(env, 0);
+    auto host = stringArg(env, args[0], 253), target = stringArg(env, args[2], 65536);
+    int port = intArg(env, args[1]), mode = intArg(env, args[3]), permissions = intArg(env, args[4]);
+    double offset = 0;
+    if (host.empty() || host.find_first_of(" \r\n\t/") != std::string::npos || host.find('\0') != std::string::npos ||
+        port < 1 || port > 65535 || mode < 0 || mode > 2 || target.find('\0') != std::string::npos ||
+        napi_get_value_double(env, args[5], &offset) != napi_ok || !std::isfinite(offset) ||
+        offset < 0 || offset > 9007199254740991.0 || std::floor(offset) != offset) return number(env, 0);
+    if (mode != 2 && offset != 0) return number(env, 0);
+    if (mode == 0 && (target.size() > 4096 || target.find_first_of("\r\n") != std::string::npos)) return number(env, 0);
+    if (mode != 0 && target.empty()) return number(env, 0);
+    if (mode == 2 && (target.size() > 4096 || target[0] != '/' || target.find_first_of("\r\n") != std::string::npos ||
+        (permissions != 0600 && permissions != 0700))) return number(env, 0);
+    std::lock_guard<std::mutex> lock(registryMutex);
+    if (sessions.size() >= 16) return number(env, 0);
+    nervlet::ssh::CloudflareOptions options{stringArg(env, args[6], 253), stringArg(env, args[7], 512),
+        stringArg(env, args[8], 4096), stringArg(env, args[9], 4096)};
+    auto tunnel = std::make_shared<nervlet::ssh::WebSocketTunnel>(std::move(options));
+    auto session = std::make_shared<nervlet::ssh::Session>(host, port, target,
+        static_cast<nervlet::ssh::Session::Mode>(mode), permissions, static_cast<uint64_t>(offset), tunnel);
+    if (!session->start()) return number(env, 0);
+    int id = nextId++; sessions[id] = session; return number(env, id);
+}
 napi_value CreateExec(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::Exec); }
 napi_value CreateForward(napi_env env, napi_callback_info info) {
-    size_t argc = 7; napi_value args[7]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
-    if (argc != 7) return number(env, 0);
+    size_t argc = 11; napi_value args[11]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc != 7 && argc != 11) return number(env, 0);
     const auto host = stringArg(env, args[0], 253), direction = stringArg(env, args[2], 10);
     const int port = intArg(env, args[1]);
     nervlet::ssh::ForwardRule rule;
@@ -81,7 +108,13 @@ napi_value CreateForward(napi_env env, napi_callback_info info) {
         rule.listenPort < 1 || rule.listenPort > 65535 || rule.targetPort < 1 || rule.targetPort > 65535) return number(env, 0);
     std::lock_guard<std::mutex> lock(registryMutex);
     if (sessions.size() >= 16) return number(env, 0);
-    auto session = std::make_shared<nervlet::ssh::Session>(host, port, "", nervlet::ssh::Session::Mode::Forward);
+    std::shared_ptr<nervlet::ssh::WebSocketTunnel> tunnel;
+    if (argc == 11) {
+        nervlet::ssh::CloudflareOptions options{stringArg(env, args[7], 253), stringArg(env, args[8], 512),
+            stringArg(env, args[9], 4096), stringArg(env, args[10], 4096)};
+        tunnel = std::make_shared<nervlet::ssh::WebSocketTunnel>(std::move(options));
+    }
+    auto session = std::make_shared<nervlet::ssh::Session>(host, port, "", nervlet::ssh::Session::Mode::Forward, 0600, 0, tunnel);
     session->setForwardRule(rule);
     if (!session->start()) return number(env, 0);
     int id = nextId++; sessions[id] = session; return number(env, id);
@@ -155,6 +188,7 @@ napi_value Init(napi_env env, napi_value exports) {
     registerKeyFunctions(env, exports);
     napi_property_descriptor descriptors[] = {
         {"createForward", nullptr, CreateForward, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"createTunnel", nullptr, CreateTunnel, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createExec", nullptr, CreateExec, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createUpload", nullptr, CreateUpload, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"pollData", nullptr, PollData, nullptr, nullptr, nullptr, napi_default, nullptr},

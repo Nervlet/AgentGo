@@ -16,10 +16,10 @@ export interface SshDataSnapshot {
 }
 export interface SshDataTransport {
   /** Executes the supplied command without requesting a PTY. No implicit cd. */
-  createExec(hostname: string, port: number, command: string): number;
+  createExec(hostname: string, port: number, command: string, hostId?: string): number;
   /** Zero offset creates with EXCL. Positive offset resumes a regular file with exact size/mode.
    * The caller must own the private temporary path and verify the final whole-file hash. */
-  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset?: number): number;
+  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset?: number, hostId?: string): number;
   pollData(id: number): SshDataSnapshot;
   trust(id: number, fingerprint: string): boolean;
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean;

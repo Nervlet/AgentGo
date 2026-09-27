@@ -1,3 +1,4 @@
+import { cloudflareHarness } from '../helpers/cloudflare-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,6 +17,7 @@ function harness(initial={}) {
   '../storage/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
  });
  const {PluginService:service}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
+  '../cloudflare/CloudflareRuntime':{CloudflareRuntime:cloudflareHarness().runtime},
   './SessionNamingPreferences':{SessionNamingPreferences},
   '../network/NetworkProxyRuntime':{NetworkProxyRuntime:runtime.runtime},'../network/NetworkProxyModels':models
  });

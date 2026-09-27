@@ -1,4 +1,4 @@
-export type SettingsPageRoute = 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
+export type SettingsPageRoute = 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'plugin-proxy' | 'plugin-cloudflare' | 'terminal' | 'feedback' | 'about';
 export type SettingsCategory = 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'terminal' | 'feedback' | 'about';
 
 export function settingsUseSplit(width: number): boolean {
@@ -11,7 +11,7 @@ export function settingsSidebarWidth(width: number): number {
 
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
-  if (page === 'plugin-proxy') return 'plugins';
+  if (page === 'plugin-proxy' || page === 'plugin-cloudflare') return 'plugins';
   if (page === 'membership' || page === 'accounts' || page === 'agents' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
   return 'connections';
 }

@@ -417,9 +417,10 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
           "type": "string",
           "enum": [
             "network-proxy",
-            "session-naming"
+            "session-naming",
+            "cloudflare-tunnel"
           ],
-          "description": "查询工具返回的内置插件 ID，目前为 network-proxy。"
+          "description": "查询返回的插件 ID。cloudflare-tunnel 仅支持 SSH 目标；公开信息不包含 Service Token。"
         }
       },
       "required": [
@@ -449,13 +450,14 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
           "type": "string",
           "enum": [
             "network-proxy",
-            "session-naming"
+            "session-naming",
+            "cloudflare-tunnel"
           ],
-          "description": "查询工具返回的内置插件 ID，目前为 network-proxy。"
+          "description": "查询返回的插件 ID。cloudflare-tunnel 仅允许修改 enabled，域名和 Service Token 必须在 App 安全表单配置，不向用户索要凭据到聊天中。"
         },
         "enabled": {
           "type": "boolean",
-          "description": "是否启用该目标的 Agent 专用代理。"
+          "description": "是否启用指定插件。Cloudflare 开关只影响该 SSH 目标的新连接，不主动中断现有会话。"
         },
         "mode": {
           "type": "string",
@@ -593,9 +595,10 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
         "pluginId": {
           "type": "string",
           "enum": [
-            "network-proxy"
+            "network-proxy",
+            "cloudflare-tunnel"
           ],
-          "description": "查询工具返回的内置插件 ID，目前为 network-proxy。"
+          "description": "查询返回的插件 ID。Cloudflare 测试只验证保存配置的隧道及 SSH 握手，不提交 SSH 登录凭据、不自动信任指纹。"
         }
       },
       "required": [

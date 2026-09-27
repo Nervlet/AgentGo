@@ -1,3 +1,4 @@
+import { CloudflarePluginPage } from './CloudflarePluginPage';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
@@ -24,6 +25,9 @@ export struct BuiltinPluginsPage {
   @Prop viewportWidth: number = 680;
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @Prop @Watch('networkVisibilityChanged') showNetwork: boolean = false;
+  @Prop showCloudflare: boolean = false;
+  @State private cloudflareEditor: EditorStatus = { dirty: false, busy: false };
+  onOpenCloudflare: () => void = (): void => {};
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
   @Prop @Watch('back') backRequest: number = 0;
   onClose: () => void = (): void => {};
@@ -76,11 +80,11 @@ export struct BuiltinPluginsPage {
     this.stopWatching?.(); this.stopWatching = undefined; this.onEditorState({ dirty: false, busy: false });
   }
   private editorStatus(): EditorStatus {
-    let dirty = this.dirty();
+    let dirty = this.dirty() || this.cloudflareEditor.dirty;
     this.drafts.forEach((draft: ProxyEditorDraft, target: string): void => {
       if (target !== this.targetId && (draft.subscriptionUrl.length > 0 || draft.subscriptionContent.length > 0)) dirty = true;
     });
-    return { dirty, busy: this.busy || this.catalogBusy || this.namingBusy };
+    return { dirty, busy: this.busy || this.catalogBusy || this.namingBusy || this.cloudflareEditor.busy };
   }
   private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
   private requestLeave(): void { this.tryLeave(this.leaveRequest); }
@@ -97,7 +101,7 @@ export struct BuiltinPluginsPage {
   }
   private discardAndLeave(): void {
     const id = this.pendingLeave; this.pendingLeave = 0; this.leaveConfirm = false;
-    this.drafts.clear(); this.subscriptionUrl = ''; this.subscriptionContent = '';
+    this.drafts.clear(); this.subscriptionUrl = ''; this.subscriptionContent = ''; this.cloudflareEditor = { dirty: false, busy: false };
     if (this.latestSnapshot) this.applySnapshot(this.latestSnapshot);
     this.reportEditorState();
     if (id > 0) this.onLeaveAllowed(id); else this.onClose();
@@ -409,8 +413,24 @@ export struct BuiltinPluginsPage {
       GridRow({ columns: this.viewportWidth >= 580 ? 2 : 1, gutter: 12 }) {
         GridCol() { this.networkPluginCard() }
         GridCol() { this.namingPluginCard() }
+        GridCol() { this.cloudflarePluginCard() }
       }.id('builtin-plugin-cards').width('100%')
     }.id('builtin-plugins-catalog').width('100%').alignItems(HorizontalAlign.Start)
+  }
+  @Builder private cloudflarePluginCard() {
+    Column({ space: ComponentMetrics.spaceMd }) {
+      Row({ space: ComponentMetrics.spaceMd }) {
+        PluginIcon({ pluginId: 'cloudflare-tunnel' })
+        Text('Cloudflare Tunnel').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).layoutWeight(1)
+      }.width('100%')
+      Text('为指定 SSH 连接配置 Access 隧道；无需手机 VPN，不影响其他网络请求。')
+        .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
+      Button('按 SSH 连接配置', { type: ButtonType.Normal }).id('cloudflare-open-config').height(ComponentMetrics.touchSize)
+        .backgroundColor(Color.Transparent).fontColor(this.accent).onClick(() => this.onOpenCloudflare())
+    }.width('100%').padding(ComponentMetrics.surfaceInset).alignItems(HorizontalAlign.Start)
+      .borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.component_surface'))
+      .border({ width: 0.5, color: $r('app.color.component_border') })
   }
   @Builder private namingPluginCard() {
     Column({ space: 12 }) {
@@ -632,8 +652,8 @@ export struct BuiltinPluginsPage {
     Column({ space: 16 }) {
       if (this.leaveConfirm) {
         Column({ space: 10 }) {
-          Text('还有未保存的订阅').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text('离开会放弃当前及其他机器的订阅草稿。已应用的代理设置会保留。').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
+          Text('还有未保存的插件配置').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text('离开会放弃当前及其他机器的插件草稿。已保存的设置和现有 SSH 会话会保留。').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
           Row({ space: 8 }) {
             Button('继续编辑', { type: ButtonType.Normal }).id('proxy-keep-editing').height(44).layoutWeight(1).borderRadius(10)
               .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
@@ -644,7 +664,10 @@ export struct BuiltinPluginsPage {
       }
       Scroll() {
         Column() {
-          if (this.showNetwork) this.networkDetail()
+          if (this.showCloudflare) {
+            CloudflarePluginPage({ hosts: this.hosts, viewportWidth: this.viewportWidth - 40,
+              onEditorState: (value: EditorStatus): void => { this.cloudflareEditor = value; this.reportEditorState(); } })
+          } else if (this.showNetwork) this.networkDetail()
           else this.pluginCatalog()
         }.width('100%').constraintSize({ maxWidth: this.showNetwork ? 760 : 1100 })
           .padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start).enabled(!this.leaveConfirm)

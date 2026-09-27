@@ -1,3 +1,4 @@
+import { CloudflareRuntime } from '../cloudflare/CloudflareRuntime';
 import { common } from '@kit.AbilityKit';
 import { nativeSshTransport } from './SshCore';
 import { KnownHostsStore } from './KnownHostsStore';
@@ -6,7 +7,7 @@ import { CredentialRuntime } from '../credentials/CredentialRuntime';
 export class SshRuntime {
   private static instance?: SshSessionManager;
   static configure(context: common.UIAbilityContext): void {
-    CredentialRuntime.configure(context);
+    CredentialRuntime.configure(context); CloudflareRuntime.configure(context);
     if (!SshRuntime.instance) SshRuntime.instance = new SshSessionManager(nativeSshTransport(), new KnownHostsStore(context), CredentialRuntime.connections());
   }
   static manager(): SshSessionManager {

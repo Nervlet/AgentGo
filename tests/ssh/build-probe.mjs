@@ -22,18 +22,18 @@ run(cmake, ['-S', source, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SH
 run(cmake, ['--build', build, '-j8']);
 run('/usr/bin/clang++', ['-std=c++17', '-pthread', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
   '-Ientry/src/main/cpp', '-I' + source + '/include', '-I' + openssl + '/include',
-  'tests/ssh/probe.cpp', 'entry/src/main/cpp/ssh/Session.cpp', 'entry/src/main/cpp/ssh/Forwarding.cpp', build + '/src/libssh2.a',
-  '-L' + openssl + '/lib', '-lcrypto', '-o', '.ssh-test/ssh-probe-mac']);
+  'tests/ssh/probe.cpp', 'entry/src/main/cpp/ssh/Session.cpp', 'entry/src/main/cpp/ssh/Forwarding.cpp', 'entry/src/main/cpp/ssh/WebSocketTunnel.cpp', 'entry/src/main/cpp/ssh/TunnelSocket.cpp', build + '/src/libssh2.a',
+  '-L' + openssl + '/lib', '-lssl', '-lcrypto', '-o', '.ssh-test/ssh-probe-mac']);
 run('/usr/bin/clang++', ['-std=c++17', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
   '-Ientry/src/main/cpp', '-I' + openssl + '/include', 'tests/ssh/key-probe.cpp', 'entry/src/main/cpp/credentials/KeyCodec.cpp',
   '-L' + openssl + '/lib', '-lcrypto', '-o', '.ssh-test/key-probe-mac']);
 
 run('/usr/bin/clang++', ['-std=c++17', '-pthread', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
   '-Ientry/src/main/cpp', '-I' + source + '/include', '-I' + openssl + '/include',
-  'tests/ssh/data-probe.cpp', 'entry/src/main/cpp/ssh/Session.cpp', 'entry/src/main/cpp/ssh/Forwarding.cpp', build + '/src/libssh2.a',
-  '-L' + openssl + '/lib', '-lcrypto', '-o', '.ssh-test/ssh-data-probe-mac']);
+  'tests/ssh/data-probe.cpp', 'entry/src/main/cpp/ssh/Session.cpp', 'entry/src/main/cpp/ssh/Forwarding.cpp', 'entry/src/main/cpp/ssh/WebSocketTunnel.cpp', 'entry/src/main/cpp/ssh/TunnelSocket.cpp', build + '/src/libssh2.a',
+  '-L' + openssl + '/lib', '-lssl', '-lcrypto', '-o', '.ssh-test/ssh-data-probe-mac']);
 
 run('/usr/bin/clang++', ['-std=c++17', '-pthread', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
   '-Ientry/src/main/cpp', '-I' + source + '/include', '-I' + openssl + '/include',
-  'tests/ssh/forward-probe.cpp', 'entry/src/main/cpp/ssh/Session.cpp', 'entry/src/main/cpp/ssh/Forwarding.cpp', build + '/src/libssh2.a',
-  '-L' + openssl + '/lib', '-lcrypto', '-o', '.ssh-test/ssh-forward-probe-mac']);
+  'tests/ssh/forward-probe.cpp', 'entry/src/main/cpp/ssh/Session.cpp', 'entry/src/main/cpp/ssh/Forwarding.cpp', 'entry/src/main/cpp/ssh/WebSocketTunnel.cpp', 'entry/src/main/cpp/ssh/TunnelSocket.cpp', build + '/src/libssh2.a',
+  '-L' + openssl + '/lib', '-lssl', '-lcrypto', '-o', '.ssh-test/ssh-forward-probe-mac']);

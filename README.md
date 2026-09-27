@@ -22,12 +22,20 @@
 - **SSH 与终端**：密码、OpenSSH / PEM 私钥、加密私钥口令、主机指纹确认、真实 PTY、终端标签和快捷键。新生成的公钥需自行配置到远程账户。终端输出保留在内存，进程退出后需要重新连接。
 - **端口映射**：主界面右侧工具区 → 端口，显示当前 SSH 机器的规则；按机器保存本地（手机 → 远程）与远程（远程 → 手机）TCP 转发规则，手动启停。复用主机指纹与凭据，独立于会话和终端；默认仅监听 `127.0.0.1`，可选择允许外部访问。远端需允许 TCP 转发，远程对外监听还受 `GatewayPorts` 和防火墙限制。网络断开或 App 被系统结束后需重新启动映射；暂不支持 UDP、SOCKS 或自动重连。
 - **应用外观**：设置中统一调整主题、界面字号、终端字体与字号；字体资源随 App 离线提供。
-- **插件**：网络代理按需开启，仅作用于应用及指定远程 Agent 请求；会话自动命名默认开启。插件按包维护，配置经共享服务同步到界面与 Agent，详见 [plugins/README.md](plugins/README.md)。
+- **插件**：网络代理按需开启，仅作用于应用及指定远程 Agent 请求；会话自动命名默认开启；Cloudflare Tunnel 按 SSH 连接配置，默认停用。插件按包维护，配置经共享服务同步到界面与 Agent，详见 [plugins/README.md](plugins/README.md)。
 - **机器指令**：设置中编辑手机或 SSH 机器的 AGENTS.md。远程机器指令位于 `~/.pi/agent/AGENTS.md`，项目目录的 `AGENTS.md` 由 Pi 另行读取。保存检查版本冲突并保留未保存草稿。
 
 凭据经 HUKS 加密保存；系统身份验证可复用 5 分钟，离开 App 超过 30 秒锁定凭据，不主动断开已有连接。首次连接和主机指纹变化需确认后才发送 SSH 凭据。卸载或清除应用数据会丢失本机凭据；当前不提供私钥导出、云同步、SSH Agent 转发或跳板机。
 
 远程任务可在手机断开后继续执行，本地任务能否持续在后台运行取决于系统。远程运行包支持 macOS ARM64 和 Linux x64，自动安装与升级遵循版本校验及空闲切换规则，详见 [远端服务说明](packages/remote/README.md)和 [JSONL 协议](packages/remote/protocol.md)。
+
+### Cloudflare Tunnel（第一版）
+
+设置 → 插件 → Cloudflare Tunnel → 选择已保存的 SSH 连接，填写 Tunnel 公网域名及 Access Service Token 的 Client ID / Secret，保存后新连接生效。需要 HarmonyOS API 18+；直连 WSS 443，暂不继承网络代理插件，不安装手机 VPN、不接管其他 App 流量。Token 只通过专用表单输入并由 HUKS 加密，不提供给 Agent 或写入日志。
+
+远端须预先安装并运行 `cloudflared`，将该域名路由到 SSH 源站，并在 Access 中配置允许指定 Token 的 **Service Auth** 策略。不要关闭 Access 保护或把共享管理员凭据嵌入 App。实际源站地址和端口由 Tunnel 配置决定；App 保留原 SSH 地址对应的主机指纹确认及 SSH 密钥/密码认证。域名变更必须重新输入 Token。
+
+“测试已保存通路”仅验证 WSS 与 SSH 握手，不发送 SSH 登录凭据、不自动接受指纹。终端、远端 Agent、exec、SFTP 和端口映射共用接入层；配置修改或停用只影响新连接，失败不回退直连。网络断开需要新建 SSH 连接，原终端不能透明续接；远端 Agent 仍按原恢复协议接续任务。本版不提供 Cloudflare 浏览器登录、自动创建 Tunnel 或伴侣安装，真实 Cloudflare 和鸿蒙真机兼容性仍需验收。
 
 ## 开发与构建
 
@@ -121,7 +129,7 @@ third_party/       第三方许可证
 | `features/` | chat / terminal / projects / settings / connections / archives / workspace / workbench 的界面、展示模型和视图适配器 |
 | `core/application/` | UI 与 Agent 共用的应用状态、操作、异步任务及插件服务 |
 | `core/agent/`、`core/ssh/` | 本地与远程 Agent、协议、连接、安装和恢复 |
-| `core/credentials/`、`core/network/`、`core/instructions/` | 凭据、网络和机器指令能力 |
+| `core/credentials/`、`core/network/`、`core/cloudflare/`、`core/instructions/` | 凭据、网络和机器指令能力 |
 | `core/workspace/`、`core/storage/`、`core/settings/` | 工作台数据规则、持久化和外观配置 |
 | `shared/` | 通用组件、图标与交互基础模型 |
 

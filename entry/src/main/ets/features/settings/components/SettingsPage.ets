@@ -82,6 +82,7 @@ export struct SettingsPage {
     if (this.activeSettingsPage() === 'agents') return '机器指令';
     if (this.activeSettingsPage() === 'plugins') return '插件';
     if (this.activeSettingsPage() === 'plugin-proxy') return '网络代理';
+    if (this.activeSettingsPage() === 'plugin-cloudflare') return 'Cloudflare Tunnel';
     if (this.activeSettingsPage() === 'terminal') return 'App 外观';
     if (this.activeSettingsPage() === 'connections') return 'SSH 连接';
     if (this.activeSettingsPage() === 'host') return this.hostEditor.id ? '编辑连接' : '添加连接';
@@ -185,20 +186,21 @@ export struct SettingsPage {
   private settingsDetailPage() {
     Column() {
       SettingsHeader({ title: this.settingsPageTitle(),
-        pluginId: this.activeSettingsPage() === 'plugin-proxy' ? 'network-proxy' : '',
+        pluginId: this.activeSettingsPage() === 'plugin-proxy' ? 'network-proxy' : this.activeSettingsPage() === 'plugin-cloudflare' ? 'cloudflare-tunnel' : '',
         description: this.activeSettingsPage() === 'connections' ? '管理远程机器与 SSH 连接。' : '',
         backVisible: this.settingsDetailBackVisible(), actionEnabled: !this.hostEditor.deleteBusy,
         actionLabel: this.activeSettingsPage() === 'connections' ? '添加连接' : '', actionId: 'settings-add-host',
         onBack: () => {
-          if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') this.editors.pluginsBack++;
+          if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy' || this.activeSettingsPage() === 'plugin-cloudflare') this.editors.pluginsBack++;
           else this.onBack();
         }, onAction: () => this.onOpenHost() })
-      if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
+      if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy' || this.activeSettingsPage() === 'plugin-cloudflare') {
         BuiltinPluginsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
               leaveRequest: this.editors.pluginsLeaveRequest, backRequest: this.editors.pluginsBack,
               onEditorState: (state: EditorStatus) => { this.editors.pluginsEditorState = state; },
               onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
               onClose: () => this.onBack(), showNetwork: this.activeSettingsPage() === 'plugin-proxy',
+              showCloudflare: this.activeSettingsPage() === 'plugin-cloudflare', onOpenCloudflare: (): void => this.onOpenPage('plugin-cloudflare'),
               onOpenNetwork: (): void => this.onOpenPage('plugin-proxy') }).layoutWeight(1)
       } else Scroll(this.settingsScroller) {
         Column() {

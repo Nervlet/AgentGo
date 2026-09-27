@@ -37,7 +37,7 @@ test('plugin contracts are flat, use discovered IDs and opaque string revisions,
     assert.match(capability.description, /不得猜测/);
     const properties = capability.inputSchema.properties;
     if (properties.expectedRevision) assert.equal(properties.expectedRevision.type, 'string');
-    if (properties.pluginId) assert.deepEqual(properties.pluginId.enum, ['get_plugin_config','configure_plugin'].includes(name) ? ['network-proxy','session-naming'] : ['network-proxy']);
+    if (properties.pluginId) assert.deepEqual(properties.pluginId.enum, ['get_plugin_config','configure_plugin'].includes(name) ? ['network-proxy','session-naming','cloudflare-tunnel'] : name === 'test_plugin_connection' ? ['network-proxy','cloudflare-tunnel'] : ['network-proxy']);
     if (properties.pluginId || name === 'list_plugins') assert.match(capability.description, /不返回|不能查询回显/);
   }
   const configure = manifest.capabilities.find(item => item.name === 'configure_plugin');

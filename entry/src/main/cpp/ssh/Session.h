@@ -1,4 +1,5 @@
 #pragma once
+#include "WebSocketTunnel.h"
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -27,7 +28,7 @@ struct Snapshot {
 class Session : public std::enable_shared_from_this<Session> {
 public:
     enum class Mode { Terminal, Exec, Upload, Forward };
-    Session(std::string hostname, int port, std::string target, Mode mode = Mode::Terminal, int permissions = 0600, uint64_t resumeOffset = 0);
+    Session(std::string hostname, int port, std::string target, Mode mode = Mode::Terminal, int permissions = 0600, uint64_t resumeOffset = 0, std::shared_ptr<WebSocketTunnel> tunnel = nullptr);
     bool start();
     void setForwardRule(ForwardRule rule) { forward_ = std::move(rule); }
     void cancel();
@@ -52,6 +53,7 @@ private:
     void cleanup();
     static void keyboard(const char*, int, const char*, int, int prompts,
         const LIBSSH2_USERAUTH_KBDINT_PROMPT*, LIBSSH2_USERAUTH_KBDINT_RESPONSE*, void**);
+    std::shared_ptr<WebSocketTunnel> tunnel_;
     std::string hostname_, target_;
     int port_;
     Mode mode_;

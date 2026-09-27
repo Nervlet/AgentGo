@@ -1,3 +1,4 @@
+import { cloudflareHarness } from '../helpers/cloudflare-harness.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -6,20 +7,21 @@ import { models, harness, enabled } from '../helpers/network-proxy-harness.mjs';
 const plugin = 'network-proxy';
 const secretUrl = 'https://subscription.example/config?token=secret-token';
 const secretContent = 'proxies: [{name: node-a, password: secret-password}]';
-function serviceHarness(saved = {}) {
-  const runtime = harness(saved);
+function serviceHarness(saved = {}, cloudflareSaved = {}) {
+  const runtime = harness(saved), cloudflare = cloudflareHarness(cloudflareSaved);
   let namingDisk;
   const { SessionNamingPreferences } = loadEts('entry/src/main/ets/core/application/SessionNamingPreferences.ets', {
     '../storage/SettingsFile': { readSettingsFile: () => namingDisk, writeSettingsFile: (_path, value) => { namingDisk = value; } }
   });
   const { PluginService: service } = loadEts('entry/src/main/ets/core/application/PluginService.ets', {
+    '../cloudflare/CloudflareRuntime': { CloudflareRuntime: cloudflare.runtime },
     './SessionNamingPreferences': { SessionNamingPreferences },
     '../network/NetworkProxyRuntime': { NetworkProxyRuntime: runtime.runtime }, '../network/NetworkProxyModels': models
   });
   service.initialize({ filesDir: '/private' });
   service.setHosts([{ id: 'ssh-1', name: 'Server', hostname: 'host', port: 22, username: 'me' },
     { id: 'removed-host', name: 'Deleted', removed: true }]);
-  return { service, runtime };
+  return { service, runtime, cloudflare };
 }
 
 test('plugin discovery and public reads never return subscription secrets or connect to SSH', async () => {
@@ -112,3 +114,18 @@ test('a public read model cannot be written back as a secret-clearing configurat
   assert.equal((await h.service.configure(id,'local',{mode:'global'},'1')).applied,false);
   await assert.rejects(h.service.get(id,'ssh-1'),/统一设置/);assert.equal(h.runtime.remoteCalls.length,0);off();
  });
+
+test('Cloudflare tools discover only SSH targets, expose no token halves, and mutate only the saved switch',async()=>{
+ const config={enabled:true,hostname:'ssh.example.com',clientId:'private-id',clientSecret:'private-secret',revision:3};
+ const h=serviceHarness({}, {'ssh-1':config}),id='cloudflare-tunnel',events=[];
+ const listed=(await h.service.list()).find(p=>p.id===id);assert.deepEqual(Array.from(listed.targets,t=>t.targetId),['ssh-1']);
+ const snapshot=await h.service.get(id,'ssh-1');assert.equal(snapshot.cloudflare.hasServiceToken,true);assert.equal(snapshot.revision,'3');
+ assert.ok(!JSON.stringify(snapshot).includes('private-'));await assert.rejects(h.service.get(id,'local'));
+ const off=h.service.subscribe(value=>events.push(value));
+ for(const patch of [{mode:'rule'},{enabled:false,subscriptionUrl:'https://example.com'},{enabled:false,selectedNode:'a'}])
+  assert.equal((await h.service.configure(id,'ssh-1',patch,'3')).applied,false);
+ const disabled=await h.service.setEnabled(id,'ssh-1',false,'3');assert.equal(disabled.applied,true);assert.equal(disabled.snapshot.revision,'4');
+ assert.equal(h.cloudflare.disk.get('ssh-1').clientSecret,'private-secret');assert.equal((await h.service.setEnabled(id,'ssh-1',true,'3')).applied,false);
+ assert.equal((await h.service.test(id,'ssh-1','4')).applied,true);assert.equal(h.cloudflare.state.tests,1);
+ assert.ok(!JSON.stringify([disabled,events]).includes('private-'));assert.equal(h.runtime.remoteCalls.length,0);off();
+});

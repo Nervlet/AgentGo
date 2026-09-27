@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
-import sshCore from 'libssh_core.so';
+import { nativeSshForwardTransport } from '../ssh/SshCore';
+import { RoutedSshTransport } from '../ssh/RoutedSshTransport';
 import { SshDataTransport, SshDataSnapshot } from '../ssh/SshDataTransport';
 import { SshExecChannel } from '../ssh/SshExecChannel';
 import { SshConnectionState } from '../ssh/SshConnectionState';
@@ -10,19 +11,20 @@ import { PortForwarding, PortForwardRule, PortForwardStorage } from './PortForwa
 
 class ForwardTransport implements SshDataTransport {
   private rule: PortForwardRule;
+  private transport: RoutedSshTransport = nativeSshForwardTransport();
   constructor(rule: PortForwardRule) { this.rule = rule; }
-  createExec(hostname: string, port: number, _command: string): number {
-    return sshCore.createForward(hostname, port, this.rule.direction, this.rule.bindAddress, this.rule.listenPort, this.rule.targetHost, this.rule.targetPort);
+  createExec(hostname: string, port: number, _command: string, hostId?: string): number {
+    return this.transport.createForward(hostname, port, this.rule, hostId);
   }
   createUpload(_hostname: string, _port: number, _path: string, _mode: number, _offset?: number): number { return 0; }
-  pollData(id: number): SshDataSnapshot { return sshCore.pollData(id); }
-  trust(id: number, fingerprint: string): boolean { return sshCore.trust(id, fingerprint); }
+  pollData(id: number): SshDataSnapshot { return this.transport.pollData(id); }
+  trust(id: number, fingerprint: string): boolean { return this.transport.trust(id, fingerprint); }
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean {
-    return sshCore.authenticate(id, username, kind, secret, passphrase);
+    return this.transport.authenticate(id, username, kind, secret, passphrase);
   }
   writeBytes(_id: number, _data: ArrayBuffer): boolean { return false; }
   finishInput(_id: number): boolean { return false; }
-  close(id: number): boolean { return sshCore.close(id); }
+  close(id: number): boolean { return this.transport.close(id); }
 }
 class ForwardStorage implements PortForwardStorage {
   private path: string;

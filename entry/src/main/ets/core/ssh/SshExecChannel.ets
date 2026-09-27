@@ -69,8 +69,8 @@ export class SshExecChannel implements SshTextWriter {
     try {
       this.known = await this.trustStore.get(this.endpoint);
       if (this.closed) return;
-      this.handle = uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset) :
-        this.transport.createExec(host.hostname.trim(), host.port, command);
+      this.handle = uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset, host.id) :
+        this.transport.createExec(host.hostname.trim(), host.port, command, host.id);
       if (!this.handle) throw new Error('无法创建 SSH 数据通道，请关闭不使用的连接后重试');
       this.timer = setInterval(() => this.tick(), 30);
     } catch (error) { this.fail((error as Error).message); }

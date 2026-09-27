@@ -1,4 +1,10 @@
-# Built-in Pi packages
+# Built-in plugins
+
+Cloudflare Tunnel (`cloudflare-tunnel`) is an App-side connection plugin, not a remote Pi extension. Its ArkTS configuration/runtime lives in `entry/src/main/ets/core/cloudflare/`; the strict WSS carrier lives in `entry/src/main/cpp/ssh/`. It must be available **before** SSH connects. It ships in the HAP, is disabled by default, and is configured separately for each saved SSH host. The remote machine runs a separately installed `cloudflared` connector. No plugin download or arbitrary code loading is introduced.
+
+Only public configuration, enable/disable, and saved-route handshake testing are available to App tools. Both parts of the Access Service Token remain in encrypted App storage and are accepted only by the dedicated settings form. Existing SSH sessions retain their original route when settings change. Clearing the local token is not Cloudflare-side revocation.
+
+## Built-in Pi packages
 
 Each directory under `packages/` is independently packaged and declares its Pi
 extension entry points in `package.json`. AgentGo loads only entries in the explicit

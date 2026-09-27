@@ -34,8 +34,8 @@ static std::string quote(const std::string& value) {
     for (char ch : value) result += ch == '\'' ? "'\\''" : std::string(1, ch);
     return result + "'";
 }
-Session::Session(std::string hostname, int port, std::string target, Mode mode, int permissions, uint64_t resumeOffset)
-    : hostname_(std::move(hostname)), target_(std::move(target)), port_(port), mode_(mode),
+Session::Session(std::string hostname, int port, std::string target, Mode mode, int permissions, uint64_t resumeOffset, std::shared_ptr<WebSocketTunnel> tunnel)
+    : tunnel_(std::move(tunnel)), hostname_(std::move(hostname)), target_(std::move(target)), port_(port), mode_(mode),
       permissions_(permissions), resumeOffset_(resumeOffset) {}
 bool Session::start() {
     // Count workers, including cancelled DNS lookups which have not returned yet.
@@ -51,6 +51,7 @@ void Session::phase(const std::string& value, const std::string& message) {
 }
 void Session::cancel() {
     stopped_ = true;
+    if (tunnel_) tunnel_->cancel();
     { std::lock_guard<std::mutex> lock(socketMutex_); if (socket_ >= 0) shutdown(socket_, SHUT_RDWR); }
     changed_.notify_all();
 }
@@ -85,10 +86,23 @@ void Session::resize(int columns, int rows) {
     columns_ = std::clamp(columns, 10, 500); rows_ = std::clamp(rows, 2, 300);
 }
 Snapshot Session::drain() {
+    const auto tunnelError = tunnel_ ? tunnel_->error() : std::string{};
     std::lock_guard<std::mutex> lock(mutex_);
+    // Trust/auth wait on user input, not on socket readiness. Report a failed
+    // tunnel there too so callers close the handle and wake the waiting worker.
+    if (!stopped_ && !tunnelError.empty() && (snapshot_.phase == "verify" || snapshot_.phase == "auth")) {
+        snapshot_.phase = "error"; snapshot_.message = tunnelError;
+    }
     Snapshot result = snapshot_; snapshot_.output.clear(); snapshot_.stderrOutput.clear(); return result;
 }
 int Session::openSocket() {
+    // Keep the original SSH identity; only the byte-stream connection changes.
+    if (tunnel_) {
+        const int fd = tunnel_->connect();
+        std::lock_guard<std::mutex> lock(socketMutex_); socket_ = fd;
+        if (stopped_) shutdown(socket_, SHUT_RDWR);
+        return socket_;
+    }
     addrinfo hints{}, *addresses = nullptr;
     hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(hostname_.c_str(), std::to_string(port_).c_str(), &hints, &addresses) != 0)
@@ -241,7 +255,10 @@ void Session::run() {
         else if (mode_ == Mode::Upload) runUpload();
         else { openChannel(); if (mode_ == Mode::Exec) runExec(); else runTerminal(); }
         if (stopped_) phase("closed", "已断开");
-    } catch (const std::exception& error) { phase(stopped_ ? "closed" : "error", stopped_ ? "已断开" : error.what()); }
+    } catch (const std::exception& error) {
+        const auto detail = tunnel_ ? tunnel_->error() : std::string{};
+        phase(stopped_ ? "closed" : "error", stopped_ ? "已断开" : detail.empty() ? error.what() : detail);
+    }
     cleanup();
 }
 void Session::openChannel() {
@@ -461,6 +478,8 @@ void Session::runUpload() {
     }
 }
 void Session::cleanup() {
+    // Wake a tunnel worker blocked on a stalled peer before SSH's bounded cleanup.
+    if (tunnel_) tunnel_->cancel();
     if (session_) {
         libssh2_session_set_blocking(session_, 1); libssh2_session_set_timeout(session_, 500);
         if (upload_) { libssh2_sftp_close_handle(upload_); upload_ = nullptr; }
@@ -469,6 +488,7 @@ void Session::cleanup() {
         libssh2_session_disconnect(session_, "Client disconnected"); libssh2_session_free(session_); session_ = nullptr;
     }
     { std::lock_guard<std::mutex> lock(socketMutex_); if (socket_ >= 0) close(socket_); socket_ = -1; }
+    if (tunnel_) tunnel_->finish();
     std::lock_guard<std::mutex> lock(mutex_);
     eraseSecret(secret_); eraseSecret(passphrase_); eraseSecret(keyboardSecret_); eraseSecret(input_);
 }
