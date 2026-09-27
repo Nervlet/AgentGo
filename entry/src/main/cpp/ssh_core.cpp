@@ -67,6 +67,25 @@ napi_value CreateData(napi_env env, napi_callback_info info, nervlet::ssh::Sessi
     int id = nextId++; sessions[id] = session; return number(env, id);
 }
 napi_value CreateExec(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::Exec); }
+napi_value CreateForward(napi_env env, napi_callback_info info) {
+    size_t argc = 7; napi_value args[7]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc != 7) return number(env, 0);
+    const auto host = stringArg(env, args[0], 253), direction = stringArg(env, args[2], 10);
+    const int port = intArg(env, args[1]);
+    nervlet::ssh::ForwardRule rule;
+    rule.remote = direction == "remote"; rule.bindAddress = stringArg(env, args[3], 32);
+    rule.listenPort = intArg(env, args[4]); rule.targetHost = stringArg(env, args[5], 253); rule.targetPort = intArg(env, args[6]);
+    auto validHost = [](const std::string& value) { return !value.empty() && value.find_first_of(" \r\n\t/") == std::string::npos && value.find('\0') == std::string::npos; };
+    if (!validHost(host) || !validHost(rule.targetHost) || port < 1 || port > 65535 ||
+        (direction != "local" && direction != "remote") || (rule.bindAddress != "127.0.0.1" && rule.bindAddress != "0.0.0.0") ||
+        rule.listenPort < 1 || rule.listenPort > 65535 || rule.targetPort < 1 || rule.targetPort > 65535) return number(env, 0);
+    std::lock_guard<std::mutex> lock(registryMutex);
+    if (sessions.size() >= 16) return number(env, 0);
+    auto session = std::make_shared<nervlet::ssh::Session>(host, port, "", nervlet::ssh::Session::Mode::Forward);
+    session->setForwardRule(rule);
+    if (!session->start()) return number(env, 0);
+    int id = nextId++; sessions[id] = session; return number(env, id);
+}
 napi_value CreateUpload(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::Upload); }
 napi_value PollData(napi_env env, napi_callback_info info) {
     size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
@@ -135,6 +154,7 @@ napi_value Close(napi_env env, napi_callback_info info) {
 napi_value Init(napi_env env, napi_value exports) {
     registerKeyFunctions(env, exports);
     napi_property_descriptor descriptors[] = {
+        {"createForward", nullptr, CreateForward, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createExec", nullptr, CreateExec, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createUpload", nullptr, CreateUpload, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"pollData", nullptr, PollData, nullptr, nullptr, nullptr, napi_default, nullptr},

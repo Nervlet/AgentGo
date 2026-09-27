@@ -47,3 +47,13 @@ writeBytes result can be backpressure; retry without dropping or resending alrea
 accepted chunks. finishInput drains input and sends EOF, while close cancels the
 whole connection. Failed/cancelled uploads leave a partial exclusive temporary
 file for the bootstrap owner to clean up safely.
+
+## TCP port forwarding
+
+After building the probes, run `node tests/ssh/run-forward-local.mjs`.
+It compiles the production forwarding worker with ASAN/UBSAN and tests both SSH
+local and remote forwarding against a temporary loopback SSH server: concurrent
+binary streams larger than the buffers, half-close with a response after EOF,
+localhost address fallback, occupied listeners, stop/restart, and server rejection.
+No SSH host configuration is modified. Device networking and HarmonyOS background
+limits still require separate phone checks.

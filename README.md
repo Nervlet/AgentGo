@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 全局助手 | 设置 → 模型服务，配置账号；新建会话时选择手机 | 手机，可通过工具管理 App、执行远程命令或委派项目会话 |
 | 项目开发 | 设置 → SSH 连接；在会话上方的 Project 菜单选择远程目录 | SSH 机器，项目绑定一台机器的一个目录 |
-| 终端与代码查看 | 打开会话右侧工具区 | 文件浏览、Diff、Git 历史和交互式终端均读取真实远程数据 |
+| 终端与代码查看 | 打开会话右侧工具区 | 文件浏览、Diff、Git 历史和交互式终端均读取真实远程数据；端口面板管理当前机器的 SSH 转发 |
 
 侧栏按「机器 → 项目 → 会话」组织，全局会话在底部，置顶分组可折叠。未发送的草稿不会占用侧栏；会话左滑可归档、置顶或取消置顶。归档入口位于侧栏底部、设置旁边，支持按层级恢复和彻底删除；彻底删除会清理手机与对应远程 Pi 会话，保留项目代码。
 
@@ -20,11 +20,12 @@
 - **全局助手**：独立于 SSH 项目；应用工具按组发现，支持异步远程命令与会话委派。全局会话暂不提供附件、远程 Skills、压缩与分叉入口。后台使用系统短时执行额度；回到前台或重新启动后恢复未完成任务。结果不明确的修改会暂停并提示核对，用户停止或归档的任务不会自动恢复。
 - **模型服务**：支持当前锁定 Pi 版本中的 API Key provider，以及 OpenAI Codex 设备码登录。手机可用模型受本地运行时支持范围限制。Codex 默认授权手机，需在模型服务中勾选 SSH 机器后才能用于对应项目；远端只接收短期凭据，不负责刷新授权。
 - **SSH 与终端**：密码、OpenSSH / PEM 私钥、加密私钥口令、主机指纹确认、真实 PTY、终端标签和快捷键。新生成的公钥需自行配置到远程账户。终端输出保留在内存，进程退出后需要重新连接。
+- **端口映射**：主界面右侧工具区 → 端口，显示当前 SSH 机器的规则；按机器保存本地（手机 → 远程）与远程（远程 → 手机）TCP 转发规则，手动启停。复用主机指纹与凭据，独立于会话和终端；默认仅监听 `127.0.0.1`，可选择允许外部访问。远端需允许 TCP 转发，远程对外监听还受 `GatewayPorts` 和防火墙限制。网络断开或 App 被系统结束后需重新启动映射；暂不支持 UDP、SOCKS 或自动重连。
 - **应用外观**：设置中统一调整主题、界面字号、终端字体与字号；字体资源随 App 离线提供。
 - **插件**：网络代理按需开启，仅作用于应用及指定远程 Agent 请求；会话自动命名默认开启。插件按包维护，配置经共享服务同步到界面与 Agent，详见 [plugins/README.md](plugins/README.md)。
 - **机器指令**：设置中编辑手机或 SSH 机器的 AGENTS.md。远程机器指令位于 `~/.pi/agent/AGENTS.md`，项目目录的 `AGENTS.md` 由 Pi 另行读取。保存检查版本冲突并保留未保存草稿。
 
-凭据经 HUKS 加密保存；系统身份验证可复用 5 分钟，离开 App 超过 30 秒锁定凭据，不主动断开已有连接。首次连接和主机指纹变化需确认后才发送 SSH 凭据。卸载或清除应用数据会丢失本机凭据；当前不提供私钥导出、云同步、SSH Agent 转发、跳板机或端口转发。
+凭据经 HUKS 加密保存；系统身份验证可复用 5 分钟，离开 App 超过 30 秒锁定凭据，不主动断开已有连接。首次连接和主机指纹变化需确认后才发送 SSH 凭据。卸载或清除应用数据会丢失本机凭据；当前不提供私钥导出、云同步、SSH Agent 转发或跳板机。
 
 远程任务可在手机断开后继续执行，本地任务能否持续在后台运行取决于系统。远程运行包支持 macOS ARM64 和 Linux x64，自动安装与升级遵循版本校验及空闲切换规则，详见 [远端服务说明](packages/remote/README.md)和 [JSONL 协议](packages/remote/protocol.md)。
 
@@ -47,6 +48,33 @@ node scripts/build-hap.mjs
 
 完整构建检查终端、Markdown 和远程运行包的源码与产物摘要；缺失或陈旧会报错。`node scripts/build-hap.mjs --compile-only` 只用于编译检查，其产物不代表远程 Agent 已可用。
 
+## 账号与会员接入
+
+设置新增「账号与会员」。代码接入华为 Account Kit 与 IAP Kit；当前 `entry/src/main/resources/rawfile/membership.json` 中 `enabled: false`，显示未开放状态，不限制现有功能，也不会发起登录或购买。启用后，新 Agent 请求、Agent 远程命令 / 委派以及新终端连接校验会员；历史查看、停止操作和已接受的任务恢复保持可用，不中断已有连接。会员不含第三方模型 API 费用。
+
+| 权益 | 华为商品类型 | 价格 / 周期 |
+| --- | --- | --- |
+| 免费试用 | 应用服务端记录，每个华为账号一次 | 手动领取后 7 × 24 小时，到期不扣费 |
+| 单月会员 | 非续期订阅（3） | ¥10 / 自购买日起一个自然月，月末日期向当月最后一天对齐 |
+| 连续包月 | 自动续期订阅（2） | ¥8 / 月 |
+| 连续包年 | 自动续期订阅（2） | ¥60 / 年，按每月 ¥5 计算 |
+
+启用顺序：
+
+1. 在 AGC 为 `com.nervlet.agentgo` 开通账号及数字商品服务，配置实际签名指纹。创建上表的三个商品，包月 / 包年放入**同一订阅组、相同等级**，周期分别为月 / 年；先配置沙盒测试账号。商品 ID 写入服务端环境变量，不放商户密钥到 App。
+2. 在 `entry/src/main/module.json5` 的 `module.metadata` 加入 `{ "name": "app_id", "value": "实际 APP ID" }` 和 `{ "name": "client_id", "value": "实际 Client ID" }`。服务端的对应 ID 必须一致。最低 API 12 保持不变；非续期商品在 API 14 以下隐藏购买能力。
+3. 以 `packages/membership-server/.env.example` 为模板配置服务端。需要 Node 22.21+ 和 OpenSSL 3；将 AGC 签名私钥 `.p8`、[官方验签文档中的 Huawei CBG Root CA G2](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/iap-verifying-signature) 和持久化数据库放在仓库外。沙盒与正式环境使用独立数据库及配置，正式环境固定 `HUAWEI_IAP_ENVIRONMENT=NORMAL`。
+4. 用 `node --env-file=/path/to/membership.env packages/membership-server/src/main.mjs` 启动。服务默认监听 `127.0.0.1:8787`，由 HTTPS 反向代理提供外部服务，配置 TLS、请求大小及限流；不记录 Authorization、ID Token 或订单原文。AGC v3 通知地址配置为 `https://你的域名/v1/notifications/huawei`，须支持 IPv4。
+5. 配置并发布真实隐私政策、会员协议（包含自动续费价格、周期和取消方式），将 HTTPS 地址与会员 API 根地址写入 `membership.json`，再设置 `enabled: true`。构建会检查地址和身份元数据是否完整。完整验证账号登录、沙盒购买、取消续费、退款、跨套餐切换、杀进程后恢复和真机折叠布局后，再开正式商品。
+
+沙盒联调包设置 `sandboxOnly: true`：界面明确标示测试版本，并在查询商品、每次购买、恢复和管理订阅前调用华为 `isSandboxActivated`。账号不在沙盒中时拒绝操作，不回落到正式购买。临时 HTTPS 和测试说明页仅用于联调，不写入仓库默认配置；正式发布需配置稳定服务地址及正式协议，并使用对应环境的服务端。
+
+服务端通过华为 tokeninfo 验证登录 ID Token，并检查 Client ID、发行方、过期时间及一次性 nonce；会员登录令牌在手机 HUKS 中加密保存，在服务端只保存摘要。试用与订单使用 SQLite 持久化，订单归属不可转移。购买回执和通知必须通过固定华为根证书的证书链、IAP 叶证书 OID 和 ES256 签名校验，再查询华为的最新订单状态；事务保存权益后才确认发货，重复订单不会重复加时。取消自动续费保留已付费周期，退款或撤销则撤回相应权益。
+
+App 启动先恢复加密保存的已验证权益，回前台仅在需要时静默刷新，不自动调用 IAP 恢复购买。正常刷新间隔为 24 小时；前台每 5 分钟检查是否需要刷新，失败重试也至少间隔 5 分钟。离线授权最长 72 小时，且不超过实际试用或会员到期时间；重启不会延长授权。首次同步、授权过期或时钟回拨时需联网核验；登录、购买、手动刷新及恢复购买会即时核验。退款或撤销后，未联网的客户端可能继续使用剩余的离线授权。AGC 已开通 IAP 沙盒，三个中国区商品已保存为草稿，商品 ID 与订阅组 ID 见服务端环境变量模板；包月、包年同组且等级均为 1。服务端密钥已创建，本机沙盒配置已通过启动、套餐接口和签名检查。沙盒会员服务已部署到阿里云 personal-aliyun，原有用户、试用和登录会话已迁移；公网 IP HTTPS 已启用；正式商户服务、商品审核及 AGC 通知地址切换尚未完成。当前 AGC 开放能力页的 IAP 开关仍关闭，开启时要求先完成商户服务；通知地址表单拒绝当前 IP URL，需配置可被接受的域名地址。本地测试使用注入的华为替身，不代表真实扣费和退款已经验收。
+
+服务器部署文件位于 `packages/membership-server/deploy/`：Docker Compose 将服务绑定到 `127.0.0.1:8787`，配置与密钥位于 `/etc/agentgo-membership/`，SQLite 位于 `/var/lib/agentgo-membership/`。每日备份通过 SQLite 在线备份接口生成，保留 7 天；备份目前位于同一服务器，不提供跨主机灾备。`nginx.conf` 的 80 端口只提供证书验证路径，443 端口反向代理会员 API；当前使用服务器 IP 的短期可信证书，`agentgo-membership-renew.timer` 每 12 小时检查续期并重新加载 Nginx。部署到其他服务器时需修改证书与地址配置。
+
 ## 修改入口
 
 | 修改内容 | 源码位置与操作 |
@@ -59,6 +87,7 @@ node scripts/build-hap.mjs
 | Markdown 解析器 | `packages/chat-markdown/`；运行 `npm ci --prefix packages/chat-markdown`、`npm run build --prefix packages/chat-markdown` |
 | 应用工具契约 | `packages/application/capabilities.json`；运行 `node scripts/sync-application-capabilities.mjs` |
 | 模型目录 | 锁定 Pi 依赖更新后运行 `node scripts/sync-agent-providers.mjs` |
+| 账号、试用、订阅 | App 的 `core/membership/`、`app/MembershipRuntime.ets`；服务端 `packages/membership-server/` |
 
 生成的模型目录、工具定义、Markdown 解析器和离线网页应通过对应脚本更新，不手工修改。应用工具元数据可导出为 MCP 格式，目前没有启动外部 MCP 服务。工作台仅支持当前 v4 数据格式，读取失败会阻止覆盖，不提供旧版本自动迁移。
 
@@ -73,6 +102,7 @@ hvigor/            鸿蒙构建配置
 packages/
   application/     跨端工具能力契约
   mobile-agent/    手机 Pi 核心
+  membership-server/ 华为账号验证、会员权益与订单服务
   remote/          远端 Pi 服务
   web-terminal/    终端网页
   chat-markdown/   Markdown 解析器
@@ -103,6 +133,6 @@ third_party/       第三方许可证
 node scripts/test.mjs
 ```
 
-统一运行客户端、手机 Pi、远端、Markdown、插件和本地进程 E2E 测试；可选择 `client`、`remote`、`markdown`、`plugins`、`e2e` 子集。依赖准备、环境变量及验收范围见 [tests/README.md](tests/README.md)，真实 SSH 探针见 [tests/ssh/README.md](tests/ssh/README.md)。逻辑测试不替代原生编译与真机宽窄屏、键盘及后台恢复验证。
+统一运行客户端、手机 Pi、远端、Markdown、插件和本地进程 E2E 测试；可选择 `client`、`remote`、`markdown`、`plugins`、`membership`、`e2e` 子集。依赖准备、环境变量及验收范围见 [tests/README.md](tests/README.md)，真实 SSH 探针见 [tests/ssh/README.md](tests/ssh/README.md)。逻辑测试不替代原生编译与真机宽窄屏、键盘及后台恢复验证。
 
 第三方来源与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

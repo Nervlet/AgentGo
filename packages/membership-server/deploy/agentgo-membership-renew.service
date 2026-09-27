@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew AgentGo membership HTTPS certificate
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker run --rm --network host -v /etc/agentgo-membership/letsencrypt:/etc/letsencrypt -v /var/www/agentgo-acme:/var/www/acme certbot/certbot:v5.4.0 renew --cert-name agentgo-membership --non-interactive
+ExecStartPost=/usr/bin/docker exec agentgo-membership-web nginx -t
+ExecStartPost=/usr/bin/docker exec agentgo-membership-web nginx -s reload

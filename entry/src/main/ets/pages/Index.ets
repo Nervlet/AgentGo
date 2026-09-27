@@ -1,3 +1,4 @@
+import { PortForwardPanelState } from '../features/workspace/model/PortForwardPanelState';
 import { ArchivedSessionsPage } from '../features/archives/components/ArchivedSessionsPage';
 import { sessionDeletionPending } from '../core/workspace/SessionDeletion';
 import { LocalAgentHost } from '../features/chat/components/LocalAgentHost';
@@ -174,6 +175,7 @@ struct Index {
   @State private setupPending: boolean = false;
   @State private setupDraft: SetupDraft = emptySetup();
   @State private setupError: string = '';
+  @State private portForwardDrafts: PortForwardPanelState = new PortForwardPanelState();
   @State private credentials: CredentialInfo[] = [];
   @State private projectError: string = '';
   @State private hostEditor: HostEditorState = new HostEditorState();
@@ -263,6 +265,7 @@ struct Index {
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
+    if (this.toolsOpen && activeWorkspaceTool(this.workspace())?.kind === 'ports') { this.portForwardDrafts.backRequest++; return true; }
     if (this.toolsOpen && RemoteWorkspaceRuntime.back(this.host(), this.workspace().id, this.workspace().directory,
       activeWorkspaceTool(this.workspace())?.kind ?? 'terminal')) { this.dismissKeyboard(); return true; }
     // System edge-back dismisses the workspace after its current detail and transient surfaces.
@@ -1895,6 +1898,7 @@ struct Index {
           }
           if (!isGlobalTask(this.task())) Column() {
             ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
+              credentials: this.credentials, portForwardDrafts: this.portForwardDrafts,
               paneVisible: this.toolsOpen && this.workspaceVisible(),
               terminalFocusTarget: this.terminalFocusTarget, terminalFocusRequest: this.terminalFocusRequest,
               onTerminalFocusHandled: (id: string, request: number) => {

@@ -18,6 +18,9 @@ const hostEditorModel = loadEts('entry/src/main/ets/features/settings/model/Host
 }, observed);
 const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', {}, observed);
 const models = {
+  '../features/workspace/model/PortForwardPanelState': loadEts('entry/src/main/ets/features/workspace/model/PortForwardPanelState.ets', {
+    '../../../core/forwarding/PortForwarding': loadEts('entry/src/main/ets/core/forwarding/PortForwarding.ets')
+  }, observed),
   '../core/workspace/SessionDeletion': {sessionDeletionPending:()=>false},
   '../features/settings/model/HostEditorState': hostEditorModel,
   '../features/settings/model/SettingsEditorState': settingsEditorModel,
@@ -1701,6 +1704,16 @@ test('remote and global disclosure survives folding and settings without changin
   assert.deepEqual(after,{...before,projectNavigation:{...before.projectNavigation,remoteCollapsed:true,globalCollapsed:true}});
   h.flushTimers();assert.equal(h.calls.saves.at(-1).projectNavigation.globalCollapsed,true);
   assert.deepEqual(h.calls.connects,[]);assert.deepEqual(h.calls.closes,[]);
+});
+
+test('ports are a persistent tool destination and system back delegates to its editor without closing terminals', () => {
+  const h = harness(); h.open(); const before = h.index.workspace().tabs.filter(tab => tab.kind === 'terminal').length;
+  h.index.openTool('ports'); const portsId = h.index.workspace().activeTabId;
+  h.index.portForwardDrafts.begin(h.index.host().id, 'draft'); h.index.portForwardDrafts.update(h.index.host().id, { targetPort: '3000' });
+  h.index.updateViewportWidth(320); h.index.updateViewportWidth(1000);
+  assert.equal(h.index.workspace().activeTabId, portsId); assert.equal(h.index.portForwardDrafts.get(h.index.host().id).targetPort, '3000');
+  assert.equal(h.index.onBackPress(), true); assert.equal(h.index.portForwardDrafts.backRequest, 1); assert.equal(h.index.toolsOpen, true);
+  assert.equal(h.index.workspace().tabs.filter(tab => tab.kind === 'terminal').length, before); assert.deepEqual(h.calls.closes, []);
 });
 
 test('explicit terminal entry requests focus once per click, while tool changes and typing cancel a pending request', () => {

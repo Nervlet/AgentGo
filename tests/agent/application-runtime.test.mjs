@@ -11,10 +11,13 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
  class ApplicationService {constructor(context){this.context=context;}async execute(name){return {name,ready:this.context.ready(),hosts:this.context.snapshot().hosts.map(host=>host.id)};}}
  class ApplicationSettings {terminal(){return {fontId:'default',fontSize:14};}saveTerminal(){}}
  const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
+  '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),dispose(){}}},
+  './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
+  '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({setMembershipPolicy(){}})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
   '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},
-  '../core/agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
-  '../core/agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{remoteConfigured=true;},manager:()=>({subscribe(){},unsubscribe(){}})}},
+  '../core/agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;},setMembershipPolicy(){},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
+  '../core/agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{remoteConfigured=true;},manager:()=>({setMembershipPolicy(){},subscribe(){},unsubscribe(){}})}},
   '../core/instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{instructionsConfigured++;},dispose:()=>{instructionsDisposed++;}}},
   '../features/workspace/service/RemoteWorkspaceRuntime':{RemoteWorkspaceRuntime:{refreshHost(){}}},
   '../core/application/BackgroundExecution':{BackgroundExecution:class{constructor(){}allowed(){return true;}foreground(){}activity(){}dispose(){}}},
@@ -39,11 +42,14 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
   class ApplicationSettings {terminal(){return {fontId:'default',fontSize:14};}saveTerminal(){}}
   class ApplicationService {constructor(context){this.context=context;}execute(){return Promise.resolve(this.context.ready());}}
   const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
+  '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),dispose(){}}},
+  './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
+  '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({setMembershipPolicy(){}})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
    '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},
-   '../core/agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{},manager:()=>({subscribe(){},unsubscribe(){}})}},
+   '../core/agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{},manager:()=>({setMembershipPolicy(){},subscribe(){},unsubscribe(){}})}},
    '../core/agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{if(++localAttempts===1&&failure==='local')throw Error('initialization failed');localConfigured=true;},
-    manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
+    manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;},setMembershipPolicy(){},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
    '../core/instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{},dispose:()=>{}}},
    '../features/workspace/service/RemoteWorkspaceRuntime':{RemoteWorkspaceRuntime:{refreshHost(){}}},
   '../core/application/BackgroundExecution':{BackgroundExecution:class{constructor(){}allowed(){return true;}foreground(){}activity(){}dispose(){}}},

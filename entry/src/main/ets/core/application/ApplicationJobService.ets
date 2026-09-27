@@ -11,7 +11,7 @@ import { projectAgentConversation } from '../workspace/AgentConversationProjecti
 import { ApplicationJob, ApplicationJobOutput, ApplicationJobStore, ApplicationJobOperations, terminalApplicationJob } from './ApplicationJobModels';
 export interface JobRemote { request(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult>; }
 export interface JobAgent { sync(task: TaskSession, host: HostProfile): Promise<void>; delegate(task: TaskSession, host: HostProfile, requestId: string, onSubmit: () => void): Promise<string>; }
-interface JobContext { activity?: (id: string, active: boolean) => void; completed?: (hostId: string) => void; snapshot: () => PersistedWorkbench; commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>; }
+interface JobContext { requireMembership?: () => void; activity?: (id: string, active: boolean) => void; completed?: (hostId: string) => void; snapshot: () => PersistedWorkbench; commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>; }
 interface VerifiedProject { projectId: string; }
 interface JobPage { offset: number; value: ApplicationJobOutput; }
 function targetKey(host: HostProfile): string { return JSON.stringify([host.hostname,host.port,host.username]); }
@@ -121,6 +121,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
     if(args.directory!==undefined&&!args.directory.startsWith('/'))throw new Error('请使用绝对工作目录');
     const previous=Array.from(this.jobs.values()).find((job: ApplicationJob): boolean => job.sourceId===sourceId&&job.operationId===operationId);
     if(previous)return this.summary(previous);
+    this.context.requireMembership?.();
     let hostId=args.hostId??'';
     if(name==='delegate_session') {
       if(args.sessionId){if(args.projectId||args.hostId||args.directory||args.title)throw new Error('已有会话只传 sessionId 和 prompt');hostId=this.task(args.sessionId).hostId;}

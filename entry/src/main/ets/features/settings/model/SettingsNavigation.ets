@@ -1,5 +1,5 @@
-export type SettingsPageRoute = 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
-export type SettingsCategory = 'connections' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'terminal' | 'feedback' | 'about';
+export type SettingsPageRoute = 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
+export type SettingsCategory = 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'plugins' | 'terminal' | 'feedback' | 'about';
 
 export function settingsUseSplit(width: number): boolean {
   return Number.isFinite(width) && width >= 600;
@@ -12,7 +12,7 @@ export function settingsSidebarWidth(width: number): number {
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
   if (page === 'plugin-proxy') return 'plugins';
-  if (page === 'accounts' || page === 'agents' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
+  if (page === 'membership' || page === 'accounts' || page === 'agents' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
   return 'connections';
 }
 
@@ -28,7 +28,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'membership' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.
@@ -53,6 +53,7 @@ export interface SettingsNavigationGroup {
   items: SettingsNavigationItem[];
 }
 export const SETTINGS_GROUPS: SettingsNavigationGroup[] = [
+  { title: '账号', items: [{ category: 'membership', icon: 'shield', title: '账号与会员', description: '华为账号、免费试用与订阅' }] },
   { title: '连接与凭据', items: [
     { category: 'connections', icon: 'server', title: 'SSH 连接', description: '远程机器与连接方式' },
     { category: 'credentials', icon: 'shield', title: '密钥与密码', description: '安全保存和复用 SSH 登录凭据' }

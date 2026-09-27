@@ -8,6 +8,7 @@ import { sessionDeletionPending } from '../workspace/SessionDeletion';
 
 /** Names are an application capability, independent of any mounted chat/settings page. */
 export class SessionNamingCoordinator {
+  private requireMembership: () => void;
   private state: ApplicationWorkbench;
   private views: Map<string, AgentView> = new Map<string, AgentView>();
   private timers: Map<string, number> = new Map<string, number>();
@@ -20,7 +21,8 @@ export class SessionNamingCoordinator {
   private stopConfig: () => void;
   private stopPersistence: () => void;
   private listener: (view: AgentView) => void = (view: AgentView): void => this.observe(view);
-  constructor(state: ApplicationWorkbench) {
+  constructor(state: ApplicationWorkbench, requireMembership: () => void = (): void => {}) {
+    this.requireMembership = requireMembership;
     this.state = state;
     this.stopPersistence = state.subscribePersistence(() => this.views.forEach((view: AgentView) => this.observe(view)));
     this.stopState = state.subscribe(() => this.views.forEach((view: AgentView) => this.observe(view)));
@@ -80,7 +82,7 @@ export class SessionNamingCoordinator {
     this.attempted.set(id, key);
     this.generate(id, false).catch(() => {});
   }
-  async regenerate(id: string): Promise<string> { return this.generate(id, true); }
+  async regenerate(id: string): Promise<string> { this.requireMembership(); return this.generate(id, true); }
   private async generate(id: string, manual: boolean): Promise<string> {
     const initial = this.state.snapshot().tasks.find((task: TaskSession) => task.id === id); const view = this.views.get(id);
     if (!initial || !this.available(initial, view)) throw new Error('请先连接会话，并等待回复完成');

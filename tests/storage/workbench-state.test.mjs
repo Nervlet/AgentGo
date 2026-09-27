@@ -126,6 +126,17 @@ test('an empty selection remains empty after restart without losing saved histor
   assert.equal(reopened.workspaces[0].tabs[1].output, 'saved terminal history');
 });
 
+test('ports selection round-trips without opening extra tools or losing the remembered terminal', async () => {
+  const h = harness(); const state = h.model.currentWorkbench();
+  const original = state.workspaces[0];
+  state.workspaces[0] = h.model.addTool(original, 'ports');
+  state.workspaces[0] = h.model.addTool(state.workspaces[0], 'ports');
+  assert.equal(state.workspaces[0].tabs.filter(tab => tab.kind === 'ports').length, 1);
+  await h.store.save(state); const restored = await h.restart().load();
+  assert.equal(h.model.activeWorkspaceTool(restored.workspaces[0]).kind, 'ports');
+  assert.equal(h.model.rememberedTerminalId(restored.workspaces[0]), h.model.rememberedTerminalId(original));
+});
+
 test('tasks keep independent drafts while the same project shares terminal state', async () => {
   const { model, store } = harness();
   const state = model.currentWorkbench();
@@ -399,11 +410,11 @@ test('the rail keeps four permanent destinations while all terminal sessions ret
   const original = normalize(workspace.tabs);
   const rail = model.toolRailEntries();
   assert.equal(rail.filter(entry => entry.kind === 'terminal').length, 1);
-  assert.equal(rail[3].id, model.TERMINAL_GROUP_ID);
-  assert.equal(rail[3].label, '终端');
+  assert.equal(rail.at(-1).id, model.TERMINAL_GROUP_ID);
+  assert.equal(rail.at(-1).label, '终端');
   assert.equal(workspace.tabs.filter(tab => tab.kind === 'terminal').length, 6);
   assert.deepEqual(normalize(workspace.tabs), original);
-  assert.deepEqual(normalize(rail.map(entry => entry.kind)), ['tree', 'diff', 'git', 'terminal']);
+  assert.deepEqual(normalize(rail.map(entry => entry.kind)), ['tree', 'diff', 'git', 'ports', 'terminal']);
 });
 
 test('returning to the terminal group restores the last terminal after other tools and restart', async () => {

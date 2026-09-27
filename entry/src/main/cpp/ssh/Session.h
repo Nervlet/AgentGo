@@ -11,6 +11,13 @@
 #include <cstdint>
 
 namespace nervlet::ssh {
+struct ForwardRule {
+    bool remote = false;
+    std::string bindAddress = "127.0.0.1";
+    int listenPort = 0;
+    std::string targetHost = "127.0.0.1";
+    int targetPort = 0;
+};
 struct Snapshot {
     std::string phase, message, fingerprint, keyType, output;
     std::string stderrOutput;
@@ -19,9 +26,10 @@ struct Snapshot {
 };
 class Session : public std::enable_shared_from_this<Session> {
 public:
-    enum class Mode { Terminal, Exec, Upload };
+    enum class Mode { Terminal, Exec, Upload, Forward };
     Session(std::string hostname, int port, std::string target, Mode mode = Mode::Terminal, int permissions = 0600, uint64_t resumeOffset = 0);
     bool start();
+    void setForwardRule(ForwardRule rule) { forward_ = std::move(rule); }
     void cancel();
     bool trust(const std::string& fingerprint);
     bool authenticate(std::string username, std::string kind, std::string secret, std::string passphrase);
@@ -34,6 +42,7 @@ private:
     void runTerminal();
     void runExec();
     void runUpload();
+    void runForward();
     void openChannel();
     void requireAuthenticationConnection(int code);
     void phase(const std::string& phase, const std::string& message = "");
@@ -48,6 +57,7 @@ private:
     Mode mode_;
     int permissions_;
     uint64_t resumeOffset_;
+    ForwardRule forward_;
     std::mutex mutex_, socketMutex_;
     std::condition_variable changed_;
     std::atomic<bool> stopped_{false};

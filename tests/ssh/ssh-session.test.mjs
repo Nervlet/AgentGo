@@ -5,6 +5,14 @@ import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 const code = compileEts(readFileSync(new URL('../../entry/src/main/ets/core/ssh/SshSessionManager.ets', import.meta.url), 'utf8'));
 const host = { id: 'host', hostname: 'dev.example', port: 22, username: 'dev', authentication: 'password' };
+test('membership blocks only new terminal connections and preserves a live handle and history', async () => {
+  const h = harness(); await h.manager.connect('existing', host, '/'); h.snapshot(1, 'ready', 'SHA256:verified', 'retained');
+  h.manager.setMembershipPolicy(() => { throw new Error('会员需要续订'); });
+  await h.manager.connect('new', host, '/'); assert.equal(h.manager.state('new').phase, 'error');
+  assert.equal(h.handles.size, 1); assert.match(h.manager.state('new').message, /续订/);
+  await h.manager.connect('existing', host, '/'); assert.equal(h.closed.length, 0);
+  assert.deepEqual(Array.from(h.manager.history('existing')), ['retained']); h.manager.dispose();
+});
 function harness(credentials) {
   const callbacks = new Map(); let timer = 0, nextHandle = 0;
   const handles = new Map(), closed = [], writes = [], auth = [], trusts = [], sizes = [], keys = new Map();

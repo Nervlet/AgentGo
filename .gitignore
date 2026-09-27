@@ -9,6 +9,13 @@ node_modules/
 local.properties
 *.log
 
+# Membership server state and merchant credentials must never be committed.
+/packages/membership-server/.env
+/packages/membership-server/data/
+/packages/membership-server/*.sqlite*
+/packages/membership-server/*.p8
+/packages/membership-server/*.key
+
 
 # Local device signing configuration
 /build-profile.json5
