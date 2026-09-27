@@ -8,6 +8,8 @@ import { PortForwardRule, PortForwardView, forwardActive } from '../../../core/f
 import { PortForwardPanelState, PortForwardDraft, PortForwardDraftPatch, draftForwardRule, forwardEndpoint, forwardBrowserUrl } from '../model/PortForwardPanelState';
 import { SshConnectionPane } from '../../connections/components/SshConnectionPane';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
+import { PortForwardEditor } from './PortForwardEditor';
+import { PortForwardRow } from './PortForwardRow';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 @Component
@@ -18,7 +20,6 @@ export struct PortForwardingPane {
   @Prop @Watch('back') backRequest: number = 0;
   onReturnChat: () => void = (): void => {};
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private views: PortForwardView[] = [];
   @State private paneWidth: number = 320;
   @State private error: string = '';
@@ -100,12 +101,6 @@ export struct PortForwardingPane {
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(url); }
     catch (_) { this.error = '无法打开浏览器，可复制地址后手动打开'; }
   }
-  private status(view: PortForwardView): string {
-    if (view.state.requiresInteraction) return '等待认证';
-    if (view.state.phase === 'ready') return '运行中';
-    if (forwardActive(view.state)) return '连接中';
-    return view.state.phase === 'error' ? '连接异常' : '已停止';
-  }
   @Builder private icon(name: string, label: string, id: string, action: () => void) {
     Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name, iconSize: M.iconInline }) }
       .id(id).width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
@@ -130,116 +125,6 @@ export struct PortForwardingPane {
     }.width('100%').constraintSize({ minHeight: M.touchSize }).padding({ left: M.spaceMd, right: M.spaceXs })
       .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
   }
-  @Builder private field(label: string, value: string, placeholder: string, change: (value: string) => void, numeric: boolean = false, validation: string = '') {
-    Column({ space: M.spaceXs }) {
-      Text(label).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
-      TextInput({ text: value, placeholder }).type(numeric ? InputType.Number : InputType.Normal).height(M.touchSize)
-        .fontSize(M.typeBody).borderRadius(M.controlRadius).backgroundColor($r('app.color.component_inset'))
-        .fontColor($r('app.color.text_primary')).onChange(change).accessibilityText(label)
-      if (validation) Text(validation).fontSize(M.typeCaption).fontColor($r('app.color.error_color'))
-    }.width('100%').alignItems(HorizontalAlign.Start)
-  }
-  @Builder private editor(draft: PortForwardDraft) {
-    Column({ space: M.spaceMd }) {
-      Text('映射方向').fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
-      Select([{ value: '本地 · 手机访问远程' }, { value: '远程 · 远程访问手机' }])
-        .id('ports-direction').selected(draft.direction === 'local' ? 0 : 1)
-        .value(draft.direction === 'local' ? '本地 · 手机访问远程' : '远程 · 远程访问手机')
-        .width('100%').height(M.touchSize).font({ size: M.typeBody }).fontColor($r('app.color.text_primary'))
-        .backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
-        .onSelect((index: number): void => this.change({ direction: index === 0 ? 'local' : 'remote' }))
-      this.field(draft.direction === 'local' ? '远程目标端口' : '手机目标端口', draft.targetPort, '例如：3000',
-        (value: string): void => this.change({ targetPort: value }), true, this.error ? this.portError(draft.targetPort) : '')
-      this.field(draft.direction === 'local' ? '手机监听端口' : '远程监听端口', draft.listenPort, '留空时与目标端口相同',
-        (value: string): void => this.change({ listenPort: value }), true, this.error ? this.portError(draft.listenPort, true) : '')
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: M.spaceSm }) {
-          WorkbenchIcon({ name: draft.advanced ? 'chevron-down' : 'chevron-right', iconSize: M.iconInline })
-          Text('高级选项').fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
-        }
-      }.id('ports-advanced').height(M.touchSize).padding(0).backgroundColor(Color.Transparent)
-        .onClick((): void => this.change({ advanced: !draft.advanced })).accessibilityText('高级选项，' + (draft.advanced ? '已展开' : '已折叠'))
-      if (draft.advanced) {
-        this.field('名称（可选）', draft.name, '例如：开发服务', (value: string): void => this.change({ name: value }))
-        this.field(draft.direction === 'local' ? '远程侧目标地址' : '手机侧目标地址', draft.targetHost, '127.0.0.1', (value: string): void => this.change({ targetHost: value }))
-        Row({ space: M.spaceMd }) {
-          Column({ space: M.spaceXs }) {
-            Text('允许外部访问').fontSize(M.typeBody).fontColor($r('app.color.text_primary'))
-            Text(draft.external ? '监听 0.0.0.0，其他设备可以访问。' : '仅限监听端所在设备访问。')
-              .fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          Toggle({ type: ToggleType.Switch, isOn: draft.external }).accessibilityText('允许外部访问映射端口')
-            .onChange((value: boolean): void => this.change({ external: value }))
-        }.width('100%').constraintSize({ minHeight: M.touchSize })
-        if (draft.direction === 'remote' && draft.external) Text('远程对外监听需服务器允许 GatewayPorts，并开放对应防火墙端口。')
-          .fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
-      }
-      if (this.error) Text(this.error).fontSize(M.typeCaption).fontColor($r('app.color.error_color'))
-      Button(draft.existing ? '保存修改' : '保存并启动', { type: ButtonType.Normal })
-        .id('ports-save').height(M.touchSize).width('100%').borderRadius(M.controlRadius).fontSize(M.typeBody)
-        .enabled(!this.host.removed && this.drafts.dirty(this.host.id))
-        .backgroundColor(this.drafts.dirty(this.host.id) ? this.accent : $r('app.color.component_inset'))
-        .fontColor(this.drafts.dirty(this.host.id) ? this.accentContent : $r('app.color.text_muted')).onClick((): void => { this.save(); })
-    }.width('100%').constraintSize({ maxWidth: M.formMaxWidth }).padding(M.spaceMd).alignItems(HorizontalAlign.Start)
-  }
-  @Builder private menu(view: PortForwardView) {
-    Menu() {
-      MenuItem({ content: '复制转发地址' }).onClick((): void => { this.copy(view.rule); })
-      if (view.rule.direction === 'local') MenuItem({ content: '在浏览器中打开（HTTP）' }).enabled(view.state.phase === 'ready')
-        .onClick((): void => { this.openBrowser(view.rule); })
-      MenuItem({ content: '编辑映射' }).enabled(!forwardActive(view.state)).onClick((): void => this.edit(view.rule))
-      MenuItem({ content: '删除映射' }).onClick((): void => this.remove(view.rule))
-    }
-  }
-  @Builder private actions(view: PortForwardView) {
-    Row() {
-      if (this.wide()) this.icon('copy', '复制转发地址', 'ports-copy-' + view.rule.id, (): void => { this.copy(view.rule); })
-      this.icon(view.state.requiresInteraction ? 'key' : forwardActive(view.state) ? 'stop' : 'play',
-        view.state.requiresInteraction ? '完成 SSH 认证' : forwardActive(view.state) ? '停止映射' : '启动映射',
-        'ports-toggle-' + view.rule.id, (): void => this.operate(view))
-      Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'more', iconSize: M.iconInline }) }
-        .id('ports-menu-' + view.rule.id).width(M.touchSize).height(M.touchSize).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText(view.rule.name + '的更多操作').bindMenu(this.menu(view))
-    }
-  }
-  @Builder private port(view: PortForwardView) {
-    Row({ space: M.spaceSm }) {
-      Circle().width(M.spaceSm).height(M.spaceSm)
-        .fill(view.state.phase === 'ready' ? $r('app.color.success_color') : view.state.phase === 'error' ? $r('app.color.error_color') : $r('app.color.text_muted'))
-      Column({ space: M.spaceXs }) {
-        Text(view.rule.listenPort.toString()).fontSize(M.typeBody).fontFamily('monospace').fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text(view.rule.name).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-    }.width('100%')
-  }
-  @Builder private ruleRow(view: PortForwardView) {
-    Column({ space: M.spaceXs }) {
-      Row({ space: M.spaceSm }) {
-        Column() { this.port(view) }.layoutWeight(1)
-        if (this.wide()) {
-          Column({ space: M.spaceXs }) {
-            Text(this.address(view.rule)).fontSize(M.typeCaption).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_primary'))
-            Text(view.rule.direction === 'local' ? '手机 → 远程' : '远程 → 手机').fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-          }.layoutWeight(1.5).alignItems(HorizontalAlign.Start)
-          Text(forwardEndpoint(view.rule.targetHost, view.rule.targetPort)).layoutWeight(1.3).fontSize(M.typeCaption)
-            .fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary'))
-          Text(this.status(view)).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).width(M.touchSize + M.spaceLg)
-        }
-        this.actions(view)
-      }.width('100%')
-      if (!this.wide()) {
-        Row({ space: M.spaceSm }) {
-          Text(view.rule.direction === 'local' ? '手机 → 远程' : '远程 → 手机').fontSize(M.typeCaption).fontColor($r('app.color.text_muted')).layoutWeight(1)
-          Text(this.status(view)).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
-        }.width('100%')
-        Text(this.address(view.rule) + ' → ' + forwardEndpoint(view.rule.targetHost, view.rule.targetPort)).fontSize(M.typeCaption)
-          .fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary')).width('100%')
-      }
-      if (view.state.phase === 'error' || (view.state.phase === 'ready' && view.state.message !== '映射已启动'))
-        Text(view.state.message).fontSize(M.typeCaption).fontColor($r('app.color.error_color')).width('100%')
-    }.id('ports-row-' + view.rule.id).width('100%').padding({ left: M.spaceMd, right: M.spaceXs, top: M.spaceSm, bottom: M.spaceSm })
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
-  }
   @Builder private tableHeader() {
     Row({ space: M.spaceSm }) {
       Text('端口 / 名称').layoutWeight(1).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
@@ -262,7 +147,10 @@ export struct PortForwardingPane {
           onUseSaved: (): void => { PortForwardRuntime.manager().connection(this.authId)?.useSaved(true); },
           onCancel: (): void => { PortForwardRuntime.manager().stop(this.authId); this.authId = ''; } }).layoutWeight(1)
       } else if (this.draft()) {
-        Scroll() { this.editor(this.draft()!) }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
+        Scroll() {
+          PortForwardEditor({ draft: this.draft()!, dirty: this.drafts.dirty(this.host.id), editable: !this.host.removed, error: this.error,
+            onChange: (patch: PortForwardDraftPatch): void => this.change(patch), onSave: (): void => { this.save(); } })
+        }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
       } else {
         if (this.error || PortForwardRuntime.manager().loadError) Text(this.error || PortForwardRuntime.manager().loadError)
           .fontSize(M.typeCaption).fontColor($r('app.color.error_color')).padding(M.spaceMd).width('100%')
@@ -275,7 +163,11 @@ export struct PortForwardingPane {
                 .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
             }.width('100%').padding(M.spaceXl).alignItems(HorizontalAlign.Start)
           }
-          ForEach(this.visibleRules(), (view: PortForwardView) => { ListItem() { this.ruleRow(view) } }, (view: PortForwardView) => view.rule.id)
+          // Each view is an immutable snapshot; replace only rows whose rule or connection state changed.
+          ForEach(this.visibleRules(), (view: PortForwardView) => { ListItem() { PortForwardRow({ view, wide: this.wide(), address: this.address(view.rule),
+            onCopy: (): void => { this.copy(view.rule); }, onOpenBrowser: (): void => { this.openBrowser(view.rule); },
+            onEdit: (): void => this.edit(view.rule), onRemove: (): void => this.remove(view.rule),
+            onOperate: (): void => this.operate(view) }) } }, (view: PortForwardView) => JSON.stringify(view))
         }.layoutWeight(1).width('100%').scrollBar(BarState.Auto)
         Text('映射由当前机器共享；切换会话不停止，断网或重启 App 后需手动启动。')
           .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_muted')).padding(M.spaceMd).width('100%')
