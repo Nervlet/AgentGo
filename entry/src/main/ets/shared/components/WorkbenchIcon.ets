@@ -35,10 +35,12 @@ export struct WorkbenchIcon {
       case 'lock': return 'M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V21 H5 Z M12 14 V17';
       case 'download': return 'M12 3 V15 M7 10 L12 15 L17 10 M4 16 V21 H20 V16';
       case 'upload': return 'M12 16 V4 M7 9 L12 4 L17 9 M4 16 V21 H20 V16';
+      case 'ports':
       case 'link': return 'M10 13 C12 15 15 15 17 13 L20 10 C22 8 22 5 20 3 C18 1 15 1 13 3 L10 6 M14 11 C12 9 9 9 7 11 L4 14 C2 16 2 19 4 21 C6 23 9 23 11 21 L14 18';
       case 'unlink': return 'M8 4 L4 8 Q1 11 4 14 Q7 17 10 14 L11 13 M16 20 L20 16 Q23 13 20 10 Q17 7 14 10 L13 11 M3 3 L21 21';
       case 'history': return 'M3 3 V9 H9 M3 9 A9 9 0 1 1 4 18 M12 7 V12 L16 15';
       case 'search': return 'M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 M15 15 L21 21';
+      case 'stop': return 'M6 6 H18 V18 H6 Z';
       case 'play': return 'M6 3 L21 12 L6 21 Z';
       case 'plus': return 'M12 4 V20 M4 12 H20';
       case 'close': return 'M6 6 L18 18 M6 18 L18 6';

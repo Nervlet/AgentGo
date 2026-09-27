@@ -71,12 +71,12 @@ bool Session::authenticate(std::string username, std::string kind, std::string s
 }
 bool Session::write(std::string data) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (snapshot_.phase != "ready" || inputEofRequested_ || input_.size() + data.size() > 262144) { eraseSecret(data); return false; }
+    if (mode_ == Mode::Forward || snapshot_.phase != "ready" || inputEofRequested_ || input_.size() + data.size() > 262144) { eraseSecret(data); return false; }
     input_ += data; eraseSecret(data); changed_.notify_all(); return true;
 }
 bool Session::finishInput() {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (mode_ == Mode::Terminal || snapshot_.phase != "ready") return false;
+    if (mode_ == Mode::Terminal || mode_ == Mode::Forward || snapshot_.phase != "ready") return false;
     inputEofRequested_ = true; changed_.notify_all(); return true;
 }
 void Session::resize(int columns, int rows) {
@@ -237,7 +237,8 @@ void Session::run() {
             phase("auth", "认证失败，请检查用户名、凭据或服务器允许的认证方式");
         }
         if (stopped_) throw std::runtime_error("连接已取消");
-        if (mode_ == Mode::Upload) runUpload();
+        if (mode_ == Mode::Forward) runForward();
+        else if (mode_ == Mode::Upload) runUpload();
         else { openChannel(); if (mode_ == Mode::Exec) runExec(); else runTerminal(); }
         if (stopped_) phase("closed", "已断开");
     } catch (const std::exception& error) { phase(stopped_ ? "closed" : "error", stopped_ ? "已断开" : error.what()); }

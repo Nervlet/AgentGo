@@ -133,7 +133,7 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
 
 function validTool(tool: ToolSession): boolean {
   return !!tool && typeof tool.id === 'string' && tool.id.length > 0 &&
-    (tool.kind === 'terminal' || tool.kind === 'diff' || tool.kind === 'git' || tool.kind === 'tree' || tool.kind === 'file') &&
+    (tool.kind === 'terminal' || tool.kind === 'diff' || tool.kind === 'git' || tool.kind === 'tree' || tool.kind === 'file' || tool.kind === 'ports') &&
     typeof tool.label === 'string' && typeof tool.input === 'string' &&
     typeof tool.output === 'string' && typeof tool.filePath === 'string';
 }

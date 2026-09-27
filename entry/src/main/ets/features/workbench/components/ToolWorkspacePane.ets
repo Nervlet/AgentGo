@@ -1,3 +1,6 @@
+import { PortForwardingPane } from '../../workspace/components/PortForwardingPane';
+import { PortForwardPanelState } from '../../workspace/model/PortForwardPanelState';
+import { CredentialInfo } from '../../../core/credentials/Credential';
 import { RemoteWorkspacePane } from '../../workspace/components/RemoteWorkspacePane';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { TerminalPane } from '../../terminal/components/TerminalPane';
@@ -17,6 +20,8 @@ export struct ToolWorkspacePane {
   @StorageProp('appAccentBackground') private accentBackground: string = '#EAF0FF';
   @Prop @Watch('onWorkspaceChanged') workspace: ProjectWorkspace;
   @Prop task: TaskSession;
+  @Prop credentials: CredentialInfo[] = [];
+  @ObjectLink portForwardDrafts: PortForwardPanelState;
   @Prop host: HostProfile;
   @Prop paneVisible: boolean = true;
   @Prop terminalFocusTarget: string = '';
@@ -100,6 +105,7 @@ export struct ToolWorkspacePane {
   }
 
   private toolIcon(kind: ToolKind): string {
+    if (kind === 'ports') return 'link';
     if (kind === 'diff') return 'diff';
     if (kind === 'git') return 'git';
     if (kind === 'tree') {
@@ -375,10 +381,15 @@ export struct ToolWorkspacePane {
             .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : 0 })
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
           RemoteWorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host,
-            kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal',
+            kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal' && this.activeKind() !== 'ports',
             topReserved: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 96 : 0,
             onManageCredentials: this.onManageWorkspaceCredentials })
-            .width('100%').height('100%').visibility(this.activeKind() === 'terminal' ? Visibility.Hidden : Visibility.Visible)
+            .width('100%').height('100%').visibility(this.activeKind() === 'terminal' || this.activeKind() === 'ports' ? Visibility.Hidden : Visibility.Visible)
+          PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts,
+            backRequest: this.portForwardDrafts.backRequest, onReturnChat: this.onReturnChat })
+            .width('100%').height('100%')
+            .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 44 : 0 })
+            .visibility(this.activeKind() === 'ports' ? Visibility.Visible : Visibility.Hidden)
           if (!this.fullscreen && this.railHidden && this.activeKind() !== 'terminal' ) {
             Row() {
               this.restoreTabsButton()

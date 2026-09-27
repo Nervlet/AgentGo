@@ -1,3 +1,4 @@
+import { PortForwardRuntime } from '../core/forwarding/PortForwardRuntime';
 import { MembershipRuntime } from './MembershipRuntime';
 import { SshRuntime } from '../core/ssh/SshRuntime';
 import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
@@ -73,6 +74,7 @@ export class ApplicationRuntime {
     if (ApplicationRuntime.state) return;
     MembershipRuntime.configure(context);
     SshRuntime.configure(context);
+    PortForwardRuntime.configure(context, (): void => MembershipRuntime.assertAccess());
     SshRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
     AgentRuntime.configure(context); LocalAgentRuntime.configure(context);
     AgentRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
@@ -82,6 +84,7 @@ export class ApplicationRuntime {
     PluginService.initialize(context); MachineInstructionsRuntime.configure(context);
     ApplicationRuntime.unsubscribeTargets = state.subscribe((value: PersistedWorkbench): void => {
       PluginService.setHosts(value.hosts);
+      PortForwardRuntime.manager().setHosts(value.hosts);
       if(state.isReady()&&!ApplicationRuntime.wasReady){ApplicationRuntime.wasReady=true;ApplicationRuntime.applyExecution();}
       if(state.isReady())LocalAgentRuntime.manager().restoreTasks(value.tasks);
     });
@@ -109,6 +112,7 @@ export class ApplicationRuntime {
     if (!ApplicationRuntime.naming) throw new Error('自动命名尚未就绪'); return ApplicationRuntime.naming;
   }
   static dispose(): void {
+    PortForwardRuntime.dispose();
     ApplicationRuntime.wasReady=false;
     ApplicationRuntime.execution?.dispose();ApplicationRuntime.execution=undefined;CredentialRuntime.backgroundExecution(false);
     if(ApplicationRuntime.jobListener)AgentRuntime.manager().unsubscribe(ApplicationRuntime.jobListener);ApplicationRuntime.jobListener=undefined;

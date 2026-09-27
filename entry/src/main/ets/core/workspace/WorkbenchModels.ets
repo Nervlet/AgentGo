@@ -5,7 +5,7 @@ import { AgentContentBlock, AgentMessageStatus, AgentImageInput } from '../agent
 
 export const CURRENT_WORKBENCH_VERSION: number = 4;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
-export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'file';
+export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'file' | 'ports';
 
 export interface ChatMessage {
   id: string;
@@ -281,6 +281,7 @@ export function newProjectTask(project: ProjectProfile, location: ProjectLocatio
 }
 
 function toolLabel(kind: ToolKind): string {
+  if (kind === 'ports') return '端口';
   if (kind === 'diff') {
     return '改动';
   }
@@ -299,6 +300,7 @@ export function toolRailEntries(): ToolRailEntry[] {
     { id: 'tree-group', kind: 'tree', label: '文件浏览' },
     { id: 'diff-group', kind: 'diff', label: 'Diff' },
     { id: 'git-group', kind: 'git', label: 'Git 图' },
+    { id: 'ports-group', kind: 'ports', label: '端口' },
     { id: TERMINAL_GROUP_ID, kind: 'terminal', label: '终端' }
   ];
 }

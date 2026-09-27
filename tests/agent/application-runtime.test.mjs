@@ -11,6 +11,7 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
  class ApplicationService {constructor(context){this.context=context;}async execute(name){return {name,ready:this.context.ready(),hosts:this.context.snapshot().hosts.map(host=>host.id)};}}
  class ApplicationSettings {terminal(){return {fontId:'default',fontSize:14};}saveTerminal(){}}
  const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
+  '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),dispose(){}}},
   './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
   '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({setMembershipPolicy(){}})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
@@ -41,6 +42,7 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
   class ApplicationSettings {terminal(){return {fontId:'default',fontSize:14};}saveTerminal(){}}
   class ApplicationService {constructor(context){this.context=context;}execute(){return Promise.resolve(this.context.ready());}}
   const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
+  '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),dispose(){}}},
   './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
   '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({setMembershipPolicy(){}})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
