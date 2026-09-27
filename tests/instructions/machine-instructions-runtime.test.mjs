@@ -40,6 +40,7 @@ function harness(plans = [], timeout = false) {
     '../ssh/KnownHostsStore': { KnownHostsStore: class { kind = 'known-hosts'; } },
     '../credentials/CredentialRuntime': { CredentialRuntime: { configure() { configured++; }, connections() { credentialAccess++; return { kind: 'saved-credentials' }; } } },
     './MachineInstructionsModels': models, './MachineInstructionsProtocol': protocol,
+    '../../shared/model/RuntimeEnvironment': {REMOTE_ENVIRONMENT:'stable'},
     './LocalInstructionsStore': {LocalInstructionsStore: class {async read(){return {...document('local rules'),path:'/app/AGENTS.md'};} async write(content){return {...document(content),path:'/app/AGENTS.md'};}}}
   }, { setTimeout: timeout ? (callback => setTimeout(callback, 1)) : setTimeout, clearTimeout });
   runtime.configure({ filesDir: '/app' });

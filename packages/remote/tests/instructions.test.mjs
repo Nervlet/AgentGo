@@ -17,3 +17,19 @@ test('invalid or oversized machine guidance leaves valid project guidance availa
  for(const content of [Buffer.from([255]),Buffer.alloc(128*1024+1,'x'),Buffer.from('null\0')]){fs.writeFileSync(machine,content);assert.deepEqual(agentInstructions(f.cwd,f.home).map(v=>v.path),[project]);}
  fs.unlinkSync(machine);fs.symlinkSync(project,machine);assert.deepEqual(agentInstructions(f.cwd,f.home).map(v=>v.path),[project]);
 });
+
+import {remoteEnvironment} from '../src/environment.mjs';
+import {resourcePaths} from '../src/session-resources.mjs';
+test('environment scopes isolate machine instructions and resources while retaining project files',t=>{
+ const f=fixture(t),stable=remoteEnvironment('stable',f.home),dev=remoteEnvironment('dev',f.home);
+ for(const [scope,content] of [[stable,'stable'],[dev,'dev']]){
+  const dir=path.join(scope.resourceHome,'.pi/agent');fs.mkdirSync(path.join(dir,'prompts'),{recursive:true});
+  fs.writeFileSync(path.join(dir,'AGENTS.md'),content);fs.writeFileSync(path.join(dir,'prompts','hello.md'),content);
+ }
+ fs.writeFileSync(path.join(f.cwd,'AGENTS.md'),'project');
+ assert.deepEqual(agentInstructions(f.cwd,dev.resourceHome).map(v=>v.content),['dev','project']);
+ assert.deepEqual(agentInstructions(f.cwd,stable.resourceHome).map(v=>v.content),['stable','project']);
+ assert.ok(resourcePaths(f.cwd,dev.resourceHome).prompts.every(p=>p.startsWith(fs.realpathSync(dev.root))));
+ assert.ok(resourcePaths(f.cwd,stable.resourceHome).prompts.every(p=>!p.startsWith(fs.realpathSync(dev.root))));
+ assert.notEqual(stable.dataDir,dev.dataDir);assert.throws(()=>remoteEnvironment('unknown',f.home));
+});

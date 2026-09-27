@@ -60,6 +60,8 @@ node scripts/build-hap.mjs
 
 `default` 产品仍为 `com.nervlet.agentgo`；`dev` 产品为 `com.nervlet.agentgo.dev`，桌面显示 **AgentGo Dev**，可与稳定版共存。两者复用源码，本地数据和凭据独立；Dev 默认关闭会员接入，不用于测试稳定版的华为账号或支付。已有 `build-profile.json5` 需要从示例补入 `dev` 产品及 `entry@dev` 关联，保留原签名配置。
 
+正式版使用远程 `~/.agentgo/remote`，Dev 使用 `~/.agentgo-dev/remote`，分别保存运行组件、会话、插件设置和后台任务，并连接各自的守护进程。机器级指令、Skills 和快捷命令在正式版使用 `~/.pi/agent`，Dev 使用 `~/.agentgo-dev/.pi/agent`；Dev 不自动复制正式版历史或凭据。项目目录里的 `AGENTS.md`、`.pi` 和源码仍属于所选项目，两个 Agent 并行修改时应使用不同 Git worktree。
+
 用稳定版连接构建机器，在右侧「端口」新增 **远程** 映射：远程监听 `127.0.0.1:13379`，手机侧目标填写开发者选项当前显示的无线调试 IP 和端口，保持「允许外部访问」关闭。无线调试地址变化后需更新规则；首次 HDC 连接需在手机确认构建机器的授权。
 
 ```sh

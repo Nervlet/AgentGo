@@ -4,6 +4,7 @@ export const INSTRUCTIONS_RESPONSE_PREFIX: string = 'AGENTGO_INSTRUCTIONS_V1\t';
 export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "import sys, os, json, stat, hashlib, tempfile, fcntl, time",
   "LIMIT = 128 * 1024",
+  "ENVIRONMENT = sys.argv[1] if len(sys.argv) > 1 else 'stable'",
   "PREFIX = 'AGENTGO_INSTRUCTIONS_V1\\t'",
   "class Failure(Exception):",
   "    def __init__(self, code, message):",
@@ -61,7 +62,8 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "    if not os.path.isabs(home) or not os.path.isdir(home):",
   "        fail('INVALID_TARGET', 'SSH 登录用户的主目录不可用')",
   "    directory = home",
-  "    for part in ('.pi', 'agent'):",
+  "    parts = ('.agentgo-dev', '.pi', 'agent') if ENVIRONMENT == 'dev' else ('.pi', 'agent')",
+  "    for part in parts:",
   "        directory = os.path.join(directory, part)",
   "        if create:",
   "            try: os.mkdir(directory, 0o700)",
@@ -71,7 +73,7 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "        except FileNotFoundError:",
   "            continue",
   "        if not stat.S_ISDIR(info.st_mode):",
-  "            fail('INVALID_TARGET', '机器指令目录不是普通目录，请检查 ~/.pi/agent')",
+  "            fail('INVALID_TARGET', '机器指令目录不是普通目录，请检查当前环境的机器指令路径')",
   "    return directory",
   "",
   "def execute(request):",
@@ -95,7 +97,7 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "    if not isinstance(expected, str) or (expected != 'missing' and not (expected.startswith('sha256:') and len(expected) == 71 and all(ch in '0123456789abcdef' for ch in expected[7:]))):",
   "        fail('INVALID_REVISION', '请先读取当前 AGENTS.md，再保存修改')",
   "    machine_directory(create=True)",
-  "    lock_directory = os.path.expanduser('~/.agentgo/instructions-locks')",
+  "    lock_directory = os.path.expanduser('~/.agentgo-dev/instructions-locks' if ENVIRONMENT == 'dev' else '~/.agentgo/instructions-locks')",
   "    os.makedirs(lock_directory, mode=0o700, exist_ok=True)",
   "    if os.path.islink(lock_directory) or not os.path.isdir(lock_directory):",
   "        fail('LOCK_FAILED', '无法安全创建指令文件锁')",
@@ -161,8 +163,9 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
 interface InstructionsReplyError { code: string; message: string; }
 interface InstructionsReply { document?: MachineInstructionsDocument; error?: InstructionsReplyError; }
 
-export function instructionsCommand(): string {
-  return "python3 -c '" + INSTRUCTIONS_REMOTE_SCRIPT.split("'").join("'\\''") + "'";
+export function instructionsCommand(environment: string = 'stable'): string {
+  if (environment !== 'stable' && environment !== 'dev') throw new Error('机器指令环境无效');
+  return "python3 -c '" + INSTRUCTIONS_REMOTE_SCRIPT.split("'").join("'\\''") + "' " + environment;
 }
 export function parseInstructionsReply(output: string): MachineInstructionsDocument {
   const lines = output.split('\n').filter((line: string) => line.startsWith(INSTRUCTIONS_RESPONSE_PREFIX));

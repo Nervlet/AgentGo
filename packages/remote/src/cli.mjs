@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import net from 'node:net';
-import path from 'node:path';
-import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runtimePaths } from './paths.mjs';
-import { workerEnvironment } from './environment.mjs';
+import { workerEnvironment, remoteEnvironment } from './environment.mjs';
 import { startDaemon, VERSION } from './daemon.mjs';
 const self=fileURLToPath(import.meta.url);
 const args=process.argv.slice(2);
@@ -14,17 +12,20 @@ if(args[0]==='--version'){process.stdout.write(VERSION+'\n');}
 else if(args[0]==='health'){process.stdout.write(JSON.stringify({version:VERSION,node:process.versions.node,platform:process.platform,arch:process.arch,protocolVersion:1})+'\n');}
 else {
   const dataIndex=args.indexOf('--data-dir');
-  const dataDir=dataIndex>=0?args[dataIndex+1]:path.join(os.homedir(),'.agentgo','remote','data');
-  if(!dataDir||!['bridge','daemon'].includes(args[0])){process.stderr.write('Usage: node src/cli.mjs bridge|daemon [--data-dir PATH]\n');process.exitCode=2;}
+  const environmentIndex=args.indexOf('--environment');
+  const environment=environmentIndex>=0?args[environmentIndex+1]:'stable';
+  const validEnvironment=['stable','dev'].includes(environment);
+  const dataDir=dataIndex>=0?args[dataIndex+1]:validEnvironment?remoteEnvironment(environment).dataDir:undefined;
+  if(!validEnvironment||!dataDir||!['bridge','daemon'].includes(args[0])){process.stderr.write('Usage: node src/cli.mjs bridge|daemon [--environment stable|dev] [--data-dir PATH]\n');process.exitCode=2;}
   else if(args[0]==='daemon'){
-    try {const daemon=await startDaemon({dataDir});if(!daemon)process.exitCode=0;else {const stop=()=>{void daemon.close().then(()=>{process.exitCode=0;});};process.on('SIGTERM',stop);process.on('SIGINT',stop);}}
+    try {const daemon=await startDaemon({dataDir,environment});if(!daemon)process.exitCode=0;else {const stop=()=>{void daemon.close().then(()=>{process.exitCode=0;});};process.on('SIGTERM',stop);process.on('SIGINT',stop);}}
     catch {process.stderr.write('Nervlet daemon could not start. Check data directory and process state.\n');process.exitCode=1;}
   } else {
     try {
       const paths=runtimePaths(dataDir);
       let socket=await connect(paths.socket).catch(()=>null);
       if(!socket){
-        const child=spawn(process.execPath,[self,'daemon','--data-dir',paths.data],{detached:true,stdio:'ignore',env:workerEnvironment()});
+        const child=spawn(process.execPath,[self,'daemon','--environment',environment,'--data-dir',paths.data],{detached:true,stdio:'ignore',env:workerEnvironment()});
         child.on('error',()=>{});child.unref();
         const deadline=Date.now()+10000;
         while(!socket&&Date.now()<deadline){await new Promise(resolve=>setTimeout(resolve,80));socket=await connect(paths.socket).catch(()=>null);}

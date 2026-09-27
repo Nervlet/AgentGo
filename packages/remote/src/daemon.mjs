@@ -11,7 +11,8 @@ import { fail, text, cursor, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
-export const VERSION = '0.1.19';
+import { remoteEnvironment } from './environment.mjs';
+export const VERSION = '0.1.20';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -31,8 +32,9 @@ function acquireLock(paths) {
     }finally{fs.unlinkSync(reaper);}
   }finally{fs.unlinkSync(claim);}
 }
-export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=checkCredentials}={}) {
+export async function startDaemon({dataDir,environment='stable',runOptions={},pluginOptions={},check=checkCredentials}={}) {
   process.umask(0o077);
+  const scope=remoteEnvironment(environment);
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
   const sockets=new Set();let closing=false;
@@ -42,7 +44,7 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
     store=new EventStore(paths.data);store.recoverInterrupted();
     plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>runs?.isBusy()??false});
-    runs=new RunService(store,{...runOptions,pluginEnvironment:()=>plugins.environment()});
+    runs=new RunService(store,{...runOptions,resourceHome:scope.resourceHome,pluginEnvironment:()=>plugins.environment()});
     commands=new CommandJobService(paths.data,{environment:()=>plugins.environment()});
     titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
     server=net.createServer(socket=>{
@@ -64,7 +66,7 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
             case 'hello':
               if(p.protocolVersion!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:1,version:VERSION,pid:process.pid,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:1,version:VERSION,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;
@@ -96,7 +98,7 @@ export async function startDaemon({dataDir,runOptions={},pluginOptions={},check=
               result={snapshot:store.snapshot(p.sessionId),replayed:events.length};break;
             }
             case 'session.unsubscribe':subscribed.delete(p.sessionId);result={unsubscribed:true};break;
-            case 'session.resources':{const snapshot=store.snapshot(p.sessionId);result=await sessionResources({cwd:snapshot.cwd,sessionDir:store.directory(snapshot.sessionId)});break;}
+            case 'session.resources':{const snapshot=store.snapshot(p.sessionId);result=await sessionResources({cwd:snapshot.cwd,resourceHome:scope.resourceHome,sessionDir:store.directory(snapshot.sessionId)});break;}
             case 'run.start':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
             case 'run.enqueue':result=runs.enqueue(p);break;
             case 'run.queueCancel':result=runs.cancelQueued(p);break;

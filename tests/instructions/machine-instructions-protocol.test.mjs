@@ -96,3 +96,19 @@ test('reply parser never treats malformed or inconsistent responses as an empty 
   for (const output of ['', 'banner only', prefix + '{', prefix + '{}', prefix + JSON.stringify({ document: { path: '/a/AGENTS.md', content: '', exists: true, revision: 'missing' } })]) assert.throws(() => protocol.parseInstructionsReply(output));
   assert.equal(protocol.parseInstructionsReply('login banner\n' + prefix + JSON.stringify({ document: { path: '/a/AGENTS.md', content: '', exists: false, revision: 'missing' } }) + '\n').exists, false);
 });
+
+test('Dev machine writes and locks remain separate from stable and project instructions',t=>{
+ const f=fixture(t);fs.writeFileSync(f.file,'stable rules');
+ const command=protocol.instructionsCommand('dev');
+ const run=request=>{
+  const result=spawnSync('/bin/sh',['-c',command],{input:JSON.stringify(request),encoding:'utf8',env:{...process.env,HOME:f.home}});
+  assert.equal(result.status,0,result.stderr);return protocol.parseInstructionsReply(result.stdout);
+ };
+ const before=run({action:'read'});assert.equal(before.exists,false);
+ assert.equal(before.path,path.join(f.home,'.agentgo-dev/.pi/agent/AGENTS.md'));
+ run({action:'write',content:'dev rules',expectedRevision:'missing'});
+ assert.equal(run({action:'read'}).content,'dev rules');assert.equal(fs.readFileSync(f.file,'utf8'),'stable rules');
+ assert.ok(fs.existsSync(path.join(f.home,'.agentgo-dev/instructions-locks')));
+ assert.equal(fs.existsSync(path.join(f.home,'.agentgo/instructions-locks')),false);
+ assert.throws(()=>protocol.instructionsCommand('unknown'));
+});

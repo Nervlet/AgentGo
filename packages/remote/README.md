@@ -35,6 +35,8 @@ node src/cli.mjs bridge --data-dir ~/.agentgo/remote/data
 npm test
 ~~~
 
+The App selects `--environment stable` or `--environment dev` by its bundle identity. The default data directories are `~/.agentgo/remote/data` and `~/.agentgo-dev/remote/data`; each has its own daemon/socket, sessions, deletion records, plugin settings and command jobs. Dev loads machine instructions, skills and prompts from `~/.agentgo-dev/.pi/agent` while stable keeps `~/.pi/agent`. The SSH user home and project directory are unchanged. Workspace exclusion is local to each daemon: use separate Git worktrees for simultaneous edits across environments.
+
 The first two commands do not load Pi. hello.sdkReady checks both installed package versions; a missing dependency yields SDK_MISSING on a new run, never an artificial response. Full module-load validation is the release check-sdk command.
 
 ## State, disconnection and execution
@@ -49,7 +51,7 @@ server.shutdownIfIdle rejects active tasks and recovering worker leases. Install
 
 The App supplies an explicit API Key, or a short-lived OAuth access token for the OAuth-only openai-codex provider. It travels inside SSH and local IPC, is not placed in argv, journal, credential files or tool environment, and disappears when the per-run worker exits. Inherited model environment, NODE_OPTIONS, old Pi auth.json/models.json and user packages are excluded. Known-Key redaction also covers split streaming tokens and finalized Pi messages. This protects application storage; it does not isolate the task from a trusted SSH account's OS privileges or hide process memory from that account.
 
-Only inline maintained extension factories load. An isolated resource loader explicitly receives bounded Markdown skills and prompts from the project's .pi/ directory and the login user's ~/.pi/agent/ directory; project entries take precedence. Machine ~/.pi/agent/AGENTS.md and project AGENTS.md are loaded as bounded UTF-8 text. Project settings, package manifests and external extensions are not executed or automatically installed. Remote OAuth login/refresh and remote credential persistence are not implemented.
+Only inline maintained extension factories load. An isolated resource loader explicitly receives bounded Markdown skills and prompts from the project's .pi/ directory and the selected environment's machine resource directory (see above); project entries take precedence. Machine AGENTS.md and project AGENTS.md are loaded as bounded UTF-8 text. Project settings, package manifests and external extensions are not executed or automatically installed. Remote OAuth login/refresh and remote credential persistence are not implemented.
 
 All 40 API-Key-capable providers in the pinned Pi SDK and the OAuth-only `openai-codex` provider are available through `src/provider-catalog.mjs`; arbitrary OpenAI-compatible providers are excluded. Pi's native protocol, reasoning, limits, authentication headers and model-specific endpoints remain intact. An empty optional endpoint keeps the native model endpoint. Azure requires an explicit resource endpoint and supports deployment/API-version configuration; Cloudflare requires account/gateway identifiers; Bedrock uses a bearer key and explicit region; Vertex uses its Express API Key path. These public configuration fields are scoped to the request, while the key stays in memory. Providers such as GitHub Copilot still require the token type accepted by their native API; ordinary GitHub personal access tokens are not a replacement.
 

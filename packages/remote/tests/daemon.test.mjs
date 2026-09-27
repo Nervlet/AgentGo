@@ -198,3 +198,30 @@ test('command RPC prepares the configured proxy once, needs no Pi session and su
  for(let n=0;n<100;n++){result=(await second.call('command.read',{jobId:'job-rpc'})).commandJob;if(result.status==='completed')break;await new Promise(resolve=>setTimeout(resolve,30));}
  assert.equal(result.status,'completed');assert.equal(result.output,'offline-result');assert.equal(daemon.store.list().length,0);assert.equal(daemon.runs.active.size,0);
 });
+
+test('stable and Dev daemons isolate identical session IDs, deletion, plugins and worker resource homes',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-environments-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const daemons=[],clients=[],children=[];
+ for(const environment of ['stable','dev']){
+  const child=new Child();children.push(child);
+  const daemon=await startDaemon({dataDir:path.join(root,environment),environment,runOptions:{sdkReady:()=>true,workerFactory:()=>child}});
+  daemons.push(daemon);t.after(()=>daemon.close());
+  const client=await connect(daemon.paths.socket);clients.push(client);t.after(()=>client.socket.destroy());
+  assert.equal((await client.call('hello',{protocolVersion:1})).environment,environment);
+  await client.call('session.ensure',{sessionId:'same-id',projectId:'project',cwd:root,title:environment});
+ }
+ assert.notEqual(daemons[0].paths.socket,daemons[1].paths.socket);
+ for(let i=0;i<2;i++){
+  await clients[i].call('run.start',{sessionId:'same-id',requestId:'same-request',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'test'}});
+  assert.equal(children[i].sent[0].resourceHome,i===0?os.homedir():path.join(os.homedir(),'.agentgo-dev'));
+  children[i].emit('message',{type:'end'});children[i].emit('exit',0);
+ }
+ assert.notEqual(daemons[0].store.directory('same-id'),daemons[1].store.directory('same-id'));
+ const dev=clients[1],stable=clients[0];
+ await dev.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:false,mode:'rule'}});
+ assert.equal(fs.existsSync(path.join(root,'dev/plugins/network-proxy/settings.json')),true);
+ assert.equal(fs.existsSync(path.join(root,'stable/plugins/network-proxy/settings.json')),false);
+ await dev.call('session.delete',{sessionId:'same-id',projectId:'project',cwd:root});
+ assert.equal((await dev.call('session.list')).sessions.length,0);
+ assert.equal((await stable.call('session.list')).sessions[0].title,'stable');
+});

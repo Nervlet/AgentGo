@@ -1,3 +1,4 @@
+import { REMOTE_ENVIRONMENT } from '../../shared/model/RuntimeEnvironment';
 import { LocalInstructionsStore } from './LocalInstructionsStore';
 import { common } from '@kit.AbilityKit';
 import { SshExecChannel, SshExecResult } from '../ssh/SshExecChannel';
@@ -81,7 +82,7 @@ export class MachineInstructionsRuntime {
     this.channels.add(channel);
     try {
       const operation = (async (): Promise<SshExecResult> => {
-        await channel.open(target.host!, instructionsCommand()); await channel.ready;
+        await channel.open(target.host!, instructionsCommand(REMOTE_ENVIRONMENT)); await channel.ready;
         if (this.closed) throw new MachineInstructionsError('CLOSED', '机器指令读取已取消，请重试');
         const transfer = (async (): Promise<SshExecResult> => {
           await channel.send(JSON.stringify(request)); await channel.finishInput(); return await channel.done;

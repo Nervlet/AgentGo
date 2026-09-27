@@ -1,3 +1,4 @@
+import { MACHINE_INSTRUCTIONS_PATH } from '../../../shared/model/RuntimeEnvironment';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { common } from '@kit.AbilityKit';
 import { inputMethod } from '@kit.IMEKit';
@@ -273,7 +274,7 @@ export struct AgentsInstructionsPage {
         .enabled(!this.saving() && !this.leaveConfirm).onSelect((index: number) => this.selectMachine(index))
       Row({ space: 8 }) {
         WorkbenchIcon({ name: 'file', iconSize: 17, color: this.accent })
-        Text(this.loaded ? this.original.path : this.targetId === 'local' ? '本机应用存储 / AGENTS.md' : '~/.pi/agent/AGENTS.md')
+        Text(this.loaded ? this.original.path : this.targetId === 'local' ? '本机应用存储 / AGENTS.md' : MACHINE_INSTRUCTIONS_PATH)
           .fontSize(12).lineHeight(18).fontFamily('monospace').fontColor($r('app.color.text_secondary')).layoutWeight(1).copyOption(CopyOptions.LocalDevice)
       }.width('100%')
       Text(this.targetId === 'local' ? '用于本机运行的所有全局会话。' : '用于这台机器当前 SSH 登录用户的所有项目会话。')

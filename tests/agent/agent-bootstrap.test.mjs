@@ -7,7 +7,8 @@ class Decoder {decodeToString(bytes){return new TextDecoder().decode(bytes);}}
 const util={TextDecoder:Decoder,generateRandomUUID:()=> '12345678-1234-1234-1234-123456789abc'};
 class UploadStore { token(){return '12345678-1234-1234-1234-123456789abc';} forget(){} }
 const cacheApi=loadEts('entry/src/main/ets/core/agent/RemoteInstallationCache.ets',{'@kit.ArkTS':{util},'@kit.CoreFileKit':{fileIo:{}}});
-const dependencies={'@kit.ArkTS':{util},'./RemoteInstallationCache':cacheApi,'./RemoteUploadStore':{RemoteUploadStore:UploadStore}};
+const environment=loadEts('entry/src/main/ets/shared/model/RuntimeEnvironment.ets',{'BuildProfile':{BUNDLE_NAME:'com.nervlet.agentgo'}});
+const dependencies={'../../shared/model/RuntimeEnvironment':environment,'@kit.ArkTS':{util},'./RemoteInstallationCache':cacheApi,'./RemoteUploadStore':{RemoteUploadStore:UploadStore}};
 const api=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',dependencies,{setTimeout,clearTimeout,setInterval,clearInterval});
 const {remoteShellQuote,remoteExecCommand,parseRemoteProbe,remoteVersionDirectory,remoteInstallScript,selectRemoteTarget,remoteBridgeCommand,REMOTE_INSTALLATION_MISSING_SENTINEL,REMOTE_INSTALLATION_MISSING_EXIT_CODE}=api;
 const target={platform:'darwin-arm64',asset:'remote/test.tar.gz',sha256:'a'.repeat(64),size:3};
@@ -15,7 +16,7 @@ const manifest={format:1,version:'0.1.0',targets:[target]};
 const host={id:'host',hostname:'test',port:22,username:'user',authentication:'privateKey',credentialId:'credential-1'};
 function harness(results=[],options={}) {
   const calls=[],channels=[],resourceReads=[],timings=[],progress=[];let index=0;const timers=[];
-  const {RemoteBootstrap}=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',dependencies,options.timers?{setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},setInterval,clearInterval}:{setTimeout,clearTimeout,setInterval,clearInterval});
+  const {RemoteBootstrap}=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',{...dependencies,...(options.environment?{'../../shared/model/RuntimeEnvironment':options.environment}:{})},options.timers?{setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},setInterval,clearInterval}:{setTimeout,clearTimeout,setInterval,clearInterval});
   const factory=()=>{
     const config=results[index++]||{},entry={closed:0,eof:0,writes:0,opened:false};channels.push(entry);
     const channel={
@@ -150,7 +151,7 @@ test('optional plugin release invalidates legacy runtime caches and returns the 
  for (const legacyVersion of ['0.1.5','0.1.6','0.1.8']) {
   const cache=cacheHarness(cachedRecord({version:legacyVersion}));
   const h=harness([{stdout:probe},{stdout:target.sha256}],{cache,manifest:{...manifest,version:REMOTE_VERSION}});
-  assert.equal(REMOTE_VERSION,'0.1.19');
+  assert.equal(REMOTE_VERSION,'0.1.20');
   assert.equal(await h.bootstrap.cached(host),undefined);
   assert.equal(h.calls.length,0);
   const prepared=await h.bootstrap.prepare(host);
@@ -195,7 +196,7 @@ test('bridge guard uses exact sentinel only for a missing or incomplete installa
   await fs.writeFile(path.join(f.destination,'.ready'),f.hash);
   const ready=spawnSync('/bin/sh',['-c',command],{encoding:'utf8'});
   assert.equal(ready.status,0,ready.stderr);assert.equal(ready.stderr,'');
-  assert.deepEqual(ready.stdout.trimEnd().split('\n'),[path.join(f.destination,'packages/remote/src/cli.mjs'),'bridge','--data-dir',path.join(base,'data')]);
+  assert.deepEqual(ready.stdout.trimEnd().split('\n'),[path.join(f.destination,'packages/remote/src/cli.mjs'),'bridge','--environment','stable','--data-dir',path.join(base,'data')]);
   await fs.writeFile(path.join(f.destination,'bin/node'),'#!/bin/sh\nprintf %s "bridge failure" >&2\nexit 23\n',{mode:0o700});
   const failed=spawnSync('/bin/sh',['-c',command],{encoding:'utf8'});
   assert.equal(failed.status,23);assert.equal(failed.stderr,'bridge failure');
@@ -273,4 +274,18 @@ test('progress reports acknowledged bytes and excludes resumed bytes from the me
   const text=api.remoteUploadProgress(30*1048576,75*1048576,20*1048576,20000);
   assert.match(text,/40%/);assert.match(text,/30.0 \/ 75.0 MB/);assert.match(text,/512 KB\/s/);assert.match(text,/1分30秒/);
   assert.match(api.remoteUploadProgress(20*1048576,75*1048576,20*1048576,0),/断点/);
+});
+
+test('Dev cached and freshly prepared bridges always select the Dev root, even in debug stable builds',async()=>{
+ const dev=loadEts('entry/src/main/ets/shared/model/RuntimeEnvironment.ets',{'BuildProfile':{BUNDLE_NAME:'com.nervlet.agentgo.dev',DEBUG:true}});
+ assert.equal(environment.REMOTE_ENVIRONMENT,'stable');assert.equal(dev.REMOTE_ENVIRONMENT,'dev');
+ const record={key:cacheApi.remoteInstallationKey(host),home:'/Users/test',platform:target.platform,version:manifest.version,sha256:target.sha256,verifiedAt:1};
+ for(const scope of [environment,dev]){
+  const h=harness([{stdout:probe},{stdout:target.sha256}],{environment:scope,cache:{get(){return record;}}});
+  const prepared=await h.bootstrap.prepare(host),cached=await h.bootstrap.cached(host);
+  assert.equal(cached.command,prepared.command);
+  assert.ok(cached.command.includes(scope.remoteAppDirectory('/Users/test')+'/remote/data'));
+  assert.ok(cached.command.includes('--environment '+scope.REMOTE_ENVIRONMENT));
+  if(scope===dev)assert.ok(!cached.command.includes('/.agentgo/'));
+ }
 });

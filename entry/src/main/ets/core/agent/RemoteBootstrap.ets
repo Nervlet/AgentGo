@@ -1,4 +1,5 @@
 import { RemoteUploadStore } from './RemoteUploadStore';
+import { REMOTE_ENVIRONMENT, remoteAppDirectory } from '../../shared/model/RuntimeEnvironment';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { HostProfile } from '../ssh/HostProfile';
@@ -59,7 +60,7 @@ function remoteInstallationCheck(destination: string, sha256: string): string {
 export function remoteBridgeCommand(destination: string, base: string, sha256: string): string {
   return remoteExecCommand('if ' + remoteInstallationCheck(destination, sha256) + '; then exec ' +
     remoteShellQuote(destination + '/bin/node') + ' ' + remoteShellQuote(destination + '/packages/remote/src/cli.mjs') +
-    ' bridge --data-dir ' + remoteShellQuote(base + '/data') + '; else printf \'%s\\n\' ' +
+    ' bridge --environment ' + REMOTE_ENVIRONMENT + ' --data-dir ' + remoteShellQuote(base + '/data') + '; else printf \'%s\\n\' ' +
     remoteShellQuote(REMOTE_INSTALLATION_MISSING_SENTINEL) + ' >&2; exit ' + REMOTE_INSTALLATION_MISSING_EXIT_CODE + '; fi');
 }
 export function remoteInstallScript(destination: string, archive: string, stage: string, sha256: string, version: string): string {
@@ -151,7 +152,7 @@ export class RemoteBootstrap {
     return this.manifestPromise;
   }
   private installation(host: HostProfile, probe: RemoteProbe, manifest: RemoteManifest, target: RemoteTarget): RemoteInstallation {
-    const base = probe.home + '/.agentgo/remote';
+    const base = remoteAppDirectory(probe.home) + '/remote';
     const record: CachedRemoteInstallation = { key: remoteInstallationKey(host), home: probe.home, platform: probe.platform,
       version: manifest.version, sha256: target.sha256, verifiedAt: Date.now() };
     return { version: manifest.version, command: remoteBridgeCommand(remoteVersionDirectory(base, manifest.version, target), base, target.sha256),
@@ -215,9 +216,9 @@ export class RemoteBootstrap {
     const raw = await this.timed('probe', (): Promise<string> => this.checked(host,
       "printf '\\nNERVLET_PROBE_V1\\n%s\\n' \"$HOME\"; uname -s; uname -m"));
     const probe = parseRemoteProbe(raw); const target = selectRemoteTarget(manifest, probe.platform);
-    const base = probe.home + '/.agentgo/remote';
+    const base = remoteAppDirectory(probe.home) + '/remote';
     const destination = remoteVersionDirectory(base, manifest.version, target);
-    const transferKey = JSON.stringify([remoteInstallationKey(host), target.sha256, this.resumeScope]);
+    const transferKey = JSON.stringify([REMOTE_ENVIRONMENT, remoteInstallationKey(host), target.sha256, this.resumeScope]);
     const installed = await this.timed('marker', (): Promise<string> => this.checked(host,
       'if ' + remoteInstallationCheck(destination, target.sha256) + '; then printf %s ' + remoteShellQuote(target.sha256) + '; fi'));
     if (installed !== target.sha256) {
