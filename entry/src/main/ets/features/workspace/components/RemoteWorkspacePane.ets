@@ -7,8 +7,10 @@ import { SshConnectionPane } from '../../connections/components/SshConnectionPan
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../service/RemoteWorkspaceRuntime';
 import { WorkspaceView, emptyWorkspaceView } from '../service/RemoteWorkspaceController';
-import { RemoteEntry, GitChange, GitCommit, DiffLine, displayPath, fileLanguage, parentPath } from '../model/RemoteWorkspaceModels';
+import { RemoteEntry, GitChange, GitCommit, displayPath, fileLanguage, parentPath } from '../model/RemoteWorkspaceModels';
 import { RemoteCodeView } from './RemoteCodeView';
+import { RemoteDiffPreview } from './RemoteDiffPreview';
+import { RemoteReadState } from './RemoteReadState';
 import { GitHistoryList } from './GitHistoryList';
 import { gitHistoryListWidth } from '../model/GitHistoryPresentation';
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
@@ -92,18 +94,6 @@ export struct RemoteWorkspacePane {
   @Builder private note(message: string) {
     Text(message).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary')).padding(12).width('100%')
   }
-  @Builder private loadState(loading: boolean, error: string, empty: string, retry: () => void) {
-    Column({ space: 4 }) {
-      if (loading) { LoadingProgress().width(22).height(22); this.note('正在读取远端…'); }
-      else {
-        this.note(error || empty)
-        if (error) {
-          Button('重新加载', { type: ButtonType.Normal }).height(44).fontSize(12).backgroundColor($r('app.color.raised_background'))
-            .fontColor($r('app.color.text_primary')).onClick(retry)
-        }
-      }
-    }.width('100%').padding({ top: 16, bottom: 16 })
-  }
   @Builder private header(title: string, back: boolean, onBack: () => void) {
     Row() {
       if (back) this.icon('chevron-left', '返回列表', 'remote-back', onBack)
@@ -128,7 +118,8 @@ export struct RemoteWorkspacePane {
       }.width('100%').height(44).padding({ left: 6 })
       List({ scroller: this.fileScroller, space: 0 }) {
         if (this.view.directoryError || this.view.entries.length === 0) {
-          ListItem() { this.loadState(this.view.directoryLoading, this.view.directoryError, '此目录为空', () => this.handle?.controller.list()) }
+          ListItem() { RemoteReadState({ loading: this.view.directoryLoading, error: this.view.directoryError, empty: '此目录为空',
+            onRetry: () => this.handle?.controller.list() }) }
         }
           ForEach(this.filteredEntries(), (entry: RemoteEntry) => {
             ListItem() {
@@ -168,7 +159,8 @@ export struct RemoteWorkspacePane {
             .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           this.icon('close', '关闭文件预览', 'remote-close-file', () => this.handle?.controller.closeFile())
         }.width('100%').height(44).padding({ left: 10 })
-        if (this.view.fileLoading || this.view.fileError) this.loadState(this.view.fileLoading, this.view.fileError, '', () => this.handle?.controller.openFile(this.view.filePath))
+        if (this.view.fileLoading || this.view.fileError) RemoteReadState({ loading: this.view.fileLoading, error: this.view.fileError,
+          onRetry: () => this.handle?.controller.openFile(this.view.filePath) })
         else if (this.view.file) {
           if (this.view.file.binary) this.note('二进制文件，无法作为文本预览 · ' + this.view.file.size + ' 字节')
           else if (this.view.file.text.length === 0) this.note('空文件')
@@ -219,13 +211,6 @@ export struct RemoteWorkspacePane {
     }.id('remote-change-' + change.id).width('100%').constraintSize({ minHeight: 48 }).padding({ left: 10, right: 8, top: 6, bottom: 6 })
       .borderRadius(0).backgroundColor(selected ? $r('app.color.selected_background') : Color.Transparent).onClick(open)
   }
-  @Builder private diffPreview(lines: DiffLine[], loading: boolean, error: string, identity: string, retry: () => void) {
-    Column() {
-      if (loading || error) this.loadState(loading, error, '', retry)
-      else if (lines.length === 0 || lines.length === 1 && lines[0].text === '') this.note('没有可显示的文本差异')
-      else RemoteCodeView({ lines, diffMode: true, identity }).layoutWeight(1)
-    }.width('100%').layoutWeight(1)
-  }
   @Builder private changes() {
     Column() {
       this.header(this.view.change && !this.wide() ? this.view.change.path : (this.view.branch || '工作区') + ' · ' + this.view.changes.length + ' 项改动',
@@ -238,7 +223,8 @@ export struct RemoteWorkspacePane {
                 .maxLines(2).padding({ left: 10, right: 8, top: 6, bottom: 6 }).width('100%')
             }
             if (this.view.changesError || this.view.changes.length === 0) {
-              ListItem() { this.loadState(this.view.changesLoading, this.view.changesError, '工作区干净，没有未提交的改动', () => this.handle?.controller.status()) }
+              ListItem() { RemoteReadState({ loading: this.view.changesLoading, error: this.view.changesError, empty: '工作区干净，没有未提交的改动',
+                onRetry: () => this.handle?.controller.status() }) }
             }
               ForEach(this.view.changes, (change: GitChange) => {
                 ListItem() { this.changeRow(change, change.id === this.view.change?.id, () => this.handle?.controller.openChange(change)) }
@@ -248,8 +234,8 @@ export struct RemoteWorkspacePane {
         Column() {
           if (this.view.change) {
             if (this.wide()) this.note(displayPath(this.view.change.path) + ' · ' + this.changeLabel(this.view.change))
-            this.diffPreview(this.view.diff, this.view.diffLoading, this.view.diffError, this.view.change.id,
-              () => { if (this.view.change) this.handle?.controller.openChange(this.view.change); })
+            RemoteDiffPreview({ lines: this.view.diff, loading: this.view.diffLoading, error: this.view.diffError, identity: this.view.change.id,
+              onRetry: () => { if (this.view.change) this.handle?.controller.openChange(this.view.change); } }).layoutWeight(1)
           } else this.note('选择改动文件查看 Diff')
         }.width(this.detailWidth(!!this.view.change)).height('100%').visibility(this.wide() || !!this.view.change ? Visibility.Visible : Visibility.None)
           .border({ width: { left: this.wide() ? 0.5 : 0 }, color: $r('app.color.divider_color') }).clip(true)
@@ -270,8 +256,9 @@ export struct RemoteWorkspacePane {
         Row() {
           Text(displayPath(this.view.commitChange.path)).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
         }.height(36).width('100%').padding({ left: 10, right: 10 })
-        this.diffPreview(this.view.commitDiff, this.view.commitDiffLoading, this.view.commitDiffError, this.view.commit.hash + this.view.commitChange.id,
-          () => { if (this.view.commitChange) this.handle?.controller.openCommitDiff(this.view.commitChange); })
+        RemoteDiffPreview({ lines: this.view.commitDiff, loading: this.view.commitDiffLoading, error: this.view.commitDiffError,
+          identity: this.view.commit.hash + this.view.commitChange.id,
+          onRetry: () => { if (this.view.commitChange) this.handle?.controller.openCommitDiff(this.view.commitChange); } }).layoutWeight(1)
       } else {
         List() {
           ListItem() {
@@ -284,8 +271,8 @@ export struct RemoteWorkspacePane {
             }.padding(10).width('100%')
           }
           if (this.view.commitLoading || this.view.commitError || this.view.commitFiles.length === 0) {
-            ListItem() { this.loadState(this.view.commitLoading, this.view.commitError, '此提交没有文件改动',
-              () => { if (this.view.commit) this.handle?.controller.openCommit(this.view.commit); }) }
+            ListItem() { RemoteReadState({ loading: this.view.commitLoading, error: this.view.commitError, empty: '此提交没有文件改动',
+              onRetry: () => { if (this.view.commit) this.handle?.controller.openCommit(this.view.commit); } }) }
           }
           ForEach(this.view.commitFiles, (change: GitChange) => {
             ListItem() { this.changeRow(change, false, () => this.handle?.controller.openCommitDiff(change)) }
