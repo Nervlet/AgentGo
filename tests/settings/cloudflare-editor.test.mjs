@@ -26,7 +26,7 @@ test('failed save retains inputs, blocks unsaved tests, and external edits deman
  await h.page.test();assert.equal(h.state.tests,0);h.state.writeError=false;
  h.page.unsubscribe=h.service.subscribe((id,value)=>h.page.observe(id,value));
  await h.service.configure('host-a',{enabled:false},2);assert.equal(h.page.external,true);assert.equal(h.page.canSave(),false);
- await h.page.load();assert.equal(h.page.clientSecret,'');assert.equal(h.page.snapshot.revision,3);assert.equal(h.page.enabled,false);
+ await h.page.load();assert.equal(h.page.clientSecret,'');assert.equal(h.page.snapshot.revision,3);assert.equal(h.page.tunnelEnabled,false);
  await h.page.test();assert.equal(h.state.tests,1);assert.match(h.page.notice,/尚未验证 SSH/);h.page.aboutToDisappear();
 });
 test('unreadable config is not writable and clearing credentials needs an explicit disabled mutation',async()=>{
@@ -40,7 +40,7 @@ test('pending saves immediately block parent navigation, and a newer event canno
  let status,release;h.page.onEditorState=value=>status=value;const pause=new Promise(resolve=>release=resolve);
  const configure=h.runtime.configureHost;h.runtime.configureHost=async(...args)=>{await pause;const saved=await configure(...args);await h.service.configure('host-a',{enabled:false},saved.revision);return saved;};
  const saving=h.page.save();assert.equal(status.busy,true);await h.page.select('host-b');assert.equal(h.page.target,'host-a');
- release();await saving;assert.equal(status.busy,false);assert.equal(h.page.snapshot.revision,4);assert.equal(h.page.enabled,false);assert.equal(h.page.dirty(),false);
+ release();await saving;assert.equal(status.busy,false);assert.equal(h.page.snapshot.revision,4);assert.equal(h.page.tunnelEnabled,false);assert.equal(h.page.dirty(),false);
  h.page.aboutToDisappear();
 });
 test('offscreen drafts participate in the parent leave guard, no secrets survive disposal',async()=>{

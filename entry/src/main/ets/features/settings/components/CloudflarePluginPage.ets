@@ -23,11 +23,11 @@ export struct CloudflarePluginPage {
   onEditorState: (state: EditorStatus) => void = (_state: EditorStatus): void => {};
   @State private target: string = '';
   @State @Watch('report') private hostname: string = '';
-  @State @Watch('report') private enabled: boolean = false;
+  @State @Watch('report') private tunnelEnabled: boolean = false;
   @State @Watch('report') private clientId: string = '';
   @State @Watch('report') private clientSecret: string = '';
   @State @Watch('report') private busy: boolean = false;
-  @State private snapshot?: CloudflarePublicConfig;
+  @State private snapshot: CloudflarePublicConfig | undefined = undefined;
   @State private external: boolean = false;
   @State private error: string = '';
   @State private notice: string = '';
@@ -55,7 +55,7 @@ export struct CloudflarePluginPage {
       this.error = '当前 SSH 连接已移除，草稿保留；请选择其他连接';
   }
   private currentDraft(): CloudflareDraft {
-    return { hostname: this.hostname, enabled: this.enabled, clientId: this.clientId, clientSecret: this.clientSecret,
+    return { hostname: this.hostname, enabled: this.tunnelEnabled, clientId: this.clientId, clientSecret: this.clientSecret,
       snapshot: this.snapshot, external: this.external };
   }
   private draftDirty(value: CloudflareDraft): boolean {
@@ -72,7 +72,7 @@ export struct CloudflarePluginPage {
     const newer = this.latest.get(this.target);
     if (newer && newer.revision > value.revision) value = newer;
     this.latest.set(this.target, value);
-    this.snapshot = value; this.hostname = value.hostname; this.enabled = value.enabled;
+    this.snapshot = value; this.hostname = value.hostname; this.tunnelEnabled = value.enabled;
     this.clientId = ''; this.clientSecret = ''; this.external = false; this.drafts.delete(this.target); this.report();
   }
   private observe(target: string, value: CloudflarePublicConfig): void {
@@ -94,10 +94,10 @@ export struct CloudflarePluginPage {
     this.target = target; this.error = ''; this.notice = ''; this.deleteConfirm = false;
     const draft = this.drafts.get(target);
     if (draft) {
-      this.snapshot = draft.snapshot; this.hostname = draft.hostname; this.enabled = draft.enabled;
+      this.snapshot = draft.snapshot; this.hostname = draft.hostname; this.tunnelEnabled = draft.enabled;
       this.clientId = draft.clientId; this.clientSecret = draft.clientSecret; this.external = draft.external; this.report(); return;
     }
-    this.snapshot = undefined; this.hostname = ''; this.enabled = false; this.clientId = ''; this.clientSecret = ''; this.external = false;
+    this.snapshot = undefined; this.hostname = ''; this.tunnelEnabled = false; this.clientId = ''; this.clientSecret = ''; this.external = false;
     await this.load();
   }
   private async load(): Promise<void> {
@@ -113,7 +113,7 @@ export struct CloudflarePluginPage {
   private canSave(): boolean { return !!this.snapshot && this.currentExists() && this.dirty() && !this.busy && !this.external; }
   private async save(): Promise<void> {
     if (!this.canSave() || !this.snapshot) return;
-    const patch: CloudflarePatch = { hostname: this.hostname, enabled: this.enabled };
+    const patch: CloudflarePatch = { hostname: this.hostname, enabled: this.tunnelEnabled };
     if (this.clientId || this.clientSecret) { patch.clientId = this.clientId; patch.clientSecret = this.clientSecret; }
     await this.mutate(patch);
   }
@@ -159,9 +159,9 @@ export struct CloudflarePluginPage {
         .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary')).width('100%')
       Row({ space: ComponentMetrics.spaceMd }) {
         Text('新连接使用 Cloudflare Tunnel').layoutWeight(1).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
-        Toggle({ type: ToggleType.Switch, isOn: this.enabled }).id('cloudflare-enabled').selectedColor(this.accent)
+        Toggle({ type: ToggleType.Switch, isOn: this.tunnelEnabled }).id('cloudflare-enabled').selectedColor(this.accent)
           .responseRegion({ x: -6, y: -8, width: 56, height: 44 }).enabled(!!this.snapshot && !this.busy)
-          .accessibilityText('此 SSH 连接启用 Cloudflare Tunnel，保存后生效').onChange((value: boolean): void => { this.enabled = value; })
+          .accessibilityText('此 SSH 连接启用 Cloudflare Tunnel，保存后生效').onChange((value: boolean): void => { this.tunnelEnabled = value; })
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       StatusBadge({ label: this.snapshot?.enabled ? '已配置 Tunnel' : '直接连接', tone: 'neutral' })
       FormField({ fieldId: 'cloudflare-hostname', identity: this.target, label: 'Tunnel 域名', value: this.hostname,

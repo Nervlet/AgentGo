@@ -7,6 +7,14 @@
         "compatibleSdkVersion": "5.0.0(12)",
         "targetSdkVersion": "6.1.0(23)",
         "runtimeOS": "HarmonyOS"
+      },
+      {
+        "name": "dev",
+        "bundleName": "com.nervlet.agentgo.dev",
+        "label": "$string:app_name_dev",
+        "compatibleSdkVersion": "5.0.0(12)",
+        "targetSdkVersion": "6.1.0(23)",
+        "runtimeOS": "HarmonyOS"
       }
     ],
     "buildModeSet": [
@@ -28,6 +36,10 @@
           "applyToProducts": [
             "default"
           ]
+        },
+        {
+          "name": "dev",
+          "applyToProducts": ["dev"]
         }
       ]
     }

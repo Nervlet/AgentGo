@@ -25,7 +25,15 @@
   "targets": [
     {
       "name": "default"
+    },
+    {
+      "name": "dev",
+      "source": {
+        "abilities": [{ "name": "EntryAbility", "label": "$string:app_name_dev" }]
+      },
+      "resource": {
+        "directories": ["./src/main/resources", "./src/dev/resources"]
+      }
     }
   ]
 }
-

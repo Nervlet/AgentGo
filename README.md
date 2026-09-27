@@ -39,9 +39,9 @@
 
 ## 开发与构建
 
-目标 HarmonyOS 6.1 / API 23，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、DevEco Studio、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链）。
+目标 HarmonyOS 6.1 / API 23，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、DevEco Studio 或官方 Command Line Tools 6.1、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本会把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。
 
-1. 将 `build-profile.example.json5` 复制为 `build-profile.json5`，在 DevEco Studio 配置设备签名和项目依赖。本机签名与构建缓存不提交。
+1. 将 `build-profile.example.json5` 复制为 `build-profile.json5`，执行 `ohpm install --all` 安装项目依赖。稳定版按本机证书配置签名；Dev 可使用下方命令行签名流程，也可在 DevEco Studio 配置。签名材料与构建缓存不提交。
 2. 在仓库根目录准备手机和远程运行组件，再构建完整安装包：
 
 ```sh
@@ -55,6 +55,27 @@ node scripts/build-hap.mjs
 首次准备会联网下载并校验固定版本依赖，后续复用缓存。远程机器直接使用随包提供的 Node、Pi 和插件，无需在服务器执行 npm 安装。自定义 DevEco / Native SDK 位置使用 `DEVECO_STUDIO_HOME` / `OHOS_NDK_HOME`。
 
 完整构建检查终端、Markdown 和远程运行包的源码与产物摘要；缺失或陈旧会报错。`node scripts/build-hap.mjs --compile-only` 只用于编译检查，其产物不代表远程 Agent 已可用。
+
+### 在手机上开发 AgentGo
+
+`default` 产品仍为 `com.nervlet.agentgo`；`dev` 产品为 `com.nervlet.agentgo.dev`，桌面显示 **AgentGo Dev**，可与稳定版共存。两者复用源码，本地数据和凭据独立；Dev 默认关闭会员接入，不用于测试稳定版的华为账号或支付。已有 `build-profile.json5` 需要从示例补入 `dev` 产品及 `entry@dev` 关联，保留原签名配置。
+
+用稳定版连接构建机器，在右侧「端口」新增 **远程** 映射：远程监听 `127.0.0.1:13379`，手机侧目标填写开发者选项当前显示的无线调试 IP 和端口，保持「允许外部访问」关闭。无线调试地址变化后需更新规则；首次 HDC 连接需在手机确认构建机器的授权。
+
+```sh
+# 在构建机器执行；命令行工具环境变量应已设置。
+npm ci --prefix packages/mobile-agent
+node scripts/prepare-agent-runtime.mjs
+node scripts/build-hap.mjs --product dev
+node scripts/dev-device.mjs --target 127.0.0.1:13379 connect
+node scripts/dev-device.mjs --target 127.0.0.1:13379 install entry/build/dev/outputs/dev/entry-dev-signed.hap
+node scripts/dev-device.mjs --target 127.0.0.1:13379 start
+node scripts/dev-device.mjs --target 127.0.0.1:13379 logs
+```
+
+Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile.json5` 中为 `dev` 产品设置独立的 `signingConfig`，配置 `storeFile`、`keyAlias`、`storePassword`、`keyPassword`、`certpath` 和 `profile`。调试证书可以复用，但必须在 AGC 为 `com.nervlet.agentgo.dev` 和测试设备单独创建 Profile；构建前会校验其包名与调试类型。签名文件放在仓库外，目录权限 `0700`、文件权限 `0600`。迁移 DevEco 加密密码配置时，需要一并保留 keystore 旁的 `material` 目录；不要把密钥、密码或该目录提交到 Git。配置好后，`build-hap.mjs --product dev` 会直接生成 `entry-dev-signed.hap`；未配置签名时只生成未签名包，无法真机安装。安装脚本检查包内身份，只接受 Dev 的 entry 调试包。
+
+此流程由远程 SDK 编译、手机运行验证。安装期间保持稳定版在前台并避免自动锁屏；锁屏、稳定版被系统结束或 SSH 断开都可能中断调试转发，需要重新启动规则并连接 HDC。暂不保证后台持续运行或安装包断点续传。两版即使本地数据独立，连接同一个远程项目时仍会访问同一份代码，开发任务应使用专用 Git 分支。
 
 ## 账号与会员接入
 

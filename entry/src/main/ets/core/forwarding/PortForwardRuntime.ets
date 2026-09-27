@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { nativeSshForwardTransport } from '../ssh/SshCore';
-import { RoutedSshTransport } from '../ssh/RoutedSshTransport';
+import { RoutedSshTransport, SshForwardOptions } from '../ssh/RoutedSshTransport';
 import { SshDataTransport, SshDataSnapshot } from '../ssh/SshDataTransport';
 import { SshExecChannel } from '../ssh/SshExecChannel';
 import { SshConnectionState } from '../ssh/SshConnectionState';
@@ -14,7 +14,9 @@ class ForwardTransport implements SshDataTransport {
   private transport: RoutedSshTransport = nativeSshForwardTransport();
   constructor(rule: PortForwardRule) { this.rule = rule; }
   createExec(hostname: string, port: number, _command: string, hostId?: string): number {
-    return this.transport.createForward(hostname, port, this.rule, hostId);
+    const options: SshForwardOptions = { direction: this.rule.direction, bindAddress: this.rule.bindAddress,
+      listenPort: this.rule.listenPort, targetHost: this.rule.targetHost, targetPort: this.rule.targetPort };
+    return this.transport.createForward(hostname, port, options, hostId);
   }
   createUpload(_hostname: string, _port: number, _path: string, _mode: number, _offset?: number): number { return 0; }
   pollData(id: number): SshDataSnapshot { return this.transport.pollData(id); }

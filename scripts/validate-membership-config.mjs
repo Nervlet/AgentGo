@@ -21,9 +21,11 @@ export function validateMembershipConfig(config, metadata = []) {
     }
   }
 }
-export async function validateMembershipBuild() {
+export async function validateMembershipBuild(product = 'default') {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const config = JSON.parse(await readFile(path.join(root, 'entry/src/main/resources/rawfile/membership.json'), 'utf8'));
+  const resourceRoot = product === 'dev' ? 'entry/src/dev/resources' : 'entry/src/main/resources';
+  const config = JSON.parse(await readFile(path.join(root, resourceRoot, 'rawfile/membership.json'), 'utf8'));
+  if (product === 'dev' && config.enabled) throw new Error('Dev 版暂不接入正式会员服务，membership.enabled 必须为 false。');
   // These manifests use the JSON subset of JSON5, like sync-build-versions.mjs.
   const module = JSON.parse(await readFile(path.join(root, 'entry/src/main/module.json5'), 'utf8'));
   validateMembershipConfig(config, module.module.metadata);
