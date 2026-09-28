@@ -82,6 +82,46 @@ Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile
 
 此流程由远程 SDK 编译、手机运行验证。安装期间保持稳定版在前台并避免自动锁屏；锁屏、稳定版被系统结束或 SSH 断开都可能中断调试转发，需要重新启动规则并连接 HDC。暂不保证后台持续运行或安装包断点续传。两版即使本地数据独立，连接同一个远程项目时仍会访问同一份代码，开发任务应使用专用 Git 分支。
 
+### GitHub Actions 发布
+
+工作流：`.github/workflows/harmony-release.yml`，使用 GitHub 托管的 macOS 15 ARM64 runner，无需本机常驻 runner 或 DevEco GUI。macOS 构建分钟与缓存按 GitHub 套餐计费。
+
+| 触发方式 | 产物与发布行为 |
+| --- | --- |
+| Actions → HarmonyOS release → Run workflow（默认分支） | 构建 `com.nervlet.agentgo.dev` 调试包；更新同一个 `prerelease` tag / pre-release，不设为正式 Latest |
+| 推送 `v1.2.3` 形式的 tag | 构建 `com.nervlet.agentgo` release 包并发布对应版本；已发布版本拒绝覆盖，需使用新版本 tag |
+| 普通 commit、PR、其他 tag | 不触发构建 |
+
+仅接受 `vMAJOR.MINOR.PATCH`，不接受 RC / beta tag。版本号在 CI checkout 中按 tag 设置，不回写仓库；正式版 `versionCode = major × 1000000 + minor × 1000 + patch`，各段小于 1000，排除 `0.0.0`。Dev 使用 `源码版本-dev.RUN_NUMBER`，沿用源码的 `versionCode` 供调试重装，不人为抬高版本码阻碍切回本地 Dev 构建；相互覆盖仍须签名匹配。正式版不得倒退已分发包的版本码。
+
+**首次配置（仓库 Settings）：**
+
+1. Actions Variables 设置 `HARMONY_CLT_URL`（华为官方下载的完整 **Command Line Tools 6.1.0.860 / macOS ARM64** ZIP 地址，需包含 SDK，不能填登录页）和 `HARMONY_CLT_SHA256`（自行核对的 64 位小写 SHA-256）。当前已验证压缩包 `commandline-tools-mac-arm64-6.1.0.860.zip` 的摘要为 `72cd62961da151f175d2bf499547663011307116e39521fd855faef1a0cfbc13`。下载前自行确认 SDK 使用条款；不要在变量或 URL 中加入账号凭据。缓存恢复后仍重新校验摘要。
+2. 创建 `harmony-dev`、`harmony-release` 两个 Environments，各自设置 Secret **`HARMONY_SIGNING_BUNDLE`**。Dev 必须是 `com.nervlet.agentgo.dev` 的 debug Profile；正式版必须是 `com.nervlet.agentgo` 的 release Profile，证书与私钥匹配且未过期。正式发布不能复用调试 Profile。
+3. 限制 Dev 环境仅允许默认分支、正式环境仅允许 `v*` tag；保护默认分支和版本 tag，仅允许可信维护者发布。可为正式环境设置审核人。签名任务不运行 PR 代码；不要给不可信分支配置签名授权。
+4. 允许工作流的发布 job 使用 `contents: write`；构建 job 只有读取权限。预留 `prerelease` tag，不要手工占用或锁定它；滚动 pre-release 不能启用不可变 Release 限制。正式版工作流本身不会移动 tag 或覆盖已发布版本。
+
+签名 bundle 包含加密口令、keystore、证书、Profile 及 keystore 旁的 `material/`，**拥有完整签名能力，必须作为 Secret 保管**，不能只迁移加密口令字符串。先在本机安装 CI 辅助依赖，再从有效的 Hvigor 配置导出，不会修改原配置：
+
+```sh
+npm ci --prefix scripts/ci --ignore-scripts
+umask 077
+secret_dir="$(mktemp -d)"
+node scripts/ci/signing.mjs pack dev "$secret_dir/dev.json"
+gh secret set HARMONY_SIGNING_BUNDLE --env harmony-dev < "$secret_dir/dev.json"
+# 正式版可传入仓库外的独立 Hvigor 配置文件，避免覆盖本地调试签名配置。
+# 其中 default 产品须指向 release 签名配置；相对签名路径以此文件所在目录解析。
+node scripts/ci/signing.mjs pack default "$secret_dir/release.json" /private/path/release-build-profile.json5
+gh secret set HARMONY_SIGNING_BUNDLE --env harmony-release < "$secret_dir/release.json"
+rm -rf "$secret_dir"
+```
+
+导出文件不得放在仓库内；工具拒绝已有目标、缺失的密码 material、错误 Profile、明文密码和超出 GitHub Secret 大小上限的 bundle。暂支持 `SHA256withECDSA`。不要将导出内容粘贴到聊天或日志；若导出/上传失败，也应删除临时文件。
+
+流水线运行客户端、Markdown、插件和会员回归及生成资源检查，准备完整远端运行包后编译签名；远端 SDK/socket 和 E2E 测试仍需另行运行。上传前使用官方工具验签，核对包名、debug/release、版本及嵌入 Profile。公开产物仅有 HAP、SHA-256 和构建来源 JSON；签名目录在临时位置恢复，始终清理，不进入缓存或 artifact。新文件上传完成且发布成功后才删除旧的 CI 产物；上传失败保留上一版，发布 API 状态不明确时保留所有文件供核对/重试。GitHub artifact 保留 7 天，Release 产物不依赖此期限。
+
+工作流合入默认分支后才会显示手动入口。推送版本示例：`git tag v1.2.3 && git push origin v1.2.3`。发布到 GitHub 不等于 AppGallery 上架或可直接点击安装；Dev 包仅供 Profile 授权设备使用，HAP 含有公开证书和嵌入授权信息，不应把调试分发当作通用正式分发。首次云端构建和真机安装需分别验证。
+
 ## 账号与会员接入
 
 设置新增「账号与会员」。代码接入华为 Account Kit 与 IAP Kit；当前 `entry/src/main/resources/rawfile/membership.json` 中 `enabled: false`，显示未开放状态，不限制现有功能，也不会发起登录或购买。启用后，新 Agent 请求、Agent 远程命令 / 委派以及新终端连接校验会员；历史查看、停止操作和已接受的任务恢复保持可用，不中断已有连接。会员不含第三方模型 API 费用。

@@ -3,6 +3,7 @@
 在仓库根目录使用 Node 22.21+。首次运行先准备各子包依赖：
 
 ```sh
+npm ci --prefix scripts/ci --ignore-scripts
 npm ci --prefix packages/mobile-agent
 npm ci --prefix packages/remote --ignore-scripts
 npm ci --prefix packages/chat-markdown
@@ -20,6 +21,8 @@ npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-de
 | `node scripts/test.mjs e2e` | `tests/agent/remote-e2e.test.mjs`，本地进程端到端验证 |
 
 客户端测试按功能分组。所有 ArkTS 测试通过 `helpers/ets-loader.mjs` 选择编译器：优先 `NERVLET_TYPESCRIPT`，其次项目 TypeScript，最后 DevEco Studio。非默认位置可设置 `NERVLET_TYPESCRIPT=/path/to/typescript/lib/typescript.js`。组件控制器共用 `helpers/arkui-controller.mjs`，只移除原生视图和已知装饰器，执行生产代码中的真实方法。
+
+`tests/tooling/harmony-release.test.mjs` 使用 `scripts/ci` 锁定的 JSON5/YAML 依赖，覆盖触发策略、签名 bundle、包身份和摘要、滚动发布失败保护及版本 tag 防覆盖；GitHub API 使用本地替身，不上传真实签名、不创建 Release。这些测试不能代替首次 GitHub runner 构建或真实签名分发验证。
 
 测试替身集中在 `helpers/`，数据样本放在 `fixtures/`。保留行为断言：保存失败不丢草稿、并发合并、协议恢复、凭据隔离、导航与折叠状态等；不以删除用例数量作为整理目标。新增业务规则优先直接测试模型或服务，组件测试只补充需要页面状态参与的交互。模块边界检查禁止 `core` 反向引用 `features`、`pages` 或 `app`。
 

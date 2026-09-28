@@ -1,0 +1,188 @@
+name: HarmonyOS release
+
+# Ordinary commits/PRs never build. "prerelease" deliberately does not match v*.
+'on':
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+# Never cancel an in-flight release upload. Different immutable versions may build independently.
+concurrency:
+  group: agentgo-release-${{ github.event_name == 'workflow_dispatch' && 'prerelease' || github.ref }}
+  cancel-in-progress: false
+
+env:
+  GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      environment: ${{ steps.plan.outputs.environment }}
+      product: ${{ steps.plan.outputs.product }}
+      build-mode: ${{ steps.plan.outputs.buildMode }}
+      asset-base: ${{ steps.plan.outputs.assetBase }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --prefix scripts/ci --ignore-scripts
+      - id: plan
+        name: Validate event and version
+        run: node scripts/ci/release-plan.mjs
+
+  build:
+    needs: plan
+    runs-on: macos-15 # ARM64, matches the verified official CLT distribution
+    timeout-minutes: 120
+    environment: ${{ needs.plan.outputs.environment }}
+    env:
+      HARMONY_CLT_URL: ${{ vars.HARMONY_CLT_URL }}
+      HARMONY_CLT_SHA256: ${{ vars.HARMONY_CLT_SHA256 }}
+      NERVLET_TYPESCRIPT: ${{ github.workspace }}/scripts/ci/node_modules/typescript/lib/typescript.js
+      PRODUCT: ${{ needs.plan.outputs.product }}
+      BUILD_MODE: ${{ needs.plan.outputs.build-mode }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22.23.0'
+          cache: npm
+          cache-dependency-path: |
+            scripts/ci/package-lock.json
+            packages/*/package-lock.json
+            plugins/packages/*/package-lock.json
+      - name: Install CI tools
+        run: |
+          npm install --global npm@11.11.0
+          npm ci --prefix scripts/ci --ignore-scripts
+      - name: Check required configuration before downloading the SDK
+        env:
+          HARMONY_SIGNING_BUNDLE: ${{ secrets.HARMONY_SIGNING_BUNDLE }}
+        run: node scripts/ci/signing.mjs preflight
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.0'
+          cache: false
+      - name: Restore SDK archive cache
+        id: sdk-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/harmony-downloads
+          key: harmony-clt-macos-arm64-${{ vars.HARMONY_CLT_SHA256 }}
+      - name: Install and verify HarmonyOS Command Line Tools
+        run: node scripts/ci/setup-harmony.mjs
+      - name: Save verified SDK archive before freeing disk space
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/harmony-downloads
+          key: harmony-clt-macos-arm64-${{ vars.HARMONY_CLT_SHA256 }}
+      - name: Free the downloaded archive (SDK is already extracted)
+        run: rm -rf "$RUNNER_TEMP/harmony-downloads"
+      - name: Install native test tools
+        run: |
+          brew install openssl@3 cmake
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+          echo "NERVLET_TEST_OPENSSL=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          echo "CMAKE=$(brew --prefix cmake)/bin/cmake" >> "$GITHUB_ENV"
+          echo "GO=$(command -v go)" >> "$GITHUB_ENV"
+          echo 'GOROOT=' >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/ssh-venv"
+          "$RUNNER_TEMP/ssh-venv/bin/pip" install asyncssh==2.21.1
+          echo "NERVLET_TEST_PYTHON=$RUNNER_TEMP/ssh-venv/bin/python" >> "$GITHUB_ENV"
+      - name: Install locked project dependencies
+        run: |
+          cp build-profile.example.json5 build-profile.json5
+          ohpm install --all
+          npm ci --prefix packages/mobile-agent
+          npm ci --prefix packages/remote --ignore-scripts
+          npm ci --prefix packages/chat-markdown
+          npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-deps
+      - name: Cache native build dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .native-deps
+          key: native-macos-arm64-v1-${{ vars.HARMONY_CLT_SHA256 }}-${{ hashFiles('scripts/prepare-ssh-deps.mjs', 'scripts/prepare-mihomo-native.mjs', 'scripts/mihomo-native-lock.json', 'entry/src/main/cpp/mihomo/go/**') }}
+      - name: Prepare native probes
+        run: |
+          node scripts/prepare-ssh-deps.mjs
+          node tests/ssh/build-probe.mjs
+      - name: Run regression tests and generated-asset checks
+        run: |
+          node scripts/test.mjs client
+          node scripts/test.mjs markdown
+          node scripts/test.mjs plugins
+          node scripts/test.mjs membership
+          node scripts/sync-application-capabilities.mjs --check
+          node scripts/local-assets.mjs --check
+      - name: Cache runtime downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .agent-runtime-cache
+          key: runtime-macos-arm64-v1-${{ hashFiles('scripts/prepare-agent-runtime.mjs', 'scripts/prepare-mihomo-runtime.mjs', 'packages/remote/package-lock.json', 'plugins/packages/*/package-lock.json') }}
+      - name: Prepare complete bundled runtimes
+        run: node scripts/prepare-agent-runtime.mjs
+      - name: Configure isolated signing and CI-only app version
+        env:
+          HARMONY_SIGNING_BUNDLE: ${{ secrets.HARMONY_SIGNING_BUNDLE }}
+        run: node scripts/ci/signing.mjs configure
+      - name: Build signed HAP
+        run: node scripts/build-hap.mjs --product "$PRODUCT" --build-mode "$BUILD_MODE"
+      - name: Verify signature, identity, version and checksums
+        run: node scripts/ci/artifact.mjs
+      - name: Upload only public release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ needs.plan.outputs.asset-base }}
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Remove temporary signing material
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/agentgo-signing"
+          rm -f build-profile.json5
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --prefix scripts/ci --ignore-scripts
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: ${{ needs.plan.outputs.asset-base }}
+          path: release-assets
+      - name: Publish rolling prerelease or immutable version release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish-release.mjs

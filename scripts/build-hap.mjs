@@ -15,7 +15,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const toolchain = resolveToolchain();
 const { node, hvigor } = toolchain;
-const { product, target, compileOnly } = parseBuildArguments(process.argv.slice(2));
+const { product, target, compileOnly, buildMode } = parseBuildArguments(process.argv.slice(2));
 if (product === 'dev') {
   const JSON5 = createRequire(path.resolve(path.dirname(hvigor), '../hvigor-ohos-plugin/package.json'))('json5');
   const profile = JSON5.parse(fs.readFileSync(path.join(root, 'build-profile.json5'), 'utf8'));
@@ -47,7 +47,7 @@ if (dependencies.status !== 0) process.exit(dependencies.status ?? 1);
 const proxyCore = spawnSync(node, [path.join(root, 'scripts/prepare-mihomo-native.mjs')], { cwd: root, env: toolchain.env, stdio: 'inherit' });
 if (proxyCore.status !== 0) process.exit(proxyCore.status ?? 1);
 const result = spawnSync(node, [hvigor, '--mode', 'module', '-p', `product=${product}`,
-  '-p', `module=entry@${target}`, '-p', 'buildMode=debug', 'assembleHap', '--no-daemon'], {
+  '-p', `module=entry@${target}`, '-p', `buildMode=${buildMode}`, 'assembleHap', '--no-daemon'], {
   cwd: root,
   stdio: 'inherit',
   env: toolchain.env

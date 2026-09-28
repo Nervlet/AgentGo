@@ -1,13 +1,15 @@
 export const DEV_BUNDLE = 'com.nervlet.agentgo.dev';
 
 export function parseBuildArguments(args) {
-  let product = 'default', compileOnly = false;
+  let product = 'default', compileOnly = false, buildMode = 'debug';
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--compile-only') compileOnly = true;
     else if (args[i] === '--product' && ['default', 'dev'].includes(args[i + 1])) product = args[++i];
-    else throw new Error('Usage: node scripts/build-hap.mjs [--product default|dev] [--compile-only]');
+    else if (args[i] === '--build-mode' && ['debug', 'release'].includes(args[i + 1])) buildMode = args[++i];
+    else throw new Error('Usage: node scripts/build-hap.mjs [--product default|dev] [--build-mode debug|release] [--compile-only]');
   }
-  return { product, target: product, compileOnly };
+  if (product === 'dev' && buildMode !== 'debug') throw new Error('Dev product requires debug build mode');
+  return { product, target: product, compileOnly, buildMode };
 }
 
 export function validateDevProduct(profile) {

@@ -1,0 +1,10 @@
+{
+  "name": "agentgo-ci",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "json5": "2.2.3",
+    "typescript": "5.9.3",
+    "yaml": "2.8.1"
+  }
+}

@@ -1,0 +1,55 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+export function validateSdkSource(url, digest) {
+  let parsed;
+  try { parsed = new URL(url); } catch { throw Error('Configure HARMONY_CLT_URL with an official macOS ARM64 Command Line Tools 6.1 download URL'); }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash || !/^[a-f0-9]{64}$/.test(digest ?? ''))
+    throw Error('SDK requires an HTTPS URL without credentials and a lowercase SHA-256');
+}
+export async function fileSha256(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
+function command(bin, args) {
+  const result = spawnSync(bin, args, { stdio: 'inherit' });
+  if (result.error || result.status !== 0) throw Error(path.basename(bin) + ' failed');
+}
+export async function setupHarmony(env = process.env) {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw Error('This workflow requires the macos-15 ARM64 runner');
+  if (!env.RUNNER_TEMP || !env.GITHUB_ENV || !env.GITHUB_PATH) throw Error('GitHub runner environment required');
+  validateSdkSource(env.HARMONY_CLT_URL, env.HARMONY_CLT_SHA256);
+  const cache = path.join(env.RUNNER_TEMP, 'harmony-downloads');
+  fs.mkdirSync(cache, { recursive: true });
+  const archive = path.join(cache, 'command-line-tools.zip');
+  if (!fs.existsSync(archive)) {
+    const pending = archive + '.partial';
+    try {
+      command('/usr/bin/curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '3',
+        '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '30', '--max-time', '1800',
+        '--output', pending, env.HARMONY_CLT_URL]);
+      if (await fileSha256(pending) !== env.HARMONY_CLT_SHA256) throw Error('SDK SHA-256 mismatch');
+      fs.renameSync(pending, archive);
+    } finally { fs.rmSync(pending, { force: true }); }
+  }
+  // Verify even a restored cache before executing anything from the archive.
+  if (await fileSha256(archive) !== env.HARMONY_CLT_SHA256) throw Error('Cached SDK SHA-256 mismatch; remove the invalid Actions cache');
+  const directory = path.join(env.RUNNER_TEMP, 'harmony');
+  fs.mkdirSync(directory, { recursive: true });
+  command('/usr/bin/ditto', ['-x', '-k', archive, directory]);
+  const tools = path.join(directory, 'command-line-tools');
+  for (const name of ['tool/node/bin/node', 'hvigor/bin/hvigorw.js', 'ohpm/bin/ohpm',
+    'sdk/default/openharmony/native/llvm/bin/clang', 'sdk/default/hms/toolchains/lib/sdk-sign-tool-full.jar']) {
+    if (!fs.existsSync(path.join(tools, name))) throw Error('Incomplete Command Line Tools 6.1 archive: ' + name);
+  }
+  fs.appendFileSync(env.GITHUB_ENV, `DEVECO_CLI_CLT_PATH=${tools}\nDEVECO_SDK_HOME=${tools}/sdk\nOHOS_NDK_HOME=${tools}/sdk/default/openharmony/native\n`);
+  // Keep setup-node's npm 11 on PATH for runtime packaging; Hvigor uses its bundled Node separately.
+  fs.appendFileSync(env.GITHUB_PATH, path.join(tools, 'ohpm/bin') + '\n');
+  command(path.join(tools, 'tool/node/bin/node'), ['--version']);
+  console.log('Verified HarmonyOS Command Line Tools archive and Native SDK');
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await setupHarmony();

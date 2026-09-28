@@ -9,10 +9,13 @@ import { resolveToolchain } from '../../scripts/harmony-toolchain.mjs';
 import { spawnSync } from 'node:child_process';
 
 test('build defaults to stable and only explicitly selects supported products', () => {
-  assert.deepEqual(parseBuildArguments([]), { product: 'default', target: 'default', compileOnly: false });
-  assert.deepEqual(parseBuildArguments(['--product', 'dev', '--compile-only']), { product: 'dev', target: 'dev', compileOnly: true });
+  assert.deepEqual(parseBuildArguments([]), { product: 'default', target: 'default', compileOnly: false, buildMode: 'debug' });
+  assert.deepEqual(parseBuildArguments(['--product', 'dev', '--compile-only']), { product: 'dev', target: 'dev', compileOnly: true, buildMode: 'debug' });
   assert.throws(() => parseBuildArguments(['--product', 'release']));
   assert.throws(() => parseBuildArguments(['--product']));
+  assert.equal(parseBuildArguments(['--build-mode', 'release']).buildMode, 'release');
+  assert.throws(() => parseBuildArguments(['--build-mode', 'invalid']));
+  assert.throws(() => parseBuildArguments(['--product', 'dev', '--build-mode', 'release']));
 });
 
 test('dev configuration cannot alias the stable package or the default module target', () => {
