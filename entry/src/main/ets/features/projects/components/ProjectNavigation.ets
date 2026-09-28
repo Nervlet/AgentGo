@@ -1,7 +1,8 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, ProjectNavigationState } from '../../../core/workspace/WorkbenchModels';
-import { ProjectNavigationRow } from '../model/ProjectNavigation';
+import { ProjectNavigationRow, ProjectSessionShortcut } from '../model/ProjectNavigation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 
 /** Machine → project → session. Stable row keys preserve the tree's scroll position. */
 @Component
@@ -15,12 +16,12 @@ export struct ProjectNavigation {
   onRevealHandled: (id: string) => void = (_id: string): void => {};
   onToggleHost: (id: string) => void = (_id: string): void => {};
   onTogglePinned: () => void = (): void => {};
-  onToggleSection: (section: 'remote' | 'global') => void = (_section: 'remote' | 'global'): void => {};
+  onToggleSection: (section: 'remote' | 'global' | 'recent') => void = (_section: 'remote' | 'global' | 'recent'): void => {};
   onManageHost: (host: HostProfile) => void = (_host: HostProfile): void => {};
   onToggleProject: (id: string) => void = (_id: string): void => {};
   onManageProject: (project: ProjectProfile) => void = (_project: ProjectProfile): void => {};
   onManageTask: (task: TaskSession) => void = (_task: TaskSession): void => {};
-  onSelectTask: (task: TaskSession, pinnedShortcut: boolean) => void = (_task: TaskSession, _pinnedShortcut: boolean): void => {};
+  onSelectTask: (task: TaskSession, shortcut: ProjectSessionShortcut) => void = (_task: TaskSession, _shortcut: ProjectSessionShortcut): void => {};
   onArchiveTask: (task: TaskSession) => void = (_task: TaskSession): void => {};
   onTogglePin: (task: TaskSession) => void = (_task: TaskSession): void => {};
   private revealTimer: number = -1;
@@ -38,18 +39,23 @@ export struct ProjectNavigation {
       this.onRevealHandled(requested);
     }, 0);
   }
-  private sectionCollapsed(section: 'remote' | 'global'): boolean {
+  private sectionCollapsed(section: 'remote' | 'global' | 'recent'): boolean {
+    if (section === 'recent') return this.navigation.recentCollapsed === true;
     return section === 'remote' ? this.navigation.remoteCollapsed === true : this.navigation.globalCollapsed === true;
   }
 
-  @Builder private sectionRow(section: 'remote' | 'global', label: string) {
+  private shortcut(row: ProjectNavigationRow): ProjectSessionShortcut {
+    return row.kind === 'recent-task' ? 'recent' : row.kind === 'pinned-task' ? 'pinned' : '';
+  }
+
+  @Builder private sectionRow(section: 'remote' | 'global' | 'recent', label: string) {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: 8 }) {
         Text(label).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted')).layoutWeight(1)
         WorkbenchIcon({ name: this.sectionCollapsed(section) ? 'chevron-right' : 'chevron-down',
           iconSize: 12, strokeWidth: 1.4, color: $r('app.color.text_muted') })
       }.width('100%')
-    }.id(section === 'remote' ? 'remote-machines' : 'global-sessions').height(44).width('100%')
+    }.id(section === 'remote' ? 'remote-machines' : section + '-sessions').height(ComponentMetrics.touchSize).width('100%')
       .padding({ left: 10, right: 8 }).borderRadius(6).backgroundColor(Color.Transparent)
       .accessibilityText(label + (this.sectionCollapsed(section) ? '，已收起，点击展开' : '，已展开，点击收起'))
       .onClick(() => this.onToggleSection(section))
@@ -108,9 +114,9 @@ export struct ProjectNavigation {
       .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageProject(project)))
   }
 
-  @Builder private taskRow(task: TaskSession, context: string, pinnedShortcut: boolean) {
+  @Builder private taskRow(task: TaskSession, context: string, shortcut: ProjectSessionShortcut) {
     Row() {
-      if (pinnedShortcut) {
+      if (shortcut === 'pinned') {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           WorkbenchIcon({ name: 'pin', iconSize: 14, strokeWidth: 1.4 })
         }.id('session-unpin-' + task.id).width(44).height(44).padding(0).backgroundColor(Color.Transparent)
@@ -119,34 +125,38 @@ export struct ProjectNavigation {
       }
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 8 }) {
-          if (!pinnedShortcut && task.scope === 'global') WorkbenchIcon({ name: 'chat', iconSize: 14, strokeWidth: 1.4 })
-          Column({ space: 3 }) {
-            Text(task.title).fontSize(13).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Normal)
+          if (!shortcut && task.scope === 'global') WorkbenchIcon({ name: 'chat', iconSize: 14, strokeWidth: 1.4 })
+          Column({ space: ComponentMetrics.spaceXs }) {
+            Text(task.title).fontSize(shortcut ? ComponentMetrics.typeBody : 13).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Normal)
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-            if (pinnedShortcut) Text(context).fontSize(10).fontColor($r('app.color.text_muted'))
+            if (shortcut) Text(context).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          if (task.pinned && !pinnedShortcut) WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4 })
+          if (task.pinned && shortcut !== 'pinned') WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4 })
         }.width('100%')
-      }.id((pinnedShortcut ? 'pinned-task-session-' : 'task-session-') + task.id).layoutWeight(1).height(pinnedShortcut ? 56 : 44)
-        .padding({ left: pinnedShortcut ? 0 : task.scope === 'global' ? 10 : 46, right: 8 })
+      }.id((shortcut ? shortcut + '-' : '') + 'task-session-' + task.id).layoutWeight(1)
+        .constraintSize({ minHeight: shortcut ? ComponentMetrics.touchSize + ComponentMetrics.spaceMd : ComponentMetrics.touchSize })
+        .padding({ left: shortcut === 'pinned' ? 0 : shortcut === 'recent' ? ComponentMetrics.spaceSm : task.scope === 'global' ? 10 : 46,
+          right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
         .backgroundColor(Color.Transparent)
-        .accessibilityText(task.title + (task.pinned ? '，已置顶' : '') +
+        .accessibilityText(task.title + (shortcut ? '，' + context : '') + (task.pinned ? '，已置顶' : '') +
           (task.id === this.selectedTaskId ? '，当前会话' : '') + '，左滑可归档或置顶，长按管理')
-        .onClick(() => { this.scroller.closeAllSwipeActions(); this.onSelectTask(task, pinnedShortcut); })
+        .onClick(() => { this.scroller.closeAllSwipeActions(); this.onSelectTask(task, shortcut); })
         .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageTask(task)))
-    }.width('100%').height(pinnedShortcut ? 56 : 44).borderRadius(6)
+    }.width('100%').constraintSize({ minHeight: shortcut ? ComponentMetrics.touchSize + ComponentMetrics.spaceMd : ComponentMetrics.touchSize })
+      .borderRadius(ComponentMetrics.chipRadius)
       .backgroundColor(task.id === this.selectedTaskId ? $r('app.color.navigation_selected') : $r('app.color.sidebar_background'))
   }
 
-  @Builder private taskActions(task: TaskSession, pinnedShortcut: boolean) {
+  @Builder private taskActions(task: TaskSession, shortcut: ProjectSessionShortcut) {
     Row({ space: 2 }) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Column({ space: 2 }) {
           WorkbenchIcon({ name: task.pinned ? 'unpin' : 'pin', iconSize: 15, strokeWidth: 1.4 })
           Text(task.pinned ? '取消置顶' : '置顶').fontSize(10).fontColor($r('app.color.text_secondary'))
         }
-      }.id((pinnedShortcut ? 'pinned-session-swipe-pin-' : 'session-swipe-pin-') + task.id).width(60).height(pinnedShortcut ? 56 : 44).padding(0).borderRadius(6)
+      }.id((shortcut ? shortcut + '-' : '') + 'session-swipe-pin-' + task.id).width(60)
+        .constraintSize({ minHeight: shortcut ? ComponentMetrics.touchSize + ComponentMetrics.spaceMd : ComponentMetrics.touchSize }).padding(0).borderRadius(6)
         .backgroundColor($r('app.color.component_highlight')).enabled(!this.actionBusy)
         .accessibilityText(task.pinned ? '取消置顶' : '置顶会话')
         .onClick(() => { this.scroller.closeAllSwipeActions(); this.onTogglePin(task); })
@@ -155,23 +165,32 @@ export struct ProjectNavigation {
           WorkbenchIcon({ name: 'archive', iconSize: 15, strokeWidth: 1.4 })
           Text('归档').fontSize(10).fontColor($r('app.color.text_secondary'))
         }
-      }.id((pinnedShortcut ? 'pinned-session-swipe-archive-' : 'session-swipe-archive-') + task.id).width(52).height(pinnedShortcut ? 56 : 44).padding(0).borderRadius(6)
+      }.id((shortcut ? shortcut + '-' : '') + 'session-swipe-archive-' + task.id).width(52)
+        .constraintSize({ minHeight: shortcut ? ComponentMetrics.touchSize + ComponentMetrics.spaceMd : ComponentMetrics.touchSize }).padding(0).borderRadius(6)
         .backgroundColor($r('app.color.component_inset')).enabled(!this.actionBusy)
         .accessibilityText('归档会话')
         .onClick(() => { this.scroller.closeAllSwipeActions(); this.onArchiveTask(task); })
-    }.height(pinnedShortcut ? 56 : 44).padding({ left: 4 })
+    }.constraintSize({ minHeight: shortcut ? ComponentMetrics.touchSize + ComponentMetrics.spaceMd : ComponentMetrics.touchSize })
+      .padding({ left: ComponentMetrics.spaceXs })
   }
 
   build() {
     List({ scroller: this.scroller, space: 0 }) {
       ForEach(this.rows, (row: ProjectNavigationRow) => {
-        if ((row.kind === 'task' || row.kind === 'pinned-task') && row.task) {
+        if ((row.kind === 'task' || row.kind === 'pinned-task' || row.kind === 'recent-task') && row.task) {
           ListItem() {
             this.taskRow(row.task, row.task.scope === 'global' ? '全局会话' :
-              (row.group?.host.name ?? '已移除的机器') + ' · ' + (row.project?.name ?? row.task.project), row.kind === 'pinned-task')
-          }.width('100%').swipeAction({ end: () => { this.taskActions(row.task!, row.kind === 'pinned-task') }, edgeEffect: SwipeEdgeEffect.None })
+              (row.group?.host.name ?? '已移除的机器') + (row.group?.host.removed ? '（已移除）' : '') + ' · ' +
+                (row.project?.name ?? row.task.project), this.shortcut(row))
+          }.width('100%').swipeAction({ end: () => { this.taskActions(row.task!, this.shortcut(row)) }, edgeEffect: SwipeEdgeEffect.None })
         } else ListItem() {
-          if (row.kind === 'pinned') this.pinnedRow()
+          if (row.kind === 'recent') this.sectionRow('recent', '最近会话')
+          else if (row.kind === 'recent-empty') {
+            Text('打开或发送会话后显示在这里').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+              .width('100%').constraintSize({ minHeight: ComponentMetrics.spaceSection }).textAlign(TextAlign.Start)
+              .padding({ left: ComponentMetrics.spaceLg, right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
+          }
+          else if (row.kind === 'pinned') this.pinnedRow()
           else if (row.kind === 'pinned-empty') {
             Text('左滑会话即可置顶').fontSize(11).fontColor($r('app.color.text_muted'))
               .width('100%').height(32).textAlign(TextAlign.Start).padding({ left: 32 })

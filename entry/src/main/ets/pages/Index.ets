@@ -61,8 +61,8 @@ import { ActionLabel } from '../shared/components/ActionLabel';
 import { ProjectEditor } from '../features/projects/components/ProjectEditor';
 import { ProjectNavigation } from '../features/projects/components/ProjectNavigation';
 import { ProjectSidebarFooter } from '../features/projects/components/ProjectSidebarFooter';
-import { ProjectNavigationRow, sidebarNavigationRows, cleanProjectNavigation,
-  restoreProjectNavigation, revealProjectNavigation, toggleNavigationId } from '../features/projects/model/ProjectNavigation';
+import { ProjectNavigationRow, ProjectSessionShortcut, sidebarNavigationRows, cleanProjectNavigation,
+  restoreProjectNavigation, revealProjectNavigation, toggleNavigationId, rememberRecentSession } from '../features/projects/model/ProjectNavigation';
 import { SshRuntime } from '../core/ssh/SshRuntime';
 import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
 import { CredentialInfo } from '../core/credentials/Credential';
@@ -89,6 +89,8 @@ struct Index {
   @State private projects: ProjectProfile[] = [];
   @State private collapsedProjectIds: string[] = [];
   @State private collapsedHostIds: string[] = [];
+  @State private recentTaskIds: string[] = [];
+  @State private recentCollapsed: boolean = false;
   @State private pinnedCollapsed: boolean = false;
   @State private remoteCollapsed: boolean = false;
   @State private globalCollapsed: boolean = false;
@@ -323,6 +325,8 @@ struct Index {
       try { this.onAgentView(LocalAgentRuntime.manager().open(task)); } catch (error) { this.toast((error as Error).message); }
     });
     this.onSelectedTaskChanged();
+    if (!this.recentCollapsed && this.recentTaskIds.includes(this.selectedTaskId))
+      this.navigationRevealId = 'recent-task-' + this.selectedTaskId;
   }
 
   private restoreTerminalPreferences(): void {
@@ -822,17 +826,26 @@ struct Index {
 
   private navigationSnapshot(): ProjectNavigationState {
     return { collapsedHostIds: this.collapsedHostIds.slice(), collapsedProjectIds: this.collapsedProjectIds.slice(),
-      pinnedCollapsed: this.pinnedCollapsed, remoteCollapsed: this.remoteCollapsed, globalCollapsed: this.globalCollapsed };
+      pinnedCollapsed: this.pinnedCollapsed, remoteCollapsed: this.remoteCollapsed, globalCollapsed: this.globalCollapsed,
+      recentTaskIds: this.recentTaskIds.slice(), recentCollapsed: this.recentCollapsed };
   }
 
   private setProjectNavigation(value: ProjectNavigationState): void {
     this.collapsedHostIds = value.collapsedHostIds; this.collapsedProjectIds = value.collapsedProjectIds;
+    this.recentTaskIds = value.recentTaskIds?.slice() ?? []; this.recentCollapsed = value.recentCollapsed === true;
     this.pinnedCollapsed = value.pinnedCollapsed === true;
     this.remoteCollapsed = value.remoteCollapsed === true; this.globalCollapsed = value.globalCollapsed === true;
   }
 
   private navigationRows(): ProjectNavigationRow[] {
     return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot());
+  }
+
+  private rememberRecentTask(task: TaskSession | undefined): void {
+    if (!task) return;
+    const next = rememberRecentSession(this.recentTaskIds, task.id, this.projects, this.tasks);
+    if (next === this.recentTaskIds) return;
+    this.recentTaskIds = next; this.saveSoon();
   }
 
   private togglePinnedSessions(): void {
@@ -842,11 +855,12 @@ struct Index {
     this.pinnedCollapsed = !this.pinnedCollapsed; this.saveSoon();
   }
 
-  private toggleSidebarSection(section: 'remote' | 'global'): void {
+  private toggleSidebarSection(section: 'remote' | 'global' | 'recent'): void {
     ChatTextSelection.dismiss(); this.navigationRevealId = '';
     try { this.projectNavigationScroller.closeAllSwipeActions(); }
     catch (_) { /* The list can detach during a fold transition. */ }
-    if (section === 'remote') this.remoteCollapsed = !this.remoteCollapsed;
+    if (section === 'recent') this.recentCollapsed = !this.recentCollapsed;
+    else if (section === 'remote') this.remoteCollapsed = !this.remoteCollapsed;
     else this.globalCollapsed = !this.globalCollapsed;
     this.saveSoon();
   }
@@ -1322,6 +1336,7 @@ struct Index {
   private async send(): Promise<void> {
     const task = this.task(); if (!task || this.forkBusy) return;
     if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
+    if (task.draft.trim()) this.rememberRecentTask(task);
     if (isGlobalTask(task)) {
       try { await LocalAgentRuntime.manager().send(task); } catch (error) { this.toast((error as Error).message); }
       return;
@@ -1341,7 +1356,7 @@ struct Index {
     if (!this.ready || !this.selectedTaskId) return;
     if (this.ensureTaskWorkspace()) this.saveSoon();
     const entered = this.lastAgentEntryTaskId !== this.selectedTaskId;
-    if (entered) this.terminalFocusTarget = '';
+    if (entered) { this.terminalFocusTarget = ''; this.rememberRecentTask(this.task()); }
     this.lastAgentEntryTaskId = this.selectedTaskId;
     if (isGlobalTask(this.task())) {
       this.toolsOpen = false;
@@ -1381,7 +1396,9 @@ struct Index {
       if (isTaskDraft(original) && !isTaskDraft(task)) {
         // A first accepted turn publishes this draft once, at the top of its project.
         this.tasks = [task].concat(this.tasks.filter((item: TaskSession) => item.id !== task.id));
-        if (task.id === this.selectedTaskId) this.revealProject(task.projectId, task.id);
+        if (task.id === this.selectedTaskId) {
+          this.rememberRecentTask(task); this.revealProject(task.projectId, task.id);
+        }
       }
     }
     if (view.forkDraft !== undefined) this.acknowledgeRecoveredFork(view);
@@ -1512,13 +1529,17 @@ struct Index {
     this.updateWorkspace(removeTool(workspace, id));
   }
 
-  private selectTask(task: TaskSession, pinnedShortcut: boolean = false): void {
+  private selectTask(task: TaskSession, shortcut: ProjectSessionShortcut = ''): void {
     this.navigateSafely(() => {
-      this.selectedTaskId = task.id; this.ensureTaskWorkspace();
-      if (pinnedShortcut && task.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + task.id;
-      else this.revealProject(task.projectId, task.id);
+      const current = this.tasks.find((item: TaskSession) => item.id === task.id);
+      if (!current || current.archived || (!isGlobalTask(current) &&
+        !this.projects.some((project: ProjectProfile) => project.id === current.projectId && !project.archived))) return;
+      this.selectedTaskId = current.id; this.ensureTaskWorkspace(); this.rememberRecentTask(current);
+      if (shortcut === 'recent' && !this.recentCollapsed) this.navigationRevealId = 'recent-task-' + current.id;
+      else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
+      else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
-      this.dismissOverlays(); this.toolsOpen = !isGlobalTask(task) && this.workspace().toolsVisible !== false; this.saveSoon();
+      this.dismissOverlays(); this.toolsOpen = !isGlobalTask(current) && this.workspace().toolsVisible !== false; this.saveSoon();
     });
   }
 
@@ -1970,12 +1991,12 @@ struct Index {
           actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
           onTogglePinned: () => this.togglePinnedSessions(),
-          onToggleSection: (section: 'remote' | 'global') => this.toggleSidebarSection(section),
+          onToggleSection: (section: 'remote' | 'global' | 'recent') => this.toggleSidebarSection(section),
           onToggleHost: (id: string) => this.toggleMachine(id), onManageHost: (host: HostProfile) => this.manageMachine(host),
           onToggleProject: (id: string) => this.toggleProject(id),
           onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),
           onManageTask: (task: TaskSession) => this.openManagement('task', task.id),
-          onSelectTask: (task: TaskSession, pinnedShortcut: boolean) => this.selectTask(task, pinnedShortcut),
+          onSelectTask: (task: TaskSession, shortcut: ProjectSessionShortcut) => this.selectTask(task, shortcut),
           onArchiveTask: (task: TaskSession) => this.changeSessionOrganization(task.id, 'archive'),
           onTogglePin: (task: TaskSession) => this.changeSessionOrganization(task.id, 'pin')
         }).layoutWeight(1).width('100%')

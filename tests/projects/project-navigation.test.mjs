@@ -218,10 +218,10 @@ test('inline pinned disclosure hides only shortcuts while keeping the complete t
   const tree = nav.projectNavigationRows(nav.projectHostGroups(f.hosts, f.projects, f.tasks, false), f.tasks, navigation, false, false);
   const open = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, navigation);
   const closed = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, { ...navigation, pinnedCollapsed: true });
-  assert.deepEqual(plain(open[0]), { id: 'pinned-sessions', kind: 'pinned', count: 2 });
-  assert.deepEqual(plain(open.slice(1, 3).map(row => row.task.id)), [f.tasks[0].id, global.id]);
-  const content = rows => rows.filter(row => !['remote', 'separator'].includes(row.kind));
-  assert.deepEqual(plain(content(open.slice(3))), plain(tree)); assert.deepEqual(plain(content(closed.slice(1))), plain(tree));
+  assert.deepEqual(plain(open.find(row => row.kind === 'pinned')), { id: 'pinned-sessions', kind: 'pinned', count: 2 });
+  assert.deepEqual(plain(open.filter(row => row.kind === 'pinned-task').map(row => row.task.id)), [f.tasks[0].id, global.id]);
+  const content = rows => rows.filter(row => !['recent', 'recent-empty', 'recent-task', 'pinned', 'pinned-task', 'remote', 'separator'].includes(row.kind));
+  assert.deepEqual(plain(content(open)), plain(tree)); assert.deepEqual(plain(content(closed)), plain(tree));
   for (const rows of [open, closed]) {
     assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
     assert.deepEqual(plain(rows.slice(-2).map(row => row.id)), ['global-sessions', 'task-' + global.id]);
@@ -234,11 +234,11 @@ test('unpinning or archiving the last shortcut leaves an expandable empty group 
   for (const change of [{ pinned: false }, { archived: true }]) {
     const tasks = f.tasks.map(t => t.id === task.id ? { ...t, ...change } : t);
     const rows = nav.sidebarNavigationRows(f.hosts, f.projects, tasks, expanded);
-    assert.equal(rows[0].count, 0); assert.equal(rows[1].kind, 'pinned-empty');
+    assert.equal(rows.find(row => row.kind === 'pinned').count, 0); assert.ok(rows.some(row => row.kind === 'pinned-empty'));
     assert.ok(rows.some(row => row.kind === 'host')); assert.ok(rows.some(row => row.kind === 'project'));
     assert.ok(!rows.some(row => row.kind === 'pinned-task'));
     const closed = nav.sidebarNavigationRows(f.hosts, f.projects, tasks, { ...expanded, pinnedCollapsed: true });
-    assert.ok(!closed.some(row => row.kind === 'pinned-empty')); assert.equal(closed[0].kind, 'pinned');
+    assert.ok(!closed.some(row => row.kind === 'pinned-empty')); assert.ok(closed.some(row => row.kind === 'pinned'));
   }
 });
 
@@ -255,7 +255,7 @@ test('restoring and revealing projects never reset a saved pinned disclosure cho
   assert.ok(nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, legacy).some(row => row.kind === 'pinned-task'));
 });
 
-test('three sidebar sections collapse independently and keep exactly two stable boundaries', () => {
+test('existing sidebar sections collapse independently beside recent sessions with stable boundaries', () => {
   const f = fixture(); f.tasks[0].pinned = true;
   const global = model.newGlobalTask(); global.pinned = true;
   global.messages = [{ id: 'g', role: 'user', text: 'work', time: 'now' }]; f.tasks.push(global);
@@ -266,7 +266,7 @@ test('three sidebar sections collapse independently and keep exactly two stable 
     assert.equal(rows.some(r => r.kind === 'task' && r.task.scope === 'global'), !globalCollapsed);
     assert.equal(rows.filter(r => r.kind === 'pinned-task').length, 2);
     assert.deepEqual(plain(rows.filter(r => ['pinned','remote','global','separator'].includes(r.kind)).map(r=>r.id)),
-      ['pinned-sessions','separator-remote','remote-machines','separator-global','global-sessions']);
+      ['separator-pinned','pinned-sessions','separator-remote','remote-machines','separator-global','global-sessions']);
     assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
     const restored = nav.restoreProjectNavigation(navigation,f.hosts,f.projects,f.tasks[0]);
     assert.equal(restored.remoteCollapsed,remoteCollapsed); assert.equal(restored.globalCollapsed,globalCollapsed);

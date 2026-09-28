@@ -119,7 +119,12 @@ export interface ProjectWorkspace {
   toolsVisible?: boolean;
 }
 
+export const MAX_RECENT_SESSIONS: number = 8;
+
 export interface ProjectNavigationState {
+  /** Most recently used first; shortcuts only, never copies of the underlying sessions. */
+  recentTaskIds?: string[];
+  recentCollapsed?: boolean;
   collapsedHostIds: string[];
   collapsedProjectIds: string[];
   pinnedCollapsed?: boolean;

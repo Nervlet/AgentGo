@@ -6,7 +6,7 @@ import { HostProfile } from '../ssh/HostProfile';
 import { validAgentContent, validAgentMessageStatus, copyAgentContent, validAgentImages, copyAgentImages } from '../agent/AgentState';
 import {
   ChatMessage, ProjectNavigationState, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, TaskForkDraft, TaskForkOrigin, copyTaskForkDraft, copyTaskForkOrigin, ToolSession,
-  emptyWorkbench, workspaceKey, TERMINAL_GROUP_ID, CURRENT_WORKBENCH_VERSION
+  emptyWorkbench, workspaceKey, TERMINAL_GROUP_ID, CURRENT_WORKBENCH_VERSION, MAX_RECENT_SESSIONS
 } from '../workspace/WorkbenchModels';
 
 const STORE_NAME: string = 'nervlet_workbench';
@@ -200,14 +200,20 @@ function validProjectNavigation(value?: ProjectNavigationState): boolean {
     value.collapsedHostIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
     value.collapsedProjectIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
     uniqueIds(value.collapsedHostIds) && uniqueIds(value.collapsedProjectIds) &&
+    (value.recentCollapsed === undefined || typeof value.recentCollapsed === 'boolean') &&
+    (value.recentTaskIds === undefined || (Array.isArray(value.recentTaskIds) && value.recentTaskIds.length <= MAX_RECENT_SESSIONS &&
+      value.recentTaskIds.filter((id: string) => typeof id === 'string' && id.length > 0).length === value.recentTaskIds.length &&
+      uniqueIds(value.recentTaskIds))) &&
     (value.pinnedCollapsed === undefined || typeof value.pinnedCollapsed === 'boolean') &&
     (value.remoteCollapsed === undefined || typeof value.remoteCollapsed === 'boolean') &&
     (value.globalCollapsed === undefined || typeof value.globalCollapsed === 'boolean');
 }
 
-function copyProjectNavigation(value?: ProjectNavigationState): ProjectNavigationState | undefined {
+function copyProjectNavigation(value: ProjectNavigationState | undefined, tasks: TaskSession[]): ProjectNavigationState | undefined {
   return value ? { collapsedHostIds: value.collapsedHostIds.slice(), collapsedProjectIds: value.collapsedProjectIds.slice(),
-    pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: value.remoteCollapsed, globalCollapsed: value.globalCollapsed } : undefined;
+    pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: value.remoteCollapsed, globalCollapsed: value.globalCollapsed,
+    recentCollapsed: value.recentCollapsed,
+    recentTaskIds: value.recentTaskIds?.filter((id: string) => tasks.some((task: TaskSession) => task.id === id)) } : undefined;
 }
 
 function validState(state: PersistedWorkbench): boolean {
@@ -273,7 +279,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
   });
   return {
     version: state.version, hosts: hosts, projects: projects, tasks: tasks, workspaces: workspaces,
-    selectedTaskId: state.selectedTaskId, setupDraft: cleanSetup(state.setupDraft), projectNavigation: copyProjectNavigation(state.projectNavigation)
+    selectedTaskId: state.selectedTaskId, setupDraft: cleanSetup(state.setupDraft), projectNavigation: copyProjectNavigation(state.projectNavigation, tasks)
   };
 }
 

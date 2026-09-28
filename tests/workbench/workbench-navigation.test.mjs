@@ -1205,7 +1205,7 @@ test('selecting a pinned shortcut leaves its machine collapsed and reveals the s
   const h = harness(); const state = h.open(); const task = state.tasks[1];
   task.pinned = true; task.messages = [{ id: 'question', role: 'user', text: 'Question', time: '09:00' }];
   h.index.collapsedHostIds = [task.hostId]; h.index.collapsedProjectIds = [task.projectId];
-  h.index.selectTask(task, true);
+  h.index.selectTask(task, 'pinned');
   assert.equal(h.index.selectedTaskId, task.id); assert.equal(h.index.navigationRevealId, 'pinned-task-' + task.id);
   assert.deepEqual(plain(h.index.collapsedHostIds), [task.hostId]);
   assert.deepEqual(plain(h.index.collapsedProjectIds), [task.projectId]);
@@ -1520,7 +1520,8 @@ test('a rejected first send preserves the hidden draft; the accepted turn publis
   view.snapshot.messages[0].text = '第一条问题';
   h.index.onAgentView(view); h.index.onAgentView(view);
   assert.equal(h.index.tasks.length, count); assert.equal(h.index.tasks[0].id, original.id);
-  assert.equal(h.index.navigationRows().filter(row => row.task?.id === original.id).length, 1);
+  assert.equal(h.index.navigationRows().filter(row => row.kind === 'task' && row.task?.id === original.id).length, 1);
+  assert.equal(h.index.navigationRows().filter(row => row.kind === 'recent-task' && row.task?.id === original.id).length, 1);
   assert.equal(h.index.navigationRevealId, 'task-' + original.id); assert.equal(h.index.task().draft, '');
   h.index.openNewTask();
   assert.notEqual(h.index.selectedTaskId, original.id); assert.equal(h.index.tasks.length, count + 1);
@@ -1760,4 +1761,92 @@ test('failed remote deletion retains the archive, local history and terminal vie
   assert.equal(h.index.sessionActionBusy, false);
   assert.ok(h.index.store.snapshot().tasks.some(item => item.id === task.id));
   assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.removedViews, []);
+});
+
+function startedRecentFixture() {
+  const state = fixture();
+  state.tasks.forEach((task, i) => { task.messages = [{ id: 'u-' + i, role: 'user', text: 'Question', time: '10:00' }]; task.draft = 'Keep draft ' + i; });
+  return state;
+}
+
+test('recent shortcuts switch the original session without expanding its tree or recreating workspace state', () => {
+  const h = harness(), state = h.open(startedRecentFixture());
+  h.index.selectTask(state.tasks[1]); h.index.selectTask(state.tasks[0]);
+  const before = plain({ tasks: h.index.tasks, workspaces: h.index.workspaces });
+  h.index.collapsedHostIds = [state.hosts[0].id]; h.index.collapsedProjectIds = state.projects.map(p => p.id);
+  h.index.remoteCollapsed = true;
+  h.index.selectTask(state.tasks[1], 'recent');
+  assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.task(), state.tasks[1]);
+  assert.equal(h.index.navigationRevealId, 'recent-task-' + state.tasks[1].id);
+  assert.deepEqual(plain(h.index.recentTaskIds), [state.tasks[1].id, state.tasks[0].id]);
+  assert.equal(h.index.remoteCollapsed, true); assert.deepEqual(plain(h.index.collapsedHostIds), [state.hosts[0].id]);
+  assert.deepEqual(plain(h.index.collapsedProjectIds), state.projects.map(p => p.id));
+  assert.deepEqual(plain({ tasks: h.index.tasks, workspaces: h.index.workspaces }), before);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
+});
+
+test('recent order and independent disclosure survive folding, settings, restart and sidebar reopening', async () => {
+  const h = harness(), state = h.open(startedRecentFixture());
+  h.index.selectTask(state.tasks[0]); h.index.selectTask(state.tasks[1]); h.index.toggleSidebarSection('recent');
+  const before = plain(h.index.snapshot());
+  for (const width of [320, 1000, 390, 900]) h.index.updateViewportWidth(width);
+  h.index.openSettings(); h.index.exitSettings(); h.index.openTaskDrawer(); h.index.closeProjectNavigation();
+  assert.deepEqual(plain(h.index.snapshot()), before); assert.equal(h.index.recentCollapsed, true);
+  h.flushTimers(); assert.deepEqual(h.calls.saves.at(-1).projectNavigation.recentTaskIds, before.projectNavigation.recentTaskIds);
+  const restored = harness(); restored.behavior.load = async () => before; await restored.index.restore();
+  assert.deepEqual(plain(restored.index.recentTaskIds), before.projectNavigation.recentTaskIds);
+  assert.equal(restored.index.recentCollapsed, true); assert.equal(restored.index.task().draft, state.tasks[1].draft);
+  assert.deepEqual(h.calls.closes, []); assert.deepEqual(restored.calls.closes, []);
+});
+
+test('background snapshots, current-view refresh and transport reconnect do not reorder recent sessions', () => {
+  const h = harness(), state = h.open(startedRecentFixture());
+  h.index.selectTask(state.tasks[1]); h.index.selectTask(state.tasks[0]); h.index.onSelectedTaskChanged();
+  const ids = plain(h.index.recentTaskIds);
+  const view = agentViewFixture(state.tasks[1].id);
+  h.index.onAgentView(view); view.snapshot.messages[1].text += ' continued'; h.index.onAgentView(view);
+  h.index.onSelectedTaskChanged(); h.index.onSelectedTaskChanged(true);
+  assert.deepEqual(plain(h.index.recentTaskIds), ids);
+});
+
+test('first global send publishes a recent shortcut once and old records seed only the reopened session', async () => {
+  const h = harness(), state = startedRecentFixture(); h.behavior.load = async () => state; await h.index.restore();
+  assert.deepEqual(plain(h.index.recentTaskIds), [state.selectedTaskId]);
+  assert.equal(h.index.navigationRevealId, 'recent-task-' + state.selectedTaskId);
+  h.index.openGlobalTask(); const global = h.index.task(); h.index.setDraft('Global question');
+  assert.ok(!h.index.navigationRows().some(row => row.kind === 'recent-task' && row.task.id === global.id));
+  const view = agentViewFixture(global.id); h.index.onAgentView(view); h.index.onAgentView(view);
+  assert.equal(h.index.recentTaskIds[0], global.id); assert.equal(h.index.recentTaskIds.filter(id => id === global.id).length, 1);
+  assert.equal(h.index.tasks.filter(task => task.id === global.id).length, 1);
+  assert.equal(h.index.navigationRows().find(row => row.id === 'recent-task-' + global.id).task.scope, 'global');
+});
+
+test('cancelled guarded navigation does not record a visit or switch the session', () => {
+  const h = harness(), state = h.open(startedRecentFixture()); h.index.selectTask(state.tasks[0]);
+  h.index.openSettings(); h.index.settingsPages = ['accounts'];
+  h.index.settingsEditors.accountsEditorState = { dirty: true, busy: false };
+  const before = plain(h.index.recentTaskIds); h.index.selectTask(state.tasks[1], 'recent');
+  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.deepEqual(plain(h.index.recentTaskIds), before);
+  h.index.cancelPendingNavigation(); assert.deepEqual(plain(h.index.recentTaskIds), before);
+});
+
+test('stale recent shortcuts cannot select a removed or newly archived conversation', () => {
+  for (const change of ['remove', 'archive', 'archive-project']) {
+    const h = harness(), state = h.open(startedRecentFixture()); const target = state.tasks[1];
+    h.index.selectTask(state.tasks[0]);
+    if (change === 'remove') h.index.tasks = h.index.tasks.filter(task => task.id !== target.id);
+    else if (change === 'archive') h.index.tasks = h.index.tasks.map(task => task.id === target.id ? { ...task, archived: true } : task);
+    else h.index.projects = h.index.projects.map(project => project.id === target.projectId ? { ...project, archived: true } : project);
+    h.index.selectTask(target, 'recent'); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
+    assert.deepEqual(plain(h.index.recentTaskIds), [state.tasks[0].id]);
+  }
+});
+
+test('recent section toggling only changes disclosure and tolerates a detached list during fold transitions', () => {
+  const h = harness(), state = h.open(startedRecentFixture()); h.index.selectTask(state.tasks[0]);
+  const before = plain(h.index.snapshot());
+  h.index.projectNavigationScroller.closeAllSwipeActions = () => { throw Error('detached'); };
+  assert.doesNotThrow(() => h.index.toggleSidebarSection('recent')); assert.equal(h.index.recentCollapsed, true);
+  assert.deepEqual(plain(h.index.snapshot()), { ...before, projectNavigation: { ...before.projectNavigation, recentCollapsed: true } });
+  h.index.toggleSidebarSection('recent'); assert.deepEqual(plain(h.index.snapshot()), before);
 });

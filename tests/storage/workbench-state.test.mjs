@@ -1132,3 +1132,38 @@ test('saving after deletion removes orphan generations without removing the curr
   for(const key of h.savedEntries().keys())if(key.startsWith('workbench_v1_'))assert.ok(key.startsWith('workbench_v1_'+manifest.generation+'_'));
   assert.equal((await h.restart().load()).tasks.length,1);
 });
+
+test('recent session references and disclosure round-trip without aliasing arrays or changing original history', async () => {
+  for (const recentCollapsed of [undefined, false, true]) {
+    const h = harness(), state = h.model.currentWorkbench();
+    state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], recentCollapsed,
+      recentTaskIds: [state.tasks[1].id, state.tasks[0].id] };
+    const before = normalize(state); const saving = h.store.save(state);
+    state.projectNavigation.recentTaskIds.reverse(); await saving;
+    const restored = await h.restart().load(); assert.deepEqual(normalize(restored), before);
+    const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': h.model });
+    const renamed = management.renameTask(restored, restored.tasks[0].id, 'Renamed'); await h.store.save(renamed);
+    assert.deepEqual(normalize((await h.restart().load()).projectNavigation), before.projectNavigation);
+  }
+});
+
+test('invalid recent preferences cannot overwrite history, and old snapshots without them stay compatible', async () => {
+  const h = harness(), state = h.model.currentWorkbench(); await h.store.save(state);
+  const before = normalize(await h.restart().load());
+  for (const recentTaskIds of [null, 'task', [''], [1], ['duplicate', 'duplicate'], new Array(1),
+    Array.from({ length: h.model.MAX_RECENT_SESSIONS + 1 }, (_, i) => 'task-' + i)]) {
+    await assert.rejects(h.store.save({ ...state, projectNavigation: { collapsedHostIds: [], collapsedProjectIds: [], recentTaskIds } }), /不完整/);
+  }
+  await assert.rejects(h.store.save({ ...state, projectNavigation: { collapsedHostIds: [], collapsedProjectIds: [], recentCollapsed: 'yes' } }), /不完整/);
+  assert.deepEqual(normalize(await h.restart().load()), before);
+  assert.equal(before.projectNavigation?.recentTaskIds, undefined);
+});
+
+test('deleting session history also drops its stored recent reference without affecting surviving shortcuts', async () => {
+  const h = harness(), state = h.model.currentWorkbench(); const deleted = state.tasks[0].id;
+  state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], recentTaskIds: state.tasks.map(task => task.id) };
+  await h.store.save(state); state.tasks = state.tasks.slice(1); state.selectedTaskId = state.tasks[0].id;
+  await h.store.save(state); const restored = await h.restart().load();
+  assert.deepEqual(normalize(restored.projectNavigation.recentTaskIds), [state.tasks[0].id]);
+  assert.ok(!restored.projectNavigation.recentTaskIds.includes(deleted));
+});

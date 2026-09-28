@@ -38,7 +38,7 @@ function harness(failure, state) {
     updateTask(task) { this.tasks = this.tasks.map(t => t.id === task.id ? task : t); },
     attachmentFiles: () => ({ remove: id => events.push(['remove', id]) }),
     cancelAttachmentUploads() { this.attachmentBusy = false; },
-    revealProject() {}, saveSoon() { events.push(['saveSoon']); }, toast: message => events.push(['toast', message]) });
+    revealProject() {}, rememberRecentTask() {}, saveSoon() { events.push(['saveSoon']); }, toast: message => events.push(['toast', message]) });
   return { p, events, saved, original, enabled, manager };
 }
 
