@@ -136,6 +136,10 @@ export struct ConversationPane {
   @State private executionExpanded: boolean = false;
   private restoringScroll: boolean = false;
   private userScrolling: boolean = false;
+  private userScrollAtEnd: boolean = true;
+  private scrollSuspended: boolean = false;
+  private scrollRestorePending: boolean = false;
+  private restoreFrame: FrameUpdate = new FrameUpdate(true);
   private navigationCache: ConversationNavigationCache = new ConversationNavigationCache();
   private measureFrame: FrameUpdate = new FrameUpdate();
   private navigationActive: boolean = false;
@@ -147,7 +151,7 @@ export struct ConversationPane {
   @State private activeAnchor: number = 0;
   @State private historyWidth: number = 0;
   @State private historyHeight: number = 0;
-  @StorageProp('workbenchForeground') @Watch('syncBranchContext') private branchForeground: boolean = true;
+  @StorageProp('workbenchForeground') @Watch('onForegroundChanged') private branchForeground: boolean = true;
   @State private gitBranch: string = '';
   private branchHandle?: RemoteWorkspaceHandle;
   private branchKey: string = '';
@@ -161,6 +165,7 @@ export struct ConversationPane {
   aboutToAppear(): void {
     this.replySeenEpoch += 1;
     this.onTaskChanged();
+    this.syncScrollVisibility();
   }
 
   aboutToDisappear(): void {
@@ -171,12 +176,7 @@ export struct ConversationPane {
     this.cancelMeasurements();
     this.cancelListRefresh();
     this.cancelAuxiliaryUpdate();
-    this.cancelNavigation();
-    this.rememberScrollOffset();
-    if (this.scrollTimer !== -1) {
-      clearTimeout(this.scrollTimer);
-      this.scrollTimer = -1;
-    }
+    this.suspendScroll();
   }
 
   private onTaskChanged(): void {
@@ -250,13 +250,13 @@ export struct ConversationPane {
     this.replySeenTimer = -1;
   }
   private scheduleReplySeen(): void {
-    if (!this.task.unreadReplyId || !this.paneVisible || !this.branchForeground || this.replySeenTimer !== -1) return;
+    if (!this.task.unreadReplyId || !this.scrollVisible() || this.scrollRestorePending || this.replySeenTimer !== -1) return;
     const taskId = this.task.id, replyId = this.task.unreadReplyId, epoch = this.replySeenEpoch;
     this.replySeenTimer = setTimeout((): void => {
       this.replySeenTimer = -1;
       if (epoch !== this.replySeenEpoch || taskId !== this.visibleTaskId || taskId !== this.task.id) return;
       if (replyId !== this.task.unreadReplyId) { this.scheduleReplySeen(); return; }
-      if (!this.paneVisible || !this.branchForeground || this.inForkPreview() ||
+      if (!this.scrollVisible() || this.scrollRestorePending || this.inForkPreview() ||
         this.modelPickerOpen || this.queueModeOpen || this.listTimer !== -1 || this.scrollViewportHeight <= 0) return;
       // A selected conversation, its header, or merely following the tail does not mean its reply was displayed.
       for (let index = this.firstVisible; index <= Math.min(this.lastVisible, this.listData.totalCount() - 1); index++) {
@@ -403,7 +403,8 @@ export struct ConversationPane {
   }
 
   private restoreReadingAnchor(): void {
-    if (!this.readingAnchorId || this.followLatest || this.userScrolling || this.navigationActive || !this.paneVisible) return;
+    if (!this.readingAnchorId || this.followLatest || this.userScrolling || this.navigationActive ||
+      !this.scrollVisible() || this.scrollRestorePending) return;
     let index = this.listData.indexOf(this.readingAnchorId);
     if (index < 0) {
       // An evicted disclosure or a shortened diff may remove the saved slice; restore its tool header.
@@ -460,11 +461,47 @@ export struct ConversationPane {
   private cancelScroll(): void {
     if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer);
     this.scrollTimer = -1;
+    this.restoreFrame.cancel(); this.scrollRestorePending = false;
+  }
+
+  private scrollVisible(): boolean {
+    return this.branchForeground && this.paneVisible && !this.scrollSuspended;
+  }
+
+  private suspendScroll(): void {
+    if (this.scrollSuspended) return;
+    // Scroll-stop is not guaranteed when a gesture is interrupted by backgrounding or hiding.
+    // Use the last visible scroll event, not geometry that may already have collapsed to zero.
+    this.cancelNavigation();
+    if (this.userScrolling) this.followLatest = this.userScrollAtEnd;
+    this.userScrolling = false;
+    this.scrollSuspended = true;
+    this.cancelReplySeen(); this.cancelScroll(); this.cancelMeasurements(); this.rememberScrollOffset();
+  }
+
+  private syncScrollVisibility(): void {
+    if (!this.branchForeground || !this.paneVisible) { this.suspendScroll(); return; }
+    if (!this.scrollSuspended) return;
+    this.scrollSuspended = false;
+    this.cancelScroll(); this.cancelMeasurements();
+    this.scrollRestorePending = true;
+    const taskId = this.visibleTaskId;
+    this.restoreFrame.request(this.getUIContext(), (): void => {
+      if (taskId !== this.visibleTaskId || !this.scrollVisible()) return;
+      this.scrollRestorePending = false;
+      // The native list may still report its pre-hide end state; explicitly restore once after layout.
+      if (this.followLatest) this.keepLatestInLayout(true); else this.restoreReadingAnchor();
+      this.updateNavigatorVisibility(); this.updateActiveAnchor(); this.scheduleReplySeen();
+    });
+  }
+
+  private onForegroundChanged(): void {
+    this.syncScrollVisibility(); this.syncBranchContext();
   }
 
   private scheduleScroll(): void {
     // Throttle, rather than debounce: a fast token stream must not postpone scrolling indefinitely.
-    if (this.scrollTimer !== -1) return;
+    if (!this.scrollVisible() || this.scrollTimer !== -1) return;
     const taskId = this.visibleTaskId;
     this.scrollTimer = setTimeout((): void => {
       this.scrollTimer = -1;
@@ -482,9 +519,9 @@ export struct ConversationPane {
     this.scheduleMeasurements();
   }
 
-  private keepLatestInLayout(): void {
-    if (!this.paneVisible || !this.followLatest || this.navigationActive || this.userScrolling ||
-      this.listData.totalCount() === 0 || this.messageScroller.isAtEnd()) return;
+  private keepLatestInLayout(force: boolean = false): void {
+    if (!this.scrollVisible() || this.scrollRestorePending || !this.followLatest || this.navigationActive || this.userScrolling ||
+      this.listData.totalCount() === 0 || (!force && this.messageScroller.isAtEnd())) return;
     // Index addressing does not require measuring every preceding message or trusting an estimated total height.
     this.restoringScroll = true;
     this.messageScroller.scrollToIndex(this.listData.totalCount(), false, ScrollAlign.END);
@@ -492,12 +529,21 @@ export struct ConversationPane {
   }
 
   private userWillScroll(source: ScrollSource): void {
+    if (!this.scrollVisible() || this.restoringScroll) return;
     if (source === ScrollSource.SCROLLER || source === ScrollSource.SCROLLER_ANIMATION || source === ScrollSource.EDGE_EFFECT) return;
+    if (!this.userScrolling) this.userScrollAtEnd = this.messageScroller.isAtEnd();
     this.cancelScroll(); this.userScrolling = true; this.followLatest = false;
+    this.rememberReadingAnchor();
+  }
+
+  private recordUserScroll(): void {
+    if (!this.userScrolling || !this.scrollVisible() || this.restoringScroll || this.scrollRestorePending) return;
+    this.userScrollAtEnd = this.messageScroller.isAtEnd();
+    this.rememberReadingAnchor();
   }
 
   private scrollStopped(): void {
-    if (this.restoringScroll) return;
+    if (this.restoringScroll || !this.scrollVisible() || this.scrollRestorePending) return;
     // Programmatic scroll completion can arrive after another token changed the content height.
     // Only user scroll completion changes the user's follow preference.
     if (this.userScrolling) {
@@ -505,8 +551,8 @@ export struct ConversationPane {
       this.followLatest = this.messageScroller.isAtEnd();
       if (this.followLatest) this.hasUnseenOutput = false;
       this.rememberReadingAnchor();
+      this.rememberScrollOffset();
     }
-    this.rememberScrollOffset();
     this.scheduleReplySeen();
   }
 
@@ -520,7 +566,7 @@ export struct ConversationPane {
 
   private rememberScrollOffset(): void {
     if (this.visibleTaskId.length > 0 && !this.restoringScroll) {
-      if (!this.userScrolling) this.rememberReadingAnchor();
+      if (!this.userScrolling && this.scrollVisible() && !this.scrollRestorePending) this.rememberReadingAnchor();
       if (this.readingAnchorId) this.readingPositions.set(this.visibleTaskId,
         { rowId: this.readingAnchorId, offset: this.readingAnchorOffset });
       this.followByTask.set(this.visibleTaskId, this.followLatest);
@@ -549,6 +595,7 @@ export struct ConversationPane {
   }
 
   private scheduleMeasurements(): void {
+    if (!this.scrollVisible()) return;
     const measuredTask = this.visibleTaskId;
     this.measureFrame.request(this.getUIContext(), (): void => {
       if (measuredTask === this.visibleTaskId) {
@@ -562,7 +609,7 @@ export struct ConversationPane {
 
   private visibleRowsChanged(start: number, end: number): void {
     this.firstVisible = Math.max(0, start); this.lastVisible = end;
-    if (this.userScrolling) this.rememberReadingAnchor();
+    this.recordUserScroll();
     this.updateActiveAnchor(); this.scheduleReplySeen();
   }
 
@@ -578,6 +625,7 @@ export struct ConversationPane {
 
   private beginNavigation(): void {
     if (this.navigationActive) return;
+    this.rememberScrollOffset();
     ChatTextSelection.dismiss(); this.cancelScroll();
     this.navigationWasFollowing = this.followLatest;
     this.navigationActive = true; this.userScrolling = false; this.followLatest = false;
@@ -686,8 +734,8 @@ export struct ConversationPane {
 
   private onPaneVisibilityChanged(): void {
     if (!this.paneVisible) { this.modelPickerOpen = false; this.queueModeOpen = false; this.cancelReplySeen(); }
-    else this.scheduleReplySeen();
-    this.syncBranchContext();
+    this.syncScrollVisibility(); this.syncBranchContext();
+    if (this.paneVisible) this.scheduleReplySeen();
   }
   private modelPickerWidth(): number {
     return this.viewportWidth < 600 ? Math.max(120, this.viewportWidth - 16) : Math.min(380, this.viewportWidth - 24);
@@ -1100,7 +1148,7 @@ export struct ConversationPane {
         .onWillScroll((_offset: number, _state: ScrollState, source: ScrollSource) => this.userWillScroll(source))
         .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start, end))
         .onDidScroll((): void => {
-          if (this.userScrolling) this.rememberReadingAnchor();
+          this.recordUserScroll();
           this.scheduleMeasurements();
         })
         .onScrollStop((): void => this.scrollStopped())
