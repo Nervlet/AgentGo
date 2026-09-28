@@ -1,9 +1,7 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, ProjectNavigationState, isTaskDraft, MAX_RECENT_SESSIONS } from '../../../core/workspace/WorkbenchModels';
 
-import { SessionActivityEntry, sessionActivity, activityInProgress } from '../../../core/workspace/SessionActivity';
-
-export type ProjectSessionShortcut = '' | 'pinned' | 'recent' | 'active';
+export type ProjectSessionShortcut = '' | 'pinned' | 'recent';
 
 export interface ProjectHostGroup {
   id: string;
@@ -14,7 +12,7 @@ export interface ProjectHostGroup {
 export interface ProjectNavigationRow {
   id: string;
   kind: 'host' | 'project' | 'task' | 'empty' | 'global' | 'pinned' | 'pinned-task' | 'pinned-empty' | 'remote' | 'separator' |
-    'recent' | 'recent-task' | 'recent-empty' | 'active' | 'active-task';
+    'recent' | 'recent-task' | 'recent-empty';
   count?: number;
   unreadCount?: number;
   group?: ProjectHostGroup;
@@ -70,52 +68,20 @@ export function sentSessionOrder(tasks: TaskSession[]): TaskSession[] {
     (right.lastSentOrder ?? 0) - (left.lastSentOrder ?? 0) || positions.get(left.id)! - positions.get(right.id)!);
 }
 
-interface ActiveSessionCandidate { task: TaskSession; priority: number; startedAt: number; index: number; }
-
-/** Human attention first; newest run/preparation first otherwise. Tokens and visits never change these keys. */
-export function activeSessionRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[],
-  activities: SessionActivityEntry[]): ProjectNavigationRow[] {
-  const states = new Map<string, SessionActivityEntry>();
-  activities.forEach((entry: SessionActivityEntry) => { if (!states.has(entry.taskId)) states.set(entry.taskId, entry); });
-  const active: ActiveSessionCandidate[] = [];
-  tasks.forEach((task: TaskSession, index: number) => {
-    if (!shortcutVisible(task, projects)) return;
-    const entry = states.get(task.id), state = entry?.state ?? sessionActivity(task);
-    if (activityInProgress(state)) active.push({ task, index, priority: state === 'attention' ? 1 : 0,
-      startedAt: entry?.startedAt ?? task.agentRunStartedAt ?? 0 });
-  });
-  return active.sort((left: ActiveSessionCandidate, right: ActiveSessionCandidate) =>
-    right.priority - left.priority || right.startedAt - left.startedAt || left.index - right.index)
-    .map((candidate: ActiveSessionCandidate): ProjectNavigationRow => {
-      const task = candidate.task;
-      const project = projects.find((item: ProjectProfile) => item.id === task.projectId);
-      const host = hosts.find((item: HostProfile) => item.id === task.hostId);
-      return { id: 'active-task-' + task.id, kind: 'active-task', task, project,
-        group: host ? { id: host.id, host, projects: project ? [project] : [] } : undefined };
-    });
-}
-
 /** Shortcuts and the machine tree share one list, with independent disclosure state. */
 export function sidebarNavigationRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[],
-  navigation: ProjectNavigationState, activities: SessionActivityEntry[] = []): ProjectNavigationRow[] {
-  const active = activeSessionRows(hosts, projects, tasks, activities);
-  const rows: ProjectNavigationRow[] = [];
-  if (active.length > 0) {
-    rows.push({ id: 'active-sessions', kind: 'active', count: active.length });
-    if (!navigation.activeCollapsed) rows.push(...active);
-    rows.push({ id: 'separator-recent', kind: 'separator' });
-  }
-  const recent = recentSessionRows(hosts, projects, tasks, navigation.recentTaskIds ?? []);
-  rows.push({ id: 'recent-sessions', kind: 'recent', count: recent.length });
-  if (!navigation.recentCollapsed) {
-    if (recent.length > 0) rows.push(...recent);
-    else rows.push({ id: 'recent-empty', kind: 'recent-empty' });
-  }
+  navigation: ProjectNavigationState): ProjectNavigationRow[] {
   const pinned = pinnedSessionRows(hosts, projects, tasks);
-  rows.push({ id: 'separator-pinned', kind: 'separator' }, { id: 'pinned-sessions', kind: 'pinned', count: pinned.length });
+  const rows: ProjectNavigationRow[] = [{ id: 'pinned-sessions', kind: 'pinned', count: pinned.length }];
   if (!navigation.pinnedCollapsed) {
     if (pinned.length > 0) rows.push(...pinned);
     else rows.push({ id: 'pinned-empty', kind: 'pinned-empty' });
+  }
+  const recent = recentSessionRows(hosts, projects, tasks, navigation.recentTaskIds ?? []);
+  rows.push({ id: 'separator-recent', kind: 'separator' }, { id: 'recent-sessions', kind: 'recent', count: recent.length });
+  if (!navigation.recentCollapsed) {
+    if (recent.length > 0) rows.push(...recent);
+    else rows.push({ id: 'recent-empty', kind: 'recent-empty' });
   }
   const tree = projectNavigationRows(projectHostGroups(hosts, projects, tasks, false), tasks, navigation, false, false);
   rows.push({ id: 'separator-remote', kind: 'separator' }, { id: 'remote-machines', kind: 'remote' });
@@ -189,7 +155,7 @@ export function cleanProjectNavigation(value: ProjectNavigationState, hosts: Hos
     collapsedProjectIds: value.collapsedProjectIds.filter((id: string, index: number) => value.collapsedProjectIds.indexOf(id) === index &&
       projects.some((project: ProjectProfile) => project.id === id)),
     pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: value.remoteCollapsed, globalCollapsed: value.globalCollapsed,
-    recentCollapsed: value.recentCollapsed, activeCollapsed: value.activeCollapsed,
+    recentCollapsed: value.recentCollapsed,
     recentTaskIds: value.recentTaskIds?.filter((id: string, index: number) => value.recentTaskIds!.indexOf(id) === index).slice(0, MAX_RECENT_SESSIONS)
   };
 }
@@ -197,7 +163,7 @@ export function cleanProjectNavigation(value: ProjectNavigationState, hosts: Hos
 export function revealProjectNavigation(value: ProjectNavigationState, project: ProjectProfile): ProjectNavigationState {
   return { collapsedHostIds: value.collapsedHostIds.filter((id: string) => id !== projectHostId(project)),
     collapsedProjectIds: value.collapsedProjectIds.filter((id: string) => id !== project.id), pinnedCollapsed: value.pinnedCollapsed,
-    remoteCollapsed: false, globalCollapsed: value.globalCollapsed, recentCollapsed: value.recentCollapsed, activeCollapsed: value.activeCollapsed,
+    remoteCollapsed: false, globalCollapsed: value.globalCollapsed, recentCollapsed: value.recentCollapsed,
     recentTaskIds: value.recentTaskIds?.slice() };
 }
 

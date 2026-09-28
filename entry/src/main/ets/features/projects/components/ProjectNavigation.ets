@@ -19,7 +19,7 @@ export struct ProjectNavigation {
   onRevealHandled: (id: string) => void = (_id: string): void => {};
   onToggleHost: (id: string) => void = (_id: string): void => {};
   onTogglePinned: () => void = (): void => {};
-  onToggleSection: (section: 'remote' | 'global' | 'recent' | 'active') => void = (_section: 'remote' | 'global' | 'recent' | 'active'): void => {};
+  onToggleSection: (section: 'remote' | 'global' | 'recent') => void = (_section: 'remote' | 'global' | 'recent'): void => {};
   onManageHost: (host: HostProfile) => void = (_host: HostProfile): void => {};
   onToggleProject: (id: string) => void = (_id: string): void => {};
   onManageProject: (project: ProjectProfile) => void = (_project: ProjectProfile): void => {};
@@ -42,14 +42,13 @@ export struct ProjectNavigation {
       this.onRevealHandled(requested);
     }, 0);
   }
-  private sectionCollapsed(section: 'remote' | 'global' | 'recent' | 'active'): boolean {
-    if (section === 'active') return this.navigation.activeCollapsed === true;
+  private sectionCollapsed(section: 'remote' | 'global' | 'recent'): boolean {
     if (section === 'recent') return this.navigation.recentCollapsed === true;
     return section === 'remote' ? this.navigation.remoteCollapsed === true : this.navigation.globalCollapsed === true;
   }
 
   private shortcut(row: ProjectNavigationRow): ProjectSessionShortcut {
-    return row.kind === 'active-task' ? 'active' : row.kind === 'recent-task' ? 'recent' : row.kind === 'pinned-task' ? 'pinned' : '';
+    return row.kind === 'recent-task' ? 'recent' : row.kind === 'pinned-task' ? 'pinned' : '';
   }
 
   private activity(task: TaskSession): SessionActivityState { return taskActivity(task, this.activities); }
@@ -65,7 +64,7 @@ export struct ProjectNavigation {
       .flexShrink(0).accessibilityLevel('no')
   }
 
-  @Builder private sectionRow(section: 'remote' | 'global' | 'recent' | 'active', label: string, unread: number = 0) {
+  @Builder private sectionRow(section: 'remote' | 'global' | 'recent', label: string, unread: number = 0) {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: 8 }) {
         Text(label).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted')).layoutWeight(1)
@@ -203,15 +202,14 @@ export struct ProjectNavigation {
   build() {
     List({ scroller: this.scroller, space: 0 }) {
       ForEach(this.rows, (row: ProjectNavigationRow) => {
-        if ((row.kind === 'task' || row.kind === 'pinned-task' || row.kind === 'recent-task' || row.kind === 'active-task') && row.task) {
+        if ((row.kind === 'task' || row.kind === 'pinned-task' || row.kind === 'recent-task') && row.task) {
           ListItem() {
             this.taskRow(row.task, row.task.scope === 'global' ? '全局会话' :
               (row.group?.host.name ?? '已移除的机器') + (row.group?.host.removed ? '（已移除）' : '') + ' · ' +
                 (row.project?.name ?? row.task.project), this.shortcut(row))
           }.width('100%').swipeAction({ end: () => { this.taskActions(row.task!, this.shortcut(row)) }, edgeEffect: SwipeEdgeEffect.None })
         } else ListItem() {
-          if (row.kind === 'active') this.sectionRow('active', '进行中 · ' + (row.count ?? 0))
-          else if (row.kind === 'recent') this.sectionRow('recent', '最近会话')
+          if (row.kind === 'recent') this.sectionRow('recent', '最近会话')
           else if (row.kind === 'recent-empty') {
             Text('打开或发送会话后显示在这里').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
               .width('100%').constraintSize({ minHeight: ComponentMetrics.spaceSection }).textAlign(TextAlign.Start)

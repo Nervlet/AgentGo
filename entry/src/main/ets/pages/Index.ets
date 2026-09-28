@@ -92,7 +92,6 @@ struct Index {
   @State private collapsedHostIds: string[] = [];
   @State private recentTaskIds: string[] = [];
   @State private recentCollapsed: boolean = false;
-  @State private activeCollapsed: boolean = false;
   @State private sessionActivities: SessionActivityEntry[] = [];
   @State private pinnedCollapsed: boolean = false;
   @State private remoteCollapsed: boolean = false;
@@ -831,20 +830,19 @@ struct Index {
   private navigationSnapshot(): ProjectNavigationState {
     return { collapsedHostIds: this.collapsedHostIds.slice(), collapsedProjectIds: this.collapsedProjectIds.slice(),
       pinnedCollapsed: this.pinnedCollapsed, remoteCollapsed: this.remoteCollapsed, globalCollapsed: this.globalCollapsed,
-      recentTaskIds: this.recentTaskIds.slice(), recentCollapsed: this.recentCollapsed, activeCollapsed: this.activeCollapsed };
+      recentTaskIds: this.recentTaskIds.slice(), recentCollapsed: this.recentCollapsed };
   }
 
   private setProjectNavigation(value: ProjectNavigationState): void {
     this.collapsedHostIds = value.collapsedHostIds; this.collapsedProjectIds = value.collapsedProjectIds;
     this.recentTaskIds = value.recentTaskIds?.slice() ?? []; this.recentCollapsed = value.recentCollapsed === true;
-    this.activeCollapsed = value.activeCollapsed === true;
     this.sessionActivities = this.sessionActivities.filter((entry: SessionActivityEntry) => this.tasks.some((task: TaskSession) => task.id === entry.taskId));
     this.pinnedCollapsed = value.pinnedCollapsed === true;
     this.remoteCollapsed = value.remoteCollapsed === true; this.globalCollapsed = value.globalCollapsed === true;
   }
 
   private navigationRows(): ProjectNavigationRow[] {
-    return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot(), this.sessionActivities);
+    return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot());
   }
 
   private rememberRecentTask(task: TaskSession | undefined): void {
@@ -861,12 +859,11 @@ struct Index {
     this.pinnedCollapsed = !this.pinnedCollapsed; this.saveSoon();
   }
 
-  private toggleSidebarSection(section: 'remote' | 'global' | 'recent' | 'active'): void {
+  private toggleSidebarSection(section: 'remote' | 'global' | 'recent'): void {
     ChatTextSelection.dismiss(); this.navigationRevealId = '';
     try { this.projectNavigationScroller.closeAllSwipeActions(); }
     catch (_) { /* The list can detach during a fold transition. */ }
-    if (section === 'active') this.activeCollapsed = !this.activeCollapsed;
-    else if (section === 'recent') this.recentCollapsed = !this.recentCollapsed;
+    if (section === 'recent') this.recentCollapsed = !this.recentCollapsed;
     else if (section === 'remote') this.remoteCollapsed = !this.remoteCollapsed;
     else this.globalCollapsed = !this.globalCollapsed;
     this.saveSoon();
@@ -1565,12 +1562,7 @@ struct Index {
       if (!current || current.archived || (!isGlobalTask(current) &&
         !this.projects.some((project: ProjectProfile) => project.id === current.projectId && !project.archived))) return;
       this.selectedTaskId = current.id; this.ensureTaskWorkspace(); this.rememberRecentTask(current);
-      if (shortcut === 'active') {
-        // The row may have just finished. Still open the same conversation without expanding its tree.
-        this.navigationRevealId = !this.activeCollapsed && this.navigationRows().some((row: ProjectNavigationRow) => row.id === 'active-task-' + current.id) ?
-          'active-task-' + current.id : (!this.recentCollapsed ? 'recent-task-' + current.id : '');
-      }
-      else if (shortcut === 'recent' && !this.recentCollapsed) this.navigationRevealId = 'recent-task-' + current.id;
+      if (shortcut === 'recent' && !this.recentCollapsed) this.navigationRevealId = 'recent-task-' + current.id;
       else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
@@ -2037,7 +2029,7 @@ struct Index {
           actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
           onTogglePinned: () => this.togglePinnedSessions(),
-          onToggleSection: (section: 'remote' | 'global' | 'recent' | 'active') => this.toggleSidebarSection(section),
+          onToggleSection: (section: 'remote' | 'global' | 'recent') => this.toggleSidebarSection(section),
           onToggleHost: (id: string) => this.toggleMachine(id), onManageHost: (host: HostProfile) => this.manageMachine(host),
           onToggleProject: (id: string) => this.toggleProject(id),
           onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),

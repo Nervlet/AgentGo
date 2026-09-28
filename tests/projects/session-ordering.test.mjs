@@ -52,19 +52,6 @@ test('visits, replies, titles, unread counters and disclosure do not change main
   assert.deepEqual(taskIds(rows(f), 'task'), before);
 });
 
-test('attention precedes runs, then newest starts first; equal/unknown starts retain old order without sorting the source', () => {
-  const f = fixture(), baseline = ids(f.tasks);
-  const states = ['running', 'attention', 'syncing', 'preparing', 'attention', 'paused'];
-  const entries = f.tasks.map((task, i) => ({ taskId: task.id, state: states[i], startedAt: [200, 100, 500, 300, 400, 200][i] }));
-  const active = () => taskIds(nav.activeSessionRows(f.hosts, f.projects, f.tasks, entries), 'active-task');
-  assert.deepEqual(active(), [baseline[4], baseline[1], baseline[2], baseline[3], baseline[0], baseline[5]]);
-  f.tasks[0].lastSentOrder = 1000; f.navigation.recentTaskIds = [baseline[0]];
-  assert.deepEqual(active(), [baseline[4], baseline[1], baseline[2], baseline[3], baseline[0], baseline[5]]);
-  entries[1].state = 'running'; assert.deepEqual(active(), [baseline[4], baseline[2], baseline[3], baseline[0], baseline[5], baseline[1]]);
-  entries[2].state = 'idle'; assert.deepEqual(active(), [baseline[4], baseline[3], baseline[0], baseline[5], baseline[1]]);
-  assert.deepEqual(ids(f.tasks), baseline);
-});
-
 function snapshot(runId = 'run-1', time = '2026-09-28T10:00:00Z') {
   return { sessionId: 'session', status: 'running', activeRunId: runId, latestSeq: 1, updatedAt: time,
     messages: [{ id: 'user-' + runId, role: 'user', runId, text: 'Work', createdAt: time }] };

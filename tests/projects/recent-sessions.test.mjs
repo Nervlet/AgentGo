@@ -51,7 +51,7 @@ test('drafts, archived projects/sessions, duplicates and deleted references neve
   assert.deepEqual(plain(clean), [f.tasks[2].id]);
   f.tasks[2].archived = true;
   const empty = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, { ...expanded, recentTaskIds: clean });
-  assert.equal(empty[0].count, 0); assert.equal(empty[1].kind, 'recent-empty');
+  assert.equal(empty.find(row => row.kind === 'recent').count, 0); assert.ok(empty.some(row => row.kind === 'recent-empty'));
 });
 
 test('removed connection history stays readable, while a rename or streamed response does not reorder shortcuts', () => {
@@ -69,7 +69,9 @@ test('all four sections collapse independently with unique keys and shared origi
     for (const remoteCollapsed of [false, true]) for (const globalCollapsed of [false, true]) {
       const state = { ...expanded, recentTaskIds: f.tasks.map(task => task.id), recentCollapsed, pinnedCollapsed, remoteCollapsed, globalCollapsed };
       const rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state);
-      assert.equal(rows[0].kind, 'recent'); assert.equal(rows[0].count, 3);
+      assert.equal(rows[0].kind, 'pinned'); assert.equal(rows[0].count, 3);
+      assert.deepEqual(plain(rows.filter(row => ['pinned', 'recent', 'remote', 'global'].includes(row.kind)).map(row => row.kind)),
+        ['pinned', 'recent', 'remote', 'global']);
       assert.equal(rows.filter(row => row.kind === 'recent-task').length, recentCollapsed ? 0 : 3);
       assert.equal(rows.filter(row => row.kind === 'pinned-task').length, pinnedCollapsed ? 0 : 3);
       assert.equal(rows.some(row => row.kind === 'host'), !remoteCollapsed);
@@ -96,7 +98,7 @@ test('restoring/revealing the tree preserves independent recent order and collap
 test('old records without visit history show a neutral empty group instead of inventing recency', () => {
   const f = fixture(); const state = nav.restoreProjectNavigation(undefined, f.hosts, f.projects, f.tasks[0]);
   const rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state);
-  assert.equal(rows[0].kind, 'recent'); assert.equal(rows[1].kind, 'recent-empty');
+  assert.equal(rows[0].kind, 'pinned'); assert.ok(rows.some(row => row.kind === 'recent-empty'));
   assert.ok(rows.some(row => row.kind === 'task')); assert.equal(state.recentTaskIds, undefined);
 });
 

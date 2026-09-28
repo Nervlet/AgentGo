@@ -71,48 +71,6 @@ function fixture() {
   return { hosts, projects, tasks, global };
 }
 
-test('in-progress shortcuts aggregate all machines and global tasks without the recent-session cap or ownership changes', () => {
-  const f = fixture(), before = plain(f), entries = f.tasks.map(task => ({ taskId: task.id, state: 'running' }));
-  const rows = nav.activeSessionRows(f.hosts, f.projects, f.tasks, entries);
-  assert.equal(rows.length, 13); rows.forEach((row, i) => { assert.equal(row.task, f.tasks[i]); assert.equal(row.id, 'active-task-' + f.tasks[i].id); });
-  assert.equal(rows[0].group.host, f.hosts[0]); assert.equal(rows[1].project, f.projects[1]); assert.equal(rows.at(-1).group, undefined);
-  assert.deepEqual(plain(f), before);
-});
-
-test('token updates, unread completion, reconnects and MRU visits do not reorder remaining active sessions', () => {
-  const f = fixture(), entries = f.tasks.map(task => ({ taskId: task.id, state: 'running' }));
-  const state = { collapsedHostIds: f.hosts.map(host => host.id), collapsedProjectIds: f.projects.map(p => p.id),
-    recentTaskIds: f.tasks.slice(0, 8).map(task => task.id).reverse() };
-  let rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state, entries);
-  assert.equal(rows[0].kind, 'active'); assert.equal(rows[0].count, 13);
-  const keys = rows.filter(row => row.kind === 'active-task').map(row => row.id);
-  f.tasks[0].messages.push({ id: 'a', role: 'assistant', text: 'Streaming', time: '' });
-  state.recentTaskIds.reverse(); entries[4].state = 'syncing';
-  rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state, entries);
-  assert.deepEqual(rows.filter(row => row.kind === 'active-task').map(row => row.id), keys);
-  entries[5].state = 'idle'; f.tasks[5].status = 'completed'; f.tasks[5].unreadReplyId = 'a';
-  rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state, entries);
-  assert.deepEqual(rows.filter(row => row.kind === 'active-task').map(row => row.id), keys.filter((_key, i) => i !== 5));
-  assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
-  assert.equal(f.tasks[5].unreadReplyId, 'a');
-});
-
-test('active disclosure persists independently, hides the empty section, and excludes archived or unsent sessions', () => {
-  const f = fixture(); const state = { collapsedHostIds: [], collapsedProjectIds: [], activeCollapsed: true, recentCollapsed: false };
-  f.tasks[0].archived = true; f.projects[1].archived = true;
-  const draft = model.newGlobalTask(); f.tasks.push(draft);
-  f.hosts[0].removed = true;
-  const entries = [{ taskId: draft.id, state: 'preparing' }];
-  const active = nav.activeSessionRows(f.hosts, f.projects, f.tasks, entries);
-  assert.equal(active.length, 6); assert.equal(active[0].group.host.removed, true);
-  for (const copy of [nav.cleanProjectNavigation(state, f.hosts, f.projects), nav.revealProjectNavigation(state, f.projects[0]),
-    nav.restoreProjectNavigation(state, f.hosts, f.projects, f.tasks[2])]) assert.equal(copy.activeCollapsed, true);
-  const rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state, entries);
-  assert.equal(rows[0].kind, 'active'); assert.equal(rows[0].count, 6); assert.equal(rows.some(row => row.kind === 'active-task'), false);
-  f.tasks.forEach(task => { task.status = 'completed'; });
-  assert.equal(nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state)[0].kind, 'recent');
-});
-
 test('collapsed parents expose unread work outside recents without repeating counts on expanded groups or including archives', () => {
   const f = fixture(); f.tasks.forEach(task => { task.status = 'completed'; task.unreadReplyId = 'answer-' + task.id;
     task.messages.push({ id: task.unreadReplyId, role: 'assistant', text: 'Finished', time: '' }); });
@@ -135,7 +93,7 @@ test('collapsed parents expose unread work outside recents without repeating cou
 test('shared status badge uses semantic colors, scalable text and native progress without shrinking touch targets', () => {
   const component = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
   const badge = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/SessionActivityBadge.ets', import.meta.url), 'utf8');
-  assert.match(component, /row\.kind === 'active-task'/); assert.match(component, /this\.sectionRow\('active', '进行中/);
+  assert.doesNotMatch(component, /active-task|进行中/);
   assert.match(component, /SessionActivityBadge\(/); assert.match(component, /this\.statusDescription\(task\)/);
   assert.match(component, /minHeight: shortcut \? ComponentMetrics\.touchSize/);
   assert.match(badge, /LoadingProgress\(\)/); assert.match(badge, /enableLoading\(this\.foreground\)/);

@@ -95,14 +95,14 @@ function harness() {
   };
 }
 
-test('activity disclosure, unread reply identity and outstanding remote run survive restart without storing live connection claims', async () => {
+test('sidebar disclosure and unread runs survive restart while obsolete active-section preferences are discarded', async () => {
   const h = harness(), state = h.model.currentWorkbench();
-  state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], activeCollapsed: true, recentCollapsed: false };
+  state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], pinnedCollapsed: true, activeCollapsed: true, recentCollapsed: false };
   const task = state.tasks[0]; task.status = 'running'; task.agentRunId = 'run-current';
   task.messages.push({ id: 'last-reply', role: 'assistant', text: 'Done', time: '12:00' }); task.unreadReplyId = 'last-reply';
   task.sessionActivity = 'running';
   await h.store.save(state); const restored = await h.restart().load();
-  assert.equal(restored.projectNavigation.activeCollapsed, true); assert.equal(restored.tasks[0].unreadReplyId, 'last-reply');
+  assert.equal(restored.projectNavigation.pinnedCollapsed, true); assert.equal(restored.projectNavigation.activeCollapsed, undefined); assert.equal(restored.tasks[0].unreadReplyId, 'last-reply');
   assert.equal(restored.tasks[0].agentRunId, 'run-current'); assert.equal(restored.tasks[0].sessionActivity, undefined);
   const acknowledged = normalize(restored); acknowledged.tasks[0].unreadReplyId = undefined;
   h.failFlush(1); await assert.rejects(h.store.save(acknowledged));
@@ -110,10 +110,10 @@ test('activity disclosure, unread reply identity and outstanding remote run surv
   await h.store.save(acknowledged); assert.equal((await h.restart().load()).tasks[0].unreadReplyId, undefined);
 });
 
-test('malformed activity preferences and unread references fail without overwriting valid saved data', async () => {
+test('malformed sidebar preferences and unread references fail without overwriting valid saved data', async () => {
   const h = harness(), state = h.model.currentWorkbench(); await h.store.save(state);
   const previous = normalize(await h.store.load());
-  const cases = [s => { s.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], activeCollapsed: 'true' }; },
+  const cases = [s => { s.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], pinnedCollapsed: 'true' }; },
     s => { s.tasks[0].unreadReplyId = 'missing'; }, s => { s.tasks[0].unreadReplyId = ''; },
     s => { s.tasks[0].unreadReplyId = true; }, s => { s.tasks[0].agentRunId = 1; }, s => { s.tasks[0].agentRunId = ''; }];
   for (const change of cases) { const invalid = normalize(state); change(invalid); await assert.rejects(h.store.save(invalid));

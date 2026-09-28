@@ -267,7 +267,7 @@ test('existing sidebar sections collapse independently beside recent sessions wi
     assert.equal(rows.some(r => r.kind === 'task' && r.task.scope === 'global'), !globalCollapsed);
     assert.equal(rows.filter(r => r.kind === 'pinned-task').length, 2);
     assert.deepEqual(plain(rows.filter(r => ['pinned','remote','global','separator'].includes(r.kind)).map(r=>r.id)),
-      ['separator-pinned','pinned-sessions','separator-remote','remote-machines','separator-global','global-sessions']);
+      ['pinned-sessions','separator-recent','separator-remote','remote-machines','separator-global','global-sessions']);
     assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
     const restored = nav.restoreProjectNavigation(navigation,f.hosts,f.projects,f.tasks[0]);
     assert.equal(restored.remoteCollapsed,remoteCollapsed); assert.equal(restored.globalCollapsed,globalCollapsed);

@@ -1771,7 +1771,7 @@ function startedRecentFixture() {
   return state;
 }
 
-test('background activity transitions update only their own shortcut and completion does not steal selection or reorder recent visits', () => {
+test('background activity stays on existing session rows and completion does not steal selection or reorder recent visits', () => {
   const h = harness(), state = h.open(startedRecentFixture()); h.index.selectTask(state.tasks[0]);
   const id = state.tasks[1].id, view = agentViewFixture(id), recent = plain(h.index.recentTaskIds);
   view.snapshot.status = 'running'; view.snapshot.activeRunId = 'run';
@@ -1780,22 +1780,23 @@ test('background activity transitions update only their own shortcut and complet
   const before = h.index.tasks;
   h.index.onAgentView({ ...view, snapshot: undefined, connected: false, status: 'Disconnected' });
   assert.equal(h.index.tasks, before); assert.equal(h.index.sessionActivities.find(entry => entry.taskId === id).state, 'syncing');
-  assert.ok(h.index.navigationRows().some(row => row.id === 'active-task-' + id));
+  assert.ok(h.index.navigationRows().some(row => row.id === 'task-' + id));
+  assert.equal(h.index.navigationRows().some(row => row.kind === 'active' || row.kind === 'active-task'), false);
   h.index.onAgentView(agentViewFixture(id));
   assert.equal(h.index.tasks.find(task => task.id === id).unreadReplyId, 'agent-reply');
-  assert.equal(h.index.navigationRows().some(row => row.id === 'active-task-' + id), false);
+  assert.ok(h.index.navigationRows().some(row => row.id === 'task-' + id));
   assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.deepEqual(plain(h.index.recentTaskIds), recent);
 });
 
-test('active shortcuts share workspace and drafts, keep collapsed parents closed and tolerate completion just before clicking', () => {
+test('recent shortcuts to running sessions share workspace and drafts and keep collapsed parents closed after completion', () => {
   const h = harness(), state = h.open(startedRecentFixture()), target = state.tasks[1], view = agentViewFixture(target.id);
   view.snapshot.status = 'running'; view.snapshot.activeRunId = 'run'; h.index.onAgentView(view);
   h.index.collapsedHostIds = state.hosts.map(host => host.id); h.index.collapsedProjectIds = state.projects.map(project => project.id);
   h.index.remoteCollapsed = true; const workspace = h.index.workspaces;
-  h.index.selectTask(target, 'active'); assert.equal(h.index.navigationRevealId, 'active-task-' + target.id);
+  h.index.selectTask(target, 'recent'); assert.equal(h.index.navigationRevealId, 'recent-task-' + target.id);
   assert.equal(h.index.task().draft, target.draft); assert.equal(h.index.workspaces, workspace); assert.equal(h.index.remoteCollapsed, true);
   h.index.onAgentView(agentViewFixture(target.id)); const marker = h.index.task().unreadReplyId;
-  h.index.selectTask(state.tasks[0], 'recent'); h.index.selectTask(target, 'active');
+  h.index.selectTask(state.tasks[0], 'recent'); h.index.selectTask(target, 'recent');
   assert.equal(h.index.selectedTaskId, target.id); assert.equal(h.index.navigationRevealId, 'recent-task-' + target.id);
   assert.equal(h.index.task().unreadReplyId, marker, 'selection itself must not acknowledge a reply');
   assert.deepEqual(plain(h.index.collapsedProjectIds), state.projects.map(project => project.id)); assert.deepEqual(h.calls.closes, []);
@@ -1824,32 +1825,33 @@ test('read acknowledgement validates current task, exact reply, real foreground 
   assert.equal(h.index.task().unreadReplyId, undefined); assert.equal(h.calls.saves.length, 1);
 });
 
-test('active disclosure and unread markers survive fold/settings/restart, but a stored run becomes pending synchronization', async () => {
+test('pinned disclosure and unread markers survive fold/settings/restart, but a stored run becomes pending synchronization', async () => {
   const h = harness(), state = h.open(startedRecentFixture()), id = state.tasks[1].id, view = agentViewFixture(id);
   view.snapshot.status = 'running'; view.snapshot.activeRunId = 'run'; h.index.onAgentView(view);
   h.index.onAgentView(agentViewFixture(state.selectedTaskId));
-  h.index.toggleSidebarSection('active'); const before = plain(h.index.snapshot());
+  h.index.togglePinnedSessions(); const before = plain(h.index.snapshot());
   for (const width of [320, 1000, 390, 900]) h.index.updateViewportWidth(width);
   h.index.openSettings(); h.index.exitSettings();
-  assert.deepEqual(plain(h.index.snapshot()), before); assert.equal(h.index.activeCollapsed, true);
+  assert.deepEqual(plain(h.index.snapshot()), before); assert.equal(h.index.pinnedCollapsed, true);
   const restored = harness(); restored.behavior.load = async () => before; await restored.index.restore();
-  assert.equal(restored.index.activeCollapsed, true);
+  assert.equal(restored.index.pinnedCollapsed, true);
   assert.equal(restored.index.tasks.find(task => task.id === state.selectedTaskId).unreadReplyId, 'agent-reply');
   assert.equal(restored.index.sessionActivities.some(entry => entry.taskId === id), false,
     'an unvisited background run must not inherit a live state from disk');
-  assert.ok(restored.index.navigationRows().find(row => row.kind === 'active').count > 0);
+  assert.equal(restored.index.tasks.find(task => task.id === id).agentRunId, 'run');
+  assert.equal(restored.index.navigationRows().some(row => row.kind === 'active'), false);
   assert.deepEqual(h.calls.closes, []);
 });
 
-test('active shortcut navigation uses existing dirty-form guards and rejects deleted or archived stale targets', () => {
+test('recent shortcut navigation uses existing dirty-form guards and rejects deleted or archived stale targets', () => {
   const h = harness(), state = h.open(startedRecentFixture()); h.index.selectTask(state.tasks[0]);
   h.index.openSettings(); h.index.settingsPages = ['accounts']; h.index.settingsEditors.accountsEditorState = { dirty: true, busy: false };
-  h.index.selectTask(state.tasks[1], 'active'); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
+  h.index.selectTask(state.tasks[1], 'recent'); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
   h.index.cancelPendingNavigation(); h.index.settingsPages = [];
   for (const kind of ['archive', 'remove']) {
     const next = harness(), state = next.open(startedRecentFixture()), target = state.tasks[1];
     if (kind === 'archive') target.archived = true; else next.index.tasks = next.index.tasks.filter(task => task.id !== target.id);
-    next.index.selectTask(target, 'active'); assert.equal(next.index.selectedTaskId, state.selectedTaskId);
+    next.index.selectTask(target, 'recent'); assert.equal(next.index.selectedTaskId, state.selectedTaskId);
   }
 });
 

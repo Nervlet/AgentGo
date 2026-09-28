@@ -133,7 +133,6 @@ export interface ProjectNavigationState {
   /** Most recently used first; shortcuts only, never copies of the underlying sessions. */
   recentTaskIds?: string[];
   recentCollapsed?: boolean;
-  activeCollapsed?: boolean;
   collapsedHostIds: string[];
   collapsedProjectIds: string[];
   pinnedCollapsed?: boolean;

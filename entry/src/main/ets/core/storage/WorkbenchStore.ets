@@ -206,7 +206,6 @@ function validProjectNavigation(value?: ProjectNavigationState): boolean {
     value.collapsedProjectIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
     uniqueIds(value.collapsedHostIds) && uniqueIds(value.collapsedProjectIds) &&
     (value.recentCollapsed === undefined || typeof value.recentCollapsed === 'boolean') &&
-    (value.activeCollapsed === undefined || typeof value.activeCollapsed === 'boolean') &&
     (value.recentTaskIds === undefined || (Array.isArray(value.recentTaskIds) && value.recentTaskIds.length <= MAX_RECENT_SESSIONS &&
       value.recentTaskIds.filter((id: string) => typeof id === 'string' && id.length > 0).length === value.recentTaskIds.length &&
       uniqueIds(value.recentTaskIds))) &&
@@ -218,7 +217,7 @@ function validProjectNavigation(value?: ProjectNavigationState): boolean {
 function copyProjectNavigation(value: ProjectNavigationState | undefined, tasks: TaskSession[]): ProjectNavigationState | undefined {
   return value ? { collapsedHostIds: value.collapsedHostIds.slice(), collapsedProjectIds: value.collapsedProjectIds.slice(),
     pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: value.remoteCollapsed, globalCollapsed: value.globalCollapsed,
-    recentCollapsed: value.recentCollapsed, activeCollapsed: value.activeCollapsed,
+    recentCollapsed: value.recentCollapsed,
     recentTaskIds: value.recentTaskIds?.filter((id: string) => tasks.some((task: TaskSession) => task.id === id)) } : undefined;
 }
 
