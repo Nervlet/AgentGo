@@ -15,6 +15,8 @@ import { GitHistoryList } from './GitHistoryList';
 import { gitHistoryListWidth } from '../model/GitHistoryPresentation';
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
 import { ChatTextSelection } from '../../chat/service/ChatTextSelection';
+import { DownloadView, emptyDownloadView, downloadSize } from '../service/RemoteFileDownload';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 
 @Component
 export struct RemoteWorkspacePane {
@@ -33,19 +35,21 @@ export struct RemoteWorkspacePane {
   @State private query: string = '';
   @State private hidden: boolean = false;
   @State private attachError: string = '';
+  @State private downloadState: DownloadView = emptyDownloadView();
   private handle?: RemoteWorkspaceHandle;
   private detachView?: () => void;
   private detachConnection?: () => void;
+  private detachDownload?: () => void;
   private attachedKey: string = '';
   private fileScroller: Scroller = new Scroller();
   private changesScroller: Scroller = new Scroller();
   aboutToAppear(): void { this.attach(); }
-  aboutToDisappear(): void { this.detachView?.(); this.detachConnection?.(); this.attachedKey = ''; }
+  aboutToDisappear(): void { this.detachView?.(); this.detachConnection?.(); this.detachDownload?.(); this.attachedKey = ''; }
   private attach(): void {
     const key = RemoteWorkspaceRuntime.hostKey(this.host) + '\0' + this.workspaceId + '\0' + this.directory;
     if (this.attachedKey === key) { this.activate(); return; }
-    this.detachView?.(); this.detachConnection?.(); this.handle = undefined; this.attachedKey = key;
-    this.query = ''; this.attachError = ''; this.view = emptyWorkspaceView();
+    this.detachView?.(); this.detachConnection?.(); this.detachDownload?.(); this.handle = undefined; this.attachedKey = key;
+    this.query = ''; this.attachError = ''; this.view = emptyWorkspaceView(); this.downloadState = emptyDownloadView();
     try {
       const handle = RemoteWorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext, this.host, this.workspaceId, this.directory);
       this.handle = handle;
@@ -54,6 +58,10 @@ export struct RemoteWorkspacePane {
         this.connection = state;
         if (state.requiresInteraction) this.loadCredentials();
       });
+      this.detachDownload = handle.download.subscribe((view: DownloadView): void => {
+        this.downloadState = view;
+        if (view.busy && view.connection.requiresInteraction) this.loadCredentials();
+      });
       this.activate();
     } catch (error) { this.attachError = (error as Error).message; }
   }
@@ -61,7 +69,7 @@ export struct RemoteWorkspacePane {
   private activate(): void {
     ChatTextSelection.dismiss();
     if (this.visible && this.foreground) {
-      if (this.connection.requiresInteraction) this.loadCredentials();
+      if (this.connection.requiresInteraction || this.downloadState.busy && this.downloadState.connection.requiresInteraction) this.loadCredentials();
       this.handle?.controller.activate(this.kind);
     }
   }
@@ -151,14 +159,51 @@ export struct RemoteWorkspacePane {
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None)
     }.width('100%').height('100%')
   }
+  private startDownload(): void {
+    if (!this.foreground || this.downloadState.busy || !this.view.rootPath || !this.view.filePath) return;
+    ChatTextSelection.dismiss(); this.handle?.download.start(this.view.rootPath, this.view.filePath);
+  }
+  @Builder private downloadStatus() {
+    if (this.downloadState.phase !== 'idle') {
+      Row({ space: ComponentMetrics.spaceSm }) {
+        Column({ space: ComponentMetrics.spaceXs }) {
+          Text(displayPath(this.downloadState.name)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          Text(this.downloadState.message).fontSize(ComponentMetrics.typeCaption)
+            .fontColor(this.downloadState.phase === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary')).width('100%')
+          if (this.downloadState.busy) {
+            Text(downloadSize(this.downloadState.transferred) + ' / ' + downloadSize(this.downloadState.total))
+              .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
+          }
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        if (this.downloadState.busy && this.downloadState.phase === 'receiving') {
+          Button('取消', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
+            .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText('取消文件下载')
+            .id('remote-download-cancel').onClick(() => this.handle?.download.cancel())
+        } else if (!this.downloadState.busy) {
+          this.icon('close', '关闭下载提示', 'remote-download-dismiss', () => this.handle?.download.clear())
+        }
+      }.width('100%').padding(ComponentMetrics.spaceSm)
+        .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+    }
+  }
   @Builder private filePreview() {
     Column() {
       if (this.view.filePath) {
-        if (this.wide()) Row() {
-          Text(displayPath((this.view.rootPath === '/' ? '' : this.view.rootPath) + '/' + this.view.filePath))
-            .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          this.icon('close', '关闭文件预览', 'remote-close-file', () => this.handle?.controller.closeFile())
-        }.width('100%').height(44).padding({ left: 10 })
+        Row() {
+          Text(this.wide() ? displayPath((this.view.rootPath === '/' ? '' : this.view.rootPath) + '/' + this.view.filePath) : '完整文件')
+            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: ComponentMetrics.spaceXs }) {
+              WorkbenchIcon({ name: 'download', iconSize: ComponentMetrics.iconInline })
+              Text('下载').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
+            }
+          }.height(ComponentMetrics.touchSize).padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
+            .backgroundColor(Color.Transparent).enabled(this.foreground && !this.downloadState.busy && !!this.view.rootPath)
+            .accessibilityText('下载完整文件到手机').id('remote-download-file').onClick(() => this.startDownload())
+          if (this.wide()) this.icon('close', '关闭文件预览', 'remote-close-file', () => this.handle?.controller.closeFile())
+        }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: ComponentMetrics.spaceSm })
         if (this.view.fileLoading || this.view.fileError) RemoteReadState({ loading: this.view.fileLoading, error: this.view.fileError,
           onRetry: () => this.handle?.controller.openFile(this.view.filePath) })
         else if (this.view.file) {
@@ -307,6 +352,15 @@ export struct RemoteWorkspacePane {
   build() {
     Stack() {
       if (this.attachError) this.note(this.attachError)
+      else if (this.downloadState.busy && this.downloadState.phase === 'receiving' && this.downloadState.connection.requiresInteraction) {
+        SshConnectionPane({ host: this.host, state: this.downloadState.connection, credentials: this.credentials,
+          selectedCredentialId: this.downloadState.connection.credentialId || '', credentialBusy: this.downloadState.connection.credentialBusy || false,
+          authActionLabel: '认证并下载文件', onConnect: () => {}, onCancel: () => this.handle?.download.cancel(),
+          onTrust: () => { this.handle?.download.trust(); },
+          onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.download.authenticate(kind, secret, passphrase),
+          onSelectCredential: (credential: CredentialInfo) => this.handle?.download.selectCredential(credential.id, credential.kind),
+          onUseSaved: () => { this.handle?.download.useSaved(); }, onManageCredentials: this.onManageCredentials })
+      }
       else if (this.connection.requiresInteraction) {
         SshConnectionPane({ host: this.host, state: this.connection, credentials: this.credentials,
           selectedCredentialId: this.connection.credentialId || '', credentialBusy: this.connection.credentialBusy || false,
@@ -316,7 +370,7 @@ export struct RemoteWorkspacePane {
           onSelectCredential: (credential: CredentialInfo) => this.handle?.connection.selectCredential(credential.id, credential.kind),
           onUseSaved: () => { this.handle?.connection.useSaved(); }, onManageCredentials: this.onManageCredentials })
       } else {
-        Column() { this.files() }.width('100%').height('100%').visibility(this.kind === 'tree' || this.kind === 'file' ? Visibility.Visible : Visibility.Hidden)
+        Column() { this.downloadStatus(); Column() { this.files() }.layoutWeight(1).width('100%') }.width('100%').height('100%').visibility(this.kind === 'tree' || this.kind === 'file' ? Visibility.Visible : Visibility.Hidden)
         Column() { this.changes() }.width('100%').height('100%').visibility(this.kind === 'diff' ? Visibility.Visible : Visibility.Hidden)
         Column() { this.history() }.width('100%').height('100%').visibility(this.kind === 'git' ? Visibility.Visible : Visibility.Hidden)
       }

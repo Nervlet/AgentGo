@@ -4,6 +4,7 @@ import { SshDataTransport, SshDataSnapshot } from './SshDataTransport';
 export interface TunnelOptions { hostname: string; clientId: string; clientSecret: string; caDirectory: string; }
 export interface SshForwardOptions { direction: string; bindAddress: string; listenPort: number; targetHost: string; targetPort: number; }
 export interface TunnelNative extends SshTransport, SshDataTransport {
+  createDownload(hostname: string, port: number, path: string): number;
   createForward(hostname: string, port: number, direction: string, bindAddress: string, listenPort: number, targetHost: string, targetPort: number,
     tunnelHostname?: string, clientId?: string, clientSecret?: string, caDirectory?: string): number;
   createTunnel(hostname: string, port: number, target: string, mode: number, permissions: number, resumeOffset: number,
@@ -34,6 +35,9 @@ export class RoutedSshTransport implements SshTransport, SshDataTransport {
   createUpload(hostname: string, port: number, path: string, mode: number, offset: number = 0, hostId?: string): number {
     return this.start(hostname, port, path, 2, mode, offset, hostId);
   }
+  createDownload(hostname: string, port: number, path: string, hostId?: string): number {
+    return this.start(hostname, port, path, 4, 384, 0, hostId);
+  }
   createForward(hostname: string, port: number, rule: SshForwardOptions, hostId?: string): number {
     const copy: SshForwardOptions = { direction: rule.direction, bindAddress: rule.bindAddress, listenPort: rule.listenPort,
       targetHost: rule.targetHost, targetPort: rule.targetPort };
@@ -54,7 +58,7 @@ export class RoutedSshTransport implements SshTransport, SshDataTransport {
       const handle = forward ? this.openForward(hostname, port, forward, route) : route ? this.native.createTunnel(hostname, port, target, mode, permissions, offset,
         route.hostname, route.clientId, route.clientSecret, route.caDirectory) :
         mode === 0 ? this.native.create(hostname, port, target) : mode === 1 ? this.native.createExec(hostname, port, target) :
-          this.native.createUpload(hostname, port, target, permissions, offset);
+          mode === 4 ? this.native.createDownload(hostname, port, target) : this.native.createUpload(hostname, port, target, permissions, offset);
       if (!handle) throw new Error('无法创建 SSH 会话，请关闭不使用的连接后重试');
       connection.nativeId = handle;
       if (mode === 0) this.native.resize(handle, connection.columns, connection.rows);

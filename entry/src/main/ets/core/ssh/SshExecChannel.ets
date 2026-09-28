@@ -14,6 +14,10 @@ export class SshExecChannel implements SshTextWriter {
   private credentials: SavedCredentialProvider;
   private listener: DataStateListener;
   private onData: (stdout: string) => void;
+  private onBytes?: (bytes: Uint8Array) => Promise<void>;
+  private receiving: boolean = false;
+  private downloading: boolean = false;
+  private outputWork: Promise<void> = Promise.resolve();
   private handle: number = 0;
   private opened: boolean = false;
   private inputEnding: boolean = false;
@@ -45,13 +49,20 @@ export class SshExecChannel implements SshTextWriter {
   private closed: boolean = false;
   state: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0, requiresInteraction: false };
   bytesTransferred: number = 0;
+  totalBytes: number = -1;
   ready: Promise<void> = Promise.resolve();
   done: Promise<SshExecResult> = Promise.resolve<SshExecResult>({ stdout: '', stderr: '', exitCode: -1 });
 
   constructor(transport: SshDataTransport, trustStore: HostTrustStore, credentials: SavedCredentialProvider,
-    listener: DataStateListener, onData: (stdout: string) => void = (): void => {}) {
+    listener: DataStateListener, onData: (stdout: string) => void = (): void => {},
+    onBytes?: (bytes: Uint8Array) => Promise<void>) {
     this.transport = transport; this.trustStore = trustStore; this.credentials = credentials;
-    this.listener = listener; this.onData = onData;
+    this.listener = listener; this.onData = onData; this.onBytes = onBytes;
+  }
+  openDownload(host: HostProfile, path: string): Promise<void> {
+    if (!this.onBytes) return Promise.reject(new Error('缺少下载文件接收器'));
+    this.downloading = true;
+    return this.open(host, path);
   }
   async open(host: HostProfile, command: string, uploadPath: string = '', resumeOffset: number = 0): Promise<void> {
     if (!Number.isSafeInteger(resumeOffset) || resumeOffset < 0 || (!uploadPath && resumeOffset !== 0)) throw new Error('续传位置无效');
@@ -69,7 +80,7 @@ export class SshExecChannel implements SshTextWriter {
     try {
       this.known = await this.trustStore.get(this.endpoint);
       if (this.closed) return;
-      this.handle = uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset, host.id) :
+      this.handle = this.downloading ? (this.transport.createDownload?.(host.hostname.trim(), host.port, command, host.id) ?? 0) : uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset, host.id) :
         this.transport.createExec(host.hostname.trim(), host.port, command, host.id);
       if (!this.handle) throw new Error('无法创建 SSH 数据通道，请关闭不使用的连接后重试');
       this.timer = setInterval(() => this.tick(), 30);
@@ -89,15 +100,33 @@ export class SshExecChannel implements SshTextWriter {
       requiresInteraction };
     this.listener(this.state);
   }
+  /** Cancellation callers await the current sink before closing its file descriptor. */
+  drainOutput(): Promise<void> { return this.outputWork; }
   private tick(): void {
-    if (!this.handle || this.closed) return;
+    if (!this.handle || this.closed || this.receiving) return;
     try {
       const result: SshDataSnapshot = this.transport.pollData(this.handle);
       if (Number.isSafeInteger(result.bytesTransferred) && result.bytesTransferred >= this.bytesTransferred)
         this.bytesTransferred = result.bytesTransferred;
+      if (result.totalBytes !== undefined && Number.isSafeInteger(result.totalBytes) && result.totalBytes >= 0)
+        this.totalBytes = result.totalBytes;
+      if (this.onBytes && result.stdoutBase64) {
+        const bytes = this.base64.decodeSync(result.stdoutBase64);
+        this.receiving = true;
+        this.outputWork = (async (): Promise<void> => {
+          await this.onBytes!(bytes);
+          if (!this.closed) this.consume(result);
+        })().catch((): void => { this.fail('本地文件写入失败，请检查剩余空间和保存权限'); })
+          .finally((): void => { this.receiving = false; });
+        return;
+      }
+      this.consume(result);
+    } catch (_) { this.fail('SSH 数据读取失败，请重新连接'); }
+  }
+  private consume(result: SshDataSnapshot): void {
       if (result.phase === 'verify' && !this.trusted && this.known.length > 0 && this.known === result.fingerprint)
         this.trusted = this.transport.trust(this.handle, result.fingerprint);
-      if (result.stdoutBase64) {
+      if (result.stdoutBase64 && !this.onBytes) {
         const text = this.stdoutDecoder.decodeToString(this.base64.decodeSync(result.stdoutBase64), { stream: true });
         // Command captures are bounded. Protocol mode consumes immediately.
         this.stdout = (this.stdout + text).slice(-1024 * 1024); this.onData(text);
@@ -121,7 +150,6 @@ export class SshExecChannel implements SshTextWriter {
         this.finish(); this.doneResolve?.(value);
         this.doneResolve = undefined; this.doneReject = undefined;
       }
-    } catch (_) { this.fail('SSH 数据读取失败，请重新连接'); }
   }
   async trust(): Promise<void> {
     if (!this.handle || this.state.phase !== 'verify') return;

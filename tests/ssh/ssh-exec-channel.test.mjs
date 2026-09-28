@@ -9,11 +9,12 @@ const host={id:'h',hostname:' example.test ',port:22,username:'user',authenticat
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 function harness(options={}) {
   let interval,id=1,time=1000,snapshot={phase:'connecting',message:'',fingerprint:'SHA256:test',keyType:'Ed25519',stdoutBase64:'',stderrBase64:'',exitCode:-1,bytesTransferred:0};
-  const timers=new Map(), calls={created:[],trusted:[],auth:[],writes:[],eof:0,closed:0,reads:0};
+  const timers=new Map(), calls={created:[],trusted:[],auth:[],writes:[],eof:0,closed:0,reads:0,polls:0};
   const states=[],output=[];
   const transport={
     createExec(...args){calls.created.push(['exec',...args]);return 1;},createUpload(...args){calls.created.push(['upload',...args]);return 1;},
-    pollData(){return snapshot;},trust(...args){calls.trusted.push(args);return options.trust ? options.trust(...args) : true;},
+    createDownload(...args){calls.created.push(['download',...args]);return 1;},
+    pollData(){calls.polls++;return snapshot;},trust(...args){calls.trusted.push(args);return options.trust ? options.trust(...args) : true;},
     authenticate(...args){calls.auth.push(args);return options.authenticate ? options.authenticate(...args) : true;},
     writeBytes(_id,buffer){if(options.write)return options.write(buffer,calls);calls.writes.push(Buffer.from(buffer));return true;},
     finishInput(){calls.eof++;return true;},close(){calls.closed++;return true;}
@@ -22,10 +23,28 @@ function harness(options={}) {
   const credentials={async read(...args){calls.reads++;return options.read?await options.read(...args):{kind:'password',secret:'saved',passphrase:''};}};
   const {SshExecChannel}=loadEts('entry/src/main/ets/core/ssh/SshExecChannel.ets',{'@kit.ArkTS':{util},'../credentials/Credential':credentialApi},
     {Uint8Array,ArrayBuffer,Date:class extends Date{static now(){return time;}},setInterval(fn){interval=fn;return 1;},clearInterval(){interval=undefined;},setTimeout(fn,ms){const key=id++;timers.set(key,{fn,ms});return key;},clearTimeout(key){timers.delete(key);}});
-  const channel=new SshExecChannel(transport,store,credentials,state=>states.push(state),text=>output.push(text));
+  const channel=new SshExecChannel(transport,store,credentials,state=>states.push(state),text=>output.push(text),options.binary);
   return {channel,calls,states,output,async tick(value){snapshot={...snapshot,stdoutBase64:'',stderrBase64:'',...value};interval?.();await flush();},async advance(ms){time+=ms;const pending=[...timers.values()];timers.clear();pending.forEach(t=>t.fn());await flush();}};
 }
 const b64=text=>Buffer.from(text).toString('base64');
+test('download streams raw bytes without text capture, and waits for the sink before completing',async()=>{
+ let release;const blocks=[],h=harness({binary:async bytes=>{blocks.push(Buffer.from(bytes));await new Promise(r=>release=r);}});
+ await h.channel.openDownload(host,'/空 格\n$(literal).bin');assert.equal(h.calls.created[0][0],'download');assert.equal(h.calls.created[0].at(-1),host.id);
+ const bytes=Buffer.from([0,255,128,240,159,10]);await h.tick({phase:'closed',exitCode:0,totalBytes:bytes.length,stdoutBase64:b64(bytes)});
+ let completed=false;h.channel.done.then(()=>completed=true);await flush();assert.equal(completed,false);assert.equal(h.calls.closed,0);
+ const polls=h.calls.polls;await h.tick({phase:'closed',exitCode:0});assert.equal(h.calls.polls,polls);
+ release();await h.channel.drainOutput();const result=await h.channel.done;
+ assert.deepEqual(Buffer.concat(blocks),bytes);assert.equal(result.stdout,'');assert.deepEqual(h.output,[]);assert.equal(h.channel.totalBytes,bytes.length);assert.equal(h.calls.closed,1);
+});
+test('download sink failures close only their own channel and cannot report success',async()=>{
+ const h=harness({binary:async()=>{throw Error('ENOSPC');}});await h.channel.openDownload(host,'/full.bin');
+ await h.tick({phase:'closed',exitCode:0,totalBytes:1,stdoutBase64:b64([255])});await assert.rejects(h.channel.done,/本地文件写入失败/);await h.channel.drainOutput();assert.equal(h.calls.closed,1);
+});
+test('cancelled binary channels drain an outstanding write without publishing a late completion',async()=>{
+ let release;const h=harness({binary:()=>new Promise(r=>release=r)});await h.channel.openDownload(host,'/file');
+ await h.tick({phase:'ready',totalBytes:10,stdoutBase64:b64('pending')});h.channel.close();await assert.rejects(h.channel.done,/断开/);
+ const phases=h.states.length;release();await h.channel.drainOutput();assert.equal(h.states.length,phases);assert.equal(h.calls.closed,1);
+});
 test('short exec can close before a ready poll; EOF becomes a no-op and nonzero status survives',async()=>{
   const h=harness();await h.channel.open(host,'printf hello');await h.tick({phase:'closed',stdoutBase64:b64('tail'),stderrBase64:b64('failure'),exitCode:7});
   await h.channel.ready;await h.channel.finishInput();const result=await h.channel.done;

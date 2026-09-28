@@ -195,12 +195,15 @@ test('runtime shares one command connection across projects, isolates browsing, 
   '../../../core/ssh/SshCommandSession':{SshCommandSession:Connection},'../../../core/ssh/SshExecChannel':{SshExecChannel:class{}},
   '../../../core/ssh/SshCore':{nativeSshDataTransport:()=>({})},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:class{}},
   '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{configure(){},connections(){return {};}}},
-  './RemoteWorkspaceService':{RemoteWorkspaceService:Service},'./RemoteWorkspaceController':{RemoteWorkspaceController}
+  './RemoteWorkspaceService':{RemoteWorkspaceService:Service},'./RemoteWorkspaceController':{RemoteWorkspaceController},
+  './RemoteFileDownload':{RemoteFileDownload:class{cancelled=0;disposed=0;state={busy:false,phase:'idle',connection:{}};snapshot(){return this.state;}cancel(){this.cancelled++;}dispose(){this.disposed++;}}},
+  './DeviceDownloadFiles':{DeviceDownloadFiles:class{}}
  });
  const host={id:'h',hostname:'host',port:22,username:'u',authentication:'privateKey',credentialId:'key'};
  const a=R.open({},host,'a','/a'),b=R.open({},host,'b','/b');assert.equal(a.connection,b.connection);assert.notEqual(a.controller,b.controller);a.controller.view.filePath='keep';assert.equal(R.open({},host,'a','/a').controller.view.filePath,'keep');
- assert.equal(R.open({},{...host,name:'Renamed'},'a','/a'),a);R.pause();assert.equal(a.connection.closed,1);assert.equal(a.controller.view.filePath,'keep');
- const changed=R.open({},{...host,hostname:'new-host'},'a','/a');assert.notEqual(changed.connection,a.connection);assert.equal(a.connection.closed,2);assert.equal(changed.controller.view.filePath,'');
+ assert.equal(R.open({},{...host,name:'Renamed'},'a','/a'),a);R.pause();assert.equal(a.connection.closed,1);assert.equal(a.controller.view.filePath,'keep');assert.notEqual(a.download,b.download);assert.equal(a.download.cancelled,1);
+ a.download.state={busy:true,phase:'receiving',connection:{requiresInteraction:true}};assert.equal(R.back(host,'a','/a','tree'),true);assert.equal(a.download.cancelled,2);assert.equal(a.controller.view.filePath,'keep');
+ const changed=R.open({},{...host,hostname:'new-host'},'a','/a');assert.notEqual(changed.connection,a.connection);assert.equal(a.connection.closed,2);assert.equal(a.download.disposed,1);assert.equal(changed.controller.view.filePath,'');
  R.detachHost('h');assert.equal(changed.connection.closed,1);assert.equal(R.back(host,'a','/a','tree'),false);R.dispose();
 });
 

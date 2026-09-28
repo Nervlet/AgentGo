@@ -48,6 +48,21 @@ accepted chunks. finishInput drains input and sends EOF, while close cancels the
 whole connection. Failed/cancelled uploads leave a partial exclusive temporary
 file for the bootstrap owner to clean up safely.
 
+## SFTP downloads
+
+After preparing the native libssh2 probe build and Python environment above:
+
+    NERVLET_TEST_PYTHON=.ssh-test/venv/bin/python node --test tests/ssh/download-native.test.mjs
+
+This compiles the production download worker with ASAN/UBSAN and uses a loopback
+SFTP server to verify exact binary contents beyond the preview/output limits,
+empty files, Unicode/newline/shell-metacharacter paths, symlinks, bounded buffering
+under a slow consumer, cancellation, changed files, permission failures and disconnection.
+Without the host probe dependencies, this suite explicitly skips rather than
+claiming native coverage. ArkTS tests separately exercise asynchronous disk
+backpressure, private staging cleanup, system-picker cancellation, and routing
+through Cloudflare. The real picker and device storage still need phone verification.
+
 ## TCP port forwarding
 
 After building the probes, run `node tests/ssh/run-forward-local.mjs`.

@@ -253,6 +253,7 @@ void Session::run() {
         if (stopped_) throw std::runtime_error("连接已取消");
         if (mode_ == Mode::Forward) runForward();
         else if (mode_ == Mode::Upload) runUpload();
+        else if (mode_ == Mode::Download) runDownload();
         else { openChannel(); if (mode_ == Mode::Exec) runExec(); else runTerminal(); }
         if (stopped_) phase("closed", "已断开");
     } catch (const std::exception& error) {

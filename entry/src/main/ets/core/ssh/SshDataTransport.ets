@@ -11,8 +11,10 @@ export interface SshDataSnapshot {
   stderrBase64: string;
   /** -1 until a clean remote exit (or completed upload) has been observed. */
   exitCode: number;
-  /** Number of stdin/upload bytes accepted by the SSH peer. */
+  /** Bytes uploaded to, or downloaded from, the SSH peer. */
   bytesTransferred: number;
+  /** Full SFTP download size; absent or -1 before opening the remote file. */
+  totalBytes?: number;
 }
 export interface SshDataTransport {
   /** Executes the supplied command without requesting a PTY. No implicit cd. */
@@ -20,6 +22,8 @@ export interface SshDataTransport {
   /** Zero offset creates with EXCL. Positive offset resumes a regular file with exact size/mode.
    * The caller must own the private temporary path and verify the final whole-file hash. */
   createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset?: number, hostId?: string): number;
+  /** Reads a regular file without text decoding or a shell; unsupported transports fail closed. */
+  createDownload?(hostname: string, port: number, absoluteRemotePath: string, hostId?: string): number;
   pollData(id: number): SshDataSnapshot;
   trust(id: number, fingerprint: string): boolean;
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean;
