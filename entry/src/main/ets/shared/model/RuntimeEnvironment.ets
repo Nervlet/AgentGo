@@ -1,7 +1,10 @@
 import { BUNDLE_NAME } from 'BuildProfile';
 
 // Both installed products may be debug builds. The package identity selects their remote environment.
-export const REMOTE_ENVIRONMENT: string = BUNDLE_NAME === 'com.nervlet.agentgo.dev' ? 'dev' : 'stable';
+function environmentForBundle(bundleName: string): string {
+  return bundleName === 'com.nervlet.agentgo.dev' ? 'dev' : 'stable';
+}
+export const REMOTE_ENVIRONMENT: string = environmentForBundle(BUNDLE_NAME);
 export function remoteAppDirectory(home: string): string {
   return home + (REMOTE_ENVIRONMENT === 'dev' ? '/.agentgo-dev' : '/.agentgo');
 }
