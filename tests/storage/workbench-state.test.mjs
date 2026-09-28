@@ -130,6 +130,28 @@ test('local restart does not claim an old run is still executing and legacy reco
   assert.equal(restored.tasks.every(task => task.unreadReplyId === undefined), true);
 });
 
+test('send-order and frozen run-start metadata round-trip for project and global sessions without sorting the backing array', async () => {
+  const h = harness(), state = h.model.currentWorkbench();
+  const global = h.model.newGlobalTask(); global.lastSentOrder = 50; global.agentRunStartedAt = 1790590000000;
+  state.tasks.push(global); state.tasks[0].lastSentOrder = 12; state.tasks[0].agentRunStartedAt = 1790580000000;
+  state.tasks[1].lastSentOrder = 40;
+  await h.store.save(state); const restored = await h.restart().load();
+  assert.deepEqual(normalize(restored.tasks.map(task => task.id)), normalize(state.tasks.map(task => task.id)));
+  assert.equal(restored.tasks[0].lastSentOrder, 12); assert.equal(restored.tasks[0].agentRunStartedAt, 1790580000000);
+  assert.equal(restored.tasks[1].lastSentOrder, 40);
+  assert.equal(restored.tasks.at(-1).lastSentOrder, 50); assert.equal(restored.tasks.at(-1).agentRunStartedAt, 1790590000000);
+});
+
+test('invalid sorting metadata cannot replace valid history, and legacy records do not acquire fabricated send times', async () => {
+  const h = harness(), state = h.model.currentWorkbench(); await h.store.save(state);
+  const previous = normalize(await h.store.load());
+  for (const field of ['lastSentOrder', 'agentRunStartedAt']) for (const value of [0, -1, 1.5, NaN, Infinity, '1', null, Number.MAX_SAFE_INTEGER + 1]) {
+    const invalid = normalize(state); invalid.tasks[0][field] = value;
+    await assert.rejects(h.store.save(invalid)); assert.deepEqual(normalize(await h.restart().load()), previous);
+  }
+  for (const task of (await h.restart().load()).tasks) { assert.equal(task.lastSentOrder, undefined); assert.equal(task.agentRunStartedAt, undefined); }
+});
+
 test('first launch is empty and the current v4 workbench round-trips', async () => {
   const { model, store } = harness();
   assert.deepEqual(normalize(await store.load()), normalize(model.emptyWorkbench()));

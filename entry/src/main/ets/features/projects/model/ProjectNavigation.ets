@@ -1,7 +1,7 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, ProjectNavigationState, isTaskDraft, MAX_RECENT_SESSIONS } from '../../../core/workspace/WorkbenchModels';
 
-import { SessionActivityEntry, taskActivity, activityInProgress } from '../../../core/workspace/SessionActivity';
+import { SessionActivityEntry, sessionActivity, activityInProgress } from '../../../core/workspace/SessionActivity';
 
 export type ProjectSessionShortcut = '' | 'pinned' | 'recent' | 'active';
 
@@ -62,11 +62,32 @@ export function pinnedSessionRows(hosts: HostProfile[], projects: ProjectProfile
     });
 }
 
-/** Existing task order is stable across token updates and MRU visits; these are references, not copies. */
+/** Sort a view, never the owning array: pins and legacy ties retain their established order. */
+export function sentSessionOrder(tasks: TaskSession[]): TaskSession[] {
+  const positions = new Map<string, number>();
+  tasks.forEach((task: TaskSession, index: number) => positions.set(task.id, index));
+  return tasks.slice().sort((left: TaskSession, right: TaskSession) =>
+    (right.lastSentOrder ?? 0) - (left.lastSentOrder ?? 0) || positions.get(left.id)! - positions.get(right.id)!);
+}
+
+interface ActiveSessionCandidate { task: TaskSession; priority: number; startedAt: number; index: number; }
+
+/** Human attention first; newest run/preparation first otherwise. Tokens and visits never change these keys. */
 export function activeSessionRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[],
   activities: SessionActivityEntry[]): ProjectNavigationRow[] {
-  return tasks.filter((task: TaskSession) => shortcutVisible(task, projects) && activityInProgress(taskActivity(task, activities)))
-    .map((task: TaskSession): ProjectNavigationRow => {
+  const states = new Map<string, SessionActivityEntry>();
+  activities.forEach((entry: SessionActivityEntry) => { if (!states.has(entry.taskId)) states.set(entry.taskId, entry); });
+  const active: ActiveSessionCandidate[] = [];
+  tasks.forEach((task: TaskSession, index: number) => {
+    if (!shortcutVisible(task, projects)) return;
+    const entry = states.get(task.id), state = entry?.state ?? sessionActivity(task);
+    if (activityInProgress(state)) active.push({ task, index, priority: state === 'attention' ? 1 : 0,
+      startedAt: entry?.startedAt ?? task.agentRunStartedAt ?? 0 });
+  });
+  return active.sort((left: ActiveSessionCandidate, right: ActiveSessionCandidate) =>
+    right.priority - left.priority || right.startedAt - left.startedAt || left.index - right.index)
+    .map((candidate: ActiveSessionCandidate): ProjectNavigationRow => {
+      const task = candidate.task;
       const project = projects.find((item: ProjectProfile) => item.id === task.projectId);
       const host = hosts.find((item: HostProfile) => item.id === task.hostId);
       return { id: 'active-task-' + task.id, kind: 'active-task', task, project,
@@ -148,14 +169,16 @@ export function projectNavigationRows(groups: ProjectHostGroup[], tasks: TaskSes
         (archived || manage || !isTaskDraft(task)) &&
         (archived ? (project.archived === true || task.archived === true) : !task.archived));
       if (manage && !archived && children.length === 0) rows.push({ id: 'empty-project-' + project.id, kind: 'empty', group, project });
-      children.forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', group, project, task }));
+      (archived || manage ? children : sentSessionOrder(children))
+        .forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', group, project, task }));
     });
   });
   // Global sessions are independent of project groups and always follow them.
   const globalTasks = tasks.filter((task: TaskSession) => task.scope === 'global' &&
     (archived ? task.archived === true : !task.archived) && (archived || manage || !isTaskDraft(task)));
   if (!archived || globalTasks.length > 0) rows.push({ id: 'global-sessions', kind: 'global' });
-  globalTasks.forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', task }));
+  (archived || manage ? globalTasks : sentSessionOrder(globalTasks))
+    .forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', task }));
   return rows;
 }
 

@@ -52,8 +52,8 @@ test('local paused/resuming/blocked work remains discoverable without pretending
 test('transient updates preserve array identity across tokens and never retain messages or credentials', () => {
   const first = activity.updateSessionActivity([], task, view());
   assert.equal(activity.updateSessionActivity(first, task, view({ status: 'New translated label', tools: ['tool'], snapshot: { status: 'idle', messages: ['different'] } })), first);
-  const next = activity.updateSessionActivity(first, task, view({ busy: true }));
-  assert.notEqual(next, first); assert.deepEqual(plain(next), [{ taskId: task.id, state: 'preparing' }]);
+  const next = activity.updateSessionActivity(first, task, view({ busy: true }), 1000);
+  assert.notEqual(next, first); assert.deepEqual(plain(next), [{ taskId: task.id, state: 'preparing', startedAt: 1000 }]);
   assert.equal(activity.activityInProgress('failed'), false); assert.equal(activity.activityInProgress('idle'), false);
   for (const state of ['running', 'syncing', 'attention', 'preparing', 'paused']) assert.equal(activity.activityInProgress(state), true);
   assert.equal(activity.activityLabel('idle', true), '新回复'); assert.match(activity.activityDescription('syncing', true), /状态待同步.*新回复未读/);
@@ -87,7 +87,7 @@ test('token updates, unread completion, reconnects and MRU visits do not reorder
   assert.equal(rows[0].kind, 'active'); assert.equal(rows[0].count, 13);
   const keys = rows.filter(row => row.kind === 'active-task').map(row => row.id);
   f.tasks[0].messages.push({ id: 'a', role: 'assistant', text: 'Streaming', time: '' });
-  state.recentTaskIds.reverse(); entries[4].state = 'syncing'; entries[2].state = 'attention';
+  state.recentTaskIds.reverse(); entries[4].state = 'syncing';
   rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state, entries);
   assert.deepEqual(rows.filter(row => row.kind === 'active-task').map(row => row.id), keys);
   entries[5].state = 'idle'; f.tasks[5].status = 'completed'; f.tasks[5].unreadReplyId = 'a';

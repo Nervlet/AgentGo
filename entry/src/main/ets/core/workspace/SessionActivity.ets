@@ -2,7 +2,10 @@ import { AgentView } from '../agent/AgentRuntime';
 import { TaskSession } from './WorkbenchModels';
 
 export type SessionActivityState = 'idle' | 'running' | 'attention' | 'syncing' | 'preparing' | 'paused' | 'failed';
-export interface SessionActivityEntry { taskId: string; state: SessionActivityState; }
+export interface SessionActivityEntry {
+  taskId: string; state: SessionActivityState;
+  runId?: string; startedAt?: number;
+}
 
 /** Transport/operation summaries are transient. A stored "running" task is NOT proof of a live run. */
 export function sessionActivity(task: TaskSession, view?: AgentView): SessionActivityState {
@@ -16,7 +19,7 @@ export function sessionActivity(task: TaskSession, view?: AgentView): SessionAct
   }
   const running = !!view.snapshot?.activeRunId || view.snapshot?.status === 'running';
   if (!view.connected || view.synchronizing) {
-    if (running || unresolved || view.pendingOperation) return 'syncing';
+    if (running || unresolved || view.pendingOperation || view.synchronizing) return 'syncing';
     return view.busy ? 'preparing' : 'idle';
   }
   if (running) return 'running';
@@ -45,10 +48,22 @@ export function activityDescription(state: SessionActivityState, unread: boolean
 }
 
 /** Repeated stream/usage events do not invalidate the sidebar's transient state. */
-export function updateSessionActivity(entries: SessionActivityEntry[], task: TaskSession, view: AgentView): SessionActivityEntry[] {
-  const state = sessionActivity(task, view);
+export function updateSessionActivity(entries: SessionActivityEntry[], task: TaskSession, view: AgentView, now: number = Date.now()): SessionActivityEntry[] {
   const current = entries.find((entry: SessionActivityEntry) => entry.taskId === task.id);
-  if (current?.state === state) return entries;
-  const next: SessionActivityEntry = { taskId: task.id, state };
+  let state = sessionActivity(task, view);
+  // A provisional idle snapshot during restore/EOF must not drop an unresolved run or reset its ordering key.
+  if (state === 'idle' && (!view.connected || view.synchronizing) && (current?.runId || current?.state === 'syncing')) state = 'syncing';
+  const runId = view.snapshot ? view.snapshot.activeRunId || undefined : current?.runId;
+  let startedAt: number | undefined = undefined;
+  if (activityInProgress(state)) {
+    if ((runId && task.agentRunId === runId) || (task.scope === 'global' && view.paused)) startedAt = task.agentRunStartedAt;
+    if (startedAt === undefined && current && activityInProgress(current.state) && (!runId || runId === current.runId)) startedAt = current.startedAt;
+    if (startedAt === undefined) {
+      // Unknown restored work is not a new run just because the user opens it or reconnects.
+      startedAt = task.status === 'running' || task.status === 'waiting' || (task.scope === 'global' && view.paused) ? task.agentRunStartedAt : now;
+    }
+  }
+  if (current?.state === state && current.runId === runId && current.startedAt === startedAt) return entries;
+  const next: SessionActivityEntry = { taskId: task.id, state, runId, startedAt };
   return current ? entries.map((entry: SessionActivityEntry) => entry.taskId === task.id ? next : entry) : entries.concat([next]);
 }

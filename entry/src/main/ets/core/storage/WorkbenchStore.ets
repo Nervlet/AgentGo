@@ -130,6 +130,8 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     (task.unreadReplyId === undefined || (typeof task.unreadReplyId === 'string' && task.unreadReplyId.length > 0 && task.unreadReplyId.length <= 512 &&
       task.messages.some((message: ChatMessage) => message.id === task.unreadReplyId && message.role === 'assistant'))) &&
     (task.agentRunId === undefined || (typeof task.agentRunId === 'string' && task.agentRunId.length > 0 && task.agentRunId.length <= 512)) &&
+    (task.lastSentOrder === undefined || (Number.isSafeInteger(task.lastSentOrder) && task.lastSentOrder > 0)) &&
+    (task.agentRunStartedAt === undefined || (Number.isSafeInteger(task.agentRunStartedAt) && task.agentRunStartedAt > 0)) &&
     (task.archived === undefined || typeof task.archived === 'boolean') &&
     (task.pinned === undefined || typeof task.pinned === 'boolean');
 }
@@ -259,7 +261,8 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),
       forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
       draft: task.draft, messages: messages, reviewed: task.reviewed, unreadReplyId: task.unreadReplyId,
-      agentRunId: task.agentRunId, archived: task.archived, pinned: task.pinned
+      agentRunId: task.agentRunId, lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt,
+      archived: task.archived, pinned: task.pinned
     };
   });
   const workspaces: ProjectWorkspace[] = state.workspaces.map((workspace: ProjectWorkspace): ProjectWorkspace => {

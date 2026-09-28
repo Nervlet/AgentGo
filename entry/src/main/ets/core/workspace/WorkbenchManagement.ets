@@ -12,7 +12,8 @@ export function copyTaskSession(task: TaskSession): TaskSession {
     projectId: task.projectId, locationId: task.locationId, directory: task.directory,
     agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), messages: task.messages.slice(),
     forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
-    reviewed: task.reviewed, unreadReplyId: task.unreadReplyId, agentRunId: task.agentRunId, archived: task.archived, pinned: task.pinned };
+    reviewed: task.reviewed, unreadReplyId: task.unreadReplyId, agentRunId: task.agentRunId,
+    lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt, archived: task.archived, pinned: task.pinned };
 }
 
 export function copyProjectProfile(project: ProjectProfile): ProjectProfile {

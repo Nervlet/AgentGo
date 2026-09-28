@@ -201,6 +201,7 @@ struct Index {
   private previousRealTaskId: string = '';
   private lastAgentEntryTaskId: string = '';
   private restoreGeneration: number = 0;
+  private lastSendOrder: number = 0;
   private attachmentService?: AttachmentFiles;
   private attachmentConnection?: SshCommandSession;
   private attachmentEpoch: number = 0;
@@ -1202,7 +1203,7 @@ struct Index {
   private async enqueueAgent(mode: 'steer' | 'followUp'): Promise<void> {
     const task = this.task(); const host = this.host(); if (!task || !host) return;
     if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
-    try { await AgentRuntime.manager().enqueue(task, host, mode); }
+    try { await this.sendAndRemember(task, (): Promise<void> => AgentRuntime.manager().enqueue(task, host, mode)); }
     catch (error) { this.toast((error as Error).message); }
   }
   private async cancelQueuedAgent(requestId: string): Promise<void> {
@@ -1321,7 +1322,7 @@ struct Index {
       // Selection may already be connecting the target; wait for that same connection before sending.
       await AgentRuntime.manager().connect(target, host);
       const current = this.tasks.find((item: TaskSession) => item.id === target.id);
-      if (current) await AgentRuntime.manager().send(current, host);
+      if (current) await this.sendAndRemember(current, (): Promise<void> => AgentRuntime.manager().send(current, host));
     } catch (error) {
       if (!published && this.tasks.some((item: TaskSession) => item.id === target.id)) {
         if (AgentRuntime.manager().isEnabled(target.id)) {
@@ -1339,12 +1340,26 @@ struct Index {
     } finally { this.forkBusy = false; }
   }
 
+  /** Capture click order before awaiting SSH/model work; late acknowledgements cannot overtake newer sends. */
+  private async sendAndRemember(task: TaskSession, operation: () => Promise<void>): Promise<void> {
+    const hasContent = !!task.draft.trim() || !!task.attachments?.some((file: TaskAttachment) => file.status === 'ready');
+    const maximum = this.tasks.reduce((value: number, item: TaskSession) => Math.max(value, item.lastSentOrder ?? 0), this.lastSendOrder || 0);
+    const order = hasContent && maximum < Number.MAX_SAFE_INTEGER ? maximum + 1 : 0;
+    if (order) { this.lastSendOrder = order; this.rememberRecentTask(task); }
+    const generation = this.restoreGeneration;
+    await operation();
+    if (!order || generation !== this.restoreGeneration) return;
+    const current = this.tasks.find((item: TaskSession) => item.id === task.id);
+    if (!current || current.archived || current.hostId !== task.hostId || current.directory !== task.directory ||
+      (current.lastSentOrder ?? 0) >= order) return;
+    const next = copyTaskSession(current); next.lastSentOrder = order; this.updateTask(next);
+  }
+
   private async send(): Promise<void> {
     const task = this.task(); if (!task || this.forkBusy) return;
     if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
-    if (task.draft.trim()) this.rememberRecentTask(task);
     if (isGlobalTask(task)) {
-      try { await LocalAgentRuntime.manager().send(task); } catch (error) { this.toast((error as Error).message); }
+      try { await this.sendAndRemember(task, (): Promise<void> => LocalAgentRuntime.manager().send(task)); } catch (error) { this.toast((error as Error).message); }
       return;
     }
     const host = this.host(); if (!host) return;
@@ -1352,7 +1367,7 @@ struct Index {
     try {
       if (task.forkOrigin && !task.forkOrigin.contextReady) await this.prepareForkTarget(task, host);
       const current = this.tasks.find((item: TaskSession) => item.id === task.id);
-      if (current) await AgentRuntime.manager().send(current, host);
+      if (current) await this.sendAndRemember(current, (): Promise<void> => AgentRuntime.manager().send(current, host));
     } catch (error) { this.toast((error as Error).message); }
   }
 
@@ -1391,9 +1406,9 @@ struct Index {
     if (view.taskId === this.selectedTaskId) this.agentView = view;
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
     if (!original) return;
-    this.observeSessionActivity(original, view);
-    if (!view.snapshot) return;
+    if (!view.snapshot) { this.observeSessionActivity(original, view); return; }
     let task = projectAgentConversation(original, view.snapshot, view.acceptedPrompt ?? '');
+    this.observeSessionActivity(task, view);
     if (view.forkDraft !== undefined && task.forkOrigin && !task.forkOrigin.contextReady) {
       task = copyTaskSession(task); task.forkOrigin!.contextReady = true;
     }

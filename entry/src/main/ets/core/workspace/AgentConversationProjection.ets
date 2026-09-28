@@ -55,6 +55,18 @@ function nextUnreadReply(original: TaskSession, snapshot: AgentSnapshot): string
   return retained;
 }
 
+/** Never use updatedAt: it changes on every token. Resume of a local run still belongs to its original prompt. */
+function runStartedAt(original: TaskSession, snapshot: AgentSnapshot): number | undefined {
+  if (snapshot.status !== 'running' || !snapshot.activeRunId) return original.agentRunStartedAt;
+  if (original.agentRunId === snapshot.activeRunId && original.agentRunStartedAt !== undefined) return original.agentRunStartedAt;
+  const message = original.scope === 'global' ? snapshot.messages.slice().reverse().find((item: AgentMessage) => item.role === 'user') :
+    snapshot.messages.find((item: AgentMessage) => item.runId === snapshot.activeRunId);
+  const time = message ? Date.parse(message.createdAt) : NaN;
+  if (Number.isSafeInteger(time) && time > 0) return time;
+  // An old record may have no start message (e.g. compaction). Observe it once, not once per reconnect/token.
+  return original.agentRunId === snapshot.activeRunId ? original.agentRunStartedAt : Date.now();
+}
+
 /** Transport progress is transient; only changed conversation data belongs in the workbench. */
 export function projectAgentConversation(original: TaskSession, snapshot: AgentSnapshot, acceptedPrompt: string = ''): TaskSession {
   const local = original.messages.filter((message: ChatMessage) => !message.id.startsWith('agent-'));
@@ -80,8 +92,9 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     });
   const unreadReplyId = nextUnreadReply(original, snapshot);
   const agentRunId = snapshot.status === 'running' ? snapshot.activeRunId || undefined : undefined;
+  const agentRunStartedAt = runStartedAt(original, snapshot);
   if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title &&
-    original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId) return original;
+    original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt) return original;
   const messages = sameMessages ? original.messages : local.concat(snapshot.messages.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
       time: message.createdAt.slice(11, 16), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
@@ -95,5 +108,6 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     projectId: original.projectId, locationId: original.locationId, directory: original.directory,
     attachments: original.attachments ? accepted.attachments : undefined,
     forkDraft: original.forkDraft, forkOrigin: original.forkOrigin,
-    agent: original.agent, status, draft, messages, reviewed: original.reviewed, unreadReplyId, agentRunId, archived: original.archived, pinned: original.pinned };
+    agent: original.agent, status, draft, messages, reviewed: original.reviewed, unreadReplyId, agentRunId,
+    agentRunStartedAt, lastSentOrder: original.lastSentOrder, archived: original.archived, pinned: original.pinned };
 }

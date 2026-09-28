@@ -92,6 +92,10 @@ export interface TaskSession {
   unreadReplyId?: string;
   /** Last observed active run; distinguishes a newly finished answer from compaction of old history. */
   agentRunId?: string;
+  /** Monotonic local order of explicit successful sends, never of background output or visits. */
+  lastSentOrder?: number;
+  /** Start (or first observation) of the most recently observed run; frozen across stream updates. */
+  agentRunStartedAt?: number;
   archived?: boolean;
   pinned?: boolean;
 }
