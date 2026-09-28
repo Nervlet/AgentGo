@@ -1,6 +1,7 @@
 import { ToolDiffChunk, ToolDiffPresentation, presentToolDiff, toolDiffNotice } from './ToolDiffPresentation';
 import { parseMarkdown } from '../../../vendor/chat-markdown/index';
-import { ChatMessageState, ChatContentBlockState, MarkdownBlockState, updateMarkdownBlocks } from './MarkdownPresentation';
+import { ChatMessageState, ChatContentBlockState, MarkdownBlockState, updateMarkdownBlocks, assistantReplyText } from './MarkdownPresentation';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 
 @Observed
 export class ConversationListRow {
@@ -59,6 +60,7 @@ export class ConversationListData implements IDataSource {
   }
   private estimate(row: ConversationListRow): number {
     if (row.kind === 'header') return 24;
+    if (row.kind === 'replyActions') return ComponentMetrics.touchSize + 5;
     if (row.kind === 'process' && row.message.running && row.message.expanded) return 54 + Math.min(3, row.message.items.length) * 52;
     if (row.kind === 'process' && !row.message.expanded && row.message.changedFiles.length > 0) return 93;
     if (row.kind === 'toolDiff' && row.diff) return 37 + row.diff.lines.length * 22;
@@ -148,6 +150,7 @@ export class ConversationListData implements IDataSource {
         add(message.id + ':header', 'header', message);
         message.blocks.forEach((content: ChatContentBlockState) => addContent(message, content, false));
         if (message.error) add(message.id + ':error', 'error', message, undefined, undefined, false, message.error);
+        if (assistantReplyText(message).trim()) add(message.id + ':reply-actions', 'replyActions', message);
       }
     });
     // Keep collapsed blocks cached, but release content from deleted messages and previous tasks.

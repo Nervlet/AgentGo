@@ -29,14 +29,14 @@ test('1000-message history exposes lazy rows with stable message indexes and no 
   const h = fixture();
   const messages = Array.from({ length: 1000 }, (_, i) => message('m' + i, 'Paragraph ' + i + '\n\nSecond paragraph', i % 2 ? 'assistant' : 'user'));
   h.data.update('task', messages);
-  assert.equal(h.data.totalCount(), 2000); assert.equal(h.parses(), 500);
+  assert.equal(h.data.totalCount(), 2500); assert.equal(h.parses(), 500);
   const original = rows(h.data); h.changes.length = 0;
   for (let width = 280; width <= 800; width += 10) {
     // The list measures only its currently mounted rows when the available width changes.
     for (let i = 1300; i < 1310; i++) h.data.measure(h.data.getData(i).id, 40 + 800 / width);
   }
   assert.equal(h.parses(), 500); assert.deepEqual(h.changes, []);
-  assert.equal(h.data.messageIndex('m999'), 1997);
+  assert.equal(h.data.messageIndex('m999'), 2496);
   h.data.update('task', messages);
   rows(h.data).forEach((row, i) => assert.equal(row, original[i]));
   assert.equal(h.parses(), 500); assert.deepEqual(h.changes, []);
@@ -47,11 +47,13 @@ test('a multi-page reply is broken into independent paragraph, code and table ro
   const source = 'Intro\n\n```js\nconst n = 1;\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n' +
     Array.from({ length: 300 }, (_, i) => 'Paragraph ' + i).join('\n\n');
   h.data.update('task', [message('long', source)]);
-  assert.equal(h.data.totalCount(), 304);
+  assert.equal(h.data.totalCount(), 305);
   assert.equal(h.data.getData(0).kind, 'header');
   assert.equal(h.data.getData(2).markdown.code, 'const n = 1;\n');
   assert.equal(h.data.getData(3).markdown.kind, 'table');
   assert.equal(h.data.getData(303).markdown.runs[0].text, 'Paragraph 299');
+  assert.equal(h.data.getData(304).kind, 'replyActions');
+  assert.equal(presentationModel.assistantReplyText(h.data.getData(304).message), source);
   assert.equal(new Set(rows(h.data).map(row => row.id)).size, h.data.totalCount());
 });
 
@@ -62,13 +64,14 @@ test('streaming mutates only the changed Markdown block and appends rows without
   last.update({ id: 'last', role: 'assistant', text: 'Stable\n\nGrowing text', time: '12:00' });
   h.data.update('task', [first, last]);
   assert.equal(h.parses(), 3); assert.deepEqual(h.changes, []);
-  assert.equal(h.data.getData(4), original[4]);
-  assert.equal(h.data.getData(4).markdown.runs[0].text, 'Growing text');
+  assert.equal(h.data.getData(5), original[5]);
+  assert.equal(h.data.getData(5).markdown.runs[0].text, 'Growing text');
   assert.equal(h.data.getData(1).markdown, original[1].markdown);
   last.update({ id: 'last', role: 'assistant', text: 'Stable\n\nGrowing text\n\nNew block', time: '12:00' });
   h.data.update('task', [first, last]);
-  assert.deepEqual(h.changes, [{ type: 'add', index: 5, count: 1 }]);
-  assert.equal(h.data.getData(3), original[3]);
+  assert.deepEqual(h.changes, [{ type: 'add', index: 6, count: 1 }]);
+  assert.equal(h.data.getData(4), original[4]);
+  assert.equal(h.data.getData(7), original[6], 'streaming retains the copy footer');
 });
 
 test('process disclosure inserts and removes only its rows, retaining following replies and expanded content state', () => {
@@ -119,7 +122,8 @@ test('one mounted list can stream, switch repeatedly through empty sessions and 
     h.changes.length=0;
     answer.update({id:'answer',role:'assistant',text:'First block\n\nReply '+i,time:'12:00'});
     h.data.update('first',[answer]);
-    assert.equal(h.data.getData(h.data.totalCount()-1).markdown.runs[0].text,'Reply '+i);
+    assert.equal(h.data.getData(h.data.totalCount()-2).markdown.runs[0].text,'Reply '+i);
+    assert.equal(h.data.getData(h.data.totalCount()-1).kind,'replyActions');
     h.data.update('second',[message('second-user','Other question','user')]);
     h.data.update('empty',[]); assert.equal(h.data.totalCount(),0);
     h.data.update('empty',[message('draft-user','First question','user')]);
@@ -136,13 +140,13 @@ test('late native listener registration permits batch updates followed by sessio
   const first=[message('user','Original question','user'),message('reply','Reply')];
   h.data.update('first',first); h.register();
   const continued=first.concat(message('next','Continue','user'));
-  h.data.update('first',continued); assert.deepEqual(h.changes,[{type:'add',index:3,count:1}]);
+  h.data.update('first',continued); assert.deepEqual(h.changes,[{type:'add',index:4,count:1}]);
   h.data.update('second',[message('other','Other session','user')]);
   h.data.update('first',continued);
   const original=rows(h.data)[0];
   h.changes.length=0; h.data.update('first',continued.slice(0,1));
-  assert.deepEqual(h.changes,[{type:'delete',index:1,count:3}]);
+  assert.deepEqual(h.changes,[{type:'delete',index:1,count:4}]);
   h.data.update('first',continued); assert.equal(h.data.getData(0),original);
-  assert.deepEqual(h.changes.at(-1),{type:'add',index:1,count:3});
+  assert.deepEqual(h.changes.at(-1),{type:'add',index:1,count:4});
   h.data.update('second',[]); assert.deepEqual(h.changes.at(-1),{type:'reload'});
 });

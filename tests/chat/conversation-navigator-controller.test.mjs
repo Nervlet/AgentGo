@@ -190,7 +190,7 @@ test('scrubbing previews the selected turn without moving chat and release jumps
   assert.equal(h.rail.previewId, '');
   assert.equal(h.calls.begin, 1);
   assert.deepEqual(h.calls.jump, ['anchor-first-user-3']);
-  assert.deepEqual(h.calls.scroll, [{ kind: 'index', index: 9, align: 'start' }]);
+  assert.deepEqual(h.calls.scroll, [{ kind: 'index', index: h.pane.listData.messageIndex('first-user-3'), align: 'start' }]);
   assert.equal(h.pane.activeAnchor, 3);
   assert.equal(h.pane.followByTask.get('first'), false);
   assert.deepEqual(plain(h.pane.readingPositions.get('first')), { rowId: 'first:first-user-3:message', offset: 0 });
@@ -312,14 +312,15 @@ test('a prior session scroll timer cannot restore its offset into the next sessi
   const h = harness(); h.ready();
   h.pane.followLatest = false; h.pane.scheduleScroll();
   const staleCallback = [...h.timers.values()][0];
-  h.pane.readingPositions.set('second', { rowId: 'second:second-assistant-1:0:md:0-paragraph-0', offset: 777 - 5 * (400 / 3) }); h.pane.followByTask.set('second', false);
+  const offset = h.scroller.top(h.pane.listData.indexOf('first:first-assistant-1:0:md:0-paragraph-0')) + 77;
+  h.pane.readingPositions.set('second', { rowId: 'second:second-assistant-1:0:md:0-paragraph-0', offset: 77 }); h.pane.followByTask.set('second', false);
   h.open(task('second'));
   assert.equal(h.timers.size, 2, 'switch replaces the old scroll timer and starts an auxiliary baseline batch');
   assert.equal([...h.timers.values()].includes(staleCallback), false);
-  h.flush(); assert.equal(h.scroller.offset, 777);
+  h.flush(); assert.equal(h.scroller.offset, offset);
   h.calls.scroll.length = 0;
   staleCallback();
-  assert.deepEqual(h.calls.scroll, []); assert.equal(h.scroller.offset, 777);
+  assert.deepEqual(h.calls.scroll, []); assert.equal(h.scroller.offset, offset);
 });
 
 test('user scroll completion updates following, while programmatic completion never changes the preference', () => {
@@ -400,10 +401,12 @@ test('navigation reaches an unmounted turn by index and ignores stale row measur
   const row = h.pane.listData.getData(3); const height = h.pane.contentHeight;
   h.pane.measureRow('old-session', row.id, 9999); h.pane.measureRow('first', row.id, NaN);
   assert.equal(h.pane.contentHeight, height);
-  h.scroller.offset = 500; h.pane.updateActiveAnchor(); assert.equal(h.pane.activeAnchor, 1);
+  h.scroller.offset = h.scroller.top(h.pane.listData.messageIndex('first-user-1')) + 100;
+  h.pane.updateActiveAnchor(); assert.equal(h.pane.activeAnchor, 1);
   h.pane.jumpToAnchor('anchor-first-user-4');
-  assert.equal(h.pane.activeAnchor, 4); assert.equal(h.scroller.offset, 1600);
-  assert.deepEqual(h.calls.scroll.at(-1), { kind: 'index', index: 12, align: 'start' });
+  const target = h.pane.listData.messageIndex('first-user-4');
+  assert.equal(h.pane.activeAnchor, 4); assert.equal(h.scroller.offset, h.scroller.top(target));
+  assert.deepEqual(h.calls.scroll.at(-1), { kind: 'index', index: target, align: 'start' });
 });
 
 test('disappearance cancels gestures and timers while retaining the session reading position', () => {
@@ -740,16 +743,19 @@ test('legacy text process cannot hide unstructured execution records', () => {
   assert.equal(h.pane.hasUnseenOutput, true);
 });
 
-test('fold reflow preserves a content-block anchor and scrolling to the top replaces it', () => {
-  const h = harness(); h.ready(); h.scroller.offset = 523;
-  h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
-  assert.equal(h.pane.readingAnchorId, 'first:first-user-1:message');
-  h.scroller.positions.set(3, 480); h.pane.viewportSizeChanged({ width: 390, height: 600 });
-  h.flush(); assert.equal(h.scroller.offset, 603); assert.equal(h.pane.followLatest, false);
-  h.scroller.offset = 0; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
-  assert.equal(h.pane.readingAnchorId, 'first:first-user-0:message'); h.calls.scroll.length = 0;
-  h.scroller.positions.set(3, 700); h.pane.scheduleMeasurements(); h.flush();
-  assert.equal(h.scroller.offset, 0); assert.deepEqual(h.calls.scroll, []);
+test('fold reflow preserves message and reply-footer anchors and scrolling to the top replaces them', () => {
+  for (const id of ['first:first-user-1:message', 'first:first-assistant-0:reply-actions']) {
+    const h = harness(); h.ready(); const index = h.pane.listData.indexOf(id);
+    const top = h.scroller.top(index); h.scroller.offset = top + 23;
+    h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
+    assert.equal(h.pane.readingAnchorId, id);
+    h.scroller.positions.set(index, top + 80); h.pane.viewportSizeChanged({ width: 390, height: 600 });
+    h.flush(); assert.ok(Math.abs(h.scroller.offset - (top + 103)) < 0.001); assert.equal(h.pane.followLatest, false);
+    h.scroller.offset = 0; h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped();
+    assert.equal(h.pane.readingAnchorId, 'first:first-user-0:message'); h.calls.scroll.length = 0;
+    h.scroller.positions.set(index, top + 300); h.pane.scheduleMeasurements(); h.flush();
+    assert.equal(h.scroller.offset, 0); assert.deepEqual(h.calls.scroll, []);
+  }
 });
 
 

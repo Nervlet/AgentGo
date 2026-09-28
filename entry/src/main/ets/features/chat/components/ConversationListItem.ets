@@ -1,6 +1,7 @@
 import { ToolDiffView } from './ToolDiffView';
 import { ConversationListRow } from '../model/ConversationListData';
 import { ConversationMessage } from './ConversationMessage';
+import { ConversationReplyActions } from './ConversationReplyActions';
 import { ConversationProcess } from './ConversationProcess';
 import { ConversationContentBlock } from './ConversationContentBlock';
 import { MarkdownBlockView } from './MarkdownBlockView';
@@ -29,6 +30,8 @@ export struct ConversationListItem {
           Blank()
           Text(this.row.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
         }.width('100%').padding({ top: 2 })
+      } else if (this.row.kind === 'replyActions') {
+        ConversationReplyActions({ message: this.row.message })
       } else if (this.row.kind === 'process') {
         ConversationProcess({ message: this.row.message, detailsInline: false,
           onToggle: () => this.onToggleProcess(), onOpenFile: (path: string) => this.onOpenProcessFile(path), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })

@@ -1,8 +1,9 @@
 import { pasteboard } from '@kit.BasicServicesKit';
-import { ChatMessageState, ChatContentBlockState } from '../model/MarkdownPresentation';
+import { ChatMessageState, ChatContentBlockState, assistantReplyText } from '../model/MarkdownPresentation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
 import { ConversationContentBlock } from './ConversationContentBlock';
+import { ConversationReplyActions } from './ConversationReplyActions';
 
 @Component
 export struct ConversationMessage {
@@ -88,6 +89,9 @@ export struct ConversationMessage {
         }, (block: ChatContentBlockState) => block.id)
         if (this.message.error) {
           Text(this.message.error).width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
+        }
+        if (assistantReplyText(this.message).trim().length > 0) {
+          ConversationReplyActions({ message: this.message })
         }
       }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 2, bottom: 2 })
     }

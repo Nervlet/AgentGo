@@ -112,6 +112,13 @@ export class ChatMessageState {
   }
 }
 
+/** Copy original answer Markdown, never rendered fragments, process details or error notices. */
+export function assistantReplyText(message: ChatMessageState): string {
+  if (message.role !== 'assistant' || message.kind === 'process') return '';
+  return message.blocks.filter((block: ChatContentBlockState) => block.type === 'text' && block.status !== 'failed')
+    .map((block: ChatContentBlockState) => block.text).join('\n');
+}
+
 export function updateChatMessages(previous: ChatMessageState[], messages: ConversationDisplayMessage[]): ChatMessageState[] {
   const existing = new Map<string, ChatMessageState>();
   previous.forEach((message: ChatMessageState) => existing.set(message.id, message));
