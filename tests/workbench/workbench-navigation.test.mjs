@@ -27,6 +27,7 @@ const models = {
   '../core/agent/AgentAccount': agentAccountModel,
   '../core/workspace/AgentConversationProjection': loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') }),
   '../core/workspace/WorkbenchModels': model,
+  '../core/workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets'),
   '../core/settings/TerminalPreferences': loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets'),
   '../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets'),
   '../core/ssh/HostRemoval': loadEts('entry/src/main/ets/core/ssh/HostRemoval.ets'),
@@ -34,7 +35,8 @@ const models = {
   '../features/terminal/model/TerminalHandoff': loadEts('entry/src/main/ets/features/terminal/model/TerminalHandoff.ets', { '../../../core/workspace/WorkbenchModels': model }),
   '../core/workspace/Onboarding': loadEts('entry/src/main/ets/core/workspace/Onboarding.ets', { './WorkbenchModels': model }),
   '../app/navigation/WorkbenchLayout': loadEts('entry/src/main/ets/app/navigation/WorkbenchLayout.ets'),
-  '../features/projects/model/ProjectNavigation': loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': model }),
+  '../features/projects/model/ProjectNavigation': loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': model,
+    '../../../core/workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets') }),
   '../shared/model/CreationDialogLayout': loadEts('entry/src/main/ets/shared/model/CreationDialogLayout.ets'),
   '../app/navigation/OverlayNavigation': loadEts('entry/src/main/ets/app/navigation/OverlayNavigation.ets'),
   '../features/settings/model/SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets')
@@ -1768,6 +1770,88 @@ function startedRecentFixture() {
   state.tasks.forEach((task, i) => { task.messages = [{ id: 'u-' + i, role: 'user', text: 'Question', time: '10:00' }]; task.draft = 'Keep draft ' + i; });
   return state;
 }
+
+test('background activity transitions update only their own shortcut and completion does not steal selection or reorder recent visits', () => {
+  const h = harness(), state = h.open(startedRecentFixture()); h.index.selectTask(state.tasks[0]);
+  const id = state.tasks[1].id, view = agentViewFixture(id), recent = plain(h.index.recentTaskIds);
+  view.snapshot.status = 'running'; view.snapshot.activeRunId = 'run';
+  h.index.onAgentView(view); assert.equal(h.index.sessionActivities.find(entry => entry.taskId === id).state, 'running');
+  const active = h.index.sessionActivities; h.index.onAgentView(plain(view)); assert.equal(h.index.sessionActivities, active);
+  const before = h.index.tasks;
+  h.index.onAgentView({ ...view, snapshot: undefined, connected: false, status: 'Disconnected' });
+  assert.equal(h.index.tasks, before); assert.equal(h.index.sessionActivities.find(entry => entry.taskId === id).state, 'syncing');
+  assert.ok(h.index.navigationRows().some(row => row.id === 'active-task-' + id));
+  h.index.onAgentView(agentViewFixture(id));
+  assert.equal(h.index.tasks.find(task => task.id === id).unreadReplyId, 'agent-reply');
+  assert.equal(h.index.navigationRows().some(row => row.id === 'active-task-' + id), false);
+  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.deepEqual(plain(h.index.recentTaskIds), recent);
+});
+
+test('active shortcuts share workspace and drafts, keep collapsed parents closed and tolerate completion just before clicking', () => {
+  const h = harness(), state = h.open(startedRecentFixture()), target = state.tasks[1], view = agentViewFixture(target.id);
+  view.snapshot.status = 'running'; view.snapshot.activeRunId = 'run'; h.index.onAgentView(view);
+  h.index.collapsedHostIds = state.hosts.map(host => host.id); h.index.collapsedProjectIds = state.projects.map(project => project.id);
+  h.index.remoteCollapsed = true; const workspace = h.index.workspaces;
+  h.index.selectTask(target, 'active'); assert.equal(h.index.navigationRevealId, 'active-task-' + target.id);
+  assert.equal(h.index.task().draft, target.draft); assert.equal(h.index.workspaces, workspace); assert.equal(h.index.remoteCollapsed, true);
+  h.index.onAgentView(agentViewFixture(target.id)); const marker = h.index.task().unreadReplyId;
+  h.index.selectTask(state.tasks[0], 'recent'); h.index.selectTask(target, 'active');
+  assert.equal(h.index.selectedTaskId, target.id); assert.equal(h.index.navigationRevealId, 'recent-task-' + target.id);
+  assert.equal(h.index.task().unreadReplyId, marker, 'selection itself must not acknowledge a reply');
+  assert.deepEqual(plain(h.index.collapsedProjectIds), state.projects.map(project => project.id)); assert.deepEqual(h.calls.closes, []);
+});
+
+test('read acknowledgement validates current task, exact reply, real foreground visibility and fork context', () => {
+  const h = harness(), state = h.open(startedRecentFixture()); h.index.toolsOpen = false; h.index.updateViewportWidth(1000);
+  const id = state.selectedTaskId; h.index.onAgentView(agentViewFixture(id));
+  assert.equal(h.index.conversationVisible(), true); assert.equal(h.index.task().unreadReplyId, 'agent-reply');
+  h.index.acknowledgeReply(id, 'older-reply'); h.index.acknowledgeReply(state.tasks[1].id, 'agent-reply');
+  assert.equal(h.index.task().unreadReplyId, 'agent-reply');
+  for (const block of ['background', 'settings', 'dialog', 'trust', 'fork']) {
+    const current = h.index.task();
+    if (block === 'background') h.index.workbenchForeground = false;
+    if (block === 'settings') h.index.settingsPages = ['root'];
+    if (block === 'dialog') h.index.newTaskPageOpen = true;
+    if (block === 'trust') h.index.agentView = { ...h.index.agentView, sshState: { phase: 'verify', requiresInteraction: true } };
+    if (block === 'fork') current.forkDraft = { messageId: 'agent-prompt', draft: '' };
+    h.index.acknowledgeReply(id, 'agent-reply'); assert.equal(h.index.task().unreadReplyId, 'agent-reply', block);
+    h.index.workbenchForeground = true; h.index.settingsPages = []; h.index.newTaskPageOpen = false;
+    h.index.agentView = agentViewFixture(id); current.forkDraft = undefined;
+  }
+  h.flushTimers(); h.calls.saves.length = 0; h.index.acknowledgeReply(id, 'agent-reply'); h.flushTimers();
+  assert.equal(h.index.task().unreadReplyId, undefined); assert.equal(h.calls.saves.length, 1);
+  h.index.onAgentView(agentViewFixture(id)); h.index.acknowledgeReply(id, 'agent-reply'); h.flushTimers();
+  assert.equal(h.index.task().unreadReplyId, undefined); assert.equal(h.calls.saves.length, 1);
+});
+
+test('active disclosure and unread markers survive fold/settings/restart, but a stored run becomes pending synchronization', async () => {
+  const h = harness(), state = h.open(startedRecentFixture()), id = state.tasks[1].id, view = agentViewFixture(id);
+  view.snapshot.status = 'running'; view.snapshot.activeRunId = 'run'; h.index.onAgentView(view);
+  h.index.onAgentView(agentViewFixture(state.selectedTaskId));
+  h.index.toggleSidebarSection('active'); const before = plain(h.index.snapshot());
+  for (const width of [320, 1000, 390, 900]) h.index.updateViewportWidth(width);
+  h.index.openSettings(); h.index.exitSettings();
+  assert.deepEqual(plain(h.index.snapshot()), before); assert.equal(h.index.activeCollapsed, true);
+  const restored = harness(); restored.behavior.load = async () => before; await restored.index.restore();
+  assert.equal(restored.index.activeCollapsed, true);
+  assert.equal(restored.index.tasks.find(task => task.id === state.selectedTaskId).unreadReplyId, 'agent-reply');
+  assert.equal(restored.index.sessionActivities.some(entry => entry.taskId === id), false,
+    'an unvisited background run must not inherit a live state from disk');
+  assert.ok(restored.index.navigationRows().find(row => row.kind === 'active').count > 0);
+  assert.deepEqual(h.calls.closes, []);
+});
+
+test('active shortcut navigation uses existing dirty-form guards and rejects deleted or archived stale targets', () => {
+  const h = harness(), state = h.open(startedRecentFixture()); h.index.selectTask(state.tasks[0]);
+  h.index.openSettings(); h.index.settingsPages = ['accounts']; h.index.settingsEditors.accountsEditorState = { dirty: true, busy: false };
+  h.index.selectTask(state.tasks[1], 'active'); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
+  h.index.cancelPendingNavigation(); h.index.settingsPages = [];
+  for (const kind of ['archive', 'remove']) {
+    const next = harness(), state = next.open(startedRecentFixture()), target = state.tasks[1];
+    if (kind === 'archive') target.archived = true; else next.index.tasks = next.index.tasks.filter(task => task.id !== target.id);
+    next.index.selectTask(target, 'active'); assert.equal(next.index.selectedTaskId, state.selectedTaskId);
+  }
+});
 
 test('recent shortcuts switch the original session without expanding its tree or recreating workspace state', () => {
   const h = harness(), state = h.open(startedRecentFixture());

@@ -136,6 +136,7 @@ export class LocalAgentRuntime {
       status: session?.stopping ? '正在停止' : session?.pausing ? '正在保存后台进度' : record?.resume?.paused ? (session?.error ? '恢复受阻，请查看原因' : this.foreground ? '正在恢复任务' : '已暂停，返回 App 后继续') : record?.snapshot.activeRunId ? (this.foreground ? '正在手机执行' : '正在后台执行') : this.engineReady ? '手机 Agent 已就绪' : '正在准备手机 Agent',
       error: session?.error || record?.snapshot.lastError?.message || '', accountId: record?.accountId ?? '', modelId: record?.modelId ?? '', thinkingLevel: record?.thinkingLevel ?? '',
       snapshot: record?.snapshot, tools: [], capabilities: ['app.tools'], queue: [],
+      paused: session?.pausing === true || record?.resume?.paused === true,
       sshState: { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
   }
   subscribe(listener: AgentViewListener): void { this.listeners.add(listener); }

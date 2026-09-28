@@ -127,6 +127,9 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
       task.attachments.length <= MAX_ATTACHMENTS && task.attachments.every(validAttachment) && uniqueIds(task.attachments.map((file: TaskAttachment) => file.id)))) && Array.isArray(task.messages) &&
     task.messages.every((message: ChatMessage) => validMessage(message)) &&
     typeof task.reviewed === 'boolean' &&
+    (task.unreadReplyId === undefined || (typeof task.unreadReplyId === 'string' && task.unreadReplyId.length > 0 && task.unreadReplyId.length <= 512 &&
+      task.messages.some((message: ChatMessage) => message.id === task.unreadReplyId && message.role === 'assistant'))) &&
+    (task.agentRunId === undefined || (typeof task.agentRunId === 'string' && task.agentRunId.length > 0 && task.agentRunId.length <= 512)) &&
     (task.archived === undefined || typeof task.archived === 'boolean') &&
     (task.pinned === undefined || typeof task.pinned === 'boolean');
 }
@@ -201,6 +204,7 @@ function validProjectNavigation(value?: ProjectNavigationState): boolean {
     value.collapsedProjectIds.every((id: string) => typeof id === 'string' && id.length > 0) &&
     uniqueIds(value.collapsedHostIds) && uniqueIds(value.collapsedProjectIds) &&
     (value.recentCollapsed === undefined || typeof value.recentCollapsed === 'boolean') &&
+    (value.activeCollapsed === undefined || typeof value.activeCollapsed === 'boolean') &&
     (value.recentTaskIds === undefined || (Array.isArray(value.recentTaskIds) && value.recentTaskIds.length <= MAX_RECENT_SESSIONS &&
       value.recentTaskIds.filter((id: string) => typeof id === 'string' && id.length > 0).length === value.recentTaskIds.length &&
       uniqueIds(value.recentTaskIds))) &&
@@ -212,7 +216,7 @@ function validProjectNavigation(value?: ProjectNavigationState): boolean {
 function copyProjectNavigation(value: ProjectNavigationState | undefined, tasks: TaskSession[]): ProjectNavigationState | undefined {
   return value ? { collapsedHostIds: value.collapsedHostIds.slice(), collapsedProjectIds: value.collapsedProjectIds.slice(),
     pinnedCollapsed: value.pinnedCollapsed, remoteCollapsed: value.remoteCollapsed, globalCollapsed: value.globalCollapsed,
-    recentCollapsed: value.recentCollapsed,
+    recentCollapsed: value.recentCollapsed, activeCollapsed: value.activeCollapsed,
     recentTaskIds: value.recentTaskIds?.filter((id: string) => tasks.some((task: TaskSession) => task.id === id)) } : undefined;
 }
 
@@ -254,7 +258,8 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       directory: task.directory, agent: task.agent, status: restore && task.scope === 'global' && task.status === 'running' ? 'idle' : task.status,
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),
       forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
-      draft: task.draft, messages: messages, reviewed: task.reviewed, archived: task.archived, pinned: task.pinned
+      draft: task.draft, messages: messages, reviewed: task.reviewed, unreadReplyId: task.unreadReplyId,
+      agentRunId: task.agentRunId, archived: task.archived, pinned: task.pinned
     };
   });
   const workspaces: ProjectWorkspace[] = state.workspaces.map((workspace: ProjectWorkspace): ProjectWorkspace => {

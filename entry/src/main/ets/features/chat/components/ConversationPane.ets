@@ -57,7 +57,7 @@ export struct ConversationPane {
   @Prop usage: AgentUsage | undefined = undefined;
   @Prop activity: AgentActivity | undefined = undefined;
   @State private queueMode: 'steer' | 'followUp' = 'steer';
-  @State private queueModeOpen: boolean = false;
+  @State @Watch('scheduleReplySeen') private queueModeOpen: boolean = false;
   private globalSession(): boolean { return isGlobalTask(this.task); }
   private inForkPreview(): boolean { return this.task.forkDraft !== undefined; }
   private forkMessageId(): string { return this.task.forkDraft?.messageId ?? ''; }
@@ -89,7 +89,7 @@ export struct ConversationPane {
   @Prop viewportWidth: number = 600;
   @Prop viewportHeight: number = 800;
   @Prop @Watch('onPaneVisibilityChanged') paneVisible: boolean = true;
-  @State private modelPickerOpen: boolean = false;
+  @State @Watch('scheduleReplySeen') private modelPickerOpen: boolean = false;
   @Prop @Watch('onAuxiliaryContentChanged') executionHistory: string[] = [];
   onConnectAgent: () => void = (): void => {};
   onAccounts: () => void = (): void => {};
@@ -107,6 +107,9 @@ export struct ConversationPane {
   onRetryAttachment: (id: string) => void = (_id: string): void => {};
   onVoice: () => void = (): void => {};
   onToggleTools: () => void = (): void => {};
+  onReplySeen: (taskId: string, replyId: string) => void = (): void => {};
+  private replySeenTimer: number = -1;
+  private replySeenEpoch: number = 0;
 
   private messageScroller: Scroller = new Scroller();
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
@@ -156,10 +159,12 @@ export struct ConversationPane {
   @State private composerComposing: boolean = false;
 
   aboutToAppear(): void {
+    this.replySeenEpoch += 1;
     this.onTaskChanged();
   }
 
   aboutToDisappear(): void {
+    this.replySeenEpoch += 1; this.cancelReplySeen();
     this.rememberContentDisclosure();
     this.clearBranchContext();
     this.selections.dispose();
@@ -176,7 +181,10 @@ export struct ConversationPane {
 
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
-    if (switched) { this.rememberContentDisclosure(); this.composerFocused = false; this.rememberScrollOffset(); this.cancelListRefresh(); }
+    if (switched) {
+      this.replySeenEpoch += 1; this.cancelReplySeen();
+      this.rememberContentDisclosure(); this.composerFocused = false; this.rememberScrollOffset(); this.cancelListRefresh();
+    }
     const forkId = this.inForkPreview() ? this.forkMessageId() : '';
     const forkChanged = !switched && this.displayedForkId !== forkId;
     if (forkChanged && forkId && !this.displayedForkId) {
@@ -234,6 +242,31 @@ export struct ConversationPane {
     if (this.conversationTurns < 20) {
       this.navigatorLatched = false; this.navigatorVisibleTasks.delete(this.task.id);
     }
+    this.scheduleReplySeen();
+  }
+
+  private cancelReplySeen(): void {
+    if (this.replySeenTimer !== -1) clearTimeout(this.replySeenTimer);
+    this.replySeenTimer = -1;
+  }
+  private scheduleReplySeen(): void {
+    if (!this.task.unreadReplyId || !this.paneVisible || !this.branchForeground || this.replySeenTimer !== -1) return;
+    const taskId = this.task.id, replyId = this.task.unreadReplyId, epoch = this.replySeenEpoch;
+    this.replySeenTimer = setTimeout((): void => {
+      this.replySeenTimer = -1;
+      if (epoch !== this.replySeenEpoch || taskId !== this.visibleTaskId || taskId !== this.task.id) return;
+      if (replyId !== this.task.unreadReplyId) { this.scheduleReplySeen(); return; }
+      if (!this.paneVisible || !this.branchForeground || this.inForkPreview() ||
+        this.modelPickerOpen || this.queueModeOpen || this.listTimer !== -1 || this.scrollViewportHeight <= 0) return;
+      // A selected conversation, its header, or merely following the tail does not mean its reply was displayed.
+      for (let index = this.firstVisible; index <= Math.min(this.lastVisible, this.listData.totalCount() - 1); index++) {
+        const row = this.listData.getData(index);
+        if (row.messageId === replyId && (row.kind === 'markdown' || row.kind === 'replyActions' ||
+          (row.kind === 'content' && row.content?.type === 'image'))) {
+          this.onReplySeen(taskId, replyId); return;
+        }
+      }
+    }, 16);
   }
 
   private messagesChanged(messages: ConversationDisplayMessage[]): boolean {
@@ -353,6 +386,7 @@ export struct ConversationPane {
     this.listData.update(this.task.id, this.displayedMessages);
     this.anchorRows = this.anchors.map((anchor: ConversationAnchor) => this.listData.messageIndex(anchor.messageId));
     this.contentHeight = this.listData.estimatedHeight();
+    this.scheduleReplySeen();
   }
   private contentDisclosureChanged(): void { this.rememberContentDisclosure(); this.refreshList(); this.scheduleMeasurements(); }
 
@@ -473,6 +507,7 @@ export struct ConversationPane {
       this.rememberReadingAnchor();
     }
     this.rememberScrollOffset();
+    this.scheduleReplySeen();
   }
 
   private jumpToLatest(): void {
@@ -528,7 +563,7 @@ export struct ConversationPane {
   private visibleRowsChanged(start: number, end: number): void {
     this.firstVisible = Math.max(0, start); this.lastVisible = end;
     if (this.userScrolling) this.rememberReadingAnchor();
-    this.updateActiveAnchor();
+    this.updateActiveAnchor(); this.scheduleReplySeen();
   }
 
   private updateActiveAnchor(): void {
@@ -650,7 +685,8 @@ export struct ConversationPane {
   }
 
   private onPaneVisibilityChanged(): void {
-    if (!this.paneVisible) { this.modelPickerOpen = false; this.queueModeOpen = false; }
+    if (!this.paneVisible) { this.modelPickerOpen = false; this.queueModeOpen = false; this.cancelReplySeen(); }
+    else this.scheduleReplySeen();
     this.syncBranchContext();
   }
   private modelPickerWidth(): number {

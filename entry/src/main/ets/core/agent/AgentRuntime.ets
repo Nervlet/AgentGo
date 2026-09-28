@@ -22,6 +22,8 @@ export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string;
   snapshot?: AgentSnapshot; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
   queue: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity; forkDraft?: string;
+  /** Public lifecycle flags; never infer these from translated status/error strings. */
+  synchronizing?: boolean; pendingOperation?: boolean; paused?: boolean;
 }
 export type AgentViewListener = (view: AgentView) => void;
 class RemoteInstallationMissingError extends Error {}
@@ -57,6 +59,7 @@ class ManagedAgent {
   cancelConnecting?: () => void;
   resuming?: Promise<void>;
   synchronizing: boolean = false;
+  stateUncertain: boolean = false;
   restoring: boolean = false;
   restorationEvents: AgentEvent[] = [];
   restorationBytes: number = 0;
@@ -132,7 +135,13 @@ export class AgentRuntime {
     const session = this.session(taskId);
     return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.status, error: session.error,
       accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
-      queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft };
+      queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
+      synchronizing: session.restoring || session.synchronizing || session.stateUncertain,
+      pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
+  }
+  private hasPendingOperation(session: ManagedAgent): boolean {
+    try { const record = this.cache.get(session.taskId); return !!(record.pending || record.control || record.fork); }
+    catch (_) { return true; /* An unreadable operation journal is not evidence of an idle session. */ }
   }
   private queueView(session: ManagedAgent): AgentQueuedMessage[] {
     const queue = copyAgentQueue(session.snapshot?.queue);
@@ -257,6 +266,9 @@ export class AgentRuntime {
         if (!rpc) throw new Error('Agent 连接已失效');
         const hello = await rpc.request('hello', { protocolVersion: 1 }, 5000);
         if (hello.protocolVersion !== 1) throw new Error('远端协议不兼容');
+        if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+        // A live socket does not settle an earlier event gap. Retry that read on explicit entry/foreground only.
+        if (session.stateUncertain) await this.synchronize(session);
       } catch (error) {
         if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
         session.connected = false;
@@ -486,7 +498,8 @@ export class AgentRuntime {
   private acceptSnapshot(session: ManagedAgent, snapshot: AgentSnapshot, replace: boolean = false): void {
     if (!this.validSnapshot(snapshot) || snapshot.sessionId !== session.taskId) throw new Error('远端会话数据无效');
     if (!replace && session.snapshot && snapshot.latestSeq < session.snapshot.latestSeq) return;
-    session.snapshot = snapshot; session.status = this.statusLabel(snapshot); session.error = snapshot.lastError?.message ?? '';
+    session.snapshot = snapshot; session.stateUncertain = false;
+    session.status = this.statusLabel(snapshot); session.error = snapshot.lastError?.message ?? '';
   }
   private statusLabel(snapshot: AgentSnapshot): string {
     if (snapshot.status === 'running') return '正在远端执行';
@@ -536,8 +549,11 @@ export class AgentRuntime {
   }
   private async synchronize(session: ManagedAgent): Promise<void> {
     if (!session.rpc || session.synchronizing) return;
-    session.synchronizing = true; const generation = session.generation; const rpc = session.rpc;
+    session.synchronizing = true; session.stateUncertain = true;
+    const generation = session.generation; const rpc = session.rpc;
+    this.publish(session);
     try {
+      if (session.generation !== generation || session.rpc !== rpc) return;
       const result = await rpc.request('session.subscribe', { sessionId: session.taskId, afterSeq: 0 });
       if (session.generation === generation && result.snapshot) this.acceptSnapshot(session, result.snapshot);
     } catch (error) { if (session.generation === generation) session.error = (error as Error).message; }

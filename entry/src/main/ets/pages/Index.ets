@@ -50,6 +50,7 @@ import { VoiceInputDialog } from '../features/chat/components/VoiceInputDialog';
 import { ProjectSidebarHandle } from '../features/projects/components/ProjectSidebarHandle';
 import { ConversationPane } from '../features/chat/components/ConversationPane';
 import { projectAgentConversation } from '../core/workspace/AgentConversationProjection';
+import { SessionActivityEntry, updateSessionActivity } from '../core/workspace/SessionActivity';
 import { ChatTextSelection } from '../features/chat/service/ChatTextSelection';
 import { CreationDialog } from '../shared/components/CreationDialog';
 import { creationDialogSize } from '../shared/model/CreationDialogLayout';
@@ -91,6 +92,8 @@ struct Index {
   @State private collapsedHostIds: string[] = [];
   @State private recentTaskIds: string[] = [];
   @State private recentCollapsed: boolean = false;
+  @State private activeCollapsed: boolean = false;
+  @State private sessionActivities: SessionActivityEntry[] = [];
   @State private pinnedCollapsed: boolean = false;
   @State private remoteCollapsed: boolean = false;
   @State private globalCollapsed: boolean = false;
@@ -279,7 +282,7 @@ struct Index {
 
   private async restore(): Promise<void> {
     const generation = ++this.restoreGeneration;
-    this.ready = false; this.loadError = '';
+    this.ready = false; this.loadError = ''; this.sessionActivities = [];
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.saveTimer = -1;
     let workspaceAdded = false;
@@ -827,18 +830,20 @@ struct Index {
   private navigationSnapshot(): ProjectNavigationState {
     return { collapsedHostIds: this.collapsedHostIds.slice(), collapsedProjectIds: this.collapsedProjectIds.slice(),
       pinnedCollapsed: this.pinnedCollapsed, remoteCollapsed: this.remoteCollapsed, globalCollapsed: this.globalCollapsed,
-      recentTaskIds: this.recentTaskIds.slice(), recentCollapsed: this.recentCollapsed };
+      recentTaskIds: this.recentTaskIds.slice(), recentCollapsed: this.recentCollapsed, activeCollapsed: this.activeCollapsed };
   }
 
   private setProjectNavigation(value: ProjectNavigationState): void {
     this.collapsedHostIds = value.collapsedHostIds; this.collapsedProjectIds = value.collapsedProjectIds;
     this.recentTaskIds = value.recentTaskIds?.slice() ?? []; this.recentCollapsed = value.recentCollapsed === true;
+    this.activeCollapsed = value.activeCollapsed === true;
+    this.sessionActivities = this.sessionActivities.filter((entry: SessionActivityEntry) => this.tasks.some((task: TaskSession) => task.id === entry.taskId));
     this.pinnedCollapsed = value.pinnedCollapsed === true;
     this.remoteCollapsed = value.remoteCollapsed === true; this.globalCollapsed = value.globalCollapsed === true;
   }
 
   private navigationRows(): ProjectNavigationRow[] {
-    return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot());
+    return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot(), this.sessionActivities);
   }
 
   private rememberRecentTask(task: TaskSession | undefined): void {
@@ -855,11 +860,12 @@ struct Index {
     this.pinnedCollapsed = !this.pinnedCollapsed; this.saveSoon();
   }
 
-  private toggleSidebarSection(section: 'remote' | 'global' | 'recent'): void {
+  private toggleSidebarSection(section: 'remote' | 'global' | 'recent' | 'active'): void {
     ChatTextSelection.dismiss(); this.navigationRevealId = '';
     try { this.projectNavigationScroller.closeAllSwipeActions(); }
     catch (_) { /* The list can detach during a fold transition. */ }
-    if (section === 'recent') this.recentCollapsed = !this.recentCollapsed;
+    if (section === 'active') this.activeCollapsed = !this.activeCollapsed;
+    else if (section === 'recent') this.recentCollapsed = !this.recentCollapsed;
     else if (section === 'remote') this.remoteCollapsed = !this.remoteCollapsed;
     else this.globalCollapsed = !this.globalCollapsed;
     this.saveSoon();
@@ -1362,9 +1368,11 @@ struct Index {
       this.toolsOpen = false;
       try { this.agentView = LocalAgentRuntime.manager().open(this.task()); }
       catch (error) { this.agentView = LocalAgentRuntime.manager().view(this.selectedTaskId); this.agentView.error = (error as Error).message; }
+      this.observeSessionActivity(this.task(), this.agentView);
       this.refreshAgentAccounts(); return;
     }
     this.agentView = AgentRuntime.manager().view(this.selectedTaskId);
+    this.observeSessionActivity(this.task(), this.agentView);
     this.refreshAgentAccounts();
     const task = this.task(); const host = this.host();
     if (task && host && !host.removed &&
@@ -1372,12 +1380,19 @@ struct Index {
       AgentRuntime.manager().ensureConnected(task, host, resume === true || entered).catch(() => {});
   }
 
+  private observeSessionActivity(task: TaskSession | undefined, view: AgentView): void {
+    if (!task) return;
+    const next = updateSessionActivity(this.sessionActivities, task, view);
+    if (next !== this.sessionActivities) this.sessionActivities = next;
+  }
+
   private onAgentView(view: AgentView): void {
     if (sessionDeletionPending(view.taskId)) return;
     if (view.taskId === this.selectedTaskId) this.agentView = view;
-    if (!view.snapshot) return;
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
     if (!original) return;
+    this.observeSessionActivity(original, view);
+    if (!view.snapshot) return;
     let task = projectAgentConversation(original, view.snapshot, view.acceptedPrompt ?? '');
     if (view.forkDraft !== undefined && task.forkOrigin && !task.forkOrigin.contextReady) {
       task = copyTaskSession(task); task.forkOrigin!.contextReady = true;
@@ -1535,7 +1550,12 @@ struct Index {
       if (!current || current.archived || (!isGlobalTask(current) &&
         !this.projects.some((project: ProjectProfile) => project.id === current.projectId && !project.archived))) return;
       this.selectedTaskId = current.id; this.ensureTaskWorkspace(); this.rememberRecentTask(current);
-      if (shortcut === 'recent' && !this.recentCollapsed) this.navigationRevealId = 'recent-task-' + current.id;
+      if (shortcut === 'active') {
+        // The row may have just finished. Still open the same conversation without expanding its tree.
+        this.navigationRevealId = !this.activeCollapsed && this.navigationRows().some((row: ProjectNavigationRow) => row.id === 'active-task-' + current.id) ?
+          'active-task-' + current.id : (!this.recentCollapsed ? 'recent-task-' + current.id : '');
+      }
+      else if (shortcut === 'recent' && !this.recentCollapsed) this.navigationRevealId = 'recent-task-' + current.id;
       else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
@@ -1570,6 +1590,16 @@ struct Index {
     if (this.toolFullscreen()) return this.workbenchForeground;
     return !this.archivesOpen && this.workbenchForeground && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.taskDrawerVisible() &&
       (this.activeOverlay === '' || (this.activeOverlay === 'tasks' && this.canPinProjects()));
+  }
+  private conversationVisible(): boolean {
+    return this.workbenchForeground && this.workspaceVisible() && this.chatVisible() && !this.agentNeedsInteraction() &&
+      !this.creationDialogOpen() && !this.projectPageOpen && !this.managedKind;
+  }
+  private acknowledgeReply(taskId: string, replyId: string): void {
+    if (!this.ready || taskId !== this.selectedTaskId || !this.conversationVisible()) return;
+    const current = this.tasks.find((task: TaskSession) => task.id === taskId);
+    if (!current || current.archived || current.forkDraft || current.unreadReplyId !== replyId || !replyId) return;
+    const next = copyTaskSession(current); next.unreadReplyId = undefined; this.updateTask(next);
   }
   private returnToChat(): void { this.dismissKeyboard(); this.setToolsVisible(false); }
 
@@ -1879,7 +1909,8 @@ struct Index {
             onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
             accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel,
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
-            paneVisible: this.chatVisible() && !this.agentNeedsInteraction(),
+            paneVisible: this.conversationVisible(),
+            onReplySeen: (taskId: string, replyId: string) => this.acknowledgeReply(taskId, replyId),
             onConnectAgent: () => this.connectAgent(), onAccounts: () => this.openAgentAccounts(),
             onSelectModel: (id: string, modelId: string, thinkingLevel?: string) => this.selectAgentModel(id, modelId, thinkingLevel), onStop: () => { this.stopAgent(); },
             task: this.task(), host: isGlobalTask(this.task()) ? undefined : this.host(),
@@ -1988,10 +2019,10 @@ struct Index {
         }.id('sidebar-primary-action').height(44).width('100%').padding({ left: 18, right: 18 })
           .backgroundColor(Color.Transparent).accessibilityText('新会话，沿用当前环境').onClick(() => this.openNewConversation())
         ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
-          actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller,
+          actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
           onTogglePinned: () => this.togglePinnedSessions(),
-          onToggleSection: (section: 'remote' | 'global' | 'recent') => this.toggleSidebarSection(section),
+          onToggleSection: (section: 'remote' | 'global' | 'recent' | 'active') => this.toggleSidebarSection(section),
           onToggleHost: (id: string) => this.toggleMachine(id), onManageHost: (host: HostProfile) => this.manageMachine(host),
           onToggleProject: (id: string) => this.toggleProject(id),
           onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),

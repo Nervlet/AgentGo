@@ -91,6 +91,46 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
   runtime.subscribe(view=>views.push(normalize(view)));
   return {runtime,accounts,records,calls,views,timings,remembered,channels,bootstrapContracts,foreground:active=>AgentRuntime.foreground(active),releaseStage:()=>releaseStage?.(),invalidations:()=>invalidations,bridgeOpens:()=>bridgeOpens,releaseCache:()=>cacheRelease?.(),blockHello:()=>{blockNextHello=true;},releaseHello:()=>releaseHello?.(),rejectHello:reason=>rejectHello?.(new Error(reason)),patchSnapshot:patch=>Object.assign(snapshot,patch),advance:ms=>{now+=ms;},prepareCount:()=>prepareCount,releaseSnapshot:()=>releaseSnapshot?.(),releaseAuthentication:()=>releaseAuthentication?.(),release:()=>releaseBootstrap?.(),emit:event=>client.emit(event),factory:()=>firstFactory,preparingHost:()=>preparingHost,authenticationState:state=>waitingChannel.listener(state),keyReads:()=>keyReads,closed:reason=>{client.close();client.onClosed(reason);}};
 }
+test('event gaps expose uncertainty immediately and clear it only after a current authoritative snapshot', async () => {
+  let release; const h = harness({ featureRequest: async method => {
+    if (method === 'session.subscribe') return new Promise(resolve => { release = resolve; });
+  } });
+  await h.runtime.connect(task, host); assert.equal(h.runtime.view(task.id).synchronizing, false);
+  h.emit({ sessionId: task.id, runId: 'run', seq: 1, type: 'run.started', time: '2026-09-28', data: { requestId: 'request', prompt: 'Work' } });
+  h.emit({ sessionId: task.id, runId: 'run', seq: 3, type: 'run.completed', time: '2026-09-28', data: {} });
+  assert.equal(h.runtime.view(task.id).synchronizing, true);
+  assert.equal(h.views.at(-1).synchronizing, true, 'other sessions must receive a transition even while resync is blocked');
+  release({ snapshot: { ...h.runtime.view(task.id).snapshot, status: 'idle', activeRunId: null, latestSeq: 3 } });
+  await new Promise(setImmediate);
+  assert.equal(h.runtime.view(task.id).synchronizing, false); assert.equal(h.runtime.view(task.id).snapshot.status, 'idle');
+});
+
+test('a stale synchronization reply cannot replace the state of a reconnected session', async () => {
+  let release; const h = harness({ featureRequest: async method => {
+    if (method === 'session.subscribe') return new Promise(resolve => { release = resolve; });
+  } });
+  await h.runtime.connect(task, host);
+  h.emit({ sessionId: task.id, runId: 'run', seq: 2, type: 'run.started', time: '2026-09-28', data: { requestId: 'request', prompt: 'Work' } });
+  const stale = { ...h.runtime.view(task.id).snapshot, status: 'running', activeRunId: 'old', latestSeq: 3 };
+  h.runtime.disconnect(task.id); h.patchSnapshot({ latestSeq: 4 }); await h.runtime.connect(task, host);
+  const fresh = h.runtime.view(task.id).snapshot; release({ snapshot: stale }); await new Promise(setImmediate);
+  assert.equal(h.runtime.view(task.id).snapshot, fresh); assert.equal(h.runtime.view(task.id).synchronizing, false);
+});
+
+test('failed resync stays uncertain until recovery, and durable unconfirmed operations are explicitly exposed', async () => {
+  let failed = true; const configured = { ...host, credentialId: 'saved' };
+  const h = harness({ featureRequest: async method => { if (method === 'session.subscribe' && failed) throw Error('sync unavailable'); } });
+  await h.runtime.connect(task, configured);
+  h.emit({ sessionId: task.id, runId: 'run', seq: 2, type: 'run.started', time: '2026-09-28', data: { requestId: 'request', prompt: 'Work' } });
+  await new Promise(setImmediate); assert.equal(h.runtime.view(task.id).synchronizing, true);
+  h.records.get(task.id).pending = { requestId: 'pending', prompt: 'Unconfirmed' };
+  assert.equal(h.runtime.view(task.id).pendingOperation, true);
+  h.records.get(task.id).pending = undefined; assert.equal(h.runtime.view(task.id).pendingOperation, false);
+  failed = false; h.patchSnapshot({ latestSeq: 2 });
+  await h.runtime.ensureConnected(task, configured, true);
+  assert.equal(h.runtime.view(task.id).synchronizing, false);
+});
+
 test('a run uses an independent connection and never persists or publishes the API key',async()=>{
   const h=harness();await h.runtime.send(task,host);
   const start=h.calls.find(call=>call.method==='run.start');

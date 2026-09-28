@@ -24,6 +24,37 @@ function sameContent(left: AgentContentBlock[] | undefined, right: AgentContentB
   });
 }
 
+/** Match the final answer, not intermediate thinking/tool output or a bare error. */
+function replyHasBody(message: AgentMessage): boolean {
+  if (message.status && message.status !== 'completed') return false;
+  if (!message.content?.length) return !!message.text.trim();
+  let body = false;
+  message.content.forEach((block: AgentContentBlock) => {
+    if (block.type === 'thinking' || block.type === 'toolCall') body = false;
+    else if ((block.type === 'text' && block.status !== 'failed' && !!block.text?.trim()) ||
+      (block.type === 'image' && !!block.data && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? ''))) body = true;
+  });
+  return body;
+}
+function nextUnreadReply(original: TaskSession, snapshot: AgentSnapshot): string | undefined {
+  const retained = original.unreadReplyId && snapshot.messages.some((message: AgentMessage) => 'agent-' + message.id === original.unreadReplyId) ? original.unreadReplyId : undefined;
+  if (snapshot.status !== 'idle' || snapshot.activeRunId) return retained;
+  // Only the final visible message of the latest turn is an answer, as in the chat renderer.
+  let reply: AgentMessage | undefined;
+  for (let i = snapshot.messages.length - 1; i >= 0; i--) {
+    const message = snapshot.messages[i];
+    if (message.role === 'user') break;
+    if (message.text.trim() || message.error || message.content?.some((block: AgentContentBlock) =>
+      !!block.text?.trim() || block.type === 'toolCall' || (block.type === 'image' && !!block.data))) { reply = message; break; }
+  }
+  if (!reply || !replyHasBody(reply)) return retained;
+  const id = 'agent-' + reply.id;
+  const previous = original.messages.find((message: ChatMessage) => message.id === id);
+  if (!previous || previous.status === 'streaming' || (original.agentRunId !== undefined && original.agentRunId === reply.runId) ||
+    previous.text !== reply.text || !sameContent(previous.content, reply.content)) return id;
+  return retained;
+}
+
 /** Transport progress is transient; only changed conversation data belongs in the workbench. */
 export function projectAgentConversation(original: TaskSession, snapshot: AgentSnapshot, acceptedPrompt: string = ''): TaskSession {
   const local = original.messages.filter((message: ChatMessage) => !message.id.startsWith('agent-'));
@@ -47,7 +78,10 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
         saved.runId === message.runId && saved.piEntryId === message.piEntryId && saved.status === message.status && saved.error === message.error &&
         sameContent(saved.content, message.content) && sameImages(saved.images, message.images);
     });
-  if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title) return original;
+  const unreadReplyId = nextUnreadReply(original, snapshot);
+  const agentRunId = snapshot.status === 'running' ? snapshot.activeRunId || undefined : undefined;
+  if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title &&
+    original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId) return original;
   const messages = sameMessages ? original.messages : local.concat(snapshot.messages.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
       time: message.createdAt.slice(11, 16), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
@@ -61,5 +95,5 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     projectId: original.projectId, locationId: original.locationId, directory: original.directory,
     attachments: original.attachments ? accepted.attachments : undefined,
     forkDraft: original.forkDraft, forkOrigin: original.forkOrigin,
-    agent: original.agent, status, draft, messages, reviewed: original.reviewed, archived: original.archived, pinned: original.pinned };
+    agent: original.agent, status, draft, messages, reviewed: original.reviewed, unreadReplyId, agentRunId, archived: original.archived, pinned: original.pinned };
 }

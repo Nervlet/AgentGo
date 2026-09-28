@@ -24,6 +24,15 @@ function harness(initial=new Map()) {
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
   return {runtime,task,records,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
+test('global lifecycle exposes a paused flag independently of translated status and clears it after stop', async () => {
+  const h = harness(); let allowed = true; h.runtime.setExecutionPolicy(() => allowed, () => {});
+  const start = await h.start(); assert.equal(h.runtime.view(h.task.id).paused, false);
+  h.runtime.setForeground(false); allowed = false; h.runtime.executionChanged(false);
+  await h.runtime.handle(JSON.stringify({ kind: 'event', taskId: h.task.id, runId: start.runId, type: 'run.paused', data: {} }));
+  assert.equal(h.runtime.view(h.task.id).paused, true); assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId, null);
+  h.runtime.stop(h.task.id); assert.equal(h.runtime.view(h.task.id).paused, false);
+});
+
 test('global runtime starts with no SSH and never puts credentials in its JS command or disk record',async()=>{
   const h=harness();const start=await h.start();assert.equal(start.selection.provider,'deepseek');assert.equal(start.selection.modelId,'deepseek-flash');
   assert.equal(h.runtime.view(h.task.id).snapshot.status,'running');assert.equal(h.views.filter(v=>v.acceptedPrompt==='查询项目').length,1);

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
-const nav = loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': model });
+const nav = loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': model,
+  '../../../core/workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets') });
 const plain = value => JSON.parse(JSON.stringify(value));
 const expanded = { collapsedHostIds: [], collapsedProjectIds: [] };
 

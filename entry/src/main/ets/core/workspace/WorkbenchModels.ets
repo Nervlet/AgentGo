@@ -88,6 +88,10 @@ export interface TaskSession {
   forkOrigin?: TaskForkOrigin;
   messages: ChatMessage[];
   reviewed: boolean;
+  /** Latest finished answer not yet displayed; absent on legacy records (no invented unread history). */
+  unreadReplyId?: string;
+  /** Last observed active run; distinguishes a newly finished answer from compaction of old history. */
+  agentRunId?: string;
   archived?: boolean;
   pinned?: boolean;
 }
@@ -125,6 +129,7 @@ export interface ProjectNavigationState {
   /** Most recently used first; shortcuts only, never copies of the underlying sessions. */
   recentTaskIds?: string[];
   recentCollapsed?: boolean;
+  activeCollapsed?: boolean;
   collapsedHostIds: string[];
   collapsedProjectIds: string[];
   pinnedCollapsed?: boolean;

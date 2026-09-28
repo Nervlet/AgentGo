@@ -163,6 +163,61 @@ function harness() {
   return { picker, sessionControl, pane, rail, calls, timers, branches, intervals, flush, open, measure, touch, syncRail, ready, scroller: pane.messageScroller };
 }
 
+function unreadPane() {
+  const h = harness(), next = task('unread', 2), seen = [];
+  next.unreadReplyId = next.messages.at(-1).id;
+  h.pane.onReplySeen = (taskId, replyId) => seen.push([taskId, replyId]);
+  h.open(next); h.flush(); h.pane.followLatest = false; h.pane.scrollViewportHeight = 600;
+  const rows = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => h.pane.listData.getData(i));
+  const body = rows.findIndex(row => row.messageId === next.unreadReplyId && row.kind === 'markdown');
+  const header = rows.findIndex(row => row.messageId === next.unreadReplyId && row.kind === 'header');
+  assert.ok(body >= 0); assert.ok(header >= 0);
+  return { ...h, next, seen, body, header };
+}
+
+test('unread clears only when the actual reply body is visible, never from a selected title or earlier user message', () => {
+  const h = unreadPane();
+  h.pane.visibleRowsChanged(0, 0); h.flush(); assert.deepEqual(h.seen, []);
+  h.pane.visibleRowsChanged(h.header, h.header); h.flush(); assert.deepEqual(h.seen, []);
+  const before = h.calls.scroll.length;
+  h.pane.visibleRowsChanged(h.body, h.body); h.flush();
+  assert.deepEqual(h.seen, [[h.next.id, h.next.unreadReplyId]]);
+  assert.equal(h.calls.scroll.length, before, 'marking read must not move the scroll position');
+});
+
+test('background, hidden panes, fork previews and unmeasured/off-screen lists never acknowledge unread replies', () => {
+  for (const block of [h => { h.pane.branchForeground = false; }, h => { h.pane.paneVisible = false; },
+    h => { h.pane.task = { ...h.next, forkDraft: { messageId: h.next.messages[0].id } }; },
+    h => { h.pane.scrollViewportHeight = 0; }, h => { h.pane.lastVisible = -1; }]) {
+    const h = unreadPane(); h.pane.visibleRowsChanged(h.body, h.body); block(h); h.flush();
+    assert.deepEqual(h.seen, []);
+  }
+  const h = unreadPane(); h.pane.visibleRowsChanged(h.body, h.body);
+  h.pane.paneVisible = false; h.pane.onPaneVisibilityChanged(); h.flush(); assert.deepEqual(h.seen, []);
+  h.pane.paneVisible = true; h.pane.onPaneVisibilityChanged(); h.flush();
+  assert.deepEqual(h.seen, [[h.next.id, h.next.unreadReplyId]]);
+});
+
+test('late read callbacks cannot clear another task or survive component disposal', () => {
+  const h = unreadPane(); h.pane.visibleRowsChanged(h.body, h.body);
+  const stale = [...h.timers.values()]; h.open(task('another', 2));
+  stale.forEach(callback => callback()); h.flush(); assert.deepEqual(h.seen, []);
+  const disposed = unreadPane(); disposed.pane.visibleRowsChanged(disposed.body, disposed.body);
+  const late = [...disposed.timers.values()]; disposed.pane.aboutToDisappear(); late.forEach(callback => callback());
+  assert.deepEqual(disposed.seen, []);
+});
+
+test('a replacement unread reply waits for its own visible row rather than inheriting an earlier timer', () => {
+  const h = unreadPane(); h.pane.visibleRowsChanged(h.body, h.body);
+  const old = h.next.unreadReplyId; h.pane.task = { ...h.next, unreadReplyId: h.next.messages[1].id };
+  h.pane.onTaskChanged(); h.flush(); h.flush(); assert.deepEqual(h.seen, []);
+  assert.notEqual(old, h.pane.task.unreadReplyId);
+  const firstBody = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => i).find(i =>
+    h.pane.listData.getData(i).kind === 'markdown' && h.pane.listData.getData(i).messageId === h.pane.task.unreadReplyId);
+  h.pane.visibleRowsChanged(firstBody, firstBody); h.flush();
+  assert.deepEqual(h.seen, [[h.next.id, h.pane.task.unreadReplyId]]);
+});
+
 test('right-edge preview opens left within narrow and wide conversation panes', () => {
   const { rail } = harness();
   for (const width of [160, 280, 320, 390, 720, 1000]) {

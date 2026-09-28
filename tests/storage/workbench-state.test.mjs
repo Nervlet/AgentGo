@@ -95,6 +95,41 @@ function harness() {
   };
 }
 
+test('activity disclosure, unread reply identity and outstanding remote run survive restart without storing live connection claims', async () => {
+  const h = harness(), state = h.model.currentWorkbench();
+  state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], activeCollapsed: true, recentCollapsed: false };
+  const task = state.tasks[0]; task.status = 'running'; task.agentRunId = 'run-current';
+  task.messages.push({ id: 'last-reply', role: 'assistant', text: 'Done', time: '12:00' }); task.unreadReplyId = 'last-reply';
+  task.sessionActivity = 'running';
+  await h.store.save(state); const restored = await h.restart().load();
+  assert.equal(restored.projectNavigation.activeCollapsed, true); assert.equal(restored.tasks[0].unreadReplyId, 'last-reply');
+  assert.equal(restored.tasks[0].agentRunId, 'run-current'); assert.equal(restored.tasks[0].sessionActivity, undefined);
+  const acknowledged = normalize(restored); acknowledged.tasks[0].unreadReplyId = undefined;
+  h.failFlush(1); await assert.rejects(h.store.save(acknowledged));
+  assert.equal((await h.restart().load()).tasks[0].unreadReplyId, 'last-reply');
+  await h.store.save(acknowledged); assert.equal((await h.restart().load()).tasks[0].unreadReplyId, undefined);
+});
+
+test('malformed activity preferences and unread references fail without overwriting valid saved data', async () => {
+  const h = harness(), state = h.model.currentWorkbench(); await h.store.save(state);
+  const previous = normalize(await h.store.load());
+  const cases = [s => { s.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], activeCollapsed: 'true' }; },
+    s => { s.tasks[0].unreadReplyId = 'missing'; }, s => { s.tasks[0].unreadReplyId = ''; },
+    s => { s.tasks[0].unreadReplyId = true; }, s => { s.tasks[0].agentRunId = 1; }, s => { s.tasks[0].agentRunId = ''; }];
+  for (const change of cases) { const invalid = normalize(state); change(invalid); await assert.rejects(h.store.save(invalid));
+    assert.deepEqual(normalize(await h.restart().load()), previous); }
+});
+
+test('local restart does not claim an old run is still executing and legacy records do not acquire unread markers', async () => {
+  const h = harness(), state = h.model.currentWorkbench(), global = h.model.newGlobalTask();
+  global.status = 'running'; global.agentRunId = 'interrupted-local'; state.tasks.push(global);
+  await h.store.save(state); const restored = await h.restart().load();
+  const local = restored.tasks.find(task => task.id === global.id);
+  assert.equal(local.status, 'idle');
+  assert.equal(local.agentRunId, 'interrupted-local', 'last observed run is completion bookkeeping, not a live running claim');
+  assert.equal(restored.tasks.every(task => task.unreadReplyId === undefined), true);
+});
+
 test('first launch is empty and the current v4 workbench round-trips', async () => {
   const { model, store } = harness();
   assert.deepEqual(normalize(await store.load()), normalize(model.emptyWorkbench()));
