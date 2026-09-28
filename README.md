@@ -62,6 +62,8 @@ node scripts/build-hap.mjs
 
 正式版使用远程 `~/.agentgo/remote`，Dev 使用 `~/.agentgo-dev/remote`，分别保存运行组件、会话、插件设置和后台任务，并连接各自的守护进程。机器级指令、Skills 和快捷命令在正式版使用 `~/.pi/agent`，Dev 使用 `~/.agentgo-dev/.pi/agent`；Dev 不自动复制正式版历史或凭据。项目目录里的 `AGENTS.md`、`.pi` 和源码仍属于所选项目，两个 Agent 并行修改时应使用不同 Git worktree。
 
+远程项目会话内置英文 Skill `harmonyos-remote-development`：可从 Skills 入口选择，或输入 `/skill:harmonyos-remote-development`，后面附上开发需求。它覆盖 SDK 准备、构建签名、反向端口映射、HDC 安装和真机检查；开发 AgentGo 本身时按需读取 Dev 自举说明。模型默认只看到名称与描述，调用时展开正文。Skill 随远程组件分发，项目同名 Skill 优先于机器级，机器级优先于内置版本；全局助手当前不加载远程 Skills。
+
 用稳定版连接构建机器，在右侧「端口」新增 **远程** 映射：远程监听 `127.0.0.1:13379`，手机侧目标填写开发者选项当前显示的无线调试 IP 和端口，保持「允许外部访问」关闭。无线调试地址变化后需更新规则；首次 HDC 连接需在手机确认构建机器的授权。
 
 ```sh
@@ -113,7 +115,7 @@ App 启动先恢复加密保存的已验证权益，回前台仅在需要时静�
 | 页面、原生交互 | `entry/src/main/ets/`，修改后构建 HAP |
 | SSH / 凭据 Native 实现 | `entry/src/main/cpp/` |
 | 手机 Pi | `packages/mobile-agent/`；HAP 构建自动重建 |
-| 远程 Pi / 内置插件 | `packages/remote/src/`、`plugins/packages/`；重跑 `prepare-agent-runtime.mjs` |
+| 远程 Pi / 内置插件 / Skills | `packages/remote/src/`、`plugins/packages/`、`packages/remote/skills/`；重跑 `prepare-agent-runtime.mjs` |
 | 终端网页 | `packages/web-terminal/`；运行 `npm ci --prefix packages/web-terminal`、`npm run build --prefix packages/web-terminal` |
 | Markdown 解析器 | `packages/chat-markdown/`；运行 `npm ci --prefix packages/chat-markdown`、`npm run build --prefix packages/chat-markdown` |
 | 应用工具契约 | `packages/application/capabilities.json`；运行 `node scripts/sync-application-capabilities.mjs` |

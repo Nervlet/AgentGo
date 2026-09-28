@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 
-export const VERSION = '0.1.20';
+export const VERSION = '0.1.21';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -270,6 +270,7 @@ export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'pack
     }
   };
   await walk(path.join(remoteDirectory,'src'),'src');
+  await walk(path.join(remoteDirectory,'skills'),'skills');
   const plugins=path.resolve(remoteDirectory,'../../plugins');
   try { await fs.access(plugins);await walk(plugins,'plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
   await include('prepare-agent-runtime.mjs',builderPath);
@@ -342,6 +343,7 @@ export async function prepare(options) {
       await fs.chmod(path.join(bundle,'bin/mihomo'),0o700);
       await fs.copyFile(path.join(repo,'third_party/mihomo/LICENSE'),path.join(bundle,'bin/MIHOMO_LICENSE'));
       await fs.cp(path.join(source,'src'),path.join(remote,'src'),{recursive:true});
+      await fs.cp(path.join(source,'skills'),path.join(remote,'skills'),{recursive:true});
       await fs.copyFile(path.join(source,'package.json'),path.join(remote,'package.json'));
       await fs.copyFile(path.join(source,'package-lock.json'),path.join(remote,'package-lock.json'));
       const target=TARGETS[platform];

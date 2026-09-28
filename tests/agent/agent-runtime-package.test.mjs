@@ -91,7 +91,7 @@ test('fixture tar has expected layout and matches manifest checksum; it is never
 import { runtimeSourceDigest, validatePreparedRuntime, NODE_VERSION } from '../../scripts/prepare-agent-runtime.mjs';
 async function preparedFixture(dir) {
   const remote=path.join(dir,'packages/remote'),output=path.join(dir,'assets'),builder=path.join(dir,'builder.mjs');
-  await fs.mkdir(path.join(remote,'src'),{recursive:true});await fs.mkdir(output);
+  await fs.mkdir(path.join(remote,'src'),{recursive:true});await fs.mkdir(path.join(remote,'skills'));await fs.mkdir(output);
   const {pkg,lock}=lockFixture();await fs.writeFile(path.join(remote,'package.json'),JSON.stringify(pkg));await fs.writeFile(path.join(remote,'package-lock.json'),JSON.stringify(lock));
   await fs.writeFile(path.join(remote,'src/cli.mjs'),'// source fixture');await fs.writeFile(builder,'// builder fixture');
   const targets=[];
@@ -121,6 +121,17 @@ test('release gate tracks root plugins beside packages after a source directory 
   const options=await preparedFixture(dir);await validatePreparedRuntime(options);
   await fs.writeFile(plugin,'// plugin changed');
   await assert.rejects(validatePreparedRuntime(options),/陈旧/);
+}));
+test('editing a bundled skill or its reference invalidates the prepared runtime',()=>fixture(async dir=>{
+  const options=await preparedFixture(dir);
+  const skill=path.join(options.remote,'skills/example/SKILL.md'),reference=path.join(options.remote,'skills/example/references/build.md');
+  await fs.mkdir(path.dirname(reference),{recursive:true});
+  await fs.writeFile(skill,'---\nname: example\ndescription: Build an example app\n---\nRead references/build.md.');
+  await fs.writeFile(reference,'Build instructions');
+  await assert.rejects(validatePreparedRuntime(options),/陈旧/);
+  const before=await runtimeSourceDigest(options.remote,options.builderPath);
+  await fs.writeFile(reference,'Updated build instructions');
+  assert.notEqual(await runtimeSourceDigest(options.remote,options.builderPath),before);
 }));
 test('full HAP gate requires all supported targets and preserves explicit runtime metadata',()=>fixture(async dir=>{
   const options=await preparedFixture(dir);const one={...options.manifest,targets:[options.manifest.targets[0]]};await fs.writeFile(path.join(options.output,'manifest.json'),JSON.stringify(one));
