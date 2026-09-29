@@ -28,7 +28,7 @@ struct Snapshot {
 };
 class Session : public std::enable_shared_from_this<Session> {
 public:
-    enum class Mode { Terminal, Exec, Upload, Forward, Download };
+    enum class Mode { Terminal, Exec, Upload, Forward, Download, TextFile };
     Session(std::string hostname, int port, std::string target, Mode mode = Mode::Terminal, int permissions = 0600, uint64_t resumeOffset = 0, std::shared_ptr<WebSocketTunnel> tunnel = nullptr);
     bool start();
     void setForwardRule(ForwardRule rule) { forward_ = std::move(rule); }
@@ -45,6 +45,7 @@ private:
     void runExec();
     void runUpload();
     void runDownload();
+    void runTextFile();
     void runForward();
     void openChannel();
     void requireAuthenticationConnection(int code);

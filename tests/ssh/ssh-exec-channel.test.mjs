@@ -14,6 +14,7 @@ function harness(options={}) {
   const transport={
     createExec(...args){calls.created.push(['exec',...args]);return 1;},createUpload(...args){calls.created.push(['upload',...args]);return 1;},
     createDownload(...args){calls.created.push(['download',...args]);return 1;},
+    createTextFile(...args){calls.created.push(['edit',...args]);return 1;},
     pollData(){calls.polls++;return snapshot;},trust(...args){calls.trusted.push(args);return options.trust ? options.trust(...args) : true;},
     authenticate(...args){calls.auth.push(args);return options.authenticate ? options.authenticate(...args) : true;},
     writeBytes(_id,buffer){if(options.write)return options.write(buffer,calls);calls.writes.push(Buffer.from(buffer));return true;},
@@ -27,6 +28,13 @@ function harness(options={}) {
   return {channel,calls,states,output,async tick(value){snapshot={...snapshot,stdoutBase64:'',stderrBase64:'',...value};interval?.();await flush();},async advance(ms){time+=ms;const pending=[...timers.values()];timers.clear();pending.forEach(t=>t.fn());await flush();}};
 }
 const b64=text=>Buffer.from(text).toString('base64');
+test('text editing selects the SFTP mode and retains normal trust, input framing and completion checks',async()=>{
+ const h=harness();await h.channel.openTextFile(host,'~/repo');assert.deepEqual(h.calls.created,[['edit','example.test',22,'~/repo',host.id]]);
+ await h.tick({phase:'verify'});assert.equal(h.calls.trusted.length,1);await h.tick({phase:'ready'});
+ await h.channel.send('\n4\nfile');await h.channel.finishInput();assert.equal(h.calls.eof,1);
+ const response='a'.repeat(64)+'\nb2xk';await h.tick({phase:'closed',exitCode:0,stdoutBase64:b64(response)});
+ assert.equal((await h.channel.done).stdout,response);assert.equal(h.calls.closed,1);
+});
 test('download streams raw bytes without text capture, and waits for the sink before completing',async()=>{
  let release;const blocks=[],h=harness({binary:async bytes=>{blocks.push(Buffer.from(bytes));await new Promise(r=>release=r);}});
  await h.channel.openDownload(host,'/空 格\n$(literal).bin');assert.equal(h.calls.created[0][0],'download');assert.equal(h.calls.created[0].at(-1),host.id);

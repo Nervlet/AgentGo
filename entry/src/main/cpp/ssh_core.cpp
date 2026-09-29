@@ -59,6 +59,7 @@ napi_value CreateData(napi_env env, napi_callback_info info, nervlet::ssh::Sessi
     if (host.empty() || host.find_first_of(" \r\n\t/") != std::string::npos || host.find('\0') != std::string::npos ||
         port < 1 || port > 65535 || target.empty() || target.find('\0') != std::string::npos) return number(env, 0);
     if (mode == nervlet::ssh::Session::Mode::Download && (target[0] != '/' || target.size() > 4096)) return number(env, 0);
+    if (mode == nervlet::ssh::Session::Mode::TextFile && target.size() > 4096) return number(env, 0);
     if (mode == nervlet::ssh::Session::Mode::Upload &&
         (target[0] != '/' || target.find_first_of("\r\n") != std::string::npos ||
         (permissions != 0600 && permissions != 0700))) return number(env, 0);
@@ -76,10 +77,11 @@ napi_value CreateTunnel(napi_env env, napi_callback_info info) {
     int port = intArg(env, args[1]), mode = intArg(env, args[3]), permissions = intArg(env, args[4]);
     double offset = 0;
     if (host.empty() || host.find_first_of(" \r\n\t/") != std::string::npos || host.find('\0') != std::string::npos ||
-        port < 1 || port > 65535 || (mode != 0 && mode != 1 && mode != 2 && mode != 4) || target.find('\0') != std::string::npos ||
+        port < 1 || port > 65535 || (mode != 0 && mode != 1 && mode != 2 && mode != 4 && mode != 5) || target.find('\0') != std::string::npos ||
         napi_get_value_double(env, args[5], &offset) != napi_ok || !std::isfinite(offset) ||
         offset < 0 || offset > 9007199254740991.0 || std::floor(offset) != offset) return number(env, 0);
     if (mode != 2 && offset != 0) return number(env, 0);
+    if (mode == 5 && target.size() > 4096) return number(env, 0);
     if (mode == 0 && (target.size() > 4096 || target.find_first_of("\r\n") != std::string::npos)) return number(env, 0);
     if (mode != 0 && target.empty()) return number(env, 0);
     if (mode == 4 && (target[0] != '/' || target.size() > 4096)) return number(env, 0);
@@ -123,6 +125,7 @@ napi_value CreateForward(napi_env env, napi_callback_info info) {
 }
 napi_value CreateUpload(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::Upload); }
 napi_value CreateDownload(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::Download); }
+napi_value CreateTextFile(napi_env env, napi_callback_info info) { return CreateData(env, info, nervlet::ssh::Session::Mode::TextFile); }
 napi_value PollData(napi_env env, napi_callback_info info) {
     size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     auto session = argc ? find(intArg(env, args[0])) : nullptr;
@@ -197,6 +200,7 @@ napi_value Init(napi_env env, napi_value exports) {
         {"createExec", nullptr, CreateExec, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createUpload", nullptr, CreateUpload, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createDownload", nullptr, CreateDownload, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"createTextFile", nullptr, CreateTextFile, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"pollData", nullptr, PollData, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"writeBytes", nullptr, WriteBytes, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"finishInput", nullptr, FinishInput, nullptr, nullptr, nullptr, napi_default, nullptr},

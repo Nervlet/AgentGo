@@ -10,7 +10,8 @@ import { RemoteWorkspaceController } from './RemoteWorkspaceController';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { RemoteFileDownload } from './RemoteFileDownload';
 import { DeviceDownloadFiles } from './DeviceDownloadFiles';
-export interface RemoteWorkspaceHandle { connection: SshCommandSession; controller: RemoteWorkspaceController; download: RemoteFileDownload; }
+import { RemoteTextFileService } from './RemoteTextFileService';
+export interface RemoteWorkspaceHandle { connection: SshCommandSession; controller: RemoteWorkspaceController; download: RemoteFileDownload; editor: RemoteTextFileService; }
 export class RemoteWorkspaceRuntime {
   private static connections: Map<string, SshCommandSession> = new Map();
   private static views: Map<string, RemoteWorkspaceHandle> = new Map();
@@ -25,7 +26,11 @@ export class RemoteWorkspaceRuntime {
       if (previousKey.startsWith(host.id + '\0') && previousKey !== hostKey) {
         value.close(); RemoteWorkspaceRuntime.connections.delete(previousKey);
         RemoteWorkspaceRuntime.views.forEach((view: RemoteWorkspaceHandle, viewKey: string) => {
-          if (view.connection === value) { view.download.dispose(); RemoteWorkspaceRuntime.views.delete(viewKey); }
+          if (view.connection === value) {
+            view.download.dispose(); view.editor.cancel();
+            if (view.controller.retainsEditor()) view.controller.invalidateEditor();
+            else RemoteWorkspaceRuntime.views.delete(viewKey);
+          }
         });
       }
     });
@@ -40,11 +45,21 @@ export class RemoteWorkspaceRuntime {
     const download = new RemoteFileDownload(host, new DeviceDownloadFiles(context),
       (state: (value: SshConnectionState) => void, bytes: (value: Uint8Array) => Promise<void>): SshExecChannel =>
         new SshExecChannel(nativeSshDataTransport(), new KnownHostsStore(context), CredentialRuntime.connections(), state, (): void => {}, bytes));
-    const handle: RemoteWorkspaceHandle = { connection, controller: new RemoteWorkspaceController(new RemoteWorkspaceService(connection, directory)), download };
+    const editor = new RemoteTextFileService(host, directory, (state: (value: SshConnectionState) => void): SshExecChannel =>
+      new SshExecChannel(nativeSshDataTransport(), new KnownHostsStore(context), CredentialRuntime.connections(), state));
+    const controller = new RemoteWorkspaceController(new RemoteWorkspaceService(connection, directory), editor,
+      (): boolean => Array.from(RemoteWorkspaceRuntime.views.values()).filter((view: RemoteWorkspaceHandle) => view.controller.retainsEditor()).length < 8);
+    const previousKey = Array.from(RemoteWorkspaceRuntime.views.keys()).find((previous: string) => previous !== key &&
+      previous.startsWith(host.id + '\0') && previous.endsWith('\0' + workspaceId + '\0' + directory) && RemoteWorkspaceRuntime.views.get(previous)!.controller.retainsEditor());
+    if (previousKey) {
+      controller.inheritEditor(RemoteWorkspaceRuntime.views.get(previousKey)!.controller);
+      RemoteWorkspaceRuntime.views.delete(previousKey);
+    }
+    const handle: RemoteWorkspaceHandle = { connection, controller, download, editor };
     RemoteWorkspaceRuntime.views.set(key, handle);
     if (RemoteWorkspaceRuntime.views.size > 8) {
-      const oldest = Array.from(RemoteWorkspaceRuntime.views.keys())[0];
-      RemoteWorkspaceRuntime.views.get(oldest)?.download.dispose(); RemoteWorkspaceRuntime.views.delete(oldest);
+      const oldest = Array.from(RemoteWorkspaceRuntime.views.keys()).find((candidate: string) => candidate !== key && !RemoteWorkspaceRuntime.views.get(candidate)!.controller.retainsEditor());
+      if (oldest) { RemoteWorkspaceRuntime.views.get(oldest)?.download.dispose(); RemoteWorkspaceRuntime.views.get(oldest)?.editor.cancel(); RemoteWorkspaceRuntime.views.delete(oldest); }
     }
     // Evicted workspaces must not leave unused sockets polling indefinitely.
     RemoteWorkspaceRuntime.connections.forEach((value: SshCommandSession, connectionKey: string) => {
@@ -57,6 +72,7 @@ export class RemoteWorkspaceRuntime {
   static back(host: HostProfile, workspaceId: string, directory: string, kind: string): boolean {
     const handle = RemoteWorkspaceRuntime.views.get(RemoteWorkspaceRuntime.hostKey(host) + '\0' + workspaceId + '\0' + directory);
     if (!handle) return false;
+    if (handle.editor.state.requiresInteraction) { handle.editor.cancel(); return true; }
     const download = handle.download.snapshot();
     if (download.busy && download.phase === 'receiving' && download.connection.requiresInteraction) {
       handle.download.cancel(); return true;
@@ -68,12 +84,19 @@ export class RemoteWorkspaceRuntime {
       if(key.startsWith(hostId+'\0'))view.controller.refreshLoaded();
     });
   }
+  static hasFileEdits(hostId: string): boolean {
+    return Array.from(RemoteWorkspaceRuntime.views.keys()).some((key: string) => key.startsWith(hostId + '\0') && RemoteWorkspaceRuntime.views.get(key)!.controller.hasFileEdits());
+  }
   static detachHost(hostId: string): void {
     RemoteWorkspaceRuntime.connections.forEach((connection: SshCommandSession, key: string) => {
       if (!key.startsWith(hostId + '\0')) return;
       connection.close(); RemoteWorkspaceRuntime.connections.delete(key);
       RemoteWorkspaceRuntime.views.forEach((view: RemoteWorkspaceHandle, viewKey: string) => {
-        if (view.connection === connection) { view.download.dispose(); RemoteWorkspaceRuntime.views.delete(viewKey); }
+        if (view.connection === connection) {
+          view.download.dispose(); view.editor.cancel();
+          if (view.controller.hasFileEdits()) view.controller.invalidateEditor();
+          else RemoteWorkspaceRuntime.views.delete(viewKey);
+        }
       });
     });
   }
@@ -84,6 +107,6 @@ export class RemoteWorkspaceRuntime {
   }
   static pause(): void {
     RemoteWorkspaceRuntime.connections.forEach((connection: SshCommandSession) => connection.close());
-    RemoteWorkspaceRuntime.views.forEach((view: RemoteWorkspaceHandle): void => view.download.cancel());
+    RemoteWorkspaceRuntime.views.forEach((view: RemoteWorkspaceHandle): void => { view.download.cancel(); view.editor.cancel(); });
   }
 }

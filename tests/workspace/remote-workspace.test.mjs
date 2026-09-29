@@ -196,6 +196,7 @@ test('runtime shares one command connection across projects, isolates browsing, 
   '../../../core/ssh/SshCore':{nativeSshDataTransport:()=>({})},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:class{}},
   '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{configure(){},connections(){return {};}}},
   './RemoteWorkspaceService':{RemoteWorkspaceService:Service},'./RemoteWorkspaceController':{RemoteWorkspaceController},
+  './RemoteTextFileService':{RemoteTextFileService:class{state={requiresInteraction:false};cancel(){}}},
   './RemoteFileDownload':{RemoteFileDownload:class{cancelled=0;disposed=0;state={busy:false,phase:'idle',connection:{}};snapshot(){return this.state;}cancel(){this.cancelled++;}dispose(){this.disposed++;}}},
   './DeviceDownloadFiles':{DeviceDownloadFiles:class{}}
  });

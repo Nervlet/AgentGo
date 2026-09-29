@@ -1658,6 +1658,9 @@ struct Index {
     let host: HostProfile;
     try { host = this.hostEditor.profile(); } catch (error) { this.hostEditor.error = (error as Error).message; return; }
     const previous = this.hosts.find((item: HostProfile) => item.id === host.id);
+    if (previous && RemoteWorkspaceRuntime.hostKey(previous) !== RemoteWorkspaceRuntime.hostKey(host) && RemoteWorkspaceRuntime.hasFileEdits(host.id)) {
+      this.hostEditor.error = '此机器仍有未保存文件或保存操作，请先回到文件编辑页保存或放弃'; return;
+    }
     if (previous && (previous.hostname !== host.hostname || previous.port !== host.port || previous.username !== host.username)) {
       this.tasks.filter((task: TaskSession) => task.hostId === host.id).forEach((task: TaskSession) => AgentRuntime.manager().disconnect(task.id));
       this.workspaces.filter((workspace: ProjectWorkspace) => workspace.hostId === host.id).forEach((workspace: ProjectWorkspace) => {
@@ -1687,6 +1690,9 @@ struct Index {
 
   private async deleteSavedHost(): Promise<void> {
     if (!this.hostEditor.deleteConfirm || this.hostEditor.deleteBusy || !this.store) return;
+    if (RemoteWorkspaceRuntime.hasFileEdits(this.hostEditor.id)) {
+      this.hostEditor.error = '此机器仍有未保存文件或保存操作，请先回到文件编辑页保存或放弃'; return;
+    }
     const before = this.snapshot();
     const impact = hostRemovalImpact(before, this.hostEditor.id);
     const next = removeSavedHost(before, this.hostEditor.id);

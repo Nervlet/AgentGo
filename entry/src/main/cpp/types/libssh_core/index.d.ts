@@ -11,6 +11,7 @@ declare const sshCore: {
   createExec(hostname: string, port: number, command: string): number;
   createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset?: number): number;
   createDownload(hostname: string, port: number, absoluteRemotePath: string): number;
+  createTextFile(hostname: string, port: number, directory: string): number;
   pollData(id: number): SshDataSnapshot;
   writeBytes(id: number, data: ArrayBuffer): boolean;
   finishInput(id: number): boolean;

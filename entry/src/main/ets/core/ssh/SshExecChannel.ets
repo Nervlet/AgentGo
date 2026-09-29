@@ -17,6 +17,7 @@ export class SshExecChannel implements SshTextWriter {
   private onBytes?: (bytes: Uint8Array) => Promise<void>;
   private receiving: boolean = false;
   private downloading: boolean = false;
+  private textFile: boolean = false;
   private outputWork: Promise<void> = Promise.resolve();
   private handle: number = 0;
   private opened: boolean = false;
@@ -59,6 +60,10 @@ export class SshExecChannel implements SshTextWriter {
     this.transport = transport; this.trustStore = trustStore; this.credentials = credentials;
     this.listener = listener; this.onData = onData; this.onBytes = onBytes;
   }
+  openTextFile(host: HostProfile, directory: string): Promise<void> {
+    this.textFile = true;
+    return this.open(host, directory);
+  }
   openDownload(host: HostProfile, path: string): Promise<void> {
     if (!this.onBytes) return Promise.reject(new Error('缺少下载文件接收器'));
     this.downloading = true;
@@ -80,7 +85,7 @@ export class SshExecChannel implements SshTextWriter {
     try {
       this.known = await this.trustStore.get(this.endpoint);
       if (this.closed) return;
-      this.handle = this.downloading ? (this.transport.createDownload?.(host.hostname.trim(), host.port, command, host.id) ?? 0) : uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset, host.id) :
+      this.handle = this.textFile ? (this.transport.createTextFile?.(host.hostname.trim(), host.port, command, host.id) ?? 0) : this.downloading ? (this.transport.createDownload?.(host.hostname.trim(), host.port, command, host.id) ?? 0) : uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset, host.id) :
         this.transport.createExec(host.hostname.trim(), host.port, command, host.id);
       if (!this.handle) throw new Error('无法创建 SSH 数据通道，请关闭不使用的连接后重试');
       this.timer = setInterval(() => this.tick(), 30);

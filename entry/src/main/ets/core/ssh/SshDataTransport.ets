@@ -24,6 +24,8 @@ export interface SshDataTransport {
   createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset?: number, hostId?: string): number;
   /** Reads a regular file without text decoding or a shell; unsupported transports fail closed. */
   createDownload?(hostname: string, port: number, absoluteRemotePath: string, hostId?: string): number;
+  /** Bounded SFTP text-edit request over stdin, no remote shell/interpreter. */
+  createTextFile?(hostname: string, port: number, directory: string, hostId?: string): number;
   pollData(id: number): SshDataSnapshot;
   trust(id: number, fingerprint: string): boolean;
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean;

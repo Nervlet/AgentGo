@@ -122,7 +122,7 @@ function harness() {
     '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
     '../features/chat/service/AttachmentFiles': { AttachmentFiles: class { async remove() {} } },
     '../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
-    '../features/workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: { dispose() {}, back: () => false,
+    '../features/workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: { dispose() {}, back: () => false, hasFileEdits: () => behavior.fileEdits === true,
       open: (...args) => { assert.ok(behavior.workspaceHandle, 'Configure a workspace handle for this operation'); calls.workspaceOpen = args; return behavior.workspaceHandle; },
       hostKey: host => JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]), detachHost: id => calls.workspaceDetaches.push(id) } },
     ...models,
@@ -542,6 +542,16 @@ test('editing host identity detaches only that host Agent sessions while a displ
     assert.deepEqual(plain(h.index.workspaces), workspaces);
     assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.connects, []);
   }
+});
+
+test('host rebinding and deletion refuse to strand unsaved remote file drafts or interrupt pending saves', async () => {
+  const h = harness(), state = h.open(), before = plain(h.index.hosts);
+  h.behavior.fileEdits = true; h.index.openHost(state.hosts[0]); h.index.hostEditor.address = 'another-machine.local';
+  h.index.saveHost(); assert.deepEqual(plain(h.index.hosts), before); assert.match(h.index.hostEditor.error, /未保存文件/);
+  h.index.hostEditor.deleteConfirm = true; await h.index.deleteSavedHost();
+  assert.deepEqual(plain(h.index.hosts), before); assert.deepEqual(h.calls.agentDisconnects, []); assert.deepEqual(h.calls.workspaceDetaches, []);
+  h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Display name only'; h.index.saveHost();
+  assert.equal(h.index.hosts[0].name, 'Display name only'); assert.deepEqual(h.calls.workspaceDetaches, []);
 });
 
 test('removing a saved host detaches Agent sessions only after the replacement is persisted', async () => {

@@ -1,6 +1,19 @@
 import { RemoteWorkspaceService, GitBranchChoices } from './RemoteWorkspaceService';
 import { RemoteEntry, RemoteFile, GitChange, GitCommit, GitGraphRow, DiffLine, buildGitGraph, parseDiff, parentPath } from '../model/RemoteWorkspaceModels';
+import { RemoteTextFileService, EditableRemoteFile } from './RemoteTextFileService';
+export interface FileEditView {
+  identity: number; open: boolean; loading: boolean; saving: boolean; text: string; original: string; revision: string;
+  error: string; message: string; discardPending: boolean; blocked: boolean; standardSaveAccepted: boolean;
+}
+function copyFileEdit(edit: FileEditView): FileEditView {
+  return { identity: edit.identity, open: edit.open, loading: edit.loading, saving: edit.saving, text: edit.text, original: edit.original, revision: edit.revision,
+    error: edit.error, message: edit.message, discardPending: edit.discardPending, blocked: edit.blocked, standardSaveAccepted: edit.standardSaveAccepted };
+}
+function emptyFileEdit(): FileEditView {
+  return { identity: 0, open: false, loading: false, saving: false, text: '', original: '', revision: '', error: '', message: '', discardPending: false, blocked: false, standardSaveAccepted: false };
+}
 export interface WorkspaceView {
+  edit: FileEditView;
   path: string; resolvedPath: string; rootPath: string; entries: RemoteEntry[]; directoryMore: boolean; directoryLoading: boolean; directoryError: string; directoryLoaded: boolean;
   filePath: string; file?: RemoteFile; fileLoading: boolean; fileError: string;
   repository: string; branch: string; changes: GitChange[]; changesLoading: boolean; changesError: string; changesLoaded: boolean;
@@ -10,12 +23,13 @@ export interface WorkspaceView {
   commitChange?: GitChange; commitDiff: DiffLine[]; commitDiffLoading: boolean; commitDiffError: string;
 }
 export function emptyWorkspaceView(): WorkspaceView {
-  return { path: '', resolvedPath: '', rootPath: '', entries: [], directoryMore: false, directoryLoading: false, directoryError: '', directoryLoaded: false,
+  return { edit: emptyFileEdit(), path: '', resolvedPath: '', rootPath: '', entries: [], directoryMore: false, directoryLoading: false, directoryError: '', directoryLoaded: false,
     filePath: '', fileLoading: false, fileError: '', repository: '', branch: '', changes: [], changesLoading: false, changesError: '', changesLoaded: false,
     diff: [], diffLoading: false, diffError: '', historyRoot: '', ref: '', refs: [], graph: [], historyMore: false, historyLoading: false, historyError: '', historyLoaded: false,
     commitFiles: [], commitLoading: false, commitError: '', commitDiff: [], commitDiffLoading: false, commitDiffError: '' };
 }
 export class RemoteWorkspaceController {
+  private static nextEditorIdentity: number = 0;
   view: WorkspaceView = emptyWorkspaceView();
   private listeners: Set<(view: WorkspaceView) => void> = new Set();
   private directoryRequest: number = 0;
@@ -34,7 +48,101 @@ export class RemoteWorkspaceController {
   private historyRetryMore: boolean = false;
   private historyCommits: GitCommit[] = [];
   private service: RemoteWorkspaceService;
-  constructor(service: RemoteWorkspaceService) { this.service = service; }
+  private editor?: RemoteTextFileService;
+  private canEdit: () => boolean;
+  private editRequest: number = 0;
+  private editLeave?: () => void;
+  constructor(service: RemoteWorkspaceService, editor?: RemoteTextFileService, canEdit: () => boolean = (): boolean => true) {
+    this.service = service; this.editor = editor; this.canEdit = canEdit;
+  }
+  hasFileEdits(): boolean { return this.view.edit.loading || this.view.edit.saving || this.view.edit.text !== this.view.edit.original; }
+  retainsEditor(): boolean { return this.view.edit.open; }
+  private leaveFile(action: () => void): boolean {
+    if (this.view.edit.saving) { this.view.edit.error = '正在保存或核对，请等待结果；草稿仍保留'; this.publish(); return false; }
+    if (this.view.edit.open && this.view.edit.text !== this.view.edit.original) {
+      this.editLeave = action; this.view.edit.discardPending = true; this.publish(); return false;
+    }
+    this.editRequest++; if (this.view.edit.loading) this.editor?.cancel();
+    this.view.edit = emptyFileEdit(); this.editLeave = undefined; return true;
+  }
+  keepEditing(): void { this.editLeave = undefined; this.view.edit.discardPending = false; this.publish(); }
+  discardAndContinue(): void {
+    if (!this.view.edit.discardPending || this.view.edit.saving) return;
+    const action = this.editLeave; this.editLeave = undefined; this.editRequest++; this.view.edit = emptyFileEdit(); this.publish(); action?.();
+  }
+  finishEditing(): void {
+    if (!this.leaveFile(() => this.finishEditing())) return;
+    this.publish(); if (this.view.filePath) this.openFile(this.view.filePath);
+  }
+  reloadEditor(): void {
+    if (!this.leaveFile(() => this.reloadEditor())) return;
+    this.beginEditing();
+  }
+  updateFileDraft(text: string, identity: number = this.view.edit.identity): void {
+    if (identity !== this.view.edit.identity || !this.view.edit.open || this.view.edit.loading || !this.view.edit.revision) return;
+    this.view.edit.text = text.replace(/\r\n/g, '\n'); this.view.edit.message = ''; this.publish();
+  }
+  async beginEditing(): Promise<void> {
+    if (!this.editor || !this.view.filePath || this.view.fileLoading || this.view.edit.open || this.branchChanging) return;
+    if (!this.canEdit()) { this.view.edit.error = '已打开 8 个编辑页，请先完成其他文件的编辑'; this.publish(); return; }
+    const path = this.view.filePath, request = ++this.editRequest;
+    this.fileRequest++; this.view.edit = emptyFileEdit(); this.view.edit.identity = ++RemoteWorkspaceController.nextEditorIdentity;
+    this.view.edit.open = true; this.view.edit.loading = true; this.publish();
+    try {
+      const file = await this.editor.read(path);
+      if (request !== this.editRequest || path !== this.view.filePath) return;
+      this.view.edit.text = file.text; this.view.edit.original = file.text; this.view.edit.revision = file.revision;
+    } catch (error) { if (request === this.editRequest) this.view.edit.error = (error as Error).message; }
+    finally { if (request === this.editRequest) { this.view.edit.loading = false; this.publish(); } }
+  }
+  private savedPreview(file: EditableRemoteFile): void {
+    this.view.file = { path: this.view.filePath, text: file.text, size: file.size, binary: false, truncated: false };
+    this.view.fileError = ''; this.view.edit.original = file.text; this.view.edit.revision = file.revision;
+  }
+  acceptStandardSave(accepted: boolean, identity: number = this.view.edit.identity): void {
+    if (identity !== this.view.edit.identity || !this.view.edit.open || this.view.edit.saving || this.view.edit.blocked) return;
+    this.view.edit.standardSaveAccepted = accepted; this.publish();
+  }
+  async saveEditing(): Promise<void> {
+    const edit = this.view.edit;
+    if (!this.editor || !edit.open || !edit.revision || edit.loading || edit.saving || edit.blocked || !edit.standardSaveAccepted || edit.text === edit.original) return;
+    const path = this.view.filePath, text = edit.text, revision = edit.revision, request = ++this.editRequest;
+    edit.saving = true; edit.error = ''; edit.message = ''; this.editLeave = undefined; edit.discardPending = false; this.publish();
+    try {
+      const file = await this.editor.save(path, revision, text);
+      if (request !== this.editRequest || path !== this.view.filePath) return;
+      this.savedPreview(file); this.view.edit.message = this.view.edit.text === file.text ? '已保存到远端' : '已保存提交的内容，后续改动尚未保存';
+      if (this.view.changesLoaded) this.status();
+    } catch (error) {
+      if (request === this.editRequest) this.view.edit.error = '保存未确认，草稿已保留。' + (error as Error).message + '；可先核对远端，勿盲目重试。';
+    } finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
+  }
+  async checkEditedFile(): Promise<void> {
+    if (!this.editor || !this.view.edit.open || this.view.edit.loading || this.view.edit.saving || this.view.edit.blocked) return;
+    const request = ++this.editRequest, path = this.view.filePath;
+    this.view.edit.saving = true; this.view.edit.error = ''; this.view.edit.message = ''; this.publish();
+    try {
+      const file = await this.editor.read(path);
+      if (request !== this.editRequest || path !== this.view.filePath) return;
+      if (file.text === this.view.edit.text || file.text === this.view.edit.original) {
+        this.savedPreview(file); this.view.edit.message = file.text === this.view.edit.text ? '远端内容与草稿一致，已核对' : '远端内容仍是编辑前的版本，可重试保存';
+      } else this.view.edit.error = '远端已有其他改动，草稿仍保留。请复制需要的内容，或放弃草稿后重新读取；不会自动覆盖。';
+    } catch (error) { if (request === this.editRequest) this.view.edit.error = (error as Error).message; }
+    finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
+  }
+  invalidateEditor(): void {
+    if (!this.view.edit.open) return;
+    this.editRequest++; this.fileRequest++; this.editLeave = undefined;
+    this.view.edit.identity = ++RemoteWorkspaceController.nextEditorIdentity;
+    this.view.edit.loading = false; this.view.edit.saving = false; this.view.edit.discardPending = false;
+    this.view.edit.standardSaveAccepted = false;
+    this.view.edit.blocked = true; this.view.edit.error = '连接配置已变化，已禁止向新地址保存旧草稿。请复制草稿，或放弃后重新读取。'; this.publish();
+  }
+  inheritEditor(previous: RemoteWorkspaceController): void {
+    this.view.edit = copyFileEdit(previous.view.edit); this.view.filePath = previous.view.filePath;
+    previous.editRequest++; previous.view.edit = emptyFileEdit();
+    this.invalidateEditor();
+  }
   subscribe(listener: (view: WorkspaceView) => void): () => void { this.listeners.add(listener); listener(this.view); return () => this.listeners.delete(listener); }
   private publish(): void { this.view = copyWorkspaceView(this.view); this.listeners.forEach(listener => listener(this.view)); }
   activate(kind: string): void {
@@ -43,6 +151,7 @@ export class RemoteWorkspaceController {
     if (kind === 'git' && !this.view.historyLoaded && !this.view.historyLoading) this.history();
   }
   back(kind: string): boolean {
+    if ((kind === 'tree' || kind === 'file') && this.view.edit.discardPending) { this.keepEditing(); return true; }
     if ((kind === 'tree' || kind === 'file') && (this.view.filePath || this.view.path)) { this.up(); return true; }
     if (kind === 'diff' && this.view.change) { this.closeChange(); return true; }
     if (kind === 'git' && this.view.commitChange) { this.closeCommitDiff(); return true; }
@@ -61,8 +170,12 @@ export class RemoteWorkspaceController {
     if(this.view.historyLoaded||this.view.historyLoading)this.refresh('git');
   }
   async list(path: string = this.view.path, more: boolean = false): Promise<void> {
-    const request = ++this.directoryRequest, changed = path !== this.view.path;
-    if (changed) { this.closeFile(); this.view.entries = []; this.directoryLimit = 500; }
+    const changed = path !== this.view.path;
+    if (changed) {
+      if (!this.leaveFile(() => { this.list(path, more); })) return;
+      this.closeFile(); this.view.entries = []; this.directoryLimit = 500;
+    }
+    const request = ++this.directoryRequest;
     if (more) this.directoryLimit = Math.min(10000, this.directoryLimit + 500);
     this.view.path = path; this.view.directoryLoading = true; this.view.directoryError = ''; this.publish();
     try {
@@ -78,15 +191,19 @@ export class RemoteWorkspaceController {
   }
   up(): void { if (this.view.filePath) this.closeFile(); else if (this.view.path) this.list(parentPath(this.view.path)); }
   async openFile(path: string): Promise<void> {
+    if (this.view.edit.open && path === this.view.filePath) return;
+    if (!this.leaveFile(() => { this.openFile(path); })) return;
     const request = ++this.fileRequest;
     this.view.filePath = path; this.view.file = undefined; this.view.fileError = ''; this.view.fileLoading = true; this.publish();
     try { const file = await this.service.file(path); if (request === this.fileRequest) this.view.file = file; }
     catch (error) { if (request === this.fileRequest) this.view.fileError = (error as Error).message; }
     finally { if (request === this.fileRequest) { this.view.fileLoading = false; this.publish(); } }
   }
-  closeFile(): void { this.fileRequest++; this.view.filePath = ''; this.view.file = undefined; this.view.fileLoading = false; this.view.fileError = ''; this.publish(); }
+  closeFile(): void { if (!this.leaveFile(() => this.closeFile())) return; this.fileRequest++; this.view.filePath = ''; this.view.file = undefined; this.view.fileLoading = false; this.view.fileError = ''; this.publish(); }
   branches(): Promise<GitBranchChoices> { return this.service.branches(); }
   async switchBranch(ref: string, currentRef: string, head: string): Promise<void> {
+    if (this.hasFileEdits()) throw new Error('文件仍有未保存改动或编辑操作，请先保存或放弃');
+    if (this.view.edit.open) { this.editRequest++; this.view.edit = emptyFileEdit(); this.publish(); }
     if (this.branchChanging) throw new Error('正在切换分支，请稍后');
     this.branchChanging = true;
     try {
@@ -193,6 +310,7 @@ export class RemoteWorkspaceController {
 
 function copyWorkspaceView(view: WorkspaceView): WorkspaceView {
   return {
+    edit: copyFileEdit(view.edit),
     path: view.path,
     resolvedPath: view.resolvedPath,
     rootPath: view.rootPath,

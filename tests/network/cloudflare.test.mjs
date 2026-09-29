@@ -44,7 +44,7 @@ const { RoutedSshTransport } = loadEts('entry/src/main/ets/core/ssh/RoutedSshTra
 function routed(resolve) {
   const calls=[];let next=10;
   const native={};
-  for(const name of ['create','createExec','createUpload','createTunnel','createForward','createDownload']) native[name]=(...args)=>{calls.push([name,...args]);return ++next;};
+  for(const name of ['create','createExec','createUpload','createTunnel','createForward','createDownload','createTextFile']) native[name]=(...args)=>{calls.push([name,...args]);return ++next;};
   for(const name of ['trust','authenticate','write','resize','writeBytes','finishInput','close']) native[name]=(...args)=>{calls.push([name,...args]);return true;};
   native.poll=id=>({phase:'verify',fingerprint:'SHA256:real-host',message:'',keyType:'Ed25519',output:''});
   native.pollData=id=>({...native.poll(id),stdoutBase64:'',stderrBase64:'',exitCode:-1,bytesTransferred:0});
@@ -69,6 +69,12 @@ test('SFTP download uses the selected tunnel, never an exec command or a silent 
  assert.deepEqual(h.calls[0],['createTunnel','private-host',2222,'/file\n\u0001.bin',4,384,0,token.hostname,token.clientId,token.clientSecret,'/system/ca']);
  const direct=routed(async()=>undefined);direct.transport.createDownload('host',22,'/file','host-a');await settle();assert.deepEqual(direct.calls[0],['createDownload','host',22,'/file']);
  const failed=routed(async()=>{throw Error('unreadable');});const id=failed.transport.createDownload('host',22,'/file','host-a');await settle();assert.equal(failed.calls.length,0);assert.equal(failed.transport.pollData(id).phase,'error');
+});
+test('SFTP text editing follows the selected tunnel without shell commands or a direct fallback',async()=>{
+ const h=routed(async()=>({...token,caDirectory:'/system/ca'}));h.transport.createTextFile('private-host',2222,'~/repo','host-a');await settle();
+ assert.deepEqual(h.calls[0],['createTunnel','private-host',2222,'~/repo',5,384,0,token.hostname,token.clientId,token.clientSecret,'/system/ca']);
+ const direct=routed(async()=>undefined);direct.transport.createTextFile('host',22,'/repo','host-a');await settle();assert.deepEqual(direct.calls[0],['createTextFile','host',22,'/repo']);
+ const fail=routed(async()=>{throw Error('corrupt route');});const id=fail.transport.createTextFile('host',22,'/repo','host-a');await settle();assert.equal(fail.calls.length,0);assert.equal(fail.transport.pollData(id).phase,'error');
 });
 test('both forwarding directions follow the host route, snapshot the rule, and keep existing connections unchanged',async()=>{
   let enabled=true;const resolved=[];const h=routed(async id=>{resolved.push(id);return enabled?{...token,caDirectory:'/system/ca'}:undefined;});

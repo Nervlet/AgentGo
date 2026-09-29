@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadEts } from '../helpers/ets-loader.mjs';
+const util = {
+  TextEncoder: class { encodeInto(s) { return new TextEncoder().encode(s); } },
+  TextDecoder: class { static create(label, options) { const decoder = new TextDecoder(label, options); return { decodeToString: b => decoder.decode(b) }; } },
+  Base64Helper: class { decodeSync(s) { return new Uint8Array(Buffer.from(s, 'base64')); } }
+};
+const models = loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets');
+const editing = loadEts('entry/src/main/ets/features/workspace/service/RemoteTextFileService.ets', { '@kit.ArkTS': { util } });
+const { RemoteWorkspaceController: Controller } = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceController.ets', { '../model/RemoteWorkspaceModels': models });
+const host = { id: 'host', hostname: 'remote', username: 'user', port: 22 };
+const reply = (text = 'old', revision = 'a'.repeat(64)) => ({ stdout: revision + '\n' + Buffer.from(text).toString('base64'), stderr: '', exitCode: 0 });
+function transport(result = reply()) {
+  const calls = [], channels = [];
+  const service = new editing.RemoteTextFileService(host, '~/repo', listener => {
+    const channel = { ready: Promise.resolve(), done: Promise.resolve(result),
+      async openTextFile(h, root) { calls.push(['sftp', h.id, root]); listener({ phase: 'ready' }); },
+      async send(frame) { calls.push(['send', frame]); }, async finishInput() { calls.push(['eof']); },
+      open() { assert.fail('must not execute a shell command'); }, close() { calls.push(['close']); } };
+    channels.push(channel); return channel;
+  });
+  return { service, calls, channels };
+}
+
+test('text service uses only the SFTP channel and UTF-8 byte framing, preserving literal newline/quote filenames', async () => {
+  const h = transport(reply('\ufeff中文\r\nnext'));
+  const name = "中文 '\n$(touch BAD).txt", result = await h.service.read(name);
+  assert.equal(result.text, '中文\nnext'); assert.equal(result.size, Buffer.byteLength('\ufeff中文\r\nnext'));
+  assert.deepEqual(h.calls, [['sftp', 'host', '~/repo'], ['send', '\n' + Buffer.byteLength(name) + '\n' + name], ['eof'], ['close']]);
+  const save = transport(reply('new', 'b'.repeat(64))); await save.service.save(name, 'a'.repeat(64), 'new');
+  assert.equal(save.calls[1][1], 'a'.repeat(64) + '\n' + Buffer.byteLength(name) + '\n' + name + 'new');
+});
+
+test('service rejects bad paths, versions and oversized drafts before connecting', async () => {
+  const h = transport();
+  for (const name of ['', '../a', '/a', 'a//b', 'a/./b', 'a\0b']) await assert.rejects(h.service.read(name));
+  await assert.rejects(h.service.save('file', '', 'x')); await assert.rejects(h.service.save('file', 'invalid', 'x'));
+  await assert.rejects(h.service.save('file', 'a'.repeat(64), '中'.repeat(22000)), /64 KiB/);
+  assert.equal(h.channels.length, 0);
+});
+
+test('invalid, partial, binary and mismatched SFTP replies never turn into successful saves', async () => {
+  for (const result of [{ stdout: '', exitCode: -1 }, { stdout: 'bad\nYQ==', exitCode: 0 },
+    { stdout: 'a'.repeat(64) + '\n!!!', exitCode: 0 }, reply('\0'), reply('a'.repeat(65537)),
+    { stdout: 'a'.repeat(64) + '\n' + Buffer.from([0xff]).toString('base64'), exitCode: 0 }]) {
+    const h = transport(result); await assert.rejects(h.service.read('file')); assert.equal(h.calls.at(-1)[0], 'close');
+  }
+  await assert.rejects(transport(reply('external')).service.save('file', 'a'.repeat(64), 'mine'), /不同/);
+});
+
+test('separate SFTP authentication, cancellation and stale connection callbacks cannot affect a later operation', async () => {
+  let finish, oldListener; let count = 0; const calls = [];
+  const service = new editing.RemoteTextFileService(host, '/', listener => {
+    const held = ++count === 1; if (held) oldListener = listener;
+    const ready = held ? new Promise((resolve, reject) => { finish = reject; }) : Promise.resolve();
+    return { ready, done: Promise.resolve(reply()), async openTextFile() { listener({ phase: held ? 'verify' : 'ready', requiresInteraction: held }); },
+      async send() { calls.push('send'); }, async finishInput() {}, async trust() { calls.push('trust'); },
+      authenticate(...args) { calls.push(args); }, selectCredential(...args) { calls.push(args); }, async useSaved() { calls.push('saved'); },
+      close() { if (held) finish(Error('cancelled')); } };
+  });
+  const pending = service.read('file'); await Promise.resolve(); assert.equal(service.state.requiresInteraction, true);
+  await service.trust(); service.authenticate('password', 'secret', ''); service.selectCredential('id', 'password'); await service.useSaved();
+  await assert.rejects(service.read('other'), /仍在进行/); service.cancel(); await assert.rejects(pending, /取消/);
+  const next = service.read('file'); oldListener({ phase: 'auth', requiresInteraction: true }); await next;
+  assert.equal(service.state.phase, 'ready'); assert.equal(calls.filter(c => c === 'send').length, 1);
+});
+
+function controller(editor = {}) {
+  const service = { file: async path => ({ path, text: 'old', size: 3, binary: false, truncated: false }),
+    list: async path => ({ path: '/repo' + (path ? '/' + path : ''), entries: [], more: false }), status: async () => ({ root: '/repo', branch: 'main', changes: [] }) };
+  return new Controller(service, { cancel() {}, read: async () => ({ text: 'old', revision: 'a'.repeat(64), size: 3 }),
+    save: async (_p, _r, text) => ({ text, revision: 'b'.repeat(64), size: text.length }), ...editor });
+}
+async function opened(editor) { const c = controller(editor); await c.openFile('file'); await c.beginEditing(); c.acceptStandardSave(true); return c; }
+
+test('save requires explicit acknowledgement of ordinary SFTP metadata semantics', async () => {
+  let writes = 0; const c = controller({ save: async (_p, _r, text) => { writes++; return { text, revision: 'r', size: text.length }; } });
+  await c.openFile('file'); await c.beginEditing(); c.updateFileDraft('new'); await c.saveEditing(); assert.equal(writes, 0);
+  c.acceptStandardSave(true); await c.saveEditing(); assert.equal(writes, 1); assert.equal(c.hasFileEdits(), false);
+  c.invalidateEditor(); assert.equal(c.view.edit.standardSaveAccepted, false);
+});
+
+test('draft survives refresh, tab activation and disclosure; file replacement or reload requires explicit discard', async () => {
+  const c = await opened(); c.updateFileDraft('mine'); c.refresh('tree'); c.activate('diff'); await Promise.resolve();
+  assert.equal(c.view.edit.text, 'mine'); await c.openFile('other'); assert.equal(c.view.filePath, 'file'); assert.equal(c.view.edit.discardPending, true);
+  c.keepEditing(); c.reloadEditor(); assert.equal(c.view.edit.text, 'mine'); c.keepEditing(); c.closeFile(); c.discardAndContinue();
+  assert.equal(c.view.filePath, ''); assert.equal(c.view.edit.open, false);
+  await c.openFile('file'); await c.beginEditing(); c.updateFileDraft('again'); await c.list('folder'); assert.equal(c.view.path, '');
+  c.discardAndContinue(); await Promise.resolve(); assert.equal(c.view.path, 'folder'); assert.equal(c.view.filePath, '');
+});
+
+test('in-flight save pins the file but preserves newer typing and history when a late acknowledgement arrives', async () => {
+  let done; const c = await opened({ save: (_p, _r, text) => new Promise(resolve => { done = () => resolve({ text, revision: 'new', size: text.length }); }) });
+  c.updateFileDraft('first'); const saving = c.saveEditing(); c.updateFileDraft('later'); await c.openFile('other');
+  assert.equal(c.view.filePath, 'file'); c.finishEditing(); assert.equal(c.view.edit.open, true); done(); await saving;
+  assert.equal(c.view.edit.text, 'later'); assert.equal(c.view.edit.original, 'first'); assert.equal(c.view.file.text, 'first'); assert.match(c.view.edit.message, /后续/);
+});
+
+test('lost save acknowledgements keep the baseline and draft; read-back reconciles without replaying a write', async () => {
+  let writes = 0, remote = 'old'; const c = await opened({ read: async () => ({ text: remote, revision: remote, size: remote.length }),
+    save: async (_p, _r, text) => { writes++; remote = text; throw Error('connection lost'); } });
+  c.updateFileDraft('mine'); await c.saveEditing(); assert.equal(c.view.edit.original, 'old'); assert.match(c.view.edit.error, /未确认/);
+  await c.checkEditedFile(); assert.equal(c.view.edit.original, 'mine'); assert.equal(c.hasFileEdits(), false); assert.equal(writes, 1);
+  c.updateFileDraft('next'); remote = 'external'; const before = c.view.edit.revision;
+  await c.checkEditedFile(); assert.equal(c.view.edit.text, 'next'); assert.equal(c.view.edit.revision, before); assert.match(c.view.edit.error, /其他改动/);
+});
+
+test('late TextArea callbacks and reads cannot reopen an editor or contaminate a new path or rebound host', async () => {
+  let done; const pendingController = controller({ read: () => new Promise(resolve => { done = resolve; }) });
+  await pendingController.openFile('file'); const reading = pendingController.beginEditing(); pendingController.closeFile();
+  done({ text: 'late', revision: 'r', size: 4 }); await reading; assert.equal(pendingController.view.edit.open, false);
+  const c = await opened(), old = c.view.edit.identity; c.finishEditing(); await c.openFile('other'); await c.beginEditing();
+  c.updateFileDraft('old callback', old); assert.equal(c.view.edit.text, 'old'); c.updateFileDraft('mine');
+  await assert.rejects(c.switchBranch('next', 'main', 'hash'), /未保存/); const identity = c.view.edit.identity;
+  c.invalidateEditor(); c.updateFileDraft('late', identity); assert.equal(c.view.edit.text, 'mine');
+  const replacement = controller(); replacement.inheritEditor(c); assert.equal(replacement.view.edit.text, 'mine'); assert.equal(replacement.view.edit.blocked, true);
+});
+
+test('system back dismisses discard confirmation first, and edit capacity refusal leaves preview intact', async () => {
+  const c = await opened(); c.updateFileDraft('mine'); assert.equal(c.back('file'), true); assert.equal(c.view.edit.discardPending, true);
+  assert.equal(c.back('file'), true); assert.equal(c.view.edit.discardPending, false); assert.equal(c.view.edit.text, 'mine');
+  c.finishEditing(); c.discardAndContinue(); await c.openFile('file'); c.canEdit = () => false; await c.beginEditing();
+  assert.equal(c.view.edit.open, false); assert.equal(c.view.filePath, 'file'); assert.match(c.view.edit.error, /8/);
+});
+
+test('runtime retains eight editing workspaces through eviction/pause and cancels each independent SFTP channel', async () => {
+  let saves = 0, cancellations = 0;
+  class Connection { close() {} }
+  class Service { async file(path) { return { path, text: 'old', size: 3, binary: false, truncated: false }; } }
+  class Editor { state = { requiresInteraction: false }; cancel() { cancellations++; } async read() { return { text: 'old', revision: 'r', size: 3 }; } async save() { saves++; } }
+  const { RemoteWorkspaceRuntime: R } = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceRuntime.ets', {
+    '../../../core/ssh/SshCommandSession': { SshCommandSession: Connection }, '../../../core/ssh/SshExecChannel': { SshExecChannel: class {} },
+    '../../../core/ssh/SshCore': { nativeSshDataTransport: () => ({}) }, '../../../core/ssh/KnownHostsStore': { KnownHostsStore: class {} },
+    '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { configure() {}, connections() { return {}; } } },
+    './RemoteWorkspaceService': { RemoteWorkspaceService: Service }, './RemoteTextFileService': { RemoteTextFileService: Editor },
+    './RemoteWorkspaceController': { RemoteWorkspaceController: Controller }, './DeviceDownloadFiles': { DeviceDownloadFiles: class {} },
+    './RemoteFileDownload': { RemoteFileDownload: class { cancel() {} dispose() {} snapshot() { return { busy: false }; } } }
+  });
+  const h = { ...host, authentication: 'password' }, handles = [];
+  for (let i = 0; i < 8; i++) {
+    const value = R.open({}, h, 'w' + i, '/repo' + i); handles.push(value); await value.controller.openFile('file'); await value.controller.beginEditing(); value.controller.updateFileDraft('draft ' + i);
+  }
+  const extra = R.open({}, h, 'extra', '/extra'); await extra.controller.openFile('file'); await extra.controller.beginEditing(); assert.match(extra.controller.view.edit.error, /8/);
+  R.pause(); assert.ok(cancellations >= 9); assert.equal(R.hasFileEdits(h.id), true);
+  for (let i = 0; i < 8; i++) { assert.equal(R.open({}, h, 'w' + i, '/repo' + i), handles[i]); assert.equal(handles[i].controller.view.edit.text, 'draft ' + i); }
+  handles[0].editor.state.requiresInteraction = true; assert.equal(R.back(h, 'w0', '/repo0', 'tree'), true); assert.equal(handles[0].controller.view.edit.text, 'draft 0');
+  const changed = R.open({}, { ...h, hostname: 'new' }, 'w0', '/repo0'); assert.equal(changed.controller.view.edit.text, 'draft 0');
+  await changed.controller.saveEditing(); assert.equal(saves, 0); assert.equal(changed.controller.view.edit.blocked, true); R.dispose();
+});

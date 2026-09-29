@@ -11,7 +11,7 @@ function setup(){
  const calls=[],listeners=new Set(),state=api.emptyDownloadView();
  const view={rootPath:'/real root',filePath:'folder/binary.bin',entries:[],path:'folder'};
  const download={subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn);},start(...args){calls.push(args);state.busy=true;listeners.forEach(fn=>fn({...state}));},cancel(){assert.fail('layout must not cancel downloads');}};
- const handle={download,controller:{subscribe(fn){fn({...view});return()=>{};},activate(){},refresh(){}},connection:{subscribe(){return()=>{};}}};
+ const handle={download,editor:{subscribe(fn){fn({requiresInteraction:false});return()=>{};}},controller:{subscribe(fn){fn({...view});return()=>{};},activate(){},refresh(){}},connection:{subscribe(){return()=>{};}}};
  const dependencies={
   '../service/RemoteWorkspaceRuntime':{RemoteWorkspaceRuntime:{hostKey:host=>host.id,open:()=>handle}},
   '../service/RemoteWorkspaceController':{emptyWorkspaceView:()=>({...view,filePath:'',rootPath:''})},

@@ -254,6 +254,7 @@ void Session::run() {
         if (mode_ == Mode::Forward) runForward();
         else if (mode_ == Mode::Upload) runUpload();
         else if (mode_ == Mode::Download) runDownload();
+        else if (mode_ == Mode::TextFile) runTextFile();
         else { openChannel(); if (mode_ == Mode::Exec) runExec(); else runTerminal(); }
         if (stopped_) phase("closed", "已断开");
     } catch (const std::exception& error) {
