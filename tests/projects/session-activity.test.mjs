@@ -94,8 +94,8 @@ test('shared status badge uses semantic colors, scalable text and native progres
   const component = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
   const badge = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/SessionActivityBadge.ets', import.meta.url), 'utf8');
   assert.doesNotMatch(component, /active-task|进行中/);
-  assert.match(component, /SessionActivityBadge\(/); assert.match(component, /this\.statusDescription\(task\)/);
-  assert.match(component, /minHeight: shortcut \? ComponentMetrics\.touchSize/);
+  assert.match(component, /SessionActivityBadge\(/); assert.match(component, /this\.statusDescription\(\$\$.row.task\)/);
+  assert.match(component, /minHeight: this.shortcut\(\$\$.row\) \? ComponentMetrics\.touchSize/);
   assert.match(badge, /LoadingProgress\(\)/); assert.match(badge, /enableLoading\(this\.foreground\)/);
   assert.match(badge, /fontSize\(ComponentMetrics\.typeCaption\)/); assert.match(badge, /maxLines\(2\)/);
   assert.match(badge, /app.color.warning_color/); assert.match(badge, /app.color.error_color/);

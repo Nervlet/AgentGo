@@ -869,8 +869,8 @@ struct Index {
     this.saveSoon();
   }
 
-  private async changeSessionOrganization(id: string, action: string): Promise<void> {
-    if (this.sessionActionBusy || !this.store) return;
+  private async changeSessionOrganization(id: string, action: string, pinned?: boolean): Promise<void> {
+    if (this.sessionActionBusy || !this.store || (action === 'pin' && pinned === undefined)) return;
     const task = this.tasks.find((item: TaskSession) => item.id === id);
     if (!task) return;
     if (action === 'archive' && (this.voiceTaskId === id || (this.selectedTaskId === id &&
@@ -881,7 +881,7 @@ struct Index {
     try {
       this.store.stage(this.snapshot());
       const result = action === 'pin' ?
-        await ApplicationRuntime.service().execute('pin_session', { sessionId: id, pinned: !task.pinned }, '') :
+        await ApplicationRuntime.service().execute('pin_session', { sessionId: id, pinned }, '') :
         await ApplicationRuntime.service().execute('archive_session', { sessionId: id, archived: action === 'archive' }, '');
       this.toast(result);
     } catch (error) {
@@ -2042,7 +2042,7 @@ struct Index {
           onManageTask: (task: TaskSession) => this.openManagement('task', task.id),
           onSelectTask: (task: TaskSession, shortcut: ProjectSessionShortcut) => this.selectTask(task, shortcut),
           onArchiveTask: (task: TaskSession) => this.changeSessionOrganization(task.id, 'archive'),
-          onTogglePin: (task: TaskSession) => this.changeSessionOrganization(task.id, 'pin')
+          onSetPinned: (task: TaskSession, pinned: boolean) => this.changeSessionOrganization(task.id, 'pin', pinned)
         }).layoutWeight(1).width('100%')
         ProjectSidebarFooter({ onSettings: () => this.openSettings(), onArchives: () => this.openArchives() })
       }.width('100%').height('100%').backgroundColor($r('app.color.sidebar_background'))

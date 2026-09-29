@@ -106,9 +106,9 @@ test('recent rows reuse session navigation and management controls with context 
   const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
   assert.match(source, /this\.sectionRow\('recent', '最近会话'\)/);
   assert.match(source, /row\.kind === 'recent-task'/); assert.match(source, /this\.taskRow\(/);
-  assert.match(source, /if \(shortcut === 'pinned'\)/, 'recent rows must not expose a misleading unpin-only button');
-  assert.match(source, /if \(shortcut\) Text\(context\)/); assert.match(source, /shortcut \? '，' \+ context/);
-  assert.match(source, /\.onSelectTask\(task, shortcut\)/); assert.match(source, /this\.onArchiveTask\(task\)/);
-  assert.match(source, /minHeight: shortcut \? ComponentMetrics\.touchSize/);
-  assert.match(source, /shortcut \+ '-'/); assert.match(source, /\.layoutWeight\(1\)/);
+  assert.match(source, /if \(this.shortcut\(\$\$.row\) === 'pinned'\)/, 'recent rows must not expose a misleading unpin-only button');
+  assert.match(source, /Text\(this.taskContext\(\$\$.row\)\)/); assert.match(source, /'，' \+ this.taskContext\(\$\$.row\)/);
+  assert.match(source, /\.onSelectTask\(task, this.shortcut\(row\)\)/); assert.match(source, /this\.onArchiveTask\(task\)/);
+  assert.match(source, /minHeight: this.shortcut\(\$\$.row\) \? ComponentMetrics\.touchSize/);
+  assert.match(source, /this.shortcut\(\$\$.row\) \+ '-'/); assert.match(source, /\.layoutWeight\(1\)/);
 });

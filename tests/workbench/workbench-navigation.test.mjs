@@ -42,6 +42,21 @@ const models = {
   '../features/settings/model/SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets')
 };
 
+test('sidebar pin commands preserve explicit intent rather than toggling a possibly newer state', async () => {
+  const h = harness(), state = h.open(), id = state.tasks[0].id;
+  for (const current of [true, false]) for (const desired of [false, true]) {
+    h.index.tasks = h.index.tasks.map(task => task.id === id ? { ...task, pinned: current } : task);
+    await h.index.changeSessionOrganization(id, 'pin', desired);
+    assert.deepEqual(h.calls.applicationCommands.at(-1), ['pin_session', { sessionId: id, pinned: desired }, '']);
+    assert.equal(h.index.selectedTaskId, id);
+  }
+  const count = h.calls.applicationCommands.length;
+  await h.index.changeSessionOrganization(id, 'pin');
+  await h.index.changeSessionOrganization('deleted', 'pin', false);
+  h.index.sessionActionBusy = true; await h.index.changeSessionOrganization(id, 'pin', true);
+  assert.equal(h.calls.applicationCommands.length, count);
+});
+
 function fixture() {
   const host = { id: 'dev', name: 'Dev', hostname: 'dev.local', username: 'dev', port: 22, authentication: 'privateKey', isDemo: false };
   const project = model.bindProjectLocation(model.newProject('Project'), host, '~/first');
@@ -108,11 +123,12 @@ function harness() {
     async selectModel(...args) { calls.localSelects.push(args); },
     subscribe() {}, unsubscribe() {}, detach() {}, retryEngine() {}, setForeground() {}, setTools() {}, stop() {}, assertCanForget() {}, forget() {}
   };
-  calls.localSends = []; calls.localSelects = [];
+  calls.localSends = []; calls.localSelects = []; calls.applicationCommands = [];
   const dependencies = {
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
     '../app/ApplicationRuntime': { ApplicationRuntime: {
       configure() {}, workbench: () => new Store(),
+      service: () => ({ execute: async (...args) => { calls.applicationCommands.push(plain(args)); return 'done'; } }),
       settings: () => ({ terminal: () => plain(behavior.terminalPreferences),
         previewTerminal: value => { storage.set('terminalPreferences', plain(value)); index.terminalPreferences = plain(value); },
         saveTerminal: value => { behavior.appearanceSave(value); calls.appearances.push(plain(value));
