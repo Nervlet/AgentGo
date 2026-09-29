@@ -27,12 +27,12 @@ function harness(nextEvent,{eventAfterResume=true}={}){
   close(){this.listener({phase:'closed',message:'closed',fingerprint:'',previousFingerprint:'',keyType:'',generation:1});}
   async send(line){
    const request=JSON.parse(line);let result;
-   if(request.method==='hello')result={protocolVersion:1,version:'0.1.2',sdkReady:true,capabilities:['sessions.resume']};
+   if(request.method==='hello')result={protocolVersion:2,version:'0.1.2',sdkReady:true,capabilities:['sessions.resume']};
    else if(request.method==='session.resume')result={snapshot:running()};
    else if(request.method==='session.subscribe')result={snapshot:running(),replayed:0};
    else throw Error('Unexpected RPC method: '+request.method);
-   let packet=JSON.stringify({v:1,id:request.id,result})+'\n';
-   if(request.method==='session.subscribe'||(request.method==='session.resume'&&eventAfterResume))packet+=JSON.stringify({v:1,event:nextEvent})+'\n';
+   let packet=JSON.stringify({v:2,id:request.id,result})+'\n';
+   if(request.method==='session.subscribe'||(request.method==='session.resume'&&eventAfterResume))packet+=JSON.stringify({v:2,event:nextEvent})+'\n';
    packets.push({method:request.method,packet});
    // A single native poll can return the response and a later live frame together.
    queueMicrotask(()=>this.onData(packet));
@@ -55,7 +55,7 @@ function harness(nextEvent,{eventAfterResume=true}={}){
   './AgentRpcClient':rpcModule,'./AgentSessionCache':{AgentSessionCache:Cache}
  },{setTimeout,clearTimeout,Date,Math});
  AgentRuntime.configure({});const runtime=AgentRuntime.manager();runtime.subscribe(view=>views.push(clone(view)));
- return {runtime,packets,views,emit:event=>channel.onData(JSON.stringify({v:1,event})+'\n')};
+ return {runtime,packets,views,emit:event=>channel.onData(JSON.stringify({v:2,event})+'\n')};
 }
 
 test('event-gap resync and completion in one SSH chunk never roll the Runtime back to running',async t=>{

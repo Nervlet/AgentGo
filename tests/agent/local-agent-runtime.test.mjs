@@ -124,7 +124,7 @@ test('each local turn reloads machine instructions before accepting the draft',a
 });
 
  test('native naming reuses credentials privately, remains idle and persists synchronized title metadata',async()=>{
-  const h=harness();const start=await h.start();await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'message.completed',data:{messageId:'a',text:'登录超时已修复',status:'completed'}}));await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}}));
+  const h=harness();const start=await h.start();await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'message.completed',data:{messageId:'a',text:'登录超时已修复',content:[{type:'text',text:'登录超时已修复'}],status:'completed'}}));await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}}));
   h.task.messages=h.runtime.view(h.task.id).snapshot.messages;const pending=h.runtime.generateTitle(h.task);await tick();await tick();const name=h.commands.find(c=>c.kind==='name');assert.ok(name);assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);assert.match(name.context,/登录/);
   await h.runtime.handle(JSON.stringify({kind:'http',taskId:h.task.id,runId:name.runId,id:name.runId+'-http-1',url:'https://api.deepseek.com/chat/completions',method:'POST'}));assert.equal(h.http.length,1);assert.equal(h.http[0].key.apiKey,'secret-never-in-packet');
   await h.runtime.handle(JSON.stringify({...name,kind:'name.result',title:'修复登录超时'}));assert.equal(await pending,'修复登录超时');

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { messageEventData } from '../helpers/agent-fixtures.mjs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
@@ -17,7 +18,7 @@ const diff = extra => ({ path: 'src/app.ts', patch: '--- a/src/app.ts\n+++ b/src
   added: 1, removed: 1, truncated: false, ...extra });
 const empty = () => ({ sessionId: 'session', cwd: '/work', projectId: 'project', title: 'Task', status: 'idle',
   activeRunId: null, latestSeq: 0, updatedAt: when, messages: [] });
-const event = (state, type, data = {}) => ({ sessionId: 'session', runId: 'run', seq: state.latestSeq + 1, type, time: when, data });
+const event = (state, type, data = {}) => ({ sessionId: 'session', runId: 'run', seq: state.latestSeq + 1, type, time: when, data: messageEventData(type, data) });
 const step = (state, type, data = {}) => native.applyAgentEvent(state, event(state, type, data));
 const start = () => step(empty(), 'run.started', { prompt: 'Explain this screenshot', images: [image()] });
 function freeze(value) {
@@ -49,7 +50,7 @@ function storeHarness() {
   return { store: new WorkbenchStore({}), restart() { values = new Map(durable); return new WorkbenchStore({}); } };
 }
 
-test('tool diff validation bounds persisted wire data and accepts legacy content without a diff', () => {
+test('tool diff validation bounds persisted wire data and accepts tools that do not produce a diff', () => {
   assert.equal(native.validAgentToolDiff(undefined), true);
   assert.equal(native.validAgentToolDiff(diff()), true);
   assert.equal(native.validAgentToolDiff(diff({ patch: '', added: 0, removed: 0, truncated: true })), true);
@@ -59,7 +60,7 @@ test('tool diff validation bounds persisted wire data and accepts legacy content
     assert.equal(native.validAgentToolDiff(invalid), false);
   }
   assert.equal(native.validAgentContent([{ type: 'toolCall', toolCallId: 'edit', diff: diff() }]), true);
-  assert.equal(native.validAgentContent([{ type: 'toolCall', toolCallId: 'legacy' }]), true);
+  assert.equal(native.validAgentContent([{ type: 'toolCall', toolCallId: 'read-tool' }]), true);
   assert.equal(native.validAgentContent([{ type: 'text', text: 'not a tool', diff: diff() }]), false);
   assert.equal(native.validAgentContent([{ type: 'image', mimeType: 'image/png', data: 'YQ==', diff: diff() }]), false);
   const copied = native.copyAgentContent([{ type: 'toolCall', toolCallId: 'edit', diff: diff() }]);

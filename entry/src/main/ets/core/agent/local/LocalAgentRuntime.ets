@@ -112,7 +112,7 @@ export class LocalAgentRuntime {
     if (!this.sessions.has(task.id)) {
       const saved = this.store.load(task.id);
       if (!saved && task.messages.length > 0) throw new Error('全局会话上下文文件缺失，已有聊天记录已保留，请新建会话');
-      const record: LocalAgentRecord = saved ?? { version: 1, taskId: task.id, accountId: '', modelId: '', thinkingLevel: '', context: '[]', receipts: [],
+      const record: LocalAgentRecord = saved ?? { version: 2, taskId: task.id, accountId: '', modelId: '', thinkingLevel: '', context: '[]', receipts: [],
         snapshot: { sessionId: task.id, cwd: '', projectId: '', title: task.title, status: 'idle', activeRunId: null,
           latestSeq: 0, updatedAt: new Date().toISOString(), messages: [] } };
       const session = new LocalSession(record); this.sessions.set(task.id, session);

@@ -165,8 +165,12 @@ test('geometry uses a shared graph width and exact half-row endpoints at any row
   assert.equal(layout.gitGraphWidth([]), 28);
   const upper = { from: 2, to: 2, upper: true, colorIndex: 5 };
   const lower = { from: 0, to: 2, upper: false, colorIndex: 5 };
-  assert.equal(layout.gitGraphEdgePath(upper, 64), 'M 42 0 L 42 32');
-  assert.equal(layout.gitGraphEdgePath(lower, 64), 'M 14 32 C 14 48 42 48 42 64');
-  assert.equal(layout.gitGraphEdgePath({ ...lower, upper: true }, 80), 'M 14 0 C 14 20 42 20 42 40');
-  assert.equal(layout.gitGraphEdgePath(lower, 88, 18, 12), 'M 12 44 C 12 66 48 66 48 88');
+  assert.deepEqual(plain(layout.gitGraphEdgeSegment(upper, 64)),
+    { fromX: 42, fromY: 0, toX: 42, toY: 32, controlFromY: 16, controlToY: 16 });
+  assert.deepEqual(plain(layout.gitGraphEdgeSegment(lower, 64)),
+    { fromX: 14, fromY: 32, toX: 42, toY: 64, controlFromY: 48, controlToY: 48 });
+  assert.deepEqual(plain(layout.gitGraphEdgeSegment({ ...lower, upper: true }, 80)),
+    { fromX: 14, fromY: 0, toX: 42, toY: 40, controlFromY: 20, controlToY: 20 });
+  assert.deepEqual(plain(layout.gitGraphEdgeSegment(lower, 88, 18, 12)),
+    { fromX: 12, fromY: 44, toX: 48, toY: 88, controlFromY: 66, controlToY: 66 });
 });

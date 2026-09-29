@@ -60,7 +60,7 @@ export function pinnedSessionRows(hosts: HostProfile[], projects: ProjectProfile
     });
 }
 
-/** Sort a view, never the owning array: pins and legacy ties retain their established order. */
+/** Sort a view, never the owning array: pins and equal-order sessions retain their established order. */
 export function sentSessionOrder(tasks: TaskSession[]): TaskSession[] {
   const positions = new Map<string, number>();
   tasks.forEach((task: TaskSession, index: number) => positions.set(task.id, index));

@@ -49,6 +49,7 @@ export function validAgentMessage(message: AgentMessage): boolean {
   return !!message && typeof message.id === 'string' && !!message.id && typeof message.text === 'string' &&
     typeof message.runId === 'string' && !!message.runId && (message.role === 'user' || message.role === 'assistant') &&
     typeof message.createdAt === 'string' && validAgentImages(message.images) && validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
+    (message.role !== 'assistant' || (Array.isArray(message.content) && message.status !== undefined)) &&
     (message.error === undefined || typeof message.error === 'string') &&
     (message.piEntryId === undefined || (typeof message.piEntryId === 'string' && !!message.piEntryId && message.piEntryId.length <= 160));
 }
@@ -140,11 +141,6 @@ function completedContent(messages: AgentMessage[], message: AgentMessage, conte
 function inputPreview(input: Object | undefined): string {
   const value = typeof input === 'string' ? input : JSON.stringify(input ?? {});
   return value.length > 8000 ? value.slice(0, 8000) + '\n…' : value;
-}
-
-function contentIndex(content: AgentContentBlock[], type: 'text' | 'thinking'): number {
-  for (let index = content.length - 1; index >= 0; index -= 1) if (content[index].type === type) return index;
-  return 0;
 }
 
 function settleRun(messages: AgentMessage[], runId: string, status: AgentMessageStatus, error?: string): void {
@@ -240,53 +236,44 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
       (event.type === 'message.delta' ? typeof data.delta !== 'string' : typeof data.text !== 'string') ||
       !validAgentContent(data.content) || !validAgentMessageStatus(data.status) ||
       (data.error !== undefined && typeof data.error !== 'string') ||
-      (data.contentIndex !== undefined && (!Number.isInteger(data.contentIndex) || data.contentIndex < 0 || data.contentIndex >= 1024)) ||
-      (data.contentType !== undefined && data.contentType !== 'text' && data.contentType !== 'thinking')) {
+      (event.type === 'message.delta' ? (!Number.isInteger(data.contentIndex) || data.contentIndex! < 0 || data.contentIndex! >= 1024 ||
+        (data.contentType !== 'text' && data.contentType !== 'thinking')) :
+        (!Array.isArray(data.content) || !['completed', 'failed', 'interrupted'].includes(data.status ?? '')))) {
       throw new Error('远端消息内容无效，需要重新同步');
     }
     if (event.type === 'message.delta' && !data.delta) return next;
     let message = messages.find((item: AgentMessage) => item.id === data.messageId);
     if (message && (message.runId !== event.runId || message.role !== 'assistant')) throw new Error('远端消息标识冲突，需要重新同步');
     if (!message) {
-      message = { id: data.messageId, role: 'assistant', text: '', runId: event.runId ?? '', createdAt: event.time };
+      message = { id: data.messageId, role: 'assistant', text: '', content: [], status: 'streaming', runId: event.runId ?? '', createdAt: event.time };
       messages.push(message);
     }
     if (event.type === 'message.delta') {
       message.status = 'streaming';
-      if (data.contentIndex !== undefined || data.contentType !== undefined || message.content) {
-        const type = data.contentType ?? 'text';
-        const content = message.content ?? (message.text ? [{ type: 'text', text: message.text } as AgentContentBlock] : []);
-        const index = data.contentIndex ?? contentIndex(content, type);
-        while (content.length <= index) content.push({ type: 'text', text: '' });
-        const previousBlock = content[index];
-        if (previousBlock.type !== type && (previousBlock.type !== 'text' || !!previousBlock.text))
-          throw new Error('远端消息块标识冲突，需要重新同步');
-        content[index] = { type, text: (previousBlock.text ?? '') + (data.delta ?? '') };
-        message.content = content; message.text = textContent(content);
-      } else message.text += data.delta ?? '';
+      const type = data.contentType!;
+      const content = message.content!;
+      const index = data.contentIndex!;
+      while (content.length <= index) content.push({ type: 'text', text: '' });
+      const previousBlock = content[index];
+      if (previousBlock.type !== type && (previousBlock.type !== 'text' || !!previousBlock.text))
+        throw new Error('远端消息块标识冲突，需要重新同步');
+      content[index] = { type, text: (previousBlock.text ?? '') + data.delta! };
+      message.text = textContent(content);
     } else {
-      if (data.content !== undefined) {
-        message.content = completedContent(messages, message, data.content.length === 0 && data.text ?
-          [{ type: 'text', text: data.text }] : data.content);
-        // A tool result may arrive before its assistant message is replayed. Adopt it once.
-        const adopted: string[] = [];
-        const adoptedRunId = message.runId;
-        message.content.forEach((block: AgentContentBlock): void => {
-          if (block.type !== 'toolCall') return;
-          adopted.push('tool-' + adoptedRunId + '-' + block.toolCallId);
-          adopted.push('tool-' + block.toolCallId);
-        });
-        for (let index = messages.length - 1; index >= 0; index -= 1) {
-          if (messages[index] !== message && messages[index].runId === message.runId && adopted.includes(messages[index].id))
-            messages.splice(index, 1);
-        }
-        message.text = textContent(message.content);
-      } else {
-        message.text = data.text ?? '';
-        if (message.content) message.content = [{ type: 'text', text: message.text } as AgentContentBlock]
-          .concat(message.content.filter((block: AgentContentBlock) => block.type !== 'text'));
+      message.content = completedContent(messages, message, data.content!);
+      // A tool result may arrive before its assistant message is replayed. Adopt it once.
+      const adopted: string[] = [];
+      const adoptedRunId = message.runId;
+      message.content.forEach((block: AgentContentBlock): void => {
+        if (block.type !== 'toolCall') return;
+        adopted.push('tool-' + adoptedRunId + '-' + block.toolCallId);
+      });
+      for (let index = messages.length - 1; index >= 0; index -= 1) {
+        if (messages[index] !== message && messages[index].runId === message.runId && adopted.includes(messages[index].id))
+          messages.splice(index, 1);
       }
-      message.status = data.status === 'failed' || data.status === 'interrupted' ? data.status : data.error ? 'failed' : 'completed';
+      message.text = textContent(message.content);
+      message.status = data.status;
       message.error = data.error;
       if (!visibleMessage(message)) messages.splice(messages.indexOf(message), 1);
     }
@@ -318,6 +305,8 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     settleRun(messages, event.runId ?? '', status, data.message ?? '远端执行中断');
     next.status = status; next.activeRunId = null;
     next.lastError = { code: data.code ?? 'REMOTE_ERROR', message: data.message ?? '远端执行中断' };
+  } else if (event.type !== 'session.created' && event.type !== 'session.forked') {
+    throw new Error('远端事件类型不再支持，需要重新同步');
   }
   return next;
 }

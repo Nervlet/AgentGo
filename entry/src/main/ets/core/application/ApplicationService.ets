@@ -16,8 +16,8 @@ import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
 import { supportsLocalProvider } from '../agent/local/LocalModelPolicy';
 import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 import { HostProfile } from '../ssh/HostProfile';
-import { PersistedWorkbench, TaskSession, ProjectProfile, isGlobalTask, newGlobalTask, newProject, bindProjectLocation, newProjectTask } from '../workspace/WorkbenchModels';
-import { copyTaskSession, renameTask, setTaskArchived, setTaskPinned } from '../workspace/WorkbenchManagement';
+import { PersistedWorkbench, TaskSession, ProjectProfile, isGlobalTask, newGlobalTask, newProjectTask } from '../workspace/WorkbenchModels';
+import { renameTask, setTaskArchived, setTaskPinned } from '../workspace/WorkbenchManagement';
 import { AppAppearance, AppTheme, AppAccent, validAppAppearance } from '../settings/AppAppearance';
 import { TerminalPreferences, validTerminalPreferences } from '../settings/TerminalPreferences';
 interface FindTarget { kind: string; id: string; name: string; hostId?: string; projectId?: string; directory?: string; status?: string; sessionId?: string; sourceSessionId?: string; }

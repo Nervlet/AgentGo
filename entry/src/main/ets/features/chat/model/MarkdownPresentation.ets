@@ -105,7 +105,7 @@ export class ChatMessageState {
     this.changedFiles = this.kind === 'process' ? processFileChanges(items) : [];
     this.summary = this.kind === 'process' ? processSummary(items, this.running, this.changedFiles.length) : '';
     this.items = updateContentBlocks(this.items, items);
-    const content: AgentContentBlock[] = message.content ?? [{ type: 'text', text: message.text }];
+    const content: AgentContentBlock[] = message.kind === 'process' ? [] : message.content ?? [];
     this.blocks = updateContentBlocks(this.blocks, content.map((block: AgentContentBlock, index: number): ConversationProcessItem => {
       return { id: message.id + ':' + index, block, time: message.time };
     }));

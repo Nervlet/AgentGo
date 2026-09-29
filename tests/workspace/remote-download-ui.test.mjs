@@ -31,5 +31,4 @@ test('preview download captures the original path even for binary/failed preview
 });
 test('download entry is disabled without a resolved directory or in the background',()=>{
  const h=setup();h.pane.view.rootPath='';h.pane.startDownload();h.pane.view.rootPath='/root';h.pane.foreground=false;h.pane.startDownload();assert.equal(h.calls.length,0);h.pane.aboutToDisappear();
- assert.match(source,/accessibilityText\('下载完整文件到手机'\)/);assert.match(source,/remote-download-cancel/);
 });

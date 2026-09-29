@@ -7,10 +7,10 @@ const { conversationDisplayMessages: display, toolInputPreview } = presentation;
 const { updateChatMessages } = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
   { './ConversationPresentation': presentation }, { Observed: target => target });
 const plain = value => JSON.parse(JSON.stringify(value));
-const msg = (id, role, text = '', extra = {}) => ({ id, role, text, time: '10:00', ...extra });
+const msg = (id, role, text = '', extra = {}) => ({ id, role, text, content: [{ type: 'text', text }], status: 'completed', time: '10:00', ...extra });
 const tool = (id, status = 'completed') => ({ type: 'toolCall', toolCallId: id, toolName: 'read', input: '{"path":"README.md"}', output: 'Contents', status });
 
-test('legacy empty assistant envelopes cannot reserve gaps between the introduction and final answer', () => {
+test('empty streaming assistant envelopes cannot reserve gaps between the introduction and final answer', () => {
   const source = [msg('u', 'user', 'Inspect project'), msg('intro', 'assistant', 'I will inspect it'),
     ...Array.from({ length: 26 }, (_, n) => msg('empty-' + n, 'assistant')),
     msg('final', 'assistant', 'Project summary')];
@@ -20,7 +20,7 @@ test('legacy empty assistant envelopes cannot reserve gaps between the introduct
   assert.equal(rows[1].items[0].block.text, 'I will inspect it');
   assert.equal(JSON.stringify(source), before, 'presentation must not rewrite saved history');
   assert.equal(display([msg('empty', 'assistant'), msg('spaces', 'assistant', ' \n')]).length, 0);
-  assert.equal(display([msg('legacy', 'assistant', 'Saved answer', { content: [] })])[0].text, 'Saved answer');
+  assert.equal(display([msg('invalid', 'assistant', 'Obsolete plain text', { content: [] })]).length, 0);
 });
 
 test('a turn keeps ordered thinking and tools in process while rendering only its trailing final answer', () => {

@@ -22,7 +22,7 @@ test('timeouts, cancellation and worker errors settle without affecting the sess
   const server=createServer((req,res)=>{auth=req.headers.authorization;let body='';req.on('data',d=>body+=d);req.on('end',()=>{requestBody=JSON.parse(body);res.writeHead(200,{'content-type':'text/event-stream'});
    res.end('data: '+JSON.stringify({id:'title-test',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta:{role:'assistant',content:'修复登录超时'},finish_reason:null}]})+'\n\ndata: '+JSON.stringify({id:'title-test',object:'chat.completion.chunk',choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n');});});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>{server.closeAllConnections();server.close(r);}));
-  const h=fixture(t);const run=h.store.begin('s','req','修复登录超时',params.model);h.store.append('s',run,'message.completed',{messageId:'assistant',text:'已完成修复',status:'completed'});h.store.append('s',run,'run.completed',{});
+  const h=fixture(t);const run=h.store.begin('s','req','修复登录超时',params.model);h.store.append('s',run,'message.completed',{messageId:'assistant',text:'已完成修复',content:[{type:'text',text:'已完成修复'}],status:'completed'});h.store.append('s',run,'run.completed',{});
   const service=new SessionTitleService(h.store);t.after(()=>service.close());
   const result=await service.generate({...params,model:{...params.model,baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'}});
   assert.equal(result.title,'修复登录超时');assert.equal(auth,'Bearer not-a-real-secret');assert.equal(requestBody.tools,undefined);assert.match(JSON.stringify(requestBody.messages),/修复登录超时/);assert.equal(h.store.snapshot('s').title,'原名称');

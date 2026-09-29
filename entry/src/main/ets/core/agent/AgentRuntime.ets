@@ -264,8 +264,8 @@ export class AgentRuntime {
     const operation = Promise.resolve().then(async (): Promise<void> => {
       try {
         if (!rpc) throw new Error('Agent 连接已失效');
-        const hello = await rpc.request('hello', { protocolVersion: 1 }, 5000);
-        if (hello.protocolVersion !== 1) throw new Error('远端协议不兼容');
+        const hello = await rpc.request('hello', { protocolVersion: 2 }, 5000);
+        if (hello.protocolVersion !== 2) throw new Error('远端协议不兼容');
         if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
         // A live socket does not settle an earlier event gap. Retry that read on explicit entry/foreground only.
         if (session.stateUncertain) await this.synchronize(session);
@@ -462,10 +462,10 @@ export class AgentRuntime {
     if (session.generation !== generation) throw new Error('连接已取消');
     this.timing(generation, 'ssh-ready', Date.now() - sshStarted);
     const helloStarted = Date.now();
-    const hello = await this.attachedRequest(session, 'hello', { protocolVersion: 1 });
+    const hello = await this.attachedRequest(session, 'hello', { protocolVersion: 2 });
     this.timing(generation, 'agent-hello', Date.now() - helloStarted);
     if (session.generation !== generation) throw new Error('连接已取消');
-    if (hello.protocolVersion !== 1) throw new Error('远端协议不兼容');
+    if (hello.protocolVersion !== 2) throw new Error('远端协议不兼容');
     if (hello.version !== installation.version) {
       if (!allowUpgrade) throw new Error('远端升级未完成，请结束任务后重试');
       await rpc.request('server.shutdownIfIdle', {});

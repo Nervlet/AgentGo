@@ -37,11 +37,6 @@ function taskVisible(task: TaskSession, projects: ProjectProfile[]): boolean {
     project.id === task.projectId && project.archived !== true));
 }
 
-/** Historical sessions with a removed connection remain discoverable. */
-export function activeWorkbenchTasks(state: PersistedWorkbench): TaskSession[] {
-  return state.tasks.filter((task: TaskSession) => taskVisible(task, state.projects));
-}
-
 function updatedState(state: PersistedWorkbench, tasks: TaskSession[], projects: ProjectProfile[],
   workspaces: ProjectWorkspace[] = state.workspaces): PersistedWorkbench {
   const current = tasks.find((task: TaskSession) => task.id === state.selectedTaskId);

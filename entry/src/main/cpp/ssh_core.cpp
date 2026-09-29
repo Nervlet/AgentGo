@@ -41,17 +41,13 @@ napi_value Create(napi_env env, napi_callback_info info) {
 napi_value CreateData(napi_env env, napi_callback_info info, nervlet::ssh::Session::Mode mode) {
     size_t argc = 5; napi_value args[5]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     const bool upload = mode == nervlet::ssh::Session::Mode::Upload;
-    if (upload ? (argc != 4 && argc != 5) : argc != 3) return number(env, 0);
+    if (upload ? argc != 5 : argc != 3) return number(env, 0);
     uint64_t resumeOffset = 0;
-    if (upload && argc == 5) {
-        napi_valuetype type;
-        if (napi_typeof(env, args[4], &type) != napi_ok) return number(env, 0);
-        if (type != napi_undefined) {
-            double value = 0;
-            if (napi_get_value_double(env, args[4], &value) != napi_ok || !std::isfinite(value) ||
-                value < 0 || value > 9007199254740991.0 || std::floor(value) != value) return number(env, 0);
-            resumeOffset = static_cast<uint64_t>(value);
-        }
+    if (upload) {
+        double value = 0;
+        if (napi_get_value_double(env, args[4], &value) != napi_ok || !std::isfinite(value) ||
+            value < 0 || value > 9007199254740991.0 || std::floor(value) != value) return number(env, 0);
+        resumeOffset = static_cast<uint64_t>(value);
     }
     auto host = stringArg(env, args[0], 253), target = stringArg(env, args[2], mode == nervlet::ssh::Session::Mode::Upload ? 4096 : 65536);
     int port = intArg(env, args[1]);

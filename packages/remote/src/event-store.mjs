@@ -5,9 +5,12 @@ import { EventEmitter } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import { fail, identifier, text } from './errors.mjs';
 import { privateDirectory, canonicalCwd, durableAppend } from './paths.mjs';
-import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS, boundRestoredConversation, planToolPreviewTrim } from './conversation-content.mjs';
+import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS, planToolPreviewTrim } from './conversation-content.mjs';
 
 const finished = new Set(['run.completed','run.failed','run.stopped','run.interrupted']);
+const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.toolPreviews', 'session.queue',
+  'session.usage', 'session.activity', 'session.forked', 'run.started', 'message.user', 'message.context',
+  'message.delta', 'message.completed', 'tool.started', 'tool.output', 'tool.completed']);
 export class EventStore extends EventEmitter {
   constructor(dataDir) {
     super(); this.root = privateDirectory(path.join(dataDir, 'sessions')); this.sessions = new Map();
@@ -30,12 +33,13 @@ export class EventStore extends EventEmitter {
         if (!line) continue;
         let event; try { event = JSON.parse(line); } catch { fail('STATE_CORRUPT', '运行记录损坏，未自动重试任务'); }
         if (!event || typeof event.data !== 'object' || event.data === null || (record.snapshot.latestSeq === 0 && event.type !== 'session.created') || event.sessionId !== item.name || event.seq !== record.snapshot.latestSeq + 1) fail('STATE_CORRUPT', '运行事件顺序损坏');
+        if (record.snapshot.latestSeq === 0 && event.data.format !== 2) fail('STATE_VERSION', '远端会话数据版本不再支持，原始记录未修改');
         this.apply(record, event); record.events.push(event);
       }
       record.bytes = end + 1;
+      if (Buffer.byteLength(JSON.stringify(record.snapshot)) > 3*1024*1024) fail('STATE_LIMIT', '远端会话内容过大，原始记录未修改');
       if (buffer.length !== end + 1) fs.truncateSync(file, end + 1);
       if (!record.snapshot.cwd) continue; // discard only an incomplete final write
-      if (boundRestoredConversation(record.snapshot)) record.projectedThroughSeq=record.snapshot.latestSeq;
       this.sessions.set(item.name, record);
     }
   }
@@ -47,9 +51,7 @@ export class EventStore extends EventEmitter {
   snapshot(sessionId) { return structuredClone(this.record(sessionId).snapshot); }
   eventsAfter(sessionId, afterSeq) {
     const record=this.record(sessionId);
-    // Replaying a pre-upgrade journal would rebuild the oversized projection on
-    // the phone again. The authoritative bounded snapshot replaces old cursors.
-    return afterSeq < (record.projectedThroughSeq ?? 0) ? [] : record.events.filter(event=>event.seq > afterSeq);
+    return record.events.filter(event=>event.seq > afterSeq);
   }
   list() { return [...this.sessions.values()].map(({snapshot:s}) => ({sessionId:s.sessionId,cwd:s.cwd,projectId:s.projectId,title:s.title,status:s.status,latestSeq:s.latestSeq,updatedAt:s.updatedAt})); }
   ensure(params) {
@@ -59,7 +61,7 @@ export class EventStore extends EventEmitter {
     if (existing) { if (existing.snapshot.cwd !== cwd) fail('SESSION_CONFLICT', '此会话已绑定其他目录'); return this.snapshot(sessionId); }
     if (this.sessions.size >= 200) fail('CAPACITY_EXCEEDED', '远端会话数量达到当前版本上限');
     privateDirectory(this.directory(sessionId)); this.sessions.set(sessionId, this.emptyRecord(sessionId));
-    try { this.append(sessionId, null, 'session.created', { cwd, projectId: typeof params.projectId === 'string' ? params.projectId.slice(0,200) : '', title: typeof params.title === 'string' ? params.title.slice(0,200) : path.basename(cwd) }); }
+    try { this.append(sessionId, null, 'session.created', { format: 2, cwd, projectId: typeof params.projectId === 'string' ? params.projectId.slice(0,200) : '', title: typeof params.title === 'string' ? params.title.slice(0,200) : path.basename(cwd) }); }
     catch(error) { this.sessions.delete(sessionId); throw error; }
     return this.snapshot(sessionId);
   }
@@ -88,6 +90,7 @@ export class EventStore extends EventEmitter {
     return {sessionId, deleted:true};
   }
   append(sessionId, runId, type, data) {
+    if (!eventTypes.has(type)) fail('INVALID_EVENT', '不支持的会话事件');
     const record = this.record(sessionId);
     const event = { sessionId, runId, seq: record.snapshot.latestSeq + 1, type, time: new Date().toISOString(), data };
     const size = Buffer.byteLength(JSON.stringify(event)) + 1;
@@ -112,8 +115,9 @@ export class EventStore extends EventEmitter {
   }
   apply(record, event) {
     const s = record.snapshot, d = event.data;
-    if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;} s.latestSeq = event.seq; s.updatedAt = event.time;
-    if (event.type === 'session.created') { Object.assign(s, d); }
+    s.latestSeq = event.seq; s.updatedAt = event.time;
+    if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;}
+    else if (event.type === 'session.created') { Object.assign(s, {cwd:d.cwd,projectId:d.projectId,title:d.title}); }
     else if(event.type==='session.toolPreviews') {
       for(const patch of d.previews) {
         const block=s.messages.find(message=>message.id===patch.messageId)?.content?.find(block=>block.type==='toolCall'&&block.toolCallId===patch.toolCallId);
@@ -143,50 +147,43 @@ export class EventStore extends EventEmitter {
       if (typeof d.delta !== 'string' || !d.delta) return;
       const message = this.assistantMessage(s, event, d.messageId);
       message.status = 'streaming';
-      if (d.contentType || Number.isInteger(d.contentIndex) || message.content) {
-        message.content ??= message.text ? [{type:'text',text:message.text}] : [];
-        const kind = d.contentType === 'thinking' ? 'thinking' : 'text';
-        const index = Number.isInteger(d.contentIndex) ? d.contentIndex : Math.max(0, message.content.findLastIndex(block => block.type === kind));
-        if (index < 0 || index >= MAX_CONTENT_BLOCKS) fail('STATE_LIMIT', '消息内容块数量达到上限');
-        while (message.content.length <= index) message.content.push({type:'text',text:''});
-        if (message.content[index].type !== kind) message.content[index] = {type:kind,text:''};
-        message.content[index].text = (message.content[index].text ?? '') + d.delta;
-        message.text = contentText(message.content);
-      } else message.text += d.delta;
+      if (!['text','thinking'].includes(d.contentType) || !Number.isInteger(d.contentIndex) || d.contentIndex < 0 || d.contentIndex >= MAX_CONTENT_BLOCKS)
+        fail('INVALID_EVENT', '消息缺少有效的内容块标识');
+      const kind = d.contentType, index = d.contentIndex;
+      while (message.content.length <= index) message.content.push({type:'text',text:''});
+      if (message.content[index].type !== kind) message.content[index] = {type:kind,text:''};
+      message.content[index].text = (message.content[index].text ?? '') + d.delta;
+      message.text = contentText(message.content);
     } else if (event.type === 'message.completed') {
       const message = this.assistantMessage(s, event, d.messageId);
-      if (Array.isArray(d.content)) {
-        const previousTools = new Map(s.messages.filter(item => item.runId === event.runId).flatMap(item => item.content ?? [])
-          .filter(block => block.type === 'toolCall').map(block => [block.toolCallId, block]));
-        const content = conversationContent(d.content);
-        if (!content.length && d.text) content.push({type:'text',text:d.text});
-        for (const block of content) {
-          if (block.type !== 'toolCall') continue;
-          const previous = previousTools.get(block.toolCallId);
-          if (previous) {
-            if (previous.status && previous.status !== 'running') block.status = previous.status;
-            if(previous.diff)block.diff=structuredClone(previous.diff);
-            if (previous.output !== undefined) block.output = previous.output;
-            if (block.input === undefined && previous.input !== undefined) block.input = previous.input;
-          }
+      if (!Array.isArray(d.content) || !['completed','failed','interrupted'].includes(d.status)) fail('INVALID_EVENT', '消息缺少内容块或完成状态');
+      const previousTools = new Map(s.messages.filter(item => item.runId === event.runId).flatMap(item => item.content ?? [])
+        .filter(block => block.type === 'toolCall').map(block => [block.toolCallId, block]));
+      const content = conversationContent(d.content);
+      for (const block of content) {
+        if (block.type !== 'toolCall') continue;
+        const previous = previousTools.get(block.toolCallId);
+        if (previous) {
+          if (previous.status && previous.status !== 'running') block.status = previous.status;
+          if(previous.diff)block.diff=structuredClone(previous.diff);
+          if (previous.output !== undefined) block.output = previous.output;
+          if (block.input === undefined && previous.input !== undefined) block.input = previous.input;
         }
-        const toolIds = new Set(content.filter(block => block.type === 'toolCall').map(block => block.toolCallId));
-        for (const block of message.content ?? []) if (block.type === 'toolCall' && !toolIds.has(block.toolCallId)) content.push(block);
-        if (content.length > MAX_CONTENT_BLOCKS) fail('STATE_LIMIT', '消息内容块数量达到上限');
-        message.content = content;message.text = contentText(content);
-        // Older tool events can arrive before their assistant envelope. Adopt their
-        // execution state once, instead of leaving a duplicate synthetic message.
-        s.messages = s.messages.filter(item => item === message || item.runId !== event.runId ||
-          !item.id.startsWith('tool-') || !item.content?.every(block => block.type === 'toolCall' && toolIds.has(block.toolCallId)));
-      } else {
-        message.text = typeof d.text === 'string' ? d.text : '';
-        if (message.content) message.content = [{type:'text',text:message.text},...message.content.filter(block => block.type !== 'text')];
       }
-      message.status = ['failed','interrupted'].includes(d.status) ? d.status : d.error ? 'failed' : 'completed';
+      const toolIds = new Set(content.filter(block => block.type === 'toolCall').map(block => block.toolCallId));
+      for (const block of message.content) if (block.type === 'toolCall' && !toolIds.has(block.toolCallId)) content.push(block);
+      if (content.length > MAX_CONTENT_BLOCKS) fail('STATE_LIMIT', '消息内容块数量达到上限');
+      message.content = content;message.text = contentText(content);
+      // Tool execution can precede completion of its assistant envelope. Adopt
+      // its execution state once, without leaving a duplicate synthetic message.
+      s.messages = s.messages.filter(item => item === message || item.runId !== event.runId ||
+        !item.id.startsWith('tool-') || !item.content?.every(block => block.type === 'toolCall' && toolIds.has(block.toolCallId)));
+      message.status = d.status;
       if (typeof d.error === 'string' && d.error) message.error = d.error;else delete message.error;
       if (!hasConversationContent(message)) s.messages = s.messages.filter(item => item !== message);
     } else if (event.type.startsWith('tool.')) {
-      if (!['tool.started','tool.output','tool.completed'].includes(event.type) || typeof d.toolCallId !== 'string' || !d.toolCallId) return;
+      if (!['tool.started','tool.output','tool.completed'].includes(event.type) || typeof d.toolCallId !== 'string' || !d.toolCallId)
+        fail('INVALID_EVENT', '工具事件无效');
       let message = s.messages.find(item => item.runId === event.runId && item.content?.some(block => block.type === 'toolCall' && block.toolCallId === d.toolCallId));
       if (!message) {
         message = this.assistantMessage(s, event, 'tool-' + event.runId + '-' + d.toolCallId);
@@ -215,11 +212,11 @@ export class EventStore extends EventEmitter {
         for (const block of message.content ?? []) if (block.type === 'toolCall' && block.status === 'running') block.status = event.type === 'run.failed' ? 'failed' : 'interrupted';
       }
       s.messages = s.messages.filter(message => message.role !== 'assistant' || hasConversationContent(message));
-    }
+    } else fail('INVALID_EVENT', '不支持的会话事件，原始记录未修改');
   }
   assistantMessage(snapshot, event, id) {
     let message = snapshot.messages.find(item => item.id === id && item.runId === event.runId);
-    if (!message) { message = {id,role:'assistant',text:'',runId:event.runId,createdAt:event.time};snapshot.messages.push(message); }
+    if (!message) { message = {id,role:'assistant',text:'',content:[],status:'streaming',runId:event.runId,createdAt:event.time};snapshot.messages.push(message); }
     return message;
   }
   requestHash(prompt, model, operation='prompt', images=[]) { return createHash('sha256').update(JSON.stringify({prompt,model,...(images.length?{images}:{}),...(operation==='compact'?{operation}:{})})).digest('hex'); }
@@ -235,7 +232,7 @@ export class EventStore extends EventEmitter {
     const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');if(this.sessions.has(sessionId)||fs.existsSync(this.directory(sessionId)))fail('SESSION_CONFLICT','目标会话已存在');
     if(this.sessions.size>=200)fail('CAPACITY_EXCEEDED','远端会话数量达到当前版本上限');
     const record=this.emptyRecord(sessionId);const time=new Date().toISOString();
-    const events=[{sessionId,runId:null,seq:1,type:'session.created',time,data:{cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200)}},{sessionId,runId:null,seq:2,type:'session.forked',time,data:{messages,fork}}];
+    const events=[{sessionId,runId:null,seq:1,type:'session.created',time,data:{format:2,cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200)}},{sessionId,runId:null,seq:2,type:'session.forked',time,data:{messages,fork}}];
     for(const event of events){this.apply(record,event);record.events.push(event);}
     if(Buffer.byteLength(JSON.stringify(record.snapshot))>2*1024*1024)fail('STATE_LIMIT','会话内容较多，无法创建分支');
     privateDirectory(stage);for(const event of events)durableAppend(path.join(stage,'events.jsonl'),event);

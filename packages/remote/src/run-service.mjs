@@ -151,7 +151,7 @@ export class RunService {
     this.mutating.add(source.sessionId);this.mutating.add(target);
     const stage=this.store.directory(target)+'.fork-'+randomUUID();
     try{
-      await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,entryId:message.piEntryId,userMessages:source.messages.filter(item=>item.role==='user').map(item=>item.text),userIndex:source.messages.slice(0,index).filter(item=>item.role==='user').length});
+      await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,entryId:message.piEntryId});
       const draft=message.text;const fork={sourceSessionId:source.sessionId,messageId,draft};
       const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},source.messages.slice(0,index),fork);
       return {snapshot,draft,duplicate:false};

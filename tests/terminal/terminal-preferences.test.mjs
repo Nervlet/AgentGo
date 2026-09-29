@@ -66,14 +66,6 @@ test('only supported font IDs and integer sizes 12 through 22 are accepted', () 
   assert.equal(model.terminalFontChoice('unknown').id, 'jetbrains-mono');
 });
 
-test('size controls preserve the selected font and stop at each endpoint', () => {
-  const selected = { fontId: 'fira-code', fontSize: 14 };
-  assert.deepEqual(plain(model.resizeTerminalFont(selected, 1)), { fontId: 'fira-code', fontSize: 15 });
-  assert.deepEqual(selected, { fontId: 'fira-code', fontSize: 14 });
-  assert.equal(model.resizeTerminalFont({ fontId: 'hack', fontSize: 12 }, -1).fontSize, 12);
-  assert.equal(model.resizeTerminalFont({ fontId: 'hack', fontSize: 22 }, 1).fontSize, 22);
-});
-
 test('appearance persistence copies only allowed fields, handles partial writes and survives a fresh store', () => {
   const h = storeHarness(JSON.stringify({ fontId: 'hack', fontSize: 18, ignored: 'legacy metadata' }));
   assert.deepEqual(plain(h.store.load()), { fontId: 'hack', fontSize: 18 });

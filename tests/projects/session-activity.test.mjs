@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const activity = loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets');
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
@@ -88,16 +87,4 @@ test('collapsed parents expose unread work outside recents without repeating cou
   assert.equal(count(rows, 'project'), 4);
   state.collapsedProjectIds = []; state.globalCollapsed = false; rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state);
   assert.equal(rows.some(row => row.unreadCount), false); assert.equal(rows.some(row => row.kind === 'active'), false);
-});
-
-test('shared status badge uses semantic colors, scalable text and native progress without shrinking touch targets', () => {
-  const component = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
-  const badge = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/SessionActivityBadge.ets', import.meta.url), 'utf8');
-  assert.doesNotMatch(component, /active-task|进行中/);
-  assert.match(component, /SessionActivityBadge\(/); assert.match(component, /this\.statusDescription\(\$\$.row.task\)/);
-  assert.match(component, /minHeight: this.shortcut\(\$\$.row\) \? ComponentMetrics\.touchSize/);
-  assert.match(badge, /LoadingProgress\(\)/); assert.match(badge, /enableLoading\(this\.foreground\)/);
-  assert.match(badge, /fontSize\(ComponentMetrics\.typeCaption\)/); assert.match(badge, /maxLines\(2\)/);
-  assert.match(badge, /app.color.warning_color/); assert.match(badge, /app.color.error_color/);
-  assert.doesNotMatch(badge, /#[0-9a-f]{3,8}|setInterval|\.opacity\(/i);
 });

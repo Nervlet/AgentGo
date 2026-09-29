@@ -9,7 +9,7 @@ import { startDaemon, VERSION } from './daemon.mjs';
 const self=fileURLToPath(import.meta.url);
 const args=process.argv.slice(2);
 if(args[0]==='--version'){process.stdout.write(VERSION+'\n');}
-else if(args[0]==='health'){process.stdout.write(JSON.stringify({version:VERSION,node:process.versions.node,platform:process.platform,arch:process.arch,protocolVersion:1})+'\n');}
+else if(args[0]==='health'){process.stdout.write(JSON.stringify({version:VERSION,node:process.versions.node,platform:process.platform,arch:process.arch,protocolVersion:2})+'\n');}
 else {
   const dataIndex=args.indexOf('--data-dir');
   const environmentIndex=args.indexOf('--environment');

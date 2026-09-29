@@ -51,9 +51,9 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
       if (featureResult !== undefined) return featureResult;
       if(method==='hello'){
         if(blockNextHello){blockNextHello=false;return new Promise((resolve,reject)=>{
-          releaseHello=()=>resolve({protocolVersion:1,version:'0.1.2',capabilities});rejectHello=reject;this.rejectHello=reject;
+          releaseHello=()=>resolve({protocolVersion:2,version:'0.1.2',capabilities});rejectHello=reject;this.rejectHello=reject;
         });}
-        return {protocolVersion:1,version:'0.1.2',capabilities};
+        return {protocolVersion:2,version:'0.1.2',capabilities};
       }
       if(method==='session.resume'){await snapshotGate;for(const event of resumeEvents)this.emit(event);if(closeDuringResume){this.channel.finish({exitCode:0,stderr:'',stdout:''});this.channel.listener({phase:'closed',message:'closed'});}return {snapshot:normalize(snapshot)};}
       if(method==='session.subscribe')return {snapshot:normalize(snapshot)};
@@ -600,7 +600,7 @@ test('cancel during a missing-installation fallback cannot launch the repaired b
 test('snapshot and live events received together preserve the first new run and following output', async () => {
   const time='2026-09-11T00:00:00Z';
   const started={sessionId:task.id,runId:'r1',seq:1,type:'run.started',time,data:{requestId:'q1',prompt:'Read file'}};
-  const message={sessionId:task.id,runId:'r1',seq:2,type:'message.delta',time,data:{messageId:'m1',delta:'Latest output'}};
+  const message={sessionId:task.id,runId:'r1',seq:2,type:'message.delta',time,data:{messageId:'m1',delta:'Latest output',contentIndex:0,contentType:'text'}};
   const h=harness({capabilities:['sessions.resume'],resumeEvents:[started,message,message]});
   await h.runtime.connect(task,host);
   const view=h.runtime.view(task.id);
@@ -1182,9 +1182,11 @@ test('image send passes explicit vision references and keeps local preview paths
  assert.equal(JSON.stringify(request.params).includes('/app/chat-attachments'),false);
  assert.equal(h.records.get(task.id).pending,undefined);
 });
-test('non-vision models and old remote components reject images before key access or run creation',async()=>{
- for(const options of [{savedAccounts:[{...account,model:'deepseek-v4-pro'}],capabilities:['sessions.resume','input.images']},{savedAccounts:[visionAccount]}]){
-  const h=harness(options);await assert.rejects(h.runtime.send({...task,attachments:[visionAttachment()]},host),/不支持/);
+test('non-vision selections and missing image capability reject images before key access or run creation',async()=>{
+ for(const nonVision of [true,false]){
+  const h=harness(nonVision ? {capabilities:['sessions.resume','input.images']} : {savedAccounts:[visionAccount]});
+  if(nonVision) await h.runtime.selectModel(task.id,account.id,'deepseek-v4-pro');
+  await assert.rejects(h.runtime.send({...task,attachments:[visionAttachment()]},host),/不支持/);
   assert.equal(h.calls.some(call=>call.method==='run.start'),false);assert.equal(h.keyReads(),0);
   assert.equal(h.records.get(task.id)?.pending,undefined);
  }

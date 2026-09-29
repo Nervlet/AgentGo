@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const nav = loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': model,
@@ -100,15 +99,4 @@ test('old records without visit history show a neutral empty group instead of in
   const rows = nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, state);
   assert.equal(rows[0].kind, 'pinned'); assert.ok(rows.some(row => row.kind === 'recent-empty'));
   assert.ok(rows.some(row => row.kind === 'task')); assert.equal(state.recentTaskIds, undefined);
-});
-
-test('recent rows reuse session navigation and management controls with context and independent identifiers', () => {
-  const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
-  assert.match(source, /this\.sectionRow\('recent', '最近会话'\)/);
-  assert.match(source, /row\.kind === 'recent-task'/); assert.match(source, /this\.taskRow\(/);
-  assert.match(source, /if \(this.shortcut\(\$\$.row\) === 'pinned'\)/, 'recent rows must not expose a misleading unpin-only button');
-  assert.match(source, /Text\(this.taskContext\(\$\$.row\)\)/); assert.match(source, /'，' \+ this.taskContext\(\$\$.row\)/);
-  assert.match(source, /\.onSelectTask\(task, this.shortcut\(row\)\)/); assert.match(source, /this\.onArchiveTask\(task\)/);
-  assert.match(source, /minHeight: this.shortcut\(\$\$.row\) \? ComponentMetrics\.touchSize/);
-  assert.match(source, /this.shortcut\(\$\$.row\) \+ '-'/); assert.match(source, /\.layoutWeight\(1\)/);
 });

@@ -1,22 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import * as fontsModule from '../../packages/web-terminal/src/terminal-fonts.js';
-const { createTerminalFontLoader, createTerminalAppearanceController, normalizeTerminalAppearance, readTerminalAppearance } = fontsModule;
+import { controlledFonts, createWebTerminal } from '../helpers/web-terminal-harness.mjs';
+import { createTerminalFontLoader, createTerminalAppearanceController, normalizeTerminalAppearance, readTerminalAppearance } from '../../packages/web-terminal/src/terminal-fonts.js';
 const tick = () => new Promise(resolve => setImmediate(resolve));
-function controlledFonts() {
-  const faces = [], registered = [];
-  class Face {
-    constructor(family, source, descriptors) {
-      Object.assign(this, { family, source, ...descriptors });
-      this.promise = new Promise((resolve, reject) => { this.resolve = () => resolve(this); this.reject = reject; });
-      faces.push(this);
-    }
-    load() { return this.promise; }
-  }
-  return { faces, registered, FontFace: Face, fonts: { add: face => registered.push(face) } };
-}
 
 test('native appearance is bounded, defaults safely, and partial updates retain the chosen family', () => {
   assert.deepEqual(readTerminalAppearance({ getTerminalAppearance: () => '{"fontId":"hack","fontSize":18}' }), { fontId: 'hack', fontSize: 18 });
@@ -72,32 +58,8 @@ test('rapid appearance changes apply only the latest request and retain size acr
   assert.equal(reports.length, 1);
 });
 
-function webTerminal(initialAppearance = { fontId: 'fira-code', fontSize: 16 }, supportFonts = true) {
-  const font = controlledFonts(), frames = [], parsed = [], ready = [], rendered = [], resizes = [], statuses = [], writes = [];
-  let fitAction = () => {}, openCount = 0, resetCount = 0;
-  class MockTerminal {
-    constructor(options) { this.options = options; this.cols = 80; this.rows = 24; this.unicode = {}; this.lines = new Map();
-      this.buffer = { active: { baseY: 100, viewportY: 100, getLine: index => ({ translateToString: () => this.lines.get(index) ?? 'line-' + index }) } }; }
-    loadAddon(addon) { addon.activate?.(this); } open() { openCount++; }
-    onData(callback) { this.input = callback; } onScroll(callback) { this.scrolled = callback; }
-    scrollToLine(line) { this.buffer.active.viewportY = line; this.scrolled?.(); } scrollToBottom() { this.scrollToLine(this.buffer.active.baseY); }
-    write(value, callback) { if (value) writes.push(value); if (callback) parsed.push(callback); }
-    reset() { resetCount++; } blur() {} focus() {}
-  }
-  const context = { ...fontsModule, Terminal: MockTerminal,
-    FitAddon: class { activate(terminal) { this.terminal = terminal; } fit() { fitAction(this.terminal); } },
-    Unicode11Addon: class {}, WebLinksAddon: class {}, ResizeObserver: class { observe() {} }, Uint8Array, atob, JSON,
-    requestAnimationFrame: callback => frames.push(callback),
-    document: { fonts: supportFonts ? font.fonts : undefined, documentElement: { dataset: {} }, getElementById: () => ({}) },
-    window: { FontFace: supportFonts ? font.FontFace : undefined, matchMedia: () => ({ matches: false }), addEventListener() {},
-      nativeBridge: { getTerminalAppearance: () => JSON.stringify(initialAppearance), getColorMode: () => 'dark',
-        resize: (columns, rows) => resizes.push([columns, rows]), terminalReady: () => ready.push(true),
-        terminalAppearanceChanged: state => statuses.push(JSON.parse(state)), terminalRendered: generation => rendered.push(generation) } } };
-  const source = readFileSync(new URL('../../packages/web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
-  runInNewContext(source + '\nglobalThis.testTerminal = terminal;', context);
-  return { ...font, api: context.window.terminalApi, terminal: context.testTerminal, ready, rendered, resizes, statuses, writes,
-    openCount: () => openCount, resetCount: () => resetCount, setFit: action => { fitAction = action; },
-    flushFrames() { while (frames.length) frames.shift()(); }, flushParsed() { while (parsed.length) parsed.shift()(); } };
+function webTerminal(appearance = { fontId: 'fira-code', fontSize: 16 }, supportFonts = true) {
+  return createWebTerminal({ colorMode: 'dark', appearance, font: supportFonts ? controlledFonts() : undefined, deferredFrames: true });
 }
 
 test('native startup opens only after regular and bold load, and reveal still waits for parsed replay', async () => {

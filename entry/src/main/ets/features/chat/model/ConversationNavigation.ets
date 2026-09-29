@@ -177,22 +177,3 @@ export function navigationTicks(count: number, maxTicks: number, activeIndex: nu
   }
   return ticks;
 }
-
-/** Positions are measured message tops in content coordinates, keyed by messageId. */
-export function activeConversationIndex(anchors: ConversationAnchor[], positions: Map<string, number>, scrollOffset: number): number {
-  if (anchors.length === 0) return -1;
-  const offset = scrollOffset === Number.POSITIVE_INFINITY ? Number.MAX_VALUE :
-    (Number.isFinite(scrollOffset) ? Math.max(0, scrollOffset) : 0);
-  let active = -1;
-  let top = -1;
-  anchors.forEach((anchor: ConversationAnchor, index: number) => {
-    const position = positions.get(anchor.messageId);
-    if (position === undefined || !Number.isFinite(position) || position < 0) return;
-    if (position <= offset && position >= top) { active = index; top = position; }
-  });
-  // The first measured message may start below the scroll area's leading padding.
-  // Missing later measurements must never manufacture a hit at offset zero.
-  const first = positions.get(anchors[0].messageId);
-  if (active < 0 && first !== undefined && Number.isFinite(first) && first >= 0) return 0;
-  return active;
-}

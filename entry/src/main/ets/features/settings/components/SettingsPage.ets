@@ -15,7 +15,6 @@ import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { TerminalPreferences } from '../../../core/settings/TerminalPreferences';
 import { TerminalAppearancePage } from '../../terminal/components/TerminalAppearancePage';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { HostEditorState } from '../model/HostEditorState';
 import { SettingsEditorState } from '../model/SettingsEditorState';
 import { HostEditor } from './HostEditor';

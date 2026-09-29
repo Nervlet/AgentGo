@@ -116,30 +116,6 @@ test('ticks are bounded, ordered and unique while retaining first, last and sele
   assert.ok(nav.navigationTicks(5000, 40, Infinity).includes(4999));
 });
 
-test('measured message positions determine the active turn without inventing offsets for missing messages', () => {
-  const anchors = nav.conversationAnchors([
-    message('u1', 'user', '第一轮'), message('a1', 'assistant', '回答'),
-    message('u2', 'user', '第二轮'), message('u3', 'user', '第三轮'), message('u4', 'user', '第四轮')
-  ]);
-  const positions = new Map([['u1', 16], ['u2', 200], ['u3', 400], ['u4', 900]]);
-  assert.equal(nav.activeConversationIndex(anchors, positions, 0), 0);
-  assert.equal(nav.activeConversationIndex(anchors, positions, 199), 0);
-  assert.equal(nav.activeConversationIndex(anchors, positions, 200), 1);
-  assert.equal(nav.activeConversationIndex(anchors, positions, 500), 2);
-  assert.equal(nav.activeConversationIndex(anchors, positions, 9999), 3);
-  assert.equal(nav.activeConversationIndex(anchors, positions, Infinity), 3);
-  assert.equal(nav.activeConversationIndex(anchors, positions, NaN), 0);
-  assert.equal(nav.activeConversationIndex(anchors, new Map(), 0), -1);
-  assert.equal(nav.activeConversationIndex([], positions, 0), -1);
-  assert.equal(nav.activeConversationIndex(anchors, new Map([['u3', 400]]), 0), -1);
-  assert.equal(nav.activeConversationIndex(anchors, new Map([['u3', 400]]), 400), 2);
-  const partial = new Map([['u1', 16], ['u2', NaN], ['u3', 400], ['u4', Infinity]]);
-  assert.equal(nav.activeConversationIndex(anchors, partial, 300), 0);
-  assert.equal(nav.activeConversationIndex(anchors, partial, 1000), 2);
-  assert.equal(nav.activeConversationIndex(anchors, new Map([['u1', -1], ['u2', 200]]), 0), -1);
-  assert.equal(nav.activeConversationIndex(anchors, new Map([['anchor-u1', 0]]), 0), -1);
-});
-
 test('thousands of turns keep stable identity and sampling while a reply grows', () => {
   const messages = [];
   for (let index = 0; index < 5000; index++) {

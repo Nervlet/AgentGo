@@ -21,7 +21,7 @@ export interface SshDataTransport {
   createExec(hostname: string, port: number, command: string, hostId?: string): number;
   /** Zero offset creates with EXCL. Positive offset resumes a regular file with exact size/mode.
    * The caller must own the private temporary path and verify the final whole-file hash. */
-  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset?: number, hostId?: string): number;
+  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset: number, hostId?: string): number;
   /** Reads a regular file without text decoding or a shell; unsupported transports fail closed. */
   createDownload?(hostname: string, port: number, absoluteRemotePath: string, hostId?: string): number;
   /** Bounded SFTP text-edit request over stdin, no remote shell/interpreter. */

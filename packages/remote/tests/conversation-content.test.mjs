@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {messageEventData} from '../../../tests/helpers/agent-fixtures.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +16,7 @@ function fixture(t) {
   const cwd=path.join(root,'project');fs.mkdirSync(cwd);
   const store=new EventStore(root);store.ensure({sessionId:'s1',cwd});
   const runId=store.begin('s1','request-1','Inspect the project',model);
-  return {root,store,runId,append:(type,data)=>store.append('s1',runId,type,data)};
+  return {root,store,runId,append:(type,data)=>store.append('s1',runId,type,messageEventData(type,data))};
 }
 function mockWorker(runId,send,prompt,abort=async()=>{}) {
   return createWorkerRun({runId,credential:{apiKey:secret}},send,{
@@ -62,7 +63,7 @@ test('Pi thinking, text, images and tools retain order through streaming, comple
   assert.ok(!journal.includes(secret));assert.ok(!journal.includes('provider-private'));
 });
 
-test('legacy tool events are durable display blocks and are adopted without losing execution state',t=>{
+test('tool events preceding their assistant envelope are durable display blocks and are adopted without losing execution state',t=>{
   const {root,store,runId,append}=fixture(t);
   append('tool.started',{toolCallId:'tc1',toolName:'read',input:{path:'README.md'}});
   append('tool.completed',{toolCallId:'tc1',toolName:'read',isError:true,text:'permission denied'});
@@ -158,7 +159,7 @@ test('tool previews redact before clipping and large arguments stay bounded',asy
 
 test('tool mutations obey snapshot size limits before they reach the journal',t=>{
   const {root,store,append}=fixture(t);
-  append('message.completed',{messageId:'long',text:'x'.repeat(2*1024*1024-12000)});
+  append('message.completed',{messageId:'long',text:'x'.repeat(1024*1024-6000)});
   append('tool.started',{toolCallId:'tc',toolName:'bash',input:{}});
   const before=store.snapshot('s1'),journal=fs.readFileSync(path.join(store.directory('s1'),'events.jsonl'));
   assert.throws(()=>append('tool.completed',{toolCallId:'tc',toolName:'bash',text:'x'.repeat(16000),isError:false}),{code:'STATE_LIMIT'});
@@ -172,7 +173,7 @@ test('tool mutations obey snapshot size limits before they reach the journal',t=
 test('oversized events and sparse content indexes fail without mutating session state',t=>{
   const {store,append}=fixture(t),before=store.snapshot('s1');
   assert.throws(()=>append('message.delta',{messageId:'large',delta:'x'.repeat(2*1024*1024)}),{code:'STATE_LIMIT'});
-  assert.throws(()=>append('message.delta',{messageId:'sparse',delta:'x',contentIndex:1024,contentType:'thinking'}),{code:'STATE_LIMIT'});
+  assert.throws(()=>append('message.delta',{messageId:'sparse',delta:'x',contentIndex:1024,contentType:'thinking'}),{code:'INVALID_EVENT'});
   assert.throws(()=>append('message.completed',{messageId:'blocks',text:'',content:Array.from({length:1025},()=>({type:'text',text:'x'}))}),{code:'STATE_LIMIT'});
   assert.deepEqual(store.snapshot('s1'),before);
 });
@@ -191,60 +192,21 @@ test('reused SDK tool IDs in a later run keep unique message identities across r
   assert.deepEqual(new EventStore(root).snapshot('s1'),store.snapshot('s1'));
 });
 
-test('large legacy tool journals restore within the snapshot budget without altering text or journal bytes',t=>{
-  const {root,store,runId,append}=fixture(t);
-  append('message.completed',{messageId:'intro',text:'I will inspect the project.'});
-  const file=path.join(store.directory('s1'),'events.jsonl');
-  let seq=store.snapshot('s1').latestSeq;
-  const events=[];
-  const event=(type,data)=>({sessionId:'s1',runId,seq:++seq,type,time:new Date().toISOString(),data});
-  // Simulate valid pre-0.1.5 events: tools did not increase the old snapshot.
-  for (let index=0;index<270;index++) events.push(event('tool.completed',{toolCallId:'old-'+index,toolName:'bash',text:'output-'+index+' '+ 'x'.repeat(15980),isError:false}));
-  events.push(event('message.completed',{messageId:'answer',text:'The project uses ArkTS.'}));
-  events.push(event('run.completed',{}));
-  fs.appendFileSync(file,events.map(item=>JSON.stringify(item)+'\n').join(''));
-  const journal=fs.readFileSync(file);
-  assert.ok(journal.length>4*1024*1024 && journal.length<66*1024*1024);
-  const loaded=new EventStore(root),snapshot=loaded.snapshot('s1');
-  assert.ok(Buffer.byteLength(JSON.stringify(snapshot))<=2*1024*1024);
-  assert.deepEqual(snapshot.messages.filter(message=>message.text).map(message=>message.text),['Inspect the project','I will inspect the project.','The project uses ArkTS.']);
-  assert.ok(snapshot.messages.some(message=>message.content?.some(block=>block.output?.includes('完整记录保留在远端'))));
-  assert.equal(snapshot.latestSeq,seq);
+test('obsolete journals are rejected without migration, truncation or rewritten history',t=>{
+  const {root,store}=fixture(t),file=path.join(store.directory('s1'),'events.jsonl');
+  const events=fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse);
+  delete events[0].data.format;
+  fs.writeFileSync(file,events.map(JSON.stringify).join('\n')+'\n{partial');
+  const before=fs.readFileSync(file);
+  assert.throws(()=>new EventStore(root),{code:'STATE_VERSION'});
+  assert.deepEqual(fs.readFileSync(file),before);
+});
+
+test('plain-text message events are rejected before changing state or journal',t=>{
+  const {store,runId}=fixture(t),before=store.snapshot('s1');
+  const file=path.join(store.directory('s1'),'events.jsonl'),journal=fs.readFileSync(file);
+  for(const [type,data] of [['message.delta',{messageId:'old',delta:'old'}],['message.completed',{messageId:'old',text:'old'}]])
+    assert.throws(()=>store.append('s1',runId,type,data),{code:'INVALID_EVENT'});
+  assert.deepEqual(store.snapshot('s1'),before);
   assert.deepEqual(fs.readFileSync(file),journal);
-  assert.deepEqual(new EventStore(root).snapshot('s1'),snapshot);
-  assert.deepEqual(loaded.eventsAfter('s1',0),[],'old cursors receive the authoritative bounded snapshot, not oversized history replay');
-  const next=loaded.begin('s1','request-2','Continue',model);
-  assert.equal(loaded.eventsAfter('s1',seq).length,1);
-  assert.equal(loaded.eventsAfter('s1',seq)[0].runId,next);
-});
-
-import {boundRestoredConversation} from '../src/conversation-content.mjs';
-test('legacy tool metadata is summarized explicitly while every conversation message remains intact',()=>{
-  const snapshot={sessionId:'large',cwd:'/project',projectId:'p',title:'history',status:'idle',activeRunId:null,latestSeq:20000,updatedAt:'2026-09-14T00:00:00Z',messages:[
-    {id:'user-1',role:'user',text:'Keep this question',runId:'r1',createdAt:'2026-09-14T00:00:00Z'},
-    ...Array.from({length:12000},(_,index)=>({id:'tool-r1-'+index,role:'assistant',text:'',runId:'r1',createdAt:'2026-09-14T00:00:00Z',status:'completed',
-      content:[{type:'toolCall',toolCallId:'call_'+index,toolName:'read_file',status:index===0?'failed':'completed',output:'ok'}]})),
-    {id:'answer-1',role:'assistant',text:'Keep this final answer',runId:'r1',createdAt:'2026-09-14T00:00:00Z',status:'completed'}
-  ]};
-  assert.ok(Buffer.byteLength(JSON.stringify(snapshot))>2*1024*1024);
-  assert.equal(boundRestoredConversation(snapshot),true);
-  assert.ok(Buffer.byteLength(JSON.stringify(snapshot))<=2*1024*1024);
-  assert.deepEqual(snapshot.messages.filter(message=>message.text).map(message=>message.text),['Keep this question','Keep this final answer']);
-  const summary=snapshot.messages.find(message=>message.id==='tool-history-r1');
-  assert.match(summary.content[0].output,/已收起 .*完整执行记录保留在远端/);
-  assert.equal(summary.content[0].status,'failed','summarizing failed tools must not claim they succeeded');
-});
-
-test('a near-limit legacy text history is kept intact even when the explicit migration notice needs extra bytes',()=>{
-  const snapshot={sessionId:'full',cwd:'/project',projectId:'p',title:'history',status:'idle',activeRunId:null,latestSeq:1000,updatedAt:'2026-09-14T00:00:00Z',messages:[
-    {id:'answer',role:'assistant',text:'',runId:'r1',createdAt:'2026-09-14T00:00:00Z'}
-  ]};
-  const text='x'.repeat(2*1024*1024-Buffer.byteLength(JSON.stringify(snapshot))-16);
-  snapshot.messages[0].text=text;snapshot.messages[0].status='completed';
-  snapshot.messages.push(...Array.from({length:1000},(_,index)=>({id:'tool-r1-'+index,role:'assistant',text:'',runId:'r1',createdAt:'2026-09-14T00:00:00Z',
-    status:'completed',content:[{type:'toolCall',toolCallId:'call_'+index,toolName:'read',status:'completed',output:'ok'}]})));
-  assert.equal(boundRestoredConversation(snapshot),true);
-  assert.equal(snapshot.messages.find(message=>message.id==='answer').text,text);
-  assert.ok(Buffer.byteLength(JSON.stringify(snapshot))<3*1024*1024);
-  assert.ok(snapshot.messages.some(message=>message.content?.some(block=>block.output?.includes('完整执行记录保留在远端'))));
 });

@@ -9,9 +9,11 @@ Build the application or run scripts/prepare-ssh-deps.mjs to fetch the pinned li
 From the repository root:
 
     python3 -m venv .ssh-test/venv
-    .ssh-test/venv/bin/python -m pip install asyncssh==2.24.0 bcrypt==5.0.0
+    .ssh-test/venv/bin/python -m pip install -r tests/ssh/requirements.txt
     node tests/ssh/build-probe.mjs
     node tests/ssh/run-local.mjs
+
+Use Python 3.10+; CI and local fixtures share the direct dependency pins in `requirements.txt`. Python is needed only on the test host, not on the SSH target for SFTP editing.
 
 NERVLET_TEST_OPENSSL overrides the OpenSSL prefix. NERVLET_TEST_PYTHON and NERVLET_SSH_PROBE override the fixture interpreter and compiled probe. Build output stays under ignored .ssh-test/.
 
@@ -62,6 +64,23 @@ Without the host probe dependencies, this suite explicitly skips rather than
 claiming native coverage. ArkTS tests separately exercise asynchronous disk
 backpressure, private staging cleanup, system-picker cancellation, and routing
 through Cloudflare. The real picker and device storage still need phone verification.
+
+## SFTP text editing
+
+With the same native probe build and Python environment:
+
+    NERVLET_TEST_PYTHON=.ssh-test/venv/bin/python node --test tests/ssh/text-file-native.test.mjs
+
+The production text-file worker runs under ASAN/UBSAN against an SFTP-only server
+(no shell or exec). Coverage includes literal paths, BOM/CRLF, empty files, UTF-8
+and size limits, ordinary permissions, symlink/traversal rejection, revision
+conflicts (including same-size, same-mtime edits), staging cleanup and read-back
+after cancellation, disconnection or a lost acknowledgement. Unsupported
+`fsync@openssh.com` or `posix-rename@openssh.com` fails closed; the fixture rejects
+ordinary rename to catch unsafe fallback. A hard-link case explicitly verifies
+SFTP v3's ordinary-replacement limitation, not cross-device locking or ACL/xattr
+preservation. Missing host dependencies produce explicit skips, not native passes.
+Client controller tests separately cover consent, draft retention and late results.
 
 ## TCP port forwarding
 

@@ -16,14 +16,14 @@ test('long tool-heavy sessions reclaim previews live, replay identically, and ca
  store.on('event',event=>{phone=applyAgentEvent(phone,plain(event));if(event.type==='session.toolPreviews')trims.push(event);});
  const model={provider:'deepseek',modelId:'deepseek-flash'};
  const run=store.begin('long','request-1','Keep my original question',model);
- store.append('long',run,'message.completed',{messageId:'intro',text:'Keep this explanation.'});
+ store.append('long',run,'message.completed',{messageId:'intro',text:'Keep this explanation.',content:[{type:'text',text:'Keep this explanation.'}],status:'completed'});
  for(let i=0;i<180;i++) {
   if(i===0)store.append('long',run,'tool.started',{toolCallId:'call-0',toolName:'bash',input:'a'.repeat(7900)});
   store.append('long',run,'tool.completed',{toolCallId:'call-'+i,toolName:'bash',text:'完整输出-'+i+' '+ 'x'.repeat(15950),isError:i===0,
    ...(i===1?{diff:{path:'src/file.ts',patch:'+'.repeat(30000),added:10,removed:5,truncated:false}}:{})});
   assert.ok(Buffer.byteLength(JSON.stringify(store.snapshot('long')))<=2*1024*1024);
  }
- store.append('long',run,'message.completed',{messageId:'answer',text:'Keep the final answer.'});
+ store.append('long',run,'message.completed',{messageId:'answer',text:'Keep the final answer.',content:[{type:'text',text:'Keep the final answer.'}],status:'completed'});
  store.append('long',run,'run.completed',{});
  assert.ok(trims.length>0);
  assert.deepEqual(plain(phone),plain(store.snapshot('long')));
@@ -38,7 +38,7 @@ test('long tool-heavy sessions reclaim previews live, replay identically, and ca
  const journal=fs.readFileSync(path.join(store.directory('long'),'events.jsonl'),'utf8');
  assert.ok(journal.includes('完整输出-0 '+ 'x'.repeat(15950)),'full original output remains durable');
  const next=store.begin('long','request-2','Continue',model);
- store.append('long',next,'message.delta',{messageId:'next',delta:'Continuing normally.'});
+ store.append('long',next,'message.delta',{messageId:'next',delta:'Continuing normally.',contentIndex:0,contentType:'text'});
  store.append('long',next,'run.completed',{});
  assert.deepEqual(plain(phone),plain(store.snapshot('long')));
  assert.equal(phone.status,'idle');

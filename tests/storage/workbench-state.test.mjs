@@ -99,7 +99,7 @@ test('sidebar disclosure and unread runs survive restart while obsolete active-s
   const h = harness(), state = h.model.currentWorkbench();
   state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], pinnedCollapsed: true, activeCollapsed: true, recentCollapsed: false };
   const task = state.tasks[0]; task.status = 'running'; task.agentRunId = 'run-current';
-  task.messages.push({ id: 'last-reply', role: 'assistant', text: 'Done', time: '12:00' }); task.unreadReplyId = 'last-reply';
+  task.messages.push({ id: 'last-reply', role: 'assistant', text: 'Done', status: 'completed', content: [{ type: 'text', text: 'Done' }], time: '12:00' }); task.unreadReplyId = 'last-reply';
   task.sessionActivity = 'running';
   await h.store.save(state); const restored = await h.restart().load();
   assert.equal(restored.projectNavigation.pinnedCollapsed, true); assert.equal(restored.projectNavigation.activeCollapsed, undefined); assert.equal(restored.tasks[0].unreadReplyId, 'last-reply');
@@ -120,7 +120,7 @@ test('malformed sidebar preferences and unread references fail without overwriti
     assert.deepEqual(normalize(await h.restart().load()), previous); }
 });
 
-test('local restart does not claim an old run is still executing and legacy records do not acquire unread markers', async () => {
+test('local restart does not claim a disconnected run is executing or fabricate unread markers', async () => {
   const h = harness(), state = h.model.currentWorkbench(), global = h.model.newGlobalTask();
   global.status = 'running'; global.agentRunId = 'interrupted-local'; state.tasks.push(global);
   await h.store.save(state); const restored = await h.restart().load();
@@ -142,7 +142,7 @@ test('send-order and frozen run-start metadata round-trip for project and global
   assert.equal(restored.tasks.at(-1).lastSentOrder, 50); assert.equal(restored.tasks.at(-1).agentRunStartedAt, 1790590000000);
 });
 
-test('invalid sorting metadata cannot replace valid history, and legacy records do not acquire fabricated send times', async () => {
+test('invalid sorting metadata cannot replace valid history and unsent tasks have no send time', async () => {
   const h = harness(), state = h.model.currentWorkbench(); await h.store.save(state);
   const previous = normalize(await h.store.load());
   for (const field of ['lastSentOrder', 'agentRunStartedAt']) for (const value of [0, -1, 1.5, NaN, Infinity, '1', null, Number.MAX_SAFE_INTEGER + 1]) {
@@ -152,7 +152,7 @@ test('invalid sorting metadata cannot replace valid history, and legacy records 
   for (const task of (await h.restart().load()).tasks) { assert.equal(task.lastSentOrder, undefined); assert.equal(task.agentRunStartedAt, undefined); }
 });
 
-test('first launch is empty and the current v4 workbench round-trips', async () => {
+test('first launch is empty and the current v5 workbench round-trips', async () => {
   const { model, store } = harness();
   assert.deepEqual(normalize(await store.load()), normalize(model.emptyWorkbench()));
   const sample = model.currentWorkbench();
@@ -306,7 +306,7 @@ test('malformed, dangling, duplicate and incomplete snapshots fail safely withou
   await h.store.save(base);
 });
 
-test('current v4 tasks without a persisted tool workspace round-trip without synthesizing resources', async () => {
+test('current v5 tasks without a persisted tool workspace round-trip without synthesizing resources', async () => {
   const h = harness();
   const state = h.model.currentWorkbench();
   state.workspaces = [];
@@ -418,7 +418,9 @@ test('project validation rejects dangling and cross-project execution bindings',
     state => { state.tasks[0].directory = '/different'; },
     state => { state.projects[0].defaultLocationId = 'missing'; },
     state => { state.projects[0].locations[0].hostId = 'missing'; },
-    state => { state.projects[0].isDemo = true; },
+    state => { state.tasks[0].scope = undefined; },
+    state => { state.tasks[0].titleSource = undefined; },
+    state => { state.tasks[0].titleRevision = undefined; },
     state => { state.projects.push(normalize(state.projects[0])); },
     state => { state.projects[0].locations.push(normalize(state.projects[0].locations[0])); }
   ];
@@ -830,8 +832,8 @@ test('address replacement is rejected while archival cleanup retains valid proje
   const h = harness(); const state = removalFixture(h.model);
   const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': h.model });
   const oldTask = normalize(state.tasks[0]);
-  assert.throws(() => h.model.replaceProjectLocation(state.projects[0],
-    state.projects[0].locations[0].id, state.hosts[1], '~/replacement', 'Replacement'), /新建项目/);
+  assert.throws(() => h.model.bindProjectLocation(state.projects[0],
+    state.hosts[1], '~/replacement', 'Replacement'), /新建项目/);
   const renamed = management.renameProject(state, state.projects[0].id, 'Renamed');
   const archived = management.setTaskArchived(renamed, oldTask.id, true);
   await h.store.save(archived);
@@ -907,12 +909,11 @@ test('host preparation never revives removed host identities and validates befor
   assert.deepEqual(normalize(await h.restart().load()), normalize(prepared));
 });
 
-test('setup completion ignores archived projects and retired locations without altering their historical bindings', async () => {
-  for (const lifecycle of ['project-archived', 'location-retired']) {
+test('setup completion ignores archived projects without altering their bindings', async () => {
+  {
     const h = harness(); const state = removalFixture(h.model);
     const projectId = state.projects[0].id, locationId = state.projects[0].locations[0].id;
-    if (lifecycle === 'project-archived') state.projects[0].archived = true;
-    else state.projects[0] = h.model.retireProjectLocation(state.projects[0], locationId);
+    state.projects[0].archived = true;
     const before = normalize(state);
     const draft = { ...h.onboarding.emptySetup(), step: 2, hostId: 'host-a', directory: '~/one', prompt: '' };
     const next = h.onboarding.finishSetup(state, draft);
@@ -938,7 +939,7 @@ test('setup completion refuses a removed host instead of attaching a new session
   assert.deepEqual(normalize(state), before);
 });
 
-test('v4 rejects a second execution address', async () => {
+test('v5 rejects a second execution address', async () => {
   const h = harness(); const state = removalFixture(h.model); state.projects[0].locations.push(state.projects[2].locations[0]);
   await assert.rejects(h.store.save(state), /数据不完整/);
   h.seed(JSON.stringify(state)); await assert.rejects(h.store.load(), /原有记录已保留/);
@@ -988,14 +989,13 @@ test('loading and saving retain current empty project drafts without deleting us
 });
 
 
-test('schema versions 1 through 3 and unknown versions are rejected without migrations or writes', async () => {
-  for(const version of [1,2,3,0,5,999]){
+test('schema versions 1 through 4 and unknown versions are rejected without migrations or writes', async () => {
+  for(const version of [1,2,3,4,0,6,999]){
     const h=harness();const state=h.model.currentWorkbench();state.version=version;
     h.seed(JSON.stringify(state));const before=h.savedEntries();
     await assert.rejects(h.store.load(),/版本已不再支持.*原有记录已保留/);
     await assert.rejects(h.store.save(h.model.emptyWorkbench()),/阻止覆盖/);
     assert.deepEqual(h.savedEntries(),before);
-    assert.equal([...h.savedEntries().keys()].some(key=>key.startsWith('workbench_before_v4')),false);
   }
 });
 test('only the current chunk manifest is readable and discarded raw snapshots cannot be overwritten', async () => {
@@ -1005,7 +1005,7 @@ test('only the current chunk manifest is readable and discarded raw snapshots ca
   await assert.rejects(h.store.save(h.model.emptyWorkbench()),/阻止覆盖/);
   assert.deepEqual(h.savedEntries(),before);
 });
-test('current v4 serialization preserves optional fields without inventing terminal state', async () => {
+test('current v5 serialization preserves optional fields without inventing terminal state', async () => {
   const h=harness();const state=h.model.currentWorkbench();
   delete state.hosts[0].credentialId;delete state.workspaces[0].activeTerminalId;
   delete state.workspaces[0].toolsVisible;delete state.projects[0].archived;
@@ -1014,24 +1014,6 @@ test('current v4 serialization preserves optional fields without inventing termi
   assert.deepEqual(normalize(restored),normalize(state));
   assert.equal(restored.workspaces[0].activeTerminalId,undefined);
   assert.equal(restored.projectNavigation,undefined);assert.equal(restored.setupDraft,undefined);
-});
-test('current real snapshots ignore obsolete false markers while retaining every execution identity', async () => {
-  const h=harness();const state=h.model.currentWorkbench();const expected=normalize(state);
-  state.hosts[0].isDemo=false;state.projects[0].isDemo=false;
-  h.seed(JSON.stringify(state));const restored=await h.store.load();
-  assert.deepEqual(normalize(restored),expected);
-  await h.store.save(restored);assert.deepEqual(normalize(await h.restart().load()),expected);
-  assert.equal(JSON.stringify(h.savedValues()).includes('isDemo'),false);
-});
-test('retired prototype records are never reinterpreted as real SSH hosts or projects', async () => {
-  for(const marker of ['host','project']){
-    const h=harness();const state=h.model.currentWorkbench();
-    if(marker==='host')state.hosts[0].isDemo=true;else state.projects[0].isDemo=true;
-    h.seed(JSON.stringify(state));const before=h.savedEntries();
-    await assert.rejects(h.store.load(),/原有记录已保留/);
-    await assert.rejects(h.store.save(h.model.emptyWorkbench()),/阻止覆盖/);
-    assert.deepEqual(h.savedEntries(),before);
-  }
 });
 test('missing, oversized and malformed chunk manifests block overwrite of the durable snapshot', async () => {
   const validManifest={format:'chunks-v1',generation:'100-1',count:2};
@@ -1143,7 +1125,7 @@ test('global scope cannot smuggle an SSH address or project binding into persist
   const valid=normalize(state);await h.store.save(valid);assert.equal((await h.store.load()).tasks.length,1);
 });
 
-test('project and global pins survive restart, old records stay compatible, and invalid pin data never overwrites history', async () => {
+test('project and global pins survive restart and invalid pin data never overwrites history', async () => {
   const h = harness(); const state = h.model.currentWorkbench();
   const global = h.model.newGlobalTask(); global.pinned = true;
   state.tasks[0].pinned = true; state.tasks.push(global);
@@ -1157,7 +1139,7 @@ test('project and global pins survive restart, old records stay compatible, and 
   assert.equal((await h.restart().load()).tasks[0].pinned, false);
 });
 
-test('pinned disclosure preference round-trips for collapsed, expanded and older saved navigation', async () => {
+test('pinned disclosure preference round-trips for collapsed, expanded and unconfigured navigation', async () => {
   for (const pinnedCollapsed of [undefined, false, true]) {
     const h = harness(); const state = h.model.currentWorkbench();
     state.projectNavigation = { collapsedHostIds: [], collapsedProjectIds: [], pinnedCollapsed };
@@ -1204,7 +1186,7 @@ test('recent session references and disclosure round-trip without aliasing array
   }
 });
 
-test('invalid recent preferences cannot overwrite history, and old snapshots without them stay compatible', async () => {
+test('invalid recent preferences cannot overwrite history and unvisited sessions need no MRU entries', async () => {
   const h = harness(), state = h.model.currentWorkbench(); await h.store.save(state);
   const before = normalize(await h.restart().load());
   for (const recentTaskIds of [null, 'task', [''], [1], ['duplicate', 'duplicate'], new Array(1),

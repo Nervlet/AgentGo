@@ -14,13 +14,13 @@ export function currentWorkbench(): PersistedWorkbench {
   first.id = 'task-auth'; first.status = 'waiting';
   first.messages = [
     { id: 'auth-user', role: 'user', time: '10:24', text: '登录成功后回到登录前访问的页面。' },
-    { id: 'auth-assistant', role: 'assistant', time: '10:25', text: '登录回调需要保留来源路径，并校验站内跳转地址。' }
+    { id: 'auth-assistant', role: 'assistant', time: '10:25', text: '登录回调需要保留来源路径，并校验站内跳转地址。', status: 'completed', content: [{ type: 'text', text: '登录回调需要保留来源路径，并校验站内跳转地址。' }] }
   ];
   const second = newProjectTask(project, project.locations[0], host, '梳理项目结构');
   second.id = 'task-structure'; second.status = 'completed';
   second.messages = [
     { id: 'structure-user', role: 'user', time: '09:40', text: '这个项目的目录结构如何组织？' },
-    { id: 'structure-assistant', role: 'assistant', time: '09:41', text: '认证逻辑和页面分别放在不同目录。' }
+    { id: 'structure-assistant', role: 'assistant', time: '09:41', text: '认证逻辑和页面分别放在不同目录。', status: 'completed', content: [{ type: 'text', text: '认证逻辑和页面分别放在不同目录。' }] }
   ];
   let workspace: ProjectWorkspace = { id: workspaceKey(host.id, directory), hostId: host.id, directory,
     tabs: [], activeTabId: '' };

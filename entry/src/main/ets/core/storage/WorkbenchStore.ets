@@ -16,10 +16,6 @@ class UnsupportedWorkbenchVersion extends Error {
   constructor() { super('工作台数据版本已不再支持，原有记录已保留，未进行迁移或覆盖。'); }
 }
 
-// Reject retired prototype data before stripping unknown fields from a current snapshot.
-interface StoredPrototypeMarker { isDemo?: boolean; }
-function isPrototype(value: Object): boolean { return (value as StoredPrototypeMarker).isDemo === true; }
-
 interface ChunkManifest {
   format: 'chunks-v1';
   generation: string;
@@ -80,18 +76,18 @@ function validHost(host: HostProfile): boolean {
     Number.isInteger(host.port) && host.port > 0 && host.port <= 65535 &&
     (host.authentication === 'password' || host.authentication === 'privateKey') &&
     (host.credentialId === undefined || (typeof host.credentialId === 'string' && host.credentialId.length <= 100)) &&
-    !isPrototype(host) &&
     (host.removed === undefined || typeof host.removed === 'boolean') &&
     (host.removed !== true || host.credentialId === undefined);
 }
 
 function validMessage(message: ChatMessage): boolean {
   return !!message && typeof message.id === 'string' && message.id.length > 0 &&
-    (message.role === 'user' || message.role === 'assistant' || message.role === 'system') &&
+    (message.role === 'user' || message.role === 'assistant') &&
     typeof message.text === 'string' && typeof message.time === 'string' &&
     (message.runId === undefined || typeof message.runId === 'string') &&
     (message.piEntryId === undefined || typeof message.piEntryId === 'string') &&
     validAgentImages(message.images) && validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
+    (message.role !== 'assistant' || (Array.isArray(message.content) && message.status !== undefined)) &&
     (message.error === undefined || typeof message.error === 'string');
 }
 
@@ -114,11 +110,11 @@ function validForkOrigin(value?: TaskForkOrigin): boolean {
 function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
   return !!task && typeof task.id === 'string' && task.id.length > 0 &&
     typeof task.title === 'string' && typeof task.hostId === 'string' &&
-    (task.titleSource === undefined || ['placeholder', 'fallback', 'auto', 'manual'].includes(task.titleSource)) &&
-    (task.titleRevision === undefined || Number.isSafeInteger(task.titleRevision) && task.titleRevision >= 0) &&
+    ['placeholder', 'fallback', 'auto', 'manual'].includes(task.titleSource) &&
+    Number.isSafeInteger(task.titleRevision) && task.titleRevision >= 0 &&
     (task.scope === 'global' ? task.hostId === '' && task.projectId === '' && task.locationId === '' &&
       task.project === '' && task.directory === '' && !task.forkDraft && !task.forkOrigin && !(task.attachments?.length) :
-      (task.scope === undefined || task.scope === 'project') && hosts.some((host: HostProfile) => host.id === task.hostId)) &&
+      task.scope === 'project' && hosts.some((host: HostProfile) => host.id === task.hostId)) &&
     typeof task.project === 'string' && typeof task.directory === 'string' &&
     task.agent === 'pi' &&
     (task.status === 'idle' || task.status === 'running' || task.status === 'waiting' || task.status === 'completed') &&
@@ -172,7 +168,7 @@ function validProject(project: ProjectProfile, hosts: HostProfile[]): boolean {
   return !!project && typeof project.id === 'string' && project.id.length > 0 &&
     typeof project.name === 'string' && project.name.trim().length > 0 &&
     (project.archived === undefined || typeof project.archived === 'boolean') &&
-    !isPrototype(project) && Array.isArray(project.locations) &&
+    Array.isArray(project.locations) &&
     project.locations.every((location: ProjectLocation) => !!location &&
       typeof location.id === 'string' && location.id.length > 0 &&
       typeof location.hostId === 'string' && typeof location.directory === 'string' &&
@@ -180,7 +176,7 @@ function validProject(project: ProjectProfile, hosts: HostProfile[]): boolean {
       (location.retired === undefined || typeof location.retired === 'boolean') &&
       hosts.some((host: HostProfile) =>
         host.id === location.hostId &&
-        (location.retired === true || host.removed !== true))) &&
+        (location.retired === true) === (host.removed === true))) &&
     uniqueIds(project.locations.map((location: ProjectLocation) => location.id)) &&
     uniqueIds(project.locations.map((location: ProjectLocation) => workspaceKey(location.hostId, location.directory))) &&
     typeof project.defaultLocationId === 'string' &&

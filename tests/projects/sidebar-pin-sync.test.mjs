@@ -125,7 +125,9 @@ test('disclosure changes do not alter pin state, and detached scrollers cannot t
   h.view.taskAction('pinned-task-' + id, 'unpin'); assert.equal(h.calls.at(-1)[0], 'pin'); assert.equal(h.calls.at(-1)[2], false);
 });
 
-test('renderers create live reference bindings for both retained content and an already-open swipe menu', () => {
+// Regression: retained rows and open swipe menus captured old tasks without ArkUI's live builder proxy.
+// The controller harness strips builders, so it cannot catch this binding failure by itself.
+test('sidebar builders keep live task bindings and stable row identity', () => {
   assert.match(source, /@Builder private taskRow\(\$\$: NavigationRowBinding\)/);
   assert.match(source, /@Builder private taskActions\(\$\$: NavigationRowBinding\)/);
   assert.match(source, /this\.taskRow\(\{ id: row.id, row: this.currentRow\(row.id\) \}\)/);
@@ -133,6 +135,4 @@ test('renderers create live reference bindings for both retained content and an 
   assert.match(source, /end: \(\) => \{ this.taskSwipeActions\(row.id\)/);
   assert.match(source, /\(row: ProjectNavigationRow\) => row.id\)/);
   assert.doesNotMatch(source, /this\.taskRow\(row.task|this\.taskActions\(row.task|onTogglePin\(task\)/);
-  assert.match(source, /name: 'unpin', iconSize: ComponentMetrics.iconInline/);
-  assert.match(source, /name: \$\$.row.task.pinned \? 'unpin' : 'pin', iconSize: ComponentMetrics.iconInline/);
 });

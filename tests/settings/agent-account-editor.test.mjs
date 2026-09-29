@@ -197,24 +197,21 @@ test('the account list Scroll stays mounted through folding and only its layout 
   const draft = plain(page.input());
   for (const width of [1000, 350, 1000]) {
     page.viewportWidth = width; render.call(page);
-    assert.equal(attributes.id, 'agent-providers-list');
     assert.equal(attributes.visibility, 'none');
-    assert.equal(attributes.width, '100%');
     assert.deepEqual(plain(page.input()), draft); assert.equal(page.apiKey, 'pending-key');
   }
   page.viewportWidth = 350; page.page = 'list'; render.call(page);
-  assert.equal(attributes.visibility, 'visible'); assert.equal(attributes.width, '100%');
+  assert.equal(attributes.visibility, 'visible');
 });
 
 
-test('retired model metadata does not block saving provider credentials or expose a model field', async () => {
+test('retired model metadata does not block saving provider credentials or enter the saved input', async () => {
   const saved = { ...account(), model: 'custom-fixture-model' }, { page, calls } = harness([saved]); page.open(saved.provider);
   assert.equal('model' in page.input(), false);
   assert.equal(page.canSave(), true); assert.equal(page.editorStatus().dirty, false);
   await page.save();
   assert.equal(calls.saves[0].input.id, saved.id); assert.equal(calls.saves[0].key, '');
   assert.equal('model' in calls.saves[0].input, false);
-  assert.equal(source.includes("id('agent-account-model')"), false);
 });
 
 

@@ -6,7 +6,7 @@ const { projectAgentConversation: project } = loadEts('entry/src/main/ets/core/w
 });
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': model });
-const message = (id, role, text, status = 'completed') => ({ id, role, text, status, runId: 'run-1', createdAt: '2026-09-28T12:00:00Z' });
+const message = (id, role, text, status = 'completed') => ({ id, role, text, status, content: [{ type: 'text', text }], runId: 'run-1', createdAt: '2026-09-28T12:00:00Z' });
 const snapshot = changes => ({ sessionId: 'task', status: 'idle', activeRunId: null, latestSeq: 1,
   messages: [message('u1', 'user', 'Question'), message('a1', 'assistant', 'Reply')], ...changes });
 const task = () => ({ ...model.newGlobalTask(), id: 'task', draft: 'Keep the next draft' });
@@ -22,16 +22,15 @@ test('unread answer is recorded only at run completion, including a message.comp
   assert.equal(project(read, snapshot({ latestSeq: 999, title: 'New title', usage: {} })), read);
 });
 
-test('reconnection notices a newly finished answer but never marks unchanged legacy history unread', () => {
+test('reconnection notices a newly finished answer but never marks an already read answer unread', () => {
   let stored = project(task(), snapshot({ status: 'running', activeRunId: 'run-1',
     messages: [message('u1', 'user', 'Question'), message('a1', 'assistant', 'Partial', 'streaming')] }));
   assert.equal(project(stored, snapshot()).unreadReplyId, 'agent-a1');
-  const legacy = { ...project(task(), snapshot()), unreadReplyId: undefined };
-  delete legacy.agentRunId;
-  assert.equal(project(legacy, snapshot()), legacy);
+  const read = { ...project(task(), snapshot()), unreadReplyId: undefined };
+  assert.equal(project(read, snapshot()), read);
   const next = snapshot({ messages: snapshot().messages.concat({ ...message('u2', 'user', 'Next'), runId: 'run-2' },
     { ...message('a2', 'assistant', 'Finished while disconnected'), runId: 'run-2' }) });
-  assert.equal(project(legacy, next).unreadReplyId, 'agent-a2');
+  assert.equal(project(read, next).unreadReplyId, 'agent-a2');
 });
 
 test('a local restart between final message and run completion keeps enough bookkeeping to find the unseen result', () => {

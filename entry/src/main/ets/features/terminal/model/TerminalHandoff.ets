@@ -1,10 +1,7 @@
 import { PersistedWorkbench, ProjectWorkspace, TaskSession, ToolSession, workspaceKey } from '../../../core/workspace/WorkbenchModels';
 
-/** Attach an already authenticated, manager-owned terminal without starting another SSH connection.
- * previousWorkspaceIds must be captured before finishSetup. Omitting it never removes a tab.
- */
-export function attachSetupTerminal(state: PersistedWorkbench, sessionId: string,
-  previousWorkspaceIds?: string[]): PersistedWorkbench {
+/** Attach an already authenticated, manager-owned terminal without starting another SSH connection. */
+export function attachSetupTerminal(state: PersistedWorkbench, sessionId: string): PersistedWorkbench {
   if (!sessionId.trim() || /[\r\n\0]/.test(sessionId)) throw new Error('终端标识无效');
   const task = state.tasks.find((item: TaskSession) => item.id === state.selectedTaskId);
   if (!task) throw new Error('请先选择要使用的会话');
@@ -16,12 +13,7 @@ export function attachSetupTerminal(state: PersistedWorkbench, sessionId: string
   }
   const existing = workspace.tabs.find((tab: ToolSession) => tab.id === sessionId);
   if (existing && existing.kind !== 'terminal') throw new Error('终端标识与其他工具冲突');
-  const first = workspace.tabs[0];
-  const freshPlaceholder = previousWorkspaceIds !== undefined && !previousWorkspaceIds.includes(key) &&
-    workspace.tabs.length === 1 && first.kind === 'terminal' && first.label === '终端 1' &&
-    first.input === '' && first.output === '' && first.filePath === '' && workspace.activeTabId === first.id &&
-    (!workspace.activeTerminalId || workspace.activeTerminalId === first.id) && workspace.toolsVisible !== true;
-  const tabs: ToolSession[] = freshPlaceholder && !existing ? [] : workspace.tabs.slice();
+  const tabs: ToolSession[] = workspace.tabs.slice();
   if (!existing) {
     let number = 1;
     tabs.forEach((tab: ToolSession) => {

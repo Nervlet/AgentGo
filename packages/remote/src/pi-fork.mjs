@@ -57,8 +57,8 @@ function readSource(piDir, cwd, sdk) {
  * The source must be idle (enforced by the service). This never replays a visible
  * transcript or writes the source. The target Pi directory must not exist.
  */
-export async function forkPiSession({ sourceDir, targetDir, cwd, entryId, userMessages, userIndex }, { load = loadPi } = {}) {
-  if (entryId !== undefined && entryId !== '') identifier(entryId, 'Pi message id');
+export async function forkPiSession({ sourceDir, targetDir, cwd, entryId }, { load = loadPi } = {}) {
+  identifier(entryId, 'Pi message id');
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd))
     fail('INVALID_DIRECTORY', '请选择远端绝对目录');
   const resolvedCwd = path.resolve(cwd);
@@ -69,16 +69,6 @@ export async function forkPiSession({ sourceDir, targetDir, cwd, entryId, userMe
     fail('SDK_INCOMPATIBLE', 'Pi 组件不支持会话分支，请重新准备远端组件');
   const { file, manager } = readSource(sourcePi, resolvedCwd, sdk);
   const branch = manager.getBranch();
-  if (entryId === undefined || entryId === '') {
-    // Older App transcripts did not store Pi entry IDs. Only a complete, exact
-    // match of every user in the active branch establishes an unambiguous index.
-    const users = branch.filter(entry => entry.type === 'message' && entry.message?.role === 'user');
-    if (!Array.isArray(userMessages) || !Number.isSafeInteger(userIndex) || userIndex < 0 ||
-        userIndex >= users.length || users.length !== userMessages.length ||
-        users.some((entry, index) => typeof userMessages[index] !== 'string' || userText(entry.message) !== userMessages[index]))
-      fail('FORK_UNAVAILABLE', '这段历史无法与 Pi 原始会话完整对应，暂不能创建分支');
-    entryId = users[userIndex].id;
-  }
   const selected = manager.getEntry(entryId);
   if (!selected || selected.type !== 'message' || selected.message?.role !== 'user' ||
       !branch.some(entry => entry.id === entryId))

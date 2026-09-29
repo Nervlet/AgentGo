@@ -33,7 +33,7 @@ export class RoutedSshTransport implements SshTransport, SshDataTransport {
   createExec(hostname: string, port: number, command: string, hostId?: string): number {
     return this.start(hostname, port, command, 1, 384, 0, hostId);
   }
-  createUpload(hostname: string, port: number, path: string, mode: number, offset: number = 0, hostId?: string): number {
+  createUpload(hostname: string, port: number, path: string, mode: number, offset: number, hostId?: string): number {
     return this.start(hostname, port, path, 2, mode, offset, hostId);
   }
   createDownload(hostname: string, port: number, path: string, hostId?: string): number {

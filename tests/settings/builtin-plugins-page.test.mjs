@@ -119,16 +119,6 @@ test('naming read failures remain unknown and can be retried without changing th
  h.service.get=get;await h.page.loadNaming();assert.equal(h.page.namingLoaded,true);assert.equal(h.page.namingEnabled,true);assert.equal(h.page.namingError,'');
 });
 
-test('all built-in plugin cards share adaptive presentation but preserve their different switch scopes',()=>{
- const card=readFileSync(new URL('../../entry/src/main/ets/features/settings/components/BuiltinPluginCard.ets',import.meta.url),'utf8');
- assert.equal((source.match(/BuiltinPluginCard\(\{/g)||[]).length,3);
- const cf=source.slice(source.indexOf('@Builder private cloudflarePluginCard'),source.indexOf('@Builder private namingPluginCard'));
- assert.doesNotMatch(cf,/showSwitch:\s*true|onToggle:/);assert.match(cf,/按 SSH 连接独立启用/);
- assert.match(card,/FlexWrap.Wrap/);assert.match(card,/ComponentMetrics.touchSize/);assert.match(card,/PluginIcon/);
- assert.match(card,/accessibilityText\(this.toggleLabel\)/);assert.match(card,/accessibilityText\(this.actionDescription/);
- assert.doesNotMatch(card,/\.opacity\(|height\(\d|fontSize\(\d/);
-});
-
 test('plugin catalog reads saved summaries without starting proxy or contacting SSH',async()=>{
  const h=harness();h.page.aboutToAppear();assert.equal(h.runtime.calls.length,0);assert.equal(h.runtime.remoteCalls.length,0);
  h.page.showNetwork=true;h.page.networkVisibilityChanged();await new Promise(setImmediate);

@@ -100,7 +100,7 @@ export class AgentAccountStore {
         const changed = !existing || !!apiKey || !agentCanKeepKey(snapshot, existing);
         const now = Math.max(this.clock(), existing ? existing.updatedAt + 1 : 0);
         const next: AgentAccountInfo = { id: snapshot.id, provider: snapshot.provider,
-          baseUrl, config, model: existing?.model, credentialId, validation: changed ? 'unverified' : existing!.validation,
+          baseUrl, config, credentialId, validation: changed ? 'unverified' : existing!.validation,
           validatedAt: changed ? 0 : existing!.validatedAt, createdAt: existing?.createdAt ?? now, updatedAt: now };
         let staged = false;
         try {

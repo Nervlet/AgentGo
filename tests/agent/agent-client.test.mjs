@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { messageEventData } from '../helpers/agent-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
@@ -7,7 +8,7 @@ const { applyAgentEvent } = loadEts('entry/src/main/ets/core/agent/AgentState.et
 const when = '2026-09-11T06:00:00.000Z';
 const empty = () => ({ sessionId: 'task-1', cwd: '/work/project', projectId: 'project-1', title: 'Task',
   status: 'idle', activeRunId: null, latestSeq: 0, updatedAt: when, messages: [] });
-const event = (seq, type, data = {}, runId = 'run-1') => ({ sessionId: 'task-1', runId, seq, type, time: when, data });
+const event = (seq, type, data = {}, runId = 'run-1') => ({ sessionId: 'task-1', runId, seq, type, time: when, data: messageEventData(type, data) });
 
 function rpcHarness(onEvent = () => {}, send = async () => {}, onClosed = () => {}) {
   const timers = new Map(), sent = [];
@@ -62,12 +63,12 @@ const local = (taskId = 'task-1') => ({ taskId, accountId: 'account-1', enabled:
 
 test('RPC frames are strict LF JSONL, support arbitrary chunk boundaries and Unicode line separators', async () => {
   const events = [], h = rpcHarness(value => events.push(value));
-  const waiting = h.rpc.request('hello', { protocolVersion: 1 });
+  const waiting = h.rpc.request('hello', { protocolVersion: 2 });
   const request = JSON.parse(h.sent[0]);
   assert.equal(h.sent[0].endsWith('\n'), true);
   const text = 'first\u2028第二段\u2029emoji 😀';
-  const packet = JSON.stringify({ v: 1, event: event(1, 'message.delta', { messageId: 'message-1', delta: text }) }) + '\n' +
-    JSON.stringify({ v: 1, id: request.id, result: { version: 'fixture' } }) + '\n';
+  const packet = JSON.stringify({ v: 2, event: event(1, 'message.delta', { messageId: 'message-1', delta: text }) }) + '\n' +
+    JSON.stringify({ v: 2, id: request.id, result: { version: 'fixture' } }) + '\n';
   for (let index = 0; index < packet.length; index++) h.rpc.receive(packet[index]);
   assert.equal(events.length, 1);
   assert.equal(events[0].data.delta, text);
@@ -80,9 +81,9 @@ test('RPC correlates out-of-order replies and ignores duplicate or late response
   const one = h.rpc.request('session.read', { sessionId: 'task-1' });
   const two = h.rpc.request('plugins.list', {});
   const [first, second] = h.sent.map(line => JSON.parse(line));
-  h.rpc.receive(JSON.stringify({ v: 1, id: second.id, result: { version: 'two' } }) + '\n');
-  h.rpc.receive(JSON.stringify({ v: 1, id: first.id, result: { version: 'one' } }) + '\n');
-  h.rpc.receive(JSON.stringify({ v: 1, id: first.id, result: { version: 'duplicate' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 2, id: second.id, result: { version: 'two' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 2, id: first.id, result: { version: 'one' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 2, id: first.id, result: { version: 'duplicate' } }) + '\n');
   assert.equal((await one).version, 'one'); assert.equal((await two).version, 'two');
   assert.equal(h.timers.size, 0);
 });
@@ -103,7 +104,7 @@ test('RPC preserves explicit server rejection codes separately from uncertain tr
     assert.ok(error instanceof h.AgentRemoteError); assert.equal(error.code, 'MODEL_NOT_FOUND'); return true;
   });
   const { id } = JSON.parse(h.sent[0]);
-  h.rpc.receive(JSON.stringify({ v: 1, id, error: { code: 'MODEL_NOT_FOUND', message: 'Model unavailable' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 2, id, error: { code: 'MODEL_NOT_FOUND', message: 'Model unavailable' } }) + '\n');
   await rejected;
   const timed = assert.rejects(h.rpc.request('run.start', {}), error => {
     assert.equal(error instanceof h.AgentRemoteError, false); return true;
@@ -137,17 +138,17 @@ test('RPC encoding errors and synchronous or asynchronous wire failures do not l
 });
 
 test('RPC malformed frames, oversized fragments and invalid events close pending requests without passing through raw bodies', async () => {
-  for (const packet of ['not json\n', JSON.stringify({ v: 2 }) + '\n', 'x'.repeat(4 * 1024 * 1024 + 1),
-    JSON.stringify({ v: 1, event: event(1, 'message.delta', [], 'run-1') }) + '\n',
-    JSON.stringify({ v: 1, event: { ...event(1, 'message.delta'), time: 'invalid' } }) + '\n',
-    JSON.stringify({ v: 1, event: { ...event(1, 'message.delta'), runId: undefined } }) + '\n']) {
+  for (const packet of ['not json\n', JSON.stringify({ v: 1 }) + '\n', 'x'.repeat(4 * 1024 * 1024 + 1),
+    JSON.stringify({ v: 2, event: { ...event(1, 'message.delta'), data: [] } }) + '\n',
+    JSON.stringify({ v: 2, event: { ...event(1, 'message.delta'), time: 'invalid' } }) + '\n',
+    JSON.stringify({ v: 2, event: { ...event(1, 'message.delta'), runId: undefined } }) + '\n']) {
     const h = rpcHarness(() => assert.fail('invalid event delivered'));
     const rejected = assert.rejects(h.rpc.request('hello', {}));
     h.rpc.receive(packet); await rejected; assert.equal(h.timers.size, 0);
   }
   const h = rpcHarness(() => { throw Error('listener failed'); });
   const rejected = assert.rejects(h.rpc.request('hello', {}), /未能处理/);
-  assert.doesNotThrow(() => h.rpc.receive(JSON.stringify({ v: 1, event: event(1, 'run.started', { prompt: 'hello' }) }) + '\n'));
+  assert.doesNotThrow(() => h.rpc.receive(JSON.stringify({ v: 2, event: event(1, 'run.started', { prompt: 'hello' }) }) + '\n'));
   await rejected;
 });
 

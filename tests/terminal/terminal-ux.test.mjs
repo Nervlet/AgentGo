@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { loadEts } from '../helpers/ets-loader.mjs';
-import * as terminalFonts from '../../packages/web-terminal/src/terminal-fonts.js';
+import { createWebTerminal } from '../helpers/web-terminal-harness.mjs';
 
 const { TerminalViewStateStore: views } = loadEts('entry/src/main/ets/features/terminal/service/TerminalViewStateStore.ets');
 const sample = (generation = 3) => ({ generation, columns: 80, viewportY: 12, baseY: 40, followOutput: false, anchor: 'saved line' });
@@ -65,45 +63,10 @@ test('terminal link failures produce actionable UI error messages', async () => 
   clipboardFails = false;
 });
 
-async function webTerminal(colorMode = 'light', { initiallyVisible = true, columns = 80, rows = 24 } = {}) {
-  let nativeVisible = initiallyVisible;
-  const nativeResizes = [];
-  let resolveReady;
-  const ready = new Promise(resolve => { resolveReady = resolve; });
-  const rendered = [], input = [], resizes = [];
-  const reports = [];
-  const callbacks = [];
-  class MockTerminal {
-    constructor(options) {
-      this.textarea = {}; this.options = options; this.cols = columns; this.rows = rows; this.unicode = {};
-      this.lines = new Map();
-      this.buffer = { active: { baseY: 100, viewportY: 100,
-        getLine: index => ({ translateToString: () => this.lines.get(index) ?? 'line-' + index }) } };
-    }
-    loadAddon() {} open() {} onData(handler) { this.input = handler; }
-    blur() { this.blurred = true; }
-    focus() { this.focusCount = (this.focusCount ?? 0) + 1; context.document.activeElement = this.textarea; }
-    onScroll(callback) { this.scrolled = callback; }
-    scrollToLine(line) { this.buffer.active.viewportY = line; this.scrolled?.(); }
-    scrollToBottom() { this.scrollToLine(this.buffer.active.baseY); }
-    write(_value, callback) { if (callback) callbacks.push(callback); }
-    reset() { this.buffer.active.baseY = 0; this.buffer.active.viewportY = 0; this.scrolled?.(); }
-  }
-  const context = { ...terminalFonts, Terminal: MockTerminal,
-    FitAddon: class { fit() {} }, Unicode11Addon: class {}, WebLinksAddon: class {},
-    ResizeObserver: class { observe() {} }, Uint8Array, atob, JSON,
-    requestAnimationFrame: callback => callback(),
-    document: { documentElement: { dataset: {} }, getElementById: () => ({}) },
-    window: { matchMedia: () => ({ matches: false }), addEventListener() {},
-      nativeBridge: { viewportChanged: value => reports.push(JSON.parse(value)), resize: (cols, rows) => { resizes.push([cols, rows]); if (nativeVisible) nativeResizes.push([cols, rows]); },
-        terminalReady() { if (!nativeVisible) context.window.terminalApi.setActive(false); resolveReady(); },
-        getColorMode: () => colorMode, terminalRendered: generation => rendered.push(generation), sendInput: value => input.push(value) } }
-  };
-  const source = readFileSync(new URL('../../packages/web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
-  runInNewContext(source + '\nglobalThis.testTerminal = terminal; globalThis.testFit = fitAndNotify;', context);
-  await ready;
-  return { terminal: context.testTerminal, api: context.window.terminalApi, fit: context.testFit,
-    reports, rendered, input, resizes, nativeResizes, setNativeVisible: value => { nativeVisible = value; }, flush: () => { while (callbacks.length) callbacks.shift()(); } };
+async function webTerminal(colorMode = 'light', options = {}) {
+  const web = createWebTerminal({ colorMode, ...options });
+  await web.whenReady;
+  return web;
 }
 
 test('viewport restoration waits for replay parsing, finds shifted lines, and preserves position on fit', async () => {

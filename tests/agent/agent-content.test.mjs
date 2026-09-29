@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { messageEventData } from '../helpers/agent-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const { applyAgentEvent: apply, validAgentMessage } = loadEts('entry/src/main/ets/core/agent/AgentState.ets');
@@ -6,7 +7,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const when = '2026-09-14T10:00:00.000Z';
 const empty = () => ({ sessionId: 'session', cwd: '/work', projectId: 'project', title: 'Task',
   status: 'idle', activeRunId: null, latestSeq: 0, updatedAt: when, messages: [] });
-const event = (state, type, data = {}) => ({ sessionId: 'session', runId: 'run', seq: state.latestSeq + 1, type, time: when, data });
+const event = (state, type, data = {}) => ({ sessionId: 'session', runId: 'run', seq: state.latestSeq + 1, type, time: when, data: messageEventData(type, data) });
 const step = (state, type, data = {}) => apply(state, event(state, type, data));
 const start = () => step(empty(), 'run.started', { prompt: 'Inspect project' });
 function freeze(value) {
@@ -97,14 +98,18 @@ test('invalid block payloads and indexes are rejected without mutating accepted 
     { messageId: 'a', delta: 'x', contentIndex: -1 }, { messageId: 'a', delta: 'x', contentIndex: 1024 },
     { messageId: 'a', delta: 'x', contentType: 'toolCall' }
   ]) assert.throws(() => step(state, 'delta' in data ? 'message.delta' : 'message.completed', data), /无效/);
+  for (const type of ['approval.requested', 'approval.resolved', 'future.event'])
+    assert.throws(() => step(state, type, {}), /不再支持/);
   assert.equal(state.latestSeq, 1); assert.equal(state.messages.length, 1);
   const legacy = { id: 'legacy', role: 'assistant', text: 'Legacy answer', runId: 'old', createdAt: when };
-  assert.equal(validAgentMessage(legacy), true);
+  assert.equal(validAgentMessage(legacy), false);
+  assert.throws(() => apply(state, { ...event(state, 'message.completed'), data: { messageId: 'old', text: 'old' } }), /无效/);
+  assert.throws(() => apply(state, { ...event(state, 'message.delta'), data: { messageId: 'old', delta: 'old' } }), /无效/);
   assert.equal(validAgentMessage({ ...legacy, content: [{ type: 'thinking', text: 12 }] }), false);
 });
 
 
-test('native live reduction matches remote journal replay event by event across old and structured wire formats', async () => {
+test('native live reduction matches remote journal replay event by event using the current structured wire format', async () => {
   const { EventStore } = await import('../../packages/remote/src/event-store.mjs');
   const store = Object.create(EventStore.prototype);
   const scenarios = [
@@ -185,20 +190,4 @@ test('provider tool IDs reused across user turns keep globally unique fallback m
   const tools = native.messages.filter(message => message.content?.some(block => block.type === 'toolCall'));
   assert.deepEqual(plain(tools.map(message => message.id)), ['tool-first-run-call_0', 'tool-second-run-call_0']);
   assert.deepEqual(plain(tools.map(message => message.content[0].output)), ['first-run output', 'second-run output']);
-});
-
-test('resuming a legacy synthetic tool message adopts its result without leaving the old fallback behind', () => {
-  let state = start();
-  state.messages.push({ id: 'tool-call_0', role: 'assistant', text: '', runId: 'run', createdAt: when,
-    status: 'completed', content: [{ type: 'toolCall', toolCallId: 'call_0', toolName: 'read',
-      input: '{"path":"README"}', status: 'completed', output: 'Legacy result' }] });
-  state = freeze(state);
-  const next = step(state, 'message.completed', { messageId: 'real-assistant', text: '', content: [
-    { type: 'toolCall', toolCallId: 'call_0', toolName: 'read' }
-  ] });
-  assert.equal(next.messages.length, 2);
-  assert.equal(next.messages[1].id, 'real-assistant');
-  assert.equal(next.messages[1].content[0].output, 'Legacy result');
-  assert.equal(next.messages[1].content[0].status, 'completed');
-  assert.equal(state.messages[1].id, 'tool-call_0');
 });

@@ -22,7 +22,7 @@ function fixture(registerImmediately = true) {
   if (registerImmediately) register();
   return { data, changes, register, parses: () => parses };
 }
-const message = (id, text, role = 'assistant') => new presentationModel.ChatMessageState({ id, role, text, time: '12:00' });
+const message = (id, text, role = 'assistant') => new presentationModel.ChatMessageState({ id, role, text, content: [{ type: 'text', text }], time: '12:00' });
 const rows = data => Array.from({ length: data.totalCount() }, (_, i) => data.getData(i));
 
 test('1000-message history exposes lazy rows with stable message indexes and no width-dependent parsing', () => {
@@ -61,13 +61,13 @@ test('streaming mutates only the changed Markdown block and appends rows without
   const h = fixture(), first = message('first', 'Unaffected'), last = message('last', 'Stable\n\nGrowing');
   h.data.update('task', [first, last]);
   const original = rows(h.data); h.changes.length = 0;
-  last.update({ id: 'last', role: 'assistant', text: 'Stable\n\nGrowing text', time: '12:00' });
+  last.update({ id: 'last', role: 'assistant', text: 'Stable\n\nGrowing text', content: [{ type: 'text', text: 'Stable\n\nGrowing text' }], time: '12:00' });
   h.data.update('task', [first, last]);
   assert.equal(h.parses(), 3); assert.deepEqual(h.changes, []);
   assert.equal(h.data.getData(5), original[5]);
   assert.equal(h.data.getData(5).markdown.runs[0].text, 'Growing text');
   assert.equal(h.data.getData(1).markdown, original[1].markdown);
-  last.update({ id: 'last', role: 'assistant', text: 'Stable\n\nGrowing text\n\nNew block', time: '12:00' });
+  last.update({ id: 'last', role: 'assistant', text: 'Stable\n\nGrowing text\n\nNew block', content: [{ type: 'text', text: 'Stable\n\nGrowing text\n\nNew block' }], time: '12:00' });
   h.data.update('task', [first, last]);
   assert.deepEqual(h.changes, [{ type: 'add', index: 6, count: 1 }]);
   assert.equal(h.data.getData(4), original[4]);
@@ -120,7 +120,7 @@ test('one mounted list can stream, switch repeatedly through empty sessions and 
   h.data.update('first',[answer]);
   for(let i=0;i<20;i++) {
     h.changes.length=0;
-    answer.update({id:'answer',role:'assistant',text:'First block\n\nReply '+i,time:'12:00'});
+    answer.update({id:'answer',role:'assistant',text:'First block\n\nReply '+i,content:[{type:'text',text:'First block\n\nReply '+i}],time:'12:00'});
     h.data.update('first',[answer]);
     assert.equal(h.data.getData(h.data.totalCount()-2).markdown.runs[0].text,'Reply '+i);
     assert.equal(h.data.getData(h.data.totalCount()-1).kind,'replyActions');

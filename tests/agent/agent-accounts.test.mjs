@@ -284,14 +284,14 @@ test('every untouched provider form is clean and clearing one provider leaves ot
   assert.equal(await h.store.readKeyForConnection('second'), 'second-key');
 });
 
-test('provider settings save without a model and cannot overwrite the initial model of existing sessions', async () => {
+test('provider settings discard obsolete model defaults; only chat selection controls the model', async () => {
   const h = harness();
   const saved = await h.store.save(input(), 'first-key');
   assert.equal(saved.model, undefined);
   assert.equal(models.validAgentAccount(saved), true);
   const legacy = { ...saved, model: 'deepseek-v4-pro' };
-  assert.equal(models.copyAgentAccount(legacy).model, 'deepseek-v4-pro');
-  assert.equal(models.agentSessionModelId(legacy), 'deepseek-v4-pro');
+  assert.equal(models.copyAgentAccount(legacy).model, undefined);
+  assert.equal(models.agentSessionModelId(legacy), models.defaultAgentModel(saved.provider));
   assert.equal(models.agentSessionModelId(legacy, 'deepseek-flash'), 'deepseek-flash');
   assert.equal(models.agentSessionModelId(saved), models.defaultAgentModel(saved.provider));
   const resaved = await h.store.save(input('account-1', { model: 'cannot-set-from-settings' }), '');

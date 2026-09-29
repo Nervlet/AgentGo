@@ -1,5 +1,4 @@
 import { CloudflarePluginPage } from './CloudflarePluginPage';
-import { StatusBadge } from '../../../shared/components/StatusBadge';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
@@ -248,10 +247,8 @@ export struct BuiltinPluginsPage {
     return options.concat(this.availableHosts().map((host: HostProfile): SelectOption => ({ value: host.name + ' · SSH' })));
   }
   private targetIndex(): number { return this.targetId === 'local' ? 0 : this.availableHosts().findIndex((host: HostProfile) => host.id === this.targetId) + 1; }
-  private targetName(): string { return this.targetId === 'local' ? '本机' : this.hosts.find((host: HostProfile) => host.id === this.targetId)?.name ?? 'SSH 机器'; }
   private scopeText(): string { return this.targetId === 'local' ? '只代理本机 AgentGo 的请求' : '只代理这台机器上 Pi 的请求'; }
   private dirty(): boolean { return this.loaded && (this.subscriptionUrl.length > 0 || this.subscriptionContent.length > 0); }
-  private canSave(): boolean { return this.loaded && this.dirty() && !this.externalChanged; }
   private canOperate(): boolean { return this.loaded && this.proxyEnabled && !this.dirty() && !this.externalChanged; }
   private keepDraft(): void {
     if (!this.loaded) return;

@@ -16,7 +16,6 @@ export interface TerminalFontChoice {
   rawfileBold: string;
 }
 
-export const DEFAULT_TERMINAL_PREFERENCES: TerminalPreferences = { fontId: 'jetbrains-mono', fontSize: 14 };
 export const MIN_TERMINAL_FONT_SIZE: number = 12;
 export const MAX_TERMINAL_FONT_SIZE: number = 22;
 
@@ -49,9 +48,4 @@ export function copyTerminalPreferences(value: TerminalPreferences): TerminalPre
 
 export function defaultTerminalPreferences(): TerminalPreferences {
   return { fontId: 'jetbrains-mono', fontSize: 14 };
-}
-
-export function resizeTerminalFont(value: TerminalPreferences, direction: number): TerminalPreferences {
-  return { fontId: value.fontId,
-    fontSize: Math.max(MIN_TERMINAL_FONT_SIZE, Math.min(MAX_TERMINAL_FONT_SIZE, value.fontSize + direction)) };
 }

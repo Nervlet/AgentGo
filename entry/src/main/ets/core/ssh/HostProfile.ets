@@ -12,10 +12,6 @@ export interface HostProfile {
   removed?: boolean;
 }
 
-export function isAvailableHost(host: HostProfile): boolean {
-  return host.removed !== true;
-}
-
 export interface HostDraft {
   name: string; hostname: string; username: string; port: string; authentication: AuthenticationKind; credentialId?: string;
 }

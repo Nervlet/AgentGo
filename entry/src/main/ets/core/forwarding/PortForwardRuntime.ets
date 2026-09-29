@@ -18,7 +18,7 @@ class ForwardTransport implements SshDataTransport {
       listenPort: this.rule.listenPort, targetHost: this.rule.targetHost, targetPort: this.rule.targetPort };
     return this.transport.createForward(hostname, port, options, hostId);
   }
-  createUpload(_hostname: string, _port: number, _path: string, _mode: number, _offset?: number): number { return 0; }
+  createUpload(_hostname: string, _port: number, _path: string, _mode: number, _offset: number): number { return 0; }
   pollData(id: number): SshDataSnapshot { return this.transport.pollData(id); }
   trust(id: number, fingerprint: string): boolean { return this.transport.trust(id, fingerprint); }
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean {

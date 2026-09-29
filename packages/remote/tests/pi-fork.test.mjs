@@ -168,33 +168,16 @@ test('fork rejects incomplete parent chains and malformed persisted lines withou
   assert.equal(fs.existsSync(f.targetDir), false);
 });
 
-test('legacy user mapping requires the entire ordered Pi user history and handles duplicate prompts by index', async t => {
+test('fork requires a durable Pi entry ID, never guesses from matching prompt text', async t => {
   const f = await fixture(t);
-  const first = f.user('same question'); f.assistant('first answer');
-  const second = f.user('same question'); f.assistant('second answer');
-  f.user('last question'); f.assistant('last answer');
-  const result = await forkPiSession({
-    sourceDir: f.sourceDir, targetDir: f.targetDir, cwd: f.cwd,
-    userMessages: ['same question', 'same question', 'last question'], userIndex: 1
-  }, { load: () => loaded });
-  assert.equal(result.entryId, second);
-  assert.equal(f.resume().getEntry(first).message.content, 'same question');
-  assert.equal(f.resume().getEntry(second), undefined);
-});
-
-test('legacy mapping rejects partial, reordered and mismatched user histories without guessing', async t => {
-  const f = await fixture(t);
-  f.user('one'); f.assistant('one answer');
-  f.user('two'); f.assistant('two answer');
-  for (const [userMessages, userIndex] of [
-    [['two'], 0], [['two', 'one'], 0], [['one', 'different'], 0],
-    [['one', 'two'], -1], [['one', 'two'], 2], [['one', 'two'], 0.5]
-  ]) {
-    await assert.rejects(() => forkPiSession({
-      sourceDir: f.sourceDir, targetDir: f.targetDir, cwd: f.cwd, userMessages, userIndex
-    }, { load: () => loaded }), { code: 'FORK_UNAVAILABLE' });
-  }
+  f.user('same question'); f.assistant('answer');
+  const before = fs.readFileSync(f.manager.getSessionFile());
+  for (const entryId of [undefined, '']) await assert.rejects(() => forkPiSession({
+    sourceDir: f.sourceDir, targetDir: f.targetDir, cwd: f.cwd, entryId,
+    userMessages: ['same question'], userIndex: 0
+  }, { load: () => loaded }), { code: 'INVALID_ARGUMENT' });
   assert.equal(fs.existsSync(f.targetDir), false);
+  assert.deepEqual(fs.readFileSync(f.manager.getSessionFile()), before);
 });
 
 test('a supplied durable ID is authoritative and does not fall back to a legacy text match', async t => {

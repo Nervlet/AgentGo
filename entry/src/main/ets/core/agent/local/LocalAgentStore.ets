@@ -20,7 +20,7 @@ export class LocalAgentStore {
     if (!fileIo.accessSync(path)) return undefined;
     if (fileIo.statSync(path).size > 24 * 1024 * 1024) throw new Error('全局会话记录过大，原文件已保留');
     const record = JSON.parse(fileIo.readTextSync(path)) as LocalAgentRecord;
-    if (!record || record.version !== 1 || record.taskId !== id || typeof record.context !== 'string' ||
+    if (!record || record.version !== 2 || record.taskId !== id || typeof record.context !== 'string' ||
       !Array.isArray(JSON.parse(record.context)) || !record.snapshot || record.snapshot.sessionId !== id ||
       record.snapshot.projectId !== '' || record.snapshot.cwd !== '' || !Array.isArray(record.snapshot.messages) ||
       !record.snapshot.messages.every(validAgentMessage) || !['idle', 'running', 'failed', 'interrupted'].includes(record.snapshot.status) ||

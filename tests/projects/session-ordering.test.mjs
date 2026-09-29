@@ -25,9 +25,9 @@ function fixture() {
 const rows = f => nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, f.navigation);
 const taskIds = (rows, kind) => Array.from(rows).filter(row => row.kind === kind).map(row => row.task.id);
 
-test('main project/global views sort by last explicit send, while legacy ties, pins and owning task references stay stable', () => {
-  const f = fixture(), baseline = ids(f.tasks), legacy = plain(f);
-  assert.deepEqual(taskIds(rows(f), 'task'), baseline); assert.deepEqual(plain(f), legacy);
+test('main project/global views sort by last explicit send, while unsent ties, pins and owning task references stay stable', () => {
+  const f = fixture(), baseline = ids(f.tasks), unsent = plain(f);
+  assert.deepEqual(taskIds(rows(f), 'task'), baseline); assert.deepEqual(plain(f), unsent);
   f.tasks[1].lastSentOrder = 20; f.tasks[2].lastSentOrder = 10;
   f.tasks[4].lastSentOrder = 40; f.tasks[5].lastSentOrder = 30;
   f.navigation.recentTaskIds = [f.tasks[0].id, f.tasks[5].id];
@@ -103,7 +103,7 @@ test('local automatic resume retains the original turn start instead of looking 
   assert.equal(activity.updateSessionActivity(pausedEntry, resumed, view(resumeSnapshot), now)[0].startedAt, running.agentRunStartedAt);
 });
 
-test('message-less runs use one observation time, not changing updatedAt, and unknown legacy work is not promoted on reconnect', () => {
+test('message-less runs use one observation time, not changing updatedAt, and unobserved work is not promoted on reconnect', () => {
   const source = { ...fixture().tasks[0], id: 'session' }, first = { ...snapshot(), messages: [] };
   const initial = project(source, first); assert.equal(initial.agentRunStartedAt, now);
   now += 60000; assert.equal(project(initial, { ...first, updatedAt: new Date(now).toISOString() }), initial);

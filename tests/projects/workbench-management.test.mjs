@@ -5,7 +5,6 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': model });
 const removal = loadEts('entry/src/main/ets/core/ssh/HostRemoval.ets');
-const hosts = loadEts('entry/src/main/ets/core/ssh/HostProfile.ets');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function fixture() {
@@ -56,47 +55,44 @@ test('archive and restore only change organization, retaining histories and indi
   const projectArchived = management.setProjectArchived(taskArchived, state.projects[0].id, true);
   assert.equal(projectArchived.selectedTaskId, state.tasks[1].id);
   assert.equal(projectArchived.tasks, taskArchived.tasks);
-  assert.equal(management.activeWorkbenchTasks(projectArchived).length, 1);
+  assert.equal(projectArchived.projects[0].archived, true);
   const restored = management.setProjectArchived(projectArchived, state.projects[0].id, false);
   assert.equal(restored.selectedTaskId, state.tasks[1].id);
   assert.equal(restored.tasks[0].archived, true);
-  assert.equal(management.activeWorkbenchTasks(restored).length, 1);
+  assert.equal(restored.projects[0].archived, false);
   const all = management.setTaskArchived(restored, state.tasks[0].id, false);
-  assert.equal(management.activeWorkbenchTasks(all).length, 2);
+  assert.equal(all.tasks[0].archived, false);
   assert.equal(management.setTaskArchived(all, state.tasks[0].id, false), all);
 });
 
-test('saved project address cannot be replaced and retiring it retains historical sessions', () => {
-  const state = fixture(); const project = state.projects[0]; const before = plain(project); const original = project.locations[0];
-  const labelOnly = model.replaceProjectLocation(project, original.id, state.hosts[0], '~/app/', 'New label');
-  assert.equal(labelOnly.locations[0].id, original.id); assert.equal(labelOnly.locations[0].label, 'New label');
-  assert.throws(() => model.replaceProjectLocation(project, original.id, state.hosts[1], '~/new', 'New checkout'), /新建项目/);
-  assert.throws(() => model.replaceProjectLocation(project, original.id, state.hosts[0], '~/new', 'New checkout'), /新建项目/);
-  const retired = model.retireProjectLocation(project, original.id);
+test('saved project binding cannot move and host removal retires it without altering history', () => {
+  const state = fixture(); const project = state.projects[0]; const before = plain(state); const original = project.locations[0];
+  assert.equal(model.bindProjectLocation(project, state.hosts[0], '~/app/'), project);
+  assert.throws(() => model.bindProjectLocation(project, state.hosts[1], '~/app'), /新建项目/);
+  assert.throws(() => model.bindProjectLocation(project, state.hosts[0], '~/new'), /新建项目/);
+  const removed = removal.removeSavedHost(state, original.hostId), retired = removed.projects[0];
   assert.equal(retired.locations.length, 1); assert.equal(retired.locations[0].directory, original.directory);
   assert.equal(retired.defaultLocationId, ''); assert.equal(model.activeProjectLocations(retired).length, 0);
-  assert.equal(state.tasks[0].locationId, original.id); assert.deepEqual(plain(project), before);
-  assert.equal(model.retireProjectLocation(retired, original.id), retired);
+  assert.deepEqual(plain(removed.tasks), before.tasks); assert.deepEqual(plain(state), before);
+  assert.equal(removal.removeSavedHost(removed, original.hostId), removed);
 });
 
-test('reactivating the exact same binding retains its identity and cannot add another checkout', () => {
-  const state = fixture(); const project = state.projects[0]; const original = project.locations[0];
-  const retired = model.retireProjectLocation(project, original.id);
-  const revived = model.bindProjectLocation(retired, state.hosts[0], '~/app/', 'App again');
-  assert.equal(revived.locations.length, 1); assert.equal(revived.locations[0].id, original.id);
-  assert.notEqual(revived.locations[0].retired, true); assert.equal(revived.defaultLocationId, original.id);
-  assert.throws(() => model.bindProjectLocation(retired, state.hosts[1], '~/app'), /一个项目/);
+test('a retired binding cannot be reactivated or reassigned', () => {
+  const state = fixture(); const retired = removal.removeSavedHost(state, state.hosts[0].id).projects[0];
+  const before = plain(retired);
+  assert.throws(() => model.bindProjectLocation(retired, state.hosts[0], '~/app/'), /新建项目/);
+  assert.throws(() => model.bindProjectLocation(retired, state.hosts[1], '~/app'), /新建项目/);
+  assert.deepEqual(plain(retired), before);
 });
 
 test('removed hosts remain readable but cannot create or bind new execution contexts', () => {
   const state = fixture();
   const removed = removal.removeSavedHost(state, state.hosts[0].id);
   const oldHost = removed.hosts[0]; const oldLocation = removed.projects[0].locations[0];
-  assert.equal(hosts.isAvailableHost(oldHost), false);
-  assert.equal(hosts.isAvailableHost(state.hosts[1]), true);
+  assert.equal(oldHost.removed, true);
+  assert.equal(removed.hosts[1], state.hosts[1]);
   assert.equal(oldHost.credentialId, undefined);
   assert.equal(oldLocation.retired, true);
-  assert.equal(management.activeWorkbenchTasks(removed).length, 2, 'history must remain discoverable');
   assert.deepEqual(plain(removed.tasks), plain(state.tasks));
   assert.throws(() => model.newTask(oldHost, 'Task', 'P', '~/app'));
   assert.throws(() => model.bindProjectLocation(removed.projects[0], oldHost, '~/new'));

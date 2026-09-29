@@ -16,9 +16,3 @@ export function gitGraphEdgeSegment(edge: GitEdge, rowHeight: number, laneWidth:
   return { fromX: gitGraphNodeX(edge.from, laneWidth, inset), fromY, toX: gitGraphNodeX(edge.to, laneWidth, inset), toY,
     controlFromY: fromY + bend, controlToY: toY - bend };
 }
-export function gitGraphEdgePath(edge: GitEdge, rowHeight: number, laneWidth: number = 14, inset: number = 14): string {
-  const segment = gitGraphEdgeSegment(edge, rowHeight, laneWidth, inset);
-  const start = 'M ' + segment.fromX + ' ' + segment.fromY;
-  if (segment.fromX === segment.toX) return start + ' L ' + segment.toX + ' ' + segment.toY;
-  return start + ' C ' + segment.fromX + ' ' + segment.controlFromY + ' ' + segment.toX + ' ' + segment.controlToY + ' ' + segment.toX + ' ' + segment.toY;
-}

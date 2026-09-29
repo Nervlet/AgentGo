@@ -15,7 +15,7 @@ test('run requests survive restart and ACK loss without reexecution or persisted
  const {root,store}=fixture(t),{runs,children}=service(store);const first=start(runs);
  assert.equal(start(runs).runId,first.runId);assert.equal(children.length,1);
  assert.throws(()=>start(runs,{prompt:'changed'}),{code:'REQUEST_CONFLICT'});
- children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'assistant-1',delta:'hello'}});
+ children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'assistant-1',delta:'hello',contentIndex:0,contentType:'text'}});
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
  const reopened=new EventStore(root);assert.equal(reopened.snapshot('s1').messages[0].id,'user-'+first.runId);
  const restarted=service(reopened);assert.equal(start(restarted.runs).duplicate,true);assert.equal(restarted.children.length,0);
@@ -80,18 +80,13 @@ test('an asynchronous IPC delivery failure kills the waiting worker and keeps th
 });
 
 
-test('completed historical journals retain chat and request identity without carrying removed approval state',t=>{
- const {root,store}=fixture(t);const runId=store.begin('s1','historical-request','Inspect the project',model);
- store.append('s1',runId,'approval.requested',{approvalId:'old-confirmation',toolCallId:'old-tool',toolName:'bash',input:{command:'pwd'}});
- store.append('s1',runId,'approval.resolved',{approvalId:'old-confirmation',decision:'allow'});
- store.append('s1',runId,'message.completed',{messageId:'historical-answer',text:'Project inspected'});
- store.append('s1',runId,'run.completed',{});
- const file=path.join(store.directory('s1'),'events.jsonl'),before=fs.readFileSync(file);
- const reopened=new EventStore(root),snapshot=reopened.snapshot('s1');
- assert.equal(snapshot.status,'idle');assert.equal(snapshot.activeRunId,null);assert.equal(snapshot.latestSeq,6);
- assert.deepEqual(snapshot.messages.map(message=>message.text),['Inspect the project','Project inspected']);
- assert.equal('approvals' in snapshot,false);assert.equal(reopened.record('s1').requests.get('historical-request').runId,runId);
- assert.deepEqual(fs.readFileSync(file),before,'opening history must not rewrite the journal');
+test('removed approval events cannot enter a current journal or mutate accepted history',t=>{
+ const {root,store}=fixture(t);const runId=store.begin('s1','request','Inspect the project',model);
+ const file=path.join(store.directory('s1'),'events.jsonl'),before=fs.readFileSync(file),snapshot=store.snapshot('s1');
+ for(const type of ['approval.requested','approval.resolved','run.unknown','session.unknown','tool.unknown'])
+  assert.throws(()=>store.append('s1',runId,type,{}),{code:'INVALID_EVENT'});
+ assert.deepEqual(store.snapshot('s1'),snapshot);assert.deepEqual(fs.readFileSync(file),before);
+ assert.deepEqual(new EventStore(root).snapshot('s1'),snapshot);
 });
 
 test('reasoning level passes to the worker and participates in durable request identity',t=>{
@@ -114,7 +109,7 @@ test('reasoning level passes to the worker and participates in durable request i
 
 test('delegated run reads and cancellation stay bound to the original run after a later user prompt',t=>{
  const {store}=fixture(t),{runs,children}=service(store);const first=start(runs);
- children[0].emit('message',{type:'event',eventType:'message.completed',data:{messageId:'reply-1',text:'first result'}});children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+ children[0].emit('message',{type:'event',eventType:'message.completed',data:{messageId:'reply-1',text:'first result',content:[{type:'text',text:'first result'}],status:'completed'}});children[0].emit('message',{type:'end'});children[0].emit('exit',0);
  const second=start(runs,{requestId:'request-2',prompt:'later user task'});
  const read=runs.read({sessionId:'s1',requestId:'request-1',limit:5}).delegatedRun;assert.equal(read.runId,first.runId);assert.equal(read.status,'completed');assert.equal(read.output,'first');assert.equal(read.hasMore,true);
  assert.throws(()=>runs.stop({sessionId:'s1',runId:first.runId}),{code:'RUN_CONFLICT'});assert.equal(children[1].sent.some(m=>m.type==='stop'),false);

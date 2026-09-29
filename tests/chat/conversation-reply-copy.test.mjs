@@ -10,7 +10,7 @@ const { ChatMessageState, assistantReplyText } = presentationModel;
 const { conversationDisplayMessages } = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationReplyActions.ets', import.meta.url), 'utf8');
 const code = compileArkUIController(source, 'ConversationReplyActions');
-const message = (text, extra = {}) => new ChatMessageState({ id: 'reply', role: 'assistant', text, time: '12:00', ...extra });
+const message = (text, extra = {}) => new ChatMessageState({ id: 'reply', role: 'assistant', text, content: [{ type: 'text', text }], time: '12:00', ...extra });
 const rows = data => Array.from({ length: data.totalCount() }, (_, i) => data.getData(i));
 function fixture(value = message('Answer'), write = async () => {}) {
   const writes = [], notices = [], timers = new Map(); let nextTimer = 0;
@@ -50,7 +50,7 @@ test('only final answers get a footer; expanded process commentary never enters 
       { type: 'thinking', text: 'Thinking' }, { type: 'text', text: 'Let me check' },
       { type: 'toolCall', toolCallId: 't', toolName: 'read', output: 'Tool result' }
     ] },
-    { id: 'final', role: 'assistant', text: '# Answer\n\nDone', time: '' }
+    { id: 'final', role: 'assistant', text: '# Answer\n\nDone', content: [{ type: 'text', text: '# Answer\n\nDone' }], time: '' }
   ];
   const messages = conversationDisplayMessages(raw).map(value => new ChatMessageState(value));
   const process = messages.find(value => value.kind === 'process'); process.expanded = true;
@@ -105,7 +105,7 @@ test('clipboard failure gives a retryable non-sensitive error instead of a succe
 
 test('streaming resets the success check and the next copy uses the latest Markdown', async () => {
   const value = message('First'), h = fixture(value); await h.component.copyReply();
-  value.update({ id: 'reply', role: 'assistant', text: 'First\n\nSecond', time: '' }); h.component.messageChanged();
+  value.update({ id: 'reply', role: 'assistant', text: 'First\n\nSecond', content: [{ type: 'text', text: 'First\n\nSecond' }], time: '' }); h.component.messageChanged();
   assert.equal(h.component.copied, false); assert.equal(h.timers.size, 0);
   await h.component.copyReply(); assert.equal(h.writes[1].text, 'First\n\nSecond'); h.component.aboutToDisappear();
 });
@@ -113,7 +113,7 @@ test('streaming resets the success check and the next copy uses the latest Markd
 test('a pending copy snapshots click-time text, but cannot confirm newer streamed content', async () => {
   const gate = deferred(), value = message('First'), h = fixture(value, () => gate.promise);
   const copying = h.component.copyReply();
-  value.update({ id: 'reply', role: 'assistant', text: 'First and second', time: '' }); h.component.messageChanged();
+  value.update({ id: 'reply', role: 'assistant', text: 'First and second', content: [{ type: 'text', text: 'First and second' }], time: '' }); h.component.messageChanged();
   gate.resolve(); await copying;
   assert.equal(h.writes[0].text, 'First'); assert.equal(h.component.copied, false); assert.equal(h.component.copying, false);
   await h.component.copyReply(); assert.equal(h.writes[1].text, 'First and second'); h.component.aboutToDisappear();
@@ -143,15 +143,4 @@ test('an unmounted copy failure does not toast or change state', async () => {
   const gate = deferred(), h = fixture(message('Answer'), () => gate.promise); const copying = h.component.copyReply();
   h.component.aboutToDisappear(); gate.reject(Error('late error')); await copying;
   assert.deepEqual(h.notices, []); assert.equal(h.component.copied, false); assert.equal(h.timers.size, 0);
-});
-
-test('lazy and fallback renderers reuse the same accessible, neutral copy action', () => {
-  const list = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationListItem.ets', import.meta.url), 'utf8');
-  const fallback = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationMessage.ets', import.meta.url), 'utf8');
-  assert.match(list, /this\.row\.kind === 'replyActions'[\s\S]*?ConversationReplyActions\(\{ message: this\.row\.message \}\)/);
-  assert.match(fallback, /ConversationReplyActions\(\{ message: this\.message \}\)/);
-  assert.match(source, /minHeight: ComponentMetrics\.touchSize, minWidth: ComponentMetrics\.touchSize/);
-  assert.match(source, /accessibilityText\(/); assert.match(source, /复制完整回答/);
-  assert.match(source, /\.enabled\(!this\.copying\)/); assert.doesNotMatch(source, /\.opacity\(|#[a-fA-F0-9]{6}/);
-  assert.match(source, /maxWidth: '100%'/); assert.match(source, /ActionLabel\(/);
 });

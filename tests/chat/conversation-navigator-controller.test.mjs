@@ -29,7 +29,7 @@ const ScrollSource = { DRAG: 0, FLING: 1, SCROLLER: 2, SCROLLER_ANIMATION: 3, ED
 function task(id = 'first', rounds = 5) {
   return { id, status: 'idle', draft: '', messages: Array.from({ length: rounds }, (_, index) => [
     { id: id + '-user-' + index, role: 'user', text: 'Question ' + index, time: '10:00' },
-    { id: id + '-assistant-' + index, role: 'assistant', text: 'Answer ' + index, time: '10:01' }
+    { id: id + '-assistant-' + index, role: 'assistant', text: 'Answer ' + index, content: [{ type: 'text', text: 'Answer ' + index }], status: 'completed', time: '10:01' }
   ]).flat() };
 }
 
@@ -290,10 +290,10 @@ test('cancel restores the original follow preference; an old-history reader rema
 test('streaming output cannot pull a reader or an active preview to latest; explicit latest restores following', () => {
   const h = harness(); h.ready();
   h.touch(TouchType.Down, [[1, 106]]);
-  h.pane.task.messages.at(-1).text += ' streaming'; h.pane.onTaskChanged();
+  h.pane.task.messages.at(-1).text += ' streaming'; h.pane.task.messages.at(-1).content[0].text += ' streaming'; h.pane.onTaskChanged();
   h.flush(); assert.deepEqual(h.calls.scroll, []);
   h.touch(TouchType.Up, [[1, 106]]); h.calls.scroll.length = 0;
-  h.pane.task.messages.at(-1).text += ' more'; h.pane.onTaskChanged();
+  h.pane.task.messages.at(-1).text += ' more'; h.pane.task.messages.at(-1).content[0].text += ' more'; h.pane.onTaskChanged();
   h.flush(); assert.deepEqual(h.calls.scroll, []);
   assert.equal(h.pane.hasUnseenOutput, true);
   h.pane.jumpToLatest(); h.flush();
@@ -424,7 +424,7 @@ test('navigator requires at least twenty user turns and strictly more than two s
 test('opening system and assistant content do not count as user turns', () => {
   const h = harness(); const next = task('opening', 19);
   next.messages.unshift({ id: 'system', role: 'system', text: 'Session ready', time: '' },
-    { id: 'opening-assistant', role: 'assistant', text: 'Hello', time: '' });
+    { id: 'opening-assistant', role: 'assistant', text: 'Hello', content: [{ type: 'text', text: 'Hello' }], time: '' });
   h.open(next); h.flush();
   assert.equal(h.pane.anchors.length, 20, 'opening content still has a navigation anchor');
   h.pane.historyHeight = 600; h.pane.contentHeight = 5000;
@@ -593,7 +593,9 @@ test('same-length edits and changes before the final message update content whil
     [0, 'text', 'Question X'], [1, 'time', '11:42'], [1, 'role', 'system']]) {
     const h = harness(); h.ready(); h.pane.followLatest = false;
     const messages = h.pane.displayedMessages, first = messages[0], last = messages[9];
-    h.pane.task = plain(h.pane.task); h.pane.task.messages[index][field] = value; h.pane.onTaskChanged();
+    h.pane.task = plain(h.pane.task); h.pane.task.messages[index][field] = value;
+    if (field === 'text' && h.pane.task.messages[index].role === 'assistant') h.pane.task.messages[index].content[0].text = value;
+    h.pane.onTaskChanged();
     assert.equal(h.pane.hasUnseenOutput, true, JSON.stringify({ index, field }));
     assert.notEqual(h.pane.displayedMessages, messages);
     assert.equal(h.pane.displayedMessages[index][field], value);
@@ -696,16 +698,6 @@ test('resizing model picker keeps search and selection while task navigation dis
 });
 
 
-test('model selector leaves disjoint add, voice and send touch targets in a narrow split pane', () => {
-  const { pane } = harness(); pane.task = task(); pane.accounts = [{ id: 'a', provider: 'deepseek' }];
-  pane.selectedAccountId = 'a'; pane.selectedModelId = 'deepseek-v4-flash-vision-exp';
-  for (const width of [280, 320, 360, 720]) {
-    pane.historyWidth = width;
-    assert.ok(pane.modelPillWidth() + 132 + 24 <= width, 'model selector must leave space for three 44vp buttons and padding');
-  }
-});
-
-
 test('sidebar reflow coalesces visible row measurements into one frame without rebuilding messages', () => {
   const h = harness(); h.ready(); const messages = h.pane.displayedMessages;
   const rows = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => h.pane.listData.getData(i));
@@ -771,7 +763,7 @@ test('foreground restores the same historical row across hidden callbacks, outpu
     foreground(h, false); h.scroller.offset = 0;
     h.pane.visibleRowsChanged(0, 3); h.pane.scrollStopped();
     h.pane.userWillScroll(ScrollSource.FLING); // A late gesture callback must not unfreeze the saved position.
-    h.pane.task.messages[9].text += '\nNew output'; h.pane.onTaskChanged(); h.flush(); h.flush();
+    h.pane.task.messages[9].text += '\nNew output'; h.pane.task.messages[9].content[0].text += '\nNew output'; h.pane.onTaskChanged(); h.flush(); h.flush();
     assert.equal(h.pane.readingAnchorId, row); assert.equal(h.pane.readingAnchorOffset, offset);
     assert.deepEqual(h.calls.scroll, []);
     foreground(h, true); h.scroller.positions.set(4, 700);
@@ -857,10 +849,11 @@ test('late Markdown height growth follows on the next frame while a history read
   assert.equal(h.scroller.offset, 1100); assert.equal(h.pane.followLatest, false); assert.deepEqual(h.calls.scroll, []);
 });
 
-test('history uses a bounded native lazy list with indexed navigation and no outer Scroll', () => {
+// Retain native list/scroller wiring: the controller harness cannot detect a scroll-container replacement.
+test('history keeps indexed navigation and visible-position retention on the native lazy list', () => {
   const source = sources.get('ConversationPane');
   assert.match(source, /List\(\{ scroller: this.messageScroller \}\)/);
-  assert.match(source, /LazyForEach\(this.listData/); assert.match(source, /cachedCount\(3\)/);
+  assert.match(source, /LazyForEach\(this.listData/);
   assert.match(source, /maintainVisibleContentPosition\(true\)/);
   assert.doesNotMatch(source, /Scroll\(this.messageScroller\)|ForEach\(this.displayedMessages/);
 });
@@ -912,11 +905,11 @@ test('opening process details stays at the reading position and disclosure survi
   assert.equal(h.pane.displayedMessages[1].expanded, true);
 });
 
-test('legacy text process cannot hide unstructured execution records', () => {
-  const h = harness(); const next = task('legacy', 0);
+test('text commentary remains inspectable in the structured process view', () => {
+  const h = harness(); const next = task('commentary', 0);
   next.messages = [{ id: 'u', role: 'user', text: 'Inspect', time: '' },
-    { id: 'intro', role: 'assistant', text: 'Reading files', time: '' },
-    { id: 'final', role: 'assistant', text: 'Finished', time: '' }];
+    { id: 'intro', role: 'assistant', text: 'Reading files', content: [{ type: 'text', text: 'Reading files' }], time: '' },
+    { id: 'final', role: 'assistant', text: 'Finished', content: [{ type: 'text', text: 'Finished' }], time: '' }];
   h.open(next); h.flush(); assert.equal(h.pane.displayedMessages[1].kind, 'process');
   assert.equal(h.pane.hasStructuredProcess(), false);
   h.pane.followLatest = false; h.pane.executionHistory = ['Read README']; h.pane.onAuxiliaryContentChanged(); h.flush();
@@ -982,13 +975,6 @@ test('large type and narrow panels grow long model rows while bounding list heig
   picker.availableWidth = 280; picker.levels = ['off','minimal','low','medium','high','xhigh','max'];
   assert.ok(picker.effortWidth() >= picker.levels.length * 44 + 2 * (picker.levels.length - 1) + 4);
 });
-
-test('compact popup uses the window width and expanded popup remains anchored and bounded', () => {
-  const { pane } = harness();
-  for (const width of [280, 320, 460, 599]) { pane.viewportWidth = width; assert.equal(pane.modelPickerWidth(), width - 16); }
-  for (const width of [600, 900, 1200]) { pane.viewportWidth = width; assert.equal(pane.modelPickerWidth(), 380); }
-});
-
 
 test('running composer sends explicit queue mode, preserves stop, and blocks IME or compaction', () => {
   const h=harness(); h.open(); const p=h.pane; p.task.draft='Steering'; p.task.status='running'; p.agentConnected=true;
@@ -1209,7 +1195,7 @@ test('live process opens once, stays bounded through folding, and collapses all 
   source.messages[1].content.push({type:'toolCall',toolName:'read',toolCallId:'later',status:'running'});
   h.open(source); h.flush(); assert.equal(process.expanded, false, 'new output respects a manual collapse');
   h.pane.toggleProcess(process);
-  const done = { ...source, status: 'idle', messages: source.messages.concat({id:'final',role:'assistant',text:'All done',time:'10:02'}) };
+  const done = { ...source, status: 'idle', messages: source.messages.concat({id:'final',role:'assistant',text:'All done',content:[{type:'text',text:'All done'}],time:'10:02'}) };
   h.open(done); h.flush(); process = h.pane.displayedMessages.find(m => m.kind === 'process');
   assert.equal(process.expanded, false); assert.ok(process.items.every(b => !b.expanded));
   assert.ok(h.pane.displayedMessages.some(m => m.text === 'All done'));

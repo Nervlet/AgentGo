@@ -15,7 +15,7 @@ export interface ConversationDisplayMessage extends ChatMessage {
 
 /** Presentation follows pi-web's turn/process/final-answer separation. Source messages stay intact. */
 export function visibleMessageBlocks(message: ChatMessage): AgentContentBlock[] {
-  const blocks = message.content?.length ? message.content : [{ type: 'text', text: message.text } as AgentContentBlock];
+  const blocks = message.role === 'assistant' ? message.content ?? [] : [{ type: 'text', text: message.text } as AgentContentBlock];
   return blocks.filter((block: AgentContentBlock) => {
     if (block.type === 'text' || block.type === 'thinking') return (block.text ?? '').trim().length > 0;
     if (block.type === 'toolCall') return !!(block.toolCallId || block.toolName);
@@ -44,8 +44,8 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   visible.forEach((message: ChatMessage) => {
     const blocks = visibleMessageBlocks(message);
     const count = message === last ? split : blocks.length;
-    blocks.slice(0, count).forEach((block: AgentContentBlock, index: number) => {
-      const blockIndex = message.content?.length ? message.content.indexOf(block) : index;
+    blocks.slice(0, count).forEach((block: AgentContentBlock) => {
+      const blockIndex = message.content!.indexOf(block);
       items.push({ id: block.type === 'toolCall' ? (message.runId ?? anchorId) + ':tool:' + block.toolCallId :
         message.id + ':' + blockIndex, block, time: message.time });
     });
@@ -58,7 +58,7 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   if (answer.length > 0 || last.error) result.push(displayMessage(last, answer));
 }
 
-/** Empty legacy assistant entries never reach ArkUI, so they cannot reserve inter-message spacing. */
+/** Empty streaming assistant entries never reach ArkUI, so they cannot reserve inter-message spacing. */
 export function conversationDisplayMessages(messages: ChatMessage[], running: boolean = false): ConversationDisplayMessage[] {
   const result: ConversationDisplayMessage[] = [];
   let index = 0;

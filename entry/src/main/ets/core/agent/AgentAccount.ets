@@ -16,8 +16,6 @@ export interface AgentAccountInfo {
   provider: AgentProvider;
   baseUrl: string;
   config?: AgentProviderConfig;
-  /** Initial choice for sessions created before model selection moved into chat. */
-  model?: string;
   credentialId: string;
   validation: AgentAccountValidation;
   validatedAt: number;
@@ -154,7 +152,7 @@ export function copyAgentAccount(account: AgentAccountInfo): AgentAccountInfo {
     expiresAt: account.oauth.expiresAt, allowedHostIds: account.oauth.allowedHostIds.slice() } : undefined,
     id: account.id, provider: account.provider, baseUrl: account.baseUrl,
     config: normalizeAgentProviderConfig(account.provider, account.config),
-    model: typeof account.model === 'string' && agentProviderModels(account.provider).some((item) => item.id === account.model) ? account.model : undefined, credentialId: account.credentialId, validation: account.validation,
+    credentialId: account.credentialId, validation: account.validation,
     validatedAt: account.validatedAt, createdAt: account.createdAt, updatedAt: account.updatedAt };
 }
 
@@ -189,7 +187,7 @@ export function agentAccountDirty(input: AgentAccountInput, saved: AgentAccountI
 
 /** Shared by the composer and sender so an implicit initial choice always matches the request. */
 export function agentSessionModelId(account: AgentAccountInfo, selected: string = ''): string {
-  return selected || account.model || defaultAgentModel(account.provider);
+  return selected || defaultAgentModel(account.provider);
 }
 
 export const AGENT_THINKING_LEVELS: string[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];

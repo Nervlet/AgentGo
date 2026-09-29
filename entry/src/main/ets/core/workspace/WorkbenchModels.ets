@@ -3,13 +3,13 @@ import { SetupDraft } from './Onboarding';
 import { HostProfile } from '../ssh/HostProfile';
 import { AgentContentBlock, AgentMessageStatus, AgentImageInput } from '../agent/AgentProtocol';
 
-export const CURRENT_WORKBENCH_VERSION: number = 4;
+export const CURRENT_WORKBENCH_VERSION: number = 5;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
 export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'file' | 'ports';
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant' | 'system';
+  role: 'user' | 'assistant';
   text: string;
   time: string;
   runId?: string;
@@ -69,12 +69,12 @@ export function copyTaskForkOrigin(value?: TaskForkOrigin): TaskForkOrigin | und
 }
 
 export interface TaskSession {
-  /** Missing scope denotes an existing SSH project session. Global sessions own no execution address. */
-  scope?: 'global' | 'project';
+  /** Global sessions own no execution address. */
+  scope: 'global' | 'project';
   id: string;
   title: string;
-  titleSource?: 'placeholder' | 'fallback' | 'auto' | 'manual';
-  titleRevision?: number;
+  titleSource: 'placeholder' | 'fallback' | 'auto' | 'manual';
+  titleRevision: number;
   hostId: string;
   project: string;
   projectId: string;
@@ -88,7 +88,7 @@ export interface TaskSession {
   forkOrigin?: TaskForkOrigin;
   messages: ChatMessage[];
   reviewed: boolean;
-  /** Latest finished answer not yet displayed; absent on legacy records (no invented unread history). */
+  /** Latest finished answer not yet displayed; absent when there is no unread answer. */
   unreadReplyId?: string;
   /** Last observed active run; distinguishes a newly finished answer from compaction of old history. */
   agentRunId?: string;
@@ -170,7 +170,7 @@ export function newTask(host: HostProfile, title: string, project: string,
   directory: string): TaskSession {
   if (host.removed === true) throw new Error('连接已删除，请在可用连接上新建项目');
   return {
-    id: makeId('task'),
+    id: makeId('task'), scope: 'project',
     title: title.trim() || '新任务',
     titleSource: !title.trim() || ['新会话', '新任务', 'SSH 终端'].includes(title.trim()) ? 'placeholder' : 'manual', titleRevision: 0,
     hostId: host.id,
@@ -231,13 +231,6 @@ export function activeProjectLocations(project: ProjectProfile): ProjectLocation
   return project.locations.filter((location: ProjectLocation) => location.retired !== true);
 }
 
-function projectWithLocations(project: ProjectProfile, locations: ProjectLocation[], preferred: string): ProjectProfile {
-  const active = locations.filter((location: ProjectLocation) => location.retired !== true);
-  return { id: project.id, name: project.name, archived: project.archived,
-    locations, defaultLocationId: active.some((location: ProjectLocation) => location.id === preferred) ?
-      preferred : (active[0]?.id ?? '') };
-}
-
 function locationPath(host: HostProfile, directory: string): string {
   const path = normalizeDirectory(directory);
   if (!/^(\/|~\/)/.test(path) || /[\r\n\0]/.test(path)) throw new Error('目录请使用绝对路径或 ~/ 开头的路径');
@@ -250,34 +243,11 @@ export function bindProjectLocation(project: ProjectProfile, host: HostProfile,
   const path = locationPath(host, directory);
   const existing = project.locations.find((location: ProjectLocation) => location.hostId === host.id && location.directory === path);
   if (existing && existing.retired !== true) return project;
-  if (project.locations.length > 0 && !existing) throw new Error('一个项目只能绑定一台机器的一个目录，请新建项目');
-  const location: ProjectLocation = { id: existing?.id ?? makeId('location'), hostId: host.id, directory: path,
-    label: label.trim() || existing?.label || path.split('/').filter((part: string) => part.length > 0).pop() || '/' };
-  const locations = existing ? project.locations.map((item: ProjectLocation) => item.id === existing.id ? location : item) :
-    project.locations.concat([location]);
-  return projectWithLocations(project, locations, project.defaultLocationId || location.id);
-}
-
-/** A saved project keeps its execution address; a different checkout is a new project. */
-export function replaceProjectLocation(project: ProjectProfile, locationId: string, host: HostProfile,
-  directory: string, label: string): ProjectProfile {
-  const original = project.locations.find((location: ProjectLocation) => location.id === locationId);
-  if (!original) throw new Error('项目目录已不存在');
-  const path = locationPath(host, directory);
-  if (original.hostId !== host.id || original.directory !== path)
-    throw new Error('更换机器或目录请新建项目，已有会话继续使用原来的环境');
-  const updated: ProjectLocation = { id: original.id, hostId: original.hostId, directory: original.directory,
-    label: label.trim() || original.label, retired: original.retired };
-  return projectWithLocations(project, project.locations.map((item: ProjectLocation) => item.id === locationId ? updated : item),
-    project.defaultLocationId);
-}
-
-export function retireProjectLocation(project: ProjectProfile, locationId: string): ProjectProfile {
-  const original = project.locations.find((location: ProjectLocation) => location.id === locationId);
-  if (!original || original.retired === true) return project;
-  const locations = project.locations.map((item: ProjectLocation): ProjectLocation => item.id === locationId ?
-    { id: item.id, hostId: item.hostId, directory: item.directory, label: item.label, retired: true } : item);
-  return projectWithLocations(project, locations, project.defaultLocationId);
+  if (project.locations.length > 0) throw new Error('一个项目只能绑定一台机器的一个目录，请新建项目');
+  const location: ProjectLocation = { id: makeId('location'), hostId: host.id, directory: path,
+    label: label.trim() || path.split('/').filter((part: string) => part.length > 0).pop() || '/' };
+  return { id: project.id, name: project.name, archived: project.archived,
+    locations: [location], defaultLocationId: location.id };
 }
 
 export function newProjectTask(project: ProjectProfile, location: ProjectLocation,

@@ -1,6 +1,6 @@
 # AgentGo Remote
 
-Remote is an owner-only Unix-socket service reached through an SSH exec channel without a PTY. The phone uses the stable JSONL protocol in [protocol.md](protocol.md). It does not embed the Pi CLI, pi-server, or a public HTTP listener.
+Remote is an owner-only Unix-socket service reached through an SSH exec channel without a PTY. The phone uses JSONL protocol v2 in [protocol.md](protocol.md). It does not embed the Pi CLI, pi-server, or a public HTTP listener.
 
 ## Modules
 
@@ -40,6 +40,8 @@ The App selects `--environment stable` or `--environment dev` by its bundle iden
 The first two commands do not load Pi. hello.sdkReady checks both installed package versions; a missing dependency yields SDK_MISSING on a new run, never an artificial response. Full module-load validation is the release check-sdk command.
 
 ## State, disconnection and execution
+
+Only journal format 2 is supported. Obsolete journals fail with STATE_VERSION without migration, compression, or rewriting. Text-only assistant records, obsolete approval events, text-based Pi fork guessing and the session.ensure RPC are not supported. A v1 daemon cannot be upgraded through v2 RPC: stop it independently only after confirming it is idle, retain any needed data separately, and use a current-format data directory. No automatic deletion or reset is provided.
 
 Data and sockets are owner-only (0700 directories, 0600 records/socket). A short hashed socket path avoids macOS path-length limitations. The bridge can disconnect while the daemon and worker continue. Live events are committed and fsynced before broadcast. A reconnect subscribes from its sequence and receives a complete snapshot; run.lookup resolves an acknowledgement lost after acceptance without requiring the original Key. No run is automatically replayed after a daemon crash. Such runs become interrupted, and their old worker lease blocks overlapping work until that process exits. PID reuse can conservatively block a workspace; no unrelated process is killed to clear that condition.
 

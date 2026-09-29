@@ -863,12 +863,6 @@ export struct ConversationPane {
     return this.displayedMessages.length === 0 && this.executionHistory.length === 0 && !this.running();
   }
 
-  private machineAddress(): string {
-    if (!this.host) return '';
-    const hostname = this.host.hostname.includes(':') ? '[' + this.host.hostname + ']' : this.host.hostname;
-    return this.host.username + '@' + hostname + (this.host.port === 22 ? '' : ':' + this.host.port);
-  }
-
   @Builder private welcome() {
     Column({ space: 16 }) {
       if (this.historyHeight >= 210) {

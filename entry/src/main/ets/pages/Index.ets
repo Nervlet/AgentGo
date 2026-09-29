@@ -19,24 +19,22 @@ import { NavigationGuardBar } from '../shared/components/NavigationGuardBar';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
 import { HostEditorState } from '../features/settings/model/HostEditorState';
 import { SettingsEditorState } from '../features/settings/model/SettingsEditorState';
-import { TerminalPreferences, defaultTerminalPreferences, copyTerminalPreferences } from '../core/settings/TerminalPreferences';
+import { TerminalPreferences, defaultTerminalPreferences } from '../core/settings/TerminalPreferences';
 import { AgentRuntime, AgentView } from '../core/agent/AgentRuntime';
 import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
 import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '../core/agent/AgentAccount';
-import { AgentMessage, AgentImageInput, AgentQueuedMessage, AgentResource } from '../core/agent/AgentProtocol';
+import { AgentImageInput, AgentQueuedMessage, AgentResource } from '../core/agent/AgentProtocol';
 import { util } from '@kit.ArkTS';
 import { SshConnectionPane } from '../features/connections/components/SshConnectionPane';
 import { ChatMessage, activeWorkspaceTool } from '../core/workspace/WorkbenchModels';
-import { SafeAreaPaint } from '../shared/components/SafeAreaPaint';
 import { common } from '@kit.AbilityKit';
-import { pasteboard } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
 import { KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
 import { HostProfile } from '../core/ssh/HostProfile';
 import { hostRemovalImpact, removeSavedHost } from '../core/ssh/HostRemoval';
 import {
   TaskSession, ProjectNavigationState, ProjectWorkspace, ProjectProfile, ProjectLocation, ToolKind, ToolSession, PersistedWorkbench,
-  newProject, newProjectTask, newWorkspace, workspaceKey, addTool, activateTool, removeTool, TERMINAL_GROUP_ID, rememberedTerminalId,
+  newProject, newProjectTask, newWorkspace, workspaceKey, addTool, activateTool, removeTool, TERMINAL_GROUP_ID,
   CURRENT_WORKBENCH_VERSION, activeProjectLocations, isTaskDraft, reusableProjectDraft
 } from '../core/workspace/WorkbenchModels';
 import { copyTaskSession, saveProjectProfile, setProjectArchived } from '../core/workspace/WorkbenchManagement';
@@ -68,7 +66,7 @@ import { SshRuntime } from '../core/ssh/SshRuntime';
 import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
 import { CredentialInfo } from '../core/credentials/Credential';
 import { SetupPane } from '../features/settings/components/SetupPane';
-import { SetupDraft, emptySetup, cleanSetup, setupHostError, setupDirectoryError, finishSetup, prepareSetupHost } from '../core/workspace/Onboarding';
+import { SetupDraft, emptySetup, cleanSetup, finishSetup, prepareSetupHost } from '../core/workspace/Onboarding';
 
 import { workbenchPaneMode, WorkbenchLayoutAction,
   canDockWorkbenchProjects, workbenchContentWidth, workbenchChatWidth, workbenchBottomExtension, workbenchSplitPreview,
@@ -662,8 +660,7 @@ struct Index {
       } else {
         if (!this.connectionReady || SshRuntime.manager().state(this.connectionSessionId).phase !== 'ready')
           throw new Error('终端已断开，请返回终端重新连接后再绑定项目');
-        const next = attachSetupTerminal(finishSetup(this.snapshot(), draft), this.connectionSessionId,
-          this.workspaces.map((item: ProjectWorkspace) => item.id));
+        const next = attachSetupTerminal(finishSetup(this.snapshot(), draft), this.connectionSessionId);
         await this.store.commit(this.snapshot(), next);
         this.applyState(this.store.snapshot()); this.connectionSessionId = ''; this.connectionReady = false; this.connectionOriginSetup = false;
         this.connectionOpen = false; this.setupOpen = false;
@@ -1443,9 +1440,7 @@ struct Index {
   }
 
   private agentNeedsInteraction(): boolean {
-    const state = this.agentView.sshState;
-    if (state.requiresInteraction !== undefined) return state.requiresInteraction;
-    return (state.phase === 'verify' || state.phase === 'auth') && !state.credentialBusy;
+    return this.agentView.sshState.requiresInteraction === true;
   }
 
   private async refreshAgentAccounts(): Promise<void> {

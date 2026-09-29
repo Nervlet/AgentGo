@@ -77,8 +77,8 @@ test('changing the task on a reused controller invalidates its request and clear
  picker.query='preserved';picker.pickerOpen=true;picker.availableWidth=800;picker.onTaskChanged();
  assert.equal(picker.query,'preserved');assert.equal(picker.pickerOpen,true);
 });
-test('short resource sheets reserve the header and use one bounded scroll body for every content state',()=>{
- const picker=controller();for(const height of [240,280,360,700]){picker.availableHeight=height;assert.ok(picker.bodyHeight()+76<=height);assert.ok(picker.bodyHeight()>=80);}
+test('resource selection is blocked while loading, after a read error and after disposal',()=>{
+ const picker=controller();
  picker.resources=catalog;picker.loading=true;let commands=0;picker.onCommand=()=>commands++;
  picker.choose(catalog[0]);assert.equal(commands,0);
  picker.loading=false;picker.error='offline';picker.choose(catalog[0]);assert.equal(commands,0);

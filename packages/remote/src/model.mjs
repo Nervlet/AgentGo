@@ -55,7 +55,7 @@ export function normalizeModel(value) {
   const model = { provider: provider.id, modelId, baseUrl };
   const config=normalizeProviderConfig(provider,value.config);
   if (config) model.config=config;
-  // Omit absent levels to retain request identity for historical messages.
+  // An absent level leaves reasoning selection to the provider/SDK.
   if (value.thinkingLevel !== undefined) {
     if (!['off','minimal','low','medium','high','xhigh','max'].includes(value.thinkingLevel))
       fail('INVALID_MODEL', '推理强度无效');

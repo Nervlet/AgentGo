@@ -251,9 +251,9 @@ test('restoring and revealing projects never reset a saved pinned disclosure cho
     assert.equal(nav.revealProjectNavigation(saved, f.projects[0]).pinnedCollapsed, pinnedCollapsed);
     assert.equal(nav.restoreProjectNavigation(saved, f.hosts, f.projects, f.tasks[0]).pinnedCollapsed, pinnedCollapsed);
   }
-  const legacy = nav.restoreProjectNavigation(expanded, f.hosts, f.projects, f.tasks[0]);
+  const defaults = nav.restoreProjectNavigation(expanded, f.hosts, f.projects, f.tasks[0]);
   f.tasks[0].pinned = true;
-  assert.ok(nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, legacy).some(row => row.kind === 'pinned-task'));
+  assert.ok(nav.sidebarNavigationRows(f.hosts, f.projects, f.tasks, defaults).some(row => row.kind === 'pinned-task'));
 });
 
 test('existing sidebar sections collapse independently beside recent sessions with stable boundaries', () => {

@@ -143,7 +143,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
   private async launch(job: ApplicationJob,args: AppToolArgs): Promise<void> {
     let host=this.host(job.hostId,job);
     // Prepare connection before sending side effects so cancellation during an upload remains effective.
-    await this.remote.request(host,'hello',{protocolVersion:1});if(!this.active(job))return;
+    await this.remote.request(host,'hello',{protocolVersion:2});if(!this.active(job))return;
     if(job.kind==='command') {
       job.sent=true;this.save(job);
       const result=await this.remote.request(host,'command.start',{jobId:job.id,cwd:args.directory,command:args.command,timeoutSeconds:args.timeoutSeconds,sourceSessionId:job.sourceId});

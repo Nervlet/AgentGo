@@ -14,7 +14,6 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import BuildProfile from 'BuildProfile';
 import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
-import { AgentRuntime } from '../core/agent/AgentRuntime';
 import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
 import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
 import { NetworkProxyRuntime } from '../core/network/NetworkProxyRuntime';

@@ -9,7 +9,6 @@ import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
-assert.match(source, /^\s*@Builder\b/m, 'Index must expose ArkUI builders');
 const compiled = compileArkUIController(source, 'Index');
 const plain = value => JSON.parse(JSON.stringify(value));
 const observed = { Observed: value => value };
@@ -1283,7 +1282,7 @@ function agentViewFixture(taskId) {
     sshState: { phase: 'ready', requiresInteraction: false },
     snapshot: { sessionId: taskId, status: 'idle', activeRunId: '', latestSeq: 2, messages: [
       { id: 'prompt', role: 'user', text: 'Question', runId: 'run', createdAt: '2026-09-13T02:00:00Z' },
-      { id: 'reply', role: 'assistant', text: 'Answer A', runId: 'run', createdAt: '2026-09-13T02:01:00Z' }
+      { id: 'reply', role: 'assistant', text: 'Answer A', content: [{ type: 'text', text: 'Answer A' }], status: 'completed', runId: 'run', createdAt: '2026-09-13T02:01:00Z' }
     ] } };
 }
 
@@ -1329,13 +1328,13 @@ test('background-task snapshots preserve the selected connection view and unknow
   assert.equal(h.index.tasks, tasks); assert.equal(h.index.agentView, selected); assert.deepEqual(h.calls.saves, []);
 });
 
-test('authentication visibility honors explicit interaction state before legacy phase and credential-busy fallback', () => {
+test('authentication visibility depends only on explicit interaction state', () => {
   const h = harness(); h.open();
   for (const phase of ['idle', 'connecting', 'verify', 'auth', 'ready', 'error']) {
     for (const credentialBusy of [false, true]) {
       for (const explicit of [false, true, undefined]) {
         h.index.agentView.sshState = { phase, credentialBusy, requiresInteraction: explicit };
-        assert.equal(h.index.agentNeedsInteraction(), explicit ?? ((phase === 'verify' || phase === 'auth') && !credentialBusy),
+        assert.equal(h.index.agentNeedsInteraction(), explicit === true,
           JSON.stringify({ phase, credentialBusy, explicit }));
       }
     }

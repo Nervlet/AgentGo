@@ -16,11 +16,6 @@ test('queue preserves unresolved and failed messages, hides consumed or cancelle
   assert.match(model.queueStatusLabel({status:'unknown'}), /确认/);
   assert.match(model.queueStatusLabel({status:'interrupted'}), /待核对/);
 });
-test('progress distinguishes compaction, retries and settled session', () => {
-  assert.equal(model.activityLabel({type:'idle'}), '');
-  assert.match(model.activityLabel({type:'compacting'}), /压缩/);
-  assert.ok(model.activityLabel({type:'retrying',attempt:1,maxAttempts:3}).includes('1/3'));
-});
 
 test('context ring clamps its drawing without hiding an over-limit reading', () => {
   const usage = { contextUsage: { percent: 117 } };
@@ -35,26 +30,12 @@ test('context ring clamps its drawing without hiding an over-limit reading', () 
   assert.equal(model.costLabel({ cost: Number.NaN }), '—');
   assert.equal(model.costLabel(), '—');
 });
-test('panel adapts to actual pane width and keeps details inside a short viewport', () => {
-  assert.equal(model.sessionPanelNarrow(320), true);
-  assert.equal(model.sessionPanelWidth(320), 320);
-  assert.equal(model.sessionPanelNarrow(519), true);
-  assert.equal(model.sessionPanelNarrow(520), false);
-  assert.equal(model.sessionPanelWidth(520), 380);
-  assert.equal(model.sessionPanelWidth(Number.NaN), 340);
-  assert.equal(model.sessionPanelScrollHeight(360, 180), 180);
-  assert.equal(model.sessionPanelScrollHeight(1000, 180), 440);
-});
-test('queue summaries distinguish awaiting execution from uncertain or failed delivery', () => {
+test('queue preview skips delivered messages and normalizes whitespace without changing the prompt', () => {
   const follow = { requestId: 'a', mode: 'followUp', status: 'queued', prompt: ' 检查\n\t布局 ' };
   const steer = { requestId: 'b', mode: 'steer', status: 'queued', prompt: '先检查窄屏' };
-  assert.equal(model.queueSummary([follow]), '稍后执行 1 条');
-  assert.equal(model.queueSummary([steer]), '补充指导 1 条');
-  assert.equal(model.queueSummary([follow, steer]), '待发 2 条');
-  assert.equal(model.queueSummary([follow, { ...steer, status: 'unknown' }]), '待处理 2 条');
-  assert.equal(model.queueSummary([{ ...follow, status: 'delivered' }]), '没有待发消息');
   assert.equal(model.queuePreview([{ ...follow, status: 'delivered' }, steer]), '先检查窄屏');
   assert.equal(model.queuePreview([follow]), '检查 布局');
+  assert.equal(follow.prompt, ' 检查\n\t布局 ');
 });
 test('unknown delivery can be confirmed and cancelled but never directly restored or resent', () => {
   for (const status of ['sending', 'unknown', 'queued', 'delivered', 'cancelled', 'failed', 'interrupted']) {

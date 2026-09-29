@@ -26,10 +26,9 @@ function sameContent(left: AgentContentBlock[] | undefined, right: AgentContentB
 
 /** Match the final answer, not intermediate thinking/tool output or a bare error. */
 function replyHasBody(message: AgentMessage): boolean {
-  if (message.status && message.status !== 'completed') return false;
-  if (!message.content?.length) return !!message.text.trim();
+  if (message.status !== 'completed') return false;
   let body = false;
-  message.content.forEach((block: AgentContentBlock) => {
+  message.content?.forEach((block: AgentContentBlock) => {
     if (block.type === 'thinking' || block.type === 'toolCall') body = false;
     else if ((block.type === 'text' && block.status !== 'failed' && !!block.text?.trim()) ||
       (block.type === 'image' && !!block.data && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? ''))) body = true;
@@ -63,13 +62,12 @@ function runStartedAt(original: TaskSession, snapshot: AgentSnapshot): number | 
     snapshot.messages.find((item: AgentMessage) => item.runId === snapshot.activeRunId);
   const time = message ? Date.parse(message.createdAt) : NaN;
   if (Number.isSafeInteger(time) && time > 0) return time;
-  // An old record may have no start message (e.g. compaction). Observe it once, not once per reconnect/token.
-  return original.agentRunId === snapshot.activeRunId ? original.agentRunStartedAt : Date.now();
+  // Compaction has no user message. Observe it once, not once per reconnect/token.
+  return Date.now();
 }
 
 /** Transport progress is transient; only changed conversation data belongs in the workbench. */
 export function projectAgentConversation(original: TaskSession, snapshot: AgentSnapshot, acceptedPrompt: string = ''): TaskSession {
-  const local = original.messages.filter((message: ChatMessage) => !message.id.startsWith('agent-'));
   const status: TaskStatus = snapshot.status === 'running' ? 'running' :
     (snapshot.status === 'idle' && snapshot.messages.length > 0 ? 'completed' : 'idle');
   // A delayed acceptance from the source must never clear the separately edited local branch preview.
@@ -78,13 +76,12 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
   const draft = accepted.draft;
   const attachmentsChanged = accepted.attachments.length !== (original.attachments?.length ?? 0);
   const firstPrompt = snapshot.messages.find((message: AgentMessage) => message.role === 'user')?.text ?? acceptedPrompt;
-  const title = original.titleSource !== 'manual' && ['新会话', '新任务', 'SSH 终端'].includes(original.title) &&
+  const title = original.titleSource === 'placeholder' &&
     !original.messages.some((message: ChatMessage) => message.role === 'user') && firstPrompt.trim() ?
     firstPrompt.trim().replace(/\s+/g, ' ').slice(0, 28) : original.title;
-  const sameMessages = original.messages.length === local.length + snapshot.messages.length &&
-    local.every((message: ChatMessage, index: number) => original.messages[index] === message) &&
+  const sameMessages = original.messages.length === snapshot.messages.length &&
     snapshot.messages.every((message: AgentMessage, index: number) => {
-      const saved = original.messages[local.length + index];
+      const saved = original.messages[index];
       return saved.id === 'agent-' + message.id && saved.role === (message.role === 'user' ? 'user' : 'assistant') &&
         saved.text === message.text && saved.time === message.createdAt.slice(11, 16) &&
         saved.runId === message.runId && saved.piEntryId === message.piEntryId && saved.status === message.status && saved.error === message.error &&
@@ -95,7 +92,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
   const agentRunStartedAt = runStartedAt(original, snapshot);
   if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title &&
     original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt) return original;
-  const messages = sameMessages ? original.messages : local.concat(snapshot.messages.map((message: AgentMessage): ChatMessage => {
+  const messages = sameMessages ? original.messages : snapshot.messages.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
       time: message.createdAt.slice(11, 16), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
       images: message.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })),
@@ -103,7 +100,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
         return { type: block.type, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
           input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data, diff: copyDiff(block.diff) };
       }) };
-  }));
+  });
   return { id: original.id, scope: original.scope, title, titleSource: title !== original.title ? 'fallback' : original.titleSource, titleRevision: original.titleRevision, hostId: original.hostId, project: original.project,
     projectId: original.projectId, locationId: original.locationId, directory: original.directory,
     attachments: original.attachments ? accepted.attachments : undefined,

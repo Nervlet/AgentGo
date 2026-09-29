@@ -16,7 +16,6 @@ export class BackgroundExecution {
   private changed: (allowed: boolean) => void;
   constructor(driver: BackgroundDriver, changed: (allowed: boolean) => void) {this.driver=driver;this.changed=changed;}
   allowed(): boolean { return !this.disposed && (this.foregroundActive || this.allowance !== undefined); }
-  isForeground(): boolean { return this.foregroundActive; }
   activity(id: string, active: boolean): void {
     if(this.disposed)return;
     if(active)this.work.add(id);else this.work.delete(id);

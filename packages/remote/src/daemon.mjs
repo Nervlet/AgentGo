@@ -12,7 +12,7 @@ import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
-export const VERSION = '0.1.21';
+export const VERSION = '0.1.22';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -50,23 +50,23 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
       const subscribed=new Set();let initialized=false,queue=Promise.resolve();
-      const onEvent=event=>{if(subscribed.has(event.sessionId))sendFrame(socket,{v:1,event});};
+      const onEvent=event=>{if(subscribed.has(event.sessionId))sendFrame(socket,{v:2,event});};
       store.on('event',onEvent);
       socket.on('close',()=>{sockets.delete(socket);store.off('event',onEvent);});
       async function handle(request){
         const id=typeof request?.id==='string'?request.id:null;
         try {
           if(closing)fail('SERVER_STOPPING','远端服务正在更新，请重新连接');
-          if(request?.v!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
+          if(request?.v!==2)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
           text(id,'请求标识',160);text(request.method,'方法',80);
           const p=request.params??{};if(typeof p!=='object'||Array.isArray(p)||p===null)fail('INVALID_ARGUMENT','参数无效');
           if(request.method!=='hello'&&!initialized)fail('HANDSHAKE_REQUIRED','请先进行协议握手');
           let result;
           switch(request.method){
             case 'hello':
-              if(p.protocolVersion!==1)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
+              if(p.protocolVersion!==2)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:1,version:VERSION,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:2,version:VERSION,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','events.resume','runs.stop','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;
@@ -74,7 +74,6 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'directory.verify':result={cwd:commandDirectory(p.cwd)};break;
             case 'run.read':result=runs.read(p);break;
             case 'credentials.check':await plugins.prepare();result=await check(p,(input,init)=>plugins.fetch(input,init));break;
-            case 'session.ensure':result=store.ensure(p);break;
             case 'session.resume':{
               // The snapshot is the initial event boundary. Do not await between
               // ensure, subscription and the response below: live worker events
@@ -94,7 +93,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               if(after>record.snapshot.latestSeq)fail('INVALID_CURSOR','事件游标超过服务端记录，请重新读取快照');
               // No await between attaching, taking the replay boundary, and sending the snapshot.
               subscribed.add(p.sessionId);const events=store.eventsAfter(p.sessionId,after);
-              for(const event of events)sendFrame(socket,{v:1,event});
+              for(const event of events)sendFrame(socket,{v:2,event});
               result={snapshot:store.snapshot(p.sessionId),replayed:events.length};break;
             }
             case 'session.unsubscribe':subscribed.delete(p.sessionId);result={unsubscribed:true};break;
@@ -111,9 +110,9 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               closing=true;result={stopping:true};break;
             default:fail('METHOD_NOT_FOUND','远端不支持此操作');
           }
-          sendFrame(socket,{v:1,id,result});
+          sendFrame(socket,{v:2,id,result});
           if(closing)setImmediate(()=>{void close();});
-        }catch(error){sendFrame(socket,{v:1,id,error:publicError(error)});}
+        }catch(error){sendFrame(socket,{v:2,id,error:publicError(error)});}
       }
       // JSON escaping can expand a valid 512 KiB subscription beyond 1 MiB.
       // Match the App frame budget; individual methods retain their own limits.
@@ -121,7 +120,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
         // Naming must not serialize the next user prompt behind a model request.
         if(request?.method==='session.title.generate'){void handle(request);return;}
         return handle(request);
-      }).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:1,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();},4*1024*1024);
+      }).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:2,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();},4*1024*1024);
       socket.on('data',data=>decoder.push(data));
     });
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(paths.socket,()=>{server.off('error',reject);resolve();});});
