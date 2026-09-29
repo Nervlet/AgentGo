@@ -10,14 +10,14 @@ const source=readFileSync(new URL('../../entry/src/main/ets/features/settings/co
 // Execute actual event handlers, leaving ArkUI rendering to device verification.
 const compiled = compileArkUIController(source, 'BuiltinPluginsPage');
 const secretUrl='https://saved.example/config?token=private-secret';
-function harness(initial={}) {
- const runtime=runtimeHarness(initial);
+function harness(initial={}, cloudflareSaved={}) {
+ const runtime=runtimeHarness(initial), cloudflare=cloudflareHarness(cloudflareSaved);
  let namingDisk;
  const {SessionNamingPreferences}=loadEts('entry/src/main/ets/core/application/SessionNamingPreferences.ets',{
   '../storage/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
  });
  const {PluginService:service}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
-  '../cloudflare/CloudflareRuntime':{CloudflareRuntime:cloudflareHarness().runtime},
+  '../cloudflare/CloudflareRuntime':{CloudflareRuntime:cloudflare.runtime},
   './SessionNamingPreferences':{SessionNamingPreferences},
   '../network/NetworkProxyRuntime':{NetworkProxyRuntime:runtime.runtime},'../network/NetworkProxyModels':models
  });
@@ -25,8 +25,109 @@ function harness(initial={}) {
  const result={exports:{}};
  runInNewContext(compiled,{exports:result.exports,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
  const page=new result.exports.BuiltinPluginsPage();page.hosts=[{id:'ssh-1',name:'Server'}];
- return {page,service,runtime};
+ return {page,service,runtime,cloudflare};
 }
+
+const savedTunnel = (enabled=true, revision=1) => ({ enabled, revision, hostname:'ssh.example.com', clientId:'private-client-id', clientSecret:'private-client-secret' });
+const tick=()=>new Promise(setImmediate);
+
+test('Cloudflare catalog summarizes saved per-host enablement without reading secrets into views or probing connections',async()=>{
+ const h=harness({}, {'ssh-1':savedTunnel(), 'ssh-2':savedTunnel(false)});
+ h.page.hosts=[{id:'ssh-1',name:'A'},{id:'ssh-2',name:'B'},{id:'ssh-3',name:'C'},{id:'removed',removed:true}];
+ h.service.setHosts(h.page.hosts);h.page.aboutToAppear();
+ const loading=h.page.loadCatalog();assert.equal(h.page.cloudflareCatalogStatus(),'正在读取');await loading;
+ assert.equal(h.page.cloudflareCatalogStatus(),'已启用 1 台');assert.match(h.page.cloudflareCatalogHint(),/2 \/ 3 台已配置/);
+ assert.match(h.page.cloudflareCatalogHint(),/不代表通路已验证/);
+ assert.equal(h.cloudflare.state.tests,0);assert.equal(h.cloudflare.state.saves,0);
+ assert.equal(h.runtime.calls.length,0);assert.equal(h.runtime.remoteCalls.length,0);
+ assert.equal(JSON.stringify(h.page).includes('private-client'),false);
+ await h.cloudflare.runtime.configureHost('ssh-2',{enabled:true},1);assert.equal(h.page.cloudflareCatalogStatus(),'已启用 2 台');
+ await h.cloudflare.runtime.configureHost('ssh-1',{enabled:false},1);
+ await h.cloudflare.runtime.configureHost('ssh-2',{enabled:false},2);assert.equal(h.page.cloudflareCatalogStatus(),'均未启用');
+ h.page.aboutToDisappear();
+});
+
+test('Cloudflare catalog separates missing hosts, unconfigured hosts and unreadable configurations',async()=>{
+ const h=harness();h.page.hosts=[];h.service.setHosts([]);await h.page.loadCatalog();assert.equal(h.page.cloudflareCatalogStatus(),'未添加 SSH 连接');
+ h.page.hosts=[{id:'ssh-1',name:'A'}];h.service.setHosts(h.page.hosts);await h.page.loadCatalog();assert.equal(h.page.cloudflareCatalogStatus(),'待配置');
+ h.cloudflare.state.corrupt=true;await h.page.loadCatalog();assert.equal(h.page.cloudflareCatalogStatus(),'读取失败');assert.equal(h.page.cloudflareFailureCount(),1);
+ assert.match(h.page.cloudflareCatalogHint(),/进入配置重试/);assert.equal(JSON.stringify(h.page).includes('broken file'),false);
+ h.cloudflare.state.corrupt=false;h.page.showCloudflare=false;h.page.cloudflareVisibilityChanged();await tick();
+ assert.equal(h.page.cloudflareCatalogStatus(),'待配置');assert.equal(h.page.cloudflareFailureCount(),0);
+});
+
+test('partial catalog read failures never appear as all disabled and do not overwrite unrelated plugin or editor state',async()=>{
+ const h=harness({local:enabled({revision:2})},{'ssh-1':savedTunnel()});
+ h.page.hosts=[{id:'ssh-1',name:'A'},{id:'ssh-2',name:'B'}];h.service.setHosts(h.page.hosts);
+ const get=h.service.get.bind(h.service);
+ h.service.get=async(plugin,target,...args)=>{if(plugin==='cloudflare-tunnel'&&target==='ssh-2')throw Error('credential-private');return get(plugin,target,...args);};
+ await h.page.loadTarget();h.page.changeUrl('draft subscription');h.page.cloudflareEditor={dirty:true,busy:false};await h.page.loadCatalog();
+ assert.equal(h.page.cloudflareCatalogStatus(),'部分读取失败');assert.match(h.page.cloudflareCatalogHint(),/有 1 台启用/);
+ assert.equal(h.page.catalogStatus(),'本机已开启');assert.equal(JSON.stringify(h.page).includes('credential-private'),false);
+ for(const width of [320,680,1200,320])h.page.viewportWidth=width;
+ assert.equal(h.page.subscriptionUrl,'draft subscription');assert.equal(h.page.cloudflareEditor.dirty,true);
+ h.page.tryLeave(12);assert.equal(h.page.leaveConfirm,true);
+});
+
+test('newer Cloudflare events fence stale successful and failed catalog reads',async()=>{
+ const h=harness({}, {'ssh-1':savedTunnel(false)});h.page.aboutToAppear();await h.page.loadCatalog();
+ const get=h.service.get.bind(h.service);
+ for(const fail of [false,true]) {
+  let release, started;const entered=new Promise(resolve=>started=resolve),hold=new Promise(resolve=>release=resolve);
+  h.service.get=async(plugin,target,...args)=>{const value=await get(plugin,target,...args);if(plugin==='cloudflare-tunnel'){started();await hold;if(fail)throw Error('old read failed');}return value;};
+  const loading=h.page.loadCatalog();await entered;
+  const config=await h.cloudflare.service.get('ssh-1');await h.cloudflare.runtime.configureHost('ssh-1',{enabled:!config.enabled},config.revision);
+  release();await loading;assert.equal(h.page.cloudflareFailureCount(),0);
+  assert.equal(h.page.cloudflareEnabledCount(),fail?0:1);
+ }
+ h.page.aboutToDisappear();
+});
+
+test('host removal and disposal invalidate pending catalog reads and remove deleted-host counts',async()=>{
+ const h=harness({}, {'ssh-1':savedTunnel()});await h.page.loadCatalog();assert.equal(h.page.cloudflareEnabledCount(),1);
+ const get=h.service.get.bind(h.service);let release,started;const entered=new Promise(resolve=>started=resolve),hold=new Promise(resolve=>release=resolve);
+ h.service.get=async(...args)=>{const value=await get(...args);if(args[0]==='cloudflare-tunnel'){started();await hold;}return value;};
+ const loading=h.page.loadCatalog();await entered;h.page.hosts=[];h.service.setHosts([]);h.page.hostsChanged();await tick();
+ release();await loading;assert.equal(h.page.cloudflareCatalogStatus(),'未添加 SSH 连接');assert.equal(h.page.cloudflareStates.length,0);
+ h.page.hosts=[{id:'ssh-1',name:'A'}];h.service.setHosts(h.page.hosts);
+ let done;h.service.get=async()=>new Promise(resolve=>done=resolve);const pending=h.page.readCatalog('cloudflare-tunnel','ssh-1',h.page.catalogRequest);
+ h.page.aboutToDisappear();done(await get('cloudflare-tunnel','ssh-1'));await pending;assert.equal(h.page.cloudflareStates.length,0);
+});
+
+test('unreadable local proxy summary disables its shortcut without changing the saved setting, and returning retries',async()=>{
+ const h=harness({local:enabled({revision:2})});await h.page.loadCatalog();const get=h.service.get.bind(h.service);
+ h.service.get=async(plugin,target,...args)=>{if(plugin==='network-proxy'&&target==='local')throw Error('private read error');return get(plugin,target,...args);};
+ await h.page.loadCatalog();assert.equal(h.page.catalogStatus(),'本机读取失败');assert.equal(h.page.canChangeCatalogProxy(),false);
+ await h.page.changeCatalogProxy(false);assert.equal(h.runtime.disk.get('local').enabled,true);assert.equal(h.runtime.calls.length,0);
+ h.service.get=get;h.page.showNetwork=false;h.page.networkVisibilityChanged();await tick();assert.equal(h.page.catalogStatus(),'本机已开启');
+});
+
+test('Tunnel summary is independent of slow proxy queues, and failed shortcuts stay disabled during a retry',async()=>{
+ const h=harness({local:enabled({revision:2})},{'ssh-1':savedTunnel()});const get=h.service.get.bind(h.service);
+ h.service.get=async(plugin,...args)=>{if(plugin==='network-proxy')throw Error('unreadable');return get(plugin,...args);};
+ await h.page.loadCatalog();assert.equal(h.page.canChangeCatalogProxy(),false);
+ let release;const hold=new Promise(resolve=>release=resolve);
+ h.service.get=async(plugin,...args)=>{if(plugin==='network-proxy')await hold;return get(plugin,...args);};
+ const retry=h.page.loadCatalog();await tick();assert.equal(h.page.cloudflareCatalogStatus(),'已启用 1 台');
+ assert.equal(h.page.canChangeCatalogProxy(),false);release();await retry;assert.equal(h.page.canChangeCatalogProxy(),true);
+});
+
+test('naming read failures remain unknown and can be retried without changing the saved switch',async()=>{
+ const h=harness(),get=h.service.get.bind(h.service);
+ h.service.get=async(plugin,...args)=>{if(plugin==='session-naming')throw Error('read failed');return get(plugin,...args);};
+ await h.page.loadNaming();assert.equal(h.page.namingLoaded,false);assert.ok(h.page.namingError);
+ h.service.get=get;await h.page.loadNaming();assert.equal(h.page.namingLoaded,true);assert.equal(h.page.namingEnabled,true);assert.equal(h.page.namingError,'');
+});
+
+test('all built-in plugin cards share adaptive presentation but preserve their different switch scopes',()=>{
+ const card=readFileSync(new URL('../../entry/src/main/ets/features/settings/components/BuiltinPluginCard.ets',import.meta.url),'utf8');
+ assert.equal((source.match(/BuiltinPluginCard\(\{/g)||[]).length,3);
+ const cf=source.slice(source.indexOf('@Builder private cloudflarePluginCard'),source.indexOf('@Builder private namingPluginCard'));
+ assert.doesNotMatch(cf,/showSwitch:\s*true|onToggle:/);assert.match(cf,/按 SSH 连接独立启用/);
+ assert.match(card,/FlexWrap.Wrap/);assert.match(card,/ComponentMetrics.touchSize/);assert.match(card,/PluginIcon/);
+ assert.match(card,/accessibilityText\(this.toggleLabel\)/);assert.match(card,/accessibilityText\(this.actionDescription/);
+ assert.doesNotMatch(card,/\.opacity\(|height\(\d|fontSize\(\d/);
+});
 
 test('plugin catalog reads saved summaries without starting proxy or contacting SSH',async()=>{
  const h=harness();h.page.aboutToAppear();assert.equal(h.runtime.calls.length,0);assert.equal(h.runtime.remoteCalls.length,0);
