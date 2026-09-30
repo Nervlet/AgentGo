@@ -1,3 +1,5 @@
+import { ConversationDetail } from './ConversationDetail';
+import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { presentToolDiff, ToolDiffChunk, ToolDiffPresentation, toolDiffFileName, toolDiffNotice, toolDiffCount } from '../model/ToolDiffPresentation';
 import { ToolDiffView } from './ToolDiffView';
@@ -12,6 +14,7 @@ export struct ConversationContentBlock {
   @ObjectLink block: ChatContentBlockState;
   @Prop detailsInline: boolean = true;
   @Prop compactPreview: boolean = false;
+  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = (): void => {};
   onContentChanged: () => void = (): void => {};
   private cachedDiffSource: string = '';
@@ -102,7 +105,9 @@ export struct ConversationContentBlock {
       }.id('conversation-tool-' + this.block.id).width('100%').height(44).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.accessibilityLabel())
         .onClick(() => this.toggle())
-      if (this.block.expanded && this.detailsInline) {
+      if (this.block.expanded && this.detailsInline && this.block.detailRef) {
+        ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
+      } else if (this.block.expanded && this.detailsInline) {
         Column({ space: 6 }) {
           if (this.block.diff) {
             Text((this.diffPresentation().truncated ? (this.block.diff.patch.trim() ? '部分差异 · ' : '差异预览不可用 · ') : '') + this.block.diff.path).fontSize(11).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
@@ -143,7 +148,8 @@ export struct ConversationContentBlock {
       }.id('conversation-thinking-' + this.block.id).width('100%').height(44).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起思考内容' : '展开思考内容')
         .onClick(() => this.toggle())
-      if (this.block.expanded && this.detailsInline) MarkdownMessage({ source: this.block.text })
+      if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
+      else if (this.block.expanded && this.detailsInline) MarkdownMessage({ source: this.block.text })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -163,14 +169,15 @@ export struct ConversationContentBlock {
       }.id('conversation-process-note-' + this.block.id).width('100%').height(44).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起过程说明' : '展开过程说明')
         .onClick(() => this.toggle())
-      if (this.block.expanded) MarkdownMessage({ source: this.block.text })
+      if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
+      else if (this.block.expanded && !this.block.detailRef) MarkdownMessage({ source: this.block.text })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   build() {
     if (this.block.type === 'toolCall') this.toolCall()
     else if (this.block.type === 'thinking') this.thinking()
-    else if (this.compactPreview && this.block.type === 'text') this.processNote()
+    else if ((this.compactPreview || !!this.block.detailRef) && this.block.type === 'text') this.processNote()
     else if (this.block.type === 'image' && this.block.imageSource) {
       Image(this.block.imageSource).width('100%').constraintSize({ maxHeight: this.compactPreview ? 44 : 320 }).objectFit(ImageFit.Contain)
         .borderRadius(8).accessibilityText('助手返回的图片')

@@ -1,0 +1,183 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fail, identifier} from './errors.mjs';
+import {contentText} from './conversation-content.mjs';
+import {normalizedDiff} from './tool-diff.mjs';
+
+export const HISTORY_PAGE_BYTES = 512 * 1024;
+export const HISTORY_PAGE_SIZE = 40;
+const PREVIEW_TEXT = 16000;
+
+function regularFile(file) {
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || (process.getuid && stat.uid !== process.getuid()))
+    fail('UNSAFE_DATA_DIRECTORY', 'Pi 会话文件权限不正确');
+  return stat;
+}
+
+/** A disposable byte-offset index over Pi's native JSONL, never a second transcript. */
+export class PiHistory {
+  constructor(directory, cwd) {
+    this.directory = path.join(directory, 'pi'); this.cwd = cwd;
+    this.file = ''; this.offset = 0; this.entries = new Map(); this.branch = [];
+    this.messages = []; this.results = new Map(); this.runId = ''; this.identity = '';
+  }
+  sync() {
+    if (!fs.existsSync(this.directory)) return;
+    const candidates = fs.readdirSync(this.directory).filter(name => name.endsWith('.jsonl'))
+      .map(name => { const file = path.join(this.directory, name); return {file, stat:regularFile(file)}; })
+      .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
+    const candidate = candidates[0]; if (!candidate) return;
+    const identity = `${candidate.stat.dev}:${candidate.stat.ino}`;
+    if (candidate.file !== this.file || this.identity !== identity || candidate.stat.size < this.offset) {
+      this.file = candidate.file; this.identity = identity; this.offset = 0;
+      this.entries.clear(); this.branch = []; this.messages = []; this.results.clear(); this.runId = '';
+    }
+    if (candidate.stat.size === this.offset) return;
+    const fd = fs.openSync(this.file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    let position = this.offset, pending = Buffer.alloc(0), leaf;
+    try {
+      const buffer = Buffer.allocUnsafe(64 * 1024);
+      while (position < candidate.stat.size) {
+        const count = fs.readSync(fd, buffer, 0, Math.min(buffer.length, candidate.stat.size - position), position);
+        if (!count) break;
+        position += count; pending = Buffer.concat([pending, buffer.subarray(0, count)]);
+        let start = 0, end;
+        while ((end = pending.indexOf(10, start)) >= 0) {
+          const bytes = pending.subarray(start, end); const offset = this.offset;
+          this.offset += bytes.length + 1; start = end + 1;
+          if (!bytes.length) continue;
+          let entry; try { entry = JSON.parse(bytes.toString('utf8')); }
+          catch { fail('HISTORY_INVALID', 'Pi 会话记录损坏，原始文件未修改'); }
+          if (offset === 0) {
+            if (entry.type !== 'session' || entry.version !== 3 || path.resolve(entry.cwd) !== this.cwd)
+              fail('HISTORY_INVALID', 'Pi 会话目录或格式不匹配');
+            continue;
+          }
+          if (!entry.id || this.entries.has(entry.id) || (entry.parentId !== null && !this.entries.has(entry.parentId)))
+            fail('HISTORY_INVALID', 'Pi 会话分支记录不完整');
+          const ref = {id:entry.id, parentId:entry.parentId, type:entry.type, role:entry.message?.role,
+            offset, length:bytes.length, timestamp:entry.timestamp,
+            toolCallId:entry.message?.toolCallId, toolIds:entry.message?.role==='assistant'&&Array.isArray(entry.message.content)?entry.message.content.filter(block=>block.type==='toolCall').map(block=>block.id):[],
+            runId:entry.type === 'custom' && entry.customType === 'agentgo.run' ? entry.data?.runId : undefined};
+          this.entries.set(entry.id, ref); leaf = ref;
+        }
+        pending = pending.subarray(start);
+      }
+    } catch (error) { this.identity = ''; throw error; } finally { fs.closeSync(fd); }
+    // A writer may be midway through a line. Leave its bytes unread until the next sync.
+    if (!leaf) return;
+    const branch = []; let current = leaf;
+    while (current) { branch.push(current); current = this.entries.get(current.parentId); }
+    this.branch = branch.reverse(); this.messages = []; this.results = new Map();
+    let runId = '', explicitRun=false; const toolOwners=new Map();
+    for (const ref of this.branch) {
+      if (ref.runId) {runId = ref.runId;explicitRun=true;}
+      if (ref.type !== 'message') continue;
+      // Plain Pi sessions (including existing histories) need no AgentGo metadata.
+      if (!explicitRun && ref.role === 'user') runId = 'pi-' + ref.id;
+      ref.effectiveRunId = runId || 'pi-history';
+      if (ref.role === 'user' || ref.role === 'assistant') {this.messages.push(ref);for(const id of ref.toolIds)toolOwners.set(id,ref.id);}
+      else if (ref.role === 'toolResult') this.results.set(toolOwners.get(ref.toolCallId)+':'+ref.toolCallId, ref);
+    }
+    this.runId = runId;
+  }
+  read(ref) {
+    const fd = fs.openSync(this.file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    try {
+      const bytes = Buffer.allocUnsafe(ref.length); let offset = 0;
+      while (offset < bytes.length) {
+        const count = fs.readSync(fd, bytes, offset, bytes.length - offset, ref.offset + offset);
+        if (!count) fail('HISTORY_CHANGED', 'Pi 会话已变化，请重新加载');
+        offset += count;
+      }
+      return JSON.parse(bytes.toString('utf8'));
+    } finally { fs.closeSync(fd); }
+  }
+  project(ref, activeRunId = null) {
+    const entry = this.read(ref), raw = entry.message;
+    const values = typeof raw.content === 'string' ? [{type:'text', text:raw.content}] : raw.content ?? [];
+    const content = values.flatMap((block, index) => {
+      const detailRef = ref.id + ':' + index;
+      if (block.type === 'text' || block.type === 'thinking') {
+        const text = String(block.type === 'thinking' ? block.thinking ?? '' : block.text ?? '');
+        return [{type:block.type, text:text.slice(0, raw.role === 'user' ? 128000 : PREVIEW_TEXT), ...(text.length > (raw.role === 'user' ? 128000 : PREVIEW_TEXT) ? {detailRef} : {})}];
+      }
+      if (block.type === 'image') return [{type:'text', text:'[图片]', detailRef}];
+      if (block.type !== 'toolCall') return [];
+      const result = this.results.get(ref.id+':'+block.id), output = result ? this.read(result).message : undefined;
+      const diff = !output?.isError ? normalizedDiff(output?.details?.agentgoDiff) : undefined;
+      const args = block.arguments ?? {}, target = args.path ?? args.file_path ?? args.command ?? args.pattern ?? args.url;
+      return [{type:'toolCall', toolCallId:block.id, toolName:block.name,
+        input:typeof target === 'string' ? target.slice(0, 180) : '', detailRef,
+        status:output ? output.isError ? 'failed' : 'completed' : ref.effectiveRunId === activeRunId ? 'running' : 'interrupted',
+        ...(diff ? {diff:{...diff, patch:''}} : {})}];
+    });
+    return {id:'pi-' + ref.id, piEntryId:ref.id, role:raw.role, text:contentText(content), content,
+      runId:ref.effectiveRunId, createdAt:entry.timestamp,
+      ...(raw.role === 'assistant' ? {status:raw.stopReason === 'error' ? 'failed' : raw.stopReason === 'aborted' ? 'interrupted' : 'completed',
+        ...(raw.errorMessage ? {error:raw.errorMessage} : {})} : {})};
+  }
+  page({before, after, limit = HISTORY_PAGE_SIZE, activeRunId = null} = {}) {
+    this.sync();
+    if (before && after) fail('INVALID_CURSOR', '不能同时指定两个历史方向');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail('INVALID_CURSOR', '历史分页数量无效');
+    const refs = this.messages;
+    const locate = id => { const index = refs.findIndex(ref => ref.id === id); if (index < 0) fail('INVALID_CURSOR', '历史位置已变化，请重新加载'); return index; };
+    const boundary = before ? locate(before) : after ? locate(after) + 1 : refs.length;
+    const selected = []; let bytes = 0;
+    for (let i = after ? boundary : boundary - 1; i >= 0 && i < refs.length && selected.length < limit; i += after ? 1 : -1) {
+      const message = this.project(refs[i], activeRunId), size = Buffer.byteLength(JSON.stringify(message));
+      if (selected.length && bytes + size > HISTORY_PAGE_BYTES) break;
+      // A pathological single native message must not prevent every later page loading.
+      if (size > HISTORY_PAGE_BYTES || message.content.length > 1024) {
+        message.content = [{type:'text', text:'这条消息较长，展开读取完整内容', detailRef:refs[i].id + ':all'}];
+        message.text = contentText(message.content);
+      }
+      selected.push({index:i, message}); bytes += Math.min(size, HISTORY_PAGE_BYTES);
+    }
+    if (!after) selected.reverse();
+    return {messages:selected.map(item => item.message), history:{
+      before:selected.length && selected[0].index > 0 ? selected[0].message.piEntryId : undefined,
+      after:selected.length && selected.at(-1).index < refs.length - 1 ? selected.at(-1).message.piEntryId : undefined,
+      total:refs.length}};
+  }
+  message(entryId, activeRunId = null) {
+    this.sync(); const ref = this.messages.find(ref => ref.id === entryId);
+    if (!ref) fail('MESSAGE_NOT_FOUND', '原生会话中没有这条消息');
+    return this.project(ref, activeRunId);
+  }
+  detail({detailRef, field = 'output', offset = 0, limit = 16000}) {
+    this.sync();
+    if (typeof detailRef !== 'string') fail('INVALID_ARGUMENT', '缺少内容标识');
+    const [entryId, index] = detailRef.split(':'); identifier(entryId);
+    const ref = this.messages.find(ref => ref.id === entryId);
+    if (!ref) fail('MESSAGE_NOT_FOUND', '原生会话中没有这条消息');
+    const raw = this.read(ref).message;
+    const content = typeof raw.content === 'string' ? [{type:'text', text:raw.content}] : raw.content;
+    let text = '', diff, mimeType;
+    if (index === 'all') text = content.map(block => block.text ?? block.thinking ?? (block.type === 'toolCall' ? JSON.stringify(block.arguments) : '[图片]')).join('\n');
+    else {
+      if (!/^\d+$/.test(index) || !content[Number(index)]) fail('INVALID_ARGUMENT', '内容标识无效');
+      const block = content[Number(index)];
+      if (block.type === 'toolCall') {
+        const result = this.results.get(ref.id+':'+block.id), output = result ? this.read(result).message : undefined;
+        diff = !output?.isError ? normalizedDiff(output?.details?.agentgoDiff) : undefined;
+        if (field === 'input') text = JSON.stringify(block.arguments ?? {}, null, 2);
+        else if (field === 'diff') text = diff?.patch ?? '';
+        else if (field === 'output') text = contentText(output?.content);
+        else fail('INVALID_ARGUMENT', '工具内容字段无效');
+      } else if (block.type === 'image') { text = block.data; mimeType = block.mimeType; }
+      else text = block.text ?? block.thinking ?? '';
+    }
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > text.length || !Number.isInteger(limit) || limit < 1 || limit > 32000)
+      fail('INVALID_CURSOR', '内容分页位置无效');
+    const nextOffset = Math.min(text.length, offset + limit);
+    return {detailRef, field, text:text.slice(offset, nextOffset), nextOffset, hasMore:nextOffset < text.length,
+      ...(diff ? {diff:{...diff, patch:''}} : {}), ...(mimeType ? {mimeType} : {})};
+  }
+  runOutput(runId) {
+    this.sync(); return this.messages.filter(ref => ref.effectiveRunId === runId && ref.role === 'assistant')
+      .map(ref => contentText(this.read(ref).message.content)).filter(Boolean).join('\n\n');
+  }
+}

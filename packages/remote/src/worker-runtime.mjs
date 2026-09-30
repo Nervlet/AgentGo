@@ -8,7 +8,7 @@ import { contentText, conversationContent, inputPreview, TOOL_INPUT_LIMIT, TOOL_
 export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
   const secret = config.credential.apiKey;
   let agent, stopping=false, messageId='', number=0, timer, lastMessageError;
-  let streams = new Map(), pending = [];
+  let streams = new Map(), pending = [], previewRemaining=64000;
   let inputs=[],initialUserSeen=false,finished=false,rebuilding=false;
   async function dispatch(item){item.phase='submitting';const expanded=await agent.enqueue(item.mode,item.prompt,item.images);item.expanded=typeof expanded==='string'?expanded:item.prompt;item.phase='submitted';}
   function reconcileQueue(event){
@@ -42,11 +42,12 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
     const contentType=update.type.startsWith('thinking') ? 'thinking' : 'text';
     let contentIndex=Number.isInteger(update.contentIndex) && update.contentIndex >= 0 ? update.contentIndex : undefined;
     if (contentIndex === undefined) contentIndex=[...streams.values()].find(stream=>stream.contentType===contentType)?.contentIndex ?? streams.size;
-    if (contentIndex >= MAX_CONTENT_BLOCKS) fail('STATE_LIMIT', '消息内容块数量达到上限');
+    if (contentIndex >= MAX_CONTENT_BLOCKS) return {safe:{push(){},flush(){}}};
     const key=contentIndex+':'+contentType;
     if (!streams.has(key)) {
       const id=messageId;
       streams.set(key,{contentIndex,contentType,safe:new SecretSafeText(secret,delta=>{
+        delta=delta.slice(0,Math.max(0,previewRemaining));previewRemaining-=delta.length;if(!delta)return;
         const previous=pending.at(-1);
         if (previous?.messageId===id && previous.contentIndex===contentIndex && previous.contentType===contentType) previous.delta+=delta;
         else pending.push({messageId:id,delta,contentIndex,contentType});
@@ -67,7 +68,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
         id=item.messageId;queueState(item,'delivered');publish('message.user',{messageId:id,text:item.prompt,requestId:item.requestId,...(item.images?.length?{images:item.images}:{})});
       }
       contexts.push({id,message:event.message,text:inputText(event.message)});
-    }else if(event.type==='nervlet_user_entry'){
+    }else if(event.type==='nervlet_message_entry'){
       const index=contexts.findIndex(item=>item.message===event.message||(item.text===inputText(event.message)&&item.message.timestamp===event.message.timestamp));
       if(index>=0){const [item]=contexts.splice(index,1);publish('message.context',{messageId:item.id,piEntryId:event.entryId});}
     }else if(event.type==='nervlet_usage'){usage(event.usage);
@@ -77,7 +78,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
     }else if(event.type==='auto_retry_start'){publish('session.activity',{activity:{type:'retrying',attempt:event.attempt,maxAttempts:event.maxAttempts,delayMs:event.delayMs,message:'模型请求暂未成功，正在重试'}});
     }else if(event.type==='auto_retry_end'){publish('session.activity',{activity:{type:'idle',message:event.success?'已恢复响应':'重试已结束'}});
     }else if (event.type==='message_start' && event.message?.role==='assistant') {
-      finishText();messageId='assistant-'+config.runId+'-'+(++number);streams=new Map();
+      finishText();messageId='assistant-'+config.runId+'-'+(++number);streams=new Map();previewRemaining=64000;
     } else if (event.type==='message_update') {
       const update=event.assistantMessageEvent;
       if (update?.type==='text_delta' || update?.type==='thinking_delta') {
@@ -87,7 +88,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
       }
     } else if (event.type==='message_end' && event.message?.role==='assistant') {
       ensureMessage();finishText();
-      const message=event.message;
+      const message=event.message;contexts.push({id:messageId,message,text:inputText(message)});
       const status=message.stopReason==='error' ? 'failed' : message.stopReason==='aborted' ? 'interrupted' : 'completed';
       const error=message.errorMessage || (status==='failed' ? '模型请求失败' : undefined);
       // Redact before any preview clipping, including structured tool arguments.

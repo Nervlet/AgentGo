@@ -1,3 +1,5 @@
+import { ConversationDetail } from './ConversationDetail';
+import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ToolDiffView } from './ToolDiffView';
 import { ConversationListRow } from '../model/ConversationListData';
 import { ConversationMessage } from './ConversationMessage';
@@ -12,6 +14,7 @@ export struct ConversationListItem {
   @ObjectLink row: ConversationListRow;
   @Prop forkEnabled: boolean = false;
   onFork: () => void = () => {};
+  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
   onOpenProcessFile: (path: string) => void = () => {};
@@ -33,7 +36,7 @@ export struct ConversationListItem {
       } else if (this.row.kind === 'replyActions') {
         ConversationReplyActions({ message: this.row.message })
       } else if (this.row.kind === 'process') {
-        ConversationProcess({ message: this.row.message, detailsInline: false,
+        ConversationProcess({ message: this.row.message, onReadDetail: this.onReadDetail, detailsInline: false,
           onToggle: () => this.onToggleProcess(), onOpenFile: (path: string) => this.onOpenProcessFile(path), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
       } else if (this.row.kind === 'markdown' && this.row.markdown) {
         MarkdownBlockView({ block: this.row.markdown })
@@ -42,8 +45,10 @@ export struct ConversationListItem {
       } else if (this.row.kind === 'toolNote') {
         Text(this.row.text).width('100%').fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
           .padding({ left: 8, right: 8, top: 2, bottom: 2 }).wordBreak(WordBreak.BREAK_ALL)
+      } else if (this.row.kind === 'detail' && this.row.content) {
+        ConversationDetail({ block: this.row.content, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
       } else if (this.row.kind === 'content' && this.row.content) {
-        ConversationContentBlock({ block: this.row.content, detailsInline: false,
+        ConversationContentBlock({ block: this.row.content, onReadDetail: this.onReadDetail, detailsInline: false,
           onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
       } else if (this.row.text) {
         Text(this.row.text, { controller: this.selections.controller() }).width('100%').fontSize(12).lineHeight(18)

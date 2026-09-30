@@ -56,19 +56,19 @@ function cacheHarness(initial) {
     fail: value => { failing = value; }, handles,
     replace: value => files.set(path, Buffer.from(JSON.stringify(value))) };
 }
-const local = (taskId = 'task-1') => ({ taskId, accountId: 'account-1', enabled: true, afterSeq: 3,
+const local = (taskId = 'task-1') => ({ taskId, accountId: 'account-1', enabled: true,
   pending: { requestId: 'request-1', prompt: '修复登录流程 😀', accountId: 'account-1',
     target: JSON.stringify(['host-1', 'example.test', 22, 'dev', '/work/project']),
     model: { provider: 'deepseek', modelId: 'test-model', baseUrl: 'https://models.example.test/v1' } } });
 
 test('RPC frames are strict LF JSONL, support arbitrary chunk boundaries and Unicode line separators', async () => {
   const events = [], h = rpcHarness(value => events.push(value));
-  const waiting = h.rpc.request('hello', { protocolVersion: 2 });
+  const waiting = h.rpc.request('hello', { protocolVersion: 3 });
   const request = JSON.parse(h.sent[0]);
   assert.equal(h.sent[0].endsWith('\n'), true);
   const text = 'first\u2028第二段\u2029emoji 😀';
-  const packet = JSON.stringify({ v: 2, event: event(1, 'message.delta', { messageId: 'message-1', delta: text }) }) + '\n' +
-    JSON.stringify({ v: 2, id: request.id, result: { version: 'fixture' } }) + '\n';
+  const packet = JSON.stringify({ v: 3, event: event(1, 'message.delta', { messageId: 'message-1', delta: text }) }) + '\n' +
+    JSON.stringify({ v: 3, id: request.id, result: { version: 'fixture' } }) + '\n';
   for (let index = 0; index < packet.length; index++) h.rpc.receive(packet[index]);
   assert.equal(events.length, 1);
   assert.equal(events[0].data.delta, text);
@@ -81,9 +81,9 @@ test('RPC correlates out-of-order replies and ignores duplicate or late response
   const one = h.rpc.request('session.read', { sessionId: 'task-1' });
   const two = h.rpc.request('plugins.list', {});
   const [first, second] = h.sent.map(line => JSON.parse(line));
-  h.rpc.receive(JSON.stringify({ v: 2, id: second.id, result: { version: 'two' } }) + '\n');
-  h.rpc.receive(JSON.stringify({ v: 2, id: first.id, result: { version: 'one' } }) + '\n');
-  h.rpc.receive(JSON.stringify({ v: 2, id: first.id, result: { version: 'duplicate' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 3, id: second.id, result: { version: 'two' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 3, id: first.id, result: { version: 'one' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 3, id: first.id, result: { version: 'duplicate' } }) + '\n');
   assert.equal((await one).version, 'one'); assert.equal((await two).version, 'two');
   assert.equal(h.timers.size, 0);
 });
@@ -104,7 +104,7 @@ test('RPC preserves explicit server rejection codes separately from uncertain tr
     assert.ok(error instanceof h.AgentRemoteError); assert.equal(error.code, 'MODEL_NOT_FOUND'); return true;
   });
   const { id } = JSON.parse(h.sent[0]);
-  h.rpc.receive(JSON.stringify({ v: 2, id, error: { code: 'MODEL_NOT_FOUND', message: 'Model unavailable' } }) + '\n');
+  h.rpc.receive(JSON.stringify({ v: 3, id, error: { code: 'MODEL_NOT_FOUND', message: 'Model unavailable' } }) + '\n');
   await rejected;
   const timed = assert.rejects(h.rpc.request('run.start', {}), error => {
     assert.equal(error instanceof h.AgentRemoteError, false); return true;
@@ -139,16 +139,16 @@ test('RPC encoding errors and synchronous or asynchronous wire failures do not l
 
 test('RPC malformed frames, oversized fragments and invalid events close pending requests without passing through raw bodies', async () => {
   for (const packet of ['not json\n', JSON.stringify({ v: 1 }) + '\n', 'x'.repeat(4 * 1024 * 1024 + 1),
-    JSON.stringify({ v: 2, event: { ...event(1, 'message.delta'), data: [] } }) + '\n',
-    JSON.stringify({ v: 2, event: { ...event(1, 'message.delta'), time: 'invalid' } }) + '\n',
-    JSON.stringify({ v: 2, event: { ...event(1, 'message.delta'), runId: undefined } }) + '\n']) {
+    JSON.stringify({ v: 3, event: { ...event(1, 'message.delta'), data: [] } }) + '\n',
+    JSON.stringify({ v: 3, event: { ...event(1, 'message.delta'), time: 'invalid' } }) + '\n',
+    JSON.stringify({ v: 3, event: { ...event(1, 'message.delta'), runId: undefined } }) + '\n']) {
     const h = rpcHarness(() => assert.fail('invalid event delivered'));
     const rejected = assert.rejects(h.rpc.request('hello', {}));
     h.rpc.receive(packet); await rejected; assert.equal(h.timers.size, 0);
   }
   const h = rpcHarness(() => { throw Error('listener failed'); });
   const rejected = assert.rejects(h.rpc.request('hello', {}), /未能处理/);
-  assert.doesNotThrow(() => h.rpc.receive(JSON.stringify({ v: 2, event: event(1, 'run.started', { prompt: 'hello' }) }) + '\n'));
+  assert.doesNotThrow(() => h.rpc.receive(JSON.stringify({ v: 3, event: event(1, 'run.started', { prompt: 'hello' }) }) + '\n'));
   await rejected;
 });
 
@@ -195,7 +195,7 @@ test('outbox is copied by whitelist on load and save, including untouched record
 });
 
 test('outbox malformed or duplicate records leave the original file intact and cannot be overwritten', () => {
-  for (const records of [[local(), local()], [{ ...local(), afterSeq: -1 }], [{ ...local(), taskId: '' }],
+  for (const records of [[local(), local()], [{ ...local(), enabled: 'invalid' }], [{ ...local(), taskId: '' }],
     [{ ...local(), pending: { ...local().pending, requestId: '' } }],
     [{ ...local(), pending: { ...local().pending, target: undefined } }],
     [{ ...local(), pending: { ...local().pending, target: JSON.stringify({ apiKey: 'secret' }) } }],
@@ -232,11 +232,11 @@ test('outbox persistence failure at each atomic-write stage retains prior memory
   for (const stage of ['open', 'write', 'fsync', 'rename']) {
     const h = cacheHarness(); h.cache.put(local()); const before = h.text();
     h.fail(stage);
-    assert.throws(() => h.cache.put({ ...local(), afterSeq: 7, pending: undefined }));
-    assert.equal(h.text(), before); assert.equal(h.cache.get('task-1').afterSeq, 3);
+    assert.throws(() => h.cache.put({ ...local(), modelId: 'changed', pending: undefined }));
+    assert.equal(h.text(), before); assert.equal(h.cache.get('task-1').modelId, undefined);
     assert.equal(h.cache.get('task-1').pending.requestId, 'request-1'); assert.equal(h.handles.size, 0);
-    h.fail(''); h.cache.put({ ...local(), afterSeq: 7, pending: undefined });
-    assert.equal(h.disk()[0].afterSeq, 7); assert.equal(h.cache.get('task-1').pending, undefined);
+    h.fail(''); h.cache.put({ ...local(), modelId: 'changed', pending: undefined });
+    assert.equal(h.disk()[0].modelId, 'changed'); assert.equal(h.cache.get('task-1').pending, undefined);
   }
 });
 

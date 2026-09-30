@@ -1,4 +1,4 @@
-import { AgentEvent, AgentSnapshot, AgentMessage, AgentContentBlock, AgentMessageStatus, AgentQueuedMessage, AgentUsage, AgentActivity, AgentImageInput, AgentToolDiff, AgentResource } from './AgentProtocol';
+import { AgentEvent, AgentSnapshot, AgentMessage, AgentContentBlock, AgentMessageStatus, AgentQueuedMessage, AgentUsage, AgentActivity, AgentImageInput, AgentToolDiff, AgentResource, AgentHistory } from './AgentProtocol';
 
 export function validAgentImages(images: AgentImageInput[] | undefined): boolean {
   return images === undefined || (Array.isArray(images) && images.length <= 10 && images.every((image: AgentImageInput): boolean =>
@@ -18,6 +18,12 @@ export function copyAgentToolDiff(diff: AgentToolDiff | undefined): AgentToolDif
   return diff ? { path: diff.path, patch: diff.patch, added: diff.added, removed: diff.removed, truncated: diff.truncated } : undefined;
 }
 
+export function validAgentHistory(history: AgentHistory | undefined): boolean {
+  return history === undefined || (!!history && Number.isSafeInteger(history.total) && history.total >= 0 &&
+    [history.before, history.after].every((cursor: string | undefined): boolean =>
+      cursor === undefined || (typeof cursor === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(cursor))));
+}
+
 export function validAgentContent(content: AgentContentBlock[] | undefined): boolean {
   if (content === undefined) return true;
   if (!Array.isArray(content) || content.length > 1024) return false;
@@ -32,6 +38,7 @@ export function validAgentContent(content: AgentContentBlock[] | undefined): boo
       (block.toolName !== undefined && typeof block.toolName !== 'string') ||
       (block.mimeType !== undefined && typeof block.mimeType !== 'string') ||
       (block.data !== undefined && typeof block.data !== 'string') ||
+      (block.detailRef !== undefined && (typeof block.detailRef !== 'string' || !/^[A-Za-z0-9_-]{1,100}:(all|[0-9]+)$/.test(block.detailRef))) ||
       !validAgentToolDiff(block.diff) || (block.diff !== undefined && block.type !== 'toolCall') ||
       (block.status !== undefined && !['running', 'completed', 'failed', 'interrupted'].includes(block.status))) return false;
     if (block.type === 'text' || block.type === 'thinking') return typeof block.text === 'string';
@@ -93,7 +100,7 @@ export function copyAgentQueue(queue: AgentQueuedMessage[] | undefined): AgentQu
 
 export function copyAgentContent(content: AgentContentBlock[] | undefined): AgentContentBlock[] | undefined {
   return content?.map((block: AgentContentBlock): AgentContentBlock => {
-    return { type: block.type, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
+    return { type: block.type, detailRef: block.detailRef, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
       input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data, diff: copyAgentToolDiff(block.diff) };
   });
 }
@@ -169,14 +176,15 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     ((event.type === 'run.started' || event.type === 'run.resumed') ? previous.activeRunId !== null : previous.activeRunId !== event.runId))) {
     throw new Error('远端运行标识不一致，需要重新同步');
   }
-  const messages = event.type.startsWith('session.') && event.type !== 'session.toolPreviews' ? previous.messages : previous.messages.map((message: AgentMessage): AgentMessage => {
+  const messages = event.type.startsWith('session.') ? previous.messages : previous.messages.map((message: AgentMessage): AgentMessage => {
     return { id: message.id, role: message.role, text: message.text, runId: message.runId, createdAt: message.createdAt,
       content: copyAgentContent(message.content), status: message.status, error: message.error, piEntryId: message.piEntryId, images: copyAgentImages(message.images) };
   });
   const next: AgentSnapshot = { sessionId: previous.sessionId, cwd: previous.cwd, projectId: previous.projectId,
     title: previous.title, titleRevision: previous.titleRevision, status: previous.status, activeRunId: previous.activeRunId,
-    latestSeq: event.seq, updatedAt: event.time, messages, lastError: previous.lastError,
+    latestSeq: event.seq, updatedAt: event.time, messages, history: previous.history, lastError: previous.lastError,
     queue: previous.queue, usage: previous.usage, activity: previous.activity };
+  if (previous.history?.after && (event.type.startsWith('message.') || event.type.startsWith('tool.'))) { next.messages = previous.messages; return next; }
   const data = event.data;
   if (event.type === 'session.title') {
     if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > 80 || !Number.isSafeInteger(data.titleRevision) || data.titleRevision! < 0) throw new Error('远端标题无效');
@@ -189,24 +197,14 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (!validAgentImages(data.images) || (data.operation !== 'compact' && typeof data.prompt !== 'string')) throw new Error('远端任务内容无效，需要重新同步');
     next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;
     const id = 'user-' + event.runId;
-    if (data.operation !== 'compact' && !messages.some((item: AgentMessage) => item.id === id))
+    if (!previous.history?.after && data.operation !== 'compact' && !messages.some((item: AgentMessage) => item.id === id))
       messages.push({ id, role: 'user', text: data.prompt ?? '', runId: event.runId ?? '', createdAt: event.time, images: copyAgentImages(data.images) });
-  } else if (event.type === 'session.toolPreviews') {
-    if (!Array.isArray(data.previews) || !data.previews.length || data.previews.length > 512)
-      throw new Error('远端工具预览无效，需要重新同步');
-    for (const patch of data.previews) {
-      if (!patch || typeof patch.messageId !== 'string' || typeof patch.toolCallId !== 'string' ||
-        (patch.input !== undefined && (typeof patch.input !== 'string' || patch.input.length > 640)) ||
-        (patch.output !== undefined && (typeof patch.output !== 'string' || patch.output.length > 640)) ||
-        !validAgentToolDiff(patch.diff) || (patch.diff !== undefined && (!!patch.diff.patch || !patch.diff.truncated)))
-        throw new Error('远端工具预览无效，需要重新同步');
-      const block = messages.find((item: AgentMessage) => item.id === patch.messageId)?.content?.find(
-        (item: AgentContentBlock) => item.type === 'toolCall' && item.toolCallId === patch.toolCallId);
-      if (!block || block.status === 'running') throw new Error('远端工具预览不匹配，需要重新同步');
-      if (patch.input !== undefined) block.input = patch.input;
-      if (patch.output !== undefined) block.output = patch.output;
-      if (patch.diff !== undefined) block.diff = copyAgentToolDiff(patch.diff);
-    }
+  } else if (event.type === 'session.history') {
+    if (!Array.isArray(data.messages) || !data.messages.every((message: AgentMessage) => validAgentMessage(message)) || !data.history || !validAgentHistory(data.history) ||
+      new Set<string>(data.messages.map((message: AgentMessage) => message.id)).size !== data.messages.length)
+      throw new Error('远端历史页面无效，需要重新同步');
+    // While reading older pages, preserve the window and its scroll anchor.
+    if (!previous.history?.after) { next.messages = data.messages; next.history = data.history; }
   } else if (event.type === 'session.queue') {
     if (!data.queue || !validAgentQueue(data.queue)) throw new Error('远端消息队列无效，需要重新同步');
     next.queue = copyAgentQueue(data.queue);
@@ -228,7 +226,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (typeof data.messageId !== 'string' || typeof data.piEntryId !== 'string' || !data.piEntryId || data.piEntryId.length > 160)
       throw new Error('远端上下文标识无效，需要重新同步');
     const message = messages.find((item: AgentMessage) => item.id === data.messageId);
-    if (!message || message.role !== 'user' || (message.piEntryId && message.piEntryId !== data.piEntryId))
+    if (!message || (message.piEntryId && message.piEntryId !== data.piEntryId))
       throw new Error('远端上下文标识冲突，需要重新同步');
     message.piEntryId = data.piEntryId;
   } else if (event.type === 'message.delta' || event.type === 'message.completed') {
@@ -305,7 +303,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     settleRun(messages, event.runId ?? '', status, data.message ?? '远端执行中断');
     next.status = status; next.activeRunId = null;
     next.lastError = { code: data.code ?? 'REMOTE_ERROR', message: data.message ?? '远端执行中断' };
-  } else if (event.type !== 'session.created' && event.type !== 'session.forked') {
+  } else if (event.type !== 'session.created') {
     throw new Error('远端事件类型不再支持，需要重新同步');
   }
   return next;

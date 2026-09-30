@@ -26,7 +26,7 @@ async function rpc(socketPath) {
   const pending=new Map();let sequence=0;
   const decoder=new JsonLineDecoder(frame=>{const item=pending.get(frame.id);if(item){pending.delete(frame.id);frame.error?item.reject(Object.assign(Error(frame.error.message),frame.error)):item.resolve(frame.result);}},error=>{throw error;});
   socket.on('data',data=>decoder.push(data));socket.on('error',()=>{});
-  return {socket,call(method,params={}){return new Promise((resolve,reject)=>{const id=String(++sequence);pending.set(id,{resolve,reject});socket.write(JSON.stringify({v:2,id,method,params})+'\n');});}};
+  return {socket,call(method,params={}){return new Promise((resolve,reject)=>{const id=String(++sequence);pending.set(id,{resolve,reject});socket.write(JSON.stringify({v:3,id,method,params})+'\n');});}};
 }
 async function fixture(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agentgo-proxy-'));
@@ -89,11 +89,11 @@ test('nested subscription fields cannot load files, executable plugins or altern
 
 test('daemon accepts JSON-expanded subscription frames while enforcing the decoded 512 KiB limit',async t=>{
   const {directory}=await fixture(t);const daemon=await startDaemon({dataDir:path.join(directory,'large-frame')});t.after(()=>daemon.close());
-  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:2});
+  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3});
   const payload=content+'#'+ '\\'.repeat(512*1024-Buffer.byteLength(content)-1);
   assert.equal(Buffer.byteLength(payload),512*1024);
   const params={pluginId:'network-proxy',config:{enabled:false,subscriptionContent:payload,subscriptionUrl:'https://subscription.invalid/'+ 'a'.repeat(1024)}};
-  assert.ok(Buffer.byteLength(JSON.stringify({v:2,id:'1',method:'plugins.configure',params}))>1024*1024);
+  assert.ok(Buffer.byteLength(JSON.stringify({v:3,id:'1',method:'plugins.configure',params}))>1024*1024);
   const result=await client.call('plugins.configure',params);assert.equal(result.configured,true);assert.equal(result.nodes.length,2);
   await assert.rejects(client.call('plugins.configure',{...params,config:{...params.config,subscriptionContent:payload+'x'}}),{code:'SUBSCRIPTION_TOO_LARGE'});
 });
@@ -157,7 +157,7 @@ test('proxy environment reaches the child before fork and is never persisted in 
   const child=new Child();const runs=new RunService(store,{sdkReady:()=>true,pluginEnvironment:()=>({HTTPS_PROXY:'http://local-secret@127.0.0.1:7890',NODE_USE_ENV_PROXY:'1'}),workerFactory:env=>{captured=env;return child;}});
   runs.start({sessionId:'scoped',requestId:'one',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'test-key'}});
   assert.equal(captured.NODE_USE_ENV_PROXY,'1');assert.ok(captured.HTTPS_PROXY.includes('local-secret'));
-  assert.ok(!JSON.stringify(store.record('scoped').events).includes('local-secret'));child.emit('message',{type:'end'});child.emit('exit',0);
+  assert.ok(!JSON.stringify(store.snapshot('scoped')).includes('local-secret'));child.emit('message',{type:'end'});child.emit('exit',0);
 });
 
 test('corrupt saved proxy settings fail closed until the user explicitly disables or repairs them',async t=>{
@@ -184,7 +184,7 @@ test('daemon RPC applies proxy before credential validation and workers; active 
   class Child extends EventEmitter{send(){}kill(){this.emit('exit',0);}}
   const target=http.createServer((_req,res)=>res.end('credential-through-proxy'));await new Promise(r=>target.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>target.close(r)));
   const daemon=await startDaemon({dataDir:path.join(directory,'daemon'),pluginOptions:{executable},check:async(_params,fetchImpl)=>{checked=await(await fetchImpl(`http://credential.invalid:${target.address().port}/models`)).text()==='credential-through-proxy';return {valid:checked};},runOptions:{sdkReady:()=>true,workerFactory:env=>{capturedEnv=env;child=new Child();return child;}}});t.after(()=>daemon.close());
-  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:2});
+  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3});
   assert.equal((await client.call('plugins.status',{pluginId:'network-proxy'})).enabled,false);
   await client.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:true,subscriptionContent:content}});
   assert.equal((await client.call('credentials.check',{})).valid,true);assert.equal(checked,true);

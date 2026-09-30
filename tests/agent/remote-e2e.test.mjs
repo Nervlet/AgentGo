@@ -23,7 +23,7 @@ function bridge(dataDir,entrypoint=cli){
  }});
  return {child,events,call(method,params={}){return new Promise((resolve,reject)=>{
   const id=String(++next);const timer=setTimeout(()=>{pending.delete(id);reject(Error('RPC timeout: '+method+' '+stderr));},15000);
-  pending.set(id,{resolve,reject,timer});child.stdin.write(JSON.stringify({v:2,id,method,params})+'\n');
+  pending.set(id,{resolve,reject,timer});child.stdin.write(JSON.stringify({v:3,id,method,params})+'\n');
  });},close(){child.kill('SIGTERM');}};
 }
 async function until(read,predicate,description){
@@ -60,7 +60,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  t.after(async()=>{
   releaseWrite();releaseRest();
-  try{const cleanup=bridge(dataDir);clients.push(cleanup);await cleanup.call('hello',{protocolVersion:2});
+  try{const cleanup=bridge(dataDir);clients.push(cleanup);await cleanup.call('hello',{protocolVersion:3});
    const state=await cleanup.call('session.read',{sessionId:'e2e-task'});
    if(state.activeRunId){await cleanup.call('run.stop',{sessionId:'e2e-task',runId:state.activeRunId});await until(()=>cleanup.call('session.read',{sessionId:'e2e-task'}),s=>!s.activeRunId,'cleanup');}
    await cleanup.call('server.shutdownIfIdle');
@@ -68,7 +68,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
   for(const client of clients)client.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
   await delay(150);await fs.rm(root,{recursive:true,force:true});
  });
- const first=bridge(dataDir);clients.push(first);const hello=await first.call('hello',{protocolVersion:2});daemonPid=hello.pid;assert.equal(hello.sdkReady,true);
+ const first=bridge(dataDir);clients.push(first);const hello=await first.call('hello',{protocolVersion:3});daemonPid=hello.pid;assert.equal(hello.sdkReady,true);
  assert.ok(hello.capabilities.includes('sessions.resume'));assert.equal(hello.capabilities.includes('approvals'),false);
  await first.call('session.resume',{sessionId:'e2e-task',cwd:project,projectId:'test-project',title:'Controlled E2E'});
  assert.deepEqual(first.events,[]);
@@ -81,7 +81,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  releaseWrite();
  await until(async()=>({exists:await fs.access(path.join(project,'direct.txt')).then(()=>true,()=>false),requests}),s=>s.exists&&s.requests===2,'direct write while phone is disconnected');
  assert.equal(await fs.readFile(path.join(project,'direct.txt'),'utf8'),'direct execution\n');
- const second=bridge(dataDir);clients.push(second);const after=await second.call('hello',{protocolVersion:2});assert.equal(after.pid,daemonPid);
+ const second=bridge(dataDir);clients.push(second);const after=await second.call('hello',{protocolVersion:3});assert.equal(after.pid,daemonPid);
  const resumed=await second.call('session.resume',{sessionId:'e2e-task',cwd:project});
  assert.equal(resumed.snapshot.status,'running');assert.equal(resumed.snapshot.activeRunId,accepted.runId);assert.deepEqual(second.events,[]);
  assert.equal(requests,2,'resume does not restart model generation or tool execution');
@@ -89,9 +89,14 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  releaseRest();
  const finished=await until(()=>second.call('session.read',{sessionId:'e2e-task'}),s=>s.status==='idle'&&!s.activeRunId,'actual SDK completion');
  assert.equal(await fs.readFile(path.join(project,'direct.txt'),'utf8'),'direct edit\n');
- const journal=(await fs.readFile(path.join(dataDir,'sessions','e2e-task','events.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
- assert.deepEqual(journal.filter(event=>event.type==='tool.completed').map(event=>[event.data.toolName,event.data.isError]),calls.map(call=>[call.name,false]));
- assert.equal(journal.some(event=>event.type.startsWith('approval.')),false);
+ const piDir=path.join(dataDir,'sessions','e2e-task','pi');
+ const piFile=(await fs.readdir(piDir)).find(name=>name.endsWith('.jsonl'));
+ const entries=(await fs.readFile(path.join(piDir,piFile),'utf8')).trim().split('\n').map(JSON.parse);
+ assert.deepEqual(entries.filter(entry=>entry.type==='message'&&entry.message.role==='toolResult').map(entry=>[entry.message.toolName,entry.message.isError]),calls.map(call=>[call.name,false]));
+ assert.equal(await fs.access(path.join(dataDir,'sessions','e2e-task','events.jsonl')).then(()=>true,()=>false),false);
+ const details=finished.messages.flatMap(message=>message.content??[]).filter(block=>block.type==='toolCall');
+ assert.ok(details.length===calls.length&&details.every(block=>block.detailRef&&!block.output));
+ for(const block of details)assert.equal(typeof (await second.call('session.detail',{sessionId:'e2e-task',detailRef:block.detailRef})).detail.text,'string');
  assert.equal(requests,5);assert.ok(finished.messages.some(m=>m.role==='assistant'&&m.text.includes('Created and inspected direct.txt')));
  assert.equal(JSON.stringify(finished).includes(fakeKey),false);
  async function inspect(directory){for(const entry of await fs.readdir(directory,{withFileTypes:true})){const file=path.join(directory,entry.name);if(entry.isDirectory())await inspect(file);else if(entry.isFile())assert.equal((await fs.readFile(file,'utf8')).includes(fakeKey),false,'secret persisted: '+entry.name);}}
@@ -113,21 +118,21 @@ test('a different release using the current protocol is replaced through the idl
  await fs.writeFile(daemonFile,daemonSource.replace("export const VERSION = '"+VERSION+"';","export const VERSION = '0.1.1';"));
  const paths=runtimePaths(dataDir),clients=[],pids=new Set();
  t.after(async()=>{
-  try{const cleanup=bridge(dataDir);clients.push(cleanup);const hello=await cleanup.call('hello',{protocolVersion:2});pids.add(hello.pid);await cleanup.call('server.shutdownIfIdle');
+  try{const cleanup=bridge(dataDir);clients.push(cleanup);const hello=await cleanup.call('hello',{protocolVersion:3});pids.add(hello.pid);await cleanup.call('server.shutdownIfIdle');
    await until(async()=>({locked:await fs.access(paths.lock).then(()=>true,()=>false)}),state=>!state.locked,'upgrade cleanup');
   }catch{for(const pid of pids)try{process.kill(pid,'SIGTERM');}catch{}}
   for(const client of clients)client.close();await delay(100);await fs.rm(root,{recursive:true,force:true});
  });
  const old=bridge(dataDir,path.join(oldSrc,'cli.mjs'));clients.push(old);
- const before=await old.call('hello',{protocolVersion:2});pids.add(before.pid);assert.equal(before.version,'0.1.1');
+ const before=await old.call('hello',{protocolVersion:3});pids.add(before.pid);assert.equal(before.version,'0.1.1');
  await old.call('session.resume',{sessionId:'preserved',cwd:root,title:'Retained through upgrade'});
  // Installing a new release alone does not replace the existing daemon.
  const attached=bridge(dataDir);clients.push(attached);
- const stale=await attached.call('hello',{protocolVersion:2});assert.equal(stale.pid,before.pid);assert.equal(stale.version,'0.1.1');assert.notEqual(stale.version,VERSION);
+ const stale=await attached.call('hello',{protocolVersion:3});assert.equal(stale.pid,before.pid);assert.equal(stale.version,'0.1.1');assert.notEqual(stale.version,VERSION);
  assert.ok(stale.capabilities.includes('upgrade.idle'));
  assert.equal((await attached.call('server.shutdownIfIdle')).stopping,true);
  await until(async()=>({locked:await fs.access(paths.lock).then(()=>true,()=>false)}),state=>!state.locked,'idle release');
  const updated=bridge(dataDir);clients.push(updated);
- const after=await updated.call('hello',{protocolVersion:2});pids.add(after.pid);assert.equal(after.version,VERSION);assert.notEqual(after.pid,before.pid);
+ const after=await updated.call('hello',{protocolVersion:3});pids.add(after.pid);assert.equal(after.version,VERSION);assert.notEqual(after.pid,before.pid);
  const restored=await updated.call('session.read',{sessionId:'preserved'});assert.equal(restored.title,'Retained through upgrade');assert.equal(restored.status,'idle');
 });

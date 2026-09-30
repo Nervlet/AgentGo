@@ -1,3 +1,4 @@
+import {nativeHistory} from './native-history-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,15 +13,16 @@ class Child extends EventEmitter{sent=[];send(message,callback){this.sent.push(m
 function service(store){const children=[];const runs=new RunService(store,{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;},stopTimeoutMs:10});return {runs,children};}
 const start=(runs,extra={})=>runs.start({sessionId:'s1',requestId:'request-1',prompt:'Inspect the project',model,credential:{apiKey:'test-only-secret-123'},...extra});
 test('run requests survive restart and ACK loss without reexecution or persisted credentials',t=>{
- const {root,store}=fixture(t),{runs,children}=service(store);const first=start(runs);
+ const {root,store}=fixture(t),{runs,children}=service(store);const first=start(runs);const native=nativeHistory(store.directory('s1'),store.snapshot('s1').cwd,first.runId);const user=native.user('Inspect the project');store.append('s1',first.runId,'message.context',{messageId:'user-'+first.runId,piEntryId:user});
  assert.equal(start(runs).runId,first.runId);assert.equal(children.length,1);
  assert.throws(()=>start(runs,{prompt:'changed'}),{code:'REQUEST_CONFLICT'});
  children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'assistant-1',delta:'hello',contentIndex:0,contentType:'text'}});
+ const answer=native.assistant([{type:'text',text:'hello'}]);store.append('s1',first.runId,'message.context',{messageId:'assistant-1',piEntryId:answer});
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
- const reopened=new EventStore(root);assert.equal(reopened.snapshot('s1').messages[0].id,'user-'+first.runId);
+ const reopened=new EventStore(root);assert.equal(reopened.snapshot('s1').messages[0].id,'pi-'+user);
  const restarted=service(reopened);assert.equal(start(restarted.runs).duplicate,true);assert.equal(restarted.children.length,0);
  assert.equal(reopened.snapshot('s1').messages[1].text,'hello');assert.equal(reopened.snapshot('s1').status,'idle');
- assert.ok(!fs.readFileSync(path.join(store.directory('s1'),'events.jsonl'),'utf8').includes('test-only-secret-123'));
+ assert.ok(!fs.readFileSync(path.join(store.directory('s1'),'state.json'),'utf8').includes('test-only-secret-123'));
 });
 test('tool execution records flow directly through the worker without approval messages',t=>{
  const {store}=fixture(t),{runs,children}=service(store);start(runs);
@@ -28,7 +30,7 @@ test('tool execution records flow directly through the worker without approval m
  children[0].emit('message',{type:'event',eventType:'tool.completed',data:{toolCallId:'tc1',toolName:'bash',text:'/project',isError:false}});
  assert.equal(store.snapshot('s1').status,'running');
  assert.deepEqual(children[0].sent.map(m=>m.type),['start']);
- assert.deepEqual(store.record('s1').events.slice(-2).map(e=>e.type),['tool.started','tool.completed']);
+ assert.equal(store.snapshot('s1').messages.at(-1).content[0].status,'completed');
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
  assert.equal(store.snapshot('s1').status,'idle');
 });
@@ -38,14 +40,14 @@ test('stop interrupts a running tool and waits for worker exit before releasing 
  runs.stop({sessionId:'s1',runId});assert.equal(runs.active.size,1);assert.equal(children[0].sent.at(-1).type,'stop');
  assert.throws(()=>start(runs,{sessionId:'s2'}),{code:'WORKSPACE_BUSY'});
  await new Promise(resolve=>setTimeout(resolve,25));assert.equal(runs.active.size,0);assert.equal(store.snapshot('s1').status,'idle');
- assert.equal(store.record('s1').events.at(-1).type,'run.stopped');
+ assert.equal(store.record('s1').runs.get(runId).status,'cancelled');
 });
-test('restart marks active runs interrupted and only repairs incomplete journal tail',t=>{
- const {root,store}=fixture(t);store.begin('s1','one','prompt',{provider:'deepseek',modelId:'deepseek-flash'});
- const file=path.join(store.directory('s1'),'events.jsonl');fs.appendFileSync(file,'{"partial":');
- const loaded=new EventStore(root);loaded.recoverInterrupted();assert.equal(loaded.snapshot('s1').status,'interrupted');
- const last=loaded.record('s1').events.at(-1);assert.equal(last.seq,3);assert.equal(last.data.code,'REMOTE_RESTARTED');
- fs.appendFileSync(file,'not-json\n');assert.throws(()=>new EventStore(root),{code:'STATE_CORRUPT'});
+test('restart interrupts active runs and ignores an incomplete atomic state replacement',t=>{
+ const {root,store}=fixture(t);store.begin('s1','one','prompt',model);const file=path.join(store.directory('s1'),'state.json');
+ fs.writeFileSync(file+'.pending','{partial');const loaded=new EventStore(root);loaded.recoverInterrupted();
+ assert.equal(loaded.snapshot('s1').status,'interrupted');assert.equal(loaded.snapshot('s1').lastError.code,'REMOTE_RESTARTED');
+ assert.ok(loaded.snapshot('s1').latestSeq>store.snapshot('s1').latestSeq);
+ fs.writeFileSync(file,'not-json');assert.throws(()=>new EventStore(root),{code:'STATE_CORRUPT'});
 });
 test('missing SDK is explicit and does not create a fake run',t=>{const {store}=fixture(t);const runs=new RunService(store,{sdkReady:()=>false});assert.throws(()=>start(runs),{code:'SDK_MISSING'});assert.equal(store.snapshot('s1').messages.length,0);});
 
@@ -62,8 +64,8 @@ test('a prior daemon worker lease prevents overlapping execution while its proce
 });
 
 test('an interrupted first journal write can be safely recreated',t=>{
- const {root,cwd,store}=fixture(t);const directory=path.join(store.root,'partial');fs.mkdirSync(directory);fs.writeFileSync(path.join(directory,'events.jsonl'),'partial first record');
- const recovered=new EventStore(root);recovered.ensure({sessionId:'partial',cwd});assert.equal(new EventStore(root).snapshot('partial').latestSeq,1);
+ const {root,cwd,store}=fixture(t);const directory=path.join(store.root,'partial');fs.mkdirSync(directory);fs.writeFileSync(path.join(directory,'state.json.pending'),'partial first record');
+ const recovered=new EventStore(root);recovered.ensure({sessionId:'partial',cwd});assert.equal(new EventStore(root).snapshot('partial').status,'idle');
 });
 
 test('a synchronous IPC startup failure remains accepted and does not leave an idle worker occupying the session',t=>{
@@ -82,11 +84,11 @@ test('an asynchronous IPC delivery failure kills the waiting worker and keeps th
 
 test('removed approval events cannot enter a current journal or mutate accepted history',t=>{
  const {root,store}=fixture(t);const runId=store.begin('s1','request','Inspect the project',model);
- const file=path.join(store.directory('s1'),'events.jsonl'),before=fs.readFileSync(file),snapshot=store.snapshot('s1');
+ const file=path.join(store.directory('s1'),'state.json'),before=fs.readFileSync(file),snapshot=store.snapshot('s1');
  for(const type of ['approval.requested','approval.resolved','run.unknown','session.unknown','tool.unknown'])
   assert.throws(()=>store.append('s1',runId,type,{}),{code:'INVALID_EVENT'});
  assert.deepEqual(store.snapshot('s1'),snapshot);assert.deepEqual(fs.readFileSync(file),before);
- assert.deepEqual(new EventStore(root).snapshot('s1'),snapshot);
+ assert.equal(new EventStore(root).snapshot('s1').status,snapshot.status);
 });
 
 test('reasoning level passes to the worker and participates in durable request identity',t=>{
@@ -100,12 +102,12 @@ test('reasoning level passes to the worker and participates in durable request i
  assert.throws(()=>start(restored.runs,{model}),{code:'REQUEST_CONFLICT'});
 });
 
- test('snapshot capacity errors remain actionable instead of pretending disk writes failed',t=>{
+test('large live output does not terminate the worker or impose a conversation lifetime cap',t=>{
  const {store}=fixture(t),{runs,children}=service(store);start(runs);
- children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'large',delta:'x'.repeat(2*1024*1024)}});
- const snapshot=store.snapshot('s1');assert.equal(snapshot.status,'failed');
- assert.equal(snapshot.lastError.code,'STATE_LIMIT');assert.doesNotMatch(snapshot.lastError.message,/无法保存/);
- });
+ children[0].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'large',delta:'x'.repeat(2*1024*1024),contentIndex:0,contentType:'text'}});
+ assert.equal(store.snapshot('s1').status,'running');assert.equal(runs.active.size,1);
+ children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+});
 
 test('delegated run reads and cancellation stay bound to the original run after a later user prompt',t=>{
  const {store}=fixture(t),{runs,children}=service(store);const first=start(runs);

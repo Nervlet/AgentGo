@@ -1,15 +1,16 @@
 import {normalizedDiff} from './tool-diff.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PiHistory, HISTORY_PAGE_BYTES } from './pi-history.mjs';
 import { EventEmitter } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import { fail, identifier, text } from './errors.mjs';
 import { privateDirectory, canonicalCwd, durableAppend } from './paths.mjs';
-import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS, planToolPreviewTrim } from './conversation-content.mjs';
+import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
 
 const finished = new Set(['run.completed','run.failed','run.stopped','run.interrupted']);
-const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.toolPreviews', 'session.queue',
-  'session.usage', 'session.activity', 'session.forked', 'run.started', 'message.user', 'message.context',
+const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.queue',
+  'session.usage', 'session.activity', 'session.history', 'run.started', 'message.user', 'message.context',
   'message.delta', 'message.completed', 'tool.started', 'tool.output', 'tool.completed']);
 export class EventStore extends EventEmitter {
   constructor(dataDir) {
@@ -21,37 +22,56 @@ export class EventStore extends EventEmitter {
     }
     for (const item of fs.readdirSync(this.root, { withFileTypes: true })) {
       if (!item.isDirectory() || !/^[A-Za-z0-9_-]{1,100}$/.test(item.name)) continue;
-      const file = path.join(this.root, item.name, 'events.jsonl');
+      const file = path.join(this.root, item.name, 'state.json');
       if (!fs.existsSync(file)) continue;
-      if (!fs.lstatSync(file).isFile()) fail('STATE_CORRUPT', '运行记录不是普通文件');
-      const buffer = fs.readFileSync(file);
-      if (buffer.length > 66 * 1024 * 1024) fail('STATE_LIMIT', '会话记录过大，请先归档');
-      const end = buffer.lastIndexOf(10);
-      const journal = buffer.subarray(0, end + 1).toString('utf8');
+      if (!fs.lstatSync(file).isFile() || fs.lstatSync(file).isSymbolicLink()) fail('STATE_CORRUPT', '运行状态不是普通文件');
+      let state; try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { fail('STATE_CORRUPT', '运行状态损坏，未自动重试任务'); }
+      if (state.version !== 3 || state.snapshot?.sessionId !== item.name || !Array.isArray(state.requests) || !Array.isArray(state.runs))
+        fail('STATE_VERSION', '远端运行状态格式不支持');
       const record = this.emptyRecord(item.name);
-      for (const line of journal.split('\n')) {
-        if (!line) continue;
-        let event; try { event = JSON.parse(line); } catch { fail('STATE_CORRUPT', '运行记录损坏，未自动重试任务'); }
-        if (!event || typeof event.data !== 'object' || event.data === null || (record.snapshot.latestSeq === 0 && event.type !== 'session.created') || event.sessionId !== item.name || event.seq !== record.snapshot.latestSeq + 1) fail('STATE_CORRUPT', '运行事件顺序损坏');
-        if (record.snapshot.latestSeq === 0 && event.data.format !== 2) fail('STATE_VERSION', '远端会话数据版本不再支持，原始记录未修改');
-        this.apply(record, event); record.events.push(event);
-      }
-      record.bytes = end + 1;
-      if (Buffer.byteLength(JSON.stringify(record.snapshot)) > 3*1024*1024) fail('STATE_LIMIT', '远端会话内容过大，原始记录未修改');
-      if (buffer.length !== end + 1) fs.truncateSync(file, end + 1);
-      if (!record.snapshot.cwd) continue; // discard only an incomplete final write
+      record.snapshot = {...state.snapshot, latestSeq:state.sequenceCeiling, messages:state.pendingMessage?[state.pendingMessage]:[]};
+      record.sequenceCeiling = state.sequenceCeiling; record.pendingMessage=state.pendingMessage;
+      record.requests = new Map(state.requests); record.runs = new Map(state.runs);
+      record.history = new PiHistory(this.directory(item.name), state.snapshot.cwd);
       this.sessions.set(item.name, record);
     }
   }
   emptyRecord(sessionId) {
-    return { snapshot: { sessionId, cwd: '', projectId: '', title: '', status: 'idle', activeRunId: null, latestSeq: 0, updatedAt: '', messages: [], queue: [], activity: {type:'idle'} }, events: [], bytes: 0, requests: new Map() };
+    return { snapshot: { sessionId, cwd: '', projectId: '', title: '', status: 'idle', activeRunId: null, latestSeq: 0, updatedAt: '', messages: [], queue: [], activity: {type:'idle'} }, sequenceCeiling:0, requests:new Map(), runs:new Map(), history:null, committedSinceCheckpoint:0 };
   }
   directory(sessionId) { return path.join(this.root, identifier(sessionId)); }
   record(sessionId) { if (fs.existsSync(path.join(this.deletedRoot, identifier(sessionId)))) fail('SESSION_DELETED', '此会话已彻底删除'); const record = this.sessions.get(identifier(sessionId)); if (!record) fail('SESSION_NOT_FOUND', '会话不存在'); return record; }
-  snapshot(sessionId) { return structuredClone(this.record(sessionId).snapshot); }
-  eventsAfter(sessionId, afterSeq) {
-    const record=this.record(sessionId);
-    return record.events.filter(event=>event.seq > afterSeq);
+  snapshot(sessionId) {
+    const record = this.record(sessionId), snapshot = structuredClone(record.snapshot);
+    const page = record.history.page({activeRunId:snapshot.activeRunId});
+    const durable = new Set(page.messages.map(message => message.piEntryId));
+    const nativeIds = new Set(record.history.messages.map(ref => ref.id));
+    const nativeUserRuns = new Set(record.history.messages.filter(ref => ref.role === 'user').map(ref => ref.effectiveRunId));
+    for(const message of page.messages){
+      const live=snapshot.messages.find(item=>item.piEntryId===message.piEntryId&&item.runId===snapshot.activeRunId);
+      for(const block of message.content??[]){
+        if(block.type!=='toolCall'||block.status!=='running')continue;
+        const preview=live?.content?.find(item=>item.toolCallId===block.toolCallId);
+        if(preview?.output)block.output=preview.output;
+      }
+    }
+    snapshot.messages = page.messages.concat(snapshot.messages.filter(message =>
+      !durable.has(message.piEntryId) && !nativeIds.has(message.piEntryId) &&
+      !(message.id === record.pendingMessage?.id && nativeUserRuns.has(message.runId))));
+    if(record.pendingMessage && !nativeUserRuns.has(record.pendingMessage.runId) && !snapshot.messages.some(message=>message.id===record.pendingMessage.id))snapshot.messages.push(structuredClone(record.pendingMessage));
+    snapshot.history = page.history;
+    return snapshot;
+  }
+  page(sessionId, params) { const record=this.record(sessionId); return record.history.page({...params,activeRunId:record.snapshot.activeRunId}); }
+  detail(sessionId, params) { return this.record(sessionId).history.detail(params); }
+  persist(record) {
+    const {messages, history, ...snapshot} = record.snapshot;
+    const file = path.join(this.directory(snapshot.sessionId), 'state.json'), pending = file + '.pending';
+    const fd = fs.openSync(pending, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600);
+    try { fs.writeFileSync(fd, JSON.stringify({version:3, snapshot, sequenceCeiling:record.sequenceCeiling,
+      requests:[...record.requests], runs:[...record.runs], pendingMessage:record.pendingMessage})); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(pending, file);
+    const directory=fs.openSync(this.directory(snapshot.sessionId),'r');try{fs.fsyncSync(directory);}finally{fs.closeSync(directory);}
   }
   list() { return [...this.sessions.values()].map(({snapshot:s}) => ({sessionId:s.sessionId,cwd:s.cwd,projectId:s.projectId,title:s.title,status:s.status,latestSeq:s.latestSeq,updatedAt:s.updatedAt})); }
   ensure(params) {
@@ -59,9 +79,8 @@ export class EventStore extends EventEmitter {
     if (fs.existsSync(path.join(this.deletedRoot, sessionId))) fail('SESSION_DELETED', '此会话已彻底删除，请新建会话'); const cwd = canonicalCwd(text(params.cwd, '目录', 4096));
     const existing = this.sessions.get(sessionId);
     if (existing) { if (existing.snapshot.cwd !== cwd) fail('SESSION_CONFLICT', '此会话已绑定其他目录'); return this.snapshot(sessionId); }
-    if (this.sessions.size >= 200) fail('CAPACITY_EXCEEDED', '远端会话数量达到当前版本上限');
-    privateDirectory(this.directory(sessionId)); this.sessions.set(sessionId, this.emptyRecord(sessionId));
-    try { this.append(sessionId, null, 'session.created', { format: 2, cwd, projectId: typeof params.projectId === 'string' ? params.projectId.slice(0,200) : '', title: typeof params.title === 'string' ? params.title.slice(0,200) : path.basename(cwd) }); }
+    privateDirectory(this.directory(sessionId)); const record=this.emptyRecord(sessionId); record.history=new PiHistory(this.directory(sessionId),cwd); this.sessions.set(sessionId,record);
+    try { this.append(sessionId, null, 'session.created', { cwd, projectId: typeof params.projectId === 'string' ? params.projectId.slice(0,200) : '', title: typeof params.title === 'string' ? params.title.slice(0,200) : path.basename(cwd) }); }
     catch(error) { this.sessions.delete(sessionId); throw error; }
     return this.snapshot(sessionId);
   }
@@ -91,58 +110,59 @@ export class EventStore extends EventEmitter {
   }
   append(sessionId, runId, type, data) {
     if (!eventTypes.has(type)) fail('INVALID_EVENT', '不支持的会话事件');
+    if(type==='message.delta'&&(!['text','thinking'].includes(data.contentType)||!Number.isInteger(data.contentIndex)||data.contentIndex<0||data.contentIndex>=MAX_CONTENT_BLOCKS))fail('INVALID_EVENT','消息缺少有效的内容块标识');
+    if(type==='message.completed'&&(!Array.isArray(data.content)||!['completed','failed','interrupted'].includes(data.status)))fail('INVALID_EVENT','消息缺少内容块或完成状态');
     const record = this.record(sessionId);
     const event = { sessionId, runId, seq: record.snapshot.latestSeq + 1, type, time: new Date().toISOString(), data };
-    const size = Buffer.byteLength(JSON.stringify(event)) + 1;
-    if (!finished.has(type) && size > 2 * 1024 * 1024) fail('STATE_LIMIT', '单条会话内容过大，请减少内容后重试');
-    if (!finished.has(type) && (record.bytes + size > 64 * 1024 * 1024 || record.events.length >= 100000)) fail('STATE_LIMIT', '会话记录达到上限，请新建会话');
-    if (type === 'run.started' || type.startsWith('message.') || type.startsWith('tool.') || type.startsWith('session.')) {
-      const next = structuredClone(record.snapshot); const preview = {...record,snapshot:next,requests:new Map(record.requests)};this.apply(preview,event);
-      const projectedBytes=Buffer.byteLength(JSON.stringify(next));
-      if (projectedBytes > 2 * 1024 * 1024) {
-        const previews=type==='session.toolPreviews'?[]:planToolPreviewTrim(record.snapshot,projectedBytes,data);
-        if(!previews.length)fail('STATE_LIMIT', '会话显示内容达到上限，请从消息处分叉或新建会话继续；完整记录已保留');
-        const trimmed=structuredClone(record.snapshot), trial={...record,snapshot:trimmed,requests:new Map(record.requests)};
-        this.apply(trial,{...event,type:'session.toolPreviews',data:{previews}});
-        this.apply(trial,event);
-        if(Buffer.byteLength(JSON.stringify(trimmed))>2*1024*1024)fail('STATE_LIMIT','会话显示内容达到上限，请从消息处分叉继续；完整记录已保留');
-        this.append(sessionId,runId,'session.toolPreviews',{previews});
-        return this.append(sessionId,runId,type,data);
-      }
+    const transient=type.startsWith('message.')||type.startsWith('tool.')||type==='session.history';
+    // Control changes become visible only after their atomic save succeeds. Token
+    // deltas only touch the bounded live cache; restart always reads a fresh Pi page.
+    const candidate = transient ? record : {...record, snapshot:structuredClone(record.snapshot),
+      requests:new Map(record.requests), runs:new Map(record.runs), pendingMessage:structuredClone(record.pendingMessage)};
+    if(event.seq > candidate.sequenceCeiling) {
+      const reserved={...candidate,sequenceCeiling:event.seq+4095};
+      if(transient)this.persist(reserved);
+      candidate.sequenceCeiling=reserved.sequenceCeiling;
     }
-    durableAppend(path.join(this.directory(sessionId), 'events.jsonl'), event);record.bytes += size;
-    this.apply(record, event); record.events.push(event); this.emit('event', event); return event;
+    this.apply(candidate,event);
+    if(type==='run.started')candidate.runs.set(runId,{status:'running',updatedAt:event.time});
+    if(finished.has(type))candidate.runs.set(runId,{status:({'run.completed':'completed','run.failed':'failed','run.stopped':'cancelled','run.interrupted':'interrupted'})[type],updatedAt:event.time,error:data.message??''});
+    if(!transient){this.persist(candidate);Object.assign(record,candidate);}
+    // Only the uncheckpointed live tail is cached. Completed history belongs to Pi.
+    while(record.snapshot.messages.length>80|| (record.snapshot.messages.length>1&&Buffer.byteLength(JSON.stringify(record.snapshot.messages))>HISTORY_PAGE_BYTES))record.snapshot.messages.shift();
+    this.emit('event',event);
+    if(type==='message.context')record.committedSinceCheckpoint++;
+    if(finished.has(type)||record.committedSinceCheckpoint>=20){
+      record.committedSinceCheckpoint=0;
+      const page=this.snapshot(sessionId);
+      record.snapshot.messages=structuredClone(page.messages);
+      this.append(sessionId,null,'session.history',{messages:page.messages,history:page.history});
+    }
+    return event;
   }
   apply(record, event) {
     const s = record.snapshot, d = event.data;
     s.latestSeq = event.seq; s.updatedAt = event.time;
     if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;}
     else if (event.type === 'session.created') { Object.assign(s, {cwd:d.cwd,projectId:d.projectId,title:d.title}); }
-    else if(event.type==='session.toolPreviews') {
-      for(const patch of d.previews) {
-        const block=s.messages.find(message=>message.id===patch.messageId)?.content?.find(block=>block.type==='toolCall'&&block.toolCallId===patch.toolCallId);
-        if(!block)fail('STATE_CORRUPT','工具预览记录不匹配');
-        if(patch.input!==undefined)block.input=patch.input;
-        if(patch.output!==undefined)block.output=patch.output;
-        if(patch.diff!==undefined)block.diff=structuredClone(patch.diff);
-      }
-    }
+    else if(event.type==='session.history') {}
     else if (event.type === 'run.started') {
       s.status = 'running'; s.activeRunId = event.runId; delete s.lastError;
       record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash,...(d.operation==='compact'?{kind:'compact'}:{})});
       s.activity={type:d.operation==='compact'?'compacting':'idle'};
-      if(d.operation!=='compact')s.messages.push({id:'user-' + event.runId,role:'user',text:d.prompt,...(d.images?.length?{images:structuredClone(d.images)}:{}),runId:event.runId,createdAt:event.time});
+      if(d.operation!=='compact'){record.pendingMessage={id:'user-' + event.runId,role:'user',text:d.prompt,...(d.images?.length?{images:structuredClone(d.images)}:{}),runId:event.runId,createdAt:event.time};s.messages.push(record.pendingMessage);}
     } else if(event.type==='session.queue'){
       s.queue=structuredClone(d.queue);
       if(d.request)record.requests.set(d.request.requestId,{runId:event.runId,hash:d.request.hash,kind:'queue'});
     } else if(event.type==='session.usage'){s.usage=structuredClone(d.usage);
     } else if(event.type==='session.activity'){s.activity=structuredClone(d.activity);
-    } else if(event.type==='session.forked'){
-      s.messages=structuredClone(d.messages);s.fork=structuredClone(d.fork);
+
     } else if(event.type==='message.user'){
       if(!s.messages.some(message=>message.id===d.messageId))s.messages.push({id:d.messageId,role:'user',text:d.text,...(d.images?.length?{images:structuredClone(d.images)}:{}),runId:event.runId,createdAt:event.time,...(d.requestId?{requestId:d.requestId}:{})});
     } else if(event.type==='message.context'){
-      const message=s.messages.find(item=>item.id===d.messageId&&item.role==='user');if(message)message.piEntryId=d.piEntryId;
+      const message=s.messages.find(item=>item.id===d.messageId);if(message)message.piEntryId=d.piEntryId;
+      if(record.pendingMessage?.id===d.messageId)record.pendingMessage.piEntryId=d.piEntryId;
+      record.history?.sync();if(record.history?.entries.has(record.pendingMessage?.piEntryId))delete record.pendingMessage;
     } else if (event.type === 'message.delta') {
       if (typeof d.delta !== 'string' || !d.delta) return;
       const message = this.assistantMessage(s, event, d.messageId);
@@ -152,7 +172,7 @@ export class EventStore extends EventEmitter {
       const kind = d.contentType, index = d.contentIndex;
       while (message.content.length <= index) message.content.push({type:'text',text:''});
       if (message.content[index].type !== kind) message.content[index] = {type:kind,text:''};
-      message.content[index].text = (message.content[index].text ?? '') + d.delta;
+      message.content[index].text = ((message.content[index].text ?? '') + d.delta).slice(0,64000);
       message.text = contentText(message.content);
     } else if (event.type === 'message.completed') {
       const message = this.assistantMessage(s, event, d.messageId);
@@ -172,7 +192,7 @@ export class EventStore extends EventEmitter {
       }
       const toolIds = new Set(content.filter(block => block.type === 'toolCall').map(block => block.toolCallId));
       for (const block of message.content) if (block.type === 'toolCall' && !toolIds.has(block.toolCallId)) content.push(block);
-      if (content.length > MAX_CONTENT_BLOCKS) fail('STATE_LIMIT', '消息内容块数量达到上限');
+      content.splice(MAX_CONTENT_BLOCKS);
       message.content = content;message.text = contentText(content);
       // Tool execution can precede completion of its assistant envelope. Adopt
       // its execution state once, without leaving a duplicate synthetic message.
@@ -228,16 +248,16 @@ export class EventStore extends EventEmitter {
   begin(sessionId, requestId, prompt, model, operation='prompt', images=[]) {
     const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(images.length?{images}:{}),...(operation==='compact'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images)}); return runId;
   }
-  commitFork(stage,params,messages,fork){
-    const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');if(this.sessions.has(sessionId)||fs.existsSync(this.directory(sessionId)))fail('SESSION_CONFLICT','目标会话已存在');
-    if(this.sessions.size>=200)fail('CAPACITY_EXCEEDED','远端会话数量达到当前版本上限');
-    const record=this.emptyRecord(sessionId);const time=new Date().toISOString();
-    const events=[{sessionId,runId:null,seq:1,type:'session.created',time,data:{format:2,cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200)}},{sessionId,runId:null,seq:2,type:'session.forked',time,data:{messages,fork}}];
-    for(const event of events){this.apply(record,event);record.events.push(event);}
-    if(Buffer.byteLength(JSON.stringify(record.snapshot))>2*1024*1024)fail('STATE_LIMIT','会话内容较多，无法创建分支');
-    privateDirectory(stage);for(const event of events)durableAppend(path.join(stage,'events.jsonl'),event);
-    record.bytes=fs.statSync(path.join(stage,'events.jsonl')).size;fs.renameSync(stage,this.directory(sessionId));this.sessions.set(sessionId,record);
-    for(const event of events)this.emit('event',event);return this.snapshot(sessionId);
+  commitFork(stage,params,fork){
+    const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');
+    if(this.sessions.has(sessionId)||fs.existsSync(this.directory(sessionId)))fail('SESSION_CONFLICT','目标会话已存在');
+    const record=this.emptyRecord(sessionId);
+    record.snapshot={...record.snapshot,cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200),fork};
+    privateDirectory(stage);fs.renameSync(stage,this.directory(sessionId));
+    record.history=new PiHistory(this.directory(sessionId),params.cwd);this.sessions.set(sessionId,record);
+    try{this.append(sessionId,null,'session.created',{cwd:params.cwd,projectId:record.snapshot.projectId,title:record.snapshot.title});}
+    catch(error){this.sessions.delete(sessionId);fs.rmSync(this.directory(sessionId),{recursive:true,force:true});throw error;}
+    return this.snapshot(sessionId);
   }
   recoverInterrupted() {
     for (const {snapshot:s} of this.sessions.values()) if (s.activeRunId) {

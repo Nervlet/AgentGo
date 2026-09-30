@@ -44,8 +44,6 @@ export class RunService {
       const contains = p => p === '' || (!p.startsWith('..' + path.sep) && p !== '..' && !path.isAbsolute(p));
       if (contains(relative) || contains(reverse)) fail('WORKSPACE_BUSY', '此目录或其上下级目录正在被另一个任务使用');
     }
-    const record = this.store.record(snapshot.sessionId);
-    if (record.events.length >= 100000) fail('STATE_LIMIT', '此会话记录较多，请新建会话');
     const env = { ...workerEnvironment(), ...this.pluginEnvironment() };
     const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images);
     let child;
@@ -82,15 +80,16 @@ export class RunService {
     const record=this.store.record(params.sessionId),requestId=text(params.requestId,'请求标识',160);
     const request=record.requests.get(requestId);
     if(!request)fail('RUN_NOT_FOUND','远端未找到该委派请求；不要自动重复发送');
-    const runId=request.runId,events=record.events.filter(event=>event.runId===runId);
-    const end=[...events].reverse().find(event=>['run.completed','run.failed','run.stopped','run.interrupted'].includes(event.type));
-    const status=end?({'run.completed':'completed','run.failed':'failed','run.stopped':'cancelled','run.interrupted':'interrupted'}[end.type]):record.snapshot.activeRunId===runId?'running':'unknown';
-    const output=record.snapshot.messages.filter(message=>message.runId===runId&&message.role==='assistant').map(message=>message.text??'').filter(Boolean).join('\n\n');
+    const runId=request.runId,run=record.runs.get(runId);
+    const status=run?.status??'unknown';
+    const durableOutput=record.history.runOutput(runId), nativeIds=new Set(record.history.messages.map(ref=>ref.id));
+    const liveOutput=record.snapshot.messages.filter(message=>message.runId===runId&&message.role==='assistant'&&!nativeIds.has(message.piEntryId)).map(message=>message.text??'').filter(Boolean).join('\n\n');
+    const output=[durableOutput,liveOutput].filter(Boolean).join('\n\n');
     const offset=params.offset??0,limit=params.limit??8000;
     if(!Number.isSafeInteger(offset)||offset<0||offset>output.length||!Number.isSafeInteger(limit)||limit<1||limit>16000)fail('INVALID_CURSOR','输出游标或长度无效');
     const nextOffset=Math.min(output.length,offset+limit);
-    return {delegatedRun:{sessionId:params.sessionId,requestId,runId,status,updatedAt:end?.time??events.at(-1)?.time??record.snapshot.updatedAt,
-      output:output.slice(offset,nextOffset),nextOffset,hasMore:nextOffset<output.length,error:end?.data?.message??'',
+    return {delegatedRun:{sessionId:params.sessionId,requestId,runId,status,updatedAt:run?.updatedAt??record.snapshot.updatedAt,
+      output:output.slice(offset,nextOffset),nextOffset,hasMore:nextOffset<output.length,error:run?.error??'',
       activity:record.snapshot.activeRunId===runId?record.snapshot.activity?.type:'idle'}};
   }
   compact(params){return this.start(params,'compact');}
@@ -146,14 +145,14 @@ export class RunService {
     if(existing){if(existing.fork?.sourceSessionId===source.sessionId&&existing.fork?.messageId===messageId)return {snapshot:this.store.snapshot(target),draft:existing.fork.draft,duplicate:true};fail('SESSION_CONFLICT','目标会话已存在');}
     this.isBusy();
     if(source.activeRunId||this.active.has(source.sessionId)||this.recovering.has(source.sessionId)||this.mutating.has(source.sessionId)||this.mutating.has(target))fail('RUN_ACTIVE','请等当前任务结束后再创建分支');
-    const index=source.messages.findIndex(item=>item.id===messageId&&item.role==='user');const message=source.messages[index];
-    if(!message)fail('FORK_UNAVAILABLE','只能从已有的用户消息创建分支');
+    const message=this.store.record(source.sessionId).history.message(messageId.replace(/^pi-/,''));
+    if(message.role!=='user')fail('FORK_UNAVAILABLE','只能从已有的用户消息创建分支');
     this.mutating.add(source.sessionId);this.mutating.add(target);
     const stage=this.store.directory(target)+'.fork-'+randomUUID();
     try{
       await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,entryId:message.piEntryId});
       const draft=message.text;const fork={sourceSessionId:source.sessionId,messageId,draft};
-      const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},source.messages.slice(0,index),fork);
+      const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},fork);
       return {snapshot,draft,duplicate:false};
     }finally{this.mutating.delete(source.sessionId);this.mutating.delete(target);fs.rmSync(stage,{recursive:true,force:true});}
   }
@@ -170,7 +169,7 @@ export class RunService {
           : message.error ? {type:'run.failed',data:message.error} : {type:'run.completed',data:{}};
       }
     } catch (error) {
-      const data=error instanceof RemoteError && error.code==='STATE_LIMIT'
+      const data=error instanceof RemoteError
         ? {code:error.code,message:error.message}
         : {code:'STATE_WRITE_FAILED',message:'无法保存执行状态，任务已停止'};
       running.result={type:'run.failed',data};

@@ -155,3 +155,10 @@ test('delayed source acceptance retains fork preview, original attachments and u
   assert.equal(next.forkOrigin, original.forkOrigin); assert.equal(next.attachments[0], branchFile);
   assert.equal(next.forkDraft.originalAttachments[0], file); assert.equal(project(next, snapshot(), '检查连接'), next);
 });
+
+test('reading an old native page neither announces its old answer nor acknowledges an off-page unread reply',()=>{
+ const old=snapshot({history:{after:'old',total:100}});
+ const original=task({unreadReplyId:'agent-pi-recent',messages:[]});
+ assert.equal(project(original,old).unreadReplyId,'agent-pi-recent');
+ assert.equal(project(task(),old).unreadReplyId,undefined);
+});

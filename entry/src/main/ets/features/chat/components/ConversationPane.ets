@@ -1,5 +1,5 @@
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource } from '../../../core/agent/AgentProtocol';
+import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource, AgentHistory, AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ConversationSessionControl } from './ConversationSessionControl';
 import { ConversationQueueBar } from './ConversationQueueBar';
 import { ComposerActions } from './ComposerActions';
@@ -53,6 +53,28 @@ export struct ConversationPane {
   @Prop @Watch('syncBranchContext') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
   @Prop capabilities: string[] = [];
+  @Prop history: AgentHistory | undefined = undefined;
+  @State private historyLoading: boolean = false;
+  @State private historyError: string = '';
+  onHistory: (taskId: string, direction: 'before' | 'after' | 'latest') => Promise<void> = async () => {};
+  onReadDetail: (taskId: string, ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  private historyEpoch: number = 0;
+  private async loadHistory(direction: 'before' | 'after' | 'latest'): Promise<void> {
+    if (this.historyLoading) return;
+    const taskId = this.task.id, epoch = ++this.historyEpoch; this.historyLoading = true; this.historyError = '';
+    this.rememberReadingAnchor();
+    try {
+      await this.onHistory(taskId, direction);
+      if (this.task.id === taskId && epoch === this.historyEpoch) {
+        this.cancelScroll(); this.cancelNavigation();
+        this.followLatest = direction === 'latest'; this.readingAnchorId = ''; this.refreshList();
+        if (direction === 'before') this.messageScroller.scrollEdge(Edge.Bottom);
+        else if (direction === 'after') this.messageScroller.scrollEdge(Edge.Top);
+        else this.jumpToLatest();
+      }
+    } catch (error) { if (this.task.id === taskId && epoch === this.historyEpoch) this.historyError = (error as Error).message; }
+    finally { if (epoch === this.historyEpoch) this.historyLoading = false; }
+  }
   @Prop queue: AgentQueuedMessage[] = [];
   @Prop usage: AgentUsage | undefined = undefined;
   @Prop activity: AgentActivity | undefined = undefined;
@@ -182,6 +204,7 @@ export struct ConversationPane {
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
     if (switched) {
+      this.historyEpoch += 1; this.historyLoading = false; this.historyError = '';
       this.replySeenEpoch += 1; this.cancelReplySeen();
       this.rememberContentDisclosure(); this.composerFocused = false; this.rememberScrollOffset(); this.cancelListRefresh();
     }
@@ -554,6 +577,14 @@ export struct ConversationPane {
       this.rememberScrollOffset();
     }
     this.scheduleReplySeen();
+  }
+
+  private returnToLatest(): void {
+    if (this.history?.after && !this.inForkPreview()) {
+      this.loadHistory('latest');
+      return;
+    }
+    this.jumpToLatest();
   }
 
   private jumpToLatest(): void {
@@ -1106,18 +1137,35 @@ export struct ConversationPane {
 
   build() {
     Column({ space: 0 }) {
+      if (this.history?.before && !this.inForkPreview()) {
+        Button(this.historyLoading ? '正在加载…' : '查看更早消息', { type: ButtonType.Normal })
+          .id('conversation-history-earlier').height(ComponentMetrics.touchSize).width('100%').backgroundColor(Color.Transparent)
+          .fontColor($r('app.color.text_secondary')).enabled(!this.historyLoading && this.agentConnected)
+          .onClick(() => this.loadHistory('before'))
+      }
       Stack({ alignContent: Alignment.TopStart }) {
       Row({ space: 0 }) {
         List({ scroller: this.messageScroller }) {
           LazyForEach(this.listData, (row: ConversationListRow) => {
             ListItem() {
-              ConversationListItem({ row: row, forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
+              ConversationListItem({ row: row, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
                 onToggleProcess: () => this.toggleProcess(row.message), onOpenProcessFile: (path: string) => this.openProcessFile(row.message, path), onContentChanged: () => this.contentDisclosureChanged() })
             }.id('conversation-row-' + row.id).width('100%')
               .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
           }, (row: ConversationListRow) => row.id)
           ListItem() {
           Column() {
+            if (this.historyError) Text(this.historyError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color'))
+            if (this.history?.after && !this.inForkPreview()) {
+              Row() {
+                Button('查看后续消息', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
+                  .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory('after'))
+                Button('回到最新', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
+                  .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory('latest'))
+              }.width('100%')
+            }
             if (!this.inForkPreview() && this.executionHistory.length > 0 && !this.hasStructuredProcess()) this.executionRecords()
             if (!this.inForkPreview() && this.agentConnected && this.running() && (activityLabel(this.activity) || !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running))) {
               Row({ space: 6 }) {
@@ -1151,7 +1199,7 @@ export struct ConversationPane {
             availableWidth: this.historyWidth, unseen: this.hasUnseenOutput && !this.followLatest,
             contextKey: this.task.id + ':' + this.historyWidth + ':' + this.projectsVisible + ':' + this.toolsVisible,
             onBegin: () => this.beginNavigation(), onCancel: () => this.cancelNavigation(),
-            onJump: (id: string) => this.jumpToAnchor(id), onLatest: () => this.jumpToLatest() })
+            onJump: (id: string) => this.jumpToAnchor(id), onLatest: () => this.returnToLatest() })
             // The tool shortcut occupies the top 48vp of this edge when closed.
             .padding({ top: this.globalSession() || this.toolsVisible ? 0 : 48 })
             .zIndex(2)
@@ -1171,7 +1219,7 @@ export struct ConversationPane {
         Button({ type: ButtonType.Normal }) {
           ActionLabel({ label: '回到最新', icon: 'chevron-down', textSize: 12 })
         }.id('agent-latest').height(44).fontSize(12).borderRadius(8)
-          .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).onClick(() => this.jumpToLatest())
+          .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).onClick(() => this.returnToLatest())
       }
       if (!this.agentConnected || this.connectionError() || !this.activeAccountName()) {
         Column() {

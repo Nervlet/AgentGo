@@ -15,7 +15,7 @@ export interface ConversationDisplayMessage extends ChatMessage {
 
 /** Presentation follows pi-web's turn/process/final-answer separation. Source messages stay intact. */
 export function visibleMessageBlocks(message: ChatMessage): AgentContentBlock[] {
-  const blocks = message.role === 'assistant' ? message.content ?? [] : [{ type: 'text', text: message.text } as AgentContentBlock];
+  const blocks = message.content ?? (message.role === 'assistant' ? [] : [{ type: 'text', text: message.text } as AgentContentBlock]);
   return blocks.filter((block: AgentContentBlock) => {
     if (block.type === 'text' || block.type === 'thinking') return (block.text ?? '').trim().length > 0;
     if (block.type === 'toolCall') return !!(block.toolCallId || block.toolName);

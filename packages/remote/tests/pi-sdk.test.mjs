@@ -149,5 +149,5 @@ test('Pi 0.87 resumes provider context from durable entries and keeps edits out 
  const input=JSON.stringify(captured.messages);assert.ok(input.includes('edited provider question'));assert.ok(input.includes('historic answer'));assert.ok(input.includes('continue here'));assert.ok(!input.includes('original historic question'));
  assert.ok(ai.getCurrentTools(captured.messages).some(tool=>tool.name==='bash'));assert.ok(ai.getCurrentSystemPrompt(captured.messages).includes('AgentGo'));
  const restored=sdk.SessionManager.continueRecent(root,path.join(root,'pi'));assert.equal(restored.getEntry(raw).message.content,'original historic question');
- assert.ok(events.some(e=>e.type==='nervlet_user_entry'&&e.entryId));assert.ok(events.some(e=>e.type==='turn_end'));assert.ok(events.some(e=>e.type==='agent_end'));
+ assert.ok(events.some(e=>e.type==='nervlet_message_entry'&&e.message.role==='user'&&e.entryId));assert.ok(events.some(e=>e.type==='turn_end'));assert.ok(events.some(e=>e.type==='agent_end'));
 });

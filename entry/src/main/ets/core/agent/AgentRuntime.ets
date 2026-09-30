@@ -6,8 +6,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
 import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
-import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource } from './AgentProtocol';
-import { applyAgentEvent, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, copyAgentQueue, validAgentResources } from './AgentState';
+import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource, AgentDetail } from './AgentProtocol';
+import { applyAgentEvent, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
 import { KnownHostsStore } from '../ssh/KnownHostsStore';
@@ -264,8 +264,8 @@ export class AgentRuntime {
     const operation = Promise.resolve().then(async (): Promise<void> => {
       try {
         if (!rpc) throw new Error('Agent 连接已失效');
-        const hello = await rpc.request('hello', { protocolVersion: 2 }, 5000);
-        if (hello.protocolVersion !== 2) throw new Error('远端协议不兼容');
+        const hello = await rpc.request('hello', { protocolVersion: 3 }, 5000);
+        if (hello.protocolVersion !== 3) throw new Error('远端协议不兼容');
         if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
         // A live socket does not settle an earlier event gap. Retry that read on explicit entry/foreground only.
         if (session.stateUncertain) await this.synchronize(session);
@@ -462,10 +462,10 @@ export class AgentRuntime {
     if (session.generation !== generation) throw new Error('连接已取消');
     this.timing(generation, 'ssh-ready', Date.now() - sshStarted);
     const helloStarted = Date.now();
-    const hello = await this.attachedRequest(session, 'hello', { protocolVersion: 2 });
+    const hello = await this.attachedRequest(session, 'hello', { protocolVersion: 3 });
     this.timing(generation, 'agent-hello', Date.now() - helloStarted);
     if (session.generation !== generation) throw new Error('连接已取消');
-    if (hello.protocolVersion !== 2) throw new Error('远端协议不兼容');
+    if (hello.protocolVersion !== 3) throw new Error('远端协议不兼容');
     if (hello.version !== installation.version) {
       if (!allowUpgrade) throw new Error('远端升级未完成，请结束任务后重试');
       await rpc.request('server.shutdownIfIdle', {});
@@ -485,7 +485,7 @@ export class AgentRuntime {
       !['idle', 'running', 'failed', 'interrupted'].includes(snapshot.status) ||
       !Number.isSafeInteger(snapshot.latestSeq) || snapshot.latestSeq < 0 || typeof snapshot.updatedAt !== 'string' ||
       !Array.isArray(snapshot.messages) || !validAgentQueue(snapshot.queue) || !validAgentUsage(snapshot.usage) ||
-      !validAgentActivity(snapshot.activity)) return false;
+      !validAgentActivity(snapshot.activity) || !validAgentHistory(snapshot.history)) return false;
     const active = snapshot.status === 'running';
     if (active ? typeof snapshot.activeRunId !== 'string' || !snapshot.activeRunId : snapshot.activeRunId !== null) return false;
     if (snapshot.lastError && (typeof snapshot.lastError.code !== 'string' || typeof snapshot.lastError.message !== 'string')) return false;
@@ -500,6 +500,42 @@ export class AgentRuntime {
     if (!replace && session.snapshot && snapshot.latestSeq < session.snapshot.latestSeq) return;
     session.snapshot = snapshot; session.stateUncertain = false;
     session.status = this.statusLabel(snapshot); session.error = snapshot.lastError?.message ?? '';
+  }
+  async loadHistory(taskId: string, direction: 'before' | 'after' | 'latest'): Promise<void> {
+    const session = this.session(taskId);
+    if (!session.connected || !session.rpc || !session.snapshot) throw new Error('请先连接会话');
+    if (session.restoring || session.synchronizing) throw new Error('正在同步会话，请稍后重试');
+    const cursor = direction === 'before' ? session.snapshot.history?.before : direction === 'after' ? session.snapshot.history?.after : undefined;
+    if (direction !== 'latest' && !cursor) return;
+    const generation = session.generation, rpc = session.rpc;
+    session.restoring = true; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
+    try {
+      const params: AgentParams = { sessionId: taskId, before: direction === 'before' ? cursor : undefined,
+        after: direction === 'after' ? cursor : undefined };
+      const result = await rpc.request('session.history', params);
+      if (session.generation !== generation || session.rpc !== rpc) return;
+      if (!result.snapshot || session.restorationError) throw new Error(session.restorationError || '远端历史页面无效');
+      this.acceptSnapshot(session, result.snapshot, true);
+    } finally {
+      if (session.generation === generation && session.rpc === rpc) {
+        session.restoring = false;
+        const events = session.restorationEvents; session.restorationEvents = []; session.restorationBytes = 0;
+        events.forEach((event: AgentEvent) => this.onEvent(session, event));
+        this.publish(session);
+      }
+    }
+  }
+  async readDetail(taskId: string, detailRef: string, field: string, offset: number): Promise<AgentDetail> {
+    const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
+    if (!session.connected || !rpc) throw new Error('请先连接会话');
+    const result = await rpc.request('session.detail', { sessionId: taskId, detailRef, field, offset });
+    if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
+    if (!result.detail || result.detail.detailRef !== detailRef || result.detail.field !== field ||
+      typeof result.detail.text !== 'string' || !Number.isSafeInteger(result.detail.nextOffset) ||
+      result.detail.nextOffset !== offset + result.detail.text.length || typeof result.detail.hasMore !== 'boolean' ||
+      (result.detail.hasMore && result.detail.nextOffset === offset) || !validAgentToolDiff(result.detail.diff) ||
+      (result.detail.mimeType !== undefined && !/^image\/(png|jpeg|gif|webp)$/.test(result.detail.mimeType))) throw new Error('内容响应无效');
+    return result.detail;
   }
   private statusLabel(snapshot: AgentSnapshot): string {
     if (snapshot.status === 'running') return '正在远端执行';
@@ -554,7 +590,7 @@ export class AgentRuntime {
     this.publish(session);
     try {
       if (session.generation !== generation || session.rpc !== rpc) return;
-      const result = await rpc.request('session.subscribe', { sessionId: session.taskId, afterSeq: 0 });
+      const result = await rpc.request('session.subscribe', { sessionId: session.taskId });
       if (session.generation === generation && result.snapshot) this.acceptSnapshot(session, result.snapshot);
     } catch (error) { if (session.generation === generation) session.error = (error as Error).message; }
     finally { if (session.generation === generation) { session.synchronizing = false; this.publish(session); } }

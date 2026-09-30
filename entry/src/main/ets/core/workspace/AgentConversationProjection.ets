@@ -18,7 +18,7 @@ function sameContent(left: AgentContentBlock[] | undefined, right: AgentContentB
   if (!left || !right || left.length !== right.length) return false;
   return left.every((block: AgentContentBlock, index: number): boolean => {
     const other = right[index];
-    return block.type === other.type && block.text === other.text && block.toolCallId === other.toolCallId &&
+    return block.type === other.type && block.detailRef === other.detailRef && block.text === other.text && block.toolCallId === other.toolCallId &&
       block.toolName === other.toolName && block.input === other.input && block.output === other.output &&
       block.status === other.status && block.mimeType === other.mimeType && block.data === other.data && sameDiff(block.diff, other.diff);
   });
@@ -36,6 +36,7 @@ function replyHasBody(message: AgentMessage): boolean {
   return body;
 }
 function nextUnreadReply(original: TaskSession, snapshot: AgentSnapshot): string | undefined {
+  if (snapshot.history?.after) return original.unreadReplyId;
   const retained = original.unreadReplyId && snapshot.messages.some((message: AgentMessage) => 'agent-' + message.id === original.unreadReplyId) ? original.unreadReplyId : undefined;
   if (snapshot.status !== 'idle' || snapshot.activeRunId) return retained;
   // Only the final visible message of the latest turn is an answer, as in the chat renderer.
@@ -97,7 +98,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
       time: message.createdAt.slice(11, 16), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
       images: message.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })),
       content: message.content?.map((block: AgentContentBlock): AgentContentBlock => {
-        return { type: block.type, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
+        return { type: block.type, detailRef: block.detailRef, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
           input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data, diff: copyDiff(block.diff) };
       }) };
   });

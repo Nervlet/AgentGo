@@ -72,7 +72,7 @@ export class NetworkProxyRemote {
         throw new Error('PROXY_RUNTIME_MISSING');
       throw new Error('远端管理通道已关闭');
     });
-    const hello = await Promise.race<AgentResult>([rpc.request('hello', { protocolVersion: 2 }), ended]);
+    const hello = await Promise.race<AgentResult>([rpc.request('hello', { protocolVersion: 3 }), ended]);
     if (hello.version !== installation.version) {
       if (!upgrade) throw new Error('远端组件升级未完成，请稍后重试');
       await rpc.request('server.shutdownIfIdle', {}); this.closeConnection(connection);

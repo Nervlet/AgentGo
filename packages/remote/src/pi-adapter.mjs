@@ -69,6 +69,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   if(!privacyHook?.handlers.get('message_end')?.length)fail('PLUGIN_INIT_FAILED','内置凭据保护未挂载，任务未运行');
   if(loadedExtensions.errors.length)fail('PLUGIN_INIT_FAILED','内置凭据保护组件未正确加载，任务未运行');
   const sessionManager=sdk.SessionManager.continueRecent(config.cwd,piDir);
+  sessionManager.appendCustomEntry('agentgo.run',{runId:config.runId});
   const {session}=await sdk.createAgentSession({
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
     tools:['read','bash','edit','write','grep','find','ls',...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])],customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
@@ -81,9 +82,9 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     onEvent?.(event);
     if(event.type==='message_end'){
       queueMicrotask(()=>{
-        if(event.message?.role==='user'){
+        if(['user','assistant'].includes(event.message?.role)){
           const entry=[...sessionManager.getEntries()].reverse().find(item=>item.type==='message'&&item.message===event.message);
-          if(entry)onEvent?.({type:'nervlet_user_entry',message:event.message,entryId:entry.id});
+          if(entry)onEvent?.({type:'nervlet_message_entry',message:event.message,entryId:entry.id});
         }
         onEvent?.({type:'nervlet_usage',usage:session.getSessionStats()});
       });

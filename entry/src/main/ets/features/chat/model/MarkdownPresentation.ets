@@ -43,6 +43,7 @@ export class ChatContentBlockState {
   type: string = '';
   text: string = '';
   toolName: string = '';
+  detailRef: string = '';
   input: string = '';
   output: string = '';
   status: string = '';
@@ -55,6 +56,7 @@ export class ChatContentBlockState {
     const revision = JSON.stringify(block);
     if (revision === this.revision) return;
     this.revision = revision;
+    this.detailRef = block.detailRef ?? '';
     this.type = block.type; this.text = block.text ?? ''; this.toolName = block.toolName ?? '';
     this.diff = block.diff;
     this.input = block.input ?? ''; this.output = block.output ?? ''; this.status = block.status ?? '';

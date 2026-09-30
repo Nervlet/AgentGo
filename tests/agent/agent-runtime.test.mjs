@@ -51,9 +51,9 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
       if (featureResult !== undefined) return featureResult;
       if(method==='hello'){
         if(blockNextHello){blockNextHello=false;return new Promise((resolve,reject)=>{
-          releaseHello=()=>resolve({protocolVersion:2,version:'0.1.2',capabilities});rejectHello=reject;this.rejectHello=reject;
+          releaseHello=()=>resolve({protocolVersion:3,version:'0.1.2',capabilities});rejectHello=reject;this.rejectHello=reject;
         });}
-        return {protocolVersion:2,version:'0.1.2',capabilities};
+        return {protocolVersion:3,version:'0.1.2',capabilities};
       }
       if(method==='session.resume'){await snapshotGate;for(const event of resumeEvents)this.emit(event);if(closeDuringResume){this.channel.finish({exitCode:0,stderr:'',stdout:''});this.channel.listener({phase:'closed',message:'closed'});}return {snapshot:normalize(snapshot)};}
       if(method==='session.subscribe')return {snapshot:normalize(snapshot)};
@@ -1286,4 +1286,34 @@ test('global dispatch preserves target draft both after immediate acceptance and
  const recovered=harness({lookupAccepted:true});recovered.records.set(task.id,lost.records.get(task.id));
  await recovered.runtime.connect(task,host);assert.equal(recovered.records.get(task.id).pending,undefined);assert.ok(!recovered.views.some(v=>v.acceptedPrompt));
  assert.ok(!recovered.calls.some(c=>c.method==='run.start'));
+});
+
+test('history page response and live events in the same chunk preserve the selected old window',async()=>{
+ let release;const h=harness({snapshotPatch:{history:{before:'new',total:100}},featureRequest:async method=>{
+  if(method==='session.history')return new Promise(resolve=>{release=resolve;});
+ }});
+ await h.runtime.connect(task,host);const paging=h.runtime.loadHistory(task.id,'before');await new Promise(resolve=>setTimeout(resolve,0));
+ h.emit({sessionId:task.id,runId:'r',seq:1,type:'run.started',time:'now',data:{prompt:'New work',requestId:'req'}});
+ release({snapshot:{...h.runtime.view(task.id).snapshot,history:{after:'old',total:100},messages:[{id:'pi-old',piEntryId:'old',role:'user',text:'Old question',runId:'old',createdAt:'now'}]}});
+ await paging;const view=h.runtime.view(task.id);assert.equal(view.snapshot.status,'running');assert.equal(view.snapshot.latestSeq,1);
+ assert.deepEqual(normalize(view.snapshot.messages).map(message=>message.text),['Old question']);assert.equal(view.snapshot.history.after,'old');
+ assert.equal(h.keyReads(),0);assert.equal(h.calls.some(call=>call.method==='run.start'),false);
+});
+
+test('failed paging drains buffered events and stale detail responses cannot update a disconnected conversation',async()=>{
+ let rejectPage,resolveDetail;const h=harness({snapshotPatch:{history:{before:'new',total:100}},featureRequest:async method=>{
+  if(method==='session.history')return new Promise((_resolve,reject)=>{rejectPage=reject;});
+  if(method==='session.detail')return new Promise(resolve=>{resolveDetail=resolve;});
+ }});
+ await h.runtime.connect(task,host);const paging=h.runtime.loadHistory(task.id,'before');await new Promise(resolve=>setTimeout(resolve,0));
+ h.emit({sessionId:task.id,runId:'r',seq:1,type:'run.started',time:'now',data:{prompt:'New work',requestId:'req'}});
+ rejectPage(new Error('Read failed'));await assert.rejects(paging,/Read failed/);assert.equal(h.runtime.view(task.id).snapshot.messages[0].text,'New work');
+ const reading=h.runtime.readDetail(task.id,'entry:0','output',0);await new Promise(resolve=>setTimeout(resolve,0));
+ h.runtime.disconnect(task.id);resolveDetail({detail:{detailRef:'entry:0',field:'output',text:'late',nextOffset:4,hasMore:false}});
+ await assert.rejects(reading,/连接已变化/);
+});
+
+test('detail cursor must advance by the returned text length',async()=>{
+ const h=harness({featureRequest:async method=>method==='session.detail'?{detail:{detailRef:'entry:0',field:'output',text:'',nextOffset:0,hasMore:true}}:undefined});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.readDetail(task.id,'entry:0','output',0),/内容响应无效/);
 });

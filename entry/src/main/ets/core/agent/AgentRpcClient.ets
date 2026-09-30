@@ -33,7 +33,7 @@ export class AgentRpcClient {
     if (typeof method !== 'string' || !method || method.length > 100 || !params || typeof params !== 'object' ||
       Array.isArray(params) || !Number.isFinite(timeout) || timeout <= 0) return Promise.reject(new Error('远端请求参数无效'));
     const id = 'rpc-' + Date.now() + '-' + (++this.nextId);
-    const request: AgentRequest = { v: 2, id, method, params };
+    const request: AgentRequest = { v: 3, id, method, params };
     let frame: string;
     try { frame = JSON.stringify(request) + '\n'; }
     catch (_) { return Promise.reject(new Error('远端请求无法编码')); }
@@ -65,7 +65,7 @@ export class AgentRpcClient {
       if (!line.trim()) continue;
       let envelope: AgentEnvelope;
       try { envelope = JSON.parse(line) as AgentEnvelope; } catch (_) { this.close('远端协议格式错误'); return; }
-      if (!envelope || envelope.v !== 2) { this.close('远端协议版本不兼容'); return; }
+      if (!envelope || envelope.v !== 3) { this.close('远端协议版本不兼容'); return; }
       if (envelope.event) {
         const event = envelope.event;
         if (!validEvent(event) || envelope.id !== undefined || envelope.result !== undefined || envelope.error !== undefined) {

@@ -9,7 +9,7 @@ export interface PendingAgentControl {
   requestId: string; kind: 'queue' | 'compact'; target: string; runId?: string; prompt: string; mode?: AgentQueueMode; images?: AgentImageInput[];
 }
 export interface PendingAgentFork { sourceSessionId: string; messageId: string; target: string; }
-export interface AgentLocalSession { taskId: string; accountId: string; modelId?: string; thinkingLevel?: string; enabled: boolean; afterSeq: number; pending?: PendingAgentRun; control?: PendingAgentControl; fork?: PendingAgentFork; forkDraft?: string; }
+export interface AgentLocalSession { taskId: string; accountId: string; modelId?: string; thinkingLevel?: string; enabled: boolean; pending?: PendingAgentRun; control?: PendingAgentControl; fork?: PendingAgentFork; forkDraft?: string; }
 /** Local routing and outbox only; model credentials are never stored here. */
 export class AgentSessionCache {
   private path: string;
@@ -38,7 +38,7 @@ export class AgentSessionCache {
   private valid(record: AgentLocalSession): boolean {
     if (!record || typeof record.taskId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(record.taskId) ||
       typeof record.accountId !== 'string' || record.accountId.length > 100 || /[\u0000-\u0020\u007f]/.test(record.accountId) ||
-      typeof record.enabled !== 'boolean' || !Number.isSafeInteger(record.afterSeq) || record.afterSeq < 0) return false;
+      typeof record.enabled !== 'boolean') return false;
     if (record.modelId !== undefined && (typeof record.modelId !== 'string' || !record.modelId.trim() ||
       record.modelId.length > 200 || /[\u0000-\u001f\u007f]/.test(record.modelId))) return false;
     if (record.thinkingLevel !== undefined && !validAgentThinkingLevel(record.thinkingLevel)) return false;
@@ -94,7 +94,7 @@ export class AgentSessionCache {
   get(taskId: string): AgentLocalSession {
     this.load();
     const record = this.records.find((item: AgentLocalSession) => item.taskId === taskId);
-    return record ? this.copy(record) : { taskId, accountId: '', enabled: false, afterSeq: 0 };
+    return record ? this.copy(record) : { taskId, accountId: '', enabled: false };
   }
   private copy(record: AgentLocalSession): AgentLocalSession {
     let pending: PendingAgentRun | undefined;
@@ -107,7 +107,7 @@ export class AgentSessionCache {
     const fork: PendingAgentFork | undefined = record.fork ? { sourceSessionId: record.fork.sourceSessionId,
       messageId: record.fork.messageId, target: record.fork.target } : undefined;
     return { taskId: record.taskId, accountId: record.accountId, modelId: record.modelId, thinkingLevel: record.thinkingLevel,
-      enabled: record.enabled, afterSeq: record.afterSeq, pending, control, fork, forkDraft: record.forkDraft };
+      enabled: record.enabled, pending, control, fork, forkDraft: record.forkDraft };
   }
   put(record: AgentLocalSession): void {
     this.load();

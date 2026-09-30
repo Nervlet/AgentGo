@@ -150,3 +150,11 @@ test('late native listener registration permits batch updates followed by sessio
   assert.deepEqual(h.changes.at(-1),{type:'add',index:1,count:4});
   h.data.update('second',[]); assert.deepEqual(h.changes.at(-1),{type:'reload'});
 });
+
+test('native user attachments keep a lazy detail row through disclosure without duplicating the user bubble',()=>{
+ const h=fixture(),user=new presentationModel.ChatMessageState({id:'pi-user',role:'user',text:'See picture\n[图片]',time:'12:00',
+  content:[{type:'text',text:'See picture'},{type:'text',text:'[图片]',detailRef:'native:1'}]});
+ h.data.update('task',[user]);assert.deepEqual(rows(h.data).map(row=>row.kind),['message','content']);
+ user.blocks[1].expanded=true;h.data.update('task',[user]);
+ assert.deepEqual(rows(h.data).map(row=>row.kind),['message','content','detail']);assert.equal(rows(h.data)[2].content.detailRef,'native:1');
+});

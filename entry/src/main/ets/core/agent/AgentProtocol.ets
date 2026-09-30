@@ -12,7 +12,8 @@ export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId
 export interface AgentParams {
   jobId?: string; command?: string; timeoutSeconds?: number; offset?: number; limit?: number;
   protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
-  afterSeq?: number; requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
+  before?: string; after?: string; detailRef?: string; field?: string;
+  requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
   pluginId?: string; config?: NetworkProxyConfig; node?: string;
@@ -21,6 +22,7 @@ export interface AgentError { code: string; message: string; }
 export type AgentMessageStatus = 'streaming' | 'completed' | 'failed' | 'interrupted';
 export interface AgentContentBlock {
   type: 'text' | 'thinking' | 'toolCall' | 'image';
+  detailRef?: string;
   text?: string; toolCallId?: string; toolName?: string; input?: string; output?: string; diff?: AgentToolDiff;
   status?: 'running' | 'completed' | 'failed' | 'interrupted'; mimeType?: string; data?: string;
 }
@@ -41,14 +43,17 @@ export interface AgentActivity {
   type: 'idle' | 'compacting' | 'retrying'; attempt?: number; maxAttempts?: number; delayMs?: number;
   message?: string; summary?: string; tokensBefore?: number; tokensAfter?: number;
 }
+export interface AgentHistory { before?: string; after?: string; total: number; }
+export interface AgentDetail { detailRef: string; field: string; text: string; nextOffset: number; hasMore: boolean; diff?: AgentToolDiff; mimeType?: string; }
 export interface AgentSnapshot {
   sessionId: string; cwd: string; projectId: string; title: string; titleRevision?: number; status: string;
   activeRunId: string | null; latestSeq: number; updatedAt: string;
-  messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
+  history?: AgentHistory; messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
 }
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  messages?: AgentMessage[]; history?: AgentHistory; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
   title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
@@ -57,11 +62,8 @@ export interface AgentResult {
   enabled?: boolean; coreAvailable?: boolean; configured?: boolean; selectedNode?: string;
   nodes?: AgentProxyNode[]; updatedAt?: number; message?: string; node?: string; delay?: number; ok?: boolean;
 }
-export interface AgentToolPreview {
-  messageId: string; toolCallId: string; input?: string; output?: string; diff?: AgentToolDiff;
-}
 export interface AgentEventData {
-  title?: string; titleRevision?: number; previews?: AgentToolPreview[];
+  title?: string; titleRevision?: number; messages?: AgentMessage[]; history?: AgentHistory;
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;
   contentIndex?: number; contentType?: 'text' | 'thinking'; content?: AgentContentBlock[];
   status?: AgentMessageStatus; error?: string;

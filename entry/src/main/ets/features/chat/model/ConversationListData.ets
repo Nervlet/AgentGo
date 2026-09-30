@@ -112,7 +112,10 @@ export class ConversationListData implements IDataSource {
       });
     };
     const addContent = (message: ChatMessageState, content: ChatContentBlockState, inset: boolean): void => {
-      if (content.type === 'text' && content.status !== 'failed') {
+      if (content.detailRef) {
+        add(content.id + ':content', 'content', message, content, undefined, inset);
+        if (content.expanded) add(content.id + ':detail', 'detail', message, content, undefined, inset);
+      } else if (content.type === 'text' && content.status !== 'failed') {
         addMarkdown(message, content, inset);
       } else {
         add(content.id + ':content', 'content', message, content, undefined, inset);
@@ -146,6 +149,8 @@ export class ConversationListData implements IDataSource {
         if (message.expanded && !message.running) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
       } else if (message.role !== 'assistant') {
         add(message.id + ':message', 'message', message);
+        message.blocks.filter((content: ChatContentBlockState) => !!content.detailRef)
+          .forEach((content: ChatContentBlockState) => addContent(message, content, false));
       } else if (message.blocks.length > 0 || message.error) {
         add(message.id + ':header', 'header', message);
         message.blocks.forEach((content: ChatContentBlockState) => addContent(message, content, false));

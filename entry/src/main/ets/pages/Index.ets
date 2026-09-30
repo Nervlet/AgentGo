@@ -1908,7 +1908,10 @@ struct Index {
       }
       Row() {
         Column() {
-          ConversationPane({ agentStatus: this.agentView.status, agentError: this.agentView.error,
+          ConversationPane({ history: this.agentView.snapshot?.history,
+            onHistory: (taskId: string, direction: 'before' | 'after' | 'latest') => AgentRuntime.manager().loadHistory(taskId, direction),
+            onReadDetail: (taskId: string, ref: string, field: string, offset: number) => AgentRuntime.manager().readDetail(taskId, ref, field, offset),
+            agentStatus: this.agentView.status, agentError: this.agentView.error,
             agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy,
             capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },

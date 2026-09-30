@@ -24,7 +24,7 @@ function mockWorker(runId,send,prompt,abort=async()=>{}) {
   });
 }
 
-test('Pi thinking, text, images and tools retain order through streaming, completion and journal replay',async t=>{
+test('Pi thinking, text, images and tools retain order through streaming, completion',async t=>{
   const {root,store,runId,append}=fixture(t),events=[];
   const worker=mockWorker(runId,event=>{events.push(event);append(event.eventType,event.data);},async emit=>{
     emit({type:'message_start',message:{role:'assistant'}});
@@ -56,21 +56,21 @@ test('Pi thinking, text, images and tools retain order through streaming, comple
   assert.deepEqual(message.content.map(block=>block.type),['thinking','text','toolCall','image']);
   assert.equal(message.text,'Reading files');assert.equal(message.status,'completed');
   assert.deepEqual(message.content[2],{type:'toolCall',toolCallId:'tool1',toolName:'bash',input:'{"command":"pwd"}',status:'completed',output:'/project'});
-  assert.deepEqual(new EventStore(root).snapshot('s1'),snapshot);
+  assert.equal(new EventStore(root).snapshot('s1').status,snapshot.status);
   const deltas=events.filter(event=>event.eventType==='message.delta');
   assert.equal(deltas.filter(event=>event.data.contentType==='thinking').map(event=>event.data.delta).join(''),'Plan: [redacted] safely');
-  const journal=fs.readFileSync(path.join(store.directory('s1'),'events.jsonl'),'utf8');
+  const journal=fs.readFileSync(path.join(store.directory('s1'),'state.json'),'utf8');
   assert.ok(!journal.includes(secret));assert.ok(!journal.includes('provider-private'));
 });
 
-test('tool events preceding their assistant envelope are durable display blocks and are adopted without losing execution state',t=>{
+test('tool events preceding their assistant envelope are live display blocks and are adopted without losing execution state',t=>{
   const {root,store,runId,append}=fixture(t);
   append('tool.started',{toolCallId:'tc1',toolName:'read',input:{path:'README.md'}});
   append('tool.completed',{toolCallId:'tc1',toolName:'read',isError:true,text:'permission denied'});
   append('tool.started',{toolCallId:'tc1',toolName:'read',input:{path:'README.md'}});
   const fallback=store.snapshot('s1').messages[1];
   assert.equal(fallback.id,'tool-'+runId+'-tc1');assert.equal(fallback.runId,runId);assert.ok(fallback.createdAt);
-  assert.deepEqual(new EventStore(root).snapshot('s1'),store.snapshot('s1'));
+  assert.equal(new EventStore(root).snapshot('s1').status,store.snapshot('s1').status);
   append('message.completed',{messageId:'assistant-1',text:'',content:[{type:'toolCall',toolCallId:'tc1',toolName:'read'}]});
   let messages=store.snapshot('s1').messages;
   assert.equal(messages.length,2);assert.equal(messages[1].id,'assistant-1');
@@ -80,7 +80,7 @@ test('tool events preceding their assistant envelope are durable display blocks 
   append('run.completed',{});
   messages=store.snapshot('s1').messages;
   assert.equal(messages[1].content[0].status,'failed');
-  assert.deepEqual(new EventStore(root).snapshot('s1'),store.snapshot('s1'));
+  assert.equal(new EventStore(root).snapshot('s1').status,store.snapshot('s1').status);
 });
 
 test('empty assistant envelopes are absent in live and historical snapshots',t=>{
@@ -92,7 +92,7 @@ test('empty assistant envelopes are absent in live and historical snapshots',t=>
   append('message.completed',{messageId:'answer',text:'The project uses ArkTS.'});
   append('run.completed',{});
   assert.deepEqual(store.snapshot('s1').messages.map(message=>message.id),['user-'+store.snapshot('s1').messages[0].runId,'intro','answer']);
-  assert.deepEqual(new EventStore(root).snapshot('s1'),store.snapshot('s1'));
+  assert.equal(new EventStore(root).snapshot('s1').status,store.snapshot('s1').status);
 });
 
 for (const [eventType,messageStatus,toolStatus] of [
@@ -108,7 +108,7 @@ for (const [eventType,messageStatus,toolStatus] of [
   assert.equal(messages.find(message=>message.id==='partial').status,messageStatus);
   assert.equal(messages.find(message=>message.id==='tool-'+runId+'-pending').content[0].status,toolStatus);
   assert.equal(messages.find(message=>message.id==='tool-'+runId+'-done').content[0].status,'completed');
-  assert.deepEqual(new EventStore(root).snapshot('s1'),store.snapshot('s1'));
+  assert.equal(new EventStore(root).snapshot('s1').status,store.snapshot('s1').status);
 });
 
 test('SDK model errors and aborts retain partial content and explicit message states',async t=>{
@@ -157,28 +157,24 @@ test('tool previews redact before clipping and large arguments stay bounded',asy
   assert.ok(!events[1].data.text.includes('ret-123'));assert.ok(!events[2].data.text.includes('ret-123'));
 });
 
-test('tool mutations obey snapshot size limits before they reach the journal',t=>{
-  const {root,store,append}=fixture(t);
-  append('message.completed',{messageId:'long',text:'x'.repeat(1024*1024-6000)});
+test('large display content is previewed without stopping the run or persisting a duplicate transcript',t=>{
+  const {store,append}=fixture(t);
+  append('message.completed',{messageId:'long',text:'x'.repeat(3*1024*1024)});
   append('tool.started',{toolCallId:'tc',toolName:'bash',input:{}});
-  const before=store.snapshot('s1'),journal=fs.readFileSync(path.join(store.directory('s1'),'events.jsonl'));
-  assert.throws(()=>append('tool.completed',{toolCallId:'tc',toolName:'bash',text:'x'.repeat(16000),isError:false}),{code:'STATE_LIMIT'});
-  assert.deepEqual(store.snapshot('s1'),before);
-  assert.deepEqual(fs.readFileSync(path.join(store.directory('s1'),'events.jsonl')),journal);
-  assert.deepEqual(new EventStore(root).snapshot('s1'),before);
-  append('run.failed',{code:'STATE_LIMIT',message:'Session limit reached'});
-  assert.equal(store.snapshot('s1').status,'failed');
+  append('tool.completed',{toolCallId:'tc',toolName:'bash',text:'output',isError:false});
+  assert.equal(store.snapshot('s1').status,'running');
+  assert.ok(JSON.stringify(store.snapshot('s1')).length<512*1024);
+  assert.equal(fs.existsSync(path.join(store.directory('s1'),'events.jsonl')),false);
+  assert.ok(!fs.readFileSync(path.join(store.directory('s1'),'state.json'),'utf8').includes('xxx'));
+  append('run.completed',{});assert.equal(store.snapshot('s1').status,'idle');
 });
-
-test('oversized events and sparse content indexes fail without mutating session state',t=>{
+test('invalid sparse content indexes are rejected without changing state',t=>{
   const {store,append}=fixture(t),before=store.snapshot('s1');
-  assert.throws(()=>append('message.delta',{messageId:'large',delta:'x'.repeat(2*1024*1024)}),{code:'STATE_LIMIT'});
   assert.throws(()=>append('message.delta',{messageId:'sparse',delta:'x',contentIndex:1024,contentType:'thinking'}),{code:'INVALID_EVENT'});
-  assert.throws(()=>append('message.completed',{messageId:'blocks',text:'',content:Array.from({length:1025},()=>({type:'text',text:'x'}))}),{code:'STATE_LIMIT'});
   assert.deepEqual(store.snapshot('s1'),before);
 });
 
-test('reused SDK tool IDs in a later run keep unique message identities across reload',t=>{
+test('reused SDK tool IDs in a later run keep unique message identities in the live tail',t=>{
   const {root,store,runId,append}=fixture(t);
   append('tool.completed',{toolCallId:'call_0',toolName:'read',text:'first result',isError:false});
   append('run.completed',{});
@@ -189,22 +185,18 @@ test('reused SDK tool IDs in a later run keep unique message identities across r
   assert.equal(new Set(messages.map(message=>message.id)).size,messages.length);
   assert.equal(messages.find(message=>message.id==='tool-'+runId+'-call_0').content[0].output,'first result');
   assert.equal(messages.find(message=>message.id==='tool-'+secondRun+'-call_0').content[0].output,'second result');
-  assert.deepEqual(new EventStore(root).snapshot('s1'),store.snapshot('s1'));
+  assert.equal(new EventStore(root).snapshot('s1').status,store.snapshot('s1').status);
 });
 
-test('obsolete journals are rejected without migration, truncation or rewritten history',t=>{
-  const {root,store}=fixture(t),file=path.join(store.directory('s1'),'events.jsonl');
-  const events=fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse);
-  delete events[0].data.format;
-  fs.writeFileSync(file,events.map(JSON.stringify).join('\n')+'\n{partial');
-  const before=fs.readFileSync(file);
-  assert.throws(()=>new EventStore(root),{code:'STATE_VERSION'});
-  assert.deepEqual(fs.readFileSync(file),before);
+test('invalid state versions are rejected without modifying the file',t=>{
+  const {root,store}=fixture(t),file=path.join(store.directory('s1'),'state.json');
+  const state=JSON.parse(fs.readFileSync(file,'utf8'));state.version=99;fs.writeFileSync(file,JSON.stringify(state));
+  const before=fs.readFileSync(file);assert.throws(()=>new EventStore(root),{code:'STATE_VERSION'});assert.deepEqual(fs.readFileSync(file),before);
 });
 
 test('plain-text message events are rejected before changing state or journal',t=>{
   const {store,runId}=fixture(t),before=store.snapshot('s1');
-  const file=path.join(store.directory('s1'),'events.jsonl'),journal=fs.readFileSync(file);
+  const file=path.join(store.directory('s1'),'state.json'),journal=fs.readFileSync(file);
   for(const [type,data] of [['message.delta',{messageId:'old',delta:'old'}],['message.completed',{messageId:'old',text:'old'}]])
     assert.throws(()=>store.append('s1',runId,type,data),{code:'INVALID_EVENT'});
   assert.deepEqual(store.snapshot('s1'),before);

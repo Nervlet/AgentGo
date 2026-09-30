@@ -1,3 +1,4 @@
+import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ConversationProcessData, processViewportHeight } from '../model/ConversationProcessData';
 import { ChatMessageState, ChatContentBlockState } from '../model/MarkdownPresentation';
@@ -12,6 +13,7 @@ export struct ConversationProcess {
   @Prop detailsInline: boolean = true;
   onToggle: () => void = (): void => {};
   onOpenFile: (path: string) => void = () => {};
+  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = (): void => {};
 
   onContentChanged: () => void = (): void => {};
@@ -89,7 +91,7 @@ export struct ConversationProcess {
         List({ space: 8, scroller: this.processScroller }) {
           LazyForEach(this.processData, (item: ChatContentBlockState) => {
             ListItem() {
-              ConversationContentBlock({ block: item, compactPreview: true,
+              ConversationContentBlock({ block: item, onReadDetail: this.onReadDetail, compactPreview: true,
                 onBeforeResize: () => this.beforeDetailResize(), onContentChanged: () => this.onContentChanged() })
             }.width('100%')
           }, (item: ChatContentBlockState) => item.id)
@@ -106,7 +108,7 @@ export struct ConversationProcess {
       } else if (this.message.expanded && this.detailsInline) {
         Column({ space: 8 }) {
           ForEach(this.message.items, (item: ChatContentBlockState) => {
-            ConversationContentBlock({ block: item, onBeforeResize: () => this.onBeforeResize() })
+            ConversationContentBlock({ block: item, onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
           }, (item: ChatContentBlockState) => item.id)
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 14, right: 2, bottom: 8 })
           .border({ width: { left: 1 }, color: $r('app.color.divider_color') })

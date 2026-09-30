@@ -124,7 +124,8 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     task.messages.every((message: ChatMessage) => validMessage(message)) &&
     typeof task.reviewed === 'boolean' &&
     (task.unreadReplyId === undefined || (typeof task.unreadReplyId === 'string' && task.unreadReplyId.length > 0 && task.unreadReplyId.length <= 512 &&
-      task.messages.some((message: ChatMessage) => message.id === task.unreadReplyId && message.role === 'assistant'))) &&
+      ((task.scope !== 'global' && /^agent-pi-[A-Za-z0-9_-]{1,100}$/.test(task.unreadReplyId)) ||
+        task.messages.some((message: ChatMessage) => message.id === task.unreadReplyId && message.role === 'assistant')))) &&
     (task.agentRunId === undefined || (typeof task.agentRunId === 'string' && task.agentRunId.length > 0 && task.agentRunId.length <= 512)) &&
     (task.lastSentOrder === undefined || (Number.isSafeInteger(task.lastSentOrder) && task.lastSentOrder > 0)) &&
     (task.agentRunStartedAt === undefined || (Number.isSafeInteger(task.agentRunStartedAt) && task.agentRunStartedAt > 0)) &&
