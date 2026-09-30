@@ -167,6 +167,63 @@ function settleRun(messages: AgentMessage[], runId: string, status: AgentMessage
   }
 }
 
+function snapshotHistory(snapshot: AgentSnapshot, messages: AgentMessage[], history: AgentHistory | undefined): AgentSnapshot {
+  return { sessionId: snapshot.sessionId, cwd: snapshot.cwd, projectId: snapshot.projectId, title: snapshot.title,
+    titleRevision: snapshot.titleRevision, status: snapshot.status, activeRunId: snapshot.activeRunId,
+    latestSeq: snapshot.latestSeq, updatedAt: snapshot.updatedAt, lastError: snapshot.lastError,
+    queue: snapshot.queue, usage: snapshot.usage, activity: snapshot.activity, messages, history };
+}
+
+/** Merge adjacent pages and native checkpoints without replacing already displayed history. */
+export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapshot,
+  direction: 'before' | 'after' | 'latest' | 'refresh'): AgentSnapshot {
+  if (previous.sessionId !== incoming.sessionId || previous.cwd !== incoming.cwd || incoming.latestSeq < previous.latestSeq ||
+    (previous.history && incoming.history && incoming.history.total < previous.history.total) ||
+    (previous.messages.length === 0 && (direction === 'refresh' || direction === 'latest')))
+    return incoming;
+  const byId = new Map<string, number>(), byEntry = new Map<string, number>();
+  previous.messages.forEach((message: AgentMessage, index: number): void => {
+    byId.set(message.id, index); if (message.piEntryId) byEntry.set(message.piEntryId, index);
+  });
+  let firstOverlap = previous.messages.length;
+  const updates = new Map<string, AgentMessage>();
+  const page = incoming.messages.map((message: AgentMessage): AgentMessage => {
+    const savedIndex = byId.get(message.id) ?? (message.piEntryId ? byEntry.get(message.piEntryId) : undefined);
+    if (savedIndex === undefined) return message;
+    const saved = previous.messages[savedIndex];
+    if (saved.role !== message.role || saved.runId !== message.runId ||
+      (saved.piEntryId && message.piEntryId && saved.piEntryId !== message.piEntryId))
+      throw new Error('远端历史消息标识冲突，需要重新同步');
+    firstOverlap = Math.min(firstOverlap, savedIndex);
+    // Native Pi IDs replace transport IDs at checkpoints. Keep the UI row ID and disclosure anchors stable.
+    const updated: AgentMessage = { id: saved.id, role: message.role, text: message.text, runId: message.runId,
+      createdAt: message.createdAt, content: message.content, status: message.status, error: message.error,
+      piEntryId: message.piEntryId ?? saved.piEntryId, images: message.images ?? saved.images };
+    updates.set(saved.id, updated); return updated;
+  });
+  const overlaps = firstOverlap < previous.messages.length;
+  if (direction === 'refresh' && (previous.history?.after || (!overlaps && previous.messages.length > 0))) {
+    const last = previous.messages.slice().reverse().find((message: AgentMessage): boolean => !!message.piEntryId);
+    if (previous.history?.after || last) return snapshotHistory(incoming, previous.messages,
+      { before: previous.history?.before, after: previous.history?.after ?? last?.piEntryId,
+        total: incoming.history?.total ?? previous.history?.total ?? 0 });
+    return incoming;
+  }
+  if (direction === 'latest' && (!overlaps || previous.history?.after)) return incoming;
+  const retained = previous.messages.map((message: AgentMessage): AgentMessage => updates.get(message.id) ?? message);
+  const candidates = direction === 'before' ? page.concat(retained) : direction === 'after' ? retained.concat(page) :
+    retained.slice(0, firstOverlap).concat(page, retained.slice(firstOverlap));
+  const ids = new Set<string>(), entries = new Set<string>();
+  const messages = candidates.filter((message: AgentMessage): boolean => {
+    if (ids.has(message.id) || (message.piEntryId && entries.has(message.piEntryId))) return false;
+    ids.add(message.id); if (message.piEntryId) entries.add(message.piEntryId); return true;
+  });
+  const history: AgentHistory = { before: direction === 'before' || !previous.history ? incoming.history?.before : previous.history.before,
+    after: direction === 'before' ? previous.history?.after : incoming.history?.after,
+    total: incoming.history?.total ?? previous.history?.total ?? 0 };
+  return snapshotHistory(incoming, messages, history);
+}
+
 export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): AgentSnapshot {
   if (event.sessionId !== previous.sessionId || event.seq <= previous.latestSeq) return previous;
   if (!Number.isSafeInteger(event.seq) || event.seq !== previous.latestSeq + 1) throw new Error('远端事件存在缺口，需要重新同步');
@@ -177,6 +234,8 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     throw new Error('远端运行标识不一致，需要重新同步');
   }
   const messages = event.type.startsWith('session.') ? previous.messages : previous.messages.map((message: AgentMessage): AgentMessage => {
+    // Loaded historical runs are immutable. Do not recopy all their content on every live token.
+    if (message.runId !== event.runId && !(event.type === 'message.context' && message.id === event.data.messageId)) return message;
     return { id: message.id, role: message.role, text: message.text, runId: message.runId, createdAt: message.createdAt,
       content: copyAgentContent(message.content), status: message.status, error: message.error, piEntryId: message.piEntryId, images: copyAgentImages(message.images) };
   });
@@ -203,8 +262,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (!Array.isArray(data.messages) || !data.messages.every((message: AgentMessage) => validAgentMessage(message)) || !data.history || !validAgentHistory(data.history) ||
       new Set<string>(data.messages.map((message: AgentMessage) => message.id)).size !== data.messages.length)
       throw new Error('远端历史页面无效，需要重新同步');
-    // While reading older pages, preserve the window and its scroll anchor.
-    if (!previous.history?.after) { next.messages = data.messages; next.history = data.history; }
+    return mergeAgentHistory(previous, snapshotHistory(next, data.messages, data.history), 'refresh');
   } else if (event.type === 'session.queue') {
     if (!data.queue || !validAgentQueue(data.queue)) throw new Error('远端消息队列无效，需要重新同步');
     next.queue = copyAgentQueue(data.queue);
@@ -229,6 +287,13 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (!message || (message.piEntryId && message.piEntryId !== data.piEntryId))
       throw new Error('远端上下文标识冲突，需要重新同步');
     message.piEntryId = data.piEntryId;
+    // Pi can flush JSONL before its transport context event reaches the phone. Reconcile the native row once.
+    const native = messages.find((item: AgentMessage): boolean => item !== message && item.piEntryId === data.piEntryId);
+    if (native) {
+      if (native.role !== message.role || native.runId !== message.runId) throw new Error('远端上下文标识冲突，需要重新同步');
+      const liveIndex = messages.indexOf(message);
+      messages[messages.indexOf(native)] = message; messages.splice(liveIndex, 1);
+    }
   } else if (event.type === 'message.delta' || event.type === 'message.completed') {
     if (typeof data.messageId !== 'string' || !data.messageId ||
       (event.type === 'message.delta' ? typeof data.delta !== 'string' : typeof data.text !== 'string') ||

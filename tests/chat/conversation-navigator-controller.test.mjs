@@ -407,6 +407,86 @@ test('user scroll completion updates following, while programmatic completion ne
   assert.equal(h.pane.followLatest, false); assert.equal(h.pane.readingPositions.get('first').offset, 100);
 });
 
+test('history pagination prepends or appends without jumping away from the saved visible row', async () => {
+  for (const direction of ['before','after']) for (const following of [true,false]) {
+    const h=harness();h.ready();readHistory(h,523);h.pane.followLatest=following;
+    const rowId=h.pane.listData.getData(h.pane.firstVisible).id;
+    const offset=-h.scroller.getItemRect(h.pane.firstVisible).y;
+    h.calls.scroll.length=0;
+    h.pane.onHistory=async()=>{
+      assert.equal(h.pane.followLatest,false,'following must stop before parent props prepend messages');
+      const page=task('page',2).messages,previous=h.pane.task;
+      h.pane.task={...previous,messages:direction==='before'?page.concat(previous.messages):previous.messages.concat(page)};
+      h.pane.onTaskChanged();
+    };
+    await h.pane.loadHistory(direction);h.flush();
+    const index=h.pane.listData.indexOf(rowId);
+    assert.equal(h.pane.readingAnchorId,rowId);assert.equal(h.pane.readingAnchorOffset,offset);
+    assert.equal(h.scroller.offset,h.scroller.top(index)+offset);assert.equal(h.pane.followLatest,false);
+    assert.ok(!h.calls.scroll.some(call=>call.kind==='edge'||call.align==='end'));
+    if(direction==='before')assert.equal(h.pane.hasUnseenOutput,false,'older content is not a new reply');
+  }
+});
+
+test('deferred parent props after a history promise settles retain the anchor and do not report old messages as new output',async()=>{
+ const h=harness();h.ready();readHistory(h,523);const rowId=h.pane.readingAnchorId,previous=h.pane.task;
+ h.pane.onHistory=async()=>{};await h.pane.loadHistory('before');h.flush();
+ h.pane.task={...previous,messages:task('deferred-old',2).messages.concat(previous.messages)};h.pane.onTaskChanged();h.flush();h.flush();
+ assert.equal(h.pane.readingAnchorId,rowId);assert.equal(h.pane.hasUnseenOutput,false);assert.equal(h.pane.followLatest,false);
+ const row=h.pane.listData.indexOf(rowId);assert.equal(h.scroller.offset,h.scroller.top(row)+h.pane.readingAnchorOffset);
+});
+
+test('loading the question of a partial leading turn keeps its mounted process, details and reading row',async()=>{
+ const h=harness(),full=diffTask('partial-turn'),source={...full,messages:full.messages.slice(1)};
+ h.open(source);h.flush();const process=h.pane.displayedMessages[0];assert.equal(process.kind,'process');
+ h.pane.toggleProcess(process);process.items[0].expanded=true;h.pane.contentDisclosureChanged();
+ readHistory(h,23);const rowId=h.pane.readingAnchorId;
+ h.pane.onHistory=async()=>{h.pane.task=full;h.pane.onTaskChanged();};
+ await h.pane.loadHistory('before');h.flush();
+ assert.equal(h.pane.displayedMessages[1],process);assert.equal(process.expanded,true);assert.equal(process.items[0].expanded,true);
+ assert.equal(h.pane.readingAnchorId,rowId);assert.ok(h.pane.listData.indexOf(rowId)>=0);
+ h.open(task('different',1));h.flush();h.open(full);h.flush();
+ assert.equal(h.pane.displayedMessages[1].id,process.id);assert.equal(h.pane.displayedMessages[1].expanded,true);
+});
+
+test('live output received with an older page remains below it and notifies the reader without forcing latest',async()=>{
+ const h=harness();h.ready();readHistory(h,523);const rowId=h.pane.readingAnchorId;
+ h.pane.onHistory=async()=>{
+  const previous=h.pane.task;
+  h.pane.task={...previous,messages:task('older',1).messages.concat(previous.messages,task('live',1).messages)};
+  h.pane.onTaskChanged();
+ };
+ await h.pane.loadHistory('before');h.flush();
+ assert.equal(h.pane.readingAnchorId,rowId);assert.equal(h.pane.followLatest,false);assert.equal(h.pane.hasUnseenOutput,true);
+ assert.equal(h.pane.task.messages.at(-1).id,'live-assistant-0');
+});
+
+test('only an explicit latest request follows the tail; failed and stale history callbacks preserve the current task',async()=>{
+ const h=harness();h.ready();readHistory(h,523);h.pane.onHistory=async()=>{};
+ await h.pane.loadHistory('latest');h.flush();assert.equal(h.pane.followLatest,true);assert.equal(h.pane.readingAnchorId,'');
+ readHistory(h,523);const rowId=h.pane.readingAnchorId;h.pane.onHistory=async()=>{throw Error('Download failed');};
+ await h.pane.loadHistory('before');assert.equal(h.pane.readingAnchorId,rowId);assert.equal(h.pane.historyError,'Download failed');
+ let release;h.pane.onHistory=()=>new Promise(resolve=>{release=resolve;});
+ const pending=h.pane.loadHistory('latest');h.open(task('other',1));h.flush();h.calls.scroll.length=0;release();await pending;
+ assert.equal(h.pane.task.id,'other');assert.deepEqual(h.calls.scroll,[]);assert.equal(h.pane.historyLoading,false);
+ const disposed=h.pane.loadHistory('before');h.pane.aboutToDisappear();release();await disposed;
+ assert.equal(h.pane.historyLoading,false);
+});
+
+test('paginated conversations show and retain navigation even when the current page has fewer than twenty user turns',()=>{
+ for(const cursor of ['before','after']){
+  const h=harness();const first=h.open(task('paged',3));h.flush();
+  h.pane.history={[cursor]:'native-cursor',total:300};h.pane.onHistoryChanged();
+  h.pane.historyHeight=600;h.pane.contentHeight=200;h.pane.scheduleMeasurements();h.flush();
+  assert.equal(h.pane.showNavigator(),true,'a compact current page does not represent the height of the whole history');
+  first.messages=task('paged',1).messages;h.open(first);h.flush();assert.equal(h.pane.showNavigator(),true);
+  for(const width of [320,900,320]){h.pane.historyWidth=width;h.pane.historyHeight=400;h.pane.scheduleMeasurements();h.flush();assert.equal(h.pane.showNavigator(),true);}
+  h.open({...first,forkDraft:{messageId:first.messages[0].id}});h.flush();assert.equal(h.pane.showNavigator(),false);
+  h.open(first);h.flush();assert.equal(h.pane.showNavigator(),true,'fork cancellation restores the latched rail');
+  h.pane.history=undefined;h.pane.onHistoryChanged();assert.equal(h.pane.showNavigator(),false,'actually cleared history is ineligible');
+ }
+});
+
 test('navigator requires at least twenty user turns and strictly more than two screens', () => {
   for (const [rounds, height, content, visible] of [
     [19, 600, 5000, false], [20, 600, 1200, false], [20, 600, 1201, true],

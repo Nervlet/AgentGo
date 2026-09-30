@@ -1288,15 +1288,61 @@ test('global dispatch preserves target draft both after immediate acceptance and
  assert.ok(!recovered.calls.some(c=>c.method==='run.start'));
 });
 
-test('history page response and live events in the same chunk preserve the selected old window',async()=>{
- let release;const h=harness({snapshotPatch:{history:{before:'new',total:100}},featureRequest:async method=>{
+test('fork RPCs and the recovery journal use native entry IDs while displayed transport IDs stay stable',async()=>{
+ const message={id:'user-live',piEntryId:'native-question',role:'user',text:'Question',runId:'past',createdAt:'now'};
+ const branch={...task,id:'native-branch'};
+ const h=harness({capabilities:['sessions.resume','session.fork'],snapshotPatch:{messages:[message],history:{total:1}},
+  featureRequest:async(method,params,{snapshot})=>{
+   if(method!=='session.fork')return undefined;
+   assert.equal(params.messageId,'pi-native-question');assert.equal(h.records.get(branch.id).fork.messageId,'pi-native-question');
+   return {snapshot:{...snapshot,sessionId:branch.id,messages:[],history:{total:0}},draft:message.text};
+  }});
+ await h.runtime.connect(task,host);assert.equal(await h.runtime.fork(task,host,message.id,branch),message.text);
+ assert.equal(h.runtime.view(task.id).snapshot.messages[0].id,'user-live');assert.equal(h.records.get(branch.id).fork,undefined);
+});
+
+test('accumulated history survives checkpoints, resynchronization and overlapping reconnect snapshots',async()=>{
+ const message=id=>({id:'pi-'+id,piEntryId:id,role:'user',text:id,runId:id,createdAt:'now'});
+ const h=harness({snapshotPatch:{messages:[message('recent')],history:{before:'recent',total:100}},
+  featureRequest:async(method,params,{snapshot})=>method==='session.history'?{snapshot:{...snapshot,messages:[message('older')],
+   history:{before:'older',after:'older',total:100}}}:undefined});
+ await h.runtime.connect(task,host);await h.runtime.loadHistory(task.id,'before');
+ assert.equal(h.runtime.view(task.id).snapshot.messages.length,2);
+ h.emit({sessionId:task.id,runId:null,seq:1,time:'later',type:'session.history',data:{messages:[message('recent')],history:{before:'recent',total:100}}});
+ assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages).map(m=>m.text),['older','recent']);
+ h.patchSnapshot({latestSeq:3});h.emit({sessionId:task.id,runId:null,seq:3,time:'later',type:'session.title',data:{title:'New title',titleRevision:1}});
+ await new Promise(setImmediate);
+ assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages).map(m=>m.text),['older','recent']);
+ assert.equal(h.runtime.view(task.id).snapshot.history.before,'older');
+ h.runtime.disconnect(task.id);await h.runtime.connect(task,host);
+ assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages).map(m=>m.text),['older','recent']);
+ assert.equal(h.runtime.view(task.id).snapshot.history.before,'older');
+});
+
+test('paging rejects concurrent requests and invalid responses, and fences late replies after disconnect',async()=>{
+ let release;const original={id:'pi-current',piEntryId:'current',role:'user',text:'Keep',runId:'old',createdAt:'now'};
+ const h=harness({snapshotPatch:{messages:[original],history:{before:'current',total:100}},
+  featureRequest:async method=>method==='session.history'?new Promise(resolve=>{release=resolve;}):undefined});
+ await h.runtime.connect(task,host);const first=h.runtime.loadHistory(task.id,'before');await new Promise(setImmediate);
+ await assert.rejects(h.runtime.loadHistory(task.id,'before'),/同步/);
+ release({snapshot:{...h.runtime.view(task.id).snapshot,messages:[{}]}});await assert.rejects(first,/历史页面无效/);
+ assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages),[original]);
+ const second=h.runtime.loadHistory(task.id,'before');await new Promise(setImmediate);h.runtime.disconnect(task.id);
+ release({snapshot:{...h.runtime.view(task.id).snapshot,messages:[]}});await second;
+ assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages),[original]);assert.equal(h.runtime.view(task.id).connected,false);
+});
+
+test('history page response and live events in the same chunk retain the tail and prepend older messages',async()=>{
+ let release;const h=harness({snapshotPatch:{history:{before:'new',total:100},
+  messages:[{id:'pi-new',piEntryId:'new',role:'user',text:'Current question',runId:'current',createdAt:'now'}]},featureRequest:async method=>{
   if(method==='session.history')return new Promise(resolve=>{release=resolve;});
  }});
  await h.runtime.connect(task,host);const paging=h.runtime.loadHistory(task.id,'before');await new Promise(resolve=>setTimeout(resolve,0));
  h.emit({sessionId:task.id,runId:'r',seq:1,type:'run.started',time:'now',data:{prompt:'New work',requestId:'req'}});
  release({snapshot:{...h.runtime.view(task.id).snapshot,history:{after:'old',total:100},messages:[{id:'pi-old',piEntryId:'old',role:'user',text:'Old question',runId:'old',createdAt:'now'}]}});
  await paging;const view=h.runtime.view(task.id);assert.equal(view.snapshot.status,'running');assert.equal(view.snapshot.latestSeq,1);
- assert.deepEqual(normalize(view.snapshot.messages).map(message=>message.text),['Old question']);assert.equal(view.snapshot.history.after,'old');
+ assert.deepEqual(normalize(view.snapshot.messages).map(message=>message.text),['Old question','Current question','New work']);
+ assert.equal(view.snapshot.history.after,undefined);assert.equal(view.snapshot.history.before,undefined);
  assert.equal(h.keyReads(),0);assert.equal(h.calls.some(call=>call.method==='run.start'),false);
 });
 

@@ -7,7 +7,7 @@ import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
 import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
 import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource, AgentDetail } from './AgentProtocol';
-import { applyAgentEvent, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources } from './AgentState';
+import { applyAgentEvent, mergeAgentHistory, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
 import { KnownHostsStore } from '../ssh/KnownHostsStore';
@@ -498,7 +498,8 @@ export class AgentRuntime {
   private acceptSnapshot(session: ManagedAgent, snapshot: AgentSnapshot, replace: boolean = false): void {
     if (!this.validSnapshot(snapshot) || snapshot.sessionId !== session.taskId) throw new Error('远端会话数据无效');
     if (!replace && session.snapshot && snapshot.latestSeq < session.snapshot.latestSeq) return;
-    session.snapshot = snapshot; session.stateUncertain = false;
+    session.snapshot = session.snapshot ? mergeAgentHistory(session.snapshot, snapshot, 'refresh') : snapshot;
+    session.stateUncertain = false;
     session.status = this.statusLabel(snapshot); session.error = snapshot.lastError?.message ?? '';
   }
   async loadHistory(taskId: string, direction: 'before' | 'after' | 'latest'): Promise<void> {
@@ -515,7 +516,11 @@ export class AgentRuntime {
       const result = await rpc.request('session.history', params);
       if (session.generation !== generation || session.rpc !== rpc) return;
       if (!result.snapshot || session.restorationError) throw new Error(session.restorationError || '远端历史页面无效');
-      this.acceptSnapshot(session, result.snapshot, true);
+      if (!this.validSnapshot(result.snapshot) || result.snapshot.sessionId !== taskId || result.snapshot.latestSeq < session.snapshot!.latestSeq)
+        throw new Error('远端历史页面无效，请重新连接会话');
+      const merged = mergeAgentHistory(session.snapshot!, result.snapshot, direction);
+      session.snapshot = merged; session.stateUncertain = false;
+      session.status = this.statusLabel(merged); session.error = merged.lastError?.message ?? '';
     } finally {
       if (session.generation === generation && session.rpc === rpc) {
         session.restoring = false;
@@ -875,14 +880,15 @@ export class AgentRuntime {
       throw new Error('会话分支必须保留当前项目和工作目录');
     const message = source.snapshot?.messages.find((item) => item.id === messageId && item.role === 'user');
     if (!message) throw new Error('该用户消息已不存在，请刷新后重试');
+    const canonicalMessageId = message.piEntryId ? 'pi-' + message.piEntryId : messageId;
     const sourceRecord = this.cache.get(sourceTask.id);
     if (sourceRecord.pending || sourceRecord.control || sourceRecord.fork) throw new Error('请先确认上一项待处理操作');
     const target = this.session(targetTask.id); const record = this.cache.get(targetTask.id);
-    if (record.enabled && (!record.fork || record.fork.sourceSessionId !== sourceTask.id || record.fork.messageId !== messageId))
+    if (record.enabled && (!record.fork || record.fork.sourceSessionId !== sourceTask.id || record.fork.messageId !== canonicalMessageId))
       throw new Error('目标会话已存在，请恢复已有分支');
     record.enabled = true; record.accountId = source.accountId; record.modelId = source.modelId || undefined;
     record.thinkingLevel = source.thinkingLevel || undefined;
-    record.fork = { sourceSessionId: sourceTask.id, messageId, target: this.target(targetTask, host) };
+    record.fork = { sourceSessionId: sourceTask.id, messageId: canonicalMessageId, target: this.target(targetTask, host) };
     this.cache.put(record);
     target.sourceTask = targetTask; target.hostId = host.id; target.target = this.target(targetTask, host);
     target.accountId = source.accountId; target.modelId = source.modelId; target.thinkingLevel = source.thinkingLevel;
@@ -890,7 +896,7 @@ export class AgentRuntime {
     source.busy = true; this.publish(source);
     try {
       const result = await rpc.request('session.fork', { sourceSessionId: sourceTask.id, targetSessionId: targetTask.id,
-        messageId, projectId: targetTask.projectId, title: targetTask.title });
+        messageId: canonicalMessageId, projectId: targetTask.projectId, title: targetTask.title });
       if (source.generation !== generation || source.rpc !== rpc) throw new Error('连接已取消');
       if (!result.snapshot || typeof result.draft !== 'string') throw new Error('远端分支上下文不完整，请重连恢复');
       this.acceptSnapshot(target, result.snapshot);

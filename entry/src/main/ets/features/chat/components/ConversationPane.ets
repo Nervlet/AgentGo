@@ -53,26 +53,33 @@ export struct ConversationPane {
   @Prop @Watch('syncBranchContext') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
   @Prop capabilities: string[] = [];
-  @Prop history: AgentHistory | undefined = undefined;
+  @Prop @Watch('onHistoryChanged') history: AgentHistory | undefined = undefined;
   @State private historyLoading: boolean = false;
   @State private historyError: string = '';
   onHistory: (taskId: string, direction: 'before' | 'after' | 'latest') => Promise<void> = async () => {};
   onReadDetail: (taskId: string, ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   private historyEpoch: number = 0;
+  // ArkUI may deliver the parent's updated task one frame after the history RPC promise resolves.
+  private historyPresentationPending: boolean = false;
   private async loadHistory(direction: 'before' | 'after' | 'latest'): Promise<void> {
     if (this.historyLoading) return;
     const taskId = this.task.id, epoch = ++this.historyEpoch; this.historyLoading = true; this.historyError = '';
-    this.rememberReadingAnchor();
+    this.historyPresentationPending = true;
+    this.cancelNavigation(); this.cancelScroll();
+    // Freeze following before the parent installs a prepended page; native visible-position retention handles insertion.
+    this.followLatest = false; this.rememberReadingAnchor(); this.rememberScrollOffset();
     try {
       await this.onHistory(taskId, direction);
       if (this.task.id === taskId && epoch === this.historyEpoch) {
-        this.cancelScroll(); this.cancelNavigation();
-        this.followLatest = direction === 'latest'; this.readingAnchorId = ''; this.refreshList();
-        if (direction === 'before') this.messageScroller.scrollEdge(Edge.Bottom);
-        else if (direction === 'after') this.messageScroller.scrollEdge(Edge.Top);
-        else this.jumpToLatest();
+        this.refreshList();
+        if (direction === 'latest') this.jumpToLatest();
+        else { this.scheduleScroll(); this.scheduleMeasurements(); }
       }
-    } catch (error) { if (this.task.id === taskId && epoch === this.historyEpoch) this.historyError = (error as Error).message; }
+    } catch (error) {
+      if (this.task.id === taskId && epoch === this.historyEpoch) {
+        this.historyPresentationPending = false; this.historyError = (error as Error).message;
+      }
+    }
     finally { if (epoch === this.historyEpoch) this.historyLoading = false; }
   }
   @Prop queue: AgentQueuedMessage[] = [];
@@ -149,6 +156,7 @@ export struct ConversationPane {
   private followByTask: Map<string, boolean> = new Map<string, boolean>();
   private expandedProcesses: Set<string> = new Set<string>();
   private processRunning: Map<string, boolean> = new Map<string, boolean>();
+  private leadingProcessIds: Map<string, string> = new Map<string, string>();
   private expandedContentByTask: Map<string, Set<string>> = new Map<string, Set<string>>();
   private readingAnchorId: string = '';
   private readingAnchorOffset: number = 0;
@@ -191,6 +199,7 @@ export struct ConversationPane {
   }
 
   aboutToDisappear(): void {
+    this.historyEpoch += 1; this.historyLoading = false; this.historyPresentationPending = false;
     this.replySeenEpoch += 1; this.cancelReplySeen();
     this.rememberContentDisclosure();
     this.clearBranchContext();
@@ -204,7 +213,7 @@ export struct ConversationPane {
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
     if (switched) {
-      this.historyEpoch += 1; this.historyLoading = false; this.historyError = '';
+      this.historyEpoch += 1; this.historyLoading = false; this.historyError = ''; this.historyPresentationPending = false;
       this.replySeenEpoch += 1; this.cancelReplySeen();
       this.rememberContentDisclosure(); this.composerFocused = false; this.rememberScrollOffset(); this.cancelListRefresh();
     }
@@ -216,7 +225,10 @@ export struct ConversationPane {
         following: this.followLatest, unseen: this.hasUnseenOutput });
     }
     const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview());
+    this.retainLeadingProcessIds(visible);
     const contentChanged = switched || this.messagesChanged(visible);
+    const tail = visible[visible.length - 1], previousTail = this.displayedMessages[this.displayedMessages.length - 1];
+    const tailChanged = !!tail && (!previousTail || previousTail.id !== tail.id || !previousTail.matches(tail));
     if (contentChanged) {
       this.displayedMessages = updateChatMessages(switched ? [] : this.displayedMessages, visible);
       this.restoreContentDisclosure();
@@ -249,7 +261,8 @@ export struct ConversationPane {
       this.scheduleScroll();
     } else if (contentChanged) {
       this.scheduleListRefresh();
-      this.onAgentContentChanged();
+      if (!this.historyPresentationPending || tailChanged) this.onAgentContentChanged();
+      this.historyPresentationPending = false;
     }
     if (forkChanged) {
       this.cancelNavigation(); this.cancelScroll(); this.userScrolling = false; this.refreshList();
@@ -262,9 +275,7 @@ export struct ConversationPane {
     if (switched || this.branchTaskStatus !== this.task.status) {
       this.branchTaskStatus = this.task.status; this.syncBranchContext();
     }
-    if (this.conversationTurns < 20) {
-      this.navigatorLatched = false; this.navigatorVisibleTasks.delete(this.task.id);
-    }
+    this.updateNavigatorEligibility();
     this.scheduleReplySeen();
   }
 
@@ -290,6 +301,17 @@ export struct ConversationPane {
         }
       }
     }, 16);
+  }
+
+  private retainLeadingProcessIds(messages: ConversationDisplayMessage[]): void {
+    // A page can start midway through a turn. Loading its question must not replace the mounted process/details.
+    messages.forEach((message: ConversationDisplayMessage): void => {
+      if (message.kind !== 'process') return;
+      const known = message.items?.find((item) => this.leadingProcessIds.has(this.task.id + ':' + item.id));
+      if (known) message.id = this.leadingProcessIds.get(this.task.id + ':' + known.id)!;
+    });
+    const leading = messages[0], block = leading?.kind === 'process' ? leading.items?.[0] : undefined;
+    if (block) this.leadingProcessIds.set(this.task.id + ':' + block.id, leading.id);
   }
 
   private messagesChanged(messages: ConversationDisplayMessage[]): boolean {
@@ -605,14 +627,28 @@ export struct ConversationPane {
   }
 
   private showNavigator(): boolean {
-    return this.navigatorLatched && this.historyHeight >= 160;
+    return this.navigatorLatched && this.historyHeight >= 160 && (!this.inForkPreview() || this.conversationTurns >= 20);
   }
 
+  private paginatedHistory(): boolean {
+    return !this.inForkPreview() && !!(this.history?.before || this.history?.after);
+  }
+
+  private updateNavigatorEligibility(): void {
+    if (this.inForkPreview()) return;
+    if (this.conversationTurns < 20 && !this.paginatedHistory()) {
+      this.navigatorLatched = false; this.navigatorVisibleTasks.delete(this.task.id);
+    }
+  }
+
+  private onHistoryChanged(): void { this.updateNavigatorEligibility(); this.scheduleMeasurements(); }
+
   private updateNavigatorVisibility(): void {
-    // Latch per conversation: a keyboard/fold resize must not make the rail flicker.
-    if (this.navigatorLatched || this.conversationTurns < 20 || this.historyHeight < 240 ||
+    // A forty-message page may contain fewer than twenty user turns; cursors still identify a long conversation.
+    // Latch per conversation: pagination, keyboard and fold resizing must not make the rail flicker.
+    if (this.navigatorLatched || (this.conversationTurns < 20 && !this.paginatedHistory()) || this.anchors.length === 0 || this.historyHeight < 240 ||
       !Number.isFinite(this.historyHeight) || !Number.isFinite(this.contentHeight)) return;
-    if (this.contentHeight > this.historyHeight * 2) {
+    if (this.paginatedHistory() || this.contentHeight > this.historyHeight * 2) {
       this.navigatorVisibleTasks.add(this.visibleTaskId);
       this.navigatorLatched = true;
     }
