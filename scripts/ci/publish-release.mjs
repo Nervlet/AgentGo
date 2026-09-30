@@ -31,7 +31,7 @@ export function githubApi(repository, token, request = fetch) {
     return response.status === 204 ? null : response.json();
   };
 }
-async function releaseByTag(api, tag) {
+export async function releaseByTag(api, tag) {
   const published = await api('GET', '/releases/tags/' + encodeURIComponent(tag));
   if (published) return published;
   // A failed prior attempt may have an unpublished draft, not visible through releases/tags.

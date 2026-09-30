@@ -74,6 +74,7 @@ test('offline mode cannot accidentally download Node archives',()=>{
   assert.throws(()=>parseArgs(['--offline']),/requires/);
   assert.throws(()=>parseArgs(['--node-archives','./archives']),/trusted official/);
   assert.throws(()=>parseArgs(['--platforms','windows-x64']),/Supported platforms/);
+  assert.equal(parseArgs(['--force']).force,true);
   const args=parseArgs(['--offline','--node-archives','./archives','--shasums','./SHASUMS256.txt']);assert.equal(args.offline,true);
 });
 test('fixture tar has expected layout and matches manifest checksum; it is never published as runtime',()=>fixture(async dir=>{
@@ -82,7 +83,7 @@ test('fixture tar has expected layout and matches manifest checksum; it is never
   const archive=path.join(dir,'fixture.tar.gz'),integrity=await packDirectory(bundle,archive);
   assert.equal(integrity.sha256,sha256(await fs.readFile(archive)));assert.ok(integrity.size>0);
   const listing=spawnSync('/usr/bin/tar',['-tzf',archive],{encoding:'utf8'});assert.equal(listing.status,0);assert.match(listing.stdout,/^bin\/node$/m);assert.match(listing.stdout,/^packages\/remote\/src\/cli\.mjs$/m);
-  const manifest=manifestFor([{platform:'darwin-arm64',asset:'remote/fixture.tar.gz',...integrity}]);assert.equal(manifest.format,1);assert.equal(manifest.version,VERSION);
+  const manifest=manifestFor([{platform:'darwin-arm64',asset:'remote/fixture.tar.gz',...integrity}]);assert.equal(manifest.format,2);assert.equal(manifest.version,VERSION);
   assert.throws(()=>manifestFor([{...manifest.targets[0],asset:'../escape.tar.gz'}]),/Invalid/);
   assert.throws(()=>manifestFor([]),/Invalid/);
 }));
@@ -134,7 +135,7 @@ test('editing a bundled skill or its reference invalidates the prepared runtime'
   assert.notEqual(await runtimeSourceDigest(options.remote,options.builderPath),before);
 }));
 test('full HAP gate requires all supported targets and preserves explicit runtime metadata',()=>fixture(async dir=>{
-  const options=await preparedFixture(dir);const one={...options.manifest,targets:[options.manifest.targets[0]]};await fs.writeFile(path.join(options.output,'manifest.json'),JSON.stringify(one));
+  const options=await preparedFixture(dir);const one={...options.manifest,...manifestFor([options.manifest.targets[0]])};await fs.writeFile(path.join(options.output,'manifest.json'),JSON.stringify(one));
   await assert.rejects(validatePreparedRuntime(options),/缺少目标平台/);
   await validatePreparedRuntime({...options,platforms:['darwin-arm64']});
   await fs.writeFile(path.join(options.output,'manifest.json'),JSON.stringify({...options.manifest,nodeVersion:'18.0.0'}));await assert.rejects(validatePreparedRuntime(options),/版本信息不匹配/);

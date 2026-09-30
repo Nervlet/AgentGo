@@ -22,7 +22,7 @@ npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-de
 
 客户端测试按功能分组。所有 ArkTS 测试通过 `helpers/ets-loader.mjs` 选择编译器：优先 `NERVLET_TYPESCRIPT`，其次项目 TypeScript，最后 DevEco Studio。非默认位置可设置 `NERVLET_TYPESCRIPT=/path/to/typescript/lib/typescript.js`。组件控制器共用 `helpers/arkui-controller.mjs`，只移除原生视图和已知装饰器，执行生产代码中的真实方法。终端字体和交互测试共用 `helpers/web-terminal-harness.mjs`，分别控制字体加载、输出解析和动画帧。
 
-`tests/tooling/harmony-release.test.mjs` 使用 `scripts/ci` 锁定的 JSON5/YAML 依赖，覆盖触发策略、签名 bundle、包身份和摘要、滚动发布失败保护及版本 tag 防覆盖；GitHub API 使用本地替身，不上传真实签名、不创建 Release。这些测试不能代替首次 GitHub runner 构建或真实签名分发验证。
+`tests/tooling/harmony-release.test.mjs` 使用 `scripts/ci` 锁定的 JSON5/YAML 依赖，覆盖触发策略、签名 bundle、包身份和摘要、滚动发布失败保护及版本 tag 防覆盖；GitHub API 使用本地替身，不上传真实签名、不创建 Release。`tests/tooling/runtime-distribution.test.mjs` 覆盖独立运行包发布、CNB 正式镜像、备份校验和容量清理；`tests/agent/remote-runtime-cache.test.mjs` 覆盖手机磁盘缓存、摘要、跳转、续传和取消。发布测试使用隔离的非运行包样本与 API 替身，不上传真实附件。这些测试不能代替 GitHub runner 发布、CNB 匿名下载和手机网络真机验证。
 
 测试替身集中在 `helpers/`，数据样本放在 `fixtures/`。保留行为断言：保存失败不丢草稿、并发合并、协议恢复、凭据隔离、导航与折叠状态等；不以删除用例数量作为整理目标。新增业务规则优先直接测试模型或服务，组件测试只补充需要页面状态参与的交互。源码检查仅保留 Node 无法执行的关键 ArkUI 接线（如 live builder 引用、回调 receiver），不重复检查字号、间距或方法存在性；视觉验收仍需真机。测试按当前职责命名，不以一次改版的名称命名。模块边界检查禁止 `core` 反向引用 `features`、`pages` 或 `app`。
 

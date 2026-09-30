@@ -2,11 +2,13 @@ import { RemoteUploadStore } from './RemoteUploadStore';
 import { REMOTE_ENVIRONMENT, remoteAppDirectory } from '../../shared/model/RuntimeEnvironment';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { RemoteRuntimeCache, RemoteRuntimeFile } from './RemoteRuntimeCache';
 import { HostProfile } from '../ssh/HostProfile';
 import { SshExecChannel, SshExecResult } from '../ssh/SshExecChannel';
 import { CachedRemoteInstallation, RemoteInstallationCache, remoteInstallationKey } from './RemoteInstallationCache';
-export interface RemoteTarget { platform: string; asset: string; sha256: string; size: number; }
-export interface RemoteManifest { format: number; version: string; targets: RemoteTarget[]; }
+export interface RemoteTarget { platform: string; asset: string; sha256: string; size: number; urls: string[]; }
+export interface RemoteManifest { format: number; version: string; releaseTag: string; targets: RemoteTarget[]; }
 export interface RemoteInstallation { version: string; command: string; cacheRecord?: CachedRemoteInstallation; }
 export const REMOTE_INSTALLATION_MISSING_SENTINEL: string = 'NERVLET_INSTALLATION_MISSING_V1';
 export const REMOTE_INSTALLATION_MISSING_EXIT_CODE: number = 72;
@@ -32,15 +34,22 @@ export function parseRemoteProbe(raw: string): RemoteProbe {
   return { home, platform: remotePlatform(parts[1].trim(), parts[2].trim()) };
 }
 export function selectRemoteTarget(manifest: RemoteManifest, platform: string): RemoteTarget {
-  if (!manifest || manifest.format !== 1 || typeof manifest.version !== 'string' ||
-    !/^[0-9A-Za-z._-]{1,80}$/.test(manifest.version) || !Array.isArray(manifest.targets)) throw new Error('远端发布清单无效');
+  if (!manifest || manifest.format !== 2 || typeof manifest.version !== 'string' ||
+    !/^[0-9A-Za-z._-]{1,80}$/.test(manifest.version) || !/^runtime-[a-f0-9]{64}$/.test(manifest.releaseTag) ||
+    !Array.isArray(manifest.targets)) throw new Error('远端发布清单无效');
   const platforms: string[] = [];
   manifest.targets.forEach((item: RemoteTarget) => {
     if (!item || typeof item.platform !== 'string' || platforms.indexOf(item.platform) >= 0 ||
       typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256) ||
       typeof item.asset !== 'string' || !/^remote\/[A-Za-z0-9._-]+\.tar\.gz$/.test(item.asset) ||
-      !Number.isSafeInteger(item.size) || item.size <= 0 || item.size > 250 * 1024 * 1024)
+      !Number.isSafeInteger(item.size) || item.size <= 0 || item.size > 250 * 1024 * 1024 ||
+      !Array.isArray(item.urls) || item.urls.length < 1 || item.urls.length > 2)
       throw new Error('远端组件校验信息无效');
+    const filename = item.asset.slice(7);
+    const github = 'https://github.com/Nervlet/AgentGo-runtime/releases/download/' + manifest.releaseTag + '/' + filename;
+    if (item.urls[item.urls.length - 1] !== github || (item.urls.length === 2 &&
+      (REMOTE_ENVIRONMENT === 'dev' || !/^https:\/\/cnb\.cool\/Nervlet\.AgentGo\/remote-runtime\/-\/releases\/download\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\/[A-Za-z0-9._-]+\.tar\.gz$/.test(item.urls[0]) ||
+        item.urls[0].slice(item.urls[0].lastIndexOf('/') + 1) !== filename))) throw new Error('远端组件下载源无效');
     platforms.push(item.platform);
   });
   const target = manifest.targets.find((item: RemoteTarget) => item.platform === platform);
@@ -96,6 +105,29 @@ export function remoteUploadProbe(base: string, archive: string): string {
     'size=0; if test -f ' + q + '; then size=$(wc -c < ' + q + '); if test "$size" -eq 0; then rm -f ' + q + '; fi; fi; ' +
     'printf "\\nNERVLET_UPLOAD_V1\\n%s\\n" "$size"';
 }
+/** Bootstrap uses system tools; it cannot depend on the proxy/runtime it is installing. */
+export function remoteDownloadScript(base: string, archive: string, target: RemoteTarget): string {
+  const file = remoteShellQuote(archive);
+  const verify = 'test -f ' + file + ' && test "$(wc -c < ' + file + ' | tr -d \' \\n\')" = ' + target.size +
+    ' && { if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum < ' + file + '); ' +
+    'elif command -v shasum >/dev/null 2>&1; then actual=$(shasum -a 256 < ' + file + '); else return 1; fi; ' +
+    'set -- $actual; test "$1" = ' + remoteShellQuote(target.sha256) + '; }';
+  const attempts = target.urls.map((address: string): string => {
+    const source = remoteShellQuote(address);
+    return 'rm -f ' + file + '; (ulimit -f ' + Math.ceil(target.size / 512) + ' || exit 1; if command -v curl >/dev/null 2>&1; then ' +
+      'curl --silent --show-error --fail --location --proto =https --proto-redir =https --max-redirs 5 ' +
+      '--connect-timeout 8 --max-time 45 --max-filesize ' + target.size + ' --output ' + file + ' ' + source + ' >/dev/null 2>&1; ' +
+      'elif command -v wget >/dev/null 2>&1; then ' +
+      'limiter=""; command -v timeout >/dev/null 2>&1 && limiter=timeout; ' +
+      'if test -n "$limiter"; then timeout 45 wget --quiet --https-only --timeout=8 --tries=1 --max-redirect=5 -O ' + file + ' ' + source + '; fi; fi) >/dev/null 2>&1; ' +
+      'if verify; then ready=1; printf "\\nNERVLET_DOWNLOAD_V2\\nready\\n"; exit 0; fi; ';
+  }).join('');
+  return 'umask 077; mkdir -p ' + remoteShellQuote(base + '/incoming') + ' ' + remoteShellQuote(base + '/versions') + ' || exit 1; ' +
+    'if test -e ' + file + ' || test -L ' + file + '; then echo "下载临时路径已存在" >&2; exit 73; fi; ' +
+    'ready=0; trap ' + remoteShellQuote('if test "$ready" != 1; then rm -f ' + file + '; fi') + ' EXIT; ' +
+    'trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM; verify() { ' + verify + '; }; ' +
+    attempts + 'printf "\\nNERVLET_DOWNLOAD_V2\\nunavailable\\n"';
+}
 export function parseRemoteUploadOffset(raw: string, total: number): number {
   const marker = 'NERVLET_UPLOAD_V1\n'; const index = raw.lastIndexOf(marker);
   const value = index < 0 ? '' : raw.slice(index + marker.length).trim();
@@ -116,7 +148,7 @@ export function remoteUploadProgress(sent: number, total: number, offset: number
     (speed > 0 ? rate + ' · 预计剩余 ' + eta : (offset > 0 ? '正在从断点继续传输' : '正在计算传输速度'));
 }
 
-/** Release assets travel with the signed HAP; hash verification precedes extraction. */
+/** The signed HAP pins hashes and sources. Servers download first; the phone relays from disk if needed. */
 export class RemoteBootstrap {
   private context: common.UIAbilityContext;
   private factory: RemoteChannelFactory;
@@ -125,6 +157,7 @@ export class RemoteBootstrap {
   private timing?: (stage: string, elapsedMs: number) => void;
   private manifestPromise?: Promise<RemoteManifest>;
   private uploads: RemoteUploadStore;
+  private assets: RemoteRuntimeCache;
   private cancelled: () => boolean;
   private resumeScope: string;
   constructor(context: common.UIAbilityContext, factory: RemoteChannelFactory, progress: (message: string) => void,
@@ -132,6 +165,7 @@ export class RemoteBootstrap {
     cancelled: () => boolean = (): boolean => false, resumeScope: string = '') {
     this.context = context; this.factory = factory; this.progress = progress; this.cache = cache; this.timing = timing;
     this.uploads = new RemoteUploadStore(context); this.cancelled = cancelled; this.resumeScope = resumeScope;
+    this.assets = new RemoteRuntimeCache(context, cancelled, progress);
   }
   private async timed<T>(stage: string, operation: () => Promise<T>): Promise<T> {
     const started = Date.now();
@@ -144,7 +178,7 @@ export class RemoteBootstrap {
       try {
         manifest = JSON.parse(new util.TextDecoder().decodeToString(
           await this.context.resourceManager.getRawFileContent('remote/manifest.json'))) as RemoteManifest;
-      } catch (_) { throw new Error('此安装包缺少远端运行组件，请使用包含 Agent 组件的完整构建'); }
+      } catch (_) { throw new Error('此安装包缺少远端运行组件清单，请使用完整构建'); }
       if (!manifest || !Array.isArray(manifest.targets) || manifest.targets.length === 0) throw new Error('远端发布清单无效');
       selectRemoteTarget(manifest, manifest.targets[0]?.platform ?? '');
       return manifest;
@@ -205,9 +239,49 @@ export class RemoteBootstrap {
     if (result.exitCode !== 0) throw new Error('远端环境准备失败：' + (result.stderr.trim() || '退出码 ' + result.exitCode).slice(0,600));
     return result.stdout.trim();
   }
-  private async transfer(channel: SshExecChannel, bytes: Uint8Array, offset: number): Promise<SshExecResult> {
-    await channel.sendBytes(bytes, offset); this.assertActive();
-    await channel.finishInput(); return await channel.done;
+  private async transfer(channel: SshExecChannel, path: string, offset: number, total: number): Promise<SshExecResult> {
+    const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+    const buffer = new ArrayBuffer(64 * 1024);
+    try {
+      let position = offset;
+      while (position < total) {
+        this.assertActive();
+        const length = fs.readSync(file.fd, buffer, { offset: position, length: Math.min(buffer.byteLength, total - position) });
+        if (length <= 0) throw new Error('手机运行包缓存不完整，请重试');
+        await channel.sendBytes(new Uint8Array(buffer, 0, length)); position += length;
+      }
+    } finally { fs.closeSync(file); }
+    this.assertActive(); await channel.finishInput(); return await channel.done;
+  }
+  private async relay(host: HostProfile, base: string, archive: string, target: RemoteTarget): Promise<void> {
+    this.progress('服务器下载失败，正在准备手机缓存中转');
+    const offsetRaw = await this.timed('directories', (): Promise<string> => this.checked(host, remoteUploadProbe(base, archive)));
+    const offset = parseRemoteUploadOffset(offsetRaw, target.size);
+    if (offset === target.size) return;
+    const upload = this.factory((): void => {});
+    let progressTimer: number = -1;
+    let asset: RemoteRuntimeFile | undefined;
+    try {
+      asset = await this.timed('asset', (): Promise<RemoteRuntimeFile> => this.assets.acquire(target));
+      this.assertActive();
+      const result = await this.timed('upload', (): Promise<SshExecResult> => this.bounded(async (): Promise<SshExecResult> => {
+        this.progress(offset > 0 ? '正在恢复组件传输' : '正在连接组件传输通道');
+        await upload.open(host, '', archive, offset); this.assertActive();
+        await upload.ready; this.assertActive();
+        const started = Date.now();
+        const report = (): void => {
+          if (this.cancelled()) return;
+          this.progress(remoteUploadProgress(Math.max(offset, upload.bytesTransferred), target.size, offset, Date.now() - started));
+        };
+        report(); progressTimer = setInterval(report, 500);
+        return await this.transfer(upload, asset!.path, offset, target.size);
+      }, 600000, upload));
+      if (result.exitCode !== 0) throw new Error('上传组件失败，重连后将继续传输');
+    } finally {
+      if (progressTimer !== -1) clearInterval(progressTimer);
+      // Preserve the acknowledged partial archive, but release the phone cache pin.
+      upload.close(); asset?.release();
+    }
   }
   async prepare(host: HostProfile): Promise<RemoteInstallation> {
     this.assertActive();
@@ -222,40 +296,17 @@ export class RemoteBootstrap {
     const installed = await this.timed('marker', (): Promise<string> => this.checked(host,
       'if ' + remoteInstallationCheck(destination, target.sha256) + '; then printf %s ' + remoteShellQuote(target.sha256) + '; fi'));
     if (installed !== target.sha256) {
-      this.progress('正在准备远端组件');
-      const bytes = await this.timed('asset', (): Promise<Uint8Array> => this.bounded(
-        (): Promise<Uint8Array> => this.context.resourceManager.getRawFileContent(target.asset), 30000));
-      if (bytes.length !== target.size) throw new Error('远端组件大小与清单不符，请重新安装 App');
+      this.progress('正在由服务器下载远端组件');
       const token = this.uploads.token(transferKey);
-      const archive = base + '/incoming/' + token + '.tar.gz';
+      let archive = base + '/incoming/' + token + '.tar.gz';
+      const directArchive = base + '/incoming/download-' + util.generateRandomUUID(true) + '.tar.gz';
+      const downloaded = await this.timed('download', (): Promise<string> => this.checked(host,
+        remoteDownloadScript(base, directArchive, target)));
+      this.assertActive();
+      if (downloaded.endsWith('NERVLET_DOWNLOAD_V2\nready')) archive = directArchive;
+      else if (!downloaded.endsWith('NERVLET_DOWNLOAD_V2\nunavailable')) throw new Error('无法确认服务器运行包下载结果，请重连');
       const stage = destination + '.staging-' + util.generateRandomUUID(true);
-      const offsetRaw = await this.timed('directories', (): Promise<string> => this.checked(host,
-        remoteUploadProbe(base, archive)));
-      const offset = parseRemoteUploadOffset(offsetRaw, target.size);
-      if (offset < target.size) {
-        this.assertActive();
-        const upload = this.factory((): void => {});
-        let progressTimer: number = -1;
-        try {
-          const result = await this.timed('upload', (): Promise<SshExecResult> => this.bounded(async (): Promise<SshExecResult> => {
-            this.progress(offset > 0 ? '正在恢复组件传输' : '正在连接组件传输通道');
-            await upload.open(host, '', archive, offset); this.assertActive();
-            await upload.ready; this.assertActive();
-            const started = Date.now();
-            const report = (): void => {
-              if (this.cancelled()) return;
-              this.progress(remoteUploadProgress(Math.max(offset, upload.bytesTransferred), target.size, offset, Date.now() - started));
-            };
-            report(); progressTimer = setInterval(report, 500);
-            return await this.transfer(upload, bytes, offset);
-          }, 600000, upload));
-          if (result.exitCode !== 0) throw new Error('上传组件失败，重连后将继续传输');
-        } finally {
-          if (progressTimer !== -1) clearInterval(progressTimer);
-          // Keep the acknowledged partial file. The next authenticated connection verifies its size.
-          upload.close();
-        }
-      }
+      if (archive !== directArchive) await this.relay(host, base, archive, target);
       this.assertActive();
       this.progress('正在校验并安装组件');
       await this.timed('install', (): Promise<string> => this.checked(host,

@@ -22,6 +22,7 @@ local.properties
 
 # Public CI release staging (never cache or upload signing configuration).
 /release-assets/
+/runtime-assets/
 
 # Reproducible native dependency builds and local SSH fixtures
 .native-deps/

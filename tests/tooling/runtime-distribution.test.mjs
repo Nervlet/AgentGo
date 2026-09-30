@@ -1,0 +1,166 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { manifestFor, VERSION, NODE_VERSION, writeClientRuntimeManifest } from '../../scripts/prepare-agent-runtime.mjs';
+import { clientRuntimeManifest, CNB_RUNTIME_REPOSITORY } from '../../scripts/runtime-distribution.mjs';
+import { validateRuntimeAssets, collectRuntimeAssets } from '../../scripts/ci/runtime-assets.mjs';
+import { publishGithubRuntime, verifyGithubRuntime, RUNTIME_MARKER } from '../../scripts/ci/publish-runtime.mjs';
+import { cnbApi, putCnbAsset, verifyCnbPublicFile, publishCnbRuntime, mirrorDescriptor, cleanupCnbRuntimes } from '../../scripts/ci/publish-cnb-runtime.mjs';
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-runtime-release-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const directory = path.join(root, 'runtime'); fs.mkdirSync(directory);
+  const targets = ['darwin-arm64', 'linux-x64'].map(platform => {
+    // Isolated non-runnable fixture. Never uploaded to a real release.
+    const bytes = Buffer.from('publisher fixture ' + platform), digest = sha(bytes);
+    const name = `nervlet-remote-${VERSION}-${platform}-${digest.slice(0, 12)}.tar.gz`; fs.writeFileSync(path.join(directory, name), bytes);
+    return { platform, asset: 'remote/' + name, sha256: digest, size: bytes.length };
+  });
+  const manifest = { ...manifestFor(targets), nodeVersion: NODE_VERSION, sdkVersion: '0.87.0', sourceSha256: 'a'.repeat(64) };
+  fs.writeFileSync(path.join(directory, 'manifest.json'), JSON.stringify(manifest));
+  return { root, directory, manifest };
+}
+function github() {
+  let release = null, assets = [], sequence = 1; const calls = [];
+  const h = { calls, get release() { return release; }, get assets() { return assets; }, fail: () => false };
+  h.api = async (method, route, data, file) => {
+    calls.push({ method, route, data, file }); if (h.fail(method, route)) throw Error('simulated failure');
+    if (method === 'GET' && route.startsWith('/releases/tags/')) return release?.draft ? null : release;
+    if (method === 'GET' && route.startsWith('/releases?')) return release ? [release] : [];
+    if (method === 'GET' && route.startsWith('/git/ref/')) return null;
+    if (method === 'POST' && route === '/releases') return release = { ...data, id: 1 };
+    if (method === 'GET' && route.startsWith('/releases/1/assets?')) return assets.slice();
+    if (method === 'POST' && file) {
+      const bytes = fs.readFileSync(file), name = new URL('https://example.org' + route).searchParams.get('name');
+      const asset = { id: sequence++, name, size: bytes.length, digest: 'sha256:' + sha(bytes), state: 'uploaded' }; assets.push(asset); return asset;
+    }
+    if (method === 'PATCH' && route === '/releases/1') return release = { ...release, ...data };
+    assert.fail(method + ' ' + route);
+  };
+  return h;
+}
+function cnb() {
+  let release = null, upload = null; const calls = []; const payloads = new Map();
+  const h = { calls, payloads, get release() { return release; }, set release(value) { release = value; } };
+  h.api = async (method, route, data) => {
+    calls.push({ method, route, data });
+    if (method === 'GET' && route.startsWith('/releases/tags/')) return release;
+    if (method === 'GET' && route.startsWith('/releases?')) return release ? [release] : [];
+    if (method === 'POST' && route === '/releases') return release = { ...data, id: 'release-id', assets: [] };
+    if (method === 'POST' && route.endsWith('/asset-upload-url')) {
+      assert.equal(data.overwrite, false); assert.equal(data.ttl, 0); upload = data;
+      return { upload_url: 'https://files.cos.ap-guangzhou.myqcloud.com/' + data.asset_name + '?signed=yes',
+        verify_url: 'https://api.cnb.cool/' + CNB_RUNTIME_REPOSITORY + '/-/releases/release-id/asset-upload-confirmation/token/' + data.asset_name };
+    }
+    if (method === 'POST' && route.includes('/asset-upload-confirmation/')) {
+      assert.ok(route.endsWith('?ttl=0')); const bytes = payloads.get(upload.asset_name);
+      release.assets.push({ id: upload.asset_name, name: upload.asset_name, size: bytes.length, hash_algo: 'sha256', hash_value: sha(bytes) }); return null;
+    }
+    if (method === 'PATCH') return release = { ...release, ...data };
+    assert.fail(method + ' ' + route);
+  };
+  h.put = async (_address, file) => payloads.set(path.basename(file), fs.readFileSync(file));
+  h.verify = async (_tag, file) => { assert.equal(sha(payloads.get(file.name)), file.sha256); };
+  return h;
+}
+test('only stable clients pin CNB first; all versions retain an immutable GitHub URL', t => {
+  const { manifest } = fixture(t), dev = clientRuntimeManifest(manifest), stable = clientRuntimeManifest(manifest, 'v1.2.3');
+  assert.equal(dev.targets[0].urls.length, 1); assert.equal(stable.targets[0].urls.length, 2);
+  assert.match(stable.targets[0].urls[0], /cnb.cool\/Nervlet.AgentGo\/remote-runtime\/-\/releases\/download\/v1.2.3\//);
+  assert.equal(stable.targets[0].urls[1], dev.targets[0].urls[0]);
+  assert.throws(() => clientRuntimeManifest(manifest, 'latest')); assert.throws(() => clientRuntimeManifest(manifest, 'v1.2.3-dev.1'));
+  const changed = manifestFor(manifest.targets.map(target => ({ ...target, sha256: 'b'.repeat(64) })));
+  assert.notEqual(changed.releaseTag, manifest.releaseTag);
+});
+test('runtime payload gate refuses corrupt archives, extra files, wrong metadata and symlinks', async t => {
+  const h = fixture(t); await validateRuntimeAssets(h.directory);
+  const file = path.join(h.directory, h.manifest.targets[0].asset.slice(7)), bytes = fs.readFileSync(file);
+  fs.writeFileSync(file, 'tampered'); await assert.rejects(validateRuntimeAssets(h.directory), /checksum/); fs.writeFileSync(file, bytes);
+  fs.writeFileSync(path.join(h.directory, 'secret'), 'never publish'); await assert.rejects(validateRuntimeAssets(h.directory), /Unexpected/); fs.unlinkSync(path.join(h.directory, 'secret'));
+  const outside = path.join(h.root, 'outside'); fs.renameSync(file, outside); fs.symlinkSync(outside, file);
+  await assert.rejects(validateRuntimeAssets(h.directory), /checksum/);
+});
+test('HAP resource preparation writes only the pinned manifest; archives stay in separate staging', async t => {
+  const h = fixture(t), resources = path.join(h.root, 'rawfile'), output = path.join(h.root, 'upload');
+  await writeClientRuntimeManifest(h.manifest, 'v1.2.3', resources);
+  assert.deepEqual(fs.readdirSync(resources), ['manifest.json']);
+  await collectRuntimeAssets(h.directory, output); assert.equal(fs.readdirSync(output).length, 3);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(resources, 'manifest.json'))).targets[0].urls.length, 2);
+});
+test('GitHub runtime uploads and verifies all files before publication, and retries idempotently', async t => {
+  const h = fixture(t), g = github(); const result = await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) });
+  assert.equal(g.release.draft, false); assert.equal(g.release.prerelease, true); assert.equal(g.release.make_latest, 'false');
+  const published = g.calls.findIndex(call => call.method === 'PATCH'); assert.equal(g.calls.slice(0, published).filter(call => call.file).length, 3);
+  const uploads = g.calls.filter(call => call.file).length; await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'b'.repeat(40) });
+  assert.equal(g.calls.filter(call => call.file).length, uploads);
+  assert.equal(await verifyGithubRuntime(g.api, { releaseTag: result.manifest.releaseTag, files: result.files }), true);
+  g.assets[0].digest = 'sha256:' + '0'.repeat(64);
+  assert.equal(await verifyGithubRuntime(g.api, { releaseTag: result.manifest.releaseTag, files: result.files }), false);
+  await assert.rejects(publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) }), /checksum/);
+});
+test('an interrupted GitHub upload remains a draft and can resume without deleting old runtimes', async t => {
+  const h = fixture(t), g = github(); let failed = false;
+  g.fail = (method, route) => { if (!failed && method === 'POST' && route.includes('linux-x64')) { failed = true; return true; } return false; };
+  await assert.rejects(publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) })); assert.equal(g.release.draft, true);
+  await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) }); assert.equal(g.assets.length, 3);
+  assert.equal(g.calls.some(call => call.method === 'DELETE'), false);
+});
+test('runtime releases not owned by this workflow fail closed', async t => {
+  const h = fixture(t), g = github(); await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) });
+  g.release.body = 'unrelated release'; await assert.rejects(publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) }), /not owned/);
+});
+test('CNB publishes numbered stable mirrors only, with permanent attachments and anonymous verification', async t => {
+  const h = fixture(t), result = await validateRuntimeAssets(h.directory), mirror = cnb();
+  await assert.rejects(publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'prerelease', result }), /numbered stable/);
+  await publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'v1.2.3', result, put: mirror.put, verify: mirror.verify });
+  assert.deepEqual(mirrorDescriptor(mirror.release), { releaseTag: result.manifest.releaseTag, files: result.files });
+  assert.equal(mirror.release.draft, false); assert.equal(mirror.release.prerelease, false); assert.equal(mirror.release.assets.length, 3);
+  const uploads = mirror.calls.filter(call => call.route.endsWith('/asset-upload-url')).length;
+  await publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'v1.2.3', result, put: mirror.put, verify: mirror.verify });
+  assert.equal(mirror.calls.filter(call => call.route.endsWith('/asset-upload-url')).length, uploads);
+});
+test('CNB API never forwards its token to signed storage URLs and errors omit credentials', async t => {
+  let options;
+  const api = cnbApi(CNB_RUNTIME_REPOSITORY, 'synthetic-token', async (_address, input) => { options = input; return { ok: false, status: 403 }; });
+  await assert.rejects(api('POST', '/releases', {}), error => !error.message.includes('synthetic-token'));
+  assert.equal(options.headers.Authorization, 'Bearer synthetic-token'); assert.equal(options.redirect, 'error');
+  const h = fixture(t), file = path.join(h.directory, 'manifest.json');
+  await putCnbAsset('https://files.cos.ap-guangzhou.myqcloud.com/upload?signed=yes', file, async (_url, input) => {
+    assert.equal(input.headers.Authorization, undefined); assert.equal(input.redirect, 'error'); for await (const _chunk of input.body) { /* Consume the upload stream before fixture cleanup. */ } return { ok: true };
+  });
+  await assert.rejects(putCnbAsset('https://evil.example/upload', file), /Invalid/);
+});
+test('public mirror verifier rejects HTTPS downgrades and corrupted downloads without sending a token', async () => {
+  const bytes = Buffer.from('archive'), file = { name: 'runtime.tar.gz', size: bytes.length, sha256: sha(bytes) };
+  let calls = 0;
+  await verifyCnbPublicFile('v1.2.3', file, async (_url, options) => {
+    assert.equal(options.headers.Authorization, undefined); calls++;
+    return calls === 1 ? new Response(null, { status: 302, headers: { location: 'https://files.cos.ap-guangzhou.myqcloud.com/archive' } }) : new Response(bytes);
+  });
+  assert.equal(calls, 2);
+  await assert.rejects(verifyCnbPublicFile('v1.2.3', file, async () => new Response(null, { status: 302, headers: { location: 'http://cnb.cool/file' } })), /Invalid/);
+  await assert.rejects(verifyCnbPublicFile('v1.2.3', file, async () => new Response(Buffer.from('corrupt'))), /checksum/);
+});
+test('CNB capacity evicts oldest owned mirrors only after verifying matching GitHub backups', async t => {
+  const h = fixture(t), result = await validateRuntimeAssets(h.directory), mirror = cnb();
+  await publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'v1.2.3', result, put: mirror.put, verify: mirror.verify });
+  const releases = [1, 2, 3, 4].map(n => ({ ...structuredClone(mirror.release), id: String(n), tag_name: 'v1.0.' + n,
+    created_at: `2026-01-0${n}T00:00:00Z`, published_at: `2026-01-0${n}T00:00:00Z`, is_latest: n === 4 }));
+  releases.push({ id: 'unowned', assets: [{ size: 1 }], body: 'not ours', created_at: '2020-01-01' });
+  const deleted = [], checked = [], size = result.files.reduce((sum, file) => sum + file.size, 0);
+  const api = async (method, route) => {
+    if (method === 'GET' && route.includes('?')) return releases;
+    if (method === 'GET') return releases.find(release => release.id === route.split('/').at(-1));
+    if (method === 'DELETE') { deleted.push(route.split('/').at(-1)); return null; }
+    assert.fail(method + ' ' + route);
+  };
+  const removed = await cleanupCnbRuntimes({ api, protectedTag: 'v1.0.4', highWater: size * 3, lowWater: size * 2 + 1,
+    verifyBackup: async descriptor => { checked.push(descriptor); return true; } });
+  assert.equal(removed, 2); assert.deepEqual(deleted, ['1', '2']); assert.equal(checked.length, 2);
+  deleted.length = 0;
+  await assert.rejects(cleanupCnbRuntimes({ api, protectedTag: 'v1.0.4', highWater: size * 3, lowWater: size * 2,
+    verifyBackup: async () => false }), /cannot be safely reduced/); assert.deepEqual(deleted, []);
+});

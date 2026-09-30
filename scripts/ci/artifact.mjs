@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { fileSha256 } from './setup-harmony.mjs';
 import { resolveToolchain } from '../harmony-toolchain.mjs';
 import { validateProvision } from './signing.mjs';
+import { validatePreparedRuntime } from '../prepare-agent-runtime.mjs';
+import { clientRuntimeManifest, RUNTIME_DIRECTORY } from '../runtime-distribution.mjs';
+import { collectRuntimeAssets } from './runtime-assets.mjs';
 
 export function validateManifest(manifest, plan) {
   if (manifest.app?.bundleName !== plan.bundle || manifest.module?.name !== 'entry' ||
@@ -46,6 +49,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.RUNNER_TEMP) throw Error('CI environment required');
   const plan = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'agentgo-release-plan.json'), 'utf8'));
   const root = path.resolve(import.meta.dirname, '../..');
+  const runtime = await validatePreparedRuntime();
+  const hap = path.join(root, `entry/build/${plan.product}/outputs/${plan.product}/entry-${plan.product}-signed.hap`);
+  const descriptor = spawnSync('/usr/bin/unzip', ['-p', hap, 'resources/rawfile/remote/manifest.json'], { encoding: 'utf8' });
+  const entries = spawnSync('/usr/bin/unzip', ['-Z1', hap], { encoding: 'utf8' });
+  if (descriptor.status !== 0 || entries.status !== 0 || /resources\/rawfile\/remote\/.*\.tar\.gz/.test(entries.stdout) ||
+    JSON.stringify(JSON.parse(descriptor.stdout)) !== JSON.stringify(clientRuntimeManifest(runtime, plan.preview ? undefined : plan.tag)))
+    throw Error('HAP must contain the pinned download manifest, not remote runtime archives');
   const result = await collectArtifact(plan, root, path.join(root, 'release-assets'), verifySignature);
+  await collectRuntimeAssets(path.join(root, RUNTIME_DIRECTORY), path.join(root, 'runtime-assets'));
   console.log(`Verified ${plan.bundle} ${plan.versionName}: ${result.name} / SHA256 ${result.sha256}`);
 }

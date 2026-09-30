@@ -8,26 +8,37 @@ const util={TextDecoder:Decoder,generateRandomUUID:()=> '12345678-1234-1234-1234
 class UploadStore { token(){return '12345678-1234-1234-1234-123456789abc';} forget(){} }
 const cacheApi=loadEts('entry/src/main/ets/core/agent/RemoteInstallationCache.ets',{'@kit.ArkTS':{util},'@kit.CoreFileKit':{fileIo:{}}});
 const environment=loadEts('entry/src/main/ets/shared/model/RuntimeEnvironment.ets',{'BuildProfile':{BUNDLE_NAME:'com.nervlet.agentgo'}});
-const dependencies={'../../shared/model/RuntimeEnvironment':environment,'@kit.ArkTS':{util},'./RemoteInstallationCache':cacheApi,'./RemoteUploadStore':{RemoteUploadStore:UploadStore}};
+class RuntimeCache { async acquire(){ return {path:'runtime-fixture',release(){}}; } }
+const fixtureFs={OpenMode:{READ_ONLY:0},openSync(){return {fd:1};},readSync(_fd,buffer,{offset,length}){const bytes=new Uint8Array([1,2,3]).slice(offset,offset+length);new Uint8Array(buffer).set(bytes);return bytes.length;},closeSync(){}};
+const dependencies={'../../shared/model/RuntimeEnvironment':environment,'@kit.ArkTS':{util},'@kit.CoreFileKit':{fileIo:fixtureFs},'./RemoteRuntimeCache':{RemoteRuntimeCache:RuntimeCache},'./RemoteInstallationCache':cacheApi,'./RemoteUploadStore':{RemoteUploadStore:UploadStore}};
 const api=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',dependencies,{setTimeout,clearTimeout,setInterval,clearInterval});
 const {remoteShellQuote,remoteExecCommand,parseRemoteProbe,remoteVersionDirectory,remoteInstallScript,selectRemoteTarget,remoteBridgeCommand,REMOTE_INSTALLATION_MISSING_SENTINEL,REMOTE_INSTALLATION_MISSING_EXIT_CODE}=api;
-const target={platform:'darwin-arm64',asset:'remote/test.tar.gz',sha256:'a'.repeat(64),size:3};
-const manifest={format:1,version:'0.1.0',targets:[target]};
+const releaseTag='runtime-'+'c'.repeat(64);
+const target={platform:'darwin-arm64',asset:'remote/test.tar.gz',sha256:'a'.repeat(64),size:3,urls:['https://github.com/Nervlet/AgentGo-runtime/releases/download/'+releaseTag+'/test.tar.gz']};
+const manifest={format:2,version:'0.1.0',releaseTag,targets:[target]};
 const host={id:'host',hostname:'test',port:22,username:'user',authentication:'privateKey',credentialId:'credential-1'};
 function harness(results=[],options={}) {
-  const calls=[],channels=[],resourceReads=[],timings=[],progress=[];let index=0;const timers=[];
-  const {RemoteBootstrap}=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',{...dependencies,...(options.environment?{'../../shared/model/RuntimeEnvironment':options.environment}:{})},options.timers?{setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},setInterval,clearInterval}:{setTimeout,clearTimeout,setInterval,clearInterval});
+  const calls=[],channels=[],downloadCalls=[],downloadChannels=[],assetReads=[],resourceReads=[],timings=[],progress=[];let index=0;const timers=[];
+  class Cache { async acquire(target){assetReads.push(target);if(options.assetError)throw Error(options.assetError);return {path:'runtime-fixture',release(){}};} }
+  const {RemoteBootstrap}=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',{...dependencies,'./RemoteRuntimeCache':{RemoteRuntimeCache:Cache},...(options.environment?{'../../shared/model/RuntimeEnvironment':options.environment}:{})},options.timers?{setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},setInterval,clearInterval}:{setTimeout,clearTimeout,setInterval,clearInterval});
   const factory=()=>{
-    const config=results[index++]||{},entry={closed:0,eof:0,writes:0,opened:false};channels.push(entry);
+    let config={};const entry={closed:0,eof:0,writes:0,opened:false};
     const channel={
-      ready:config.ready||Promise.resolve(),done:config.done||Promise.resolve({stdout:config.stdout||'',stderr:config.stderr||'',exitCode:config.exitCode??0}),
-      async open(_host,command,upload='',resumeOffset=0){entry.opened=true;calls.push({command,upload,resumeOffset});if(config.openError)throw Error(config.openError);if(config.stdout===undefined&&command.includes('NERVLET_UPLOAD_V1'))this.done=Promise.resolve({stdout:'NERVLET_UPLOAD_V1\n0\n',stderr:'',exitCode:0});},
+      ready:Promise.resolve(),done:Promise.resolve({stdout:'',stderr:'',exitCode:0}),
+      async open(_host,command,upload='',resumeOffset=0){
+        entry.opened=true;
+        const direct=command.includes('NERVLET_DOWNLOAD_V2');
+        config=direct?(options.download??{stdout:'NERVLET_DOWNLOAD_V2\nunavailable'}):(results[index++]||{});
+        (direct?downloadCalls:calls).push({command,upload,resumeOffset});(direct?downloadChannels:channels).push(entry);
+        this.ready=config.ready||Promise.resolve();this.done=config.done||Promise.resolve({stdout:config.stdout||'',stderr:config.stderr||'',exitCode:config.exitCode??0});
+        if(config.openError)throw Error(config.openError);if(config.stdout===undefined&&command.includes('NERVLET_UPLOAD_V1'))this.done=Promise.resolve({stdout:'NERVLET_UPLOAD_V1\n0\n',stderr:'',exitCode:0});
+      },
       bytesTransferred:0,async sendBytes(bytes,offset=0){entry.writes++;entry.sent=Array.from(bytes.slice(offset));if(config.writeError)throw Error(config.writeError);},
       async finishInput(){entry.eof++;if(config.eofError)throw Error(config.eofError);},close(){entry.closed++;}
     };return channel;
   };
   const context={resourceManager:{async getRawFileContent(asset){resourceReads.push(asset);if(options.missing)throw Error('missing');return asset==='remote/manifest.json'?new TextEncoder().encode(JSON.stringify(options.manifest||manifest)):new Uint8Array([1,2,3]);}}};
-  return {bootstrap:new RemoteBootstrap(context,factory,text=>progress.push(text),options.cache,(stage,elapsedMs)=>{timings.push({stage,elapsedMs});options.timing?.(stage,elapsedMs);},options.cancelled,options.scope??'task'),calls,channels,timers,resourceReads,timings,progress};
+  return {bootstrap:new RemoteBootstrap(context,factory,text=>progress.push(text),options.cache,(stage,elapsedMs)=>{timings.push({stage,elapsedMs});options.timing?.(stage,elapsedMs);},options.cancelled,options.scope??'task'),calls,channels,downloadCalls,downloadChannels,assetReads,timers,resourceReads,timings,progress};
 }
 const probe='banner\nNERVLET_PROBE_V1\n/Users/test\nDarwin\narm64\n';
 test('POSIX wrapper safely preserves quotes and shell metacharacters through the login shell',()=>{
@@ -176,7 +187,7 @@ test('cold prepare returns a candidate and only explicit remember writes it afte
 test('stage timing reports failed work without changing its error or recording private fields',async()=>{
   const h=harness([{stdout:probe},{},{},{writeError:'synthetic upload failure'},{}],{timing(){throw Error('ignored observer');}});
   await assert.rejects(h.bootstrap.prepare(host),/synthetic upload failure/);
-  assert.deepEqual(h.timings.map(item=>item.stage),['manifest','probe','marker','asset','directories','upload']);
+  assert.deepEqual(h.timings.map(item=>item.stage),['manifest','probe','marker','download','directories','asset','upload']);
   for(const item of h.timings){assert.deepEqual(Object.keys(item),['stage','elapsedMs']);assert.ok(item.elapsedMs>=0);}
   const missing=harness([],{missing:true});await assert.rejects(missing.bootstrap.cached(host),/缺少远端运行组件/);
   assert.deepEqual(missing.timings.map(item=>item.stage),['manifest']);
@@ -288,4 +299,47 @@ test('Dev cached and freshly prepared bridges always select the Dev root, even i
   assert.ok(cached.command.includes('--environment '+scope.REMOTE_ENVIRONMENT));
   if(scope===dev)assert.ok(!cached.command.includes('/.agentgo/'));
  }
+});
+
+test('verified server download skips phone cache and SFTP, but still validates before extraction',async()=>{
+ const h=harness([{stdout:probe},{},{}],{download:{stdout:'NERVLET_DOWNLOAD_V2\nready'}});
+ await h.bootstrap.prepare(host);assert.equal(h.downloadCalls.length,1);assert.equal(h.assetReads.length,0);
+ assert.equal(h.calls.filter(call=>call.upload).length,0);assert.equal(h.calls.length,3);
+ assert.ok(h.calls[2].command.includes('download-'));assert.ok(h.calls[2].command.includes('actualVersion='));
+ assert.deepEqual(h.resourceReads,['remote/manifest.json']);
+});
+test('SSH failure during server download is not silently classified as a network-source failure',async()=>{
+ const h=harness([{stdout:probe},{}],{download:{exitCode:23,stderr:'SSH-side setup failed'}});
+ await assert.rejects(h.bootstrap.prepare(host),/setup failed/);assert.equal(h.assetReads.length,0);assert.equal(h.calls.length,2);
+});
+test('phone cache failure never opens an upload or runs extraction',async()=>{
+ const h=harness([{stdout:probe},{},{}],{assetError:'no valid cache'});
+ await assert.rejects(h.bootstrap.prepare(host),/no valid cache/);assert.equal(h.calls.filter(call=>call.upload).length,0);
+ assert.ok(!h.calls.some(call=>call.command.includes('actualVersion=')));
+});
+test('pinned manifests reject moving refs, foreign URLs and a CNB mirror on Dev',()=>{
+ for(const urls of [['https://github.com/Nervlet/AgentGo-runtime/releases/latest/test.tar.gz'],['https://evil.example/test.tar.gz'],
+  ['https://cnb.cool/Nervlet.AgentGo/remote-runtime/-/releases/download/v1.0.0/other.tar.gz',target.urls[0]]])
+  assert.throws(()=>selectRemoteTarget({...manifest,targets:[{...target,urls}]},target.platform),/下载源无效/);
+ const stable={...manifest,targets:[{...target,urls:['https://cnb.cool/Nervlet.AgentGo/remote-runtime/-/releases/download/v1.0.0/test.tar.gz',target.urls[0]]}]};
+ assert.equal(selectRemoteTarget(stable,target.platform).urls.length,2);
+ const dev=loadEts('entry/src/main/ets/shared/model/RuntimeEnvironment.ets',{'BuildProfile':{BUNDLE_NAME:'com.nervlet.agentgo.dev'}});
+ const devApi=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',{...dependencies,'../../shared/model/RuntimeEnvironment':dev},{setTimeout,clearTimeout,setInterval,clearInterval});
+ assert.throws(()=>devApi.selectRemoteTarget(stable,target.platform),/下载源无效/);
+});
+test('system downloader shell verifies size/hash and falls back between fixed sources',async()=>{
+ const base=await fs.mkdtemp(path.join(os.tmpdir(),'agentgo-direct-download-'));
+ try{
+  const bin=path.join(base,'tools');await fs.mkdir(bin);const payload=path.join(base,'payload');await fs.writeFile(payload,'verified runtime');
+  await fs.writeFile(path.join(bin,'curl'),'#!/bin/sh\nsource=""; output=""\nwhile test "$#" -gt 0; do if test "$1" = --output; then shift; output="$1"; fi; source="$1"; shift; done\nprintf "%s\\n" "$source" >> "$RUNTIME_CALLS"\ncase "$source" in *first*) printf bad > "$output";; *) cp "$RUNTIME_PAYLOAD" "$output";; esac\n',{mode:0o700});
+  const archive=path.join(base,'incoming',"download's file.tar.gz"),bytes=await fs.readFile(payload);
+  const item={...target,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),urls:['https://cnb.cool/first','https://github.com/second']};
+  const script=api.remoteDownloadScript(base,archive,item);
+  assert.equal(spawnSync('/bin/sh',['-n'],{input:script,encoding:'utf8'}).status,0);
+  const result=spawnSync('/bin/sh',['-c',script],{encoding:'utf8',env:{...process.env,PATH:bin+':/usr/bin:/bin',RUNTIME_PAYLOAD:payload,RUNTIME_CALLS:path.join(base,'calls')}});
+  assert.equal(result.status,0,result.stderr);assert.match(result.stdout,/NERVLET_DOWNLOAD_V2\nready/);
+  assert.deepEqual(await fs.readFile(archive),bytes);assert.equal((await fs.readFile(path.join(base,'calls'),'utf8')).trim().split('\n').length,2);
+  const bad=spawnSync('/bin/sh',['-c',api.remoteDownloadScript(base,path.join(base,'incoming','bad.tar.gz'),{...item,sha256:'0'.repeat(64)} )],{encoding:'utf8',env:{...process.env,PATH:bin+':/usr/bin:/bin',RUNTIME_PAYLOAD:payload,RUNTIME_CALLS:path.join(base,'calls')}});
+  assert.equal(bad.status,0,bad.stderr);assert.match(bad.stdout,/unavailable/);await assert.rejects(fs.access(path.join(base,'incoming','bad.tar.gz')));
+ }finally{await fs.rm(base,{recursive:true,force:true});}
 });

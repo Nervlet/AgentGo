@@ -39,6 +39,16 @@ jobs:
       - id: plan
         name: Validate event and version
         run: node scripts/ci/release-plan.mjs
+      - name: Check runtime publishing credentials before starting a build
+        env:
+          RUNTIME_GITHUB_TOKEN: ${{ secrets.RUNTIME_GITHUB_TOKEN }}
+          CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
+          PRODUCT: ${{ steps.plan.outputs.product }}
+        run: |
+          test -n "$RUNTIME_GITHUB_TOKEN" || { echo 'Missing RUNTIME_GITHUB_TOKEN (Contents read/write on Nervlet/AgentGo-runtime only)'; exit 1; }
+          if [ "$PRODUCT" = default ]; then
+            test -n "$CNB_RELEASE_TOKEN" || { echo 'Missing CNB_RELEASE_TOKEN'; exit 1; }
+          fi
 
   build:
     needs: plan
@@ -138,8 +148,8 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .agent-runtime-cache
-          key: runtime-macos-arm64-v1-${{ hashFiles('scripts/prepare-agent-runtime.mjs', 'scripts/prepare-mihomo-runtime.mjs', 'packages/remote/package-lock.json', 'plugins/packages/*/package-lock.json') }}
-      - name: Prepare complete bundled runtimes
+          key: runtime-macos-arm64-v2-${{ hashFiles('scripts/prepare-agent-runtime.mjs', 'scripts/prepare-mihomo-runtime.mjs', 'scripts/runtime-distribution.mjs', 'packages/remote/package*.json', 'packages/remote/src/**', 'packages/remote/skills/**', 'plugins/**', '!plugins/**/node_modules/**') }}
+      - name: Prepare downloadable runtimes and pinned manifest
         run: node scripts/prepare-agent-runtime.mjs
       - name: Configure isolated signing and CI-only app version
         env:
@@ -154,6 +164,14 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.asset-base }}
           path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Upload public runtime archives separately from the HAP
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime-${{ needs.plan.outputs.asset-base }}
+          path: runtime-assets/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -182,6 +200,15 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.asset-base }}
           path: release-assets
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: runtime-${{ needs.plan.outputs.asset-base }}
+          path: runtime-assets
+      - name: Publish immutable runtimes before releasing the HAP
+        env:
+          RUNTIME_GITHUB_TOKEN: ${{ secrets.RUNTIME_GITHUB_TOKEN }}
+          CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
+        run: node scripts/ci/publish-runtime.mjs
       - name: Publish rolling prerelease or immutable version release
         env:
           GITHUB_TOKEN: ${{ github.token }}

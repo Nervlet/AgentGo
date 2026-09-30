@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Build complete, versioned remote runtime assets. Never install dependencies on the SSH host. */
+/** Build downloadable, versioned remote runtimes. Only their pinned manifest enters the HAP. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import https from 'node:https';
@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
+import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 
 export const VERSION = '0.1.23';
 export const NODE_VERSION = '22.23.0';
@@ -238,13 +239,14 @@ export function manifestFor(targets) {
     if (!TARGETS[entry.platform] || !/^remote\/[A-Za-z0-9._-]+\.tar\.gz$/.test(entry.asset) || !/^[a-f0-9]{64}$/.test(entry.sha256) || !Number.isSafeInteger(entry.size) || entry.size<=0)
       throw Error('Invalid runtime manifest entry');
   }
-  return {format:1,version:VERSION,targets};
+  return clientRuntimeManifest({format:2,version:VERSION,targets});
 }
 export function parseArgs(args) {
-  const options={platforms:Object.keys(TARGETS),cache:path.join(repo,'.agent-runtime-cache'),output:path.join(repo,'entry/src/main/resources/rawfile/remote'),npm:process.env.NERVLET_NPM || 'npm',offline:false};
+  const options={platforms:Object.keys(TARGETS),cache:path.join(repo,'.agent-runtime-cache'),output:path.join(repo,RUNTIME_DIRECTORY),npm:process.env.NERVLET_NPM || 'npm',offline:false,force:false};
   for(let i=0;i<args.length;i++) {
     const arg=args[i];
     if(arg==='--offline') {options.offline=true;continue;}
+    if(arg==='--force') {options.force=true;continue;}
     if(arg==='--help') {options.help=true;continue;}
     const key={'--node-archives':'archives','--shasums':'shasums','--cache':'cache','--output':'output','--npm':'npm','--platforms':'platforms'}[arg];
     if(!key || !args[i+1] || args[i+1].startsWith('--')) throw Error('Unknown or incomplete argument: '+arg);
@@ -275,12 +277,13 @@ export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'pack
   try { await fs.access(plugins);await walk(plugins,'plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
   await include('prepare-agent-runtime.mjs',builderPath);
   await include('prepare-mihomo-runtime.mjs',path.join(repo,'scripts/prepare-mihomo-runtime.mjs'));
+  await include('runtime-distribution.mjs',path.join(repo,'scripts/runtime-distribution.mjs'));
   return hash.digest('hex');
 }
 /** Read-only release gate. No downloads, installs, or generation during ordinary HAP builds. */
 export async function validatePreparedRuntime(options={}) {
   const remote=options.remote || path.join(repo,'packages/remote');
-  const output=options.output || path.join(repo,'entry/src/main/resources/rawfile/remote');
+  const output=options.output || path.join(repo,RUNTIME_DIRECTORY);
   let manifest,pkg,lock;
   try {
     manifest=JSON.parse(await fs.readFile(path.join(output,'manifest.json'),'utf8'));
@@ -289,7 +292,7 @@ export async function validatePreparedRuntime(options={}) {
   } catch {throw Error('完整 Agent 运行包或依赖锁缺失；请先运行 node scripts/prepare-agent-runtime.mjs，或使用 --compile-only 仅检查编译');}
   const sdkVersion=validateLock(pkg,lock);
   manifestFor(manifest.targets || []);
-  if(manifest.format!==1 || manifest.version!==VERSION || manifest.nodeVersion!==NODE_VERSION || manifest.sdkVersion!==sdkVersion)
+  if(manifest.format!==2 || manifest.releaseTag!==manifestFor(manifest.targets).releaseTag || manifest.version!==VERSION || manifest.nodeVersion!==NODE_VERSION || manifest.sdkVersion!==sdkVersion)
     throw Error('Agent 运行包版本信息不匹配，请重新运行 prepare-agent-runtime.mjs');
   const digest=await runtimeSourceDigest(remote,options.builderPath || fileURLToPath(import.meta.url));
   if(manifest.sourceSha256!==digest) throw Error('Agent 运行包已陈旧：远端源码、锁文件或构建器已变化，请重新准备运行包');
@@ -304,6 +307,21 @@ export async function validatePreparedRuntime(options={}) {
   }
   return manifest;
 }
+/** The signed HAP pins sources and hashes, but never carries server executables. */
+export async function writeClientRuntimeManifest(manifest, stableTag, directory = path.join(repo,'entry/src/main/resources/rawfile/remote')) {
+  await fs.mkdir(directory,{recursive:true});
+  const retired=path.join(repo,'.agent-runtime-cache/retired');
+  await fs.mkdir(retired,{recursive:true});
+  for(const name of await fs.readdir(directory)) {
+    if(/^nervlet-remote-[A-Za-z0-9.-]+-[a-f0-9]{12}\.tar\.gz$/.test(name))
+      await fs.rename(path.join(directory,name),path.join(retired,name));
+  }
+  const descriptor=clientRuntimeManifest(manifest,stableTag);
+  const temporary=path.join(directory,'manifest.json.partial');
+  await fs.writeFile(temporary,JSON.stringify(descriptor,null,2)+'\n');
+  await fs.rename(temporary,path.join(directory,'manifest.json'));
+  return descriptor;
+}
 export async function prepare(options) {
   const source=path.join(repo,'packages/remote');
   let pkg,lock;
@@ -311,6 +329,16 @@ export async function prepare(options) {
   catch {throw Error('packages/remote/package.json and a complete package-lock.json are required; no runtime assets generated');}
   const sdkVersion=validateLock(pkg,lock);
   const sourceDigest=await runtimeSourceDigest(source);
+  // Reuse verified bytes for the same source, including CI retries. Repacking identical
+  // npm files with different timestamps must not silently change a stable mirror's identity.
+  if(!options.force) {
+    let prepared;
+    try { prepared=await validatePreparedRuntime({output:options.output,platforms:options.platforms}); } catch { /* Missing/stale cache is rebuilt. */ }
+    if(prepared && prepared.targets.map(target=>target.platform).sort().join(',')===options.platforms.slice().sort().join(',')) {
+      await writeClientRuntimeManifest(prepared);
+      return prepared;
+    }
+  }
   const npmVersion=(await command(options.npm,['--version'],repo,process.env,true)).trim();
   if(Number(npmVersion.split('.')[0])<11) throw Error('Runtime package builder requires npm >= 11 for explicit target os/cpu/libc installation');
   const daemon=await fs.readFile(path.join(source,'src/daemon.mjs'),'utf8');
@@ -378,9 +406,7 @@ export async function prepare(options) {
     const temporaryManifest=path.join(options.output,'manifest.json.partial');
     await fs.writeFile(temporaryManifest,JSON.stringify(manifest,null,2)+'\n');
     await fs.rename(temporaryManifest,path.join(options.output,'manifest.json'));
-    // Historical content-addressed archives are build backups, not HAP resources.
-    // Retain them in the cache after publishing the new manifest to avoid shipping
-    // every previous release (and every intermediate build) on the phone.
+    // Keep only this release in the upload directory. Historical archives stay in the build cache.
     const keep=new Set(manifest.targets.map(target=>path.basename(target.asset)));
     const retired=path.join(options.cache,'retired');
     await fs.mkdir(retired,{recursive:true});
@@ -388,13 +414,14 @@ export async function prepare(options) {
       if(/^nervlet-remote-[A-Za-z0-9.-]+-[a-f0-9]{12}\.tar\.gz$/.test(name) && !keep.has(name))
         await fs.rename(path.join(options.output,name),path.join(retired,name));
     }
+    await writeClientRuntimeManifest(manifest);
     return manifest;
   } finally {await fs.rm(stage,{recursive:true,force:true});}
 }
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   try {
     const options=parseArgs(process.argv.slice(2));
-    if(options.help) console.log('Usage: node scripts/prepare-agent-runtime.mjs [--platforms darwin-arm64,linux-x64] [--node-archives DIR --shasums FILE] [--offline] [--cache DIR] [--output DIR] [--npm PATH]\nLocal archives and SHASUMS must come from the trusted official Node '+NODE_VERSION+' release. --offline also requires a populated npm cache.');
+    if(options.help) console.log('Usage: node scripts/prepare-agent-runtime.mjs [--platforms darwin-arm64,linux-x64] [--node-archives DIR --shasums FILE] [--offline] [--force] [--cache DIR] [--output DIR] [--npm PATH]\nLocal archives and SHASUMS must come from the trusted official Node '+NODE_VERSION+' release. --offline also requires a populated npm cache.');
     else {const manifest=await prepare(options);console.log('Prepared Nervlet Remote '+manifest.version+': '+manifest.targets.map(t=>t.platform).join(', '));}
   } catch(error) {console.error('Agent runtime preparation failed: '+error.message);process.exitCode=1;}
 }
