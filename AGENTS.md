@@ -1,31 +1,21 @@
-# NervletSSH 项目约定
+# AgentGo
 
-## AgentGo 界面设计约定
+## Development
 
-- **主要依据**：[HarmonyOS 设计规范](https://developer.huawei.com/consumer/cn/design/)及其[折叠屏设计原则](https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/design-principles-0000001957023989)。组件状态参考 [Material Design 3](https://m3.material.io/)，统一变量的组织方式参考 [Fluent 2 design tokens](https://fluent2.microsoft.design/design-tokens)。平台导航、键盘、安全区域和无障碍行为优先遵循鸿蒙原生能力。
-- 下列尺寸是 **AgentGo 项目取值**，不是上述官方规范的强制数值。样板用于评审；没有要求改版时，不批量替换现有页面，也不重新引入已被用户撤回的设计。
-- 尺寸统一从 `entry/src/main/ets/shared/model/ComponentMetrics.ets` 取值。常用间距为 4 / 8 / 12 / 16 / 24 / 32 vp；页面侧边距 20 vp，容器内边距 14 vp；正文 14 fp、标签 15 fp、说明 12 fp、页标题 19 fp。终端与代码等专用阅读区沿用各自的字体设置。
-- 颜色使用资源中的语义名称（背景、正文、次要文字、边框、成功、警告、错误），主色遵循 App 外观选择。不在业务页面另写一套深浅色值，也不用降低整个控件透明度代替清晰的禁用状态。
-- 图标统一使用 `WorkbenchIcon` 或平台图标。常用图标 16 / 20 vp、统一线宽；品牌图标使用 `ProviderIcon` / `AppBrand`；插件标识通过 `PluginIcon` 复用已登记的开源 SVG，并保留来源与许可证。纯图标按钮要有明确的无障碍名称，点击区域至少 44 × 44 vp；增加内容密度时优先减少容器留白，保留触控区域。
-- 页面只保留一个主标题。名称、值、状态、说明各有固定层级；相同状态不在标题、卡片和页脚重复呈现。说明靠近对应字段，必填条件和阻塞错误直接可见，背景知识按需展开。
-- 服务概览等独立对象可以使用卡片；连续设置项使用同组行和浅分隔线，表单以字段与分组标题组织。不要把每行都包成卡片，不嵌套卡片，不用大面积彩色背景强调普通选项。
-- 同一操作组只设一个强调色主操作；次要操作使用中性按钮，低频操作使用文字或菜单。保存、验证和删除的语义要分开：有改动才可保存，验证有明确目标和反馈，删除需要说明实际影响并确认。
-- 输入框保留可见字段标签，不能只靠 placeholder。密码显隐按钮放在输入框内部尾侧，给文字预留宽度，并保留完整触控区域。覆盖默认、聚焦、禁用、处理中、错误和成功状态；错误显示在对应字段附近；保存失败保留草稿。视觉样板中的动作只改示例状态，不调用真实模型、SSH 或凭据接口。
-- 临时设计预览在评审完成后按需清理；浏览器预览只用于视觉评审，不能替代 ArkUI 真机验收。
-- 修改组件时同时检查深浅色、320 vp 起的窄宽度、大字号、长名称、键盘焦点和宽窄屏切换。复用共享组件；确需特例时说明具体场景，不凭单页观感新增一套样式。
+- Keep changes focused. Reuse existing modules and shared components; do not redesign unrelated screens or restore rejected designs.
+- This project is pre-release. Implement current formats directly; add legacy compatibility or migration code only when explicitly requested.
+- Use [README.md](README.md) for setup and build commands, and [packages/remote/protocol.md](packages/remote/protocol.md) for the remote protocol.
 
-## 折叠屏交互原则
+## UI and adaptive layout
 
-- **折叠设备展开、拥有足够可用宽度时，界面优先采用左右分屏布局。** 不应仅把手机的单列页面横向拉宽，或把内容放在大面积空白中间。
-- 有清晰层级的页面优先采用「左侧导航 / 列表，右侧内容 / 配置」结构；左窄右宽，主要空间留给当前工作内容。例如设置页左侧显示一级设置选项，右侧显示对应配置及详情。
-- 折起后的窄屏采用单页逐级进入、返回的导航；展开后恢复左右分屏。根据当前窗口的可用宽度适配，也应适用于横竖屏和分屏窗口，不以设备型号或屏幕高度作为布局依据。
-- 折起、展开或调整窗口大小只改变布局，不应重置当前选项、正在编辑的表单、子页面、滚动位置或 SSH 会话，也不能隐式进入全屏模式。
-- 左右区域的职责和返回路径要明确：一级选项切换右侧内容，详情返回所属列表，退出设置返回原来的工作区。避免重复导航栏、重复标题以及过大的顶部 / 底部占位。
-- 应按可用空间合理限制左栏宽度与表单阅读宽度，保持主要操作易于触达；视觉紧凑不能以缩小必要的触控区域为代价。
-- 修改相关页面时，检查展开、折起，以及停留在详情 / 编辑页时切换形态的表现。
+- Follow [HarmonyOS design guidance](https://developer.huawei.com/consumer/cn/design/) and native navigation, keyboard, safe-area, and accessibility behavior.
+- Reuse [ComponentMetrics](entry/src/main/ets/shared/model/ComponentMetrics.ets), semantic color resources, and existing icon/brand components. Retain third-party icon attribution and licenses.
+- Keep titles, states, and actions clear without duplicate information. Use visible field labels and inline errors; preserve drafts on failure. Icon buttons need accessible names and at least 44 × 44 vp touch targets.
+- Adapt to available window width: navigation/list beside content on wide screens; sequential pages on narrow screens.
+- Folding or resizing must preserve the current page, selection, drafts, scroll position, and SSH sessions. Never enter fullscreen implicitly.
 
-## 快速迭代阶段的文档约定
+## Verification and documentation
 
-- 当前阶段不主动新建设计文档、调研报告或逐轮验证记录；除非用户明确要求，不创建 `docs/` 下的文件。
-- 构建和测试日志保存在临时目录或已被 Git 忽略的产物目录，验证结果直接在回复中简述。
-- 保留并按需维护 `AGENTS.md`、README、协议说明、许可证及第三方声明，不将业务代码和测试混入文档清理。
+- Run checks relevant to the change. For UI changes, verify on a real HarmonyOS device: narrow/wide layouts and folding while a detail or edit page is open. Check themes, large text, long names, and keyboard focus as applicable. Browser previews do not replace device verification; report anything not verified.
+- Keep build/test logs in temporary or ignored directories and summarize results in the response. Do not create design reports, per-iteration verification documents, or files under `docs/` unless requested.
+- Maintain AGENTS.md, README, protocol documentation, licenses, and third-party notices. Documentation cleanup must not remove application code or tests.
