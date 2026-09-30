@@ -72,6 +72,10 @@ test('real Pi discovers metadata but only expands the bundled instructions on sk
  assert.ok(invoked.startsWith(`<skill name="${name}"`));
  assert.ok(invoked.includes(skill));
  assert.ok(invoked.endsWith('Build the selected app.'));
- const reference=fs.readFileSync(new URL(`../skills/${name}/references/agentgo-self-hosting.md`,import.meta.url),'utf8').trim();
- assert.ok(!requests.flatMap(request=>request.messages.map(text)).join('\n').includes(reference));
+ const references=new URL(`../skills/${name}/references/`,import.meta.url);
+ const messages=requests.flatMap(request=>request.messages.map(text)).join('\n');
+ for(const file of fs.readdirSync(references).filter(file=>file.endsWith('.md'))){
+  const reference=fs.readFileSync(new URL(file,references),'utf8').trim();
+  assert.ok(!messages.includes(reference),`${file} must remain available on demand rather than being injected into every invocation`);
+ }
 });

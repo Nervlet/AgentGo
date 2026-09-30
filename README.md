@@ -43,6 +43,12 @@
 
 “测试已保存通路”仅验证 WSS 与 SSH 握手，不发送 SSH 登录凭据、不自动接受指纹。终端、远端 Agent、exec、SFTP 和端口映射共用接入层；配置修改或停用只影响新连接，失败不回退直连。网络断开需要新建 SSH 连接，原终端不能透明续接；远端 Agent 仍按原恢复协议接续任务。本版不提供 Cloudflare 浏览器登录、自动创建 Tunnel 或伴侣安装，真实 Cloudflare 和鸿蒙真机兼容性仍需验收。
 
+## 使用 AgentGo 开发鸿蒙应用
+
+在自己的鸿蒙项目会话中，从 Skills 入口选择英文 Skill `harmonyos-remote-development`，或输入 `/skill:harmonyos-remote-development` 并附上需求。它面向用户创建或修改自己的应用，覆盖远程 SDK 准备、构建签名、反向端口映射、HDC 安装和真机检查；工具链版本、包名、构建目标与签名均从用户所选项目确定。
+
+Skill 随远程组件分发，模型默认只看到名称与描述，调用时展开正文，环境准备和设备连接参考按需读取。项目同名 Skill 优先于机器级，机器级优先于内置版本；全局助手当前不加载远程 Skills。
+
 ## 开发与构建
 
 目标 HarmonyOS 6.1 / API 23，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、DevEco Studio 或官方 Command Line Tools 6.1、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本会把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。
@@ -67,8 +73,6 @@ node scripts/build-hap.mjs
 `default` 产品仍为 `com.nervlet.agentgo`；`dev` 产品为 `com.nervlet.agentgo.dev`，桌面显示 **AgentGo Dev**，可与稳定版共存。两者复用源码，本地数据和凭据独立；Dev 默认关闭会员接入，不用于测试稳定版的华为账号或支付。已有 `build-profile.json5` 需要从示例补入 `dev` 产品及 `entry@dev` 关联，保留原签名配置。
 
 正式版使用远程 `~/.agentgo/remote`，Dev 使用 `~/.agentgo-dev/remote`，分别保存运行组件、会话、插件设置和后台任务，并连接各自的守护进程。机器级指令、Skills 和快捷命令在正式版使用 `~/.pi/agent`，Dev 使用 `~/.agentgo-dev/.pi/agent`；Dev 不自动复制正式版历史或凭据。项目目录里的 `AGENTS.md`、`.pi` 和源码仍属于所选项目，两个 Agent 并行修改时应使用不同 Git worktree。
-
-远程项目会话内置英文 Skill `harmonyos-remote-development`：可从 Skills 入口选择，或输入 `/skill:harmonyos-remote-development`，后面附上开发需求。它覆盖 SDK 准备、构建签名、反向端口映射、HDC 安装和真机检查；开发 AgentGo 本身时按需读取 Dev 自举说明。模型默认只看到名称与描述，调用时展开正文。Skill 随远程组件分发，项目同名 Skill 优先于机器级，机器级优先于内置版本；全局助手当前不加载远程 Skills。
 
 用稳定版连接构建机器，在右侧「端口」新增 **远程** 映射：远程监听 `127.0.0.1:13379`，手机侧目标填写开发者选项当前显示的无线调试 IP 和端口，保持「允许外部访问」关闭。无线调试地址变化后需更新规则；首次 HDC 连接需在手机确认构建机器的授权。
 

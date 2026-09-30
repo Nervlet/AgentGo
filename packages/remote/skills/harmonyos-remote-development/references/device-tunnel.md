@@ -1,5 +1,7 @@
 # Device Tunnel and Verification
 
+Use this reference to install and test the user's target app. Run HDC on the selected SSH build host; the phone runs AgentGo and the target app.
+
 ## Reverse SSH forwarding
 
 The connection path is:
@@ -11,7 +13,7 @@ HDC on the build host
   -> phone's current wireless-debugging IP and port
 ```
 
-In AgentGo's Ports pane for the selected SSH machine, reuse or create a **remote** forwarding rule. Use the phone's currently displayed wireless-debugging address; the port can change when wireless debugging restarts.
+Have the user enable wireless debugging in the phone's developer settings if needed. In AgentGo's Ports pane for the selected SSH machine, reuse or create a **remote** forwarding rule. Use the phone's currently displayed wireless-debugging address; the port can change when wireless debugging restarts.
 
 | Field | Value |
 | --- | --- |
