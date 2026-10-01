@@ -115,8 +115,8 @@ export struct AgentAccountsPage {
     return { id: this.selectedId, provider: this.provider, baseUrl: this.baseUrl, config: copyAgentProviderConfig(this.config) };
   }
   private editorStatus(): EditorStatus {
-    return { dirty: this.page === 'codex' ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0),
-      busy: this.busy || (this.page === 'codex' && this.codexEditor.busy) };
+    return { dirty: (this.page === 'codex' || this.page === 'chatgpt') ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0),
+      busy: this.busy || ((this.page === 'codex' || this.page === 'chatgpt') && this.codexEditor.busy) };
   }
   private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
   private dismissKeyboard(): void {
@@ -145,7 +145,7 @@ export struct AgentAccountsPage {
   private discardAndLeave(): void {
     const request = this.pendingLeave; const target = this.pendingPage;
     this.pendingLeave = 0; this.pendingPage = ''; this.leaveConfirm = false; this.apiKey = '';
-    if (this.page === 'codex') { this.codexDiscard++; this.codexEditor = { dirty: false, busy: false }; }
+    if ((this.page === 'codex' || this.page === 'chatgpt')) { this.codexDiscard++; this.codexEditor = { dirty: false, busy: false }; }
     if (request > 0) this.onLeaveAllowed(request);
     else if (target) this.open(target);
     else this.performBack();
@@ -170,6 +170,9 @@ export struct AgentAccountsPage {
   private open(target: string): void {
     if (this.page === 'list' || this.page === 'catalog') this.detailOrigin = this.page;
     if (target === 'openai-codex') { this.page = 'codex'; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
+    if (target === 'openai-chatgpt' || (target === 'openai' && this.configured('openai')?.authType === 'oauth')) {
+      this.page = 'chatgpt'; this.apiKey = ''; this.error = ''; this.notice = ''; this.reportEditorState(); return;
+    }
     if (!validAgentProvider(target)) return;
     const provider = target as AgentProvider;
     const changedProvider = this.page !== 'list' && provider !== this.provider;
@@ -304,7 +307,7 @@ export struct AgentAccountsPage {
           Row() {
             StatusBadge({ label: this.providerStatus(profile.id), tone: this.configured(profile.id)?.validation === 'failed' ? 'error' : this.configured(profile.id) ? 'success' : 'neutral' })
           }.layoutWeight(1)
-          Text('API Key').fontSize(12).fontColor($r('app.color.text_muted'))
+          Text(profile.id === 'openai' ? this.configured(profile.id)?.authType === 'oauth' ? 'ChatGPT' : 'Key / ChatGPT' : 'API Key').fontSize(12).fontColor($r('app.color.text_muted'))
         }.width('100%').constraintSize({ minHeight: 24 })
       }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
     }.id('agent-provider-' + profile.id).width('100%').padding(0).borderRadius(ComponentMetrics.surfaceRadius)
@@ -405,6 +408,11 @@ export struct AgentAccountsPage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private editor() {
+    if (this.provider === 'openai') {
+      FormAction({ actionId: 'openai-use-chatgpt', label: '使用 ChatGPT 登录', icon: 'link', available: !this.busy && !this.leaveConfirm,
+        onAction: (): void => this.tryLeave(0, 'openai-chatgpt') })
+      Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+    }
     this.authenticationFields()
     Column({ space: ComponentMetrics.spaceXs }) {
       FormField({ fieldId: 'agent-account-base-url', label: this.profile().baseUrlRequired ? '服务地址 · 必填' : '服务地址',
@@ -478,9 +486,9 @@ export struct AgentAccountsPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.page === 'catalog' ? '添加模型服务' : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : '模型服务',
-        provider: this.page === 'detail' ? this.provider : this.page === 'codex' ? 'openai-codex' : '',
-        description: this.page === 'detail' || this.page === 'codex' ? '' : this.page === 'catalog' ? '选择供应商，通过 API Key 或账号授权接入。' : '管理已配置的模型服务与访问凭据。',
+      SettingsHeader({ title: this.page === 'catalog' ? '添加模型服务' : this.page === 'chatgpt' ? 'OpenAI · ChatGPT' : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : '模型服务',
+        provider: this.page === 'detail' ? this.provider : this.page === 'chatgpt' ? 'openai' : this.page === 'codex' ? 'openai-codex' : '',
+        description: this.page === 'detail' || (this.page === 'codex' || this.page === 'chatgpt') ? '' : this.page === 'catalog' ? '选择供应商，通过 API Key 或账号授权接入。' : '管理已配置的模型服务与访问凭据。',
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.editorStatus().busy && !this.leaveConfirm,
         actionLabel: this.page === 'list' ? '添加服务' : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
       if (this.leaveConfirm) {
@@ -494,7 +502,7 @@ export struct AgentAccountsPage {
           }.width('100%')
         }.padding(12).width('100%').alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.panel_background'))
       }
-      if (this.page === 'codex' && this.error) {
+      if ((this.page === 'codex' || this.page === 'chatgpt') && this.error) {
         Row({ space: 8 }) {
           Text(this.error).fontSize(12).fontColor($r('app.color.error_color')).layoutWeight(1)
           Button('重试', { type: ButtonType.Normal }).height(44).backgroundColor(Color.Transparent).fontColor(this.accent)
@@ -503,12 +511,12 @@ export struct AgentAccountsPage {
       }
       Row() {
         Scroll(this.page === 'catalog' ? this.catalogScroller : this.listScroller) { this.providerList() }.id('agent-providers-list').width('100%').height('100%')
-          .visibility(this.page !== 'detail' && this.page !== 'codex' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
+          .visibility(this.page !== 'detail' && this.page !== 'codex' && this.page !== 'chatgpt' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
         if (this.page === 'detail') this.content()
-        CodexAccountPanel({ accounts: this.items, hosts: this.hosts, viewportWidth: this.viewportWidth, discardRequest: this.codexDiscard, blocked: this.leaveConfirm,
+        CodexAccountPanel({ publicApi: this.page === 'chatgpt', accounts: this.items, hosts: this.hosts, viewportWidth: this.viewportWidth, discardRequest: this.codexDiscard, blocked: this.leaveConfirm,
           onEditorState: (status: EditorStatus): void => { this.codexEditor = status; this.reportEditorState(); },
           onChanged: (): void => this.codexChanged(), onDeleted: (id: string): void => this.onDeleted(id) })
-          .width(this.page === 'codex' ? '100%' : 0).height('100%').visibility(this.page === 'codex' ? Visibility.Visible : Visibility.None)
+          .width((this.page === 'codex' || this.page === 'chatgpt') ? '100%' : 0).height('100%').visibility((this.page === 'codex' || this.page === 'chatgpt') ? Visibility.Visible : Visibility.None)
       }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
     }.id('agent-accounts-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

@@ -11,6 +11,7 @@ Remote is an owner-only Unix-socket service reached through an SSH exec channel 
 - src/run-service.mjs and worker-leases.mjs: one run per session, at most three workers, overlapping workspace exclusion, stop and worker-exit coordination.
 - src/worker.mjs and worker-runtime.mjs: isolated worker lifecycle and translation of Pi events into the App protocol.
 - src/pi-adapter.mjs: the only coding-agent SDK integration point; isolated settings, credentials and session files.
+- src/mcp.mjs: Pi built-in Codemode, tool discovery, and machine-owned MCP configuration.
 - src/session-resources.mjs and instructions.mjs: bounded Markdown resources and machine/project instructions.
 - src/plugins.mjs: bundled plugin registry, proxy lifecycle and inline Pi extension factories.
 
@@ -22,9 +23,9 @@ Runtime archives are built outside the HAP in `.agent-runtime-cache/releases/`. 
 
 Bootstrap first downloads on the authenticated SSH host using system HTTPS tools, without relying on Node or the proxy being installed. A definite source-download failure falls back to the phone's bounded disk cache and chunked, resumable SSH upload. Phone downloads use the configured proxy, bounded HTTPS redirects and Range validation; both phone and host verify the pinned SHA-256. Installation retains its atomic publication and idle-only daemon switch. A missing network source never substitutes a newer incompatible runtime. CNB capacity cleanup removes only old owned stable mirrors after verifying the immutable GitHub backup, never installed server trees or session data.
 
-Both Pi dependencies are exactly pinned to 0.87.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v0.87.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
+Both Pi dependencies are exactly pinned to 0.99.1 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v0.99.1 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
 
-- https://github.com/earendil-works/pi/tree/v0.87.0/packages/coding-agent
+- https://github.com/earendil-works/pi/tree/v0.99.1/packages/coding-agent
 - https://pi.dev/docs/latest/sdk
 - https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 
@@ -56,19 +57,40 @@ server.shutdownIfIdle rejects active tasks and recovering worker leases. Install
 
 ## Credentials and resources
 
-The App supplies an explicit API Key, or a short-lived OAuth access token for the OAuth-only openai-codex provider. It travels inside SSH and local IPC, is not placed in argv, control state, credential files or tool environment, and disappears when the per-run worker exits. Inherited model environment, NODE_OPTIONS, old Pi auth.json/models.json and user packages are excluded. Known-Key redaction also covers split streaming tokens and finalized Pi messages. This protects application storage; it does not isolate the task from a trusted SSH account's OS privileges or hide process memory from that account.
+The App supplies an explicit API Key, or a short-lived OAuth access token for `openai-codex` or `openai` Sign in with ChatGPT. It travels inside SSH and local IPC, is not placed in argv, control state, credential files or tool environment, and disappears when the per-run worker exits. Inherited model environment, NODE_OPTIONS, old Pi auth.json/models.json and user packages are excluded. Known-Key redaction also covers split streaming tokens and finalized Pi messages. This protects application storage; it does not isolate the task from a trusted SSH account's OS privileges or hide process memory from that account.
 
-Only inline maintained extension factories load. An isolated resource loader explicitly receives bounded Markdown skills and prompts from the project's .pi/ directory and the selected environment's machine resource directory (see above), plus bundled skills from this package's skills/ directory. Skill precedence is project, machine, then bundled. The same catalog drives model discovery and the App's Skills picker. Only skill metadata is included for discovery; explicit `/skill:name` invocation expands the entrypoint, and reference files are read as needed. Machine AGENTS.md and project AGENTS.md are loaded as bounded UTF-8 text. Project settings, package manifests and external extensions are not executed or automatically installed. Remote OAuth login/refresh and remote credential persistence are not implemented.
+Only inline maintained extension factories load. An isolated resource loader explicitly receives bounded Markdown skills and prompts from the project's .pi/ directory and the selected environment's machine resource directory (see above), plus bundled skills from this package's skills/ directory. Skill precedence is project, machine, then bundled. The same catalog drives model discovery and the App's Skills picker. Only skill metadata is included for discovery; explicit `/skill:name` invocation expands the entrypoint, and reference files are read as needed. Machine AGENTS.md and project AGENTS.md are loaded as bounded UTF-8 text. Project settings, package manifests and external extensions are not executed or automatically installed. Model OAuth login/refresh and model credential persistence remain phone-owned; MCP credentials use their separate Pi store described below.
 
 The bundled English `harmonyos-remote-development` skill helps AgentGo users create, change, build, sign, and test their own HarmonyOS apps on an SSH host. SDK setup and HDC device access through reverse SSH forwarding use the user's selected project and environment, with no dependency on AgentGo's source repository or maintainer scripts. Skills and their references are included in both the runtime archive and its source fingerprint; changing them requires preparing a new runtime bundle.
 
-All 40 API-Key-capable providers in the pinned Pi SDK and the OAuth-only `openai-codex` provider are available through `src/provider-catalog.mjs`; arbitrary OpenAI-compatible providers are excluded. Pi's native protocol, reasoning, limits, authentication headers and model-specific endpoints remain intact. An empty optional endpoint keeps the native model endpoint. Azure requires an explicit resource endpoint and supports deployment/API-version configuration; Cloudflare requires account/gateway identifiers; Bedrock uses a bearer key and explicit region; Vertex uses its Express API Key path. These public configuration fields are scoped to the request, while the key stays in memory. Providers such as GitHub Copilot still require the token type accepted by their native API; ordinary GitHub personal access tokens are not a replacement.
+All 40 chat-capable API Key providers in the pinned Pi SDK and the OAuth-only `openai-codex` provider are available through `src/provider-catalog.mjs`; arbitrary OpenAI-compatible providers and classifier-only providers such as TypeSafe are excluded. Pi's native protocol, reasoning, limits, authentication headers and model-specific endpoints remain intact. An empty optional endpoint keeps the native model endpoint. Azure requires an explicit resource endpoint and supports deployment/API-version configuration; Cloudflare requires account/gateway identifiers; Bedrock uses a bearer key and explicit region; Vertex uses its Express API Key path. These public configuration fields are scoped to the request, while the key stays in memory. Providers such as GitHub Copilot still require the token type accepted by their native API; ordinary GitHub personal access tokens are not a replacement.
 
 Codex uses only `https://chatgpt.com/backend-api` and the pinned Pi Codex model catalog. The App must require the `credentials.oauth.openai-codex` hello capability before sending OAuth credentials. Its credential envelope is `{apiKey,authType:"oauth",accountId,expiresAt}`, where `apiKey` is the access token and `expiresAt` is Unix time in milliseconds. Refresh tokens and additional credential fields are rejected. JWT shape, account association and the earlier of JWT/broker expiry are checked before worker creation and each subsequent request; OpenAI verifies token authenticity. Pi's native Codex transport and headers are retained, with a per-worker auth adapter for the phone-managed token because the OAuth-only provider does not accept `setRuntimeApiKey` by itself. SSE is explicit so the installed app proxy transport also covers Codex; redirects are rejected. No token is written to auth files or session files. The phone refreshes before each new run or manual compaction. Steering/follow-up messages reuse that run's access token; a long run can fail when it expires and must be restarted with refreshed phone credentials. The remote never refreshes tokens.
+
+OpenAI Sign in with ChatGPT uses the same short-lived credential envelope, gated by `credentials.oauth.openai`. It accepts only `https://api.openai.com/v1/responses`, forces streaming with `store: false`, rejects redirects, and uses the phone-validated account identity and expiry. It does not reuse Codex device tokens. Dynamic client registration, PKCE, ID-token verification, model permissions and token rotation belong to the phone. See [OpenAI sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) and [inference requirements](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference).
 
 Radius retrieves its authenticated model directory only when selected, with a 12-second timeout and 1 MiB response limit. Its automatic model selection uses the returned model's endpoint and reasoning capabilities. Directory and inference endpoints are validated before sending credentials. Listing and fetch-based generation reject redirects, and the Bedrock adapter uses its native HTTP transport without redirect forwarding.
 
 Credential checks use documented non-generation model-list requests. An absent model or alias is reported separately from authentication, and providers without a listing endpoint remain unverified without blocking save or execution. The native App catalog is generated with `node scripts/sync-agent-providers.mjs`; `--check` verifies it still matches the pinned Pi models and provider endpoints.
+
+## MCP and Codemode
+
+Pi's built-in MCP, Codemode and tool-search extensions load alongside the maintained App extensions. Servers are read from `<resourceHome>/.pi/agent/mcp.json` (normally `~/.pi/agent/mcp.json`; Dev uses its own resource home). For example:
+
+```json
+{
+  "mcpServers": {
+    "docs": { "url": "https://example.com/mcp" },
+    "local": { "command": "/absolute/path/to/node", "args": ["/absolute/path/to/server.mjs"] }
+  }
+}
+```
+
+HTTP uses Streamable HTTP; legacy SSE is unsupported. Stdio commands run as the SSH user. Only machine configuration is loaded: opening a project's `.pi/mcp.json` cannot start commands. Configure explicit absolute paths and any required environment in the server entry because workers discard inherited provider secrets. A changed configuration takes effect in the next run. MCP connections and child processes close when the run ends.
+
+Default tool exposure is `codemode`: the model discovers declarations and calls tools inside QuickJS; `deferred` enables Pi's `tool_search`, while `direct` exposes the server tools immediately. Existing coding tools remain active. Script calls follow Pi's normal tool pipeline; completed operations are not rolled back if a later call fails.
+
+Remote MCP OAuth uses Pi's separate machine `mcp-auth.json` and refresh locks. AgentGo does not open an interactive remote MCP login from the phone: authorize the server on that machine using Pi first, or configure its documented Authorization header. This file is independent of the phone's model OAuth storage. Phone MCP settings are separate from remote configuration and are not automatically copied to SSH hosts.
 
 ## Limits and verification
 

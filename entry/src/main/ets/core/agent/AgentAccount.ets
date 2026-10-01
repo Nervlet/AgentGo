@@ -7,7 +7,7 @@ export type AgentAccountValidation = 'unverified' | 'verified' | 'failed';
 
 /** Public configuration only. API keys belong exclusively to CredentialVault. */
 export type AgentProviderConfig = AgentModelConfig;
-export interface AgentOAuthInfo { accountId: string; expiresAt: number; allowedHostIds: string[]; }
+export interface AgentOAuthInfo { accountId: string; expiresAt: number; allowedHostIds: string[]; models?: string[]; }
 export interface AgentConnectionCredential extends AgentCredential {}
 export interface AgentAccountInfo {
   authType?: 'apiKey' | 'oauth';
@@ -49,6 +49,12 @@ export function defaultAgentModel(provider: AgentProvider): string {
 
 export function agentProviderModels(provider: AgentProvider): AgentProviderModel[] {
   return AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.models ?? [];
+}
+
+export function agentAccountModels(account: AgentAccountInfo): AgentProviderModel[] {
+  const models = agentProviderModels(account.provider);
+  return account.provider === 'openai' && account.authType === 'oauth' ?
+    (account.oauth?.models ?? []).map((id: string) => models.find((model: AgentProviderModel) => model.id === id)).filter((model: AgentProviderModel | undefined): boolean => model !== undefined) as AgentProviderModel[] : models;
 }
 
 export function agentProviderHint(provider: AgentProvider): string {
@@ -149,7 +155,7 @@ export function agentCanKeepKey(input: AgentAccountInput, saved: AgentAccountInf
 
 export function copyAgentAccount(account: AgentAccountInfo): AgentAccountInfo {
   return { authType: account.authType, oauth: account.oauth ? { accountId: account.oauth.accountId,
-    expiresAt: account.oauth.expiresAt, allowedHostIds: account.oauth.allowedHostIds.slice() } : undefined,
+    expiresAt: account.oauth.expiresAt, allowedHostIds: account.oauth.allowedHostIds.slice(), models: account.oauth.models?.slice() } : undefined,
     id: account.id, provider: account.provider, baseUrl: account.baseUrl,
     config: normalizeAgentProviderConfig(account.provider, account.config),
     credentialId: account.credentialId, validation: account.validation,
@@ -166,14 +172,15 @@ export function validAgentAccount(account: AgentAccountInfo): boolean {
     !Number.isFinite(account.updatedAt) || account.updatedAt < account.createdAt ||
     !Number.isFinite(account.validatedAt) || account.validatedAt < 0) return false;
   if (account.authType !== undefined && account.authType !== 'apiKey' && account.authType !== 'oauth') return false;
-  if (account.provider === 'openai-codex') {
+  if (account.provider === 'openai-codex' || account.provider === 'openai' && account.authType === 'oauth') {
     const oauth = account.oauth;
     if (account.authType !== 'oauth' || !oauth || !/^agent-oauth-[a-zA-Z0-9-]{1,80}$/.test(account.credentialId) ||
       typeof oauth.accountId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(oauth.accountId) ||
       !Number.isSafeInteger(oauth.expiresAt) || oauth.expiresAt <= 0 || !Array.isArray(oauth.allowedHostIds) ||
       oauth.allowedHostIds.length > 100 || new Set<string>(oauth.allowedHostIds).size !== oauth.allowedHostIds.length ||
       oauth.allowedHostIds.some((id: string): boolean => typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(id) || id === 'local') ||
-      account.baseUrl !== 'https://chatgpt.com/backend-api') return false;
+      account.baseUrl !== (account.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://chatgpt.com/backend-api')) return false;
+    if (account.provider === 'openai' && (!Array.isArray(oauth.models) || !oauth.models.length || oauth.models.length > 200 || oauth.models.some((id: string) => typeof id !== 'string' || !/^[A-Za-z0-9._:/-]{1,200}$/.test(id)))) return false;
   } else if (account.authType === 'oauth' || account.oauth !== undefined) return false;
   try { normalizeAgentProviderConfig(account.provider, account.config); return normalizeAgentAccountBaseUrl(account.provider, account.baseUrl) === account.baseUrl; } catch (_) { return false; }
 }
@@ -187,7 +194,7 @@ export function agentAccountDirty(input: AgentAccountInput, saved: AgentAccountI
 
 /** Shared by the composer and sender so an implicit initial choice always matches the request. */
 export function agentSessionModelId(account: AgentAccountInfo, selected: string = ''): string {
-  return selected || defaultAgentModel(account.provider);
+  return selected || (account.provider === 'openai' && account.authType === 'oauth' ? agentAccountModels(account)[0]?.id ?? '' : defaultAgentModel(account.provider));
 }
 
 export const AGENT_THINKING_LEVELS: string[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];

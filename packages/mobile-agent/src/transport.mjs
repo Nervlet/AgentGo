@@ -1,10 +1,10 @@
 /** A Fetch-compatible stream over the native HTTPS bridge. Secrets stay in ArkTS. */
-export function createNativeFetch(send, scope, { timeoutMs = 180000 } = {}) {
+export function createNativeFetch(send, scope, { timeoutMs = 180000, idNamespace = '' } = {}) {
   const pending = new Map(); let next = 0;
   const fetch = async (input, init = {}) => {
     const request = new Request(input, init);
     if (request.signal.aborted) throw new DOMException('已停止', 'AbortError');
-    const id = scope.runId + '-http-' + (++next);
+    const id = scope.runId + '-http-' + idNamespace + (++next);
     const body = request.method === 'GET' || request.method === 'HEAD' ? '' : await request.text();
     if (request.signal.aborted) throw new DOMException('已停止', 'AbortError');
     return new Promise((resolve, reject) => {

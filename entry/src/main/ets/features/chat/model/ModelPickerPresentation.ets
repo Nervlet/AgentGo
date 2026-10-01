@@ -1,4 +1,4 @@
-import { AgentAccountInfo, agentProviderLabel, agentProviderModels } from '../../../core/agent/AgentAccount';
+import { AgentAccountInfo, agentProviderLabel, agentProviderModels, agentAccountModels } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 
 export interface ModelPickerGroup {
@@ -21,7 +21,7 @@ export function modelPickerGroups(accounts: AgentAccountInfo[], query: string): 
   const terms = query.trim().toLowerCase().split(/\s+/).filter((term: string) => term.length > 0);
   return accounts.map((account: AgentAccountInfo): ModelPickerGroup => {
     const label = agentProviderLabel(account.provider);
-    const models = agentProviderModels(account.provider).filter((model: AgentProviderModel) => {
+    const models = agentAccountModels(account).filter((model: AgentProviderModel) => {
       const haystack = (label + ' ' + account.provider + ' ' + model.id + ' ' + modelDisplayName(model.name)).toLowerCase();
       return terms.every((term: string) => haystack.includes(term));
     });

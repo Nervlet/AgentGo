@@ -1,3 +1,4 @@
+import { McpPage } from './McpPage';
 import { MembershipPage } from './MembershipPage';
 import { AboutPage } from './AboutPage';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
@@ -247,6 +248,11 @@ export struct SettingsPage {
             onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
             onClose: () => this.onBack(), onChanged: () => { this.onAccountsChanged(); },
             onVerify: (account: AgentAccountInfo) => this.onVerifyAccount(account) })
+        } else if (this.activeSettingsPage() === 'mcp') {
+          McpPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
+            leaveRequest: this.editors.mcpLeaveRequest,
+            onEditorState: (state: EditorStatus) => { this.editors.mcpEditorState = state; },
+            onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
         } else if (this.activeSettingsPage() === 'agents') {
           AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
             backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),

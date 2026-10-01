@@ -123,7 +123,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
         if (!stopping) return lastMessageError;
       } catch (error) {
         if (!stopping) return {code:error instanceof RemoteError ? error.code : 'AGENT_ERROR',message:error instanceof RemoteError ? redact(error.message,secret) : 'Agent 请求失败，请检查模型配置与远端网络'};
-      } finally { finished=true;finishText();agent?.dispose(); }
+      } finally { finished=true;finishText();await agent?.dispose(); }
     },
     async enqueue(item){
       if(inputs.some(existing=>existing.requestId===item.requestId))return;

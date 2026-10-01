@@ -1,5 +1,7 @@
+import { McpServerInfo } from '../../mcp/McpService';
 import { AgentEventData, AgentModel, AgentSnapshot } from '../AgentProtocol';
 export interface AppToolArgs {
+  serverId?: string; name?: string; url?: string;
   group?: string; kind?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
   targetId?: string; pluginId?: string; enabled?: boolean; mode?: string; subscriptionUrl?: string; subscriptionContent?: string; reuseLocalSubscription?: boolean;
   expectedRevision?: string; node?: string; content?: string;
@@ -9,10 +11,10 @@ export interface AppToolArgs {
 }
 export interface LocalAgentPacket {
   kind: string; taskId?: string; runId?: string; id?: string; type?: string; data?: AgentEventData;
-  title?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs;
+  title?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs; result?: string; error?: boolean; serverId?: string; expectedRevision?: string;
   url?: string; method?: string; headers?: Record<string, string>; body?: string;
 }
-export interface LocalToolReceipt { id: string; state: 'started' | 'completed'; result?: string; error?: boolean; }
+export interface LocalToolReceipt { id: string; kind?: string; state: 'started' | 'completed'; result?: string; error?: boolean; serverId?: string; expectedRevision?: string; }
 export interface LocalResume { originRunId: string; prompt: string; paused: boolean; }
 export interface LocalAgentRecord {
   version: number; taskId: string; accountId: string; modelId: string; thinkingLevel: string;
@@ -20,7 +22,7 @@ export interface LocalAgentRecord {
 }
 export interface LocalAgentCommand {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
-  title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean; receipts?: LocalToolReceipt[];
+  mcpServers?: McpServerInfo[]; title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean; receipts?: LocalToolReceipt[];
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }
 export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string, operationId?: string) => Promise<string>;

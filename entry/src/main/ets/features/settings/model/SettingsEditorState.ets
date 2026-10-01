@@ -14,6 +14,8 @@ export class SettingsEditorState {
   instructionsEditorState: EditorStatus = { dirty: false, busy: false };
   instructionsLeaveRequest: number = 0;
   instructionsBack: number = 0;
+  mcpEditorState: EditorStatus = { dirty: false, busy: false };
+  mcpLeaveRequest: number = 0;
   pluginsEditorState: EditorStatus = { dirty: false, busy: false };
   pluginsLeaveRequest: number = 0;
   pluginsBack: number = 0;

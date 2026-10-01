@@ -3,6 +3,7 @@ import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 interface ToolGroup { id: string; description: string; keywords: string; }
 interface DiscoveredTool { name: string; description: string; }
 const GROUPS: ToolGroup[] = [
+  {id:'mcp',description:'MCP 服务配置与外部工具发现',keywords:'mcp external tools 外部工具 外部服务'},
   {id:'sessions',description:'创建空会话、阅读、重命名、归档、置顶、停止会话',keywords:'session conversation chat 会话 对话 归档 置顶 标题 命名 pin archive'},
   {id:'projects',description:'查询机器、登记项目、创建项目',keywords:'host machine project ssh 机器 主机 项目 目录'},
   {id:'models',description:'查询已配置模型服务、切换会话模型',keywords:'model provider 模型 服务 供应商'},

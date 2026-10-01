@@ -40,7 +40,7 @@ export function installProviderFetchGuard(radiusGateway) {
 }
 
 export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credential, codexFailure) {
-  if (selection.provider === 'openai-codex') normalizeCredential(selection,credential);
+  if (credential?.authType === 'oauth') normalizeCredential(selection,credential);
   const modelsStore=new ai.InMemoryModelsStore();
   const modelRuntime=await sdk.ModelRuntime.create({credentials:new ai.InMemoryCredentialStore(),
     modelsStore,modelsPath:null,allowModelNetwork:false,refreshOnCreate:false});
@@ -104,6 +104,18 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credent
     } else {
       const fetchImpl=options.fetch ?? globalThis.fetch;
       scoped.fetch=(input,init)=>fetchImpl(input,{...init,redirect:'error'});
+    }
+    if (provider === 'openai' && credential?.authType === 'oauth') {
+      normalizeCredential(selection,credential);
+      if (requestModel.api !== 'openai-responses') fail('INVALID_MODEL','ChatGPT 登录只支持 Responses API');
+      scoped.transport='sse';
+      const guarded=scoped.fetch;
+      scoped.fetch=(input,init)=>{
+        const url=typeof input==='string'||input instanceof URL?String(input):input.url;
+        if(url!=='https://api.openai.com/v1/responses')fail('INVALID_CREDENTIAL','ChatGPT 授权不能发送到其他地址');
+        const body=JSON.parse(init.body);body.store=false;body.stream=true;
+        return guarded(input,{...init,body:JSON.stringify(body)});
+      };
     }
     return nativeStreamSimple(requestModel,context,scoped);
   };

@@ -75,6 +75,13 @@ export function normalizeCredential(model, value, now = Date.now()) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
     Object.keys(value).some(key => !['apiKey','authType','accountId','expiresAt'].includes(key)))
     fail('INVALID_CREDENTIAL', '凭据格式无效，请重新连接模型服务');
+  if (model.provider === 'openai' && value.authType === 'oauth') {
+    if (model.baseUrl !== 'https://api.openai.com/v1' || typeof value.accountId !== 'string' || !/^siwc-[A-Za-z0-9_-]{43}$/.test(value.accountId) ||
+      !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now) fail('INVALID_CREDENTIAL', 'OpenAI ChatGPT 授权无效或已过期，请在手机重新登录');
+    const key = apiKeyFrom(value);
+    if (/[\u0000-\u0020\u007f]/.test(key)) fail('INVALID_CREDENTIAL','OpenAI ChatGPT 凭据无效');
+    return {apiKey:key,authType:'oauth',accountId:value.accountId,expiresAt:value.expiresAt};
+  }
   if (model.provider !== 'openai-codex') {
     if ((value.authType !== undefined && value.authType !== 'apiKey') || value.accountId !== undefined || value.expiresAt !== undefined)
       fail('INVALID_CREDENTIAL', '此服务需要 API Key 凭据');
@@ -129,8 +136,8 @@ export async function checkCredentials(params, fetchImpl = fetch) {
     while (true) { const part = await reader.read(); if (part.done) break; size += part.value.length; if (size > 1024 * 1024) { await reader.cancel(); fail('UNSUPPORTED_VALIDATION', '模型列表响应过大'); } chunks.push(part.value); }
     body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch { fail('UNSUPPORTED_VALIDATION', '模型服务返回了无法识别的模型列表'); }
-  const entries = provider.validationApi === 'google' ? body?.models : body?.data;
+  const entries = provider.validationApi === 'google' || model.provider === 'openai' && params.credential.authType === 'oauth' ? body?.models : body?.data;
   if (!Array.isArray(entries)) fail('UNSUPPORTED_VALIDATION', '模型服务没有返回标准模型列表');
   // Authenticated listing is useful even when an alias is absent from this page.
-  return { valid: true, checkedAt: new Date().toISOString(), modelAvailable: entries.some(item => (item?.id ?? item?.name?.replace(/^models\//, '')) === model.modelId) };
+  return { valid: true, checkedAt: new Date().toISOString(), modelAvailable: entries.some(item => (item?.id ?? item?.slug ?? item?.name?.replace(/^models\//, '')) === model.modelId) };
 }

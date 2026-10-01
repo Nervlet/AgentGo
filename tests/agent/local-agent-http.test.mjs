@@ -23,6 +23,18 @@ test('native stream delivers partial output before fetch finishes, injects key o
  assert.ok(!JSON.stringify(h.events).includes('private-key'));assert.ok(!JSON.stringify(h.events).includes('secret-cookie'));
  finish();await work;assert.equal(h.events.at(-1).kind,'http.end');assert.equal(h.closed,1);
 });
+
+test('OpenAI ChatGPT requests use the exact public Responses endpoint and account model allowlist',async()=>{
+ const openai={provider:'openai',authType:'oauth',baseUrl:'https://api.openai.com/v1',oauth:{accountId:'siwc-test',models:['gpt-5.4']}};
+ const credential={apiKey:'chatgpt-native-secret',authType:'oauth',accountId:'siwc-test',expiresAt:Date.now()+60000};
+ const request={...packet,url:'https://api.openai.com/v1/responses',body:JSON.stringify({model:'gpt-5.4',store:true,stream:false})};
+ const h=harness(async events=>{events.onStatusCodeReceive(200);events.onHeaderReceive({'content-type':'text/event-stream'});return {statusCode:200};});
+ await h.http.request(request,openai,credential,h.send);
+ assert.equal(h.calls[0].headers.authorization,'Bearer chatgpt-native-secret');assert.equal(JSON.parse(h.calls[0].body).store,false);assert.equal(JSON.parse(h.calls[0].body).stream,true);
+ for(const change of [{url:'https://api.openai.com/v1/chat/completions'},{url:request.url+'?next=other'},{body:'{"model":"not-authorized"}'},{method:'GET'}])await assert.rejects(h.http.request({...request,...change},openai,credential,h.send));
+ await assert.rejects(h.http.request(request,openai,{...credential,accountId:'other'},h.send));
+ assert.equal(h.calls.length,1);assert.ok(!JSON.stringify(h.events).includes('chatgpt-native-secret'));
+});
 test('native error responses preserve HTTP status but redact provider bodies that can echo credentials',async()=>{
  for(const reportStatus of [true,false]){
   const h=harness(async events=>{if(reportStatus)events.onStatusCodeReceive(401);events.onHeaderReceive({'content-type':'text/plain'});events.onDataReceive(bytes('invalid private-key'));return {statusCode:401};});

@@ -37,6 +37,20 @@ test('restoring an interrupted mutation adds an uncertain result without repeati
 const model={id:'fake',name:'Fake',provider:'test',api:'openai-completions',baseUrl:'https://model.example/v1',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:32000,maxTokens:1000};
 function answer(content,stopReason='stop') {return {role:'assistant',content,api:model.api,provider:model.provider,model:model.id,stopReason,timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};}
 function stream(message) { const s=new AssistantMessageEventStream(); queueMicrotask(()=>{s.push({type:'start',partial:message});s.push({type:'done',reason:message.stopReason,message});s.end(message);});return s; }
+test('global Pi orchestrates App tools in QuickJS and commits parent and child receipts before continuing', {timeout:10000},async()=>{
+ const packets=[];let turns=0,runtime,finish;const done=new Promise(r=>finish=r);
+ runtime=createPhoneRuntime(packet=>{
+  packets.push(packet);
+  if(['checkpoint','tool','tool.begin','tool.end'].includes(packet.kind))queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:packet.id,result:packet.kind==='tool'?JSON.stringify({found:packet.args.query}):''}));
+  if(packet.type?.startsWith('run.'))finish(packet);
+ },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'script',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await Promise.all([tools.find_targets({query:"server-a"}),tools.find_targets({query:"server-b"})]));'}}],'toolUse'):answer([{type:'text',text:'done'}]))}});
+ runtime.receive({...scope,kind:'start',prompt:'Find two targets',context:'[]',selection:{provider:'test',modelId:'fake'}});
+ const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));
+ const children=packets.filter(p=>p.kind==='tool');assert.deepEqual(children.map(p=>p.toolCallId),['script.call-1','script.call-2']);
+ const start=packets.findIndex(p=>p.kind==='tool.begin');assert.ok(start>0);assert.ok(packets.slice(0,start).some(p=>p.kind==='checkpoint'&&p.context.includes('script')));
+ const receipt=packets.find(p=>p.kind==='tool.end');assert.equal(receipt.error,false);assert.match(receipt.result,/server-a/);assert.match(receipt.result,/server-b/);
+ const final=JSON.parse(packets.filter(p=>p.kind==='checkpoint').at(-1).context);assert.ok(final.some(m=>m.role==='toolResult'&&m.toolCallId==='script'&&!m.isError));
+});
 test('actual Pi Agent executes native tool, persists before mutation, then continues the model',async()=>{
   const packets=[];let turns=0;let runtime;let finish;
   const completed=new Promise(r=>{finish=r;});
@@ -119,7 +133,7 @@ test('actual phone Pi receives current machine guidance in the system prompt wit
 });
 
 
-test('Pi 0.87 finishTurn stops a repeated tool loop after 20 completed turns and resumes from its checkpoint', {timeout:10000}, async()=>{
+test('Pi finishTurn stops a repeated tool loop after 20 completed turns and resumes from its checkpoint', {timeout:10000}, async()=>{
  const packets=[];let runtime,finish,requests=0;let resume=false;
  runtime=createPhoneRuntime(p=>{
   packets.push(p);
@@ -143,7 +157,7 @@ test('Pi 0.87 finishTurn stops a repeated tool loop after 20 completed turns and
  assert.equal(packets.filter(p=>p.kind==='tool').length,20);
 });
 
-test('Pi 0.87 hard exits remain failed or stopped without retrying native tools', {timeout:10000}, async()=>{
+test('Pi hard exits remain failed or stopped without retrying native tools', {timeout:10000}, async()=>{
  for(const reason of ['error','aborted']){
   let runtime,finish,requests=0;const packets=[];const done=new Promise(r=>finish=r);
   runtime=createPhoneRuntime(p=>{
@@ -171,7 +185,7 @@ test('Pi 0.87 hard exits remain failed or stopped without retrying native tools'
   assert.equal(namingSignal.aborted,true);assert.ok(packets.some(p=>p.type==='run.completed'));assert.equal(packets.some(p=>p.kind==='name.result'),false);
  });
 
-test('Pi exposes seven core tools, loads discovered schemas on the next turn, and resets for a new user task',async()=>{
+test('Pi exposes Codemode and seven core tools, loads discovered schemas on the next turn, and resets for a new user task',async()=>{
  const packets=[],seen=[];let runtime,finish,turn=0,second=false;
  runtime=createPhoneRuntime(packet=>{
    packets.push(packet);if(packet.kind==='checkpoint'||packet.kind==='tool')queueMicrotask(()=>runtime.receive({...packet,kind:'reply',result:packet.name==='discover_tools'?JSON.stringify({toolNames:['create_session','archive_session']}):'{}'}));
@@ -184,10 +198,10 @@ test('Pi exposes seven core tools, loads discovered schemas on the next turn, an
    return stream(answer([{type:'text',text:'created'}]));
  }}});
  const first=new Promise(r=>finish=r);runtime.receive({...scope,kind:'start',prompt:'创建空会话',context:'[]',selection:{provider:'test',modelId:'fake'}});assert.equal((await first).type,'run.completed');await tick();
- assert.equal(seen[0].length,7);assert.ok(!seen[0].includes('create_session'));assert.ok(seen[1].includes('create_session'));assert.ok(seen[2].includes('archive_session'));
+ assert.equal(seen[0].length,8);assert.ok(!seen[0].includes('create_session'));assert.ok(seen[1].includes('create_session'));assert.ok(seen[2].includes('archive_session'));
  assert.equal(packets.filter(p=>p.kind==='tool'&&p.name==='create_session').length,1);
  second=true;const again=new Promise(r=>finish=r);const context=packets.filter(p=>p.kind==='checkpoint').at(-1).context;
- runtime.receive({...scope,runId:'second',kind:'start',prompt:'hello',context,selection:{provider:'test',modelId:'fake'}});await again;assert.equal(seen.at(-1).length,7);
+ runtime.receive({...scope,runId:'second',kind:'start',prompt:'hello',context,selection:{provider:'test',modelId:'fake'}});await again;assert.equal(seen.at(-1).length,8);
 });
 
 test('actual Pi pauses a streaming turn, checkpoints, and resumes without duplicating the prompt', {timeout:10000}, async()=>{

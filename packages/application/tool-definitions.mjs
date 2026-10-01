@@ -12,7 +12,7 @@ export function validateCapabilityManifest(manifest) {
   const names = new Set();
   for (const capability of manifest.capabilities) {
     if (!object(capability) || !/^[a-z][a-z0-9_]{0,79}$/.test(capability.name ?? '') || names.has(capability.name) ||
-      !['core','sessions','projects','models','plugins','instructions','settings'].includes(capability.group) || !nonempty(capability.description) || !scopes.has(capability.scope) || typeof capability.readOnly !== 'boolean' ||
+      !['core','sessions','projects','models','plugins','instructions','settings','mcp'].includes(capability.group) || !nonempty(capability.description) || !scopes.has(capability.scope) || typeof capability.readOnly !== 'boolean' ||
       Object.keys(capability).some(key => !['name', 'description', 'scope', 'readOnly', 'inputSchema', 'group'].includes(key))) throw Error('Invalid or duplicate application capability');
     names.add(capability.name);
     const schema = capability.inputSchema;

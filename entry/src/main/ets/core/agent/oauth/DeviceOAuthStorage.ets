@@ -38,7 +38,7 @@ export class DeviceOAuthStorage implements OAuthSecretStorage {
     try {
       if (fileIo.accessSync(path)) throw new Error('登录凭据引用已存在');
       const sealed = await this.cipher.seal(id, JSON.stringify(snapshot));
-      const record: CredentialRecord = { info: { id, name: 'Codex 登录', kind: 'pluginToken', algorithm: '',
+      const record: CredentialRecord = { info: { id, name: '模型登录', kind: 'pluginToken', algorithm: '',
         fingerprint: '', publicKey: '', encryptedKey: false, createdAt: Date.now() },
         nonce: sealed.nonce, ciphertext: sealed.ciphertext };
       const bytes = new util.TextEncoder().encodeInto(JSON.stringify(record));

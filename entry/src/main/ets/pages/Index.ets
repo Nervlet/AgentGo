@@ -468,7 +468,7 @@ struct Index {
   }
 
   private navigateSafely(action: () => void): void {
-    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy || this.settingsEditors.pluginsEditorState.busy) {
+    if (this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy || this.settingsEditors.pluginsEditorState.busy || this.settingsEditors.mcpEditorState.busy) {
       this.toast('正在保存，请稍候'); return;
     }
     this.dismissKeyboard();
@@ -477,6 +477,9 @@ struct Index {
     }
     if (this.activeSettingsPage() === 'accounts') {
       this.pendingNavigation = action; this.settingsEditors.accountsLeaveRequest += 1; return;
+    }
+    if (this.activeSettingsPage() === 'mcp') {
+      this.pendingNavigation = action; this.settingsEditors.mcpLeaveRequest += 1; return;
     }
     if (this.activeSettingsPage() === 'agents') {
       this.pendingNavigation = action; this.settingsEditors.instructionsLeaveRequest += 1; return;

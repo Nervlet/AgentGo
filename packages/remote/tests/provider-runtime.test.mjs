@@ -6,6 +6,7 @@ import {AGENT_PROVIDERS} from '../src/provider-catalog.mjs';
 import {normalizeModel,providerRequestEnv} from '../src/model.mjs';
 import {installProviderFetchGuard,prepareProviderRuntime,radiusGateway} from '../src/provider-runtime.mjs';
 import {loadPi} from '../src/pi-adapter.mjs';
+import {codexSse} from './helpers/codex.mjs';
 
 const key='synthetic-api-key-never-billed';
 const profile=id=>AGENT_PROVIDERS.find(item=>item.id===id);
@@ -26,8 +27,23 @@ async function infer(runtime,model) {
   return runtime.streamSimple(model,{messages:[{role:'user',content:'synthetic request',timestamp:1}]},{maxTokens:32,maxRetries:0}).result();
 }
 
-test('catalog covers all 40 pinned API Key providers and the explicit OAuth-only Codex profile',async t=>{
-  assert.deepEqual(AGENT_PROVIDERS.filter(item=>item.authType!=='oauth').map(item=>item.id).sort(),builtinProviders().filter(item=>item.auth.apiKey).map(item=>item.id).sort());
+test('OpenAI ChatGPT brokered token reaches public Responses with streaming and no storage',async t=>{
+ const requests=[];mockFetch(t,async(input,init)=>{requests.push({url:String(input),init});return codexSse('ChatGPT public response');});
+ const release=installProviderFetchGuard();t.after(release);const {sdk,ai}=await loadPi();
+ const choice=selection('openai',{modelId:'gpt-5.4',baseUrl:'https://api.openai.com/v1'});
+ const credential={apiKey:'fixture-chatgpt-access',authType:'oauth',accountId:'siwc-'+'a'.repeat(43),expiresAt:Date.now()+3600000};
+ const {modelRuntime,model}=await prepareProviderRuntime(choice,credential.apiKey,sdk,ai,credential);
+ const result=await infer(modelRuntime,model);assert.equal(result.stopReason,'stop',result.errorMessage);assert.match(JSON.stringify(result.content),/ChatGPT public response/);
+ assert.equal(requests.length,1);assert.equal(requests[0].url,'https://api.openai.com/v1/responses');
+ const body=JSON.parse(requests[0].init.body);assert.equal(body.store,false);assert.equal(body.stream,true);
+ assert.equal(new Headers(requests[0].init.headers).get('authorization'),'Bearer fixture-chatgpt-access');assert.equal(requests[0].init.redirect,'error');
+ await assert.rejects(prepareProviderRuntime({...choice,baseUrl:'https://other.test/v1'},credential.apiKey,sdk,ai,credential));
+});
+
+test('catalog covers all 40 chat API Key providers and the explicit OAuth-only Codex profile',async t=>{
+  // Pi also has classifier-only providers (TypeSafe); those cannot run a chat session.
+  const chatProviders=builtinProviders().filter(item=>item.auth.apiKey && item.getModels().length>0);
+  assert.deepEqual(AGENT_PROVIDERS.filter(item=>item.authType!=='oauth').map(item=>item.id).sort(),chatProviders.map(item=>item.id).sort());
   assert.equal(AGENT_PROVIDERS.length,41);assert.equal(profile('openai-codex').authType,'oauth');
   mockFetch(t,async()=>radiusConfig());const release=installProviderFetchGuard('https://radius.pi.dev');t.after(release);
   const {sdk,ai}=await loadPi();

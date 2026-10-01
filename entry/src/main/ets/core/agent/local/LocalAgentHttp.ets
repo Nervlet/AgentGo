@@ -6,6 +6,7 @@ import { LocalAgentPacket, LocalAgentCommand } from './LocalAgentProtocol';
 import { modelRequestAllowed } from './LocalModelPolicy';
 import { localCredentialReference } from './LocalCredentialReference';
 import { NetworkProxyRuntime, NetworkProxyLease } from '../../network/NetworkProxyRuntime';
+interface ChatGptInferenceBody { model?: string; store?: boolean; stream?: boolean; }
 interface ModelServiceError { message?: string; }
 interface ModelServiceErrorBody { error?: ModelServiceError | string; message?: string; }
 class NativeTransfer { session: rcp.Session; taskId: string; runId: string;
@@ -40,6 +41,15 @@ export class LocalAgentHttp {
     if (codex && (credential.authType !== 'oauth' || !credential.accountId || credential.accountId !== account.oauth?.accountId ||
       !credential.expiresAt || credential.expiresAt <= Date.now())) throw new Error('Codex 登录已失效，请重新登录');
     const token = localCredentialReference(runId, codex ? credential.accountId : undefined);
+    let body = packet.body;
+    if (account.provider === 'openai' && account.authType === 'oauth') {
+      if (credential.authType !== 'oauth' || credential.accountId !== account.oauth?.accountId || !credential.expiresAt || credential.expiresAt <= Date.now() || packet.method !== 'POST')
+        throw new Error('ChatGPT 登录已失效，请重新登录');
+      let payload: ChatGptInferenceBody;
+      try { payload = JSON.parse(body ?? '') as ChatGptInferenceBody; } catch (_) { throw new Error('ChatGPT 请求无效'); }
+      if (!payload || !payload.model || !account.oauth?.models?.includes(payload.model)) throw new Error('当前 ChatGPT 账号不可使用此模型');
+      payload.store = false; payload.stream = true; body = JSON.stringify(payload);
+    }
     let address = packet.url ?? ''; const headers: Record<string, string> = {};
     if (!id || this.transfers.has(id) || this.transfers.size >= 12 || !modelRequestAllowed(address, account) ||
       !['POST', 'GET'].includes(packet.method ?? '') || (packet.body?.length ?? 0) > 8 * 1024 * 1024) throw new Error('模型请求不符合当前服务配置');
@@ -85,7 +95,7 @@ export class LocalAgentHttp {
     lease = await NetworkProxyRuntime.acquireLocal();
     proxyReady = true;
     if (!active()) return;
-    const request = new rcp.Request(address, packet.method === 'GET' ? 'GET' : 'POST', headers, packet.body || undefined, undefined, undefined, {
+    const request = new rcp.Request(address, packet.method === 'GET' ? 'GET' : 'POST', headers, body || undefined, undefined, undefined, {
       proxy: lease.proxy,
       transfer: { autoRedirect: false, timeout: { connectMs: 20000, transferMs: 180000 } },
       tracing: { verbose: false, httpEventsHandler: {

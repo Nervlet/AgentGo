@@ -115,6 +115,7 @@ export class AgentAccountStore {
           result = copyAgentAccount(next); this.publish();
           // Metadata has committed. A cleanup failure must not report that the save failed.
           await this.cleanup(saved).catch(() => {});
+          if (existing?.authType === 'oauth') await this.secrets().remove(existing.credentialId).catch(() => {});
         } catch (error) {
           if (staged) await this.vault.remove(credentialId).catch(() => {});
           throw new Error((error as Error).message);
@@ -160,16 +161,16 @@ export class AgentAccountStore {
 
   /** A login is staged under a new immutable secret id, then the public reference commits atomically. */
   async saveOAuth(value: OAuthCredential, active: () => boolean = (): boolean => true): Promise<AgentAccountInfo> {
-    const token = copyOAuthCredential(value); let result: AgentAccountInfo | undefined = undefined;
+    const token = copyOAuthCredential(value); const provider = token.chatgpt ? 'openai' : 'openai-codex'; let result: AgentAccountInfo | undefined = undefined;
     try {
       await this.change(async (): Promise<void> => {
         if (!active()) throw new Error('登录已取消');
-        const accounts = await this.records(); const existing = accounts.find((item: AgentAccountInfo): boolean => item.provider === 'openai-codex');
+        const accounts = await this.records(); const existing = accounts.find((item: AgentAccountInfo): boolean => item.provider === provider);
         const now = Math.max(this.clock(), existing ? existing.updatedAt + 1 : 0);
         const credentialId = 'agent-oauth-' + this.newId();
-        const next: AgentAccountInfo = { id: existing?.id ?? 'account-' + this.newId(), provider: 'openai-codex',
-          baseUrl: 'https://chatgpt.com/backend-api', authType: 'oauth',
-          oauth: { accountId: token.accountId, expiresAt: token.expiresAt, allowedHostIds: [] },
+        const next: AgentAccountInfo = { id: existing?.id ?? 'account-' + this.newId(), provider,
+          baseUrl: provider === 'openai' ? 'https://api.openai.com/v1' : 'https://chatgpt.com/backend-api', authType: 'oauth',
+          oauth: { accountId: token.accountId, expiresAt: token.expiresAt, allowedHostIds: [], models: token.chatgpt?.modelIds.slice() },
           credentialId, validation: 'verified', validatedAt: now, createdAt: existing?.createdAt ?? now, updatedAt: now };
         if (!validAgentAccount(next)) throw new Error('登录账号配置无效');
         await this.secrets().write(credentialId, token);
@@ -192,6 +193,14 @@ export class AgentAccountStore {
     if (!result) throw new Error('登录未完成'); return copyAgentAccount(result);
   }
 
+  async chatGptRegistration(): Promise<OAuthCredential | undefined> {
+    const guard = this.vault.connectionGuard(); await this.serial.catch(() => {}); guard();
+    const account = (await this.records()).find((item: AgentAccountInfo) => item.provider === 'openai' && item.authType === 'oauth');
+    if (!account) return undefined;
+    const secret = await this.secrets().read(account.credentialId);
+    try { guard(); return copyOAuthCredential(secret); } finally { clearOAuthCredential(secret); }
+  }
+
   async setAllowedHosts(id: string, hostIds: string[]): Promise<AgentAccountInfo> {
     if (!Array.isArray(hostIds) || hostIds.length > 100 || hostIds.some((host: string): boolean =>
       typeof host !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(host) || host === 'local')) throw new Error('授权机器无效');
@@ -208,7 +217,7 @@ export class AgentAccountStore {
 
   private authorized(account: AgentAccountInfo, hostId?: string): void {
     if (hostId !== undefined && (!hostId || account.authType === 'oauth' && !account.oauth?.allowedHostIds.includes(hostId)))
-      throw new Error('此机器尚未获得 Codex 授权，请在模型服务中选择允许使用的机器');
+      throw new Error('此机器尚未获得 ChatGPT 授权，请在模型服务中选择允许使用的机器');
   }
 
   /** Read access only; refresh tokens remain in native account storage. */
@@ -237,7 +246,7 @@ export class AgentAccountStore {
       const latest = (await this.records()).find((item: AgentAccountInfo): boolean => item.id === id);
       guard();
       if (!latest || latest.credentialId !== reference) throw new Error('登录状态已变化，请重试'); this.authorized(latest, hostId);
-      if (secret.expiresAt <= this.clock()) throw new Error('Codex 登录已过期，请重新登录');
+      if (secret.expiresAt <= this.clock()) throw new Error('ChatGPT 登录已过期，请重新登录');
       return { apiKey: secret.access, authType: 'oauth', accountId: secret.accountId, expiresAt: secret.expiresAt };
     } finally { clearOAuthCredential(secret); }
   }
@@ -260,7 +269,7 @@ export class AgentAccountStore {
         const credentialId = 'agent-oauth-' + this.newId();
         await this.secrets().write(credentialId, refreshed);
         const oldId = current.credentialId;
-        current.credentialId = credentialId; current.oauth.expiresAt = refreshed.expiresAt;
+        current.credentialId = credentialId; current.oauth.expiresAt = refreshed.expiresAt; current.oauth.models = refreshed.chatgpt?.modelIds.slice();
         // Token rotation is not a user configuration change and must not invalidate an active session.
         try { await this.storage.write(accounts); }
         catch (_) { await this.secrets().remove(credentialId).catch(() => {}); throw new Error('登录刷新保存失败，请重试'); }

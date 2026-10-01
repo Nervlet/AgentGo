@@ -1,10 +1,11 @@
+import { codemodePlugin } from '../browser-build.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { createContext, runInContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 test('browser bundle completes a real Pi tool loop without Node globals or dynamic code generation', {timeout:15000}, async()=>{
- const {outputFiles}=await build({entryPoints:[fileURLToPath(new URL('../src/index.mjs',import.meta.url))],bundle:true,platform:'browser',format:'iife',target:'es2022',minify:true,write:false});
+ const {outputFiles}=await build({plugins:[codemodePlugin],loader:{'.wasm':'binary'},entryPoints:[fileURLToPath(new URL('../src/index.mjs',import.meta.url))],bundle:true,platform:'browser',format:'iife',target:'es2022',minify:true,write:false});
  const packets=[];let turns=0,context,finish;const done=new Promise(r=>finish=r);
  const scope={taskId:'global-browser',runId:'browser-run'};
  const deliver=packet=>context.agentgo.receive({...scope,...packet});

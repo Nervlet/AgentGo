@@ -35,6 +35,7 @@ function harness(){
  const manager={view:id=>views.get(id)||{busy:false,connected:false},open:task=>manager.view(task.id),send:async(task,host,preserve)=>sent.push({task:plain(task),host:plain(host),preserve}),stop:async id=>calls.push(id),selectModel:async(...args)=>calls.push(args)};
  const accounts=[{id:'account-1',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'private-credential',apiKey:'private-key'}];
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
+ '../mcp/McpService':{McpService:{manager:()=>({list:async()=>[]})}},
  '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
  './ToolDiscovery':discovery,'./CapabilityValidation':validation,'./PluginService':plugins,'../instructions/MachineInstructionsRuntime':machineInstructions,'../instructions/MachineInstructionsModels':instructionsModel,
  '../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},

@@ -677,7 +677,7 @@
     },
     {
       "name": "discover_tools",
-      "description": "按需加载工具组。group 可选 sessions（会话管理）、projects（项目/机器）、models（模型）、plugins（插件/代理）、instructions（AGENTS.md）、settings（外观设置）；也可用中英文 query 查找。不传参数返回目录。返回的工具从下一轮模型请求起可调用，新用户任务需重新加载。",
+      "description": "按需加载工具组。group 可选 sessions（会话管理）、projects（项目/机器）、models（模型）、plugins（插件/代理）、instructions（AGENTS.md）、settings（外观设置）、mcp（MCP 配置与外部工具）；也可用中英文 query 查找。不传参数返回目录。MCP 可配合 query 每次加载最多 12 个匹配工具，完整目录可在 codemode 中搜索。返回的工具从下一轮模型请求起可调用，新用户任务需重新加载。",
       "group": "core",
       "scope": "app",
       "readOnly": true,
@@ -692,7 +692,8 @@
               "models",
               "plugins",
               "instructions",
-              "settings"
+              "settings",
+              "mcp"
             ]
           },
           "query": {
@@ -927,6 +928,60 @@
         },
         "required": [
           "jobId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_mcp_servers",
+      "description": "列出手机全局 Agent 已配置的 MCP 服务、开关和 revision。不返回访问令牌。远程 MCP 配置由对应机器 ~/.pi/agent/mcp.json 管理。",
+      "group": "mcp",
+      "scope": "app",
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "configure_mcp_server",
+      "description": "保存手机 HTTP MCP 服务。先 list_mcp_servers 确认 ID 和 revision，不得猜测；修改必须携带 serverId 和 expectedRevision。只保存用户明确指定的服务地址。此工具不接收或返回令牌，需要授权时请用户到 MCP 设置输入。",
+      "group": "mcp",
+      "scope": "app",
+      "readOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "serverId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "enabled"
         ],
         "additionalProperties": false
       }

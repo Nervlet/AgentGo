@@ -6,8 +6,10 @@ import { syncApplicationCapabilities } from '../../scripts/sync-application-capa
 await syncApplicationCapabilities({ check: true });
 const out = fileURLToPath(new URL('../../entry/src/main/resources/rawfile/mobile-agent/', import.meta.url));
 await fs.mkdir(out, { recursive: true });
-const bundled = await build({ metafile: true, entryPoints: [fileURLToPath(new URL('src/index.mjs', import.meta.url))], bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: true, outfile: out + 'agent.js', legalComments: 'eof' });
-await fs.writeFile(out + 'index.html', "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'\"></head><body><script src=\"agent.js\"></script></body></html>");
+import { codemodePlugin, src } from './browser-build.mjs';
+const worker = await build({ metafile: true, entryPoints: [src('codemode-worker.mjs')], bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: true, plugins: [codemodePlugin], outfile: out + 'codemode-worker.js', legalComments: 'eof' });
+const bundled = await build({ plugins: [codemodePlugin], loader: { '.wasm': 'binary' }, metafile: true, entryPoints: [fileURLToPath(new URL('src/index.mjs', import.meta.url))], bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: true, outfile: out + 'agent.js', legalComments: 'eof' });
+await fs.writeFile(out + 'index.html', "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'\"></head><body><script src=\"agent.js\"></script></body></html>");
 console.log('手机 Pi 核心已打包');
 
 const { builtinModels } = await import('@earendil-works/pi-ai/providers/all');
@@ -16,7 +18,7 @@ for (const provider of models.getProviders()) origins[provider.id] = [...new Set
 await fs.writeFile(fileURLToPath(new URL('../../entry/src/main/ets/core/agent/local/LocalModelOrigins.ets', import.meta.url)), '// Generated from the pinned mobile Pi catalog.\nexport const LOCAL_MODEL_ORIGINS: Record<string, string[]> = ' + JSON.stringify(origins, null, 2) + ';\n');
 
 const packageRoots = new Set();
-const emittedInputs = Object.values(bundled.metafile.outputs).flatMap(output => Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([file]) => file));
+const emittedInputs = Object.values({ ...bundled.metafile.outputs, ...worker.metafile.outputs }).flatMap(output => Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([file]) => file));
 for (const file of emittedInputs) {
   const absolute = path.resolve(file); const index = absolute.lastIndexOf('/node_modules/');
   if (index < 0) continue;

@@ -5,7 +5,7 @@ import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
-import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
+import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, agentAccountModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
 import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource, AgentDetail } from './AgentProtocol';
 import { applyAgentEvent, mergeAgentHistory, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
@@ -193,7 +193,7 @@ export class AgentRuntime {
       const account = (await AgentAccountRuntime.store().list()).find((item: AgentAccountInfo) => item.id === accountId);
       if (!account) throw new Error('该供应商配置已移除，请重新配置或选择其他模型');
       if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请在设置中选择国内供应商');
-      if (!agentProviderModels(account.provider).some((item) => item.id === modelId)) throw new Error('该供应商不支持此模型，请重新选择');
+      if (!agentAccountModels(account).some((item) => item.id === modelId)) throw new Error('该供应商不支持此模型，请重新选择');
       if (thinkingLevel !== undefined && !agentThinkingLevels(account.provider, modelId).includes(thinkingLevel))
         throw new Error('此模型不支持所选推理强度');
       const level = agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? session.thinkingLevel);
@@ -659,7 +659,7 @@ export class AgentRuntime {
         modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl, config: account.config,
         thinkingLevel: agentModelThinkingLevel(account.provider, agentSessionModelId(account, session.modelId), session.thinkingLevel) };
       const model: AgentModel = local.pending?.model ?? configuredModel;
-      if (!local.pending && !agentProviderModels(account.provider).some((item) => item.id === model.modelId))
+      if (!local.pending && !agentAccountModels(account).some((item) => item.id === model.modelId))
         throw new Error('所选模型不在当前支持目录中，请在聊天中重新选择');
       if (local.pending && (local.pending.model.provider !== account.provider || local.pending.model.baseUrl !== account.baseUrl ||
         JSON.stringify(local.pending.model.config) !== JSON.stringify(account.config))) throw new Error('待确认消息的模型配置已变更，请先恢复原配置后重试');
@@ -704,7 +704,7 @@ export class AgentRuntime {
   }
   private async connectionCredential(session: ManagedAgent, account: AgentAccountInfo): Promise<AgentCredential> {
     if (!session.hostId) throw new Error('远端机器尚未确定，请重新连接');
-    if (account.provider === 'openai-codex') this.requireCapability(session, 'credentials.oauth.openai-codex');
+    if (account.authType === 'oauth') this.requireCapability(session, 'credentials.oauth.' + account.provider);
     return AgentAccountRuntime.credentialForConnection(account.id, session.hostId);
   }
   async resources(taskId: string): Promise<AgentResource[]> {
@@ -831,7 +831,7 @@ export class AgentRuntime {
       const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);
       if (!account || !validAgentProvider(account.provider)) throw new Error('请先配置模型供应商');
       const modelId = agentSessionModelId(account, session.modelId);
-      if (!agentProviderModels(account.provider).some((item) => item.id === modelId))
+      if (!agentAccountModels(account).some((item) => item.id === modelId))
         throw new Error('所选模型已不可用，请重新选择');
       const model: AgentModel = { provider: account.provider, modelId, baseUrl: account.baseUrl, config: account.config,
         thinkingLevel: agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel) };

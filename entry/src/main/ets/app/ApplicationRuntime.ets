@@ -1,3 +1,4 @@
+import { McpService } from '../core/mcp/McpService';
 import { PortForwardRuntime } from '../core/forwarding/PortForwardRuntime';
 import { MembershipRuntime } from './MembershipRuntime';
 import { SshRuntime } from '../core/ssh/SshRuntime';
@@ -81,7 +82,7 @@ export class ApplicationRuntime {
     LocalAgentRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
     const state = new ApplicationWorkbench(new WorkbenchStorageAdapter(context));
     const settings = new ApplicationSettings(context);
-    PluginService.initialize(context); MachineInstructionsRuntime.configure(context);
+    McpService.configure(context); PluginService.initialize(context); MachineInstructionsRuntime.configure(context);
     ApplicationRuntime.unsubscribeTargets = state.subscribe((value: PersistedWorkbench): void => {
       PluginService.setHosts(value.hosts);
       PortForwardRuntime.manager().setHosts(value.hosts);

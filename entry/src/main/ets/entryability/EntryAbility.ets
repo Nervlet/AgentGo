@@ -57,6 +57,7 @@ export default class EntryAbility extends UIAbility {
   onDestroy(): void {
     MembershipRuntime.dispose();
     AgentAccountRuntime.cancelCodexLogin();
+    AgentAccountRuntime.cancelChatGptLogin();
     ApplicationRuntime.dispose();
     NetworkProxyRuntime.dispose();
     RemoteWorkspaceRuntime.dispose();

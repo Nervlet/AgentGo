@@ -1,3 +1,4 @@
+import { mcpExtensionFactories } from './mcp.mjs';
 import { createCodexFailureTracker } from './codex-failure.mjs';
 import { agentInstructions } from './instructions.mjs';
 import path from 'node:path';
@@ -44,7 +45,8 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   const piDir=privateDirectory(path.join(config.sessionDir,'pi'));
   const settingsManager=sdk.SettingsManager.inMemory({
     compaction:{enabled:true},retry:{enabled:true,maxRetries:1},
-    defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[]
+    defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[],
+    defaultTools:['read','bash','edit','write','grep','find','ls',...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])]
   });
   const codexFailure=createCodexFailureTracker();let lastCodexFailure;
   const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai,credential,codexFailure);
@@ -60,7 +62,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     });
   }};
   const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
-    extensionFactories:[privacy,...builtinExtensionFactories()],
+    extensionFactories:[privacy,...builtinExtensionFactories(),...await mcpExtensionFactories(config,sdk)],
     agentsFilesOverride:()=>({agentsFiles:agentInstructions(config.cwd,config.resourceHome)}),
     systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.']
   });
@@ -72,7 +74,9 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   sessionManager.appendCustomEntry('agentgo.run',{runId:config.runId});
   const {session}=await sdk.createAgentSession({
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
-    tools:['read','bash','edit','write','grep','find','ls',...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])],customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
+    // Pi 0.99 treats `tools` as a registry allowlist. defaultTools preserves the
+    // initial loadout while allowing the trusted MCP extension to register tools.
+    customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
   });
   let extensionError=false;
   await session.bindExtensions({mode:'print',onError:()=>{extensionError=true;void session.abort();},abortHandler:()=>{void session.abort();}});
@@ -108,6 +112,6 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
       if(last?.stopReason==='aborted')fail('RUN_ABORTED','任务已中断');
     },
     abort:()=>session.abort(),
-    dispose(){try{unsubscribe();session.dispose();}finally{releaseFetch();}}
+    async dispose(){try{unsubscribe();await session.extensionRunner.emit({type:'session_shutdown',reason:'quit'});}finally{session.dispose();releaseFetch();}}
   };
 }

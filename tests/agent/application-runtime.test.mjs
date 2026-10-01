@@ -24,7 +24,8 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
     '../core/application/DeviceBackgroundDriver':{DeviceBackgroundDriver:class{}},'../core/credentials/CredentialRuntime':{CredentialRuntime:{backgroundExecution(){}}},
   '../core/application/ApplicationJobService':{ApplicationJobService:class{observe(){}dispose(){}setActive(){}}},'../core/application/ApplicationJobStore':{DeviceApplicationJobStore:class{}},'../core/network/NetworkProxyRemote':{NetworkProxyRemote:class{dispose(){}}},
   '../core/application/SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
-   '../core/application/PluginService':{PluginService:{initialize:()=>{initialized++;},setHosts:hosts=>seeded.push(hosts.map(host=>host.id))}}
+   '../core/mcp/McpService':{McpService:{configure(){}}},
+    '../core/application/PluginService':{PluginService:{initialize:()=>{initialized++;},setHosts:hosts=>seeded.push(hosts.map(host=>host.id))}}
  });
  ApplicationRuntime.configure({});ApplicationRuntime.configure({});assert.equal(localConfigured,true);assert.equal(remoteConfigured,true);assert.equal(initialized,1);assert.equal(instructionsConfigured,1);
  await ApplicationRuntime.workbench().load();assert.equal(loads,1);assert.deepEqual(seeded,[['saved-host']]);
@@ -56,7 +57,8 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
     '../core/application/DeviceBackgroundDriver':{DeviceBackgroundDriver:class{}},'../core/credentials/CredentialRuntime':{CredentialRuntime:{backgroundExecution(){}}},
   '../core/application/ApplicationJobService':{ApplicationJobService:class{observe(){}dispose(){}setActive(){}}},'../core/application/ApplicationJobStore':{DeviceApplicationJobStore:class{}},'../core/network/NetworkProxyRemote':{NetworkProxyRemote:class{dispose(){}}},
   '../core/application/SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
-   '../core/application/PluginService':{PluginService:{initialize:()=>{if(++pluginAttempts===1&&failure==='plugin')throw Error('initialization failed');},setHosts:hosts=>{seeded=hosts.map(host=>host.id);}}}
+   '../core/mcp/McpService':{McpService:{configure(){}}},
+    '../core/application/PluginService':{PluginService:{initialize:()=>{if(++pluginAttempts===1&&failure==='plugin')throw Error('initialization failed');},setHosts:hosts=>{seeded=hosts.map(host=>host.id);}}}
   });
   assert.throws(()=>ApplicationRuntime.configure({}),/initialization failed/);
   assert.throws(()=>ApplicationRuntime.workbench(),/未初始化/);assert.throws(()=>ApplicationRuntime.service(),/未初始化/);assert.equal(toolExecutor,undefined);

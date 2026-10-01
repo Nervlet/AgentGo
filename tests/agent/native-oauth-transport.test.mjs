@@ -67,3 +67,12 @@ test('OAuth reads streamed JSON with multi-byte characters across chunk boundari
  const response = await h.transport.post(oauth.CODEX_USER_CODE_URL, '{}', false, new oauth.OAuthCancellation());
  assert.equal(response.body, body);
 });
+
+test('ChatGPT GET transport sends access tokens only to the exact model directory',async()=>{
+ const h=harness(),cancel=new oauth.OAuthCancellation();
+ await h.transport.get('https://api.openai.com/v1/models',cancel,'fixture-access');
+ assert.equal(h.requests[0].args[1],'GET');assert.equal(h.requests[0].args[2].Authorization,'Bearer fixture-access');
+ await h.transport.get('https://auth.openai.com/.well-known/jwks.json',cancel);assert.equal(h.requests[1].args[2].Authorization,undefined);
+ for(const url of ['https://api.openai.com/v1/models?x=1','https://auth.openai.com/.well-known/jwks.json','https://evil.test/models'])await assert.rejects(h.transport.get(url,cancel,'fixture-access'));
+ assert.equal(h.requests.length,2);
+});

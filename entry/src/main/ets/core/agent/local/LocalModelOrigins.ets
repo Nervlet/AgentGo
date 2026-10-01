@@ -98,6 +98,7 @@ export const LOCAL_MODEL_ORIGINS: Record<string, string[]> = {
   "together": [
     "https://api.together.ai"
   ],
+  "typesafe": [],
   "vercel-ai-gateway": [
     "https://ai-gateway.vercel.sh"
   ],

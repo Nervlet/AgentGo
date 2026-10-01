@@ -18,7 +18,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
-import { agentProviderLabel, AgentAccountInfo, agentProviderModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
+import { agentProviderLabel, AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { AgentConnectionPane } from './AgentConnectionPane';
 import { ModelPickerCard } from './ModelPickerCard';
@@ -739,7 +739,7 @@ export struct ConversationPane {
   private activeModelName(): string {
     const account = this.activeAccount();
     if (!account) return '';
-    return agentProviderModels(account.provider).find((model: AgentProviderModel) => model.id === this.activeModelId())?.name ?? '重新选择模型';
+    return agentAccountModels(account).find((model: AgentProviderModel) => model.id === this.activeModelId())?.name ?? '重新选择模型';
   }
   private thinkingOptions(): string[] {
     const account = this.activeAccount();
@@ -763,7 +763,7 @@ export struct ConversationPane {
   }
   private modelAvailable(): boolean {
     const account = this.activeAccount();
-    return account !== undefined && agentProviderModels(account.provider).some((model: AgentProviderModel) => this.isModelSelected(account.id, model.id));
+    return account !== undefined && agentAccountModels(account).some((model: AgentProviderModel) => this.isModelSelected(account.id, model.id));
   }
   private canSend(): boolean {
     return this.agentConnected && !this.agentBusy && !this.contextChanging && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&

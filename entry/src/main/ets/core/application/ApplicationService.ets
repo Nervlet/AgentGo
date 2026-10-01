@@ -1,3 +1,4 @@
+import { McpService } from '../mcp/McpService';
 import { discoverTools } from './ToolDiscovery';
 import { ApplicationJobOperations } from './ApplicationJobModels';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
@@ -11,7 +12,7 @@ import { AgentAccountRuntime } from '../agent/AgentAccountRuntime';
 import { AgentProviderModel } from '../agent/AgentProviderCatalog';
 import { ChatMessage } from '../workspace/WorkbenchModels';
 import { AgentContentBlock } from '../agent/AgentProtocol';
-import { AgentAccountInfo, agentProviderModels } from '../agent/AgentAccount';
+import { AgentAccountInfo, agentProviderModels, agentAccountModels } from '../agent/AgentAccount';
 import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
 import { supportsLocalProvider } from '../agent/local/LocalModelPolicy';
 import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
@@ -75,6 +76,11 @@ export class ApplicationService {
     validateCapabilityArgs(name, args);
     this.writable();
     if(name==='discover_tools')return discoverTools(args);
+    if(name==='list_mcp_servers')return JSON.stringify(await McpService.manager().list());
+    if(name==='configure_mcp_server') {
+      await McpService.manager().save({id:args.serverId,name:args.name!,url:args.url!,enabled:args.enabled!,revision:args.expectedRevision});
+      return JSON.stringify({saved:true,message:'已保存；新配置从下一次全局任务生效。'});
+    }
     if(['remote_exec','delegate_session','send_message','read_job','wait_jobs','cancel_job'].includes(name)){if(!this.context.jobs)throw new Error('任务服务尚未就绪');return this.context.jobs.execute(name,args,sourceId,operationId);}
     const base = this.context.snapshot();
     const state = this.context.snapshot();
@@ -109,7 +115,7 @@ export class ApplicationService {
       const offset = Math.max(0, Math.min(10000, args.offset ?? 0)); const limit = Math.max(1, Math.min(100, args.limit ?? 30));
       const query = (args.query ?? '').toLowerCase();
       return JSON.stringify((await AgentAccountRuntime.store().list()).filter((a: AgentAccountInfo) => !args.accountId || a.id === args.accountId).map((a: AgentAccountInfo): AccountSummary => {
-        const models = agentProviderModels(a.provider).filter((m: AgentProviderModel) => !query || (m.id + ' ' + m.name).toLowerCase().includes(query));
+        const models = agentAccountModels(a).filter((m: AgentProviderModel) => !query || (m.id + ' ' + m.name).toLowerCase().includes(query));
         return { id: a.id, provider: a.provider, baseUrl: a.baseUrl, localSupported: supportsLocalProvider(a.provider), modelCount: models.length,
           models: args.accountId ? models.slice(offset, offset + limit) : undefined,
           nextOffset: args.accountId && offset + limit < models.length ? offset + limit : undefined };
