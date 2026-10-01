@@ -52,6 +52,17 @@ const nativeMessage=(entry,role='user')=>({id:'pi-'+entry,piEntryId:entry,role,t
 const historySnapshot=(messages,history)=>({sessionId:'s',cwd:'/work',projectId:'p',title:'t',status:'idle',activeRunId:null,
  latestSeq:10,updatedAt:'now',messages,history});
 
+test('a distant around window never fabricates continuity and retains overlapping transport aliases',()=>{
+ const retained={...nativeMessage('same'),id:'transport-user'};
+ const previous=historySnapshot([nativeMessage('old'),retained],{before:'old',after:'same',total:200,revision:'r1'});
+ const incoming=historySnapshot([nativeMessage('new'),nativeMessage('same')],{before:'new',after:'same',total:200,revision:'r2'});
+ const jumped=mergeAgentHistory(previous,incoming,'around');
+ assert.deepEqual(plain(jumped.messages.map(message=>message.id)),['pi-new','transport-user']);
+ assert.deepEqual(plain(jumped.history),incoming.history);assert.equal(jumped.messages.some(message=>message.piEntryId==='old'),false);
+ const refreshed=mergeAgentHistory(jumped,historySnapshot([nativeMessage('latest')],{before:'latest',total:201,revision:'r3'}),'refresh');
+ assert.equal(refreshed.messages,jumped.messages);assert.equal(refreshed.history.revision,'r3');
+});
+
 test('adjacent history pages accumulate, deduplicate overlap and retain the outermost cursors',()=>{
  const latest=historySnapshot([nativeMessage('c'),nativeMessage('d','assistant')],{before:'c',total:100});
  const older=historySnapshot([nativeMessage('a'),nativeMessage('b','assistant'),nativeMessage('c')],{before:'a',after:'c',total:100});

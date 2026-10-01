@@ -52,12 +52,15 @@ function harness() {
     scrollTo(options) { calls.scroll.push({ kind: 'position', ...plain(options) }); this.offset = options.yOffset; }
     scrollEdge(edge) { calls.scroll.push({ kind: 'edge', edge }); this.offset = this.limit; }
     scrollToIndex(index, _smooth, align, options) {
+      // The native list has one history header before the message datasource.
+      index -= 1;
       calls.scroll.push({ kind: 'index', index, align });
       this.offset = align === 'end' ? this.limit : this.top(index) + (options?.extraOffset ?? 0);
     }
     scrollBy(_x, y) { calls.scroll.push({ kind: 'delta', y }); this.offset += y; }
     top(index) { return this.positions.get(index) ?? index * (400 / 3); }
     getItemRect(index) {
+      index -= 1;
       const y = this.top(index) - this.offset, height = 400 / 3;
       return { x: 0, y, width: 300, height: y + height <= 0 || y >= 600 ? 0 : height };
     }
@@ -81,6 +84,7 @@ function harness() {
     }
   };
   const dependencies = {
+    '../../../shared/model/ComponentMetrics': loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets'),
     '@kit.BasicServicesKit': { pasteboard: {} },
     '../../../core/settings/AppAppearance': loadEts('entry/src/main/ets/core/settings/AppAppearance.ets'),
     '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
@@ -138,6 +142,7 @@ function harness() {
   function syncRail() {
     rail.anchors = pane.anchors;
     rail.activeIndex = pane.activeAnchor;
+    rail.visibleEndIndex = pane.visibleAnchorEnd;
     rail.availableWidth = pane.historyWidth;
     const next = contextKey.call(pane);
     if (next !== rail.contextKey) { rail.contextKey = next; rail.cancelPreview(); }
@@ -233,6 +238,83 @@ test('a replacement unread reply waits for its own visible row rather than inher
     h.pane.listData.getData(i).kind === 'markdown' && h.pane.listData.getData(i).messageId === h.pane.task.unreadReplyId);
   h.pane.visibleRowsChanged(firstBody, firstBody); h.flush();
   assert.deepEqual(h.seen, [[h.next.id, h.pane.task.unreadReplyId]]);
+});
+
+test('viewport shading and scrubbing preserve equally spaced slots while jumping still reaches every turn', () => {
+  const h = harness(); h.open(task('dense', 101)); h.flush();
+  for (const height of [160, 280, 412, 900]) {
+    h.rail.trackHeight = height;
+    const slots = plain(h.rail.ticks()), positions = slots.map(slot => h.rail.tickSlotY(slot));
+    assert.ok(slots.length <= 80);
+    const gap = (height - 12) / (slots.length - 1);
+    for (let index = 1; index < positions.length; index++) assert.ok(Math.abs(positions[index] - positions[index - 1] - gap) < 1e-8);
+    for (const active of [0, 1, 28, 73, 100]) {
+      h.rail.activeIndex = active;
+      h.rail.visibleEndIndex = Math.min(100, active + 3);
+      assert.deepEqual(plain(h.rail.ticks()), slots, 'selection cannot move or replace a tick');
+      assert.ok(slots.some(slot => h.rail.visibleTick(slot)), 'a valid viewport always highlights an existing tick');
+    }
+    h.touch(TouchType.Down, [[1, 6 + 73 / 100 * (height - 12)]]);
+    assert.equal(h.rail.selectedIndex(), 73);
+    assert.equal(slots.filter(slot => h.rail.previewTick(slot)).length, 1);
+    assert.deepEqual(plain(h.rail.ticks()), slots);
+    h.touch(TouchType.Up, [[1, 6 + 73 / 100 * (height - 12)]]);
+    assert.equal(h.calls.jump.at(-1), 'anchor-dense-user-73');
+  }
+  h.syncRail(); h.rail.jumpToFirst();
+  assert.equal(h.calls.jump.at(-1), 'anchor-dense-user-0');
+  const count = h.calls.jump.length;
+  h.rail.loading = true; h.rail.jumpToFirst(); assert.equal(h.calls.jump.length, count);
+  h.rail.loading = false; h.rail.busy = true; h.rail.jumpToFirst(); assert.equal(h.calls.jump.length, count);
+});
+
+test('scrubbing expands neighboring ticks symmetrically without moving the viewport and cancellation restores its range', () => {
+  const h = harness(); h.open(task('focus', 20)); h.flush();
+  h.pane.visibleRowsChanged(h.pane.listData.messageIndex('focus-user-2'), h.pane.listData.messageIndex('focus-user-5') - 1); h.syncRail();
+  const slots = plain(h.rail.ticks()), widths = slots.map(slot => h.rail.tickWidth(slot));
+  const opacity = slots.map(slot => h.rail.tickOpacity(slot)), positions = slots.map(slot => h.rail.tickSlotY(slot));
+  h.calls.scroll.length = 0;
+  const at = turn => 6 + turn / 19 * (h.rail.trackHeight - 12);
+  h.touch(TouchType.Down, [[1, at(10)]]);
+  for (let distance = 0; distance < 4; distance++) {
+    assert.ok(h.rail.tickWidth(10 + distance) > h.rail.tickWidth(11 + distance));
+    assert.ok(h.rail.tickOpacity(10 + distance) > h.rail.tickOpacity(11 + distance));
+    assert.equal(h.rail.tickWidth(10 - distance), h.rail.tickWidth(10 + distance));
+    assert.equal(h.rail.tickOpacity(10 - distance), h.rail.tickOpacity(10 + distance));
+  }
+  assert.deepEqual(slots.map(slot => h.rail.tickSlotY(slot)), positions);
+  assert.deepEqual(h.calls.scroll, [], 'the expanded focus only previews; it cannot scroll the conversation');
+  h.touch(TouchType.Move, [[1, at(13)]]);
+  assert.equal(h.rail.previewAnchor().messageId, 'focus-user-13');
+  assert.ok(h.rail.tickWidth(13) > h.rail.tickWidth(10));
+  for (const slot of slots) assert.ok(h.rail.tickWidth(slot) > 0 && h.rail.tickWidth(slot) <= 33);
+  h.touch(TouchType.Cancel, [[1, at(13)]]);
+  assert.deepEqual(slots.map(slot => h.rail.tickWidth(slot)), widths);
+  assert.deepEqual(slots.map(slot => h.rail.tickOpacity(slot)), opacity);
+  assert.equal(h.calls.jump.length, 0);
+  for (const turn of [0, 19]) {
+    h.touch(TouchType.Down, [[1, at(turn)]]);
+    assert.equal(h.rail.previewAnchor().messageId, 'focus-user-' + turn);
+    assert.equal(h.rail.tickWidth(turn), Math.max(...slots.map(slot => h.rail.tickWidth(slot))));
+    h.touch(TouchType.Cancel, [[1, at(turn)]]);
+  }
+});
+
+test('the viewport highlights all intersecting turns, including reply tails, without counting Markdown rows as turns', () => {
+  const h = harness(); h.open(task('range', 20)); h.flush(); h.measure(); h.flush();
+  const user = index => h.pane.listData.messageIndex('range-user-' + index);
+  h.pane.visibleRowsChanged(user(2), user(5) - 1); h.syncRail();
+  assert.equal(h.pane.activeAnchor, 2); assert.equal(h.pane.visibleAnchorEnd, 4);
+  assert.deepEqual(plain(h.rail.ticks().filter(slot => h.rail.visibleTick(slot))), [2, 3, 4]);
+  const reply = h.pane.listData.messageIndex('range-assistant-2');
+  h.pane.visibleRowsChanged(reply + 1, user(3) - 1); h.syncRail();
+  assert.deepEqual(plain(h.rail.ticks().filter(slot => h.rail.visibleTick(slot))), [2], 'only the previous reply tail is visible');
+  h.pane.visibleRowsChanged(reply + 1, user(3)); h.syncRail();
+  assert.deepEqual(plain(h.rail.ticks().filter(slot => h.rail.visibleTick(slot))), [2, 3], 'a partially visible next question counts');
+  h.pane.visibleRowsChanged(h.pane.listData.totalCount(), h.pane.listData.totalCount()); h.syncRail();
+  assert.deepEqual(plain(h.rail.ticks().filter(slot => h.rail.visibleTick(slot))), [], 'footer alone does not invent visible turns');
+  h.open(task('different', 20)); h.syncRail();
+  assert.equal(h.rail.visibleEndIndex, -1, 'another conversation cannot inherit the previous viewport');
 });
 
 test('right-edge preview opens left within narrow and wide conversation panes', () => {
@@ -411,7 +493,7 @@ test('history pagination prepends or appends without jumping away from the saved
   for (const direction of ['before','after']) for (const following of [true,false]) {
     const h=harness();h.ready();readHistory(h,523);h.pane.followLatest=following;
     const rowId=h.pane.listData.getData(h.pane.firstVisible).id;
-    const offset=-h.scroller.getItemRect(h.pane.firstVisible).y;
+    const offset=-h.scroller.getItemRect(h.pane.firstVisible + 1).y;
     h.calls.scroll.length=0;
     h.pane.onHistory=async()=>{
       assert.equal(h.pane.followLatest,false,'following must stop before parent props prepend messages');
@@ -485,6 +567,99 @@ test('paginated conversations show and retain navigation even when the current p
   h.open(first);h.flush();assert.equal(h.pane.showNavigator(),true,'fork cancellation restores the latched rail');
   h.pane.history=undefined;h.pane.onHistoryChanged();assert.equal(h.pane.showNavigator(),false,'actually cleared history is ineligible');
  }
+});
+
+function indexedTask(id='indexed',rounds=60){
+ const next=task(id,rounds);next.messages.forEach((message,index)=>{message.piEntryId='entry-'+index;});return next;
+}
+function directory(next){
+ const anchors=next.messages.map((message,messageIndex)=>({...message,messageIndex})).filter(message=>message.role==='user')
+  .map(message=>({piEntryId:message.piEntryId,messageIndex:message.messageIndex,role:message.role,text:message.text,preview:'Reply',createdAt:'2026-10-01T09:00:00Z'}));
+ return {revision:'r',total:anchors.length,anchors,nextOffset:anchors.length,hasMore:false};
+}
+
+test('the rail covers the whole conversation, maps partial leading replies and jumps to an unloaded question',async()=>{
+ const h=harness(),full=indexedTask();let reads=0,jumps=[];
+ h.pane.agentConnected=true;h.pane.history={before:'entry-91',total:120,revision:'r'};
+ h.pane.onNavigation=async()=>{reads++;return directory(full);};h.open({...full,messages:full.messages.slice(91)});
+ await new Promise(setImmediate);h.flush();h.flush();
+ assert.equal(h.pane.anchors.length,60);assert.equal(h.pane.navigationReady,true);assert.equal(reads,1);
+ h.pane.visibleRowsChanged(0,3);assert.equal(h.pane.activeAnchor,45,'partial answer belongs to the preceding global question');
+ assert.equal(h.pane.visibleAnchorEnd,46,'the viewport includes the next partly visible global question');
+ h.pane.onHistory=async(_id,direction,entry)=>{
+  jumps.push([direction,entry]);h.pane.history={after:'entry-19',total:120,revision:'r'};
+  h.pane.task={...full,messages:full.messages.slice(0,20)};h.pane.onTaskChanged();
+ };
+ h.pane.jumpToAnchor(h.pane.anchors[0].id);await new Promise(setImmediate);h.flush();h.flush();
+ assert.deepEqual(jumps,[['around','entry-0']]);assert.equal(h.pane.task.messages.length,20);
+ assert.equal(h.pane.anchors.length,60);assert.equal(reads,1);assert.equal(h.pane.followLatest,false);
+ assert.equal(h.pane.readingAnchorId,h.pane.listData.getData(0).id);assert.equal(h.pane.pendingNavigationEntry,'');
+});
+
+test('an introductory directory entry remains reachable when its text is inside a collapsed process',async()=>{
+ const h=harness(),full=indexedTask('intro');
+ const intro=[{id:'intro-1',piEntryId:'intro-1',runId:'intro-run',role:'assistant',text:'Welcome',time:'09:00',content:[{type:'text',text:'Welcome'}],status:'completed'},
+  {id:'intro-2',piEntryId:'intro-2',runId:'intro-run',role:'assistant',text:'Ready',time:'09:00',content:[{type:'text',text:'Ready'}],status:'completed'}];
+ h.pane.agentConnected=true;h.pane.history={before:'entry-80',total:122,revision:'r'};
+ h.pane.onNavigation=async()=>{const index=directory(full);index.anchors.unshift({piEntryId:'intro-1',messageIndex:0,role:'assistant',text:'Welcome',preview:'Ready',createdAt:'2026-10-01T09:00:00Z'});
+  index.anchors.slice(1).forEach(anchor=>{anchor.messageIndex+=2;});index.total++;index.nextOffset++;return index;};
+ h.open({...full,messages:full.messages.slice(80)});await new Promise(setImmediate);h.flush();
+ h.pane.onHistory=async()=>{h.pane.history={after:'entry-7',total:122,revision:'r'};h.pane.task={...full,messages:intro.concat(full.messages.slice(0,8))};h.pane.onTaskChanged();};
+ h.pane.jumpToAnchor(h.pane.anchors[0].id);await new Promise(setImmediate);h.flush();h.flush();
+ assert.equal(h.pane.pendingNavigationEntry,'');assert.equal(h.pane.activeAnchor,0);
+ assert.equal(h.pane.listData.getData(h.pane.firstVisible).message.kind,'process');
+});
+
+test('directory and distant jump completions ignore switched tasks and deferred props finish only at their target',async()=>{
+ const h=harness(),full=indexedTask();let resolveIndex;
+ h.pane.agentConnected=true;h.pane.history={before:'entry-80',total:120,revision:'r'};
+ h.pane.onNavigation=()=>new Promise(resolve=>{resolveIndex=resolve;});h.open({...full,messages:full.messages.slice(80)});
+ const oldIndex=resolveIndex;h.pane.history=undefined;h.open(task('other',1));oldIndex(directory(full));await new Promise(setImmediate);
+ assert.equal(h.pane.navigationReady,false);assert.equal(h.pane.anchors.length,1);
+ h.pane.history={before:'entry-80',total:120,revision:'r'};
+ h.pane.onNavigation=async()=>directory(full);h.open({...full,messages:full.messages.slice(80)});await new Promise(setImmediate);h.flush();
+ h.pane.onHistory=async()=>{};h.pane.jumpToAnchor(h.pane.anchors[10].id);await new Promise(setImmediate);h.flush();
+ assert.equal(h.pane.pendingNavigationEntry,'entry-20');assert.equal(h.pane.followLatest,false);
+ h.pane.history={before:'entry-12',after:'entry-31',total:120,revision:'r'};
+ h.pane.task={...full,messages:full.messages.slice(12,32)};h.pane.onTaskChanged();h.flush();h.flush();
+ assert.equal(h.pane.pendingNavigationEntry,'');assert.equal(h.pane.activeAnchor,10);
+ assert.equal(h.pane.readingAnchorId,h.pane.listData.getData(h.pane.listData.messageIndex(full.messages[20].id)).id);
+});
+
+test('edge paging follows user direction once per cursor, preserves position, and never auto-loads on open or reflow',async()=>{
+ for(const direction of ['before','after']){
+  const h=harness();h.ready();h.pane.agentConnected=true;h.pane.history={[direction]:'cursor',total:100};
+  const requests=[];let release;
+  h.pane.onHistory=(_id,requested)=>{requests.push(requested);return new Promise(resolve=>{release=resolve;});};
+  h.pane.scheduleMeasurements();h.pane.scheduleEdgeHistory();h.flush();assert.deepEqual(requests,[]);
+  h.scroller.offset=direction==='before'?0:h.scroller.limit;
+  h.pane.firstVisible=direction==='before'?0:50;h.pane.lastVisible=h.pane.listData.totalCount()-1;
+  h.pane.userWillScroll(ScrollSource.SCROLLER,direction==='before'?-20:20);h.flush();assert.deepEqual(requests,[]);
+  h.pane.userWillScroll(ScrollSource.DRAG,direction==='before'?20:-20);h.pane.checkEdgeHistory();assert.deepEqual(requests,[]);
+  h.pane.userWillScroll(ScrollSource.DRAG,direction==='before'?-20:20);h.pane.checkEdgeHistory();h.pane.checkEdgeHistory();
+  assert.deepEqual(requests,[direction]);const reading=h.pane.readingAnchorId;
+  h.pane.historyPresentationPending=false;release();await new Promise(setImmediate);h.pane.checkEdgeHistory();
+  assert.deepEqual(requests,[direction],'unchanged cursors must not reload repeatedly');assert.equal(h.pane.readingAnchorId,reading);
+  h.pane.scrollStopped();assert.equal(h.pane.followLatest,false,'loaded window end is not the actual latest while newer history exists or geometry is away');
+ }
+});
+
+test('edge paging stops after failure, retries explicitly and cannot fetch from a hidden or forked pane',async()=>{
+ const h=harness();h.ready();h.pane.agentConnected=true;h.pane.history={before:'cursor',total:100};
+ let requests=0;h.pane.onHistory=async()=>{requests++;throw Error('Connection interrupted');};
+ h.pane.firstVisible=0;h.pane.userWillScroll(ScrollSource.DRAG,-20);h.pane.checkEdgeHistory();await new Promise(setImmediate);
+ h.pane.checkEdgeHistory();assert.equal(requests,1);assert.equal(h.pane.historyError,'Connection interrupted');
+ await h.pane.loadHistory('before');assert.equal(requests,2);
+ h.pane.historyError='';h.pane.edgeRequest='';h.pane.paneVisible=false;h.pane.checkEdgeHistory();assert.equal(requests,2);
+ h.pane.paneVisible=true;h.pane.task={...h.pane.task,forkDraft:{messageId:h.pane.task.messages[0].id}};
+ h.pane.checkEdgeHistory();assert.equal(requests,2);
+});
+
+test('returning to latest waits for deferred history metadata and then follows the true tail',async()=>{
+ const h=harness();h.ready();readHistory(h,400);h.pane.history={after:'later',total:100};h.pane.onHistory=async()=>{};
+ h.pane.returnToLatest();await new Promise(setImmediate);h.flush();assert.equal(h.pane.followLatest,false);
+ h.pane.history={before:'current',total:100};h.pane.onHistoryChanged();h.flush();
+ assert.equal(h.pane.followLatest,true);assert.equal(h.pane.pendingLatest,false);
 });
 
 test('navigator requires at least twenty user turns and strictly more than two screens', () => {

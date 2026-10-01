@@ -12,7 +12,7 @@ import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
-export const VERSION = '0.1.24';
+export const VERSION = '0.1.25';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -66,7 +66,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'hello':
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:3,version:VERSION,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:3,version:VERSION,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;
@@ -88,7 +88,8 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'session.delete':titles.cancel(p.sessionId);result=runs.deleteSession(p);subscribed.delete(p.sessionId);break;
             case 'session.list':result={sessions:store.list()};break;
             case 'session.read':result=store.snapshot(p.sessionId);break;
-            case 'session.history':result={snapshot:p.before||p.after?{...store.snapshot(p.sessionId),...store.page(p.sessionId,p)}:store.snapshot(p.sessionId)};break;
+            case 'session.history':result={snapshot:store.snapshot(p.sessionId,p)};break;
+            case 'session.navigation':result={navigation:store.navigation(p.sessionId,p)};break;
             case 'session.detail':result={detail:store.detail(p.sessionId,p)};break;
             case 'session.subscribe':{
               // Resume supplies an authoritative bounded page, then live events.

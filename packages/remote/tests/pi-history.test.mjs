@@ -10,6 +10,78 @@ import {PiHistory,HISTORY_PAGE_BYTES} from '../src/pi-history.mjs';
 import {nativeHistory} from './native-history-fixture.mjs';
 
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-native-history-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const cwd=fs.realpathSync(root),store=new EventStore(root);store.ensure({sessionId:'long',cwd,projectId:'project'});return {root,cwd,store,native:nativeHistory(store.directory('long'),cwd)};}
+
+test('the complete directory is byte-bounded, text-only and independent of the loaded body window',t=>{
+ const {store,native}=fixture(t),ids=[];
+ const intro=native.assistant([{type:'text',text:'会话开始'}]);
+ for(let i=0;i<260;i++){
+  ids.push(native.user('问题 '+i+' '+ '你'.repeat(4000)));
+  native.assistant([{type:'thinking',thinking:'PRIVATE_THINKING'},
+   {type:'text',text:'回答 '+i+' '+ '好'.repeat(4000)},
+   {type:'toolCall',id:'tool-'+i,name:'bash',arguments:{command:'PRIVATE_INPUT'}}]);
+  native.result('tool-'+i,'PRIVATE_OUTPUT');
+ }
+ const before=fs.readFileSync(native.file),body=store.page('long',{});
+ assert.ok(body.history.before);assert.equal(body.history.total,521);
+ let page=store.navigation('long',{}),anchors=[];const revision=page.revision;
+ assert.equal(page.total,261);assert.ok(page.anchors.length<page.total,'byte budget must limit a directory page too');
+ // Subsequent directory pages consume cached excerpts, never re-project message bodies.
+ store.record('long').history.read=()=>{throw Error('directory must not read full bodies');};
+ while(true){
+  assert.ok(Buffer.byteLength(JSON.stringify(page))<HISTORY_PAGE_BYTES+1024);
+  anchors.push(...page.anchors);if(!page.hasMore)break;
+  page=store.navigation('long',{offset:page.nextOffset,revision});
+ }
+ assert.deepEqual(anchors.map(anchor=>anchor.piEntryId),[intro,...ids]);
+ assert.deepEqual(anchors.map(anchor=>anchor.messageIndex),[0,...ids.map((_,i)=>1+2*i)]);
+ assert.match(anchors[1].preview,/回答 0/);assert.ok(anchors.every(anchor=>anchor.text.length<=512&&anchor.preview.length<=512));
+ assert.equal(JSON.stringify(anchors).includes('PRIVATE_'),false);
+ assert.deepEqual(fs.readFileSync(native.file),before);
+});
+
+test('directory revisions reject appends and shorter branch switches instead of mixing pages',t=>{
+ const {store,native}=fixture(t),first=native.user('first');
+ for(let i=0;i<10;i++){native.user('question '+i);native.assistant([{type:'text',text:'answer'}]);}
+ const original=store.navigation('long',{limit:2});native.user('appended');
+ assert.throws(()=>store.navigation('long',{offset:original.nextOffset,revision:original.revision}),{code:'HISTORY_CHANGED'});
+ const appended=store.navigation('long',{});
+ native.append('message',{parentId:first,message:{role:'assistant',content:[{type:'text',text:'short branch'}],stopReason:'stop'}});
+ assert.throws(()=>store.navigation('long',{offset:appended.nextOffset,revision:appended.revision}),{code:'HISTORY_CHANGED'});
+ const branch=store.navigation('long',{});assert.equal(branch.total,1);assert.equal(branch.anchors[0].preview,'short branch');
+});
+
+test('around jumps include their exact target and return a contiguous body window with both cursors',t=>{
+ const {store,native}=fixture(t),ids=[];
+ for(let i=0;i<100;i++){ids.push(native.user('question '+i));ids.push(native.assistant([{type:'text',text:'answer '+i}]));}
+ const before=fs.readFileSync(native.file),target=ids[60];
+ const page=store.page('long',{around:target,limit:8}),positions=page.messages.map(message=>ids.indexOf(message.piEntryId));
+ assert.ok(page.messages.some(message=>message.piEntryId===target));assert.equal(page.messages.length,8);
+ assert.deepEqual(positions,Array.from({length:8},(_,index)=>positions[0]+index));assert.ok(page.history.before&&page.history.after);
+ assert.equal(store.page('long',{around:ids[0],limit:4}).history.before,undefined);
+ assert.equal(store.page('long',{around:ids.at(-1),limit:4}).history.after,undefined);
+ assert.throws(()=>store.page('long',{around:target,before:target}),{code:'INVALID_CURSOR'});
+ assert.throws(()=>store.page('long',{around:'missing'}),{code:'INVALID_CURSOR'});
+ assert.deepEqual(fs.readFileSync(native.file),before);
+ const huge=native.assistant(Array.from({length:1100},()=>({type:'text',text:'x'.repeat(1000)})));
+ const big=store.page('long',{around:huge});assert.equal(big.messages.at(-1).piEntryId,huge);
+ assert.ok(big.messages.at(-1).content[0].detailRef);assert.ok(Buffer.byteLength(JSON.stringify(big))<HISTORY_PAGE_BYTES+1024);
+});
+
+test('pages that reach the native tail retain the entire live reply prefix; older pages exclude it',t=>{
+ const {store,native}=fixture(t);let last;
+ for(let i=0;i<50;i++){native.user('old '+i);last=native.assistant([{type:'text',text:'old answer '+i}]);}
+ const run=store.begin('long','live','Current question',{provider:'deepseek',modelId:'deepseek-flash'});
+ native.append('custom',{customType:'agentgo.run',data:{runId:run}});const user=native.user('Current question');
+ store.append('long',run,'message.context',{messageId:'user-'+run,piEntryId:user});
+ store.append('long',run,'message.delta',{messageId:'live-answer',delta:'Already streamed prefix',contentIndex:0,contentType:'text'});
+ for(const cursor of [{around:user},{after:last}]){
+  const page=store.page('long',cursor);assert.equal(page.history.after,undefined);
+  assert.equal(page.messages.at(-1).id,'live-answer');assert.equal(page.messages.at(-1).text,'Already streamed prefix');
+  assert.equal(page.messages.filter(message=>message.piEntryId===user).length,1);
+ }
+ const older=store.page('long',{before:user});assert.ok(older.history.after);
+ assert.equal(older.messages.some(message=>message.id==='live-answer'),false);
+});
 test('multi-megabyte native history pages in both directions without copying transcript data into app state',t=>{
  const {root,store,native}=fixture(t);const ids=[];
  for(let i=0;i<180;i++){ids.push(native.user('Question '+i));ids.push(native.assistant([{type:'text',text:'Answer '+i+' '+ 'x'.repeat(18000)},{type:'toolCall',id:'tool-'+i,name:'bash',arguments:{command:'echo '+i}}]));native.result('tool-'+i,'result '+i+' '+ 'z'.repeat(10000));}

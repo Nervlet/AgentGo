@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import {fail, identifier} from './errors.mjs';
 import {contentText} from './conversation-content.mjs';
 import {normalizedDiff} from './tool-diff.mjs';
@@ -7,6 +8,23 @@ import {normalizedDiff} from './tool-diff.mjs';
 export const HISTORY_PAGE_BYTES = 512 * 1024;
 export const HISTORY_PAGE_SIZE = 40;
 const PREVIEW_TEXT = 16000;
+
+// Keep only small textual excerpts while indexing; never copy image data, tool inputs or outputs.
+function navigationText(content) {
+  let text = '';
+  if (typeof content === 'string') text = content.slice(0, 512);
+  else if (Array.isArray(content)) {
+    for (const block of content) {
+      if (block?.type !== 'text' || typeof block.text !== 'string') continue;
+      text += (text ? '\n' : '') + block.text.slice(0, Math.max(0, 512 - text.length));
+      if (text.length >= 512) break;
+    }
+    if (!text.trim() && content.some(block => block?.type === 'image')) text = '[图片]';
+  }
+  text = text.slice(0, 512);
+  const last = text.charCodeAt(text.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? text.slice(0, -1) : text;
+}
 
 function regularFile(file) {
   const stat = fs.lstatSync(file);
@@ -21,6 +39,7 @@ export class PiHistory {
     this.directory = path.join(directory, 'pi'); this.cwd = cwd;
     this.file = ''; this.offset = 0; this.entries = new Map(); this.branch = [];
     this.messages = []; this.results = new Map(); this.runId = ''; this.identity = '';
+    this.navigation = []; this.revision = 'empty';
   }
   sync() {
     if (!fs.existsSync(this.directory)) return;
@@ -32,6 +51,7 @@ export class PiHistory {
     if (candidate.file !== this.file || this.identity !== identity || candidate.stat.size < this.offset) {
       this.file = candidate.file; this.identity = identity; this.offset = 0;
       this.entries.clear(); this.branch = []; this.messages = []; this.results.clear(); this.runId = '';
+      this.navigation = []; this.revision = 'empty';
     }
     if (candidate.stat.size === this.offset) return;
     const fd = fs.openSync(this.file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
@@ -59,6 +79,7 @@ export class PiHistory {
           const ref = {id:entry.id, parentId:entry.parentId, type:entry.type, role:entry.message?.role,
             offset, length:bytes.length, timestamp:entry.timestamp,
             toolCallId:entry.message?.toolCallId, toolIds:entry.message?.role==='assistant'&&Array.isArray(entry.message.content)?entry.message.content.filter(block=>block.type==='toolCall').map(block=>block.id):[],
+            preview: ['user', 'assistant'].includes(entry.message?.role) ? navigationText(entry.message.content) : '',
             runId:entry.type === 'custom' && entry.customType === 'agentgo.run' ? entry.data?.runId : undefined};
           this.entries.set(entry.id, ref); leaf = ref;
         }
@@ -81,6 +102,42 @@ export class PiHistory {
       else if (ref.role === 'toolResult') this.results.set(toolOwners.get(ref.toolCallId)+':'+ref.toolCallId, ref);
     }
     this.runId = runId;
+    this.revision = createHash('sha256').update(this.identity + ':' + leaf.id).digest('hex');
+    this.indexNavigation();
+  }
+  indexNavigation() {
+    const refs = this.messages, indices = [];
+    const firstUser = refs.findIndex(ref => ref.role === 'user');
+    if (firstUser >= 0) {
+      const leading = refs.findIndex((ref, index) => index < firstUser && ref.preview.trim());
+      if (leading >= 0) indices.push(leading);
+      refs.forEach((ref, index) => { if (ref.role === 'user') indices.push(index); });
+    } else {
+      refs.forEach((ref, index) => { if (ref.role === 'assistant' && ref.preview.trim()) indices.push(index); });
+      if (!indices.length && refs.length) indices.push(0);
+    }
+    this.navigation = indices.map((messageIndex, index) => {
+      const ref = refs[messageIndex], end = indices[index + 1] ?? refs.length;
+      let preview = ref.preview;
+      for (let next = messageIndex + 1; next < end; next++) {
+        if (refs[next].role === 'assistant' && refs[next].preview.trim()) { preview = refs[next].preview; break; }
+      }
+      return {piEntryId:ref.id, messageIndex, role:ref.role, text:ref.preview, preview, createdAt:ref.timestamp};
+    });
+  }
+  navigationPage({offset = 0, limit = 400, revision} = {}) {
+    this.sync();
+    if (revision !== undefined && revision !== this.revision) fail('HISTORY_CHANGED', '会话目录已变化，请重新加载');
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > this.navigation.length ||
+      !Number.isInteger(limit) || limit < 1 || limit > 1000) fail('INVALID_CURSOR', '会话目录分页位置无效');
+    const anchors = []; let bytes = 0;
+    for (let index = offset; index < this.navigation.length && anchors.length < limit; index++) {
+      const anchor = this.navigation[index], size = Buffer.byteLength(JSON.stringify(anchor));
+      if (anchors.length && bytes + size > HISTORY_PAGE_BYTES) break;
+      anchors.push({...anchor}); bytes += size;
+    }
+    const nextOffset = offset + anchors.length;
+    return {revision:this.revision, total:this.navigation.length, anchors, nextOffset, hasMore:nextOffset < this.navigation.length};
   }
   read(ref) {
     const fd = fs.openSync(this.file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
@@ -118,15 +175,25 @@ export class PiHistory {
       ...(raw.role === 'assistant' ? {status:raw.stopReason === 'error' ? 'failed' : raw.stopReason === 'aborted' ? 'interrupted' : 'completed',
         ...(raw.errorMessage ? {error:raw.errorMessage} : {})} : {})};
   }
-  page({before, after, limit = HISTORY_PAGE_SIZE, activeRunId = null} = {}) {
+  page({before, after, around, limit = HISTORY_PAGE_SIZE, activeRunId = null} = {}) {
     this.sync();
-    if (before && after) fail('INVALID_CURSOR', '不能同时指定两个历史方向');
+    if ([before, after, around].filter(Boolean).length > 1) fail('INVALID_CURSOR', '不能同时指定多个历史位置');
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail('INVALID_CURSOR', '历史分页数量无效');
     const refs = this.messages;
     const locate = id => { const index = refs.findIndex(ref => ref.id === id); if (index < 0) fail('INVALID_CURSOR', '历史位置已变化，请重新加载'); return index; };
     const boundary = before ? locate(before) : after ? locate(after) + 1 : refs.length;
+    const positions = [];
+    if (around) {
+      const target = locate(around); positions.push(target);
+      for (let distance = 1; positions.length < limit && (target - distance >= 0 || target + distance < refs.length); distance++) {
+        if (target - distance >= 0) positions.push(target - distance);
+        if (positions.length < limit && target + distance < refs.length) positions.push(target + distance);
+      }
+    } else {
+      for (let index = after ? boundary : boundary - 1; index >= 0 && index < refs.length && positions.length < limit; index += after ? 1 : -1) positions.push(index);
+    }
     const selected = []; let bytes = 0;
-    for (let i = after ? boundary : boundary - 1; i >= 0 && i < refs.length && selected.length < limit; i += after ? 1 : -1) {
+    for (const i of positions) {
       const message = this.project(refs[i], activeRunId), size = Buffer.byteLength(JSON.stringify(message));
       if (selected.length && bytes + size > HISTORY_PAGE_BYTES) break;
       // A pathological single native message must not prevent every later page loading.
@@ -136,11 +203,11 @@ export class PiHistory {
       }
       selected.push({index:i, message}); bytes += Math.min(size, HISTORY_PAGE_BYTES);
     }
-    if (!after) selected.reverse();
+    selected.sort((left, right) => left.index - right.index);
     return {messages:selected.map(item => item.message), history:{
       before:selected.length && selected[0].index > 0 ? selected[0].message.piEntryId : undefined,
       after:selected.length && selected.at(-1).index < refs.length - 1 ? selected.at(-1).message.piEntryId : undefined,
-      total:refs.length}};
+      total:refs.length, revision:this.revision}};
   }
   message(entryId, activeRunId = null) {
     this.sync(); const ref = this.messages.find(ref => ref.id === entryId);

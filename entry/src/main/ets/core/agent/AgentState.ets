@@ -1,4 +1,4 @@
-import { AgentEvent, AgentSnapshot, AgentMessage, AgentContentBlock, AgentMessageStatus, AgentQueuedMessage, AgentUsage, AgentActivity, AgentImageInput, AgentToolDiff, AgentResource, AgentHistory } from './AgentProtocol';
+import { AgentEvent, AgentSnapshot, AgentMessage, AgentContentBlock, AgentMessageStatus, AgentQueuedMessage, AgentUsage, AgentActivity, AgentImageInput, AgentToolDiff, AgentResource, AgentHistory, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
 
 export function validAgentImages(images: AgentImageInput[] | undefined): boolean {
   return images === undefined || (Array.isArray(images) && images.length <= 10 && images.every((image: AgentImageInput): boolean =>
@@ -20,8 +20,21 @@ export function copyAgentToolDiff(diff: AgentToolDiff | undefined): AgentToolDif
 
 export function validAgentHistory(history: AgentHistory | undefined): boolean {
   return history === undefined || (!!history && Number.isSafeInteger(history.total) && history.total >= 0 &&
+    (history.revision === undefined || (typeof history.revision === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(history.revision))) &&
     [history.before, history.after].every((cursor: string | undefined): boolean =>
       cursor === undefined || (typeof cursor === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(cursor))));
+}
+
+export function validAgentNavigation(page: AgentNavigation | undefined, offset: number): boolean {
+  return !!page && typeof page.revision === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(page.revision) &&
+    Number.isSafeInteger(page.total) && page.total >= 0 && Array.isArray(page.anchors) && page.anchors.length <= 1000 &&
+    Number.isSafeInteger(page.nextOffset) && page.nextOffset === offset + page.anchors.length && page.nextOffset <= page.total &&
+    typeof page.hasMore === 'boolean' && page.hasMore === (page.nextOffset < page.total) && (!page.hasMore || page.anchors.length > 0) &&
+    page.anchors.every((entry: AgentNavigationEntry): boolean => !!entry &&
+      typeof entry.piEntryId === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(entry.piEntryId) &&
+      Number.isSafeInteger(entry.messageIndex) && entry.messageIndex >= 0 && ['user', 'assistant'].includes(entry.role) &&
+      typeof entry.text === 'string' && entry.text.length <= 512 && typeof entry.preview === 'string' && entry.preview.length <= 512 &&
+      typeof entry.createdAt === 'string' && entry.createdAt.length <= 100);
 }
 
 export function validAgentContent(content: AgentContentBlock[] | undefined): boolean {
@@ -176,7 +189,7 @@ function snapshotHistory(snapshot: AgentSnapshot, messages: AgentMessage[], hist
 
 /** Merge adjacent pages and native checkpoints without replacing already displayed history. */
 export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapshot,
-  direction: 'before' | 'after' | 'latest' | 'refresh'): AgentSnapshot {
+  direction: 'before' | 'after' | 'latest' | 'around' | 'refresh'): AgentSnapshot {
   if (previous.sessionId !== incoming.sessionId || previous.cwd !== incoming.cwd || incoming.latestSeq < previous.latestSeq ||
     (previous.history && incoming.history && incoming.history.total < previous.history.total) ||
     (previous.messages.length === 0 && (direction === 'refresh' || direction === 'latest')))
@@ -201,12 +214,14 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
       piEntryId: message.piEntryId ?? saved.piEntryId, images: message.images ?? saved.images };
     updates.set(saved.id, updated); return updated;
   });
+  // A distant jump is a new contiguous window. Never imply that the skipped messages were loaded.
+  if (direction === 'around') return snapshotHistory(incoming, page, incoming.history);
   const overlaps = firstOverlap < previous.messages.length;
   if (direction === 'refresh' && (previous.history?.after || (!overlaps && previous.messages.length > 0))) {
     const last = previous.messages.slice().reverse().find((message: AgentMessage): boolean => !!message.piEntryId);
     if (previous.history?.after || last) return snapshotHistory(incoming, previous.messages,
       { before: previous.history?.before, after: previous.history?.after ?? last?.piEntryId,
-        total: incoming.history?.total ?? previous.history?.total ?? 0 });
+        total: incoming.history?.total ?? previous.history?.total ?? 0, revision: incoming.history?.revision });
     return incoming;
   }
   if (direction === 'latest' && (!overlaps || previous.history?.after)) return incoming;
@@ -220,7 +235,7 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
   });
   const history: AgentHistory = { before: direction === 'before' || !previous.history ? incoming.history?.before : previous.history.before,
     after: direction === 'before' ? previous.history?.after : incoming.history?.after,
-    total: incoming.history?.total ?? previous.history?.total ?? 0 };
+    total: incoming.history?.total ?? previous.history?.total ?? 0, revision: incoming.history?.revision };
   return snapshotHistory(incoming, messages, history);
 }
 

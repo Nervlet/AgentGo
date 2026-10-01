@@ -12,7 +12,7 @@ export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId
 export interface AgentParams {
   jobId?: string; command?: string; timeoutSeconds?: number; offset?: number; limit?: number;
   protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
-  before?: string; after?: string; detailRef?: string; field?: string;
+  before?: string; after?: string; around?: string; revision?: string; detailRef?: string; field?: string;
   requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
@@ -43,7 +43,13 @@ export interface AgentActivity {
   type: 'idle' | 'compacting' | 'retrying'; attempt?: number; maxAttempts?: number; delayMs?: number;
   message?: string; summary?: string; tokensBefore?: number; tokensAfter?: number;
 }
-export interface AgentHistory { before?: string; after?: string; total: number; }
+export interface AgentHistory { before?: string; after?: string; total: number; revision?: string; }
+export interface AgentNavigationEntry {
+  piEntryId: string; messageIndex: number; role: 'user' | 'assistant'; text: string; preview: string; createdAt: string;
+}
+export interface AgentNavigation {
+  revision: string; total: number; anchors: AgentNavigationEntry[]; nextOffset: number; hasMore: boolean;
+}
 export interface AgentDetail { detailRef: string; field: string; text: string; nextOffset: number; hasMore: boolean; diff?: AgentToolDiff; mimeType?: string; }
 export interface AgentSnapshot {
   sessionId: string; cwd: string; projectId: string; title: string; titleRevision?: number; status: string;
@@ -53,7 +59,7 @@ export interface AgentSnapshot {
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
-  messages?: AgentMessage[]; history?: AgentHistory; detail?: AgentDetail;
+  messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
   title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;

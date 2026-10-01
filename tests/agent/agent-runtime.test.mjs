@@ -1328,8 +1328,52 @@ test('paging rejects concurrent requests and invalid responses, and fences late 
  release({snapshot:{...h.runtime.view(task.id).snapshot,messages:[{}]}});await assert.rejects(first,/历史页面无效/);
  assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages),[original]);
  const second=h.runtime.loadHistory(task.id,'before');await new Promise(setImmediate);h.runtime.disconnect(task.id);
- release({snapshot:{...h.runtime.view(task.id).snapshot,messages:[]}});await second;
+ release({snapshot:{...h.runtime.view(task.id).snapshot,messages:[]}});await assert.rejects(second,/连接已变化/);
  assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages),[original]);assert.equal(h.runtime.view(task.id).connected,false);
+});
+
+const navigationEntry=index=>({piEntryId:'entry-'+index,messageIndex:index*2,role:'user',text:'Question '+index,
+ preview:'Answer '+index,createdAt:'2026-10-01T09:00:00Z'});
+test('directory pagination restarts a changed revision and never publishes or persists mixed excerpts',async()=>{
+ let attempt=0;
+ const h=harness({featureRequest:async(method,params)=>{
+  if(method!=='session.navigation')return;
+  if(params.offset===0){attempt++;return {navigation:{revision:'r'+attempt,total:3,anchors:[navigationEntry(attempt===1?99:0)],nextOffset:1,hasMore:true}};}
+  if(attempt===1)throw new AgentRemoteError('HISTORY_CHANGED','History changed');
+  assert.equal(params.revision,'r2');return {navigation:{revision:'r2',total:3,anchors:[navigationEntry(1),navigationEntry(2)],nextOffset:3,hasMore:false}};
+ }});
+ await h.runtime.connect(task,host);const before=h.runtime.view(task.id).snapshot;
+ const result=await h.runtime.readNavigation(task.id);
+ assert.equal(attempt,2);assert.equal(result.revision,'r2');assert.deepEqual(normalize(result.anchors).map(entry=>entry.piEntryId),['entry-0','entry-1','entry-2']);
+ assert.equal(h.runtime.view(task.id).snapshot,before);assert.equal(JSON.stringify([...h.records.values()]).includes('Question'),false);
+});
+
+test('malformed, duplicate and non-progressing directories stop instead of looping or showing partial totals',async()=>{
+ for(const patch of [{nextOffset:0},{total:0},{anchors:[]},{anchors:[navigationEntry(0),navigationEntry(0)],nextOffset:2,total:3},
+  {anchors:[{...navigationEntry(0),text:'x'.repeat(513)}]}]){
+  const h=harness({featureRequest:async method=>method==='session.navigation'?{navigation:{revision:'r',total:2,anchors:[navigationEntry(0)],nextOffset:1,hasMore:true,...patch}}:undefined});
+  await h.runtime.connect(task,host);await assert.rejects(h.runtime.readNavigation(task.id),/目录/);
+  assert.equal(h.calls.filter(call=>call.method==='session.navigation').length,1);
+ }
+});
+
+test('late directory replies are fenced after connection replacement',async()=>{
+ let release;const h=harness({featureRequest:async method=>method==='session.navigation'?new Promise(resolve=>{release=resolve;}):undefined});
+ await h.runtime.connect(task,host);const pending=h.runtime.readNavigation(task.id);await new Promise(setImmediate);
+ h.runtime.disconnect(task.id);release({navigation:{revision:'r',total:0,anchors:[],nextOffset:0,hasMore:false}});
+ await assert.rejects(pending,/连接已变化/);
+});
+
+test('around history requests replace disjoint bodies, preserve aliases and never start a run',async()=>{
+ const current={id:'transport-current',piEntryId:'current',role:'user',text:'Current',runId:'r',createdAt:'now'};
+ const target={id:'pi-target',piEntryId:'target',role:'user',text:'Target',runId:'r',createdAt:'now'};
+ const h=harness({snapshotPatch:{messages:[current],history:{before:'current',total:200}},featureRequest:async(method,params,{snapshot})=>{
+  if(method!=='session.history')return;assert.equal(params.around,'target');assert.equal(params.before,undefined);assert.equal(params.after,undefined);
+  return {snapshot:{...snapshot,messages:[target],history:{before:'target',after:'target',total:200,revision:'r'}}};
+ }});
+ await h.runtime.connect(task,host);await h.runtime.loadHistory(task.id,'around','target');
+ assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages),[target]);assert.equal(h.calls.some(call=>call.method==='run.start'),false);
+ await assert.rejects(h.runtime.loadHistory(task.id,'around','bad target'),/位置无效/);
 });
 
 test('history page response and live events in the same chunk retain the tail and prepend older messages',async()=>{

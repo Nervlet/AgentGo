@@ -6,8 +6,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
 import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, agentAccountModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
-import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource, AgentDetail } from './AgentProtocol';
-import { applyAgentEvent, mergeAgentHistory, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources } from './AgentState';
+import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource, AgentDetail, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
+import { applyAgentEvent, mergeAgentHistory, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources, validAgentNavigation } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
 import { KnownHostsStore } from '../ssh/KnownHostsStore';
@@ -502,19 +502,20 @@ export class AgentRuntime {
     session.stateUncertain = false;
     session.status = this.statusLabel(snapshot); session.error = snapshot.lastError?.message ?? '';
   }
-  async loadHistory(taskId: string, direction: 'before' | 'after' | 'latest'): Promise<void> {
+  async loadHistory(taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string): Promise<void> {
     const session = this.session(taskId);
     if (!session.connected || !session.rpc || !session.snapshot) throw new Error('请先连接会话');
     if (session.restoring || session.synchronizing) throw new Error('正在同步会话，请稍后重试');
     const cursor = direction === 'before' ? session.snapshot.history?.before : direction === 'after' ? session.snapshot.history?.after : undefined;
-    if (direction !== 'latest' && !cursor) return;
+    if (direction === 'around' && (!entryId || !/^[A-Za-z0-9_-]{1,100}$/.test(entryId))) throw new Error('对话位置无效');
+    if (direction !== 'latest' && direction !== 'around' && !cursor) return;
     const generation = session.generation, rpc = session.rpc;
     session.restoring = true; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
     try {
       const params: AgentParams = { sessionId: taskId, before: direction === 'before' ? cursor : undefined,
-        after: direction === 'after' ? cursor : undefined };
+        after: direction === 'after' ? cursor : undefined, around: direction === 'around' ? entryId : undefined };
       const result = await rpc.request('session.history', params);
-      if (session.generation !== generation || session.rpc !== rpc) return;
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
       if (!result.snapshot || session.restorationError) throw new Error(session.restorationError || '远端历史页面无效');
       if (!this.validSnapshot(result.snapshot) || result.snapshot.sessionId !== taskId || result.snapshot.latestSeq < session.snapshot!.latestSeq)
         throw new Error('远端历史页面无效，请重新连接会话');
@@ -529,6 +530,36 @@ export class AgentRuntime {
         this.publish(session);
       }
     }
+  }
+  async readNavigation(taskId: string): Promise<AgentNavigation> {
+    const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
+    if (!session.connected || !rpc) throw new Error('请先连接会话');
+    // Native history can grow between directory pages. Restart a changed revision without mixing its entries.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const entries: AgentNavigationEntry[] = [], ids = new Set<string>();
+      let revision: string = '', total = -1, offset = 0, lastIndex = -1;
+      try {
+        while (true) {
+          const result: AgentResult = await rpc.request('session.navigation', { sessionId: taskId, offset, limit: 400, revision: revision || undefined });
+          if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
+          const response: AgentNavigation | undefined = result.navigation;
+          if (!validAgentNavigation(response, offset) || (revision.length > 0 && (response!.revision !== revision || response!.total !== total)))
+            throw new Error('对话目录响应无效');
+          const page: AgentNavigation = response as AgentNavigation;
+          revision = page.revision; total = page.total;
+          for (const entry of page.anchors) {
+            if (ids.has(entry.piEntryId) || entry.messageIndex <= lastIndex) throw new Error('对话目录位置无效');
+            ids.add(entry.piEntryId); lastIndex = entry.messageIndex; entries.push(entry);
+          }
+          offset = page.nextOffset;
+          if (!page.hasMore) return { revision, total, anchors: entries, nextOffset: offset, hasMore: false };
+        }
+      } catch (error) {
+        const failure = error as Error;
+        if (!(failure instanceof AgentRemoteError) || failure.code !== 'HISTORY_CHANGED' || attempt === 2) throw failure;
+      }
+    }
+    throw new Error('会话正在变化，请稍后重试');
   }
   async readDetail(taskId: string, detailRef: string, field: string, offset: number): Promise<AgentDetail> {
     const session = this.session(taskId), rpc = session.rpc, generation = session.generation;

@@ -7,17 +7,29 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const message = (id, role, text, time = '12:34') => ({ id, role, text, time });
 const anchorIds = anchors => plain(anchors.map(anchor => anchor.messageId));
 
-function assertSample(count, maxTicks, active) {
-  const ticks = plain(nav.navigationTicks(count, maxTicks, active));
+test('a full directory retains mounted aliases, omits partial-page introductions and appends live questions', () => {
+  const entries = Array.from({length:80},(_,i)=>({piEntryId:'native-'+i,messageIndex:i*2,role:'user',
+    text:'**Question '+i+'**',preview:'<b>Answer '+i+'</b>',createdAt:'2026-10-01T09:12:00Z'}));
+  const loaded = nav.conversationAnchors([
+    {...message('partial-leading','assistant','Partial answer'),piEntryId:'leading'},
+    {...message('transport-user','user','Question 72'),piEntryId:'native-72'},
+    message('live-user','user','Live question')]);
+  const anchors = nav.indexedConversationAnchors(entries,loaded);
+  assert.equal(anchors.length,81);assert.equal(anchors[72].messageId,'transport-user');
+  assert.equal(anchors[0].messageId,'agent-pi-native-0');assert.equal(anchors[0].label,'Question 0');
+  assert.equal(anchors[0].preview,'Answer 0');assert.equal(anchors[0].time,'09:12');
+  assert.equal(anchors.at(-1).messageId,'live-user');assert.equal(anchors.some(anchor=>anchor.messageId==='partial-leading'),false);
+});
+
+function assertSample(count, maxTicks) {
+  const ticks = plain(nav.navigationTicks(count, maxTicks));
   const budget = Math.min(count, Math.max(3, Number.isFinite(maxTicks) ? Math.floor(maxTicks) : 3));
   assert.ok(ticks.length <= budget);
   assert.equal(ticks[0], 0);
-  assert.equal(ticks.at(-1), count - 1);
-  assert.ok(ticks.includes(active));
+  assert.equal(ticks.at(-1), budget - 1);
   assert.equal(new Set(ticks).size, ticks.length);
   ticks.forEach((tick, index) => {
-    assert.ok(Number.isInteger(tick) && tick >= 0 && tick < count);
-    if (index > 0) assert.ok(tick > ticks[index - 1]);
+    assert.equal(tick, index);
   });
   return ticks;
 }
@@ -101,19 +113,29 @@ test('touch mapping clamps both ends and remains finite for empty, fractional an
   assert.equal(nav.navigationIndexAt(50, 100, 1), 0);
 });
 
-test('ticks are bounded, ordered and unique while retaining first, last and selected turns', () => {
-  assert.deepEqual(plain(nav.navigationTicks(0, 50, 0)), []);
-  assert.deepEqual(plain(nav.navigationTicks(NaN, 50, 0)), []);
-  assert.deepEqual(plain(nav.navigationTicks(1, 50, 0)), [0]);
-  assert.deepEqual(plain(nav.navigationTicks(2, 50, 1)), [0, 1]);
+test('visual slots stay bounded and consecutive independently of the selected turn', () => {
+  assert.deepEqual(plain(nav.navigationTicks(0, 50)), []);
+  assert.deepEqual(plain(nav.navigationTicks(NaN, 50)), []);
+  assert.deepEqual(plain(nav.navigationTicks(1, 50)), [0]);
+  assert.deepEqual(plain(nav.navigationTicks(2, 50)), [0, 1]);
   for (const count of [3, 4, 7, 101, 5000, 1000000000]) {
     for (const budget of [0, 1, 2, 3, 4, 17, 60, NaN, Infinity]) {
-      for (const active of [0, 1, Math.floor(count / 2), count - 2, count - 1]) assertSample(count, budget, active);
+      assertSample(count, budget);
     }
   }
-  assert.deepEqual(plain(nav.navigationTicks(5, 99, 3)), [0, 1, 2, 3, 4]);
-  assert.ok(nav.navigationTicks(5000, 40, -10).includes(0));
-  assert.ok(nav.navigationTicks(5000, 40, Infinity).includes(4999));
+  assert.deepEqual(plain(nav.navigationTicks(5, 99)), [0, 1, 2, 3, 4]);
+  assert.equal(nav.navigationTicks(5000, 40).length, 40);
+});
+
+test('viewport ranges preserve each visible turn when it fits and group only dense history', () => {
+  assert.deepEqual(plain(nav.navigationTickRange(20, 20, 6, 8)), { start: 6, end: 8 });
+  assert.deepEqual(plain(nav.navigationTickRange(20, 20, 6, 6)), { start: 6, end: 6 });
+  assert.deepEqual(plain(nav.navigationTickRange(1000, 32, 500, 580)), { start: 16, end: 18 });
+  assert.deepEqual(plain(nav.navigationTickRange(1000, 32, 998, 1200)), { start: 31, end: 31 });
+  for (const args of [[0, 32, 0, 1], [20, 0, 0, 1], [20, 20, 0, -1], [20, 20, 5, 4],
+    [20, 20, 20, 21], [20, 20, NaN, 10], [20, 20, 0, Infinity]]) {
+    assert.deepEqual(plain(nav.navigationTickRange(...args)), { start: -1, end: -1 });
+  }
 });
 
 test('thousands of turns keep stable identity and sampling while a reply grows', () => {
@@ -128,7 +150,7 @@ test('thousands of turns keep stable identity and sampling while a reply grows',
   assert.equal(after.length, 5000);
   assert.deepEqual(plain(after.map(anchor => [anchor.id, anchor.messageIndex])),
     plain(before.map(anchor => [anchor.id, anchor.messageIndex])));
-  assertSample(after.length, 45, 4321);
+  assertSample(after.length, 45);
   assert.ok(after.at(-1).preview.length <= 140);
 });
 

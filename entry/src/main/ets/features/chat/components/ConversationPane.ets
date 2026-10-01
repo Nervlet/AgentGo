@@ -1,5 +1,5 @@
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource, AgentHistory, AgentDetail } from '../../../core/agent/AgentProtocol';
+import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource, AgentHistory, AgentDetail, AgentNavigation, AgentNavigationEntry } from '../../../core/agent/AgentProtocol';
 import { ConversationSessionControl } from './ConversationSessionControl';
 import { ConversationQueueBar } from './ConversationQueueBar';
 import { ComposerActions } from './ComposerActions';
@@ -31,7 +31,7 @@ import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { LengthMetrics } from '@kit.ArkUI';
 import { conversationDisplayMessages, ConversationDisplayMessage } from '../model/ConversationPresentation';
 import { ConversationNavigator } from './ConversationNavigator';
-import { ConversationAnchor, ConversationNavigationCache, conversationAnchors } from '../model/ConversationNavigation';
+import { ConversationAnchor, ConversationNavigationCache, conversationAnchors, indexedConversationAnchors } from '../model/ConversationNavigation';
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
 
 interface ConversationReadingPosition { rowId: string; offset: number; }
@@ -56,31 +56,45 @@ export struct ConversationPane {
   @Prop @Watch('onHistoryChanged') history: AgentHistory | undefined = undefined;
   @State private historyLoading: boolean = false;
   @State private historyError: string = '';
-  onHistory: (taskId: string, direction: 'before' | 'after' | 'latest') => Promise<void> = async () => {};
+  onHistory: (taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string) => Promise<void> = async () => {};
+  onNavigation: (taskId: string) => Promise<AgentNavigation> = async () => { throw new Error('请先连接会话'); };
   onReadDetail: (taskId: string, ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   private historyEpoch: number = 0;
   // ArkUI may deliver the parent's updated task one frame after the history RPC promise resolves.
   private historyPresentationPending: boolean = false;
-  private async loadHistory(direction: 'before' | 'after' | 'latest'): Promise<void> {
+  private historyDirection: 'before' | 'after' | 'latest' | 'around' = 'before';
+  private historyEntry: string = '';
+  private pendingNavigationEntry: string = '';
+  private pendingLatest: boolean = false;
+  private edgeDirection: 'before' | 'after' | '' = '';
+  private edgeRequest: string = '';
+  private edgeTimer: number = -1;
+  private async loadHistory(direction: 'before' | 'after' | 'latest' | 'around', entryId?: string): Promise<void> {
     if (this.historyLoading) return;
     const taskId = this.task.id, epoch = ++this.historyEpoch; this.historyLoading = true; this.historyError = '';
+    this.historyDirection = direction;
+    this.historyEntry = entryId ?? '';
+    this.pendingNavigationEntry = direction === 'around' ? entryId ?? '' : '';
+    this.pendingLatest = direction === 'latest';
     this.historyPresentationPending = true;
     this.cancelNavigation(); this.cancelScroll();
     // Freeze following before the parent installs a prepended page; native visible-position retention handles insertion.
     this.followLatest = false; this.rememberReadingAnchor(); this.rememberScrollOffset();
     try {
-      await this.onHistory(taskId, direction);
+      await this.onHistory(taskId, direction, entryId);
       if (this.task.id === taskId && epoch === this.historyEpoch) {
         this.refreshList();
-        if (direction === 'latest') this.jumpToLatest();
-        else { this.scheduleScroll(); this.scheduleMeasurements(); }
+        if (!this.finishHistoryNavigation()) { this.scheduleScroll(); this.scheduleMeasurements(); }
       }
     } catch (error) {
       if (this.task.id === taskId && epoch === this.historyEpoch) {
         this.historyPresentationPending = false; this.historyError = (error as Error).message;
+        this.pendingNavigationEntry = ''; this.pendingLatest = false;
       }
     }
-    finally { if (epoch === this.historyEpoch) this.historyLoading = false; }
+    finally {
+      if (epoch === this.historyEpoch) { this.historyLoading = false; this.finishHistoryNavigation(); this.scheduleEdgeHistory(); }
+    }
   }
   @Prop queue: AgentQueuedMessage[] = [];
   @Prop usage: AgentUsage | undefined = undefined;
@@ -152,7 +166,18 @@ export struct ConversationPane {
   private listTimer: number = -1;
   private firstVisible: number = 0;
   private lastVisible: number = -1;
+  @State private visibleAnchorEnd: number = -1;
   private anchorRows: number[] = [];
+  private mountedAnchorIndices: number[] = [];
+  private navigationEntries: AgentNavigationEntry[] = [];
+  private directoryAnchors: ConversationAnchor[] = [];
+  private messagesByEntry: Map<string, ChatMessage> = new Map<string, ChatMessage>();
+  private navigationEpoch: number = 0;
+  private navigationKey: string = '';
+  @State private navigationRevision: string = '';
+  @State private navigationReady: boolean = false;
+  @State private navigationLoading: boolean = false;
+  @State private navigationError: string = '';
   private followByTask: Map<string, boolean> = new Map<string, boolean>();
   private expandedProcesses: Set<string> = new Set<string>();
   private processRunning: Map<string, boolean> = new Map<string, boolean>();
@@ -200,6 +225,9 @@ export struct ConversationPane {
 
   aboutToDisappear(): void {
     this.historyEpoch += 1; this.historyLoading = false; this.historyPresentationPending = false;
+    this.navigationEpoch += 1;
+    if (this.navigationLoading) this.navigationKey = '';
+    this.navigationLoading = false; this.cancelEdgeHistory();
     this.replySeenEpoch += 1; this.cancelReplySeen();
     this.rememberContentDisclosure();
     this.clearBranchContext();
@@ -214,6 +242,9 @@ export struct ConversationPane {
     const switched = this.visibleTaskId !== this.task.id;
     if (switched) {
       this.historyEpoch += 1; this.historyLoading = false; this.historyError = ''; this.historyPresentationPending = false;
+      this.navigationEpoch += 1; this.navigationEntries = []; this.directoryAnchors = []; this.navigationKey = ''; this.navigationRevision = '';
+      this.navigationLoading = false; this.navigationReady = false; this.navigationError = '';
+      this.pendingNavigationEntry = ''; this.pendingLatest = false; this.edgeDirection = ''; this.edgeRequest = ''; this.cancelEdgeHistory();
       this.replySeenEpoch += 1; this.cancelReplySeen();
       this.rememberContentDisclosure(); this.composerFocused = false; this.rememberScrollOffset(); this.cancelListRefresh();
     }
@@ -236,8 +267,7 @@ export struct ConversationPane {
     }
     if (switched) this.navigationCache.clear();
     if (contentChanged) {
-      this.anchors = conversationAnchors(visible.filter((message: ConversationDisplayMessage) => message.kind !== 'process'), this.navigationCache);
-      this.conversationTurns = this.previewMessages().filter((message: ChatMessage) => message.role === 'user').length;
+      this.refreshAnchors();
     }
     if (switched) {
       this.composerComposing = false; this.queueMode = 'steer';
@@ -245,7 +275,7 @@ export struct ConversationPane {
       this.cancelNavigation();
       this.cancelScroll();
       this.cancelMeasurements();
-      this.activeAnchor = 0; this.contentHeight = 0;
+      this.activeAnchor = 0; this.visibleAnchorEnd = -1; this.contentHeight = 0;
       this.firstVisible = 0; this.lastVisible = -1;
       this.readingAnchorId = ''; this.readingAnchorOffset = 0;
       this.userScrolling = false;
@@ -276,6 +306,7 @@ export struct ConversationPane {
       this.branchTaskStatus = this.task.status; this.syncBranchContext();
     }
     this.updateNavigatorEligibility();
+    this.syncNavigation(); this.finishHistoryNavigation();
     this.scheduleReplySeen();
   }
 
@@ -374,7 +405,8 @@ export struct ConversationPane {
     if (index < 0) return;
     this.userScrolling = false; this.restoringScroll = true;
     this.readingAnchorId = this.listData.getData(index).id; this.readingAnchorOffset = 0;
-    this.messageScroller.scrollToIndex(index, false, ScrollAlign.START);
+    this.lastVisible = -1;
+    this.messageScroller.scrollToIndex(index + 1, false, ScrollAlign.START);
     this.restoringScroll = false; this.firstVisible = index; this.updateActiveAnchor();
     this.followByTask.set(this.visibleTaskId, false);
     this.readingPositions.set(this.visibleTaskId, { rowId: this.readingAnchorId, offset: 0 });
@@ -429,10 +461,59 @@ export struct ConversationPane {
   private refreshList(): void {
     this.cancelListRefresh();
     this.listData.update(this.task.id, this.displayedMessages);
-    this.anchorRows = this.anchors.map((anchor: ConversationAnchor) => this.listData.messageIndex(anchor.messageId));
+    this.messagesByEntry.clear();
+    this.task.messages.forEach((message: ChatMessage): void => { if (message.piEntryId) this.messagesByEntry.set(message.piEntryId, message); });
+    this.anchorRows = []; this.mountedAnchorIndices = [];
+    this.anchors.forEach((anchor: ConversationAnchor, index: number): void => {
+      const row = this.anchorRow(anchor);
+      if (row >= 0) { this.anchorRows.push(row); this.mountedAnchorIndices.push(index); }
+    });
     this.contentHeight = this.listData.estimatedHeight();
+    this.finishHistoryNavigation();
     this.scheduleReplySeen();
   }
+  private refreshAnchors(): void {
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview());
+    const loaded = conversationAnchors(visible.filter((message: ConversationDisplayMessage) => message.kind !== 'process'), this.navigationCache);
+    this.anchors = this.navigationReady && !this.inForkPreview() ? indexedConversationAnchors(this.navigationEntries, loaded, this.directoryAnchors) : loaded;
+    this.conversationTurns = this.anchors.filter((anchor: ConversationAnchor) => anchor.role === 'user').length;
+  }
+  private anchorRow(anchor: ConversationAnchor): number {
+    let row = this.listData.messageIndex(anchor.messageId);
+    if (row >= 0 || !anchor.piEntryId) return row;
+    const source = this.messagesByEntry.get(anchor.piEntryId);
+    if (!source) return -1;
+    row = this.listData.messageIndex(source.id);
+    if (row >= 0) return row;
+    // Introductory replies can be folded into a process summary; keep their native directory target reachable.
+    const toolIds = (source.content ?? []).filter((block) => block.type === 'toolCall').map((block) => block.toolCallId ?? '');
+    const process = this.displayedMessages.find((message: ChatMessageState) => message.kind === 'process' &&
+      message.items.some((item: ChatContentBlockState) => item.id.startsWith(source.id + ':') ||
+        item.detailRef.startsWith(anchor.piEntryId + ':') || toolIds.some((id: string) =>
+          !!id && item.id === (source.runId ?? source.id) + ':tool:' + id)));
+    return process ? this.listData.messageIndex(process.id) : -1;
+  }
+
+  private syncNavigation(): void {
+    if (!this.agentConnected || !this.scrollVisible() || this.inForkPreview() ||
+      (!this.paginatedHistory() && !this.navigationReady)) return;
+    const key = this.task.id + ':' + (this.history?.revision ?? this.history?.total ?? 0);
+    if (this.navigationKey === key) return;
+    this.navigationKey = key; this.navigationLoading = true; this.navigationError = '';
+    const taskId = this.task.id, epoch = ++this.navigationEpoch;
+    this.onNavigation(taskId).then((index: AgentNavigation): void => {
+      if (taskId !== this.task.id || epoch !== this.navigationEpoch) return;
+      this.navigationEntries = index.anchors; this.directoryAnchors = indexedConversationAnchors(index.anchors, []);
+      this.navigationRevision = index.revision; this.navigationReady = true;
+      this.cancelNavigation(); this.refreshAnchors(); this.refreshList(); this.updateActiveAnchor(); this.scheduleMeasurements();
+    }).catch((error: Error): void => {
+      if (taskId === this.task.id && epoch === this.navigationEpoch) this.navigationError = error.message;
+    }).finally((): void => {
+      if (epoch === this.navigationEpoch) this.navigationLoading = false;
+    });
+  }
+
+  private retryNavigation(): void { this.navigationKey = ''; this.syncNavigation(); }
   private contentDisclosureChanged(): void { this.rememberContentDisclosure(); this.refreshList(); this.scheduleMeasurements(); }
 
   private rememberReadingAnchor(): void {
@@ -440,7 +521,7 @@ export struct ConversationPane {
     const index = Math.min(this.firstVisible, this.listData.totalCount() - 1);
     if (index < 0) return;
     try {
-      const rect = this.messageScroller.getItemRect(index);
+      const rect = this.messageScroller.getItemRect(index + 1);
       if (rect.height <= 0) return;
       this.readingAnchorId = this.listData.getData(index).id;
       this.readingAnchorOffset = -rect.y;
@@ -463,17 +544,17 @@ export struct ConversationPane {
     if (index < 0) return;
     this.restoringScroll = true;
     try {
-      const rect = this.messageScroller.getItemRect(index);
+      const rect = this.messageScroller.getItemRect(index + 1);
       if (rect.height > 0) {
         const offset = Math.min(this.readingAnchorOffset, Math.max(0, rect.height - 1));
         const delta = rect.y + offset;
         if (Math.abs(delta) >= 0.5) this.messageScroller.scrollBy(0, delta);
       } else {
-        this.messageScroller.scrollToIndex(index, false, ScrollAlign.START,
+        this.messageScroller.scrollToIndex(index + 1, false, ScrollAlign.START,
           { extraOffset: LengthMetrics.vp(this.readingAnchorOffset) });
       }
     } catch (_) {
-      this.messageScroller.scrollToIndex(index, false, ScrollAlign.START,
+      this.messageScroller.scrollToIndex(index + 1, false, ScrollAlign.START,
         { extraOffset: LengthMetrics.vp(this.readingAnchorOffset) });
     }
     this.restoringScroll = false;
@@ -518,8 +599,9 @@ export struct ConversationPane {
     // Scroll-stop is not guaranteed when a gesture is interrupted by backgrounding or hiding.
     // Use the last visible scroll event, not geometry that may already have collapsed to zero.
     this.cancelNavigation();
-    if (this.userScrolling) this.followLatest = this.userScrollAtEnd;
+    if (this.userScrolling) this.followLatest = this.userScrollAtEnd && !this.history?.after;
     this.userScrolling = false;
+    this.edgeDirection = ''; this.cancelEdgeHistory();
     this.scrollSuspended = true;
     this.cancelReplySeen(); this.cancelScroll(); this.cancelMeasurements(); this.rememberScrollOffset();
   }
@@ -541,7 +623,7 @@ export struct ConversationPane {
   }
 
   private onForegroundChanged(): void {
-    this.syncScrollVisibility(); this.syncBranchContext();
+    this.syncScrollVisibility(); this.syncBranchContext(); this.syncNavigation();
   }
 
   private scheduleScroll(): void {
@@ -566,19 +648,21 @@ export struct ConversationPane {
 
   private keepLatestInLayout(force: boolean = false): void {
     if (!this.scrollVisible() || this.scrollRestorePending || !this.followLatest || this.navigationActive || this.userScrolling ||
-      this.listData.totalCount() === 0 || (!force && this.messageScroller.isAtEnd())) return;
+      this.history?.after || this.listData.totalCount() === 0 || (!force && this.messageScroller.isAtEnd())) return;
     // Index addressing does not require measuring every preceding message or trusting an estimated total height.
     this.restoringScroll = true;
-    this.messageScroller.scrollToIndex(this.listData.totalCount(), false, ScrollAlign.END);
+    this.messageScroller.scrollToIndex(this.listData.totalCount() + 1, false, ScrollAlign.END);
     this.restoringScroll = false;
   }
 
-  private userWillScroll(source: ScrollSource): void {
+  private userWillScroll(source: ScrollSource, offset: number = 0): void {
     if (!this.scrollVisible() || this.restoringScroll) return;
     if (source === ScrollSource.SCROLLER || source === ScrollSource.SCROLLER_ANIMATION || source === ScrollSource.EDGE_EFFECT) return;
     if (!this.userScrolling) this.userScrollAtEnd = this.messageScroller.isAtEnd();
     this.cancelScroll(); this.userScrolling = true; this.followLatest = false;
+    if (offset < 0) this.edgeDirection = 'before'; else if (offset > 0) this.edgeDirection = 'after';
     this.rememberReadingAnchor();
+    this.scheduleEdgeHistory();
   }
 
   private recordUserScroll(): void {
@@ -592,13 +676,46 @@ export struct ConversationPane {
     // Programmatic scroll completion can arrive after another token changed the content height.
     // Only user scroll completion changes the user's follow preference.
     if (this.userScrolling) {
-      this.userScrolling = false;
-      this.followLatest = this.messageScroller.isAtEnd();
+      this.checkEdgeHistory(); this.userScrolling = false; this.edgeDirection = ''; this.cancelEdgeHistory();
+      this.followLatest = this.messageScroller.isAtEnd() && !this.history?.after && !this.historyLoading;
       if (this.followLatest) this.hasUnseenOutput = false;
       this.rememberReadingAnchor();
       this.rememberScrollOffset();
     }
     this.scheduleReplySeen();
+  }
+
+  private cancelEdgeHistory(): void {
+    if (this.edgeTimer !== -1) clearTimeout(this.edgeTimer);
+    this.edgeTimer = -1;
+  }
+
+  private scheduleEdgeHistory(): void {
+    if (!this.userScrolling || !this.edgeDirection || this.edgeTimer !== -1) return;
+    this.edgeTimer = setTimeout((): void => { this.edgeTimer = -1; this.checkEdgeHistory(); }, 32);
+  }
+
+  private checkEdgeHistory(): void {
+    if (!this.userScrolling || !this.edgeDirection || !this.scrollVisible() || !this.agentConnected ||
+      this.restoringScroll || this.scrollRestorePending || this.historyLoading || this.historyPresentationPending ||
+      this.historyError || this.inForkPreview() || this.pendingNavigationEntry || this.pendingLatest) return;
+    const direction = this.edgeDirection, cursor = direction === 'before' ? this.history?.before : this.history?.after;
+    const near = direction === 'before' ? this.firstVisible <= 3 : this.lastVisible >= this.listData.totalCount() - 4;
+    if (!cursor || !near) return;
+    const request = this.task.id + ':' + direction + ':' + cursor;
+    if (request === this.edgeRequest) return;
+    this.edgeRequest = request; this.loadHistory(direction);
+  }
+
+  private finishHistoryNavigation(): boolean {
+    if (this.historyLoading) return false;
+    if (this.pendingLatest && !this.history?.after) {
+      this.pendingLatest = false; this.historyPresentationPending = false; this.jumpToLatest(); return true;
+    }
+    if (!this.pendingNavigationEntry) return false;
+    const anchor = this.anchors.find((item: ConversationAnchor) => item.piEntryId === this.pendingNavigationEntry);
+    if (!anchor || this.anchorRow(anchor) < 0) return false;
+    this.pendingNavigationEntry = ''; this.historyPresentationPending = false; this.jumpToAnchor(anchor.id); return true;
   }
 
   private returnToLatest(): void {
@@ -641,7 +758,9 @@ export struct ConversationPane {
     }
   }
 
-  private onHistoryChanged(): void { this.updateNavigatorEligibility(); this.scheduleMeasurements(); }
+  private onHistoryChanged(): void {
+    this.updateNavigatorEligibility(); this.syncNavigation(); this.finishHistoryNavigation(); this.scheduleMeasurements();
+  }
 
   private updateNavigatorVisibility(): void {
     // A forty-message page may contain fewer than twenty user turns; cursors still identify a long conversation.
@@ -677,17 +796,26 @@ export struct ConversationPane {
   private visibleRowsChanged(start: number, end: number): void {
     this.firstVisible = Math.max(0, start); this.lastVisible = end;
     this.recordUserScroll();
-    this.updateActiveAnchor(); this.scheduleReplySeen();
+    this.updateActiveAnchor(); this.scheduleReplySeen(); this.scheduleEdgeHistory();
+  }
+
+  private anchorIndexAtRow(row: number): number {
+    let low = 0, high = this.anchorRows.length - 1;
+    let active = this.mountedAnchorIndices.length > 0 ? Math.max(0, this.mountedAnchorIndices[0] - 1) : -1;
+    while (low <= high) {
+      const middle = Math.floor((low + high) / 2);
+      if (this.anchorRows[middle] <= row) { active = this.mountedAnchorIndices[middle]; low = middle + 1; }
+      else high = middle - 1;
+    }
+    return active;
   }
 
   private updateActiveAnchor(): void {
-    let low = 0, high = this.anchorRows.length - 1, active = this.anchorRows.length > 0 ? 0 : -1;
-    while (low <= high) {
-      const middle = Math.floor((low + high) / 2);
-      if (this.anchorRows[middle] <= this.firstVisible) { active = middle; low = middle + 1; }
-      else high = middle - 1;
-    }
+    const active = this.anchorIndexAtRow(this.firstVisible);
     if (active >= 0 && this.activeAnchor !== active) this.activeAnchor = active;
+    const last = Math.min(this.lastVisible, this.listData.totalCount() - 1);
+    const end = active >= 0 && last >= this.firstVisible ? this.anchorIndexAtRow(last) : -1;
+    if (this.visibleAnchorEnd !== end) this.visibleAnchorEnd = end;
   }
 
   private beginNavigation(): void {
@@ -705,14 +833,20 @@ export struct ConversationPane {
   }
 
   private jumpToAnchor(id: string): void {
+    if (this.historyLoading) return;
     const anchor = this.anchors.find((item: ConversationAnchor) => item.id === id);
-    const index = anchor ? this.listData.messageIndex(anchor.messageId) : -1;
-    if (index < 0) { this.cancelNavigation(); return; }
+    const index = anchor ? this.anchorRow(anchor) : -1;
+    if (index < 0) {
+      if (anchor?.piEntryId && this.agentConnected && !this.inForkPreview()) this.loadHistory('around', anchor.piEntryId);
+      else this.cancelNavigation();
+      return;
+    }
     ChatTextSelection.dismiss(); this.cancelScroll();
     this.navigationActive = false; this.userScrolling = false; this.followLatest = false;
     this.restoringScroll = true;
     this.readingAnchorId = this.listData.getData(index).id; this.readingAnchorOffset = 0;
-    this.messageScroller.scrollToIndex(index, false, ScrollAlign.START);
+    this.lastVisible = -1;
+    this.messageScroller.scrollToIndex(index + 1, false, ScrollAlign.START);
     this.restoringScroll = false;
     this.firstVisible = index; this.updateActiveAnchor();
     this.followByTask.set(this.visibleTaskId, false);
@@ -801,7 +935,7 @@ export struct ConversationPane {
 
   private onPaneVisibilityChanged(): void {
     if (!this.paneVisible) { this.modelPickerOpen = false; this.queueModeOpen = false; this.cancelReplySeen(); }
-    this.syncScrollVisibility(); this.syncBranchContext();
+    this.syncScrollVisibility(); this.syncBranchContext(); this.syncNavigation();
     if (this.paneVisible) this.scheduleReplySeen();
   }
   private modelPickerWidth(): number {
@@ -956,6 +1090,7 @@ export struct ConversationPane {
   }
 
   private syncBranchContext(): void {
+    this.syncNavigation();
     if (this.globalSession() || !this.branchForeground || !this.paneVisible || !this.host || this.host.removed || this.task.hostId !== this.host.id) {
       this.clearBranchContext(); return;
     }
@@ -1171,17 +1306,31 @@ export struct ConversationPane {
     }.width('100%').padding({ left: 6, right: 6, top: 0, bottom: 2 }).backgroundColor($r('app.color.app_background'))
   }
 
+  @Builder private historyEdge(direction: 'before' | 'after') {
+    if (!this.inForkPreview() && ((direction === 'before' ? this.history?.before : this.history?.after) ||
+      (this.historyError && this.historyDirection === direction))) {
+      Row({ space: 6 }) {
+        if (this.historyLoading && this.historyDirection === direction) LoadingProgress().width(16).height(16)
+        Text(this.historyError && this.historyDirection === direction ? this.historyError :
+          !this.agentConnected ? '连接后继续加载' : this.historyLoading && this.historyDirection === direction ? '正在加载…' :
+          direction === 'before' ? '继续下拉查看更早消息' : '继续上滑查看后续消息')
+          .fontSize(ComponentMetrics.typeCaption).fontColor(this.historyError && this.historyDirection === direction ?
+            $r('app.color.error_color') : $r('app.color.text_muted')).layoutWeight(1)
+        if (this.historyError && this.historyDirection === direction) {
+          Button('重试', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
+            .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
+            .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory(direction))
+        }
+      }.width('100%').constraintSize({ minHeight: 28 }).padding({ left: 8, right: 8 })
+    }
+  }
+
   build() {
     Column({ space: 0 }) {
-      if (this.history?.before && !this.inForkPreview()) {
-        Button(this.historyLoading ? '正在加载…' : '查看更早消息', { type: ButtonType.Normal })
-          .id('conversation-history-earlier').height(ComponentMetrics.touchSize).width('100%').backgroundColor(Color.Transparent)
-          .fontColor($r('app.color.text_secondary')).enabled(!this.historyLoading && this.agentConnected)
-          .onClick(() => this.loadHistory('before'))
-      }
       Stack({ alignContent: Alignment.TopStart }) {
       Row({ space: 0 }) {
         List({ scroller: this.messageScroller }) {
+          ListItem() { this.historyEdge('before') }.id('conversation-history-earlier').width('100%')
           LazyForEach(this.listData, (row: ConversationListRow) => {
             ListItem() {
               ConversationListItem({ row: row, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
@@ -1191,16 +1340,28 @@ export struct ConversationPane {
           }, (row: ConversationListRow) => row.id)
           ListItem() {
           Column() {
-            if (this.historyError) Text(this.historyError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color'))
-            if (this.history?.after && !this.inForkPreview()) {
+            this.historyEdge('after')
+            if (this.historyError && (this.historyDirection === 'around' || this.historyDirection === 'latest')) {
               Row() {
-                Button('查看后续消息', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
-                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
-                  .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory('after'))
-                Button('回到最新', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+                Text(this.historyError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
+                Button('重试', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
+                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.historyLoading && this.agentConnected)
+                  .onClick(() => this.loadHistory(this.historyDirection, this.historyEntry))
+              }.width('100%')
+            }
+            if (this.navigationError && !this.inForkPreview()) {
+              Row() {
+                Text(this.navigationReady ? '目录更新失败' : '目录加载失败，当前显示已加载范围').fontSize(ComponentMetrics.typeCaption)
+                  .fontColor($r('app.color.text_muted')).layoutWeight(1)
+                Button('重试目录', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize)
+                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
+                  .enabled(!this.navigationLoading && this.agentConnected).onClick(() => this.retryNavigation())
+              }.width('100%')
+            }
+            if (this.history?.after && !this.inForkPreview()) {
+                Button('回到最新', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).width('100%')
                   .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
                   .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory('latest'))
-              }.width('100%')
             }
             if (!this.inForkPreview() && this.executionHistory.length > 0 && !this.hasStructuredProcess()) this.executionRecords()
             if (!this.inForkPreview() && this.agentConnected && this.running() && (activityLabel(this.activity) || !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running))) {
@@ -1223,17 +1384,20 @@ export struct ConversationPane {
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
         .scrollBar(this.showNavigator() ? BarState.Off : BarState.Auto)
         .edgeEffect(EdgeEffect.Spring)
-        .onWillScroll((_offset: number, _state: ScrollState, source: ScrollSource) => this.userWillScroll(source))
-        .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start, end))
+        .onWillScroll((offset: number, _state: ScrollState, source: ScrollSource) => this.userWillScroll(source, offset))
+        .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start - 1, end - 1))
+        .onReachStart(() => this.scheduleEdgeHistory()).onReachEnd(() => this.scheduleEdgeHistory())
         .onDidScroll((): void => {
           this.recordUserScroll();
-          this.scheduleMeasurements();
+          this.scheduleMeasurements(); this.scheduleEdgeHistory();
         })
         .onScrollStop((): void => this.scrollStopped())
         if (this.showNavigator()) {
-          ConversationNavigator({ anchors: this.anchors, activeIndex: this.activeAnchor,
+          ConversationNavigator({ anchors: this.anchors, activeIndex: this.activeAnchor, visibleEndIndex: this.visibleAnchorEnd,
             availableWidth: this.historyWidth, unseen: this.hasUnseenOutput && !this.followLatest,
-            contextKey: this.task.id + ':' + this.historyWidth + ':' + this.projectsVisible + ':' + this.toolsVisible,
+            complete: this.navigationReady || !this.paginatedHistory() || this.inForkPreview(),
+            loading: this.navigationLoading && !this.navigationReady, busy: this.historyLoading,
+            contextKey: this.task.id + ':' + this.historyWidth + ':' + this.projectsVisible + ':' + this.toolsVisible + ':' + this.navigationRevision,
             onBegin: () => this.beginNavigation(), onCancel: () => this.cancelNavigation(),
             onJump: (id: string) => this.jumpToAnchor(id), onLatest: () => this.returnToLatest() })
             // The tool shortcut occupies the top 48vp of this edge when closed.

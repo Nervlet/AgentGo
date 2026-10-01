@@ -41,9 +41,9 @@ export class EventStore extends EventEmitter {
   }
   directory(sessionId) { return path.join(this.root, identifier(sessionId)); }
   record(sessionId) { if (fs.existsSync(path.join(this.deletedRoot, identifier(sessionId)))) fail('SESSION_DELETED', '此会话已彻底删除'); const record = this.sessions.get(identifier(sessionId)); if (!record) fail('SESSION_NOT_FOUND', '会话不存在'); return record; }
-  snapshot(sessionId) {
+  snapshot(sessionId, params = {}) {
     const record = this.record(sessionId), snapshot = structuredClone(record.snapshot);
-    const page = record.history.page({activeRunId:snapshot.activeRunId});
+    const page = record.history.page({...params, activeRunId:snapshot.activeRunId});
     const durable = new Set(page.messages.map(message => message.piEntryId));
     const nativeIds = new Set(record.history.messages.map(ref => ref.id));
     const nativeUserRuns = new Set(record.history.messages.filter(ref => ref.role === 'user').map(ref => ref.effectiveRunId));
@@ -55,14 +55,15 @@ export class EventStore extends EventEmitter {
         if(preview?.output)block.output=preview.output;
       }
     }
-    snapshot.messages = page.messages.concat(snapshot.messages.filter(message =>
+    snapshot.messages = page.history.after ? page.messages : page.messages.concat(snapshot.messages.filter(message =>
       !durable.has(message.piEntryId) && !nativeIds.has(message.piEntryId) &&
       !(message.id === record.pendingMessage?.id && nativeUserRuns.has(message.runId))));
-    if(record.pendingMessage && !nativeUserRuns.has(record.pendingMessage.runId) && !snapshot.messages.some(message=>message.id===record.pendingMessage.id))snapshot.messages.push(structuredClone(record.pendingMessage));
+    if(!page.history.after && record.pendingMessage && !nativeUserRuns.has(record.pendingMessage.runId) && !snapshot.messages.some(message=>message.id===record.pendingMessage.id))snapshot.messages.push(structuredClone(record.pendingMessage));
     snapshot.history = page.history;
     return snapshot;
   }
-  page(sessionId, params) { const record=this.record(sessionId); return record.history.page({...params,activeRunId:record.snapshot.activeRunId}); }
+  page(sessionId, params) { const {messages,history}=this.snapshot(sessionId,params); return {messages,history}; }
+  navigation(sessionId, params) { return this.record(sessionId).history.navigationPage(params); }
   detail(sessionId, params) { return this.record(sessionId).history.detail(params); }
   persist(record) {
     const {messages, history, ...snapshot} = record.snapshot;

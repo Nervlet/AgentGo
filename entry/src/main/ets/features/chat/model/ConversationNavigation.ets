@@ -1,9 +1,12 @@
 import { ChatMessage } from '../../../core/workspace/WorkbenchModels';
+import { AgentNavigationEntry } from '../../../core/agent/AgentProtocol';
 
 export interface ConversationAnchor {
   id: string;
   messageId: string;
   messageIndex: number;
+  piEntryId?: string;
+  role: string;
   label: string;
   preview: string;
   time: string;
@@ -131,18 +134,39 @@ export function conversationAnchors(messages: ChatMessage[], cache?: Conversatio
       const reply = excerpts.get(messages[next]);
       if (reply.hasText) { preview = reply.preview; break; }
     }
-    return { id: 'anchor-' + message.id, messageId: message.id, messageIndex,
+    return { id: 'anchor-' + message.id, messageId: message.id, messageIndex, piEntryId: message.piEntryId, role: message.role,
       label: own.label, preview, time: message.time };
   });
 }
 
-function normalizedCount(count: number): number {
-  return Number.isFinite(count) ? Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(count))) : 0;
+/** Full-history excerpts and mounted rows share native entry IDs, including after a checkpoint. */
+export function indexedConversationAnchors(entries: AgentNavigationEntry[], loaded: ConversationAnchor[], cached?: ConversationAnchor[]): ConversationAnchor[] {
+  const byEntry = new Map<string, ConversationAnchor>();
+  loaded.forEach((anchor: ConversationAnchor): void => { if (anchor.piEntryId) byEntry.set(anchor.piEntryId, anchor); });
+  const directory = cached ?? entries.map((entry: AgentNavigationEntry): ConversationAnchor => {
+    const text = excerptText(entry.text);
+    const first = text.split(/\n|[。！？!?]|\.(?=\s|$)/)[0].trim();
+    const messageId = 'agent-pi-' + entry.piEntryId;
+    return { id: 'anchor-' + messageId, messageId, piEntryId: entry.piEntryId, messageIndex: entry.messageIndex, role: entry.role,
+      label: shorten(first || text, LABEL_LENGTH) || (entry.role === 'user' ? '新消息' : '助手回复'),
+      preview: shorten(excerptText(entry.preview), PREVIEW_LENGTH), time: entry.createdAt.slice(11, 16) };
+  });
+  const anchors = directory.map((anchor: ConversationAnchor): ConversationAnchor => {
+    const mounted = anchor.piEntryId ? byEntry.get(anchor.piEntryId) : undefined;
+    return mounted && mounted.messageId !== anchor.messageId ? { id: mounted.id, messageId: mounted.messageId,
+      messageIndex: anchor.messageIndex, piEntryId: anchor.piEntryId, role: anchor.role,
+      label: anchor.label, preview: anchor.preview, time: anchor.time } : anchor;
+  });
+  const ids = new Set<string>(entries.map((entry: AgentNavigationEntry) => entry.piEntryId));
+  // A new live question can precede the next native checkpoint. Keep it reachable without inventing a leading turn.
+  loaded.forEach((anchor: ConversationAnchor): void => {
+    if ((anchor.role === 'user' || entries.length === 0) && (!anchor.piEntryId || !ids.has(anchor.piEntryId))) anchors.push(anchor);
+  });
+  return anchors;
 }
 
-function clampedIndex(index: number, count: number): number {
-  if (index === Number.POSITIVE_INFINITY) return count - 1;
-  return Math.max(0, Math.min(count - 1, Number.isFinite(index) ? Math.floor(index) : 0));
+function normalizedCount(count: number): number {
+  return Number.isFinite(count) ? Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(count))) : 0;
 }
 
 /** Touch coordinates include both ends of the rail; empty data has no target. */
@@ -156,24 +180,27 @@ export function navigationIndexAt(y: number, height: number, count: number): num
 }
 
 /**
- * Sample in O(maxTicks), not O(count). At least three slots are needed to keep
- * both ends and an interior active turn; smaller/invalid budgets normalize to 3.
+ * Visual slots in O(maxTicks), not O(count). They are not message indices.
+ * Selection is rendered separately so scrubbing never displaces a tick.
  */
-export function navigationTicks(count: number, maxTicks: number, activeIndex: number): number[] {
+export function navigationTicks(count: number, maxTicks: number): number[] {
   const size = normalizedCount(count);
   if (size === 0) return [];
   const budget = Math.min(size, Math.max(3, Number.isFinite(maxTicks) ? Math.floor(maxTicks) : 3));
   if (budget === 1) return [0];
   const ticks: number[] = [];
-  for (let step = 0; step < budget; step++) ticks.push(Math.round((step / (budget - 1)) * (size - 1)));
-  const active = clampedIndex(activeIndex, size);
-  if (!ticks.includes(active) && budget > 2) {
-    let nearest = 1;
-    for (let index = 2; index < ticks.length - 1; index++) {
-      if (Math.abs(ticks[index] - active) < Math.abs(ticks[nearest] - active)) nearest = index;
-    }
-    ticks[nearest] = active;
-    ticks.sort((left: number, right: number) => left - right);
-  }
+  for (let step = 0; step < budget; step++) ticks.push(step);
   return ticks;
+}
+
+export interface NavigationTickRange { start: number; end: number; }
+
+/** Inclusive viewport bounds; a dense rail groups turns without inventing visible turns. */
+export function navigationTickRange(count: number, tickCount: number, first: number, last: number): NavigationTickRange {
+  const size = normalizedCount(count), slots = normalizedCount(tickCount);
+  if (size === 0 || slots === 0 || !Number.isFinite(first) || !Number.isFinite(last)) return { start: -1, end: -1 };
+  const start = Math.max(0, Math.floor(first)), end = Math.min(size - 1, Math.floor(last));
+  if (end < start) return { start: -1, end: -1 };
+  return { start: Math.round(start / Math.max(1, size - 1) * (slots - 1)),
+    end: Math.round(end / Math.max(1, size - 1) * (slots - 1)) };
 }

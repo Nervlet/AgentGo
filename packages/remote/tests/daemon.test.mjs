@@ -7,7 +7,26 @@ import net from 'node:net';
 import {EventEmitter} from 'node:events';
 import {startDaemon} from '../src/daemon.mjs';
 import {JsonLineDecoder} from '../src/jsonl.mjs';
+import {nativeHistory} from './native-history-fixture.mjs';
 class Child extends EventEmitter{sent=[];send(m,callback){this.sent.push(m);callback?.();}kill(){this.emit('exit',0);}}
+
+test('the socket exposes full-history navigation and around jumps without executing a worker',{timeout:10000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-navigation-rpc-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));let workers=0;
+ const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{workers++;return new Child();}}});t.after(()=>daemon.close());
+ const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());
+ const hello=await client.call('hello',{protocolVersion:3});assert.ok(hello.capabilities.includes('session.navigation'));
+ await client.call('session.resume',{sessionId:'long',cwd:root});const native=nativeHistory(daemon.store.directory('long'),root),ids=[];
+ for(let i=0;i<70;i++){ids.push(native.user('Question '+i));native.assistant([{type:'text',text:'Answer '+i}]);}
+ const before=fs.readFileSync(native.file),recent=await client.call('session.history',{sessionId:'long'});
+ assert.ok(recent.snapshot.history.before);assert.equal(recent.snapshot.messages.length,40);
+ const first=await client.call('session.navigation',{sessionId:'long',limit:5});assert.equal(first.navigation.total,70);
+ assert.deepEqual(first.navigation.anchors.map(anchor=>anchor.piEntryId),ids.slice(0,5));
+ const rest=await client.call('session.navigation',{sessionId:'long',offset:5,revision:first.navigation.revision});
+ assert.equal(rest.navigation.hasMore,false);assert.equal(rest.navigation.anchors.at(-1).piEntryId,ids.at(-1));
+ const jumped=await client.call('session.history',{sessionId:'long',around:ids[20],limit:10});
+ assert.ok(jumped.snapshot.messages.some(message=>message.piEntryId===ids[20]));assert.ok(jumped.snapshot.history.before&&jumped.snapshot.history.after);
+ assert.equal(workers,0);assert.deepEqual(fs.readFileSync(native.file),before);
+});
 async function connect(socketPath){
  const socket=net.createConnection(socketPath);await new Promise((resolve,reject)=>{socket.once('connect',resolve);socket.once('error',reject);});
  const pending=new Map(),events=[],frames=[];let next=0;
