@@ -1,4 +1,4 @@
-// Providers from pinned Pi 0.87.0. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 0.99.1. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {
@@ -268,7 +268,7 @@ export const AGENT_PROVIDERS = [
     "id": "fireworks",
     "label": "Fireworks",
     "baseUrl": "",
-    "defaultModel": "accounts/fireworks/models/deepseek-v4-flash-0731",
+    "defaultModel": "accounts/fireworks/models/deepseek-v4p1-flash",
     "keyHint": "使用 Fireworks 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",
@@ -424,7 +424,7 @@ export const AGENT_PROVIDERS = [
     "id": "openrouter",
     "label": "OpenRouter",
     "baseUrl": "",
-    "defaultModel": "anthropic/claude-3-haiku",
+    "defaultModel": "anthropic/claude-haiku-4.5",
     "keyHint": "使用 OpenRouter 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",

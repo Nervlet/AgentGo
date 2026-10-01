@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 
-export const VERSION = '0.1.23';
+export const VERSION = '0.1.24';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -142,7 +142,7 @@ export async function prepareTargetDependencies(directory, platform, lock) {
       if (name !== wanted) await remove(relative);
     }
     if (name === '@earendil-works/pi-tui') {
-      if (entry.version !== '0.87.0') throw Error('Pi TUI native pruning recipe needs review');
+      if (entry.version !== '0.99.1') throw Error('Pi TUI native pruning recipe needs review');
       // The reviewed loader branches on process.platform/arch before constructing these paths.
       for (const candidate of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) {
         if (candidate !== platform) await remove(relative + '/native/' + candidate.split('-')[0] + '/prebuilds/' + candidate);
@@ -229,7 +229,8 @@ async function download(url, destination) {
 export async function packDirectory(directory, outputFile) {
   const entries=['bin','packages/remote'];
   try { if((await fs.stat(path.join(directory,'plugins'))).isDirectory())entries.push('plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
-  await command('/usr/bin/tar',['-czf',outputFile,'-C',directory,...entries],directory,{...process.env,COPYFILE_DISABLE:'1'});
+  // Host xattrs are not runtime data and flood GNU tar stderr when built on macOS.
+  await command('/usr/bin/tar',['--no-xattrs','-czf',outputFile,'-C',directory,...entries],directory,{...process.env,COPYFILE_DISABLE:'1'});
   const bytes=await fs.readFile(outputFile);
   return {sha256:sha256(bytes),size:bytes.length};
 }

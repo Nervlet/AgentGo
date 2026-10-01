@@ -207,7 +207,7 @@ test('installed Pi loads optional proxy tools alongside privacy and the direct c
   const run=await createPiRun({sessionDir:directory,cwd:directory,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'never-sent'}},{
     load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const value=await sdk.createAgentSession(options);session=value.session;loader=options.resourceLoader;return value;}}})
   });t.after(()=>run.dispose());
-  assert.deepEqual(loader.getExtensions().extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-network-proxy>']);
+  assert.deepEqual(loader.getExtensions().extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-network-proxy>','<inline:agentgo-codemode>','<inline:agentgo-tool-search>','<inline:agentgo-mcp>']);
   assert.ok(session.getActiveToolNames().includes('network_proxy_status'));
   assert.ok(session.getActiveToolNames().includes('bash'));
 });

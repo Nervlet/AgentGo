@@ -4,18 +4,19 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { gunzipSync } from 'node:zlib';
 import { VERSION, SDK, sha256, parseShasums, verifyArchive, validateLock, binaryPlatform, auditDependencies,
   validateTarEntries, manifestFor, packDirectory, parseArgs, auditLifecycle, binaryMatches, prepareTargetDependencies } from '../../scripts/prepare-agent-runtime.mjs';
 
 function lockFixture() {
-  const pkg={version:VERSION,dependencies:{[SDK]:'0.87.0'}};
+  const pkg={version:VERSION,dependencies:{[SDK]:'0.99.1'}};
   return {pkg,lock:{lockfileVersion:3,packages:{'':{version:VERSION,dependencies:pkg.dependencies},
-    ['node_modules/'+SDK]:{version:'0.87.0',resolved:'https://registry.npmjs.org/pi/-/pi-0.87.0.tgz',integrity:'sha512-YWJjZA=='}}}};
+    ['node_modules/'+SDK]:{version:'0.99.1',resolved:'https://registry.npmjs.org/pi/-/pi-0.99.1.tgz',integrity:'sha512-YWJjZA=='}}}};
 }
 async function fixture(fn) {const dir=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-runtime-fixture-'));try{return await fn(dir);}finally{await fs.rm(dir,{recursive:true,force:true});}}
 async function installedSdk(directory) {
   const sdkDir=path.join(directory,SDK);await fs.mkdir(path.join(sdkDir,'dist'),{recursive:true});
-  await fs.writeFile(path.join(sdkDir,'package.json'),JSON.stringify({name:SDK,version:'0.87.0',main:'./dist/index.js'}));
+  await fs.writeFile(path.join(sdkDir,'package.json'),JSON.stringify({name:SDK,version:'0.99.1',main:'./dist/index.js'}));
   await fs.writeFile(path.join(sdkDir,'dist/index.js'),'// Test fixture only, not a Pi runtime.\n');
 }
 function elf(arch) {const b=Buffer.alloc(64);b.write('\x7fELF',0,'binary');b[5]=1;b.writeUInt16LE(arch==='x64'?62:183,18);return b;}
@@ -31,7 +32,7 @@ test('Node archive checks require the exact filename and detect corruption',()=>
   for(const filename of ['/root/node','../node','win-x64/../node','win-x64//node']) assert.throws(()=>parseShasums(digest+'  '+filename),/Invalid/);
 });
 test('lock must pin and contain the complete production SDK dependency',()=>{
-  const {pkg,lock}=lockFixture();assert.equal(validateLock(pkg,lock),'0.87.0');
+  const {pkg,lock}=lockFixture();assert.equal(validateLock(pkg,lock),'0.99.1');
   assert.throws(()=>validateLock(pkg,{}),/complete/);
   const missing=structuredClone(lock);delete missing.packages['node_modules/'+SDK];assert.throws(()=>validateLock(pkg,missing),/missing/);
   const stale=structuredClone(lock);stale.packages[''].dependencies={};assert.throws(()=>validateLock(pkg,stale),/out of sync/);
@@ -46,25 +47,25 @@ test('binary headers distinguish target architecture and preserve portable Wasm'
 });
 test('native dependencies cannot silently cross architectures',()=>fixture(async dir=>{
   await installedSdk(dir);await fs.writeFile(path.join(dir,'runtime.node'),macho('arm64'));
-  await auditDependencies(dir,'darwin-arm64','0.87.0');
-  await assert.rejects(auditDependencies(dir,'linux-x64','0.87.0'),/does not match/);
+  await auditDependencies(dir,'darwin-arm64','0.99.1');
+  await assert.rejects(auditDependencies(dir,'linux-x64','0.99.1'),/does not match/);
   await fs.writeFile(path.join(dir,'runtime.node'),'missing prebuilt addon');
-  await assert.rejects(auditDependencies(dir,'darwin-arm64','0.87.0'),/Unrecognized native addon/);
+  await assert.rejects(auditDependencies(dir,'darwin-arm64','0.99.1'),/Unrecognized native addon/);
 }));
 test('missing SDK builds and unreviewed install scripts block packaging',()=>fixture(async dir=>{
-  await assert.rejects(auditDependencies(dir,'linux-x64','0.87.0'),/SDK is missing/);
+  await assert.rejects(auditDependencies(dir,'linux-x64','0.99.1'),/SDK is missing/);
   await installedSdk(dir);await fs.rm(path.join(dir,SDK,'dist/index.js'));
-  await assert.rejects(auditDependencies(dir,'linux-x64','0.87.0'),/entrypoint is missing/);
+  await assert.rejects(auditDependencies(dir,'linux-x64','0.99.1'),/entrypoint is missing/);
   await installedSdk(dir);await fs.mkdir(path.join(dir,'needs-native-build'));await fs.writeFile(path.join(dir,'needs-native-build/package.json'),JSON.stringify({name:'needs-native-build',scripts:{install:'node-gyp rebuild'}}));
-  await assert.rejects(auditDependencies(dir,'linux-x64','0.87.0'),/audited platform install recipe/);
+  await assert.rejects(auditDependencies(dir,'linux-x64','0.99.1'),/audited platform install recipe/);
 }));
 test('dependency metadata and symlinks cannot escape the target bundle',()=>fixture(async dir=>{
   const modules=path.join(dir,'node_modules');await installedSdk(modules);
   await fs.mkdir(path.join(modules,'mac-only'));await fs.writeFile(path.join(modules,'mac-only/package.json'),JSON.stringify({name:'mac-only',os:['darwin']}));
-  await assert.rejects(auditDependencies(modules,'linux-x64','0.87.0'),/target mismatch/);
+  await assert.rejects(auditDependencies(modules,'linux-x64','0.99.1'),/target mismatch/);
   await fs.rm(path.join(modules,'mac-only'),{recursive:true});await fs.writeFile(path.join(dir,'outside'),'not packaged');
   await fs.symlink('../outside',path.join(modules,'escape'));
-  await assert.rejects(auditDependencies(modules,'linux-x64','0.87.0'),/symlink escapes/);
+  await assert.rejects(auditDependencies(modules,'linux-x64','0.99.1'),/symlink escapes/);
 }));
 test('archive extraction rejects traversal and unexpected archive roots',()=>{
   validateTarEntries('node-v22.23.0-darwin-arm64/\nnode-v22.23.0-darwin-arm64/bin/node\n','node-v22.23.0-darwin-arm64');
@@ -80,8 +81,13 @@ test('offline mode cannot accidentally download Node archives',()=>{
 test('fixture tar has expected layout and matches manifest checksum; it is never published as runtime',()=>fixture(async dir=>{
   const bundle=path.join(dir,'bundle');await fs.mkdir(path.join(bundle,'bin'),{recursive:true});await fs.mkdir(path.join(bundle,'packages/remote/src'),{recursive:true});
   await fs.writeFile(path.join(bundle,'bin/node'),'test fixture; not a Node executable');await fs.writeFile(path.join(bundle,'packages/remote/src/cli.mjs'),'// not a production Agent');
+  if(process.platform==='darwin') {
+    const tagged=spawnSync('/usr/bin/xattr',['-w','com.agentgo.archive-test','local-build-metadata',path.join(bundle,'bin/node')],{encoding:'utf8'});
+    assert.equal(tagged.status,0,tagged.stderr);
+  }
   const archive=path.join(dir,'fixture.tar.gz'),integrity=await packDirectory(bundle,archive);
   assert.equal(integrity.sha256,sha256(await fs.readFile(archive)));assert.ok(integrity.size>0);
+  assert.equal(gunzipSync(await fs.readFile(archive)).includes(Buffer.from('LIBARCHIVE.xattr.')),false,'host xattrs must not enter cross-platform runtime archives');
   const listing=spawnSync('/usr/bin/tar',['-tzf',archive],{encoding:'utf8'});assert.equal(listing.status,0);assert.match(listing.stdout,/^bin\/node$/m);assert.match(listing.stdout,/^packages\/remote\/src\/cli\.mjs$/m);
   const manifest=manifestFor([{platform:'darwin-arm64',asset:'remote/fixture.tar.gz',...integrity}]);assert.equal(manifest.format,2);assert.equal(manifest.version,VERSION);
   assert.throws(()=>manifestFor([{...manifest.targets[0],asset:'../escape.tar.gz'}]),/Invalid/);
@@ -100,7 +106,7 @@ async function preparedFixture(dir) {
     const bytes=Buffer.from('isolated '+platform+' fixture'),name=platform+'.tar.gz';await fs.writeFile(path.join(output,name),bytes);
     targets.push({platform,asset:'remote/'+name,sha256:sha256(bytes),size:bytes.length});
   }
-  const manifest={...manifestFor(targets),sourceSha256:await runtimeSourceDigest(remote,builder),nodeVersion:NODE_VERSION,sdkVersion:'0.87.0'};
+  const manifest={...manifestFor(targets),sourceSha256:await runtimeSourceDigest(remote,builder),nodeVersion:NODE_VERSION,sdkVersion:'0.99.1'};
   await fs.writeFile(path.join(output,'manifest.json'),JSON.stringify(manifest));return {remote,output,builderPath:builder,manifest};
 }
 test('HAP release gate rejects missing, corrupted, incomplete and stale runtime bundles',()=>fixture(async dir=>{
@@ -160,7 +166,7 @@ test('reviewed lifecycle skips require exact package versions, scripts, and scri
 test('embedded example package metadata is not an installed dependency',()=>fixture(async dir=>{
   await installedSdk(dir);const example=path.join(dir,SDK,'examples/demo');await fs.mkdir(example,{recursive:true});
   await fs.writeFile(path.join(example,'package.json'),JSON.stringify({name:'example-only',scripts:{install:'not executed'}}));
-  await auditDependencies(dir,'linux-x64','0.87.0');
+  await auditDependencies(dir,'linux-x64','0.99.1');
 }));
 test('target pruning removes only reviewed optional payloads, retaining target and unrelated files',()=>fixture(async dir=>{
   const prefix=SDK+'/node_modules/',locations=['@esbuild/darwin-arm64','@esbuild/linux-x64','@mariozechner/clipboard-darwin-arm64','@mariozechner/clipboard-linux-x64-gnu'];
@@ -169,8 +175,8 @@ test('target pruning removes only reviewed optional payloads, retaining target a
     const relative=prefix+name;await fs.mkdir(path.join(dir,relative),{recursive:true});await fs.writeFile(path.join(dir,relative,'payload'),'fixture');
     lock.packages['node_modules/'+relative]={version:name.startsWith('@esbuild/')?'0.28.1':'0.3.9',optional:true};
   }
-  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'0.87.0'};
-  for(const p of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64']) await fs.mkdir(path.join(dir,tui,'native',p.split('-')[0],'prebuilds',p),{recursive:true});
+  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'0.99.1'};
+  for(const p of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) await fs.mkdir(path.join(dir,tui,'native',p.split('-')[0],'prebuilds',p),{recursive:true});
   await fs.writeFile(path.join(dir,'unrelated'),'keep');
   await prepareTargetDependencies(dir,'linux-x64',lock);
   for(const name of locations) {
@@ -179,6 +185,8 @@ test('target pruning removes only reviewed optional payloads, retaining target a
   }
   assert.equal(await fs.readFile(path.join(dir,'unrelated'),'utf8'),'keep');
   assert.equal(await fs.access(path.join(dir,tui,'native/darwin/prebuilds/darwin-arm64')).then(()=>true,()=>false),false);
+  assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-x64')).then(()=>true,()=>false),true);
+  assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-arm64')).then(()=>true,()=>false),false);
   lock.packages['node_modules/'+prefix+'@esbuild/linux-x64'].optional=false;
   await assert.rejects(prepareTargetDependencies(dir,'linux-x64',lock),/needs review/);
 }));

@@ -200,7 +200,7 @@ test('fork rejects a target inside the source before changing any source directo
 });
 
 
-test('Pi 0.87 fork preserves context edits while retaining the original transcript', async t=>{
+test('Pi fork preserves context edits while retaining the original transcript', async t=>{
  const f=await fixture(t);
  const omitted=f.user('omit from model');f.assistant('old answer');
  const replaced=f.user('original raw text');f.assistant('next answer');

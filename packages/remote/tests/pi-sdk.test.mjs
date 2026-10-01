@@ -8,7 +8,7 @@ import {AGENT_PROVIDERS} from '../src/provider-catalog.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {workerEnvironment} from '../src/environment.mjs';
 // This release gate uses the installed SDK, never a simulated SDK and never a provider generation.
-test('installed Pi loads direct coding tools and only the maintained privacy extension',{timeout:20000},async t=>{
+test('installed Pi loads direct tools and only the explicitly registered built-in extensions',{timeout:20000},async t=>{
  process.env=workerEnvironment();
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  fs.mkdirSync(path.join(root,'.pi/agent'),{recursive:true});fs.writeFileSync(path.join(root,'.pi/agent/AGENTS.md'),'machine test rules');fs.writeFileSync(path.join(root,'AGENTS.md'),'project test rules');
@@ -19,7 +19,7 @@ test('installed Pi loads direct coding tools and only the maintained privacy ext
  });t.after(()=>run.dispose());
  assert.ok(session.getActiveToolNames().includes('bash'));assert.ok(session.getActiveToolNames().includes('write'));
  const extensions=loader.getExtensions().extensions;
- assert.deepEqual(extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>']);
+ assert.deepEqual(extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-codemode>','<inline:agentgo-tool-search>','<inline:agentgo-mcp>']);
  assert.ok(extensions[0].handlers.get('message_end')?.length);
  for(const name of ['read','bash','edit','write','grep','find','ls']) {
   assert.ok(session.getActiveToolNames().includes(name));
