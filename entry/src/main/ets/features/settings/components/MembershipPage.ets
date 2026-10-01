@@ -17,7 +17,7 @@ export struct MembershipPage {
   @Prop rootBackVisible: boolean = true;
   onClose: () => void = (): void => {};
   @StorageLink('appAccentColor') accentColor: ResourceColor = $r('app.color.accent_color');
-  @State view: MembershipView = { configured: false, signedIn: false, busy: false, action: '', error: '', notice: '', userId: '', plans: [] };
+  @State view: MembershipView = { configured: false, purchaseConfigured: false, busy: false, action: '', error: '', notice: '', plans: [] };
   @State selected: string = 'annual';
   @State consent: boolean = false;
   private unsubscribe?: () => void;
@@ -31,16 +31,15 @@ export struct MembershipPage {
   private selectedPlan(): MembershipPlan { return this.plans().find((plan: MembershipPlan): boolean => plan.id === this.selected) ?? this.plans()[0]; }
   private title(): string {
     if (!this.view.configured) return '会员服务即将开放';
-    if (!this.view.signedIn) return '登录后开启 7 天免费试用';
     if (this.view.entitlement?.active && Date.now() < this.view.entitlement.expiresAt) return this.view.entitlement.source === 'trial' ? '正在免费试用' : 'AgentGo 会员';
-    if (this.view.entitlement?.trialAvailable) return '7 天免费试用待领取';
+    if (this.view.entitlement?.trialAvailable) return '本机 7 天免费试用待领取';
     if (!this.view.entitlement) return this.view.busy ? '正在核验会员状态' : '会员状态暂未同步';
     if (Date.now() >= this.view.entitlement.expiresAt) return '会员已到期';
     return '会员状态待刷新';
   }
   private expiry(): string {
     const value = this.view.entitlement;
-    if (!value || !value.active) return '试用到期不会自动扣费';
+    if (!value || !value.active) return '本机试用到期不会自动扣费';
     const date = new Date(value.expiresAt);
     return date.getFullYear() + ' 年 ' + (date.getMonth() + 1) + ' 月 ' + date.getDate() + ' 日到期' +
       (value.source === 'paid' && value.autoRenew ? ' · 已开启自动续费' : '');
@@ -52,7 +51,8 @@ export struct MembershipPage {
     catch (_) { this.getUIContext().getPromptAction().showToast({ message: '暂时无法打开链接' }); }
   }
   private canBuy(): boolean {
-    return this.view.configured && this.view.signedIn && !this.view.busy && this.consent && this.selectedPlan().available &&
+    return this.view.configured && this.view.purchaseConfigured && !this.view.busy &&
+      (MembershipRuntime.settings().sandboxOnly === true || this.consent) && this.selectedPlan().available &&
       !(this.view.entitlement?.active && this.view.entitlement.source === 'paid');
   }
   @Builder private caption(text: string) {
@@ -61,24 +61,18 @@ export struct MembershipPage {
   @Builder private account() {
     Column({ space: M.spaceMd }) {
       AppBrand({ iconSize: M.iconAction, textSize: M.typeLabel })
-      if (MembershipRuntime.settings().sandboxOnly) {
-        this.caption('沙盒联调版本 · 仅允许测试购买，依赖临时测试服务')
+      if (this.view.configured && MembershipRuntime.settings().sandboxOnly) {
+        this.caption('沙盒联调版本 · 仅允许测试购买')
+        if (!this.view.purchaseConfigured) this.caption('可验证本机试用；沙盒商品配置完成后开放测试购买。')
       }
       Text(this.title()).fontSize(M.typeHeading).lineHeight(M.lineHeading).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
-      this.caption(this.expiry())
-      if (this.view.signedIn) {
-        this.caption('华为账号已登录 · ' + this.view.userId.slice(-6))
-      }
+      Text(this.expiry()).fontSize(M.typeCaption).lineHeight(M.lineCaption)
+        .fontColor($r('app.color.text_secondary')).width('100%')
       if (!this.view.configured) {
-        this.caption('账号与支付服务配置完成后开放。当前版本的使用方式保持不变。')
-      } else if (!this.view.signedIn) {
-        this.legal()
-        Button('华为账号登录', { type: ButtonType.Normal }).id('membership-login').width('100%')
-          .constraintSize({ minHeight: M.touchSize }).borderRadius(M.controlRadius).backgroundColor(this.accentColor)
-          .fontColor($r('app.color.accent_content')).fontSize(M.typeBody).enabled(!this.view.busy && this.consent)
-          .onClick(() => { MembershipRuntime.manager().login(); })
+        this.caption('会员购买尚未开放。当前版本的使用方式保持不变。')
       } else if (this.view.entitlement?.trialAvailable && !this.view.entitlement?.active) {
+        this.caption('试用记录保存在本机，不随华为账号同步。卸载或清除数据可能重新获得试用。')
         Button('开始 7 天免费试用', { type: ButtonType.Normal }).id('membership-trial').width('100%')
           .constraintSize({ minHeight: M.touchSize }).borderRadius(M.controlRadius).backgroundColor(this.accentColor)
           .fontColor($r('app.color.accent_content')).fontSize(M.typeBody).enabled(!this.view.busy)
@@ -123,7 +117,7 @@ export struct MembershipPage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private actions() {
-    if (this.view.signedIn) {
+    if (this.view.configured) {
       Flex({ wrap: FlexWrap.Wrap }) {
         Button('恢复购买', { type: ButtonType.Normal }).id('membership-restore').constraintSize({ minHeight: M.touchSize }).fontSize(M.typeBody)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.busy).onClick(() => { MembershipRuntime.manager().restore(); })
@@ -131,10 +125,8 @@ export struct MembershipPage {
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.busy).onClick(() => { MembershipRuntime.manager().manage(); })
         Button('刷新状态', { type: ButtonType.Normal }).constraintSize({ minHeight: M.touchSize }).fontSize(M.typeBody)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.busy).onClick(() => { MembershipRuntime.manager().open(true); })
-        Button('退出登录', { type: ButtonType.Normal }).constraintSize({ minHeight: M.touchSize }).fontSize(M.typeBody)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).enabled(!this.view.busy).onClick(() => { MembershipRuntime.manager().logout(); })
       }.width('100%')
-      this.caption('退出登录不会取消自动续费。取消或调整套餐，请进入“管理订阅”。')
+      this.caption('购买和恢复使用系统当前的华为账号。取消或调整套餐，请进入“管理订阅”。')
     }
   }
   build() {
@@ -151,12 +143,16 @@ export struct MembershipPage {
               Divider().strokeWidth(0.5).color($r('app.color.component_border'))
             }, (plan: MembershipPlan) => plan.id)
           }.width('100%')
-          if (this.view.configured && this.view.signedIn && this.view.entitlement?.source !== 'paid') this.legal()
+          if (this.view.configured && this.view.purchaseConfigured && (!this.view.entitlement?.active || this.view.entitlement?.source !== 'paid')) {
+            if (MembershipRuntime.settings().sandboxOnly) this.caption('沙盒测试不会产生真实扣费，测试订阅会加速续期。')
+            else this.legal()
+          }
           if (this.view.entitlement?.active && this.view.entitlement.source === 'trial') {
             this.caption('购买后立即生效，剩余试用天数不叠加。')
           }
-          if (this.view.signedIn && !(this.view.entitlement?.trialAvailable && !this.view.entitlement?.active)) {
-            Button(this.view.busy ? this.view.action : '开通' + this.selectedPlan().name + ' · ' + this.selectedPlan().price,
+          if (this.view.configured) {
+            Button(this.view.busy ? this.view.action : (!this.view.purchaseConfigured ? '购买配置尚未完成' :
+              (MembershipRuntime.settings().sandboxOnly ? '测试' : '开通') + this.selectedPlan().name + ' · ' + this.selectedPlan().price),
               { type: ButtonType.Normal }).id('membership-purchase').width('100%').constraintSize({ minHeight: M.touchSize })
               .borderRadius(M.controlRadius).backgroundColor(this.canBuy() ? this.accentColor : $r('app.color.component_inset'))
               .fontColor(this.canBuy() ? $r('app.color.accent_content') : $r('app.color.text_muted')).fontSize(M.typeBody)

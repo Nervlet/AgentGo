@@ -23,7 +23,6 @@ const files = [];
 if (suite === 'all' || suite === 'client') files.push(...(await discover('tests')).filter(file => !file.endsWith('remote-e2e.test.mjs')));
 if (suite === 'all' || suite === 'client') files.push(...await discover('packages/mobile-agent/test'));
 if (suite === 'all' || suite === 'remote') files.push(...await discover('packages/remote/tests'));
-if (suite === 'all' || suite === 'membership') files.push(...await discover('packages/membership-server/test'));
 if (suite === 'membership') files.push(...await discover('tests/membership'));
 if (suite === 'all' || suite === 'markdown') files.push(...await discover('packages/chat-markdown/test'));
 if (suite === 'all' || suite === 'plugins') {

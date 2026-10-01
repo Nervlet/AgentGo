@@ -30,7 +30,7 @@ if (product === 'dev') {
     validateDevProvision(JSON.parse(decoded.stdout));
   }
 }
-await validateMembershipBuild(product);
+await validateMembershipBuild(product, buildMode);
 await syncAgentProviders(true);
 await validateLocalAssets();
 if (compileOnly) {

@@ -17,7 +17,7 @@ npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-de
 | `node scripts/test.mjs remote` | `packages/remote/tests/`，含 SDK 与 Unix socket 集成 |
 | `node scripts/test.mjs markdown` | `packages/chat-markdown/test/` |
 | `node scripts/test.mjs plugins` | `plugins/packages/*/test/` |
-| `node scripts/test.mjs membership` | 会员客户端状态机、实际 HTTP 处理器与 SQLite 联调、签名和权益规则；华为替身仅在测试注入 |
+| `node scripts/test.mjs membership` | 无自建服务的会员状态机、本机试用、账号与环境隔离、分页恢复、发货顺序、真实 ES256 / 证书链校验；华为原生 API 替身仅在测试注入，真机支付另行验收 |
 | `node scripts/test.mjs e2e` | `tests/agent/remote-e2e.test.mjs`，本地进程端到端验证 |
 
 客户端测试按功能分组。所有 ArkTS 测试通过 `helpers/ets-loader.mjs` 选择编译器：优先 `NERVLET_TYPESCRIPT`，其次项目 TypeScript，最后 DevEco Studio。非默认位置可设置 `NERVLET_TYPESCRIPT=/path/to/typescript/lib/typescript.js`。组件控制器共用 `helpers/arkui-controller.mjs`，只移除原生视图和已知装饰器，执行生产代码中的真实方法。终端字体和交互测试共用 `helpers/web-terminal-harness.mjs`，分别控制字体加载、输出解析和动画帧。

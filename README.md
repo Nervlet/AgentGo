@@ -140,30 +140,31 @@ CNB 清理按该运行包仓库所有 Release 附件容量计数：预计上传�
 
 ## 账号与会员接入
 
-设置新增「账号与会员」。代码接入华为 Account Kit 与 IAP Kit；当前 `entry/src/main/resources/rawfile/membership.json` 中 `enabled: false`，显示未开放状态，不限制现有功能，也不会发起登录或购买。启用后，新 Agent 请求、Agent 远程命令 / 委派以及新终端连接校验会员；历史查看、停止操作和已接受的任务恢复保持可用，不中断已有连接。会员不含第三方模型 API 费用。
+设置 →「账号与会员」直接使用华为 IAP Kit 查询商品、购买、恢复购买和管理订阅，**无需部署 AgentGo 会员服务器、数据库、通知地址或商户私钥**。Account Kit 仅静默读取当前系统华为账号的 OpenID，用于隔离本机权益缓存；不请求 ID Token，不创建 AgentGo 登录会话。
 
-| 权益 | 华为商品类型 | 价格 / 周期 |
+当前 `entry/src/main/resources/rawfile/membership.json` 中 `enabled: true`、`sandboxOnly: true`，用于真机沙盒联调。新 Agent 请求、Agent 远程命令 / 委派以及新终端连接校验会员；可先领取本机 7 天试用。历史查看、停止操作和已接受的任务恢复保持可用，不中断已有连接。会员不含第三方模型 API 费用。
+
+| 权益 | 华为商品类型 | 周期 |
 | --- | --- | --- |
-| 免费试用 | 应用服务端记录，每个华为账号一次 | 手动领取后 7 × 24 小时，到期不扣费 |
-| 单月会员 | 非续期订阅（3） | ¥10 / 自购买日起一个自然月，月末日期向当月最后一天对齐 |
-| 连续包月 | 自动续期订阅（2） | ¥8 / 月 |
-| 连续包年 | 自动续期订阅（2） | ¥60 / 年，按每月 ¥5 计算 |
+| 本机免费试用 | 不经过支付 | 手动领取后 7 × 24 小时，到期不扣费；记录保存在本机，卸载或清除数据后可能重新领取，不承诺每账号仅一次 |
+| 单月会员 | 非续期订阅（3） | 自购买日起一个自然月，月末日期向次月最后一天对齐，不自动续费 |
+| 连续包月 | 自动续期订阅（2） | 以华为返回的有效期为准 |
+| 连续包年 | 自动续期订阅（2） | 以华为返回的有效期为准 |
 
 启用顺序：
 
-1. 在 AGC 为 `com.nervlet.agentgo` 开通账号及数字商品服务，配置实际签名指纹。创建上表的三个商品，包月 / 包年放入**同一订阅组、相同等级**，周期分别为月 / 年；先配置沙盒测试账号。商品 ID 写入服务端环境变量，不放商户密钥到 App。
-2. 在 `entry/src/main/module.json5` 的 `module.metadata` 加入 `{ "name": "app_id", "value": "实际 APP ID" }` 和 `{ "name": "client_id", "value": "实际 Client ID" }`。服务端的对应 ID 必须一致。最低 API 12 保持不变；非续期商品在 API 14 以下隐藏购买能力。
-3. 以 `packages/membership-server/.env.example` 为模板配置服务端。需要 Node 22.21+ 和 OpenSSL 3；将 AGC 签名私钥 `.p8`、[官方验签文档中的 Huawei CBG Root CA G2](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/iap-verifying-signature) 和持久化数据库放在仓库外。沙盒与正式环境使用独立数据库及配置，正式环境固定 `HUAWEI_IAP_ENVIRONMENT=NORMAL`。
-4. 用 `node --env-file=/path/to/membership.env packages/membership-server/src/main.mjs` 启动。服务默认监听 `127.0.0.1:8787`，由 HTTPS 反向代理提供外部服务，配置 TLS、请求大小及限流；不记录 Authorization、ID Token 或订单原文。AGC v3 通知地址配置为 `https://你的域名/v1/notifications/huawei`，须支持 IPv4。
-5. 配置并发布真实隐私政策、会员协议（包含自动续费价格、周期和取消方式），将 HTTPS 地址与会员 API 根地址写入 `membership.json`，再设置 `enabled: true`。构建会检查地址和身份元数据是否完整。完整验证账号登录、沙盒购买、取消续费、退款、跨套餐切换、杀进程后恢复和真机折叠布局后，再开正式商品。
+1. 在 AGC 为 `com.nervlet.agentgo` 开通账号及数字商品服务，配置实际签名指纹和沙盒测试账号。创建三个商品；包月 / 包年放入**同一订阅组、相同等级**，周期分别为月 / 年。上架价格在 AGC 配置，购买页以华为查询返回的本地化价格为准。
+2. 核对 `entry/src/main/module.json5` 的 `app_id`、`client_id` 与签名 Profile。把 APP ID、包名、订阅组 ID、三个真实商品 ID 写入 `membership.json` 的 `appId`、`packageName`、`groupId`、`monthProductId`、`monthlyProductId`、`annualProductId`。构建会校验这些字段及 ID 是否一致。最低 API 12 保持不变；API 14 以下无法购买非续期商品。
+3. 正式收费前配置真实隐私政策和会员协议 HTTPS 地址，协议须说明本机试用、价格、自动续费周期和取消方式。沙盒联调使用 `sandboxOnly: true` 和 HarmonyOS 6.1 / API 23 以上设备（`isSandboxActivated` 的最低版本）；旧系统会拒绝沙盒操作。不需要填写任何会员 API 地址。稳定包名的 debug 沙盒可在协议地址未准备时测试真实沙盒商品，页面明确显示不会真实扣费；商品未配置或未查询成功时禁止购买，仍可验证本机试用。release 或非沙盒构建仍要求完整配置及正式协议。Dev 产品仍关闭会员，华为沙盒使用稳定版包名及调试签名。
+4. 验证真机沙盒购买、恢复、取消续费、退款、切换账号 / 套餐、离线重启、到期和折叠布局后再开放收费。正式发行使用审核通过的商品和 `sandboxOnly: false`；沙盒权益不会作为正式会员缓存使用。
 
-沙盒联调包设置 `sandboxOnly: true`：界面明确标示测试版本，并在查询商品、每次购买、恢复和管理订阅前调用华为 `isSandboxActivated`。账号不在沙盒中时拒绝操作，不回落到正式购买。临时 HTTPS 和测试说明页仅用于联调，不写入仓库默认配置；正式发布需配置稳定服务地址及正式协议，并使用对应环境的服务端。
+购买、恢复与刷新都直接读取华为签名回执。客户端固定信任[官方 Huawei CBG Root CA G2](https://pki.consumer.huawei.com/ca/cer/RootCaG2Ecdsa.cer)，校验证书链、有效期、IAP 叶证书 OID 和 ES256 签名，以及应用、包名（订阅）、环境和商品；仅解码 JWT 不会授予权益。随包公有根证书 `huawei-iap-root.cer` 的 SHA-256 为 `df21a3c09f7954579305f85c64f80cad86f79853ee3a887c1dec95d218df3a37`，来源及验证要求见[华为验签说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/iap-verifying-signature)。应用不包含商户私钥。
 
-服务端通过华为 tokeninfo 验证登录 ID Token，并检查 Client ID、发行方、过期时间及一次性 nonce；会员登录令牌在手机 HUKS 中加密保存，在服务端只保存摘要。试用与订单使用 SQLite 持久化，订单归属不可转移。购买回执和通知必须通过固定华为根证书的证书链、IAP 叶证书 OID 和 ES256 签名校验，再查询华为的最新订单状态；事务保存权益后才确认发货，重复订单不会重复加时。取消自动续费保留已付费周期，退款或撤销则撤回相应权益。
+恢复购买会完整查询当前账号的有效订阅和非续期历史订单，先验证全部返回页，再以 HUKS 加密持久化权益，最后调用客户端 `finishPurchase` 确认发货。失败可重试，重复恢复不会增加时长；取消续费保留已付费周期，已退款 / 撤销 / 到期的订单不授予权益。未完成的部分查询不会覆盖已有离线授权或发货。
 
-App 启动先恢复加密保存的已验证权益，回前台仅在需要时静默刷新，不自动调用 IAP 恢复购买。正常刷新间隔为 24 小时；前台每 5 分钟检查是否需要刷新，失败重试也至少间隔 5 分钟。离线授权最长 72 小时，且不超过实际试用或会员到期时间；重启不会延长授权。首次同步、授权过期或时钟回拨时需联网核验；登录、购买、手动刷新及恢复购买会即时核验。退款或撤销后，未联网的客户端可能继续使用剩余的离线授权。本地测试使用注入的华为替身，不代表真实扣费和退款已经验收；部署时需独立确认商户服务、商品审核、通知域名和沙盒 / 正式环境配置。
+启动恢复本机缓存；回到前台静默核对华为账号，账号切换或退出后清除旧账号的付费权益。付费状态正常每 24 小时向华为刷新，前台每 5 分钟检查到期和刷新需求，失败至少间隔 5 分钟重试；购买、手动恢复和刷新即时核验。离线付费授权最长 72 小时且不超过实际到期时间，重启不会延长；本机试用完整持续 7 天。检测到时间回拨会阻止使用，需恢复正确时间。离线或身份服务不可达时无法即时发现退款 / 账号变更，重新联网核验后更新；纯客户端方案也无法防止被修改过的客户端绕过检查。
 
-服务器部署文件位于 `packages/membership-server/deploy/`：Docker Compose 将服务绑定到 `127.0.0.1:8787`，配置与密钥位于 `/etc/agentgo-membership/`，SQLite 位于 `/var/lib/agentgo-membership/`。每日备份通过 SQLite 在线备份接口生成，保留 7 天；默认同机保存，不提供跨主机灾备。`nginx.conf` 的 80 端口只提供证书验证路径，443 端口反向代理会员 API；证书续期由 `agentgo-membership-renew.timer` 每 12 小时检查。部署前按目标服务器修改地址、证书和续期配置。
+本地回归使用华为 API 替身与真实 ES256 / 证书链测试，不能替代 HarmonyOS 真机支付验收。当前仓库已启用沙盒会员并接入 AGC 三款商品草稿和订阅组，正式协议地址仍未配置。2026-10-01 真机本机试用已领取成功；IAP 返回 `1001860002`，AGC 的应用内购买能力开关仍关闭，尝试启用时要求先开通商户服务并签署协议，真实沙盒购买尚未完成。
 
 ## 修改入口
 
@@ -177,7 +178,7 @@ App 启动先恢复加密保存的已验证权益，回前台仅在需要时静�
 | Markdown 解析器 | `packages/chat-markdown/`；运行 `npm ci --prefix packages/chat-markdown`、`npm run build --prefix packages/chat-markdown` |
 | 应用工具契约 | `packages/application/capabilities.json`；运行 `node scripts/sync-application-capabilities.mjs` |
 | 模型目录 | 锁定 Pi 依赖更新后运行 `node scripts/sync-agent-providers.mjs` |
-| 账号、试用、订阅 | App 的 `core/membership/`、`app/MembershipRuntime.ets`；服务端 `packages/membership-server/` |
+| 本机试用、订阅 | `entry/src/main/ets/core/membership/`、`app/MembershipRuntime.ets`、`resources/rawfile/membership.json` |
 
 生成的模型目录、工具定义、Markdown 解析器和离线网页应通过对应脚本更新，不手工修改。应用工具元数据可导出为 MCP 格式，目前没有启动外部 MCP 服务。工作台仅支持 v5、手机 Agent 记录仅支持 v2、远端通信及会话日志仅支持 v2；不迁移旧数据，不兼容旧客户端或旧远端。读取失败会阻止覆盖，原文件不会自动清空。远端 v1 无法通过 v2 RPC 自动退出，需独立确认其空闲后停止，并为新版准备单独的当前格式数据目录。
 
@@ -192,7 +193,6 @@ hvigor/            鸿蒙构建配置
 packages/
   application/     跨端工具能力契约
   mobile-agent/    手机 Pi 核心
-  membership-server/ 华为账号验证、会员权益与订单服务
   remote/          远端 Pi 服务
   web-terminal/    终端网页
   chat-markdown/   Markdown 解析器

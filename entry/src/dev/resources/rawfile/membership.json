@@ -1,6 +1,12 @@
 {
   "enabled": false,
-  "serverUrl": "",
+  "sandboxOnly": true,
+  "appId": "6917617062727057041",
+  "packageName": "com.nervlet.agentgo",
+  "groupId": "",
+  "monthProductId": "",
+  "monthlyProductId": "",
+  "annualProductId": "",
   "privacyUrl": "",
   "termsUrl": ""
 }

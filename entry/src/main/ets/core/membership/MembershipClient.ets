@@ -1,175 +1,200 @@
-import { MembershipConfig, MembershipTransport, MembershipStorage, MembershipPlatform, MembershipSession,
-  MembershipChallenge, MembershipCatalog, MembershipEntitlement, MembershipView, MembershipListener, MembershipPlan, MembershipFailure } from './MembershipModels';
+import { MembershipConfig, MembershipStorage, MembershipPlatform, MembershipVerifier, MembershipCache,
+  MembershipEntitlement, MembershipView, MembershipListener, MembershipPlan, MembershipFailure, MembershipPurchase,
+  membershipPurchaseConfigured } from './MembershipModels';
+import { membershipPlans, verifyMembershipReceipt } from './MembershipReceipts';
 
-/** UI and Agent entry points share this state. No UI visibility controls membership. */
+const DAY = 86400000;
+/** All grants come from native Huawei IAP or an explicitly started local trial. */
 export class MembershipClient {
   private config: MembershipConfig;
-  private transport: MembershipTransport;
   private storage: MembershipStorage;
   private platform: MembershipPlatform;
-  private session?: MembershipSession;
+  private verifier: MembershipVerifier;
+  private cache: MembershipCache;
   private state: MembershipView;
-  private groupId: string = '';
   private listeners: Set<MembershipListener> = new Set<MembershipListener>();
-  private receivedAt: number = 0;
-  private latestClock: number = 0;
   private clock: () => number;
   private initialized: Promise<void>;
+  private writes: Promise<void> = Promise.resolve();
+  private storageFailed: boolean = false;
   private closed: boolean = false;
   private nextAttempt: number = 0;
-  constructor(config: MembershipConfig, transport: MembershipTransport, storage: MembershipStorage,
-    platform: MembershipPlatform, clock: () => number = (): number => Date.now()) {
-    this.config = config; this.transport = transport; this.storage = storage; this.platform = platform; this.clock = clock;
-    this.state = { configured: config.enabled, signedIn: false, busy: false, action: '', error: '', notice: '', userId: '', plans: [] };
+  constructor(config: MembershipConfig, storage: MembershipStorage, platform: MembershipPlatform,
+    verifier: MembershipVerifier, clock: () => number = (): number => Date.now()) {
+    this.config = config; this.storage = storage; this.platform = platform; this.verifier = verifier; this.clock = clock;
+    this.cache = { scope: this.scope(), accountId: '', checkedAt: 0, observedAt: 0, trialStartedAt: 0, finishPending: false };
+    this.state = { configured: config.enabled, purchaseConfigured: membershipPurchaseConfigured(config),
+      busy: false, action: '', error: '', notice: '', plans: config.enabled ? membershipPlans(config) : [] };
     this.initialized = this.initialize();
+  }
+  private scope(): string {
+    return [this.config.appId, this.config.packageName, this.config.sandboxOnly ? 'SANDBOX' : 'NORMAL', this.config.groupId,
+      this.config.monthProductId, this.config.monthlyProductId, this.config.annualProductId].join('|');
   }
   private async initialize(): Promise<void> {
     if (!this.config.enabled) return;
-    try { const session = await this.storage.load(); if (this.closed) return; this.session = session;
-      this.state.signedIn = !!this.session; this.state.userId = this.session?.userId ?? '';
-      const cache = this.session?.cache;
-      if (cache && cache.serverUrl === this.config.serverUrl && cache.entitlement.userId === this.session?.userId &&
-        Number.isFinite(cache.receivedAt) && Number.isFinite(cache.observedAt) && this.clock() >= cache.observedAt - 1000) {
-        this.validate(cache.entitlement);
-        this.state.entitlement = cache.entitlement; this.receivedAt = cache.receivedAt; this.latestClock = cache.observedAt;
-      }
-      this.publish();
-    } catch (_) { this.state.error = '登录信息无法读取，请重新登录'; this.publish(); }
-  }
-  view(): MembershipView { return { configured: this.state.configured, signedIn: this.state.signedIn, busy: this.state.busy,
-    action: this.state.action, error: this.state.error, notice: this.state.notice, userId: this.state.userId,
-    entitlement: this.state.entitlement, plans: this.state.plans.slice() }; }
-  subscribe(listener: MembershipListener): () => void { this.listeners.add(listener); listener(this.view()); return (): void => { this.listeners.delete(listener); }; }
-  dispose(): void { this.closed = true; this.listeners.clear(); this.session = undefined; this.state.entitlement = undefined; }
-  private publish(): void { if (!this.closed) this.listeners.forEach((listener: MembershipListener): void => listener(this.view())); }
-  private async api(path: string, body?: string): Promise<string> {
-    if (this.closed) throw new MembershipFailure('CANCELLED', '已取消');
     try {
-      const result = await this.transport.request(path, this.session?.token ?? '', body);
-      if (this.closed) throw new MembershipFailure('CANCELLED', '已取消');
-      return result;
-    }
-    catch (error) {
-      if (this.closed) throw new MembershipFailure('CANCELLED', '已取消');
-      if ((error as MembershipFailure).code === 'UNAUTHORIZED') {
-        this.session = undefined; this.state.signedIn = false; this.state.userId = ''; this.state.entitlement = undefined;
-        await this.storage.save();
+      const saved = await this.storage.load();
+      if (this.closed) return;
+      if (saved) {
+        if (!Number.isSafeInteger(saved.trialStartedAt) || saved.trialStartedAt < 0 ||
+          !Number.isSafeInteger(saved.observedAt) || saved.observedAt < saved.trialStartedAt ||
+          !Number.isSafeInteger(saved.checkedAt) || saved.checkedAt < 0 || typeof saved.accountId !== 'string' ||
+          typeof saved.finishPending !== 'boolean') throw new Error('缓存无效');
+        // Local trial belongs to this installation. Paid grants are isolated by app, products and environment.
+        if (saved.scope === this.scope()) {
+          const paid = saved.paid;
+          if (paid && (!Number.isSafeInteger(paid.validUntil) || !Number.isSafeInteger(paid.expiresAt) ||
+            paid.validUntil > paid.expiresAt || paid.validUntil > saved.checkedAt + 3 * DAY || paid.source !== 'paid' || !saved.accountId)) throw new Error('缓存无效');
+          this.cache = saved;
+        } else { this.cache.trialStartedAt = saved.trialStartedAt; this.cache.observedAt = saved.observedAt; }
       }
-      throw error as Error;
-    }
+    } catch (_) { this.storageFailed = true; this.state.error = '本机会员记录无法读取，请检查存储后重试'; }
+    this.publish();
   }
-  private validate(value: MembershipEntitlement): void {
-    if (!Number.isFinite(value.serverTime) || !Number.isFinite(value.validUntil) || !Number.isFinite(value.expiresAt) ||
-      !Number.isFinite(value.refreshAfter) || value.validUntil > value.serverTime + 3 * 86400000 || value.validUntil > value.expiresAt) throw new Error('会员状态校验失败');
+  private entitlement(): MembershipEntitlement {
+    const now = this.clock(), paid = this.cache.paid;
+    const usable = !this.storageFailed && now >= this.cache.observedAt - 1000;
+    if (paid?.active && usable && now < paid.validUntil && now < paid.expiresAt) return paid;
+    const expiresAt = this.cache.trialStartedAt ? this.cache.trialStartedAt + 7 * DAY : 0;
+    if (expiresAt > now && usable) return { expiresAt, validUntil: expiresAt, active: true, source: 'trial', productId: '', autoRenew: false, trialAvailable: false };
+    return { expiresAt: paid?.expiresAt ?? expiresAt, validUntil: 0, active: false, source: paid ? 'paid' : 'trial',
+      productId: paid?.productId ?? '', autoRenew: paid?.autoRenew ?? false, trialAvailable: !this.cache.trialStartedAt && usable };
   }
-  private async accept(text: string): Promise<void> {
-    const value = JSON.parse(text) as MembershipEntitlement;
-    if (this.closed || !this.session || value.userId !== this.session.userId) return;
-    this.validate(value);
-    this.state.entitlement = value; this.receivedAt = this.clock(); this.latestClock = this.receivedAt;
-    await this.persistCache(); this.publish();
+  view(): MembershipView { return { configured: this.state.configured, purchaseConfigured: this.state.purchaseConfigured,
+    busy: this.state.busy, action: this.state.action,
+    error: this.state.error, notice: this.state.notice, entitlement: this.entitlement(), plans: this.state.plans.slice() }; }
+  subscribe(listener: MembershipListener): () => void { this.listeners.add(listener); listener(this.view()); return (): void => { this.listeners.delete(listener); }; }
+  dispose(): void { this.closed = true; this.listeners.clear(); }
+  private publish(): void { if (!this.closed) this.listeners.forEach((listener: MembershipListener): void => listener(this.view())); }
+  private async persist(): Promise<void> {
+    if (this.closed) throw new MembershipFailure('CANCELLED', '已取消');
+    this.cache.observedAt = Math.max(this.cache.observedAt, this.clock());
+    const value = JSON.parse(JSON.stringify(this.cache)) as MembershipCache;
+    const pending = this.writes.then(async (): Promise<void> => { await this.storage.save(value); });
+    this.writes = pending.catch((): void => { this.storageFailed = true; });
+    await pending;
   }
-  private async persistCache(): Promise<void> {
-    if (!this.session || !this.state.entitlement || this.closed) return;
-    this.session.cache = { entitlement: this.state.entitlement, receivedAt: this.receivedAt,
-      observedAt: Math.max(this.latestClock, this.clock()), serverUrl: this.config.serverUrl };
-    await this.storage.save(this.session);
+  private checkClock(): void {
+    if (this.clock() < this.cache.observedAt - 1000) throw new Error('系统时间已回拨，请恢复正确时间后重试');
+    if (this.storageFailed) throw new Error('本机会员记录无法读取或保存，请检查存储并重新打开应用');
   }
   private async run(action: string, operation: () => Promise<void>): Promise<void> {
     await this.initialized;
-    if (this.closed || this.state.busy) return;
-    if (!this.config.enabled) return;
+    if (this.closed || this.state.busy || !this.config.enabled) return;
     this.state.busy = true; this.state.action = action; this.state.error = ''; this.state.notice = ''; this.publish();
-    try { await operation(); }
-    catch (error) { if ((error as MembershipFailure).code !== 'CANCELLED') this.state.error = (error as Error).message || '操作未完成，请重试'; }
+    try { this.checkClock(); await operation(); }
+    catch (error) {
+      if ((error as MembershipFailure).code === 'NO_ACCOUNT' && this.cache.accountId) {
+        this.cache.accountId = ''; this.cache.paid = undefined; this.cache.checkedAt = 0; this.cache.finishPending = false;
+        await this.persist().catch(() => {});
+      }
+      if ((error as MembershipFailure).code !== 'CANCELLED') this.state.error = (error as Error).message || '操作未完成，请重试';
+    }
     finally { this.state.busy = false; this.state.action = ''; this.publish(); }
   }
-  private async catalog(): Promise<void> {
-    this.state.plans = [];
-    const catalog = JSON.parse(await this.api('/v1/plans')) as MembershipCatalog;
-    this.groupId = catalog.groupId;
-    this.state.plans = await this.platform.products(catalog.plans);
+  private async account(): Promise<string> {
+    let account = '';
+    try { account = await this.platform.account(); }
+    catch (error) {
+      if ((error as MembershipFailure).code === 'NO_ACCOUNT') {
+        this.cache.accountId = ''; this.cache.paid = undefined; this.cache.checkedAt = 0; this.cache.finishPending = false; await this.persist();
+      }
+      throw error as Error;
+    }
+    if (!account) throw new Error('无法确认当前华为账号');
+    if (account !== this.cache.accountId) {
+      this.cache.accountId = account; this.cache.paid = undefined; this.cache.checkedAt = 0; this.cache.finishPending = false;
+      this.nextAttempt = 0; await this.persist(); this.publish();
+    }
+    return account;
+  }
+  private async sync(): Promise<void> {
+    const account = await this.account();
+    const purchases: Map<string, MembershipPurchase> = new Map<string, MembershipPurchase>();
+    await this.platform.restore(async (receipt: string): Promise<void> => {
+      const value = await verifyMembershipReceipt(receipt, this.config, this.verifier, this.clock());
+      const old = purchases.get(value.key);
+      if (!old || value.signedTime > old.signedTime || (value.signedTime === old.signedTime && !value.active)) purchases.set(value.key, value);
+    });
+    // Never bind a response across a Huawei account switch while a paginated query is in flight.
+    if (await this.account() !== account) throw new Error('华为账号已切换，请重新恢复购买');
+    if (this.closed) return;
+    const now = this.clock(); let best: MembershipPurchase | undefined;
+    purchases.forEach((value: MembershipPurchase): void => { if (value.active && value.expiresAt > now && (!best || value.expiresAt > best.expiresAt)) best = value; });
+    this.cache.paid = best ? { expiresAt: best.expiresAt, validUntil: Math.min(best.expiresAt, now + 3 * DAY),
+      active: true, source: 'paid', productId: best.productId, autoRenew: best.autoRenew, trialAvailable: false } : undefined;
+    this.cache.checkedAt = now;
+    this.cache.finishPending = Array.from(purchases.values()).some((purchase: MembershipPurchase): boolean => purchase.deliveries.length > 0);
+    await this.persist(); this.publish();
+    // Persist the grant before confirming delivery. A failure is retried through the next native query.
+    for (const purchase of Array.from(purchases.values())) {
+      for (const delivery of purchase.deliveries) {
+        if (this.closed) return;
+        await this.platform.finish(delivery);
+      }
+    }
+    if (this.cache.finishPending) { this.cache.finishPending = false; await this.persist(); }
+    this.nextAttempt = 0;
   }
   async open(force: boolean = false): Promise<void> {
     await this.run('正在更新', async (): Promise<void> => {
-      if (this.session && (force || this.needsRefresh())) await this.accept(await this.api('/v1/membership'));
-      await this.catalog();
-    });
-  }
-  async login(): Promise<void> {
-    await this.run('正在登录', async (): Promise<void> => {
-      const challenge = JSON.parse(await this.api('/v1/login/challenge', '{}')) as MembershipChallenge;
-      const idToken = await this.platform.login(challenge.nonce);
-      const session = JSON.parse(await this.api('/v1/login/huawei', JSON.stringify({ challengeId: challenge.id, idToken }))) as MembershipSession;
-      if (this.closed) return;
-      await this.storage.save(session); this.session = session; this.state.signedIn = true; this.state.userId = session.userId;
-      await this.accept(await this.api('/v1/membership'));
-      this.state.notice = '登录成功';
-    });
-  }
-  async logout(): Promise<void> {
-    await this.run('正在退出', async (): Promise<void> => {
-      // A failed revoke keeps the session available for retry, rather than pretending the server logged out.
-      await this.api('/v1/logout', '{}'); await this.storage.save(); this.session = undefined;
-      this.state.signedIn = false; this.state.userId = ''; this.state.entitlement = undefined;
+      this.state.plans = await this.platform.products(membershipPlans(this.config));
+      await this.account();
+      if (force || this.needsRefresh()) await this.sync();
     });
   }
   async trial(): Promise<void> {
     await this.run('正在领取', async (): Promise<void> => {
-      this.assertSignedIn(); await this.accept(await this.api('/v1/trial', '{}')); this.state.notice = '7 天试用已开启，到期不会扣费';
+      if (this.cache.trialStartedAt) throw new Error('本机已领取过免费试用');
+      if (this.entitlement().active) throw new Error('当前会员仍有效');
+      this.cache.trialStartedAt = this.clock(); await this.persist();
+      this.state.notice = '本机 7 天试用已开启，到期不会扣费';
     });
   }
   async purchase(id: string): Promise<void> {
     await this.run('正在处理购买', async (): Promise<void> => {
-      this.assertSignedIn(); await this.accept(await this.api('/v1/membership'));
-      if (this.state.entitlement?.source === 'paid' && this.state.entitlement.active) throw new Error('当前会员仍有效；连续订阅请在“管理订阅”中调整套餐');
+      if (!this.state.purchaseConfigured) throw new Error('商品或会员协议尚未配置完整，暂不能购买');
+      await this.sync();
+      if (this.cache.paid?.active && this.clock() < this.cache.paid.expiresAt) throw new Error('当前会员仍有效；连续订阅请在“管理订阅”中调整套餐');
       const plan = this.state.plans.find((item: MembershipPlan): boolean => item.id === id);
       if (!plan?.available) throw new Error('此套餐暂不可购买，请刷新后重试');
-      const receipt = await this.platform.purchase(plan, this.session!.userId);
-      await this.accept(await this.api('/v1/purchases', JSON.stringify({ purchaseData: receipt })));
+      const account = this.cache.accountId;
+      const receipt = await this.platform.purchase(plan);
+      // Validate the payment response but reconcile the current account before granting anything.
+      await verifyMembershipReceipt(receipt, this.config, this.verifier, this.clock());
+      if (await this.account() !== account) throw new Error('华为账号已切换，请在购买账号下恢复购买');
+      await this.sync();
+      if (!this.cache.paid?.active) throw new Error('付款结果尚未同步，请稍后恢复购买');
       this.state.notice = '会员已开通';
     });
   }
-  private assertSignedIn(): void { if (!this.session) throw new Error('请先登录华为账号'); }
-  private async restoreReceipts(): Promise<void> {
-    await this.platform.restore(async (receipt: string): Promise<void> => {
-      try { await this.accept(await this.api('/v1/purchases', JSON.stringify({ purchaseData: receipt }))); }
-      catch (error) { if ((error as MembershipFailure).code !== 'ORDER_OWNED') throw error as Error; }
-    });
-    await this.accept(await this.api('/v1/membership'));
-  }
   async restore(): Promise<void> {
-    await this.run('正在恢复购买', async (): Promise<void> => { this.assertSignedIn(); await this.restoreReceipts(); this.state.notice = '购买记录已同步'; });
+    await this.run('正在恢复购买', async (): Promise<void> => { await this.sync(); this.state.notice = '当前华为账号的购买记录已同步'; });
   }
   async manage(): Promise<void> {
-    await this.run('管理订阅', async (): Promise<void> => { this.assertSignedIn(); await this.platform.manage(this.groupId); });
+    await this.run('管理订阅', async (): Promise<void> => { await this.platform.manage(this.config.groupId); await this.sync(); });
   }
-  async refresh(): Promise<void> {
-    await this.run('正在同步会员', async (): Promise<void> => { if (this.session) await this.accept(await this.api('/v1/membership')); });
-  }
-  private needsRefresh(): boolean {
-    const value = this.state.entitlement;
-    return !value || this.clock() < this.latestClock - 1000 ||
-      value.serverTime + Math.max(0, this.clock() - this.receivedAt) >= Math.min(value.refreshAfter, value.validUntil);
-  }
+  async refresh(): Promise<void> { await this.restore(); }
+  private needsRefresh(): boolean { return this.cache.finishPending || !this.cache.checkedAt || this.clock() >= this.cache.checkedAt + DAY ||
+    (!!this.cache.paid && this.clock() >= this.cache.paid.validUntil); }
   async resume(): Promise<void> {
     await this.initialized;
-    if (this.closed || !this.session || this.state.busy) return;
-    if (this.clock() < this.latestClock - 1000) this.state.entitlement = undefined;
-    if (!this.needsRefresh() || this.clock() < this.nextAttempt) return;
-    // Retry failures at most every five minutes; foreground switches never query IAP.
-    this.nextAttempt = this.clock() + 300000;
-    await this.run('', async (): Promise<void> => { await this.accept(await this.api('/v1/membership')); });
-    await this.persistCache();
+    if (this.closed || !this.config.enabled || this.state.busy) return;
+    await this.run('正在核验会员', async (): Promise<void> => {
+      // Identity checks are silent and happen on every foreground, including within the offline lease.
+      await this.account();
+      if (this.needsRefresh() && this.clock() >= this.nextAttempt) {
+        this.nextAttempt = this.clock() + 300000; await this.sync();
+      }
+      await this.persist();
+    });
   }
   assertAccess(): void {
     if (!this.config.enabled) return;
-    const now = this.clock(), value = this.state.entitlement;
-    if (now < this.latestClock - 1000) { this.state.entitlement = undefined; throw new Error('系统时间已变化，请在设置 → 账号与会员中刷新状态'); }
-    this.latestClock = Math.max(this.latestClock, now);
-    if (!this.session) throw new Error('请在设置 → 账号与会员中登录，并领取 7 天试用');
-    if (!value || !value.active || value.serverTime + Math.max(0, now - this.receivedAt) >= value.validUntil) {
-      throw new Error('会员已到期或需要联网核验，请在设置 → 账号与会员中查看');
-    }
+    this.checkClock();
+    if (!this.entitlement().active) throw new Error('会员已到期或需要核验，请在设置 → 账号与会员中领取本机试用或恢复购买');
+    this.cache.observedAt = Math.max(this.cache.observedAt, this.clock());
+    this.persist().catch((): void => { this.state.error = '会员记录保存失败，请检查存储后重试'; this.publish(); });
   }
 }

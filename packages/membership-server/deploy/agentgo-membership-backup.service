@@ -1,6 +1,0 @@
-[Unit]
-Description=AgentGo membership SQLite backup
-After=docker.service
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/docker exec agentgo-membership node deploy/backup.mjs
