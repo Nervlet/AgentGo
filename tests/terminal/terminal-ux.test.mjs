@@ -63,8 +63,8 @@ test('terminal link failures produce actionable UI error messages', async () => 
   clipboardFails = false;
 });
 
-async function webTerminal(colorMode = 'light', options = {}) {
-  const web = createWebTerminal({ colorMode, ...options });
+async function webTerminal(options = {}) {
+  const web = createWebTerminal(options);
   await web.whenReady;
   return web;
 }
@@ -103,8 +103,8 @@ test('read-only terminal history disables terminal input without discarding the 
 });
 
 
-test('native theme is applied at construction and the first frame waits for history replay', async () => {
-  const { terminal, api, rendered, flush } = await webTerminal('dark');
+test('independent terminal theme is applied at construction and the first frame waits for history replay', async () => {
+  const { terminal, api, rendered, flush } = await webTerminal();
   assert.equal(terminal.options.theme.background, '#101114');
   assert.equal(rendered.length, 0);
   api.beginRestore(3); api.endRestore(sample());
@@ -130,7 +130,7 @@ test('hidden terminal cannot send input or resize the SSH PTY, and showing it pr
 
 
 test('first reveal resends unchanged geometry when the native hidden pane discarded its startup resize', async () => {
-  const { api, terminal, resizes, nativeResizes, setNativeVisible, flush } = await webTerminal('light', { initiallyVisible: false, columns: 112, rows: 37 });
+  const { api, terminal, resizes, nativeResizes, setNativeVisible, flush } = await webTerminal({ initiallyVisible: false, columns: 112, rows: 37 });
   assert.deepEqual(resizes, [[112, 37]]);
   assert.deepEqual(nativeResizes, [], 'native ignores startup resize while its pane is hidden');
   api.beginRestore(3); api.endRestore({ ...sample(), columns: 112, anchor: 'line-12' }); flush();

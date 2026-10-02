@@ -6,7 +6,9 @@ import '@xterm/xterm/css/xterm.css';
 import './terminal.css';
 import { createTerminalFontLoader, createTerminalAppearanceController, readTerminalAppearance, SYSTEM_MONO_FAMILY } from './terminal-fonts.js';
 
-const darkTheme = {
+// Terminal colors are independent of the App/system theme. Native surfaces use
+// the matching terminal_* resources, so padding and the Web grid share a base.
+const terminalTheme = {
   background: '#101114',
   overviewRulerBorder: '#101114',
   foreground: '#ECEDEF',
@@ -34,44 +36,6 @@ const darkTheme = {
   brightWhite: '#FFFFFF'
 };
 
-const lightTheme = {
-  background: '#FFFFFF',
-  overviewRulerBorder: '#FFFFFF',
-  foreground: '#263244',
-  cursor: '#078F77',
-  cursorAccent: '#FFFFFF',
-  selectionBackground: '#77B8E955',
-  scrollbarSliderBackground: '#8A94A066',
-  scrollbarSliderHoverBackground: '#75809088',
-  scrollbarSliderActiveBackground: '#626D7C99',
-  black: '#253043',
-  red: '#C93C4C',
-  green: '#078F77',
-  yellow: '#A86A00',
-  blue: '#246BCE',
-  magenta: '#8A4DB5',
-  cyan: '#087C8A',
-  white: '#D7DFEA',
-  brightBlack: '#758299',
-  brightRed: '#E15361',
-  brightGreen: '#0AA889',
-  brightYellow: '#C98200',
-  brightBlue: '#3E80DF',
-  brightMagenta: '#A363CD',
-  brightCyan: '#1595A3',
-  brightWhite: '#FFFFFF'
-};
-
-const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
-const initialColorMode = window.nativeBridge?.getColorMode?.() ?? (colorScheme.matches ? 'dark' : 'light');
-document.documentElement.dataset.colorMode = initialColorMode;
-
-function setColorMode(colorMode) {
-  const isDark = colorMode === 'dark';
-  document.documentElement.dataset.colorMode = isDark ? 'dark' : 'light';
-  terminal.options.theme = isDark ? darkTheme : lightTheme;
-}
-
 const initialAppearance = readTerminalAppearance(window.nativeBridge);
 const terminal = new Terminal({
   // Required by the Unicode width provider; the bridge only exposes our terminalApi below.
@@ -90,7 +54,7 @@ const terminal = new Terminal({
   smoothScrollDuration: 80,
   // xterm 6 shares this width with its custom scrollbar and FitAddon.
   overviewRuler: { width: 4, showTopBorder: false, showBottomBorder: false },
-  theme: initialColorMode === 'dark' ? darkTheme : lightTheme
+  theme: terminalTheme
 });
 
 // Match modern shells: emoji such as the prompt's globe occupy two cells.
@@ -268,12 +232,6 @@ window.terminalApi = {
   },
   fit() {
     fitAndNotify();
-  },
-  setTheme(theme) {
-    terminal.options.theme = theme;
-  },
-  setColorMode(colorMode) {
-    setColorMode(colorMode);
   }
 };
 

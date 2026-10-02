@@ -9,7 +9,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, toolRailEntries, TERMINAL_GROUP_ID, rememberedTerminalId, activeWorkspaceTool } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
-import { WorkbenchLayoutAction, fullscreenToolInsets, FULLSCREEN_TOOL_ACTION_HEIGHT } from '../../../app/navigation/WorkbenchLayout';
+import { WorkbenchLayoutAction, fullscreenToolInsets, fullscreenTerminalInsets, FULLSCREEN_TOOL_ACTION_HEIGHT } from '../../../app/navigation/WorkbenchLayout';
 import { SshRuntime } from '../../../core/ssh/SshRuntime';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 
@@ -30,7 +30,6 @@ export struct ToolWorkspacePane {
   @Prop @Watch('onRailVisibilityChanged') railHidden: boolean = false;
   @Prop @Watch('onFullscreenChanged') fullscreen: boolean = false;
   @Prop chatHidden: boolean = false;
-  @StorageProp('isDarkMode') private dark: boolean = true;
   @StorageProp('workbenchCutoutTop') private cutoutTop: number = 0;
   @StorageProp('workbenchCutoutRight') private cutoutRight: number = 0;
   @StorageProp('workbenchCutoutBottom') private cutoutBottom: number = 0;
@@ -268,10 +267,12 @@ export struct ToolWorkspacePane {
   @Builder
   private exitFullscreenButton() {
     Button({ type: ButtonType.Normal }) {
-      WorkbenchIcon({ name: 'collapse', iconSize: 18, color: $r('app.color.text_secondary') })
+      WorkbenchIcon({ name: 'collapse', iconSize: 18,
+        color: this.activeKind() === 'terminal' ? $r('app.color.terminal_foreground') : $r('app.color.text_secondary') })
     }.id('workspace-exit-fullscreen').width(44).height(44).padding(0).borderRadius(8)
-      .margin({ top: 2, right: 0 })
-      .backgroundColor($r('app.color.panel_background')).accessibilityText('退出全屏')
+      .margin({ top: this.activeKind() === 'terminal' ? 8 : 2, right: 8 })
+      .backgroundColor(this.activeKind() === 'terminal' ? $r('app.color.terminal_control_background') : $r('app.color.panel_background'))
+      .accessibilityText('退出全屏')
       .onClick((): void => this.onMaximize())
   }
 
@@ -369,16 +370,15 @@ export struct ToolWorkspacePane {
       SafeAreaPaint({ coverTop: true })
       // This paint sits outside the clipped tool content, so the terminal stays continuous through the bottom inset.
       if (this.activeKind() === 'terminal' && (this.activeTerminalPhase === 'ready' || this.host.removed)) {
-        SafeAreaPaint({ paintColor: this.dark ? '#101114' : '#FFFFFF' })
+        SafeAreaPaint({ paintColor: $r('app.color.terminal_background') })
       }
       Column() {
         if (!this.fullscreen && !this.railHidden) this.toolTabs()
         if (!this.fullscreen && this.activeKind() === 'terminal') this.terminalSessionBar()
         if (!this.fullscreen && this.pendingCloseId.length > 0) this.closeConfirmation()
         Stack({ alignContent: Alignment.TopEnd }) {
-          // Keep the last terminal mounted when switching tools; its SSH and viewport stay intact.
+          // Keep the terminal mounted and fill the viewport; the fullscreen exit control floats above it.
           Column() { this.terminalContent() }.width('100%').height('100%')
-            .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : 0 })
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
           RemoteWorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host,
             kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal' && this.activeKind() !== 'ports',
@@ -399,8 +399,9 @@ export struct ToolWorkspacePane {
           if (this.fullscreen) this.exitFullscreenButton()
         }.width('100%').layoutWeight(1).clip(true)
       }.width('100%').height('100%').clip(true)
-        .padding(fullscreenToolInsets(this.fullscreen, this.cutoutTop, this.cutoutRight, this.cutoutBottom, this.cutoutLeft))
-        .backgroundColor(this.fullscreen && this.activeKind() === 'terminal' ? (this.dark ? '#101114' : '#FFFFFF') : $r('app.color.panel_background'))
+        .padding(this.activeKind() === 'terminal' ? fullscreenTerminalInsets(this.fullscreen) :
+          fullscreenToolInsets(this.fullscreen, this.cutoutTop, this.cutoutRight, this.cutoutBottom, this.cutoutLeft))
+        .backgroundColor(this.fullscreen && this.activeKind() === 'terminal' ? $r('app.color.terminal_background') : $r('app.color.panel_background'))
     }.width('100%').height('100%')
       .onAreaChange((_oldArea: Area, newArea: Area): void => {
         const width = Number(newArea.width);

@@ -4,8 +4,12 @@ import { inputMethod } from '@kit.IMEKit';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialInfo } from '../../../core/credentials/Credential';
-import { TerminalPreferences, defaultTerminalPreferences } from '../../../core/settings/TerminalPreferences';
+import { TerminalPreferences, defaultTerminalPreferences, scaledTerminalFontSize } from '../../../core/settings/TerminalPreferences';
+import { ApplicationRuntime } from '../../../app/ApplicationRuntime';
+import { FrameUpdate } from '../../../shared/model/FrameUpdate';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { TerminalBridge } from '../service/TerminalBridge';
+import { PinchTouchTracker } from '../../../shared/model/PinchTracker';
 import { TerminalViewStateStore } from '../service/TerminalViewStateStore';
 import { validateTerminalLink, openTerminalLink, copyTerminalLink } from '../service/TerminalLinkService';
 import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
@@ -33,9 +37,15 @@ export struct TerminalPane {
   onFocusHandled: (request: number) => void = (_request: number): void => {};
   @StorageProp('terminalPreferences') @Watch('syncAppearance')
   private appearance: TerminalPreferences = defaultTerminalPreferences();
+  @StorageProp('workbenchForeground') @Watch('onForegroundChanged') private foreground: boolean = true;
+  @State private fontPinching: boolean = false;
+  @State private fontPreviewSize: number = 0;
+  @State private fontSaveError: string = '';
+  private fontPinchStartSize: number = 14;
+  private fontFrame: FrameUpdate = new FrameUpdate();
+  private fontTouch: PinchTouchTracker = new PinchTouchTracker();
   @State private appearanceNotice: string = '';
   @State private webPainted: boolean = false;
-  @StorageProp('isDarkMode') @Watch('syncTheme') private dark: boolean = false;
   @State private state: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   @State private credentials: CredentialInfo[] = [];
   @State private historyAvailable: boolean = false;
@@ -68,6 +78,7 @@ export struct TerminalPane {
       const credentialsChanged = state.credentialId !== this.state.credentialId ||
         (state.phase === 'auth' && this.state.phase !== 'auth');
       this.state = state;
+      if (generationChanged || state.phase !== 'ready') this.finishFontPinch();
       this.onStateChanged(this.sessionId, state);
       if (credentialsChanged) this.refreshCredentials();
       if (generationChanged) {
@@ -96,20 +107,20 @@ export struct TerminalPane {
         if (result.applied) this.appearanceNotice = result.status === 'fallback' ? '字体加载失败，暂时使用系统等宽字体。可在设置中重新选择。' : '';
       } catch (_) {}
     });
-    this.bridge.setColorMode(this.dark ? 'dark' : 'light');
     this.bridge.setRenderedHandler((generation: number) => {
       if (this.active && generation === this.state.generation) {
         this.webPainted = true; this.scheduleTerminalFocus();
       }
     });
     this.bridge.setReadyHandler(() => {
-      this.webReady = true; this.syncTheme(); this.syncAppearance();
+      this.webReady = true; this.syncAppearance();
       this.onVisibilityChanged();
       this.restoreHistory();
     });
   }
 
   aboutToDisappear(): void {
+    this.finishFontPinch(); this.fontFrame.cancel();
     this.active = false;
     this.finishFocusRequest();
     SshRuntime.manager().setViewVisible(this.sessionId, false);
@@ -134,6 +145,7 @@ export struct TerminalPane {
     if (this.visibleInWorkspace) manager.ensureConnected(this.sessionId, this.host, this.directory);
   }
   private onHostChanged(): void {
+    this.finishFontPinch();
     this.ensureConnection();
     if (this.host.removed) this.finishFocusRequest();
     if (this.webReady) {
@@ -155,6 +167,7 @@ export struct TerminalPane {
   private onVisibilityChanged(): void {
     this.ensureConnection();
     if (!this.visibleInWorkspace) {
+      this.finishFontPinch();
       this.finishFocusRequest();
       if (this.webFocused) this.dismissKeyboard();
     }
@@ -220,12 +233,72 @@ export struct TerminalPane {
     } catch (_) {}
   }
   private syncAppearance(): void {
-    this.bridge.setTerminalAppearance(this.appearance);
+    // Settings or Agent changes supersede an in-flight gesture; never overwrite them on release.
+    this.fontTouch.cancel(); this.fontFrame.cancel();
+    this.fontPinching = false; this.fontPreviewSize = 0; this.fontSaveError = '';
+    this.applyAppearance(this.appearance);
+  }
+  private applyAppearance(value: TerminalPreferences): void {
+    this.bridge.setTerminalAppearance(value);
     if (this.webReady) this.javascript('window.terminalApi?.setAppearance(' + this.bridge.getTerminalAppearance() + ')');
   }
-  private syncTheme(): void {
-    this.bridge.setColorMode(this.dark ? 'dark' : 'light');
-    if (this.webReady) this.javascript('window.terminalApi?.setColorMode(' + JSON.stringify(this.dark ? 'dark' : 'light') + ')');
+  private onForegroundChanged(): void { if (!this.foreground) this.finishFontPinch(); }
+  private fontResizeReady(): boolean {
+    return this.active && this.foreground && this.visibleInWorkspace && this.webReady && this.webPainted &&
+      ((this.state.phase === 'ready' && !this.host.removed) || (this.host.removed === true && this.historyAvailable));
+  }
+  private onFontTouch(event: TouchEvent): void {
+    // Keep the entire terminal touch sequence out of the App font-scale surface.
+    // This only stops native bubbling; Web scrolling, taps and selection still receive it.
+    event.stopPropagation();
+    if (event.type === TouchType.Cancel) {
+      this.finishFontPinch(); this.fontTouch.reset(); return;
+    }
+    if (!this.fontResizeReady()) { this.finishFontPinch(); return; }
+    const update = this.fontTouch.update(event);
+    if (update.phase === 'start') this.startFontPinch();
+    if (update.phase === 'start' || update.phase === 'update') this.updateFontPinch(update.scale);
+    if (update.phase === 'end') this.finishFontPinch();
+  }
+  private startFontPinch(): void {
+    if (!this.fontResizeReady()) return;
+    this.fontFrame.cancel(); this.finishFocusRequest();
+    this.fontPinchStartSize = this.fontPreviewSize || this.appearance.fontSize;
+    this.fontPreviewSize = this.fontPinchStartSize;
+    this.fontPinching = true; this.fontSaveError = '';
+  }
+  private updateFontPinch(scale: number): void {
+    if (!this.fontPinching || !Number.isFinite(scale) || scale <= 0) return;
+    if (!this.fontResizeReady()) { this.finishFontPinch(); return; }
+    const size = scaledTerminalFontSize(this.fontPinchStartSize, scale);
+    if (size === this.fontPreviewSize) return;
+    this.fontPreviewSize = size;
+    this.fontFrame.request(this.getUIContext(), (): void => {
+      if (this.fontPinching) this.applyFontPreview();
+    });
+  }
+  private applyFontPreview(): void {
+    if (this.fontPreviewSize > 0) this.applyAppearance({ fontId: this.appearance.fontId, fontSize: this.fontPreviewSize });
+  }
+  private finishFontPinch(): void {
+    this.fontTouch.cancel();
+    if (!this.fontPinching) return;
+    this.fontPinching = false; this.fontFrame.cancel();
+    this.applyFontPreview(); this.saveFontPreview();
+  }
+  private saveFontPreview(): void {
+    if (this.fontPreviewSize === 0) return;
+    if (this.fontPreviewSize === this.appearance.fontSize) {
+      this.fontPreviewSize = 0; this.fontSaveError = ''; return;
+    }
+    try {
+      // Preview stays local to this Web; persist and notify other terminals only on release.
+      ApplicationRuntime.settings().saveTerminal({ fontId: this.appearance.fontId, fontSize: this.fontPreviewSize });
+      this.fontPreviewSize = 0; this.fontSaveError = '';
+    } catch (_) {
+      // Keep the visible size available for retry instead of silently losing the adjustment.
+      this.fontSaveError = '字号未能保存，当前预览已保留。';
+    }
   }
   private write(base64: string): void { this.javascript('window.terminalApi?.writeBase64(' + JSON.stringify(base64) + ')'); }
   private showLink(value: string): void {
@@ -274,7 +347,7 @@ export struct TerminalPane {
   build() {
     Stack() {
       SafeAreaPaint({ coverTop: false, paintColor: (this.state.phase === 'ready' || this.host.removed) ?
-        (this.dark ? '#101114' : '#FFFFFF') : $r('app.color.panel_background') })
+        $r('app.color.terminal_background') : $r('app.color.panel_background') })
       Column() {
         if (!this.host.removed && this.state.phase === 'ready' && this.showStatusBar) {
           Text('已连接 · ' + this.host.name).id('ssh-connected').fontSize(11).fontColor($r('app.color.success_color'))
@@ -285,22 +358,32 @@ export struct TerminalPane {
         Stack() {
           Web({ src: $rawfile('terminal/index.html'), controller: this.controller }).id('ssh-terminal-web')
             .width('100%').height('100%').javaScriptAccess(true).domStorageAccess(false)
-            .backgroundColor(this.dark ? '#101114' : '#FFFFFF').opacity(this.webPainted ? 1 : 0)
-            .fileAccess(false).onlineImageAccess(false)
+            .backgroundColor($r('app.color.terminal_background')).opacity(this.webPainted ? 1 : 0)
+            .fileAccess(false).onlineImageAccess(false).zoomAccess(false)
+            .onTouch((event: TouchEvent) => this.onFontTouch(event))
             .onFocus(() => { this.webFocused = true; })
             .onBlur(() => { this.webFocused = false; this.finishFocusRequest(); })
             .onOverrideUrlLoading(() => this.webReady)
             .onControllerAttached(() => {
               this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge',
-                ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'getColorMode', 'terminalRendered', 'getTerminalAppearance', 'terminalAppearanceChanged']);
+                ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'terminalRendered', 'getTerminalAppearance', 'terminalAppearanceChanged']);
             })
             .visibility((this.state.phase === 'ready' && !this.host.removed) || (this.host.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
+          if (this.fontPinching) {
+            Text('字号 ' + this.fontPreviewSize).fontSize(13).fontColor($r('app.color.terminal_foreground'))
+              .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd,
+                top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+              .backgroundColor($r('app.color.terminal_control_background')).borderRadius(ComponentMetrics.controlRadius)
+              .margin({ top: ComponentMetrics.spaceSm }).align(Alignment.Top).hitTestBehavior(HitTestMode.None)
+              .accessibilityLevel('no')
+          }
           if (this.host.removed && !this.historyAvailable) {
             Column({ space: 8 }) {
               Text('连接已移除').fontSize(15).fontColor($r('app.color.text_primary'))
               Text('当前没有可回看的终端输出。会话和草稿仍保留。').fontSize(12)
                 .fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
             }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
+              .backgroundColor($r('app.color.panel_background'))
           }
           if (!this.host.removed && this.state.phase !== 'ready') {
             SshConnectionPane({ host: this.host, state: this.state, credentials: this.credentials,
@@ -317,12 +400,23 @@ export struct TerminalPane {
                 this.dismissKeyboard(); SshRuntime.manager().authenticate(this.sessionId, kind, secret, passphrase);
               } })
           }
-        }.width('100%').layoutWeight(1).backgroundColor(this.dark ? '#101114' : '#FFFFFF')
+        }.width('100%').layoutWeight(1).backgroundColor($r('app.color.terminal_background'))
         if (this.host.removed && this.historyAvailable) {
           Text('连接已移除 · 仅查看本次打开期间保留的终端记录').id('terminal-read-only').fontSize(11)
             .fontColor($r('app.color.text_secondary')).width('100%').padding(6)
         }
         if (this.link.length > 0) this.linkActions()
+        if (this.fontSaveError.length > 0) {
+          Column() {
+            Text(this.fontSaveError).fontSize(12).fontColor($r('app.color.error_color')).width('100%')
+            Row({ space: ComponentMetrics.spaceSm }) {
+              Button('重试保存').id('terminal-font-save-retry').height(ComponentMetrics.touchSize).layoutWeight(1)
+                .onClick(() => this.saveFontPreview())
+              Button('恢复已保存字号').id('terminal-font-save-reset').height(ComponentMetrics.touchSize).layoutWeight(1)
+                .onClick(() => this.syncAppearance())
+            }.width('100%')
+          }.width('100%').padding(ComponentMetrics.spaceSm)
+        }
         if (this.appearanceNotice.length > 0) {
           Text(this.appearanceNotice).id('terminal-font-notice').fontSize(12).fontColor($r('app.color.text_secondary'))
             .padding({ left: 8, right: 8, top: 4, bottom: 4 }).width('100%')

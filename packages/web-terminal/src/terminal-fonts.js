@@ -12,7 +12,7 @@ export function normalizeTerminalAppearance(value, previous = DEFAULT_TERMINAL_A
   return {
     fontId: Object.hasOwn(TERMINAL_FONTS, input.fontId) ? input.fontId : previous.fontId,
     fontSize: typeof input.fontSize === 'number' && Number.isFinite(input.fontSize)
-      ? Math.max(12, Math.min(22, Math.round(input.fontSize))) : previous.fontSize
+      ? Math.max(8, Math.min(22, Math.round(input.fontSize))) : previous.fontSize
   };
 }
 

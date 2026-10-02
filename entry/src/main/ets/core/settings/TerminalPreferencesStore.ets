@@ -29,7 +29,7 @@ export class TerminalPreferencesStore {
   }
 
   save(value: TerminalPreferences): void {
-    if (!validTerminalPreferences(value)) throw new Error('请选择支持的字体和 12–22 号字号');
+    if (!validTerminalPreferences(value)) throw new Error('请选择支持的字体和 8–22 号字号');
     const next = copyTerminalPreferences(value);
     const bytes = new util.TextEncoder().encodeInto(JSON.stringify(next));
     const file = fileIo.openSync(this.path + '.tmp', fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);

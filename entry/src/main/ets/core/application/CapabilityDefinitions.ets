@@ -368,7 +368,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
         },
         "terminalFontSize": {
           "type": "integer",
-          "minimum": 12,
+          "minimum": 8,
           "maximum": 22
         }
       },

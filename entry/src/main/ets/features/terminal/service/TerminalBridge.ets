@@ -14,7 +14,6 @@ export class TerminalBridge {
 
   private appearance: TerminalPreferences = defaultTerminalPreferences();
   private appearanceHandler: (value: string) => void = (_value: string): void => {};
-  private colorMode: string = 'light';
   private renderedHandler: (generation: number) => void = (_generation: number): void => {};
 
   setTerminalAppearance(value: TerminalPreferences): void { this.appearance = { fontId: value.fontId, fontSize: value.fontSize }; }
@@ -22,8 +21,6 @@ export class TerminalBridge {
   setAppearanceHandler(handler: (value: string) => void): void { this.appearanceHandler = handler; }
   terminalAppearanceChanged(value: string): void { this.appearanceHandler(value); }
 
-  setColorMode(value: string): void { this.colorMode = value === 'dark' ? 'dark' : 'light'; }
-  getColorMode(): string { return this.colorMode; }
   setRenderedHandler(handler: (generation: number) => void): void { this.renderedHandler = handler; }
   terminalRendered(generation: number): void { this.renderedHandler(generation); }
 

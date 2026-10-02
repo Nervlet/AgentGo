@@ -12,11 +12,17 @@ export interface ToolContentInsets {
   left: number;
 }
 
-/** Cutout APIs do not include rounded display corners, so keep a small inset even when they report zero. */
+/** Keep all terminal columns; vertical breathing room reduces rounded-corner clipping.
+ * Side cutouts may cover cells: fullscreen terminals deliberately do not reserve space for them. */
+export function fullscreenTerminalInsets(fullscreen: boolean): ToolContentInsets {
+  return { top: fullscreen ? 16 : 0, right: 0, bottom: fullscreen ? 16 : 0, left: 0 };
+}
+
+/** Fullscreen content clears reported cutouts without adding a fixed border around the viewport. */
 export function fullscreenToolInsets(fullscreen: boolean, top: number, right: number, bottom: number, left: number): ToolContentInsets {
   if (!fullscreen) return { top: 0, right: 0, bottom: 0, left: 0 };
-  return { top: Math.max(8, Number.isFinite(top) ? top : 0), right: Math.max(16, Number.isFinite(right) ? right : 0),
-    bottom: Math.max(16, Number.isFinite(bottom) ? bottom : 0), left: Math.max(16, Number.isFinite(left) ? left : 0) };
+  return { top: Math.max(0, Number.isFinite(top) ? top : 0), right: Math.max(0, Number.isFinite(right) ? right : 0),
+    bottom: Math.max(0, Number.isFinite(bottom) ? bottom : 0), left: Math.max(0, Number.isFinite(left) ? left : 0) };
 }
 
 // Budget the rail, project list and both panes together before choosing a layout.

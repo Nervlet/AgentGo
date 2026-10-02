@@ -5,7 +5,7 @@ import {
   terminalFontChoice
 } from '../../../core/settings/TerminalPreferences';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { AppAppearance, AppTheme, AppAccent, defaultAppAppearance, appAccentColor } from '../../../core/settings/AppAppearance';
+import { AppAppearance, AppTheme, AppAccent, defaultAppAppearance, appAccentColor, MIN_APP_FONT_SIZE, MAX_APP_FONT_SIZE } from '../../../core/settings/AppAppearance';
 import { AppAppearanceRuntime } from '../../../app/AppAppearanceRuntime';
 import { SettingsHeader } from '../../settings/components/SettingsHeader';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
@@ -95,6 +95,7 @@ export struct TerminalAppearancePage {
 
   @Builder private preferencesControls() {
     Column({ space: 10 }) {
+      Text('终端使用独立深色配色，不随 App 主题切换。').fontSize(12).fontColor($r('app.color.text_secondary'))
       Text('字体').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
       Select(this.fontOptions()).id('terminal-font-select').width('100%').height(44).borderRadius(8)
         .selected(TERMINAL_FONT_CHOICES.findIndex((choice: TerminalFontChoice) => choice.id === this.preferences.fontId))
@@ -107,13 +108,14 @@ export struct TerminalAppearancePage {
       }.width('100%')
       Slider({ value: this.preferences.fontSize, min: MIN_TERMINAL_FONT_SIZE, max: MAX_TERMINAL_FONT_SIZE, step: 1 })
         .id('terminal-font-size-slider').width('100%').height(44).selectedColor(this.accent).blockColor(this.accent)
-        .trackColor($r('app.color.selected_background')).accessibilityText('终端文字大小，12 到 22')
+        .trackColor($r('app.color.selected_background')).accessibilityText('终端文字大小，' + MIN_TERMINAL_FONT_SIZE + ' 到 ' + MAX_TERMINAL_FONT_SIZE)
         .onChange((value: number, mode: SliderChangeMode) => this.resizeTerminal(value, mode))
       Row() {
-        Text('12').fontSize(11).fontColor($r('app.color.text_muted'))
+        Text(MIN_TERMINAL_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted'))
         Blank()
-        Text('22').fontSize(11).fontColor($r('app.color.text_muted'))
+        Text(MAX_TERMINAL_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted'))
       }.width('100%')
+      Text('也可在终端内双指捏合或张开调整字号，松手自动保存。').fontSize(12).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
         ActionLabel({ label: '恢复默认', icon: 'refresh', color: $r('app.color.text_secondary') })
       }.id('terminal-appearance-reset').height(44).fontSize(13).padding({ left: 10, right: 10 })
@@ -132,22 +134,22 @@ export struct TerminalAppearancePage {
       Scroll() {
         Column({ space: 8 }) {
           Text('$ nvim src/main.ts').fontFamily(this.previewFamily(true)).fontWeight(FontWeight.Bold)
-            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_primary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.terminal_foreground')).maxLines(1)
           Text('const ready = true;').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.success_color')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.terminal_success')).maxLines(1)
           Text('0O  1lI  {} [] ()  => !=').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_primary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.terminal_foreground')).maxLines(1)
           Text('0123456789  abcdefghij').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_primary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.terminal_foreground')).maxLines(1)
           if (this.preferences.fontId !== 'system-mono' && this.previewAvailable()) {
             Text('\uf07c src  \uf121 main.ts  \ue0a0 main').id('terminal-font-preview-icons').fontFamily(this.previewFamily())
-              .fontWeight(FontWeight.Normal).fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_secondary')).maxLines(1)
+              .fontWeight(FontWeight.Normal).fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.terminal_secondary')).maxLines(1)
           }
           Text('终端中文 · Terminal').fontFamily(this.previewFamily()).fontWeight(FontWeight.Normal)
-            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.text_secondary')).maxLines(1)
+            .fontSize(this.preferences.fontSize + 'vp').fontColor($r('app.color.terminal_secondary')).maxLines(1)
         }.padding(14).alignItems(HorizontalAlign.Start)
       }.id('terminal-font-preview').width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
-        .backgroundColor($r('app.color.panel_background')).borderRadius(8).align(Alignment.TopStart)
+        .backgroundColor($r('app.color.terminal_background')).borderRadius(8).align(Alignment.TopStart)
       if (!this.previewAvailable()) {
         Text('预览字体暂未加载，当前以系统等宽字体展示。').fontSize(11).lineHeight(18).fontColor($r('app.color.warning_color'))
       } else if (this.preferences.fontId === 'system-mono') {
@@ -199,15 +201,19 @@ export struct TerminalAppearancePage {
         Text('界面文字大小').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
         Text(this.appearance.fontSize.toString()).fontSize(13).fontColor(this.accent)
       }.width('100%')
-      Text('拖动实时调整菜单、设置与会话界面的文字。').fontSize(12).fontColor($r('app.color.text_secondary'))
-      Slider({ value: this.appearance.fontSize, min: 12, max: 20, step: 1 }).id('app-font-size-slider')
+      Text('拖动滑块或在主界面双指捏合、张开，实时调整界面字号。终端内的手势仅调整终端字号。').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Slider({ value: this.appearance.fontSize, min: MIN_APP_FONT_SIZE, max: MAX_APP_FONT_SIZE, step: 1 }).id('app-font-size-slider')
         .width('100%').height(44).selectedColor(this.accent).blockColor(this.accent).trackColor($r('app.color.selected_background'))
-        .accessibilityText('界面文字大小，12 到 20')
+        .accessibilityText('界面文字大小，' + MIN_APP_FONT_SIZE + ' 到 ' + MAX_APP_FONT_SIZE)
         .onChange((value: number, mode: SliderChangeMode) => {
           this.changeAppearance(this.appearance.theme, this.appearance.accent, value, false);
           if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
         })
-      Row() { Text('12').fontSize(11).fontColor($r('app.color.text_muted')); Blank(); Text('20').fontSize(11).fontColor($r('app.color.text_muted')) }.width('100%')
+      Row() { Text(MIN_APP_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted')); Blank(); Text(MAX_APP_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted')) }.width('100%')
+      Button('恢复默认字号', { type: ButtonType.Normal }).id('app-font-size-reset').height(44)
+        .fontSize(13).fontColor($r('app.color.text_secondary')).backgroundColor(Color.Transparent)
+        .enabled(this.appearance.fontSize !== 14)
+        .onClick(() => this.changeAppearance(this.appearance.theme, this.appearance.accent, 14))
     }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
       .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
   }

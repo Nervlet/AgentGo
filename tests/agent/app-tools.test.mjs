@@ -91,7 +91,8 @@ test('model tools expose public account metadata and bounded paginated model cho
 });
 test('settings tools update only requested values and require initialized application state',async()=>{
  const h=harness();await h.service.execute('update_settings',{fontSize:18},'source');assert.equal(h.appearance().fontSize,18);assert.equal(h.appearance().theme,'system');assert.equal(h.terminal().fontSize,14);
- await assert.rejects(h.service.execute('update_settings',{terminalFontSize:99},'source'),/无效/);assert.equal(h.terminal().fontSize,14);
+ for (const size of [7,99]) await assert.rejects(h.service.execute('update_settings',{terminalFontSize:size},'source'),/无效/);assert.equal(h.terminal().fontSize,14);
+ await h.service.execute('update_settings',{terminalFontSize:8},'source');assert.equal(h.terminal().fontSize,8);assert.equal(h.appearance().fontSize,18);
  h.notReady();await assert.rejects(h.service.execute('update_settings',{theme:'dark'},'source'),/尚未就绪/);assert.equal(h.appearance().theme,'system');await assert.rejects(h.service.execute('get_settings',{},'source'),/尚未就绪/);
 });
 

@@ -11,7 +11,8 @@ test('native appearance is bounded, defaults safely, and partial updates retain 
   }
   assert.deepEqual(readTerminalAppearance({ getTerminalAppearance() { throw Error('bridge unavailable'); } }), { fontId: 'jetbrains-mono', fontSize: 14 });
   assert.deepEqual(normalizeTerminalAppearance({ fontSize: 100 }, { fontId: 'fira-code', fontSize: 16 }), { fontId: 'fira-code', fontSize: 22 });
-  assert.equal(normalizeTerminalAppearance({ fontSize: 1 }).fontSize, 12);
+  assert.equal(normalizeTerminalAppearance({ fontSize: 1 }).fontSize, 8);
+  for (const fontSize of [8, 9, 10, 11]) assert.equal(normalizeTerminalAppearance({ fontSize }).fontSize, fontSize);
 });
 
 test('selected font waits for both actual weights, uses local paths, and caches completed loads', async () => {
@@ -59,7 +60,7 @@ test('rapid appearance changes apply only the latest request and retain size acr
 });
 
 function webTerminal(appearance = { fontId: 'fira-code', fontSize: 16 }, supportFonts = true) {
-  return createWebTerminal({ colorMode: 'dark', appearance, font: supportFonts ? controlledFonts() : undefined, deferredFrames: true });
+  return createWebTerminal({ appearance, font: supportFonts ? controlledFonts() : undefined, deferredFrames: true });
 }
 
 test('native startup opens only after regular and bold load, and reveal still waits for parsed replay', async () => {
@@ -88,6 +89,18 @@ test('changing loaded metrics preserves the current reading anchor without reset
   assert.equal(web.terminal.buffer.active.viewportY, 70); assert.equal(web.openCount(), 1); assert.equal(web.resetCount(), 0);
   assert.deepEqual(web.writes, ['existing output']); assert.equal(web.terminal.options.fontSize, 20);
   assert.equal(web.statuses.at(-1).effectiveFontId, 'hack');
+});
+
+test('pinch-sized updates down to 8 reflow the same terminal and preserve its reading position', async () => {
+  const web = webTerminal({ fontId: 'system-mono', fontSize: 14 }); await tick(); web.flushFrames();
+  web.api.beginRestore(3); web.api.endRestore({ generation: 3, viewportY: 20, baseY: 100, columns: 80, followOutput: false, anchor: 'line-20' }); web.flushParsed(); web.flushFrames();
+  web.api.write('existing output');
+  web.setFit(terminal => { terminal.cols = Math.floor(1120 / terminal.options.fontSize); terminal.rows = Math.floor(336 / terminal.options.fontSize); });
+  const sizes = [13, 12, 11, 10, 9, 8];
+  await Promise.all(sizes.map(fontSize => web.api.setAppearance({ fontSize })));
+  assert.equal(web.terminal.options.fontSize, 8); assert.equal(web.terminal.cols, 140); assert.equal(web.terminal.rows, 42);
+  assert.deepEqual(web.resizes.at(-1), [140, 42]); assert.equal(web.terminal.buffer.active.viewportY, 20);
+  assert.equal(web.resetCount(), 0); assert.equal(web.openCount(), 1); assert.deepEqual(web.writes, ['existing output']);
 });
 
 test('hidden terminal applies font choices without resizing the SSH PTY until shown', async () => {

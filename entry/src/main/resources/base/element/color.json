@@ -1,6 +1,26 @@
 {
   "color": [
     {
+      "name": "terminal_background",
+      "value": "#101114"
+    },
+    {
+      "name": "terminal_foreground",
+      "value": "#ECEDEF"
+    },
+    {
+      "name": "terminal_secondary",
+      "value": "#A6ADBB"
+    },
+    {
+      "name": "terminal_success",
+      "value": "#52E6C4"
+    },
+    {
+      "name": "terminal_control_background",
+      "value": "#22252B"
+    },
+    {
       "name": "start_window_background",
       "value": "#F9FAFC"
     },

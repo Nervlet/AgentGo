@@ -1,35 +1,6 @@
-import { compileArkUIController } from '../helpers/arkui-controller.mjs';
+import { terminalPaneHarness as harness, flushTerminalTasks as flush } from '../helpers/terminal-pane-harness.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-const source=readFileSync(new URL('../../entry/src/main/ets/features/terminal/components/TerminalPane.ets',import.meta.url),'utf8');
-const compiled = compileArkUIController(source, 'TerminalPane');
-const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
-function harness(){
-  const calls={focus:0,keyboard:0,handled:[],code:[]};const timers=new Map();let sequence=0;
-  const behavior={script:async()=> 'true',keyboard:async()=>{}};
-  class Controller{requestFocus(){calls.focus++;}runJavaScript(code){calls.code.push(code);return code.includes('focus()') ? behavior.script(code) : Promise.resolve('');}}
-  const dependencies={
-    '@kit.ArkWeb':{webview:{WebviewController:Controller}},
-    '@kit.IMEKit':{inputMethod:{getController:()=>({showTextInput:()=>{calls.keyboard++;return behavior.keyboard();},stopInputSession:async()=>{}})}},
-    '../../../core/settings/TerminalPreferences':{defaultTerminalPreferences:()=>({})},
-    '../service/TerminalBridge':{TerminalBridge:class{}},
-    '../service/TerminalViewStateStore':{TerminalViewStateStore:{}},
-    '../service/TerminalLinkService':{validateTerminalLink:()=>undefined},
-    '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{}},
-    '../../../core/ssh/SshRuntime':{SshRuntime:{manager:()=>({setViewVisible(){},ensureConnected(){}})}}
-  };
-  const module={exports:{}};
-  runInNewContext(compiled,{exports:module.exports,require(name){assert.ok(name in dependencies,name);return dependencies[name];},
-    setTimeout(fn){timers.set(++sequence,fn);return sequence;},clearTimeout(id){timers.delete(id);}});
-  const pane=new module.exports.TerminalPane();pane.host={removed:false};pane.active=true;pane.state={phase:'ready'};
-  pane.webReady=true;pane.webPainted=true;pane.onFocusHandled=id=>calls.handled.push(id);
-  pane.getUIContext=()=>({getFocusController:()=>({clearFocus(){}})});
-  const request=id=>{pane.focusRequest=id;pane.onFocusRequestChanged();};
-  const tick=async()=>{const work=[...timers.values()];timers.clear();work.forEach(fn=>fn());await flush();};
-  return{pane,calls,behavior,timers,request,tick};
-}
 
 test('explicit input focus waits for connection and painted Web, then acknowledges exactly once',async()=>{
   const h=harness();h.pane.webReady=false;h.pane.webPainted=false;h.pane.state.phase='connecting';h.request(1);await h.tick();

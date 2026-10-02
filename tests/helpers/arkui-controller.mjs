@@ -9,7 +9,7 @@ export function compileArkUIController(source, name) {
     .replace(/^  @Builder\b[\s\S]*?^  }\r?$/gm, '')
     .replace(/^  build\(\) \{[\s\S]*?^  }\r?$/gm, '')
     .replace(/@(StorageProp|StorageLink|Watch)\([^\r\n)]*\)[ \t]*/g, '')
-    .replace(/@(Entry|Component|State|Prop|ObjectLink)\b[ \t]*/g, '')
+    .replace(/@(Entry|Component|State|Prop|ObjectLink|BuilderParam)\b[ \t]*/g, '')
     .replace(new RegExp('^(?:export )?struct ' + name + '\\s*\\{', 'm'), 'export class ' + name + ' {');
   assert.ok(logic.includes('export class ' + name), 'Missing component: ' + name);
   assert.equal(/^\s*@\w+/m.test(logic), false, 'New ArkUI decorators need an explicit controller extraction update');

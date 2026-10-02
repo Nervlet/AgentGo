@@ -55,6 +55,7 @@ import { CreationDialog } from '../shared/components/CreationDialog';
 import { creationDialogSize } from '../shared/model/CreationDialogLayout';
 import { TerminalPane } from '../features/terminal/components/TerminalPane';
 import { ToolWorkspacePane } from '../features/workbench/components/ToolWorkspacePane';
+import { AppFontScaleSurface } from '../features/workbench/components/AppFontScaleSurface';
 import { WorkbenchSplitter } from '../features/workbench/components/WorkbenchSplitter';
 import { WorkbenchIcon } from '../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../shared/components/ActionLabel';
@@ -2272,6 +2273,14 @@ struct Index {
   }
 
   build() {
+    Stack() {
+      AppFontScaleSurface({ scalingEnabled: this.ready && !this.creationDialogOpen() && this.activeOverlay !== 'voice',
+        content: () => { this.mainSurface(); } })
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  private mainSurface() {
     Stack({ alignContent: Alignment.Center }) {
       if (this.ready) LocalAgentHost()
       Column().width('100%').height('100%').backgroundColor($r('app.color.app_background'))

@@ -16,7 +16,7 @@ export interface TerminalFontChoice {
   rawfileBold: string;
 }
 
-export const MIN_TERMINAL_FONT_SIZE: number = 12;
+export const MIN_TERMINAL_FONT_SIZE: number = 8;
 export const MAX_TERMINAL_FONT_SIZE: number = 22;
 
 export const TERMINAL_FONT_CHOICES: TerminalFontChoice[] = [
@@ -40,6 +40,13 @@ export function terminalFontChoice(id: string): TerminalFontChoice {
 export function validTerminalPreferences(value: TerminalPreferences): boolean {
   return !!value && (value.fontId === 'jetbrains-mono' || value.fontId === 'fira-code' || value.fontId === 'hack' || value.fontId === 'system-mono') &&
     Number.isInteger(value.fontSize) && value.fontSize >= MIN_TERMINAL_FONT_SIZE && value.fontSize <= MAX_TERMINAL_FONT_SIZE;
+}
+
+/** Pinch scale is relative to gesture start, not the last frame's rounded size. */
+export function scaledTerminalFontSize(start: number, scale: number): number {
+  const base = Number.isFinite(start) ? Math.max(MIN_TERMINAL_FONT_SIZE, Math.min(MAX_TERMINAL_FONT_SIZE, Math.round(start))) : 14;
+  if (!Number.isFinite(scale) || scale <= 0) return base;
+  return Math.max(MIN_TERMINAL_FONT_SIZE, Math.min(MAX_TERMINAL_FONT_SIZE, Math.round(base * scale)));
 }
 
 export function copyTerminalPreferences(value: TerminalPreferences): TerminalPreferences {

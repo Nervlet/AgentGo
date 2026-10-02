@@ -18,11 +18,14 @@ export function controlledFonts() {
 }
 
 /** Run the real terminal entrypoint. Font completion, parsing and animation frames remain separately controllable. */
-export function createWebTerminal({ colorMode = 'light', appearance, font, deferredFrames = false,
+export function createWebTerminal({ systemDark = false, appearance, font, deferredFrames = false,
   initiallyVisible = true, columns = 80, rows = 24 } = {}) {
   const frames = [], parsed = [], ready = [], rendered = [], resizes = [], nativeResizes = [], statuses = [], writes = [], reports = [], input = [];
   let fitAction = () => {}, openCount = 0, resetCount = 0, nativeVisible = initiallyVisible, resolveReady;
   const whenReady = new Promise(resolve => { resolveReady = resolve; });
+  const colorListeners = new Set();
+  const colorScheme = { matches: systemDark, addEventListener: (_type, listener) => colorListeners.add(listener),
+    removeEventListener: (_type, listener) => colorListeners.delete(listener) };
   class MockTerminal {
     constructor(options) {
       this.textarea = {}; this.options = options; this.cols = columns; this.rows = rows; this.unicode = {}; this.lines = new Map();
@@ -45,10 +48,9 @@ export function createWebTerminal({ colorMode = 'light', appearance, font, defer
     Unicode11Addon: class {}, WebLinksAddon: class {}, ResizeObserver: class { observe() {} }, Uint8Array, atob, JSON,
     requestAnimationFrame: callback => deferredFrames ? frames.push(callback) : callback(),
     document: { fonts: font?.fonts, documentElement: { dataset: {} }, getElementById: () => ({}) },
-    window: { FontFace: font?.FontFace, matchMedia: () => ({ matches: false }), addEventListener() {},
+    window: { FontFace: font?.FontFace, matchMedia: () => colorScheme, addEventListener() {},
       nativeBridge: {
         ...(appearance === undefined ? {} : { getTerminalAppearance: () => JSON.stringify(appearance) }),
-        getColorMode: () => colorMode,
         resize: (columns, rows) => { resizes.push([columns, rows]); if (nativeVisible) nativeResizes.push([columns, rows]); },
         terminalReady() { ready.push(true); if (!nativeVisible) context.window.terminalApi.setActive(false); resolveReady(); },
         terminalAppearanceChanged: state => statuses.push(JSON.parse(state)),
@@ -61,6 +63,8 @@ export function createWebTerminal({ colorMode = 'light', appearance, font, defer
   return { ...font, api: context.window.terminalApi, terminal: context.testTerminal, fit: context.testFit,
     ready, whenReady, rendered, resizes, nativeResizes, statuses, writes, reports, input,
     openCount: () => openCount, resetCount: () => resetCount, setFit: action => { fitAction = action; },
-    setNativeVisible: value => { nativeVisible = value; }, flushParsed, flush: flushParsed,
+    setNativeVisible: value => { nativeVisible = value; },
+    setSystemDark(value) { colorScheme.matches = value; for (const listener of colorListeners) listener(colorScheme); },
+    flushParsed, flush: flushParsed,
     flushFrames() { while (frames.length) frames.shift()(); } };
 }

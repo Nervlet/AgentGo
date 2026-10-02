@@ -52,15 +52,15 @@ test('terminal preferences default to JetBrains Mono 14 without writing a first-
   assert.equal(model.defaultTerminalPreferences().fontSize, 14);
 });
 
-test('only supported font IDs and integer sizes 12 through 22 are accepted', () => {
+test('only supported font IDs and integer sizes 8 through 22 are accepted', () => {
   for (const fontId of ['jetbrains-mono', 'fira-code', 'hack', 'system-mono']) {
-    for (let fontSize = 12; fontSize <= 22; fontSize++) assert.equal(model.validTerminalPreferences({ fontId, fontSize }), true);
+    for (let fontSize = 8; fontSize <= 22; fontSize++) assert.equal(model.validTerminalPreferences({ fontId, fontSize }), true);
   }
   for (const value of [undefined, null, false, [], {}, { fontId: 'unknown', fontSize: 14 },
-    { fontId: 'hack', fontSize: 11 }, { fontId: 'hack', fontSize: 23 }, { fontId: 'hack', fontSize: 14.5 },
+    { fontId: 'hack', fontSize: 7 }, { fontId: 'hack', fontSize: 23 }, { fontId: 'hack', fontSize: 14.5 },
     { fontId: 'hack', fontSize: '14' }, { fontId: 'hack', fontSize: NaN }, { fontId: 'hack', fontSize: Infinity }]) {
     assert.equal(model.validTerminalPreferences(value), false);
-    const h = storeHarness(); assert.throws(() => h.store.save(value), /12–22/);
+    const h = storeHarness(); assert.throws(() => h.store.save(value), /8–22/);
     assert.equal(h.text(), undefined); assert.equal(h.writeCount(), 0);
   }
   assert.equal(model.terminalFontChoice('unknown').id, 'jetbrains-mono');
@@ -69,11 +69,11 @@ test('only supported font IDs and integer sizes 12 through 22 are accepted', () 
 test('appearance persistence copies only allowed fields, handles partial writes and survives a fresh store', () => {
   const h = storeHarness(JSON.stringify({ fontId: 'hack', fontSize: 18, ignored: 'legacy metadata' }));
   assert.deepEqual(plain(h.store.load()), { fontId: 'hack', fontSize: 18 });
-  const next = { fontId: 'system-mono', fontSize: 12, apiKey: 'never-serialize-extra-fields' };
+  const next = { fontId: 'system-mono', fontSize: 8, apiKey: 'never-serialize-extra-fields' };
   h.store.save(next); next.fontSize = 22;
-  assert.deepEqual(h.disk(), { fontId: 'system-mono', fontSize: 12 });
+  assert.deepEqual(h.disk(), { fontId: 'system-mono', fontSize: 8 });
   assert.deepEqual(plain(h.createStore().load()), h.disk());
-  assert.equal(h.store.load().fontSize, 12); assert.equal(h.text().includes('apiKey'), false);
+  assert.equal(h.store.load().fontSize, 8); assert.equal(h.text().includes('apiKey'), false);
   assert.ok(h.writeCount() > 1); assert.equal(h.handles.size, 0);
 });
 
