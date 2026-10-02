@@ -53,7 +53,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
   requests++;if(requests===1)await writeGate;else if(requests===2)await restGate;response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
   sse(response,{role:'assistant'});
   const call=calls[requests-1];
-  if(call){sse(response,{tool_calls:[{index:0,id:'controlled-'+call.name,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}]});sse(response,{},'tool_calls');}
+  if(call){sse(response,{reasoning_content:'Checking '+call.name});sse(response,{content:'Using '+call.name});sse(response,{tool_calls:[{index:0,id:'controlled-'+call.name,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}]});sse(response,{},'tool_calls');}
   else {sse(response,{content:'Created and inspected direct.txt. '+fakeKey});sse(response,{},'stop');}
   response.end('data: [DONE]\n\n');
  });
@@ -99,6 +99,14 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  for(const block of details)assert.equal(typeof (await second.call('session.detail',{sessionId:'e2e-task',detailRef:block.detailRef})).detail.text,'string');
  assert.equal(requests,5);assert.ok(finished.messages.some(m=>m.role==='assistant'&&m.text.includes('Created and inspected direct.txt')));
  assert.equal(JSON.stringify(finished).includes(fakeKey),false);
+ assert.equal(finished.messages.length,6,'one user and five native assistants, with no orphan streaming fragments');
+ assert.ok(finished.messages.every(message=>message.piEntryId));
+ assert.match(finished.messages.at(-1).text,/Created and inspected/);
+ const follow=await second.call('run.start',{sessionId:'e2e-task',requestId:'follow-up',prompt:'Summarize the result without more tools.',model,credential:{apiKey:fakeKey}});
+ const next=await until(()=>second.call('session.read',{sessionId:'e2e-task'}),s=>s.status==='idle'&&!s.activeRunId,'follow-up completion');
+ assert.equal(next.messages.length,8);assert.equal(next.messages.at(-1).runId,follow.runId);
+ assert.equal(next.messages.at(-2).role,'user');assert.ok(next.messages.every(message=>message.piEntryId));
+ assert.equal(requests,6,'history reconciliation never reruns a tool or model request');
  async function inspect(directory){for(const entry of await fs.readdir(directory,{withFileTypes:true})){const file=path.join(directory,entry.name);if(entry.isDirectory())await inspect(file);else if(entry.isFile())assert.equal((await fs.readFile(file,'utf8')).includes(fakeKey),false,'secret persisted: '+entry.name);}}
  await inspect(dataDir);
 });

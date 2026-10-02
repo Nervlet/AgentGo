@@ -226,8 +226,35 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
   }
   if (direction === 'latest' && (!overlaps || previous.history?.after)) return incoming;
   const retained = previous.messages.map((message: AgentMessage): AgentMessage => updates.get(message.id) ?? message);
-  const candidates = direction === 'before' ? page.concat(retained) : direction === 'after' ? retained.concat(page) :
-    retained.slice(0, firstOverlap).concat(page, retained.slice(firstOverlap));
+  let candidates: AgentMessage[];
+  if (direction === 'before') candidates = page.concat(retained);
+  else if (direction === 'after') candidates = retained.concat(page);
+  else {
+    // Weave around shared anchors, rather than putting every unmatched old row after the
+    // entire new page. A delayed stream/context must stay before its next known question.
+    const positions = new Map<string, number>();
+    const nativeRuns = new Set<string>();
+    page.forEach((message: AgentMessage, index: number): void => {
+      positions.set(message.id, index);
+      if (message.piEntryId && message.role === 'assistant') nativeRuns.add(message.runId);
+    });
+    candidates = [];
+    let cursor = 0;
+    retained.forEach((message: AgentMessage, index: number): void => {
+      const position = positions.get(message.id);
+      if (position !== undefined) {
+        while (cursor <= position) candidates.push(page[cursor++]);
+      } else {
+        // Native history supersedes stale, unanchored previews of inactive runs in this
+        // refreshed range. Keep active streams, earlier loaded pages and genuine failures.
+        const superseded = index >= firstOverlap && !message.piEntryId && message.role === 'assistant' &&
+          message.runId !== incoming.activeRunId && nativeRuns.has(message.runId) && !message.error &&
+          (message.status === 'streaming' || message.status === 'completed');
+        if (!superseded) candidates.push(message);
+      }
+    });
+    candidates.push(...page.slice(cursor));
+  }
   const ids = new Set<string>(), entries = new Set<string>();
   const messages = candidates.filter((message: AgentMessage): boolean => {
     if (ids.has(message.id) || (message.piEntryId && entries.has(message.piEntryId))) return false;

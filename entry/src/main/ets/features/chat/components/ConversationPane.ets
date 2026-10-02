@@ -255,7 +255,7 @@ export struct ConversationPane {
       this.forkReadingPositions.set(this.task.id, { rowId: this.readingAnchorId, offset: this.readingAnchorOffset,
         following: this.followLatest, unseen: this.hasUnseenOutput });
     }
-    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview());
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId);
     this.retainLeadingProcessIds(visible);
     const contentChanged = switched || this.messagesChanged(visible);
     const tail = visible[visible.length - 1], previousTail = this.displayedMessages[this.displayedMessages.length - 1];
@@ -473,7 +473,7 @@ export struct ConversationPane {
     this.scheduleReplySeen();
   }
   private refreshAnchors(): void {
-    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview());
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId);
     const loaded = conversationAnchors(visible.filter((message: ConversationDisplayMessage) => message.kind !== 'process'), this.navigationCache);
     this.anchors = this.navigationReady && !this.inForkPreview() ? indexedConversationAnchors(this.navigationEntries, loaded, this.directoryAnchors) : loaded;
     this.conversationTurns = this.anchors.filter((anchor: ConversationAnchor) => anchor.role === 'user').length;

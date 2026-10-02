@@ -39,11 +39,13 @@ function nextUnreadReply(original: TaskSession, snapshot: AgentSnapshot): string
   if (snapshot.history?.after) return original.unreadReplyId;
   const retained = original.unreadReplyId && snapshot.messages.some((message: AgentMessage) => 'agent-' + message.id === original.unreadReplyId) ? original.unreadReplyId : undefined;
   if (snapshot.status !== 'idle' || snapshot.activeRunId) return retained;
-  // Only the final visible message of the latest turn is an answer, as in the chat renderer.
+  // Match the latest user turn, not an unrelated old stream retained during history sync.
+  const turnRunId = snapshot.messages.slice().reverse().find((message: AgentMessage) => message.role === 'user')?.runId;
   let reply: AgentMessage | undefined;
   for (let i = snapshot.messages.length - 1; i >= 0; i--) {
     const message = snapshot.messages[i];
     if (message.role === 'user') break;
+    if (turnRunId && message.runId !== turnRunId) continue;
     if (message.text.trim() || message.error || message.content?.some((block: AgentContentBlock) =>
       !!block.text?.trim() || block.type === 'toolCall' || (block.type === 'image' && !!block.data))) { reply = message; break; }
   }

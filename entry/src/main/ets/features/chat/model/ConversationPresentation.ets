@@ -59,8 +59,13 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
 }
 
 /** Empty streaming assistant entries never reach ArkUI, so they cannot reserve inter-message spacing. */
-export function conversationDisplayMessages(messages: ChatMessage[], running: boolean = false): ConversationDisplayMessage[] {
+export function conversationDisplayMessages(messages: ChatMessage[], running: boolean = false,
+  activeRunId?: string): ConversationDisplayMessage[] {
   const result: ConversationDisplayMessage[] = [];
+  let activeTail = messages.length - 1;
+  if (activeRunId) {
+    while (activeTail >= 0 && messages[activeTail].runId !== activeRunId) activeTail -= 1;
+  }
   let index = 0;
   let anchorId = messages[0]?.id ?? '';
   while (index < messages.length) {
@@ -73,9 +78,13 @@ export function conversationDisplayMessages(messages: ChatMessage[], running: bo
       continue;
     }
     let end = index + 1;
-    while (end < messages.length && messages[end].role === 'assistant') end += 1;
-    appendAssistantTurn(result, messages.slice(index, end), anchorId || message.id, running && end === messages.length);
+    // A stale replay or a separate run without a user bubble must never absorb another
+    // run's answer. Queued user messages still delimit separate turns within one run.
+    while (end < messages.length && messages[end].role === 'assistant' && messages[end].runId === message.runId) end += 1;
+    appendAssistantTurn(result, messages.slice(index, end), anchorId || message.id,
+      running && index <= activeTail && activeTail < end);
     index = end;
+    if (index < messages.length && messages[index].role === 'assistant') anchorId = messages[index].id;
   }
   return result;
 }

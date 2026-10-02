@@ -47,6 +47,8 @@ export class EventStore extends EventEmitter {
     const durable = new Set(page.messages.map(message => message.piEntryId));
     const nativeIds = new Set(record.history.messages.map(ref => ref.id));
     const nativeUserRuns = new Set(record.history.messages.filter(ref => ref.role === 'user').map(ref => ref.effectiveRunId));
+    const completedNativeRuns = new Set(record.history.messages.filter(ref => ref.role === 'assistant' &&
+      record.runs.get(ref.effectiveRunId)?.status === 'completed').map(ref => ref.effectiveRunId));
     for(const message of page.messages){
       const live=snapshot.messages.find(item=>item.piEntryId===message.piEntryId&&item.runId===snapshot.activeRunId);
       for(const block of message.content??[]){
@@ -57,6 +59,11 @@ export class EventStore extends EventEmitter {
     }
     snapshot.messages = page.history.after ? page.messages : page.messages.concat(snapshot.messages.filter(message =>
       !durable.has(message.piEntryId) && !nativeIds.has(message.piEntryId) &&
+      // Only unfinished previews belong after the native tail. A successful run's native
+      // transcript supersedes its unanchored transport remnants; never append them to a
+      // later question. Failed/interrupted output and active streams remain inspectable.
+      !(!message.piEntryId && message.role === 'assistant' && completedNativeRuns.has(message.runId) &&
+        !message.error && ['streaming','completed'].includes(message.status)) &&
       !(message.id === record.pendingMessage?.id && nativeUserRuns.has(message.runId))));
     if(!page.history.after && record.pendingMessage && !nativeUserRuns.has(record.pendingMessage.runId) && !snapshot.messages.some(message=>message.id===record.pendingMessage.id))snapshot.messages.push(structuredClone(record.pendingMessage));
     snapshot.history = page.history;
