@@ -619,6 +619,20 @@ export class AgentRuntime {
       this.publish(session);
     } catch (_) { this.synchronize(session); }
   }
+  /** Read current state without connecting, replaying sends, changing selection or marking replies read. */
+  async refreshStatus(taskId: string): Promise<boolean> {
+    const session = this.sessions.get(taskId);
+    if (!session?.connected || !session.rpc || session.synchronizing || session.restoring) return false;
+    const generation = session.generation; const rpc = session.rpc;
+    try {
+      const result = await rpc.request('session.subscribe', { sessionId: taskId }, 8000);
+      if (session.generation !== generation || session.rpc !== rpc || !session.connected || !result.snapshot) return false;
+      this.acceptSnapshot(session, result.snapshot); this.publish(session); return true;
+    } catch (_) {
+      if (session.generation === generation && session.rpc === rpc) { session.stateUncertain = true; this.publish(session); }
+      return false;
+    }
+  }
   private async synchronize(session: ManagedAgent): Promise<void> {
     if (!session.rpc || session.synchronizing) return;
     session.synchronizing = true; session.stateUncertain = true;

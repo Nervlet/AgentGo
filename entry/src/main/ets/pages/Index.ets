@@ -5,6 +5,7 @@ import { LocalAgentHost } from '../features/chat/components/LocalAgentHost';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
 import { HistoryAction, WorkbenchHistory } from '../app/WorkbenchHistory';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
+import { TaskSurfaceRuntime } from '../app/TaskSurfaceRuntime';
 import { ApplicationWorkbench, ApplicationChangeSource } from '../core/application/ApplicationWorkbench';
 import { supportsLocalProvider } from '../core/agent/local/LocalModelPolicy';
 import { isGlobalTask, newGlobalTask, reusableGlobalDraft } from '../core/workspace/WorkbenchModels';
@@ -83,6 +84,12 @@ struct Index {
   @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged')
   private workbenchForeground: boolean = true;
+  @StorageProp('taskSurfaceOpenTaskId') @Watch('openTaskSurfaceRequest')
+  private taskSurfaceOpenTaskId: string = '';
+  @StorageProp('taskSurfaceOpenList') @Watch('openTaskSurfaceList')
+  private taskSurfaceOpenList: string = '';
+  @StorageProp('taskSurfaceOpenEditorId') @Watch('openTaskSurfaceEditor')
+  private taskSurfaceOpenEditorId: string = '';
   @State private hosts: HostProfile[] = [];
   @State private tasks: TaskSession[] = [];
   @State private projects: ProjectProfile[] = [];
@@ -240,6 +247,9 @@ struct Index {
       if (this.activeOverlay === 'voice') this.closeOverlay();
       this.persist();
     } else if (this.ready) {
+      this.openTaskSurfaceRequest();
+      this.openTaskSurfaceEditor();
+      this.openTaskSurfaceList();
       this.onSelectedTaskChanged(true);
     }
   }
@@ -326,6 +336,9 @@ struct Index {
       try { this.onAgentView(LocalAgentRuntime.manager().open(task)); } catch (error) { this.toast((error as Error).message); }
     });
     this.onSelectedTaskChanged();
+    this.openTaskSurfaceRequest();
+    this.openTaskSurfaceEditor();
+    this.openTaskSurfaceList();
     if (!this.recentCollapsed && this.recentTaskIds.includes(this.selectedTaskId))
       this.navigationRevealId = 'recent-task-' + this.selectedTaskId;
   }
@@ -1554,7 +1567,42 @@ struct Index {
     this.updateWorkspace(removeTool(workspace, id));
   }
 
-  private selectTask(task: TaskSession, shortcut: ProjectSessionShortcut = ''): void {
+  private openTaskSurfaceRequest(): void {
+    if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenTaskId) return;
+    const id = this.taskSurfaceOpenTaskId;
+    AppStorage.setOrCreate('taskSurfaceOpenTaskId', '');
+    const task = this.tasks.find((item: TaskSession) => item.id === id && !item.archived);
+    if (!task || (!isGlobalTask(task) && !this.projects.some((project: ProjectProfile) => project.id === task.projectId && !project.archived))) {
+      this.toast('该任务已归档或移除'); return;
+    }
+    this.selectTask(task, '', true);
+  }
+
+  private openTaskSurfaceList(): void {
+    if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenList) return;
+    const list = this.taskSurfaceOpenList; AppStorage.setOrCreate('taskSurfaceOpenList', '');
+    if (list !== 'pinned' && list !== 'recent') return;
+    this.navigateSafely(() => {
+      this.settingsPages = []; this.archivesOpen = false; this.projectPageOpen = false;
+      this.newTaskPageOpen = false; this.managedKind = ''; this.railHidden = false;
+      if (list === 'pinned') this.pinnedCollapsed = false; else this.recentCollapsed = false;
+      this.navigationRevealId = list === 'pinned' ? 'pinned-sessions' : 'recent-sessions';
+      this.dismissKeyboard(); this.dismissOverlays(); this.ensureProjectNavigation(); this.saveSoon();
+    });
+  }
+
+  private openTaskSurfaceEditor(): void {
+    if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenEditorId) return;
+    const id = this.taskSurfaceOpenEditorId;
+    AppStorage.setOrCreate('taskSurfaceOpenEditorId', '');
+    if (!TaskSurfaceRuntime.cards().some(card => card.formId === id)) { this.toast('此卡片已移除'); return; }
+    this.navigateSafely(() => {
+      AppStorage.setOrCreate('taskSurfaceEditingFormId', id);
+      this.openSettingsPage('task-status');
+    });
+  }
+
+  private selectTask(task: TaskSession, shortcut: ProjectSessionShortcut = '', fromTaskSurface: boolean = false): void {
     this.navigateSafely(() => {
       const current = this.tasks.find((item: TaskSession) => item.id === task.id);
       if (!current || current.archived || (!isGlobalTask(current) &&
@@ -1564,6 +1612,7 @@ struct Index {
       else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
+      if (fromTaskSurface) { this.settingsPages = []; this.archivesOpen = false; }
       this.dismissOverlays(); this.toolsOpen = !isGlobalTask(current) && this.workspace().toolsVisible !== false; this.saveSoon();
     });
   }

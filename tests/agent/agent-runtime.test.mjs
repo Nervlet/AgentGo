@@ -1407,3 +1407,38 @@ test('detail cursor must advance by the returned text length',async()=>{
  const h=harness({featureRequest:async method=>method==='session.detail'?{detail:{detailRef:'entry:0',field:'output',text:'',nextOffset:0,hasMore:true}}:undefined});
  await h.runtime.connect(task,host);await assert.rejects(h.runtime.readDetail(task.id,'entry:0','output',0),/内容响应无效/);
 });
+
+
+test('desktop refresh reads one authoritative snapshot without creating connections or replaying queued operations', async () => {
+  const h = harness();
+  assert.equal(await h.runtime.refreshStatus('unknown-task'), false); assert.equal(h.calls.length, 0);
+  await h.runtime.connect(task, host);
+  const before = h.calls.length, reads = h.keyReads();
+  const record = h.records.get(task.id);
+  h.records.set(task.id, { ...record, pending: { requestId: 'do-not-resend', prompt: 'Pending user message' } });
+  h.patchSnapshot({ status: 'running', activeRunId: 'new-run', latestSeq: 4 });
+  assert.equal(await h.runtime.refreshStatus(task.id), true);
+  assert.deepEqual(h.calls.slice(before).map(call => call.method), ['session.subscribe']);
+  assert.equal(h.calls.at(-1).timeout, 8000); assert.equal(h.keyReads(), reads);
+  assert.equal(h.runtime.view(task.id).snapshot.activeRunId, 'new-run');
+  assert.equal(h.records.get(task.id).pending.requestId, 'do-not-resend');
+  h.runtime.disconnect(task.id);
+  const count = h.calls.length; assert.equal(await h.runtime.refreshStatus(task.id), false); assert.equal(h.calls.length, count);
+});
+
+test('desktop refresh cannot install a late response after a disconnect and reports request failures', async () => {
+  let release, fail = false;
+  const h = harness({ featureRequest: async method => {
+    if (method !== 'session.subscribe') return;
+    if (fail) throw Error('network unavailable');
+    return new Promise(resolve => { release = resolve; });
+  } });
+  await h.runtime.connect(task, host);
+  const before = h.runtime.view(task.id).snapshot;
+  const pending = h.runtime.refreshStatus(task.id); await new Promise(setImmediate);
+  h.runtime.disconnect(task.id);
+  release({ snapshot: { ...before, status: 'running', activeRunId: 'stale-run', latestSeq: 4 } });
+  assert.equal(await pending, false); assert.notEqual(h.runtime.view(task.id).snapshot.activeRunId, 'stale-run');
+  await h.runtime.connect(task, host); fail = true;
+  assert.equal(await h.runtime.refreshStatus(task.id), false);
+});

@@ -1,5 +1,5 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ProjectProfile, TaskSession, ProjectNavigationState, isTaskDraft, MAX_RECENT_SESSIONS } from '../../../core/workspace/WorkbenchModels';
+import { ProjectProfile, TaskSession, ProjectNavigationState, isTaskDraft, MAX_RECENT_SESSIONS, shortcutTaskVisible, pinnedTaskSessions, recentTaskSessions } from '../../../core/workspace/WorkbenchModels';
 
 export type ProjectSessionShortcut = '' | 'pinned' | 'recent';
 
@@ -20,27 +20,19 @@ export interface ProjectNavigationRow {
   task?: TaskSession;
 }
 
-function shortcutVisible(task: TaskSession, projects: ProjectProfile[]): boolean {
-  return !task.archived && !isTaskDraft(task) && (task.scope === 'global' ||
-    projects.some((project: ProjectProfile) => project.id === task.projectId && !project.archived));
-}
-
 /** Explicit user visits/sends change MRU order; background stream events do not. */
 export function rememberRecentSession(ids: string[], taskId: string, projects: ProjectProfile[], tasks: TaskSession[]): string[] {
   const task = tasks.find((item: TaskSession) => item.id === taskId);
-  if (!task || !shortcutVisible(task, projects)) return ids;
+  if (!task || !shortcutTaskVisible(task, projects)) return ids;
   const next = [taskId].concat(ids.filter((id: string, index: number) => id !== taskId && ids.indexOf(id) === index &&
-    tasks.some((item: TaskSession) => item.id === id && shortcutVisible(item, projects)))).slice(0, MAX_RECENT_SESSIONS);
+    tasks.some((item: TaskSession) => item.id === id && shortcutTaskVisible(item, projects)))).slice(0, MAX_RECENT_SESSIONS);
   return next.length === ids.length && next.every((id: string, index: number) => id === ids[index]) ? ids : next;
 }
 
 export function recentSessionRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[],
   ids: string[]): ProjectNavigationRow[] {
   const rows: ProjectNavigationRow[] = [];
-  ids.forEach((id: string) => {
-    const task = tasks.find((item: TaskSession) => item.id === id);
-    if (!task || !shortcutVisible(task, projects) || rows.some((row: ProjectNavigationRow) => row.task?.id === id) ||
-      rows.length >= MAX_RECENT_SESSIONS) return;
+  recentTaskSessions(projects, tasks, ids).forEach((task: TaskSession) => {
     const project = projects.find((item: ProjectProfile) => item.id === task.projectId);
     const host = hosts.find((item: HostProfile) => item.id === task.hostId);
     rows.push({ id: 'recent-task-' + task.id, kind: 'recent-task', task, project,
@@ -51,7 +43,7 @@ export function recentSessionRows(hosts: HostProfile[], projects: ProjectProfile
 
 /** Pinned conversations remain independent of the tree's expanded/collapsed state. */
 export function pinnedSessionRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[]): ProjectNavigationRow[] {
-  return tasks.filter((task: TaskSession) => task.pinned === true && shortcutVisible(task, projects))
+  return pinnedTaskSessions(projects, tasks)
     .map((task: TaskSession): ProjectNavigationRow => {
       const project = projects.find((item: ProjectProfile) => item.id === task.projectId);
       const host = hosts.find((item: HostProfile) => item.id === task.hostId);
@@ -89,7 +81,7 @@ export function sidebarNavigationRows(hosts: HostProfile[], projects: ProjectPro
   rows.push({ id: 'separator-global', kind: 'separator' }, { id: 'global-sessions', kind: 'global' });
   if (!navigation.globalCollapsed) rows.push(...tree.filter((row: ProjectNavigationRow) => row.task?.scope === 'global'));
   // Completed work can fall outside the eight recent entries. Collapsed parents still lead to its unread reply.
-  const unread = tasks.filter((task: TaskSession) => !!task.unreadReplyId && shortcutVisible(task, projects));
+  const unread = tasks.filter((task: TaskSession) => !!task.unreadReplyId && shortcutTaskVisible(task, projects));
   rows.forEach((row: ProjectNavigationRow) => {
     let count = 0;
     if (row.kind === 'remote' && navigation.remoteCollapsed) count = unread.filter((task: TaskSession) => task.scope !== 'global').length;

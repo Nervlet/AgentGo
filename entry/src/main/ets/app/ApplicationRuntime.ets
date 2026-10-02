@@ -26,6 +26,8 @@ import { ApplicationService } from '../core/application/ApplicationService';
 import { ApplicationSettings } from '../core/application/ApplicationSettings';
 import { PluginService } from '../core/application/PluginService';
 import { SessionNamingCoordinator } from '../core/application/SessionNamingCoordinator';
+import { TaskSurfaceRuntime } from './TaskSurfaceRuntime';
+import { TaskPetRuntime } from './TaskPetRuntime';
 
 class WorkbenchStorageAdapter implements WorkbenchPersistence {
   private storage: WorkbenchStore;
@@ -53,6 +55,8 @@ export class ApplicationRuntime {
   private static wasReady: boolean = false;
   static foreground(active: boolean): void {
     ApplicationRuntime.foregroundActive=active;
+    TaskPetRuntime.foreground(active);
+    TaskSurfaceRuntime.foreground(active);
     ApplicationRuntime.execution?.foreground(active);
     if(ApplicationRuntime.state)LocalAgentRuntime.manager().setForeground(active);
     ApplicationRuntime.applyExecution();
@@ -102,6 +106,7 @@ export class ApplicationRuntime {
       appearance: () => AppAppearanceRuntime.preferences(), saveAppearance: (value) => AppAppearanceRuntime.save(value),
       terminal: () => settings.terminal(), saveTerminal: (value: TerminalPreferences) => settings.saveTerminal(value) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
+    TaskSurfaceRuntime.configure(context, state); TaskPetRuntime.configure(context);
     ApplicationRuntime.naming = new SessionNamingCoordinator(state, (): void => MembershipRuntime.assertAccess());
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
     LocalAgentRuntime.manager().setExecutionPolicy(()=>ApplicationRuntime.execution?.allowed()??false,
@@ -113,6 +118,7 @@ export class ApplicationRuntime {
     if (!ApplicationRuntime.naming) throw new Error('自动命名尚未就绪'); return ApplicationRuntime.naming;
   }
   static dispose(): void {
+    TaskPetRuntime.dispose(); TaskSurfaceRuntime.dispose();
     PortForwardRuntime.dispose();
     ApplicationRuntime.wasReady=false;
     ApplicationRuntime.execution?.dispose();ApplicationRuntime.execution=undefined;CredentialRuntime.backgroundExecution(false);

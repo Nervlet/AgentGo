@@ -1,4 +1,5 @@
 import { McpPage } from './McpPage';
+import { TaskSurfacePage } from '../../task-status/components/TaskSurfacePage';
 import { MembershipPage } from './MembershipPage';
 import { AboutPage } from './AboutPage';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
@@ -81,6 +82,7 @@ export struct SettingsPage {
     if (this.activeSettingsPage() === 'accounts') return '模型服务';
     if (this.activeSettingsPage() === 'agents') return '机器指令';
     if (this.activeSettingsPage() === 'plugins') return '插件';
+    if (this.activeSettingsPage() === 'task-status') return '任务卡片与 pet';
     if (this.activeSettingsPage() === 'plugin-proxy') return '网络代理';
     if (this.activeSettingsPage() === 'plugin-cloudflare') return 'Cloudflare Tunnel';
     if (this.activeSettingsPage() === 'terminal') return 'App 外观';
@@ -253,6 +255,8 @@ export struct SettingsPage {
             leaveRequest: this.editors.mcpLeaveRequest,
             onEditorState: (state: EditorStatus) => { this.editors.mcpEditorState = state; },
             onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
+        } else if (this.activeSettingsPage() === 'task-status') {
+          TaskSurfacePage({ rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(), onClose: this.onBack })
         } else if (this.activeSettingsPage() === 'agents') {
           AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
             backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),

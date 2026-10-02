@@ -206,6 +206,24 @@ export function isTaskDraft(task: TaskSession): boolean {
     message.role === 'user' || message.role === 'assistant');
 }
 
+/** Main sidebar and desktop cards share visibility and stable shortcut ordering. */
+export function shortcutTaskVisible(task: TaskSession, projects: ProjectProfile[]): boolean {
+  return !task.archived && !isTaskDraft(task) && (task.scope === 'global' ||
+    projects.some((project: ProjectProfile) => project.id === task.projectId && !project.archived));
+}
+export function pinnedTaskSessions(projects: ProjectProfile[], tasks: TaskSession[]): TaskSession[] {
+  return tasks.filter((task: TaskSession) => task.pinned === true && shortcutTaskVisible(task, projects));
+}
+export function recentTaskSessions(projects: ProjectProfile[], tasks: TaskSession[], ids: string[]): TaskSession[] {
+  const result: TaskSession[] = [];
+  ids.forEach((id: string): void => {
+    const task = tasks.find((item: TaskSession) => item.id === id);
+    if (task && shortcutTaskVisible(task, projects) && result.length < MAX_RECENT_SESSIONS &&
+      !result.some((item: TaskSession) => item.id === id)) result.push(task);
+  });
+  return result;
+}
+
 export function reusableProjectDraft(tasks: TaskSession[], project: ProjectProfile,
   location: ProjectLocation, selectedTaskId: string = ''): TaskSession | undefined {
   const drafts = tasks.filter((task: TaskSession) => !task.archived && !task.forkOrigin && isTaskDraft(task) &&

@@ -14,9 +14,11 @@
     "pages": "$profile:main_pages",
     "metadata": [
       { "name": "app_id", "value": "6917617062727057041" },
-      { "name": "client_id", "value": "6917617062727057041" }
+      { "name": "client_id", "value": "6917617062727057041" },
+      { "name": "agentgo.taskPet.enabled", "value": "false" }
     ],
     "requestPermissions": [
+      { "name": "ohos.permission.KEEP_BACKGROUND_RUNNING" },
       {
         "name": "ohos.permission.ACCESS_BIOMETRIC"
       },
@@ -32,9 +34,21 @@
         }
       }
     ],
+    "extensionAbilities": [
+      {
+        "name": "TaskFormAbility",
+        "srcEntry": "./ets/forms/TaskFormAbility.ets",
+        "type": "form",
+        "description": "$string:task_card_description",
+        "label": "$string:task_card_name",
+        "exported": true,
+        "metadata": [ { "name": "ohos.extension.form", "resource": "$profile:task_forms" } ]
+      }
+    ],
     "abilities": [
       {
         "name": "EntryAbility",
+        "launchType": "singleton",
         "srcEntry": "./ets/entryability/EntryAbility.ets",
         "description": "$string:EntryAbility_desc",
         "icon": "$media:nervlet_icon",

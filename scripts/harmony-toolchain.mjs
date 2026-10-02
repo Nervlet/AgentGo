@@ -4,7 +4,8 @@ import path from 'node:path';
 
 export function resolveToolchain(env = process.env) {
   const candidates = [env.DEVECO_CLI_CLT_PATH, env.DEVECO_STUDIO_HOME, env.DEVECO_CLI_STUDIO_PATH,
-    env.DEVECO_HOME, '/Applications/DevEco-Studio.app/Contents',
+    env.DEVECO_HOME, path.join(os.homedir(), 'Library/Caches/AgentGo/toolchains/26.0.0.851/command-line-tools'),
+    '/Applications/DevEco-Studio.app/Contents',
     path.join(os.homedir(), 'Applications/DevEco-Studio.app/Contents')].filter(Boolean);
   for (const candidate of candidates) {
     for (const base of [candidate, path.join(candidate, 'Contents')]) {
@@ -13,11 +14,12 @@ export function resolveToolchain(env = process.env) {
         const hvigor = path.join(tools, 'hvigor/bin/hvigorw.js');
         if (!node || !fs.existsSync(hvigor)) continue;
         const sdk = env.DEVECO_SDK_HOME || path.join(base, 'sdk');
-        const javaHome = env.JAVA_HOME || path.join(base, 'jbr/Contents/Home');
+        const javaHome = env.JAVA_HOME || [path.join(base, 'jbr/Contents/Home'),
+          '/Applications/DevEco-Studio.app/Contents/jbr/Contents/Home'].find(fs.existsSync);
         return { node, hvigor, sdk, javaHome, env: { ...env,
           NODE_HOME: path.dirname(path.dirname(node)), DEVECO_SDK_HOME: sdk,
           OHOS_NDK_HOME: env.OHOS_NDK_HOME || path.join(sdk, 'default/openharmony/native'),
-          ...(fs.existsSync(javaHome) ? { JAVA_HOME: javaHome } : {}),
+          ...(javaHome && fs.existsSync(javaHome) ? { JAVA_HOME: javaHome } : {}),
           PATH: `${path.dirname(node)}:${path.join(tools, 'ohpm/bin')}:${env.PATH || ''}` } };
       }
     }

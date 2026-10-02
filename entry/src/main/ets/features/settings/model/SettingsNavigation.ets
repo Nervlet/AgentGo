@@ -1,5 +1,5 @@
-export type SettingsPageRoute = 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'plugins' | 'plugin-proxy' | 'plugin-cloudflare' | 'terminal' | 'feedback' | 'about';
-export type SettingsCategory = 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'plugins' | 'terminal' | 'feedback' | 'about';
+export type SettingsPageRoute = 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-status' | 'plugins' | 'plugin-proxy' | 'plugin-cloudflare' | 'terminal' | 'feedback' | 'about';
+export type SettingsCategory = 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-status' | 'plugins' | 'terminal' | 'feedback' | 'about';
 
 export function settingsUseSplit(width: number): boolean {
   return Number.isFinite(width) && width >= 600;
@@ -12,7 +12,7 @@ export function settingsSidebarWidth(width: number): number {
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
   if (page === 'plugin-proxy' || page === 'plugin-cloudflare') return 'plugins';
-  if (page === 'membership' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
+  if (page === 'membership' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-status' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
   return 'connections';
 }
 
@@ -28,7 +28,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'membership' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'membership' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-status' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.
@@ -62,6 +62,7 @@ export const SETTINGS_GROUPS: SettingsNavigationGroup[] = [
     { category: 'accounts', icon: 'agent', title: '模型服务', description: 'API Key 与 ChatGPT 账号授权' },
     { category: 'agents', icon: 'file', title: '机器指令', description: '管理本机和 SSH 机器的通用指令' },
     { category: 'mcp', icon: 'settings', title: 'MCP 服务', description: '连接外部工具，按需发现和调用' },
+    { category: 'task-status', icon: 'agent', title: '任务卡片与 pet', description: '桌面任务卡片与悬浮状态小窗' },
     { category: 'plugins', icon: 'settings', title: '插件', description: '网络代理与可选扩展' }
   ] },
   { title: '外观', items: [

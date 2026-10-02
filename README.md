@@ -31,10 +31,15 @@
 - **插件**：网络代理按需开启，仅作用于应用及指定远程 Agent 请求；会话自动命名默认开启；Cloudflare Tunnel 按 SSH 连接配置，默认停用。插件按包维护，配置经共享服务同步到界面与 Agent，详见 [plugins/README.md](plugins/README.md)。
 - **MCP**：设置 → MCP 服务，给全局 Agent 添加 Streamable HTTP 服务，可选 Bearer 令牌、启停与删除；令牌由原生层加密保管。Agent 首次发现时连接，每次最多加载 12 个匹配工具声明，也可用 Codemode 搜索完整目录。手机暂不运行 stdio 服务、不处理 MCP 浏览器 OAuth；远程 Pi 支持机器级 `mcp.json` 中的 HTTP / stdio，详情见远端说明。
 - **机器指令**：设置中编辑手机或 SSH 机器的 AGENTS.md。远程机器指令位于 `~/.pi/agent/AGENTS.md`，项目目录的 `AGENTS.md` 由 Pi 另行读取。保存检查版本冲突并保留未保存草稿。
+- **任务卡片与 pet**：设置 → 任务卡片与 pet，选择“已置顶”或“最近会话”列表，再添加 2×2 / 2×4 桌面卡片。列表与主界面的分组、排序一致，包括已结束的会话；按可用高度显示可滚动的任务列表（最近会话最多 8 项，置顶卡片展示前 8 项并提供其余任务入口），点击标题打开对应分组，点击任务打开会话。长按卡片编辑可切换列表类型，不再配置单个 session。右上角刷新会在后台重新读取已连接会话的状态，不重连或重发任务；连接不可用、App 已结束时提示待同步，需要打开 App 恢复连接。普通回合结束仅显示“本轮已结束”，不推断任务成功。pet 闪控窗接口已接入，但启用还需 API 26+ 设备、获批的签名 Profile ACL 及用户显示授权；当前普通签名关闭小窗入口，不自动弹出，旧系统仍可使用桌面卡片。
 
 凭据经 HUKS 加密保存；系统身份验证可复用 5 分钟，离开 App 超过 30 秒锁定凭据，不主动断开已有连接。首次连接和主机指纹变化需确认后才发送 SSH 凭据。卸载或清除应用数据会丢失本机凭据；当前不提供私钥导出、云同步、SSH Agent 转发或跳板机。
 
 远程任务可在手机断开后继续执行，本地任务能否持续在后台运行取决于系统。远程运行包支持 macOS ARM64 和 Linux x64，自动安装与升级遵循版本校验及空闲切换规则，详见 [远端服务说明](packages/remote/README.md)和 [JSONL 协议](packages/remote/protocol.md)。
+
+桌面卡片展示最近同步的任务元数据与更新时间，不保存对话正文、命令参数、输出或凭据。断线或运行状态超过 60 秒未更新时，在下一次刷新中显示待同步，不推断远端任务已完成。应用进程停止后，卡片按系统刷新时机读取缓存；当前没有推送网关，不能承诺 App 结束后的实时更新。pet 显示真实运行状态，不延长手机助手的后台执行额度；关闭小窗不停止已提交的远端任务。
+
+`FLOAT_VIEW` 同时受 ACL 与用户授权约束。[官方受限权限列表](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/restricted-permissions#ohospermissionfloat_view)目前仅开放游戏直播与金融实时盯盘，AgentGo 的 AI 任务显示是否可用须经华为核准。构建插件只读取当前产品的签名 Profile：包含有效、匹配包名的 `FLOAT_VIEW` ACL 才将权限写入产物并开放入口；否则保持普通安装与卡片可用，不修改 Profile、不绕过权限审核。获批后更换签名 Profile 并重新构建，再做真机授权、跨应用显示与折叠验收。
 
 ### Cloudflare Tunnel（第一版）
 
@@ -52,7 +57,7 @@ Skill 随远程组件分发，模型默认只看到名称与描述，调用时�
 
 ## 开发与构建
 
-目标 HarmonyOS 6.1 / API 23，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、DevEco Studio 或官方 Command Line Tools 6.1、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本会把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。
+目标 HarmonyOS 26 / API 26，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、支持 API 26 的 DevEco Studio 或官方 Command Line Tools 26.0.0.851、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本也可识别本机 `~/Library/Caches/AgentGo/toolchains/26.0.0.851/command-line-tools`，并把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。pet 原生接口仅在系统版本与能力检查通过、用户授权后动态加载，升级 target 不提高最低安装版本；仍需在旧系统验证升级后行为。
 
 1. 将 `build-profile.example.json5` 复制为 `build-profile.json5`，执行 `ohpm install --all` 安装项目依赖。稳定版按本机证书配置签名；Dev 可使用下方命令行签名流程，也可在 DevEco Studio 配置。签名材料与构建缓存不提交。
 2. 在仓库根目录准备手机和远程运行组件，再构建完整安装包：
@@ -108,7 +113,7 @@ Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile
 
 **首次配置（仓库 Settings）：**
 
-1. Actions Variables 设置 `HARMONY_CLT_URL`（华为官方下载的完整 **Command Line Tools 6.1.0.860 / macOS ARM64** ZIP 地址，需包含 SDK，不能填登录页）和 `HARMONY_CLT_SHA256`（自行核对的 64 位小写 SHA-256）。当前已验证压缩包 `commandline-tools-mac-arm64-6.1.0.860.zip` 的摘要为 `72cd62961da151f175d2bf499547663011307116e39521fd855faef1a0cfbc13`。下载前自行确认 SDK 使用条款；不要在变量或 URL 中加入账号凭据。缓存恢复后仍重新校验摘要。
+1. Actions Variables 设置 `HARMONY_CLT_URL`（华为官方下载的完整 **Command Line Tools 26.0.0.851 / macOS ARM64** ZIP 地址，需包含 API 26 SDK，不能填登录页）和 `HARMONY_CLT_SHA256`（自行核对的 64 位小写 SHA-256）。本机从官方源下载的 `commandline-tools-mac-arm64-26.0.0.851.zip` 计算摘要为 `4c7f0eabd5c96a5a54f5e892c1cf8cf580154d6100d0d1fa6be23e189e33b771`；配置前应与官方摘要核对。下载前自行确认 SDK 使用条款；不要在变量或 URL 中加入账号凭据。缓存恢复后仍重新校验摘要。此前使用 API 23 工具链的仓库变量需要更新。
 2. 创建 `harmony-dev`、`harmony-release` 两个 Environments，各自设置 Secret **`HARMONY_SIGNING_BUNDLE`**。Dev 必须是 `com.nervlet.agentgo.dev` 的 debug Profile；正式版必须是 `com.nervlet.agentgo` 的 release Profile，证书与私钥匹配且未过期。正式发布不能复用调试 Profile。
 3. 限制 Dev 环境仅允许默认分支、正式环境仅允许 `v*` tag；保护默认分支和版本 tag，仅允许可信维护者发布。可为正式环境设置审核人。签名任务不运行 PR 代码；不要给不可信分支配置签名授权。
 4. 允许工作流的发布 job 使用 `contents: write`；构建 job 只有读取权限。预留 `prerelease` tag，不要手工占用或锁定它；滚动 pre-release 不能启用不可变 Release 限制。正式版工作流本身不会移动 tag 或覆盖已发布版本。

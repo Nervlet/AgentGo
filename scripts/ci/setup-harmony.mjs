@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 export function validateSdkSource(url, digest) {
   let parsed;
-  try { parsed = new URL(url); } catch { throw Error('Configure HARMONY_CLT_URL with an official macOS ARM64 Command Line Tools 6.1 download URL'); }
+  try { parsed = new URL(url); } catch { throw Error('Configure HARMONY_CLT_URL with an official macOS ARM64 Command Line Tools 26 download URL'); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash || !/^[a-f0-9]{64}$/.test(digest ?? ''))
     throw Error('SDK requires an HTTPS URL without credentials and a lowercase SHA-256');
 }
@@ -44,8 +44,10 @@ export async function setupHarmony(env = process.env) {
   const tools = path.join(directory, 'command-line-tools');
   for (const name of ['tool/node/bin/node', 'hvigor/bin/hvigorw.js', 'ohpm/bin/ohpm',
     'sdk/default/openharmony/native/llvm/bin/clang', 'sdk/default/hms/toolchains/lib/sdk-sign-tool-full.jar']) {
-    if (!fs.existsSync(path.join(tools, name))) throw Error('Incomplete Command Line Tools 6.1 archive: ' + name);
+    if (!fs.existsSync(path.join(tools, name))) throw Error('Incomplete Command Line Tools archive: ' + name);
   }
+  if (!fs.existsSync(path.join(tools, 'sdk/default/openharmony/ets/api/@ohos.window.floatView.d.ts')))
+    throw Error('Configure HARMONY_CLT_URL and HARMONY_CLT_SHA256 for API 26 Command Line Tools');
   fs.appendFileSync(env.GITHUB_ENV, `DEVECO_CLI_CLT_PATH=${tools}\nDEVECO_SDK_HOME=${tools}/sdk\nOHOS_NDK_HOME=${tools}/sdk/default/openharmony/native\n`);
   // Keep setup-node's npm 11 on PATH for runtime packaging; Hvigor uses its bundled Node separately.
   fs.appendFileSync(env.GITHUB_PATH, path.join(tools, 'ohpm/bin') + '\n');

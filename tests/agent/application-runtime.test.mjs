@@ -13,6 +13,8 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
  const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
   '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),dispose(){}}},
   './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
+  './TaskSurfaceRuntime':{TaskSurfaceRuntime:{configure(){},foreground(){},dispose(){}}},
+  './TaskPetRuntime':{TaskPetRuntime:{configure(){},foreground(){},dispose(){}}},
   '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({setMembershipPolicy(){}})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
   '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},
@@ -45,6 +47,8 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
   const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
   '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),dispose(){}}},
   './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
+  './TaskSurfaceRuntime':{TaskSurfaceRuntime:{configure(){},foreground(){},dispose(){}}},
+  './TaskPetRuntime':{TaskPetRuntime:{configure(){},foreground(){},dispose(){}}},
   '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({setMembershipPolicy(){}})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
    '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},
