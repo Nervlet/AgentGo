@@ -10,6 +10,35 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const msg = (id, role, text = '', extra = {}) => ({ id, role, text, content: [{ type: 'text', text }], status: 'completed', time: '10:00', ...extra });
 const tool = (id, status = 'completed') => ({ type: 'toolCall', toolCallId: id, toolName: 'read', input: '{"path":"README.md"}', output: 'Contents', status });
 
+test('uploaded photos display with the user question without transport footers or duplicate image process rows', () => {
+  const refs = [{name:'截图一.jpg',path:'/home/me/.nervlet-attachments/upload.a/one.jpg'},
+    {name:'截图二.jpg',path:'/home/me/.nervlet-attachments/upload.b/two.jpg'}];
+  const hint = '[Image: original 2584x1828, displayed at 2000x1415. Multiply coordinates by 1.29 to map to original image.]';
+  const text = '比较这两张图\n\n已上传文件（当前机器上的绝对路径）：\n' + refs.map(JSON.stringify).join('\n') + '\n\n' + hint + '\n' + hint;
+  const source = msg('photos', 'user', text, {content:[{type:'text',text},
+    {type:'image',mimeType:'image/jpeg',detailRef:'entry:1'}, {type:'image',mimeType:'image/png',detailRef:'entry:2'}]});
+  const before = JSON.stringify(source), shown = display([source]);
+  assert.equal(shown.length, 1); assert.equal(shown[0].text, '比较这两张图');
+  assert.deepEqual(plain(shown[0].attachments.map(file => [file.name,file.detailRef])), [['截图一.jpg','entry:1'],['截图二.jpg','entry:2']]);
+  assert.equal(JSON.stringify(source), before);
+  const state = updateChatMessages([],shown)[0];
+  assert.equal(state.attachments.length,2); assert.equal(state.blocks.filter(block=>block.type==='image').length,2);
+});
+
+test('mixed uploaded files, live images and literal prose retain their identities', () => {
+  const refs=[{name:'notes.md',path:'/work/notes.md'},{name:'photo.dat',path:'/work/photo.dat'}];
+  const body='正文里保留 /work/example.jpg 和 [图片]';
+  const text=body+'\n\n已上传文件（当前机器上的绝对路径）：\n'+refs.map(JSON.stringify).join('\n');
+  const shown=display([msg('mixed','user',text,{images:[{path:'/work/photo.dat',mimeType:'image/png'}]})])[0];
+  assert.equal(shown.text,body); assert.equal(shown.attachments.length,2);
+  assert.equal(shown.attachments[0].name,'photo.dat'); assert.equal(shown.attachments[1].name,'notes.md');
+  for(const literal of [text+'\n补充说明',text+'\n'+JSON.stringify({name:'manual',path:'/x',extra:true}),
+    '这是我写的 [Image: original 2584x1828, displayed at 2000x1415. Multiply coordinates by 1.29 to map to original image.]',
+    '末尾空白保留  \n']) {
+    assert.equal(display([msg('literal','user',literal)])[0].text,literal);
+  }
+});
+
 test('empty streaming assistant envelopes cannot reserve gaps between the introduction and final answer', () => {
   const source = [msg('u', 'user', 'Inspect project'), msg('intro', 'assistant', 'I will inspect it'),
     ...Array.from({ length: 26 }, (_, n) => msg('empty-' + n, 'assistant')),

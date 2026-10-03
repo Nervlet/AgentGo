@@ -55,7 +55,7 @@ import { CreationDialog } from '../shared/components/CreationDialog';
 import { creationDialogSize } from '../shared/model/CreationDialogLayout';
 import { TerminalPane } from '../features/terminal/components/TerminalPane';
 import { ToolWorkspacePane } from '../features/workbench/components/ToolWorkspacePane';
-import { AppFontScaleSurface } from '../features/workbench/components/AppFontScaleSurface';
+import { AppZoomSurface } from '../features/workbench/components/AppZoomSurface';
 import { WorkbenchSplitter } from '../features/workbench/components/WorkbenchSplitter';
 import { WorkbenchIcon } from '../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../shared/components/ActionLabel';
@@ -535,6 +535,7 @@ struct Index {
   }
   private updateViewportWidth(width: number): void {
     if (!Number.isFinite(width) || width <= 0) return;
+    WorkbenchWindowController.refreshSafeAreas();
     if (width !== this.viewportWidth) { this.resetSplitResize(); ChatTextSelection.dismiss(); }
     this.viewportWidth = width;
     const pages = adaptSettingsPages(this.settingsPages, width);
@@ -2274,7 +2275,10 @@ struct Index {
 
   build() {
     Stack() {
-      AppFontScaleSurface({ scalingEnabled: this.ready && !this.creationDialogOpen() && this.activeOverlay !== 'voice',
+      AppZoomSurface({ scalingEnabled: this.ready && !this.creationDialogOpen() && this.activeOverlay !== 'voice',
+        onViewportChanged: (width: number, height: number): void => {
+          this.updateViewportWidth(width); this.viewportHeight = height;
+        },
         content: () => { this.mainSurface(); } })
     }.width('100%').height('100%')
   }
@@ -2360,10 +2364,5 @@ struct Index {
         this.creationModal()
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
-      .onAreaChange((_old: Area, area: Area) => {
-        this.updateViewportWidth(Number(area.width));
-        const height = Number(area.height);
-        if (Number.isFinite(height) && height > 0) this.viewportHeight = height;
-      })
   }
 }

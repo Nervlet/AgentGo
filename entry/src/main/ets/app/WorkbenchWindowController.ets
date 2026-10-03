@@ -44,7 +44,7 @@ class WindowFocusBinding {
     this.reconcile();
   }
 
-  private refreshSafeAreas(): void {
+  refreshSafeAreas(): void {
     try { this.publishCutout(this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT)); } catch { }
     try { this.publishNavigation(this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR)); } catch { }
     try { this.publishKeyboard(this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD)); } catch { }
@@ -124,6 +124,8 @@ export class WorkbenchWindowController {
     WorkbenchWindowController.fullscreen = fullscreen;
     WorkbenchWindowController.binding?.update(fullscreen, WorkbenchWindowController.active);
   }
+
+  static refreshSafeAreas(): void { WorkbenchWindowController.binding?.refreshSafeAreas(); }
 
   static foreground(active: boolean): void {
     WorkbenchWindowController.active = active;

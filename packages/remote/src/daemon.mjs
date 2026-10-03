@@ -90,7 +90,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'session.read':result=store.snapshot(p.sessionId);break;
             case 'session.history':result={snapshot:store.snapshot(p.sessionId,p)};break;
             case 'session.navigation':result={navigation:store.navigation(p.sessionId,p)};break;
-            case 'session.detail':result={detail:store.detail(p.sessionId,p)};break;
+            case 'session.detail':result={detail:await store.detail(p.sessionId,p)};break;
             case 'session.subscribe':{
               // Resume supplies an authoritative bounded page, then live events.
               subscribed.add(p.sessionId);result={snapshot:store.snapshot(p.sessionId)};break;

@@ -3,6 +3,7 @@ import { TaskSurfaceRuntime } from '../app/TaskSurfaceRuntime';
 import { MembershipRuntime } from '../app/MembershipRuntime';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
 import { AppAppearanceRuntime } from '../app/AppAppearanceRuntime';
+import { AppZoomRuntime } from '../app/AppZoomRuntime';
 import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
 import {
   AbilityConstant,
@@ -62,6 +63,7 @@ export default class EntryAbility extends UIAbility {
       return new TaskCardRefreshReply();
     });
     AppAppearanceRuntime.configure(this.context);
+    AppZoomRuntime.configure(this.context);
     MembershipRuntime.configure(this.context);
     NetworkProxyRuntime.configure(this.context);
     if (BuildProfile.DEBUG) {
@@ -93,11 +95,13 @@ export default class EntryAbility extends UIAbility {
     NetworkProxyRuntime.dispose();
     RemoteWorkspaceRuntime.dispose();
     WorkbenchWindowController.detach();
+    AppZoomRuntime.detach();
     CredentialRuntime.lock();
     hilog.info(DOMAIN, 'NervletSSH', 'EntryAbility destroyed');
   }
 
   onForeground(): void {
+    AppZoomRuntime.refreshDisplay();
     MembershipRuntime.foreground(true);
     WorkbenchWindowController.foreground(true);
     ApplicationRuntime.foreground(true);
@@ -133,10 +137,12 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       hilog.info(DOMAIN, 'NervletSSH', 'Index loaded');
+      AppZoomRuntime.attach(windowStage);
     });
   }
 
   onWindowStageDestroy(): void {
+    AppZoomRuntime.detach();
     WorkbenchWindowController.detach();
     this.mainWindow = undefined;
   }

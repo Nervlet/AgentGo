@@ -149,7 +149,7 @@ export class ConversationListData implements IDataSource {
         if (message.expanded && !message.running) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
       } else if (message.role !== 'assistant') {
         add(message.id + ':message', 'message', message);
-        message.blocks.filter((content: ChatContentBlockState) => !!content.detailRef)
+        message.blocks.filter((content: ChatContentBlockState) => !!content.detailRef && content.type !== 'image')
           .forEach((content: ChatContentBlockState) => addContent(message, content, false));
       } else if (message.blocks.length > 0 || message.error) {
         add(message.id + ':header', 'header', message);

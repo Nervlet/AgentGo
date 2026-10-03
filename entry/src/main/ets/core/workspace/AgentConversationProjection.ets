@@ -31,7 +31,7 @@ function replyHasBody(message: AgentMessage): boolean {
   message.content?.forEach((block: AgentContentBlock) => {
     if (block.type === 'thinking' || block.type === 'toolCall') body = false;
     else if ((block.type === 'text' && block.status !== 'failed' && !!block.text?.trim()) ||
-      (block.type === 'image' && !!block.data && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? ''))) body = true;
+      (block.type === 'image' && !!(block.data || block.detailRef) && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? ''))) body = true;
   });
   return body;
 }
@@ -47,7 +47,7 @@ function nextUnreadReply(original: TaskSession, snapshot: AgentSnapshot): string
     if (message.role === 'user') break;
     if (turnRunId && message.runId !== turnRunId) continue;
     if (message.text.trim() || message.error || message.content?.some((block: AgentContentBlock) =>
-      !!block.text?.trim() || block.type === 'toolCall' || (block.type === 'image' && !!block.data))) { reply = message; break; }
+      !!block.text?.trim() || block.type === 'toolCall' || (block.type === 'image' && !!(block.data || block.detailRef)))) { reply = message; break; }
   }
   if (!reply || !replyHasBody(reply)) return retained;
   const id = 'agent-' + reply.id;

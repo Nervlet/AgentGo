@@ -1,0 +1,133 @@
+import { scaledAppZoom } from '../../../core/settings/AppZoom';
+import { AppZoomRuntime } from '../../../app/AppZoomRuntime';
+import { PinchTouchTracker } from '../../../shared/model/PinchTracker';
+import { FrameUpdate } from '../../../shared/model/FrameUpdate';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+
+/** A stable wrapper: changing window scale must not recreate navigation, drafts or SSH panes. */
+@Component
+export struct AppZoomSurface {
+  @BuilderParam content: () => void;
+  onViewportChanged: (width: number, height: number) => void = (_width: number, _height: number): void => {};
+  @Prop @Watch('onEnabledChanged') scalingEnabled: boolean = true;
+  @StorageProp('workbenchForeground') @Watch('onForegroundChanged') private foreground: boolean = true;
+  @StorageProp('appZoomPercent') @Watch('onZoomChanged') private zoomPercent: number = 100;
+  @StorageProp('appZoomAvailable') private available: boolean = false;
+  @State private pinching: boolean = false;
+  @State private previewPercent: number = 100;
+  @State private error: string = '';
+  private active: boolean = false;
+  private pending: boolean = false;
+  private applying: boolean = false;
+  private startPercent: number = 100;
+  private gestureDensity: number = 1;
+  private touch: PinchTouchTracker = new PinchTouchTracker();
+  private frame: FrameUpdate = new FrameUpdate();
+  private viewportFrame: FrameUpdate = new FrameUpdate(true);
+  private densityListener = (): void => { this.scheduleViewportRead(); };
+
+  aboutToAppear(): void {
+    this.active = true; this.previewPercent = AppZoomRuntime.percent();
+    this.getUIContext().getUIObserver().on('densityUpdate', this.densityListener);
+    this.scheduleViewportRead();
+  }
+  aboutToDisappear(): void {
+    this.finishPinch(); this.active = false; this.frame.cancel(); this.viewportFrame.cancel();
+    this.getUIContext().getUIObserver().off('densityUpdate', this.densityListener);
+  }
+  private scheduleViewportRead(): void {
+    if (!this.active) return;
+    this.viewportFrame.request(this.getUIContext(), (): void => {
+      if (!this.active) return;
+      const ui = this.getUIContext();
+      // Density can change while the physical root rect stays identical: onAreaChange alone misses it.
+      // Read the laid-out content rect, not the display/window rect, so keyboard and safe areas stay excluded.
+      const size = ui.getComponentUtils().getRectangleById('app-zoom-surface').size;
+      const width = ui.px2vp(size.width), height = ui.px2vp(size.height);
+      if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+        this.onViewportChanged(width, height);
+      }
+    });
+  }
+  private onForegroundChanged(): void { if (!this.foreground) this.finishPinch(); }
+  private onEnabledChanged(): void { if (!this.scalingEnabled) this.finishPinch(); }
+  private onZoomChanged(): void {
+    // An external zoom change wins over a pending gesture. Our own previews keep it alive.
+    if (this.applying || this.zoomPercent === this.previewPercent) return;
+    this.touch.cancel(); this.frame.cancel(); this.pinching = false; this.pending = false;
+    this.previewPercent = this.zoomPercent; this.error = '';
+  }
+
+  private handleTouch(event: TouchEvent): void {
+    if (event.type === TouchType.Cancel) { this.finishPinch(); this.touch.reset(); return; }
+    if (!this.active || !this.scalingEnabled || !this.foreground || !this.available) { this.finishPinch(); return; }
+    if (event.type === TouchType.Down && event.touches.every((point: TouchObject): boolean =>
+      event.changedTouches.some((changed: TouchObject): boolean => changed.id === point.id))) {
+      this.gestureDensity = this.getUIContext().vp2px(1);
+    }
+    // Keep finger distances in the initial coordinate system while window vp units change.
+    const update = this.touch.update(event, this.getUIContext().vp2px(1) / this.gestureDensity);
+    if (update.consume) event.stopPropagation();
+    if (update.phase === 'start') {
+      this.startPercent = AppZoomRuntime.percent();
+      this.previewPercent = this.startPercent; this.pinching = true; this.error = '';
+    }
+    if (update.phase === 'start' || update.phase === 'update') this.updatePinch(update.scale);
+    if (update.phase === 'end') this.finishPinch();
+  }
+  private updatePinch(scale: number): void {
+    if (!this.pinching || !Number.isFinite(scale) || scale <= 0) return;
+    const size = scaledAppZoom(this.startPercent, scale);
+    if (size === this.previewPercent) return;
+    this.previewPercent = size;
+    this.frame.request(this.getUIContext(), (): void => { if (this.pinching) this.applyPreview(); });
+  }
+  private applyPreview(): boolean {
+    if (AppZoomRuntime.percent() === this.previewPercent) return true;
+    this.applying = true;
+    try {
+      AppZoomRuntime.preview(this.previewPercent);
+      this.pending = true; return true;
+    } catch (_) { this.error = '界面缩放暂时无法调整，请在外观设置中重试。'; return false; }
+    finally { this.applying = false; }
+  }
+  private finishPinch(): void {
+    this.touch.cancel(); this.frame.cancel();
+    if (!this.pinching) return;
+    this.pinching = false;
+    if (this.applyPreview()) this.savePreview();
+  }
+  private savePreview(): void {
+    if (!this.pending) return;
+    try {
+      AppZoomRuntime.commitPreview();
+      this.pending = false; this.error = '';
+    } catch (_) { this.error = '界面缩放未能保存，当前预览已保留。'; }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Top }) {
+      this.content()
+      if (this.pinching) {
+        Text('界面缩放 ' + this.previewPercent + '%').fontSize('13vp').fontColor($r('app.color.text_primary'))
+          .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd,
+            top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+          .backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius)
+          .margin({ top: ComponentMetrics.spaceSm }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+      }
+      if (this.error.length > 0) {
+        Column({ space: ComponentMetrics.spaceXs }) {
+          Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
+          if (this.pending) {
+            Button('重试保存').id('app-zoom-save-retry').height(ComponentMetrics.touchSize)
+              .onClick(() => this.savePreview())
+          }
+        }.padding(ComponentMetrics.spaceMd).constraintSize({ maxWidth: '90%' })
+          .backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius)
+          .margin({ top: ComponentMetrics.spaceSm }).onTouch((event: TouchEvent) => event.stopPropagation())
+      }
+    }.id('app-zoom-surface').width('100%').height('100%')
+      .onAreaChange((): void => this.scheduleViewportRead())
+      .onTouch((event: TouchEvent) => this.handleTouch(event))
+  }
+}

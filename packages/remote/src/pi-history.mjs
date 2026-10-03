@@ -8,6 +8,12 @@ import {normalizedDiff} from './tool-diff.mjs';
 export const HISTORY_PAGE_BYTES = 512 * 1024;
 export const HISTORY_PAGE_SIZE = 40;
 const PREVIEW_TEXT = 16000;
+// Decode one preview at a time; a screenful of attachments must not spawn many WASM workers.
+let previewWork = Promise.resolve();
+async function resizePreview(bytes, mimeType) {
+  const {resizeImage} = await import('@earendil-works/pi-coding-agent');
+  return resizeImage(bytes, mimeType, {maxWidth:320, maxHeight:240, maxBytes:18 * 1024, jpegQuality:75});
+}
 
 // Keep only small textual excerpts while indexing; never copy image data, tool inputs or outputs.
 function navigationText(content) {
@@ -35,11 +41,12 @@ function regularFile(file) {
 
 /** A disposable byte-offset index over Pi's native JSONL, never a second transcript. */
 export class PiHistory {
-  constructor(directory, cwd) {
+  constructor(directory, cwd, {resizeImage = resizePreview} = {}) {
     this.directory = path.join(directory, 'pi'); this.cwd = cwd;
     this.file = ''; this.offset = 0; this.entries = new Map(); this.branch = [];
     this.messages = []; this.results = new Map(); this.runId = ''; this.identity = '';
     this.navigation = []; this.revision = 'empty';
+    this.imagePreviews = new Map(); this.resizeImage = resizeImage;
   }
   sync() {
     if (!fs.existsSync(this.directory)) return;
@@ -52,6 +59,7 @@ export class PiHistory {
       this.file = candidate.file; this.identity = identity; this.offset = 0;
       this.entries.clear(); this.branch = []; this.messages = []; this.results.clear(); this.runId = '';
       this.navigation = []; this.revision = 'empty';
+      this.imagePreviews.clear();
     }
     if (candidate.stat.size === this.offset) return;
     const fd = fs.openSync(this.file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
@@ -160,7 +168,7 @@ export class PiHistory {
         const text = String(block.type === 'thinking' ? block.thinking ?? '' : block.text ?? '');
         return [{type:block.type, text:text.slice(0, raw.role === 'user' ? 128000 : PREVIEW_TEXT), ...(text.length > (raw.role === 'user' ? 128000 : PREVIEW_TEXT) ? {detailRef} : {})}];
       }
-      if (block.type === 'image') return [{type:'text', text:'[图片]', detailRef}];
+      if (block.type === 'image') return [{type:'image', mimeType:block.mimeType, detailRef}];
       if (block.type !== 'toolCall') return [];
       const result = this.results.get(ref.id+':'+block.id), output = result ? this.read(result).message : undefined;
       const diff = !output?.isError ? normalizedDiff(output?.details?.agentgoDiff) : undefined;
@@ -216,6 +224,10 @@ export class PiHistory {
   }
   detail({detailRef, field = 'output', offset = 0, limit = 16000}) {
     this.sync();
+    if (field === 'thumbnail') {
+      if (offset !== 0) fail('INVALID_CURSOR', '缩略图不支持分页');
+      return this.imagePreview(detailRef);
+    }
     if (typeof detailRef !== 'string') fail('INVALID_ARGUMENT', '缺少内容标识');
     const [entryId, index] = detailRef.split(':'); identifier(entryId);
     const ref = this.messages.find(ref => ref.id === entryId);
@@ -242,6 +254,32 @@ export class PiHistory {
     const nextOffset = Math.min(text.length, offset + limit);
     return {detailRef, field, text:text.slice(offset, nextOffset), nextOffset, hasMore:nextOffset < text.length,
       ...(diff ? {diff:{...diff, patch:''}} : {}), ...(mimeType ? {mimeType} : {})};
+  }
+  imagePreview(detailRef) {
+    if (typeof detailRef !== 'string' || !/^[A-Za-z0-9_-]{1,100}:[0-9]+$/.test(detailRef))
+      fail('INVALID_ARGUMENT', '图片标识无效');
+    const [entryId, index] = detailRef.split(':');
+    const ref = this.messages.find(item => item.id === entryId);
+    if (!ref) fail('MESSAGE_NOT_FOUND', '原生会话中没有这条消息');
+    const cached = this.imagePreviews.get(detailRef);
+    if (cached) return cached;
+    const identity = this.identity;
+    const pending = previewWork.then(async () => {
+      if (this.identity !== identity) fail('HISTORY_CHANGED', '会话已变化，请重新加载');
+      const image = this.read(ref).message.content?.[Number(index)];
+      if (image?.type !== 'image' || !/^image\/(png|jpeg|webp|gif)$/.test(image.mimeType) ||
+        typeof image.data !== 'string' || image.data.length > 28 * 1024 * 1024)
+        fail('INVALID_ARGUMENT', '此内容不是可预览的图片');
+      const result = await this.resizeImage(Buffer.from(image.data, 'base64'), image.mimeType);
+      if (!result?.data || result.data.length > 24 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(result.mimeType))
+        fail('IMAGE_PREVIEW_FAILED', '缩略图生成失败，请重试');
+      return {detailRef, field:'thumbnail', text:result.data, mimeType:result.mimeType, nextOffset:result.data.length, hasMore:false};
+    });
+    previewWork = pending.catch(() => {});
+    this.imagePreviews.set(detailRef, pending);
+    while (this.imagePreviews.size > 32) this.imagePreviews.delete(this.imagePreviews.keys().next().value);
+    pending.catch(() => { if (this.imagePreviews.get(detailRef) === pending) this.imagePreviews.delete(detailRef); });
+    return pending;
   }
   runOutput(runId) {
     this.sync(); return this.messages.filter(ref => ref.effectiveRunId === runId && ref.role === 'assistant')

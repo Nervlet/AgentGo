@@ -1,4 +1,4 @@
-import { AgentContentBlock } from '../../../core/agent/AgentProtocol';
+import { AgentContentBlock, AgentImageInput } from '../../../core/agent/AgentProtocol';
 import { ChatMessage } from '../../../core/workspace/WorkbenchModels';
 
 export interface ConversationProcessItem {
@@ -11,6 +11,66 @@ export interface ConversationDisplayMessage extends ChatMessage {
   kind?: 'message' | 'process';
   items?: ConversationProcessItem[];
   running?: boolean;
+  attachments?: ConversationAttachment[];
+}
+
+export interface ConversationAttachment {
+  id: string;
+  name: string;
+  path: string;
+  mimeType: string;
+  source: string;
+  detailRef: string;
+}
+interface UploadedReference { name: string; path: string; }
+const UPLOADED_FILES_MARKER: string = '\n\n已上传文件（当前机器上的绝对路径）：\n';
+
+/** Interpret only the exact generated footer. The saved prompt and model input remain intact. */
+export function userAttachmentDisplay(message: ChatMessage, content: AgentContentBlock[]): ConversationDisplayMessage {
+  const images = content.filter((block: AgentContentBlock) => block.type === 'image');
+  const imageCount = images.length || message.images?.length || 0;
+  let text = content.filter((block: AgentContentBlock) => block.type === 'text').map((block: AgentContentBlock) => block.text ?? '').join('\n');
+  if (imageCount > 0) {
+    // Pi appends these coordinate hints to the prompt when it resizes vision inputs.
+    const hint = /^\[Image: original [1-9][0-9]*x[1-9][0-9]*, displayed at [1-9][0-9]*x[1-9][0-9]*\. Multiply coordinates by [0-9]+\.[0-9]{2} to map to original image\.\]$/;
+    const start = text.lastIndexOf('\n\n');
+    const notes = text.slice(start + 2).split('\n');
+    if (start >= 0 && notes.length <= imageCount && notes.every((line: string) => hint.test(line))) text = text.slice(0, start);
+  }
+  const references: UploadedReference[] = [];
+  const marker = text.lastIndexOf(UPLOADED_FILES_MARKER);
+  if (marker >= 0) {
+    const lines = text.slice(marker + UPLOADED_FILES_MARKER.length).split('\n');
+    if (lines.length > 0 && lines.length <= 10) {
+      for (const line of lines) {
+        let item: UploadedReference;
+        try { item = JSON.parse(line) as UploadedReference; } catch (_) { references.length = 0; break; }
+        if (!item || typeof item.name !== 'string' || !item.name || item.name.length > 255 || typeof item.path !== 'string' ||
+          !item.path.startsWith('/') || /[\x00-\x1f]/.test(item.path) || JSON.stringify({ name: item.name, path: item.path } as UploadedReference) !== line) {
+          references.length = 0; break;
+        }
+        references.push(item);
+      }
+    }
+    if (references.length > 0) text = text.slice(0, marker);
+  }
+  const pictureRefs = references.filter((item: UploadedReference) => references.length === imageCount ||
+    message.images?.some((image: AgentImageInput) => image.path === item.path) || /\.(png|jpe?g|webp|gif)$/i.test(item.name));
+  const attached: ConversationAttachment[] = [];
+  for (let index = 0; index < imageCount; index++) {
+    const block = images[index];
+    const input = message.images?.[index];
+    const reference = pictureRefs.length === imageCount ? pictureRefs[index] : undefined;
+    attached.push({ id: message.id + ':image:' + index, name: reference?.name || '图片 ' + (index + 1),
+      path: input?.path || reference?.path || '', mimeType: block?.mimeType || input?.mimeType || '',
+      detailRef: block?.detailRef || '', source: block?.data ? 'data:' + block.mimeType + ';base64,' + block.data : '' });
+  }
+  references.filter((item: UploadedReference) => !attached.some((file: ConversationAttachment) => file.path === item.path))
+    .forEach((item: UploadedReference, index: number) => attached.push({ id: message.id + ':file:' + index,
+      name: item.name, path: item.path, mimeType: '', source: '', detailRef: '' }));
+  return { id: message.id, role: message.role, text, time: message.time, runId: message.runId,
+    piEntryId: message.piEntryId, content, status: message.status, error: message.error,
+    images: message.images, attachments: attached, kind: 'message' };
 }
 
 /** Presentation follows pi-web's turn/process/final-answer separation. Source messages stay intact. */
@@ -19,11 +79,12 @@ export function visibleMessageBlocks(message: ChatMessage): AgentContentBlock[] 
   return blocks.filter((block: AgentContentBlock) => {
     if (block.type === 'text' || block.type === 'thinking') return (block.text ?? '').trim().length > 0;
     if (block.type === 'toolCall') return !!(block.toolCallId || block.toolName);
-    return block.type === 'image' && !!block.data && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? '');
+    return block.type === 'image' && !!(block.data || block.detailRef) && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? '');
   });
 }
 
 function displayMessage(message: ChatMessage, content: AgentContentBlock[]): ConversationDisplayMessage {
+  if (message.role === 'user') return userAttachmentDisplay(message, content);
   return { id: message.id, role: message.role, text: content.filter((block: AgentContentBlock) => block.type === 'text')
     .map((block: AgentContentBlock) => block.text ?? '').join('\n'), time: message.time,
     runId: message.runId, piEntryId: message.piEntryId, content, status: message.status, error: message.error, kind: 'message' };

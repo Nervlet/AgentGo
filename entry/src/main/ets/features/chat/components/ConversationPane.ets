@@ -7,7 +7,8 @@ import { ComposerContextPicker } from './ComposerContextPicker';
 import { GitBranchChoices } from '../../workspace/service/RemoteWorkspaceService';
 import { insertResourceCommand } from '../model/ConversationResources';
 import { activityLabel } from '../model/ConversationSessionPresentation';
-import { TaskAttachment, attachmentSize, attachmentTarget } from '../../../core/workspace/TaskAttachment';
+import { TaskAttachment, attachmentTarget } from '../../../core/workspace/TaskAttachment';
+import { ComposerAttachments } from './ComposerAttachments';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
@@ -1144,42 +1145,9 @@ export struct ConversationPane {
       onBranches: this.onContextBranches, onBranch: this.onContextBranch })
   }
 
-  private attachmentLabel(file: TaskAttachment): string {
-    if (file.target !== attachmentTarget(this.host!, this.task.directory)) return '机器变更 · 重传';
-    if (file.status === 'error') return '失败 · 重试';
-    if (file.status === 'ready') return file.mimeType ? '图片识别' : attachmentSize(file.size);
-    return file.size > 0 ? '上传 ' + Math.min(99, Math.floor(file.transferred * 100 / file.size)) + '%' : '上传中…';
-  }
-
   @Builder private composerAttachments() {
-    Scroll() {
-      Row({ space: 6 }) {
-        ForEach(this.task.attachments ?? [], (file: TaskAttachment) => {
-          Row({ space: 0 }) {
-            Button({ type: ButtonType.Normal }) {
-              Row({ space: 6 }) {
-                if (file.mimeType && file.localPath) {
-                  Image(file.localPath).width(30).height(30).objectFit(ImageFit.Cover).borderRadius(6).clip(true).draggable(false)
-                    .accessibilityText('图片预览')
-                } else WorkbenchIcon({ name: file.status === 'ready' ? (file.mimeType ? 'image' : 'file') : file.status === 'error' ? 'refresh' : 'upload', iconSize: 15 })
-                Text(file.name).fontSize(12).fontColor($r('app.color.text_primary')).constraintSize({ maxWidth: 120 })
-                  .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.attachmentLabel(file)).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
-              }.padding({ left: 8, right: 2 })
-            }.id('composer-attachment-' + file.id).height(44).padding(0).backgroundColor(Color.Transparent)
-              .accessibilityText(file.name + '，' + (file.error || this.attachmentLabel(file)))
-              .onClick(() => { if (file.status === 'error' || file.target !== attachmentTarget(this.host!, this.task.directory)) this.onRetryAttachment(file.id); })
-            Button({ type: ButtonType.Normal }) {
-              WorkbenchIcon({ name: 'close', iconSize: 13 })
-            }.id('composer-remove-attachment-' + file.id).width(44).height(44).padding(0)
-              .backgroundColor(Color.Transparent).accessibilityText('移除附件 ' + file.name)
-              .onClick(() => this.onRemoveAttachment(file.id))
-          }.height(44).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
-            .border({ width: 0.5, color: $r('app.color.component_border') })
-        }, (file: TaskAttachment) => file.id + ":" + file.status + ":" + file.transferred + ":" + file.target + ":" + file.error)
-      }.padding({ left: 6, right: 6 })
-    }.id('composer-attachments').height(44).width('100%').margin({ top: 4 })
-      .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
+    ComposerAttachments({ files: this.task.attachments ?? [], target: this.host ? attachmentTarget(this.host, this.task.directory) : '',
+      onRemove: this.onRemoveAttachment, onRetry: this.onRetryAttachment })
   }
 
   @Builder

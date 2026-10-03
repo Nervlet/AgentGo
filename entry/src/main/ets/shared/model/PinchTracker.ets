@@ -72,7 +72,7 @@ export class PinchTouchTracker {
   reset(): void { this.ids.clear(); this.tracker.reset(); }
   cancel(): void { this.tracker.cancel(); }
 
-  update(event: TouchEvent): PinchUpdate {
+  update(event: TouchEvent, coordinateScale: number = 1): PinchUpdate {
     if (event.type === TouchType.Cancel) {
       const result = this.tracker.update([]); this.reset(); return result;
     }
@@ -92,7 +92,7 @@ export class PinchTouchTracker {
       // Mixed terminal/App contacts must not resize either region, even after one lifts.
       const result = this.tracker.update([]); this.tracker.cancel(); return result;
     }
-    const result = this.tracker.update(local.map((point: TouchObject): PinchPoint => ({ id: point.id, x: point.x, y: point.y })));
+    const result = this.tracker.update(local.map((point: TouchObject): PinchPoint => ({ id: point.id, x: point.x * coordinateScale, y: point.y * coordinateScale })));
     if (live.length === 0) this.reset();
     return result;
   }

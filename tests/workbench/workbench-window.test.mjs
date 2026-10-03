@@ -9,6 +9,7 @@ function fixture(options = {}) {
   const calls = [];
   const warnings = [];
   let avoidListener;
+  let density = 2;
   const area = { topRect: { top: 0, height: 0 }, rightRect: { width: 0 }, bottomRect: { height: 0 }, leftRect: { width: 0 } };
   const navigationArea = { bottomRect: { height: 0 } };
   const keyboardArea = { bottomRect: { height: 0 } };
@@ -17,7 +18,7 @@ function fixture(options = {}) {
     bars: ['status', 'navigation'],
     getWindowProperties() { return { isLayoutFullScreen: this.layout }; },
     getWindowAvoidArea(type) { return type === 4 ? navigationArea : type === 3 ? keyboardArea : area; },
-    getUIContext() { return { px2vp: value => value / 2 }; },
+    getUIContext() { return { px2vp: value => value / density }; },
     on(name, callback) { assert.equal(name, 'avoidAreaChange'); avoidListener = callback; },
     off(name, callback) { assert.equal(name, 'avoidAreaChange'); assert.equal(callback, avoidListener); avoidListener = undefined; },
     async setWindowLayoutFullScreen(value) {
@@ -36,11 +37,23 @@ function fixture(options = {}) {
     '@kit.PerformanceAnalysisKit': { hilog: { warn: (...args) => warnings.push(args) } }
   }, { AppStorage: { setOrCreate: (key, value) => storage.set(key, value) } });
   return { controller, fakeWindow, calls, storage, warnings,
+    density: value => { density = value; },
     navigation: height => { navigationArea.bottomRect.height = height; avoidListener?.({ type: 4, area: navigationArea }); },
     keyboard: height => { keyboardArea.bottomRect.height = height; avoidListener?.({ type: 3, area: keyboardArea }); },
     cutout: value => { Object.assign(area, value); avoidListener?.({ type: 1, area }); },
     get subscribed() { return Boolean(avoidListener); } };
 }
+
+test('zoom remeasurement keeps physical safe areas without changing fullscreen or system bars', async () => {
+  const f = fixture(); f.controller.attach(f.fakeWindow); await flush();
+  f.navigation(40); f.cutout({ topRect: { top: 0, height: 60 } });
+  assert.equal(f.storage.get('workbenchNavigationBottom'), 20);
+  const count = f.calls.length;
+  f.density(2.5); f.controller.refreshSafeAreas();
+  assert.equal(f.storage.get('workbenchNavigationBottom'), 16);
+  assert.equal(f.storage.get('workbenchCutoutTop'), 24);
+  assert.equal(f.calls.length, count);
+});
 
 test('explicit focus fills the window and hides both system bars; exit restores the normal layout', async () => {
   const f = fixture();

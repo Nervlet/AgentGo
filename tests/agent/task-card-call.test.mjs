@@ -12,6 +12,7 @@ function harness() {
     BuildProfile: { default: { DEBUG: false } },
     '../app/TaskSurfaceRuntime': { TaskSurfaceRuntime: { refreshCard: async (...args) => calls.push(args) } },
     '../app/AppAppearanceRuntime': { AppAppearanceRuntime: { configure: noop } },
+    '../app/AppZoomRuntime': { AppZoomRuntime: { configure: noop } },
     '../app/MembershipRuntime': { MembershipRuntime: { configure: noop } },
     '../core/network/NetworkProxyRuntime': { NetworkProxyRuntime: { configure: noop } },
     '../app/ApplicationRuntime': {}, '../features/workspace/service/RemoteWorkspaceRuntime': {},

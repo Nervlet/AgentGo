@@ -1,6 +1,6 @@
 import { MarkdownBlock, MarkdownRun, MarkdownHighlight, MarkdownRow } from '../../../vendor/chat-markdown/index';
 import { AgentContentBlock, AgentToolDiff } from '../../../core/agent/AgentProtocol';
-import { ConversationDisplayMessage, ConversationProcessItem, ProcessFileChange, processFileChanges, processSummary } from './ConversationPresentation';
+import { ConversationDisplayMessage, ConversationAttachment, ConversationProcessItem, ProcessFileChange, processFileChanges, processSummary } from './ConversationPresentation';
 
 @Observed
 export class MarkdownBlockState {
@@ -89,6 +89,7 @@ export class ChatMessageState {
   changedFiles: ProcessFileChange[] = [];
   expanded: boolean = false;
   blocks: ChatContentBlockState[] = [];
+  attachments: ConversationAttachment[] = [];
   items: ChatContentBlockState[] = [];
   private revision: string = '';
   constructor(message: ConversationDisplayMessage) {
@@ -100,6 +101,7 @@ export class ChatMessageState {
     if (this.matches(message)) return;
     this.revision = JSON.stringify(message);
     this.role = message.role; this.text = message.text; this.time = message.time;
+    this.attachments = message.attachments ?? [];
     this.piEntryId = message.piEntryId ?? '';
     this.kind = message.kind ?? 'message'; this.error = message.error ?? ''; this.status = message.status ?? '';
     this.running = message.running ?? false;

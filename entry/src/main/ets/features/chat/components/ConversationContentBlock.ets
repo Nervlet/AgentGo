@@ -8,6 +8,7 @@ import { toolDisplayName, toolInputPreview } from '../model/ConversationPresenta
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { MarkdownMessage } from './MarkdownMessage';
+import { ChatImageAttachment } from './ChatImageAttachment';
 
 @Component
 export struct ConversationContentBlock {
@@ -178,9 +179,9 @@ export struct ConversationContentBlock {
     if (this.block.type === 'toolCall') this.toolCall()
     else if (this.block.type === 'thinking') this.thinking()
     else if ((this.compactPreview || !!this.block.detailRef) && this.block.type === 'text') this.processNote()
-    else if (this.block.type === 'image' && this.block.imageSource) {
-      Image(this.block.imageSource).width('100%').constraintSize({ maxHeight: this.compactPreview ? 44 : 320 }).objectFit(ImageFit.Contain)
-        .borderRadius(8).accessibilityText('助手返回的图片')
+    else if (this.block.type === 'image') {
+      ChatImageAttachment({ imageId: this.block.id, name: '会话图片', source: this.block.imageSource,
+        detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: this.compactPreview ? 88 : 160 })
     } else if (this.block.text) {
       if (this.block.status === 'failed') {
         Text(this.block.text).fontSize(12).lineHeight(18).fontColor($r('app.color.error_color')).width('100%')

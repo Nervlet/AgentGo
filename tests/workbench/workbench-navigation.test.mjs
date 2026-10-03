@@ -147,7 +147,7 @@ function harness() {
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
     '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
     '@kit.ArkUI': { KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' } },
-    '../app/WorkbenchWindowController': { WorkbenchWindowController: { setFullscreen: value => calls.fullscreen.push(value) } },
+    '../app/WorkbenchWindowController': { WorkbenchWindowController: { setFullscreen: value => calls.fullscreen.push(value), refreshSafeAreas() {} } },
     '../features/terminal/service/TerminalViewStateStore': { TerminalViewStateStore: { remove: id => calls.removedViews.push(id), clear() {} } },
     '../features/chat/service/ChatTextSelection': { ChatTextSelection: { dismiss: () => calls.selectionDismissals.push({
       width: index.viewportWidth, sidebar: index.pinnedProjectsVisible() || index.taskDrawerVisible(),

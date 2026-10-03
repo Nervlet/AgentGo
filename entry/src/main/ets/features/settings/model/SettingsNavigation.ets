@@ -66,7 +66,7 @@ export const SETTINGS_GROUPS: SettingsNavigationGroup[] = [
     { category: 'plugins', icon: 'settings', title: '插件', description: '网络代理与可选扩展' }
   ] },
   { title: '外观', items: [
-    { category: 'terminal', icon: 'palette', title: 'App 外观', description: '主题、界面字号与终端字体' }
+    { category: 'terminal', icon: 'palette', title: 'App 外观', description: '主题、界面缩放与终端字体' }
   ] },
   { title: '帮助与支持', items: [
     { category: 'feedback', icon: 'chat', title: '问题与反馈', description: '记录问题和建议，自动保存草稿' }

@@ -7,6 +7,8 @@ import {
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { AppAppearance, AppTheme, AppAccent, defaultAppAppearance, appAccentColor, MIN_APP_FONT_SIZE, MAX_APP_FONT_SIZE } from '../../../core/settings/AppAppearance';
 import { AppAppearanceRuntime } from '../../../app/AppAppearanceRuntime';
+import { AppZoomRuntime } from '../../../app/AppZoomRuntime';
+import { MIN_APP_ZOOM, MAX_APP_ZOOM, APP_ZOOM_STEP } from '../../../core/settings/AppZoom';
 import { SettingsHeader } from '../../settings/components/SettingsHeader';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 
@@ -20,6 +22,10 @@ export struct TerminalAppearancePage {
   onClose: () => void = (): void => {};
 
   @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
+  @StorageProp('appZoomPercent') private zoomPercent: number = 100;
+  @StorageProp('appZoomAvailable') private zoomAvailable: boolean = false;
+  @StorageProp('appZoomError') private zoomRuntimeError: string = '';
+  @State private zoomError: string = '';
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
@@ -70,6 +76,11 @@ export struct TerminalAppearancePage {
     const next: TerminalPreferences = { fontId: this.preferences.fontId, fontSize: Math.round(value) };
     this.pendingTerminal = next; this.onPreview(next);
     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
+  }
+  private changeZoom(percent: number): void {
+    this.zoomError = '';
+    try { AppZoomRuntime.save(percent); }
+    catch (error) { this.zoomError = (error as Error).message + '。可重试保存当前比例。'; }
   }
   private previewAvailable(): boolean {
     return this.preferences.fontId === 'system-mono' || this.previewFonts.indexOf(this.preferences.fontId) >= 0;
@@ -185,6 +196,7 @@ export struct TerminalAppearancePage {
       .onClick(() => this.changeAppearance(this.appearance.theme, accent, this.appearance.fontSize))
   }
   @Builder private appControls() {
+    this.zoomControls()
     Column({ space: 16 }) {
       Text('主题与颜色').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Row({ space: 8 }) {
@@ -201,7 +213,7 @@ export struct TerminalAppearancePage {
         Text('界面文字大小').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
         Text(this.appearance.fontSize.toString()).fontSize(13).fontColor(this.accent)
       }.width('100%')
-      Text('拖动滑块或在主界面双指捏合、张开，实时调整界面字号。终端内的手势仅调整终端字号。').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Text('仅调整文字大小。要让文字、按钮、图标和布局一起变化，请使用上方的界面缩放。').fontSize(12).fontColor($r('app.color.text_secondary'))
       Slider({ value: this.appearance.fontSize, min: MIN_APP_FONT_SIZE, max: MAX_APP_FONT_SIZE, step: 1 }).id('app-font-size-slider')
         .width('100%').height(44).selectedColor(this.accent).blockColor(this.accent).trackColor($r('app.color.selected_background'))
         .accessibilityText('界面文字大小，' + MIN_APP_FONT_SIZE + ' 到 ' + MAX_APP_FONT_SIZE)
@@ -214,6 +226,33 @@ export struct TerminalAppearancePage {
         .fontSize(13).fontColor($r('app.color.text_secondary')).backgroundColor(Color.Transparent)
         .enabled(this.appearance.fontSize !== 14)
         .onClick(() => this.changeAppearance(this.appearance.theme, this.appearance.accent, 14))
+    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
+      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+  }
+  @Builder private zoomControls() {
+    Column({ space: 8 }) {
+      Text('界面缩放').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text('在主界面双指捏合或张开，整体缩放文字、图标、按钮和布局。终端内的手势仅调整终端字号。')
+        .fontSize(12).fontColor($r('app.color.text_secondary'))
+      Row({ space: 12 }) {
+        Button('−', { type: ButtonType.Normal }).id('app-zoom-out').width(44).height(44)
+          .accessibilityText('缩小界面').enabled(this.zoomAvailable && this.zoomPercent > MIN_APP_ZOOM)
+          .onClick(() => this.changeZoom(this.zoomPercent - APP_ZOOM_STEP))
+        Text(this.zoomPercent + '%').id('app-zoom-percent').fontSize(17).fontColor(this.accent)
+          .textAlign(TextAlign.Center).layoutWeight(1).accessibilityText('界面缩放 ' + this.zoomPercent + '%')
+        Button('+', { type: ButtonType.Normal }).id('app-zoom-in').width(44).height(44)
+          .accessibilityText('放大界面').enabled(this.zoomAvailable && this.zoomPercent < MAX_APP_ZOOM)
+          .onClick(() => this.changeZoom(this.zoomPercent + APP_ZOOM_STEP))
+      }.width('100%')
+      Button('恢复 100%', { type: ButtonType.Normal }).id('app-zoom-reset').height(44)
+        .fontSize(13).fontColor($r('app.color.text_secondary')).backgroundColor(Color.Transparent)
+        .enabled(this.zoomAvailable && this.zoomPercent !== 100).onClick(() => this.changeZoom(100))
+      if (!this.zoomAvailable) Text('当前系统或窗口暂不支持整体缩放。').fontSize(12).fontColor($r('app.color.text_secondary'))
+      if (this.zoomError || this.zoomRuntimeError) {
+        Text(this.zoomError || this.zoomRuntimeError).fontSize(12).fontColor($r('app.color.error_color'))
+        Button('重试保存', { type: ButtonType.Normal }).height(44).enabled(this.zoomAvailable)
+          .onClick(() => this.changeZoom(this.zoomPercent))
+      }
     }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
       .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
   }

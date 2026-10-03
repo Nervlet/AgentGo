@@ -8,12 +8,6 @@ export interface AppAppearance {
 export const MIN_APP_FONT_SIZE: number = 12;
 export const MAX_APP_FONT_SIZE: number = 20;
 
-export function scaledAppFontSize(start: number, scale: number): number {
-  const base = Number.isFinite(start) ? Math.max(MIN_APP_FONT_SIZE, Math.min(MAX_APP_FONT_SIZE, Math.round(start))) : 14;
-  if (!Number.isFinite(scale) || scale <= 0) return base;
-  return Math.max(MIN_APP_FONT_SIZE, Math.min(MAX_APP_FONT_SIZE, Math.round(base * scale)));
-}
-
 export function defaultAppAppearance(): AppAppearance { return { theme: 'system', accent: 'blue', fontSize: 14 }; }
 export function copyAppAppearance(value: AppAppearance): AppAppearance {
   return { theme: value.theme, accent: value.accent, fontSize: value.fontSize };

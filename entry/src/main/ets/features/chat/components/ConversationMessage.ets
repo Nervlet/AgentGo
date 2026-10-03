@@ -4,6 +4,10 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
 import { ConversationContentBlock } from './ConversationContentBlock';
 import { ConversationReplyActions } from './ConversationReplyActions';
+import { ConversationAttachment } from '../model/ConversationPresentation';
+import { AgentDetail } from '../../../core/agent/AgentProtocol';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { ChatImageAttachment } from './ChatImageAttachment';
 
 @Component
 export struct ConversationMessage {
@@ -12,6 +16,7 @@ export struct ConversationMessage {
   @State private copied: boolean = false;
   onFork: () => void = () => {};
   onBeforeResize: () => void = (): void => {};
+  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   private copiedTimer: number = -1;
   private alive: boolean = true;
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
@@ -34,14 +39,42 @@ export struct ConversationMessage {
       try { this.getUIContext().getPromptAction().showToast({ message: '复制失败，请重试', duration: 2000 }); } catch (_) {}
     }
   }
+  private async showFile(file: ConversationAttachment): Promise<void> {
+    try {
+      await this.getUIContext().getPromptAction().showDialog({ title: file.name, message: file.path,
+        buttons: [{ text: '关闭', color: $r('app.color.text_primary') }] });
+    } catch (_) {}
+  }
+  @Builder private attachments() {
+    Flex({ wrap: FlexWrap.Wrap }) {
+      ForEach(this.message.attachments, (file: ConversationAttachment) => {
+        if (file.mimeType) {
+          ChatImageAttachment({ imageId: file.id, name: file.name, source: file.source, detailRef: file.detailRef,
+            onRead: this.onReadDetail }).margin({ right: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+        } else {
+          Button({ type: ButtonType.Normal, stateEffect: false }) {
+            Row({ space: 6 }) {
+              WorkbenchIcon({ name: 'file', iconSize: ComponentMetrics.iconInline })
+              Text(file.name).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: 180 })
+            }.padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
+          }.height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
+            .backgroundColor($r('app.color.component_inset')).accessibilityText('查看附件 ' + file.name)
+            .margin({ right: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm }).onClick(() => this.showFile(file))
+        }
+      }, (file: ConversationAttachment) => file.id + ':' + file.detailRef)
+    }.width('100%').padding({ top: ComponentMetrics.spaceSm })
+  }
   build() {
     if (this.message.role === 'user') {
       Row() {
         Column({ space: 2 }) {
-          Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(14).lineHeight(20)
-            .fontColor($r('app.color.text_primary')).copyOption(CopyOptions.InApp)
-            .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
-            .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+          Column({ space: 0 }) {
+            if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(14).lineHeight(20)
+              .fontColor($r('app.color.text_primary')).copyOption(CopyOptions.InApp)
+              .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
+            if (this.message.attachments.length > 0) this.attachments()
+          }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, top: 8, bottom: 8 })
             .borderRadius(12).backgroundColor($r('app.color.subtle_background'))
           Row({ space: 2 }) {
             if (this.message.time) {

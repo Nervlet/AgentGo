@@ -24,7 +24,8 @@ export struct ConversationListItem {
   build() {
     Column() {
       if (this.row.kind === 'message') {
-        ConversationMessage({ message: this.row.message, forkEnabled: this.forkEnabled, onFork: () => this.onFork(), onBeforeResize: () => this.onBeforeResize() })
+        ConversationMessage({ message: this.row.message, forkEnabled: this.forkEnabled, onFork: () => this.onFork(),
+          onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'header') {
         Row({ space: 6 }) {
           Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)

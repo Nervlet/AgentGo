@@ -55,7 +55,8 @@ export function validAgentContent(content: AgentContentBlock[] | undefined): boo
       !validAgentToolDiff(block.diff) || (block.diff !== undefined && block.type !== 'toolCall') ||
       (block.status !== undefined && !['running', 'completed', 'failed', 'interrupted'].includes(block.status))) return false;
     if (block.type === 'text' || block.type === 'thinking') return typeof block.text === 'string';
-    if (block.type === 'image') return typeof block.mimeType === 'string' && !!block.mimeType && typeof block.data === 'string';
+    if (block.type === 'image') return /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? '') &&
+      (!!block.data || !!block.detailRef);
     if (typeof block.toolCallId !== 'string' || !block.toolCallId || tools.has(block.toolCallId)) return false;
     tools.add(block.toolCallId); return true;
   });
@@ -120,7 +121,7 @@ export function copyAgentContent(content: AgentContentBlock[] | undefined): Agen
 
 function visibleMessage(message: AgentMessage): boolean {
   return !!message.text.trim() || !!message.error || !!message.content?.some((block: AgentContentBlock): boolean =>
-    block.type === 'toolCall' || (block.type === 'image' && !!block.data) || !!block.text?.trim());
+    block.type === 'toolCall' || (block.type === 'image' && !!(block.data || block.detailRef)) || !!block.text?.trim());
 }
 
 function textContent(content: AgentContentBlock[]): string {

@@ -25,6 +25,17 @@ function fixture(registerImmediately = true) {
 const message = (id, text, role = 'assistant') => new presentationModel.ChatMessageState({ id, role, text, content: [{ type: 'text', text }], time: '12:00' });
 const rows = data => Array.from({ length: data.totalCount() }, (_, i) => data.getData(i));
 
+test('user image details belong to the message and do not create standalone process or detail rows', () => {
+  const h=fixture();
+  const picture = new presentationModel.ChatMessageState({id:'photo',role:'user',text:'看看图片',time:'12:00',
+    content:[{type:'text',text:'看看图片'},{type:'image',mimeType:'image/png',detailRef:'entry:1'}],
+    attachments:[{id:'photo:image:0',name:'图片',path:'',mimeType:'image/png',source:'',detailRef:'entry:1'}]});
+  h.data.update('task',[picture]);
+  assert.deepEqual(rows(h.data).map(row=>row.kind),['message']);
+  picture.blocks[1].expanded=true;h.data.update('task',[picture]);
+  assert.equal(h.data.totalCount(),1);
+});
+
 test('1000-message history exposes lazy rows with stable message indexes and no width-dependent parsing', () => {
   const h = fixture();
   const messages = Array.from({ length: 1000 }, (_, i) => message('m' + i, 'Paragraph ' + i + '\n\nSecond paragraph', i % 2 ? 'assistant' : 'user'));

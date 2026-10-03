@@ -11,6 +11,29 @@ import {nativeHistory} from './native-history-fixture.mjs';
 
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-native-history-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const cwd=fs.realpathSync(root),store=new EventStore(root);store.ensure({sessionId:'long',cwd,projectId:'project'});return {root,cwd,store,native:nativeHistory(store.directory('long'),cwd)};}
 
+test('thumbnail requests are bounded, cached and leave the full native image untouched',async t=>{
+ const {store,native}=fixture(t);const original=Buffer.from('original-image').toString('base64');
+ const id=native.append('message',{message:{role:'user',content:[{type:'text',text:'看看图片'}, {type:'image',mimeType:'image/png',data:original}]}});
+ const before=fs.readFileSync(native.file);const history=store.record('long').history;let calls=0;
+ history.resizeImage=async(bytes,mime)=>{calls++;assert.equal(bytes.toString(),'original-image');assert.equal(mime,'image/png');return {mimeType:'image/jpeg',data:'cHJldmlldw=='};};
+ const request={detailRef:id+':1',field:'thumbnail'};
+ const [first,second]=await Promise.all([store.detail('long',request),store.detail('long',request)]);
+ assert.deepEqual(first,second);assert.equal(calls,1);assert.equal(first.text,'cHJldmlldw==');assert.equal(first.hasMore,false);
+ assert.equal(first.nextOffset,first.text.length);assert.equal(first.mimeType,'image/jpeg');
+ assert.equal(store.detail('long',{detailRef:id+':1'}).text,original);assert.deepEqual(fs.readFileSync(native.file),before);
+ await assert.rejects(store.detail('long',{detailRef:id+':0',field:'thumbnail'}),{code:'INVALID_ARGUMENT'});
+ assert.throws(()=>store.detail('long',{...request,offset:1}),{code:'INVALID_CURSOR'});
+});
+
+test('failed thumbnails can be retried and an oversized encoder result is never sent to the client',async t=>{
+ const {store,native}=fixture(t);const id=native.append('message',{message:{role:'user',content:[{type:'image',mimeType:'image/png',data:'cGlj'}]}});
+ const history=store.record('long').history,request={detailRef:id+':0',field:'thumbnail'};
+ history.resizeImage=async()=>({mimeType:'image/png',data:'x'.repeat(24*1024+1)});
+ await assert.rejects(store.detail('long',request),{code:'IMAGE_PREVIEW_FAILED'});
+ history.resizeImage=async()=>({mimeType:'image/png',data:'cGlj'});
+ assert.equal((await store.detail('long',request)).text,'cGlj');
+});
+
 test('the complete directory is byte-bounded, text-only and independent of the loaded body window',t=>{
  const {store,native}=fixture(t),ids=[];
  const intro=native.assistant([{type:'text',text:'会话开始'}]);
@@ -158,6 +181,7 @@ test('native image and oversized text details preserve their content without emb
  const {store,native}=fixture(t),data='eA=='.repeat(12000),text='long '.repeat(30000);
  const id=native.append('message',{message:{role:'user',content:[{type:'text',text},{type:'image',mimeType:'image/png',data}]}});
  const message=store.page('long',{}).messages[0];assert.equal(message.content[0].detailRef,id+':0');assert.equal(message.content[1].data,undefined);
+ assert.equal(message.content[1].type,'image');assert.equal(message.content[1].mimeType,'image/png');assert.ok(!message.text.includes('[图片]'));
  let received='',offset=0,result;do{result=store.detail('long',{detailRef:id+':1',offset});received+=result.text;offset=result.nextOffset;}while(result.hasMore);
  assert.equal(result.mimeType,'image/png');assert.equal(received,data);
 });
