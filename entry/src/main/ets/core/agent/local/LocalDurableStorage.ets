@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { relationalStore } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 
@@ -9,6 +10,7 @@ export interface LocalStorageRequest {
 }
 class DatabaseOwner {
   runId: string; store: relationalStore.RdbStore; transactionId: string = '';
+  transaction?: relationalStore.Transaction;
   constructor(runId: string, store: relationalStore.RdbStore) { this.runId = runId; this.store = store; }
 }
 
@@ -26,7 +28,7 @@ export class LocalDurableStorage {
   private async release(taskId: string): Promise<void> {
     const owner = this.owners.get(taskId); if (!owner) return;
     this.owners.delete(taskId);
-    try { if (owner.transactionId) owner.store.rollBack(); }
+    try { if (owner.transaction) await owner.transaction.rollback(); }
     finally { await owner.store.close(); }
   }
   closeAll(): Promise<void> {
@@ -54,6 +56,7 @@ export class LocalDurableStorage {
   private async execute(taskId: string, runId: string, packet: LocalStorageRequest): Promise<string> {
     if (!/^global-[A-Za-z0-9_-]{1,100}$/.test(taskId) || !runId) throw new Error('数据库会话标识无效');
     if (packet.action === 'open') {
+      if (deviceInfo.sdkApiVersion < 14) throw new Error('手机 Agent 需要 HarmonyOS API 14 或更新版本');
       const previous = this.owners.get(taskId);
       if (previous?.runId === runId) return '';
       if (previous) throw new Error('会话存储仍由上一执行引擎持有');
@@ -63,7 +66,10 @@ export class LocalDurableStorage {
       try {
         if (packet.requireExisting) {
           const schema = await store.querySql("SELECT name FROM sqlite_master WHERE type='table' AND name='durable_metadata'");
-          try { if (!schema.goToNextRow()) throw new Error('会话执行数据库缺失，已有记录已保留，请新建会话'); }
+          try {
+            if (schema.rowCount < 0) throw new Error('数据库查询失败，已有记录已保留');
+            if (!schema.goToNextRow()) throw new Error('会话执行数据库缺失，已有记录已保留，请新建会话');
+          }
           finally { schema.close(); }
         }
         await store.executeSql('PRAGMA synchronous = FULL');
@@ -76,21 +82,28 @@ export class LocalDurableStorage {
     if (packet.action === 'close') { await this.release(taskId); return ''; }
     if (packet.action === 'begin') {
       if (owner.transactionId || !packet.transactionId) throw new Error('数据库事务已存在或标识无效');
-      owner.store.beginTransaction(); owner.transactionId = packet.transactionId; return '';
+      // Store-level queries use a separate reader and cannot see uncommitted schema or writes.
+      owner.transaction = await owner.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE });
+      owner.transactionId = packet.transactionId; return '';
     }
     if ((packet.transactionId ?? '') !== owner.transactionId) throw new Error('数据库事务已失效');
     if (packet.action === 'commit' || packet.action === 'rollback') {
-      if (!owner.transactionId) throw new Error('数据库事务未开始');
-      if (packet.action === 'commit') owner.store.commit(); else owner.store.rollBack();
-      owner.transactionId = ''; return '';
+      if (!owner.transaction) throw new Error('数据库事务未开始');
+      if (packet.action === 'commit') await owner.transaction.commit(); else await owner.transaction.rollback();
+      owner.transaction = undefined; owner.transactionId = ''; return '';
     }
     if (!packet.sql || packet.sql.length > 128000 || (packet.bindings?.length ?? 0) > 1000) throw new Error('数据库请求无效');
     const values: relationalStore.ValueType[] = (packet.bindings ?? []).map((value: LocalSqlValue): relationalStore.ValueType => this.binding(value));
-    if (packet.action === 'exec' || packet.action === 'run') { await owner.store.executeSql(packet.sql, values); return ''; }
+    if (packet.action === 'exec' || packet.action === 'run') {
+      if (owner.transaction) await owner.transaction.execute(packet.sql, values);
+      else await owner.store.executeSql(packet.sql, values);
+      return '';
+    }
     if (packet.action !== 'get' && packet.action !== 'all') throw new Error('数据库操作不支持');
-    const result = await owner.store.querySql(packet.sql, values);
+    const result = owner.transaction ? await owner.transaction.querySql(packet.sql, values) : await owner.store.querySql(packet.sql, values);
     const rows: Record<string, LocalSqlValue>[] = [];
     try {
+      if (result.rowCount < 0) throw new Error('数据库查询失败，已有记录已保留');
       while (result.goToNextRow()) {
         const source = result.getRow(); const row: Record<string, LocalSqlValue> = {};
         for (const key of result.columnNames) {
