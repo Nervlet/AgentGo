@@ -1,5 +1,6 @@
 import { McpServerInfo } from '../../mcp/McpService';
 import { AgentEventData, AgentModel, AgentSnapshot } from '../AgentProtocol';
+import { LocalStorageRequest } from './LocalDurableStorage';
 export interface AppToolArgs {
   serverId?: string; name?: string; url?: string;
   group?: string; kind?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
@@ -9,7 +10,7 @@ export interface AppToolArgs {
   accountId?: string; modelId?: string; thinkingLevel?: string; hostId?: string; directory?: string;
   theme?: string; accent?: string; fontSize?: number; terminalFontSize?: number; limit?: number; offset?: number; query?: string;
 }
-export interface LocalAgentPacket {
+export interface LocalAgentPacket extends LocalStorageRequest {
   kind: string; taskId?: string; runId?: string; id?: string; type?: string; data?: AgentEventData;
   title?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs; result?: string; error?: boolean; serverId?: string; expectedRevision?: string;
   url?: string; method?: string; headers?: Record<string, string>; body?: string;
@@ -18,11 +19,12 @@ export interface LocalToolReceipt { id: string; kind?: string; state: 'started' 
 export interface LocalResume { originRunId: string; prompt: string; paused: boolean; }
 export interface LocalAgentRecord {
   version: number; taskId: string; accountId: string; modelId: string; thinkingLevel: string;
-  context: string; snapshot: AgentSnapshot; receipts: LocalToolReceipt[]; resume?: LocalResume;
+  context: string; snapshot: AgentSnapshot; receipts: LocalToolReceipt[]; resume?: LocalResume; abortPending?: boolean; durableReady?: boolean;
 }
 export interface LocalAgentCommand {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
   mcpServers?: McpServerInfo[]; title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean; receipts?: LocalToolReceipt[];
+  requestId?: string; abortPrevious?: boolean;
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }
 export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string, operationId?: string) => Promise<string>;

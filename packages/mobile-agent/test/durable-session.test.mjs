@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { AssistantMessageEventStream } from '@earendil-works/pi-ai';
+import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
+import { openDurableSession } from '../src/durable-session.mjs';
+import tools from '../src/tools.json' with { type: 'json' };
+const model = { id: 'fake', name: 'Fake', provider: 'test', api: 'openai-completions', baseUrl: 'https://model.example/v1', reasoning: false,
+  input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 1000 };
+const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+function stream(content, stopReason = 'stop') {
+  const message = { role: 'assistant', content, api: model.api, provider: model.provider, model: model.id, stopReason, timestamp: Date.now(), usage };
+  const value = new AssistantMessageEventStream();
+  queueMicrotask(() => { value.push({ type: 'start', partial: message }); value.push({ type: 'done', reason: stopReason, message }); value.end(message); }); return value;
+}
+
+test('real Durable persists a model/tool loop and deduplicates a submission across SQLite reopen', { timeout: 10000 }, async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-durable-')); const file = path.join(directory, 'session.db');
+  let requests = 0; const invocations = [];
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use App tools.', catalog: () => tools, lookup: async () => undefined,
+    invoke: async (...args) => { invocations.push(args); return '{"targets":[]}'; },
+    models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'query', name: 'find_targets', arguments: {} }], 'toolUse') : stream([{ type: 'text', text: '已查询' }]) } };
+  let session;
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.submit('request-a', '查询机器')).status, 'done');
+    assert.equal(requests, 2); assert.equal(invocations.length, 1);
+    assert.ok(session.state.messages.some(message => message.role === 'toolResult'));
+    await session.close();
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.submit('request-a', '查询机器')).status, 'done');
+    assert.equal(requests, 2); assert.equal(invocations.length, 1);
+  } finally { await session?.close(); await rm(directory, { recursive: true }); }
+});
+
+test('a native mutation accepted before engine loss is reconciled by the same operation ID', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-recovery-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  let session, ready, physicalCalls = 0, requests = 0;
+  const started = new Promise(resolve => { ready = resolve; }); const ledger = new Map(), ids = [];
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use App tools.', catalog: () => tools, lookup: async id => ledger.get(id),
+    invoke: async (id, _name, _args, signal) => {
+      ids.push(id); if (ledger.has(id)) return ledger.get(id).result;
+      physicalCalls++; ledger.set(id, { state: 'completed', result: '{"jobId":"original-job"}' }); ready();
+      return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Error('engine lost')), { once: true }));
+    }, models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'cancel', name: 'cancel_job', arguments: { jobId: 'original-job' } }], 'toolUse') : stream([{ type: 'text', text: '结果已核对' }]) } };
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    const interrupted = session.submit('same-submission', '取消原任务').catch(error => error);
+    await started; await session.close(); await interrupted;
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.submit('same-submission', '取消原任务')).status, 'done');
+    assert.equal(physicalCalls, 1); assert.equal(ids.length, 2); assert.equal(ids[0], ids[1]);
+    assert.equal(session.state.messages.filter(message => message.role === 'user').length, 1);
+    assert.match(JSON.stringify(session.state.messages), /original-job/);
+  } finally { await session?.close(); }
+});
+
+test('interrupted Codemode never replays its script or a completed child mutation', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-script-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  let session, childDone, childTaskId, invocations = 0, requests = 0;
+  const child = new Promise(resolve => { childDone = resolve; });
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use App tools.', catalog: () => tools, lookup: async () => undefined,
+    invoke: async () => { invocations++; return '{"jobId":"already-cancelled"}'; },
+    event: (type, data) => { if (type === 'tool.completed') { childTaskId = Number(data.toolCallId.split('.task-')[1]); childDone(); } },
+    models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'script', name: 'codemode', arguments: {
+      code: 'await tool_search({query:"cancel_job"}); await tools.cancel_job({jobId:"original"}); await new Promise(() => {});'
+    } }], 'toolUse') : stream([{ type: 'text', text: '脚本中断后查询原任务' }]) } };
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    const interrupted = session.submit('script-submission', '取消原任务').catch(error => error);
+    await child; await session.close(); await interrupted;
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.submit('script-submission', '取消原任务')).status, 'done');
+    assert.equal(invocations, 1);
+    assert.ok(session.state.messages.some(message => message.role === 'toolResult' && message.toolName === 'codemode' && message.isError));
+    const savedChild = await session.harness.getTask(childTaskId, {});
+    assert.equal(savedChild.kind, 'agentgo.tool-invocation'); assert.equal(savedChild.state.outcome.status, 'completed');
+    assert.match(savedChild.state.outcome.result.text, /already-cancelled/);
+  } finally { await session?.close(); }
+});
+
+test('Codemode store is committed as a conversation document and survives a new prompt after reopen', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-script-store-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  let session, requests = 0;
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use store.', catalog: () => tools, lookup: async () => undefined, invoke: async () => '{}',
+    models: { getModel: () => model, streamSimple: () => {
+      requests++;
+      return requests % 2 === 0 ? stream([{ type: 'text', text: '完成' }]) : stream([{ type: 'toolCall', id: 'store-' + requests, name: 'codemode', arguments: {
+        code: requests === 1 ? 'store("value", {jobId:"persisted-job"}); text("saved")' : 'text(load("value"));'
+      } }], 'toolUse');
+    } } };
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    await session.submit('save', '记住任务'); await session.close();
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    await session.submit('load', '读取刚才的任务');
+    const result = session.state.messages.filter(message => message.role === 'toolResult').at(-1);
+    assert.equal(result.isError, false); assert.match(JSON.stringify(result.content), /persisted-job/);
+  } finally { await session?.close(); }
+});
+
+test('explicit stop remains cancelled after reopening the same submission', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-stop-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  let session, ready, requests = 0;
+  const started = new Promise(resolve => { ready = resolve; });
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Wait.', catalog: () => tools, lookup: async () => undefined, invoke: async () => '{}',
+    models: { getModel: () => model, streamSimple: (_model, _input, options) => {
+      requests++; const response = new AssistantMessageEventStream();
+      options.signal.addEventListener('abort', () => {
+        const error = { role: 'assistant', content: [], api: model.api, provider: model.provider, model: model.id, stopReason: 'aborted', timestamp: Date.now(), usage };
+        response.push({ type: 'error', reason: 'aborted', error }); response.end(error);
+      }, { once: true });
+      ready(); return response;
+    } } };
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    const running = session.submit('stopped', '等待'); await started; await session.stop();
+    assert.equal((await running).status, 'unanswered'); await session.close();
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.submit('stopped', '等待')).status, 'unanswered'); assert.equal(requests, 1);
+  } finally { await session?.close(); }
+});
+
+test('closing cancels execution before waiting for a slow UI subscriber', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-observer-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  let observing, release, signal;
+  const observer = new Promise(resolve => { observing = resolve; }), held = new Promise(resolve => { release = resolve; });
+  const session = await openDurableSession({ storage: await openNodeSqliteStorage(file), selection: { provider: 'test', modelId: 'fake' },
+    instructions: 'Wait.', catalog: () => tools, lookup: async () => undefined, invoke: async () => '{}',
+    models: { getModel: () => model, streamSimple: (_model, _input, options) => {
+      signal = options.signal; const response = new AssistantMessageEventStream();
+      const message = { role: 'assistant', content: [{ type: 'text', text: '正在执行' }], api: model.api, provider: model.provider, model: model.id, stopReason: 'stop', timestamp: Date.now(), usage };
+      queueMicrotask(() => response.push({ type: 'start', partial: message }));
+      signal.addEventListener('abort', () => { const error = { ...message, stopReason: 'aborted' }; response.push({ type: 'error', reason: 'aborted', error }); response.end(error); }, { once: true });
+      return response;
+    } } });
+  session.subscribe(async value => { if (value.type === 'message_start' && value.message.role === 'assistant') { observing(); await held; } });
+  const running = session.submit('slow-ui', '继续').catch(error => error);
+  try {
+    await observer; const closing = session.close(); await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(signal.aborted, true); release(); await closing; await running;
+  } finally { release(); await session.close(); }
+});

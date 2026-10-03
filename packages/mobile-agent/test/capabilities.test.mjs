@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPhoneRuntime } from '../src/runtime.mjs';
+import { createPhoneRuntime } from './phone-harness.mjs';
 import { AssistantMessageEventStream } from '@earendil-works/pi-ai';
 
 const model = { id:'fake', name:'Fake', provider:'test', api:'openai-completions', baseUrl:'https://model.invalid/v1', reasoning:false, input:['text'], cost:{input:0,output:0,cacheRead:0,cacheWrite:0}, contextWindow:32000, maxTokens:1000 };

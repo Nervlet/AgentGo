@@ -17,7 +17,7 @@ function harness(initial=new Map()) {
     '../AgentAccountRuntime':{AgentAccountRuntime:{credentialForConnection:async()=>({apiKey:'secret-never-in-packet',authType:account.authType,accountId:account.oauth?.accountId,expiresAt:account.oauth?.expiresAt}),store:()=>({list:async()=>[account],readKeyForConnection:async()=> 'secret-never-in-packet'})}},
     '../../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{read:async()=>{if(instructions.error)throw instructions.error;return {content:instructions.content};}}},
     '../../instructions/MachineInstructionsModels':{resolveInstructionsTarget:()=>({targetId:'local'})},
-    '../AgentState':state,'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
+    '../AgentState':state,'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalDurableStorage':{LocalDurableStorage:class{async closeAll(){}async remove(){}async request(){return '';}}},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
     '../../mcp/McpService':{McpService:{manager:()=>({list:async()=>[]})}},
     '../../mcp/McpHttp':{McpHttp:class {cancelRun(){}cancel(){}}},
     './LocalToolScheduler':loadEts('entry/src/main/ets/core/agent/local/LocalToolScheduler.ets'),
@@ -26,7 +26,7 @@ function harness(initial=new Map()) {
   },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
   module.LocalAgentRuntime.configure({});const runtime=module.LocalAgentRuntime.manager();runtime.attach(async command=>commands.push(plain(command)),()=>{});runtime.subscribe(view=>views.push(plain(view)));
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
-  return {runtime,task,records,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
+  return {runtime,task,records,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){await tick();task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
 test('global lifecycle exposes a paused flag independently of translated status and clears it after stop', async () => {
   const h = harness(); let allowed = true; h.runtime.setExecutionPolicy(() => allowed, () => {});
@@ -150,22 +150,20 @@ test('waiting for a remote job blocks only its own global conversation and forwa
  try {
    await Promise.race([h.runtime.handle(JSON.stringify({kind:'tool',taskId:other.id,runId:second.runId,id:'quick',toolCallId:'quick-call',name:'get_settings',args:{}})),new Promise((_,reject)=>setTimeout(()=>reject(Error('another conversation was blocked')),200))]);
    assert.equal(h.commands.find(c=>c.id==='quick').result,'get_settings');assert.equal(h.commands.some(c=>c.id==='wait'),false);
-   assert.equal(identities[0].operationId,first.runId+':wait-call');
+   assert.equal(identities[0].operationId,h.task.id+':wait-call');
  } finally {release();await slow;}
 });
 
 test('switching apps keeps native HTTP and tools active while the system execution allowance is valid',async()=>{const h=harness();let allowed=true;const activity=[];h.runtime.setExecutionPolicy(()=>allowed,(id,active)=>activity.push({id,active}));const start=await h.start();h.runtime.setForeground(false);assert.equal(h.commands.some(c=>c.kind==='stop'||c.kind==='pause'),false);let tools=0;h.runtime.setTools(async()=>{tools++;return 'ok';});await h.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:start.runId,id:'bg-tool',toolCallId:'bg-call',name:'find_targets',args:{}}));assert.equal(tools,1);await h.runtime.handle(JSON.stringify({kind:'http',taskId:h.task.id,runId:start.runId,id:start.runId+'-http-1',url:'https://api.deepseek.com',method:'POST'}));assert.equal(h.http.length,1);assert.equal(h.runtime.view(h.task.id).status,'正在后台执行');});
 test('quota expiry checkpoints a pause and foreground resumes without adding a second user message',async()=>{const h=harness();let allowed=true;h.runtime.setExecutionPolicy(()=>allowed,()=>{});const start=await h.start();h.runtime.setForeground(false);allowed=false;h.runtime.executionChanged(false);assert.equal(h.commands.at(-1).kind,'pause');assert.equal(h.records.get(h.task.id).resume.paused,true);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:start.runId,type:'run.paused',data:{}}));assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);allowed=true;h.runtime.setForeground(true);await tick();await tick();const resumed=h.commands.filter(c=>c.kind==='start').at(-1);assert.equal(resumed.resume,true);assert.notEqual(resumed.runId,start.runId);assert.equal(h.runtime.view(h.task.id).snapshot.messages.filter(m=>m.role==='user').length,1);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:resumed.runId,type:'run.completed',data:{}}));assert.equal(h.records.get(h.task.id).resume,undefined);});
-test('unconfirmed mutation after process loss prevents automatic replay and explicit stop clears recovery',async()=>{const h=harness();const start=await h.start();const record=h.records.get(h.task.id);record.receipts=[{id:'unsafe-call',state:'started'}];const restored=harness(h.records);restored.runtime.open(h.task);await tick();await tick();assert.equal(restored.commands.filter(c=>c.kind==='start').length,0);assert.match(restored.runtime.view(h.task.id).error,/尚未确认/);restored.runtime.stop(h.task.id);restored.runtime.setForeground(false);restored.runtime.setForeground(true);await tick();assert.equal(restored.records.get(h.task.id).resume,undefined);});
-
-test('interrupted Codemode is recovered as a bounded error receipt and never replays completed child operations',async()=>{
- const h=harness();await h.start();const record=h.records.get(h.task.id);
- record.context=JSON.stringify([{role:'assistant',content:[{type:'toolCall',id:'script',name:'codemode',arguments:{code:'pending'}}]}]);
- record.receipts=[{id:'script',kind:'script',state:'started'},{id:'script.call-1',state:'completed',result:'job-existing '+ 'x'.repeat(100000)}];
+test('native recovery preserves pending mutations for Durable reconciliation and blocks replay at the executor',async()=>{
+ const h=harness();await h.start();const record=h.records.get(h.task.id);record.receipts=[{id:'durable-42',state:'started'}];
  const restored=harness(h.records);restored.runtime.open(h.task);await tick();await tick();
- const resumed=restored.commands.find(c=>c.kind==='start');assert.ok(resumed);assert.equal(resumed.resume,true);
- const receipt=resumed.receipts.find(r=>r.id==='script');assert.equal(receipt.state,'completed');assert.equal(receipt.error,true);
- assert.match(receipt.result,/job-existing/);assert.ok(receipt.result.length<10000);
+ const resumed=restored.commands.find(command=>command.kind==='start');assert.ok(resumed);assert.equal(resumed.requestId,record.resume.originRunId);
+ let calls=0;restored.runtime.setTools(async()=>{calls++;return 'unexpected';});
+ await restored.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:resumed.runId,id:'retry',toolCallId:'durable-42',name:'archive_session',args:{sessionId:'x',archived:true}}));
+ assert.equal(calls,0);assert.match(restored.commands.at(-1).error,/未确认/);
+ restored.runtime.stop(h.task.id);assert.equal(restored.records.get(h.task.id).resume,undefined);assert.equal(restored.records.get(h.task.id).abortPending,true);
 });
 
 test('archiving a paused global conversation clears automatic recovery',async()=>{const h=harness();let allowed=true;h.runtime.setExecutionPolicy(()=>allowed,()=>{});const start=await h.start();h.runtime.setForeground(false);allowed=false;h.runtime.executionChanged(false);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:start.runId,type:'run.paused',data:{}}));h.runtime.restoreTasks([{...h.task,archived:true}]);allowed=true;h.runtime.setForeground(true);await tick();assert.equal(h.records.get(h.task.id).resume,undefined);assert.equal(h.commands.filter(c=>c.kind==='start').length,1);});

@@ -1,0 +1,29 @@
+export const plain = content => typeof content === 'string' ? content : (content ?? []).filter(block => block.type === 'text').map(block => block.text).join('\n');
+export const uiContent = message => (message.content ?? []).filter(block => ['text', 'thinking', 'toolCall'].includes(block.type)).map(block => block.type === 'toolCall' ?
+  { type: 'toolCall', toolCallId: block.id, toolName: block.name, input: JSON.stringify(block.arguments), status: 'running' } :
+  { type: block.type, text: block.type === 'thinking' ? block.thinking : block.text });
+
+/** Read the transcript, not the compacted model context. Entry IDs remain stable after reopening. */
+export function projectEntries(entries) {
+  const messages = [], calls = new Map(); let runId = 'durable-history';
+  for (const entry of entries) {
+    if (!['pi.user', 'pi.assistant', 'pi.tool-result'].includes(entry.kind)) continue;
+    for (const [index, message] of (entry.model ?? []).entries()) {
+      if (message.role === 'user') runId = 'durable-run-' + entry.id;
+      if (message.role === 'toolResult') {
+        const block = calls.get(message.toolCallId);
+        if (block) { block.output = plain(message.content).slice(-16000); block.status = message.isError ? 'failed' : 'completed'; }
+        continue;
+      }
+      if (!['user', 'assistant'].includes(message.role)) continue;
+      const content = Array.isArray(message.content) ? uiContent(message) : [{ type: 'text', text: message.content }];
+      for (const block of content) if (block.type === 'toolCall') calls.set(block.toolCallId, block);
+      if (!plain(message.content) && !content.length) continue;
+      messages.push({ id: 'durable-entry-' + entry.id + '-' + index, piEntryId: String(entry.id), role: message.role,
+        runId, text: plain(message.content), content, createdAt: new Date(message.timestamp ?? 0).toISOString(),
+        status: message.stopReason === 'error' ? 'failed' : message.stopReason === 'aborted' ? 'interrupted' : 'completed', error: message.errorMessage });
+    }
+  }
+  for (const message of messages) for (const block of message.content) if (block.type === 'toolCall' && block.status === 'running') block.status = 'interrupted';
+  return messages;
+}

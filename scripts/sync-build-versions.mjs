@@ -10,7 +10,7 @@ export async function syncBuildVersions() {
   const remote = await read('packages/remote/package.json');
   if (remote.version !== VERSION) throw Error('远程运行包版本未同步');
   const values = { appVersion: app.versionName, appBuild: String(app.versionCode),
-    mobilePiCore: mobile.dependencies['@earendil-works/pi-agent-core'],
+    mobilePiDurable: mobile.dependencies['@earendil-works/pi-durable'],
     mobilePiAi: mobile.dependencies['@earendil-works/pi-ai'],
     remotePi: remote.dependencies['@earendil-works/pi-coding-agent'], remoteRuntime: VERSION, remoteNode: NODE_VERSION };
   const output = '// Generated from release metadata by scripts/sync-build-versions.mjs.\nexport class BuildVersions {\n' +

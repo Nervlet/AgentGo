@@ -20,7 +20,7 @@ export struct AboutPage {
     Column() {
       Text('手机端').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted'))
         .width('100%').padding({ top: 4, bottom: 8 })
-      this.versionRow('Pi Agent Core', BuildVersions.mobilePiCore)
+      this.versionRow('Pi Durable', BuildVersions.mobilePiDurable)
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       this.versionRow('Pi AI', BuildVersions.mobilePiAi)
     }.width('100%').padding(16).borderRadius(ComponentMetrics.surfaceRadius)

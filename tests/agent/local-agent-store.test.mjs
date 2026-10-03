@@ -10,7 +10,7 @@ function harness(){
  const {LocalAgentStore}=loadEts('entry/src/main/ets/core/agent/local/LocalAgentStore.ets',{'@kit.CoreFileKit':{fileIo:io},'@kit.ArkTS':{util:{TextEncoder:class{encodeInto(v){return new TextEncoder().encode(v);}}}},'../AgentState':state});
  return {store:new LocalAgentStore({filesDir:'/app'}),files,handles,fail:()=>{fail=true;}};
 }
-const record=()=>({version:2,taskId:'global-test',accountId:'',modelId:'',thinkingLevel:'',context:'[{"role":"user","content":"你好 😀"}]',receipts:[],snapshot:{sessionId:'global-test',projectId:'',cwd:'',title:'标题',status:'idle',latestSeq:0,activeRunId:null,updatedAt:'2026-09-16T00:00:00Z',messages:[]}});
+const record=()=>({version:3,taskId:'global-test',accountId:'',modelId:'',thinkingLevel:'',context:'[{"role":"user","content":"你好 😀"}]',receipts:[],snapshot:{sessionId:'global-test',projectId:'',cwd:'',title:'标题',status:'idle',latestSeq:0,activeRunId:null,updatedAt:'2026-09-16T00:00:00Z',messages:[]}});
 test('global store handles partial UTF-8 writes and failed writes leave the durable history intact',()=>{
  const h=harness();const value=record();h.store.save(value);assert.equal(h.store.load(value.taskId).context,value.context);assert.equal(h.handles.size,0);
  h.fail();assert.throws(()=>h.store.save({...value,context:'[]'}),/未保存/);assert.equal(h.store.load(value.taskId).context,value.context);assert.equal(h.handles.size,0);
@@ -18,7 +18,7 @@ test('global store handles partial UTF-8 writes and failed writes leave the dura
 test('invalid bindings and ambiguous mutation receipts cannot be loaded or overwrite original files',()=>{
  const h=harness();const file='/app/global-agent/global-test.json';
  for(const invalid of [{...record(),version:1},{...record(),snapshot:{...record().snapshot,cwd:'/project'}},{...record(),receipts:[null]},{...record(),receipts:[{id:'same',state:'started'},{id:'same',state:'completed'}]}]){
-  const text=JSON.stringify(invalid);h.files.set(file,Buffer.from(text));assert.throws(()=>h.store.load('global-test'),/无法读取/);assert.equal(h.files.get(file).toString(),text);
+  const text=JSON.stringify(invalid);h.files.set(file,Buffer.from(text));assert.throws(()=>h.store.load('global-test'),/无法读取|旧版手机引擎/);assert.equal(h.files.get(file).toString(),text);
  }
  assert.throws(()=>h.store.load('../escape'),/标识无效/);
 });

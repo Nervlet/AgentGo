@@ -1,0 +1,95 @@
+import { McpClient, LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@earendil-works/pi-mcp';
+import manifest from '../../application/capabilities.json' with { type: 'json' };
+import { toMcpToolDefinitions } from '../../application/tool-definitions.mjs';
+import { validateToolArguments } from '@earendil-works/pi-ai';
+
+const definitions = toMcpToolDefinitions(manifest);
+
+/** Production App-internal transport. The native executor owns authorization and operation receipts. */
+export class BuiltinMcpTransport {
+  #messages = new Set(); #errors = new Set(); #closes = new Set(); #calls = new Map();
+  #state = 'idle'; #invoke;
+  constructor(invoke) { this.#invoke = invoke; }
+  onMessage(listener) { this.#messages.add(listener); return () => this.#messages.delete(listener); }
+  onError(listener) { this.#errors.add(listener); return () => this.#errors.delete(listener); }
+  onClose(listener) { this.#closes.add(listener); return () => this.#closes.delete(listener); }
+  async start() { if (this.#state !== 'idle') throw Error('内置 MCP 已启动或关闭'); this.#state = 'starting'; }
+  async send(message) {
+    if (this.#state === 'closed' || this.#state === 'idle') throw Error('内置 MCP 未连接');
+    queueMicrotask(() => { void this.#handle(message).catch(error => {
+      if (message.id !== undefined) this.#reply(message.id, undefined, { code: -32603, message: error.message });
+      else for (const listener of this.#errors) listener(error);
+    }); });
+  }
+  #reply(id, result, error) {
+    if (this.#state === 'closed') return;
+    const response = error ? { jsonrpc: '2.0', id, error } : { jsonrpc: '2.0', id, result };
+    for (const listener of this.#messages) listener(response);
+  }
+  async #handle(message) {
+    if (this.#state === 'closed') return;
+    const { id, method, params = {} } = message;
+    if (message.jsonrpc !== '2.0' || typeof method !== 'string') {
+      if (id !== undefined) this.#reply(id, undefined, { code: -32600, message: 'Invalid request' });
+      return;
+    }
+    if (method === 'notifications/initialized' && this.#state === 'initialized') { this.#state = 'ready'; return; }
+    if (method === 'notifications/cancelled') { this.#calls.get(params.requestId)?.abort(); return; }
+    if (id === undefined) return;
+    if (method === 'initialize' && this.#state === 'starting') {
+      this.#state = 'initialized';
+      this.#reply(id, { protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : LATEST_PROTOCOL_VERSION,
+        capabilities: { tools: {} }, serverInfo: { name: 'agentgo', version: '1.0.0' },
+        instructions: 'AgentGo 应用能力。目标使用明确 ID；长任务通过返回的 jobId 查询，重连后先核对原任务。' });
+      return;
+    }
+    if (this.#state !== 'ready') { this.#reply(id, undefined, { code: -32000, message: 'MCP handshake incomplete' }); return; }
+    if (method === 'ping') { this.#reply(id, {}); return; }
+    if (method === 'tools/list') {
+      const cursor = params.cursor ?? '0';
+      if (typeof cursor !== 'string' || !/^(0|[1-9][0-9]*)$/.test(cursor) || Number(cursor) > definitions.length) {
+        this.#reply(id, undefined, { code: -32602, message: 'Invalid tool cursor' }); return;
+      }
+      const offset = Number(cursor), next = offset + 32;
+      this.#reply(id, { tools: definitions.slice(offset, next), ...(next < definitions.length ? { nextCursor: String(next) } : {}) }); return;
+    }
+    if (method !== 'tools/call') { this.#reply(id, undefined, { code: -32601, message: 'Method not found' }); return; }
+    const definition = definitions.find(tool => tool.name === params.name);
+    const callId = params._meta?.['agentgo/operationId'];
+    if (!definition || typeof callId !== 'string' || !callId || callId.length > 200) {
+      this.#reply(id, undefined, { code: -32602, message: 'Invalid App tool or operation ID' }); return;
+    }
+    const controller = new AbortController(); this.#calls.set(id, controller);
+    try {
+      const args = validateToolArguments({ ...definition, parameters: definition.inputSchema }, { name: definition.name, arguments: params.arguments ?? {} });
+      const value = await this.#invoke(callId, definition.name, args, controller.signal);
+      let structuredContent;
+      try { structuredContent = { value: JSON.parse(value) }; } catch { /* Plain-text business result. */ }
+      this.#reply(id, { content: [{ type: 'text', text: value }], ...(structuredContent ? { structuredContent } : {}), isError: false });
+    } catch (error) {
+      this.#reply(id, { content: [{ type: 'text', text: error.message || 'App 工具执行失败' }], isError: true });
+    } finally { this.#calls.delete(id); }
+  }
+  async close() {
+    if (this.#state === 'closed') return;
+    this.#state = 'closed';
+    for (const controller of this.#calls.values()) controller.abort();
+    this.#calls.clear();
+    for (const listener of this.#closes) listener();
+    this.#messages.clear(); this.#errors.clear(); this.#closes.clear();
+  }
+}
+
+export async function createBuiltinMcp(invoke) {
+  const client = new McpClient({ name: 'AgentGo local agent', version: '1.0.0' });
+  try {
+    await client.connect(new BuiltinMcpTransport(invoke));
+    const tools = await client.listTools();
+    return { tools, async call(id, name, args, signal) {
+      const result = await client.request('tools/call', { name, arguments: args, _meta: { 'agentgo/operationId': id } }, { signal });
+      const text = result.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
+      if (result.isError) throw Error(text);
+      return text;
+    }, close: () => client.close() };
+  } catch (error) { await client.close().catch(() => {}); throw error; }
+}

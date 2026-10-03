@@ -44,10 +44,10 @@ export class WorkbenchHistory {
       else AgentRuntime.manager().assertCanForget(task.id);
     });
     await store.commit(before, next);
-    removed.forEach((task: TaskSession) => {
-      if (isGlobalTask(task)) LocalAgentRuntime.manager().forget(task.id);
+    for (const task of removed) {
+      if (isGlobalTask(task)) await LocalAgentRuntime.manager().forget(task.id);
       else AgentRuntime.manager().forget(task.id);
-    });
+    }
     releaseWorkspaces(before.workspaces.filter((workspace: ProjectWorkspace) => !next.workspaces.some((item: ProjectWorkspace) => item.id === workspace.id)));
   }
 
@@ -57,7 +57,7 @@ export class WorkbenchHistory {
       snapshot: () => store.snapshot(), commit: (base: PersistedWorkbench, next: PersistedWorkbench) => store.commit(base, next),
       eraseRemote: (task: TaskSession, host: HostProfile) => AgentRuntime.manager().deleteRemoteSession(task, host),
       eraseLocal: async (task: TaskSession): Promise<void> => {
-        if (isGlobalTask(task)) LocalAgentRuntime.manager().forget(task.id);
+        if (isGlobalTask(task)) await LocalAgentRuntime.manager().forget(task.id);
         else AgentRuntime.manager().eraseLocalHistory(task.id);
         const files = (task.attachments ?? []).concat(task.forkDraft?.originalAttachments ?? []);
         for (const file of files) {

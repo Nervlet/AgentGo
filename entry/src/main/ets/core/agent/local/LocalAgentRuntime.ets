@@ -9,7 +9,9 @@ import { AgentView, AgentViewListener } from '../AgentRuntime';
 import { AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentModelThinkingLevel } from '../AgentAccount';
 import { AgentAccountRuntime } from '../AgentAccountRuntime';
 import { AgentEvent, AgentEventData } from '../AgentProtocol';
-import { applyAgentEvent } from '../AgentState';
+import { applyAgentEvent, validAgentMessage } from '../AgentState';
+import { AgentMessage } from '../AgentProtocol';
+import { LocalDurableStorage } from './LocalDurableStorage';
 import { LocalAgentPacket, LocalAgentCommand, LocalAgentRecord, LocalToolExecutor, LocalToolReceipt } from './LocalAgentProtocol';
 import { LocalAgentStore } from './LocalAgentStore';
 import { LocalAgentHttp } from './LocalAgentHttp';
@@ -37,6 +39,9 @@ export class LocalAgentRuntime {
   setMembershipPolicy(policy: () => void): void { this.requireMembership = policy; }
   private static current?: LocalAgentRuntime;
   private store: LocalAgentStore;
+  private durable: LocalDurableStorage;
+  private storageClosing: Promise<void> = Promise.resolve();
+  private engineEpoch: number = 0;
   private naming: Map<string, LocalNamingJob> = new Map<string, LocalNamingJob>();
   private sessions: Map<string, LocalSession> = new Map<string, LocalSession>();
   private listeners: Set<AgentViewListener> = new Set<AgentViewListener>();
@@ -62,7 +67,7 @@ export class LocalAgentRuntime {
     try{this.store.save(session.record);}catch(_){session.error='后台进度保存失败';}
     this.sendCommand({kind:'pause',taskId:session.record.taskId,runId}).catch(()=>this.settlePause(session,runId));
     this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId);
-    setTimeout(()=>{if(session.record.snapshot.activeRunId===runId)this.settlePause(session,runId);},2500);
+    setTimeout(()=>{if(session.record.snapshot.activeRunId===runId)this.restart?.();},2500);
   }
   private settlePause(session: LocalSession, runId: string): void {
     if(session.record.snapshot.activeRunId!==runId)return;
@@ -76,13 +81,6 @@ export class LocalAgentRuntime {
     session.busy=true;this.publish(session);
     try {
       await session.toolQueue.catch(()=>{});
-      for (const script of session.record.receipts.filter((receipt: LocalToolReceipt) => receipt.kind === 'script' && receipt.state === 'started')) {
-        script.state = 'completed'; script.error = true;
-        script.result = '脚本已中断。以下是子调用回执摘要，先查询结果，不要重跑脚本：' + JSON.stringify(session.record.receipts
-          .filter((receipt: LocalToolReceipt) => receipt.id.startsWith(script.id + '.call-')).slice(0, 24)
-          .map((receipt: LocalToolReceipt): LocalToolReceipt => ({ id: receipt.id, state: receipt.state, error: receipt.error, result: receipt.result?.slice(0, 2000) })));
-      }
-      if(session.record.receipts.some((receipt: LocalToolReceipt)=>receipt.state==='started'))throw new Error('有操作结果尚未确认，请先查询任务状态后继续');
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
       const account=(await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo)=>value.id===session.record.accountId);
       if(!account)throw new Error('恢复任务前请重新选择模型服务');
@@ -91,7 +89,7 @@ export class LocalAgentRuntime {
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
       const runId='local-'+util.generateRandomUUID();session.account=account;session.error='';session.stopping=false;
       session.record.resume.paused=false;this.event(session,runId,'run.resumed',{});this.store.save(session.record);this.publish(session);
-      await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,
+      await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,requestId:session.record.resume.originRunId,
         context:session.record.context,receipts:session.record.receipts,machineInstructions:instructions.content,mcpServers:await McpService.manager().list(),
         credentialReference:localCredentialReference(runId,account.provider === 'openai-codex' ? credential.accountId : undefined),selection:{provider:account.provider,modelId:session.record.modelId,
         thinkingLevel:session.record.thinkingLevel,baseUrl:account.baseUrl,config:account.config}});
@@ -102,15 +100,20 @@ export class LocalAgentRuntime {
   }
   private mcpHttp: McpHttp = new McpHttp();
   private http: LocalAgentHttp = new LocalAgentHttp();
-  private constructor(context: common.UIAbilityContext) { this.store = new LocalAgentStore(context); }
+  private constructor(context: common.UIAbilityContext) { this.store = new LocalAgentStore(context); this.durable = new LocalDurableStorage(context); }
   static configure(context: common.UIAbilityContext): void { if (!LocalAgentRuntime.current) LocalAgentRuntime.current = new LocalAgentRuntime(context); }
   static manager(): LocalAgentRuntime { if (!LocalAgentRuntime.current) throw new Error('手机 Agent 尚未初始化'); return LocalAgentRuntime.current; }
   setTools(executor: LocalToolExecutor): void { this.tools = executor; }
-  attach(sender: (command: LocalAgentCommand) => Promise<void>, restart: () => void): void { this.sender = sender; this.restart = restart; this.engineReady = false; }
+  attach(sender: (command: LocalAgentCommand) => Promise<void>, restart: () => void): void {
+    if (this.sender) this.detach();
+    this.sender = sender; this.restart = restart; this.engineReady = false;
+  }
   retryEngine(): void { if (!this.engineReady) this.restart?.(); }
   detach(): void {
     this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
     this.engineReady = false; this.sender = undefined;
+    this.engineEpoch += 1; this.storageClosing = this.durable.closeAll();
+    this.storageClosing.catch(() => {});
     this.sessions.forEach((session: LocalSession) => { const runId=session.record.snapshot.activeRunId; if(runId){this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId);this.settlePause(session,runId);} this.publish(session); });
   }
   setForeground(active: boolean): void {
@@ -124,7 +127,7 @@ export class LocalAgentRuntime {
     if (!this.sessions.has(task.id)) {
       const saved = this.store.load(task.id);
       if (!saved && task.messages.length > 0) throw new Error('全局会话上下文文件缺失，已有聊天记录已保留，请新建会话');
-      const record: LocalAgentRecord = saved ?? { version: 2, taskId: task.id, accountId: '', modelId: '', thinkingLevel: '', context: '[]', receipts: [],
+      const record: LocalAgentRecord = saved ?? { version: 3, taskId: task.id, accountId: '', modelId: '', thinkingLevel: '', context: '[]', receipts: [],
         snapshot: { sessionId: task.id, cwd: '', projectId: '', title: task.title, status: 'idle', activeRunId: null,
           latestSeq: 0, updatedAt: new Date().toISOString(), messages: [] } };
       const session = new LocalSession(record); this.sessions.set(task.id, session);
@@ -238,6 +241,7 @@ export class LocalAgentRuntime {
   }
   private assertIdle(session: LocalSession): void {
     if (session.busy || session.record.snapshot.activeRunId) throw new Error('会话执行中，请结束后再操作');
+    if (session.record.resume?.paused) throw new Error('会话已暂停，请先恢复或停止后再操作');
   }
   async send(task: TaskSession): Promise<void> {
     if (task.draft.trim()) this.requireMembership();
@@ -271,7 +275,7 @@ export class LocalAgentRuntime {
       session.record.resume={originRunId:runId,prompt,paused:false};
       this.event(session, runId, 'run.started', { prompt });
       this.store.save(session.record); this.publish(session, prompt);
-      await this.sendCommand({ kind: 'start', taskId: task.id, runId, prompt, context: previousContext,
+      await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, abortPrevious: session.record.abortPending, prompt, context: previousContext,
         mcpServers: await McpService.manager().list(), machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
         selection: { provider: account.provider, modelId, thinkingLevel: session.record.thinkingLevel,
           baseUrl: account.baseUrl, config: account.config } });
@@ -284,14 +288,20 @@ export class LocalAgentRuntime {
   stop(taskId: string): void {
     const session = this.sessions.get(taskId); const runId = session?.record.snapshot.activeRunId;
     if(!session)return;
-    session.record.resume=undefined;session.pausing=false;try{this.store.save(session.record);}catch(_){session.error='停止状态保存失败，请检查存储空间';}
+    session.record.resume=undefined;session.record.abortPending=true;session.pausing=false;try{this.store.save(session.record);}catch(_){session.error='停止状态保存失败，请检查存储空间';}
     if(!runId){session.error='';this.publish(session);return;}
     session.stopping = true; this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId); this.publish(session);
     this.sendCommand({ kind: 'stop', taskId, runId }).catch(() => this.interrupt(session, '手机执行已停止'));
-    setTimeout(() => { if (session.record.snapshot.activeRunId === runId) this.interrupt(session, '手机执行已停止；未确认的操作请先查询结果'); }, 3000);
+    setTimeout(() => {
+      if (session.record.snapshot.activeRunId !== runId) return;
+      this.interrupt(session, '手机执行已停止；未确认的操作请先查询结果'); this.restart?.();
+    }, 3000);
   }
   assertCanForget(taskId: string): void { const session = this.sessions.get(taskId); if (session) this.assertIdle(session); }
-  forget(taskId: string): void { this.assertCanForget(taskId); this.cancelTitle(taskId); this.store.remove(taskId); this.sessions.delete(taskId); }
+  async forget(taskId: string): Promise<void> {
+    this.assertCanForget(taskId); this.cancelTitle(taskId);
+    await this.durable.remove(taskId); this.store.remove(taskId); this.sessions.delete(taskId);
+  }
   private event(session: LocalSession, runId: string, type: string, data: AgentEventData): void {
     const event: AgentEvent = { sessionId: session.record.taskId, runId, seq: session.record.snapshot.latestSeq + 1, type, time: new Date().toISOString(), data };
     session.record.snapshot = applyAgentEvent(session.record.snapshot, event);
@@ -307,7 +317,11 @@ export class LocalAgentRuntime {
   private async handle(raw: string): Promise<void> {
     if (raw.length > 10 * 1024 * 1024) return;
     const packet = JSON.parse(raw) as LocalAgentPacket;
-    if (packet.kind === 'ready') { this.engineReady = true; this.sessions.forEach((s: LocalSession) => this.publish(s)); this.resumePending(); return; }
+    if (packet.kind === 'ready') {
+      const epoch = this.engineEpoch; await this.storageClosing;
+      if (epoch !== this.engineEpoch) return;
+      this.engineReady = true; this.sessions.forEach((s: LocalSession) => this.publish(s)); this.resumePending(); return;
+    }
     const naming = this.naming.get(packet.taskId ?? '');
     if (naming && packet.runId === naming.runId) { await this.handleNaming(packet, naming); return; }
     const session = this.sessions.get(packet.taskId ?? ''); const runId = packet.runId ?? '';
@@ -321,19 +335,37 @@ export class LocalAgentRuntime {
         this.event(session, runId, packet.type, packet.data);
         if (packet.type !== 'message.delta') { this.store.save(session.record); this.publish(session); }
         else if (session.publishTimer === -1) session.publishTimer = setTimeout(() => this.publish(session), 50);
-        if (!session.record.snapshot.activeRunId) { this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId); session.stopping = false; session.record.resume=undefined;this.store.save(session.record); }
+        if (!session.record.snapshot.activeRunId) {
+          this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId); session.stopping = false; session.record.resume=undefined;
+          if (packet.type === 'run.failed') session.record.abortPending = true;
+          this.store.save(session.record);
+        }
+      } else if (packet.kind === 'abort.completed') {
+        session.record.abortPending = false; this.store.save(session.record); await reply();
+      } else if (packet.kind === 'durable.ready') {
+        session.record.durableReady = true; this.store.save(session.record); await reply();
+      } else if (packet.kind === 'storage') {
+        packet.requireExisting = session.record.durableReady === true;
+        await reply(await this.durable.request(taskId, runId, packet));
+      } else if (packet.kind === 'projection') {
+        if (typeof packet.context !== 'string' || packet.context.length > 8 * 1024 * 1024) throw new Error('会话显示记录过大');
+        const messages = JSON.parse(packet.context) as AgentMessage[];
+        if (!Array.isArray(messages) || !messages.every(validAgentMessage) || new Set(messages.map((message: AgentMessage) => message.id)).size !== messages.length) throw new Error('会话显示记录无效');
+        session.record.snapshot.messages = messages; this.store.save(session.record); this.publish(session); await reply();
+      } else if (packet.kind === 'tool.lookup') {
+        await reply(JSON.stringify(session.record.receipts.find((receipt: LocalToolReceipt) => receipt.id === packet.toolCallId) ?? null));
       } else if (packet.kind === 'checkpoint') {
         if (typeof packet.context !== 'string' || packet.context.length > 4 * 1024 * 1024 || !Array.isArray(JSON.parse(packet.context))) throw new Error('全局会话上下文过大或无效');
         session.record.context = packet.context; this.store.save(session.record); await reply();
       } else if (packet.kind === 'tool.begin' || packet.kind === 'tool.end') {
-        if ((!packet.name || (packet.name !== 'codemode' && !/^mcp__[a-z0-9_]+__[A-Za-z0-9_]+$/.test(packet.name))) || !packet.toolCallId || packet.toolCallId.length > 200) throw new Error('脚本回执无效');
+        if (!packet.name || !/^mcp__[a-z0-9_]+__[A-Za-z0-9_]+$/.test(packet.name) || !packet.toolCallId || packet.toolCallId.length > 200) throw new Error('MCP 回执无效');
         let receipt = session.record.receipts.find((value: LocalToolReceipt) => value.id === packet.toolCallId);
         if (packet.kind === 'tool.begin') {
           if (session.stopping || session.pausing || !this.executable()) throw new Error('执行已停止');
-          if (receipt) throw new Error('脚本已有执行回执，请查询结果，不可重复执行');
-          receipt = { id: packet.toolCallId, kind: packet.name === 'codemode' ? 'script' : 'mcp', state: 'started' }; session.record.receipts.push(receipt);
+          if (receipt) throw new Error('MCP 工具已有执行回执，请查询结果，不可重复执行');
+          receipt = { id: packet.toolCallId, kind: 'mcp', state: 'started' }; session.record.receipts.push(receipt);
         } else {
-          if (!receipt || receipt.state !== 'started' || typeof packet.result !== 'string' || packet.result.length > 128000) throw new Error('脚本结果无效');
+          if (!receipt || receipt.state !== 'started' || typeof packet.result !== 'string' || packet.result.length > 128000) throw new Error('MCP 结果无效');
           receipt.state = 'completed'; receipt.result = packet.result; receipt.error = packet.error === true;
         }
         this.store.save(session.record); await reply();
@@ -342,11 +374,14 @@ export class LocalAgentRuntime {
           if (session.stopping || session.record.snapshot.activeRunId !== runId || !this.executable() || session.pausing) { await reply('', '执行已停止'); return; }
           if (!packet.toolCallId || !packet.name || !packet.args || !this.tools) { await reply('', 'App 工具请求无效'); return; }
           const previous = session.record.receipts.find((r: LocalToolReceipt) => r.id === packet.toolCallId);
-          if (previous) { await reply(previous.result ?? '', previous.state === 'started' ? '此操作结果未确认，请先查询，不可重复执行' : previous.error ? previous.result ?? '工具执行失败' : ''); return; }
-          const receipt: LocalToolReceipt = { id: packet.toolCallId, state: 'started' };
-          session.record.receipts.push(receipt); this.store.save(session.record);
+          if (previous && (previous.state === 'completed' || findCapabilityDefinition(packet.name)?.readOnly !== true)) {
+            await reply(previous.result ?? '', previous.state === 'started' ? '此操作结果未确认，请先查询，不可重复执行' : previous.error ? previous.result ?? '工具执行失败' : ''); return;
+          }
+          const receipt: LocalToolReceipt = previous ?? { id: packet.toolCallId, state: 'started' };
+          if (!previous) session.record.receipts.push(receipt);
+          this.store.save(session.record);
           try {
-            const result = await this.tools(packet.name, packet.args, taskId, (session.record.resume?.originRunId ?? runId) + ":" + packet.toolCallId);
+            const result = await this.tools(packet.name, packet.args, taskId, taskId + ":" + packet.toolCallId);
             if (result.length > 1024 * 1024) throw new Error('工具结果过大，请缩小查询范围后重试');
             receipt.result = result; receipt.state = 'completed'; this.store.save(session.record);
             await reply(receipt.result);

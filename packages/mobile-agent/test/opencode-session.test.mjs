@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPhoneRuntime } from '../src/runtime.mjs';
+import { createPhoneRuntime } from './phone-harness.mjs';
 
 function captureRequests() {
   const requests = [];

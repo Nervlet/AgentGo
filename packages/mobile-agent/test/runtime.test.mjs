@@ -1,7 +1,7 @@
 import { getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPhoneRuntime, recoverMessages } from '../src/runtime.mjs';
+import { createPhoneRuntime } from './phone-harness.mjs';
 import { createNativeFetch } from '../src/transport.mjs';
 import { AssistantMessageEventStream } from '@earendil-works/pi-ai';
 const scope = { taskId: 'global-test', runId: 'run-test' };
@@ -28,12 +28,6 @@ test('native Fetch preserves non-2xx errors and abort cancels native work', asyn
   t.receive({kind:'http.headers',id,status:401,headers:{}});t.receive({kind:'http.chunk',id,data:btoa('invalid key')});t.receive({kind:'http.end',id});
   const response=await failed;assert.equal(response.ok,false);assert.equal(await response.text(),'invalid key');
 });
-test('restoring an interrupted mutation adds an uncertain result without repeating the call',()=>{
-  const call={role:'assistant',content:[{type:'toolCall',id:'t1',name:'archive_session',arguments:{sessionId:'other',archived:true}}]};
-  const restored=recoverMessages([{role:'user',content:'archive'},call]);assert.equal(restored.length,3);
-  assert.equal(restored[2].toolCallId,'t1');assert.equal(restored[2].isError,true);assert.match(restored[2].content[0].text,/不要自动重复/);
-  assert.equal(recoverMessages(restored).length,3);
-});
 const model={id:'fake',name:'Fake',provider:'test',api:'openai-completions',baseUrl:'https://model.example/v1',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:32000,maxTokens:1000};
 function answer(content,stopReason='stop') {return {role:'assistant',content,api:model.api,provider:model.provider,model:model.id,stopReason,timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};}
 function stream(message) { const s=new AssistantMessageEventStream(); queueMicrotask(()=>{s.push({type:'start',partial:message});s.push({type:'done',reason:message.stopReason,message});s.end(message);});return s; }
@@ -46,9 +40,8 @@ test('global Pi orchestrates App tools in QuickJS and commits parent and child r
  },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'script',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await Promise.all([tools.find_targets({query:"server-a"}),tools.find_targets({query:"server-b"})]));'}}],'toolUse'):answer([{type:'text',text:'done'}]))}});
  runtime.receive({...scope,kind:'start',prompt:'Find two targets',context:'[]',selection:{provider:'test',modelId:'fake'}});
  const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));
- const children=packets.filter(p=>p.kind==='tool');assert.deepEqual(children.map(p=>p.toolCallId),['script.call-1','script.call-2']);
- const start=packets.findIndex(p=>p.kind==='tool.begin');assert.ok(start>0);assert.ok(packets.slice(0,start).some(p=>p.kind==='checkpoint'&&p.context.includes('script')));
- const receipt=packets.find(p=>p.kind==='tool.end');assert.equal(receipt.error,false);assert.match(receipt.result,/server-a/);assert.match(receipt.result,/server-b/);
+ const children=packets.filter(p=>p.kind==='tool');assert.equal(children.length,2);assert.ok(children.every(p=>/^durable-\d+$/.test(p.toolCallId)));assert.notEqual(children[0].toolCallId,children[1].toolCallId);
+ assert.ok(packets.slice(0,packets.findIndex(p=>p.kind==='tool')).some(p=>p.kind==='storage'&&p.action==='commit'));
  const final=JSON.parse(packets.filter(p=>p.kind==='checkpoint').at(-1).context);assert.ok(final.some(m=>m.role==='toolResult'&&m.toolCallId==='script'&&!m.isError));
 });
 test('actual Pi Agent executes native tool, persists before mutation, then continues the model',async()=>{
@@ -61,7 +54,7 @@ test('actual Pi Agent executes native tool, persists before mutation, then conti
   },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'list-1',name:'find_targets',arguments:{}}],'toolUse'):answer([{type:'text',text:'没有项目'}]))}});
   runtime.receive({...scope,kind:'start',prompt:'列出项目',context:'[]',selection:{provider:'test',modelId:'fake'}});
   const end=await completed;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,2);
-  const tool=packets.findIndex(p=>p.kind==='tool');assert.ok(tool>0);assert.ok(packets.slice(0,tool).some(p=>p.kind==='checkpoint'&&p.context.includes('list-1')));
+  const tool=packets.findIndex(p=>p.kind==='tool');assert.ok(tool>0);assert.ok(packets.slice(0,tool).some(p=>p.kind==='storage'&&p.action==='commit'));
   assert.equal(packets.filter(p=>p.kind==='tool').length,1);assert.ok(packets.some(p=>p.type==='tool.completed'));
   const context=JSON.parse(packets.filter(p=>p.kind==='checkpoint').at(-1).context);
   assert.ok(context.some(m=>m.role==='toolResult'&&m.toolCallId==='list-1'));
@@ -94,7 +87,7 @@ test('real Pi DeepSeek adapter completes over native bridge with a credential re
   const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));
   const request=packets.find(p=>p.kind==='http');assert.equal(request.url,'https://custom.example/v1/chat/completions');
   assert.equal(request.headers.authorization,'Bearer agentgo-key-'+scope.runId);
-  assert.ok(packets.some(p=>p.type==='message.delta'&&p.data.delta==='手机已就绪'));
+  assert.ok(packets.some(p=>p.kind==='projection'&&p.context.includes('手机已就绪')));
 });
 
 test('real Pi Codex adapter uses native SSE with an unsigned public account reference',async()=>{
@@ -133,7 +126,7 @@ test('actual phone Pi receives current machine guidance in the system prompt wit
 });
 
 
-test('Pi finishTurn stops a repeated tool loop after 20 completed turns and resumes from its checkpoint', {timeout:10000}, async()=>{
+test('Durable bounds a repeated tool loop and accepts a subsequent prompt from stored history', {timeout:10000}, async()=>{
  const packets=[];let runtime,finish,requests=0;let resume=false;
  runtime=createPhoneRuntime(p=>{
   packets.push(p);
@@ -147,7 +140,7 @@ test('Pi finishTurn stops a repeated tool loop after 20 completed turns and resu
  }}});
  const first=new Promise(r=>finish=r);
  runtime.receive({...scope,kind:'start',prompt:'list',context:'[]',selection:{provider:'test',modelId:'fake'}});
- assert.equal((await first).type,'run.completed');await tick();
+ assert.equal((await first).type,'run.failed');await tick();
  assert.equal(requests,20);assert.equal(packets.filter(p=>p.kind==='tool').length,20);
  const context=packets.filter(p=>p.kind==='checkpoint').at(-1).context;
  assert.equal(JSON.parse(context).filter(m=>m.role==='toolResult').length,20);
@@ -207,6 +200,33 @@ test('Pi exposes Codemode and seven core tools, loads discovered schemas on the 
 test('actual Pi pauses a streaming turn, checkpoints, and resumes without duplicating the prompt', {timeout:10000}, async()=>{
  let runtime,finish,started,attempt=0;const packets=[];const began=new Promise(r=>started=r);
  runtime=createPhoneRuntime(p=>{packets.push(p);if(p.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...p,kind:'reply'}));if(p.type?.startsWith('run.'))finish(p);}, {models:{getModel:()=>model,streamSimple:(_m,ctx,options)=>{attempt++;assert.equal(ctx.messages.filter(m=>m.role==='user').length,1);if(attempt>1)return stream(answer([{type:'text',text:'resumed answer'}]));const s=new AssistantMessageEventStream();options.signal.addEventListener('abort',()=>{const m=answer([],'aborted');s.push({type:'error',reason:'aborted',error:m});s.end(m);},{once:true});started();return s;}}});
- const paused=new Promise(r=>finish=r);runtime.receive({...scope,kind:'start',prompt:'keep working',context:'[]',selection:{provider:'test',modelId:'fake'}});await began;runtime.receive({...scope,kind:'pause'});assert.equal((await paused).type,'run.paused');await tick();const context=packets.filter(p=>p.kind==='checkpoint').at(-1).context;const done=new Promise(r=>finish=r);runtime.receive({...scope,runId:'resumed-run',kind:'start',resume:true,prompt:'keep working',context,selection:{provider:'test',modelId:'fake'}});assert.equal((await done).type,'run.completed');assert.equal(attempt,2);
+ const paused=new Promise(r=>finish=r);runtime.receive({...scope,kind:'start',prompt:'keep working',context:'[]',selection:{provider:'test',modelId:'fake'}});await began;runtime.receive({...scope,kind:'pause'});assert.equal((await paused).type,'run.paused');await tick();const context='[]';const done=new Promise(r=>finish=r);runtime.receive({...scope,runId:'resumed-run',kind:'start',resume:true,requestId:scope.runId,prompt:'keep working',context,selection:{provider:'test',modelId:'fake'}});assert.equal((await done).type,'run.completed');assert.equal(attempt,2);
 });
-test('checkpoint recovery uses committed tool receipts instead of repeating a mutation',()=>{const context=[{role:'assistant',content:[{type:'toolCall',id:'once',name:'send_message',arguments:{}}]}];const restored=recoverMessages(context,[{id:'once',state:'completed',result:'{"jobId":"job-existing"}'}]);assert.equal(restored.at(-1).isError,false);assert.match(restored.at(-1).content[0].text,/job-existing/);});
+
+test('pausing the actual HTTP stream seals Durable before transport cancellation can settle the submission', {timeout:10000}, async()=>{
+ let runtime, ready, finish, requests=0;
+ const started=new Promise(resolve=>ready=resolve), packets=[];
+ runtime=createPhoneRuntime(packet=>{
+  packets.push(packet);
+  if(packet.kind==='checkpoint')queueMicrotask(()=>runtime.receive({...packet,kind:'reply'}));
+  if(packet.kind==='http')queueMicrotask(()=>{
+   requests++;
+   assert.equal(JSON.parse(packet.body).messages.filter(message=>message.role==='user').length,1);
+   runtime.receive({...packet,kind:'http.headers',status:200,headers:{'content-type':'text/event-stream'}});
+   const chunk={id:'c1',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta:{role:'assistant',content:'真实桥接'},finish_reason:null}]};
+   let content='data: '+JSON.stringify(chunk)+'\n\n';
+   if(requests>1)content+='data: '+JSON.stringify({...chunk,choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n';
+   runtime.receive({...packet,kind:'http.chunk',data:Buffer.from(content).toString('base64')});
+   if(requests>1)runtime.receive({...packet,kind:'http.end'});else ready();
+  });
+  if(packet.type?.startsWith('run.'))finish(packet);
+ });
+ const paused=new Promise(resolve=>finish=resolve);
+ const selection={provider:'deepseek',modelId:'deepseek-flash',thinkingLevel:'off'};
+ runtime.receive({...scope,kind:'start',prompt:'继续执行',selection});await started;
+ runtime.receive({...scope,kind:'pause'});assert.equal((await paused).type,'run.paused');
+ const completed=new Promise(resolve=>finish=resolve);
+ runtime.receive({...scope,runId:'http-resumed',requestId:scope.runId,kind:'start',resume:true,prompt:'继续执行',selection});
+ assert.equal((await completed).type,'run.completed');assert.equal(requests,2);
+ assert.ok(packets.some(packet=>packet.kind==='projection'&&packet.context.includes('真实桥接')));
+});

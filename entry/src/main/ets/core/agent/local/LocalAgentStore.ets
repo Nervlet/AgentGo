@@ -4,7 +4,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { LocalAgentRecord, LocalToolReceipt } from './LocalAgentProtocol';
 import { validAgentMessage } from '../AgentState';
 
-/** One atomically replaced file per global conversation; never stores model credentials. */
+/** Atomic UI projection and native operation ledger; execution state lives in Durable SQLite. */
 export class LocalAgentStore {
   private directory: string;
   constructor(context: common.UIAbilityContext) {
@@ -20,13 +20,16 @@ export class LocalAgentStore {
     if (!fileIo.accessSync(path)) return undefined;
     if (fileIo.statSync(path).size > 24 * 1024 * 1024) throw new Error('全局会话记录过大，原文件已保留');
     const record = JSON.parse(fileIo.readTextSync(path)) as LocalAgentRecord;
-    if (!record || record.version !== 2 || record.taskId !== id || typeof record.context !== 'string' ||
+    if (record?.version !== 3) throw new Error('此会话属于旧版手机引擎，原记录已保留，请新建全局会话');
+    if (!record || record.taskId !== id || typeof record.context !== 'string' ||
       !Array.isArray(JSON.parse(record.context)) || !record.snapshot || record.snapshot.sessionId !== id ||
       record.snapshot.projectId !== '' || record.snapshot.cwd !== '' || !Array.isArray(record.snapshot.messages) ||
       !record.snapshot.messages.every(validAgentMessage) || !['idle', 'running', 'failed', 'interrupted'].includes(record.snapshot.status) ||
       !Number.isSafeInteger(record.snapshot.latestSeq) || record.snapshot.latestSeq < 0 || typeof record.snapshot.updatedAt !== 'string' ||
       (record.snapshot.activeRunId !== null && (typeof record.snapshot.activeRunId !== 'string' || !record.snapshot.activeRunId)) ||
-      !Array.isArray(record.receipts) || record.receipts.length > 40 || !record.receipts.every((r: LocalToolReceipt) =>
+      (record.abortPending !== undefined && typeof record.abortPending !== 'boolean') ||
+      (record.durableReady !== undefined && typeof record.durableReady !== 'boolean') ||
+      !Array.isArray(record.receipts) || record.receipts.length > 100 || !record.receipts.every((r: LocalToolReceipt) =>
         !!r && typeof r.id === 'string' && !!r.id && ['started', 'completed'].includes(r.state) &&
         (r.result === undefined || typeof r.result === 'string') && (r.error===undefined||typeof r.error==='boolean')) ||
       (record.resume!==undefined&&(!record.resume||typeof record.resume.originRunId!=='string'||typeof record.resume.prompt!=='string'||record.resume.prompt.length>128000||typeof record.resume.paused!=='boolean')) ||

@@ -4,16 +4,17 @@ import { validateToolArguments } from '@earendil-works/pi-ai';
 
 export const codemodeDefinition = {
   name: 'codemode', label: '组合工具',
-  description: '在隔离的 QuickJS 沙箱中运行 JavaScript，组合 App 和 MCP 工具。先 await tool_search({query:"关键词"}) 查看完整参数声明；ALL_TOOLS 仅包含名称和说明。用 await tools.name({...}) 调用，text(value) 输出结果。独立查询可用 Promise.allSettled；修改操作按依赖顺序 await。沙箱无网络、文件、process 或 require。必须等待每个工具；未等待的操作结果不确定。store/load 仅在本次用户任务内有效。最长 60 秒、每段最多 24 次工具调用。远程长任务返回 jobId 后另行查询，禁止重复下发。',
+  description: '在隔离的 QuickJS 沙箱中运行 JavaScript，组合 App 和 MCP 工具。先 await tool_search({query:"关键词"}) 查看完整参数声明；ALL_TOOLS 仅包含名称和说明。用 await tools.name({...}) 调用，text(value) 输出结果。独立查询可用 Promise.allSettled；修改操作按依赖顺序 await。沙箱无网络、文件、process 或 require。必须等待每个工具；未等待的操作结果不确定。store/load 保存在当前全局会话，重启后可继续读取。最长 60 秒、每段最多 24 次工具调用。远程长任务返回 jobId 后另行查询，禁止重复下发。',
   parameters: { type: 'object', properties: { code: { type: 'string', minLength: 1, maxLength: 24000 } }, required: ['code'], additionalProperties: false }
 };
 
 /** The same catalog and native executor back direct calls and sandbox calls. */
-export function createCodemode({ catalog, invoke, checkpoint, receipt, event, sandboxFactory = options => new CodemodeSandbox(options) }) {
+export function createCodemode({ catalog, invoke, checkpoint, receipt, event, loadStore, saveStore, sandboxFactory = options => new CodemodeSandbox(options) }) {
   let store = {};
   return { ...codemodeDefinition, executionMode: 'sequential', async execute(id, { code }, signal) {
     await checkpoint();
     await receipt('tool.begin', id);
+    if (loadStore) store = await loadStore();
     let count = 0;
     const definitions = catalog();
     const loaded = new Set();
@@ -56,7 +57,10 @@ export function createCodemode({ catalog, invoke, checkpoint, receipt, event, sa
       if (execution.ok && !unfinished) {
         const next = { ...store, ...execution.storeWrites.set };
         for (const key of execution.storeWrites.delete) delete next[key];
-        if (JSON.stringify(next).length <= 128000) store = next;
+        if (JSON.stringify(next).length <= 128000) {
+          if (saveStore) await saveStore(next);
+          store = next;
+        }
       }
       const text = JSON.stringify({ ok: execution.ok && !unfinished, output: execution.output,
         value: execution.ok ? execution.value : undefined, calls: execution.calls,
