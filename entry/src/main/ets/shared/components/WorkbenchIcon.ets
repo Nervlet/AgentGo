@@ -4,6 +4,20 @@ export struct WorkbenchIcon {
   @Prop iconSize: number = 18;
   @Prop strokeWidth: number = 1.7;
   @Prop color: ResourceColor = $r('app.color.text_secondary');
+  @State private density: number = 1;
+  private densityListener = (): void => { this.refreshDensity(); };
+
+  aboutToAppear(): void {
+    this.refreshDensity();
+    this.getUIContext().getUIObserver().on('densityUpdate', this.densityListener);
+  }
+
+  aboutToDisappear(): void {
+    this.getUIContext().getUIObserver().off('densityUpdate', this.densityListener);
+  }
+
+  private refreshDensity(): void { this.density = this.getUIContext().vp2px(1); }
+  private pathScale(): number { return this.iconSize * this.density / 24; }
 
   private glyphPath(): string {
     switch (this.name) {
@@ -81,13 +95,15 @@ export struct WorkbenchIcon {
   }
 
   build() {
-    Shape() {
+    Stack({ alignContent: Alignment.TopStart }) {
       Path().commands(this.glyphPath())
+        .width('24px').height('24px')
         .fill(Color.Transparent).stroke(this.color).strokeWidth(this.strokeWidth + 'px')
         .strokeLineCap(LineCapStyle.Round).strokeLineJoin(LineJoinStyle.Round)
+        // Scale the complete px path, including its stroke, whenever this UI context changes density.
+        // Shape.viewPort caches its initial transform and can leave the glyph stale after window zoom.
+        .scale({ x: this.pathScale(), y: this.pathScale(), centerX: 0, centerY: 0 })
     }
-    // SVG path coordinates are px; an explicit px viewport keeps icons sized in vp on dense screens.
-    .viewPort({ x: 0, y: 0, width: '24px', height: '24px' })
     .width(this.iconSize).height(this.iconSize).accessibilityLevel('no')
   }
 }
