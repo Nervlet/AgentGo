@@ -3,6 +3,13 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { fail } from './errors.mjs';
+export function runtimeArchiveSha256(marker = new URL('../../../.ready', import.meta.url)) {
+  let digest;
+  try { digest = fs.readFileSync(marker, 'utf8').trim(); }
+  catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+  if (!/^[a-f0-9]{64}$/.test(digest)) fail('RUNTIME_IDENTITY', '远端组件构建信息无效');
+  return digest;
+}
 export function privateDirectory(directory) {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stat = fs.lstatSync(directory);

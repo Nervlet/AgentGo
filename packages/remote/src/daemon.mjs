@@ -3,7 +3,7 @@ import {sessionResources} from './session-resources.mjs';
 import fs from 'node:fs';
 import net from 'node:net';
 import {randomUUID} from 'node:crypto';
-import { runtimePaths } from './paths.mjs';
+import { runtimePaths, runtimeArchiveSha256 } from './paths.mjs';
 import { EventStore } from './event-store.mjs';
 import { RunService, sdkAvailable } from './run-service.mjs';
 import { JsonLineDecoder, sendFrame } from './jsonl.mjs';
@@ -34,6 +34,7 @@ function acquireLock(paths) {
 }
 export async function startDaemon({dataDir,environment='stable',runOptions={},pluginOptions={},check=checkCredentials}={}) {
   process.umask(0o077);
+  const runtimeSha256 = runtimeArchiveSha256();
   const scope=remoteEnvironment(environment);
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
@@ -66,7 +67,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'hello':
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:3,version:VERSION,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;

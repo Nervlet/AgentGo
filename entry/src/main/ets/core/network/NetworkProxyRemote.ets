@@ -73,7 +73,8 @@ export class NetworkProxyRemote {
       throw new Error('远端管理通道已关闭');
     });
     const hello = await Promise.race<AgentResult>([rpc.request('hello', { protocolVersion: 3 }), ended]);
-    if (hello.version !== installation.version) {
+    if (hello.protocolVersion !== 3) throw new Error('远端协议不兼容');
+    if (hello.version !== installation.version || hello.runtimeSha256 !== installation.sha256) {
       if (!upgrade) throw new Error('远端组件升级未完成，请稍后重试');
       await rpc.request('server.shutdownIfIdle', {}); this.closeConnection(connection);
       await new Promise<void>((resolve) => setTimeout(resolve, 300));

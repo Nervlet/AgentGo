@@ -6,6 +6,7 @@ const task = {id:'task-1',directory:'~/project',projectId:'project-1',title:'Fix
 const host = {id:'host-1',name:'Mac',hostname:'localhost',port:22,username:'dev',authentication:'privateKey'};
 const account = {id:'account-1',name:'Model',provider:'deepseek',model:'deepseek-flash',baseUrl:'https://models.example/v1'};
 const secret = 'runtime-key-sentinel';
+const runtimeHash = 'a'.repeat(64);
 const target = JSON.stringify([host.id,host.hostname,host.port,host.username,task.directory]);
 class AgentRemoteError extends Error { constructor(code,message){super(message);this.code=code;} }
 const normalize = value => JSON.parse(JSON.stringify(value));
@@ -37,10 +38,10 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
   }
   class Bootstrap {
     constructor(_context,factory,_progress,_cache,_timing,cancelled=()=>false,resumeScope=''){this.factory=factory;firstFactory=factory;this.cancelled=cancelled;bootstrapContracts.push({cancelled,resumeScope});}
-    async cached(){await cacheGate;return cachedInstallation&&!invalidations?{version:'0.1.2',command:'bridge-cached'}:undefined;}
+    async cached(){await cacheGate;return cachedInstallation&&!invalidations?{version:'0.1.2',sha256:runtimeHash,command:'bridge-cached'}:undefined;}
     remember(host,installation){remembered.push({host:normalize(host),installation});}
     invalidate(){invalidations++;}
-    async prepare(host){prepareCount++;await gate;preparingHost=host;const channel=this.factory(()=>{});if(pauseAuthentication){await channel.open(host,'bootstrap');await authenticationGate;}if(pauseStage){await channel.open(host,'bootstrap');channel.listener({phase:pauseStage==='upload'?'ready':'authenticating',credentialBusy:false,requiresInteraction:false,message:pauseStage});await stageGate;if(this.cancelled())throw Error('连接已取消');}return {version:'0.1.2',command:'bridge'};}
+    async prepare(host){prepareCount++;await gate;preparingHost=host;const channel=this.factory(()=>{});if(pauseAuthentication){await channel.open(host,'bootstrap');await authenticationGate;}if(pauseStage){await channel.open(host,'bootstrap');channel.listener({phase:pauseStage==='upload'?'ready':'authenticating',credentialBusy:false,requiresInteraction:false,message:pauseStage});await stageGate;if(this.cancelled())throw Error('连接已取消');}return {version:'0.1.2',sha256:runtimeHash,command:'bridge'};}
   }
   class Rpc {
     constructor(_channel,onEvent,onClosed){this.channel=_channel;this.emit=onEvent;this.onClosed=onClosed;client=this;}
@@ -51,9 +52,9 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
       if (featureResult !== undefined) return featureResult;
       if(method==='hello'){
         if(blockNextHello){blockNextHello=false;return new Promise((resolve,reject)=>{
-          releaseHello=()=>resolve({protocolVersion:3,version:'0.1.2',capabilities});rejectHello=reject;this.rejectHello=reject;
+          releaseHello=()=>resolve({protocolVersion:3,version:'0.1.2',runtimeSha256:runtimeHash,capabilities});rejectHello=reject;this.rejectHello=reject;
         });}
-        return {protocolVersion:3,version:'0.1.2',capabilities};
+        return {protocolVersion:3,version:'0.1.2',runtimeSha256:runtimeHash,capabilities};
       }
       if(method==='session.resume'){await snapshotGate;for(const event of resumeEvents)this.emit(event);if(closeDuringResume){this.channel.finish({exitCode:0,stderr:'',stdout:''});this.channel.listener({phase:'closed',message:'closed'});}return {snapshot:normalize(snapshot)};}
       if(method==='session.subscribe')return {snapshot:normalize(snapshot)};
@@ -91,6 +92,41 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
   runtime.subscribe(view=>views.push(normalize(view)));
   return {runtime,accounts,records,calls,views,timings,remembered,channels,bootstrapContracts,foreground:active=>AgentRuntime.foreground(active),releaseStage:()=>releaseStage?.(),invalidations:()=>invalidations,bridgeOpens:()=>bridgeOpens,releaseCache:()=>cacheRelease?.(),blockHello:()=>{blockNextHello=true;},releaseHello:()=>releaseHello?.(),rejectHello:reason=>rejectHello?.(new Error(reason)),patchSnapshot:patch=>Object.assign(snapshot,patch),advance:ms=>{now+=ms;},prepareCount:()=>prepareCount,releaseSnapshot:()=>releaseSnapshot?.(),releaseAuthentication:()=>releaseAuthentication?.(),release:()=>releaseBootstrap?.(),emit:event=>client.emit(event),factory:()=>firstFactory,preparingHost:()=>preparingHost,authenticationState:state=>waitingChannel.listener(state),keyReads:()=>keyReads,closed:reason=>{client.close();client.onClosed(reason);}};
 }
+test('same-version daemon with a different archive digest is replaced before attaching or remembering it', async () => {
+  let hellos = 0;
+  const h = harness({ cachedInstallation: true, featureRequest(method) {
+    if (method === 'hello') return { protocolVersion: 3, version: '0.1.2', runtimeSha256: ++hellos === 1 ? 'b'.repeat(64) : runtimeHash, capabilities: ['sessions.resume'] };
+  } });
+  await h.runtime.connect(task, host);
+  assert.equal(hellos, 2); assert.equal(h.bridgeOpens(), 2);
+  const methods = h.calls.map(call => call.method);
+  assert.equal(methods.filter(method => method === 'server.shutdownIfIdle').length, 1);
+  assert.ok(methods.indexOf('server.shutdownIfIdle') < methods.indexOf('session.resume'));
+  assert.equal(h.remembered.length, 1); assert.equal(h.remembered[0].installation.sha256, runtimeHash);
+  assert.equal(h.runtime.view(task.id).connected, true);
+});
+
+test('a busy daemon with the wrong digest is left running and never recorded as the current build', async () => {
+  const h = harness({ featureRequest(method) {
+    if (method === 'hello') return { protocolVersion: 3, version: '0.1.2', runtimeSha256: 'b'.repeat(64), capabilities: ['sessions.resume'] };
+    if (method === 'server.shutdownIfIdle') throw new AgentRemoteError('UPGRADE_BUSY', '远端有运行中的任务，空闲后再更新');
+  } });
+  await assert.rejects(h.runtime.connect(task, host), /空闲后再更新/);
+  assert.equal(h.bridgeOpens(), 1); assert.equal(h.remembered.length, 0);
+  assert.equal(h.calls.some(call => call.method === 'session.resume' || call.method === 'run.stop'), false);
+  assert.equal(h.runtime.view(task.id).connected, false);
+});
+
+test('a daemon without archive identity cannot pass verification or cause an unbounded restart loop', async () => {
+  const h = harness({ featureRequest(method) {
+    if (method === 'hello') return { protocolVersion: 3, version: '0.1.2', capabilities: ['sessions.resume'] };
+  } });
+  await assert.rejects(h.runtime.connect(task, host), /升级未完成/);
+  assert.equal(h.bridgeOpens(), 2); assert.equal(h.remembered.length, 0);
+  assert.equal(h.calls.filter(call => call.method === 'server.shutdownIfIdle').length, 1);
+  assert.equal(h.calls.some(call => call.method === 'session.resume'), false);
+});
+
 test('event gaps expose uncertainty immediately and clear it only after a current authoritative snapshot', async () => {
   let release; const h = harness({ featureRequest: async method => {
     if (method === 'session.subscribe') return new Promise(resolve => { release = resolve; });

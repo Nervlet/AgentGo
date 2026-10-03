@@ -9,7 +9,7 @@ import { SshExecChannel, SshExecResult } from '../ssh/SshExecChannel';
 import { CachedRemoteInstallation, RemoteInstallationCache, remoteInstallationKey } from './RemoteInstallationCache';
 export interface RemoteTarget { platform: string; asset: string; sha256: string; size: number; urls: string[]; }
 export interface RemoteManifest { format: number; version: string; releaseTag: string; targets: RemoteTarget[]; }
-export interface RemoteInstallation { version: string; command: string; cacheRecord?: CachedRemoteInstallation; }
+export interface RemoteInstallation { version: string; sha256: string; command: string; cacheRecord?: CachedRemoteInstallation; }
 export const REMOTE_INSTALLATION_MISSING_SENTINEL: string = 'NERVLET_INSTALLATION_MISSING_V1';
 export const REMOTE_INSTALLATION_MISSING_EXIT_CODE: number = 72;
 export interface RemoteProbe { home: string; platform: string; }
@@ -189,7 +189,7 @@ export class RemoteBootstrap {
     const base = remoteAppDirectory(probe.home) + '/remote';
     const record: CachedRemoteInstallation = { key: remoteInstallationKey(host), home: probe.home, platform: probe.platform,
       version: manifest.version, sha256: target.sha256, verifiedAt: Date.now() };
-    return { version: manifest.version, command: remoteBridgeCommand(remoteVersionDirectory(base, manifest.version, target), base, target.sha256),
+    return { version: manifest.version, sha256: target.sha256, command: remoteBridgeCommand(remoteVersionDirectory(base, manifest.version, target), base, target.sha256),
       cacheRecord: record };
   }
   async cached(host: HostProfile): Promise<RemoteInstallation | undefined> {
@@ -202,7 +202,7 @@ export class RemoteBootstrap {
     if (!target || record.sha256 !== target.sha256) return undefined;
     return this.installation(host, { home: record.home, platform: record.platform }, manifest, target);
   }
-  /** Call only after the expected daemon version has completed its authenticated hello. */
+  /** Call only after the expected daemon version and archive digest pass authenticated hello. */
   remember(host: HostProfile, installation: RemoteInstallation): void {
     if (!installation.cacheRecord || installation.cacheRecord.key !== remoteInstallationKey(host)) return;
     try { this.cache?.put(host, installation.cacheRecord); } catch (_) { /* The next connection may use the full path. */ }

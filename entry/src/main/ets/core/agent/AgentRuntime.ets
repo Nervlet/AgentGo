@@ -466,7 +466,7 @@ export class AgentRuntime {
     this.timing(generation, 'agent-hello', Date.now() - helloStarted);
     if (session.generation !== generation) throw new Error('连接已取消');
     if (hello.protocolVersion !== 3) throw new Error('远端协议不兼容');
-    if (hello.version !== installation.version) {
+    if (hello.version !== installation.version || hello.runtimeSha256 !== installation.sha256) {
       if (!allowUpgrade) throw new Error('远端升级未完成，请结束任务后重试');
       await rpc.request('server.shutdownIfIdle', {});
       if (session.generation !== generation) throw new Error('连接已取消');

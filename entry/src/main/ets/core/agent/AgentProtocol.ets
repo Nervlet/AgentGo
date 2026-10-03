@@ -62,7 +62,7 @@ export interface AgentResult {
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
   title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
-  protocolVersion?: number; version?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
+  protocolVersion?: number; version?: string; runtimeSha256?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
   accepted?: boolean; duplicate?: boolean; runId?: string; valid?: boolean; checkedAt?: string;
   modelAvailable?: boolean; plugins?: AgentPlugin[]; requestId?: string; requested?: boolean; kind?: string; status?: string; draft?: string;
   enabled?: boolean; coreAvailable?: boolean; configured?: boolean; selectedNode?: string;
