@@ -15,7 +15,6 @@ function captureRequests() {
         runtime.receive({ ...packet, kind: 'http.end' });
       });
     }
-    if (packet.kind === 'checkpoint') queueMicrotask(() => runtime.receive({ ...packet, kind: 'reply' }));
     if (packet.type?.startsWith('run.') || packet.kind === 'name.result') pending.get(packet.runId)?.(packet);
   });
   return {

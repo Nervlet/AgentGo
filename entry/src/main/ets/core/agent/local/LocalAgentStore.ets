@@ -20,9 +20,8 @@ export class LocalAgentStore {
     if (!fileIo.accessSync(path)) return undefined;
     if (fileIo.statSync(path).size > 24 * 1024 * 1024) throw new Error('全局会话记录过大，原文件已保留');
     const record = JSON.parse(fileIo.readTextSync(path)) as LocalAgentRecord;
-    if (record?.version !== 3) throw new Error('此会话属于旧版手机引擎，原记录已保留，请新建全局会话');
-    if (!record || record.taskId !== id || typeof record.context !== 'string' ||
-      !Array.isArray(JSON.parse(record.context)) || !record.snapshot || record.snapshot.sessionId !== id ||
+    if (record?.version !== 4) throw new Error('会话存储版本不匹配，原记录已保留，请新建全局会话');
+    if (!record || record.taskId !== id || !record.snapshot || record.snapshot.sessionId !== id ||
       record.snapshot.projectId !== '' || record.snapshot.cwd !== '' || !Array.isArray(record.snapshot.messages) ||
       !record.snapshot.messages.every(validAgentMessage) || !['idle', 'running', 'failed', 'interrupted'].includes(record.snapshot.status) ||
       !Number.isSafeInteger(record.snapshot.latestSeq) || record.snapshot.latestSeq < 0 || typeof record.snapshot.updatedAt !== 'string' ||

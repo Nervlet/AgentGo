@@ -1,23 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Worker } from 'node:worker_threads';
+import { BrowserWorker } from './browser-worker.mjs';
 import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
-import { codemodePlugin, src } from '../browser-build.mjs';
+import { src } from '../browser-build.mjs';
 
 // Run the actual browser bundles through the Web Worker message interface.
-const workerBundle = await build({ entryPoints: [src('codemode-worker.mjs')], bundle: true, platform: 'browser', format: 'iife', target: 'es2022', plugins: [codemodePlugin], write: false });
 const hostBundle = await build({ entryPoints: [src('codemode-browser.mjs')], bundle: true, platform: 'browser', format: 'cjs', loader: { '.wasm': 'binary' }, write: false });
-class BrowserWorker {
-  constructor(url) {
-    assert.equal(url.href, 'https://app.test/mobile-agent/codemode-worker.js');
-    this.worker = new Worker(`const {parentPort}=require('node:worker_threads'); globalThis.postMessage=data=>parentPort.postMessage(data); parentPort.on('message',data=>globalThis.onmessage({data}));\n${workerBundle.outputFiles[0].text}`, { eval: true });
-    this.worker.on('message', data => this.onmessage?.({ data }));
-    this.worker.on('error', error => this.onerror?.(error));
-  }
-  postMessage(value) { this.worker.postMessage(value); }
-  terminate() { void this.worker.terminate(); }
-}
 const module = { exports: {} };
 runInNewContext(hostBundle.outputFiles[0].text, { module, Uint8Array, ArrayBuffer, WebAssembly, atob, Worker: BrowserWorker, URL, location: { href: 'https://app.test/mobile-agent/index.html' }, setTimeout, clearTimeout, AbortController, performance });
 const { CodemodeSandbox } = module.exports;

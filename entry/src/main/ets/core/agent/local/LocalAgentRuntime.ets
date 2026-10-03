@@ -19,8 +19,6 @@ import { supportsLocalProvider } from './LocalModelPolicy';
 import { localCredentialReference } from './LocalCredentialReference';
 import { LocalToolScheduler } from './LocalToolScheduler';
 import { findCapabilityDefinition } from '../../application/CapabilityDefinitions';
-interface LocalPromptBlock { type: string; text: string; }
-interface LocalPromptMessage { role: string; content: LocalPromptBlock[]; timestamp: number; }
 interface LocalNamingMessage { role: string; text: string; }
 class LocalNamingJob {
   taskId: string = ''; runId: string = ''; account?: AgentAccountInfo; timer: number = -1;
@@ -90,7 +88,7 @@ export class LocalAgentRuntime {
       const runId='local-'+util.generateRandomUUID();session.account=account;session.error='';session.stopping=false;
       session.record.resume.paused=false;this.event(session,runId,'run.resumed',{});this.store.save(session.record);this.publish(session);
       await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,requestId:session.record.resume.originRunId,
-        context:session.record.context,receipts:session.record.receipts,machineInstructions:instructions.content,mcpServers:await McpService.manager().list(),
+        machineInstructions:instructions.content,mcpServers:await McpService.manager().list(),
         credentialReference:localCredentialReference(runId,account.provider === 'openai-codex' ? credential.accountId : undefined),selection:{provider:account.provider,modelId:session.record.modelId,
         thinkingLevel:session.record.thinkingLevel,baseUrl:account.baseUrl,config:account.config}});
     } catch(error) {
@@ -127,7 +125,7 @@ export class LocalAgentRuntime {
     if (!this.sessions.has(task.id)) {
       const saved = this.store.load(task.id);
       if (!saved && task.messages.length > 0) throw new Error('全局会话上下文文件缺失，已有聊天记录已保留，请新建会话');
-      const record: LocalAgentRecord = saved ?? { version: 3, taskId: task.id, accountId: '', modelId: '', thinkingLevel: '', context: '[]', receipts: [],
+      const record: LocalAgentRecord = saved ?? { version: 4, taskId: task.id, accountId: '', modelId: '', thinkingLevel: '', receipts: [],
         snapshot: { sessionId: task.id, cwd: '', projectId: '', title: task.title, status: 'idle', activeRunId: null,
           latestSeq: 0, updatedAt: new Date().toISOString(), messages: [] } };
       const session = new LocalSession(record); this.sessions.set(task.id, session);
@@ -267,15 +265,10 @@ export class LocalAgentRuntime {
       session.account = account; session.stopping = false; session.record.receipts = [];
       const runId = 'local-' + util.generateRandomUUID();
       // Commit the new prompt with the run marker before the Web engine can start.
-      const previousContext = session.record.context;
-      const message: LocalPromptMessage = { role: 'user', content: [{ type: 'text', text: prompt }], timestamp: Date.now() };
-      // Stored context is a validated JSON array; preserve provider-specific message fields.
-      const context = previousContext.trim();
-      session.record.context = context.slice(0, -1) + (JSON.parse(context).length ? ',' : '') + JSON.stringify(message) + ']';
       session.record.resume={originRunId:runId,prompt,paused:false};
       this.event(session, runId, 'run.started', { prompt });
       this.store.save(session.record); this.publish(session, prompt);
-      await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, abortPrevious: session.record.abortPending, prompt, context: previousContext,
+      await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, abortPrevious: session.record.abortPending, prompt,
         mcpServers: await McpService.manager().list(), machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
         selection: { provider: account.provider, modelId, thinkingLevel: session.record.thinkingLevel,
           baseUrl: account.baseUrl, config: account.config } });
@@ -354,9 +347,6 @@ export class LocalAgentRuntime {
         session.record.snapshot.messages = messages; this.store.save(session.record); this.publish(session); await reply();
       } else if (packet.kind === 'tool.lookup') {
         await reply(JSON.stringify(session.record.receipts.find((receipt: LocalToolReceipt) => receipt.id === packet.toolCallId) ?? null));
-      } else if (packet.kind === 'checkpoint') {
-        if (typeof packet.context !== 'string' || packet.context.length > 4 * 1024 * 1024 || !Array.isArray(JSON.parse(packet.context))) throw new Error('全局会话上下文过大或无效');
-        session.record.context = packet.context; this.store.save(session.record); await reply();
       } else if (packet.kind === 'tool.begin' || packet.kind === 'tool.end') {
         if (!packet.name || !/^mcp__[a-z0-9_]+__[A-Za-z0-9_]+$/.test(packet.name) || !packet.toolCallId || packet.toolCallId.length > 200) throw new Error('MCP 回执无效');
         let receipt = session.record.receipts.find((value: LocalToolReceipt) => value.id === packet.toolCallId);

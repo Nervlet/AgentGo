@@ -17,7 +17,7 @@ export function discoverTools(args: AppToolArgs): string {
     !!query && group.keywords.split(' ').some((word: string): boolean => query.includes(word) || word.includes(query))).slice(0,2);
   const tools=CAPABILITY_DEFINITIONS.filter((tool: CapabilityDefinition): boolean => selected.some((group: ToolGroup): boolean => group.id===tool.group));
   return JSON.stringify({groups:GROUPS.map((group: ToolGroup): DiscoveredTool => ({name:group.id,description:group.description})),
-    loadedGroups:selected.map((group: ToolGroup): string => group.id),toolNames:tools.map((tool: CapabilityDefinition): string => tool.name),
+    matchedGroups:selected.map((group: ToolGroup): string => group.id),toolNames:tools.map((tool: CapabilityDefinition): string => tool.name),
     tools:tools.map((tool: CapabilityDefinition): DiscoveredTool => ({name:tool.name,description:tool.description})),
-    message:tools.length>0?'已加载，从下一轮模型请求起可调用。本次用户任务内持续可用。':'请用 group 选择工具组，或提供相关中英文关键词。'});
+    message:tools.length>0?'已找到工具目录。在 Codemode 中用 tool_search 查询参数，再通过 tools.name 调用。':'请用 group 选择工具组，或提供相关中英文关键词。'});
 }

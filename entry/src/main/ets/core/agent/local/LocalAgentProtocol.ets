@@ -19,11 +19,11 @@ export interface LocalToolReceipt { id: string; kind?: string; state: 'started' 
 export interface LocalResume { originRunId: string; prompt: string; paused: boolean; }
 export interface LocalAgentRecord {
   version: number; taskId: string; accountId: string; modelId: string; thinkingLevel: string;
-  context: string; snapshot: AgentSnapshot; receipts: LocalToolReceipt[]; resume?: LocalResume; abortPending?: boolean; durableReady?: boolean;
+  snapshot: AgentSnapshot; receipts: LocalToolReceipt[]; resume?: LocalResume; abortPending?: boolean; durableReady?: boolean;
 }
 export interface LocalAgentCommand {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
-  mcpServers?: McpServerInfo[]; title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean; receipts?: LocalToolReceipt[];
+  mcpServers?: McpServerInfo[]; title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean;
   requestId?: string; abortPrevious?: boolean;
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }

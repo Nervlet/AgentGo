@@ -14,27 +14,27 @@ async function toolLoop(name, args) {
   const done = new Promise(resolve => { finish=resolve; });
   runtime = createPhoneRuntime(packet => {
     packets.push(packet);
-    if (packet.kind==='checkpoint' || packet.kind==='tool') queueMicrotask(() => runtime.receive({...scope,kind:'reply',id:packet.id,result:packet.name==='discover_tools'?JSON.stringify({toolNames:[name]}):packet.kind==='tool'?'{}':''}));
+    if (packet.kind==='tool') queueMicrotask(() => runtime.receive({...scope,kind:'reply',id:packet.id,result:'{}'}));
     if (packet.type?.startsWith('run.')) finish(packet);
-  }, {models:{getModel:()=>model,streamSimple:()=>++turns===1?stream([{type:'toolCall',id:'discover',name:'discover_tools',arguments:{group:name.includes('instructions')?'instructions':'plugins'}}],'toolUse'):turns===2?stream([{type:'toolCall',id:'test-call',name,arguments:args}],'toolUse'):stream([{type:'text',text:'完成'}],'stop')}});
-  runtime.receive({...scope,kind:'start',prompt:'测试能力契约',context:'[]',selection:{provider:'test',modelId:'fake'}});
+  }, {models:{getModel:()=>model,streamSimple:()=>++turns===1?stream([{type:'toolCall',id:'test-call',name:'codemode',arguments:{code:`await tool_search({query:${JSON.stringify(name)}}); text(await tools[${JSON.stringify(name)}](${JSON.stringify(args)}));`}}],'toolUse'):stream([{type:'text',text:'完成'}],'stop')}});
+  runtime.receive({...scope,kind:'start',prompt:'测试能力契约',selection:{provider:'test',modelId:'fake'}});
   const end = await done; assert.equal(end.type,'run.completed'); return packets;
 }
 
-test('real Pi exposes generated plugin and machine-instruction tools with string revisions', async () => {
+test('Codemode invokes generated plugin and machine-instruction tools with string revisions', async () => {
   for (const [name,args] of [
     ['configure_plugin',{targetId:'local',pluginId:'network-proxy',enabled:true,mode:'rule',expectedRevision:'rev-previous'}],
     ['select_plugin_node',{targetId:'saved-host',pluginId:'network-proxy',node:'Node A',expectedRevision:'opaque:revision'}],
     ['write_machine_instructions',{targetId:'local',content:'# Machine\n',expectedRevision:'missing'}]
   ]) {
-    const packets = await toolLoop(name,args);const call=packets.find(packet=>packet.kind==='tool'&&packet.name!=='discover_tools');
+    const packets = await toolLoop(name,args);const call=packets.find(packet=>packet.kind==='tool');
     assert.ok(call,name+' did not reach the App bridge');assert.equal(call.name,name);assert.deepEqual(call.args,args);
   }
 });
 
 test('real Pi normalizes revision input to the string contract before the service checks its value', async () => {
   const packets = await toolLoop('configure_plugin',{targetId:'local',pluginId:'network-proxy',expectedRevision:7});
-  assert.equal(packets.find(packet=>packet.kind==='tool'&&packet.name!=='discover_tools').args.expectedRevision,'7');
+  assert.equal(packets.find(packet=>packet.kind==='tool').args.expectedRevision,'7');
 });
 
 test('real Pi rejects nested config, unknown plugins and missing write revisions before dispatch', async () => {
@@ -43,7 +43,7 @@ test('real Pi rejects nested config, unknown plugins and missing write revisions
     ['configure_plugin',{targetId:'local',pluginId:'unregistered-plugin',enabled:true}],
     ['write_machine_instructions',{targetId:'local',content:'replacement'}]
   ]) {
-    const packets = await toolLoop(name,args);assert.equal(packets.filter(packet=>packet.kind==='tool'&&packet.name!=='discover_tools').length,0,name+' dispatched invalid arguments');
+    const packets = await toolLoop(name,args);assert.equal(packets.filter(packet=>packet.kind==='tool').length,0,name+' dispatched invalid arguments');
     assert.ok(packets.some(packet=>packet.type==='tool.completed'&&packet.data.isError));
   }
 });

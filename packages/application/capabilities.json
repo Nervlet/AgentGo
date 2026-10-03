@@ -677,7 +677,7 @@
     },
     {
       "name": "discover_tools",
-      "description": "按需加载工具组。group 可选 sessions（会话管理）、projects（项目/机器）、models（模型）、plugins（插件/代理）、instructions（AGENTS.md）、settings（外观设置）、mcp（MCP 配置与外部工具）；也可用中英文 query 查找。不传参数返回目录。MCP 可配合 query 每次加载最多 12 个匹配工具，完整目录可在 codemode 中搜索。返回的工具从下一轮模型请求起可调用，新用户任务需重新加载。",
+      "description": "查询 App 工具目录或连接外部 MCP。group 可选 sessions（会话管理）、projects（项目/机器）、models（模型）、plugins（插件/代理）、instructions（AGENTS.md）、settings（外观设置）、mcp（MCP 配置与外部工具）；也可用中英文 query 查找。不传参数返回分组目录。App 工具在 Codemode 内用 tool_search 查询参数后调用；group:mcp 连接服务并返回发现结果，外部工具在下一段 Codemode 脚本中搜索和调用。",
       "group": "core",
       "scope": "app",
       "readOnly": true,
