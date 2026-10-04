@@ -31,7 +31,7 @@ Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Ha
 
 ## Mobile global Agent
 
-Global conversations bundle `@earendil-works/pi-ai`, `@earendil-works/pi-durable`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp` and `@earendil-works/chord` 1.0.0 (MIT), with provider SDKs and transitive dependencies pinned in `packages/mobile-agent/package-lock.json`. `packages/mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, the internal MCP tool executor, a HarmonyOS SQLite adapter and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
+Global conversations bundle `@earendil-works/pi-ai`, `@earendil-works/pi-durable`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp` and `@earendil-works/chord` 1.0.2 (MIT), with provider SDKs and transitive dependencies pinned in `packages/mobile-agent/package-lock.json`. `packages/mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, the internal MCP tool executor, a HarmonyOS SQLite adapter and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
 
 ## Remote project Agent
 

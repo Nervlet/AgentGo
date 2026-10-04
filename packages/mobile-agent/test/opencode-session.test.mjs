@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPhoneRuntime } from './phone-harness.mjs';
+import { sqliteBridge } from './sqlite-bridge.mjs';
 
-function captureRequests() {
+const providerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+function captureRequests(storage = sqliteBridge()) {
   const requests = [];
   const pending = new Map();
   const runtime = createPhoneRuntime(packet => {
@@ -16,7 +19,7 @@ function captureRequests() {
       });
     }
     if (packet.type?.startsWith('run.') || packet.kind === 'name.result') pending.get(packet.runId)?.(packet);
-  });
+  }, undefined, storage);
   return {
     requests,
     async run(command) {
@@ -32,16 +35,19 @@ function captureRequests() {
 
 for (const provider of ['opencode-go', 'opencode']) {
   for (const [modelId, endpoint] of [['deepseek-v4.1-flash', 'chat/completions'], ['qwen3.8-flash', 'messages'], ['gpt-5.6-luna', 'responses']]) {
-    test(provider + '/' + modelId + ' sends a conversation header for chat and naming', { timeout: 10000 }, async () => {
+    test(provider + '/' + modelId + ' forwards Durable UUID for chat and App identity for naming', { timeout: 10000 }, async () => {
       const h = captureRequests();
       const taskId = 'global-stable-session';
       for (const [index, kind] of ['start', 'start', 'name'].entries()) {
         await h.run({ taskId, runId: 'run-' + index, kind, selection: { provider, modelId, thinkingLevel: 'off' } });
       }
       assert.equal(h.requests.length, 3);
-      for (const request of h.requests) {
+      const sessionId = h.requests[0].headers['x-opencode-session'];
+      assert.match(sessionId, providerUuid);
+      assert.notEqual(sessionId, taskId);
+      for (const [index, request] of h.requests.entries()) {
         assert.equal(new URL(request.url).origin + new URL(request.url).pathname, 'https://opencode.ai/zen/' + (provider === 'opencode-go' ? 'go/' : '') + 'v1/' + endpoint);
-        assert.equal(request.headers['x-opencode-session'], taskId);
+        assert.equal(request.headers['x-opencode-session'], index === 2 ? taskId : sessionId);
         assert.match(request.headers['user-agent'], /pi/);
         assert.notEqual(request.headers['x-opencode-session'], request.runId);
       }
@@ -50,12 +56,18 @@ for (const provider of ['opencode-go', 'opencode']) {
 }
 
 test('OpenCode session headers isolate concurrent conversations and survive runtime recreation', { timeout: 10000 }, async () => {
-  const h = captureRequests();
+  const storage = sqliteBridge();
+  const h = captureRequests(storage);
   const selection = { provider: 'opencode-go', modelId: 'deepseek-v4.1-flash' };
   await Promise.all(['global-one', 'global-two'].map(taskId => h.run({ taskId, runId: taskId + '-run', kind: 'start', selection })));
   assert.equal(h.requests.length, 2);
-  for (const request of h.requests) assert.equal(request.headers['x-opencode-session'], request.taskId);
-  const restored = captureRequests();
+  const sessions = new Map(h.requests.map(request => [request.taskId, request.headers['x-opencode-session']]));
+  for (const [taskId, sessionId] of sessions) {
+    assert.match(sessionId, providerUuid);
+    assert.notEqual(sessionId, taskId);
+  }
+  assert.notEqual(sessions.get('global-one'), sessions.get('global-two'));
+  const restored = captureRequests(storage);
   await restored.run({ taskId: 'global-one', runId: 'after-restart', kind: 'start', selection });
-  assert.equal(restored.requests[0].headers['x-opencode-session'], 'global-one');
+  assert.equal(restored.requests[0].headers['x-opencode-session'], sessions.get('global-one'));
 });

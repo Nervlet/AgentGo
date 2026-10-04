@@ -136,7 +136,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
         return result;
       };
       const streamSimple = (m, modelContext, options) => {
-        const scoped = { ...options, sessionId: taskId, apiKey: token, env: environment(selection), transport: 'sse' };
+        const scoped = { ...options, apiKey: token, env: environment(selection), transport: 'sse' };
         if (m.api !== 'google-generative-ai') scoped.fetch = transport.fetch;
         return m.provider === 'openai-codex' ? streamCodex(m, modelContext, scoped) : models.streamSimple(m, modelContext, scoped);
       };
