@@ -2,6 +2,7 @@ import { McpServerInfo } from '../../mcp/McpService';
 import { AgentEventData, AgentModel, AgentSnapshot } from '../AgentProtocol';
 import { LocalStorageRequest } from './LocalDurableStorage';
 export interface AppToolArgs {
+  path?: string; oldText?: string; newText?: string; searchContent?: boolean;
   serverId?: string; name?: string; url?: string;
   group?: string; kind?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
   targetId?: string; pluginId?: string; enabled?: boolean; mode?: string; subscriptionUrl?: string; subscriptionContent?: string; reuseLocalSubscription?: boolean;

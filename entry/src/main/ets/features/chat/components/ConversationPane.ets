@@ -1023,14 +1023,14 @@ export struct ConversationPane {
     // The tool shortcut stays independent of the global project sidebar handle.
     Row() {
       Blank().layoutWeight(1).hitTestBehavior(HitTestMode.None)
-      if (!this.globalSession() && !this.toolsVisible) {
+      if (!this.toolsVisible) {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
             .width(32).height(32).borderRadius(10)
             .backgroundColor($r('app.color.sidebar_handle_background'))
             .border({ width: 0.5, color: $r('app.color.divider_color'), radius: 10 })
         }.id('chat-open-tools').width(44).height(44).padding(0).borderRadius(12)
-          .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText('展开工具区')
+          .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.globalSession() ? '打开手机文件' : '展开工具区')
           .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
       }
     }.width('100%').padding({ left: 4, right: 4, top: 4 }).alignItems(VerticalAlign.Top)
@@ -1369,7 +1369,7 @@ export struct ConversationPane {
             onBegin: () => this.beginNavigation(), onCancel: () => this.cancelNavigation(),
             onJump: (id: string) => this.jumpToAnchor(id), onLatest: () => this.returnToLatest() })
             // The tool shortcut occupies the top 48vp of this edge when closed.
-            .padding({ top: this.globalSession() || this.toolsVisible ? 0 : 48 })
+            .padding({ top: this.toolsVisible ? 0 : 48 })
             .zIndex(2)
         }
       }.width('100%').height('100%').clip(false).alignItems(VerticalAlign.Top)

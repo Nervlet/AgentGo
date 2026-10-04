@@ -1,3 +1,4 @@
+import { LocalWorkspaceRuntime } from '../features/workspace/service/LocalWorkspaceRuntime';
 import { McpService } from '../core/mcp/McpService';
 import { PortForwardRuntime } from '../core/forwarding/PortForwardRuntime';
 import { MembershipRuntime } from './MembershipRuntime';
@@ -86,6 +87,7 @@ export class ApplicationRuntime {
     LocalAgentRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
     const state = new ApplicationWorkbench(new WorkbenchStorageAdapter(context));
     const settings = new ApplicationSettings(context);
+    LocalWorkspaceRuntime.configure(context);
     McpService.configure(context); PluginService.initialize(context); MachineInstructionsRuntime.configure(context);
     ApplicationRuntime.unsubscribeTargets = state.subscribe((value: PersistedWorkbench): void => {
       PluginService.setHosts(value.hosts);
@@ -100,7 +102,7 @@ export class ApplicationRuntime {
     ApplicationRuntime.jobs=jobs;ApplicationRuntime.jobRemote=jobRemote;
     const listener: AgentViewListener=(view: AgentView):void=>jobs.observe(view);
     ApplicationRuntime.jobListener=listener;AgentRuntime.manager().subscribe(listener);
-    const operations = new ApplicationService({jobs, snapshot: () => state.snapshot(),
+    const operations = new ApplicationService({jobs, localFiles: (name, args) => LocalWorkspaceRuntime.store().execute(name, args), snapshot: () => state.snapshot(),
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => state.isReady(),
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id),
       appearance: () => AppAppearanceRuntime.preferences(), saveAppearance: (value) => AppAppearanceRuntime.save(value),
@@ -126,7 +128,7 @@ export class ApplicationRuntime {
     ApplicationRuntime.jobs?.dispose();ApplicationRuntime.jobs=undefined;ApplicationRuntime.jobRemote?.dispose();ApplicationRuntime.jobRemote=undefined;
     ApplicationRuntime.naming?.dispose(); ApplicationRuntime.naming = undefined;
     ApplicationRuntime.unsubscribeTargets?.(); ApplicationRuntime.unsubscribeTargets = undefined;
-    MachineInstructionsRuntime.dispose();
+    MachineInstructionsRuntime.dispose(); LocalWorkspaceRuntime.dispose();
     ApplicationRuntime.state = undefined; ApplicationRuntime.operations = undefined; ApplicationRuntime.preferences = undefined;
   }
   static workbench(): ApplicationWorkbench {

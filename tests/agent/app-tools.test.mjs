@@ -12,7 +12,7 @@ const discovery=loadEts('entry/src/main/ets/core/application/ToolDiscovery.ets',
 const validation=loadEts('entry/src/main/ets/core/application/CapabilityValidation.ets',{'./CapabilityDefinitions':definitions});
 const workbenchModel=loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets',{'../workspace/WorkbenchModels':model});
 const instructionsModel=loadEts('entry/src/main/ets/core/instructions/MachineInstructionsModels.ets');
-function harness(){
+function harness(localFiles){
  let state=model.emptyWorkbench(),ready=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences();
  const jobs=[],sent=[],calls=[],views=new Map(),pluginCalls=[],instructionCalls=[];let revision=1;
  const pluginConfig={enabled:false,mode:'rule',subscriptionUrl:'https://subscription.invalid/secret-token',subscriptionContent:'private-node-password'};
@@ -43,7 +43,7 @@ function harness(){
  '../agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
  '../settings/AppAppearance':appearanceModel,'../settings/TerminalPreferences':terminalModel
  });
- const application=new applicationModule.ApplicationService({jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}},snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,appearance:()=>plain(appearance),saveAppearance:v=>{appearance=plain(v);},terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
+ const application=new applicationModule.ApplicationService({localFiles,jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}},snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,appearance:()=>plain(appearance),saveAppearance:v=>{appearance=plain(v);},terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
  const service=application;
  return {service,application,jobs,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
 }
@@ -134,4 +134,20 @@ test('native capability validation rejects wrong revisions and unknown fields be
  await assert.rejects(h.service.execute('write_machine_instructions',{targetId:'local',content:'replacement'},'source'),/expectedRevision/);
  await assert.rejects(h.service.execute('unknown_tool',{},'source'),/不支持/);
  assert.equal(h.pluginCalls.length,0);assert.equal(h.instructionCalls.length,0);
+});
+
+
+test('phone file tools use the native workspace gateway and validate revisions before mutation', async () => {
+ const calls=[];const h=harness(async(name,args)=>{calls.push({name,args});return JSON.stringify({path:args.path??'/workspace'});});
+ const discovered=JSON.parse(await h.service.execute('discover_tools',{group:'files'},'source'));
+ assert.ok(discovered.toolNames.includes('read_file'));assert.ok(discovered.toolNames.includes('edit_file'));
+ await h.service.execute('list_directory',{},'source');
+ await h.service.execute('write_file',{path:'notes.txt',content:'hello',expectedRevision:'missing'},'source');
+ assert.deepEqual(calls.map(call=>call.name),['list_directory','write_file']);
+ await assert.rejects(h.service.execute('write_file',{path:'notes.txt',content:'bad'},'source'),/expectedRevision/);
+ await assert.rejects(h.service.execute('edit_file',{path:'notes.txt',oldText:'',newText:'bad',expectedRevision:'missing'},'source'),/oldText/);
+ await assert.rejects(h.service.execute('read_file',{path:'notes.txt',hostId:'server'},'source'),/hostId/);
+ assert.equal(calls.length,2);
+ for(const name of ['list_directory','read_file','search_files'])assert.equal(definitions.findCapabilityDefinition(name).readOnly,true);
+ for(const name of ['write_file','edit_file','create_directory'])assert.equal(definitions.findCapabilityDefinition(name).readOnly,false);
 });

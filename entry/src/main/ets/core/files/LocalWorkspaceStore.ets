@@ -1,0 +1,217 @@
+import { common } from '@kit.AbilityKit';
+import { fileIo, picker, fileUri } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
+import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
+import { LOCAL_WORKSPACE_ROOT, LOCAL_TEXT_LIMIT, LOCAL_IMPORT_LIMIT, LocalFileEntry, LocalDirectory,
+  LocalFileDocument, LocalFileMatch, LocalFileSearch, localWorkspacePath, localParent, localChild, replaceLocalText } from './LocalWorkspaceModels';
+
+/** One serialized gateway for UI, tools and imports, with compare-before-replace writes. */
+export class LocalWorkspaceStore {
+  private context: common.UIAbilityContext;
+  private root: string;
+  private tail: Promise<void> = Promise.resolve();
+  private listeners: Set<() => void> = new Set<() => void>();
+  constructor(context: common.UIAbilityContext) {
+    this.context = context; this.root = context.filesDir + '/local-workspace';
+  }
+  subscribe(listener: () => void): () => void { this.listeners.add(listener); return (): void => { this.listeners.delete(listener); }; }
+  private changed(): void { this.listeners.forEach((listener: () => void): void => listener()); }
+  private serial<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(operation); this.tail = result.then((): void => {}, (): void => {}); return result;
+  }
+  private native(input: string, allowMissing: boolean = false): string {
+    const path = localWorkspacePath(input);
+    const parts = path.slice(LOCAL_WORKSPACE_ROOT.length).split('/').filter((value: string): boolean => !!value);
+    let current = this.root;
+    if (!fileIo.accessSync(current)) fileIo.mkdirSync(current);
+    const rootStat = fileIo.lstatSync(current);
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('手机工作区不可用');
+    for (let i = 0; i < parts.length; i++) {
+      // listFile detects dangling symlinks too; access() alone would treat those as absent.
+      if (!fileIo.listFileSync(current).includes(parts[i])) {
+        if (allowMissing && i === parts.length - 1) return current + '/' + parts[i];
+        throw new Error('文件或目录不存在：' + path);
+      }
+      current += '/' + parts[i];
+      const stat = fileIo.lstatSync(current);
+      if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) throw new Error('不支持符号链接或特殊文件');
+      if (i < parts.length - 1 && !stat.isDirectory()) throw new Error('父路径不是目录');
+    }
+    return current;
+  }
+  private async digest(bytes: Uint8Array): Promise<string> {
+    if (!bytes.length) return 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+    const md = cryptoFramework.createMd('SHA256'); await md.update({ data: bytes });
+    let hex = ''; (await md.digest()).data.forEach((value: number): void => { hex += value.toString(16).padStart(2, '0'); });
+    return 'sha256:' + hex;
+  }
+  private bytes(path: string): Uint8Array {
+    const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
+    try {
+      const stat = fileIo.statSync(file.fd);
+      if (!stat.isFile()) throw new Error('请选择普通文件');
+      if (stat.size > LOCAL_TEXT_LIMIT) throw new Error('文本编辑上限为 256 KiB；仍可导出原文件');
+      const bytes = new Uint8Array(stat.size + 1); let offset = 0;
+      while (offset < bytes.length) {
+        const chunk = new Uint8Array(bytes.length - offset);
+        const count = fileIo.readSync(file.fd, chunk.buffer as ArrayBuffer);
+        if (!count) break; bytes.set(chunk.subarray(0, count), offset); offset += count;
+      }
+      if (offset !== stat.size) throw new Error('读取期间文件发生变化，请重试');
+      return bytes.slice(0, offset);
+    } finally { fileIo.closeSync(file); }
+  }
+  private async readNow(input: string): Promise<LocalFileDocument> {
+    const path = localWorkspacePath(input), native = this.native(path, true);
+    if (!fileIo.accessSync(native)) return { path, content: '', revision: 'missing', exists: false };
+    const bytes = this.bytes(native); let content: string;
+    try { content = bytes.length ? new util.TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decodeToString(bytes) : ''; }
+    catch (_) { throw new Error('此文件不是 UTF-8 文本，可导出后使用其他应用打开'); }
+    if (content.includes('\u0000')) throw new Error('此文件包含二进制内容，可导出原文件');
+    return { path, content, revision: await this.digest(bytes), exists: true };
+  }
+  read(path: string): Promise<LocalFileDocument> { return this.serial((): Promise<LocalFileDocument> => this.readNow(path)); }
+  private listNow(input: string, offset: number = 0, limit: number = 100): LocalDirectory {
+    const path = localWorkspacePath(input), native = this.native(path);
+    if (!fileIo.lstatSync(native).isDirectory()) throw new Error('此路径不是目录');
+    const entries: LocalFileEntry[] = [];
+    fileIo.listFileSync(native).filter((name: string): boolean => !name.startsWith('.agentgo-stage-')).forEach((name: string): void => {
+      const stat = fileIo.lstatSync(native + '/' + name);
+      if (!stat.isSymbolicLink() && (stat.isFile() || stat.isDirectory())) entries.push({ name, path: path + '/' + name, directory: stat.isDirectory(), size: stat.size });
+    });
+    entries.sort((a: LocalFileEntry, b: LocalFileEntry): number => a.directory !== b.directory ? (a.directory ? -1 : 1) : a.name.localeCompare(b.name));
+    return { path, entries: entries.slice(offset, offset + limit), total: entries.length, nextOffset: offset + limit < entries.length ? offset + limit : undefined };
+  }
+  list(path: string = LOCAL_WORKSPACE_ROOT, offset: number = 0, limit: number = 100): Promise<LocalDirectory> {
+    return this.serial(async (): Promise<LocalDirectory> => this.listNow(path, offset, limit));
+  }
+  private stage(parent: string): string { return parent + '/.agentgo-stage-' + util.generateRandomUUID(false); }
+  private writeBytes(path: string, bytes: Uint8Array): void {
+    const temp = this.stage(path.slice(0, path.lastIndexOf('/')));
+    try {
+      const file = fileIo.openSync(temp, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
+      try {
+        let offset = 0;
+        while (offset < bytes.length) {
+          const count = fileIo.writeSync(file.fd, bytes.slice(offset).buffer as ArrayBuffer);
+          if (count <= 0) throw new Error('文件写入不完整'); offset += count;
+        }
+        fileIo.fsyncSync(file.fd);
+      } finally { fileIo.closeSync(file); }
+      fileIo.renameSync(temp, path);
+    } finally { if (fileIo.accessSync(temp)) fileIo.unlinkSync(temp); }
+  }
+  private async writeNow(input: string, content: string, expectedRevision: string): Promise<LocalFileDocument> {
+    const path = localWorkspacePath(input);
+    const bytes = content.length ? new util.TextEncoder().encodeInto(content) : new Uint8Array(0);
+    if (content.includes('\u0000') || bytes.length > LOCAL_TEXT_LIMIT) throw new Error('仅支持不超过 256 KiB 的 UTF-8 文本');
+    const revision = await this.digest(bytes);
+    const current = await this.readNow(path);
+    if (current.revision !== expectedRevision) throw new Error('文件已被修改，请重新读取后合并；当前草稿已保留');
+    this.writeBytes(this.native(path, true), bytes);
+    const result: LocalFileDocument = { path, content, revision, exists: true };
+    this.changed(); return result;
+  }
+  write(path: string, content: string, revision: string): Promise<LocalFileDocument> {
+    return this.serial((): Promise<LocalFileDocument> => this.writeNow(path, content, revision));
+  }
+  edit(path: string, oldText: string, newText: string, revision: string): Promise<LocalFileDocument> {
+    return this.serial(async (): Promise<LocalFileDocument> => {
+      const current = await this.readNow(path);
+      if (!current.exists) throw new Error('文件不存在');
+      if (current.revision !== revision) throw new Error('文件已被修改，请重新读取后合并');
+      return this.writeNow(path, replaceLocalText(current.content, oldText, newText), revision);
+    });
+  }
+  mkdir(input: string): Promise<string> {
+    return this.serial(async (): Promise<string> => {
+      const path = localWorkspacePath(input), native = this.native(path, true);
+      if (fileIo.accessSync(native)) throw new Error('同名文件或目录已存在');
+      fileIo.mkdirSync(native); this.changed(); return path;
+    });
+  }
+  search(input: string, query: string, content: boolean = false): Promise<LocalFileSearch> {
+    return this.serial(async (): Promise<LocalFileSearch> => {
+      if (!query.trim()) throw new Error('请输入搜索文字');
+      const matches: LocalFileMatch[] = [], queue: string[] = [localWorkspacePath(input)];
+      let scanned = 0, skipped = 0, totalBytes = 0, truncated = false;
+      while (queue.length && scanned < 1000 && matches.length < 100 && totalBytes < 8 * 1024 * 1024) {
+        const directory = queue.shift()!;
+        const listing = this.listNow(directory, 0, 1000 - scanned);
+        if (listing.nextOffset !== undefined) truncated = true;
+        for (const entry of listing.entries) {
+          scanned++;
+          if (entry.directory) {
+            if (entry.path.split('/').length < 34) queue.push(entry.path); else truncated = true;
+          }
+          if (!content && entry.name.toLowerCase().includes(query.toLowerCase())) matches.push({ path: entry.path, directory: entry.directory });
+          if (content && !entry.directory) {
+            if (entry.size > LOCAL_TEXT_LIMIT) { skipped++; continue; }
+            totalBytes += entry.size;
+            if (totalBytes > 8 * 1024 * 1024) { truncated = true; break; }
+            try {
+              const doc = await this.readNow(entry.path), lines = doc.content.split('\n');
+              for (let i = 0; i < lines.length && matches.length < 100; i++) {
+                const index = lines[i].toLowerCase().indexOf(query.toLowerCase());
+                if (index >= 0) matches.push({ path: entry.path, line: i + 1, text: lines[i].slice(Math.max(0, index - 80), index + 240) });
+              }
+            } catch (_) { skipped++; }
+          }
+          if (matches.length >= 100) { truncated = true; break; }
+        }
+      }
+      return { matches, truncated: truncated || queue.length > 0, skipped, scanned };
+    });
+  }
+  async importFiles(directory: string): Promise<string[]> {
+    const path = localWorkspacePath(directory);
+    const uris = await new picker.DocumentViewPicker(this.context).select({ maxSelectNumber: 10 });
+    return this.serial(async (): Promise<string[]> => {
+      const imported: string[] = []; const parent = this.native(path);
+      for (const uri of uris) {
+        const name = new fileUri.FileUri(uri).name;
+        let destination = localChild(path, name), suffix = 1;
+        while (fileIo.listFileSync(parent).includes(destination.slice(destination.lastIndexOf('/') + 1))) destination = localChild(path, '(' + suffix++ + ') ' + name);
+        const source = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY), temp = this.stage(parent);
+        try {
+          const stat = fileIo.statSync(source.fd);
+          if (!stat.isFile() || stat.size > LOCAL_IMPORT_LIMIT) throw new Error(name + '：仅支持不超过 50 MiB 的普通文件');
+          await fileIo.copyFile(source.fd, temp);
+          if (fileIo.statSync(temp).size !== stat.size) throw new Error(name + '：导入不完整');
+          fileIo.renameSync(temp, this.native(destination, true)); imported.push(destination); this.changed();
+        } catch (error) { throw new Error('已导入 ' + imported.length + ' 个文件。' + (error as Error).message); }
+        finally { fileIo.closeSync(source); if (fileIo.accessSync(temp)) fileIo.unlinkSync(temp); }
+      }
+      return imported;
+    });
+  }
+  async exportFile(input: string): Promise<boolean> {
+    const path = localWorkspacePath(input);
+    const uris = await new picker.DocumentViewPicker(this.context).save({ newFileNames: [path.slice(path.lastIndexOf('/') + 1)] });
+    if (!uris.length) return false;
+    return this.serial(async (): Promise<boolean> => {
+      const source = fileIo.openSync(this.native(path), fileIo.OpenMode.READ_ONLY);
+      let output: fileIo.File | undefined;
+      try {
+        const stat = fileIo.statSync(source.fd);
+        if (!stat.isFile()) throw new Error('仅支持导出文件');
+        output = fileIo.openSync(uris[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+        await fileIo.copyFile(source.fd, output.fd);
+        if (fileIo.statSync(output.fd).size !== stat.size) throw new Error('导出不完整');
+        fileIo.fsyncSync(output.fd);
+        const saved = output; output = undefined; fileIo.closeSync(saved); return true;
+      } catch (_) { throw new Error('导出未完成，请重试；目标位置可能保留不完整文件'); }
+      finally { try { if (output) fileIo.closeSync(output); } finally { fileIo.closeSync(source); } }
+    });
+  }
+  async execute(name: string, args: AppToolArgs): Promise<string> {
+    if (name === 'list_directory') return JSON.stringify(await this.list(args.path, args.offset, args.limit));
+    if (name === 'read_file') return JSON.stringify(await this.read(args.path!));
+    if (name === 'write_file') { const doc = await this.write(args.path!, args.content!, args.expectedRevision!); return JSON.stringify({ path: doc.path, revision: doc.revision, saved: true }); }
+    if (name === 'edit_file') { const doc = await this.edit(args.path!, args.oldText!, args.newText!, args.expectedRevision!); return JSON.stringify({ path: doc.path, revision: doc.revision, saved: true }); }
+    if (name === 'create_directory') return JSON.stringify({ path: await this.mkdir(args.path!), created: true });
+    if (name === 'search_files') return JSON.stringify(await this.search(args.path ?? LOCAL_WORKSPACE_ROOT, args.query!, args.searchContent));
+    throw new Error('未知的手机文件工具');
+  }
+}

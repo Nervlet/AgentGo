@@ -13,6 +13,8 @@ import { AppBrand } from '../shared/components/AppBrand';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
 import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, MAX_IMAGE_TOTAL_SIZE, attachmentTarget, attachmentDraftFromPrompt } from '../core/workspace/TaskAttachment';
 import { SshCommandSession } from '../core/ssh/SshCommandSession';
+import { LocalWorkspaceRuntime } from '../features/workspace/service/LocalWorkspaceRuntime';
+import { LocalWorkspacePane } from '../features/workspace/components/LocalWorkspacePane';
 import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../features/workspace/service/RemoteWorkspaceRuntime';
 import { GitBranchChoices } from '../features/workspace/service/RemoteWorkspaceService';
 import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
@@ -117,6 +119,7 @@ struct Index {
   @StorageProp('workbenchNavigationBottom') private navigationBottom: number = 0;
   @StorageProp('workbenchKeyboardVisible') private keyboardVisible: boolean = false;
   @State @Watch('onFocusLayoutChanged') private toolsOpen: boolean = false;
+  private localFilesOpen: boolean = false;
   @State private terminalFocusRequest: number = 0;
   @State private terminalFocusTarget: string = '';
   // Explicit focus is independent of width; compact single-pane layout never enables it.
@@ -279,8 +282,9 @@ struct Index {
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
-    if (this.toolsOpen && activeWorkspaceTool(this.workspace())?.kind === 'ports') { this.portForwardDrafts.backRequest++; return true; }
-    if (this.toolsOpen && RemoteWorkspaceRuntime.back(this.host(), this.workspace().id, this.workspace().directory,
+    if (this.toolsOpen && isGlobalTask(this.task()) && LocalWorkspaceRuntime.controller().back()) { this.dismissKeyboard(); return true; }
+    if (this.toolsOpen && !isGlobalTask(this.task()) && activeWorkspaceTool(this.workspace())?.kind === 'ports') { this.portForwardDrafts.backRequest++; return true; }
+    if (this.toolsOpen && !isGlobalTask(this.task()) && RemoteWorkspaceRuntime.back(this.host(), this.workspace().id, this.workspace().directory,
       activeWorkspaceTool(this.workspace())?.kind ?? 'terminal')) { this.dismissKeyboard(); return true; }
     // System edge-back dismisses the workspace after its current detail and transient surfaces.
     if (this.toolsOpen) {
@@ -322,7 +326,7 @@ struct Index {
       const selected = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
       this.navigationRevealId = selected ? (isTaskDraft(selected) ? 'project-' + selected.projectId : 'task-' + selected.id) : '';
       workspaceAdded = this.ensureTaskWorkspace();
-      this.toolsOpen = this.selectedTaskId && !isGlobalTask(this.task()) ? this.workspace().toolsVisible !== false : false;
+      this.toolsOpen = this.selectedTaskId ? (isGlobalTask(this.task()) ? this.localFilesOpen : this.workspace().toolsVisible !== false) : false;
       const savedSetup = cleanSetup(data.setupDraft);
       if (savedSetup) { this.setupDraft = savedSetup; this.setupPending = true; }
     } catch (error) {
@@ -367,7 +371,7 @@ struct Index {
     this.setProjectNavigation(cleanProjectNavigation(next.projectNavigation ?? this.navigationSnapshot(), this.hosts, this.projects));
     this.selectedTaskId = next.selectedTaskId;
     this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
-    if (changedSelection) this.toolsOpen = this.selectedTaskId && !isGlobalTask(this.task()) ? this.workspace().toolsVisible !== false : false;
+    if (changedSelection) this.toolsOpen = this.selectedTaskId ? (isGlobalTask(this.task()) ? this.localFilesOpen : this.workspace().toolsVisible !== false) : false;
   }
 
   private snapshot(): PersistedWorkbench {
@@ -1520,15 +1524,17 @@ struct Index {
 
   private setToolsVisible(visible: boolean): void {
     this.resetSplitResize();
-    this.toolsOpen = visible && !isGlobalTask(this.task());
-    if (!this.task() || isGlobalTask(this.task())) return;
+    this.toolsOpen = visible;
+    if (!this.task()) return;
+    if (isGlobalTask(this.task())) { this.localFilesOpen = visible; return; }
     const workspace = this.workspace(); workspace.toolsVisible = visible; this.updateWorkspace(workspace);
   }
 
   private openTool(kind: ToolKind, createNew: boolean = false): void {
     if (kind !== 'terminal') this.dismissKeyboard();
     else ChatTextSelection.dismiss();
-    if (!this.task() || isGlobalTask(this.task()) || (kind === 'terminal' && createNew && this.host().removed)) return;
+    if (this.task() && isGlobalTask(this.task())) { this.setToolsVisible(true); return; }
+    if (!this.task() || (kind === 'terminal' && createNew && this.host().removed)) return;
     const workspace = this.workspace();
     if (kind === 'terminal' && !createNew) this.updateWorkspace(activateTool(workspace, TERMINAL_GROUP_ID));
     else {
@@ -1615,7 +1621,7 @@ struct Index {
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
       if (fromTaskSurface) { this.settingsPages = []; this.archivesOpen = false; }
-      this.dismissOverlays(); this.toolsOpen = !isGlobalTask(current) && this.workspace().toolsVisible !== false; this.saveSoon();
+      this.dismissOverlays(); this.toolsOpen = isGlobalTask(current) ? this.localFilesOpen : this.workspace().toolsVisible !== false; this.saveSoon();
     });
   }
 
@@ -1869,7 +1875,7 @@ struct Index {
     }
     this.selectedTaskId = next.selectedTaskId; this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
     if (this.ensureTaskWorkspace()) this.saveSoon();
-    this.toolsOpen = this.selectedTaskId && !isGlobalTask(this.task()) ? this.workspace().toolsVisible !== false : false;
+    this.toolsOpen = this.selectedTaskId ? (isGlobalTask(this.task()) ? this.localFilesOpen : this.workspace().toolsVisible !== false) : false;
   }
 
   private managedBaselineName: string = '';
@@ -1989,7 +1995,7 @@ struct Index {
             onContextBranches: (taskId: string) => this.loadContextBranches(taskId),
             onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => this.switchContextBranch(taskId, ref, currentRef, head),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
-            toolKind: isGlobalTask(this.task()) ? 'terminal' : activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
+            toolKind: isGlobalTask(this.task()) ? 'tree' : activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
             onToggleTools: () => this.toggleWorkspace(),
             onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: () => this.send(),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
@@ -2014,8 +2020,11 @@ struct Index {
               onResizeCancel: () => this.cancelSplitResize()
             })
           }
-          if (!isGlobalTask(this.task())) Column() {
-            ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
+          Column() {
+            if (isGlobalTask(this.task())) LocalWorkspacePane({ fullscreen: this.toolFullscreen(),
+              onReturnChat: () => this.returnToChat(), onMaximize: () => this.toggleToolFullscreen() })
+              .width(this.toolContentWidth()).height('100%')
+            else ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(),
               credentials: this.credentials, portForwardDrafts: this.portForwardDrafts,
               paneVisible: this.toolsOpen && this.workspaceVisible(),
               terminalFocusTarget: this.terminalFocusTarget, terminalFocusRequest: this.terminalFocusRequest,

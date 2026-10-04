@@ -3,6 +3,7 @@ import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 interface ToolGroup { id: string; description: string; keywords: string; }
 interface DiscoveredTool { name: string; description: string; }
 const GROUPS: ToolGroup[] = [
+  {id:'files',description:'手机工作区文件的读取、写入、编辑、目录和搜索',keywords:'file files filesystem local workspace read write edit search 手机 文件 文件夹 工作区 读取 写入 编辑 搜索'},
   {id:'mcp',description:'MCP 服务配置与外部工具发现',keywords:'mcp external tools 外部工具 外部服务'},
   {id:'sessions',description:'创建空会话、阅读、重命名、归档、置顶、停止会话',keywords:'session conversation chat 会话 对话 归档 置顶 标题 命名 pin archive'},
   {id:'projects',description:'查询机器、登记项目、创建项目',keywords:'host machine project ssh 机器 主机 项目 目录'},

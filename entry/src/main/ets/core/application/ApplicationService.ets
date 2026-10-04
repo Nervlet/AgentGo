@@ -31,6 +31,7 @@ interface MessageSummary { role: string; text: string; status?: string; tools?: 
 interface AccountSummary { id: string; provider: string; baseUrl: string; localSupported: boolean; modelCount: number; models?: AgentProviderModel[]; nextOffset?: number; }
 export interface ApplicationContext {
   jobs?: ApplicationJobOperations;
+  localFiles?: (name: string, args: AppToolArgs) => Promise<string>;
   snapshot: () => PersistedWorkbench;
   commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>;
   ready: () => boolean;
@@ -75,6 +76,10 @@ export class ApplicationService {
   async execute(name: string, args: AppToolArgs, sourceId: string, operationId: string = ''): Promise<string> {
     validateCapabilityArgs(name, args);
     this.writable();
+    if (['list_directory', 'read_file', 'write_file', 'edit_file', 'create_directory', 'search_files'].includes(name)) {
+      if (!this.context.localFiles) throw new Error('手机工作区尚未就绪');
+      return this.context.localFiles(name, args);
+    }
     if(name==='discover_tools')return discoverTools(args);
     if(name==='list_mcp_servers')return JSON.stringify(await McpService.manager().list());
     if(name==='configure_mcp_server') {

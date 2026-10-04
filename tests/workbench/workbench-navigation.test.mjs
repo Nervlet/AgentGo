@@ -138,6 +138,7 @@ function harness() {
     '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
     '../features/chat/service/AttachmentFiles': { AttachmentFiles: class { async remove() {} } },
     '../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
+    '../features/workspace/service/LocalWorkspaceRuntime': { LocalWorkspaceRuntime: { controller: () => ({ back: () => false }) } },
     '../features/workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: { dispose() {}, back: () => false, hasFileEdits: () => behavior.fileEdits === true,
       open: (...args) => { assert.ok(behavior.workspaceHandle, 'Configure a workspace handle for this operation'); calls.workspaceOpen = args; return behavior.workspaceHandle; },
       hostKey: host => JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]), detachHost: id => calls.workspaceDetaches.push(id) } },
