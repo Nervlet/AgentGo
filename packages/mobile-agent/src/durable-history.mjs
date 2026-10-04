@@ -1,0 +1,139 @@
+import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
+import { projectEntries, plain } from './durable-projection.mjs';
+
+export const HISTORY_PAGE_SIZE = 40;
+const visible = entry => (entry.model ?? []).some(message => ['user', 'assistant'].includes(message.role));
+const numeric = value => {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id < 1 || String(id) !== String(value)) throw Error('会话历史位置无效');
+  return id;
+};
+
+/** A disposable read cache, never another persisted transcript or index. */
+export function createDurableHistory(root, storage, cache = {}) {
+  let tail = [], high = 0;
+  const anchorsById = cache.anchors ??= new Map();
+  const sent = new Map();
+  async function loadTurns(requestId) {
+    if (!cache.turns) {
+      cache.turnsLoading ??= (async () => {
+        const turns = []; let cursor;
+        do {
+          const page = await storage.scanSubmissions({ conversationId: root.id }, 200, cursor, context);
+          turns.push(...page.items.filter(item => item.type === 'input' && item.entry)); cursor = page.next;
+        } while (cursor);
+        return turns.sort((a, b) => a.entry - b.entry);
+      })();
+      try { cache.turns = await cache.turnsLoading; } finally { cache.turnsLoading = undefined; }
+    }
+    if (requestId) {
+      const latest = await storage.submissionByRequest(root.id, requestId, context);
+      if (latest?.entry) {
+        let lo = 0, hi = cache.turns.length;
+        while (lo < hi) { const mid = (lo + hi) >>> 1; if (cache.turns[mid].entry < latest.entry) lo = mid + 1; else hi = mid; }
+        if (cache.turns[lo]?.entry === latest.entry) cache.turns[lo] = latest;
+        else cache.turns.splice(lo, 0, latest);
+      }
+    }
+  }
+  function project(entries, live) {
+    const messages = projectEntries(entries), turns = cache.turns;
+    for (const message of messages) {
+      const id = Number(message.piEntryId);
+      let lo = 0, hi = turns.length;
+      while (lo < hi) { const mid = (lo + hi) >>> 1; if (turns[mid].entry <= id) lo = mid + 1; else hi = mid; }
+      const turn = turns[lo - 1];
+      message.runId = turn?.requestId || 'durable-run-' + (turn?.entry ?? id);
+      for (const block of message.content ?? []) {
+        const slot = live?.tools?.find(tool => tool.callId === block.toolCallId);
+        if (block.type === 'toolCall' && slot && slot.status !== 'done') {
+          block.status = 'running'; if (slot.output) block.output = slot.output.slice(-16000);
+        }
+      }
+    }
+    return messages;
+  }
+  async function end() { return (await root.entries({}, 1, undefined, context)).items[0]?.id ?? 0; }
+  async function backward(max) {
+    const entries = []; let cursor, count = 0, bytes = 0;
+    do {
+      const page = await root.entries({ maxEntryId: max }, 10, cursor, context);
+      for (const entry of page.items) {
+        entries.push(entry); bytes += JSON.stringify(entry.model ?? []).length; if (visible(entry)) count++;
+        // A visible entry starts its tool round. Its newer result entries are already in this page.
+        if (visible(entry) && (count >= HISTORY_PAGE_SIZE || bytes >= 1024 * 1024)) return entries.reverse();
+      }
+      cursor = page.next;
+    } while (cursor);
+    return entries.reverse();
+  }
+  async function forward(min, max) {
+    const entries = []; let count = 0, bytes = 0, span = 512;
+    // Pi scans newest first. Bounded ID ranges allow forward paging without walking the newer transcript.
+    for (let from = min; from <= max;) {
+      const to = Math.min(max, from + span - 1), chunk = []; let cursor;
+      do { const page = await root.entries({ minEntryId: from, maxEntryId: to }, 10, cursor, context); chunk.push(...page.items); cursor = page.next; } while (cursor);
+      for (const entry of chunk.reverse()) {
+        if (visible(entry)) { if (count >= HISTORY_PAGE_SIZE || (count && bytes >= 1024 * 1024)) return entries; count++; }
+        entries.push(entry); bytes += JSON.stringify(entry.model ?? []).length;
+      }
+      from = to + 1; span = chunk.length ? 512 : Math.min(span * 2, Number.MAX_SAFE_INTEGER);
+    }
+    return entries;
+  }
+  async function describe(entries, latest, messages) {
+    const first = entries[0]?.id, last = entries.at(-1)?.id;
+    const before = first > 1 && (await root.entries({ maxEntryId: first - 1 }, 1, undefined, context)).items.length ? String(first) : undefined;
+    const after = last && last < latest ? String(last) : undefined;
+    return { before, after, revision: String(latest), total: before || after ? undefined : messages.length };
+  }
+  async function page({ direction = 'latest', cursor, entryId, requestId, live } = {}) {
+    await loadTurns(requestId); const latest = await end();
+    let entries;
+    if (direction === 'before') entries = await backward(numeric(cursor) - 1);
+    else if (direction === 'after' || direction === 'around') entries = await forward(numeric(direction === 'around' ? entryId : cursor) + (direction === 'after' ? 1 : 0), latest);
+    else entries = latest ? await backward(latest) : [];
+    const messages = project(entries, live);
+    return { messages, history: await describe(entries, latest, messages) };
+  }
+  async function delta(requestId, live) {
+    await loadTurns(requestId); const latest = await end();
+    if (!high) tail = latest ? await backward(latest) : [];
+    else if (latest > high) {
+      const added = []; let cursor;
+      do { const page = await root.entries({ minEntryId: high + 1, maxEntryId: latest }, 10, cursor, context); added.push(...page.items); cursor = page.next; } while (cursor);
+      tail.push(...added.reverse());
+    }
+    high = latest;
+    // Send every new entry even when one checkpoint advances beyond the retained tail.
+    const all = project(tail, live), messages = [];
+    let count = 0, first = 0, bytes = 0;
+    for (let i = tail.length - 1; i >= 0; i--) {
+      bytes += JSON.stringify(tail[i].model ?? []).length;
+      if (visible(tail[i]) && (++count >= HISTORY_PAGE_SIZE || bytes >= 1024 * 1024)) { first = i; break; }
+    }
+    tail = tail.slice(first);
+    for (const message of all) { const json = JSON.stringify(message); if (sent.get(message.id) !== json) { messages.push(message); sent.set(message.id, json); } }
+    const entries = new Set(tail.map(entry => String(entry.id))), retained = all.filter(message => entries.has(message.piEntryId));
+    const ids = new Set(retained.map(message => message.id));
+    for (const id of sent.keys()) if (!ids.has(id)) sent.delete(id);
+    return { messages, history: await describe(tail, latest, retained) };
+  }
+  async function navigation(requestId, offset = 0, revision) {
+    if (!Number.isSafeInteger(offset) || offset < 0) throw Error('会话导航位置无效');
+    await loadTurns(requestId);
+    const latest = revision === undefined ? await end() : numeric(revision);
+    const anchors = [], ids = cache.turns.flatMap(turn => [turn.entry, turn.answer].filter(id => id && id <= latest));
+    for (const id of ids.slice(offset, offset + 400)) {
+      if (!anchorsById.has(id)) {
+        const stored = await storage.entry(root.id, id, context);
+        const message = stored?.entry.model?.find(item => item.role === 'user' || item.role === 'assistant'); if (!message) throw Error('会话导航记录缺失');
+        const text = plain(message.content).slice(0, 512);
+        anchorsById.set(id, { piEntryId: String(id), role: message.role, text, preview: text, createdAt: new Date(message.timestamp ?? 0).toISOString() });
+      }
+      anchors.push({ ...anchorsById.get(id), messageIndex: offset + anchors.length });
+    }
+    return { revision: String(latest), total: ids.length, anchors, nextOffset: offset + anchors.length, hasMore: offset + anchors.length < ids.length };
+  }
+  return { page, delta, navigation, async latestSubmission() { await loadTurns(); const last = cache.turns.at(-1); return last ? storage.submission(last.id, context) : undefined; } };
+}

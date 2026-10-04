@@ -1969,8 +1969,10 @@ struct Index {
       Row() {
         Column() {
           ConversationPane({ history: this.agentView.snapshot?.history,
-            onHistory: (taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string) => AgentRuntime.manager().loadHistory(taskId, direction, entryId),
-            onNavigation: (taskId: string) => AgentRuntime.manager().readNavigation(taskId),
+            onHistory: (taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string) => isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId)) ?
+              LocalAgentRuntime.manager().loadHistory(taskId, direction, entryId) : AgentRuntime.manager().loadHistory(taskId, direction, entryId),
+            onNavigation: (taskId: string) => isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId)) ?
+              LocalAgentRuntime.manager().readNavigation(taskId) : AgentRuntime.manager().readNavigation(taskId),
             onReadDetail: (taskId: string, ref: string, field: string, offset: number) => AgentRuntime.manager().readDetail(taskId, ref, field, offset),
             agentStatus: this.agentView.status, agentError: this.agentView.error,
             agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy,

@@ -7,6 +7,12 @@ import { AssistantMessageEventStream } from '@earendil-works/pi-ai';
 const scope = { taskId: 'global-test', runId: 'run-test' };
 const tick = () => new Promise(r => setTimeout(r, 0));
 
+function projected(packets) {
+ const messages=new Map();
+ for(const packet of packets)if(packet.kind==='projection')for(const message of JSON.parse(packet.context).messages)messages.set(message.id,message);
+ return [...messages.values()];
+}
+
 test('native Fetch streams UTF-8 before completion and respects status/headers', async () => {
   const sent = []; const t = createNativeFetch(v => sent.push(v), scope);
   const pending = t.fetch('https://model.example/v1', { method: 'POST', body: '{}' }); await tick();
@@ -42,7 +48,7 @@ test('global Pi orchestrates App tools in QuickJS and persists nested tasks befo
  const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));
  const children=packets.filter(p=>p.kind==='tool');assert.equal(children.length,2);assert.ok(children.every(p=>/^durable-\d+$/.test(p.toolCallId)));assert.notEqual(children[0].toolCallId,children[1].toolCallId);
  assert.ok(packets.slice(0,packets.findIndex(p=>p.kind==='tool')).some(p=>p.kind==='storage'&&p.action==='commit'));
- const final=JSON.parse(packets.filter(p=>p.kind==='projection').at(-1).context);assert.ok(final.flatMap(m=>m.content??[]).some(b=>b.toolCallId==='script'&&b.status==='completed'));
+ const final=projected(packets);assert.ok(final.flatMap(m=>m.content??[]).some(b=>b.toolCallId==='script'&&b.status==='completed'));
 });
 test('actual Pi Agent executes native tool, persists before mutation, then continues the model',async()=>{
   const packets=[];let turns=0;let runtime;let finish;
@@ -56,7 +62,7 @@ test('actual Pi Agent executes native tool, persists before mutation, then conti
   const end=await completed;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,2);
   const tool=packets.findIndex(p=>p.kind==='tool');assert.ok(tool>0);assert.ok(packets.slice(0,tool).some(p=>p.kind==='storage'&&p.action==='commit'));
   assert.equal(packets.filter(p=>p.kind==='tool').length,1);assert.ok(packets.some(p=>p.type==='tool.completed'));
-  const context=JSON.parse(packets.filter(p=>p.kind==='projection').at(-1).context);
+  const context=projected(packets);
   assert.ok(context.flatMap(m=>m.content??[]).some(b=>b.toolCallId==='list-1'&&b.status==='completed'));
 });
 test('actual Pi validation rejects invalid native tool arguments without invoking business service',async()=>{
@@ -208,7 +214,7 @@ test('Durable completes beyond 20 model requests and 80 tool calls and retains h
  assert.equal((await first).type,'run.completed');await tick();
  assert.equal(requests,22);assert.equal(packets.filter(p=>p.kind==='tool').length,84);
  assert.equal(new Set(packets.filter(p=>p.kind==='tool').map(p=>p.toolCallId)).size,84);
- const context=packets.filter(p=>p.kind==='projection').at(-1).context;
+ const context=JSON.stringify(projected(packets));
  assert.equal(JSON.parse(context).flatMap(m=>m.content??[]).filter(b=>b.type==='toolCall'&&b.status==='completed').length,21);
  assert.match(context,/all targets checked/);
  followup=true;const second=new Promise(r=>finish=r);
@@ -217,7 +223,7 @@ test('Durable completes beyond 20 model requests and 80 tool calls and retains h
  assert.equal(packets.filter(p=>p.kind==='tool').length,84);
 });
 
-test('Pi hard exits remain failed or stopped without retrying native tools', {timeout:10000}, async()=>{
+test('Pi submission state treats provider hard exits as failures without retrying native tools', {timeout:10000}, async()=>{
  for(const reason of ['error','aborted']){
   let runtime,finish,requests=0;const packets=[];const done=new Promise(r=>finish=r);
   runtime=createPhoneRuntime(p=>{
@@ -228,7 +234,7 @@ test('Pi hard exits remain failed or stopped without retrying native tools', {ti
    const s=new AssistantMessageEventStream();queueMicrotask(()=>{s.push({type:'error',reason,error:message});s.end(message);});return s;
   }}});
   runtime.receive({...scope,runId:reason,kind:'start',prompt:'hello',selection:{provider:'test',modelId:'fake'}});
-  const end=await done;assert.equal(end.type,reason==='error'?'run.failed':'run.stopped');
+  const end=await done;assert.equal(end.type,'run.failed');assert.match(end.data.message,/synthetic/);
   assert.equal(requests,1);assert.equal(packets.filter(p=>p.kind==='tool').length,0);
  }
 });
@@ -262,6 +268,31 @@ test('Pi exposes only Codemode across discovery and new prompts, with all App to
  assert.equal(packets.filter(p=>p.kind==='tool'&&p.name==='create_session').length,1);
  second=true;const again=new Promise(r=>finish=r);
  runtime.receive({...scope,runId:'second',kind:'start',prompt:'hello',selection:{provider:'test',modelId:'fake'}});await again;assert.deepEqual(seen.at(-1),['codemode']);
+});
+
+test('history reads share the active Pi owner and finish safely as the model completes', {timeout:10000}, async () => {
+ let runtime, started, completeModel, completed, viewing, completeOnRead = false;
+ const packets = [], began = new Promise(resolve => started = resolve), ended = new Promise(resolve => completed = resolve);
+ runtime = createPhoneRuntime(packet => {
+  packets.push(packet);
+  if (completeOnRead && packet.kind === 'storage') { completeOnRead = false; completeModel(); }
+  if (packet.kind === 'session.result') viewing(packet);
+  if (packet.type?.startsWith('run.')) completed(packet);
+ }, {models:{getModel:() => model, streamSimple:() => {
+  const s = new AssistantMessageEventStream(), message = answer([{type:'text',text:'answer'}]);
+  completeModel = () => {s.push({type:'done',reason:'stop',message});s.end(message);};
+  started(); return s;
+ }}});
+ runtime.receive({...scope,kind:'start',requestId:'canonical-request',prompt:'question',selection:{provider:'test',modelId:'fake'}}); await began;
+ const access = runId => new Promise(resolve => { viewing = resolve; runtime.receive({taskId:scope.taskId,runId,kind:'session',requestId:'canonical-request'}); });
+ const active = await access('view-active'); assert.equal(active.error, undefined);
+ const first = JSON.parse(active.context); assert.equal(first.execution.status, 'running'); assert.equal(first.messages[0].runId, 'canonical-request');
+ completeOnRead = true; const overlapping = await access('view-finishing'); assert.equal(overlapping.error, undefined);
+ assert.equal((await ended).type, 'run.completed');
+ assert.equal(packets.filter(packet => packet.kind === 'storage' && packet.action === 'open').length, 1);
+ const finished = await access('view-idle'); assert.equal(finished.error, undefined);
+ const view = JSON.parse(finished.context); assert.equal(view.execution.status, 'idle'); assert.equal(view.execution.requestStatus, 'done');
+ assert.equal(view.messages.length, 2); assert.equal(view.messages[1].text, 'answer'); assert.equal(view.messages[1].runId, 'canonical-request');
 });
 
 test('actual Pi pauses a streaming turn and resumes from SQLite without duplicating the prompt', {timeout:10000}, async()=>{

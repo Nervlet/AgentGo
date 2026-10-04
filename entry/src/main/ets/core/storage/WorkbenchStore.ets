@@ -125,6 +125,7 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     typeof task.reviewed === 'boolean' &&
     (task.unreadReplyId === undefined || (typeof task.unreadReplyId === 'string' && task.unreadReplyId.length > 0 && task.unreadReplyId.length <= 512 &&
       ((task.scope !== 'global' && /^agent-pi-[A-Za-z0-9_-]{1,100}$/.test(task.unreadReplyId)) ||
+        (task.scope === 'global' && /^agent-durable-entry-[1-9]\d*-\d+$/.test(task.unreadReplyId)) ||
         task.messages.some((message: ChatMessage) => message.id === task.unreadReplyId && message.role === 'assistant')))) &&
     (task.agentRunId === undefined || (typeof task.agentRunId === 'string' && task.agentRunId.length > 0 && task.agentRunId.length <= 512)) &&
     (task.lastSentOrder === undefined || (Number.isSafeInteger(task.lastSentOrder) && task.lastSentOrder > 0)) &&
@@ -246,7 +247,9 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
     };
   });
   const tasks: TaskSession[] = state.tasks.map((task: TaskSession): TaskSession => {
-    const messages: ChatMessage[] = task.messages.map((message: ChatMessage): ChatMessage => {
+    // The complete phone transcript belongs to Pi; Preferences holds only a bounded first-frame cache.
+    const cached = task.scope === 'global' ? task.messages.slice(-40) : task.messages;
+    const messages: ChatMessage[] = cached.map((message: ChatMessage): ChatMessage => {
       return { id: message.id, role: message.role, text: message.text, time: message.time,
         runId: message.runId, piEntryId: message.piEntryId, images: copyAgentImages(message.images), content: copyAgentContent(message.content), status: message.status, error: message.error };
     });

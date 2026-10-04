@@ -1,5 +1,5 @@
 import { McpServerInfo } from '../../mcp/McpService';
-import { AgentEventData, AgentModel, AgentSnapshot } from '../AgentProtocol';
+import { AgentEventData, AgentModel, AgentMessage, AgentHistory, AgentNavigation } from '../AgentProtocol';
 import { LocalStorageRequest } from './LocalDurableStorage';
 export interface AppToolArgs {
   path?: string; oldText?: string; newText?: string; searchContent?: boolean;
@@ -16,16 +16,23 @@ export interface LocalAgentPacket extends LocalStorageRequest {
   title?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs; result?: string; error?: boolean; serverId?: string; expectedRevision?: string;
   url?: string; method?: string; headers?: Record<string, string>; body?: string;
 }
-export interface LocalToolReceipt { id: string; kind?: string; state: 'started' | 'completed'; result?: string; error?: boolean; serverId?: string; expectedRevision?: string; }
+export interface LocalToolReceipt { id: string; state: 'started' | 'completed'; result?: string; error?: boolean; }
 export interface LocalResume { originRunId: string; prompt: string; paused: boolean; }
 export interface LocalAgentRecord {
-  version: number; taskId: string; accountId: string; modelId: string; thinkingLevel: string;
-  snapshot: AgentSnapshot; receipts: LocalToolReceipt[]; resume?: LocalResume; abortPending?: boolean; durableReady?: boolean;
+  taskId: string; receipts: LocalToolReceipt[]; resume?: LocalResume; abortPending?: boolean; durableReady?: boolean;
 }
-export interface LocalAgentCommand {
+export interface LocalExecutionState { status: string; requestStatus?: string; reason?: string; }
+export interface LocalHistoryPatch { messages: AgentMessage[]; history: AgentHistory; execution: LocalExecutionState; }
+export interface LocalDurableView {
+  accountId: string; provider: string; modelId: string; thinkingLevel: string;
+  messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation;
+  execution: LocalExecutionState; retiredReceipts: string[];
+}
+export interface LocalViewQuery { direction?: 'before' | 'after' | 'latest' | 'around'; cursor?: string; entryId?: string; navigation?: boolean; offset?: number; stopOnly?: boolean; }
+export interface LocalAgentCommand extends LocalViewQuery {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
   mcpServers?: McpServerInfo[]; title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean;
-  requestId?: string; abortPrevious?: boolean;
+  requestId?: string; abortPrevious?: boolean; accountId?: string; receiptIds?: string[];
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }
 export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string, operationId?: string) => Promise<string>;

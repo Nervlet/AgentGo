@@ -7,7 +7,7 @@ import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const state=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
 const plain=v=>JSON.parse(JSON.stringify(v));const tick=()=>new Promise(r=>setTimeout(r,0));
-function harness(initial=new Map()) {
+function harness(initial=new Map(), durableViews=new Map()) {
   const records=new Map(initial),commands=[],views=[],http=[];
   const account={id:'a',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'hidden',updatedAt:1};
   let failSave=false; const instructions={content:"",error:undefined};
@@ -17,16 +17,33 @@ function harness(initial=new Map()) {
     '../AgentAccountRuntime':{AgentAccountRuntime:{credentialForConnection:async()=>({apiKey:'secret-never-in-packet',authType:account.authType,accountId:account.oauth?.accountId,expiresAt:account.oauth?.expiresAt}),store:()=>({list:async()=>[account],readKeyForConnection:async()=> 'secret-never-in-packet'})}},
     '../../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{read:async()=>{if(instructions.error)throw instructions.error;return {content:instructions.content};}}},
     '../../instructions/MachineInstructionsModels':{resolveInstructionsTarget:()=>({targetId:'local'})},
-    '../AgentState':state,'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalDurableStorage':{LocalDurableStorage:class{async closeAll(){}async remove(){}async request(){return '';}}},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
+    '../AgentState':state,'./LocalAgentProjection':loadEts('entry/src/main/ets/core/agent/local/LocalAgentProjection.ets'),'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalDurableStorage':{LocalDurableStorage:class{async closeAll(){}async remove(){}async request(){return '';}}},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
     '../../mcp/McpService':{McpService:{manager:()=>({list:async()=>[]})}},
     '../../mcp/McpHttp':{McpHttp:class {cancelRun(){}cancel(){}}},
     './LocalToolScheduler':loadEts('entry/src/main/ets/core/agent/local/LocalToolScheduler.ets'),
     '../../application/CapabilityDefinitions':loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets'),
     './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key:plain(key)});}}}
   },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
-  module.LocalAgentRuntime.configure({});const runtime=module.LocalAgentRuntime.manager();runtime.attach(async command=>commands.push(plain(command)),()=>{});runtime.subscribe(view=>views.push(plain(view)));
+  module.LocalAgentRuntime.configure({});const runtime=module.LocalAgentRuntime.manager();runtime.attach(async command=>{
+    commands.push(plain(command));
+    if(command.kind==='session') {
+      const saved=durableViews.get(command.taskId)??{accountId:'',provider:'',modelId:'',thinkingLevel:'',messages:[],history:{total:0,revision:'0'},execution:{status:'idle'},retiredReceipts:[]};
+      if(command.selection)Object.assign(saved,{...command.selection,accountId:command.accountId});
+      if(command.stopOnly)saved.execution={status:'interrupted',requestStatus:'unanswered',reason:'aborted'};
+      durableViews.set(command.taskId,plain(saved));
+      await runtime.handle(JSON.stringify({kind:'durable.ready',taskId:command.taskId,runId:command.runId,id:'initialized'}));
+      const failure=commands.at(-1).error;
+      await runtime.handle(JSON.stringify({...command,kind:'session.result',context:JSON.stringify(saved),error:!!failure,result:failure}));
+    }
+    if(command.kind==='start') {
+      const saved=durableViews.get(command.taskId);
+      const id='durable-'+command.requestId;
+      if(saved)saved.execution={status:'running',requestStatus:'placed'};
+      if(saved&&!saved.messages.some(m=>m.id===id))saved.messages.push({id,piEntryId:String(saved.messages.length+1),runId:command.requestId,role:'user',text:command.prompt,content:[{type:'text',text:command.prompt}],createdAt:new Date().toISOString(),status:'completed'});
+    }
+  },()=>{});runtime.subscribe(view=>views.push(plain(view)));
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
-  return {runtime,task,records,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){await tick();task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
+  return {runtime,task,records,durableViews,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){await tick();task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
 test('global lifecycle exposes a paused flag independently of translated status and clears it after stop', async () => {
   const h = harness(); let allowed = true; h.runtime.setExecutionPolicy(() => allowed, () => {});
@@ -44,6 +61,57 @@ test('global runtime starts with no SSH and never puts credentials in its JS com
   await assert.rejects(h.runtime.send(h.task),/执行中/);
   await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}}));
   assert.equal(h.runtime.view(h.task.id).snapshot.status,'idle');
+});
+
+test('idle history and model selection reload from Pi with only delivery state in the native JSON', async()=>{
+  const h=harness();const start=await h.start();
+  await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}}));
+  h.durableViews.get(h.task.id).execution={status:'idle',requestStatus:'done'};
+  const record=h.records.get(h.task.id);
+  assert.deepEqual(Object.keys(record).sort(),['durableReady','receipts','taskId']);
+  const restored=harness(h.records,h.durableViews);restored.runtime.open(h.task);await tick();await tick();
+  const view=restored.runtime.view(h.task.id);
+  assert.equal(view.accountId,'a');assert.equal(view.modelId,'deepseek-flash');assert.equal(view.snapshot.messages[0].text,'查询项目');
+  assert.equal(view.busy,false);assert.equal(restored.commands.some(c=>c.kind==='start'),false);assert.equal(restored.http.length,0);
+});
+
+test('Pi completion settles a lost native terminal event without resubmission and only retires confirmed receipts', async () => {
+  const h = harness(); await h.start();
+  h.records.get(h.task.id).receipts = [{id:'durable-12',state:'completed',result:'done'}, {id:'durable-13',state:'started'}];
+  Object.assign(h.durableViews.get(h.task.id), {execution:{status:'idle',requestStatus:'done'},retiredReceipts:['durable-12']});
+  const restored = harness(h.records, h.durableViews); restored.runtime.open(h.task); await tick(); await tick();
+  assert.equal(restored.commands.some(command => command.kind === 'start'), false);
+  assert.equal(restored.records.get(h.task.id).resume, undefined); assert.equal(restored.runtime.view(h.task.id).snapshot.status, 'idle');
+  assert.deepEqual(restored.records.get(h.task.id).receipts, [{id:'durable-13',state:'started'}]);
+});
+
+test('a paused task can be stopped and durably acknowledged with no usable model account', async () => {
+  const h = harness(), start = await h.start(); h.runtime.setForeground(false); h.account.id = 'removed-account';
+  await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.paused',data:{}})); await tick(); await tick();
+  h.runtime.stop(h.task.id); await tick(); await tick();
+  assert.equal(h.commands.filter(command => command.kind === 'start').length, 1);
+  assert.ok(h.commands.some(command => command.kind === 'session' && command.stopOnly));
+  assert.equal(h.records.get(h.task.id).abortPending, false); assert.equal(h.records.get(h.task.id).resume, undefined);
+  assert.equal(h.runtime.view(h.task.id).snapshot.status, 'interrupted');
+});
+
+test('native tool receipts remain until the matching Pi commit acknowledgement', async () => {
+  const h = harness(), start = await h.start(); h.runtime.setTools(async () => 'done');
+  for (const id of ['durable-12', 'durable-13']) await h.runtime.handle(JSON.stringify({...start,kind:'tool',id:'invoke-' + id,toolCallId:id,name:'find_targets',args:{}}));
+  assert.equal(h.records.get(h.task.id).receipts.length, 2);
+  await h.runtime.handle(JSON.stringify({...start,kind:'tool.committed',id:'commit',toolCallId:'durable-12'}));
+  assert.deepEqual(h.records.get(h.task.id).receipts.map(receipt => receipt.id), ['durable-13']);
+  Object.assign(h.durableViews.get(h.task.id), {execution:{status:'idle',requestStatus:'done'},retiredReceipts:['durable-13']});
+  await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.completed',data:{}})); await tick(); await tick();
+  assert.deepEqual(h.records.get(h.task.id).receipts, [], 'a missed live acknowledgement is collected after Pi closes the run');
+});
+
+test('model choices persist before the first prompt without storing duplicate selection fields in JSON',async()=>{
+ const h=harness();await tick();await h.runtime.selectModel(h.task.id,'a','deepseek-flash');
+ assert.equal(h.commands.some(c=>c.kind==='start'),false);
+ assert.deepEqual(Object.keys(h.records.get(h.task.id)).sort(),['durableReady','receipts','taskId']);
+ const restored=harness(h.records,h.durableViews);restored.runtime.open(h.task);await tick();await tick();
+ assert.equal(restored.runtime.view(h.task.id).accountId,'a');assert.equal(restored.runtime.view(h.task.id).modelId,'deepseek-flash');
 });
 
 test('Codex global session sends only a public account reference into Pi and resolves each HTTP credential natively',async()=>{
@@ -94,9 +162,9 @@ test('failed native receipt persistence blocks mutation and stopped runs reject 
 });
 test('reopening an admitted run preserves history and resumes without a duplicate user prompt',async()=>{
   const h=harness();const start=await h.start();
-  const restarted=harness(h.records);const restored=restarted.runtime.open(h.task);
-  assert.equal(restored.snapshot.status,'interrupted');assert.equal(restored.snapshot.activeRunId,null);assert.equal(restored.error,'');
-  assert.equal(restarted.records.get(h.task.id).snapshot.messages[0].text,'查询项目');assert.equal(restarted.records.get(h.task.id).context,undefined);assert.equal(restarted.commands.length,0);await tick();await tick();assert.equal(restarted.commands.filter(c=>c.kind==='start').length,1);assert.equal(restarted.commands.find(c=>c.kind==='start').resume,true);
+  const restarted=harness(h.records,h.durableViews);const restored=restarted.runtime.open(h.task);
+  assert.equal(restored.snapshot,undefined);assert.equal(restored.error,'');
+  assert.equal(restarted.durableViews.get(h.task.id).messages[0].text,'查询项目');assert.equal(restarted.records.get(h.task.id).context,undefined);assert.equal(restarted.commands.length,0);await tick();await tick();assert.equal(restarted.commands.filter(c=>c.kind==='start').length,1);assert.equal(restarted.commands.find(c=>c.kind==='start').resume,true);
 });
 test('native HTTP only runs for current run/account and settings changes invalidate in-flight credentials',async()=>{
   const h=harness();const start=await h.start();h.account.updatedAt=2;
@@ -111,8 +179,20 @@ test('missing raw context never replaces existing visible conversation history',
  assert.throws(()=>h.runtime.open(task),/上下文文件缺失/);assert.equal(task.messages[0].text,'保留');
 });
 test('model selection restores previous state after persistence failure',async()=>{
- const h=harness();h.failSave();await assert.rejects(h.runtime.selectModel(h.task.id,'a','deepseek-flash'),/disk full/);
+ const h=harness();await tick();h.failSave();await assert.rejects(h.runtime.selectModel(h.task.id,'a','deepseek-flash'),/disk full/);
  assert.equal(h.runtime.view(h.task.id).accountId,'');assert.equal(h.runtime.view(h.task.id).modelId,'');
+});
+test('a paused run with a missing account can repair its model and continue the original submission',async()=>{
+ const h=harness();let allowed=true;h.runtime.setExecutionPolicy(()=>allowed,()=>{});const start=await h.start();
+ h.runtime.setForeground(false);allowed=false;h.runtime.executionChanged(false);
+ await h.runtime.handle(JSON.stringify({...start,kind:'event',type:'run.paused',data:{}}));
+ h.account.id='replacement-account';allowed=true;h.runtime.setForeground(true);await tick();
+ assert.match(h.runtime.view(h.task.id).error,/重新选择模型服务/);
+ await h.runtime.selectModel(h.task.id,'replacement-account','deepseek-flash');await tick();
+ const resumed=h.commands.filter(c=>c.kind==='start').at(-1);
+ assert.equal(resumed.requestId,start.requestId);assert.equal(resumed.resume,true);assert.notEqual(resumed.runId,start.runId);
+ assert.equal(h.runtime.view(h.task.id).error,'');
+ await assert.rejects(h.runtime.selectModel(h.task.id,'replacement-account','deepseek-flash'),/执行中/);
 });
 
 test('each local turn reloads machine instructions before accepting the draft',async()=>{
@@ -132,7 +212,7 @@ test('each local turn reloads machine instructions before accepting the draft',a
   h.task.messages=h.runtime.view(h.task.id).snapshot.messages;const pending=h.runtime.generateTitle(h.task);await tick();await tick();const name=h.commands.find(c=>c.kind==='name');assert.ok(name);assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);assert.match(name.context,/登录/);
   await h.runtime.handle(JSON.stringify({kind:'http',taskId:h.task.id,runId:name.runId,id:name.runId+'-http-1',url:'https://api.deepseek.com/chat/completions',method:'POST'}));assert.equal(h.http.length,1);assert.equal(h.http[0].key.apiKey,'secret-never-in-packet');
   await h.runtime.handle(JSON.stringify({...name,kind:'name.result',title:'修复登录超时'}));assert.equal(await pending,'修复登录超时');
-  await h.runtime.syncTitle({...h.task,title:'修复登录超时',titleSource:'auto',titleRevision:1});assert.equal(h.records.get(h.task.id).snapshot.titleRevision,1);
+  await h.runtime.syncTitle({...h.task,title:'修复登录超时',titleSource:'auto',titleRevision:1});assert.equal(h.runtime.view(h.task.id).snapshot.titleRevision,1);
   assert.ok(!JSON.stringify([...h.records.values(),h.commands,h.views]).includes('secret-never-in-packet'));
  });
  test('manual title synchronization cancels background naming and discards late native results',async()=>{
@@ -158,7 +238,7 @@ test('switching apps keeps native HTTP and tools active while the system executi
 test('quota expiry persists a pause and foreground resumes without adding a second user message',async()=>{const h=harness();let allowed=true;h.runtime.setExecutionPolicy(()=>allowed,()=>{});const start=await h.start();h.runtime.setForeground(false);allowed=false;h.runtime.executionChanged(false);assert.equal(h.commands.at(-1).kind,'pause');assert.equal(h.records.get(h.task.id).resume.paused,true);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:start.runId,type:'run.paused',data:{}}));assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);allowed=true;h.runtime.setForeground(true);await tick();await tick();const resumed=h.commands.filter(c=>c.kind==='start').at(-1);assert.equal(resumed.resume,true);assert.notEqual(resumed.runId,start.runId);assert.equal(h.runtime.view(h.task.id).snapshot.messages.filter(m=>m.role==='user').length,1);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:resumed.runId,type:'run.completed',data:{}}));assert.equal(h.records.get(h.task.id).resume,undefined);});
 test('native recovery preserves pending mutations for Durable reconciliation and blocks replay at the executor',async()=>{
  const h=harness();await h.start();const record=h.records.get(h.task.id);record.receipts=[{id:'durable-42',state:'started'}];
- const restored=harness(h.records);restored.runtime.open(h.task);await tick();await tick();
+ const restored=harness(h.records,h.durableViews);restored.runtime.open(h.task);await tick();await tick();
  const resumed=restored.commands.find(command=>command.kind==='start');assert.ok(resumed);assert.equal(resumed.requestId,record.resume.originRunId);
  let calls=0;restored.runtime.setTools(async()=>{calls++;return 'unexpected';});
  await restored.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:resumed.runId,id:'retry',toolCallId:'durable-42',name:'archive_session',args:{sessionId:'x',archived:true}}));
@@ -172,13 +252,13 @@ test('cold launch restores an accepted prompt even before sidebar messages or Du
  const h=harness();const first=await h.start();
  await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:first.runId,type:'run.completed',data:{}}));
  h.task.draft='new question';await h.runtime.send(h.task);
- const restored=harness(h.records);restored.runtime.restoreTasks([{...h.task,messages:[]}]);await tick();await tick();
+ const restored=harness(h.records,h.durableViews);restored.runtime.restoreTasks([{...h.task,messages:[]}]);await tick();await tick();
  const starts=restored.commands.filter(c=>c.kind==='start');assert.equal(starts.length,1);assert.equal(starts[0].resume,true);
- assert.equal(starts[0].prompt,'new question');assert.equal(starts[0].requestId,h.commands.filter(c=>c.kind==='start').at(-1).requestId);assert.equal(starts[0].context,undefined);assert.equal(starts[0].receipts,undefined);assert.equal(restored.records.get(h.task.id).snapshot.messages.filter(m=>m.role==='user').length,2);
+ assert.equal(starts[0].prompt,'new question');assert.equal(starts[0].requestId,h.commands.filter(c=>c.kind==='start').at(-1).requestId);assert.equal(starts[0].context,undefined);assert.equal(starts[0].receipts,undefined);assert.equal(restored.runtime.view(h.task.id).snapshot.messages.filter(m=>m.role==='user').length,2);
  restored.runtime.restoreTasks([{...h.task,messages:[]}]);restored.runtime.receive(JSON.stringify({kind:'ready'}));await tick();assert.equal(restored.commands.filter(c=>c.kind==='start').length,1);
 });
 test('cold launch does not resume explicitly stopped or archived conversations',async()=>{
  const h=harness();await h.start();h.runtime.stop(h.task.id);
- const stopped=harness(h.records);stopped.runtime.restoreTasks([{...h.task,messages:[]}]);await tick();await tick();assert.equal(stopped.commands.filter(c=>c.kind==='start').length,0);
- const a=harness();await a.start();const archived=harness(a.records);archived.runtime.restoreTasks([{...a.task,archived:true}]);await tick();assert.equal(archived.commands.filter(c=>c.kind==='start').length,0);
+ const stopped=harness(h.records,h.durableViews);stopped.runtime.restoreTasks([{...h.task,messages:[]}]);await tick();await tick();assert.equal(stopped.commands.filter(c=>c.kind==='start').length,0);
+ const a=harness();await a.start();const archived=harness(a.records,a.durableViews);archived.runtime.restoreTasks([{...a.task,archived:true}]);await tick();assert.equal(archived.commands.filter(c=>c.kind==='start').length,0);
 });

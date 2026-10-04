@@ -2,13 +2,14 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { Harness, createRegistry, defineExtension, defineTool, defineTask, defineDoc, watchEvents } from '@earendil-works/pi-durable';
 import { createCodemode, codemodeDefinition } from './codemode.mjs';
 import manifest from '../../application/capabilities.json' with { type: 'json' };
+import { createDurableReader } from './durable-view.mjs';
 
 const policies = new Map(manifest.capabilities.map(tool => [tool.name, tool]));
 const ScriptState = defineDoc({ kind: 'agentgo.codemode', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf', initial: () => ({ values: {} }) });
 const textResult = text => ({ content: [{ type: 'text', text }] });
 
 /** One durable owner for a phone conversation. UI and HTTP transports are injected by the host. */
-export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, event = () => {}, report = () => {} }) {
+export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, retire = async () => {}, event = () => {}, report = () => {} }) {
   const registry = createRegistry();
   let root, stream, closing;
   const listeners = new Set();
@@ -33,6 +34,8 @@ export async function openDurableSession({ storage, models, selection, instructi
       result = { text: error.message || '工具调用失败', error: true };
     }
     await settle(runtime, result, taskContext);
+    // The Pi outcome is durable before the host may remove its native operation receipt.
+    await retire(operationId).catch(report);
   };
   const Invocation = defineTask({ name: 'agentgo.tool-invocation', version: 1, initial: () => ({ phase: 'prepare' }), phases: {
     prepare: async (task, runtime, taskContext) => {
@@ -74,6 +77,7 @@ export async function openDurableSession({ storage, models, selection, instructi
   try {
     root = await harness.root(context, { agent: { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools } });
     await root.configure({ model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools }, context);
+    const reader = createDurableReader(harness, root, storage, cache);
     state.messages = [...(await root.context(context)).messages];
     stream = await watchEvents(harness, root.id, context);
     stream.start(async events => {
@@ -102,13 +106,8 @@ export async function openDurableSession({ storage, models, selection, instructi
       })();
       await publication;
     });
-    return { state, harness, root,
+    return { state, harness, root, reader,
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-      async history() {
-        const entries = []; let cursor;
-        do { const page = await root.entries({}, 100, cursor, context); entries.push(...page.items); cursor = page.next; } while (cursor);
-        return entries.reverse();
-      },
       async submit(requestId, prompt, admitted = async () => {}) {
         const submitted = await root.submit({ type: 'input', requestId, content: prompt }, context);
         await admitted();

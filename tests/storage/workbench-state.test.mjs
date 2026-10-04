@@ -130,6 +130,17 @@ test('local restart does not claim a disconnected run is executing or fabricate 
   assert.equal(restored.tasks.every(task => task.unreadReplyId === undefined), true);
 });
 
+test('global display cache stays bounded while drafts and unread Pi anchors survive outside it', async () => {
+  const h = harness(), state = h.model.currentWorkbench(), global = h.model.newGlobalTask();
+  const messages = Array.from({length:150}, (_, i) => ({id:'agent-durable-entry-' + (i + 1) + '-0', piEntryId:String(i + 1), role:'assistant',text:'reply-' + i,content:[{type:'text',text:'reply-' + i}],time:'12:00',status:'completed'}));
+  global.messages = messages; global.unreadReplyId = messages[0].id; global.draft = 'unsent draft'; state.tasks.push(global);
+  state.tasks[0].messages = messages; await h.store.save(state);
+  const restored = await h.restart().load(), local = restored.tasks.at(-1);
+  assert.equal(global.messages.length, 150, 'saving must not truncate the visible in-memory conversation');
+  assert.equal(local.messages.length, 40); assert.equal(local.messages[0].text, 'reply-110');
+  assert.equal(local.draft, 'unsent draft'); assert.equal(local.unreadReplyId, messages[0].id); assert.equal(restored.tasks[0].messages.length, 150);
+});
+
 test('send-order and frozen run-start metadata round-trip for project and global sessions without sorting the backing array', async () => {
   const h = harness(), state = h.model.currentWorkbench();
   const global = h.model.newGlobalTask(); global.lastSentOrder = 50; global.agentRunStartedAt = 1790590000000;

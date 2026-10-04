@@ -17,7 +17,7 @@ test('browser bundle completes a Codemode-only Pi loop in the real QuickJS worke
  sandbox.Worker=BrowserWorker;sandbox.location={href:'https://app.test/mobile-agent/index.html'};
  sandbox.navigator={userAgent:'ArkWeb'};sandbox.window=sandbox;sandbox.self=sandbox;
  sandbox.agentgoNative={post(raw){const p=JSON.parse(raw);packets.push(p);
-  if(['storage','projection','tool.lookup','durable.ready'].includes(p.kind))queueMicrotask(()=>{try{deliver({kind:'reply',id:p.id,result:p.kind==='storage'?storage(p):p.kind==='tool.lookup'?'null':''});}catch(error){deliver({kind:'reply',id:p.id,error:error.message});}});
+  if(['storage','projection','tool.lookup','tool.committed','durable.ready'].includes(p.kind))queueMicrotask(()=>{try{deliver({kind:'reply',id:p.id,result:p.kind==='storage'?storage(p):p.kind==='tool.lookup'?'null':''});}catch(error){deliver({kind:'reply',id:p.id,error:error.message});}});
   if(p.kind==='tool')queueMicrotask(()=>deliver({kind:'reply',id:p.id,result:'已重命名'}));
   if(p.kind==='http')queueMicrotask(()=>{
    assert.deepEqual(JSON.parse(p.body).tools.map(tool=>tool.function.name),['codemode']);

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { AssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { openDurableSession } from '../src/durable-session.mjs';
+import { readDurableView } from '../src/durable-view.mjs';
 import tools from '../src/tools.json' with { type: 'json' };
 const model = { id: 'fake', name: 'Fake', provider: 'test', api: 'openai-completions', baseUrl: 'https://model.example/v1', reasoning: false,
   input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 1000 };
@@ -50,6 +51,10 @@ test('a native mutation accepted before engine loss is reconciled by the same op
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
     const interrupted = session.submit('same-submission', '取消原任务').catch(error => error);
     await started; await session.close(); await interrupted;
+    const readOnly = await readDurableView({ storage: await openNodeSqliteStorage(file), models: options.models });
+    assert.equal(physicalCalls, 1); assert.equal(requests, 1); assert.equal(lookups.length, 0);
+    assert.equal(readOnly.messages.filter(message => message.role === 'user').length, 1);
+    assert.equal(readOnly.modelId, 'fake');
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
     assert.equal((await session.submit('same-submission', '取消原任务')).status, 'done');
     assert.equal(physicalCalls, 1); assert.equal(ids.length, 1); assert.deepEqual(lookups, ids);
@@ -104,29 +109,60 @@ test('Codemode store is committed as a conversation document and survives a new 
   } finally { await session?.close(); }
 });
 
-test('Codemode completes more than 80 nested tool calls in one submission without replay after reopen', { timeout: 20000 }, async t => {
+test('Codemode completes more than 100 calls, retires receipts only after Pi commits and never replays after reopen', { timeout: 20000 }, async t => {
   const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-long-script-')), file = path.join(directory, 'session.db');
   t.after(() => rm(directory, { recursive: true }));
-  let session, requests = 0; const invocations = [];
+  let session, requests = 0; const invocations = [], retired = [], receipts = new Set();
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Query all targets.', catalog: () => tools, lookup: async () => undefined,
-    invoke: async id => { invocations.push(id); return '{"targets":[]}'; },
+    invoke: async id => { invocations.push(id); receipts.add(id); return '{"targets":[]}'; },
+    retire: async id => {
+      const task = await session.harness.getTask(Number(id.slice(8)), {});
+      assert.equal(task.state.status, 'terminal'); assert.equal(task.state.outcome.status, 'completed');
+      retired.push(id); receipts.delete(id);
+    },
     models: { getModel: () => model, streamSimple: () => {
       requests++;
-      return requests > 4 ? stream([{ type: 'text', text: '全部查询完成' }]) : stream([{ type: 'toolCall', id: 'batch-' + requests, name: 'codemode', arguments: {
+      return requests > 6 ? stream([{ type: 'text', text: '全部查询完成' }]) : stream([{ type: 'toolCall', id: 'batch-' + requests, name: 'codemode', arguments: {
         code: 'await tool_search({query:"find_targets"}); for (let i = 0; i < 21; i++) await tools.find_targets({query:"target-" + i}); text("batch complete");'
       } }], 'toolUse');
     } } };
   try {
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
     assert.equal((await session.submit('long-script', '查询所有目标')).status, 'done');
-    assert.equal(invocations.length, 84); assert.equal(new Set(invocations).size, 84); assert.equal(requests, 5);
+    assert.equal(invocations.length, 126); assert.equal(new Set(invocations).size, 126); assert.equal(requests, 7);
+    assert.deepEqual(retired, invocations); assert.equal(receipts.size, 0);
     const results = session.state.messages.filter(message => message.role === 'toolResult');
-    assert.equal(results.length, 4); assert.ok(results.every(message => !message.isError));
+    assert.equal(results.length, 6); assert.ok(results.every(message => !message.isError));
     await session.close();
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
     assert.equal((await session.submit('long-script', '查询所有目标')).status, 'done');
-    assert.equal(invocations.length, 84); assert.equal(requests, 5);
+    assert.equal(invocations.length, 126); assert.equal(requests, 7);
   } finally { await session?.close(); }
+});
+
+test('a passive viewer cancels persisted work without credentials and sweeps only terminal native receipts', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-passive-stop-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, {recursive:true}));
+  let session, ready, requests = 0, operation;
+  const started = new Promise(resolve => {ready = resolve;});
+  const options = {selection:{provider:'test',modelId:'fake'},instructions:'Query targets.',catalog:() => tools,lookup:async () => undefined,
+    invoke:async (id, _name, _args, signal) => {
+      operation = id; ready();
+      return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Error('engine closed')), {once:true}));
+    }, models:{getModel:() => model,streamSimple:() => {
+      requests++; return stream([{type:'toolCall',id:'query',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));'}}], 'toolUse');
+    }} };
+  try {
+    session = await openDurableSession({...options,storage:await openNodeSqliteStorage(file)});
+    const pending = session.submit('cancel-offline', 'query').catch(error => error); await started; await session.close(); await pending;
+    const view = extra => openNodeSqliteStorage(file).then(storage => readDurableView({storage,models:{getModel:() => undefined},requestId:'cancel-offline',receiptIds:[operation,'durable-999999','durable-9007199254740993'],...extra}));
+    const before = await view(); assert.equal(before.execution.status, 'running'); assert.deepEqual(before.retiredReceipts, []);
+    const cancelled = await view({abort:true});
+    assert.equal(cancelled.execution.status, 'interrupted'); assert.equal(cancelled.execution.requestStatus, 'unanswered'); assert.deepEqual(cancelled.retiredReceipts, [operation]);
+    assert.equal(requests, 1);
+    session = await openDurableSession({...options,storage:await openNodeSqliteStorage(file)});
+    assert.equal((await session.submit('cancel-offline', 'query')).status, 'unanswered'); assert.equal(requests, 1);
+  } finally {await session?.close();}
 });
 
 test('explicit stop after more than 20 model requests remains cancelled after reopening the same submission', { timeout: 10000 }, async t => {

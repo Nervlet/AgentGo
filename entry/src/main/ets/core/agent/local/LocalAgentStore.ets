@@ -2,9 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { fileIo } from '@kit.CoreFileKit';
 import { LocalAgentRecord, LocalToolReceipt } from './LocalAgentProtocol';
-import { validAgentMessage } from '../AgentState';
 
-/** Atomic UI projection and native operation ledger; execution state lives in Durable SQLite. */
+/** Native delivery/operation ledger. Conversation content and selection live only in Pi Durable. */
 export class LocalAgentStore {
   private directory: string;
   constructor(context: common.UIAbilityContext) {
@@ -20,22 +19,17 @@ export class LocalAgentStore {
     if (!fileIo.accessSync(path)) return undefined;
     if (fileIo.statSync(path).size > 24 * 1024 * 1024) throw new Error('全局会话记录过大，原文件已保留');
     const record = JSON.parse(fileIo.readTextSync(path)) as LocalAgentRecord;
-    if (record?.version !== 4) throw new Error('会话存储版本不匹配，原记录已保留，请新建全局会话');
-    if (!record || record.taskId !== id || !record.snapshot || record.snapshot.sessionId !== id ||
-      record.snapshot.projectId !== '' || record.snapshot.cwd !== '' || !Array.isArray(record.snapshot.messages) ||
-      !record.snapshot.messages.every(validAgentMessage) || !['idle', 'running', 'failed', 'interrupted'].includes(record.snapshot.status) ||
-      !Number.isSafeInteger(record.snapshot.latestSeq) || record.snapshot.latestSeq < 0 || typeof record.snapshot.updatedAt !== 'string' ||
-      (record.snapshot.activeRunId !== null && (typeof record.snapshot.activeRunId !== 'string' || !record.snapshot.activeRunId)) ||
+    if (!record || record.taskId !== id ||
       (record.abortPending !== undefined && typeof record.abortPending !== 'boolean') ||
       (record.durableReady !== undefined && typeof record.durableReady !== 'boolean') ||
-      !Array.isArray(record.receipts) || record.receipts.length > 100 || !record.receipts.every((r: LocalToolReceipt) =>
+      !Array.isArray(record.receipts) || !record.receipts.every((r: LocalToolReceipt) =>
         !!r && typeof r.id === 'string' && !!r.id && ['started', 'completed'].includes(r.state) &&
         (r.result === undefined || typeof r.result === 'string') && (r.error===undefined||typeof r.error==='boolean')) ||
       (record.resume!==undefined&&(!record.resume||typeof record.resume.originRunId!=='string'||typeof record.resume.prompt!=='string'||record.resume.prompt.length>128000||typeof record.resume.paused!=='boolean')) ||
-      new Set(record.receipts.map((r: LocalToolReceipt) => r.id)).size !== record.receipts.length ||
-      typeof record.accountId !== 'string' || typeof record.modelId !== 'string' || typeof record.thinkingLevel !== 'string')
+      new Set(record.receipts.map((r: LocalToolReceipt) => r.id)).size !== record.receipts.length)
       throw new Error('全局会话记录无法读取，原文件已保留');
-    return record;
+    return { taskId: record.taskId, receipts: record.receipts.map((r: LocalToolReceipt): LocalToolReceipt => ({ id: r.id, state: r.state, result: r.result, error: r.error })), resume: record.resume,
+      abortPending: record.abortPending, durableReady: record.durableReady };
   }
   save(record: LocalAgentRecord): void {
     const path = this.path(record.taskId); const bytes = new util.TextEncoder().encodeInto(JSON.stringify(record));

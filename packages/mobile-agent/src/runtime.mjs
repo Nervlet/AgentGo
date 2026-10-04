@@ -7,7 +7,8 @@ import appTools from './tools.json' with { type: 'json' };
 import { createBuiltinMcp } from './builtin-mcp.mjs';
 import { openNativeDurableStorage } from './durable-storage.mjs';
 import { openDurableSession } from './durable-session.mjs';
-import { projectEntries, uiContent, plain } from './durable-projection.mjs';
+import { readDurableView } from './durable-view.mjs';
+import { uiContent, plain } from './durable-projection.mjs';
 import { createPhoneMcp } from './mcp.mjs';
 
 export const unsupportedProviders = ['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'];
@@ -24,7 +25,8 @@ function environment(selection) {
   return env;
 }
 export function createPhoneRuntime(send, { models = builtinModels(), namingTimeoutMs = 15000 } = {}) {
-  const runs = new Map(); const naming = new Map(); const pending = new Map(); let next = 0;
+  const runs = new Map(); const naming = new Map(); const viewers = new Map(); const caches = new Map(); const pending = new Map(); let next = 0;
+  const cacheFor = taskId => { if (!caches.has(taskId)) caches.set(taskId, {}); return caches.get(taskId); };
   function request(scope, kind, payload) {
     const id = scope.runId + '-bridge-' + (++next);
     return new Promise((resolve, reject) => {
@@ -55,6 +57,26 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
       if(naming.get(taskId)===job)send({...scope,kind:'name.result',title});
     } finally {transport.close();if(naming.get(taskId)===job)naming.delete(taskId);}
   }
+  async function viewSession(command) {
+    const { taskId, runId } = command, scope = { taskId, runId };
+    if (viewers.has(taskId)) throw Error('全局会话正在读写');
+    viewers.set(taskId, runId);
+    let result;
+    try {
+      const options = { selection: command.selection, accountId: command.accountId, requestId: command.requestId, receiptIds: command.receiptIds,
+        direction: command.direction, cursor: command.cursor, entryId: command.entryId, navigation: command.navigation, offset: command.offset, abort: command.stopOnly };
+      const run = runs.get(taskId);
+      if (run && (!run.agent || run.closing || options.selection || options.abort)) throw Error('会话正在执行，请稍后重试');
+      const value = run ? await (run.reading = run.agent.reader.read(options)) : await readDurableView({ storage: await openNativeDurableStorage((kind, payload) => request(scope, kind, payload)), models, cache: cacheFor(taskId), ...options });
+      if (!run) await request(scope, 'durable.ready', {});
+      result = { context: JSON.stringify(value) };
+    } catch (error) { result = { error: true, result: error.message || '会话读取失败' }; }
+    finally {
+      viewers.delete(taskId);
+      for (const [id, p] of pending) if (p.scope.runId === runId) { clearTimeout(p.timer); pending.delete(id); p.reject(Error('会话读取已结束')); }
+    }
+    send({ ...scope, kind: 'session.result', ...result });
+  }
   function cancelName(taskId) {
     const job=naming.get(taskId);if(!job)return;
     naming.delete(taskId);job.controller.abort();job.transport.close();
@@ -62,7 +84,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
   async function start(command) {
     const { taskId, runId, selection } = command; const scope = { taskId, runId };
     cancelName(taskId);
-    if (runs.has(taskId)) throw new Error('全局会话正在运行');
+    if (runs.has(taskId) || viewers.has(taskId)) throw new Error('全局会话正在运行或读取');
     if (unsupportedProviders.includes(selection.provider)) throw new Error('该供应商暂不支持手机执行，请选择其他模型服务');
     if (selection.provider === 'openai-codex' && (!command.credentialReference?.endsWith('.agentgo-reference') ||
       (selection.baseUrl && selection.baseUrl !== 'https://chatgpt.com/backend-api'))) throw new Error('请在模型服务中登录 OpenAI Codex');
@@ -75,7 +97,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
     const execution = { paused: false, stopped: !!command.stopOnly };
     const event = (type, data) => send({ ...scope, kind: 'event', type, data });
     const mcp = createPhoneMcp(send, scope, command.mcpServers);
-    const run = { transport, token, runId, execution, mcp, agent: undefined, builtin: undefined };
+    const run = { transport, token, runId, execution, mcp, agent: undefined, builtin: undefined, reading: Promise.resolve(), closing: false };
     runs.set(taskId, run);
     let finalType = 'run.completed', finalData = {};
     try {
@@ -120,11 +142,22 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
       };
       const agent = await openDurableSession({ storage: await openNativeDurableStorage((kind, payload) => request(scope, kind, payload)),
         models: { getModel: () => model, streamSimple, completeSimple: (...args) => streamSimple(...args).result() }, selection, catalog, invoke, lookup, event,
+        cache: cacheFor(taskId), retire: toolCallId => request(scope, 'tool.committed', { toolCallId }),
         instructions: instruction + (command.machineInstructions ? '\n\n# 本机通用指令\n' + command.machineInstructions : '') });
       run.agent = agent;
       await request(scope, 'durable.ready', {});
       if (command.abortPrevious) { await agent.stop(); await request(scope, 'abort.completed', {}); }
-      const reconcile = async () => request(scope, 'projection', { context: JSON.stringify(projectEntries(await agent.history())) });
+      const reconcile = async () => {
+        const patch = await agent.reader.delta(command.requestId || runId);
+        let messages = [], bytes = 0;
+        const publish = () => request(scope, 'projection', { context: JSON.stringify({ ...patch, messages }) });
+        for (const message of patch.messages) {
+          const size = JSON.stringify(message).length;
+          if (messages.length && (messages.length >= 40 || bytes + size > 1024 * 1024)) { await publish(); messages = []; bytes = 0; }
+          messages.push(message); bytes += size;
+        }
+        await publish();
+      };
       const partial = async message => {
         const blocks = uiContent(message);
         if (blocks.some((block, index) => partialBlocks[index] && !(block.text ?? '').startsWith(partialBlocks[index]))) {
@@ -164,13 +197,14 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
         const settled = await agent.submit(command.requestId || runId, command.prompt, reconcile);
         await agent.stopWatching();
         await reconcile();
-        const last = (await agent.history()).flatMap(entry => entry.model ?? []).filter(message => message.role === 'assistant').at(-1);
-        if (last?.stopReason === 'aborted' || settled.reason === 'aborted') finalType = 'run.stopped';
-        else if (last?.stopReason === 'error' || settled.status !== 'done') { finalType = 'run.failed'; finalData = { message: last?.errorMessage || settled.reason || '任务未完成，请检查执行记录', code: 'LOCAL_MODEL_ERROR' }; }
+        const executionState = await agent.reader.execution(command.requestId || runId);
+        if (executionState.status === 'interrupted') finalType = 'run.stopped';
+        else if (executionState.status === 'failed' || settled.status !== 'done') { finalType = 'run.failed'; finalData = { message: executionState.reason || '任务未完成，请检查执行记录', code: 'LOCAL_MODEL_ERROR' }; }
       }
     } catch (error) { finalType = 'run.failed'; finalData = { message: error.message || '手机 Agent 执行失败', code: 'LOCAL_ERROR' }; }
     finally {
-      try { await run.cancellation; await run.agent?.close(); }
+      run.closing = true;
+      try { await run.reading.catch(() => {}); await run.cancellation; await run.agent?.close(); }
       catch (error) { finalType = 'run.failed'; finalData = { message: error.message, code: 'LOCAL_STORAGE_ERROR' }; }
       await run.builtin?.close(); mcp.close(); transport.close(); runs.delete(taskId);
       for (const [id, p] of pending) if (p.scope.runId === runId) { clearTimeout(p.timer); pending.delete(id); p.reject(new Error('运行已结束')); }
@@ -180,6 +214,11 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
   }
 
   function receive(value) {
+    if (value.kind === 'session') { viewSession(value).catch(error => send({ taskId: value.taskId, runId: value.runId, kind: 'session.result', error: true, result: error.message })); return; }
+    if (viewers.get(value.taskId) === value.runId && value.kind === 'reply') {
+      const p = pending.get(value.id); if (!p || p.scope.runId !== value.runId) return;
+      clearTimeout(p.timer); pending.delete(value.id); value.error ? p.reject(Error(value.error)) : p.resolve(value.result ?? ''); return;
+    }
     if (value.kind === 'name') { nameSession(value).catch(() => send({taskId:value.taskId,runId:value.runId,kind:'name.result',title:null})); return; }
     if (value.kind === 'name.stop') { if(naming.get(value.taskId)?.runId===value.runId)cancelName(value.taskId); return; }
     const titleJob=naming.get(value.taskId);

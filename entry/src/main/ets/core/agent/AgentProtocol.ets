@@ -43,7 +43,8 @@ export interface AgentActivity {
   type: 'idle' | 'compacting' | 'retrying'; attempt?: number; maxAttempts?: number; delayMs?: number;
   message?: string; summary?: string; tokensBefore?: number; tokensAfter?: number;
 }
-export interface AgentHistory { before?: string; after?: string; total: number; revision?: string; }
+/** Cursor-only stores may omit total instead of scanning the whole transcript to count it. */
+export interface AgentHistory { before?: string; after?: string; total?: number; revision?: string; }
 export interface AgentNavigationEntry {
   piEntryId: string; messageIndex: number; role: 'user' | 'assistant'; text: string; preview: string; createdAt: string;
 }

@@ -18,8 +18,8 @@ export function copyAgentToolDiff(diff: AgentToolDiff | undefined): AgentToolDif
   return diff ? { path: diff.path, patch: diff.patch, added: diff.added, removed: diff.removed, truncated: diff.truncated } : undefined;
 }
 
-export function validAgentHistory(history: AgentHistory | undefined): boolean {
-  return history === undefined || (!!history && Number.isSafeInteger(history.total) && history.total >= 0 &&
+export function validAgentHistory(history: AgentHistory | undefined, requireTotal: boolean = true): boolean {
+  return history === undefined || (!!history && ((!requireTotal && history.total === undefined) || (Number.isSafeInteger(history.total) && (history.total ?? -1) >= 0)) &&
     (history.revision === undefined || (typeof history.revision === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(history.revision))) &&
     [history.before, history.after].every((cursor: string | undefined): boolean =>
       cursor === undefined || (typeof cursor === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(cursor))));
@@ -192,7 +192,7 @@ function snapshotHistory(snapshot: AgentSnapshot, messages: AgentMessage[], hist
 export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapshot,
   direction: 'before' | 'after' | 'latest' | 'around' | 'refresh'): AgentSnapshot {
   if (previous.sessionId !== incoming.sessionId || previous.cwd !== incoming.cwd || incoming.latestSeq < previous.latestSeq ||
-    (previous.history && incoming.history && incoming.history.total < previous.history.total) ||
+    (previous.history?.total !== undefined && incoming.history?.total !== undefined && incoming.history.total < previous.history.total) ||
     (previous.messages.length === 0 && (direction === 'refresh' || direction === 'latest')))
     return incoming;
   const byId = new Map<string, number>(), byEntry = new Map<string, number>();
@@ -222,7 +222,7 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
     const last = previous.messages.slice().reverse().find((message: AgentMessage): boolean => !!message.piEntryId);
     if (previous.history?.after || last) return snapshotHistory(incoming, previous.messages,
       { before: previous.history?.before, after: previous.history?.after ?? last?.piEntryId,
-        total: incoming.history?.total ?? previous.history?.total ?? 0, revision: incoming.history?.revision });
+        total: incoming.history?.total ?? previous.history?.total, revision: incoming.history?.revision });
     return incoming;
   }
   if (direction === 'latest' && (!overlaps || previous.history?.after)) return incoming;
@@ -263,7 +263,7 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
   });
   const history: AgentHistory = { before: direction === 'before' || !previous.history ? incoming.history?.before : previous.history.before,
     after: direction === 'before' ? previous.history?.after : incoming.history?.after,
-    total: incoming.history?.total ?? previous.history?.total ?? 0, revision: incoming.history?.revision };
+    total: incoming.history?.total ?? previous.history?.total, revision: incoming.history?.revision };
   return snapshotHistory(incoming, messages, history);
 }
 

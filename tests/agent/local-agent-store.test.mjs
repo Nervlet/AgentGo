@@ -10,15 +10,19 @@ function harness(){
  const {LocalAgentStore}=loadEts('entry/src/main/ets/core/agent/local/LocalAgentStore.ets',{'@kit.CoreFileKit':{fileIo:io},'@kit.ArkTS':{util:{TextEncoder:class{encodeInto(v){return new TextEncoder().encode(v);}}}},'../AgentState':state});
  return {store:new LocalAgentStore({filesDir:'/app'}),files,handles,fail:()=>{fail=true;}};
 }
-const record=()=>({version:4,taskId:'global-test',accountId:'',modelId:'',thinkingLevel:'',receipts:[],snapshot:{sessionId:'global-test',projectId:'',cwd:'',title:'你好 😀',status:'idle',latestSeq:0,activeRunId:null,updatedAt:'2026-09-16T00:00:00Z',messages:[]}});
-test('global store handles partial UTF-8 writes and failed writes leave the durable history intact',()=>{
- const h=harness();const value=record();h.store.save(value);assert.equal(h.store.load(value.taskId).snapshot.title,value.snapshot.title);assert.equal(h.handles.size,0);
- h.fail();assert.throws(()=>h.store.save({...value,snapshot:{...value.snapshot,title:'changed'}}),/未保存/);assert.equal(h.store.load(value.taskId).snapshot.title,value.snapshot.title);assert.equal(h.handles.size,0);
+const record=()=>({taskId:'global-test',receipts:[{id:'durable-tool',state:'completed',result:'已执行 😀'}],resume:{originRunId:'local-run',prompt:'继续处理',paused:true},abortPending:false,durableReady:true});
+test('global store handles partial UTF-8 writes and failed writes leave stored metadata intact',()=>{
+ const h=harness();const value=record();h.store.save(value);assert.deepEqual(JSON.parse(JSON.stringify(h.store.load(value.taskId))),value);assert.equal(h.handles.size,0);
+ h.fail();assert.throws(()=>h.store.save({...value,abortPending:true}),/未保存/);assert.equal(h.store.load(value.taskId).abortPending,false);assert.equal(h.handles.size,0);
 });
 test('invalid bindings and ambiguous mutation receipts cannot be loaded or overwrite original files',()=>{
  const h=harness();const file='/app/global-agent/global-test.json';
- for(const invalid of [{...record(),version:1},{...record(),version:3},{...record(),snapshot:{...record().snapshot,cwd:'/project'}},{...record(),receipts:[null]},{...record(),receipts:[{id:'same',state:'started'},{id:'same',state:'completed'}]}]){
-  const text=JSON.stringify(invalid);h.files.set(file,Buffer.from(text));assert.throws(()=>h.store.load('global-test'),/无法读取|存储版本不匹配/);assert.equal(h.files.get(file).toString(),text);
+ for(const invalid of [null,{...record(),taskId:'global-other'},{...record(),durableReady:'yes'},{...record(),resume:{originRunId:'local-run'}},{...record(),receipts:[null]},{...record(),receipts:[{id:'same',state:'started'},{id:'same',state:'completed'}]}]){
+  const text=JSON.stringify(invalid);h.files.set(file,Buffer.from(text));assert.throws(()=>h.store.load('global-test'),/无法读取/);assert.equal(h.files.get(file).toString(),text);
  }
  assert.throws(()=>h.store.load('../escape'),/标识无效/);
+});
+test('long runs can reopen more than 100 native receipts without dropping unfinished operations',()=>{
+ const h=harness(),value=record();value.receipts=Array.from({length:150},(_,index)=>({id:'durable-'+index,state:index%2?'completed':'started',result:index%2?'done':undefined}));
+ h.store.save(value);assert.deepEqual(JSON.parse(JSON.stringify(h.store.load(value.taskId))),JSON.parse(JSON.stringify(value)));
 });
