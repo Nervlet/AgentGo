@@ -1,4 +1,4 @@
-// Providers from pinned Pi 1.0.0. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 1.0.2. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {
@@ -376,7 +376,7 @@ export const AGENT_PROVIDERS = [
     "id": "nvidia",
     "label": "NVIDIA",
     "baseUrl": "https://integrate.api.nvidia.com/v1",
-    "defaultModel": "nvidia/nemotron-3-super-120b-a12b",
+    "defaultModel": "nvidia/nemotron-3-ultra-550b-a55b",
     "keyHint": "使用 NVIDIA 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",

@@ -35,7 +35,7 @@ Global conversations bundle `@earendil-works/pi-ai`, `@earendil-works/pi-durable
 
 ## Remote project Agent
 
-Remote runtime archives include `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` 1.0.0 (MIT), with exact transitive versions recorded in `packages/remote/package-lock.json`. The archives preserve the upstream packages and their license files; packaging removes only reviewed binaries for other platforms. AgentGo supplies the SSH protocol service, isolated SDK configuration and phone credential broker. These Node.js packages are downloaded to the SSH host, not embedded for execution on the phone.
+Remote runtime archives include `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` 1.0.2 (MIT), with exact transitive versions recorded in `packages/remote/package-lock.json`. The archives preserve the upstream packages and their license files; packaging removes only reviewed binaries for other platforms. AgentGo supplies the SSH protocol service, isolated SDK configuration and phone credential broker. These Node.js packages are downloaded to the SSH host, not embedded for execution on the phone.
 
 ## Optional network proxy
 
