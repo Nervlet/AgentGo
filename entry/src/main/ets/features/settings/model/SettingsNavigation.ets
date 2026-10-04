@@ -69,6 +69,6 @@ export const SETTINGS_GROUPS: SettingsNavigationGroup[] = [
     { category: 'terminal', icon: 'palette', title: 'App 外观', description: '主题、界面缩放与终端字体' }
   ] },
   { title: '帮助与支持', items: [
-    { category: 'feedback', icon: 'chat', title: '问题与反馈', description: '记录问题和建议，自动保存草稿' }
+    { category: 'feedback', icon: 'chat', title: '反馈与投诉', description: '问题反馈、投诉举报与个人信息请求' }
   ] }
 ];

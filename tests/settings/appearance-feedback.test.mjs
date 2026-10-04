@@ -8,6 +8,7 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const plain = value => JSON.parse(JSON.stringify(value));
 const appearance = loadEts('entry/src/main/ets/core/settings/AppAppearance.ets');
 const feedback = loadEts('entry/src/main/ets/features/settings/model/FeedbackDraft.ets');
+const contact = loadEts('entry/src/main/ets/features/settings/model/FeedbackContact.ets', { './FeedbackDraft': feedback });
 const nav = loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets');
 const screenshot = (n = 1) => ({ id: `12345678-1234-1234-1234-${String(n).padStart(12, '0')}`, name: '截图.png', size: 128, extension: 'png' });
 
@@ -143,8 +144,10 @@ const compiled = compileArkUIController(source, 'FeedbackPage');
 
 function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
   let saved = plain(initial), failure = false;
-  const calls = { saves: [], removed: [], prepared: [] }, timers = new Map(); let nextTimer = 0;
-  const behavior = { select: async () => ['uri'], prepare: async () => screenshot() };
+  const calls = { saves: [], removed: [], prepared: [], mail: [], clipboard: [], links: [] }, timers = new Map(); let nextTimer = 0;
+  const behavior = { select: async () => ['uri'], prepare: async () => screenshot(),
+    attachments: async images => images.map(image => 'file://app/feedback-images/' + image.id + '.png'),
+    mail: async () => {} };
   class Store {
     load() { return saved; }
     hasPending() { return false; }
@@ -153,15 +156,23 @@ function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
     async select(...args) { return behavior.select(...args); }
     async prepare(uri) { calls.prepared.push(uri); return behavior.prepare(uri); }
     async remove(image) { calls.removed.push(image.id); }
+    async mailAttachments(images) { return behavior.attachments(images); }
   }
   const result = { exports: {} };
   runInNewContext(compiled, { exports: result.exports, Date, setTimeout: callback => { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout: id => timers.delete(id), require(name) {
       if (name === '../model/FeedbackDraft') return feedback;
+      if (name === '../model/FeedbackContact') return contact;
+      if (name === '../model/BuildVersions') return { BuildVersions: { appVersion: '1.0.0' } };
+      if (name === '@kit.AbilityKit') return { wantConstant: { Flags: { FLAG_AUTH_READ_URI_PERMISSION: 1 } } };
+      if (name === '@kit.BasicServicesKit') return { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
+        createData: (_type, value) => value, getSystemPasteboard: () => ({ setData: async value => calls.clipboard.push(value) }) } };
       if (name === '../service/FeedbackDraftStore') return { FeedbackDraftStore: Store };
       throw Error('Unexpected import ' + name);
     } });
-  const page = new result.exports.FeedbackPage(); page.getUIContext = () => ({ getHostContext: () => ({ filesDir: '/app' }) }); page.aboutToAppear();
+  const page = new result.exports.FeedbackPage(); page.getUIContext = () => ({ getHostContext: () => ({ filesDir: '/app',
+    startAbilityByType: async (...args) => { calls.mail.push(args); await behavior.mail(...args); },
+    openLink: async url => calls.links.push(url) }) }); page.aboutToAppear();
   return { page, calls, timers, behavior, saved: () => saved, fail: value => { failure = value; } };
 }
 
@@ -208,4 +219,100 @@ test('failed feedback text saves remain available after leaving and reopening th
   const reopened = h.feedback(); assert.equal(reopened.hasPending(), true); assert.equal(reopened.load().message, 'latest draft');
   assert.equal(JSON.parse(h.files.get('/app/feedback-draft-v1.json')).message, 'saved');
   h.fail(''); reopened.save(latest); assert.equal(reopened.hasPending(), false); assert.equal(h.feedback().load().message, 'latest draft');
+});
+
+test('complaint and privacy drafts are valid and mail contains only user-selected support material', () => {
+  for (const kind of ['complaint', 'privacy', 'security']) {
+    const draft = { ...plain(feedback.emptyFeedbackDraft()), kind, message: '核实删除请求 & 不要抄送\n下一行',
+      contact: '', images: [screenshot()] };
+    assert.equal(feedback.validFeedbackDraft(draft), true);
+    const mail = contact.feedbackMail(draft, '1.0.0');
+    assert.ok(mail.subject.includes(contact.feedbackKindLabel(kind)));
+    assert.ok(mail.body.includes('请回复本邮件')); assert.ok(mail.body.includes('截图.png'));
+    assert.equal(mail.body.includes('file://'), false);
+  }
+  assert.throws(() => contact.feedbackMail({ ...plain(feedback.emptyFeedbackDraft()), message: ' \n ' }, '1.0.0'));
+});
+
+test('mail attachment URIs are limited to intact screenshot copies in the app sandbox', async () => {
+  const resolved = [];
+  let size = screenshot().size;
+  const { FeedbackDraftStore } = loadEts('entry/src/main/ets/features/settings/service/FeedbackDraftStore.ets', {
+    '@kit.CoreFileKit': {
+      fileIo: { stat: async () => ({ isFile: () => true, size }) },
+      fileUri: { getUriFromPath: path => { resolved.push(path); return 'file://sandbox' + path; } }
+    },
+    '@kit.ArkTS': {}, '../model/FeedbackDraft': feedback, '../../../core/storage/SettingsFile': {}
+  });
+  const store = new FeedbackDraftStore({ filesDir: '/app' });
+  assert.equal((await store.mailAttachments([screenshot()])).length, 1);
+  assert.deepEqual(resolved, ['/app/feedback-images/' + screenshot().id + '.png']);
+  await assert.rejects(store.mailAttachments([{ ...screenshot(), id: '../../credentials' }]));
+  size++;
+  await assert.rejects(store.mailAttachments([screenshot()]));
+  assert.equal(resolved.length, 1, 'invalid or changed files never receive share URIs');
+});
+
+test('mail composition saves the draft, scopes attachment grants, and never claims delivery', async () => {
+  const h = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), kind: 'complaint', message: '请核实这项问题', images: [screenshot()] });
+  await h.page.composeMail();
+  assert.equal(h.calls.saves.length, 1); assert.equal(h.calls.mail.length, 1);
+  const [type, params, callback] = h.calls.mail[0];
+  assert.equal(type, 'mail'); assert.deepEqual(Array.from(params.email), [encodeURI(contact.FEEDBACK_EMAIL)]);
+  assert.equal(decodeURI(params.subject), 'AgentGo 投诉举报');
+  assert.equal(params['ability.want.params.uriPermissionFlag'], 1);
+  assert.equal(params['ability.params.stream'].length, 1);
+  assert.ok(h.page.notice.includes('核对内容并发送'));
+  callback.onResult({ resultCode: 0 });
+  assert.equal(h.saved().message, '请核实这项问题'); assert.equal(h.saved().images.length, 1);
+  assert.equal(/已发送|已提交|已送达/.test(h.page.notice), false);
+  assert.equal(h.page.sending, false);
+});
+
+test('blank drafts, failed saves, missing screenshots and leaving before preparation do not launch mail', async () => {
+  const empty = feedbackHarness(); await empty.page.composeMail(); assert.equal(empty.calls.mail.length, 0); assert.ok(empty.page.error);
+  const disk = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: '不要丢失' });
+  disk.fail(true); await disk.page.composeMail(); assert.equal(disk.calls.mail.length, 0); assert.equal(disk.page.message, '不要丢失'); assert.equal(disk.page.pending, true);
+  const missing = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: '截图问题', images: [screenshot()] });
+  missing.behavior.attachments = async () => { throw Error('missing image'); };
+  await missing.page.composeMail(); assert.equal(missing.calls.mail.length, 0); assert.equal(missing.saved().images.length, 1);
+  const closed = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: 'leave' });
+  closed.behavior.attachments = async () => { closed.page.aboutToDisappear(); return []; };
+  await closed.page.composeMail(); assert.equal(closed.calls.mail.length, 0);
+});
+
+test('mail launch failures keep the draft and delayed failure cannot appear successful', async () => {
+  const h = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: '保留此投诉' });
+  h.behavior.mail = async (_type, _params, callback) => callback.onError(1, 'unavailable', 'private provider detail');
+  await h.page.composeMail(); assert.equal(h.page.notice, ''); assert.ok(h.page.error.includes('复制内容'));
+  assert.equal(h.page.error.includes('private provider detail'), false); assert.equal(h.saved().message, '保留此投诉');
+  const later = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: 'late failure' });
+  await later.page.composeMail(); later.calls.mail[0][2].onError(1, '', '');
+  assert.equal(later.page.notice, ''); assert.ok(later.page.error);
+});
+
+test('duplicate taps cannot open multiple composers and copying does not send a message', async () => {
+  const h = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: '测试 & Unicode 👋' });
+  let release; h.behavior.mail = () => new Promise(resolve => { release = resolve; });
+  const pending = h.page.composeMail(); await new Promise(resolve => setImmediate(resolve));
+  await h.page.composeMail(); assert.equal(h.calls.mail.length, 1); release(); await pending;
+  assert.equal('ability.params.stream' in h.calls.mail[0][1], false);
+  await h.page.copyFeedback(false); await h.page.copyFeedback(true);
+  assert.ok(h.calls.clipboard[0].includes('测试 & Unicode 👋')); assert.equal(h.calls.clipboard[1], contact.FEEDBACK_EMAIL);
+  assert.equal(h.calls.mail.length, 1);
+});
+
+test('reopening feedback allows a new mail attempt and ignores the old callback', async () => {
+  const h = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: '重新打开后保留' });
+  let release;
+  h.behavior.mail = () => new Promise(resolve => { release = resolve; });
+  const oldAttempt = h.page.composeMail(); await new Promise(resolve => setImmediate(resolve));
+  const oldCallback = h.calls.mail[0][2];
+  h.page.aboutToDisappear(); h.page.aboutToAppear();
+  assert.equal(h.page.sending, false);
+  h.behavior.mail = async () => {};
+  await h.page.composeMail(); assert.equal(h.calls.mail.length, 2);
+  oldCallback.onError(1, '', ''); release(); await oldAttempt;
+  assert.equal(h.page.error, ''); assert.ok(h.page.notice.includes('核对内容并发送'));
+  assert.equal(h.page.message, '重新打开后保留');
 });

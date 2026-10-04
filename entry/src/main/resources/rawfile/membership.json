@@ -7,6 +7,6 @@
   "monthProductId": "agentgo.membership.month",
   "monthlyProductId": "agentgo.membership.monthly",
   "annualProductId": "agentgo.membership.annual",
-  "privacyUrl": "",
-  "termsUrl": ""
+  "privacyUrl": "https://nervlet.github.io/agentgo-website/privacy.html",
+  "termsUrl": "https://nervlet.github.io/agentgo-website/membership.html"
 }

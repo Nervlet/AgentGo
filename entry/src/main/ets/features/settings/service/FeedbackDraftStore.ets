@@ -35,6 +35,19 @@ export class FeedbackDraftStore {
     if (!validFeedbackImage(image)) throw new Error('截图标识无效');
     return this.context.filesDir + '/feedback-images/' + image.id + '.' + image.extension;
   }
+  async mailAttachments(images: FeedbackImage[]): Promise<string[]> {
+    if (images.length > MAX_FEEDBACK_IMAGES) throw new Error('最多添加 3 张截图');
+    const uris: string[] = [];
+    for (const image of images) {
+      const path = this.imagePath(image);
+      try {
+        const stat = await fileIo.stat(path);
+        if (!stat.isFile() || stat.size !== image.size) throw new Error('截图已变化');
+      } catch (_) { throw new Error('截图无法读取，请移除后重新添加'); }
+      uris.push(fileUri.getUriFromPath(path));
+    }
+    return uris;
+  }
   async select(remaining: number): Promise<string[]> {
     if (remaining <= 0) return [];
     return new picker.DocumentViewPicker(this.context).select({ maxSelectNumber: Math.min(remaining, MAX_FEEDBACK_IMAGES),
