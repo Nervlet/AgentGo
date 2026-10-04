@@ -167,6 +167,7 @@ function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
       if (name === '@kit.AbilityKit') return { wantConstant: { Flags: { FLAG_AUTH_READ_URI_PERMISSION: 1 } } };
       if (name === '@kit.BasicServicesKit') return { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
         createData: (_type, value) => value, getSystemPasteboard: () => ({ setData: async value => calls.clipboard.push(value) }) } };
+      if (name === '../service/FeedbackRuntime') return { FeedbackRuntime: { editorActive() {}, diagnostics: () => 'diagnostic summary' } };
       if (name === '../service/FeedbackDraftStore') return { FeedbackDraftStore: Store };
       throw Error('Unexpected import ' + name);
     } });
@@ -182,6 +183,16 @@ test('feedback edits debounce to one write, and leaving flushes the latest local
   h.page.aboutToDisappear(); assert.equal(h.timers.size, 0); assert.equal(h.calls.saves.length, 1);
   assert.equal(h.saved().message, 'latest'); assert.equal(h.saved().contact, 'hello');
   const reopened = feedbackHarness(h.saved()); assert.equal(reopened.page.message, 'latest');
+});
+
+test('diagnostic collection and removal persist independently of the description and selected screenshots', () => {
+  const h = feedbackHarness({ ...plain(feedback.emptyFeedbackDraft()), message: 'my issue', images: [screenshot()] });
+  h.page.collectDiagnostics(); h.page.flush();
+  assert.equal(h.saved().diagnostics, 'diagnostic summary'); assert.equal(h.saved().message, 'my issue');
+  assert.equal(h.saved().images.length, 1);
+  const reopened = feedbackHarness(h.saved()); assert.equal(reopened.page.diagnostics, 'diagnostic summary');
+  reopened.page.diagnostics = ''; reopened.page.changed(); reopened.page.flush();
+  assert.equal(reopened.saved().diagnostics, undefined); assert.equal(reopened.saved().message, 'my issue');
 });
 
 test('feedback failed save keeps the edit pending and succeeds on retry', () => {

@@ -5,6 +5,7 @@ export interface FeedbackDraft {
   message: string;
   contact: string;
   images: FeedbackImage[];
+  diagnostics?: string;
   updatedAt: number;
 }
 export const MAX_FEEDBACK_IMAGES: number = 3;
@@ -22,6 +23,7 @@ export function validFeedbackDraft(value: FeedbackDraft): boolean {
   return !!value && (value.kind === 'issue' || value.kind === 'feature' || value.kind === 'experience' ||
     value.kind === 'complaint' || value.kind === 'privacy' || value.kind === 'security') &&
     typeof value.message === 'string' && value.message.length <= 2000 && typeof value.contact === 'string' && value.contact.length <= 120 &&
+    (value.diagnostics === undefined || (typeof value.diagnostics === 'string' && value.diagnostics.length <= 6000)) &&
     Number.isFinite(value.updatedAt) && value.updatedAt >= 0 && Array.isArray(value.images) && value.images.length <= MAX_FEEDBACK_IMAGES &&
     value.images.every((image: FeedbackImage) => validFeedbackImage(image)) &&
     new Set(value.images.map((image: FeedbackImage) => image.id)).size === value.images.length;

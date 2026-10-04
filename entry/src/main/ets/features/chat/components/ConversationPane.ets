@@ -117,6 +117,8 @@ export struct ConversationPane {
   onCancelQueued: (requestId: string) => void = () => {};
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
+  onFeedback: (message: string) => void = () => {};
+  @Prop feedbackBusy: boolean = false;
   @Prop accounts: AgentAccountInfo[] = [];
   @Prop selectedAccountId: string = '';
   @Prop selectedModelId: string = '';
@@ -1374,7 +1376,7 @@ export struct ConversationPane {
           ListItem() { this.historyEdge('before') }.id('conversation-history-earlier').width('100%')
           LazyForEach(this.listData, (row: ConversationListRow) => {
             ListItem() {
-              ConversationListItem({ row: row, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
+              ConversationListItem({ row: row, feedbackBusy: this.feedbackBusy, onFeedback: this.onFeedback, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
                 onToggleProcess: () => this.toggleProcess(row.message), onOpenProcessFile: (path: string) => this.openProcessFile(row.message, path), onContentChanged: () => this.contentDisclosureChanged() })
             }.id('conversation-row-' + row.id).width('100%')
               .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
@@ -1465,7 +1467,7 @@ export struct ConversationPane {
       if (!this.agentConnected || this.connectionError() || !this.activeAccountName()) {
         Column() {
           AgentConnectionPane({ status: this.agentStatus, error: this.connectionError(), connected: this.agentConnected,
-            busy: this.agentBusy, accountName: this.activeAccountName(), onConnect: () => this.onConnectAgent(), onAccounts: () => this.onAccounts() })
+            busy: this.agentBusy, feedbackBusy: this.feedbackBusy, accountName: this.activeAccountName(), onFeedback: this.onFeedback, onConnect: () => this.onConnectAgent(), onAccounts: () => this.onAccounts() })
         }.width('100%').padding({ left: 8, right: 8, top: 4 })
       }
       this.composer();

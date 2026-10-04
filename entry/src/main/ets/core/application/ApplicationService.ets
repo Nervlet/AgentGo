@@ -30,6 +30,7 @@ interface ToolSummary { name?: string; status?: string; output?: string; }
 interface MessageSummary { role: string; text: string; status?: string; tools?: ToolSummary[]; }
 interface AccountSummary { id: string; provider: string; baseUrl: string; localSupported: boolean; modelCount: number; models?: AgentProviderModel[]; nextOffset?: number; }
 export interface ApplicationContext {
+  prepareFeedback?: (message: string, taskId: string) => string;
   jobs?: ApplicationJobOperations;
   localFiles?: (name: string, args: AppToolArgs) => Promise<string>;
   snapshot: () => PersistedWorkbench;
@@ -76,6 +77,11 @@ export class ApplicationService {
   async execute(name: string, args: AppToolArgs, sourceId: string, operationId: string = ''): Promise<string> {
     validateCapabilityArgs(name, args);
     this.writable();
+    if (name === 'prepare_feedback') {
+      if (!this.context.prepareFeedback) throw new Error('反馈服务尚未就绪');
+      const taskId = args.sessionId ? this.task(args).id : sourceId;
+      return this.context.prepareFeedback(this.text(args.content, '反馈描述', 1800), taskId);
+    }
     if (['list_directory', 'read_file', 'write_file', 'edit_file', 'create_directory', 'search_files'].includes(name)) {
       if (!this.context.localFiles) throw new Error('手机工作区尚未就绪');
       return this.context.localFiles(name, args);

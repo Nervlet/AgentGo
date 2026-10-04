@@ -57,6 +57,45 @@ test('sidebar pin commands preserve explicit intent rather than toggling a possi
   assert.equal(h.calls.applicationCommands.length, count);
 });
 
+test('reporting an Agent error stays in chat at either width and retains the session, draft and SSH workspace', async () => {
+  for (const width of [390, 1200]) {
+    const h = harness(), state = h.open();
+    h.index.viewportWidth = width; h.index.tasks[0].draft = 'unsent conversation';
+    const before = plain(h.index.snapshot());
+    const previous = plain(h.index.settingsPages);
+    await h.index.reportAgentError('HTTP 429 private response');
+    assert.deepEqual(plain(h.index.settingsPages), previous);
+    assert.deepEqual(h.calls.feedback, [['reportError', state.tasks[0].id, '远程 Agent', 'HTTP 429 private response', false, '', '']]);
+    assert.ok(h.calls.toasts.includes('诊断信息已提交')); assert.equal(h.index.feedbackBusy, false);
+    assert.equal(h.index.selectedTaskId, before.selectedTaskId);
+    assert.equal(h.index.tasks[0].draft, 'unsent conversation');
+    assert.deepEqual(plain(h.index.workspaces), before.workspaces);
+    assert.equal(h.calls.connects.length, 0); assert.equal(h.calls.disconnects.length, 0); assert.equal(h.calls.localSends.length, 0);
+  }
+});
+
+test('failed reporting retains the page and allows retry, while an explicit chat draft request still opens manual feedback', async () => {
+  const h = harness(); h.open(); h.behavior.feedbackFailure = true;
+  const previous = plain(h.index.settingsPages);
+  await h.index.reportAgentError('timeout');
+  assert.deepEqual(plain(h.index.settingsPages), previous); assert.ok(h.calls.toasts.includes('反馈未能发送'));
+  assert.equal(h.index.feedbackBusy, false);
+  h.behavior.feedbackFailure = false; await h.index.reportAgentError('timeout');
+  assert.ok(h.calls.toasts.includes('诊断信息已提交'));
+  h.index.feedbackOpenRequest = 1; h.index.openFeedbackRequest();
+  assert.equal(h.index.settingsPages.at(-1), 'feedback');
+});
+
+test('pending feedback blocks duplicate clicks and does not navigate or interrupt an active voice controller', async () => {
+  const h = harness(); h.open(); let finish, cancelled = false;
+  h.behavior.feedbackWait = new Promise(resolve => { finish = resolve; });
+  h.index.voiceController = { cancel() { cancelled = true; } };
+  const first = h.index.reportAgentError('timeout');
+  assert.equal(h.index.feedbackBusy, true);
+  await h.index.reportAgentError('timeout'); assert.equal(h.calls.feedback.length, 1);
+  assert.equal(cancelled, false); finish(); await first; assert.equal(h.index.feedbackBusy, false);
+});
+
 function fixture() {
   const host = { id: 'dev', name: 'Dev', hostname: 'dev.local', username: 'dev', port: 22, authentication: 'privateKey', isDemo: false };
   const project = model.bindProjectLocation(model.newProject('Project'), host, '~/first');
@@ -124,8 +163,12 @@ function harness() {
     async selectModel(...args) { calls.localSelects.push(args); },
     subscribe() {}, unsubscribe() {}, detach() {}, retryEngine() {}, setForeground() {}, setTools() {}, stop() {}, assertCanForget() {}, forget() {}
   };
-  calls.localSends = []; calls.localSelects = []; calls.applicationCommands = [];
+  calls.localSends = []; calls.localSelects = []; calls.applicationCommands = []; calls.feedback = [];
   const dependencies = {
+    '../features/settings/service/FeedbackRuntime': { FeedbackRuntime: { reportError: async (...args) => {
+      if (behavior.feedbackFailure) throw Error('反馈未能发送');
+      calls.feedback.push(['reportError', ...args]); await behavior.feedbackWait; return '诊断信息已提交';
+    } } },
     '../app/TaskSurfaceRuntime': { TaskSurfaceRuntime: { cards: () => behavior.cards ?? [] } },
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
     '../app/ApplicationRuntime': { ApplicationRuntime: {

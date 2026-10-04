@@ -1,4 +1,5 @@
 import { LocalWorkspaceRuntime } from '../features/workspace/service/LocalWorkspaceRuntime';
+import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { McpService } from '../core/mcp/McpService';
 import { PortForwardRuntime } from '../core/forwarding/PortForwardRuntime';
 import { MembershipRuntime } from './MembershipRuntime';
@@ -83,6 +84,7 @@ export class ApplicationRuntime {
     PortForwardRuntime.configure(context, (): void => MembershipRuntime.assertAccess());
     SshRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
     AgentRuntime.configure(context); LocalAgentRuntime.configure(context);
+    FeedbackRuntime.configure(context);
     AgentRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
     LocalAgentRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
     const state = new ApplicationWorkbench(new WorkbenchStorageAdapter(context));
@@ -102,7 +104,13 @@ export class ApplicationRuntime {
     ApplicationRuntime.jobs=jobs;ApplicationRuntime.jobRemote=jobRemote;
     const listener: AgentViewListener=(view: AgentView):void=>jobs.observe(view);
     ApplicationRuntime.jobListener=listener;AgentRuntime.manager().subscribe(listener);
-    const operations = new ApplicationService({jobs, localFiles: (name, args) => LocalWorkspaceRuntime.store().execute(name, args), snapshot: () => state.snapshot(),
+    const operations = new ApplicationService({jobs,
+      prepareFeedback: (message, taskId): string => {
+        const draft = FeedbackRuntime.prepare(message, taskId, true);
+        return JSON.stringify({ saved: true, sent: false, hasDiagnostics: !!draft.diagnostics,
+          message: '反馈草稿已保存，已请求打开反馈页；也可在设置 → 反馈与投诉中查看，核对后使用邮件发送。' });
+      },
+      localFiles: (name, args) => LocalWorkspaceRuntime.store().execute(name, args), snapshot: () => state.snapshot(),
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => state.isReady(),
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id),
       appearance: () => AppAppearanceRuntime.preferences(), saveAppearance: (value) => AppAppearanceRuntime.save(value),
@@ -120,6 +128,7 @@ export class ApplicationRuntime {
     if (!ApplicationRuntime.naming) throw new Error('自动命名尚未就绪'); return ApplicationRuntime.naming;
   }
   static dispose(): void {
+    FeedbackRuntime.dispose();
     TaskPetRuntime.dispose(); TaskSurfaceRuntime.dispose();
     PortForwardRuntime.dispose();
     ApplicationRuntime.wasReady=false;

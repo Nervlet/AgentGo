@@ -18,7 +18,7 @@ test('one capability manifest generates identical Pi and native definitions whil
   await syncApplicationCapabilities({ check: true });
   const tools = JSON.parse(await fs.readFile(path.join(root, 'packages/mobile-agent/src/tools.json'), 'utf8'));
   assert.deepEqual(tools, toPiToolDefinitions(manifest));
-  assert.deepEqual(tools.map(tool => tool.name), [...legacyNames.slice(0, 8), 'pin_session', ...legacyNames.slice(8), ...newNames, 'regenerate_session_title','discover_tools','find_targets','remote_exec','delegate_session','read_job','wait_jobs','cancel_job','list_mcp_servers','configure_mcp_server','list_directory','read_file','write_file','edit_file','create_directory','search_files']);
+  assert.deepEqual(tools.map(tool => tool.name), [...legacyNames.slice(0, 8), 'pin_session', ...legacyNames.slice(8), ...newNames, 'regenerate_session_title','discover_tools','find_targets','remote_exec','delegate_session','read_job','wait_jobs','cancel_job','list_mcp_servers','configure_mcp_server','list_directory','read_file','write_file','edit_file','create_directory','search_files','prepare_feedback']);
   const native = loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
   assert.deepEqual(copy(native.CAPABILITY_DEFINITIONS), manifest.capabilities);
   assert.equal(native.findCapabilityDefinition('write_machine_instructions').scope, 'target');

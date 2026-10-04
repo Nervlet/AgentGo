@@ -1082,5 +1082,27 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "prepare_feedback",
+    "description": "用户要求反馈 AgentGo 使用问题时，保存问题描述、版本和最近错误类别为本机反馈草稿，并请求打开反馈页供核对发送。只写用户明确要求反馈的简短描述，不附带聊天正文、命令输出或凭据。保留已有文字和截图；不发送邮件，不得宣称已提交。sessionId 可指定已查询到的会话，默认当前会话。",
+    "group": "settings",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1800
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

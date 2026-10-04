@@ -15,6 +15,8 @@ export struct ConversationMessage {
   @Prop forkEnabled: boolean = false;
   @State private copied: boolean = false;
   onFork: () => void = () => {};
+  onFeedback: (message: string) => void = () => {};
+  @Prop feedbackBusy: boolean = false;
   onBeforeResize: () => void = (): void => {};
   onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   private copiedTimer: number = -1;
@@ -122,6 +124,11 @@ export struct ConversationMessage {
         }, (block: ChatContentBlockState) => block.id)
         if (this.message.error) {
           Text(this.message.error).width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
+          Button(this.feedbackBusy ? '反馈中…' : '一键反馈', { type: ButtonType.Normal }).id('message-feedback-' + this.message.id)
+            .constraintSize({ minHeight: ComponentMetrics.touchSize }).fontSize(ComponentMetrics.typeCaption)
+            .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
+            .enabled(!this.feedbackBusy).accessibilityDescription('上传脱敏错误和运行信息以协助排查')
+            .onClick(() => this.onFeedback(this.message.error))
         }
         if (assistantReplyText(this.message).trim().length > 0) {
           ConversationReplyActions({ message: this.message })

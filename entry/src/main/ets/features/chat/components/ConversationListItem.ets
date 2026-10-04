@@ -1,4 +1,5 @@
 import { ConversationDetail } from './ConversationDetail';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ToolDiffView } from './ToolDiffView';
 import { ConversationListRow } from '../model/ConversationListData';
@@ -14,6 +15,8 @@ export struct ConversationListItem {
   @ObjectLink row: ConversationListRow;
   @Prop forkEnabled: boolean = false;
   onFork: () => void = () => {};
+  onFeedback: (message: string) => void = () => {};
+  @Prop feedbackBusy: boolean = false;
   onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
@@ -25,7 +28,7 @@ export struct ConversationListItem {
     Column() {
       if (this.row.kind === 'message') {
         ConversationMessage({ message: this.row.message, forkEnabled: this.forkEnabled, onFork: () => this.onFork(),
-          onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
+          feedbackBusy: this.feedbackBusy, onFeedback: this.onFeedback, onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'header') {
         Row({ space: 6 }) {
           Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
@@ -57,6 +60,13 @@ export struct ConversationListItem {
           .fontColor(this.row.kind === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
           .copyOption(CopyOptions.InApp)
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
+        if (this.row.kind === 'error') {
+          Button(this.feedbackBusy ? '反馈中…' : '一键反馈', { type: ButtonType.Normal }).id('message-feedback-' + this.row.message.id)
+            .constraintSize({ minHeight: ComponentMetrics.touchSize }).fontSize(ComponentMetrics.typeCaption)
+            .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
+            .enabled(!this.feedbackBusy).accessibilityDescription('上传脱敏错误和运行信息以协助排查')
+            .onClick(() => this.onFeedback(this.row.text))
+        }
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
       .padding({ left: this.row.inset ? 10 : 0, right: this.row.inset ? 2 : 0, bottom: 5 })

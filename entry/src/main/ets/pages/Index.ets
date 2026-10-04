@@ -1,3 +1,4 @@
+import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { PortForwardPanelState } from '../features/workspace/model/PortForwardPanelState';
 import { ArchivedSessionsPage } from '../features/archives/components/ArchivedSessionsPage';
 import { sessionDeletionPending } from '../core/workspace/SessionDeletion';
@@ -93,6 +94,8 @@ struct Index {
   private taskSurfaceOpenList: string = '';
   @StorageProp('taskSurfaceOpenEditorId') @Watch('openTaskSurfaceEditor')
   private taskSurfaceOpenEditorId: string = '';
+  @StorageProp('feedbackOpenRequest') @Watch('openFeedbackRequest')
+  private feedbackOpenRequest: number = 0;
   @State private hosts: HostProfile[] = [];
   @State private tasks: TaskSession[] = [];
   @State private projects: ProjectProfile[] = [];
@@ -522,6 +525,23 @@ struct Index {
       return;
     }
     this.voiceController?.cancel(); action();
+  }
+  private openFeedbackRequest(): void {
+    if (this.feedbackOpenRequest > 0) this.navigateSafely(() => this.openSettingsPage('feedback'));
+  }
+  @State private feedbackBusy: boolean = false;
+  private async reportAgentError(message: string): Promise<void> {
+    if (this.feedbackBusy) return;
+    const taskId = this.task().id;
+    const source = isGlobalTask(this.task()) ? '手机 Agent' : '远程 Agent';
+    const connected = this.agentView.connected;
+    const error = this.agentView.snapshot?.lastError;
+    const code = error?.message === message ? error.code : '';
+    const modelId = this.agentView.error === message ? this.agentView.modelId : '';
+    this.feedbackBusy = true;
+    try { this.toast(await FeedbackRuntime.reportError(taskId, source, message, connected, code, modelId)); }
+    catch (error) { this.toast((error as Error).message); }
+    finally { this.feedbackBusy = false; }
   }
 
   private finishPendingNavigation(): void {
@@ -1984,6 +2004,7 @@ struct Index {
               LocalAgentRuntime.manager().readNavigation(taskId) : AgentRuntime.manager().readNavigation(taskId),
             onReadDetail: (taskId: string, ref: string, field: string, offset: number) => AgentRuntime.manager().readDetail(taskId, ref, field, offset),
             agentStatus: this.agentView.status, agentError: this.agentView.error,
+            feedbackBusy: this.feedbackBusy, onFeedback: (message: string) => { this.reportAgentError(message); },
             agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy,
             capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },

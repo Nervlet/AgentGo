@@ -4,6 +4,7 @@ import { FeedbackDraft, FeedbackImage, FeedbackKind, MAX_FEEDBACK_IMAGES } from 
 import { FEEDBACK_EMAIL, FEEDBACK_GUIDE_URL, feedbackMail, feedbackCopyText } from '../model/FeedbackContact';
 import { BuildVersions } from '../model/BuildVersions';
 import { FeedbackDraftStore } from '../service/FeedbackDraftStore';
+import { FeedbackRuntime } from '../service/FeedbackRuntime';
 import { SettingsHeader } from './SettingsHeader';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
@@ -16,6 +17,8 @@ export struct FeedbackPage {
   @State private message: string = '';
   @State private contact: string = '';
   @State private images: FeedbackImage[] = [];
+  @State private diagnostics: string = '';
+  @State private diagnosticsExpanded: boolean = false;
   @State private savedAt: number = 0;
   @State private pending: boolean = false;
   @State private loaded: boolean = false;
@@ -37,20 +40,28 @@ export struct FeedbackPage {
     this.mailAttempt++;
     this.store = new FeedbackDraftStore(this.getUIContext().getHostContext() as common.UIAbilityContext);
     this.load();
+    FeedbackRuntime.editorActive(true);
   }
-  aboutToDisappear(): void { this.flush(); this.active = false; this.mailAttempt++; this.sending = false; }
+  aboutToDisappear(): void { this.flush(); FeedbackRuntime.editorActive(false); this.active = false; this.mailAttempt++; this.sending = false; }
   private foregroundChanged(): void { if (!this.foreground) this.flush(); }
   private load(): void {
     try {
       const value = this.store!.load();
       this.kind = value.kind; this.message = value.message; this.contact = value.contact;
+      this.diagnostics = value.diagnostics ?? '';
       this.images = value.images; this.savedAt = value.updatedAt; this.loaded = true; this.error = '';
       this.pending = this.store!.hasPending();
       if (this.pending) this.changed();
     } catch (_) { this.error = '草稿暂时无法读取，原文件已保留，请重试'; }
   }
   private draft(images: FeedbackImage[] = this.images): FeedbackDraft {
-    return { kind: this.kind, message: this.message, contact: this.contact, images, updatedAt: Date.now() };
+    return { kind: this.kind, message: this.message, contact: this.contact, images,
+      diagnostics: this.diagnostics || undefined, updatedAt: Date.now() };
+  }
+  private collectDiagnostics(): void {
+    this.diagnostics = FeedbackRuntime.diagnostics(); this.diagnosticsExpanded = true;
+    if (!this.message.trim()) this.message = '使用过程中遇到问题，请协助排查。';
+    this.changed();
   }
   private changed(): void {
     this.notice = '';
@@ -165,7 +176,7 @@ export struct FeedbackPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: '反馈与投诉', description: '由运营方接收并回复，草稿自动保存在本机。', backVisible: this.rootBackVisible, onBack: this.onClose })
+      SettingsHeader({ title: '反馈与投诉', description: '通过邮件反馈，由运营方接收并回复。草稿自动保存在本机。', backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         Column({ space: 16 }) {
           Column({ space: 14 }) {
@@ -180,8 +191,30 @@ export struct FeedbackPage {
               .id('feedback-message').width('100%').height(176).fontSize(14).maxLength(2000)
               .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(10)
               .onChange((value: string) => { this.message = value; this.changed(); })
-            Text('请写明发生时间、涉及功能和希望如何处理。不要填写密码、私钥、API Key 或无关个人信息。')
+            Text('可补充操作步骤和预期结果。不要填写密码、私钥、API Key 或无关个人信息。')
               .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
+            Column({ space: M.spaceXs }) {
+              Text('诊断信息').fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              Text(this.diagnostics ? '已附带脱敏错误摘要、错误码和运行信息，可展开核对。' : '自动整理版本、系统信息和本次运行的脱敏错误摘要。')
+                .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
+              Flex({ wrap: FlexWrap.Wrap }) {
+                if (this.diagnostics) {
+                  Button(this.diagnosticsExpanded ? '收起诊断' : '查看诊断', { type: ButtonType.Normal }).id('feedback-view-diagnostics')
+                    .constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent)
+                    .onClick(() => { this.diagnosticsExpanded = !this.diagnosticsExpanded; })
+                  Button('移除诊断', { type: ButtonType.Normal }).id('feedback-remove-diagnostics')
+                    .constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent)
+                    .onClick(() => { this.diagnostics = ''; this.diagnosticsExpanded = false; this.changed(); })
+                }
+                Button(this.diagnostics ? '重新收集' : '收集诊断信息', { type: ButtonType.Normal }).id('feedback-collect-diagnostics')
+                  .constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent)
+                  .onClick(() => this.collectDiagnostics())
+              }.width('100%')
+              if (this.diagnostics && this.diagnosticsExpanded) {
+                Text(this.diagnostics).id('feedback-diagnostics').fontSize(M.typeCaption).lineHeight(M.lineCaption)
+                  .fontColor($r('app.color.text_secondary')).width('100%').copyOption(CopyOptions.InApp)
+              }
+            }.width('100%').alignItems(HorizontalAlign.Start)
             Row() {
               Text('截图').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
               Text('选填 · 最多 3 张 · 每张 5 MB').fontSize(11).fontColor($r('app.color.text_muted'))
@@ -222,7 +255,7 @@ export struct FeedbackPage {
           Column({ space: M.spaceSm }) {
             Text('接收邮箱').fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
             Text(FEEDBACK_EMAIL).fontSize(M.typeBody).fontColor($r('app.color.text_primary')).copyOption(CopyOptions.InApp)
-            Text('打开邮件会将填写的文字和所选截图交给邮件应用，由你核对后发送。不会自动附加会话、凭据或运行日志。')
+            Text('打开邮件会将描述、保留的诊断摘要和所选截图交给邮件应用，由你核对后发送。错误摘要会隐藏凭据和地址，不读取聊天记录或命令输出。')
               .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
             Button(this.sending ? '正在准备邮件…' : '打开邮件并填写', { type: ButtonType.Normal }).id('feedback-compose-mail')
               .width('100%').constraintSize({ minHeight: M.touchSize }).borderRadius(M.controlRadius).fontSize(M.typeBody)

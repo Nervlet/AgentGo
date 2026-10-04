@@ -14,7 +14,7 @@ export class FeedbackDraftStore {
   constructor(context: common.UIAbilityContext) { this.context = context; this.path = context.filesDir + '/feedback-draft-v1.json'; }
   load(): FeedbackDraft {
     if (this.hasPending()) return JSON.parse(JSON.stringify(FeedbackDraftStore.pendingDraft)) as FeedbackDraft;
-    const text = readSettingsFile(this.path, 32768);
+    const text = readSettingsFile(this.path, 49152);
     if (text === undefined) return emptyFeedbackDraft();
     const draft = JSON.parse(text) as FeedbackDraft;
     if (!validFeedbackDraft(draft)) throw new Error('反馈草稿无法读取，原文件已保留');

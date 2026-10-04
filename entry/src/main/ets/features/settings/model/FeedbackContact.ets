@@ -27,6 +27,7 @@ export function feedbackMail(draft: FeedbackDraft, appVersion: string): Feedback
   if (draft.images.length > 0) {
     lines.push('', '所选截图：' + draft.images.map((image: FeedbackImage): string => image.name).join('、'));
   }
+  if (draft.diagnostics) lines.push('', '诊断摘要（用户已选择附带）：', draft.diagnostics);
   return { subject, body: lines.join('\r\n') };
 }
 
