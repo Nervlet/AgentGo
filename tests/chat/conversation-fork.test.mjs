@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { loadEts, compileEts } from '../helpers/ets-loader.mjs';
+import { voiceInputHarness } from '../helpers/voice-input-harness.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 const start = source.indexOf('  private async forkAgent('), end = source.indexOf('  private onSelectedTaskChanged(', start);
 assert.ok(start > 0 && end > start);
@@ -16,6 +17,7 @@ const code = compileEts('class Controller { ' + source.slice(start, end) + sourc
 const models = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const { copyTaskSession } = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': models });
 const { copyAttachment, attachmentTarget, attachmentDraftFromPrompt } = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
+const { emptyVoiceInputState } = voiceInputHarness().module;
 const plain = value => JSON.parse(JSON.stringify(value));
 const attachment = id => ({ id, name: id + '.txt', size: 1, transferred: 1, status: 'ready', remotePath: '/tmp/' + id, target: 'host', error: '' });
 function harness(failure, state) {
@@ -31,7 +33,7 @@ function harness(failure, state) {
   const out = {}; runInNewContext(code, { exports: out, copyTaskSession, isGlobalTask: models.isGlobalTask, AgentRuntime: { manager: () => manager }, copyAttachment, attachmentTarget, attachmentDraftFromPrompt, util: { generateRandomUUID: randomUUID },
     newProjectTask: () => ({ id: 'branch-' + (++nextTarget), projectId: 'project', draft: '', status: 'idle', messages: [] }) });
   const p = new out.Controller(); Object.assign(p, { hosts: [{ id: 'host', hostname: 'machine', port: 22, username: 'user' }], tasks: state?.tasks ?? [original], projects: [{ id: 'project' }],
-    selectedTaskId: state?.selectedTaskId ?? 'source', forkBusy: false, attachmentBusy: false, attachmentPicking: false,
+    selectedTaskId: state?.selectedTaskId ?? 'source', forkBusy: false, voiceInput: emptyVoiceInputState(), attachmentBusy: false, attachmentPicking: false,
     store: { async save(value) { events.push(['save', value.tasks.map(t => t.id)]); saved.push(plain(value)); } },
     task() { return this.tasks.find(t => t.id === this.selectedTaskId); }, host: () => ({ id: 'host' }), sessionLocation: () => ({ id: 'location' }),
     snapshot() { return { tasks: this.tasks, selectedTaskId: this.selectedTaskId }; },

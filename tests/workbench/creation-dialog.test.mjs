@@ -102,58 +102,6 @@ test('machine-scoped project creation presets the requested host and keeps it ac
 });
 
 
-function voiceDialog() {
-  const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/VoiceInputDialog.ets', import.meta.url), 'utf8');
-  const code = compileArkUIController(source, 'VoiceInputDialog');
-  const calls = { starts: [], cancels: 0, texts: [], completed: 0 };
-  const timers = new Map(); let nextId = 0;
-  class VoiceInputService {
-    async start(onText, onStatus) { calls.starts.push({ onText, onStatus }); }
-    async cancel() { calls.cancels++; calls.starts.at(-1)?.onStatus('已取消'); }
-    async finish() {}
-  }
-  const module = { exports: {} };
-  runInNewContext(code, { exports: module.exports, Scroller: class {},
-    setInterval(fn) { timers.set(++nextId, fn); return nextId; }, clearInterval(id) { timers.delete(id); },
-    require(name) {
-      assert.equal(name, '../service/VoiceInputService'); return { VoiceInputService };
-    }
-  });
-  const view = new module.exports.VoiceInputDialog();
-  view.taskId = 'voice-task'; view.getUIContext = () => ({ getHostContext: () => ({}) });
-  view.onText = (id, text) => calls.texts.push([id, text]);
-  view.onCompleted = () => calls.completed++;
-  return { view, calls, timers };
-}
-
-test('folding a live voice dialog preserves its recognizer, timer and originating task', async () => {
-  const h = voiceDialog(); h.view.aboutToAppear();
-  assert.equal(h.calls.starts.length, 1); h.calls.starts[0].onStatus('正在聆听');
-  for (const width of [390, 940, 390]) { h.view.viewportWidth = width; for (const timer of h.timers.values()) timer(); }
-  assert.equal(h.calls.starts.length, 1); assert.equal(h.view.voiceSeconds, 3);
-  h.calls.starts[0].onText('transcribed'); h.calls.starts[0].onStatus('结束');
-  assert.deepEqual(h.calls.texts, [['voice-task', 'transcribed']]); assert.equal(h.calls.completed, 1);
-  assert.equal(h.timers.size, 0); assert.equal(h.view.voiceBusy, false);
-  h.view.aboutToDisappear(); assert.equal(h.calls.cancels, 1);
-});
-
-test('closing a preparing voice dialog cancels capture and fences late recognition/status callbacks', async () => {
-  const h = voiceDialog(); h.view.aboutToAppear(); const old = h.calls.starts[0];
-  h.view.aboutToDisappear(); old.onStatus('正在聆听'); old.onText('late text'); old.onStatus('结束');
-  assert.equal(h.calls.cancels, 1); assert.deepEqual(h.calls.texts, []);
-  assert.equal(h.calls.completed, 0); assert.equal(h.timers.size, 0);
-});
-
-test('voice retry starts a fresh capture while ignoring callbacks from the failed attempt', async () => {
-  const h = voiceDialog(); h.view.aboutToAppear(); const old = h.calls.starts[0];
-  old.onStatus('识别失败：暂时不可用'); assert.equal(h.view.voiceBusy, false);
-  await h.view.startVoice(); assert.equal(h.calls.starts.length, 2);
-  old.onText('obsolete'); old.onStatus('结束'); assert.deepEqual(h.calls.texts, []); assert.equal(h.calls.completed, 0);
-  h.calls.starts[1].onText('current'); assert.deepEqual(h.calls.texts, [['voice-task', 'current']]);
-  h.view.aboutToDisappear();
-});
-
-
 test('directory selection is an unsaved editor subpage preserved across resizing', () => {
   const h = editor(); h.view.name = 'My project'; h.view.directory = '/old'; h.view.openDirectoryPicker();
   h.view.pickedDirectory = '/new folder';

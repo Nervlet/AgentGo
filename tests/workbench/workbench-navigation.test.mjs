@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
+import { voiceInputHarness } from '../helpers/voice-input-harness.mjs';
 
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
@@ -71,6 +72,7 @@ function fixture() {
 }
 
 function harness() {
+  const voice = voiceInputHarness();
   const calls = { saves: [], connects: [], closes: [], disconnects: [], selects: [], removedViews: [], toasts: [], copied: [], writes: [],
     workspaceDetaches: [], appearances: [], fullscreen: [], selectionDismissals: [], keyboardModes: [],
     agentConnects: [], agentEnsures: [], agentSelects: [], agentVerifies: [], agentDisconnects: [], agentSends: [], agentForgetChecks: [], agentForgotten: [], order: [] };
@@ -158,7 +160,7 @@ function harness() {
     '../core/credentials/CredentialRuntime': { CredentialRuntime: { vault: () => ({ list: async () => [] }) } },
     '../core/agent/AgentRuntime': { AgentRuntime: { configure() {}, manager: () => agentManager } },
     '../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { store: () => ({ list: async () => plain(behavior.accounts) }) } },
-    '../features/chat/service/VoiceInputService': { VoiceInputService: class {} }
+    '../features/chat/service/VoiceInputController': voice.module
   };
   dependencies['../app/WorkbenchHistory'] = loadEts('entry/src/main/ets/app/WorkbenchHistory.ets', {
     ...dependencies,
@@ -193,7 +195,7 @@ function harness() {
     const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback());
   }
   function open(state = fixture()) { index.applyState(state); index.ready = true; return state; }
-  return { index, calls, storage, localManager, agentManager, manager, terminalStates, behavior, animations, flushTimers, open };
+  return { index, calls, storage, localManager, agentManager, manager, terminalStates, behavior, animations, flushTimers, open, voice };
 }
 
 test('project sidebar buttons and swipe-close dismiss chat selection before moving the layout at either width', () => {
@@ -1406,15 +1408,41 @@ test('restore errors preserve their cause and a late older load cannot replace t
   assert.equal(h.index.loadError, '');
 });
 
-test('voice results only update the originating visible draft and never send a message', () => {
+test('inline voice previews update and save the originating draft while sending stays blocked', async () => {
   const h = harness(); const state = h.open();
-  h.index.startVoice(); assert.equal(h.index.activeOverlay, 'voice');
-  const id = state.tasks[0].id; h.index.applyVoiceText(id, 'voice text');
-  assert.equal(h.index.task().draft, 'voice text');
-  h.index.applyVoiceText(state.tasks[1].id, 'wrong target');
-  assert.equal(h.index.tasks[1].draft, '');
-  h.index.closeOverlay(); h.index.applyVoiceText(id, 'late text');
-  assert.equal(h.index.task().draft, 'voice text'); assert.deepEqual(h.calls.agentSends, []);
+  h.index.setDraft('原有内容'); h.index.startVoice(); assert.equal(h.index.activeOverlay, '');
+  const capture = h.voice.calls.starts[0]; capture.onPreview('实时'); capture.onPreview('实时文字');
+  assert.equal(h.index.task().draft, '原有内容\n实时文字');
+  h.index.persist(); assert.equal(h.calls.saves.at(-1).tasks[0].draft, '原有内容\n实时文字');
+  await h.index.send(); await h.index.enqueueAgent('steer');
+  assert.deepEqual(h.calls.agentSends, []); assert.deepEqual(h.calls.localSends, []);
+  h.index.selectedTaskId = state.tasks[1].id; h.index.onSelectedTaskChanged();
+  capture.onText('late text'); capture.onPreview('late partial');
+  assert.equal(h.index.tasks[0].draft, '原有内容\n实时文字'); assert.equal(h.index.task().draft, '');
+  assert.equal(h.index.voiceInput.busy, false);
+});
+
+test('folding preserves live inline voice, while backgrounding keeps the transcript and stops capture', () => {
+  const h = harness(); h.open(); h.index.startVoice();
+  const capture = h.voice.calls.starts[0]; capture.onStatus('正在聆听'); capture.onPreview('折叠中保留');
+  for (const width of [390, 940, 390]) {
+    h.index.updateViewportWidth(width);
+    for (const timer of h.voice.timers.values()) timer();
+    assert.equal(h.index.task().draft, '折叠中保留'); assert.equal(h.index.voiceInput.busy, true);
+  }
+  assert.equal(h.voice.calls.starts.length, 1); assert.equal(h.index.voiceInput.seconds, 3);
+  h.index.workbenchForeground = false; h.index.onForegroundChanged();
+  capture.onPreview('后台不应更新'); capture.onText('后台最终文字');
+  assert.equal(h.index.voiceInput.busy, false); assert.equal(h.index.task().draft, '折叠中保留');
+  assert.equal(h.voice.timers.size, 0);
+});
+
+test('cancelling inline voice restores the draft; settings navigation preserves words already shown', () => {
+  const h = harness(); h.open(); h.index.setDraft('输入框原稿'); h.index.startVoice();
+  h.voice.calls.starts.at(-1).onPreview('不要保留'); h.index.voiceController.cancel(true);
+  assert.equal(h.index.task().draft, '输入框原稿');
+  h.index.startVoice(); h.voice.calls.starts.at(-1).onPreview('已经说完'); h.index.openSettings();
+  assert.equal(h.index.voiceInput.busy, false); assert.equal(h.index.task().draft, '输入框原稿\n已经说完');
 });
 
 
@@ -1489,7 +1517,7 @@ test('fold, navigation and explicit tool actions invalidate a pending slide-out 
     h => { h.index.selectedTaskId = h.index.tasks[1].id; h.index.onSelectedTaskChanged(); },
     h => { h.index.wideToolsMaximized = true; h.index.onFocusLayoutChanged(); },
     h => h.index.setToolsVisible(true),
-    h => { h.index.activeOverlay = 'voice'; h.index.onFocusLayoutChanged(); },
+    h => { h.index.activeOverlay = 'new-task'; h.index.onFocusLayoutChanged(); },
     h => { h.index.workbenchForeground = false; h.index.onForegroundChanged(); }
   ]) {
     const h = harness(); const limit = beginToolSlide(h);

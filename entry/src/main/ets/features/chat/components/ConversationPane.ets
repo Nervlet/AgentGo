@@ -24,6 +24,9 @@ import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { AgentConnectionPane } from './AgentConnectionPane';
 import { ModelPickerCard } from './ModelPickerCard';
 import { ComposerTextArea } from './ComposerTextArea';
+import { VoiceInputState } from '../service/VoiceInputController';
+import { VoiceInputWaveform } from './VoiceInputWaveform';
+import { emptyVoiceLevels, voiceElapsedLabel } from '../model/VoiceInputWaveform';
 import { modelDisplayName } from '../model/ModelPickerPresentation';
 import { ChatMessageState, ChatContentBlockState, updateChatMessages } from '../model/MarkdownPresentation';
 import { ConversationListItem } from './ConversationListItem';
@@ -43,6 +46,7 @@ interface ForkReadingPosition { rowId: string; offset: number; following: boolea
 export struct ConversationPane {
   @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
   @StorageProp('appAccentColor') private accent: string = '#4B78E6';
+  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private composerFocused: boolean = false;
   @State private resolvedDirectory: string = '';
   @Prop
@@ -150,6 +154,11 @@ export struct ConversationPane {
   onRemoveAttachment: (id: string) => void = (_id: string): void => {};
   onRetryAttachment: (id: string) => void = (_id: string): void => {};
   onVoice: () => void = (): void => {};
+  onVoiceFinish: () => void = (): void => {};
+  onVoiceCancel: () => void = (): void => {};
+  @Prop voiceInput: VoiceInputState = { taskId: '', busy: false, status: '', seconds: 0, permissionRequired: false,
+    levels: emptyVoiceLevels(), levelAvailable: false };
+  private voiceActive(): boolean { return this.voiceInput.taskId === this.task.id && this.voiceInput.busy; }
   onToggleTools: () => void = (): void => {};
   onReplySeen: (taskId: string, replyId: string) => void = (): void => {};
   private replySeenTimer: number = -1;
@@ -901,7 +910,7 @@ export struct ConversationPane {
     return account !== undefined && agentAccountModels(account).some((model: AgentProviderModel) => this.isModelSelected(account.id, model.id));
   }
   private canSend(): boolean {
-    return this.agentConnected && !this.agentBusy && !this.contextChanging && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&
+    return !this.voiceActive() && this.agentConnected && !this.agentBusy && !this.contextChanging && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&
       this.activity?.type !== 'compacting' && !this.composerComposing && this.modelAvailable() &&
       !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== attachmentTarget(this.host!, this.task.directory)) &&
       (this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0);
@@ -1137,7 +1146,7 @@ export struct ConversationPane {
     ComposerContextPicker({ taskId: this.task.id, hostId: this.task.hostId, hostName: this.host?.name ?? '',
       projectId: this.task.projectId, projectName: this.task.project, directory: this.displayDirectory(),
       globalSession: this.globalSession(), branch: this.gitBranch, hosts: this.contextHosts, projects: this.contextProjects,
-      selectionEnabled: this.canChooseContext, changing: this.contextChanging, visible: this.paneVisible,
+      selectionEnabled: this.canChooseContext && !this.voiceActive(), changing: this.contextChanging, visible: this.paneVisible,
       availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
       onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
       onProject: this.onContextProject, onGlobal: this.onContextGlobal, onNewProject: this.onContextNewProject,
@@ -1148,6 +1157,66 @@ export struct ConversationPane {
   @Builder private composerAttachments() {
     ComposerAttachments({ files: this.task.attachments ?? [], target: this.host ? attachmentTarget(this.host, this.task.directory) : '',
       onRemove: this.onRemoveAttachment, onRetry: this.onRetryAttachment })
+  }
+
+  @Builder private voiceInputStatus() {
+    Column() {
+      if (this.voiceActive()) {
+        Row({ space: ComponentMetrics.spaceSm }) {
+          Button({ type: ButtonType.Circle, stateEffect: false }) {
+            WorkbenchIcon({ name: 'close', iconSize: 16, color: $r('app.color.text_secondary') })
+          }.id('voice-input-cancel').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
+            .backgroundColor(Color.Transparent).accessibilityText('取消语音输入，恢复录音前的草稿').onClick(() => this.onVoiceCancel())
+          Row({ space: ComponentMetrics.spaceSm }) {
+            if (this.voiceInput.status === '正在聆听') {
+              if (this.voiceInput.levelAvailable) VoiceInputWaveform({ levels: this.voiceInput.levels, color: this.accent }).layoutWeight(1)
+              else Row() { WorkbenchIcon({ name: 'mic', iconSize: 20, color: this.accent }) }.layoutWeight(1).justifyContent(FlexAlign.Center)
+              Text(voiceElapsedLabel(this.voiceInput.seconds)).id('voice-input-elapsed').fontSize(ComponentMetrics.typeCaption)
+                .fontColor($r('app.color.text_secondary')).maxLines(1).flexShrink(0)
+                .accessibilityText('正在聆听，已录音 ' + this.voiceInput.seconds.toString() + ' 秒')
+            } else {
+              LoadingProgress().width(20).height(20).color(this.accent)
+              Text(this.voiceInput.status).id('voice-input-status').fontSize(ComponentMetrics.typeCaption)
+                .fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+            }
+          }.layoutWeight(1).alignItems(VerticalAlign.Center)
+          Button({ type: ButtonType.Circle, stateEffect: false }) {
+            Stack() {
+              Circle().width(36).height(36).fill(this.accent).opacity(0.12)
+              WorkbenchIcon({ name: 'check', iconSize: 18, color: this.accent })
+            }.width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
+          }.id('voice-input-finish').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
+            .backgroundColor(Color.Transparent).enabled(this.voiceInput.status === '正在聆听')
+            .accessibilityText('结束录音并保留文字').onClick(() => this.onVoiceFinish())
+        }.width('100%').height(ComponentMetrics.touchSize)
+      } else {
+        Row({ space: ComponentMetrics.spaceSm }) {
+          Text(this.voiceInput.status).id('voice-input-error').fontSize(ComponentMetrics.typeCaption)
+            .fontColor($r('app.color.error_color')).layoutWeight(1)
+          Button(this.voiceInput.permissionRequired ? '去授权' : '重试', { type: ButtonType.Normal })
+            .id('voice-input-retry').height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
+            .fontSize(ComponentMetrics.typeCaption).padding({ left: 8, right: 8 }).backgroundColor(Color.Transparent)
+            .fontColor(this.accent).onClick(() => this.onVoice())
+          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
+            .id('voice-input-dismiss').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
+            .backgroundColor(Color.Transparent).accessibilityText('关闭语音输入提示').onClick(() => this.onVoiceCancel())
+        }.width('100%')
+      }
+    }.id('composer-voice-status').width('100%')
+  }
+
+  @Builder private voiceInputOverlay() {
+    if (this.voiceInput.taskId === this.task.id && this.voiceInput.status) {
+      Column() {
+        this.voiceInputStatus()
+      }.id('voice-input-floating').width(Math.max(0, Math.min(this.voiceActive() ? 256 : 320, this.historyWidth - 24)))
+        .padding(this.voiceActive() ? ComponentMetrics.spaceXs : ComponentMetrics.spaceSm)
+        .borderRadius(this.voiceActive() ? ComponentMetrics.touchSize / 2 + ComponentMetrics.spaceXs : ComponentMetrics.surfaceRadius)
+        .backgroundColor($r('app.color.component_surface'))
+        .border({ width: 0.75, color: $r('app.color.component_border') })
+        .shadow({ radius: 12, color: $r('app.color.component_shadow'), offsetY: 3 })
+        .translate({ y: '-100%' }).offset({ y: -ComponentMetrics.spaceSm })
+    }
   }
 
   @Builder
@@ -1180,7 +1249,8 @@ export struct ConversationPane {
         }
         if ((this.task.attachments?.length ?? 0) > 0) this.composerAttachments()
         ForEach([this.task.id], (taskId: string) => {
-          ComposerTextArea({ taskId, value: this.task.draft, placeholder: this.placeholder(),
+          ComposerTextArea({ taskId, value: this.task.draft, placeholder: this.voiceActive() ? '请说话，识别文字会显示在这里…' : this.placeholder(),
+            readOnly: this.voiceActive(),
             onDraft: (id: string, value: string) => this.onDraft(value, id),
             onFocusChanged: (id: string, focused: boolean) => { if (id === this.task.id) this.composerFocused = focused; },
             onComposing: (id: string, composing: boolean) => { if (id === this.task.id) this.composerComposing = composing; } })
@@ -1188,7 +1258,7 @@ export struct ConversationPane {
         }, (taskId: string) => taskId)
         Row({ space: 0 }) {
           ForEach([this.task.id], (taskId: string) => {
-            if (!this.globalSession()) ComposerActions({ taskId, actionsEnabled: !this.attachmentsBusy && !this.host?.removed && !(this.inForkPreview() && this.agentBusy),
+            if (!this.globalSession()) ComposerActions({ taskId, actionsEnabled: !this.voiceActive() && !this.attachmentsBusy && !this.host?.removed && !(this.inForkPreview() && this.agentBusy),
               availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
               onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
               onAddFiles: () => this.onAddAttachments(), onAddImages: () => this.onAddImages(),
@@ -1198,8 +1268,8 @@ export struct ConversationPane {
             ForEach([this.task.id], (taskId: string) => {
               ConversationSessionControl({ taskId, usage: this.inForkPreview() ? undefined : this.usage, activity: this.activity,
                 supported: this.capabilities.includes('session.usage'), connected: this.agentConnected, busy: this.agentBusy, running: this.running(),
-                canCompact: !this.inForkPreview() && this.capabilities.includes('session.compact'), availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
-                onCompact: () => this.onCompact() })
+                canCompact: !this.voiceActive() && !this.inForkPreview() && this.capabilities.includes('session.compact'), availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
+                onCompact: () => this.onCompact() }).enabled(!this.voiceActive())
             }, (taskId: string) => taskId)
           }
           Row() {
@@ -1218,7 +1288,7 @@ export struct ConversationPane {
                 .borderRadius(ComponentMetrics.controlRadius)
                 .backgroundColor(this.modelPickerOpen ? $r('app.color.component_chip') : Color.Transparent)
             }.id('composer-account').height(44).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
-              .borderRadius(10)
+              .borderRadius(10).enabled(!this.voiceActive())
               .accessibilityText('选择模型：' + (this.activeAccountName() ? this.activeAccountName() + '，' + this.composerModelLabel() : '尚未配置'))
               .onClick(() => { ChatTextSelection.dismiss(); this.queueModeOpen = false; this.modelPickerOpen = !this.modelPickerOpen; })
               .onDisAppear(() => { this.modelPickerOpen = false; })
@@ -1229,9 +1299,10 @@ export struct ConversationPane {
           }.layoutWeight(1).justifyContent(FlexAlign.End)
           if (!this.running()) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
-              WorkbenchIcon({ name: 'mic', iconSize: 19, color: $r('app.color.text_secondary') })
+              WorkbenchIcon({ name: 'mic', iconSize: 19, color: this.voiceActive() ? this.accent : $r('app.color.text_secondary') })
             }.id('composer-voice').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-              .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText('语音输入').onClick(() => this.onVoice())
+              .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText(this.voiceActive() ? '结束语音输入' : '语音输入')
+              .onClick(() => { if (this.voiceActive()) this.onVoiceFinish(); else this.onVoice(); })
           } else {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
@@ -1257,6 +1328,7 @@ export struct ConversationPane {
               Button({ type: ButtonType.Normal, stateEffect: false }) {
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 14, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_secondary') })
               }.id('composer-queue-mode').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
+                .enabled(!this.voiceActive())
                 .border({ width: { left: 0.5 }, color: $r('app.color.divider_color') })
                 .accessibilityText('发送方式：' + (this.queueMode === 'steer' ? '补充指导' : '稍后执行'))
                 .onClick(() => { this.modelPickerOpen = false; this.queueModeOpen = !this.queueModeOpen; })
@@ -1272,6 +1344,7 @@ export struct ConversationPane {
         .backgroundColor($r('app.color.component_surface'))
         .border({ width: 0.75, color: this.composerFocused ? this.accent : $r('app.color.component_border'), radius: ComponentMetrics.inputRadius })
     }.width('100%').padding({ left: 6, right: 6, top: 0, bottom: 2 }).backgroundColor($r('app.color.app_background'))
+      .clip(false).overlay(this.voiceInputOverlay, { align: Alignment.Top })
   }
 
   @Builder private historyEdge(direction: 'before' | 'after') {

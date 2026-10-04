@@ -47,7 +47,7 @@ import { SshConnectionState } from '../core/ssh/SshConnectionState';
 import { EditorStatus } from '../shared/model/EditorStatus';
 import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
 import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
-import { VoiceInputDialog } from '../features/chat/components/VoiceInputDialog';
+import { VoiceInputController, VoiceInputState, emptyVoiceInputState } from '../features/chat/service/VoiceInputController';
 import { ProjectSidebarHandle } from '../features/projects/components/ProjectSidebarHandle';
 import { ConversationPane } from '../features/chat/components/ConversationPane';
 import { projectAgentConversation } from '../core/workspace/AgentConversationProjection';
@@ -196,7 +196,8 @@ struct Index {
   @State private newHostId: string = '';
   @StorageLink('terminalPreferences') private terminalPreferences: TerminalPreferences = defaultTerminalPreferences();
   private store?: ApplicationWorkbench;
-  private voiceTaskId: string = '';
+  @State private voiceInput: VoiceInputState = emptyVoiceInputState();
+  private voiceController?: VoiceInputController;
   private saveTimer: number = -1;
   private dragStart: number = 0;
   @State private settingsScrollRequest: number = 0;
@@ -224,6 +225,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.voiceController?.cancel();
     this.unsubscribeApplication?.(); this.unsubscribeApplication = undefined;
     this.cancelAttachmentUploads();
     this.resetSplitResize();
@@ -248,7 +250,7 @@ struct Index {
       if (this.attachmentBusy) this.cancelAttachmentUploads();
       this.resetSplitResize();
       ChatTextSelection.dismiss();
-      if (this.activeOverlay === 'voice') this.closeOverlay();
+      this.voiceController?.cancel();
       this.persist();
     } else if (this.ready) {
       this.openTaskSurfaceRequest();
@@ -259,6 +261,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.voiceInput.busy) { this.voiceController?.cancel(); return true; }
     if (this.archivesOpen) { this.archiveBackRequest++; return true; }
     if (this.creationDialogOpen()) {
       if (this.leaveConfirm) this.cancelPendingNavigation();
@@ -518,7 +521,7 @@ struct Index {
       this.pendingNavigation = action; this.leaveConfirm = true;
       return;
     }
-    action();
+    this.voiceController?.cancel(); action();
   }
 
   private finishPendingNavigation(): void {
@@ -892,7 +895,7 @@ struct Index {
     if (this.sessionActionBusy || !this.store || (action === 'pin' && pinned === undefined)) return;
     const task = this.tasks.find((item: TaskSession) => item.id === id);
     if (!task) return;
-    if (action === 'archive' && (this.voiceTaskId === id || (this.selectedTaskId === id &&
+    if (action === 'archive' && ((this.voiceInput.busy && this.voiceInput.taskId === id) || (this.selectedTaskId === id &&
       (this.attachmentBusy || this.attachmentPicking || this.forkBusy)))) {
       this.toast('请先完成当前会话的上传、分叉或语音输入'); return;
     }
@@ -1006,16 +1009,18 @@ struct Index {
   }
 
   private startVoice(): void {
-    this.voiceTaskId = this.task().id; this.openOverlay('voice');
-  }
-
-  private applyVoiceText(taskId: string, text: string): void {
-    if (this.activeOverlay !== 'voice' || this.voiceTaskId !== taskId) return;
-    const target = this.tasks.find((task: TaskSession) => task.id === taskId);
-    if (!target) return;
-    const task = copyTaskSession(target);
-    task.draft = task.draft ? task.draft + '\n' + text : text;
-    this.updateTask(task);
+    const task = this.task();
+    if (!task || this.forkBusy || this.voiceInput.busy || !this.workbenchForeground) return;
+    this.dismissKeyboard();
+    if (!this.voiceController) this.voiceController = new VoiceInputController(
+      this.getUIContext().getHostContext() as common.UIAbilityContext,
+      (taskId: string): string | undefined => {
+        const current = this.tasks.find((item: TaskSession) => item.id === taskId && !item.archived);
+        return taskId === this.selectedTaskId ? current?.draft : undefined;
+      },
+      (taskId: string, text: string): void => this.setDraft(text, taskId),
+      (state: VoiceInputState): void => { this.voiceInput = state; });
+    this.voiceController.start(task.id, this.voiceInput.taskId === task.id && this.voiceInput.permissionRequired);
   }
 
   private task(): TaskSession {
@@ -1217,6 +1222,7 @@ struct Index {
   }
 
   private async enqueueAgent(mode: 'steer' | 'followUp'): Promise<void> {
+    if (this.voiceInput.busy) return;
     const task = this.task(); const host = this.host(); if (!task || !host) return;
     if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
     try { await this.sendAndRemember(task, (): Promise<void> => AgentRuntime.manager().enqueue(task, host, mode)); }
@@ -1372,7 +1378,7 @@ struct Index {
   }
 
   private async send(): Promise<void> {
-    const task = this.task(); if (!task || this.forkBusy) return;
+    const task = this.task(); if (!task || this.forkBusy || this.voiceInput.busy) return;
     if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
     if (isGlobalTask(task)) {
       try { await this.sendAndRemember(task, (): Promise<void> => LocalAgentRuntime.manager().send(task)); } catch (error) { this.toast((error as Error).message); }
@@ -1388,6 +1394,7 @@ struct Index {
   }
 
   private onSelectedTaskChanged(resume: boolean = false): void {
+    if (this.voiceInput.taskId && this.voiceInput.taskId !== this.selectedTaskId) this.voiceController?.cancel();
     if (this.splitDragTaskId && this.splitDragTaskId !== this.selectedTaskId) this.resetSplitResize();
     this.onFocusLayoutChanged();
     if (!this.ready || !this.selectedTaskId) return;
@@ -1627,10 +1634,12 @@ struct Index {
 
   private toolFullscreen(): boolean {
     return this.wideToolsMaximized && this.toolsOpen && this.selectedTaskId !== '' && this.settingsPages.length === 0 &&
-      !this.setupOpen && !this.connectionOpen && this.activeOverlay !== 'voice' && !this.creationDialogOpen();
+      !this.setupOpen && !this.connectionOpen && !this.creationDialogOpen();
   }
 
   private onFocusLayoutChanged(): void {
+    if (this.voiceInput.taskId && (this.settingsPages.length > 0 || this.setupOpen || this.connectionOpen ||
+      this.creationDialogOpen() || this.wideToolsMaximized)) this.voiceController?.cancel();
     if (this.splitDragTaskId && !this.splitResizeContextValid()) this.resetSplitResize();
     WorkbenchWindowController.setFullscreen(this.toolFullscreen());
   }
@@ -2006,7 +2015,9 @@ struct Index {
             onResources: () => this.loadResources(), onRestoreQueuedImages: (entry: AgentQueuedMessage) => this.restoreQueuedImages(entry),
             onRemoveAttachment: (id: string) => this.removeAttachment(id),
             onRetryAttachment: (id: string) => this.retryAttachment(id),
-            onVoice: () => { this.startVoice(); } }).layoutWeight(1).width('100%')
+            voiceInput: this.voiceInput,
+            onVoice: () => this.startVoice(), onVoiceFinish: () => { this.voiceController?.finish(); },
+            onVoiceCancel: () => this.voiceController?.cancel(this.voiceInput.busy) }).layoutWeight(1).width('100%')
             .visibility(this.agentNeedsInteraction() ? Visibility.None : Visibility.Visible)
             .bindSheet(this.attachmentAuthOpen, this.attachmentAuthentication, { height: SheetSize.LARGE,
               onDisappear: () => { if (this.attachmentState.requiresInteraction) this.cancelAttachmentUploads(); } })
@@ -2286,7 +2297,7 @@ struct Index {
 
   build() {
     Stack() {
-      AppZoomSurface({ scalingEnabled: this.ready && !this.creationDialogOpen() && this.activeOverlay !== 'voice',
+      AppZoomSurface({ scalingEnabled: this.ready && !this.creationDialogOpen(),
         onViewportChanged: (width: number, height: number): void => {
           this.updateViewportWidth(width); this.viewportHeight = height;
         },
@@ -2333,7 +2344,7 @@ struct Index {
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
       if (this.ready && !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
-        !this.toolFullscreen() && !this.creationDialogOpen() && this.activeOverlay !== 'voice') {
+        !this.toolFullscreen() && !this.creationDialogOpen()) {
         ProjectSidebarHandle({ expanded: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
           onToggle: () => this.changeLayout('projects') })
           .position({ x: this.pinnedProjectsVisible() || this.taskDrawerVisible() ? this.projectDrawerWidth() - 22 : 0,
@@ -2359,13 +2370,6 @@ struct Index {
           onNext: () => this.nextSetup(), onBack: () => this.setupBack(), onLater: () => this.pauseSetup() }).enabled(!this.setupSaving)
       }
       if (this.connectionOpen) this.directConnectionPage()
-      if (this.activeOverlay === 'voice') {
-        Column().id('dialog-dismiss').width('100%').height('100%').backgroundColor('#66000000')
-          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).onClick(() => this.closeOverlay())
-        VoiceInputDialog({ viewportWidth: this.viewportWidth, taskId: this.voiceTaskId,
-          onText: (taskId: string, text: string) => this.applyVoiceText(taskId, text), onClose: () => this.closeOverlay(),
-          onCompleted: () => { this.dismissOverlays(); this.toast('语音识别已结束，请检查输入框中的文字'); } })
-      }
       Column() { if (!this.sidebarFormOpen() && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() }) }.width('100%').height('100%').justifyContent(FlexAlign.Start)
         .hitTestBehavior(this.leaveConfirm && !this.sidebarFormOpen() && !this.creationDialogOpen() ? HitTestMode.Default : HitTestMode.None)
       if (this.creationDialogOpen()) {

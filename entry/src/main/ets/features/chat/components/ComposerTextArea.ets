@@ -6,6 +6,7 @@ export struct ComposerTextArea {
   @Prop taskId: string = '';
   @Prop @Watch('onValueChanged') value: string = '';
   @Prop placeholder: string = '';
+  @Prop readOnly: boolean = false;
   onDraft: (taskId: string, value: string) => void = () => {};
   onFocusChanged: (taskId: string, focused: boolean) => void = () => {};
   onComposing: (taskId: string, composing: boolean) => void = () => {};
@@ -32,6 +33,7 @@ export struct ComposerTextArea {
   }
 
   private changed(value: string, preview?: PreviewText): void {
+    if (this.readOnly) return;
     this.setComposing((preview?.value.length ?? 0) > 0);
     this.onDraft(this.taskId, value);
     this.measure();
@@ -63,6 +65,10 @@ export struct ComposerTextArea {
       .borderRadius(12)
       .align(Alignment.TopStart)
       .enterKeyType(EnterKeyType.NEW_LINE)
+      .enableKeyboardOnFocus(!this.readOnly)
+      .focusable(!this.readOnly)
+      .onWillInsert((): boolean => !this.readOnly)
+      .onWillDelete((): boolean => !this.readOnly)
       // A height limit keeps all text editable/scrollable; maxLines would clip long drafts.
       .onChange((value: string, preview?: PreviewText): void => this.changed(value, preview))
       .onSizeChange((oldSize: SizeOptions, newSize: SizeOptions): void => {

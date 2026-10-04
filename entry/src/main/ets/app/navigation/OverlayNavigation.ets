@@ -1,4 +1,4 @@
-export type Overlay = '' | 'tasks' | 'new-task' | 'project' | 'voice';
+export type Overlay = '' | 'tasks' | 'new-task' | 'project';
 
 export interface OverlayNavigation {
   active: Overlay;

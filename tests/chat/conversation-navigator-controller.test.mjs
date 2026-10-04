@@ -96,6 +96,7 @@ function harness() {
     '../model/ConversationPresentation': conversationPresentation,
     '../model/ConversationSessionPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationSessionPresentation.ets'),
     '../model/ModelPickerPresentation': pickerPresentation,
+    '../model/VoiceInputWaveform': loadEts('entry/src/main/ets/features/chat/model/VoiceInputWaveform.ets'),
     '../model/MarkdownPresentation': presentation,
     '../model/ConversationListData': conversationListModel(),
     '../../../shared/model/FrameUpdate': frameModel,

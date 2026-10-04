@@ -60,6 +60,15 @@ test('programmatic send clearing and voice insertion remeasure even without a na
   h.layout(0); h.flush(); assert.equal(h.input.inputHeight, 36); assert.deepEqual(h.drafts, []);
 });
 
+test('live voice text remeasures while late keyboard edits cannot overwrite it', () => {
+  const h = harness(); h.input.readOnly = true;
+  h.input.value = '原有草稿\n实时识别'; h.input.onValueChanged(); h.layout(110); h.flush();
+  h.input.changed('迟到的键盘输入', { offset: 0, value: 'preview' });
+  assert.deepEqual(h.drafts, []); assert.deepEqual(h.compositions, []); assert.equal(h.input.inputHeight, 52);
+  h.input.readOnly = false; h.input.changed('修正识别文字');
+  assert.equal(h.drafts.at(-1).value, '修正识别文字');
+});
+
 test('IME preview is measured without storing or submitting unconfirmed candidates', () => {
   const h = harness();
   h.input.changed('', { offset: 0, value: 'zhongwen'.repeat(20) }); h.layout(330); h.flush();
