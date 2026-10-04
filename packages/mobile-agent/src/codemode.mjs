@@ -36,7 +36,7 @@ export function createCodemode({ catalog, invoke, loadStore, saveStore, sandboxF
         const terms = args.query.toLowerCase().trim().split(/\s+/).filter(Boolean);
         const matches = definitions.filter(tool => terms.every(term => (tool.name + ' ' + tool.description + ' ' + (tool.group ?? '')).toLowerCase().includes(term))).slice(0, 12);
         for (const tool of matches) loaded.add(tool.name);
-        return renderDeclarations(matches.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })));
+        return renderDeclarations({ tools: matches.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })) });
       } }]
     });
     let result;

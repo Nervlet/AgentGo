@@ -1,5 +1,13 @@
 import wasmBytes from 'quickjs-wasi/quickjs.wasm';
 let compiled;
+const describeError = error => String(error?.message || error || '未知错误').slice(0, 240);
+function compileWasm() {
+  compiled ??= Promise.resolve().then(() => WebAssembly.compile(wasmBytes)).catch(error => {
+    compiled = undefined;
+    throw error;
+  });
+  return compiled;
+}
 
 /** Browser host for Pi's unchanged QuickJS worker protocol. A dedicated worker
  * is required: termination must stop infinite loops even without shared memory. */
@@ -40,11 +48,13 @@ export class CodemodeSandbox {
       const fail = message => finish({ kind: 'sandbox', message });
       const tools = new Map(this.options.tools.map(tool => [tool.name, tool]));
       const globals = new Map(this.options.globals.map(tool => [tool.name, tool]));
-      compiled ??= WebAssembly.compile(wasmBytes);
-      compiled.then(wasm => {
+      let stage = '编译 QuickJS WASM';
+      compileWasm().then(wasm => {
         if (done) return;
+        stage = '创建脚本 Worker';
         worker = new Worker(new URL('codemode-worker.js', location.href));
-        worker.onerror = () => fail('脚本沙箱启动或执行失败');
+        worker.onerror = event => fail(`脚本沙箱启动或执行失败：${describeError(event)}`);
+        worker.onmessageerror = () => fail('脚本沙箱消息无法反序列化');
         worker.onmessage = async ({ data: message }) => {
           if (done) return;
           try {
@@ -73,11 +83,12 @@ export class CodemodeSandbox {
             } else if (message.type === 'crash') fail(message.message);
           } catch { fail('脚本沙箱返回无效数据'); }
         };
+        stage = '初始化脚本 Worker';
         worker.postMessage({ code, tools: this.options.tools.map(tool => ({ name: tool.name, jsName: tool.name.replace(/[^A-Za-z0-9_$]/g, '_'), description: tool.description })),
           globals: this.options.globals.map(tool => ({ name: tool.name, spread: !!tool.spread })), wasm,
           memoryLimitBytes: this.options.memoryLimitBytes, interrupt: new ArrayBuffer(4),
           store: Object.fromEntries(Object.entries(store).map(([key, value]) => [key, JSON.stringify(value)])) });
-      }).catch(() => fail('无法加载 QuickJS 脚本沙箱'));
+      }).catch(error => fail(`${stage}失败：${describeError(error)}`));
     });
   }
 }

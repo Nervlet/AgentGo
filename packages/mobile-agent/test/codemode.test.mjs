@@ -12,6 +12,10 @@ test('QuickJS discovers schemas, awaits independent calls in parallel, and retur
   const h = harness(async (_tool, args) => { max = Math.max(max, ++active); await new Promise(r => setTimeout(r, 20)); active--; return JSON.stringify(args); });
   const result = await h.tool.execute('script', { code: 'text(await tool_search({query:"read_item"})); text(await Promise.all([tools.read_item({id:"a"}),tools.read_item({id:"b"})]));' });
   assert.equal(result.isError, false, JSON.stringify(result)); assert.equal(max, 2);
+  const declaration = JSON.stringify(JSON.parse(result.content[0].text).output[0]);
+  assert.match(declaration, /declare const tools/);
+  assert.match(declaration, /read_item\(args: \{ id: string; \}\)/);
+  assert.match(declaration, /Read an item/);
   assert.match(result.content[0].text, /a/);
   assert.match(result.content[0].text, /b/);
 });
