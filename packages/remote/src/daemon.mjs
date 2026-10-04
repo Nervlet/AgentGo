@@ -12,7 +12,7 @@ import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
-export const VERSION = '0.1.25';
+export const VERSION = '0.1.26';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.

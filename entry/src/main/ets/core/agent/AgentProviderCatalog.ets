@@ -1102,6 +1102,20 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "anthropic.claude-sonnet-5-5",
+        "name": "anthropic.claude-sonnet-5-5",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "apac.amazon.nova-lite-v1:0",
         "name": "apac.amazon.nova-lite-v1:0",
         "thinkingLevels": [
@@ -1777,6 +1791,19 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "global.openai.gpt-6.1-sol",
+        "name": "global.openai.gpt-6.1-sol",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "global.xai.grok-4.6",
         "name": "global.xai.grok-4.6",
         "thinkingLevels": [
@@ -2302,6 +2329,19 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "openai.gpt-6.1-sol",
+        "name": "openai.gpt-6.1-sol",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "openai.gpt-oss-120b",
         "name": "openai.gpt-oss-120b",
         "thinkingLevels": [
@@ -2811,6 +2851,19 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "us.openai.gpt-6-sol",
         "name": "us.openai.gpt-6-sol",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "us.openai.gpt-6.1-sol",
+        "name": "us.openai.gpt-6.1-sol",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -3733,6 +3786,17 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
       {
         "id": "deepseek-ai/DeepSeek-V4.1-Flash",
         "name": "deepseek-ai/DeepSeek-V4.1-Flash",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "deepseek-ai/DeepSeek-V4.1-Flash-Fast",
+        "name": "deepseek-ai/DeepSeek-V4.1-Flash-Fast",
         "thinkingLevels": [
           "off",
           "low",
@@ -5395,6 +5459,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gpt-6-sol",
         "thinkingLevels": [
           "off",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "gpt-6.1-sol",
+        "name": "gpt-6.1-sol",
+        "thinkingLevels": [
           "low",
           "medium",
           "high",
@@ -8552,6 +8628,16 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "fledge-alpha-free",
+        "name": "fledge-alpha-free",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "glm-5",
         "name": "glm-5",
         "thinkingLevels": [
@@ -9004,6 +9090,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "name": "gpt-6-sol",
         "thinkingLevels": [
           "off",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "gpt-6.1-sol",
+        "name": "gpt-6.1-sol",
+        "thinkingLevels": [
           "low",
           "medium",
           "high",
@@ -9759,6 +9857,18 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
           "max"
         ],
         "supportsImages": true
+      },
+      {
+        "id": "apodex/apodex-1.1-mini:free",
+        "name": "apodex/apodex-1.1-mini:free",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false
       },
       {
         "id": "arcee-ai/trinity-large-thinking",
@@ -11946,30 +12056,6 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
-        "id": "openai/gpt-6.1-sol-pro:batch",
-        "name": "openai/gpt-6.1-sol-pro:batch",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "supportsImages": true
-      },
-      {
-        "id": "openai/gpt-6.1-sol:batch",
-        "name": "openai/gpt-6.1-sol:batch",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "supportsImages": true
-      },
-      {
         "id": "openai/gpt-audio",
         "name": "openai/gpt-audio",
         "thinkingLevels": [
@@ -12999,8 +13085,28 @@ export const AGENT_PROVIDER_PROFILES: AgentProviderProfile[] = [
         "supportsImages": true
       },
       {
+        "id": "typesafe/jev-router",
+        "name": "typesafe/jev-router",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true
+      },
+      {
         "id": "unbiased/pareto",
         "name": "unbiased/pareto",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true
+      },
+      {
+        "id": "unbiased/pareto-26.10-preview",
+        "name": "unbiased/pareto-26.10-preview",
         "thinkingLevels": [
           "off"
         ],

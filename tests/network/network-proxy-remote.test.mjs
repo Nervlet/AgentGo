@@ -6,7 +6,7 @@ const host = { id: 'host-a', name: 'Server', hostname: 'example.test', port: 22,
 function harness({ cached = true, plans = [{ kind: 'ready' }] } = {}) {
   const channels = [], progress = [], methods = [];
   let prepared = 0, invalidated = 0, remembered = 0;
-  const installation = { version: 'new', command: 'agentgo bridge' };
+  const installation = { version: 'new', sha256: 'a'.repeat(64), command: 'agentgo bridge' };
   class Channel {
     constructor(_transport, _trust, _credentials, listener) { this.listener = listener; this.closed = false; channels.push(this); }
     async open() {
@@ -39,7 +39,7 @@ function harness({ cached = true, plans = [{ kind: 'ready' }] } = {}) {
       methods.push(method);
       if (this.closed) throw new Error('rpc closed');
       if (method === 'hello' && this.channel.plan.kind === 'missing') return new Promise((_resolve, reject) => { this.rejectHello = reject; });
-      if (method === 'hello') return { version: this.channel.plan.version ?? 'new', capabilities: ['plugins.configure'] };
+      if (method === 'hello') return { protocolVersion: 3, version: this.channel.plan.version ?? 'new', runtimeSha256: installation.sha256, capabilities: ['plugins.configure'] };
       return { status: 'ready', selectedNode: 'node-a' };
     }
     receive() {}

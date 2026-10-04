@@ -74,7 +74,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   sessionManager.appendCustomEntry('agentgo.run',{runId:config.runId});
   const {session}=await sdk.createAgentSession({
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
-    // Pi 0.99 treats `tools` as a registry allowlist. defaultTools preserves the
+    // Pi treats `tools` as a registry allowlist. defaultTools preserves the
     // initial loadout while allowing the trusted MCP extension to register tools.
     customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
   });

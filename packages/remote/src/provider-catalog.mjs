@@ -1,4 +1,4 @@
-// Providers from pinned Pi 0.99.1. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 1.0.0. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {

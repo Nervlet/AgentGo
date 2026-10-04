@@ -188,7 +188,7 @@ CNB 清理按该运行包仓库所有 Release 附件容量计数：预计上传�
 | 模型目录 | 锁定 Pi 依赖更新后运行 `node scripts/sync-agent-providers.mjs` |
 | 本机试用、订阅 | `entry/src/main/ets/core/membership/`、`app/MembershipRuntime.ets`、`resources/rawfile/membership.json` |
 
-生成的模型目录、工具定义、Markdown 解析器和离线网页应通过对应脚本更新，不手工修改。工作台仅支持 v5；手机 Agent 使用 v4 元数据/界面缓存与每个会话独立的 Durable SQLite 数据库，JSON 仅保留界面投影、待提交请求与原生操作回执，不保存模型上下文镜像；远端通信与控制记录为 v3，项目历史仍为 Pi 原生 JSONL。手机 Pi/Durable 固定 1.0.0，远端 Pi 暂保留 0.99.1。旧版手机记录会阻止继续执行并提示新建会话，原文件保留，不自动迁移或覆盖；Dev 与正式包数据隔离。远端 Durable、多端会话同步和长任务管理入口尚未接入。
+生成的模型目录、工具定义、Markdown 解析器和离线网页应通过对应脚本更新，不手工修改。工作台仅支持 v5；手机 Agent 使用 v4 元数据/界面缓存与每个会话独立的 Durable SQLite 数据库，JSON 仅保留界面投影、待提交请求与原生操作回执，不保存模型上下文镜像；远端通信与控制记录为 v3，项目历史仍为 Pi 原生 JSONL。手机 Pi/Durable 与远端 Pi SDK 均固定 1.0.0。旧版手机记录会阻止继续执行并提示新建会话，原文件保留，不自动迁移或覆盖；Dev 与正式包数据隔离。远端 Durable、多端会话同步和长任务管理入口尚未接入。
 
 ## 模块职责
 

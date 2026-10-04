@@ -129,8 +129,8 @@ test('a model cannot silently accept unsupported reasoning effort',{timeout:2000
 });
 
 
-test('Pi 0.87 resumes provider context from durable entries and keeps edits out of raw history', {timeout:20000}, async t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-context-087-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+test('Pi resumes provider context from native entries and keeps edits out of raw history', {timeout:20000}, async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-context-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const {sdk,ai}=await loadPi();const manager=sdk.SessionManager.create(root,path.join(root,'pi'));
  const raw=manager.appendMessage({role:'user',content:'original historic question',timestamp:Date.now()});
  manager.appendMessage({role:'assistant',content:[{type:'text',text:'historic answer'}],api:'openai-completions',provider:'deepseek',model:'deepseek-flash',stopReason:'stop',timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}});

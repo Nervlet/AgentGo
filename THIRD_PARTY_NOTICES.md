@@ -33,6 +33,10 @@ Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Ha
 
 Global conversations bundle `@earendil-works/pi-ai`, `@earendil-works/pi-durable`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp` and `@earendil-works/chord` 1.0.0 (MIT), with provider SDKs and transitive dependencies pinned in `packages/mobile-agent/package-lock.json`. `packages/mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, the internal MCP tool executor, a HarmonyOS SQLite adapter and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
 
+## Remote project Agent
+
+Remote runtime archives include `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` 1.0.0 (MIT), with exact transitive versions recorded in `packages/remote/package-lock.json`. The archives preserve the upstream packages and their license files; packaging removes only reviewed binaries for other platforms. AgentGo supplies the SSH protocol service, isolated SDK configuration and phone credential broker. These Node.js packages are downloaded to the SSH host, not embedded for execution on the phone.
+
 ## Optional network proxy
 
 Mihomo v1.19.31 (MetaCubeX and contributors) is distributed under GPL-3.0. Its complete upstream license is bundled as `rawfile/licenses/mihomo.txt` and `bin/MIHOMO_LICENSE` in remote runtimes. [Corresponding upstream source](https://github.com/MetaCubeX/mihomo/tree/v1.19.31). Remote release archives are SHA-256 pinned in `scripts/prepare-mihomo-runtime.mjs`; the native source integration and build instructions are kept with the native bridge.
