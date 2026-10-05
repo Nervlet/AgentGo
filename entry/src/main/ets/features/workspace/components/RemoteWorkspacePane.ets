@@ -7,7 +7,7 @@ import { SshConnectionPane } from '../../connections/components/SshConnectionPan
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../service/RemoteWorkspaceRuntime';
 import { WorkspaceView, emptyWorkspaceView } from '../service/RemoteWorkspaceController';
-import { RemoteEntry, GitChange, GitCommit, displayPath, fileLanguage, parentPath } from '../model/RemoteWorkspaceModels';
+import { RemoteEntry, GitChange, GitCommit, DiffLine, displayPath, fileLanguage, lineDiff, parentPath } from '../model/RemoteWorkspaceModels';
 import { RemoteCodeView } from './RemoteCodeView';
 import { RemoteDiffPreview } from './RemoteDiffPreview';
 import { RemoteReadState } from './RemoteReadState';
@@ -38,6 +38,8 @@ export struct RemoteWorkspacePane {
   @State private hidden: boolean = false;
   @State private attachError: string = '';
   @State private downloadState: DownloadView = emptyDownloadView();
+  @State private compareOpen: boolean = false;
+  @State private compareLines: DiffLine[] = [];
   private handle?: RemoteWorkspaceHandle;
   private detachView?: () => void;
   private detachConnection?: () => void;
@@ -193,6 +195,45 @@ export struct RemoteWorkspacePane {
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
     }
   }
+  private showSaveLimits(): void {
+    this.getUIContext().showAlertDialog({
+      title: '保存限制',
+      message: '远端编辑器用「临时文件 + 整体替换」保存，避免断网或失败写坏原文件：\n\n' +
+        '· 内容、权限位和属主保留；ACL 与扩展属性（如 macOS 下载来源标记）不保留。\n' +
+        '· 文件存在多个硬链接时，其他名字仍指向旧内容。\n' +
+        '· 含特殊权限位（setuid/setgid/sticky）或服务器上报扩展属性的文件会被拒绝编辑。\n' +
+        '· 保存前会核对远端改动；发现冲突时可选择覆盖、比较或放弃草稿。',
+      primaryButton: { value: '知道了', action: (): void => {} }
+    });
+  }
+  private requestSave(): void {
+    const edit = this.view.edit;
+    if (!this.foreground || edit.loading || edit.saving || edit.blocked || edit.conflict || !edit.revision || edit.text === edit.original) return;
+    if (edit.standardSaveAccepted) { this.handle?.controller.saveEditing(); return; }
+    this.getUIContext().showAlertDialog({
+      title: '按普通文件方式保存？',
+      message: '为防止保存失败或断网写坏原文件，App 会先写临时文件再整体替换。\n\n' +
+        '· 内容、权限和属主保留；ACL、扩展属性不保留，硬链接不会同步。\n' +
+        '· 确认后不再重复询问，可随时在 ⋯ 菜单查看保存限制。',
+      primaryButton: { value: '确认并保存', action: (): void => { this.handle?.controller.confirmStandardSave(edit.identity); this.handle?.controller.saveEditing(); } },
+      secondaryButton: { value: '取消', action: (): void => {} }
+    });
+  }
+  private openCompare(): void {
+    const edit = this.view.edit;
+    if (!edit.conflict) return;
+    this.compareLines = lineDiff(edit.remoteText, edit.text);
+    this.compareOpen = true;
+  }
+  @Builder private compareSheet() {
+    Column({ space: ComponentMetrics.spaceSm }) {
+      Row({ space: ComponentMetrics.spaceSm }) {
+        Text('远端 ↔ 草稿').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        this.icon('close', '关闭差异比较', 'remote-compare-close', () => { this.compareOpen = false; })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+      RemoteDiffPreview({ lines: this.compareLines, identity: 'remote-editor-compare' }).layoutWeight(1)
+    }.width('100%').height('100%').padding(ComponentMetrics.spaceSm)
+  }
   @Builder private editorMenu() {
     Menu() {
       MenuItem({ content: '核对远端' }).enabled(this.foreground && !this.view.edit.loading && !this.view.edit.saving && !this.view.edit.blocked)
@@ -200,7 +241,7 @@ export struct RemoteWorkspacePane {
       MenuItem({ content: '重新读取' }).enabled(this.foreground && !this.view.edit.saving)
         .id('remote-editor-reload').onClick(() => this.handle?.controller.reloadEditor())
       MenuItem({ content: '查看保存限制' }).enabled(!this.view.edit.saving)
-        .onClick(() => this.handle?.controller.acceptStandardSave(false))
+        .id('remote-editor-limits-menu').onClick(() => this.showSaveLimits())
     }
   }
   @Builder private textEditor() {
@@ -231,17 +272,29 @@ export struct RemoteWorkspacePane {
           }.width('100%')
         }.width('100%').padding({ top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
       }
-      if (!this.view.edit.standardSaveAccepted && !this.view.edit.blocked && !!this.view.edit.revision) {
-        ForEach([this.view.edit.identity], (identity: number) => {
+      if (this.view.edit.conflict) {
+        Column({ space: ComponentMetrics.spaceXs }) {
+          Text('远端内容已变化，草稿仍保留。请选择处理方式。').fontSize(ComponentMetrics.typeBody)
+            .fontColor($r('app.color.error_color')).width('100%')
           Row({ space: ComponentMetrics.spaceSm }) {
-            Text('按普通文件保存：不保留 ACL / 扩展属性，硬链接会分离；勿与 Agent 同时修改此文件。')
-              .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-            Button('同意', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-              .enabled(!this.view.edit.saving).accessibilityText('同意按普通文件保存')
-              .onClick(() => this.handle?.controller.acceptStandardSave(true, identity))
-          }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-        }, (identity: number) => String(identity))
+            Button('覆盖远端', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).backgroundColor($r('app.color.raised_background'))
+              .enabled(!this.view.edit.saving).id('remote-editor-overwrite').onClick(() => this.handle?.controller.overwriteRemote())
+            Button('比较', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
+              .enabled(!this.view.edit.saving).id('remote-editor-compare').onClick(() => this.openCompare())
+            Button('放弃草稿', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
+              .enabled(!this.view.edit.saving).id('remote-editor-discard-conflict').onClick(() => this.handle?.controller.discardConflict())
+          }.width('100%')
+        }.width('100%').padding({ top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
+      } else if (!this.view.edit.standardSaveAccepted && !this.view.edit.blocked && !!this.view.edit.revision) {
+        Row({ space: ComponentMetrics.spaceSm }) {
+          Text('以普通文件方式保存').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Button('查看限制', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
+            .backgroundColor(Color.Transparent).fontColor($r('app.color.accent_color'))
+            .id('remote-editor-limits').accessibilityText('查看保存限制详情').onClick(() => this.showSaveLimits())
+        }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       }
       ForEach([this.view.edit.identity], (identity: number) => {
         TextArea({ text: this.view.edit.text, placeholder: '文件内容' }).id('remote-file-editor').width('100%').layoutWeight(1)
@@ -254,6 +307,8 @@ export struct RemoteWorkspacePane {
       Text((this.view.edit.text !== this.view.edit.original ? '未保存 · ' : '') + '草稿仅保留本次运行；退出前请保存。')
         .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
     }.width('100%').height('100%').padding(ComponentMetrics.spaceSm)
+      .bindSheet(this.compareOpen, this.compareSheet, { height: SheetSize.LARGE, showClose: false, dragBar: true,
+        enableOutsideInteractive: false, onWillDismiss: (action: DismissSheetAction) => { this.compareOpen = false; action.dismiss(); } })
   }
   @Builder private filePreview() {
     Column() {
@@ -267,8 +322,8 @@ export struct RemoteWorkspacePane {
               .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.edit.saving)
               .id('remote-editor-finish').onClick(() => this.handle?.controller.finishEditing())
             FormAction({ label: '保存', primary: true, actionId: 'remote-editor-save',
-              available: this.foreground && !this.view.edit.loading && !this.view.edit.saving && !!this.view.edit.revision && !this.view.edit.blocked && this.view.edit.standardSaveAccepted && this.view.edit.text !== this.view.edit.original,
-              onAction: () => { this.handle?.controller.saveEditing(); } })
+              available: this.foreground && !this.view.edit.loading && !this.view.edit.saving && !!this.view.edit.revision && !this.view.edit.blocked && !this.view.edit.conflict && this.view.edit.text !== this.view.edit.original,
+              onAction: () => { this.requestSave(); } })
             Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'more', iconSize: ComponentMetrics.iconAction }) }
               .width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
               .accessibilityText('文件编辑更多操作').bindMenu(this.editorMenu)

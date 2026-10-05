@@ -135,3 +135,48 @@ export function parseDiff(text: string): DiffLine[] {
 }
 
 export interface RemoteDirectorySource { directories(path: string, limit: number): Promise<RemoteDirectory>; }
+
+const DIFF_CELL_LIMIT = 400000;
+function diffLine(kind: string, text: string, oldLine: number, newLine: number): DiffLine {
+  return { text, kind, oldLine: oldLine > 0 ? String(oldLine) : '', newLine: newLine > 0 ? String(newLine) : '' };
+}
+/** Line diff between the remote text and the local draft, bounded for phone-sized files. */
+export function lineDiff(remote: string, draft: string): DiffLine[] {
+  const before = remote.split('\n'), after = draft.split('\n');
+  let prefix = 0;
+  while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < before.length - prefix && suffix < after.length - prefix &&
+    before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++;
+  const removed = before.slice(prefix, before.length - suffix), added = after.slice(prefix, after.length - suffix);
+  const middle: DiffLine[] = [];
+  if (removed.length * added.length <= DIFF_CELL_LIMIT) {
+    const columns = added.length + 1;
+    const table = new Int32Array((removed.length + 1) * columns);
+    for (let i = removed.length - 1; i >= 0; i--) {
+      for (let j = added.length - 1; j >= 0; j--) {
+        table[i * columns + j] = removed[i] === added[j] ? table[(i + 1) * columns + j + 1] + 1 :
+          Math.max(table[(i + 1) * columns + j], table[i * columns + j + 1]);
+      }
+    }
+    let i = 0, j = 0;
+    while (i < removed.length && j < added.length) {
+      if (removed[i] === added[j]) { middle.push(diffLine('context', removed[i], prefix + i + 1, prefix + j + 1)); i++; j++; }
+      else if (table[(i + 1) * columns + j] >= table[i * columns + j + 1]) { middle.push(diffLine('delete', removed[i], prefix + i + 1, 0)); i++; }
+      else { middle.push(diffLine('add', added[j], 0, prefix + j + 1)); j++; }
+    }
+    while (i < removed.length) { middle.push(diffLine('delete', removed[i], prefix + i + 1, 0)); i++; }
+    while (j < added.length) { middle.push(diffLine('add', added[j], 0, prefix + j + 1)); j++; }
+  } else {
+    for (let i = 0; i < removed.length; i++) middle.push(diffLine('delete', removed[i], prefix + i + 1, 0));
+    for (let j = 0; j < added.length; j++) middle.push(diffLine('add', added[j], 0, prefix + j + 1));
+  }
+  const rows: DiffLine[] = [];
+  for (let i = 0; i < prefix; i++) rows.push(diffLine('context', before[i], i + 1, i + 1));
+  middle.forEach((line: DiffLine) => rows.push(line));
+  for (let i = suffix; i > 0; i--) {
+    const index = before.length - i;
+    rows.push(diffLine('context', before[index], index + 1, after.length - i + 1));
+  }
+  return rows;
+}

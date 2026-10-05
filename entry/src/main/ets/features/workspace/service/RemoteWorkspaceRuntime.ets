@@ -11,16 +11,19 @@ import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { RemoteFileDownload } from './RemoteFileDownload';
 import { DeviceDownloadFiles } from './DeviceDownloadFiles';
 import { RemoteTextFileService } from './RemoteTextFileService';
+import { RemoteEditorPreferences } from './RemoteEditorPreferences';
 export interface RemoteWorkspaceHandle { connection: SshCommandSession; controller: RemoteWorkspaceController; download: RemoteFileDownload; editor: RemoteTextFileService; }
 export class RemoteWorkspaceRuntime {
   private static connections: Map<string, SshCommandSession> = new Map();
   private static views: Map<string, RemoteWorkspaceHandle> = new Map();
+  private static editorPreferences?: RemoteEditorPreferences;
   static hostKey(host: HostProfile): string {
     return [host.id, host.hostname.trim().toLowerCase(), String(host.port), host.username, host.authentication, host.credentialId || '', String(host.removed || false)].join('\0');
   }
   static open(context: common.UIAbilityContext, host: HostProfile, workspaceId: string, directory: string): RemoteWorkspaceHandle {
     if (host.removed) throw new Error('此连接已删除，请在项目中选择有效连接');
     CredentialRuntime.configure(context);
+    if (!RemoteWorkspaceRuntime.editorPreferences) RemoteWorkspaceRuntime.editorPreferences = new RemoteEditorPreferences(context);
     const hostKey = RemoteWorkspaceRuntime.hostKey(host), key = hostKey + '\0' + workspaceId + '\0' + directory;
     RemoteWorkspaceRuntime.connections.forEach((value: SshCommandSession, previousKey: string) => {
       if (previousKey.startsWith(host.id + '\0') && previousKey !== hostKey) {
@@ -48,7 +51,8 @@ export class RemoteWorkspaceRuntime {
     const editor = new RemoteTextFileService(host, directory, (state: (value: SshConnectionState) => void): SshExecChannel =>
       new SshExecChannel(nativeSshDataTransport(), new KnownHostsStore(context), CredentialRuntime.connections(), state));
     const controller = new RemoteWorkspaceController(new RemoteWorkspaceService(connection, directory), editor,
-      (): boolean => Array.from(RemoteWorkspaceRuntime.views.values()).filter((view: RemoteWorkspaceHandle) => view.controller.retainsEditor()).length < 8);
+      (): boolean => Array.from(RemoteWorkspaceRuntime.views.values()).filter((view: RemoteWorkspaceHandle) => view.controller.retainsEditor()).length < 8,
+      RemoteWorkspaceRuntime.editorPreferences);
     const previousKey = Array.from(RemoteWorkspaceRuntime.views.keys()).find((previous: string) => previous !== key &&
       previous.startsWith(host.id + '\0') && previous.endsWith('\0' + workspaceId + '\0' + directory) && RemoteWorkspaceRuntime.views.get(previous)!.controller.retainsEditor());
     if (previousKey) {

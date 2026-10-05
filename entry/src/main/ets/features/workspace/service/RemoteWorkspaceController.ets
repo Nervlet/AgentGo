@@ -4,13 +4,18 @@ import { RemoteTextFileService, EditableRemoteFile } from './RemoteTextFileServi
 export interface FileEditView {
   identity: number; open: boolean; loading: boolean; saving: boolean; text: string; original: string; revision: string;
   error: string; message: string; discardPending: boolean; blocked: boolean; standardSaveAccepted: boolean;
+  conflict: boolean; remoteText: string;
 }
+/** Remembers that the user accepted the atomic-save limitations. */
+export interface StandardSavePreference { accepted(): boolean; accept(): void; }
 function copyFileEdit(edit: FileEditView): FileEditView {
   return { identity: edit.identity, open: edit.open, loading: edit.loading, saving: edit.saving, text: edit.text, original: edit.original, revision: edit.revision,
-    error: edit.error, message: edit.message, discardPending: edit.discardPending, blocked: edit.blocked, standardSaveAccepted: edit.standardSaveAccepted };
+    error: edit.error, message: edit.message, discardPending: edit.discardPending, blocked: edit.blocked, standardSaveAccepted: edit.standardSaveAccepted,
+    conflict: edit.conflict, remoteText: edit.remoteText };
 }
 function emptyFileEdit(): FileEditView {
-  return { identity: 0, open: false, loading: false, saving: false, text: '', original: '', revision: '', error: '', message: '', discardPending: false, blocked: false, standardSaveAccepted: false };
+  return { identity: 0, open: false, loading: false, saving: false, text: '', original: '', revision: '', error: '', message: '', discardPending: false, blocked: false,
+    standardSaveAccepted: false, conflict: false, remoteText: '' };
 }
 export interface WorkspaceView {
   edit: FileEditView;
@@ -50,10 +55,12 @@ export class RemoteWorkspaceController {
   private service: RemoteWorkspaceService;
   private editor?: RemoteTextFileService;
   private canEdit: () => boolean;
+  private preference?: StandardSavePreference;
   private editRequest: number = 0;
   private editLeave?: () => void;
-  constructor(service: RemoteWorkspaceService, editor?: RemoteTextFileService, canEdit: () => boolean = (): boolean => true) {
-    this.service = service; this.editor = editor; this.canEdit = canEdit;
+  constructor(service: RemoteWorkspaceService, editor?: RemoteTextFileService, canEdit: () => boolean = (): boolean => true,
+    preference?: StandardSavePreference) {
+    this.service = service; this.editor = editor; this.canEdit = canEdit; this.preference = preference;
   }
   hasFileEdits(): boolean { return this.view.edit.loading || this.view.edit.saving || this.view.edit.text !== this.view.edit.original; }
   retainsEditor(): boolean { return this.view.edit.open; }
@@ -92,6 +99,9 @@ export class RemoteWorkspaceController {
       const file = await this.editor.read(path);
       if (request !== this.editRequest || path !== this.view.filePath) return;
       this.view.edit.text = file.text; this.view.edit.original = file.text; this.view.edit.revision = file.revision;
+      let accepted = false;
+      try { accepted = !!this.preference && this.preference.accepted(); } catch (_) { accepted = false; }
+      this.view.edit.standardSaveAccepted = accepted;
     } catch (error) { if (request === this.editRequest) this.view.edit.error = (error as Error).message; }
     finally { if (request === this.editRequest) { this.view.edit.loading = false; this.publish(); } }
   }
@@ -99,23 +109,80 @@ export class RemoteWorkspaceController {
     this.view.file = { path: this.view.filePath, text: file.text, size: file.size, binary: false, truncated: false };
     this.view.fileError = ''; this.view.edit.original = file.text; this.view.edit.revision = file.revision;
   }
-  acceptStandardSave(accepted: boolean, identity: number = this.view.edit.identity): void {
+  /** Persists the one-time acceptance so later editor sessions save without asking again. */
+  confirmStandardSave(identity: number = this.view.edit.identity): void {
     if (identity !== this.view.edit.identity || !this.view.edit.open || this.view.edit.saving || this.view.edit.blocked) return;
-    this.view.edit.standardSaveAccepted = accepted; this.publish();
+    try { this.preference?.accept(); } catch (_) {}
+    this.view.edit.standardSaveAccepted = true; this.publish();
   }
   async saveEditing(): Promise<void> {
     const edit = this.view.edit;
-    if (!this.editor || !edit.open || !edit.revision || edit.loading || edit.saving || edit.blocked || !edit.standardSaveAccepted || edit.text === edit.original) return;
+    if (!this.editor || !edit.open || !edit.revision || edit.loading || edit.saving || edit.blocked || edit.conflict ||
+      !edit.standardSaveAccepted || edit.text === edit.original) return;
     const path = this.view.filePath, text = edit.text, revision = edit.revision, request = ++this.editRequest;
     edit.saving = true; edit.error = ''; edit.message = ''; this.editLeave = undefined; edit.discardPending = false; this.publish();
+    let failure = '';
     try {
       const file = await this.editor.save(path, revision, text);
       if (request !== this.editRequest || path !== this.view.filePath) return;
       this.savedPreview(file); this.view.edit.message = this.view.edit.text === file.text ? '已保存到远端' : '已保存提交的内容，后续改动尚未保存';
       if (this.view.changesLoaded) this.status();
     } catch (error) {
-      if (request === this.editRequest) this.view.edit.error = '保存未确认，草稿已保留。' + (error as Error).message + '；可先核对远端，勿盲目重试。';
+      if (request === this.editRequest) failure = (error as Error).message;
     } finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
+    if (!failure || request !== this.editRequest || path !== this.view.filePath || !this.view.edit.open) return;
+    this.view.edit.error = '保存未确认，草稿已保留。' + failure + '；正在核对远端…'; this.publish();
+    await this.reconcileRemote(path, request, '保存未确认，草稿已保留。' + failure);
+  }
+  /** Classifies the remote text against the draft and the last baseline after a failed save or an explicit check. */
+  private async reconcileRemote(path: string, request: number, prefix: string): Promise<void> {
+    if (!this.editor) return;
+    try {
+      const file = await this.editor.read(path);
+      if (request !== this.editRequest || path !== this.view.filePath || !this.view.edit.open) return;
+      const edit = this.view.edit;
+      if (file.text === edit.text) {
+        this.savedPreview(file); edit.conflict = false; edit.remoteText = ''; edit.error = '';
+        edit.message = '保存回执未确认，但远端内容与草稿一致，已核对';
+      } else if (file.text === edit.original) {
+        edit.conflict = false; edit.remoteText = ''; edit.error = '';
+        edit.message = prefix + '；远端仍是编辑前的版本，可重试保存';
+      } else {
+        edit.conflict = true; edit.remoteText = file.text;
+        edit.error = prefix + '；远端已有其他改动，请选择覆盖、比较或放弃草稿。';
+      }
+    } catch (error) {
+      if (request === this.editRequest) this.view.edit.error = prefix + '；核对远端失败：' + (error as Error).message + '。可稍后重新核对，勿盲目重试。';
+    } finally { if (request === this.editRequest) this.publish(); }
+  }
+  /** Overwrites the changed remote file with the draft after re-reading its current revision. */
+  async overwriteRemote(): Promise<void> {
+    const edit = this.view.edit;
+    if (!this.editor || !edit.open || !edit.conflict || edit.loading || edit.saving || edit.blocked) return;
+    const path = this.view.filePath, request = ++this.editRequest;
+    this.view.edit.saving = true; this.view.edit.error = ''; this.view.edit.message = ''; this.publish();
+    try {
+      const remote = await this.editor.read(path);
+      if (request !== this.editRequest || path !== this.view.filePath) return;
+      if (remote.text === this.view.edit.text) {
+        this.savedPreview(remote); this.view.edit.conflict = false; this.view.edit.remoteText = '';
+        this.view.edit.message = '远端内容与草稿一致，已核对';
+        return;
+      }
+      const file = await this.editor.save(path, remote.revision, this.view.edit.text);
+      if (request !== this.editRequest || path !== this.view.filePath) return;
+      this.savedPreview(file); this.view.edit.conflict = false; this.view.edit.remoteText = '';
+      this.view.edit.message = this.view.edit.text === file.text ? '已覆盖远端' : '已覆盖远端，后续改动尚未保存';
+      if (this.view.changesLoaded) this.status();
+    } catch (error) {
+      if (request === this.editRequest) this.view.edit.error = '覆盖未确认，草稿已保留。' + (error as Error).message + '；可稍后重试。';
+    } finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
+  }
+  /** Discards the conflicting draft and reloads the remote file behind the usual discard confirmation. */
+  discardConflict(): void {
+    if (!this.view.edit.conflict || this.view.edit.saving) return;
+    this.editLeave = (): void => { this.beginEditing(); };
+    this.view.edit.discardPending = true; this.publish();
   }
   async checkEditedFile(): Promise<void> {
     if (!this.editor || !this.view.edit.open || this.view.edit.loading || this.view.edit.saving || this.view.edit.blocked) return;
@@ -126,7 +193,11 @@ export class RemoteWorkspaceController {
       if (request !== this.editRequest || path !== this.view.filePath) return;
       if (file.text === this.view.edit.text || file.text === this.view.edit.original) {
         this.savedPreview(file); this.view.edit.message = file.text === this.view.edit.text ? '远端内容与草稿一致，已核对' : '远端内容仍是编辑前的版本，可重试保存';
-      } else this.view.edit.error = '远端已有其他改动，草稿仍保留。请复制需要的内容，或放弃草稿后重新读取；不会自动覆盖。';
+        this.view.edit.conflict = false; this.view.edit.remoteText = '';
+      } else {
+        this.view.edit.conflict = true; this.view.edit.remoteText = file.text;
+        this.view.edit.error = '远端已有其他改动，草稿仍保留。请选择覆盖、比较或放弃草稿。';
+      }
     } catch (error) { if (request === this.editRequest) this.view.edit.error = (error as Error).message; }
     finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
   }
@@ -136,6 +207,7 @@ export class RemoteWorkspaceController {
     this.view.edit.identity = ++RemoteWorkspaceController.nextEditorIdentity;
     this.view.edit.loading = false; this.view.edit.saving = false; this.view.edit.discardPending = false;
     this.view.edit.standardSaveAccepted = false;
+    this.view.edit.conflict = false; this.view.edit.remoteText = '';
     this.view.edit.blocked = true; this.view.edit.error = '连接配置已变化，已禁止向新地址保存旧草稿。请复制草稿，或放弃后重新读取。'; this.publish();
   }
   inheritEditor(previous: RemoteWorkspaceController): void {

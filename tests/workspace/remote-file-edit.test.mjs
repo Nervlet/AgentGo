@@ -77,19 +77,28 @@ test('separate SFTP authentication, cancellation and stale connection callbacks 
   assert.equal(service.state.phase, 'ready'); assert.equal(calls.filter(c => c === 'send').length, 1);
 });
 
-function controller(editor = {}) {
+function controller(editor = {}, preference = undefined) {
   const service = { file: async path => ({ path, text: 'old', size: 3, binary: false, truncated: false }),
     list: async path => ({ path: '/repo' + (path ? '/' + path : ''), entries: [], more: false }), status: async () => ({ root: '/repo', branch: 'main', changes: [] }) };
   return new Controller(service, { cancel() {}, read: async () => ({ text: 'old', revision: 'a'.repeat(64), size: 3 }),
-    save: async (_p, _r, text) => ({ text, revision: 'b'.repeat(64), size: text.length }), ...editor });
+    save: async (_p, _r, text) => ({ text, revision: 'b'.repeat(64), size: text.length }), ...editor }, undefined, preference);
 }
-async function opened(editor) { const c = controller(editor); await c.openFile('file'); await c.beginEditing(); c.acceptStandardSave(true); return c; }
+const acceptingPreference = () => ({ accepted: () => true, accept: () => {} });
+const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+async function opened(editor) { const c = controller(editor, acceptingPreference()); await c.openFile('file'); await c.beginEditing(); c.confirmStandardSave(); return c; }
 
-test('save requires explicit acknowledgement of ordinary SFTP metadata semantics', async () => {
-  let writes = 0; const c = controller({ save: async (_p, _r, text) => { writes++; return { text, revision: 'r', size: text.length }; } });
-  await c.openFile('file'); await c.beginEditing(); c.updateFileDraft('new'); await c.saveEditing(); assert.equal(writes, 0);
-  c.acceptStandardSave(true); await c.saveEditing(); assert.equal(writes, 1); assert.equal(c.hasFileEdits(), false);
+test('save requires the one-time acknowledgement and remembers it through the preference store', async () => {
+  let writes = 0, accepted = 0;
+  const preference = { accepted: () => false, accept: () => { accepted++; } };
+  const c = controller({ save: async (_p, _r, text) => { writes++; return { text, revision: 'r', size: text.length }; } }, preference);
+  await c.openFile('file'); await c.beginEditing();
+  assert.equal(c.view.edit.standardSaveAccepted, false);
+  c.updateFileDraft('new'); await c.saveEditing(); assert.equal(writes, 0);
+  c.confirmStandardSave(); assert.equal(accepted, 1); assert.equal(c.view.edit.standardSaveAccepted, true);
+  await c.saveEditing(); assert.equal(writes, 1); assert.equal(c.hasFileEdits(), false);
   c.invalidateEditor(); assert.equal(c.view.edit.standardSaveAccepted, false);
+  const remembered = controller({}, acceptingPreference()); await remembered.openFile('file'); await remembered.beginEditing();
+  assert.equal(remembered.view.edit.standardSaveAccepted, true);
 });
 
 test('draft survives refresh, tab activation and disclosure; file replacement or reload requires explicit discard', async () => {
@@ -108,13 +117,45 @@ test('in-flight save pins the file but preserves newer typing and history when a
   assert.equal(c.view.edit.text, 'later'); assert.equal(c.view.edit.original, 'first'); assert.equal(c.view.file.text, 'first'); assert.match(c.view.edit.message, /后续/);
 });
 
-test('lost save acknowledgements keep the baseline and draft; read-back reconciles without replaying a write', async () => {
+test('lost save acknowledgements reconcile the baseline automatically without replaying a write', async () => {
   let writes = 0, remote = 'old'; const c = await opened({ read: async () => ({ text: remote, revision: remote, size: remote.length }),
     save: async (_p, _r, text) => { writes++; remote = text; throw Error('connection lost'); } });
-  c.updateFileDraft('mine'); await c.saveEditing(); assert.equal(c.view.edit.original, 'old'); assert.match(c.view.edit.error, /未确认/);
-  await c.checkEditedFile(); assert.equal(c.view.edit.original, 'mine'); assert.equal(c.hasFileEdits(), false); assert.equal(writes, 1);
+  c.updateFileDraft('mine'); await c.saveEditing(); assert.equal(c.view.edit.original, 'mine'); assert.equal(c.hasFileEdits(), false); assert.equal(writes, 1);
+  assert.equal(c.view.edit.error, ''); assert.match(c.view.edit.message, /一致/);
   c.updateFileDraft('next'); remote = 'external'; const before = c.view.edit.revision;
-  await c.checkEditedFile(); assert.equal(c.view.edit.text, 'next'); assert.equal(c.view.edit.revision, before); assert.match(c.view.edit.error, /其他改动/);
+  await c.checkEditedFile(); assert.equal(c.view.edit.text, 'next'); assert.equal(c.view.edit.revision, before);
+  assert.equal(c.view.edit.conflict, true); assert.equal(c.view.edit.remoteText, 'external');
+});
+
+test('remote changes surface as a resolvable conflict with overwrite and discard recovery', async () => {
+  let remote = 'old', revision = 'r1', writes = 0;
+  const c = controller({ read: async () => ({ text: remote, revision, size: remote.length }),
+    save: async (_p, expected, text) => {
+      if (expected !== revision) throw Error('remote changed');
+      writes++; remote = text; revision = 'r' + (writes + 1); return { text, revision, size: text.length };
+    } }, acceptingPreference());
+  await c.openFile('file'); await c.beginEditing();
+  c.updateFileDraft('mine'); remote = 'external'; revision = 'r2';
+  await c.saveEditing();
+  assert.equal(writes, 0); assert.equal(c.view.edit.conflict, true); assert.equal(c.view.edit.remoteText, 'external');
+  assert.equal(c.view.edit.text, 'mine'); assert.match(c.view.edit.error, /覆盖|比较/);
+  await c.overwriteRemote();
+  assert.equal(writes, 1); assert.equal(remote, 'mine'); assert.equal(c.view.edit.conflict, false); assert.equal(c.view.edit.original, 'mine');
+  remote = 'external-2'; revision = 'r9';
+  await c.checkEditedFile(); assert.equal(c.view.edit.conflict, true);
+  c.discardConflict(); assert.equal(c.view.edit.discardPending, true);
+  c.discardAndContinue(); await flush();
+  assert.equal(c.view.edit.open, true); assert.equal(c.view.edit.conflict, false); assert.equal(c.view.edit.text, 'external-2'); assert.equal(c.view.edit.text, c.view.edit.original);
+});
+
+test('conflict diff marks changed lines with both line numbers', () => {
+  const rows = models.lineDiff('a\nb\nc', 'a\nx\nc\nd');
+  assert.deepEqual(Array.from(rows, r => r.kind + ':' + r.text), ['context:a', 'delete:b', 'add:x', 'context:c', 'add:d']);
+  assert.deepEqual(Array.from(rows, r => r.oldLine + '/' + r.newLine), ['1/1', '2/', '/2', '3/3', '/4']);
+  assert.deepEqual(Array.from(models.lineDiff('one\ntwo', 'one\ntwo'), r => r.kind), ['context', 'context']);
+  const coarse = models.lineDiff(Array.from({ length: 700 }, (_, i) => 'r' + i).join('\n'), Array.from({ length: 700 }, (_, i) => 'd' + i).join('\n'));
+  assert.equal(coarse.filter(r => r.kind === 'delete').length, 700);
+  assert.equal(coarse.filter(r => r.kind === 'add').length, 700);
 });
 
 test('late TextArea callbacks and reads cannot reopen an editor or contaminate a new path or rebound host', async () => {
@@ -146,6 +187,7 @@ test('runtime retains eight editing workspaces through eviction/pause and cancel
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { configure() {}, connections() { return {}; } } },
     './RemoteWorkspaceService': { RemoteWorkspaceService: Service }, './RemoteTextFileService': { RemoteTextFileService: Editor },
     './RemoteWorkspaceController': { RemoteWorkspaceController: Controller }, './DeviceDownloadFiles': { DeviceDownloadFiles: class {} },
+    './RemoteEditorPreferences': { RemoteEditorPreferences: class { accepted() { return false; } accept() {} } },
     './RemoteFileDownload': { RemoteFileDownload: class { cancel() {} dispose() {} snapshot() { return { busy: false }; } } }
   });
   const h = { ...host, authentication: 'password' }, handles = [];
