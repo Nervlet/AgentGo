@@ -13,7 +13,11 @@ function harness(t, steps = [], payload = Buffer.from('runtime cache fixture')) 
   const fileIo = { OpenMode: { READ_ONLY: 1, READ_WRITE: 2, CREATE: 4 },
     accessSync: fs.existsSync, statSync: fs.statSync, listFileSync: fs.readdirSync, unlinkSync: fs.unlinkSync,
     renameSync: fs.renameSync, truncateSync: fs.ftruncateSync, fsyncSync: fs.fsyncSync,
-    mkdirSync(p) { fs.mkdirSync(p, { recursive: true }); },
+    mkdirSync(p, recursive) {
+      // HarmonyOS reports 13900015 even for an existing directory with recursion=true.
+      if (fs.existsSync(p)) throw Object.assign(new Error('File exists'), { code: 13900015 });
+      fs.mkdirSync(p, { recursive });
+    },
     openSync(p, mode) { return { fd: fs.openSync(p, mode === 1 ? 'r' : fs.existsSync(p) ? 'r+' : 'w+') }; },
     closeSync(file) { fs.closeSync(file.fd); },
     readSync(fd, buffer, options) { reads.push(options.length); return fs.readSync(fd, Buffer.from(buffer), 0, options.length, options.offset); },
@@ -49,7 +53,7 @@ function harness(t, steps = [], payload = Buffer.from('runtime cache fixture')) 
   const target = { platform: 'darwin-arm64', asset: 'remote/fixture.tar.gz', sha256: createHash('sha256').update(payload).digest('hex'), size: payload.length,
     urls: ['https://github.com/Nervlet/AgentGo-runtime/releases/download/runtime-fixture/fixture.tar.gz'] };
   const cache = new api.RemoteRuntimeCache({ cacheDir: directory }, () => cancelled, message => progress.push(message));
-  return { api, cache, target, directory: directory + '/remote-runtime', payload, calls, reads, writes, progress,
+  return { api, cache, fileIo, target, directory: directory + '/remote-runtime', payload, calls, reads, writes, progress,
     cancel() { cancelled = true; }, get releases() { return releases; }, get closes() { return closes; } };
 }
 test('phone streams to disk, validates SHA256 and reuses the verified cache without network', async t => {
@@ -58,6 +62,33 @@ test('phone streams to disk, validates SHA256 and reuses the verified cache with
   assert.ok(h.reads.every(length => length <= 65536)); assert.equal(h.releases, 1); assert.equal(h.closes, 1);
   first.release(); const second = await h.cache.acquire(h.target); second.release(); second.release();
   assert.equal(h.calls.length, 1); assert.ok(h.progress.some(message => message.includes('复用')));
+});
+test('an existing cache directory accepts a different runtime without removing the previous archive', async t => {
+  const h = harness(t, [{}]); fs.mkdirSync(h.directory);
+  const previous = path.join(h.directory, 'a'.repeat(64) + '.tar.gz'); fs.writeFileSync(previous, 'previous runtime');
+  const result = await h.cache.acquire(h.target); result.release();
+  assert.deepEqual(fs.readFileSync(result.path), h.payload);
+  assert.equal(fs.readFileSync(previous).toString(), 'previous runtime'); assert.equal(h.calls.length, 1);
+});
+test('a file occupying the cache directory is preserved and does not start a download', async t => {
+  const h = harness(t); fs.writeFileSync(h.directory, 'keep this file');
+  await assert.rejects(h.cache.acquire(h.target), /缓存位置不是目录/);
+  assert.equal(fs.readFileSync(h.directory).toString(), 'keep this file'); assert.equal(h.calls.length, 0);
+});
+test('a cache directory created concurrently is reused after HarmonyOS reports File exists', async t => {
+  const h = harness(t); const mkdir = h.fileIo.mkdirSync;
+  h.fileIo.mkdirSync = (p, recursive) => {
+    fs.mkdirSync(p); fs.writeFileSync(path.join(p, h.target.sha256 + '.tar.gz'), h.payload);
+    mkdir(p, recursive);
+  };
+  const result = await h.cache.acquire(h.target); result.release();
+  assert.deepEqual(fs.readFileSync(result.path), h.payload); assert.equal(h.calls.length, 0);
+});
+test('cache creation permission errors remain failures without starting a download', async t => {
+  const h = harness(t); const error = Object.assign(new Error('Permission denied'), { code: 13900012 });
+  h.fileIo.mkdirSync = () => { throw error; };
+  await assert.rejects(h.cache.acquire(h.target), value => value === error);
+  assert.equal(fs.existsSync(h.directory), false); assert.equal(h.calls.length, 0);
 });
 test('phone resumes a partial using Range and validates the exact Content-Range', async t => {
   const h = harness(t, [request => {

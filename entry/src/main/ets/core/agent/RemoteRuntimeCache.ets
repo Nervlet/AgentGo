@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { rcp } from '@kit.RemoteCommunicationKit';
@@ -45,6 +46,17 @@ export class RemoteRuntimeCache {
     this.directory = context.cacheDir + '/remote-runtime'; this.cancelled = cancelled; this.progress = progress;
   }
   private check(): void { if (this.cancelled()) throw new Error('连接已暂停，返回 App 后自动继续'); }
+  private prepareDirectory(): void {
+    if (!fs.accessSync(this.directory)) {
+      try { fs.mkdirSync(this.directory, true); }
+      catch (error) {
+        // Another client may create it after accessSync; only accept a real directory.
+        if ((error as BusinessError).code !== 13900015 || !fs.accessSync(this.directory) ||
+          !fs.statSync(this.directory).isDirectory()) throw error as Error;
+      }
+    }
+    if (!fs.statSync(this.directory).isDirectory()) throw new Error('运行包缓存位置不是目录，请检查手机存储');
+  }
   private remove(path: string): void { if (fs.accessSync(path)) fs.unlinkSync(path); }
   private async valid(path: string, target: RemoteTarget): Promise<boolean> {
     this.check();
@@ -80,7 +92,7 @@ export class RemoteRuntimeCache {
   acquire(target: RemoteTarget): Promise<RemoteRuntimeFile> {
     const previous = RemoteRuntimeCache.queues.get(this.directory) ?? Promise.resolve();
     const result = previous.then(async (): Promise<RemoteRuntimeFile> => {
-      this.check(); fs.mkdirSync(this.directory, true);
+      this.check(); this.prepareDirectory();
       const path = this.directory + '/' + target.sha256 + '.tar.gz';
       if (!await this.valid(path, target)) {
         this.remove(path);
