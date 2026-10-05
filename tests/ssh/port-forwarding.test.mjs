@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const { PortForwarding, validateForwardRule } = loadEts('entry/src/main/ets/core/forwarding/PortForwarding.ets');
+const timers = new Map(); let nextTimerId = 0;
+const { PortForwarding, validateForwardRule } = loadEts('entry/src/main/ets/core/forwarding/PortForwarding.ets', {}, {
+  setTimeout: (fn, _ms) => { const id = ++nextTimerId; timers.set(id, fn); return id; },
+  clearTimeout: (id) => { timers.delete(id); }
+});
+const pendingTimers = () => timers.size;
+const runTimers = () => { const pending = Array.from(timers.entries()); pending.forEach(([id]) => timers.delete(id)); pending.forEach(([, fn]) => fn()); };
+const ticks = async (count = 8) => { for (let i = 0; i < count; i++) await Promise.resolve(); };
 const host = { id: 'one', name: 'Server', hostname: 'server', port: 22, username: 'user', authentication: 'password' };
 const rule = (id = 'a', fields = {}) => ({ id, name: 'Development', hostId: 'one', direction: 'local',
   bindAddress: '127.0.0.1', listenPort: 8080, targetHost: '127.0.0.1', targetPort: 3000, ...fields });
@@ -91,4 +98,47 @@ test('failed open releases the connection and allows an explicit retry', async (
   }));
   manager.setHosts([host]); await manager.start('a'); assert.equal(manager.connection('a'), undefined);
   assert.equal(manager.list()[0].state.phase, 'error'); assert.equal(manager.list()[0].state.message, 'cannot connect');
+});
+
+test('returning to the foreground restarts mappings that dropped in the background', async () => {
+  timers.clear();
+  const h = harness([rule()]); await h.manager.start('a'); h.connections[0].notify(state('ready'));
+  h.manager.foreground(false);
+  h.connections[0].notify(state('error', { message: 'socket closed' }));
+  assert.equal(pendingTimers(), 0); assert.equal(h.connections.length, 1);
+  h.manager.foreground(true); await ticks();
+  assert.equal(h.connections.length, 2); assert.equal(h.connections[1].opens, 1);
+  h.connections[1].notify(state('ready')); assert.equal(h.manager.list()[0].state.phase, 'ready');
+});
+
+test('foreground drops retry a bounded number of times and never revive a stopped mapping', async () => {
+  timers.clear();
+  const h = harness([rule()]); await h.manager.start('a'); h.connections[0].notify(state('ready'));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    h.connections.at(-1).notify(state('error', { message: 'drop' }));
+    assert.equal(pendingTimers(), 1);
+    runTimers(); await ticks();
+    assert.equal(h.connections.length, attempt + 2);
+  }
+  h.connections.at(-1).notify(state('error', { message: 'drop' }));
+  assert.equal(pendingTimers(), 0); assert.equal(h.connections.length, 5);
+  h.connections.at(-1).notify(state('ready'));
+  h.manager.stop('a');
+  h.connections.at(-1).notify(state('error', { message: 'late drop' }));
+  assert.equal(pendingTimers(), 0);
+  h.manager.foreground(true); await ticks();
+  assert.equal(h.connections.length, 5);
+});
+
+test('disposal and manual stop clear pending automatic retries', async () => {
+  timers.clear();
+  const h = harness([rule()]); await h.manager.start('a'); h.connections[0].notify(state('ready'));
+  h.connections[0].notify(state('error', { message: 'drop' }));
+  assert.equal(pendingTimers(), 1);
+  h.manager.stop('a'); assert.equal(pendingTimers(), 0);
+  h.manager.foreground(true); await ticks(); assert.equal(h.connections.length, 1);
+  await h.manager.start('a'); h.connections[1].notify(state('error', { message: 'drop' }));
+  assert.equal(pendingTimers(), 1);
+  h.manager.dispose(); assert.equal(pendingTimers(), 0);
+  runTimers(); await ticks(); assert.equal(h.connections.length, 2);
 });

@@ -41,6 +41,7 @@ export function validateForwardRule(rule: PortForwardRule): PortForwardRule {
 export function forwardActive(state: SshConnectionState): boolean {
   return ['connecting', 'verify', 'auth', 'authenticating', 'ready'].includes(state.phase);
 }
+const AUTO_RETRY_DELAYS_MS: number[] = [2000, 4000, 8000, 15000];
 /** Owns rules and connection lifetimes independently of any settings page or terminal. */
 export class PortForwarding {
   private rules: PortForwardRule[] = [];
@@ -51,6 +52,10 @@ export class PortForwarding {
   private storage: PortForwardStorage;
   private factory: PortForwardFactory;
   private requireAccess: () => void;
+  private enabled: Set<string> = new Set();
+  private foregroundActive: boolean = true;
+  private retryTimers: Map<string, number> = new Map();
+  private retryAttempts: Map<string, number> = new Map();
   loadError: string = '';
   constructor(storage: PortForwardStorage, factory: PortForwardFactory, requireAccess: () => void = (): void => {}) {
     this.storage = storage; this.factory = factory; this.requireAccess = requireAccess;
@@ -74,6 +79,7 @@ export class PortForwarding {
     });
     this.hosts = hosts.map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name, hostname: host.hostname, port: host.port, username: host.username,
       authentication: host.authentication, credentialId: host.credentialId, removed: host.removed }));
+    if (this.foregroundActive) this.resume();
   }
   save(value: PortForwardRule): void {
     if (this.loadError) throw new Error(this.loadError);
@@ -89,7 +95,55 @@ export class PortForwarding {
     const next = this.rules.filter((rule: PortForwardRule) => rule.id !== id);
     this.storage.save(next); this.stop(id); this.rules = next; this.states.delete(id); this.publish();
   }
+  /** Background drops keep the intent; returning to the foreground resumes rules that were running. */
+  foreground(active: boolean): void {
+    this.foregroundActive = active;
+    if (active) this.resume();
+    else this.clearRetries();
+  }
+  private resume(): void {
+    if (!this.foregroundActive) return;
+    Array.from(this.enabled).forEach((id: string): void => {
+      if (this.connections.has(id)) return;
+      const rule = this.rules.find((item: PortForwardRule) => item.id === id);
+      if (!rule) { this.enabled.delete(id); return; }
+      if (!this.hosts.some((host: HostProfile) => host.id === rule.hostId && !host.removed)) return;
+      const current = this.states.get(id);
+      if (current && current.requiresInteraction) return;
+      this.start(id).catch((): void => {});
+    });
+  }
+  private clearRetryTimer(id: string): void {
+    const timer = this.retryTimers.get(id);
+    if (timer !== undefined) clearTimeout(timer);
+    this.retryTimers.delete(id);
+  }
+  private resetRetry(id: string): void {
+    this.clearRetryTimer(id); this.retryAttempts.delete(id);
+  }
+  private clearRetries(): void {
+    this.retryTimers.forEach((timer: number): void => clearTimeout(timer));
+    this.retryTimers.clear(); this.retryAttempts.clear();
+  }
+  /** A bounded retry while the app is in the foreground, so a network blip does not need a manual start. */
+  private scheduleRetry(id: string): void {
+    if (!this.foregroundActive || !this.enabled.has(id) || this.retryTimers.has(id)) return;
+    const attempt = (this.retryAttempts.get(id) ?? 0) + 1;
+    if (attempt > AUTO_RETRY_DELAYS_MS.length) return;
+    this.retryAttempts.set(id, attempt);
+    const timer = setTimeout((): void => {
+      this.retryTimers.delete(id);
+      if (!this.foregroundActive || !this.enabled.has(id) || this.connections.has(id)) return;
+      this.attempt(id).catch((): void => {});
+    }, AUTO_RETRY_DELAYS_MS[attempt - 1]);
+    this.retryTimers.set(id, timer);
+  }
+  /** A user or foreground start gets a fresh retry budget; the automatic retries keep counting. */
   async start(id: string): Promise<void> {
+    this.retryAttempts.delete(id);
+    return this.attempt(id);
+  }
+  private async attempt(id: string): Promise<void> {
     if (this.connections.has(id)) return;
     this.requireAccess();
     const rule = this.rules.find((item: PortForwardRule) => item.id === id);
@@ -104,22 +158,29 @@ export class PortForwarding {
     const connection = this.factory(rule, (state: SshConnectionState): void => {
       if (this.connections.get(id) !== connection) return;
       this.states.set(id, copyState(state));
-      if (state.phase === 'error' || state.phase === 'closed') this.connections.delete(id);
+      if (state.phase === 'ready') this.resetRetry(id);
+      if (state.phase === 'error' || state.phase === 'closed') {
+        this.connections.delete(id);
+        if (!state.requiresInteraction) this.scheduleRetry(id);
+      }
       this.publish();
     });
     this.connections.set(id, connection); const connecting = stoppedState('正在连接'); connecting.phase = 'connecting'; this.states.set(id, connecting); this.publish();
+    this.enabled.add(id); this.clearRetryTimer(id);
     try { await connection.open(host, ''); }
     catch (error) {
       if (this.connections.get(id) === connection) {
         this.connections.delete(id); connection.close();
         const failed = stoppedState((error as Error).message); failed.phase = 'error'; this.states.set(id, failed); this.publish();
+        if (!failed.requiresInteraction) this.scheduleRetry(id);
       }
     }
   }
   stop(id: string, message: string = '已停止'): void {
+    this.enabled.delete(id); this.resetRetry(id);
     const connection = this.connections.get(id); this.connections.delete(id); connection?.close();
     if (connection || this.states.has(id)) { this.states.set(id, stoppedState(message)); this.publish(); }
   }
   connection(id: string): PortForwardConnection | undefined { return this.connections.get(id); }
-  dispose(): void { Array.from(this.connections.keys()).forEach((id: string) => this.stop(id)); this.listeners.clear(); }
+  dispose(): void { this.clearRetries(); this.enabled.clear(); Array.from(this.connections.keys()).forEach((id: string) => this.stop(id)); this.listeners.clear(); }
 }

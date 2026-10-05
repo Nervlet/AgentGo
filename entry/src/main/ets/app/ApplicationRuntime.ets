@@ -60,6 +60,7 @@ export class ApplicationRuntime {
     TaskPetRuntime.foreground(active);
     TaskSurfaceRuntime.foreground(active);
     ApplicationRuntime.execution?.foreground(active);
+    PortForwardRuntime.foreground(active);
     if(ApplicationRuntime.state)LocalAgentRuntime.manager().setForeground(active);
     ApplicationRuntime.applyExecution();
   }

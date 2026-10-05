@@ -47,5 +47,6 @@ export class PortForwardRuntime {
     if (!PortForwardRuntime.instance) throw new Error('端口映射尚未就绪');
     return PortForwardRuntime.instance;
   }
+  static foreground(active: boolean): void { PortForwardRuntime.instance?.foreground(active); }
   static dispose(): void { PortForwardRuntime.instance?.dispose(); PortForwardRuntime.instance = undefined; }
 }
