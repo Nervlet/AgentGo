@@ -67,7 +67,7 @@ Skill 随远程组件分发，模型默认只看到名称与描述，调用时�
 
 ## 开发与构建
 
-目标 HarmonyOS 26 / API 26，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、支持 API 26 的 DevEco Studio 或官方 Command Line Tools 26.0.0.851、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本也可识别本机 `~/Library/Caches/AgentGo/toolchains/26.0.0.851/command-line-tools`，并把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。pet 原生接口仅在系统版本与能力检查通过、用户授权后动态加载，升级 target 不提高最低安装版本；仍需在旧系统验证升级后行为。
+目标 HarmonyOS 26 / API 26，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、支持 API 26 的 DevEco Studio 或 Command Line Tools（26.0.0.x 任一包含 API 26 SDK 的版本，例如 26.0.0.821 / 26.0.0.851）、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本也会扫描本机 `~/Library/Caches/AgentGo/toolchains/26.0.0.*/command-line-tools` 并选用最高版本，把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。pet 原生接口仅在系统版本与能力检查通过、用户授权后动态加载，升级 target 不提高最低安装版本；仍需在旧系统验证升级后行为。
 
 1. 将 `build-profile.example.json5` 复制为 `build-profile.json5`，执行 `ohpm install --all` 安装项目依赖。稳定版按本机证书配置签名；Dev 可使用下方命令行签名流程，也可在 DevEco Studio 配置。签名材料与构建缓存不提交。
 2. 在仓库根目录准备手机和远程运行组件，再构建完整安装包：
@@ -123,7 +123,7 @@ Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile
 
 **首次配置（仓库 Settings）：**
 
-1. Actions Variables 设置 `HARMONY_CLT_URL`（华为官方下载的完整 **Command Line Tools 26.0.0.851 / macOS ARM64** ZIP 地址，需包含 API 26 SDK，不能填登录页）和 `HARMONY_CLT_SHA256`（自行核对的 64 位小写 SHA-256）。本机从官方源下载的 `commandline-tools-mac-arm64-26.0.0.851.zip` 计算摘要为 `4c7f0eabd5c96a5a54f5e892c1cf8cf580154d6100d0d1fa6be23e189e33b771`；配置前应与官方摘要核对。下载前自行确认 SDK 使用条款；不要在变量或 URL 中加入账号凭据。缓存恢复后仍重新校验摘要。此前使用 API 23 工具链的仓库变量需要更新。
+1. Actions Variables 设置 `HARMONY_CLT_URL` 和 `HARMONY_CLT_SHA256`：前者是 macOS ARM64 Command Line Tools 26 压缩包的完整 HTTPS 地址（需包含 API 26 SDK，不能填登录页；镜像分片以 `.aa` 结尾时脚本会同时下载同名 `.ab` 并合并），后者是合并后整包的 64 位小写 SHA-256。当前 CI 使用社区镜像 `ErBWs/ohos-sdk` 的 26.0.0.821：地址 `https://github.com/ErBWs/ohos-sdk/releases/download/26.0.0.821/ohos-sdk-mac-arm64.zip.aa`，摘要 `d53802c52d3d0a6a0836333c9e8f2bb73d9f6753d1658185539e2659c46df1ad`；官方源 26.0.0.851 需要账号登录后取签名直链，摘要为 `4c7f0eabd5c96a5a54f5e892c1cf8cf580154d6100d0d1fa6be23e189e33b771`。镜像升级时同步更新地址与摘要；下载前自行确认 SDK 使用条款，不要在变量或 URL 中加入账号凭据。缓存恢复后仍重新校验摘要。
 2. 创建 `harmony-dev`、`harmony-release` 两个 Environments，各自设置 Secret **`HARMONY_SIGNING_BUNDLE`**。Dev 必须是 `com.nervlet.agentgo.dev` 的 debug Profile；正式版必须是 `com.nervlet.agentgo` 的 release Profile，证书与私钥匹配且未过期。正式发布不能复用调试 Profile。
 3. 限制 Dev 环境仅允许默认分支、正式环境仅允许 `v*` tag；保护默认分支和版本 tag，仅允许可信维护者发布。可为正式环境设置审核人。签名任务不运行 PR 代码；不要给不可信分支配置签名授权。
 4. 允许工作流的发布 job 使用 `contents: write`；构建 job 只有读取权限。预留 `prerelease` tag，不要手工占用或锁定它；滚动 pre-release 不能启用不可变 Release 限制。正式版工作流本身不会移动 tag 或覆盖已发布版本。

@@ -2,11 +2,31 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export function resolveToolchain(env = process.env) {
+const TOOLCHAIN_CACHE = ['Library', 'Caches', 'AgentGo', 'toolchains'];
+function compareVersions(left, right) {
+  const a = left.split('.').map(Number), b = right.split('.').map(Number);
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference) return difference;
+  }
+  return 0;
+}
+/** Extracted Command Line Tools versions under the AgentGo cache, newest first. */
+function cachedToolchains(home) {
+  const root = path.join(home, ...TOOLCHAIN_CACHE);
+  return fs.readdirSync(root)
+    .filter(name => /^\d+(?:\.\d+)*$/.test(name))
+    .filter(name => { try { return fs.statSync(path.join(root, name)).isDirectory(); } catch (_) { return false; } })
+    .sort((left, right) => compareVersions(right, left))
+    .map(name => path.join(root, name, 'command-line-tools'));
+}
+export function resolveToolchain(env = process.env, home = os.homedir()) {
+  let cached = [];
+  try { cached = cachedToolchains(home); } catch (_) { cached = []; }
   const candidates = [env.DEVECO_CLI_CLT_PATH, env.DEVECO_STUDIO_HOME, env.DEVECO_CLI_STUDIO_PATH,
-    env.DEVECO_HOME, path.join(os.homedir(), 'Library/Caches/AgentGo/toolchains/26.0.0.851/command-line-tools'),
+    env.DEVECO_HOME, ...cached,
     '/Applications/DevEco-Studio.app/Contents',
-    path.join(os.homedir(), 'Applications/DevEco-Studio.app/Contents')].filter(Boolean);
+    path.join(home, 'Applications/DevEco-Studio.app/Contents')].filter(Boolean);
   for (const candidate of candidates) {
     for (const base of [candidate, path.join(candidate, 'Contents')]) {
       for (const tools of [path.join(base, 'tools'), base]) {

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { releasePlan, versionCode, checkedOutCommit } from '../../scripts/ci/release-plan.mjs';
-import { validateSdkSource, fileSha256 } from '../../scripts/ci/setup-harmony.mjs';
+import { validateSdkSource, splitSourceUrl, mergeArchiveParts, fileSha256 } from '../../scripts/ci/setup-harmony.mjs';
 import { validateSigningBundle, packSigning, stageSigning, validateProvision } from '../../scripts/ci/signing.mjs';
 import { validateManifest, collectArtifact } from '../../scripts/ci/artifact.mjs';
 import { loadPasswordDecoder } from '../../scripts/ci/sdk-passwords.mjs';
@@ -79,6 +79,20 @@ test('SDK source requires HTTPS and an exact digest; file hashing detects change
   assert.throws(() => validateSdkSource('https://example.org/', 'latest'));
   const file = path.join(temporary(t), 'archive'); fs.writeFileSync(file, 'first'); const digest = await fileSha256(file);
   fs.writeFileSync(file, 'modified'); assert.notEqual(await fileSha256(file), digest);
+});
+
+test('mirrored split CLT archives are merged before the digest check', async t => {
+  validateSdkSource('https://example.org/ohos-sdk-mac-arm64.zip.aa', 'a'.repeat(64));
+  assert.deepEqual(splitSourceUrl('https://example.org/ohos-sdk-mac-arm64.zip.aa'),
+    ['https://example.org/ohos-sdk-mac-arm64.zip.aa', 'https://example.org/ohos-sdk-mac-arm64.zip.ab']);
+  assert.deepEqual(splitSourceUrl('https://example.org/commandline-tools-mac-arm64-26.0.0.851.zip'),
+    ['https://example.org/commandline-tools-mac-arm64-26.0.0.851.zip']);
+  const dir = temporary(t);
+  const parts = ['aa', 'ab'].map((suffix, index) => { const file = path.join(dir, 'part.' + suffix); fs.writeFileSync(file, 'chunk-' + index); return file; });
+  const merged = path.join(dir, 'merged.zip'), expected = path.join(dir, 'expected.zip');
+  fs.writeFileSync(expected, 'chunk-0chunk-1');
+  await mergeArchiveParts(parts, merged);
+  assert.equal(await fileSha256(merged), await fileSha256(expected));
 });
 
 function signingFixture(t) {

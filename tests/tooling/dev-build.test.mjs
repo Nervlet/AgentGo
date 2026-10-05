@@ -68,3 +68,23 @@ test('standalone SDK is propagated to all native dependency builds', t => {
   assert.equal(result.env.NODE_HOME, path.join(temp, 'tool/node'));
   assert.equal(resolveToolchain({ DEVECO_CLI_CLT_PATH: temp, OHOS_NDK_HOME: '/custom/native' }).env.OHOS_NDK_HOME, '/custom/native');
 });
+
+test('cached 26.0.0.x toolchains are discovered newest first without pinning a patch version', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-toolchain-cache-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  for (const version of ['6.1.0.860', '26.0.0.821', '26.0.0.851']) {
+    for (const file of ['tool/node/bin/node', 'hvigor/bin/hvigorw.js']) {
+      const target = path.join(home, 'Library/Caches/AgentGo/toolchains', version, 'command-line-tools', file);
+      fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, '');
+    }
+  }
+  const newest = resolveToolchain({ PATH: '/usr/bin' }, home);
+  assert.match(newest.hvigor, /26\.0\.0\.851\/command-line-tools\/hvigor\/bin\/hvigorw\.js$/);
+  assert.equal(newest.env.OHOS_NDK_HOME,
+    path.join(home, 'Library/Caches/AgentGo/toolchains/26.0.0.851/command-line-tools/sdk/default/openharmony/native'));
+  fs.rmSync(path.join(home, 'Library/Caches/AgentGo/toolchains/26.0.0.851'), { recursive: true, force: true });
+  const fallback = resolveToolchain({ PATH: '/usr/bin' }, home);
+  assert.match(fallback.hvigor, /26\.0\.0\.821\/command-line-tools\/hvigor\/bin\/hvigorw\.js$/);
+  const overridden = resolveToolchain({ DEVECO_CLI_CLT_PATH: path.join(home, 'Library/Caches/AgentGo/toolchains/6.1.0.860/command-line-tools'), PATH: '/usr/bin' }, home);
+  assert.match(overridden.hvigor, /6\.1\.0\.860\/command-line-tools\/hvigor\/bin\/hvigorw\.js$/);
+});

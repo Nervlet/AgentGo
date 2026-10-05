@@ -6,9 +6,22 @@ import { fileURLToPath } from 'node:url';
 
 export function validateSdkSource(url, digest) {
   let parsed;
-  try { parsed = new URL(url); } catch { throw Error('Configure HARMONY_CLT_URL with an official macOS ARM64 Command Line Tools 26 download URL'); }
+  try { parsed = new URL(url); } catch { throw Error('Configure HARMONY_CLT_URL with a macOS ARM64 Command Line Tools 26 archive URL'); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash || !/^[a-f0-9]{64}$/.test(digest ?? ''))
     throw Error('SDK requires an HTTPS URL without credentials and a lowercase SHA-256');
+}
+/** Mirrored CLT archives may be split into .aa/.ab parts; declare the .aa part and both are fetched. */
+export function splitSourceUrl(url) {
+  if (!url.endsWith('.aa')) return [url];
+  return [url, url.slice(0, -3) + '.ab'];
+}
+export async function mergeArchiveParts(parts, target) {
+  const handle = await fs.promises.open(target, 'w');
+  try {
+    for (const part of parts) {
+      for await (const chunk of fs.createReadStream(part)) await handle.write(chunk);
+    }
+  } finally { await handle.close(); }
 }
 export async function fileSha256(file) {
   const hash = createHash('sha256');
@@ -28,13 +41,25 @@ export async function setupHarmony(env = process.env) {
   const archive = path.join(cache, 'command-line-tools.zip');
   if (!fs.existsSync(archive)) {
     const pending = archive + '.partial';
+    const sources = splitSourceUrl(env.HARMONY_CLT_URL);
+    const downloads = sources.map((url, index) => ({ url, file: sources.length === 1 ? pending : `${pending}.${index}` }));
     try {
-      command('/usr/bin/curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '3',
-        '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '30', '--max-time', '1800',
-        '--output', pending, env.HARMONY_CLT_URL]);
+      for (const download of downloads) {
+        try {
+          command('/usr/bin/curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '3',
+            '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '30', '--max-time', '1800',
+            '--output', download.file, download.url]);
+        } catch (error) {
+          throw Error(`Failed to download Command Line Tools archive (${download.url}): ${error.message}`);
+        }
+      }
+      if (downloads.length > 1) await mergeArchiveParts(downloads.map(download => download.file), pending);
       if (await fileSha256(pending) !== env.HARMONY_CLT_SHA256) throw Error('SDK SHA-256 mismatch');
       fs.renameSync(pending, archive);
-    } finally { fs.rmSync(pending, { force: true }); }
+    } finally {
+      fs.rmSync(pending, { force: true });
+      for (const download of downloads) if (download.file !== pending) fs.rmSync(download.file, { force: true });
+    }
   }
   // Verify even a restored cache before executing anything from the archive.
   if (await fileSha256(archive) !== env.HARMONY_CLT_SHA256) throw Error('Cached SDK SHA-256 mismatch; remove the invalid Actions cache');
