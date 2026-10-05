@@ -18,10 +18,14 @@ export function projectEntries(entries) {
       if (!['user', 'assistant'].includes(message.role)) continue;
       const content = Array.isArray(message.content) ? uiContent(message) : [{ type: 'text', text: message.content }];
       for (const block of content) if (block.type === 'toolCall') calls.set(block.toolCallId, block);
-      if (!plain(message.content) && !content.length) continue;
+      // Empty failed/aborted responses still belong to their user turn. Dropping
+      // them leaves only the session-level error after reopening the conversation.
+      const terminal = message.role === 'assistant' && ['error', 'aborted'].includes(message.stopReason);
+      if (!plain(message.content) && !content.length && !terminal) continue;
       messages.push({ id: 'durable-entry-' + entry.id + '-' + index, piEntryId: String(entry.id), role: message.role,
         runId, text: plain(message.content), content, createdAt: new Date(message.timestamp ?? 0).toISOString(),
-        status: message.stopReason === 'error' ? 'failed' : message.stopReason === 'aborted' ? 'interrupted' : 'completed', error: message.errorMessage });
+        status: message.stopReason === 'error' ? 'failed' : message.stopReason === 'aborted' ? 'interrupted' : 'completed',
+        error: message.stopReason === 'aborted' ? undefined : message.errorMessage });
     }
   }
   for (const message of messages) for (const block of message.content) if (block.type === 'toolCall' && block.status === 'running') block.status = 'interrupted';

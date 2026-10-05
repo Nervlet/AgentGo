@@ -4,9 +4,12 @@ import { AgentRuntime, AgentView, AgentViewListener } from '../../../core/agent/
 import { LocalAgentRuntime } from '../../../core/agent/local/LocalAgentRuntime';
 import { BuildVersions } from '../model/BuildVersions';
 import { FeedbackDraft } from '../model/FeedbackDraft';
-import { FeedbackDiagnosticHistory, FeedbackIncident, FeedbackSource } from '../model/FeedbackDiagnostics';
+import { FeedbackDiagnosticHistory, FeedbackIncident, FeedbackSource, feedbackErrorSummary } from '../model/FeedbackDiagnostics';
 import { FeedbackDraftStore } from './FeedbackDraftStore';
 import { FeedbackReporter } from './FeedbackReporter';
+import { FeedbackReceiptStore } from './FeedbackReceiptStore';
+
+interface FeedbackConnection { signature: string; id: string; }
 
 export class FeedbackRuntime {
   private static context?: common.UIAbilityContext;
@@ -15,9 +18,13 @@ export class FeedbackRuntime {
   private static remoteListener?: AgentViewListener;
   private static editing: boolean = false;
   private static reporter: FeedbackReporter = new FeedbackReporter();
+  private static receipts?: FeedbackReceiptStore;
+  private static connections: Map<string, FeedbackConnection> = new Map();
+  private static connectionSequence: number = 0;
   static configure(context: common.UIAbilityContext): void {
     if (FeedbackRuntime.context) return;
     FeedbackRuntime.context = context;
+    FeedbackRuntime.receipts = new FeedbackReceiptStore(context);
     FeedbackRuntime.localListener = (view: AgentView): void => FeedbackRuntime.observe(view, '手机 Agent');
     FeedbackRuntime.remoteListener = (view: AgentView): void => FeedbackRuntime.observe(view, '远程 Agent');
     LocalAgentRuntime.manager().subscribe(FeedbackRuntime.localListener);
@@ -30,20 +37,38 @@ export class FeedbackRuntime {
     FeedbackRuntime.context = undefined; FeedbackRuntime.editing = false;
     FeedbackRuntime.history = new FeedbackDiagnosticHistory();
     FeedbackRuntime.reporter.dispose(); FeedbackRuntime.reporter = new FeedbackReporter();
+    FeedbackRuntime.receipts = undefined;
+    FeedbackRuntime.connections.clear();
   }
   static editorActive(active: boolean): void { FeedbackRuntime.editing = active; }
   private static observe(view: AgentView, source: FeedbackSource): void {
+    if (!view.connectionError) FeedbackRuntime.connections.delete(source + ':' + view.taskId);
+    else FeedbackRuntime.connectionKey(view.taskId, source, view.connectionError);
     const error = view.snapshot?.lastError;
     FeedbackRuntime.history.observe(view.taskId, source, view.error, error?.message === view.error ? error.code : '', view.connected, Date.now(), view.modelId);
   }
-  static reportError(taskId: string, source: FeedbackSource, message: string, connected: boolean, code: string = '', modelId: string = ''): Promise<string> {
+  static sentKeys(): string[] { return FeedbackRuntime.receipts?.keys() ?? []; }
+  static connectionKey(taskId: string, source: FeedbackSource, message: string): string {
+    if (!message) return '';
+    const key = source + ':' + taskId, signature = feedbackErrorSummary(message);
+    let current = FeedbackRuntime.connections.get(key);
+    if (!current || current.signature !== signature) {
+      current = { signature, id: taskId + ':connection:' + Date.now() + ':' + (++FeedbackRuntime.connectionSequence) };
+      FeedbackRuntime.connections.set(key, current);
+    }
+    return current.id;
+  }
+  static async reportError(taskId: string, source: FeedbackSource, message: string, connected: boolean, code: string, modelId: string, reportId: string): Promise<string> {
     if (!FeedbackRuntime.context || !message.trim()) return Promise.reject(new Error('暂时没有可反馈的错误'));
+    if (!reportId.startsWith(taskId + ':')) throw new Error('反馈所属会话已变化，请重新打开错误详情');
+    if (FeedbackRuntime.receipts?.has(reportId)) return '这条问题已反馈';
     FeedbackRuntime.history.observe(taskId, source, message, code, connected, Date.now(), modelId);
     const incidents = FeedbackRuntime.history.recent(taskId).filter((item: FeedbackIncident): boolean => item.source === source);
     const incident = incidents[incidents.length - 1];
     if (!incident) return Promise.reject(new Error('暂时没有可反馈的错误'));
-    const identity = taskId + ':' + source + ':' + incident.occurredAt + ':' + incident.code + ':' + incident.summary;
-    return FeedbackRuntime.reporter.submit(identity, incident, FeedbackRuntime.diagnostics(taskId));
+    const result = await FeedbackRuntime.reporter.submit(reportId, incident, FeedbackRuntime.diagnostics(taskId));
+    const saved = FeedbackRuntime.receipts?.remember(reportId);
+    return saved ? result : '诊断信息已提交，但本机反馈状态未保存';
   }
   static diagnostics(taskId: string = ''): string {
     const lines: string[] = ['采集时间：' + new Date().toISOString(),

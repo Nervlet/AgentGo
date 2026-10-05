@@ -151,3 +151,25 @@ test('Pi resumes provider context from native entries and keeps edits out of raw
  const restored=sdk.SessionManager.continueRecent(root,path.join(root,'pi'));assert.equal(restored.getEntry(raw).message.content,'original historic question');
  assert.ok(events.some(e=>e.type==='nervlet_message_entry'&&e.message.role==='user'&&e.entryId));assert.ok(events.some(e=>e.type==='turn_end'));assert.ok(events.some(e=>e.type==='agent_end'));
 });
+
+test('editing the latest prompt branches the installed Pi session before that input and persists the new leaf', {timeout:20000}, async t => {
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-edit-sdk-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {sdk,ai}=await loadPi(), pi=path.join(root,'pi');
+ const source=sdk.SessionManager.create(root,pi);
+ const user=text=>source.appendMessage({role:'user',content:text,timestamp:Date.now()});
+ const answer=text=>source.appendMessage({role:'assistant',content:[{type:'text',text}],api:'openai-completions',provider:'deepseek',model:'deepseek-flash',stopReason:'stop',timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}});
+ const first=user('keep');answer('keep answer');const last=user('replace');answer('exclude answer');
+ let context, manager; const events=[];
+ const config={sessionDir:root,cwd:root,resourceHome:root,runId:'edited-run',replaceEntryId:last,prompt:'new question',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'test-only-never-sent'}};
+ const load=async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{manager=options.sessionManager;context=manager.buildSessionContext();return sdk.createAgentSession(options);}}});
+ const run=await createPiRun(config,{load,onEvent:event=>events.push(event)});await run.dispose();
+ assert.deepEqual(context.messages.map(message=>message.role),['user','assistant']);
+ assert.equal(context.messages[0].content,'keep');assert.ok(!JSON.stringify(context.messages).includes('exclude answer'));
+ const reopened=sdk.SessionManager.continueRecent(root,pi);assert.equal(reopened.getSessionId(),source.getSessionId());
+ assert.equal(reopened.getEntry(last).message.content,'replace');assert.ok(!reopened.getBranch().some(entry=>entry.id===last));
+ assert.equal(events.filter(event=>event.type==='nervlet_session_replaced').length,1);
+ const second=await createPiRun({...config,replaceEntryId:first},{load,onEvent:()=>{}});await second.dispose();
+ assert.deepEqual(context.messages,[]);
+ assert.deepEqual(sdk.SessionManager.continueRecent(root,pi).buildSessionContext().messages,[]);
+ await assert.rejects(createPiRun(config,{load,onEvent:()=>{}}),{code:'EDIT_CONFLICT'});
+});

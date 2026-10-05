@@ -297,6 +297,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     settleRun(messages, event.runId ?? '', 'interrupted'); next.status = 'interrupted'; next.activeRunId = null; next.lastError = undefined;
   } else if (event.type === 'run.started') {
     if (!validAgentImages(data.images) || (data.operation !== 'compact' && typeof data.prompt !== 'string')) throw new Error('远端任务内容无效，需要重新同步');
+    if (data.replaceEntryId) { const index = messages.findIndex((message: AgentMessage) => message.piEntryId === data.replaceEntryId); if (index >= 0) messages.splice(index); }
     next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;
     const id = 'user-' + event.runId;
     if (!previous.history?.after && data.operation !== 'compact' && !messages.some((item: AgentMessage) => item.id === id))
@@ -405,7 +406,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     else if (!block.status) block.status = 'running';
   } else if (event.type === 'run.completed' || event.type === 'run.stopped') {
     settleRun(messages, event.runId ?? '', event.type === 'run.completed' ? 'completed' : 'interrupted');
-    next.status = 'idle'; next.activeRunId = null;
+    next.status = event.type === 'run.stopped' ? 'interrupted' : 'idle'; next.activeRunId = null;
   } else if (event.type === 'run.failed' || event.type === 'run.interrupted') {
     const status: AgentMessageStatus = event.type === 'run.failed' ? 'failed' : 'interrupted';
     settleRun(messages, event.runId ?? '', status, data.message ?? '远端执行中断');

@@ -83,6 +83,8 @@ export class ChatMessageState {
   piEntryId: string = '';
   kind: string = 'message';
   error: string = '';
+  errorCollapsed: boolean = false;
+  errorExpanded: boolean = false;
   status: string = '';
   running: boolean = false;
   summary: string = '';
@@ -104,6 +106,7 @@ export class ChatMessageState {
     this.attachments = message.attachments ?? [];
     this.piEntryId = message.piEntryId ?? '';
     this.kind = message.kind ?? 'message'; this.error = message.error ?? ''; this.status = message.status ?? '';
+    this.errorCollapsed = message.errorCollapsed ?? false;
     this.running = message.running ?? false;
     const items = message.items ?? [];
     this.changedFiles = this.kind === 'process' ? processFileChanges(items) : [];

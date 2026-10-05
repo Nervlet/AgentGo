@@ -57,7 +57,8 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
     return streams.get(key);
   }
   function event(event) {
-    if(event.type==='queue_update'){reconcileQueue(event);
+    if(event.type==='nervlet_session_replaced'){send({type:'replaced'});
+    }else if(event.type==='queue_update'){reconcileQueue(event);
     }else if(event.type==='message_start'&&event.message?.role==='user'){
       let id='user-'+config.runId;
       if(!initialUserSeen)initialUserSeen=true;

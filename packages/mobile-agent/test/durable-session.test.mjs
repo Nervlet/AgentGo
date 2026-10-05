@@ -212,3 +212,51 @@ test('closing cancels execution before waiting for a slow UI subscriber', { time
     assert.equal(signal.aborted, true); release(); await closing; await running;
   } finally { release(); await session.close(); }
 });
+
+test('editing latest input forks real Pi context in the same SQLite session and survives reopen', { timeout: 15000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-edit-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  const contexts = [], cache = {};
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Test', catalog: () => [], lookup: async () => undefined, invoke: async () => '', cache,
+    models: { getModel: () => model, streamSimple: (_model, ctx) => { contexts.push(structuredClone(ctx.messages)); return stream([{ type: 'text', text: 'answer-' + contexts.length }]); } } };
+  let session;
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    await session.submit('first', 'keep this'); await session.submit('second', 'replace this');
+    let view = await session.reader.read();
+    const selected = view.messages.filter(message => message.role === 'user').at(-1).piEntryId;
+    await session.close();
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file), replacement: { entryId: selected, requestId: 'edit', prompt: 'new question' } });
+    await session.submit('edit', 'new question'); await session.close();
+    assert.deepEqual(contexts.at(-1).filter(message => message.role === 'user').map(message => typeof message.content === 'string' ? message.content : message.content[0].text), ['keep this', 'new question']);
+    assert.ok(!JSON.stringify(contexts.at(-1)).includes('answer-2'));
+    view = await readDurableView({ storage: await openNodeSqliteStorage(file), models: options.models, cache });
+    assert.deepEqual(view.messages.filter(message => message.role === 'user').map(message => message.text), ['keep this', 'new question']);
+    const navigation = await readDurableView({ storage: await openNodeSqliteStorage(file), models: options.models, cache, navigation: true });
+    assert.equal(navigation.navigation.anchors.length, 4);
+    assert.equal(view.messages[0].runId, 'first');
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file), replacement: { entryId: selected, requestId: 'edit', prompt: 'new question' } });
+    await session.submit('edit', 'new question'); assert.equal(contexts.length, 3); await session.close();
+    await assert.rejects(openDurableSession({ ...options, storage: await openNodeSqliteStorage(file), replacement: { entryId: selected, requestId: 'stale', prompt: 'stale question' } }), /只能编辑/);
+  } finally { await session?.close(); }
+});
+
+test('editing the first input starts an empty context and deduplicates before admission', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-first-edit-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  const contexts = [];
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Test', catalog: () => [], lookup: async () => undefined, invoke: async () => '',
+    models: { getModel: () => model, streamSimple: (_model, ctx) => { contexts.push(structuredClone(ctx.messages)); return stream([{ type: 'text', text: 'answer' }]); } } };
+  let session;
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    await session.submit('first', 'old'); const entryId = (await session.reader.read()).messages[0].piEntryId; await session.close();
+    const replacement = { entryId, requestId: 'edit', prompt: 'new' };
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file), replacement });
+    const id = session.root.id; await session.close();
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file), replacement });
+    assert.equal(session.root.id, id); await session.submit('edit', 'new');
+    assert.equal(contexts.at(-1).filter(message => message.role === 'user').length, 1);
+    assert.ok(!JSON.stringify(contexts.at(-1)).includes('old'));
+  } finally { await session?.close(); }
+});

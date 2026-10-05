@@ -39,6 +39,8 @@ export interface ProjectProfile {
 
 /** A branch preview belongs to the source locally until its first send. */
 export interface TaskForkDraft {
+  editing?: boolean;
+  entryId?: string;
   messageId: string;
   sourceLabel: string;
   originalDraft: string;
@@ -54,7 +56,7 @@ export interface TaskForkOrigin {
 }
 
 export function copyTaskForkDraft(value?: TaskForkDraft, restore: boolean = false): TaskForkDraft | undefined {
-  return value ? { messageId: value.messageId, sourceLabel: value.sourceLabel, originalDraft: value.originalDraft,
+  return value ? { editing: value.editing, entryId: value.entryId, messageId: value.messageId, sourceLabel: value.sourceLabel, originalDraft: value.originalDraft,
     originalAttachments: value.originalAttachments?.map((file: TaskAttachment): TaskAttachment => {
       const interrupted = restore && file.status === 'uploading';
       return { id: file.id, name: file.name, size: file.size, transferred: file.transferred, target: file.target,

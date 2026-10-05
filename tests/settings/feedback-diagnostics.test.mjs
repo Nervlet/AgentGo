@@ -9,6 +9,58 @@ const drafts = loadEts(path + 'model/FeedbackDraft.ets');
 const contact = loadEts(path + 'model/FeedbackContact.ets', { './FeedbackDraft': drafts });
 const copy = value => JSON.parse(JSON.stringify(value));
 
+test('receipt storage bounds retained IDs and preserves unreadable files', () => {
+  let saved, broken = false;
+  const { FeedbackReceiptStore } = loadEts(path + 'service/FeedbackReceiptStore.ets', {
+    '../../../core/storage/SettingsFile': {
+      readSettingsFile: () => saved,
+      writeSettingsFile: (_, value) => { if (broken) throw Error('disk full'); saved = value; }
+    }
+  });
+  const context = { filesDir: '/app' }, store = new FeedbackReceiptStore(context);
+  for (let index = 0; index < 205; index++) assert.equal(store.remember('task:message:' + index), true);
+  const restored = new FeedbackReceiptStore(context);
+  assert.equal(restored.keys().length, 200); assert.equal(restored.has('task:message:4'), false);
+  assert.equal(restored.has('task:message:204'), true);
+  assert.deepEqual(Object.keys(JSON.parse(saved)[0]).sort(), ['key', 'sentAt']);
+  assert.equal(restored.remember('bad\nkey'), false);
+  broken = true; assert.equal(restored.remember('task:message:failed-write'), false);
+  assert.equal(restored.has('task:message:failed-write'), true);
+  saved = '{corrupted'; broken = false;
+  const unreadable = new FeedbackReceiptStore(context);
+  assert.equal(unreadable.remember('task:message:new'), false); assert.equal(saved, '{corrupted');
+});
+
+test('successful feedback survives restart and equal errors in other turns have separate receipts', async () => {
+  const h = harness();
+  const send = (task, entry) => h.runtime.reportError(task, '手机 Agent', 'HTTP 503 service unavailable', true, '', '', task + ':message:' + entry);
+  await send('source', 'one');
+  h.runtime.dispose(); h.runtime.configure({ filesDir: '/app' });
+  assert.deepEqual(copy(h.runtime.sentKeys()), ['source:message:one']);
+  assert.match(await send('source', 'one'), /已反馈/); assert.equal(h.reports.length, 1);
+  await send('source', 'two'); await send('other', 'one'); assert.equal(h.reports.length, 3);
+  assert.equal(JSON.stringify([...h.files.values()]).includes('service unavailable'), false);
+});
+
+test('failed sending is retryable and receipt write failure never misreports HTTP success', async () => {
+  const h = harness(), send = () => h.runtime.reportError('source', '手机 Agent', 'timeout', true, '', '', 'source:message:one');
+  h.failSend(true); await assert.rejects(send(), /network failed/); assert.equal(h.runtime.sentKeys().length, 0);
+  h.failSend(false); h.failReceipt(true); assert.match(await send(), /已提交.*未保存/);
+  assert.deepEqual(copy(h.runtime.sentKeys()), ['source:message:one']);
+  await send(); assert.equal(h.reports.length, 2, 'a successful send must not repeat after a local write failure');
+});
+
+test('connection feedback follows transport episodes independently of historical model errors', async () => {
+  const h = harness(), notify = view => { for (const listener of h.remote) listener({ taskId: 'source', connected: false, ...view }); };
+  notify({ error: 'connection timeout', connectionError: 'connection timeout' });
+  const first = h.runtime.connectionKey('source', '远程 Agent', 'connection timeout');
+  await h.runtime.reportError('source', '远程 Agent', 'older model error', true, '', '', 'source:message:old');
+  assert.equal(h.runtime.connectionKey('source', '远程 Agent', 'connection timeout'), first);
+  notify({ error: 'older model error', connectionError: '' });
+  notify({ error: 'connection timeout', connectionError: 'connection timeout' });
+  assert.notEqual(h.runtime.connectionKey('source', '远程 Agent', 'connection timeout'), first);
+});
+
 test('diagnostics retain a redacted error summary and public codes without response payloads or credentials', () => {
   const history = new diagnostics.FeedbackDiagnosticHistory();
   history.observe('private-task', '手机 Agent', 'HTTP status 401 https://user:password@example.org/private?key=sk-secret\nAuthorization: Bearer secret\n/private/a.txt prompt-content', 'SECRET_TOKEN', false, 1234);
@@ -82,8 +134,15 @@ test('clicking a known failure does not duplicate it or discard its native code 
 });
 
 function harness(initial = drafts.emptyFeedbackDraft()) {
-  let saved = copy(initial), fail = false;
+  let saved = copy(initial), fail = false, receiptFailure = false, sendFailure = false;
   const local = new Set(), remote = new Set(), appStorage = new Map(), reports = [];
+  const files = new Map();
+  const receipts = loadEts(path + 'service/FeedbackReceiptStore.ets', {
+    '../../../core/storage/SettingsFile': {
+      readSettingsFile: key => files.get(key),
+      writeSettingsFile: (key, value) => { if (receiptFailure) throw Error('disk full'); files.set(key, value); }
+    }
+  });
   const versions = { appVersion: '1.0.0', appBuild: '1000000', mobilePiDurable: '1.0.2', remoteRuntime: '0.1.27' };
   const manager = listeners => ({ subscribe: fn => listeners.add(fn), unsubscribe: fn => listeners.delete(fn) });
   const { FeedbackRuntime: runtime } = loadEts(path + 'service/FeedbackRuntime.ets', {
@@ -92,8 +151,9 @@ function harness(initial = drafts.emptyFeedbackDraft()) {
     '../../../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { manager: () => manager(local) } },
     '../model/BuildVersions': { BuildVersions: versions },
     '../model/FeedbackDiagnostics': diagnostics,
+    './FeedbackReceiptStore': receipts,
     './FeedbackReporter': { FeedbackReporter: class {
-      async submit(...args) { reports.push(copy(args)); return '诊断信息已提交'; }
+      async submit(...args) { reports.push(copy(args)); if (sendFailure) throw Error('network failed'); return '诊断信息已提交'; }
       dispose() {}
     } },
     './FeedbackDraftStore': { FeedbackDraftStore: class {
@@ -102,7 +162,8 @@ function harness(initial = drafts.emptyFeedbackDraft()) {
     } }
   }, { AppStorage: { get: key => appStorage.get(key), setOrCreate: (key, value) => appStorage.set(key, value) } });
   runtime.configure({ filesDir: '/app' });
-  return { runtime, local, remote, appStorage, reports, saved: () => saved, fail: value => { fail = value; } };
+  return { runtime, local, remote, appStorage, reports, files, saved: () => saved, fail: value => { fail = value; },
+    failReceipt: value => { receiptFailure = value; }, failSend: value => { sendFailure = value; } };
 }
 
 test('chat preparation includes diagnostics and preserves an existing mail draft without sending', () => {
@@ -132,7 +193,7 @@ test('one-click feedback sends sanitized errors without editing or opening the m
   const message = '503: {"message":"【演示】模拟模型连接失败，仅用于查看反馈按钮。","debug":"private-response"}';
   for (const listener of h.local) listener({ taskId: 'source', error: message, connected: true, modelId: 'mimo-v2.6-pro',
     snapshot: { lastError: { code: 'LOCAL_MODEL_ERROR', message } } });
-  await h.runtime.reportError('source', '手机 Agent', message, true);
+  await h.runtime.reportError('source', '手机 Agent', message, true, '', '', 'source:message:entry');
   assert.deepEqual(h.saved(), initial);
   const [identity, incident, report] = h.reports[0];
   assert.match(incident.summary, /^503: 【演示】模拟模型连接失败/);
@@ -141,15 +202,16 @@ test('one-click feedback sends sanitized errors without editing or opening the m
   for (const privateValue of ['private-response', initial.message, initial.contact, initial.images[0].name]) {
     assert.equal(JSON.stringify([incident, report]).includes(privateValue), false);
   }
-  await h.runtime.reportError('source', '手机 Agent', message, true);
-  assert.equal(h.reports[1][0], identity, 'repeated clicks must refer to the same incident');
+  await h.runtime.reportError('source', '手机 Agent', message, true, '', '', 'source:message:entry');
+  assert.equal(identity, 'source:message:entry');
+  assert.equal(h.reports.length, 1, 'sent incidents must not be transmitted again');
   assert.deepEqual(h.saved(), initial); assert.equal(h.appStorage.size, 0);
 });
 
 test('reporting remains independent of a full manual draft, an active editor and local save failures', async () => {
   const h = harness({ ...drafts.emptyFeedbackDraft(), message: 'x'.repeat(2000) });
   h.runtime.editorActive(true); h.fail(true);
-  await h.runtime.reportError('source', '远程 Agent', 'HTTP 503 temporarily unavailable', false);
+  await h.runtime.reportError('source', '远程 Agent', 'HTTP 503 temporarily unavailable', false, '', '', 'source:message:entry');
   assert.equal(h.saved().message, 'x'.repeat(2000));
   assert.equal(h.saved().diagnostics, undefined);
   assert.match(h.reports[0][2], /错误摘要：HTTP 503 temporarily unavailable/);

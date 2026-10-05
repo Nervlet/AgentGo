@@ -63,10 +63,12 @@ test('reporting an Agent error stays in chat at either width and retains the ses
     h.index.viewportWidth = width; h.index.tasks[0].draft = 'unsent conversation';
     const before = plain(h.index.snapshot());
     const previous = plain(h.index.settingsPages);
-    await h.index.reportAgentError('HTTP 429 private response');
+    const id = state.tasks[0].id + ':message:entry';
+    await h.index.reportAgentError({ id, message: 'HTTP 429 private response' });
     assert.deepEqual(plain(h.index.settingsPages), previous);
-    assert.deepEqual(h.calls.feedback, [['reportError', state.tasks[0].id, '远程 Agent', 'HTTP 429 private response', false, '', '']]);
-    assert.ok(h.calls.toasts.includes('诊断信息已提交')); assert.equal(h.index.feedbackBusy, false);
+    assert.deepEqual(h.calls.feedback, [['reportError', state.tasks[0].id, '远程 Agent', 'HTTP 429 private response', false, '', '', id]]);
+    assert.ok(h.calls.toasts.includes('诊断信息已提交')); assert.equal(h.index.feedbackSendingId, '');
+    assert.ok(h.index.feedbackSentIds.includes(id));
     assert.equal(h.index.selectedTaskId, before.selectedTaskId);
     assert.equal(h.index.tasks[0].draft, 'unsent conversation');
     assert.deepEqual(plain(h.index.workspaces), before.workspaces);
@@ -76,24 +78,40 @@ test('reporting an Agent error stays in chat at either width and retains the ses
 
 test('failed reporting retains the page and allows retry, while an explicit chat draft request still opens manual feedback', async () => {
   const h = harness(); h.open(); h.behavior.feedbackFailure = true;
+  const target = { id: h.index.selectedTaskId + ':message:entry', message: 'timeout' };
   const previous = plain(h.index.settingsPages);
-  await h.index.reportAgentError('timeout');
+  await h.index.reportAgentError(target);
   assert.deepEqual(plain(h.index.settingsPages), previous); assert.ok(h.calls.toasts.includes('反馈未能发送'));
-  assert.equal(h.index.feedbackBusy, false);
-  h.behavior.feedbackFailure = false; await h.index.reportAgentError('timeout');
+  assert.equal(h.index.feedbackSendingId, ''); assert.equal(h.index.feedbackSentIds.length, 0);
+  h.behavior.feedbackFailure = false; await h.index.reportAgentError(target);
   assert.ok(h.calls.toasts.includes('诊断信息已提交'));
   h.index.feedbackOpenRequest = 1; h.index.openFeedbackRequest();
   assert.equal(h.index.settingsPages.at(-1), 'feedback');
 });
 
+test('feedback completing after a session switch retains the original receipt without toasting the new conversation', async () => {
+  const h = harness(), state = h.open(); let finish;
+  h.behavior.feedbackWait = new Promise(resolve => { finish = resolve; });
+  const firstId = state.tasks[0].id + ':message:entry';
+  const pending = h.index.reportAgentError({ id: firstId, message: 'timeout' });
+  h.index.selectedTaskId = state.tasks[1].id;
+  finish(); await pending;
+  assert.deepEqual(plain(h.index.feedbackSentIds), [firstId]); assert.equal(h.calls.toasts.length, 0);
+  await h.index.reportAgentError({ id: firstId, message: 'timeout' }); assert.equal(h.calls.feedback.length, 1);
+  await h.index.reportAgentError({ id: state.tasks[1].id + ':message:entry', message: 'timeout' });
+  assert.equal(h.calls.feedback.length, 2);
+});
+
 test('pending feedback blocks duplicate clicks and does not navigate or interrupt an active voice controller', async () => {
   const h = harness(); h.open(); let finish, cancelled = false;
+  const target = { id: h.index.selectedTaskId + ':message:entry', message: 'timeout' };
   h.behavior.feedbackWait = new Promise(resolve => { finish = resolve; });
   h.index.voiceController = { cancel() { cancelled = true; } };
-  const first = h.index.reportAgentError('timeout');
-  assert.equal(h.index.feedbackBusy, true);
-  await h.index.reportAgentError('timeout'); assert.equal(h.calls.feedback.length, 1);
-  assert.equal(cancelled, false); finish(); await first; assert.equal(h.index.feedbackBusy, false);
+  const first = h.index.reportAgentError(target);
+  assert.equal(h.index.feedbackSendingId, target.id);
+  await h.index.reportAgentError(target); assert.equal(h.calls.feedback.length, 1);
+  assert.equal(cancelled, false); finish(); await first; assert.equal(h.index.feedbackSendingId, '');
+  await h.index.reportAgentError(target); assert.equal(h.calls.feedback.length, 1);
 });
 
 function fixture() {
@@ -164,10 +182,11 @@ function harness() {
     subscribe() {}, unsubscribe() {}, detach() {}, retryEngine() {}, setForeground() {}, setTools() {}, stop() {}, assertCanForget() {}, forget() {}
   };
   calls.localSends = []; calls.localSelects = []; calls.applicationCommands = []; calls.feedback = [];
+  const sentFeedback = new Set();
   const dependencies = {
-    '../features/settings/service/FeedbackRuntime': { FeedbackRuntime: { reportError: async (...args) => {
+    '../features/settings/service/FeedbackRuntime': { FeedbackRuntime: { sentKeys: () => [...sentFeedback], reportError: async (...args) => {
       if (behavior.feedbackFailure) throw Error('反馈未能发送');
-      calls.feedback.push(['reportError', ...args]); await behavior.feedbackWait; return '诊断信息已提交';
+      calls.feedback.push(['reportError', ...args]); await behavior.feedbackWait; sentFeedback.add(args[6]); return '诊断信息已提交';
     } } },
     '../app/TaskSurfaceRuntime': { TaskSurfaceRuntime: { cards: () => behavior.cards ?? [] } },
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
@@ -2206,4 +2225,41 @@ test('card list routes preserve dirty edits and defer until the app is ready and
   h.index.workbenchForeground = true; h.index.openTaskSurfaceList(); assert.equal(h.index.leaveConfirm, true);
   h.index.cancelPendingNavigation(); assert.equal(h.index.hostEditor.name, 'Keep list route draft');
   assert.equal(h.index.activeSettingsPage(), 'host');
+});
+
+test('editing the latest user prompt stays in the same task, restores the previous draft on cancel and keeps failures editable', async () => {
+ for (const global of [false, true]) {
+  const h = harness(); h.open();
+  if (global) { const task = model.newGlobalTask(); h.index.tasks.push(task); h.index.selectedTaskId = task.id; }
+  let task = h.index.task(); const id = task.id, count = h.index.tasks.length;
+  task.draft = 'keep my separate draft';
+  task.messages = [{ id: 'agent-user-one', role: 'user', text: 'first', piEntryId: '10' },
+    { id: 'agent-user-last', role: 'user', text: 'original question', piEntryId: '20' },
+    { id: 'agent-answer', role: 'assistant', text: 'original answer' }];
+  h.index.agentView = { ...agentViewFixture(id), connected: true, capabilities: ['session.edit'] };
+  await h.index.forkAgent('agent-user-one', true); assert.equal(h.index.task().forkDraft, undefined);
+  await h.index.forkAgent('agent-user-last', true);
+  assert.equal(h.index.task().draft, 'original question'); assert.equal(h.index.task().forkDraft.entryId, '20');
+  assert.equal(h.index.tasks.length, count); assert.equal(h.index.selectedTaskId, id);
+  h.index.setDraft('edited question'); h.index.cancelForkPreview();
+  assert.equal(h.index.task().draft, 'keep my separate draft'); assert.equal(h.index.task().messages.at(-1).text, 'original answer');
+  await h.index.forkAgent('agent-user-last', true); h.index.setDraft('edited question');
+  if (!global) { h.behavior.agentSend = async () => { throw Error('offline'); }; await h.index.send();
+    assert.equal(h.calls.agentSends.at(-1)[5], '20'); assert.equal(h.index.task().draft, 'edited question'); assert.equal(h.index.task().forkDraft.editing, true); }
+  const view = { ...agentViewFixture(id), acceptedEditEntryId: '20', acceptedPrompt: 'edited question' };
+  view.snapshot.messages[0].text = 'edited question';
+  h.index.onAgentView(view);
+  assert.equal(h.index.task().forkDraft, undefined); assert.equal(h.index.task().draft, 'keep my separate draft');
+  assert.equal(h.index.tasks.length, count); assert.equal(h.index.selectedTaskId, id);
+ }
+});
+
+test('continue submits a dedicated continuation without overwriting an unsent draft or creating another task', async () => {
+ const h = harness(); h.open(); const task = h.index.task(), count = h.index.tasks.length;
+ task.draft = 'unrelated draft'; task.status = 'idle';
+ h.index.agentView = { ...agentViewFixture(task.id), busy: false };
+ const continued = []; h.agentManager.continueTask = async (request, host) => continued.push([plain(request), host.id]);
+ await h.index.continueAgent();
+ assert.equal(continued.length, 1); assert.equal(continued[0][0].id, task.id); assert.match(continued[0][0].draft, /继续上一次未完成/);
+ assert.equal(h.index.task().draft, 'unrelated draft'); assert.equal(h.index.tasks.length, count);
 });

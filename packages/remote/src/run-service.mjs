@@ -29,7 +29,9 @@ export class RunService {
     const snapshot = this.store.snapshot(params.sessionId);
     const requestId = text(params.requestId, '请求标识', 160), prompt = operation==='compact' ? (params.customInstructions===undefined?'':text(params.customInstructions,'整理要求',8000)) : text(params.prompt, '消息', 128000), model = normalizeModel(params.model);
     const images=operation==='compact'?[]:imageReferences(params.images);
-    const hash = this.store.requestHash(prompt, model, operation,images);
+    const replaceEntryId = params.replaceEntryId === undefined ? undefined : text(params.replaceEntryId, '编辑消息位置', 160);
+    if (replaceEntryId && operation !== 'prompt') fail('INVALID_ARGUMENT', '此操作不支持编辑消息');
+    const hash = this.store.requestHash(prompt, model, operation,images,replaceEntryId);
     const existing = this.store.existingRequest(snapshot.sessionId, requestId, hash);
     if (existing) return {accepted:true,runId:existing.runId,duplicate:true};
     readImageInputs(images,{metadataOnly:true});
@@ -44,8 +46,12 @@ export class RunService {
       const contains = p => p === '' || (!p.startsWith('..' + path.sep) && p !== '..' && !path.isAbsolute(p));
       if (contains(relative) || contains(reverse)) fail('WORKSPACE_BUSY', '此目录或其上下级目录正在被另一个任务使用');
     }
+    if (replaceEntryId) {
+      const latest = this.store.record(snapshot.sessionId).history.messages.filter(message => message.role === 'user').at(-1);
+      if (!latest || latest.id !== replaceEntryId) fail('EDIT_CONFLICT', '只能编辑最后一条用户消息，请刷新后重试');
+    }
     const env = { ...workerEnvironment(), ...this.pluginEnvironment() };
-    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images);
+    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images, replaceEntryId);
     let child;
     try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
@@ -61,7 +67,7 @@ export class RunService {
     try{if(Number.isInteger(child.pid))writeLease(this.store.directory(snapshot.sessionId),{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
-    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
+    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
       if (error && this.active.get(snapshot.sessionId)===running) { running.result={type:'run.failed',data:{code:'WORKER_START_FAILED',message:'无法向执行进程发送任务'}}; this.kill(running); }
     }); } catch {
       // Acceptance is durable already. A failed IPC handoff must not look like a rejected request.
@@ -162,6 +168,9 @@ export class RunService {
       if (message.type === 'event') {
         if (!['message.delta','message.completed','message.user','message.context','tool.started','tool.output','tool.completed','session.activity','session.usage'].includes(message.eventType)) return;
         this.store.append(sessionId,running.runId,message.eventType,message.data);
+      } else if(message.type==='replaced'){
+        const page=this.store.snapshot(sessionId);
+        this.store.append(sessionId,running.runId,'session.history',{messages:page.messages,history:page.history});
       } else if(message.type==='queue'){
         this.updateQueue(sessionId,running,message.requestId,message.status,message.error);
       } else if (message.type === 'end') {

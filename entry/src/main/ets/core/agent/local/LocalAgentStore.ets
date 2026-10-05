@@ -25,7 +25,9 @@ export class LocalAgentStore {
       !Array.isArray(record.receipts) || !record.receipts.every((r: LocalToolReceipt) =>
         !!r && typeof r.id === 'string' && !!r.id && ['started', 'completed'].includes(r.state) &&
         (r.result === undefined || typeof r.result === 'string') && (r.error===undefined||typeof r.error==='boolean')) ||
-      (record.resume!==undefined&&(!record.resume||typeof record.resume.originRunId!=='string'||typeof record.resume.prompt!=='string'||record.resume.prompt.length>128000||typeof record.resume.paused!=='boolean')) ||
+      (record.resume!==undefined&&(!record.resume||typeof record.resume.originRunId!=='string'||typeof record.resume.prompt!=='string'||record.resume.prompt.length>128000||typeof record.resume.paused!=='boolean'||
+        (record.resume.replaceEntryId!==undefined&&(typeof record.resume.replaceEntryId!=='string'||!record.resume.replaceEntryId||record.resume.replaceEntryId.length>160))||
+        (record.resume.preserveDraft!==undefined&&typeof record.resume.preserveDraft!=='boolean'))) ||
       new Set(record.receipts.map((r: LocalToolReceipt) => r.id)).size !== record.receipts.length)
       throw new Error('全局会话记录无法读取，原文件已保留');
     return { taskId: record.taskId, receipts: record.receipts.map((r: LocalToolReceipt): LocalToolReceipt => ({ id: r.id, state: r.state, result: r.result, error: r.error })), resume: record.resume,

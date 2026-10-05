@@ -25,6 +25,31 @@ function fixture(registerImmediately = true) {
 const message = (id, text, role = 'assistant') => new presentationModel.ChatMessageState({ id, role, text, content: [{ type: 'text', text }], time: '12:00' });
 const rows = data => Array.from({ length: data.totalCount() }, (_, i) => data.getData(i));
 
+test('recovery shares the partial answer footer and removes the duplicate interruption notice', () => {
+  const h = fixture(), answer = message('stopped', 'Partial answer'); answer.status = 'interrupted';
+  h.data.update('task', [answer], answer.id);
+  assert.equal(rows(h.data).filter(row => row.kind === 'replyActions').length, 1);
+  assert.equal(rows(h.data).some(row => row.kind === 'notice'), false);
+  const footer = rows(h.data).at(-1);
+  h.data.update('task', [answer]);
+  assert.equal(rows(h.data).at(-1), footer, 'the copy footer keeps its identity when recovery is hidden');
+  assert.equal(rows(h.data).some(row => row.kind === 'notice'), true, 'historical stops retain their notice');
+});
+
+test('recovery remains available without answer text and disappears when that turn is no longer active', () => {
+  const h = fixture();
+  for (const tail of [message('input', 'Question', 'user'),
+    new presentationModel.ChatMessageState({ id: 'failure', role: 'assistant', text: '', time: '', error: 'Unavailable', content: [] }),
+    new presentationModel.ChatMessageState({ id: 'tools', role: 'assistant', kind: 'process', text: '', time: '', items: [] })]) {
+    h.data.update('task', [tail], tail.id);
+    assert.equal(rows(h.data).at(-1).kind, 'replyActions');
+    assert.equal(rows(h.data).at(-1).message, tail);
+    assert.equal(presentationModel.assistantReplyText(tail), '', 'no empty copy action is presented');
+    h.data.update('task', [tail]);
+    assert.equal(rows(h.data).some(row => row.kind === 'replyActions'), false);
+  }
+});
+
 test('user image details belong to the message and do not create standalone process or detail rows', () => {
   const h=fixture();
   const picture = new presentationModel.ChatMessageState({id:'photo',role:'user',text:'看看图片',time:'12:00',

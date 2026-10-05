@@ -92,6 +92,19 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
   runtime.subscribe(view=>views.push(normalize(view)));
   return {runtime,accounts,records,calls,views,timings,remembered,channels,bootstrapContracts,foreground:active=>AgentRuntime.foreground(active),releaseStage:()=>releaseStage?.(),invalidations:()=>invalidations,bridgeOpens:()=>bridgeOpens,releaseCache:()=>cacheRelease?.(),blockHello:()=>{blockNextHello=true;},releaseHello:()=>releaseHello?.(),rejectHello:reason=>rejectHello?.(new Error(reason)),patchSnapshot:patch=>Object.assign(snapshot,patch),advance:ms=>{now+=ms;},prepareCount:()=>prepareCount,releaseSnapshot:()=>releaseSnapshot?.(),releaseAuthentication:()=>releaseAuthentication?.(),release:()=>releaseBootstrap?.(),emit:event=>client.emit(event),factory:()=>firstFactory,preparingHost:()=>preparingHost,authenticationState:state=>waitingChannel.listener(state),keyReads:()=>keyReads,closed:reason=>{client.close();client.onClosed(reason);}};
 }
+test('model failures stay in the snapshot while transport errors appear separately across reconnect', async () => {
+  const h = harness(); await h.runtime.connect(task, host);
+  h.emit({ sessionId: task.id, runId: 'run', seq: 1, type: 'run.started', time: '2026-09-28', data: { prompt: 'Work' } });
+  h.emit({ sessionId: task.id, runId: 'run', seq: 2, type: 'run.failed', time: '2026-09-28', data: { code: 'MODEL_ERROR', message: 'HTTP 503' } });
+  const failed = normalize(h.runtime.view(task.id).snapshot);
+  assert.equal(h.runtime.view(task.id).error, 'HTTP 503'); assert.equal(h.runtime.view(task.id).connectionError, '');
+  h.closed('SSH connection lost');
+  assert.equal(h.runtime.view(task.id).connectionError, 'SSH connection lost');
+  assert.equal(h.runtime.view(task.id).snapshot.lastError.message, 'HTTP 503');
+  h.patchSnapshot(failed); await h.runtime.connect(task, host);
+  assert.equal(h.runtime.view(task.id).error, 'HTTP 503'); assert.equal(h.runtime.view(task.id).connectionError, '');
+});
+
 test('same-version daemon with a different archive digest is replaced before attaching or remembering it', async () => {
   let hellos = 0;
   const h = harness({ cachedInstallation: true, featureRequest(method) {
@@ -1477,4 +1490,27 @@ test('desktop refresh cannot install a late response after a disconnect and repo
   assert.equal(await pending, false); assert.notEqual(h.runtime.view(task.id).snapshot.activeRunId, 'stale-run');
   await h.runtime.connect(task, host); fail = true;
   assert.equal(await h.runtime.refreshStatus(task.id), false);
+});
+
+test('edited input keeps its Pi target in the outbox and restores edit acceptance after a lost reply', async () => {
+ let accepted=false;
+ const h=harness({capabilities:['sessions.resume','session.edit'],featureRequest:(method)=>{
+  if(method==='run.start'){accepted=true;throw Error('lost edit ACK');}
+  if(method==='run.lookup')return {accepted,runId:accepted?'edited-run':undefined};
+ }});
+ await assert.rejects(h.runtime.send(task,host,false,undefined,undefined,'latest-native-entry'),/lost edit ACK/);
+ const pending=h.records.get(task.id).pending;assert.equal(pending.replaceEntryId,'latest-native-entry');
+ await h.runtime.send({...task,draft:'do not replace this new draft'},host,false,undefined,undefined,'different-entry');
+ assert.equal(h.calls.filter(call=>call.method==='run.start').length,1);
+ assert.ok(h.views.some(view=>view.acceptedEditEntryId==='latest-native-entry'));
+ assert.equal(h.records.get(task.id).pending,undefined);h.runtime.detachAll();
+});
+
+test('remote continuation keeps the draft and rejects an already completed task', async () => {
+ const h=harness({snapshotPatch:{status:'interrupted'}});
+ await h.runtime.continueTask(task,host);
+ assert.equal(h.calls.filter(call=>call.method==='run.start').length,1);
+ assert.ok(h.views.every(view=>!view.acceptedPrompt));
+ h.patchSnapshot({status:'idle'});h.runtime.disconnect(task.id);
+ await assert.rejects(h.runtime.continueTask(task,host),/没有可继续/);h.runtime.detachAll();
 });

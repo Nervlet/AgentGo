@@ -22,6 +22,7 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { agentProviderLabel, AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { AgentConnectionPane } from './AgentConnectionPane';
+import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 import { ModelPickerCard } from './ModelPickerCard';
 import { ComposerTextArea } from './ComposerTextArea';
 import { VoiceInputState } from '../service/VoiceInputController';
@@ -117,8 +118,14 @@ export struct ConversationPane {
   onCancelQueued: (requestId: string) => void = () => {};
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
-  onFeedback: (message: string) => void = () => {};
-  @Prop feedbackBusy: boolean = false;
+  onEdit: (messageId: string) => void = () => {};
+  onContinue: () => void = () => {};
+  onRetry: () => void = () => {};
+  @Prop @Watch('onRecoveryChanged') interrupted: boolean = false;
+  onFeedback: (target: FeedbackTarget) => void = () => {};
+  @Prop feedbackConnectionId: string = '';
+  @Prop feedbackSendingId: string = '';
+  @Prop feedbackSentIds: string[] = [];
   @Prop accounts: AgentAccountInfo[] = [];
   @Prop selectedAccountId: string = '';
   @Prop selectedModelId: string = '';
@@ -305,6 +312,8 @@ export struct ConversationPane {
       this.scheduleListRefresh();
       if (!this.historyPresentationPending || tailChanged) this.onAgentContentChanged();
       this.historyPresentationPending = false;
+    } else if (this.branchTaskStatus !== this.task.status) {
+      this.refreshList();
     }
     if (forkChanged) {
       this.cancelNavigation(); this.cancelScroll(); this.userScrolling = false; this.refreshList();
@@ -429,6 +438,7 @@ export struct ConversationPane {
     const expanded = this.expandedContentByTask.get(this.visibleTaskId) ?? new Set<string>();
     let readingBlock = '';
     this.displayedMessages.forEach((message: ChatMessageState) => {
+      if (message.errorExpanded) expanded.add(message.id + ':error'); else expanded.delete(message.id + ':error');
       message.items.concat(message.blocks).forEach((block) => {
         if (block.type !== 'toolCall' && block.type !== 'thinking') return;
         if (block.expanded) expanded.add(block.id); else expanded.delete(block.id);
@@ -450,6 +460,7 @@ export struct ConversationPane {
     if (!expanded) return;
     const active = new Set<string>();
     this.displayedMessages.forEach((message: ChatMessageState) => {
+      active.add(message.id + ':error'); message.errorExpanded = expanded.has(message.id + ':error');
       message.items.concat(message.blocks).forEach((block) => {
         if (block.type !== 'toolCall' && block.type !== 'thinking') return;
         active.add(block.id); block.expanded = expanded.has(block.id);
@@ -472,7 +483,7 @@ export struct ConversationPane {
   }
   private refreshList(): void {
     this.cancelListRefresh();
-    this.listData.update(this.task.id, this.displayedMessages);
+    this.listData.update(this.task.id, this.displayedMessages, this.recoveryMessageId());
     this.messagesByEntry.clear();
     this.task.messages.forEach((message: ChatMessage): void => { if (message.piEntryId) this.messagesByEntry.set(message.piEntryId, message); });
     this.anchorRows = []; this.mountedAnchorIndices = [];
@@ -771,6 +782,7 @@ export struct ConversationPane {
   }
 
   private onHistoryChanged(): void {
+    this.onRecoveryChanged();
     this.updateNavigatorEligibility(); this.syncNavigation(); this.finishHistoryNavigation(); this.scheduleMeasurements();
   }
 
@@ -936,10 +948,33 @@ export struct ConversationPane {
   }
   // Keep the project composer stable while SSH restores capabilities and usage.
   private showSessionControl(): boolean { return !this.globalSession() || this.capabilities.includes('session.usage'); }
+  private latestUserId(): string {
+    if (this.history?.after) return '';
+    for (let index = this.task.messages.length - 1; index >= 0; index--) if (this.task.messages[index].role === 'user') return this.task.messages[index].id;
+    return '';
+  }
+  private canEdit(message: ChatMessageState): boolean {
+    return !!message.piEntryId && message.id === this.latestUserId() && !this.inForkPreview() && this.agentConnected &&
+      !this.agentBusy && !this.contextChanging && !this.running() && this.capabilities.includes('session.edit');
+  }
+  private showContinue(): boolean {
+    return this.interrupted && !this.running() && !this.inForkPreview() && !this.history?.after;
+  }
+  private recoveryMessageId(): string {
+    return this.showContinue() ? this.displayedMessages[this.displayedMessages.length - 1]?.id ?? '' : '';
+  }
+  private onRecoveryChanged(): void {
+    if (this.visibleTaskId === this.task.id) { this.refreshList(); this.scheduleMeasurements(); }
+  }
+  private canRetry(): boolean {
+    return this.agentConnected && !this.agentBusy && !this.contextChanging && this.capabilities.includes('session.edit') &&
+      !!this.task.messages.find((message: ChatMessage) => message.id === this.latestUserId())?.piEntryId;
+  }
   private canFork(message: ChatMessageState): boolean {
     return message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
   }
   private placeholder(): string {
+    if (this.task.forkDraft?.editing) return '修改最后一条消息，重新发送…';
     if (this.inForkPreview()) return '修改这条问题，发送后创建分叉…';
     if (this.running()) return this.queueMode === 'steer' ? '补充指导，在本轮响应后处理…' : '安排下一步，当前任务完成后执行…';
     return this.globalSession() ? '管理会话、调整设置，或安排项目任务…' : '描述任务，或粘贴代码…';
@@ -985,8 +1020,7 @@ export struct ConversationPane {
   }
   private selectQueueMode(mode: 'steer' | 'followUp'): void { this.queueMode = mode; this.queueModeOpen = false; }
   private connectionError(): string {
-    const last = this.displayedMessages[this.displayedMessages.length - 1];
-    return last?.error.trim() === this.agentError.trim() ? '' : this.agentError;
+    return this.agentError;
   }
   private runStatusText(): string { return activityLabel(this.activity) || this.agentStatus; }
   @Builder private queueModeMenu() {
@@ -1236,16 +1270,16 @@ export struct ConversationPane {
       Column({ space: 0 }) {
         if (this.inForkPreview()) {
           Row({ space: 7 }) {
-            WorkbenchIcon({ name: 'fork', iconSize: 16, color: this.accent })
+            WorkbenchIcon({ name: this.task.forkDraft?.editing ? 'edit' : 'fork', iconSize: 16, color: this.accent })
             Column({ space: 2 }) {
-              Text('分叉草稿').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
-              Text(this.forkSourceLabel() || '修改问题后发送，原会话保留').fontSize(11).fontColor($r('app.color.text_secondary'))
+              Text(this.task.forkDraft?.editing ? '编辑最后一条消息' : '分叉草稿').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
+              Text(this.task.forkDraft?.editing ? '重新发送将替换本轮回复，已执行的操作不会撤销' : this.forkSourceLabel() || '修改问题后发送，原会话保留').fontSize(11).fontColor($r('app.color.text_secondary'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               WorkbenchIcon({ name: 'close', iconSize: 15, color: $r('app.color.text_secondary') })
             }.id('composer-cancel-fork').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-              .enabled(!this.agentBusy).accessibilityText('取消分叉并恢复原草稿').onClick(() => this.onCancelFork())
+              .enabled(!this.agentBusy).accessibilityText(this.task.forkDraft?.editing ? '取消编辑并恢复原草稿' : '取消分叉并恢复原草稿').onClick(() => this.onCancelFork())
           }.id('composer-fork-source').width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10 })
             .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
         }
@@ -1376,7 +1410,11 @@ export struct ConversationPane {
           ListItem() { this.historyEdge('before') }.id('conversation-history-earlier').width('100%')
           LazyForEach(this.listData, (row: ConversationListRow) => {
             ListItem() {
-              ConversationListItem({ row: row, feedbackBusy: this.feedbackBusy, onFeedback: this.onFeedback, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
+              ConversationListItem({ row: row, taskId: this.task.id, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
+                recovery: row.message.id === this.recoveryMessageId(), recoveryEnabled: this.agentConnected && !this.agentBusy && !this.contextChanging,
+                retryEnabled: this.canRetry(), onContinue: () => { this.jumpToLatest(); this.onContinue(); }, onRetry: () => { this.jumpToLatest(); this.onRetry(); },
+                onFeedback: this.onFeedback, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), editVisible: row.message.role === 'user' && row.message.id === this.latestUserId(), editEnabled: this.canEdit(row.message), onEdit: () => this.onEdit(row.message.id),
+                forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
                 onToggleProcess: () => this.toggleProcess(row.message), onOpenProcessFile: (path: string) => this.openProcessFile(row.message, path), onContentChanged: () => this.contentDisclosureChanged() })
             }.id('conversation-row-' + row.id).width('100%')
               .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
@@ -1467,7 +1505,9 @@ export struct ConversationPane {
       if (!this.agentConnected || this.connectionError() || !this.activeAccountName()) {
         Column() {
           AgentConnectionPane({ status: this.agentStatus, error: this.connectionError(), connected: this.agentConnected,
-            busy: this.agentBusy, feedbackBusy: this.feedbackBusy, accountName: this.activeAccountName(), onFeedback: this.onFeedback, onConnect: () => this.onConnectAgent(), onAccounts: () => this.onAccounts() })
+            busy: this.agentBusy, feedbackId: this.feedbackConnectionId, feedbackSendingId: this.feedbackSendingId,
+            feedbackSentIds: this.feedbackSentIds, accountName: this.activeAccountName(), onFeedback: this.onFeedback,
+            onConnect: () => this.onConnectAgent(), onAccounts: () => this.onAccounts() })
         }.width('100%').padding({ left: 8, right: 8, top: 4 })
       }
       this.composer();

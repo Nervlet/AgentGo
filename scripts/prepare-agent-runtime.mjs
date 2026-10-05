@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 
-export const VERSION = '0.1.27';
+export const VERSION = '0.1.28';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({

@@ -45,6 +45,15 @@ function harness(initial=new Map(), durableViews=new Map()) {
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
   return {runtime,task,records,durableViews,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){await tick();task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
+test('local model failures belong to the transcript while setup failures remain actionable at the composer', async () => {
+  const h = harness(), start = await h.start();
+  await h.runtime.handle(JSON.stringify({ ...start, kind: 'event', type: 'run.failed', data: { code: 'LOCAL_MODEL_ERROR', message: 'HTTP 503' } }));
+  assert.equal(h.runtime.view(h.task.id).error, 'HTTP 503'); assert.equal(h.runtime.view(h.task.id).connectionError, '');
+  const setup = harness(); setup.instructions.error = new Error('Cannot read instructions');
+  await assert.rejects(setup.start(), /Cannot read instructions/);
+  assert.equal(setup.runtime.view(setup.task.id).connectionError, 'Cannot read instructions');
+});
+
 test('global lifecycle exposes a paused flag independently of translated status and clears it after stop', async () => {
   const h = harness(); let allowed = true; h.runtime.setExecutionPolicy(() => allowed, () => {});
   const start = await h.start(); assert.equal(h.runtime.view(h.task.id).paused, false);
@@ -261,4 +270,26 @@ test('cold launch does not resume explicitly stopped or archived conversations',
  const h=harness();await h.start();h.runtime.stop(h.task.id);
  const stopped=harness(h.records,h.durableViews);stopped.runtime.restoreTasks([{...h.task,messages:[]}]);await tick();await tick();assert.equal(stopped.commands.filter(c=>c.kind==='start').length,0);
  const a=harness();await a.start();const archived=harness(a.records,a.durableViews);archived.runtime.restoreTasks([{...a.task,archived:true}]);await tick();assert.equal(archived.commands.filter(c=>c.kind==='start').length,0);
+});
+
+test('local editing preserves the draft until Pi confirms replacement and carries its identity through delivery', async () => {
+ const h = harness(), start = await h.start();
+ await h.runtime.handle(JSON.stringify({ ...start, kind: 'event', type: 'run.completed', data: {} }));
+ h.task.draft = 'edited question'; await h.runtime.send(h.task, false, '1');
+ const command = h.commands.filter(c => c.kind === 'start').at(-1);
+ assert.equal(command.replaceEntryId, '1'); assert.equal(h.records.get(h.task.id).resume.replaceEntryId, '1');
+ assert.ok(!h.views.some(view => view.acceptedPrompt === 'edited question'));
+ await h.runtime.handle(JSON.stringify({ ...command, kind: 'session.replaced', id: 'edit-confirm', context: JSON.stringify({ messages: [], history: { revision: '0', total: 0 } }) }));
+ assert.equal(h.views.at(-1).acceptedEditEntryId, '1'); assert.deepEqual(h.views.at(-1).snapshot.messages, []);
+});
+
+test('local continue preserves the composer draft and rejects a completed task', async () => {
+ const h = harness(), start = await h.start();
+ await h.runtime.handle(JSON.stringify({ ...start, kind: 'event', type: 'run.stopped', data: {} }));
+ h.task.draft = 'continue unfinished work'; await h.runtime.continueTask(h.task);
+ const command = h.commands.filter(c => c.kind === 'start').at(-1);
+ assert.notEqual(command.requestId, start.requestId); assert.equal(command.prompt, h.task.draft);
+ assert.ok(!h.views.some(view => view.acceptedPrompt === 'continue unfinished work'));
+ await h.runtime.handle(JSON.stringify({ ...command, kind: 'event', type: 'run.completed', data: {} }));
+ await assert.rejects(h.runtime.continueTask(h.task), /没有可继续/);
 });

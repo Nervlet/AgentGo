@@ -1,4 +1,5 @@
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
+import { FeedbackTarget } from '../features/settings/model/FeedbackTarget';
 import { PortForwardPanelState } from '../features/workspace/model/PortForwardPanelState';
 import { ArchivedSessionsPage } from '../features/archives/components/ArchivedSessionsPage';
 import { sessionDeletionPending } from '../core/workspace/SessionDeletion';
@@ -312,6 +313,7 @@ struct Index {
     LocalAgentRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     LocalAgentRuntime.manager().subscribe(this.agentListener);
     ApplicationRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    this.feedbackSentIds = FeedbackRuntime.sentKeys();
     this.store = ApplicationRuntime.workbench();
     this.unsubscribeApplication?.();
     this.unsubscribeApplication = this.store.subscribe((state: PersistedWorkbench, source: ApplicationChangeSource): void => {
@@ -529,19 +531,29 @@ struct Index {
   private openFeedbackRequest(): void {
     if (this.feedbackOpenRequest > 0) this.navigateSafely(() => this.openSettingsPage('feedback'));
   }
-  @State private feedbackBusy: boolean = false;
-  private async reportAgentError(message: string): Promise<void> {
-    if (this.feedbackBusy) return;
+  @State private feedbackSendingId: string = '';
+  @State private feedbackSentIds: string[] = [];
+  private connectionFeedbackId(): string {
+    return FeedbackRuntime.connectionKey(this.task().id, isGlobalTask(this.task()) ? '手机 Agent' : '远程 Agent',
+      this.agentView.connectionError ?? '');
+  }
+  private async reportAgentError(target: FeedbackTarget): Promise<void> {
+    if (this.feedbackSendingId || this.feedbackSentIds.includes(target.id)) return;
     const taskId = this.task().id;
+    if (!target.id.startsWith(taskId + ':')) return;
+    const message = target.message;
     const source = isGlobalTask(this.task()) ? '手机 Agent' : '远程 Agent';
     const connected = this.agentView.connected;
     const error = this.agentView.snapshot?.lastError;
     const code = error?.message === message ? error.code : '';
     const modelId = this.agentView.error === message ? this.agentView.modelId : '';
-    this.feedbackBusy = true;
-    try { this.toast(await FeedbackRuntime.reportError(taskId, source, message, connected, code, modelId)); }
-    catch (error) { this.toast((error as Error).message); }
-    finally { this.feedbackBusy = false; }
+    this.feedbackSendingId = target.id;
+    try {
+      const result = await FeedbackRuntime.reportError(taskId, source, message, connected, code, modelId, target.id);
+      this.feedbackSentIds = FeedbackRuntime.sentKeys();
+      if (this.task().id === taskId) this.toast(result);
+    } catch (error) { if (this.task().id === taskId) this.toast((error as Error).message); }
+    finally { this.feedbackSendingId = ''; }
   }
 
   private finishPendingNavigation(): void {
@@ -1257,13 +1269,15 @@ struct Index {
     catch (error) { this.toast((error as Error).message); }
   }
   @State private forkBusy: boolean = false;
-  private async forkAgent(messageId: string): Promise<void> {
+  private async forkAgent(messageId: string, editing: boolean = false): Promise<void> {
     if (this.forkBusy || !this.store || this.attachmentBusy || this.attachmentPicking) return;
     const source = this.task();
     const message = source?.messages.find((item: ChatMessage) => item.id === messageId && item.role === 'user');
     if (!source || !message || source.forkDraft || source.status === 'running') return;
+    if (editing && (!message.piEntryId || source.messages.filter((item: ChatMessage) => item.role === 'user').pop()?.id !== messageId ||
+      this.agentView.snapshot?.history?.after || this.agentView.busy || this.agentView.pendingOperation || !this.agentView.capabilities.includes('session.edit'))) return;
     const preview = copyTaskSession(source);
-    preview.forkDraft = { messageId, sourceLabel: source.title, originalDraft: source.draft,
+    preview.forkDraft = { editing: editing || undefined, entryId: editing ? message.piEntryId : undefined, messageId, sourceLabel: source.title, originalDraft: source.draft,
       originalAttachments: source.attachments?.map((file: TaskAttachment) => copyAttachment(file)) };
     preview.draft = attachmentDraftFromPrompt(message.text, message.images); preview.attachments = this.imageAttachments(message.images, source);
     this.forkBusy = true;
@@ -1271,6 +1285,44 @@ struct Index {
       // Opening a preview is entirely local: no target identity or remote session exists yet.
       this.updateTask(preview);
       await this.store.save(this.snapshot());
+    } catch (error) { this.toast((error as Error).message); }
+    finally { this.forkBusy = false; }
+  }
+
+  private async sendEditedMessage(task: TaskSession): Promise<void> {
+    const entryId = task.forkDraft?.entryId; if (!entryId || this.forkBusy) return;
+    this.forkBusy = true;
+    try {
+      await this.sendAndRemember(task, async (): Promise<void> => {
+        if (isGlobalTask(task)) await LocalAgentRuntime.manager().send(task, false, entryId);
+        else { const host = this.hosts.find((item: HostProfile) => item.id === task.hostId);
+          if (!host) throw new Error('会话连接已不存在');
+          await AgentRuntime.manager().send(task, host, false, undefined, undefined, entryId); }
+      });
+    } catch (error) { this.toast((error as Error).message); }
+    finally { this.forkBusy = false; }
+  }
+
+  private async retryLastMessage(): Promise<void> {
+    const task = this.task(); const message = task?.messages.filter((item: ChatMessage) => item.role === 'user').pop();
+    if (!task || !message || task.forkDraft || this.forkBusy) return;
+    await this.forkAgent(message.id, true);
+    const current = this.tasks.find((item: TaskSession) => item.id === task.id);
+    if (current?.forkDraft?.editing) await this.sendEditedMessage(current);
+  }
+
+  private async continueAgent(): Promise<void> {
+    const task = this.task(); if (!task || task.forkDraft || this.forkBusy || this.agentView.busy) return;
+    const request = copyTaskSession(task); request.attachments = [];
+    request.draft = '请继续上一次未完成的任务。保留已经完成的工作；先核对尚未确认的工具或远程任务结果，再继续剩余步骤，不要重复已完成的操作。';
+    this.forkBusy = true;
+    try {
+      await this.sendAndRemember(request, async (): Promise<void> => {
+        if (isGlobalTask(request)) await LocalAgentRuntime.manager().continueTask(request);
+        else { const host = this.hosts.find((item: HostProfile) => item.id === request.hostId);
+          if (!host) throw new Error('会话连接已不存在');
+          await AgentRuntime.manager().continueTask(request, host); }
+      });
     } catch (error) { this.toast((error as Error).message); }
     finally { this.forkBusy = false; }
   }
@@ -1400,6 +1452,7 @@ struct Index {
   private async send(): Promise<void> {
     const task = this.task(); if (!task || this.forkBusy || this.voiceInput.busy) return;
     if (this.contextSwitchHostId && task.hostId === this.contextSwitchHostId) return;
+    if (task.forkDraft?.editing) { await this.sendEditedMessage(task); return; }
     if (isGlobalTask(task)) {
       try { await this.sendAndRemember(task, (): Promise<void> => LocalAgentRuntime.manager().send(task)); } catch (error) { this.toast((error as Error).message); }
       return;
@@ -1450,7 +1503,8 @@ struct Index {
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
     if (!original) return;
     if (!view.snapshot) { this.observeSessionActivity(original, view); return; }
-    let task = projectAgentConversation(original, view.snapshot, view.acceptedPrompt ?? '');
+    const source = original.forkDraft?.editing && original.forkDraft.entryId === view.acceptedEditEntryId ? this.restoreForkSource(original) : original;
+    let task = projectAgentConversation(source, view.snapshot, view.acceptedEditEntryId ? '' : view.acceptedPrompt ?? '');
     this.observeSessionActivity(task, view);
     if (view.forkDraft !== undefined && task.forkOrigin && !task.forkOrigin.contextReady) {
       task = copyTaskSession(task); task.forkOrigin!.contextReady = true;
@@ -2003,13 +2057,16 @@ struct Index {
             onNavigation: (taskId: string) => isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId)) ?
               LocalAgentRuntime.manager().readNavigation(taskId) : AgentRuntime.manager().readNavigation(taskId),
             onReadDetail: (taskId: string, ref: string, field: string, offset: number) => AgentRuntime.manager().readDetail(taskId, ref, field, offset),
-            agentStatus: this.agentView.status, agentError: this.agentView.error,
-            feedbackBusy: this.feedbackBusy, onFeedback: (message: string) => { this.reportAgentError(message); },
+            agentStatus: this.agentView.status, agentError: this.agentView.connectionError ?? '',
+            feedbackConnectionId: this.connectionFeedbackId(), feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
+            onFeedback: (target: FeedbackTarget) => { this.reportAgentError(target); },
             agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy,
             capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },
             onCancelQueued: (requestId: string) => { this.cancelQueuedAgent(requestId); },
             onCancelFork: () => this.cancelForkPreview(),
+            interrupted: this.agentView.snapshot?.status === 'failed' || this.agentView.snapshot?.status === 'interrupted',
+            onEdit: (messageId: string) => { this.forkAgent(messageId, true); }, onContinue: () => { this.continueAgent(); }, onRetry: () => { this.retryLastMessage(); },
             onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
             accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel,
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,

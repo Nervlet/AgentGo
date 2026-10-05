@@ -20,7 +20,9 @@ import { AgentRpcClient, AgentRemoteError } from './AgentRpcClient';
 import { AgentSessionCache, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
 export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string;
-  snapshot?: AgentSnapshot; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
+  /** Host/transport/setup failure only; run failures belong to their transcript turn. */
+  connectionError?: string;
+  snapshot?: AgentSnapshot; acceptedEditEntryId?: string; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
   queue: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity; forkDraft?: string;
   /** Public lifecycle flags; never infer these from translated status/error strings. */
   synchronizing?: boolean; pendingOperation?: boolean; paused?: boolean;
@@ -41,6 +43,7 @@ class ManagedAgent {
   generation: number = 0;
   sending: boolean = false;
   acceptedPrompt: string = '';
+  acceptedEditEntryId?: string;
   forkDraft?: string;
   connected: boolean = false;
   busy: boolean = false;
@@ -133,8 +136,9 @@ export class AgentRuntime {
   }
   view(taskId: string): AgentView {
     const session = this.session(taskId);
-    return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.status, error: session.error,
-      accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
+    return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.status,
+      error: session.error || session.snapshot?.lastError?.message || '', connectionError: session.error,
+      accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
       synchronizing: session.restoring || session.synchronizing || session.stateUncertain,
       pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
@@ -156,7 +160,7 @@ export class AgentRuntime {
   subscribe(listener: AgentViewListener): void { this.listeners.add(listener); }
   unsubscribe(listener: AgentViewListener): void { this.listeners.delete(listener); }
   private publish(session: ManagedAgent): void {
-    const view = this.view(session.taskId); session.acceptedPrompt = ''; this.listeners.forEach((listener: AgentViewListener) => listener(view));
+    const view = this.view(session.taskId); session.acceptedPrompt = ''; session.acceptedEditEntryId = undefined; this.listeners.forEach((listener: AgentViewListener) => listener(view));
   }
   isEnabled(taskId: string): boolean { try { return this.cache.get(taskId).enabled; } catch (_) { return false; } }
   cancelTitle(taskId: string): void {
@@ -202,7 +206,7 @@ export class AgentRuntime {
       if (record.pending) {
         if (!session.connected || !session.rpc) throw new Error('请先重连，确认上次消息是否已被接受');
         const result = await session.rpc.request('run.lookup', { sessionId: taskId, requestId: record.pending.requestId });
-        if (result.accepted === true) session.acceptedPrompt = record.pending.preserveDraft ? '' : record.pending.prompt;
+        if (result.accepted === true) { session.acceptedEditEntryId = record.pending.replaceEntryId; session.acceptedPrompt = record.pending.preserveDraft ? '' : record.pending.prompt; }
         else if (result.accepted !== false) throw new Error('远端未能确认上次发送结果');
         record.pending = undefined; this.cache.put(record);
         if (result.accepted === true) await this.synchronize(session);
@@ -422,7 +426,7 @@ export class AgentRuntime {
         const lookup = await this.attachedRequest(session, 'run.lookup', { sessionId: task.id, requestId: pending.pending.requestId });
         this.timing(generation, 'pending-lookup', Date.now() - lookupStarted);
         if (session.generation !== generation) throw new Error('连接已取消');
-        if (lookup.accepted) { session.acceptedPrompt = pending.pending.preserveDraft ? '' : pending.pending.prompt; pending.pending = undefined; this.cache.put(pending); }
+        if (lookup.accepted) { session.acceptedEditEntryId = pending.pending.replaceEntryId; session.acceptedPrompt = pending.pending.preserveDraft ? '' : pending.pending.prompt; pending.pending = undefined; this.cache.put(pending); }
       }
       await this.reconcileControl(session);
       if (session.generation !== generation) throw new Error('连接已取消');
@@ -500,7 +504,7 @@ export class AgentRuntime {
     if (!replace && session.snapshot && snapshot.latestSeq < session.snapshot.latestSeq) return;
     session.snapshot = session.snapshot ? mergeAgentHistory(session.snapshot, snapshot, 'refresh') : snapshot;
     session.stateUncertain = false;
-    session.status = this.statusLabel(snapshot); session.error = snapshot.lastError?.message ?? '';
+    session.status = this.statusLabel(snapshot); session.error = '';
   }
   async loadHistory(taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string): Promise<void> {
     const session = this.session(taskId);
@@ -521,7 +525,7 @@ export class AgentRuntime {
         throw new Error('远端历史页面无效，请重新连接会话');
       const merged = mergeAgentHistory(session.snapshot!, result.snapshot, direction);
       session.snapshot = merged; session.stateUncertain = false;
-      session.status = this.statusLabel(merged); session.error = merged.lastError?.message ?? '';
+      session.status = this.statusLabel(merged); session.error = '';
     } finally {
       if (session.generation === generation && session.rpc === rpc) {
         session.restoring = false;
@@ -598,7 +602,7 @@ export class AgentRuntime {
       if (event.type === 'run.started' && event.data.requestId) {
         const local = this.cache.get(session.taskId);
         if (local.pending?.requestId === event.data.requestId) {
-          session.acceptedPrompt = local.pending.preserveDraft ? '' : local.pending.prompt; local.pending = undefined; this.cache.put(local);
+          session.acceptedEditEntryId = local.pending.replaceEntryId; session.acceptedPrompt = local.pending.preserveDraft ? '' : local.pending.prompt; local.pending = undefined; this.cache.put(local);
         }
       }
       if (event.type === 'session.queue' || event.type === 'message.user' || event.type === 'run.started') {
@@ -612,7 +616,7 @@ export class AgentRuntime {
         }
       }
       session.status = this.statusLabel(session.snapshot);
-      session.error = session.snapshot.lastError?.message ?? '';
+      session.error = '';
       if (event.type === 'tool.started') session.tools = session.tools.concat(['正在执行 ' + (event.data.toolName ?? '工具')]).slice(-12);
       if (event.type === 'tool.completed') session.tools = session.tools.concat([(event.data.isError ? '失败：' : '完成：') +
         (event.data.toolName ?? '工具') + '\n' + (event.data.text ?? '').slice(-3000)]).slice(-12);
@@ -657,7 +661,12 @@ export class AgentRuntime {
     if(!accepted.accepted||!accepted.runId)throw new Error('委派结果未确认，请通过 jobId 查询');
     return accepted.runId;
   }
-  async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false, delegatedRequestId?: string, onSubmit?: () => void): Promise<void> {
+  async continueTask(task: TaskSession, host: HostProfile): Promise<void> {
+    await this.connect(task, host); const session = this.session(task.id);
+    if (!session.snapshot || !['failed', 'interrupted'].includes(session.snapshot.status)) throw new Error('当前没有可继续的中断任务');
+    await this.send(task, host, true);
+  }
+  async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false, delegatedRequestId?: string, onSubmit?: () => void, replaceEntryId?: string): Promise<void> {
     const session = this.session(task.id);
     if (session.busy || session.sending) throw new Error('正在准备连接，请稍候');
     if (preserveDraft) {
@@ -689,7 +698,7 @@ export class AgentRuntime {
       if (local.pending) {
         const lookup = await session.rpc!.request('run.lookup', { sessionId: task.id, requestId: local.pending.requestId });
         if (lookup.accepted === true) {
-          session.acceptedPrompt = local.pending.preserveDraft ? '' : local.pending.prompt; local.pending = undefined; this.cache.put(local); return;
+          session.acceptedEditEntryId = local.pending.replaceEntryId; session.acceptedPrompt = local.pending.preserveDraft ? '' : local.pending.prompt; local.pending = undefined; this.cache.put(local); return;
         }
         if (lookup.accepted !== false) throw new Error('远端未能确认上次发送结果');
       }
@@ -713,9 +722,10 @@ export class AgentRuntime {
         if (agentProviderModels(model.provider as AgentProvider).find((item) => item.id === model.modelId)?.supportsImages === false)
           throw new Error('当前模型不支持图片识别，请选择支持图片的模型后发送');
       }
+      if (replaceEntryId) this.requireCapability(session, 'session.edit');
       pendingCreated = local.pending === undefined;
       const pending: PendingAgentRun = local.pending ?? { requestId: delegatedRequestId ?? 'run-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
-        preserveDraft: preserveDraft || undefined, prompt, images: images?.length ? images : undefined, accountId: account.id, model, target: this.target(task, host) };
+        replaceEntryId, preserveDraft: preserveDraft || undefined, prompt, images: images?.length ? images : undefined, accountId: account.id, model, target: this.target(task, host) };
       local.enabled = true; local.accountId = account.id; local.modelId = model.modelId; local.thinkingLevel = model.thinkingLevel; local.pending = pending; this.cache.put(local);
       session.accountId = account.id; session.modelId = model.modelId; session.thinkingLevel = model.thinkingLevel ?? '';
       credential = await this.connectionCredential(session, account);
@@ -724,14 +734,14 @@ export class AgentRuntime {
       if (!session.connected || !session.rpc) throw new Error('连接已断开，请重连后重试发送');
       onSubmit?.(); requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
-        prompt: pending.prompt, images: pending.images, model: pending.model, credential });
+        replaceEntryId: pending.replaceEntryId, prompt: pending.prompt, images: pending.images, model: pending.model, credential });
       if (!result.accepted) throw new Error('远端尚未接受消息');
       local.pending = undefined; this.cache.put(local);
-      session.acceptedPrompt = pending.preserveDraft ? '' : pending.prompt;
+      session.acceptedEditEntryId = pending.replaceEntryId; session.acceptedPrompt = pending.preserveDraft ? '' : pending.prompt;
     } catch (error) {
       const rejected = requestSent && error instanceof AgentRemoteError &&
         ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'CREDENTIAL_EXPIRED', 'SDK_MISSING', 'SESSION_NOT_FOUND',
-          'RUN_ACTIVE', 'CAPACITY_EXCEEDED', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
+          'EDIT_CONFLICT', 'RUN_ACTIVE', 'CAPACITY_EXCEEDED', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
       if ((pendingCreated && !requestSent) || rejected) {
         // Only definite non-delivery can release the outbox. Transport uncertainty retains its stable ID.
         try {

@@ -2,6 +2,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { Harness, createRegistry, defineExtension, defineTool, defineTask, defineDoc, watchEvents } from '@earendil-works/pi-durable';
 import { createCodemode, codemodeDefinition } from './codemode.mjs';
 import manifest from '../../application/capabilities.json' with { type: 'json' };
+import { activeConversation, replaceLatestInput } from './durable-branch.mjs';
 import { createDurableReader } from './durable-view.mjs';
 
 const policies = new Map(manifest.capabilities.map(tool => [tool.name, tool]));
@@ -9,7 +10,7 @@ const ScriptState = defineDoc({ kind: 'agentgo.codemode', version: 1, scope: 'co
 const textResult = text => ({ content: [{ type: 'text', text }] });
 
 /** One durable owner for a phone conversation. UI and HTTP transports are injected by the host. */
-export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, retire = async () => {}, event = () => {}, report = () => {} }) {
+export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, replacement, retire = async () => {}, event = () => {}, report = () => {} }) {
   const registry = createRegistry();
   let root, stream, closing;
   const listeners = new Set();
@@ -75,8 +76,9 @@ export async function openDurableSession({ storage, models, selection, instructi
   const harness = await Harness.open(storage, { models, registry, onReport: report,
     settings: { toolExecution: 'sequential', retry: { enabled: false }, compaction: { reserveTokens: 4096, keepRecentTokens: 8000, backgroundTokens: 4096 } } }, context);
   try {
-    root = await harness.root(context, { agent: { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools } });
+    root = await activeConversation(harness, { agent: { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools } });
     await root.configure({ model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools }, context);
+    if (replacement) root = await replaceLatestInput(harness, root, { ...replacement, agent: { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools } });
     const reader = createDurableReader(harness, root, storage, cache);
     state.messages = [...(await root.context(context)).messages];
     stream = await watchEvents(harness, root.id, context);

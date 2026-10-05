@@ -71,6 +71,7 @@ function runStartedAt(original: TaskSession, snapshot: AgentSnapshot): number | 
 
 /** Transport progress is transient; only changed conversation data belongs in the workbench. */
 export function projectAgentConversation(original: TaskSession, snapshot: AgentSnapshot, acceptedPrompt: string = ''): TaskSession {
+  const source = terminalMessages(snapshot);
   const status: TaskStatus = snapshot.status === 'running' ? 'running' :
     (snapshot.status === 'idle' && snapshot.messages.length > 0 ? 'completed' : 'idle');
   // A delayed acceptance from the source must never clear the separately edited local branch preview.
@@ -82,8 +83,8 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
   const title = original.titleSource === 'placeholder' &&
     !original.messages.some((message: ChatMessage) => message.role === 'user') && firstPrompt.trim() ?
     firstPrompt.trim().replace(/\s+/g, ' ').slice(0, 28) : original.title;
-  const sameMessages = original.messages.length === snapshot.messages.length &&
-    snapshot.messages.every((message: AgentMessage, index: number) => {
+  const sameMessages = original.messages.length === source.length &&
+    source.every((message: AgentMessage, index: number) => {
       const saved = original.messages[index];
       return saved.id === 'agent-' + message.id && saved.role === (message.role === 'user' ? 'user' : 'assistant') &&
         saved.text === message.text && saved.time === message.createdAt.slice(11, 16) &&
@@ -95,7 +96,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
   const agentRunStartedAt = runStartedAt(original, snapshot);
   if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title &&
     original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt) return original;
-  const messages = sameMessages ? original.messages : snapshot.messages.map((message: AgentMessage): ChatMessage => {
+  const messages = sameMessages ? original.messages : source.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
       time: message.createdAt.slice(11, 16), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
       images: message.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })),
@@ -110,4 +111,19 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     forkDraft: original.forkDraft, forkOrigin: original.forkOrigin,
     agent: original.agent, status, draft, messages, reviewed: original.reviewed, unreadReplyId, agentRunId,
     agentRunStartedAt, lastSentOrder: original.lastSentOrder, archived: original.archived, pinned: original.pinned };
+}
+
+/** A run can fail before producing an assistant entry (for example worker startup).
+ * Keep that failure at the loaded tail, never over an unrelated historical page. */
+function terminalMessages(snapshot: AgentSnapshot): AgentMessage[] {
+  if (!snapshot.lastError || !['failed', 'interrupted'].includes(snapshot.status) || snapshot.history?.after) return snapshot.messages;
+  const tail = snapshot.messages[snapshot.messages.length - 1];
+  if (!tail) return snapshot.messages;
+  for (let index = snapshot.messages.length - 1; index >= 0; index--) {
+    const message = snapshot.messages[index];
+    if (message.role === 'user' || message.runId !== tail.runId) break;
+    if (message.error) return snapshot.messages;
+  }
+  return snapshot.messages.concat([{ id: 'failure-' + (tail.piEntryId || tail.id), role: 'assistant', text: '', content: [],
+    runId: tail.runId, createdAt: snapshot.updatedAt, status: 'failed', error: snapshot.lastError.message }]);
 }

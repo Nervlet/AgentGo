@@ -4,7 +4,7 @@ import { util } from '@kit.ArkTS';
 import { AgentModel, AgentQueueMode, AgentImageInput } from './AgentProtocol';
 import { AgentProvider, defaultAgentBaseUrl, normalizeAgentAccountBaseUrl, normalizeAgentProviderConfig,
   validAgentProvider, validAgentThinkingLevel } from './AgentAccount';
-export interface PendingAgentRun { preserveDraft?: boolean; requestId: string; prompt: string; accountId: string; model: AgentModel; target: string; images?: AgentImageInput[]; }
+export interface PendingAgentRun { replaceEntryId?: string; preserveDraft?: boolean; requestId: string; prompt: string; accountId: string; model: AgentModel; target: string; images?: AgentImageInput[]; }
 export interface PendingAgentControl {
   requestId: string; kind: 'queue' | 'compact'; target: string; runId?: string; prompt: string; mode?: AgentQueueMode; images?: AgentImageInput[];
 }
@@ -57,7 +57,7 @@ export class AgentSessionCache {
       typeof fork.messageId !== 'string' || !fork.messageId || fork.messageId.length > 200 || !this.validTarget(fork.target))) return false;
     const pending = record.pending;
     if (pending === undefined) return true;
-    if (!pending || (pending.preserveDraft !== undefined && typeof pending.preserveDraft !== 'boolean') || typeof pending.requestId !== 'string' || !pending.requestId || pending.requestId.length > 160 ||
+    if (!pending || (pending.replaceEntryId !== undefined && (typeof pending.replaceEntryId !== 'string' || !pending.replaceEntryId || pending.replaceEntryId.length > 160)) || (pending.preserveDraft !== undefined && typeof pending.preserveDraft !== 'boolean') || typeof pending.requestId !== 'string' || !pending.requestId || pending.requestId.length > 160 ||
       /[\u0000-\u0020\u007f]/.test(pending.requestId) || typeof pending.prompt !== 'string' || !pending.prompt.trim() ||
       pending.prompt.length > 128000 || typeof pending.accountId !== 'string' || !pending.accountId ||
       pending.accountId.length > 100 || /[\u0000-\u0020\u007f]/.test(pending.accountId) || !pending.model ||
@@ -98,7 +98,7 @@ export class AgentSessionCache {
   }
   private copy(record: AgentLocalSession): AgentLocalSession {
     let pending: PendingAgentRun | undefined;
-    if (record.pending) pending = { preserveDraft: record.pending.preserveDraft, requestId: record.pending.requestId, prompt: record.pending.prompt, target: record.pending.target,
+    if (record.pending) pending = { replaceEntryId: record.pending.replaceEntryId, preserveDraft: record.pending.preserveDraft, requestId: record.pending.requestId, prompt: record.pending.prompt, target: record.pending.target,
       accountId: record.pending.accountId, images: this.copyImages(record.pending.images), model: { provider: record.pending.model.provider,
         modelId: record.pending.model.modelId, thinkingLevel: record.pending.model.thinkingLevel, baseUrl: record.pending.model.baseUrl,
         config: normalizeAgentProviderConfig(record.pending.model.provider as AgentProvider, record.pending.model.config) } };

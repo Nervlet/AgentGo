@@ -144,3 +144,40 @@ test('a different release using the current protocol is replaced through the idl
  const after=await updated.call('hello',{protocolVersion:3});pids.add(after.pid);assert.equal(after.version,VERSION);assert.notEqual(after.pid,before.pid);
  const restored=await updated.call('session.read',{sessionId:'preserved'});assert.equal(restored.title,'Retained through upgrade');assert.equal(restored.status,'idle');
 });
+
+test('real remote worker edits in place, excludes the replaced round, and continues a stopped task', {timeout:45000}, async t => {
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'agentgo-edit-e2e-')), dataDir=path.join(root,'data');
+ const bodies=[];let daemonPid,client,hold;
+ const server=http.createServer(async(req,res)=>{
+  const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks));bodies.push(body);
+  res.writeHead(200,{'content-type':'text/event-stream'});sse(res,{role:'assistant'});
+  if(JSON.stringify(body.messages.at(-1)?.content).includes('interrupt this')){sse(res,{content:'partial work'});hold=res;return;}
+  sse(res,{content:'answer '+bodies.length});sse(res,{},'stop');res.end('data: [DONE]\n\n');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{
+  hold?.destroy();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
+  try{await client.call('server.shutdownIfIdle');}catch{if(daemonPid)try{process.kill(daemonPid,'SIGTERM');}catch{}}
+  client?.close();await delay(150);await fs.rm(root,{recursive:true,force:true});
+ });
+ client=bridge(dataDir);daemonPid=(await client.call('hello',{protocolVersion:3})).pid;
+ await client.call('session.resume',{sessionId:'same-task',cwd:root});
+ const base={sessionId:'same-task',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:fakeKey}};
+ async function run(requestId,prompt,extra={}){const accepted=await client.call('run.start',{...base,requestId,prompt,...extra});const snapshot=await until(()=>client.call('session.read',{sessionId:'same-task'}),s=>s.status==='idle'&&!s.activeRunId,'edit completion');return {accepted,snapshot};}
+ await run('first','keep');const old=await run('second','replace');
+ const replaceEntryId=old.snapshot.messages.filter(m=>m.role==='user').at(-1).piEntryId;
+ const edited=await run('edit','changed',{replaceEntryId});
+ assert.deepEqual(edited.snapshot.messages.filter(m=>m.role==='user').map(m=>m.text),['keep','changed']);
+ assert.equal(edited.snapshot.messages.length,4);assert.ok(!JSON.stringify(bodies.at(-1).messages).includes('answer 2'));
+ assert.equal((await client.call('run.start',{...base,requestId:'edit',prompt:'changed',replaceEntryId})).duplicate,true);assert.equal(bodies.length,3);
+ const active=await client.call('run.start',{...base,requestId:'stop-me',prompt:'interrupt this'});
+ await until(async()=>({ready:!!hold}),state=>state.ready,'partial response');
+ await client.call('run.stop',{sessionId:'same-task',runId:active.runId});
+ const stopped=await until(()=>client.call('session.read',{sessionId:'same-task'}),s=>!s.activeRunId,'stop');
+ assert.equal(stopped.status,'interrupted');
+ const continued=await run('continue','continue unfinished work');
+ assert.equal(continued.snapshot.messages.filter(m=>m.role==='user').length,4);
+ assert.ok(JSON.stringify(bodies.at(-1).messages).includes('interrupt this'));
+ assert.ok(!JSON.stringify(bodies.at(-1).messages.filter(message=>message.role==='user')).includes('replace'));
+ const navigation=await client.call('session.navigation',{sessionId:'same-task'});assert.ok(!JSON.stringify(navigation).includes('answer 2'));
+});

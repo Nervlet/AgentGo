@@ -94,6 +94,9 @@ function validMessage(message: ChatMessage): boolean {
 function validForkDraft(value?: TaskForkDraft): boolean {
   if (value === undefined) return true;
   return !!value && typeof value.messageId === 'string' && value.messageId.length > 0 && value.messageId.length <= 220 &&
+    (value.editing === undefined || typeof value.editing === 'boolean') &&
+    (value.entryId === undefined || (typeof value.entryId === 'string' && value.entryId.length > 0 && value.entryId.length <= 160)) &&
+    (!value.editing || (!!value.entryId && !value.targetTaskId)) &&
     typeof value.sourceLabel === 'string' && typeof value.originalDraft === 'string' &&
     (value.targetTaskId === undefined || (typeof value.targetTaskId === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value.targetTaskId))) &&
     (value.originalAttachments === undefined || (Array.isArray(value.originalAttachments) &&
@@ -113,7 +116,7 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     ['placeholder', 'fallback', 'auto', 'manual'].includes(task.titleSource) &&
     Number.isSafeInteger(task.titleRevision) && task.titleRevision >= 0 &&
     (task.scope === 'global' ? task.hostId === '' && task.projectId === '' && task.locationId === '' &&
-      task.project === '' && task.directory === '' && !task.forkDraft && !task.forkOrigin && !(task.attachments?.length) :
+      task.project === '' && task.directory === '' && (!task.forkDraft || task.forkDraft.editing === true) && !task.forkOrigin && !(task.attachments?.length) :
       task.scope === 'project' && hosts.some((host: HostProfile) => host.id === task.hostId)) &&
     typeof task.project === 'string' && typeof task.directory === 'string' &&
     task.agent === 'pi' &&

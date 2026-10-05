@@ -91,7 +91,7 @@ export class ConversationListData implements IDataSource {
     }
     return parsed.presentation;
   }
-  update(taskId: string, messages: ChatMessageState[]): void {
+  update(taskId: string, messages: ChatMessageState[], recoveryMessageId: string = ''): void {
     const switched = taskId !== this.taskId;
     if (switched) { this.parsed.clear(); this.diffs.clear(); this.heights.clear(); }
     const existing = new Map<string, ConversationListRow>();
@@ -151,12 +151,17 @@ export class ConversationListData implements IDataSource {
         add(message.id + ':message', 'message', message);
         message.blocks.filter((content: ChatContentBlockState) => !!content.detailRef && content.type !== 'image')
           .forEach((content: ChatContentBlockState) => addContent(message, content, false));
-      } else if (message.blocks.length > 0 || message.error) {
+      } else if (message.blocks.length > 0 || message.error || message.status === 'interrupted') {
         add(message.id + ':header', 'header', message);
         message.blocks.forEach((content: ChatContentBlockState) => addContent(message, content, false));
         if (message.error) add(message.id + ':error', 'error', message, undefined, undefined, false, message.error);
+        else if (message.status === 'interrupted' && message.id !== recoveryMessageId)
+          add(message.id + ':interrupted', 'notice', message, undefined, undefined, false, '本轮已中断');
         if (assistantReplyText(message).trim()) add(message.id + ':reply-actions', 'replyActions', message);
       }
+      // A stop before the first reply, or during tool use, still belongs to this turn's tail.
+      if (message.id === recoveryMessageId && next[next.length - 1]?.kind !== 'replyActions')
+        add(message.id + ':reply-actions', 'replyActions', message);
     });
     // Keep collapsed blocks cached, but release content from deleted messages and previous tasks.
     messages.forEach((message: ChatMessageState) => {

@@ -2,6 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { projectEntries } from '../src/durable-projection.mjs';
 
+test('empty terminal assistants retain stable error ownership while stopped turns remain neutral', () => {
+  const entry = (id, stopReason, errorMessage) => ({ id, kind: 'pi.assistant', model: [
+    { role: 'assistant', content: [], stopReason, errorMessage, timestamp: 2000 }
+  ] });
+  const entries = [entry(2, 'error', 'HTTP 503 model unavailable'), entry(3, 'aborted', 'Request aborted'), entry(4, 'stop')];
+  const messages = projectEntries(entries);
+  assert.equal(messages.length, 2); assert.equal(messages[0].error, 'HTTP 503 model unavailable');
+  assert.equal(messages[0].status, 'failed'); assert.equal(messages[0].piEntryId, '2');
+  assert.equal(messages[1].status, 'interrupted'); assert.equal(messages[1].error, undefined);
+  assert.deepEqual(projectEntries(JSON.parse(JSON.stringify(entries))), messages);
+});
+
 test('full transcript projection retains earlier messages across compaction and reconciles tool results', () => {
   const entries = [
     { id: 2, kind: 'pi.user', model: [{ role: 'user', content: '较早的问题', timestamp: 1000 }] },

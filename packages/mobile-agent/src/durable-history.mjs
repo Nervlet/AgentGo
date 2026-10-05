@@ -11,17 +11,24 @@ const numeric = value => {
 
 /** A disposable read cache, never another persisted transcript or index. */
 export function createDurableHistory(root, storage, cache = {}) {
+  if (cache.conversationId !== root.id) { for (const key of Object.keys(cache)) delete cache[key]; cache.conversationId = root.id; }
   let tail = [], high = 0;
   const anchorsById = cache.anchors ??= new Map();
   const sent = new Map();
   async function loadTurns(requestId) {
     if (!cache.turns) {
       cache.turnsLoading ??= (async () => {
-        const turns = []; let cursor;
-        do {
-          const page = await storage.scanSubmissions({ conversationId: root.id }, 200, cursor, context);
-          turns.push(...page.items.filter(item => item.type === 'input' && item.entry)); cursor = page.next;
-        } while (cursor);
+        const turns = []; let conversationId = root.id, maximum = Infinity;
+        while (conversationId) {
+          let cursor;
+          do {
+            const page = await storage.scanSubmissions({ conversationId }, 200, cursor, context);
+            turns.push(...page.items.filter(item => item.type === 'input' && item.entry && item.entry <= maximum)
+              .map(item => ({ ...item, answer: item.answer <= maximum ? item.answer : undefined }))); cursor = page.next;
+          } while (cursor);
+          const parent = (await storage.conversation(conversationId, context))?.parent;
+          conversationId = parent?.conversationId; maximum = Math.min(maximum, parent?.at ?? Infinity);
+        }
         return turns.sort((a, b) => a.entry - b.entry);
       })();
       try { cache.turns = await cache.turnsLoading; } finally { cache.turnsLoading = undefined; }

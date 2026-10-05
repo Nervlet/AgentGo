@@ -8,15 +8,22 @@ import { ConversationAttachment } from '../model/ConversationPresentation';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ChatImageAttachment } from './ChatImageAttachment';
+import { ConversationError } from './ConversationError';
+import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 
 @Component
 export struct ConversationMessage {
   @ObjectLink message: ChatMessageState;
   @Prop forkEnabled: boolean = false;
+  @Prop editVisible: boolean = false;
+  @Prop editEnabled: boolean = false;
+  onEdit: () => void = () => {};
   @State private copied: boolean = false;
   onFork: () => void = () => {};
-  onFeedback: (message: string) => void = () => {};
-  @Prop feedbackBusy: boolean = false;
+  onFeedback: (target: FeedbackTarget) => void = () => {};
+  @Prop taskId: string = '';
+  @Prop feedbackSendingId: string = '';
+  @Prop feedbackSentIds: string[] = [];
   onBeforeResize: () => void = (): void => {};
   onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   private copiedTimer: number = -1;
@@ -92,6 +99,14 @@ export struct ConversationMessage {
               .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
               .responseRegion({ x: 0, y: -6, width: '100%', height: 44 })
               .accessibilityText(this.copied ? '消息已复制' : '复制这条消息').onClick(() => this.copyMessage())
+            if (this.editVisible) {
+              Button({ type: ButtonType.Normal, stateEffect: false }) {
+                WorkbenchIcon({ name: 'edit', iconSize: 14, color: $r('app.color.text_secondary') })
+              }.id('message-edit-' + this.message.id).width(ComponentMetrics.touchSize).height(32).padding(0).backgroundColor(Color.Transparent)
+                .responseRegion({ x: 0, y: -6, width: '100%', height: 44 }).enabled(this.editEnabled).opacity(this.editEnabled ? 1 : 0.38)
+                .accessibilityText(this.editEnabled ? '编辑最后一条消息并重新发送' : '编辑最后一条消息，请先结束当前任务')
+                .onClick(() => { if (this.editEnabled) this.onEdit(); })
+            }
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
                 WorkbenchIcon({ name: 'fork', iconSize: 14, color: $r('app.color.text_secondary') })
@@ -110,7 +125,7 @@ export struct ConversationMessage {
       Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
         .padding({ top: 3, bottom: 3 }).copyOption(CopyOptions.InApp)
         .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
-    } else if (this.message.blocks.length > 0 || this.message.error) {
+    } else if (this.message.blocks.length > 0 || this.message.error || this.message.status === 'interrupted') {
       Column({ space: 4 }) {
         Row({ space: 6 }) {
           Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
@@ -123,13 +138,10 @@ export struct ConversationMessage {
           ConversationContentBlock({ block: block, onBeforeResize: () => this.onBeforeResize() })
         }, (block: ChatContentBlockState) => block.id)
         if (this.message.error) {
-          Text(this.message.error).width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
-          Button(this.feedbackBusy ? '反馈中…' : '一键反馈', { type: ButtonType.Normal }).id('message-feedback-' + this.message.id)
-            .constraintSize({ minHeight: ComponentMetrics.touchSize }).fontSize(ComponentMetrics.typeCaption)
-            .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
-            .enabled(!this.feedbackBusy).accessibilityDescription('上传脱敏错误和运行信息以协助排查')
-            .onClick(() => this.onFeedback(this.message.error))
-        }
+          ConversationError({ message: this.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
+            sentIds: this.feedbackSentIds, onFeedback: this.onFeedback, onBeforeResize: this.onBeforeResize })
+        } else if (this.message.status === 'interrupted')
+          Text('本轮已中断').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
         if (assistantReplyText(this.message).trim().length > 0) {
           ConversationReplyActions({ message: this.message })
         }

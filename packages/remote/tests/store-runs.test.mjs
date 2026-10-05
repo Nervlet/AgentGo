@@ -39,7 +39,7 @@ test('stop interrupts a running tool and waits for worker exit before releasing 
  children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tc1',toolName:'write',input:{path:'a.txt'}}});
  runs.stop({sessionId:'s1',runId});assert.equal(runs.active.size,1);assert.equal(children[0].sent.at(-1).type,'stop');
  assert.throws(()=>start(runs,{sessionId:'s2'}),{code:'WORKSPACE_BUSY'});
- await new Promise(resolve=>setTimeout(resolve,25));assert.equal(runs.active.size,0);assert.equal(store.snapshot('s1').status,'idle');
+ await new Promise(resolve=>setTimeout(resolve,25));assert.equal(runs.active.size,0);assert.equal(store.snapshot('s1').status,'interrupted');
  assert.equal(store.record('s1').runs.get(runId).status,'cancelled');
 });
 test('restart interrupts active runs and ignores an incomplete atomic state replacement',t=>{
@@ -117,4 +117,23 @@ test('delegated run reads and cancellation stay bound to the original run after 
  assert.throws(()=>runs.stop({sessionId:'s1',runId:first.runId}),{code:'RUN_CONFLICT'});assert.equal(children[1].sent.some(m=>m.type==='stop'),false);
  assert.equal(runs.read({sessionId:'s1',requestId:'request-2'}).delegatedRun.runId,second.runId);assert.throws(()=>runs.read({sessionId:'s1',requestId:'missing'}),{code:'RUN_NOT_FOUND'});
  children[1].emit('message',{type:'end'});children[1].emit('exit',0);
+});
+
+test('latest-message replacement is validated before admission and deduplicated after ACK loss', t => {
+ const {root,store}=fixture(t),{runs,children}=service(store);
+ const initial=start(runs), native=nativeHistory(store.directory('s1'),store.snapshot('s1').cwd,initial.runId);
+ const first=native.user('first');native.assistant([{type:'text',text:'first answer'}]);
+ const last=native.user('last');native.assistant([{type:'text',text:'last answer'}]);
+ children[0].emit('message',{type:'end'});children[0].emit('exit',0);
+ assert.throws(()=>start(runs,{requestId:'old-edit',replaceEntryId:first}),{code:'EDIT_CONFLICT'});
+ assert.equal(runs.lookup({sessionId:'s1',requestId:'old-edit'}).accepted,false);
+ const edit=start(runs,{requestId:'edit',replaceEntryId:last,prompt:'edited last'});
+ assert.equal(children[1].sent[0].replaceEntryId,last);
+ assert.equal(start(runs,{requestId:'edit',replaceEntryId:last,prompt:'edited last'}).runId,edit.runId);
+ assert.throws(()=>start(runs,{requestId:'edit',prompt:'edited last'}),{code:'REQUEST_CONFLICT'});
+ assert.throws(()=>start(runs,{requestId:'edit',replaceEntryId:first,prompt:'edited last'}),{code:'REQUEST_CONFLICT'});
+ const restarted=service(new EventStore(root));
+ assert.equal(start(restarted.runs,{requestId:'edit',replaceEntryId:last,prompt:'edited last'}).duplicate,true);
+ assert.equal(restarted.children.length,0);
+ children[1].emit('exit',0);
 });

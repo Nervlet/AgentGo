@@ -1495,15 +1495,43 @@ test('file summary opens only matching diffs and retains selection across width 
   assert.deepEqual(Array.from(h.pane.displayedMessages[1].items, b => b.expanded), [true, false, true, false]);
 });
 
-test('only the same current error is hidden from the connection area', () => {
+test('transport errors are independent of whichever history page is displayed', () => {
   const h = harness(), source = task('error', 1);
   source.messages[1].error = '模型服务暂不可用';
   h.open(source); h.flush();
-  h.pane.agentError = '模型服务暂不可用';
+  h.pane.agentError = '';
   assert.equal(h.pane.connectionError(), '');
   h.pane.agentError = 'SSH 已断开';
   assert.equal(h.pane.connectionError(), 'SSH 已断开');
   h.open(task('healthy', 1)); h.flush();
-  h.pane.agentError = '模型服务暂不可用';
-  assert.equal(h.pane.connectionError(), '模型服务暂不可用');
+  assert.equal(h.pane.connectionError(), 'SSH 已断开');
+  h.pane.agentError = '';
+  assert.equal(h.pane.connectionError(), '');
+});
+
+test('expanded historical errors survive folding and switching conversations', () => {
+  const h = harness(), source = task('error-disclosure', 2);
+  source.messages[1].error = 'HTTP 503'; source.messages[1].status = 'failed';
+  h.open(source); h.flush();
+  const error = h.pane.displayedMessages.find(message => message.error);
+  assert.equal(error.errorCollapsed, true);
+  h.pane.beforeDisclosure(); error.errorExpanded = true; h.pane.contentDisclosureChanged(); h.flush();
+  for (const width of [280, 940, 320]) {
+    h.pane.historyWidth = width; h.pane.viewportSizeChanged({ width, height: 600 }); h.pane.onTaskChanged(); h.flush();
+    assert.equal(h.pane.displayedMessages.find(message => message.error).errorExpanded, true);
+  }
+  h.open(task('other-error', 1)); h.flush(); h.open(source); h.flush();
+  assert.equal(h.pane.displayedMessages.find(message => message.error).errorExpanded, true);
+});
+
+test('latest-input editing and continuation follow the current tail and execution state', () => {
+ const h = harness(), pane = h.pane;
+ pane.task = task('edit', 2); pane.history = { revision: '4', total: 4 }; pane.agentConnected = true; pane.capabilities = ['session.edit'];
+ const first = { ...pane.task.messages[0], piEntryId: '1' }, last = { ...pane.task.messages[2], piEntryId: '3' };
+ assert.equal(pane.canEdit(first), false); assert.equal(pane.canEdit(last), true);
+ pane.task.status = 'running'; assert.equal(pane.canEdit(last), false); pane.task.status = 'idle';
+ pane.interrupted = true; assert.equal(pane.showContinue(), true);
+ pane.task.forkDraft = { editing: true, messageId: last.id, entryId: '3' };
+ assert.equal(pane.showContinue(), false); assert.match(pane.placeholder(), /重新发送/); pane.task.forkDraft = undefined;
+ pane.history.after = '4'; assert.equal(pane.canEdit(last), false);
 });

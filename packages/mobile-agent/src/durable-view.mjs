@@ -1,9 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { AgentDoc, LiveDoc, Harness, configure, createRegistry, defineDoc } from '@earendil-works/pi-durable';
+import { Account, activeConversation } from './durable-branch.mjs';
 import { createDurableHistory } from './durable-history.mjs';
-
-// Only the native credential reference is stored here; secrets stay in the host.
-const Account = defineDoc({ kind: 'agentgo.account', version: 1, scope: 'conversation', history: 'latest', fork: 'current', initial: () => ({ accountId: '' }) });
 
 export function createDurableReader(harness, root, storage, cache) {
   const history = createDurableHistory(root, storage, cache);
@@ -51,7 +49,7 @@ export async function readDurableView({ storage, models, cache, ...options }) {
   const harness = await Harness.open(storage, { models, registry: createRegistry() }, context);
   try {
     if (options.selection && !models.getModel(options.selection.provider, options.selection.modelId)) throw Error('请选择可用的手机模型服务');
-    const root = await harness.root(context);
+    const root = await activeConversation(harness);
     return await createDurableReader(harness, root, storage, cache).read(options);
   } finally { await harness.close(context); }
 }

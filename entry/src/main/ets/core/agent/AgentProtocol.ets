@@ -10,6 +10,7 @@ export interface AgentModelConfig {
 export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
+  replaceEntryId?: string;
   jobId?: string; command?: string; timeoutSeconds?: number; offset?: number; limit?: number;
   protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
   before?: string; after?: string; around?: string; revision?: string; detailRef?: string; field?: string;
@@ -70,6 +71,7 @@ export interface AgentResult {
   nodes?: AgentProxyNode[]; updatedAt?: number; message?: string; node?: string; delay?: number; ok?: boolean;
 }
 export interface AgentEventData {
+  replaceEntryId?: string;
   title?: string; titleRevision?: number; messages?: AgentMessage[]; history?: AgentHistory;
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;
   contentIndex?: number; contentType?: 'text' | 'thinking'; content?: AgentContentBlock[];

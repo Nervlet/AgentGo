@@ -1,5 +1,4 @@
 import { ConversationDetail } from './ConversationDetail';
-import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ToolDiffView } from './ToolDiffView';
 import { ConversationListRow } from '../model/ConversationListData';
@@ -9,14 +8,26 @@ import { ConversationProcess } from './ConversationProcess';
 import { ConversationContentBlock } from './ConversationContentBlock';
 import { MarkdownBlockView } from './MarkdownBlockView';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
+import { ConversationError } from './ConversationError';
+import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 
 @Component
 export struct ConversationListItem {
   @ObjectLink row: ConversationListRow;
   @Prop forkEnabled: boolean = false;
+  @Prop editVisible: boolean = false;
+  @Prop editEnabled: boolean = false;
+  @Prop recovery: boolean = false;
+  @Prop recoveryEnabled: boolean = false;
+  @Prop retryEnabled: boolean = false;
+  onContinue: () => void = () => {};
+  onRetry: () => void = () => {};
+  onEdit: () => void = () => {};
   onFork: () => void = () => {};
-  onFeedback: (message: string) => void = () => {};
-  @Prop feedbackBusy: boolean = false;
+  onFeedback: (target: FeedbackTarget) => void = () => {};
+  @Prop taskId: string = '';
+  @Prop feedbackSendingId: string = '';
+  @Prop feedbackSentIds: string[] = [];
   onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
@@ -27,8 +38,9 @@ export struct ConversationListItem {
   build() {
     Column() {
       if (this.row.kind === 'message') {
-        ConversationMessage({ message: this.row.message, forkEnabled: this.forkEnabled, onFork: () => this.onFork(),
-          feedbackBusy: this.feedbackBusy, onFeedback: this.onFeedback, onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
+        ConversationMessage({ message: this.row.message, editVisible: this.editVisible, editEnabled: this.editEnabled, onEdit: this.onEdit, forkEnabled: this.forkEnabled, onFork: () => this.onFork(),
+          taskId: this.taskId, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
+          onFeedback: this.onFeedback, onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'header') {
         Row({ space: 6 }) {
           Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
@@ -38,7 +50,9 @@ export struct ConversationListItem {
           Text(this.row.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
         }.width('100%').padding({ top: 2 })
       } else if (this.row.kind === 'replyActions') {
-        ConversationReplyActions({ message: this.row.message })
+        ConversationReplyActions({ message: this.row.message, recovery: this.recovery,
+          recoveryEnabled: this.recoveryEnabled, retryEnabled: this.retryEnabled,
+          onContinue: this.onContinue, onRetry: this.onRetry })
       } else if (this.row.kind === 'process') {
         ConversationProcess({ message: this.row.message, onReadDetail: this.onReadDetail, detailsInline: false,
           onToggle: () => this.onToggleProcess(), onOpenFile: (path: string) => this.onOpenProcessFile(path), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
@@ -54,19 +68,16 @@ export struct ConversationListItem {
       } else if (this.row.kind === 'content' && this.row.content) {
         ConversationContentBlock({ block: this.row.content, onReadDetail: this.onReadDetail, detailsInline: false,
           onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
+      } else if (this.row.kind === 'error') {
+        ConversationError({ message: this.row.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
+          sentIds: this.feedbackSentIds, onFeedback: this.onFeedback, onBeforeResize: this.onBeforeResize,
+          onContentChanged: this.onContentChanged })
       } else if (this.row.text) {
         Text(this.row.text, { controller: this.selections.controller() }).width('100%').fontSize(12).lineHeight(18)
           .fontFamily(this.row.kind === 'toolText' ? 'monospace' : 'HarmonyOS Sans')
           .fontColor(this.row.kind === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
           .copyOption(CopyOptions.InApp)
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
-        if (this.row.kind === 'error') {
-          Button(this.feedbackBusy ? '反馈中…' : '一键反馈', { type: ButtonType.Normal }).id('message-feedback-' + this.row.message.id)
-            .constraintSize({ minHeight: ComponentMetrics.touchSize }).fontSize(ComponentMetrics.typeCaption)
-            .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
-            .enabled(!this.feedbackBusy).accessibilityDescription('上传脱敏错误和运行信息以协助排查')
-            .onClick(() => this.onFeedback(this.row.text))
-        }
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
       .padding({ left: this.row.inset ? 10 : 0, right: this.row.inset ? 2 : 0, bottom: 5 })

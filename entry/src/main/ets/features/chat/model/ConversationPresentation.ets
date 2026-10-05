@@ -12,6 +12,7 @@ export interface ConversationDisplayMessage extends ChatMessage {
   items?: ConversationProcessItem[];
   running?: boolean;
   attachments?: ConversationAttachment[];
+  errorCollapsed?: boolean;
 }
 
 export interface ConversationAttachment {
@@ -92,7 +93,7 @@ function displayMessage(message: ChatMessage, content: AgentContentBlock[]): Con
 
 function appendAssistantTurn(result: ConversationDisplayMessage[], messages: ChatMessage[], anchorId: string,
   running: boolean): void {
-  const visible = messages.filter((message: ChatMessage) => visibleMessageBlocks(message).length > 0 || !!message.error);
+  const visible = messages.filter((message: ChatMessage) => visibleMessageBlocks(message).length > 0 || !!message.error || message.status === 'interrupted');
   if (visible.length === 0) return;
   const last = visible[visible.length - 1];
   const lastBlocks = visibleMessageBlocks(last);
@@ -116,7 +117,7 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   });
   if (items.length > 0) result.push({ id: 'process-' + anchorId, role: 'assistant', text: '',
     time: visible[0].time, kind: 'process', items, running, runId: last.runId });
-  if (answer.length > 0 || last.error) result.push(displayMessage(last, answer));
+  if (answer.length > 0 || last.error || last.status === 'interrupted') result.push(displayMessage(last, answer));
 }
 
 /** Empty streaming assistant entries never reach ArkUI, so they cannot reserve inter-message spacing. */
@@ -147,6 +148,11 @@ export function conversationDisplayMessages(messages: ChatMessage[], running: bo
     index = end;
     if (index < messages.length && messages[index].role === 'assistant') anchorId = messages[index].id;
   }
+  let lastUser = -1;
+  result.forEach((message: ConversationDisplayMessage, position: number): void => { if (message.role === 'user') lastUser = position; });
+  result.forEach((message: ConversationDisplayMessage, position: number): void => {
+    if (message.error) message.errorCollapsed = running || position < lastUser;
+  });
   return result;
 }
 

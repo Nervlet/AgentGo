@@ -21,6 +21,19 @@ const empty = () => ({ sessionId: 'session', cwd: '/work', projectId: 'project',
 const event = (state, type, data = {}) => ({ sessionId: 'session', runId: 'run', seq: state.latestSeq + 1, type, time: when, data: messageEventData(type, data) });
 const step = (state, type, data = {}) => native.applyAgentEvent(state, event(state, type, data));
 const start = () => step(empty(), 'run.started', { prompt: 'Explain this screenshot', images: [image()] });
+
+test('terminal failures before assistant output belong to the loaded tail without duplicates or historical overlays', () => {
+  const original = currentWorkbench().tasks[0];
+  const snapshot = { ...start(), status: 'failed', activeRunId: null, lastError: { code: 'LOCAL_MODEL_ERROR', message: 'HTTP 503' } };
+  const before = JSON.stringify(snapshot), projected = project(original, snapshot);
+  assert.equal(projected.messages.length, 2); assert.equal(projected.messages[1].error, 'HTTP 503');
+  assert.equal(project(projected, snapshot), projected); assert.equal(JSON.stringify(snapshot), before);
+  const owned = { ...snapshot, messages: [...snapshot.messages, { id: 'failure', role: 'assistant', text: '', content: [],
+    createdAt: when, runId: 'run', status: 'failed', error: 'HTTP 503 provider detail' }] };
+  assert.equal(project(original, owned).messages.length, 2, 'a canonical error owns its turn even when the summary differs');
+  assert.equal(project(original, { ...snapshot, history: { after: 'newer-page' } }).messages.length, 1);
+  assert.equal(project(original, { ...snapshot, status: 'running' }).messages.length, 1);
+});
 function freeze(value) {
   if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;

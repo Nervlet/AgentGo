@@ -327,3 +327,20 @@ test('pausing the actual HTTP stream seals Durable before transport cancellation
  assert.equal((await completed).type,'run.completed');assert.equal(requests,2);
  assert.ok(packets.some(packet=>packet.kind==='projection'&&packet.context.includes('真实桥接')));
 });
+
+test('phone bridge replaces a turn before publishing its new input and never resends a duplicate edit', {timeout:10000}, async () => {
+ const packets=[],contexts=[];let finish,runtime;
+ runtime=createPhoneRuntime(packet=>{
+  packets.push(packet);
+  if(packet.kind==='session.replaced')queueMicrotask(()=>runtime.receive({...packet,kind:'reply',result:''}));
+  if(packet.type?.startsWith('run.'))finish?.(packet);
+ },{models:{getModel:()=>model,streamSimple:(_m,context)=>{contexts.push(structuredClone(context.messages));return stream(answer([{type:'text',text:'answer-'+contexts.length}]));}}});
+ async function run(runId,prompt,extra={}){const done=new Promise(resolve=>finish=resolve);runtime.receive({taskId:scope.taskId,runId,requestId:runId,kind:'start',prompt,selection:{provider:'test',modelId:'fake'},...extra});assert.equal((await done).type,'run.completed');}
+ await run('original','old request');
+ const entryId=projected(packets).find(m=>m.role==='user').piEntryId;const start=packets.length;
+ await run('edit','new request',{replaceEntryId:entryId});
+ const edited=packets.slice(start),replaced=edited.findIndex(p=>p.kind==='session.replaced'),projection=edited.findIndex(p=>p.kind==='projection');
+ assert.ok(replaced>=0&&replaced<projection);assert.equal(JSON.parse(edited[replaced].context).messages.length,0);
+ assert.equal(contexts.length,2);assert.ok(!JSON.stringify(contexts.at(-1)).includes('old request'));assert.ok(!JSON.stringify(contexts.at(-1)).includes('answer-1'));
+ await run('edit','new request',{replaceEntryId:entryId});assert.equal(contexts.length,2);
+});

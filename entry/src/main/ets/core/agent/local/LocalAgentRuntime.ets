@@ -103,7 +103,7 @@ export class LocalAgentRuntime {
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
       const runId='local-'+util.generateRandomUUID();session.runId=runId;session.account=account;session.error='';session.stopping=false;
       session.record.resume.paused=false;this.event(session,runId,'run.resumed',{});this.store.save(session.record);this.publish(session);
-      await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,requestId:session.record.resume.originRunId,
+      await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,requestId:session.record.resume.originRunId,replaceEntryId:session.record.resume.replaceEntryId,
         machineInstructions:instructions.content,mcpServers:await McpService.manager().list(),
         credentialReference:localCredentialReference(runId,account.provider === 'openai-codex' ? credential.accountId : undefined),selection:{provider:account.provider,modelId:session.modelId,
         thinkingLevel:session.thinkingLevel,baseUrl:account.baseUrl,config:account.config}});
@@ -160,17 +160,18 @@ export class LocalAgentRuntime {
     const session = this.sessions.get(taskId); const record = session?.record;
     return { taskId, connected: this.engineReady, busy: (session?.busy ?? false) || !!session?.loading,
       status: session?.loading ? '正在读取会话' : session?.stopping ? '正在停止' : session?.pausing ? '正在保存后台进度' : record?.resume?.paused ? (session?.error ? '恢复受阻，请查看原因' : this.foreground ? '正在恢复任务' : '已暂停，返回 App 后继续') : session?.runId ? (this.foreground ? '正在手机执行' : '正在后台执行') : this.engineReady ? '手机 Agent 已就绪' : '正在准备手机 Agent',
-      error: session?.error || session?.snapshot.lastError?.message || '', accountId: session?.accountId ?? '', modelId: session?.modelId ?? '', thinkingLevel: session?.thinkingLevel ?? '',
-      snapshot: session && (session.loaded || session.snapshot.messages.length > 0) ? session.snapshot : undefined, tools: [], capabilities: ['app.tools'], queue: [],
+      error: session?.error || session?.snapshot.lastError?.message || '', connectionError: session?.error ?? '',
+      accountId: session?.accountId ?? '', modelId: session?.modelId ?? '', thinkingLevel: session?.thinkingLevel ?? '',
+      snapshot: session && (session.loaded || session.snapshot.messages.length > 0) ? session.snapshot : undefined, tools: [], capabilities: ['app.tools', 'session.edit'], queue: [],
       paused: session?.pausing === true || record?.resume?.paused === true,
       sshState: { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
   }
   subscribe(listener: AgentViewListener): void { this.listeners.add(listener); }
   unsubscribe(listener: AgentViewListener): void { this.listeners.delete(listener); }
-  private publish(session: LocalSession, acceptedPrompt: string = ''): void {
+  private publish(session: LocalSession, acceptedPrompt: string = '', acceptedEditEntryId?: string): void {
     if (session.publishTimer !== -1) { clearTimeout(session.publishTimer); session.publishTimer = -1; }
     this.activity(session.record.taskId,session.busy||!!session.runId);
-    const view = this.view(session.record.taskId); if (acceptedPrompt) view.acceptedPrompt = acceptedPrompt;
+    const view = this.view(session.record.taskId); view.acceptedEditEntryId = acceptedEditEntryId; if (acceptedPrompt) view.acceptedPrompt = acceptedPrompt;
     this.listeners.forEach((listener: AgentViewListener) => listener(view));
   }
   private async sendCommand(command: LocalAgentCommand): Promise<void> {
@@ -360,7 +361,7 @@ export class LocalAgentRuntime {
     if (!allowPaused && session.record.resume?.paused) throw new Error('会话已暂停，请先恢复或停止后再操作');
     if (!allowPaused && session.execution.status === 'running' && !session.record.resume) throw new Error('上次任务尚未结束，请先停止');
   }
-  async send(task: TaskSession): Promise<void> {
+  async send(task: TaskSession, preserveDraft: boolean = false, replaceEntryId?: string): Promise<void> {
     if (task.draft.trim()) this.requireMembership();
     this.cancelTitle(task.id);
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
@@ -387,10 +388,10 @@ export class LocalAgentRuntime {
       session.account = account; session.stopping = false;
       const runId = 'local-' + util.generateRandomUUID(); session.runId = runId;
       // Commit the new prompt with the run marker before the Web engine can start.
-      session.record.resume={originRunId:runId,prompt,paused:false};
-      this.event(session, runId, 'run.started', { prompt });
-      this.store.save(session.record); this.publish(session, prompt);
-      await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, abortPrevious: session.record.abortPending, prompt,
+      session.record.resume={originRunId:runId,prompt,paused:false,replaceEntryId,preserveDraft};
+      this.event(session, runId, 'run.started', { prompt, replaceEntryId });
+      this.store.save(session.record); this.publish(session, preserveDraft || replaceEntryId ? '' : prompt);
+      await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, replaceEntryId, abortPrevious: session.record.abortPending, prompt,
         mcpServers: await McpService.manager().list(), machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
         selection: { provider: account.provider, modelId, thinkingLevel: session.thinkingLevel,
           baseUrl: account.baseUrl, config: account.config } });
@@ -399,6 +400,12 @@ export class LocalAgentRuntime {
       if (session.runId) this.interrupt(session, session.error);
       throw error as Error;
     } finally { session.busy = false; this.publish(session); }
+  }
+  async continueTask(task: TaskSession): Promise<void> {
+    this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session, true);
+    if (session.record.resume?.paused) { await this.resume(session); return; }
+    if (!['failed', 'interrupted'].includes(session.snapshot.status)) throw new Error('当前没有可继续的中断任务');
+    await this.send(task, true);
   }
   stop(taskId: string): void {
     const session = this.sessions.get(taskId); const runId = session?.runId;
@@ -437,6 +444,7 @@ export class LocalAgentRuntime {
   private interrupt(session: LocalSession, message: string): void {
     const runId = session.runId; if (!runId) return;
     this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId); this.event(session, runId, 'run.interrupted', { message, code: 'LOCAL_INTERRUPTED' });
+    session.error = '';
     session.stopping = false; session.busy = false;
     try { this.store.save(session.record); } catch (_) { session.error = '执行已停止，但历史保存失败，请检查存储空间'; }
     this.publish(session);
@@ -486,6 +494,12 @@ export class LocalAgentRuntime {
       } else if (packet.kind === 'storage') {
         packet.requireExisting = session.record.durableReady === true;
         await reply(await this.durable.request(taskId, runId, packet));
+      } else if (packet.kind === 'session.replaced') {
+        if (!session.record.resume?.replaceEntryId || !packet.context || packet.context.length > 8 * 1024 * 1024) throw new Error('编辑消息确认无效');
+        const value = JSON.parse(packet.context) as LocalDurableView;
+        if (!value.messages || !value.messages.every(validAgentMessage) || !value.history || !validAgentHistory(value.history, false)) throw new Error('编辑后的历史无效');
+        session.snapshot.messages = value.messages; session.snapshot.history = value.history;
+        this.publish(session, '', session.record.resume.replaceEntryId); await reply();
       } else if (packet.kind === 'projection') {
         if (typeof packet.context !== 'string' || packet.context.length > 8 * 1024 * 1024) throw new Error('会话显示记录过大');
         const patch = JSON.parse(packet.context) as LocalHistoryPatch;

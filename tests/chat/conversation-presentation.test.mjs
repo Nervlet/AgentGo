@@ -10,6 +10,21 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const msg = (id, role, text = '', extra = {}) => ({ id, role, text, content: [{ type: 'text', text }], status: 'completed', time: '10:00', ...extra });
 const tool = (id, status = 'completed') => ({ type: 'toolCall', toolCallId: id, toolName: 'read', input: '{"path":"README.md"}', output: 'Contents', status });
 
+test('latest errors stay in their turn, earlier errors collapse and manual disclosure survives updates', () => {
+  const source = [msg('u1', 'user', 'One'), msg('error1', 'assistant', '', { content: [], error: 'HTTP 503', status: 'failed' })];
+  const before = JSON.stringify(source), first = updateChatMessages([], display(source));
+  assert.equal(first[1].errorCollapsed, false);
+  const later = [...source, msg('u2', 'user', 'Two'), msg('error2', 'assistant', '', { content: [], error: 'HTTP 503', status: 'failed' })];
+  const next = updateChatMessages(first, display(later));
+  assert.equal(next[1].errorCollapsed, true); assert.equal(next[3].errorCollapsed, false);
+  next[1].errorExpanded = true;
+  const updated = updateChatMessages(next, display(later, true));
+  assert.equal(updated[1], next[1]); assert.equal(updated[1].errorExpanded, true);
+  assert.equal(updated[3].errorCollapsed, true); assert.equal(JSON.stringify(source), before);
+  const stopped = display([msg('u', 'user', 'Stop'), msg('stopped', 'assistant', '', { content: [], status: 'interrupted' })]);
+  assert.equal(stopped[1].status, 'interrupted'); assert.equal(stopped[1].error, undefined);
+});
+
 test('uploaded photos display with the user question without transport footers or duplicate image process rows', () => {
   const refs = [{name:'截图一.jpg',path:'/home/me/.nervlet-attachments/upload.a/one.jpg'},
     {name:'截图二.jpg',path:'/home/me/.nervlet-attachments/upload.b/two.jpg'}];

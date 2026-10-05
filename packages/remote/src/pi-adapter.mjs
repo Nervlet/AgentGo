@@ -71,7 +71,13 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   if(!privacyHook?.handlers.get('message_end')?.length)fail('PLUGIN_INIT_FAILED','内置凭据保护未挂载，任务未运行');
   if(loadedExtensions.errors.length)fail('PLUGIN_INIT_FAILED','内置凭据保护组件未正确加载，任务未运行');
   const sessionManager=sdk.SessionManager.continueRecent(config.cwd,piDir);
+  if (config.replaceEntryId) {
+    const latest = sessionManager.getBranch().filter(entry => entry.type === 'message' && entry.message?.role === 'user').at(-1);
+    if (!latest || latest.id !== config.replaceEntryId) fail('EDIT_CONFLICT', '最后一条消息已变化，请刷新后重试');
+    if (latest.parentId === null) sessionManager.resetLeaf(); else sessionManager.branch(latest.parentId);
+  }
   sessionManager.appendCustomEntry('agentgo.run',{runId:config.runId});
+  if (config.replaceEntryId) onEvent?.({type:'nervlet_session_replaced'});
   const {session}=await sdk.createAgentSession({
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
     // Pi treats `tools` as a registry allowlist. defaultTools preserves the

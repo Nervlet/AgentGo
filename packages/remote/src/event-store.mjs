@@ -58,7 +58,7 @@ export class EventStore extends EventEmitter {
       }
     }
     snapshot.messages = page.history.after ? page.messages : page.messages.concat(snapshot.messages.filter(message =>
-      !durable.has(message.piEntryId) && !nativeIds.has(message.piEntryId) &&
+      !durable.has(message.piEntryId) && !record.history.entries.has(message.piEntryId) &&
       // Only unfinished previews belong after the native tail. A successful run's native
       // transcript supersedes its unanchored transport remnants; never append them to a
       // later question. Failed/interrupted output and active streams remain inspectable.
@@ -155,6 +155,7 @@ export class EventStore extends EventEmitter {
     else if (event.type === 'session.created') { Object.assign(s, {cwd:d.cwd,projectId:d.projectId,title:d.title}); }
     else if(event.type==='session.history') {}
     else if (event.type === 'run.started') {
+      if (d.replaceEntryId) { const index = s.messages.findIndex(message => message.piEntryId === d.replaceEntryId); if (index >= 0) s.messages = s.messages.slice(0, index); }
       s.status = 'running'; s.activeRunId = event.runId; delete s.lastError;
       record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash,...(d.operation==='compact'?{kind:'compact'}:{})});
       s.activity={type:d.operation==='compact'?'compacting':'idle'};
@@ -229,7 +230,7 @@ export class EventStore extends EventEmitter {
       s.activeRunId = null;
       s.activity={...s.activity,type:'idle'};
       for(const item of s.queue??[])if(item.runId===event.runId&&item.status==='queued'){item.status=event.type==='run.completed'?'failed':'interrupted';item.error=event.type==='run.completed'?'任务已结束，消息未执行':'任务已中断，消息未确认执行，请核对后重试';}
-      s.status = event.type === 'run.interrupted' ? 'interrupted' : event.type === 'run.failed' ? 'failed' : 'idle';
+      s.status = event.type === 'run.interrupted' || event.type === 'run.stopped' ? 'interrupted' : event.type === 'run.failed' ? 'failed' : 'idle';
       if (event.type === 'run.failed' || event.type === 'run.interrupted') s.lastError = {code:d.code ?? 'REMOTE_ERROR',message:d.message ?? '远端执行中断'};
       for (const message of s.messages) {
         if (message.role !== 'assistant' || message.runId !== event.runId) continue;
@@ -247,14 +248,14 @@ export class EventStore extends EventEmitter {
     if (!message) { message = {id,role:'assistant',text:'',content:[],status:'streaming',runId:event.runId,createdAt:event.time};snapshot.messages.push(message); }
     return message;
   }
-  requestHash(prompt, model, operation='prompt', images=[]) { return createHash('sha256').update(JSON.stringify({prompt,model,...(images.length?{images}:{}),...(operation==='compact'?{operation}:{})})).digest('hex'); }
+  requestHash(prompt, model, operation='prompt', images=[], replaceEntryId) { return createHash('sha256').update(JSON.stringify({prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation==='compact'?{operation}:{})})).digest('hex'); }
   existingRequest(sessionId, requestId, hash) {
     const request = this.record(sessionId).requests.get(requestId);
     if (request && request.hash !== hash) fail('REQUEST_CONFLICT', '此请求标识已用于不同内容');
     return request;
   }
-  begin(sessionId, requestId, prompt, model, operation='prompt', images=[]) {
-    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(images.length?{images}:{}),...(operation==='compact'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images)}); return runId;
+  begin(sessionId, requestId, prompt, model, operation='prompt', images=[], replaceEntryId) {
+    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation==='compact'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images,replaceEntryId)}); return runId;
   }
   commitFork(stage,params,fork){
     const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');

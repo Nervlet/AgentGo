@@ -1,5 +1,7 @@
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FeedbackAction } from '../../settings/components/FeedbackAction';
+import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 
 /** Compact connection state inside the conversation; SSH trust/authentication stays with the parent. */
 @Component
@@ -8,11 +10,13 @@ export struct AgentConnectionPane {
   @Prop error: string = '';
   @Prop connected: boolean = false;
   @Prop busy: boolean = false;
-  @Prop feedbackBusy: boolean = false;
+  @Prop feedbackId: string = '';
+  @Prop feedbackSendingId: string = '';
+  @Prop feedbackSentIds: string[] = [];
   @Prop accountName: string = '';
   onConnect: () => void = (): void => {};
   onAccounts: () => void = (): void => {};
-  onFeedback: (message: string) => void = (): void => {};
+  onFeedback: (target: FeedbackTarget) => void = (): void => {};
 
   build() {
     Column({ space: 6 }) {
@@ -39,10 +43,8 @@ export struct AgentConnectionPane {
       if (this.error && !this.busy) {
         Text(this.error).id('agent-connection-error').fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
           .width('100%').copyOption(CopyOptions.InApp)
-        Button(this.feedbackBusy ? '反馈中…' : '一键反馈', { type: ButtonType.Normal }).id('agent-connection-feedback').height(44)
-          .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
-          .enabled(!this.feedbackBusy).accessibilityDescription('上传脱敏错误和运行信息以协助排查')
-          .onClick(() => this.onFeedback(this.error))
+        FeedbackAction({ reportId: this.feedbackId, sendingId: this.feedbackSendingId, sentIds: this.feedbackSentIds,
+          onSubmit: () => this.onFeedback({ id: this.feedbackId, message: this.error }) })
       }
     }.width('100%').padding({ left: 4, right: 4, bottom: 4 }).alignItems(HorizontalAlign.Start)
   }

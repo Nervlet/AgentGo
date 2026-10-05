@@ -142,10 +142,11 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
       };
       const agent = await openDurableSession({ storage: await openNativeDurableStorage((kind, payload) => request(scope, kind, payload)),
         models: { getModel: () => model, streamSimple, completeSimple: (...args) => streamSimple(...args).result() }, selection, catalog, invoke, lookup, event,
-        cache: cacheFor(taskId), retire: toolCallId => request(scope, 'tool.committed', { toolCallId }),
+        cache: cacheFor(taskId), replacement: command.replaceEntryId ? { entryId: command.replaceEntryId, requestId: command.requestId || runId, prompt: command.prompt } : undefined, retire: toolCallId => request(scope, 'tool.committed', { toolCallId }),
         instructions: instruction + (command.machineInstructions ? '\n\n# 本机通用指令\n' + command.machineInstructions : '') });
       run.agent = agent;
       await request(scope, 'durable.ready', {});
+      if (command.replaceEntryId) await request(scope, 'session.replaced', { context: JSON.stringify(await agent.reader.read()) });
       if (command.abortPrevious) { await agent.stop(); await request(scope, 'abort.completed', {}); }
       const reconcile = async () => {
         const patch = await agent.reader.delta(command.requestId || runId);
