@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const util = {
-  TextEncoder: class { encodeInto(s) { return new TextEncoder().encode(s); } },
+  // HarmonyOS TextEncoder.encodeInto('') returns undefined instead of an empty array.
+  TextEncoder: class { encodeInto(s) { return s.length ? new TextEncoder().encode(s) : undefined; } },
   TextDecoder: class { static create(label, options) { const decoder = new TextDecoder(label, options); return { decodeToString: b => decoder.decode(b) }; } },
   Base64Helper: class { decodeSync(s) { return new Uint8Array(Buffer.from(s, 'base64')); } }
 };
@@ -38,6 +39,16 @@ test('service rejects bad paths, versions and oversized drafts before connecting
   await assert.rejects(h.service.save('file', '', 'x')); await assert.rejects(h.service.save('file', 'invalid', 'x'));
   await assert.rejects(h.service.save('file', 'a'.repeat(64), '中'.repeat(22000)), /64 KiB/);
   assert.equal(h.channels.length, 0);
+});
+
+test('empty read frames and empty drafts do not depend on an empty encodeInto result', async () => {
+  const h = transport(reply(''));
+  const read = await h.service.read('file');
+  assert.equal(read.text, ''); assert.equal(read.size, 0);
+  assert.deepEqual(h.calls[1], ['send', '\n4\nfile']);
+  const save = transport(reply('', 'b'.repeat(64)));
+  await save.service.save('file', 'a'.repeat(64), '');
+  assert.deepEqual(save.calls[1], ['send', 'a'.repeat(64) + '\n4\nfile']);
 });
 
 test('invalid, partial, binary and mismatched SFTP replies never turn into successful saves', async () => {

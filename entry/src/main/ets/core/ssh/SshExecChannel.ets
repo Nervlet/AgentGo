@@ -203,7 +203,8 @@ export class SshExecChannel implements SshTextWriter {
       if (!this.closed) this.publish(this.state.phase, this.state.message);
     }
   }
-  send(text: string): Promise<void> { return this.sendBytes(new util.TextEncoder().encodeInto(text)); }
+  // HarmonyOS TextEncoder.encodeInto('') returns undefined instead of an empty array.
+  send(text: string): Promise<void> { return this.sendBytes(text.length ? new util.TextEncoder().encodeInto(text) : new Uint8Array(0)); }
   sendBytes(bytes: Uint8Array, startOffset: number = 0): Promise<void> {
     if (!Number.isSafeInteger(startOffset) || startOffset < 0 || startOffset > bytes.length)
       return Promise.reject(new Error('续传位置无效'));

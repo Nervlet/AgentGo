@@ -32,7 +32,9 @@ export class RemoteTextFileService {
   }
   private async request(path: string, revision: string = '', text: string = ''): Promise<EditableRemoteFile> {
     if (this.channel) throw new Error('文件编辑操作仍在进行，请稍候');
-    const encoder = new util.TextEncoder(), pathBytes = encoder.encodeInto(path), bytes = encoder.encodeInto(text);
+    // HarmonyOS TextEncoder.encodeInto('') returns undefined instead of an empty array.
+    const encoder = new util.TextEncoder(), pathBytes = path.length ? encoder.encodeInto(path) : new Uint8Array(0),
+      bytes = text.length ? encoder.encodeInto(text) : new Uint8Array(0);
     if (!path || path.startsWith('/') || path.includes('\0') || pathBytes.length > 4096 ||
       path.split('/').some((part: string) => !part || part === '.' || part === '..')) throw new Error('无效的相对文件路径');
     if (revision && !/^[0-9a-f]{64}$/.test(revision)) throw new Error('文件版本无效，请重新读取');

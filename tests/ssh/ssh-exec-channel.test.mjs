@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 class Decoder { constructor(label='utf-8',options) {this.inner=new TextDecoder(label,options);} static create(...args){return new Decoder(...args);} decodeToString(bytes=new Uint8Array(0),options){return this.inner.decode(bytes,options);} }
-class Encoder {encodeInto(text){return new TextEncoder().encode(text);}}
+class Encoder {encodeInto(text){return text.length ? new TextEncoder().encode(text) : undefined;}}
 const util={TextDecoder:Decoder,TextEncoder:Encoder,Base64Helper:class {decodeSync(text){return new Uint8Array(Buffer.from(text,'base64'));}}};
 const credentialApi=loadEts('entry/src/main/ets/core/credentials/Credential.ets');
 const host={id:'h',hostname:' example.test ',port:22,username:'user',authentication:'password',credentialId:''};
@@ -34,6 +34,10 @@ test('text editing selects the SFTP mode and retains normal trust, input framing
  await h.channel.send('\n4\nfile');await h.channel.finishInput();assert.equal(h.calls.eof,1);
  const response='a'.repeat(64)+'\nb2xk';await h.tick({phase:'closed',exitCode:0,stdoutBase64:b64(response)});
  assert.equal((await h.channel.done).stdout,response);assert.equal(h.calls.closed,1);
+});
+test('empty writes stay no-ops instead of depending on an empty encodeInto result',async()=>{
+ const h=harness();await h.channel.openTextFile(host,'~/repo');await h.tick({phase:'ready'});
+ await h.channel.send('');assert.deepEqual(h.calls.writes,[]);await h.channel.send('data');assert.equal(h.calls.writes.length,1);
 });
 test('download streams raw bytes without text capture, and waits for the sink before completing',async()=>{
  let release;const blocks=[],h=harness({binary:async bytes=>{blocks.push(Buffer.from(bytes));await new Promise(r=>release=r);}});
