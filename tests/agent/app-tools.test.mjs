@@ -32,7 +32,7 @@ function harness(localFiles, prepareFeedback){
   instructionCalls.push({name:'write',target:plain(target),content,expectedRevision});instructionsModel.validateInstructionsRevision(expectedRevision);instructionsModel.instructionsContentBytes(content);
   if(expectedRevision!==instructions.revision)throw Error('REVISION_CONFLICT: 指令已更新');instructions={...instructions,content,revision:'sha256:'+'2'.repeat(64)};return plain(instructions);
  }}};
- const manager={view:id=>views.get(id)||{busy:false,connected:false},open:task=>manager.view(task.id),send:async(task,host,preserve)=>sent.push({task:plain(task),host:plain(host),preserve}),stop:async id=>calls.push(id),selectModel:async(...args)=>calls.push(args)};
+ const manager={assertCanForget(){},assertCanArchive(){},view:id=>views.get(id)||{busy:false,connected:false},open:task=>manager.view(task.id),send:async(task,host,preserve)=>sent.push({task:plain(task),host:plain(host),preserve}),stop:async id=>calls.push(id),selectModel:async(...args)=>calls.push(args)};
  const accounts=[{id:'account-1',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'private-credential',apiKey:'private-key'}];
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
  '../mcp/McpService':{McpService:{manager:()=>({list:async()=>[]})}},
@@ -162,4 +162,19 @@ test('phone file tools use the native workspace gateway and validate revisions b
  assert.equal(calls.length,2);
  for(const name of ['list_directory','read_file','search_files'])assert.equal(definitions.findCapabilityDefinition(name).readOnly,true);
  for(const name of ['write_file','edit_file','create_directory'])assert.equal(definitions.findCapabilityDefinition(name).readOnly,false);
+});
+
+
+test('UI and tool archive operations share pending-input and durable-deletion guards without changing siblings', async () => {
+ const h = harness(), first = model.newGlobalTask(), second = model.newGlobalTask();
+ h.replace({...model.emptyWorkbench(),tasks:[first,second],selectedTaskId:first.id});
+ h.service.setArchiveInputGuard(id=>{if(id===second.id)throw Error('voice input active');});
+ await assert.rejects(h.service.archiveSessions([first.id,second.id],true),/voice input active/);
+ assert.equal(h.state().tasks.some(task=>task.archived),false);
+ await assert.rejects(h.service.execute('archive_session',{sessionId:second.id,archived:true},first.id),/voice input active/);
+ h.service.setArchiveInputGuard(()=>{}); await h.service.archiveSessions([first.id],true);
+ assert.equal(h.state().tasks[0].archived,true); assert.equal(h.state().tasks[1].archived,undefined);
+ h.state().tasks[0].deletion={stage:'local_pending'};
+ await assert.rejects(h.service.execute('archive_session',{sessionId:first.id,archived:false},second.id),/继续清理/);
+ const listed = JSON.parse(await h.service.execute('list_sessions',{},second.id)); assert.equal(listed[0].deletionStage,'local_pending');
 });

@@ -298,7 +298,7 @@ export class AgentRuntime {
     });
   }
   connect(task: TaskSession, host: HostProfile): Promise<void> {
-    if (sessionDeletionPending(task.id)) return Promise.reject(new Error('此会话正在删除'));
+    if (sessionDeletionPending(task.id, task)) return Promise.reject(new Error('此会话正在删除'));
     const session = this.session(task.id); session.sourceTask = task; session.hostId = host.id;
     if (host.removed) { this.disconnect(task.id); return Promise.reject(new Error('请选择可用的真实 SSH 连接')); }
     if (!this.foregroundActive) return Promise.reject(new Error('请返回 App 后连接'));
@@ -1007,6 +1007,11 @@ export class AgentRuntime {
     if (!session.connected || !session.snapshot) throw new Error('请先恢复并重连此会话，确认远端任务状态后再清理历史');
     if (session.busy || session.sending || session.snapshot.activeRunId || record.pending || record.control || record.fork)
       throw new Error('此会话仍有执行中或待确认的任务，请先处理完成再清理历史');
+  }
+  assertCanArchive(taskId: string): void {
+    const record = this.cache.get(taskId); const session = this.sessions.get(taskId);
+    if (session?.busy || session?.sending || session?.connecting || session?.snapshot?.activeRunId || record.pending || record.control || record.fork)
+      throw new Error('此会话仍在执行或有待确认操作，请先处理完成');
   }
   eraseLocalHistory(taskId: string): void {
     this.disconnect(taskId); this.cache.remove(taskId); this.sessions.delete(taskId);

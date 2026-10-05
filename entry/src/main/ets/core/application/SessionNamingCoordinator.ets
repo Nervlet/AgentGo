@@ -46,7 +46,7 @@ export class SessionNamingCoordinator {
   private available(task: TaskSession | undefined, view: AgentView | undefined): boolean {
     if (!task || !view?.snapshot || !view.connected || view.busy || view.snapshot.activeRunId || task.archived || sessionDeletionPending(task.id)) return false;
     const parent = this.state.snapshot().projects.find((p) => p.id === task.projectId);
-    return isGlobalTask(task) || !!parent && !parent.archived && view.capabilities.includes('session.title');
+    return isGlobalTask(task) || !!parent && view.capabilities.includes('session.title');
   }
   private turnKey(view: AgentView): string {
     const messages = view.snapshot?.messages ?? [];

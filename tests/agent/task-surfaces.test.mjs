@@ -70,9 +70,9 @@ test('active remote work remains visible when an idle task is selected, and arch
   assert.equal(value.primary.taskId, task.id); assert.equal(value.totalCount, 2);
   task.archived = true; value = surface.buildTaskSurface(state, [observation(task)], now);
   assert.equal(value.primary.taskId, ''); assert.equal(value.totalCount, 1);
-  task.archived = false; state.projects[0].archived = true;
+  state.tasks.forEach(task => { task.archived = true; });
   assert.equal(surface.buildTaskSurface(state, [observation(task)], now).totalCount, 0);
-  state.projects[0].archived = false; state.tasks[0].messages = []; task.messages = []; task.status = 'idle';
+  state.tasks.forEach(task => { task.archived = false; }); state.tasks[0].messages = []; task.messages = []; task.status = 'idle';
   assert.equal(surface.buildTaskSurface(state, [], now).totalCount, 0);
 });
 

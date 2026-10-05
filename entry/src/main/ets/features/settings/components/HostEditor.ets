@@ -55,7 +55,7 @@ export struct HostEditor {
       Text('删除「' + (this.savedName) + '」？')
         .fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Text(this.removalDescription).id('host-delete-impact').fontSize(14).lineHeight(22).fontColor($r('app.color.text_primary'))
-      Text('密钥、密码和远程文件会保留。使用其他机器请新建项目，原会话仍保留历史记录。')
+      Text('本机记录删除后无法恢复。密钥、密码、远程 Pi 会话和项目文件保留，远端任务继续执行。')
         .fontSize(13).lineHeight(21).fontColor($r('app.color.text_secondary'))
       if (this.hostEditor.error) Text(this.hostEditor.error).fontSize(13).fontColor($r('app.color.error_color'))
       Row({ space: 12 }) {

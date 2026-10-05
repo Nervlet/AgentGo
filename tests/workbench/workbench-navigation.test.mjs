@@ -169,6 +169,9 @@ function harness() {
     verify: async (...args) => { calls.agentVerifies.push(args); return 'verified'; },
     send: async (...args) => { calls.agentSends.push(args); return behavior.agentSend(...args); },
     disconnect: id => { calls.agentDisconnects.push(id); },
+    assertCanArchive: id => agentManager.assertCanForget(id),
+    deleteRemoteSession: async () => { calls.order.push('remote'); },
+    eraseLocalHistory: id => { calls.agentForgotten.push(id); calls.order.push('local'); },
     assertCanForget: id => { calls.agentForgetChecks.push(id); if (behavior.forgetBlocked.has(id)) throw Error('远端任务仍在运行，不能删除历史'); },
     forget: id => { calls.agentForgotten.push(id); calls.order.push('forget'); },
     subscribe() {}, unsubscribe() {}, detachAll() {}
@@ -192,7 +195,7 @@ function harness() {
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
     '../app/ApplicationRuntime': { ApplicationRuntime: {
       configure() {}, workbench: () => new Store(),
-      service: () => ({ execute: async (...args) => { calls.applicationCommands.push(plain(args)); return 'done'; } }),
+      service: () => ({ setArchiveInputGuard() {}, archiveSessions: async (...args) => { calls.applicationCommands.push(plain(args)); }, execute: async (...args) => { calls.applicationCommands.push(plain(args)); return 'done'; } }),
       settings: () => ({ terminal: () => plain(behavior.terminalPreferences),
         previewTerminal: value => { storage.set('terminalPreferences', plain(value)); index.terminalPreferences = plain(value); },
         saveTerminal: value => { behavior.appearanceSave(value); calls.appearances.push(plain(value));
@@ -635,24 +638,52 @@ test('host rebinding and deletion refuse to strand unsaved remote file drafts or
   assert.equal(h.index.hosts[0].name, 'Display name only'); assert.deepEqual(h.calls.workspaceDetaches, []);
 });
 
-test('removing a saved host detaches Agent sessions only after the replacement is persisted', async () => {
+test('removing a saved host releases local history and terminals only after the replacement is persisted', async () => {
   const h = harness(); const state = h.open(); h.index.openHost(state.hosts[0]); h.index.hostEditor.deleteConfirm = true;
   h.behavior.save = async () => { throw Error('disk full'); };
   await h.index.deleteSavedHost();
   assert.deepEqual(h.calls.agentDisconnects, []); assert.deepEqual(h.calls.disconnects, []);
+  assert.deepEqual(h.calls.agentForgotten, []); assert.deepEqual(h.calls.closes, []);
   assert.equal(h.index.hosts[0].removed, undefined);
   h.behavior.save = async () => {};
   await h.index.deleteSavedHost();
-  assert.deepEqual(h.calls.agentDisconnects, plain(state.tasks.map(task => task.id)));
-  assert.equal(h.index.hosts[0].removed, true);
-  assert.equal(h.index.tasks.length, state.tasks.length);
+  assert.deepEqual(h.calls.agentForgotten, plain(state.tasks.map(task => task.id)));
+  assert.equal(h.index.hosts.length, 0);
+  assert.equal(h.index.tasks.length, 0); assert.equal(h.index.projects.length, 0); assert.equal(h.index.workspaces.length, 0);
+  assert.deepEqual(h.calls.closes, state.workspaces.flatMap(workspace => workspace.tabs.filter(tab => tab.kind === 'terminal').map(tab => tab.id)));
+  assert.deepEqual(h.calls.removedViews, h.calls.closes);
   assert.deepEqual(h.calls.agentConnects, []);
+});
+
+test('removed connection cleanup preserves another machine, the global draft and shared attachments', async () => {
+  const h = harness(); const state = fixture(); const originalHost = state.hosts[0];
+  const otherHost = { ...originalHost, id: 'other', hostname: 'other.local', credentialId: 'shared-key' };
+  const otherProject = model.bindProjectLocation(model.newProject('Other'), otherHost, '/other');
+  const otherTask = model.newProjectTask(otherProject, otherProject.locations[0], otherHost, 'Other');
+  otherTask.draft = 'keep remote draft';
+  const global = model.newGlobalTask(); global.draft = 'keep phone draft';
+  const file = id => ({id,name:id+'.txt',size:1,mimeType:'text/plain'});
+  state.tasks[0].attachments = [file('unique'),file('shared')];
+  otherTask.attachments = [file('shared')];
+  state.tasks[1].forkDraft = { originalAttachments: [file('fork-original')] };
+  state.hosts = [{ ...originalHost, removed: true },otherHost];
+  state.projects.push(otherProject); state.tasks.push(otherTask,global);
+  state.workspaces.push(model.newWorkspace(otherHost.id, '/other'));
+  const expected = plain({tasks:[otherTask,global],projects:[otherProject],workspaces:[state.workspaces[2]],hosts:[otherHost]});
+  h.open(state); const attachments=[]; h.index.attachmentFiles = () => ({remove:async id=>attachments.push(id)});
+  await h.index.cleanRemovedHost(originalHost.id);
+  for(const key of ['tasks','projects','workspaces','hosts'])assert.deepEqual(plain(h.index[key]),expected[key]);
+  assert.deepEqual(attachments,['unique','fork-original']);
+  assert.deepEqual(h.calls.agentForgotten, state.tasks.slice(0,2).map(task=>task.id));
+  assert.equal(h.index.selectedTaskId, otherTask.id); assert.equal(h.index.archiveError, '');
+  assert.deepEqual(h.calls.agentForgetChecks, [], 'local cleanup does not query remote runs');
+  const saved = h.calls.saves.length; await h.index.cleanRemovedHost(otherHost.id); assert.equal(h.calls.saves.length,saved);
 });
 
 test('deleting history is refused before persistence when a remote run cannot be forgotten', async () => {
   for (const kind of ['task', 'project']) {
     const h = harness(); const state = fixture();
-    state.tasks[0].archived = true; if (kind === 'project') state.projects[0].archived = true;
+    state.tasks[0].archived = true;
     h.open(state); const before = plain(h.index.snapshot());
     h.behavior.forgetBlocked.add(state.tasks[0].id);
     h.index.openManagement(kind, kind === 'task' ? state.tasks[0].id : state.projects[0].id);
@@ -665,7 +696,7 @@ test('deleting history is refused before persistence when a remote run cannot be
   }
 });
 
-test('deleting idle history forgets local Agent routing only after a successful history save', async () => {
+test('management deletion saves intent before remote deletion and clears local history after acknowledgement', async () => {
   const h = harness(); const state = fixture(); state.tasks[0].archived = true; h.open(state);
   h.index.openManagement('task', state.tasks[0].id); h.index.historyDeleteConfirm = true;
   h.behavior.save = async () => { throw Error('disk full'); };
@@ -673,7 +704,7 @@ test('deleting idle history forgets local Agent routing only after a successful 
   assert.equal(h.index.tasks.some(task => task.id === state.tasks[0].id), true);
   h.behavior.save = async () => {}; h.calls.order.length = 0;
   await h.index.manageHistory('delete');
-  assert.deepEqual(h.calls.order, ['save', 'forget']);
+  assert.deepEqual(h.calls.order, ['save', 'remote', 'save', 'local', 'save']);
   assert.deepEqual(h.calls.agentForgotten, [state.tasks[0].id]);
   assert.equal(h.index.tasks.some(task => task.id === state.tasks[0].id), false);
 });
@@ -1031,9 +1062,8 @@ test('project new-session directly inherits its address, reuses tools and opens 
 });
 
 test('new session rejects unavailable project bindings rather than silently using another project', () => {
-  for (const invalid of ['missing', 'archived', 'retired', 'missing-host']) {
+  for (const invalid of ['missing', 'retired', 'missing-host']) {
     const h = harness(); const state = h.open(); const project = h.index.projects[0];
-    if (invalid === 'archived') project.archived = true;
     if (invalid === 'retired') project.locations[0].retired = true;
     if (invalid === 'missing-host') h.index.hosts = [];
     h.index.openNewTask(invalid === 'missing' ? 'not-a-project' : project.id);
@@ -1864,7 +1894,7 @@ test('permanent archive deletion removes remote history before local data and ke
   h.behavior.save = async () => { order.push('commit'); };
   await h.index.deleteArchivedSession(task.id);
   assert.equal(h.index.archiveError, '');
-  assert.deepEqual(order, ['remote', 'local', 'only-here', 'fork-only', 'commit']);
+  assert.deepEqual(order, ['commit', 'remote', 'commit', 'local', 'only-here', 'fork-only', 'commit']);
   assert.ok(!h.index.store.snapshot().tasks.some(item => item.id === task.id));
   assert.deepEqual(h.calls.closes, ['archive-terminal']);
   assert.deepEqual(h.calls.removedViews, h.calls.closes);
@@ -1879,7 +1909,8 @@ test('failed remote deletion retains the archive, local history and terminal vie
   assert.match(h.index.archiveError, /SSH unavailable/);
   assert.equal(h.index.sessionActionBusy, false);
   assert.ok(h.index.store.snapshot().tasks.some(item => item.id === task.id));
-  assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.removedViews, []);
+  assert.equal(h.calls.saves.length, 1); assert.equal(h.index.store.snapshot().tasks.find(item => item.id === task.id).deletion.stage, 'remote_pending');
+  assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.removedViews, []);
 });
 
 function startedRecentFixture() {
@@ -2134,7 +2165,7 @@ test('stale recent shortcuts cannot select a removed or newly archived conversat
     h.index.selectTask(state.tasks[0]);
     if (change === 'remove') h.index.tasks = h.index.tasks.filter(task => task.id !== target.id);
     else if (change === 'archive') h.index.tasks = h.index.tasks.map(task => task.id === target.id ? { ...task, archived: true } : task);
-    else h.index.projects = h.index.projects.map(project => project.id === target.projectId ? { ...project, archived: true } : project);
+    else h.index.tasks = h.index.tasks.map(task => task.projectId === target.projectId ? { ...task, archived: true } : task);
     h.index.selectTask(target, 'recent'); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
     assert.deepEqual(plain(h.index.recentTaskIds), [state.tasks[0].id]);
   }
@@ -2172,12 +2203,12 @@ test('desktop card navigation respects pending edits and a cancellation keeps th
   assert.equal(h.index.activeSettingsPage(), 'host'); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
 });
 
-test('stale task cards cannot reopen removed tasks or archived projects', () => {
+test('stale task cards cannot reopen removed or archived sessions', () => {
   for (const change of ['remove', 'archive', 'archive-project']) {
     const h = harness(), state = h.open(), target = state.tasks[1]; h.index.taskSurfaceOpenTaskId = target.id;
     if (change === 'remove') h.index.tasks = h.index.tasks.filter(task => task.id !== target.id);
     else if (change === 'archive') h.index.tasks = h.index.tasks.map(task => task.id === target.id ? { ...task, archived: true } : task);
-    else h.index.projects = h.index.projects.map(project => project.id === target.projectId ? { ...project, archived: true } : project);
+    else h.index.tasks = h.index.tasks.map(task => task.projectId === target.projectId ? { ...task, archived: true } : task);
     h.index.openTaskSurfaceRequest(); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
     assert.equal(h.storage.get('taskSurfaceOpenTaskId'), ''); assert.match(h.calls.toasts.at(-1), /归档或移除/);
     assert.deepEqual(h.calls.connects, []);

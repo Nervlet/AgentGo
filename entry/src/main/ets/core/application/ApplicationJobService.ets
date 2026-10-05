@@ -80,10 +80,10 @@ export class ApplicationJobService implements ApplicationJobOperations {
     return host;
   }
   private task(sessionId: string): TaskSession {
-    if(sessionDeletionPending(sessionId))throw new Error('目标会话正在删除');
+    if(sessionDeletionPending(sessionId, this.context.snapshot().tasks.find((task: TaskSession) => task.id === sessionId)))throw new Error('目标会话正在删除');
     const state=this.context.snapshot();
     const task=state.tasks.find((value: TaskSession): boolean => value.id===sessionId);
-    if(!task||isGlobalTask(task)||task.archived||!state.projects.some((p: ProjectProfile): boolean => p.id===task.projectId&&!p.archived))throw new Error('请选择未归档的远程项目会话');
+    if(!task||isGlobalTask(task)||task.archived||!state.projects.some((p: ProjectProfile): boolean => p.id===task.projectId))throw new Error('请选择未归档的远程项目会话');
     if(task.forkDraft||(task.forkOrigin&&!task.forkOrigin.contextReady))throw new Error('目标会话有未完成的分叉，请先处理');
     return task;
   }
@@ -125,7 +125,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
     let hostId=args.hostId??'';
     if(name==='delegate_session') {
       if(args.sessionId){if(args.projectId||args.hostId||args.directory||args.title)throw new Error('已有会话只传 sessionId 和 prompt');hostId=this.task(args.sessionId).hostId;}
-      else if(args.projectId){if(args.hostId||args.directory)throw new Error('projectId 不可与 hostId/directory 同时使用');const p=this.context.snapshot().projects.find((p: ProjectProfile): boolean=>p.id===args.projectId&&!p.archived);hostId=p?.locations.find(l=>!l.retired)?.hostId??'';}
+      else if(args.projectId){if(args.hostId||args.directory)throw new Error('projectId 不可与 hostId/directory 同时使用');const p=this.context.snapshot().projects.find((p: ProjectProfile): boolean=>p.id===args.projectId);hostId=p?.locations.find(l=>!l.retired)?.hostId??'';}
       else if(!args.hostId||!args.directory)throw new Error('新会话需要 projectId 或 hostId + directory');
     }
     const host=this.host(hostId);const now=new Date().toISOString();
@@ -153,11 +153,11 @@ export class ApplicationJobService implements ApplicationJobOperations {
         if(!job.projectId){const project=JSON.parse(await this.verifyProject(job.hostId,args.directory!,args.directory!.split('/').filter((part: string): boolean=>!!part).pop()||'项目')) as VerifiedProject;job.projectId=project.projectId;this.save(job);}
         if(!this.active(job))return;
         const base=this.context.snapshot(),state=this.context.snapshot();
-        const project=state.projects.find((p: ProjectProfile): boolean=>p.id===job.projectId&&!p.archived);
+        const project=state.projects.find((p: ProjectProfile): boolean=>p.id===job.projectId);
         const location=project?.locations.find(l=>!l.retired&&l.hostId===job.hostId);
         if(!project||!location)throw new Error('项目不可用');
         await this.remote.request(host,'directory.verify',{cwd:location.directory});if(!this.active(job))return;
-        const latestProject=this.context.snapshot().projects.find((item: ProjectProfile):boolean=>item.id===project.id&&!item.archived);
+        const latestProject=this.context.snapshot().projects.find((item: ProjectProfile):boolean=>item.id===project.id);
         if(!latestProject?.locations.some(item=>!item.retired&&item.id===location.id&&item.hostId===host.id&&item.directory===location.directory))throw new Error('验证期间项目位置已变化，请重新选择');
         const task=newProjectTask(project,location,host,'新会话');
         if(args.title){task.title=args.title;task.titleSource='manual';}
@@ -235,7 +235,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
       if(!verified.cwd?.startsWith('/'))throw new Error('未能确认真实工作目录');
       const base=this.context.snapshot(),state=this.context.snapshot();
       const existing=state.projects.find((p: ProjectProfile): boolean=>p.locations.some(l=>!l.retired&&l.hostId===hostId&&l.directory===verified.cwd));
-      if(existing){if(existing.archived)throw new Error('该目录的项目已归档，请先恢复项目');return JSON.stringify({projectId:existing.id,name:existing.name,hostId,directory:verified.cwd,directoryVerified:true,reused:true});}
+      if(existing){return JSON.stringify({projectId:existing.id,name:existing.name,hostId,directory:verified.cwd,directoryVerified:true,reused:true});}
       const project=bindProjectLocation(newProject(title.slice(0,80)),host,verified.cwd);
       state.projects=state.projects.concat([project]);await this.context.commit(base,state);
       return JSON.stringify({projectId:project.id,name:project.name,hostId,directory:verified.cwd,directoryVerified:true,reused:false});

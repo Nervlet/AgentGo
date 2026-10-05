@@ -46,39 +46,38 @@ test('renaming a project updates all historical task labels without changing exe
   }
 });
 
-test('archive and restore only change organization, retaining histories and individual task archive state', () => {
-  const state = fixture();
-  const taskArchived = management.setTaskArchived(state, state.tasks[0].id, true);
-  assert.equal(taskArchived.selectedTaskId, state.tasks[1].id);
-  assert.equal(taskArchived.tasks[0].archived, true);
-  assert.equal(taskArchived.workspaces, state.workspaces);
-  const projectArchived = management.setProjectArchived(taskArchived, state.projects[0].id, true);
-  assert.equal(projectArchived.selectedTaskId, state.tasks[1].id);
-  assert.equal(projectArchived.tasks, taskArchived.tasks);
-  assert.equal(projectArchived.projects[0].archived, true);
-  const restored = management.setProjectArchived(projectArchived, state.projects[0].id, false);
-  assert.equal(restored.selectedTaskId, state.tasks[1].id);
-  assert.equal(restored.tasks[0].archived, true);
-  assert.equal(restored.projects[0].archived, false);
-  const all = management.setTaskArchived(restored, state.tasks[0].id, false);
-  assert.equal(all.tasks[0].archived, false);
-  assert.equal(management.setTaskArchived(all, state.tasks[0].id, false), all);
+test('project archive selects started sessions and preserves drafts; single recovery never restores siblings', () => {
+  const state = fixture(); const project = state.projects[0];
+  const sibling = model.newProjectTask(project, project.locations[0], state.hosts[0], 'Sibling');
+  sibling.messages = state.tasks[0].messages.slice(); sibling.pinned = true;
+  const draft = model.newProjectTask(project, project.locations[0], state.hosts[0], 'Draft'); draft.draft = 'keep';
+  state.tasks.push(sibling, draft); const before = plain(state);
+  const ids = management.projectArchiveTargets(state, project.id, true).map(task => task.id);
+  assert.deepEqual(plain(ids), [state.tasks[0].id, sibling.id]);
+  const archived = management.setTasksArchived(state, ids, true);
+  assert.equal(archived.projects, state.projects); assert.equal(archived.workspaces, state.workspaces);
+  assert.equal(archived.tasks.find(task => task.id === sibling.id).pinned, false);
+  assert.equal(archived.tasks.find(task => task.id === draft.id).archived, undefined);
+  const restored = management.setTaskArchived(archived, state.tasks[0].id, false);
+  assert.equal(restored.tasks[0].archived, false); assert.equal(restored.tasks.find(task => task.id === sibling.id).archived, true);
+  assert.equal(restored.selectedTaskId, archived.selectedTaskId); assert.deepEqual(plain(state), before);
+  assert.equal(management.setTaskArchived(restored, state.tasks[0].id, false), restored);
 });
 
-test('saved project binding cannot move and host removal retires it without altering history', () => {
+test('saved project binding cannot move and host removal clears only its local project and history', () => {
   const state = fixture(); const project = state.projects[0]; const before = plain(state); const original = project.locations[0];
   assert.equal(model.bindProjectLocation(project, state.hosts[0], '~/app/'), project);
   assert.throws(() => model.bindProjectLocation(project, state.hosts[1], '~/app'), /新建项目/);
   assert.throws(() => model.bindProjectLocation(project, state.hosts[0], '~/new'), /新建项目/);
-  const removed = removal.removeSavedHost(state, original.hostId), retired = removed.projects[0];
-  assert.equal(retired.locations.length, 1); assert.equal(retired.locations[0].directory, original.directory);
-  assert.equal(retired.defaultLocationId, ''); assert.equal(model.activeProjectLocations(retired).length, 0);
-  assert.deepEqual(plain(removed.tasks), before.tasks); assert.deepEqual(plain(state), before);
+  const removed = removal.removeSavedHost(state, original.hostId);
+  assert.deepEqual(plain(removed.projects), [before.projects[1]]);
+  assert.deepEqual(plain(removed.tasks), [before.tasks[1]]); assert.deepEqual(plain(state), before);
   assert.equal(removal.removeSavedHost(removed, original.hostId), removed);
 });
 
 test('a retired binding cannot be reactivated or reassigned', () => {
-  const state = fixture(); const retired = removal.removeSavedHost(state, state.hosts[0].id).projects[0];
+  const state = fixture(); const retired = { ...state.projects[0], defaultLocationId: '',
+    locations: state.projects[0].locations.map(location => ({ ...location, retired: true })) };
   const before = plain(retired);
   assert.throws(() => model.bindProjectLocation(retired, state.hosts[0], '~/app/'), /新建项目/);
   assert.throws(() => model.bindProjectLocation(retired, state.hosts[1], '~/app'), /新建项目/);
@@ -87,7 +86,8 @@ test('a retired binding cannot be reactivated or reassigned', () => {
 
 test('removed hosts remain readable but cannot create or bind new execution contexts', () => {
   const state = fixture();
-  const removed = removal.removeSavedHost(state, state.hosts[0].id);
+  const removed = { ...state, hosts: [{ ...state.hosts[0], removed: true, credentialId: undefined }, state.hosts[1]],
+    projects: [{ ...state.projects[0], defaultLocationId: '', locations: state.projects[0].locations.map(location => ({ ...location, retired: true })) }, state.projects[1]] };
   const oldHost = removed.hosts[0]; const oldLocation = removed.projects[0].locations[0];
   assert.equal(oldHost.removed, true);
   assert.equal(removed.hosts[1], state.hosts[1]);
@@ -99,8 +99,6 @@ test('removed hosts remain readable but cannot create or bind new execution cont
   assert.throws(() => model.newProjectTask(removed.projects[0], oldLocation, oldHost, 'Task'));
   const forged = { ...oldLocation, retired: false };
   assert.throws(() => model.newProjectTask(removed.projects[0], forged, state.hosts[0], 'Task'));
-  assert.throws(() => model.newProjectTask({ ...state.projects[0], archived: true },
-    state.projects[0].locations[0], state.hosts[0], 'Task'));
 });
 
 test('workspace show/hide preference survives all tool mutations independently of other workspaces', () => {
@@ -148,13 +146,15 @@ test('pin and unpin preserve work and selection, while archive clears pin withou
   assert.throws(() => management.setTaskPinned(state, state.tasks[1].id, true), /已开始/);
 });
 
-test('restoring a session in an archived project requires restoring its parent and retains sibling archives', () => {
+test('live offline connections restore organization; removed connections and incomplete deletions cannot restore', () => {
   const state = fixture(); const task = state.tasks[0];
-  const archived = management.setProjectArchived(management.setTaskArchived(state, task.id, true), task.projectId, true);
-  assert.throws(() => management.setTaskArchived(archived, task.id, false), /先恢复所属项目/);
-  const projectRestored = management.setProjectArchived(archived, task.projectId, false);
-  assert.equal(projectRestored.tasks[0].archived, true);
-  assert.equal(management.setTaskArchived(projectRestored, task.id, false).tasks[0].archived, false);
+  const archived = management.setTaskArchived(state, task.id, true);
+  assert.equal(management.setTaskArchived(archived, task.id, false).tasks[0].archived, false);
+  const removed = { ...archived, hosts: archived.hosts.map(host => ({...host, removed: true})) };
+  assert.throws(() => management.setTaskArchived(removed, task.id, false), /连接已移除/);
+  archived.tasks[0].deletion = { stage: 'local_pending' };
+  assert.throws(() => management.setTaskArchived(archived, task.id, false), /继续清理/);
+  assert.throws(() => management.renameTask(archived, task.id, 'No'), /继续清理/);
 });
 
 test('project cleanup retains workspaces referenced by other projects and unrelated orphan workspaces', () => {
@@ -164,12 +164,36 @@ test('project cleanup retains workspaces referenced by other projects and unrela
   state.projects.push(otherProject); state.tasks.push(otherTask);
   state.workspaces.push(model.newWorkspace(state.hosts[0].id, '~/unrelated-orphan'));
   const before = plain(state);
-  assert.throws(() => management.deleteArchivedProject(state, state.projects[0].id), /先归档/);
-  const archived = management.setProjectArchived(state, state.projects[0].id, true);
+  assert.throws(() => management.deleteArchivedTask(state, state.tasks[0].id), /先归档/);
+  const archived = management.setTaskArchived(state, state.tasks[0].id, true);
   assert.doesNotThrow(() => management.deleteArchivedTask(archived, state.tasks[0].id));
-  const next = management.deleteArchivedProject(archived, state.projects[0].id);
+  const next = management.deleteArchivedTask(archived, state.tasks[0].id);
   assert.equal(next.projects.length, 2); assert.equal(next.tasks.length, 2);
   assert.equal(next.selectedTaskId, state.tasks[1].id);
   assert.deepEqual(plain(next.workspaces.map(workspace => workspace.directory)), ['~/app', '~/other', '~/unrelated-orphan']);
   assert.deepEqual(plain(state), before);
+});
+
+test('last-record deletion removes only its project binding; drafts and newly created empty projects keep their bindings', () => {
+  const state = fixture(); const task = state.tasks[0]; const project = state.projects[0];
+  const empty = model.bindProjectLocation(model.newProject('New'), state.hosts[0], '~/new'); state.projects.push(empty);
+  const archived = management.setTaskArchived(state, task.id, true);
+  const last = management.deleteArchivedTask(archived, task.id);
+  assert.equal(last.projects.some(item => item.id === project.id), false); assert.equal(last.projects.some(item => item.id === empty.id), true);
+  const draft = model.newProjectTask(project, project.locations[0], state.hosts[0], 'Unsent'); draft.draft = 'keep';
+  archived.tasks.push(draft); const retained = management.deleteArchivedTask(archived, task.id);
+  assert.equal(retained.projects.some(item => item.id === project.id), true); assert.equal(retained.tasks.find(item => item.id === draft.id).draft, 'keep');
+  assert.equal(retained.workspaces.some(item => item.directory === project.locations[0].directory), true);
+});
+test('bulk archive validates all selected sessions before exposing any new state', () => {
+  const state = fixture(); state.tasks[1].status = 'running'; const before = plain(state);
+  assert.throws(() => management.setTasksArchived(state, state.tasks.map(task => task.id), true), /仍在执行/);
+  assert.deepEqual(plain(state), before);
+});
+
+test('restoring into an empty workbench does not select the session or resume its saved run', () => {
+  const state = fixture(); state.tasks.forEach(task => { task.archived = true; }); state.selectedTaskId = '';
+  state.tasks[0].status = 'running'; const restored = management.setTaskArchived(state, state.tasks[0].id, false);
+  assert.equal(restored.selectedTaskId, ''); assert.equal(restored.tasks[0].status, 'running');
+  assert.equal(restored.tasks[1].archived, true); assert.equal(restored.workspaces, state.workspaces);
 });

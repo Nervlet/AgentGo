@@ -62,7 +62,7 @@ export struct ComposerContextPicker {
   private matchingHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => !host.removed && this.matches(host.name + ' ' + host.hostname)); }
   private matchingProjects(): ProjectProfile[] {
     return this.projects.filter((project: ProjectProfile) => project.locations[0]?.hostId === this.browsingHostId &&
-      !project.archived && this.matches(project.name + ' ' + project.locations[0].directory));
+      this.matches(project.name + ' ' + project.locations[0].directory));
   }
   private matchingBranches(): GitBranchChoice[] { return this.choices.branches.filter((branch: GitBranchChoice) => this.matches(branch.name)); }
   private hostLabel(): string { return this.hosts.find((host: HostProfile) => host.id === this.browsingHostId)?.name ?? this.hostName; }

@@ -365,7 +365,7 @@ export class LocalAgentRuntime {
     if (task.draft.trim()) this.requireMembership();
     this.cancelTitle(task.id);
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
-    if (task.archived || !this.foreground) throw new Error('请在前台打开未归档的全局会话');
+    if (task.archived || task.deletion || !this.foreground) throw new Error('请在前台打开未归档的全局会话');
     const prompt = task.draft.trim(); if (!prompt) return;
     if (prompt.length > 128000) throw new Error('消息过长，请分段发送');
     if (!this.engineReady) throw new Error('手机 Agent 尚未就绪');

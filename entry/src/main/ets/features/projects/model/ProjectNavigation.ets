@@ -102,8 +102,8 @@ export function projectHostId(project: ProjectProfile): string {
 
 /** Connection identity, not its display name, determines the group. */
 export function projectHostGroups(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[], archived: boolean): ProjectHostGroup[] {
-  const visible = projects.filter((project: ProjectProfile) => (archived ?
-    (project.archived === true || tasks.some((task: TaskSession) => task.projectId === project.id && task.archived === true)) : !project.archived));
+  const visible = projects.filter((project: ProjectProfile) => !archived ||
+    tasks.some((task: TaskSession) => task.projectId === project.id && task.archived === true));
   const groups: ProjectHostGroup[] = [];
   hosts.forEach((host: HostProfile) => {
     const children = visible.filter((project: ProjectProfile) => projectHostId(project) === host.id);
@@ -121,11 +121,12 @@ export function projectNavigationRows(groups: ProjectHostGroup[], tasks: TaskSes
     if (navigation.collapsedHostIds.includes(group.id)) return;
     if (manage && group.projects.length === 0) rows.push({ id: 'empty-host-' + group.id, kind: 'empty', group });
     group.projects.forEach((project: ProjectProfile) => {
-      rows.push({ id: 'project-' + project.id, kind: 'project', group, project });
-      if (!manage && navigation.collapsedProjectIds.includes(project.id)) return;
       const children = tasks.filter((task: TaskSession) => task.projectId === project.id &&
         (archived || manage || !isTaskDraft(task)) &&
-        (archived ? (project.archived === true || task.archived === true) : !task.archived));
+        (archived ? task.archived === true : !task.archived));
+      if (!manage && children.length === 0) return;
+      rows.push({ id: 'project-' + project.id, kind: 'project', group, project });
+      if (!manage && navigation.collapsedProjectIds.includes(project.id)) return;
       if (manage && !archived && children.length === 0) rows.push({ id: 'empty-project-' + project.id, kind: 'empty', group, project });
       (archived || manage ? children : sentSessionOrder(children))
         .forEach((task: TaskSession) => rows.push({ id: 'task-' + task.id, kind: 'task', group, project, task }));
@@ -162,7 +163,7 @@ export function revealProjectNavigation(value: ProjectNavigationState, project: 
 export function restoreProjectNavigation(value: ProjectNavigationState | undefined, hosts: HostProfile[], projects: ProjectProfile[],
   selected: TaskSession | undefined): ProjectNavigationState {
   const groups = projectHostGroups(hosts, projects, [], false);
-  const current = projects.find((project: ProjectProfile) => project.id === selected?.projectId && !project.archived);
+  const current = projects.find((project: ProjectProfile) => project.id === selected?.projectId);
   const initial = value ?? { collapsedHostIds: groups.filter((group: ProjectHostGroup) => group.id !== (current ? projectHostId(current) : groups[0]?.id))
       .map((group: ProjectHostGroup) => group.id),
     collapsedProjectIds: projects.filter((project: ProjectProfile) => project.id !== (current?.id ?? groups[0]?.projects[0]?.id))

@@ -73,7 +73,7 @@ function runningContent(view: AgentView): AgentContentBlock[] {
 }
 function visibleTasks(state: PersistedWorkbench): TaskSession[] {
   return state.tasks.filter(task => !task.archived && !isTaskDraft(task) && (task.scope === 'global' ||
-    state.projects.some(project => project.id === task.projectId && !project.archived)))
+    state.projects.some(project => project.id === task.projectId)))
     .slice().sort((a, b) => (b.lastSentOrder ?? 0) - (a.lastSentOrder ?? 0));
 }
 function taskSurfaceItem(state: PersistedWorkbench, task: TaskSession, observation?: TaskSurfaceObservation): TaskSurfaceItem {

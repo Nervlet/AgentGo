@@ -20,11 +20,11 @@ test('browsing a machine is provisional and filters project identities without a
   p.projects = [
     { id: 'p1', name: 'App', locations: [{ hostId: 'h1', directory: '/first' }] },
     { id: 'p2', name: 'App', locations: [{ hostId: 'h2', directory: '/second' }] },
-    { id: 'p3', name: 'Archived', archived: true, locations: [{ hostId: 'h2', directory: '/old' }] }
+    { id: 'p3', name: 'Project with archived sessions', locations: [{ hostId: 'h2', directory: '/old' }] }
   ]; p.projectId = 'p1';
   p.open('machine'); p.browse('h2');
   assert.equal(p.menu, 'project'); assert.equal(p.hostLabel(), 'Remote');
-  assert.deepEqual(plain(p.matchingProjects()).map(project => project.id), ['p2']);
+  assert.deepEqual(plain(p.matchingProjects()).map(project => project.id), ['p2', 'p3']);
   for (const width of [390, 980, 270]) { p.availableWidth = width; assert.equal(p.menu, 'project'); assert.equal(p.browsingHostId, 'h2'); assert.ok(p.menuWidth() <= width); }
   assert.equal(switches, 0); assert.equal(p.hostId, 'h1'); assert.equal(p.projectId, 'p1');
   p.close(); p.open('project'); assert.equal(p.browsingHostId, 'h1');

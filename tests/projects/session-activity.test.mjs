@@ -73,7 +73,7 @@ function fixture() {
 test('collapsed parents expose unread work outside recents without repeating counts on expanded groups or including archives', () => {
   const f = fixture(); f.tasks.forEach(task => { task.status = 'completed'; task.unreadReplyId = 'answer-' + task.id;
     task.messages.push({ id: task.unreadReplyId, role: 'assistant', text: 'Finished', time: '' }); });
-  f.tasks[0].archived = true; f.projects[1].archived = true;
+  f.tasks[0].archived = true; f.tasks.filter(task => task.projectId === f.projects[1].id).forEach(task => { task.archived = true; });
   const state = { remoteCollapsed: true, globalCollapsed: true, collapsedHostIds: f.hosts.map(host => host.id),
     collapsedProjectIds: f.projects.map(project => project.id), recentTaskIds: [] };
   const count = (rows, kind) => rows.find(row => row.kind === kind)?.unreadCount;

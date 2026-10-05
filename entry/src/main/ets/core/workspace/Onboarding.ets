@@ -93,8 +93,7 @@ export function finishSetup(state: PersistedWorkbench, draft: SetupDraft): Persi
   const error: string = setupDirectoryError(draft.directory);
   if (error) throw new Error(error);
   const directory: string = normalizeDirectory(draft.directory);
-  let project: ProjectProfile | undefined = state.projects.find((item: ProjectProfile) => item.archived !== true &&
-    item.locations.some((location: ProjectLocation) => location.retired !== true &&
+  let project: ProjectProfile | undefined = state.projects.find((item: ProjectProfile) => item.locations.some((location: ProjectLocation) => location.retired !== true &&
       location.hostId === host.id && location.directory === directory));
   const projects: ProjectProfile[] = state.projects.slice();
   if (!project) {

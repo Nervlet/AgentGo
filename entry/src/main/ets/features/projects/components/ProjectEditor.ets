@@ -63,7 +63,7 @@ export struct ProjectEditor {
   private draftSignature(): string {
     return JSON.stringify({ name: this.name.trim(), hostId: this.hostId, directory: this.directory.trim() });
   }
-  private draft(): ProjectProfile { return { id: this.project.id, name: this.name.trim(), archived: this.project.archived,
+  private draft(): ProjectProfile { return { id: this.project.id, name: this.name.trim(),
     locations: this.project.locations.slice(), defaultLocationId: this.project.defaultLocationId }; }
   private editorStatus(): EditorStatus { return { dirty: this.baseline !== this.draftSignature(), busy: this.saving }; }
   private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }

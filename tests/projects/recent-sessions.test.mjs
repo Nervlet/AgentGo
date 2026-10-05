@@ -37,9 +37,9 @@ test('MRU entries are bounded and revisiting a session moves its single referenc
   assert.equal(nav.recentSessionRows(f.hosts, f.projects, f.tasks, [...ids, ...ids, ...f.tasks.map(t => t.id)]).length, model.MAX_RECENT_SESSIONS);
 });
 
-test('drafts, archived projects/sessions, duplicates and deleted references never appear in recents', () => {
+test('drafts, archived sessions, duplicates and deleted references never appear in recents', () => {
   const f = fixture(); const draft = model.newGlobalTask(); draft.draft = 'Unsent input'; f.tasks.push(draft);
-  f.tasks[0].archived = true; f.projects[1].archived = true;
+  f.tasks[0].archived = true; f.tasks.filter(task => task.projectId === f.projects[1].id).forEach(task => { task.archived = true; });
   const ids = ['missing', ...f.tasks.map(task => task.id), f.tasks[2].id];
   const rows = nav.recentSessionRows(f.hosts, f.projects, f.tasks, ids);
   assert.deepEqual(plain(rows.map(row => row.task.id)), [f.tasks[2].id]);

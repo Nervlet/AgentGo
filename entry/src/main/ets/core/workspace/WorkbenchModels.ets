@@ -34,7 +34,18 @@ export interface ProjectProfile {
   /** A project owns one execution address, including a retired address retained with its history. */
   locations: ProjectLocation[];
   defaultLocationId: string;
-  archived?: boolean;
+}
+
+/** Saved before destructive work, so an interrupted deletion can only be continued. */
+export interface TaskDeletion {
+  stage: 'remote_pending' | 'local_pending';
+  hostname?: string;
+  port?: number;
+  username?: string;
+}
+
+export function copyTaskDeletion(value?: TaskDeletion): TaskDeletion | undefined {
+  return value ? { stage: value.stage, hostname: value.hostname, port: value.port, username: value.username } : undefined;
 }
 
 /** A branch preview belongs to the source locally until its first send. */
@@ -99,6 +110,7 @@ export interface TaskSession {
   /** Start (or first observation) of the most recently observed run; frozen across stream updates. */
   agentRunStartedAt?: number;
   archived?: boolean;
+  deletion?: TaskDeletion;
   pinned?: boolean;
 }
 
@@ -211,7 +223,7 @@ export function isTaskDraft(task: TaskSession): boolean {
 /** Main sidebar and desktop cards share visibility and stable shortcut ordering. */
 export function shortcutTaskVisible(task: TaskSession, projects: ProjectProfile[]): boolean {
   return !task.archived && !isTaskDraft(task) && (task.scope === 'global' ||
-    projects.some((project: ProjectProfile) => project.id === task.projectId && !project.archived));
+    projects.some((project: ProjectProfile) => project.id === task.projectId));
 }
 export function pinnedTaskSessions(projects: ProjectProfile[], tasks: TaskSession[]): TaskSession[] {
   return tasks.filter((task: TaskSession) => task.pinned === true && shortcutTaskVisible(task, projects));
@@ -266,13 +278,13 @@ export function bindProjectLocation(project: ProjectProfile, host: HostProfile,
   if (project.locations.length > 0) throw new Error('一个项目只能绑定一台机器的一个目录，请新建项目');
   const location: ProjectLocation = { id: makeId('location'), hostId: host.id, directory: path,
     label: label.trim() || path.split('/').filter((part: string) => part.length > 0).pop() || '/' };
-  return { id: project.id, name: project.name, archived: project.archived,
+  return { id: project.id, name: project.name,
     locations: [location], defaultLocationId: location.id };
 }
 
 export function newProjectTask(project: ProjectProfile, location: ProjectLocation,
   host: HostProfile, title: string): TaskSession {
-  if (project.archived === true || location.retired === true || host.removed === true) throw new Error('项目连接不可用，请检查 SSH 连接');
+  if (location.retired === true || host.removed === true) throw new Error('项目连接不可用，请检查 SSH 连接');
   if (project.locations.length !== 1 || !project.locations.some((item: ProjectLocation) => item.retired !== true && item.id === location.id &&
     item.hostId === location.hostId && item.directory === location.directory) ||
     location.hostId !== host.id) {

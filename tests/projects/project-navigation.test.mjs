@@ -10,7 +10,7 @@ const expanded = { collapsedHostIds: [], collapsedProjectIds: [] };
 test('pinned entry gathers project and global sessions while excluding drafts and all archives', () => {
   const f = fixture(); const global = model.newGlobalTask();
   global.messages = [{ id: 'g', role: 'user', text: 'work', time: 'now' }]; global.pinned = true;
-  f.tasks[0].pinned = true; f.tasks[1].pinned = true; f.projects[1].archived = true;
+  f.tasks[0].pinned = true; f.tasks[1].pinned = true; f.tasks.filter(task => task.projectId === f.projects[1].id).forEach(task => { task.archived = true; });
   const draft = { ...model.newGlobalTask(), pinned: true };
   const archived = { ...global, id: 'archived-global', archived: true };
   const tasks = [f.tasks[0], global, f.tasks[1], draft, archived]; const before = plain(tasks);
@@ -60,8 +60,8 @@ test('machine collapse hides its projects and sessions while project collapse hi
   assert.equal(new Set(reopened.map(row => row.id)).size, reopened.length);
 });
 
-test('archive filtering includes archived sessions under active projects and all sessions of archived projects', () => {
-  const f = fixture(); f.tasks[0].archived = true; f.projects[1].archived = true;
+test('archive filtering selects explicitly archived sessions regardless of project grouping', () => {
+  const f = fixture(); f.tasks[0].archived = true; f.tasks.filter(task => task.projectId === f.projects[1].id).forEach(task => { task.archived = true; });
   const active = nav.projectNavigationRows(nav.projectHostGroups(f.hosts, f.projects, f.tasks, false), f.tasks, expanded, false, false);
   assert.ok(!active.some(row => row.kind === 'task'));
   const archivedGroups = nav.projectHostGroups(f.hosts, f.projects, f.tasks, true);
@@ -99,7 +99,7 @@ test('blank and typed drafts stay out of the sidebar while explicit management k
     const before = plain(draft);
     const rows = nav.projectNavigationRows(groups, [draft], expanded, false, false);
     assert.ok(!rows.some(row => row.kind === 'task'));
-    assert.ok(rows.some(row => row.id === 'project-' + project.id));
+    assert.ok(!rows.some(row => row.id === 'project-' + project.id));
     assert.ok(!rows.some(row => row.kind === 'empty'));
     assert.deepEqual(plain(draft), before);
     const management = nav.projectNavigationRows(groups, [draft], expanded, false, true);
@@ -138,12 +138,12 @@ test('global creation remains available without machines while drafts and archiv
   assert.deepEqual(plain(rows.map(row => row.id)), ['global-sessions', 'task-' + draft.id]);
 });
 
-test('archiving the last project session leaves only its project header, not a new-session placeholder', () => {
+test('archiving the last project session removes its empty group from the main list', () => {
   const f = fixture();
   f.tasks.forEach(task => { task.archived = true; });
   const groups = nav.projectHostGroups(f.hosts, f.projects, f.tasks, false);
   const rows = nav.projectNavigationRows(groups, f.tasks, expanded, false, false);
-  assert.ok(rows.some(row => row.id === 'project-' + f.projects[0].id));
+  assert.ok(!rows.some(row => row.id === 'project-' + f.projects[0].id));
   assert.ok(rows.some(row => row.id === 'host-empty'));
   assert.ok(!rows.some(row => row.kind === 'task' || row.kind === 'empty'));
   const managed = nav.projectNavigationRows(groups, f.tasks, expanded, false, true);

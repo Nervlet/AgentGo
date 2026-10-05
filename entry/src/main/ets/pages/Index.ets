@@ -42,7 +42,7 @@ import {
   newProject, newProjectTask, newWorkspace, workspaceKey, addTool, activateTool, removeTool, TERMINAL_GROUP_ID,
   CURRENT_WORKBENCH_VERSION, activeProjectLocations, isTaskDraft, reusableProjectDraft
 } from '../core/workspace/WorkbenchModels';
-import { copyTaskSession, saveProjectProfile, setProjectArchived } from '../core/workspace/WorkbenchManagement';
+import { copyTaskSession, saveProjectProfile, projectArchiveTargets } from '../core/workspace/WorkbenchManagement';
 import { attachSetupTerminal } from '../features/terminal/model/TerminalHandoff';
 import { SessionManagementPage } from '../features/projects/components/SessionManagementPage';
 import { SshConnectionState } from '../core/ssh/SshConnectionState';
@@ -230,6 +230,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.voiceController?.cancel();
+    ApplicationRuntime.service().setArchiveInputGuard((): void => {});
     this.unsubscribeApplication?.(); this.unsubscribeApplication = undefined;
     this.cancelAttachmentUploads();
     this.resetSplitResize();
@@ -313,6 +314,11 @@ struct Index {
     LocalAgentRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     LocalAgentRuntime.manager().subscribe(this.agentListener);
     ApplicationRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    ApplicationRuntime.service().setArchiveInputGuard((id: string): void => {
+      if ((this.voiceInput.busy && this.voiceInput.taskId === id) || (this.selectedTaskId === id &&
+        (this.attachmentBusy || this.attachmentPicking || this.forkBusy)))
+        throw new Error('请先完成当前会话的上传、分叉或语音输入');
+    });
     this.feedbackSentIds = FeedbackRuntime.sentKeys();
     this.store = ApplicationRuntime.workbench();
     this.unsubscribeApplication?.();
@@ -750,13 +756,27 @@ struct Index {
     this.archivesReturnToNavigation = false;
   }
   private async deleteArchivedSession(id: string): Promise<void> {
+    await this.deleteArchivedSessions([id]);
+  }
+  private async deleteArchivedSessions(ids: string[]): Promise<void> {
     if (this.sessionActionBusy || !this.store) return;
     this.sessionActionBusy = true; this.archiveError = ''; this.dismissKeyboard();
     try {
       this.store.stage(this.snapshot());
-      await WorkbenchHistory.deleteSession(this.store, id, (fileId: string) => this.attachmentFiles().remove(fileId));
-      this.toast('会话已彻底删除');
-    } catch (error) { this.archiveError = ((error as Error).message || '删除未完成') + '。归档记录保留时可重试。'; }
+      const selected = this.tasks.filter((item: TaskSession) => ids.includes(item.id));
+      const localOnly = selected.every((task: TaskSession) => !isGlobalTask(task) &&
+        !this.hosts.some((host: HostProfile) => host.id === task.hostId && !host.removed));
+      if (ids.length === 1) await WorkbenchHistory.deleteSession(this.store, ids[0], (fileId: string) => this.attachmentFiles().remove(fileId));
+      else await WorkbenchHistory.deleteSessions(this.store, ids, (fileId: string) => this.attachmentFiles().remove(fileId));
+      this.toast(localOnly ? '本机归档已清理，远程内容保留' : '所选会话已彻底删除');
+    } catch (error) { this.archiveError = (error as Error).message || '删除未完成，请继续清理'; }
+    finally { this.sessionActionBusy = false; }
+  }
+  private async cleanRemovedHost(id: string): Promise<void> {
+    if (this.sessionActionBusy || !this.store || this.hosts.some((host: HostProfile) => host.id === id && !host.removed)) return;
+    this.sessionActionBusy = true; this.archiveError = ''; this.dismissKeyboard();
+    try { await this.removeHostFromPhone(id); }
+    catch (error) { this.archiveError = (error as Error).message || '本机记录清理未完成，请重试'; }
     finally { this.sessionActionBusy = false; }
   }
   private openSettings(): void {
@@ -945,13 +965,13 @@ struct Index {
     } finally { this.sessionActionBusy = false; }
   }
 
-  private async restoreArchivedProject(id: string): Promise<void> {
+  private async restoreArchivedSessions(ids: string[]): Promise<void> {
     if (this.sessionActionBusy || !this.store) return;
     this.sessionActionBusy = true; this.archiveError = '';
     try {
-      const before = this.snapshot(); this.store.stage(before);
-      await this.store.commit(before, setProjectArchived(before, id, false));
-      this.toast('项目已恢复');
+      this.store.stage(this.snapshot());
+      await ApplicationRuntime.service().archiveSessions(ids, false);
+      this.toast('已恢复 ' + ids.length + ' 个会话');
     } catch (error) { this.archiveError = (error as Error).message || '恢复失败，请重试'; }
     finally { this.sessionActionBusy = false; }
   }
@@ -1498,7 +1518,7 @@ struct Index {
   }
 
   private onAgentView(view: AgentView): void {
-    if (sessionDeletionPending(view.taskId)) return;
+    if (sessionDeletionPending(view.taskId, this.tasks.find((task: TaskSession) => task.id === view.taskId))) return;
     if (view.taskId === this.selectedTaskId) this.agentView = view;
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
     if (!original) return;
@@ -1661,7 +1681,7 @@ struct Index {
     const id = this.taskSurfaceOpenTaskId;
     AppStorage.setOrCreate('taskSurfaceOpenTaskId', '');
     const task = this.tasks.find((item: TaskSession) => item.id === id && !item.archived);
-    if (!task || (!isGlobalTask(task) && !this.projects.some((project: ProjectProfile) => project.id === task.projectId && !project.archived))) {
+    if (!task || (!isGlobalTask(task) && !this.projects.some((project: ProjectProfile) => project.id === task.projectId))) {
       this.toast('该任务已归档或移除'); return;
     }
     this.selectTask(task, '', true);
@@ -1695,7 +1715,7 @@ struct Index {
     this.navigateSafely(() => {
       const current = this.tasks.find((item: TaskSession) => item.id === task.id);
       if (!current || current.archived || (!isGlobalTask(current) &&
-        !this.projects.some((project: ProjectProfile) => project.id === current.projectId && !project.archived))) return;
+        !this.projects.some((project: ProjectProfile) => project.id === current.projectId))) return;
       this.selectedTaskId = current.id; this.ensureTaskWorkspace(); this.rememberRecentTask(current);
       if (shortcut === 'recent' && !this.recentCollapsed) this.navigationRevealId = 'recent-task-' + current.id;
       else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
@@ -1821,41 +1841,47 @@ struct Index {
 
   private hostRemovalDescription(): string {
     const impact = hostRemovalImpact(this.snapshot(), this.hostEditor.id);
-    return '将停用 ' + impact.locationCount + ' 个项目的连接，并断开终端与 Agent 的手机连接（远端任务继续执行）。' +
-      impact.taskCount + ' 个会话及草稿、项目和终端标签会保留，标记为“连接已移除”。' +
+    return '将删除此 SSH 连接，以及关联的 ' + impact.taskCount + ' 个本机会话（含归档）、草稿、缓存和终端标签，清理 ' +
+      impact.locationCount + ' 个项目绑定。' +
       (impact.projectNames.length > 0 ? '\n涉及项目：' + impact.projectNames.join('、') : '');
+  }
+
+  private async removeHostFromPhone(hostId: string): Promise<void> {
+    if (!this.store) throw new Error('本机存储尚未就绪');
+    if (RemoteWorkspaceRuntime.hasFileEdits(hostId))
+      throw new Error('此机器仍有未保存文件或保存操作，请先回到文件编辑页保存或放弃');
+    const before = this.snapshot();
+    const next = removeSavedHost(before, hostId);
+    if (next === before) return;
+    if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
+    try {
+      // Persist the complete replacement before closing terminals or updating the UI.
+      await this.store.commit(before, next);
+    } catch (_) {
+      throw new Error('删除未完成，连接和本机记录仍保留。请检查存储空间后重试。');
+    }
+    RemoteWorkspaceRuntime.detachHost(hostId);
+    let cleanupError = false;
+    try { await WorkbenchHistory.releaseRemovedHost(before, this.store.snapshot(), hostId, (fileId: string) => this.attachmentFiles().remove(fileId)); }
+    catch (_) { cleanupError = true; }
+    this.syncApplicationState(this.store.snapshot()); this.ensureTaskWorkspace();
+    if (this.newHostId === hostId) this.newHostId = '';
+    if (!this.tasks.some((task: TaskSession) => task.id === this.previousRealTaskId)) this.previousRealTaskId = '';
+    this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject('新项目');
+    this.toast(cleanupError ? '连接及本机记录已删除，部分附件缓存清理失败' : '连接及关联本机记录已删除，远程内容保留');
   }
 
   private async deleteSavedHost(): Promise<void> {
     if (!this.hostEditor.deleteConfirm || this.hostEditor.deleteBusy || !this.store) return;
-    if (RemoteWorkspaceRuntime.hasFileEdits(this.hostEditor.id)) {
-      this.hostEditor.error = '此机器仍有未保存文件或保存操作，请先回到文件编辑页保存或放弃'; return;
-    }
-    const before = this.snapshot();
-    const impact = hostRemovalImpact(before, this.hostEditor.id);
-    const next = removeSavedHost(before, this.hostEditor.id);
-    if (next === before) { this.hostEditor.error = '连接已不存在，请返回列表'; return; }
     this.hostEditor.deleteBusy = true; this.hostEditor.error = '';
-    if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
-    try {
-      // Persist the complete replacement before closing terminals or updating the UI.
-      await this.store.commit(this.snapshot(), next);
-    } catch (_) {
-      this.hostEditor.deleteBusy = false; this.hostEditor.error = '删除未完成，连接仍保留。请检查存储空间后重试。'; return;
-    }
-    before.tasks.filter((task: TaskSession) => task.hostId === this.hostEditor.id).forEach((task: TaskSession) => AgentRuntime.manager().disconnect(task.id));
-    RemoteWorkspaceRuntime.detachHost(this.hostEditor.id);
-    impact.terminalIds.forEach((id: string) => SshRuntime.manager().disconnect(id));
-    this.syncApplicationState(this.store.snapshot()); this.ensureTaskWorkspace();
-    if (this.newHostId === this.hostEditor.id) this.newHostId = '';
-    if (!this.tasks.some((task: TaskSession) => task.id === this.previousRealTaskId)) this.previousRealTaskId = '';
-    this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject('新项目');
+    try { await this.removeHostFromPhone(this.hostEditor.id); }
+    catch (error) { this.hostEditor.deleteBusy = false; this.hostEditor.error = (error as Error).message; return; }
     this.hostEditor.deleteBusy = false; this.hostEditor.deleteConfirm = false; this.hostEditor.id = '';
-    this.hostEditor.baseline = this.hostEditor.signature(); this.popSettingsPage(); this.toast('连接已移除，历史记录已保留');
+    this.hostEditor.baseline = this.hostEditor.signature(); this.popSettingsPage();
   }
 
   private sessionLocation(project: ProjectProfile): ProjectLocation | undefined {
-    if (project.archived || project.locations.length !== 1) return undefined;
+    if (project.locations.length !== 1) return undefined;
     const location = activeProjectLocations(project)[0];
     return location && this.configuredHosts().some((host: HostProfile) => host.id === location.hostId) ? location : undefined;
   }
@@ -2005,8 +2031,21 @@ struct Index {
   }
 
   private managedArchived(): boolean {
-    if (this.managedKind === 'project') return this.projects.find((item: ProjectProfile) => item.id === this.managedId)?.archived === true;
+    if (this.managedKind === 'project') return false;
     return this.tasks.find((item: TaskSession) => item.id === this.managedId)?.archived === true;
+  }
+  private managedArchiveTargets(archived: boolean): TaskSession[] {
+    return this.managedKind === 'project' ? projectArchiveTargets(this.snapshot(), this.managedId, archived) :
+      this.tasks.filter((task: TaskSession) => task.id === this.managedId && (archived ? !task.archived : task.archived === true));
+  }
+  private managedLocalOnly(): boolean {
+    const hostId = this.managedKind === 'project' ? this.managedProject()?.locations[0]?.hostId : this.managedTask()?.hostId;
+    return !isGlobalTask(this.managedTask()) && !this.hosts.some((host: HostProfile) => host.id === hostId && !host.removed);
+  }
+  private managedLastRecords(): boolean {
+    const projectId = this.managedKind === 'project' ? this.managedId : this.managedTask()?.projectId;
+    const ids = this.managedArchiveTargets(false).map((task: TaskSession) => task.id);
+    return !!projectId && ids.length > 0 && !this.tasks.some((task: TaskSession) => task.projectId === projectId && !ids.includes(task.id));
   }
 
   private async regenerateSessionTitle(): Promise<void> {
@@ -2023,9 +2062,16 @@ struct Index {
     this.managementBusy = true; this.managementError = '';
     if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     try {
-      await WorkbenchHistory.edit(this.store, this.snapshot(), { kind: this.managedKind === 'project' ? 'project' : 'task',
+      this.store.stage(this.snapshot());
+      if (action === 'delete') {
+        await WorkbenchHistory.deleteSessions(this.store, this.managedArchiveTargets(false).map((task: TaskSession) => task.id),
+          (fileId: string) => this.attachmentFiles().remove(fileId));
+      } else if (action === 'archive' || action === 'restore') {
+        const archived = this.managedKind === 'project' ? action === 'archive' : !this.managedArchived();
+        await ApplicationRuntime.service().archiveSessions(this.managedArchiveTargets(archived).filter((task: TaskSession) => archived || !task.deletion).map((task: TaskSession) => task.id), archived);
+      } else await WorkbenchHistory.edit(this.store, this.snapshot(), { kind: this.managedKind === 'project' ? 'project' : 'task',
         id: this.managedId, action, name: this.managedName, baselineName: this.managedBaselineName });
-      this.applyState(this.store.snapshot()); this.finishManagement(); this.toast(action === 'delete' ? '本地历史已清理' : '已保存');
+      this.applyState(this.store.snapshot()); this.finishManagement(); this.toast(action === 'delete' ? '所选归档会话已删除' : action === 'save' ? '已保存' : '会话列表已更新');
     } catch (error) { this.managementError = (error as Error).message || '保存失败，请重试'; }
     this.managementBusy = false;
   }
@@ -2305,15 +2351,20 @@ struct Index {
   @Builder
   private historyPage() {
     SessionManagementPage({ globalSession: isGlobalTask(this.managedTask()), kind: this.managedKind, name: this.managedName, archived: this.managedArchived(),
+      archiveCount: this.managedArchiveTargets(true).length, restoreCount: this.managedArchiveTargets(false).filter((task: TaskSession) => !task.deletion).length,
+      deleteCount: this.managedArchiveTargets(false).length, deletionProgress: !!this.managedTask()?.deletion,
+      remoteDeleted: this.managedTask()?.deletion?.stage === 'local_pending' && !!this.managedTask()?.deletion?.hostname,
+      removedHost: this.managedLocalOnly(), lastRecords: this.managedLastRecords(),
       projectName: this.managedTask()?.project ?? '', hostName: this.managedHostLabel(), directory: this.managedDirectory(),
       onInsertDirectory: () => this.insertManagedDirectory(),
       busy: this.managementBusy, error: this.managementError, deleteConfirm: this.historyDeleteConfirm,
       onName: (value: string) => { this.managedName = value; }, onSave: () => this.manageHistory('save'),
       onRegenerateTitle: () => { this.regenerateSessionTitle(); },
       onToggleArchive: () => this.navigateSafely(() => { this.manageHistory('archive'); }),
+      onRestoreArchived: () => this.navigateSafely(() => { this.manageHistory('restore'); }),
       onEditProject: () => this.openProject(this.projects.find((item: ProjectProfile) => item.id === this.managedId)),
       onRequestDelete: () => { this.historyDeleteConfirm = true; }, onCancelDelete: () => { this.historyDeleteConfirm = false; },
-      onDelete: () => this.manageHistory('delete'), onBack: () => this.closeManagement() })
+      onDelete: () => this.navigateSafely(() => { this.manageHistory('delete'); }), onBack: () => this.closeManagement() })
   }
 
   @Builder
@@ -2438,8 +2489,9 @@ struct Index {
         ArchivedSessionsPage({tasks: this.tasks, projects: this.projects, hosts: this.hosts, availableWidth: this.viewportWidth,
           backRequest: this.archiveBackRequest, busy: this.sessionActionBusy, error: this.archiveError,
           onRestore: (id: string) => this.changeSessionOrganization(id, 'restore'),
-          onRestoreProject: (id: string) => this.restoreArchivedProject(id),
-          onDelete: (id: string) => this.deleteArchivedSession(id), onClose: () => this.closeArchives()})
+          onRestoreMany: (ids: string[]) => this.restoreArchivedSessions(ids), onDeleteMany: (ids: string[]) => this.deleteArchivedSessions(ids),
+          onDelete: (id: string) => this.deleteArchivedSession(id), onCleanRemovedHost: (id: string) => this.cleanRemovedHost(id),
+          onClose: () => this.closeArchives()})
       }
       if (this.setupOpen) {
         SetupPane({ directoryBackRequest: this.setupDirectoryBackRequest, onDirectoryState: (open: boolean) => { this.setupDirectoryOpen = open; }, draft: this.setupDraft, hosts: this.configuredHosts(), viewportWidth: this.viewportWidth, error: this.setupError,

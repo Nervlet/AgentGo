@@ -6,12 +6,14 @@ import { HostProfile } from '../ssh/HostProfile';
 import { validAgentContent, validAgentMessageStatus, copyAgentContent, validAgentImages, copyAgentImages } from '../agent/AgentState';
 import {
   ChatMessage, ProjectNavigationState, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, TaskForkDraft, TaskForkOrigin, copyTaskForkDraft, copyTaskForkOrigin, ToolSession,
-  emptyWorkbench, workspaceKey, TERMINAL_GROUP_ID, CURRENT_WORKBENCH_VERSION, MAX_RECENT_SESSIONS
+  emptyWorkbench, workspaceKey, TERMINAL_GROUP_ID, CURRENT_WORKBENCH_VERSION, MAX_RECENT_SESSIONS, TaskDeletion, copyTaskDeletion
 } from '../workspace/WorkbenchModels';
 
 const STORE_NAME: string = 'nervlet_workbench';
 const STATE_KEY: string = 'workbench_v1';
 const CHUNK_SIZE: number = 2000;
+/** Consolidate existing project archive groups into their sessions when saving the unified state. */
+interface SavedProjectArchiveGroup extends ProjectProfile { archived?: boolean; }
 class UnsupportedWorkbenchVersion extends Error {
   constructor() { super('工作台数据版本已不再支持，原有记录已保留，未进行迁移或覆盖。'); }
 }
@@ -134,7 +136,17 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     (task.lastSentOrder === undefined || (Number.isSafeInteger(task.lastSentOrder) && task.lastSentOrder > 0)) &&
     (task.agentRunStartedAt === undefined || (Number.isSafeInteger(task.agentRunStartedAt) && task.agentRunStartedAt > 0)) &&
     (task.archived === undefined || typeof task.archived === 'boolean') &&
+    (task.deletion === undefined || (task.archived === true && validDeletion(task.deletion, task.scope === 'global'))) &&
     (task.pinned === undefined || typeof task.pinned === 'boolean');
+}
+
+function validDeletion(value: TaskDeletion, global: boolean): boolean {
+  if (!value || !['remote_pending', 'local_pending'].includes(value.stage)) return false;
+  const target = typeof value.hostname === 'string' && value.hostname.length > 0 && !/[\s\/\0]/.test(value.hostname) &&
+    Number.isInteger(value.port) && value.port! >= 1 && value.port! <= 65535 &&
+    typeof value.username === 'string' && value.username.length > 0 && !/[\s\0]/.test(value.username);
+  const local = value.hostname === undefined && value.port === undefined && value.username === undefined;
+  return global ? value.stage === 'local_pending' && local : (value.stage === 'remote_pending' ? target : (local || target));
 }
 
 function validTool(tool: ToolSession): boolean {
@@ -172,7 +184,7 @@ function uniqueIds(ids: string[]): boolean {
 function validProject(project: ProjectProfile, hosts: HostProfile[]): boolean {
   return !!project && typeof project.id === 'string' && project.id.length > 0 &&
     typeof project.name === 'string' && project.name.trim().length > 0 &&
-    (project.archived === undefined || typeof project.archived === 'boolean') &&
+    ((project as SavedProjectArchiveGroup).archived === undefined || typeof (project as SavedProjectArchiveGroup).archived === 'boolean') &&
     Array.isArray(project.locations) &&
     project.locations.every((location: ProjectLocation) => !!location &&
       typeof location.id === 'string' && location.id.length > 0 &&
@@ -249,6 +261,8 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       removed: host.removed
     };
   });
+  const groupedArchiveIds = state.projects.filter((project: ProjectProfile) => (project as SavedProjectArchiveGroup).archived === true)
+    .map((project: ProjectProfile) => project.id);
   const tasks: TaskSession[] = state.tasks.map((task: TaskSession): TaskSession => {
     // The complete phone transcript belongs to Pi; Preferences holds only a bounded first-frame cache.
     const cached = task.scope === 'global' ? task.messages.slice(-40) : task.messages;
@@ -264,7 +278,8 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
       draft: task.draft, messages: messages, reviewed: task.reviewed, unreadReplyId: task.unreadReplyId,
       agentRunId: task.agentRunId, lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt,
-      archived: task.archived, pinned: task.pinned
+      archived: groupedArchiveIds.includes(task.projectId) ? true : task.archived,
+      pinned: groupedArchiveIds.includes(task.projectId) ? false : task.pinned, deletion: copyTaskDeletion(task.deletion)
     };
   });
   const workspaces: ProjectWorkspace[] = state.workspaces.map((workspace: ProjectWorkspace): ProjectWorkspace => {
@@ -285,11 +300,13 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       return { id: location.id, hostId: location.hostId, directory: location.directory, label: location.label, retired: location.retired };
     });
     return { id: project.id, name: project.name, locations: locations,
-      defaultLocationId: project.defaultLocationId, archived: project.archived };
+      defaultLocationId: project.defaultLocationId };
   });
   return {
     version: state.version, hosts: hosts, projects: projects, tasks: tasks, workspaces: workspaces,
-    selectedTaskId: state.selectedTaskId, setupDraft: cleanSetup(state.setupDraft), projectNavigation: copyProjectNavigation(state.projectNavigation, tasks)
+    selectedTaskId: state.selectedTaskId && !tasks.some((task: TaskSession) => task.id === state.selectedTaskId && !task.archived) ?
+      (tasks.find((task: TaskSession) => !task.archived)?.id ?? '') : state.selectedTaskId,
+    setupDraft: cleanSetup(state.setupDraft), projectNavigation: copyProjectNavigation(state.projectNavigation, tasks)
   };
 }
 

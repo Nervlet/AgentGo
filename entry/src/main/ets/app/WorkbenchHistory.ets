@@ -5,12 +5,11 @@ import { SshRuntime } from '../core/ssh/SshRuntime';
 import { HostProfile } from '../core/ssh/HostProfile';
 import { PersistedWorkbench, ProjectWorkspace, TaskSession, ToolSession, isGlobalTask } from '../core/workspace/WorkbenchModels';
 import { TaskAttachment } from '../core/workspace/TaskAttachment';
-import { renameTask, renameProject, setTaskArchived, setProjectArchived,
-  deleteArchivedTask, deleteArchivedProject } from '../core/workspace/WorkbenchManagement';
-import { deleteSessionEverywhere } from '../core/workspace/SessionDeletion';
+import { renameTask, renameProject } from '../core/workspace/WorkbenchManagement';
+import { deleteSessionEverywhere, deleteArchivedSessions, SessionDeletionEffects } from '../core/workspace/SessionDeletion';
 import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
 
-export type HistoryAction = 'save' | 'archive' | 'delete';
+export type HistoryAction = 'save' | 'archive' | 'restore' | 'delete';
 export interface HistoryEdit {
   kind: 'project' | 'task';
   id: string;
@@ -25,48 +24,60 @@ function releaseWorkspaces(workspaces: ProjectWorkspace[]): void {
   }));
 }
 
+async function removeUnsharedAttachments(task: TaskSession, remaining: TaskSession[],
+  removeAttachment: (id: string) => Promise<void>): Promise<void> {
+  const files = (task.attachments ?? []).concat(task.forkDraft?.originalAttachments ?? []);
+  for (const file of files) {
+    const shared = remaining.some((other: TaskSession) =>
+      ((other.attachments ?? []).concat(other.forkDraft?.originalAttachments ?? [])).some((item: TaskAttachment) => item.id === file.id));
+    if (!shared) await removeAttachment(file.id);
+  }
+}
+
 /** Coordinates persisted history changes with runtime cleanup; navigation stays with the caller. */
 export class WorkbenchHistory {
+  /** Called after durable connection removal. Closing local clients leaves remote runs intact. */
+  static async releaseRemovedHost(before: PersistedWorkbench, next: PersistedWorkbench, hostId: string,
+    removeAttachment: (id: string) => Promise<void>): Promise<void> {
+    releaseWorkspaces(before.workspaces.filter((workspace: ProjectWorkspace) => workspace.hostId === hostId));
+    const removed = before.tasks.filter((task: TaskSession) => !isGlobalTask(task) && task.hostId === hostId);
+    removed.forEach((task: TaskSession) => AgentRuntime.manager().forget(task.id));
+    for (const task of removed) await removeUnsharedAttachments(task, next.tasks, removeAttachment);
+  }
+
   static async edit(store: ApplicationWorkbench, before: PersistedWorkbench, edit: HistoryEdit): Promise<void> {
-    const target = edit.kind === 'project' ? before.projects.find((item) => item.id === edit.id) :
-      before.tasks.find((item) => item.id === edit.id);
+    if (edit.action !== 'save') throw new Error('请使用统一的会话归档与删除入口');
     const name = edit.kind === 'project' ? before.projects.find((item) => item.id === edit.id)?.name :
       before.tasks.find((item) => item.id === edit.id)?.title;
     if (edit.action === 'save' && name !== edit.baselineName)
       throw new Error('名称已在其他位置修改，当前输入已保留；请重新打开后合并');
-    let next: PersistedWorkbench;
-    if (edit.action === 'save') next = edit.kind === 'project' ? renameProject(before, edit.id, edit.name) : renameTask(before, edit.id, edit.name);
-    else if (edit.action === 'archive') next = edit.kind === 'project' ? setProjectArchived(before, edit.id, !target?.archived) : setTaskArchived(before, edit.id, !target?.archived);
-    else next = edit.kind === 'project' ? deleteArchivedProject(before, edit.id) : deleteArchivedTask(before, edit.id);
-    const removed = before.tasks.filter((task: TaskSession) => !next.tasks.some((item: TaskSession) => item.id === task.id));
-    removed.forEach((task: TaskSession) => {
-      if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id);
-      else AgentRuntime.manager().assertCanForget(task.id);
-    });
+    const next = edit.kind === 'project' ? renameProject(before, edit.id, edit.name) : renameTask(before, edit.id, edit.name);
     await store.commit(before, next);
-    for (const task of removed) {
-      if (isGlobalTask(task)) await LocalAgentRuntime.manager().forget(task.id);
-      else AgentRuntime.manager().forget(task.id);
-    }
-    releaseWorkspaces(before.workspaces.filter((workspace: ProjectWorkspace) => !next.workspaces.some((item: ProjectWorkspace) => item.id === workspace.id)));
   }
 
   static async deleteSession(store: ApplicationWorkbench, id: string,
     removeAttachment: (id: string) => Promise<void>): Promise<void> {
-    await deleteSessionEverywhere(id, {
+    await deleteSessionEverywhere(id, WorkbenchHistory.deletionEffects(store, removeAttachment));
+  }
+  static async deleteSessions(store: ApplicationWorkbench, ids: string[], removeAttachment: (id: string) => Promise<void>): Promise<void> {
+    await deleteArchivedSessions(ids, WorkbenchHistory.deletionEffects(store, removeAttachment));
+  }
+  private static deletionEffects(store: ApplicationWorkbench, removeAttachment: (id: string) => Promise<void>): SessionDeletionEffects {
+    return {
       snapshot: () => store.snapshot(), commit: (base: PersistedWorkbench, next: PersistedWorkbench) => store.commit(base, next),
       eraseRemote: (task: TaskSession, host: HostProfile) => AgentRuntime.manager().deleteRemoteSession(task, host),
+      assertIdle: (task: TaskSession): void => {
+        if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id);
+        else if (store.snapshot().hosts.some((host: HostProfile) => host.id === task.hostId && !host.removed))
+          AgentRuntime.manager().assertCanArchive(task.id);
+        if (task.attachments?.some((file: TaskAttachment) => file.status === 'uploading')) throw new Error('请先完成附件上传');
+      },
       eraseLocal: async (task: TaskSession): Promise<void> => {
         if (isGlobalTask(task)) await LocalAgentRuntime.manager().forget(task.id);
         else AgentRuntime.manager().eraseLocalHistory(task.id);
-        const files = (task.attachments ?? []).concat(task.forkDraft?.originalAttachments ?? []);
-        for (const file of files) {
-          const shared = store.snapshot().tasks.some((other: TaskSession) => other.id !== task.id &&
-            ((other.attachments ?? []).concat(other.forkDraft?.originalAttachments ?? [])).some((item: TaskAttachment) => item.id === file.id));
-          if (!shared) await removeAttachment(file.id);
-        }
+        await removeUnsharedAttachments(task, store.snapshot().tasks.filter((other: TaskSession) => other.id !== task.id), removeAttachment);
       },
       release: (_task: TaskSession, workspaces: ProjectWorkspace[]) => releaseWorkspaces(workspaces)
-    });
+    };
   }
 }
