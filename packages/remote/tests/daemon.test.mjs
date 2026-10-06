@@ -122,6 +122,8 @@ test('atomic reconnect preserves a running task, offline output and tool progres
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const children=[];
  const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;}}});
  t.after(()=>daemon.close());
+ const toolStarts=[];const collect=event=>{if(event.type==='tool.started')toolStarts.push(event);};
+ daemon.store.on('event',collect);t.after(()=>daemon.store.off('event',collect));
  const params={sessionId:'active-session',cwd:root,title:'Resume existing work'};
  const first=await connect(daemon.paths.socket);t.after(()=>first.socket.destroy());await first.call('hello',{protocolVersion:3});
  await first.call('session.resume',params);
@@ -133,7 +135,7 @@ test('atomic reconnect preserves a running task, offline output and tool progres
  const restored=await second.call('session.resume',params);
  assert.equal(restored.snapshot.status,'running');assert.equal(restored.snapshot.activeRunId,accepted.runId);
  assert.equal(restored.snapshot.latestSeq,4);assert.equal(restored.snapshot.messages.find(message=>message.id==='answer').text,'continued offline');
- assert.deepEqual(restored.snapshot.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0],{type:'toolCall',toolCallId:'tool',toolName:'bash',status:'running',input:'{"command":"pwd"}'});
+ assert.deepEqual(restored.snapshot.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0],{type:'toolCall',toolCallId:'tool',toolName:'bash',status:'running',input:'{"command":"pwd"}',startedAt:toolStarts[0].time});
  assert.deepEqual(second.events,[]);
  assert.equal(children.length,1);assert.equal(children[0].sent.filter(item=>item.type==='start').length,1);
  const again=await second.call('session.resume',params);assert.deepEqual(again,restored);
@@ -146,6 +148,7 @@ test('atomic reconnect preserves a running task, offline output and tool progres
  assert.equal(completed.status,'idle');assert.equal(completed.messages.find(message=>message.id==='answer').text,'continued offline and resumed');
  assert.equal(completed.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0].status,'completed');
  assert.equal(completed.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0].output,root);
+ assert.equal(completed.messages.find(message=>message.id==='tool-'+accepted.runId+'-tool').content[0].startedAt,toolStarts[0].time);
  assert.deepEqual(second.events.map(event=>event.seq),[5,6,7,8]);
  assert.deepEqual(children[0].sent.map(item=>item.type),['start']);
  assert.equal(children.length,1);assert.equal(daemon.runs.active.size,0);

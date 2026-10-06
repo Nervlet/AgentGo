@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import { parseMarkdown } from '../src/index.js';
 import { loadEts } from '../../../tests/helpers/ets-loader.mjs';
 const { updateMarkdownBlocks, updateChatMessages } = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
-  { './ConversationPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets') }, { Observed: type => type });
+  { './ConversationPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets'),
+    '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') }, { Observed: type => type });
 const plain = blocks => blocks.flatMap(block => block.runs.map(run => run.text)).join('\n');
 
 test('headings, nested emphasis, inline code, links, references, quotes and breaks become native runs', () => {

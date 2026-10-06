@@ -25,7 +25,8 @@ function mockWorker(runId,send,prompt,abort=async()=>{}) {
 }
 
 test('Pi thinking, text, images and tools retain order through streaming, completion',async t=>{
-  const {root,store,runId,append}=fixture(t),events=[];
+  const {root,store,runId,append}=fixture(t),events=[],journalEvents=[];
+  const collect=event=>journalEvents.push(event);store.on('event',collect);t.after(()=>store.off('event',collect));
   const worker=mockWorker(runId,event=>{events.push(event);append(event.eventType,event.data);},async emit=>{
     emit({type:'message_start',message:{role:'assistant'}});
     emit({type:'message_update',assistantMessageEvent:{type:'thinking_delta',contentIndex:0,delta:'Plan: test-'}});
@@ -55,7 +56,8 @@ test('Pi thinking, text, images and tools retain order through streaming, comple
   assert.equal(snapshot.messages.length,2);
   assert.deepEqual(message.content.map(block=>block.type),['thinking','text','toolCall','image']);
   assert.equal(message.text,'Reading files');assert.equal(message.status,'completed');
-  assert.deepEqual(message.content[2],{type:'toolCall',toolCallId:'tool1',toolName:'bash',input:'{"command":"pwd"}',status:'completed',output:'/project'});
+  assert.deepEqual(message.content[2],{type:'toolCall',toolCallId:'tool1',toolName:'bash',input:'{"command":"pwd"}',status:'completed',output:'/project',
+    startedAt:journalEvents.find(event=>event.type==='tool.started').time});
   assert.equal(new EventStore(root).snapshot('s1').status,snapshot.status);
   const deltas=events.filter(event=>event.eventType==='message.delta');
   assert.equal(deltas.filter(event=>event.data.contentType==='thinking').map(event=>event.data.delta).join(''),'Plan: [redacted] safely');
