@@ -1,0 +1,7 @@
+{
+  "name": "@agentgo/plugin-web-access",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "pi-web-access": "0.36.0" }
+}

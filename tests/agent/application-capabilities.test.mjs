@@ -18,7 +18,7 @@ test('one capability manifest generates identical Pi and native definitions whil
   await syncApplicationCapabilities({ check: true });
   const tools = JSON.parse(await fs.readFile(path.join(root, 'packages/mobile-agent/src/tools.json'), 'utf8'));
   assert.deepEqual(tools, toPiToolDefinitions(manifest));
-  assert.deepEqual(tools.map(tool => tool.name), [...legacyNames.slice(0, 8), 'pin_session', ...legacyNames.slice(8), ...newNames, 'regenerate_session_title','discover_tools','find_targets','remote_exec','delegate_session','read_job','wait_jobs','cancel_job','list_mcp_servers','configure_mcp_server','list_directory','read_file','write_file','edit_file','create_directory','search_files','prepare_feedback']);
+  assert.deepEqual(tools.map(tool => tool.name), [...legacyNames.slice(0, 8), 'pin_session', ...legacyNames.slice(8), ...newNames, 'regenerate_session_title','discover_tools','find_targets','remote_exec','delegate_session','read_job','wait_jobs','cancel_job','list_mcp_servers','configure_mcp_server','list_directory','read_file','write_file','edit_file','create_directory','search_files','prepare_feedback','discover_plugin_tools','call_plugin_tool','read_plugin_tool']);
   const native = loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
   assert.deepEqual(copy(native.CAPABILITY_DEFINITIONS), manifest.capabilities);
   assert.equal(native.findCapabilityDefinition('write_machine_instructions').scope, 'target');
@@ -37,7 +37,7 @@ test('plugin contracts are flat, use discovered IDs and opaque string revisions,
     assert.match(capability.description, /不得猜测/);
     const properties = capability.inputSchema.properties;
     if (properties.expectedRevision) assert.equal(properties.expectedRevision.type, 'string');
-    if (properties.pluginId) assert.deepEqual(properties.pluginId.enum, ['get_plugin_config','configure_plugin'].includes(name) ? ['network-proxy','session-naming','cloudflare-tunnel'] : name === 'test_plugin_connection' ? ['network-proxy','cloudflare-tunnel'] : ['network-proxy']);
+    if (properties.pluginId) assert.deepEqual(properties.pluginId.enum, ['get_plugin_config','configure_plugin'].includes(name) ? ['network-proxy','session-naming','cloudflare-tunnel','web-access','browser-use'] : name === 'test_plugin_connection' ? ['network-proxy','cloudflare-tunnel'] : ['network-proxy']);
     if (properties.pluginId || name === 'list_plugins') assert.match(capability.description, /不返回|不能查询回显/);
   }
   const configure = manifest.capabilities.find(item => item.name === 'configure_plugin');

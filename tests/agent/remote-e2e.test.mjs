@@ -119,8 +119,10 @@ test('a different release using the current protocol is replaced through the idl
  await fs.cp(path.dirname(fileURLToPath(new URL('../../packages/remote/src/cli.mjs',import.meta.url))),oldSrc,{recursive:true});
  // The copied source uses the same installed runtime dependencies as a real release.
  await fs.symlink(fileURLToPath(new URL('../../packages/remote/node_modules',import.meta.url)),path.join(root,'old-release','packages','remote','node_modules'),'dir');
+ await fs.copyFile(fileURLToPath(new URL('../../packages/remote/package.json',import.meta.url)),path.join(root,'old-release','packages','remote','package.json'));
   // Keep packages/remote and root plugins aligned with the distributed runtime layout.
-  await fs.cp(fileURLToPath(new URL('../../plugins',import.meta.url)),path.join(root,'old-release','plugins'),{recursive:true});
+  await fs.cp(fileURLToPath(new URL('../../plugins',import.meta.url)),path.join(root,'old-release','plugins'),{recursive:true,
+    filter: value => !value.split(path.sep).some(part => ['.venv','__pycache__'].includes(part)) && !/\/packages\/(web-access|browser-use)\/node_modules(?:\/|$)/.test(value)});
  const daemonFile=path.join(oldSrc,'daemon.mjs');const daemonSource=await fs.readFile(daemonFile,'utf8');
  assert.ok(daemonSource.includes("export const VERSION = '"+VERSION+"';"));
  await fs.writeFile(daemonFile,daemonSource.replace("export const VERSION = '"+VERSION+"';","export const VERSION = '0.1.1';"));

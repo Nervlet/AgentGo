@@ -1,4 +1,5 @@
 import { McpService } from '../../mcp/McpService';
+import { CuratedPluginRuntime } from '../../plugins/CuratedPluginRuntime';
 import { McpHttp } from '../../mcp/McpHttp';
 import { MachineInstructionsRuntime } from '../../instructions/MachineInstructionsRuntime';
 import { resolveInstructionsTarget } from '../../instructions/MachineInstructionsModels';
@@ -439,7 +440,8 @@ export class LocalAgentRuntime {
   private event(session: LocalSession, runId: string, type: string, data: AgentEventData): void {
     const event: AgentEvent = { sessionId: session.record.taskId, runId: session.record.resume?.originRunId ?? session.snapshot.activeRunId ?? runId, seq: session.snapshot.latestSeq + 1, type, time: new Date().toISOString(), data };
     session.snapshot = applyAgentEvent(session.snapshot, event);
-    if (!session.snapshot.activeRunId) session.runId = '';
+    if (type === 'run.started' || type === 'run.resumed') CuratedPluginRuntime.beginSession(session.record.taskId);
+    if (!session.snapshot.activeRunId) { session.runId = ''; CuratedPluginRuntime.releaseSession(session.record.taskId); }
   }
   private interrupt(session: LocalSession, message: string): void {
     const runId = session.runId; if (!runId) return;
@@ -520,7 +522,7 @@ export class LocalAgentRuntime {
           if (receipt) throw new Error('MCP 工具已有执行回执，请查询结果，不可重复执行');
           receipt = { id: packet.toolCallId, state: 'started' }; session.record.receipts.push(receipt);
         } else {
-          if (!receipt || receipt.state !== 'started' || typeof packet.result !== 'string' || packet.result.length > 128000) throw new Error('MCP 结果无效');
+          if (!receipt || receipt.state !== 'started' || typeof packet.result !== 'string' || packet.result.length > 900000) throw new Error('MCP 结果无效');
           receipt.state = 'completed'; receipt.result = packet.result; receipt.error = packet.error === true;
         }
         this.store.save(session.record); await reply();

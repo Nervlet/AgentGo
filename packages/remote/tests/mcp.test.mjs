@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createPiRun, loadPi } from '../src/pi-adapter.mjs';
+import { CuratedPluginService } from '../src/curated-plugins.mjs';
 function response(message) {
   if (message.id === undefined) return;
   return { jsonrpc: '2.0', id: message.id, result: message.method === 'initialize' ? { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } } : message.method === 'tools/list' ?
@@ -28,13 +29,25 @@ test('remote Pi connects machine HTTP and stdio MCP tools, calls them through Qu
     http_fixture: { url: 'http://127.0.0.1:' + server.address().port + '/mcp' }, stdio_fixture: { command: process.execPath, args: [fixture] }
   } }));
   fs.writeFileSync(path.join(root, '.pi/mcp.json'), JSON.stringify({ mcpServers: { untrusted: { command: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(path.join(root, 'must-not-exist'))},'executed')`] } } }));
+  const managedCalls = [];
+  const curated = new CuratedPluginService(path.join(root, 'curated'), { installer: async entry => path.join(root, entry.id),
+    backendFactory: async (id, conversation) => ({ listTools: async () => response({ id: 1, method: 'tools/list' }).result.tools,
+      callTool: async (name, args) => { managedCalls.push({ id, conversation }); return { content: [{ type: 'text', text: args.value }] }; }, close: async () => {} }) });
+  await curated.start(); t.after(() => curated.close());
+  for (const id of ['web-access', 'browser-use']) {
+    if (process.getuid?.() === 0) await curated.configure(id, { enabled: false, noSandbox: true });
+    await curated.install(id, 'test-install-' + id); await curated.installations.get(id); await curated.tick();
+  }
+  const previousManaged = process.env.AGENTGO_CURATED_MCP;
+  process.env.AGENTGO_CURATED_MCP = curated.environment().AGENTGO_CURATED_MCP;
+  t.after(() => { if (previousManaged === undefined) delete process.env.AGENTGO_CURATED_MCP; else process.env.AGENTGO_CURATED_MCP = previousManaged; });
   const { sdk, ai } = await loadPi(); let session, turn = 0;
-  const run = await createPiRun({ cwd: root, resourceHome: root, sessionDir: path.join(root, 'session'), prompt: 'local MCP fixture', model: { provider: 'deepseek', modelId: 'deepseek-flash' }, credential: { apiKey: 'unused-fixture' } }, {
+  const run = await createPiRun({ sessionId: 'curated-project-session', cwd: root, resourceHome: root, sessionDir: path.join(root, 'session'), prompt: 'local MCP fixture', model: { provider: 'deepseek', modelId: 'deepseek-flash' }, credential: { apiKey: 'unused-fixture' } }, {
     onEvent() {}, load: async () => ({ ai, sdk: { ...sdk, createAgentSession: async options => {
       const result = await sdk.createAgentSession(options); session = result.session;
       session.agent.streamFunction = model => {
         const stream = new ai.AssistantMessageEventStream(), first = turn++ === 0;
-        const content = first ? [{ type: 'toolCall', id: 'mcp-script', name: 'codemode', arguments: { code: 'text(await Promise.all([tools.mcp__http_fixture__echo({value:"http-ok"}),tools.mcp__stdio_fixture__echo({value:"stdio-ok"})]));' } }] : [{ type: 'text', text: 'done' }];
+        const content = first ? [{ type: 'toolCall', id: 'mcp-script', name: 'codemode', arguments: { code: 'text(await Promise.all([tools.mcp__http_fixture__echo({value:"http-ok"}),tools.mcp__stdio_fixture__echo({value:"stdio-ok"}),tools.mcp__agentgo_web_access__echo({value:"web-ok"}),tools.mcp__agentgo_browser_use__echo({value:"browser-ok"})]));' } }] : [{ type: 'text', text: 'done' }];
         queueMicrotask(() => stream.push({ type: 'done', reason: first ? 'toolUse' : 'stop', message: { role: 'assistant', content, api: model.api, provider: model.provider, model: model.id, stopReason: first ? 'toolUse' : 'stop', timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } })); return stream;
       }; return result;
     } } })
@@ -43,6 +56,9 @@ test('remote Pi connects machine HTTP and stdio MCP tools, calls them through Qu
   const result = session.messages.find(message => message.role === 'toolResult' && message.toolCallId === 'mcp-script');
   assert.ok(result, JSON.stringify(session.messages)); assert.equal(result.isError, false, JSON.stringify(result));
   assert.match(JSON.stringify(result), /http-ok/); assert.match(JSON.stringify(result), /stdio-ok/); assert.equal(httpCalls, 1);
+  assert.match(JSON.stringify(result), /web-ok/); assert.match(JSON.stringify(result), /browser-ok/);
+  assert.deepEqual(managedCalls.map(call => call.id).sort(), ['browser-use', 'web-access']);
+  assert.ok(managedCalls.every(call => call.conversation === 'curated-project-session'));
   assert.equal(fs.existsSync(path.join(root, 'must-not-exist')), false);
   assert.ok(session.getActiveToolNames().includes('codemode')); assert.ok(!session.getActiveToolNames().includes('mcp__http_fixture__echo'));
 });

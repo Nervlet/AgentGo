@@ -1,6 +1,8 @@
 import { CloudflareRuntime } from '../cloudflare/CloudflareRuntime';
 import { CloudflarePublicConfig } from '../cloudflare/CloudflareModels';
 import { SessionNamingPreferences } from './SessionNamingPreferences';
+import { CuratedPluginRuntime } from '../plugins/CuratedPluginRuntime';
+import { CuratedPluginState, isCuratedPlugin } from '../plugins/CuratedPluginModels';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { NetworkProxyRuntime } from '../network/NetworkProxyRuntime';
@@ -19,6 +21,7 @@ export class BuiltinPluginSummary {
   targets: PluginTarget[] = [];
 }
 export class PluginSnapshot {
+  curated?: CuratedPluginState;
   cloudflare?: CloudflarePublicConfig;
   pluginId: string = 'network-proxy';
   targetId: string = 'local';
@@ -38,13 +41,14 @@ type PluginListener = (snapshot: PluginSnapshot) => void;
 /** Shared application boundary for settings and Agent tools; secrets never leave it on reads. */
 export class PluginService {
   private static hosts: HostProfile[] = [];
-  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CloudflareRuntime.configure(context); }
+  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CloudflareRuntime.configure(context); CuratedPluginRuntime.configure(context); }
   static setHosts(hosts: HostProfile[]): void {
     PluginService.hosts = hosts.map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name,
       hostname: host.hostname, port: host.port, username: host.username, authentication: host.authentication,
       credentialId: host.credentialId, removed: host.removed }));
     NetworkProxyRuntime.setHosts(PluginService.hosts);
     CloudflareRuntime.setHosts(PluginService.hosts);
+    CuratedPluginRuntime.setHosts(PluginService.hosts);
   }
   static list(): Promise<BuiltinPluginSummary[]> {
     const targets: PluginTarget[] = [{ targetId: 'local', name: '本机 · AgentGo', kind: 'local' }];
@@ -57,6 +61,9 @@ export class PluginService {
       targets: [{targetId: 'local', name: '全部会话 · App 统一设置', kind: 'app'}] });
     plugins.push({ id: 'cloudflare-tunnel', name: 'Cloudflare Tunnel', description: '按 SSH 连接使用 Cloudflare Access 隧道；Service Token 仅在 App 安全表单配置',
       targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') });
+    ['web-access', 'browser-use'].forEach((id: string): void => { plugins.push({ id, name: id === 'web-access' ? 'Web Access' : 'Browser Use',
+      description: id === 'web-access' ? '精选第三方插件：网页搜索、正文提取和结果分页' : '精选第三方插件：本地无头浏览器、按会话保存登录状态',
+      targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') }); });
     return Promise.resolve(plugins);
   }
   static subscribe(listener: PluginListener): () => void {
@@ -65,9 +72,11 @@ export class PluginService {
     const stopCloudflare = CloudflareRuntime.service().subscribe((target: string, value: CloudflarePublicConfig): void => {
       listener(PluginService.cloudflareSnapshot(target, value));
     });
-    return () => { stopNetwork(); stopNaming(); stopCloudflare(); };
+    const stopCurated = CuratedPluginRuntime.subscribe((target: string, value: CuratedPluginState): void => listener(PluginService.curatedSnapshot(target, value)));
+    return () => { stopNetwork(); stopNaming(); stopCloudflare(); stopCurated(); };
   }
   static async get(pluginId: string, targetId: string, refresh: boolean = false): Promise<PluginSnapshot> {
+    if (isCuratedPlugin(pluginId)) return PluginService.curatedSnapshot(targetId, await CuratedPluginRuntime.status(pluginId, targetId));
     if (pluginId === 'session-naming') { PluginService.validateNamingTarget(targetId); return PluginService.namingSnapshot(); }
     if (pluginId === 'cloudflare-tunnel') return PluginService.cloudflareSnapshot(targetId, await CloudflareRuntime.service().get(targetId));
     PluginService.validate(pluginId, targetId);
@@ -77,6 +86,7 @@ export class PluginService {
     return (await PluginService.get(pluginId, targetId, refresh)).status.nodes;
   }
   static configure(pluginId: string, targetId: string, patch: NetworkProxyPatch, expectedRevision?: string): Promise<PluginOperationResult> {
+    if (isCuratedPlugin(pluginId)) return PluginService.configureCurated(pluginId, targetId, patch, expectedRevision);
     if (pluginId === 'cloudflare-tunnel') return PluginService.configureCloudflare(targetId, patch, expectedRevision);
     if (pluginId === 'session-naming') {
       try {
@@ -102,6 +112,21 @@ export class PluginService {
   static test(pluginId: string, targetId: string, expectedRevision?: string): Promise<PluginOperationResult> {
     if (pluginId === 'cloudflare-tunnel') return PluginService.testCloudflare(targetId, expectedRevision);
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.testView(targetId, PluginService.parseRevision(expectedRevision)));
+  }
+  private static curatedSnapshot(target: string, state: CuratedPluginState): PluginSnapshot {
+    return { pluginId: state.id, targetId: target, targetName: PluginService.hosts.find((host: HostProfile): boolean => host.id === target)?.name ?? 'SSH 机器',
+      revision: state.revision, curated: state, config: { enabled: state.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
+      status: { state: state.state, message: state.message, version: state.version, updatedAt: state.checkedAt, node: '', nodes: [] } };
+  }
+  private static async configureCurated(id: string, target: string, patch: NetworkProxyPatch, revision?: string): Promise<PluginOperationResult> {
+    let snapshot = new PluginSnapshot();
+    try {
+      snapshot = await PluginService.get(id, target);
+      if (patch.enabled === undefined || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined)
+        throw new Error('精选插件工具只支持启用开关；安装、更新和浏览器沙箱设置请在插件页操作');
+      const state = await CuratedPluginRuntime.save(id, target, { enabled: patch.enabled }, revision ?? snapshot.revision);
+      return { applied: true, errorCode: '', message: state.enabled ? '插件已启用' : '插件已停用', snapshot: PluginService.curatedSnapshot(target, state) };
+    } catch (error) { return { applied: false, errorCode: 'CONFIGURATION_FAILED', message: (error as Error).message, snapshot }; }
   }
   private static cloudflareSnapshot(target: string, value: CloudflarePublicConfig): PluginSnapshot {
     return { pluginId: 'cloudflare-tunnel', targetId: target, targetName: PluginService.hosts.find((host: HostProfile): boolean => host.id === target)?.name ?? 'SSH 机器',

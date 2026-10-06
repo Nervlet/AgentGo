@@ -371,7 +371,9 @@
           "enum": [
             "network-proxy",
             "session-naming",
-            "cloudflare-tunnel"
+            "cloudflare-tunnel",
+            "web-access",
+            "browser-use"
           ],
           "description": "查询返回的插件 ID。cloudflare-tunnel 仅支持 SSH 目标；公开信息不包含 Service Token。"
         }
@@ -402,7 +404,9 @@
           "enum": [
             "network-proxy",
             "session-naming",
-            "cloudflare-tunnel"
+            "cloudflare-tunnel",
+            "web-access",
+            "browser-use"
           ],
           "description": "查询返回的插件 ID。cloudflare-tunnel 仅允许修改 enabled，域名和 Service Token 必须在 App 安全表单配置，不向用户索要凭据到聊天中。"
         },
@@ -1101,6 +1105,96 @@
       },
       "required": [
         "content"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "discover_plugin_tools",
+    "description": "发现指定 SSH 机器上已启用的 Web Access / Browser Use 网页搜索和浏览器 MCP 工具；下一段 Codemode 脚本可搜索、调用。",
+    "group": "plugins",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "pluginId": {
+          "type": "string",
+          "enum": [
+            "web-access",
+            "browser-use"
+          ]
+        }
+      },
+      "required": [
+        "targetId",
+        "pluginId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "call_plugin_tool",
+    "description": "调用已发现的精选插件 MCP 工具，返回 jobId。必须用 read_plugin_tool 查询完成和结果；断线后不可重复下发。",
+    "group": "plugins",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "pluginId": {
+          "type": "string",
+          "enum": [
+            "web-access",
+            "browser-use"
+          ]
+        },
+        "toolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "argumentsJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64000
+        }
+      },
+      "required": [
+        "targetId",
+        "pluginId",
+        "toolName",
+        "argumentsJson"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_plugin_tool",
+    "description": "读取当前全局会话在指定机器上的插件任务；completed 的 resultJson 是 MCP 原始结果，截图会作为图片提供给模型。",
+    "group": "plugins",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "jobId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "targetId",
+        "jobId"
       ],
       "additionalProperties": false
     }

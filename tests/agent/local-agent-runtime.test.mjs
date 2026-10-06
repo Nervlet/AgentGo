@@ -19,6 +19,7 @@ function harness(initial=new Map(), durableViews=new Map()) {
     '../../instructions/MachineInstructionsModels':{resolveInstructionsTarget:()=>({targetId:'local'})},
     '../AgentState':state,'./LocalAgentProjection':loadEts('entry/src/main/ets/core/agent/local/LocalAgentProjection.ets'),'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalDurableStorage':{LocalDurableStorage:class{async closeAll(){}async remove(){}async request(){return '';}}},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
     '../../mcp/McpService':{McpService:{manager:()=>({list:async()=>[]})}},
+    '../../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{beginSession(){},releaseSession(){}}},
     '../../mcp/McpHttp':{McpHttp:class {cancelRun(){}cancel(){}}},
     './LocalToolScheduler':loadEts('entry/src/main/ets/core/agent/local/LocalToolScheduler.ets'),
     '../../application/CapabilityDefinitions':loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets'),

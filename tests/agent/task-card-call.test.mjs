@@ -15,6 +15,7 @@ function harness() {
     '../app/AppZoomRuntime': { AppZoomRuntime: { configure: noop } },
     '../app/MembershipRuntime': { MembershipRuntime: { configure: noop } },
     '../core/network/NetworkProxyRuntime': { NetworkProxyRuntime: { configure: noop } },
+    '../core/plugins/CuratedPluginRuntime': { CuratedPluginRuntime: { dispose: noop } },
     '../app/ApplicationRuntime': {}, '../features/workspace/service/RemoteWorkspaceRuntime': {},
     '../core/credentials/CredentialRuntime': {}, '../core/agent/AgentAccountRuntime': {}, '../app/WorkbenchWindowController': {},
     '../core/application/TaskSurfaceNavigation': loadEts('entry/src/main/ets/core/application/TaskSurfaceNavigation.ets')

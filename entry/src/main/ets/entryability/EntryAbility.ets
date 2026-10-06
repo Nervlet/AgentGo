@@ -20,6 +20,7 @@ import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
 import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
 import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
 import { NetworkProxyRuntime } from '../core/network/NetworkProxyRuntime';
+import { CuratedPluginRuntime } from '../core/plugins/CuratedPluginRuntime';
 import { taskSurfaceRequestId, taskSurfaceEditRequestId, taskSurfaceListRequest, taskCardRefreshRequest } from '../core/application/TaskSurfaceNavigation';
 
 const DOMAIN = 0x0000;
@@ -93,6 +94,7 @@ export default class EntryAbility extends UIAbility {
     AgentAccountRuntime.cancelChatGptLogin();
     ApplicationRuntime.dispose();
     NetworkProxyRuntime.dispose();
+    CuratedPluginRuntime.dispose();
     RemoteWorkspaceRuntime.dispose();
     WorkbenchWindowController.detach();
     AppZoomRuntime.detach();

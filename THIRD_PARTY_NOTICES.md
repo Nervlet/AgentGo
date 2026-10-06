@@ -45,6 +45,24 @@ The optional Pi package is organized under `plugins/packages/network-proxy`. Its
 
 The phone runtime embeds Mihomo outbound adapters in `libagentgo_mihomo.so`; the app-owned HTTP/CONNECT listener exposes only an authenticated loopback endpoint. Exact source archives and SHA-256 values are recorded in `scripts/mihomo-native-lock.json`. Build with `node scripts/prepare-mihomo-native.mjs`. The isolated [Go toolchain fork](https://github.com/jgowdy/go/tree/1a087d05b5cf9573876b18812d8d5516f16bbe57) adds ARM64 general-dynamic TLS required by the OHOS musl loader. Go is BSD-3-Clause; its full license is bundled in `rawfile/licenses/go-native-proxy.txt`. No third-party application UI or VPN service code is included.
 
+## Curated third-party web plugins
+
+The optional Web Access MCP CLI is `pi-web-access` 0.36.0, MIT, copyright (c) 2025
+Nico Bailon; [upstream](https://github.com/nicobailon/pi-web-access).
+The optional Browser Use MCP server is `browser-use` 0.13.10, MIT, copyright (c)
+2024 Gregor Zunic; [upstream](https://github.com/browser-use/browser-use).
+Full notices are retained in `plugins/licenses/` and curated publication assets.
+The npm and Python dependency versions and hashes are recorded in their package
+lock and `uv.lock`; downloaded packages preserve their upstream license files.
+These optional engines execute on the selected SSH host, outside the HAP.
+
+Browser installation downloads official uv 0.12.23 (MIT or Apache-2.0), managed
+Python 3.12, and Google Chrome for Testing 154.0.8037.92 from pinned official
+locations. `plugins/browser-assets.json` records archive hashes and platform
+paths. These archives are fetched separately on demand and retain their upstream
+notices. AgentGo's thin launcher sets profile/process options without changing the
+upstream browser automation implementation.
+
 ## Plugin icons
 
 Plugin marks use the unmodified `globe-simple`, `text-aa` and `puzzle-piece` duotone SVGs from [Phosphor Icons](https://github.com/phosphor-icons/core/tree/2b75f3ad12b420c9504ef05df8d2564a28f8500e), pinned to commit `2b75f3ad12b420c9504ef05df8d2564a28f8500e`. They are bundled as `plugin_network_proxy.svg`, `plugin_session_naming.svg` and `plugin_generic.svg`; ArkUI applies the App accent color while preserving the original geometry and duotone opacity. MIT license, copyright (c) 2023 Phosphor Icons; full notice: `rawfile/licenses/phosphor-icons.txt` inside the HAP.

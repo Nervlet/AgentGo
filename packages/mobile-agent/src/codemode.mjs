@@ -13,6 +13,21 @@ export function createCodemode({ catalog, invoke, loadStore, saveStore, sandboxF
   return { ...codemodeDefinition, executionMode: 'sequential', async execute(_id, { code }, signal) {
     const store = await loadStore();
     let count = 0;
+    const images = [];
+    function captureImages(value) {
+      if (!value || typeof value !== 'object') return value;
+      if (typeof value.resultJson === 'string') {
+        try { value = { ...value, result: captureImages(JSON.parse(value.resultJson)), resultJson: undefined }; } catch {}
+      }
+      if (!Array.isArray(value.content)) return value;
+      return { ...value, content: value.content.map(block => {
+        if (block.type !== 'image') return block;
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(block.mimeType) || typeof block.data !== 'string' ||
+            block.data.length > 900000 || images.length >= 3 || !/^[A-Za-z0-9+/]*={0,2}$/.test(block.data)) return { type: 'text', text: '图片超过限制，请缩小截图范围' };
+        images.push({ type: 'image', mimeType: block.mimeType, data: block.data });
+        return { type: 'image', mimeType: block.mimeType, imageIndex: images.length - 1 };
+      }) };
+    }
     const definitions = catalog();
     const loaded = new Set();
     const pending = new Set();
@@ -26,7 +41,7 @@ export function createCodemode({ catalog, invoke, loadStore, saveStore, sandboxF
         pending.add(call);
         try {
           const result = await call;
-          try { return JSON.parse(result); } catch { return result; }
+          try { return captureImages(JSON.parse(result)); } catch { return result; }
         } finally { pending.delete(call); }
       }
     }));
@@ -55,7 +70,7 @@ export function createCodemode({ catalog, invoke, loadStore, saveStore, sandboxF
       const text = JSON.stringify({ ok: execution.ok && !unfinished, output: execution.output,
         value: execution.ok ? execution.value : undefined, calls: execution.calls,
         error: unfinished ? '有工具尚未返回。先查询当前状态，不要重复执行脚本。' : execution.ok ? undefined : execution.error.message });
-      result = { content: [{ type: 'text', text: text.length <= 128000 ? text : '脚本输出超过 128 KB。请查询已执行工具的结果，并缩小输出范围；不要重复修改。' }],
+      result = { content: [{ type: 'text', text: text.length <= 128000 ? text : '脚本输出超过 128 KB。请查询已执行工具的结果，并缩小输出范围；不要重复修改。' }, ...images],
         details: {}, isError: !execution.ok || unfinished > 0 };
     } catch (error) {
       result = { content: [{ type: 'text', text: error.message || '脚本执行失败，请先查询操作结果' }], details: {}, isError: true };

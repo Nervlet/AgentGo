@@ -34,3 +34,13 @@ test('stopping a CPU loop terminates its worker and a subsequent script still wo
   assert.equal((await result).isError, true);
   assert.equal((await h.tool.execute('next', { code: 'text(42)' })).isError, false);
 });
+test('MCP and durable plugin screenshots reach the model as image blocks without copying base64 into the sandbox output', async () => {
+  const data = 'iVBORw0KGgo=';
+  for (const result of [{ content: [{ type: 'image', mimeType: 'image/png', data }] },
+    { jobId: 'fixture', state: 'completed', resultJson: JSON.stringify({ content: [{ type: 'image', mimeType: 'image/png', data }] }) }]) {
+    const h = harness(async () => JSON.stringify(result));
+    const output = await h.tool.execute('image', { code: 'await tool_search({query:"read_item"}); text(await tools.read_item({id:"screenshot"}));' });
+    assert.equal(output.isError, false); assert.equal(output.content[1].type, 'image'); assert.equal(output.content[1].data, data);
+    assert.ok(!output.content[0].text.includes(data)); assert.match(output.content[0].text, /imageIndex/);
+  }
+});

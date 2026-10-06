@@ -1,5 +1,6 @@
 import { ApplicationJobOutput } from '../application/ApplicationJobModels';
 import { NetworkProxyConfig } from '../network/NetworkProxyModels';
+import { CuratedPluginConfig, CuratedPluginState, CuratedToolDefinition, CuratedToolJob } from '../plugins/CuratedPluginModels';
 export interface AgentImageInput { path: string; mimeType: string; }
 export interface AgentToolDiff { path: string; patch: string; added: number; removed: number; truncated: boolean; }
 export interface AgentResource { id: string; kind: 'skill' | 'prompt'; name: string; description: string; path: string; command: string; }
@@ -18,6 +19,7 @@ export interface AgentParams {
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
   pluginId?: string; config?: NetworkProxyConfig; node?: string;
+  curatedConfig?: CuratedPluginConfig; toolName?: string; argumentsJson?: string; leaseActive?: boolean;
 }
 export interface AgentError { code: string; message: string; }
 export type AgentMessageStatus = 'streaming' | 'completed' | 'failed' | 'interrupted';
@@ -63,6 +65,7 @@ export interface AgentSnapshot {
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  curatedPlugin?: CuratedPluginState; curatedPlugins?: CuratedPluginState[]; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
   title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];

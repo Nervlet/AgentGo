@@ -1,0 +1,27 @@
+name: Publish curated plugins
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: curated-plugin-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.0
+      - run: npm ci --prefix packages/remote --ignore-scripts
+      - run: npm ci --prefix scripts/ci --ignore-scripts
+      - name: Verify approved catalog and publication
+        run: |
+          node scripts/prepare-curated-catalog.mjs
+          git diff --exit-code -- plugins/catalog.json
+          node --test packages/remote/tests/curated-plugins.test.mjs tests/ci/curated-publication.test.mjs
+      - name: Publish immutable plugin assets, then update catalog
+        env:
+          RUNTIME_GITHUB_TOKEN: ${{ secrets.RUNTIME_GITHUB_TOKEN }}
+        run: node scripts/ci/publish-curated-plugins.mjs --publish

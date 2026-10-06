@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "adapter": 1,
+  "plugins": [
+    {
+      "id": "web-access",
+      "name": "Web Access",
+      "upstream": "https://github.com/nicobailon/pi-web-access",
+      "upstreamVersion": "0.36.0",
+      "files": {
+        "package.json": {
+          "sha256": "cf084781562b861db550ddcd82cae436711f7d6e09cdcf045a2db6a15de00d25",
+          "size": 153
+        },
+        "package-lock.json": {
+          "sha256": "bd737f876126180a39fd026c9139e06fb0ac470d2a2f03c9cb8b02ddb14fa305",
+          "size": 106076
+        }
+      },
+      "version": "0.1.0",
+      "adapter": 1,
+      "minRuntime": "0.1.29",
+      "releaseNotes": "搜索、网页提取与结果分页；使用上游标准 MCP。"
+    },
+    {
+      "id": "browser-use",
+      "name": "Browser Use",
+      "upstream": "https://github.com/browser-use/browser-use",
+      "upstreamVersion": "0.13.10",
+      "files": {
+        "package.json": {
+          "sha256": "08d49e6ae4d46031cb41fe6f6906c9542132657b7c755369da789208f7d14bd3",
+          "size": 105
+        },
+        "pyproject.toml": {
+          "sha256": "fb9cac36db1ecc4f01551a70572a12eaf740b801316b08253f29bb6573a1001b",
+          "size": 135
+        },
+        "uv.lock": {
+          "sha256": "ec1f4ffc2ce0eb1fbccd4e24119021a4129419b23f1165338d71ee383c346c83",
+          "size": 332921
+        },
+        "server.py": {
+          "sha256": "cf110523b5949f997893a330647c514ffbf0ece671e487a43f21e0cadd4d5b41",
+          "size": 2424
+        }
+      },
+      "version": "0.1.1",
+      "adapter": 1,
+      "minRuntime": "0.1.29",
+      "releaseNotes": "关闭自动下载浏览器扩展，保持固定依赖；本地无头浏览器与会话 profile 使用上游标准 MCP。",
+      "platforms": {
+        "darwin-arm64": {
+          "uv": {
+            "version": "0.12.23",
+            "url": "https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-apple-darwin.tar.gz",
+            "sha256": "50487ae565ccd96e499056b4674d438f4c53170202617b4c759defe0c6a1b544"
+          },
+          "chrome": {
+            "version": "154.0.8037.92",
+            "url": "https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.92/mac-arm64/chrome-mac-arm64.zip",
+            "sha256": "b62e904b6571c5ff5108ed7812cf93ac6d1c4027f10ae47ac34d8e229ed88001",
+            "executable": "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+          }
+        },
+        "linux-x64": {
+          "uv": {
+            "version": "0.12.23",
+            "url": "https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-unknown-linux-gnu.tar.gz",
+            "sha256": "9167d72b3319674b6303c4cbe071854bba13ebdf3d76b1a7cbdc175471fb66d6"
+          },
+          "chrome": {
+            "version": "154.0.8037.92",
+            "url": "https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.92/linux64/chrome-linux64.zip",
+            "sha256": "ff43322f335e436b2f4dcdfeeec5db032299e335a7e8c1c618b326e100ce8732",
+            "executable": "chrome-linux64/chrome"
+          }
+        }
+      }
+    }
+  ]
+}

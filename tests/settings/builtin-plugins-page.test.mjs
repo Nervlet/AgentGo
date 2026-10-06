@@ -17,6 +17,8 @@ function harness(initial={}, cloudflareSaved={}) {
   '../storage/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
  });
  const {PluginService:service}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
+  '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{configure(){},setHosts(){},subscribe:()=>()=>{}}},
+  '../plugins/CuratedPluginModels':{isCuratedPlugin:id=>['web-access','browser-use'].includes(id)},
   '../cloudflare/CloudflareRuntime':{CloudflareRuntime:cloudflare.runtime},
   './SessionNamingPreferences':{SessionNamingPreferences},
   '../network/NetworkProxyRuntime':{NetworkProxyRuntime:runtime.runtime},'../network/NetworkProxyModels':models

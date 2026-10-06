@@ -12,7 +12,7 @@ import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
-export const VERSION = '0.1.28';
+export const VERSION = '0.1.29';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -44,9 +44,10 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
     store=new EventStore(paths.data);store.recoverInterrupted();
-    plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>runs?.isBusy()??false});
+    plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>(runs?.isBusy()??false)||(commands?.isBusy()??false)});
     runs=new RunService(store,{...runOptions,resourceHome:scope.resourceHome,pluginEnvironment:()=>plugins.environment()});
     commands=new CommandJobService(paths.data,{environment:()=>plugins.environment()});
+    await plugins.start();
     titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
@@ -67,7 +68,8 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'hello':
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+            case 'plugins.curated.status':case 'plugins.curated.check':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;
@@ -106,7 +108,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
             case 'server.shutdownIfIdle':
-              if(runs.isBusy()||commands.isBusy())fail('UPGRADE_BUSY','远端有运行中的任务，空闲后再更新');
+              if(runs.isBusy()||commands.isBusy()||plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation)fail('UPGRADE_BUSY','远端有运行中的任务或插件安装，空闲后再更新');
               closing=true;result={stopping:true};break;
             default:fail('METHOD_NOT_FOUND','远端不支持此操作');
           }

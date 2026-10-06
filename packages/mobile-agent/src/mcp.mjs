@@ -27,7 +27,7 @@ export function createPhoneMcp(send, scope, servers = []) {
             async call(args, signal) {
               const result = await client.callTool(tool.name, args, { signal, timeoutMs: 60000 });
               const text = JSON.stringify(result);
-              if (text.length > 128000) throw new Error('MCP 返回过大，请缩小查询范围；不要重复修改');
+              if (text.length > 900000) throw new Error('MCP 返回过大，请缩小查询范围；不要重复修改');
               return text;
             } });
         }

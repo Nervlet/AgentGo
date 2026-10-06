@@ -4,6 +4,7 @@ import { ApplicationJobOperations } from './ApplicationJobModels';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { validateCapabilityArgs } from './CapabilityValidation';
 import { PluginService, PluginOperationResult } from './PluginService';
+import { CuratedPluginRuntime } from '../plugins/CuratedPluginRuntime';
 import { NetworkProxyPatch, NetworkProxyMode } from '../network/NetworkProxyModels';
 import { MachineInstructionsRuntime } from '../instructions/MachineInstructionsRuntime';
 import { resolveInstructionsTarget } from '../instructions/MachineInstructionsModels';
@@ -106,6 +107,10 @@ export class ApplicationService {
       return this.context.localFiles(name, args);
     }
     if(name==='discover_tools')return discoverTools(args);
+    if (name === 'discover_plugin_tools') return JSON.stringify({ targetId: args.targetId, pluginId: args.pluginId,
+      tools: await CuratedPluginRuntime.tools(args.pluginId!, args.targetId!, sourceId) });
+    if (name === 'call_plugin_tool') return JSON.stringify(await CuratedPluginRuntime.call(args.pluginId!, args.targetId!, sourceId, args.toolName!, args.argumentsJson!, operationId));
+    if (name === 'read_plugin_tool') return JSON.stringify(await CuratedPluginRuntime.read(args.targetId!, sourceId, args.jobId!));
     if(name==='list_mcp_servers')return JSON.stringify(await McpService.manager().list());
     if(name==='configure_mcp_server') {
       await McpService.manager().save({id:args.serverId,name:args.name!,url:args.url!,enabled:args.enabled!,revision:args.expectedRevision});

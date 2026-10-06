@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 
-export const VERSION = '0.1.28';
+export const VERSION = '0.1.29';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -51,6 +51,9 @@ export function validateLock(pkg, lock) {
   if (lock.packages['node_modules/' + SDK]?.version !== pinned) throw Error('Locked Pi SDK is missing or does not match package.json');
   for (const [location, entry] of Object.entries(lock.packages)) {
     if (!location) continue;
+    // npm's own dependency tree is shipped inside its integrity-checked tarball.
+    // These lock records deliberately have no separate registry tarball.
+    if (location.startsWith('node_modules/npm/node_modules/') && !location.split('/').includes('..') && entry.inBundle === true && !entry.link && entry.version && lock.packages['node_modules/npm']?.integrity) continue;
     if (!location.startsWith('node_modules/') || location.split('/').includes('..') || entry.link || !entry.version ||
         !/^https:\/\//.test(entry.resolved || '') || !/^sha(256|384|512)-[A-Za-z0-9+/]+=*$/.test(entry.integrity || ''))
       throw Error('Lock entry requires an immutable HTTPS tarball and integrity: ' + location);
@@ -266,7 +269,7 @@ export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'pack
   const walk=async(dir,relative)=>{
     for(const name of (await fs.readdir(dir)).sort()) {
       const absolute=path.join(dir,name),next=relative+'/'+name,info=await fs.lstat(absolute);
-      if(name==='node_modules')continue;
+      if(['node_modules','.venv','__pycache__'].includes(name))continue;
       if(info.isDirectory()) await walk(absolute,next);
       else if(info.isFile()) await include(next,absolute);
       else throw Error('Remote source must contain only regular files/directories: '+next);
@@ -384,12 +387,16 @@ export async function prepare(options) {
       await auditDependencies(path.join(remote,'node_modules'),platform,sdkVersion);
       const pluginSource=path.join(repo,'plugins');
       const pluginDestination=path.join(bundle,'plugins');
-      await fs.cp(pluginSource,pluginDestination,{recursive:true,filter:sourcePath=>!sourcePath.split(path.sep).includes('node_modules')});
+      await fs.cp(pluginSource,pluginDestination,{recursive:true,filter:sourcePath=>!sourcePath.split(path.sep).some(part=>['node_modules','.venv','__pycache__'].includes(part))});
       for(const name of await fs.readdir(path.join(pluginDestination,'packages'))) {
         const plugin=path.join(pluginDestination,'packages',name);
         if(!(await fs.stat(plugin)).isDirectory())continue;
         const packageFile=path.join(plugin,'package.json');
         try {await fs.access(packageFile);}catch{continue;}
+        // Curated MCP engines install on demand; only bundled Pi extensions need
+        // their dependencies inside the base runtime archive.
+        const metadata=JSON.parse(await fs.readFile(packageFile,'utf8'));
+        if(!metadata.pi?.extensions)continue;
         await command(options.npm,[...npmArgs,'--legacy-peer-deps'],plugin);
       }
       const temporaryArchive=path.join(stage,platform+'.tar.gz');

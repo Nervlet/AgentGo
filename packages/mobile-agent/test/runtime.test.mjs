@@ -37,6 +37,40 @@ test('native Fetch preserves non-2xx errors and abort cancels native work', asyn
 const model={id:'fake',name:'Fake',provider:'test',api:'openai-completions',baseUrl:'https://model.example/v1',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:32000,maxTokens:1000};
 function answer(content,stopReason='stop') {return {role:'assistant',content,api:model.api,provider:model.provider,model:model.id,stopReason,timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};}
 function stream(message) { const s=new AssistantMessageEventStream(); queueMicrotask(()=>{s.push({type:'start',partial:message});s.push({type:'done',reason:message.stopReason,message});s.end(message);});return s; }
+test('global Codemode discovers curated MCP tools and reads durable screenshot jobs through native receipts', { timeout: 15000 }, async () => {
+  const packets = [], scripts = [
+    'await tool_search({query:"discover_plugin_tools"}); text(await tools.discover_plugin_tools({targetId:"ssh-fixture",pluginId:"browser-use"}));',
+    'await tool_search({query:"browser_navigate"}); text(await tools.mcp__plugin_ssh_fixture_browser_use__browser_navigate({url:"https://example.com"}));',
+    'await tool_search({query:"read_plugin_tool"}); text(await tools.read_plugin_tool({targetId:"ssh-fixture",jobId:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}));'
+  ];
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAmcAAAAASUVORK5CYII=';
+  let runtime, finish, turns = 0;
+  const done = new Promise(resolve => finish = resolve);
+  runtime = createPhoneRuntime(packet => {
+    packets.push(packet);
+    if (packet.kind === 'tool') {
+      const result = packet.name === 'discover_plugin_tools' ? { tools: [{ name: 'browser_navigate', description: 'Navigate fixture',
+        parameters: JSON.stringify({ type: 'object', properties: { url: { type: 'string' } }, required: ['url'] }) }] } :
+        packet.name === 'call_plugin_tool' ? { jobId: 'a'.repeat(32), state: 'running' } :
+        { jobId: 'a'.repeat(32), state: 'completed', resultJson: JSON.stringify({ content: [{ type: 'image', mimeType: 'image/png', data: png }] }) };
+      queueMicrotask(() => runtime.receive({ ...scope, kind: 'reply', id: packet.id, result: JSON.stringify(result) }));
+    }
+    if (packet.type?.startsWith('run.')) finish(packet);
+  }, { models: { getModel: () => model, streamSimple: (_model, context) => {
+    const code = scripts[turns++];
+    if (code) return stream(answer([{ type: 'toolCall', id: 'curated-' + turns, name: 'codemode', arguments: { code } }], 'toolUse'));
+    const results = context.messages.filter(message => message.role === 'toolResult');
+    assert.equal(results.length, 3); assert.ok(results.every(result => !result.isError), JSON.stringify(results));
+    assert.ok(results[2].content.some(block => block.type === 'image' && block.data === png));
+    return stream(answer([{ type: 'text', text: 'done' }]));
+  } } });
+  runtime.receive({ ...scope, kind: 'start', prompt: 'Use browser fixture', selection: { provider: 'test', modelId: 'fake' } });
+  assert.equal((await done).type, 'run.completed');
+  const calls = packets.filter(packet => packet.kind === 'tool');
+  assert.deepEqual(calls.map(packet => packet.name), ['discover_plugin_tools', 'call_plugin_tool', 'read_plugin_tool']);
+  assert.equal(calls[1].args.toolName, 'browser_navigate'); assert.deepEqual(JSON.parse(calls[1].args.argumentsJson), { url: 'https://example.com' });
+  assert.ok(calls.every(packet => /^durable-\d+$/.test(packet.toolCallId)));
+});
 test('global Pi orchestrates App tools in QuickJS and persists nested tasks before tool dispatch', {timeout:10000},async()=>{
  const packets=[];let turns=0,runtime,finish;const done=new Promise(r=>finish=r);
  runtime=createPhoneRuntime(packet=>{

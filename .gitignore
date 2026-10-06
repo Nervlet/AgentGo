@@ -6,6 +6,8 @@ build/
 entry/build/
 oh_modules/
 node_modules/
+.venv/
+__pycache__/
 local.properties
 *.log
 

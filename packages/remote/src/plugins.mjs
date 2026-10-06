@@ -2,6 +2,7 @@ import path from 'node:path';
 import { NetworkProxyService, NetworkProxyError } from '../../../plugins/packages/network-proxy/src/service.mjs';
 import { managedNetworkExtension } from '../../../plugins/packages/network-proxy/src/extension.mjs';
 import { fail, RemoteError } from './errors.mjs';
+import { CuratedPluginService } from './curated-plugins.mjs';
 
 export const BUILTIN_PLUGINS = Object.freeze([
   Object.freeze({ id: 'network-proxy', package: '@agentgo/pi-network-proxy', name: '网络代理', version: '0.1.0', description: 'Mihomo 规则分流，仅用于 Agent 的模型和工具请求', enabled: false, optional: true }),
@@ -9,7 +10,13 @@ export const BUILTIN_PLUGINS = Object.freeze([
 ]);
 
 export class BuiltinPluginService {
-  constructor(dataDir, options = {}) { this.network = new NetworkProxyService({ directory: path.join(dataDir, 'plugins', 'network-proxy'), ...options }); }
+  constructor(dataDir, options = {}) {
+    this.network = new NetworkProxyService({ directory: path.join(dataDir, 'plugins', 'network-proxy'), ...options });
+    this.curated = new CuratedPluginService(path.join(dataDir, 'plugins', 'curated'), { isBusy: options.isBusy,
+      environment: () => this.network.environment(), fetchImpl: (...args) => this.network.fetch(...args), ...options.curated });
+    this.network.isBusy = () => this.curated.busy() || this.curated.installations.size > 0;
+  }
+  start() { return this.curated.start(); }
   async invoke(task) {
     try { return await task(); }
     catch(error) { if (error instanceof NetworkProxyError) throw new RemoteError(error.code, error.message); throw error; }
@@ -17,6 +24,18 @@ export class BuiltinPluginService {
   requireNetwork(params) { if (params.pluginId !== 'network-proxy') fail('PLUGIN_NOT_FOUND', '此插件不支持该操作'); }
   async list() { const state = await this.network.status(); return { plugins: BUILTIN_PLUGINS.map(plugin=>plugin.id==='network-proxy'?{...plugin,enabled:state.enabled}:plugin) }; }
   async handle(method, params) {
+    if (method.startsWith('plugins.curated.')) {
+      if (method === 'plugins.curated.lease') return this.curated.lease(params.sessionId, params.leaseActive);
+      const id = params.pluginId;
+      if (method === 'plugins.curated.status') return { curatedPlugin: await this.curated.status(id) };
+      if (method === 'plugins.curated.check') { await this.network.prepare(); return this.curated.checkUpdates(); }
+      if (method === 'plugins.curated.configure') return { curatedPlugin: await this.curated.configure(id, params.curatedConfig, params.revision) };
+      if (method === 'plugins.curated.install') { await this.network.prepare(); return { curatedPlugin: await this.curated.install(id, params.requestId, params.revision) }; }
+      if (method === 'plugins.curated.tools') { await this.network.prepare(); return { pluginTools: (await this.curated.tools(id, params.sessionId)).map(tool => ({ name: tool.name, description: tool.description ?? tool.name, parameters: JSON.stringify(tool.inputSchema) })) }; }
+      if (method === 'plugins.curated.call') { await this.network.prepare(); return { pluginJob: await this.curated.startTool(id, params.sessionId, params.toolName, JSON.parse(params.argumentsJson), params.requestId) }; }
+      if (method === 'plugins.curated.read') return { pluginJob: await this.curated.readTool(params.jobId, params.sessionId) };
+      fail('METHOD_NOT_FOUND', '插件不支持此操作');
+    }
     if (method === 'plugins.list') return this.list();
     this.requireNetwork(params);
     return this.invoke(() => {
@@ -31,9 +50,9 @@ export class BuiltinPluginService {
     });
   }
   prepare() { return this.invoke(()=>this.network.prepare()); }
-  environment() { try { return this.network.environment(); } catch(error) { if(error instanceof NetworkProxyError) throw new RemoteError(error.code,error.message); throw error; } }
+  environment() { try { return { ...this.network.environment(), ...this.curated.environment() }; } catch(error) { if(error instanceof NetworkProxyError) throw new RemoteError(error.code,error.message); throw error; } }
   fetch(input, init) { return this.invoke(()=>this.network.fetch(input, init)); }
-  close() { return this.network.close(); }
+  async close() { await this.curated.close(); await this.network.close(); }
 }
 
 export function builtinExtensionFactories(env = process.env) {

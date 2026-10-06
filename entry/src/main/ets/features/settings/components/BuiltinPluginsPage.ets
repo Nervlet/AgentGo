@@ -7,6 +7,7 @@ import { NetworkProxyPatch, NetworkProxyStatus, NetworkProxyNode } from '../../.
 import { PluginService, PluginSnapshot, PluginOperationResult } from '../../../core/application/PluginService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { BuiltinPluginCard } from './BuiltinPluginCard';
+import { CuratedPluginsPanel } from './CuratedPluginsPanel';
 
 class ProxyEditorDraft {
   editingSubscription: boolean = false;
@@ -488,6 +489,7 @@ export struct BuiltinPluginsPage {
         GridCol() { this.namingPluginCard() }
         GridCol() { this.cloudflarePluginCard() }
       }.id('builtin-plugin-cards').width('100%')
+      CuratedPluginsPanel({ hosts: this.hosts, viewportWidth: this.viewportWidth })
     }.id('builtin-plugins-catalog').width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private cloudflarePluginCard() {
