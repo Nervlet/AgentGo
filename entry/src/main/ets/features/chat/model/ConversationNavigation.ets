@@ -1,5 +1,6 @@
 import { ChatMessage } from '../../../core/workspace/WorkbenchModels';
 import { AgentNavigationEntry } from '../../../core/agent/AgentProtocol';
+import { localClockTime } from '../../../shared/model/ClockTime';
 
 export interface ConversationAnchor {
   id: string;
@@ -149,7 +150,7 @@ export function indexedConversationAnchors(entries: AgentNavigationEntry[], load
     const messageId = 'agent-pi-' + entry.piEntryId;
     return { id: 'anchor-' + messageId, messageId, piEntryId: entry.piEntryId, messageIndex: entry.messageIndex, role: entry.role,
       label: shorten(first || text, LABEL_LENGTH) || (entry.role === 'user' ? '新消息' : '助手回复'),
-      preview: shorten(excerptText(entry.preview), PREVIEW_LENGTH), time: entry.createdAt.slice(11, 16) };
+      preview: shorten(excerptText(entry.preview), PREVIEW_LENGTH), time: localClockTime(entry.createdAt) };
   });
   const anchors = directory.map((anchor: ConversationAnchor): ConversationAnchor => {
     const mounted = anchor.piEntryId ? byEntry.get(anchor.piEntryId) : undefined;

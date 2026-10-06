@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
+const clock = loadEts('entry/src/main/ets/shared/model/ClockTime.ets');
 const { projectAgentConversation: project } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', {
-  './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets')
+  './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
+  '../../shared/model/ClockTime': clock
 });
 const plain = value => JSON.parse(JSON.stringify(value));
 const remoteMessage = (id, role, text) => ({ id, role, text, runId: 'run-1', createdAt: '2026-09-13T09:20:30.000Z',
@@ -30,7 +32,7 @@ test('authoritative history projects IDs, content and display times without muta
   const original = freeze(task()), remote = freeze(snapshot());
   const next = project(original, remote);
   assert.deepEqual(plain(next.messages), remote.messages.map(message => ({
-    id: 'agent-' + message.id, role: message.role, text: message.text, time: '09:20', runId: message.runId,
+    id: 'agent-' + message.id, role: message.role, text: message.text, time: clock.localClockTime(message.createdAt), runId: message.runId,
     ...(message.content ? { content: message.content, status: message.status } : {})
   })));
   assert.notEqual(next.messages[1].content, remote.messages[1].content);
@@ -64,12 +66,28 @@ for (const correction of ['text', 'role', 'minute', 'run', 'failure', 'interrupt
     const next = project(original, freeze(changed));
     assert.notEqual(next.messages, original.messages);
     assert.equal(next.messages[1].text, reply.text); assert.equal(next.messages[1].role, reply.role);
-    assert.equal(next.messages[1].time, reply.createdAt.slice(11, 16)); assert.equal(next.messages[1].runId, reply.runId);
+    assert.equal(next.messages[1].time, clock.localClockTime(reply.createdAt)); assert.equal(next.messages[1].runId, reply.runId);
     assert.equal(next.messages[1].status, reply.status); assert.equal(next.messages[1].error, reply.error);
     assert.equal(next.messages.at(-1).text, original.messages.at(-1).text);
     assert.equal(project(next, structuredClone(changed)), next);
   });
 }
+
+test('live step stamps survive the projection and still rebuild the persisted message when they change', () => {
+  const remote = snapshot();
+  remote.messages[1] = { ...remote.messages[1], text: '', content: [
+    { type: 'toolCall', toolCallId: 'read-1', toolName: 'read', status: 'running', startedAt: '2026-09-13T09:21:00.000Z' }] };
+  const original = freeze(projected(remote));
+  assert.equal(original.messages[1].content[0].startedAt, '2026-09-13T09:21:00.000Z');
+  const completed = structuredClone(remote);
+  completed.messages[1].content[0].status = 'completed';
+  completed.messages[1].content[0].startedAt = '2026-09-13T09:20:00.000Z';
+  const next = project(original, freeze(completed));
+  assert.equal(next.messages[1].content[0].startedAt, '2026-09-13T09:20:00.000Z');
+  assert.equal(next.messages[1].content[0].status, 'completed');
+  assert.equal(project(next, structuredClone(completed)), next);
+  assert.equal(original.messages[1].content[0].startedAt, '2026-09-13T09:21:00.000Z');
+});
 
 test('hidden timestamp seconds and unrelated transport bookkeeping do not churn persisted history', () => {
   const remote = snapshot(), original = projected(remote), seconds = structuredClone(remote);

@@ -1,6 +1,7 @@
 import { acceptAttachmentPrompt, AcceptedAttachmentDraft } from './TaskAttachment';
 import { AgentSnapshot, AgentMessage, AgentContentBlock, AgentImageInput, AgentToolDiff } from '../agent/AgentProtocol';
 import { ChatMessage, TaskSession, TaskStatus } from './WorkbenchModels';
+import { localClockTime } from '../../shared/model/ClockTime';
 
 function sameDiff(left?: AgentToolDiff, right?: AgentToolDiff): boolean {
   return left === right || (!!left && !!right && left.path === right.path && left.patch === right.patch &&
@@ -19,7 +20,7 @@ function sameContent(left: AgentContentBlock[] | undefined, right: AgentContentB
   return left.every((block: AgentContentBlock, index: number): boolean => {
     const other = right[index];
     return block.type === other.type && block.detailRef === other.detailRef && block.text === other.text && block.toolCallId === other.toolCallId &&
-      block.toolName === other.toolName && block.input === other.input && block.output === other.output &&
+      block.toolName === other.toolName && block.input === other.input && block.output === other.output && block.startedAt === other.startedAt &&
       block.status === other.status && block.mimeType === other.mimeType && block.data === other.data && sameDiff(block.diff, other.diff);
   });
 }
@@ -87,7 +88,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     source.every((message: AgentMessage, index: number) => {
       const saved = original.messages[index];
       return saved.id === 'agent-' + message.id && saved.role === (message.role === 'user' ? 'user' : 'assistant') &&
-        saved.text === message.text && saved.time === message.createdAt.slice(11, 16) &&
+        saved.text === message.text && saved.time === localClockTime(message.createdAt) &&
         saved.runId === message.runId && saved.piEntryId === message.piEntryId && saved.status === message.status && saved.error === message.error &&
         sameContent(saved.content, message.content) && sameImages(saved.images, message.images);
     });
@@ -98,11 +99,12 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt) return original;
   const messages = sameMessages ? original.messages : source.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
-      time: message.createdAt.slice(11, 16), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
+      time: localClockTime(message.createdAt), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
       images: message.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })),
       content: message.content?.map((block: AgentContentBlock): AgentContentBlock => {
         return { type: block.type, detailRef: block.detailRef, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
-          input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data, diff: copyDiff(block.diff) };
+          input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data,
+          startedAt: block.startedAt, diff: copyDiff(block.diff) };
       }) };
   });
   return { id: original.id, scope: original.scope, title, titleSource: title !== original.title ? 'fallback' : original.titleSource, titleRevision: original.titleRevision, hostId: original.hostId, project: original.project,

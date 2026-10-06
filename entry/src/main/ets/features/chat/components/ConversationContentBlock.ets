@@ -64,7 +64,12 @@ export struct ConversationContentBlock {
   private accessibilityLabel(): string {
     const diff = this.block.diff;
     return toolDisplayName(this.block.toolName) + '，' + (diff ? diff.path + '，新增 ' + diff.added + ' 行，删除 ' + diff.removed + ' 行，' : '') +
-      this.statusLabel() + '，' + (this.block.expanded ? '收起详情' : '展开详情');
+      this.statusLabel() + '，' + (this.block.time ? this.block.time + '，' : '') + (this.block.expanded ? '收起详情' : '展开详情');
+  }
+
+  /** The step stamp belongs to the row text; native history without stamps simply renders nothing. */
+  @Builder private stepClock() {
+    if (this.block.time) Text(this.block.time).fontSize(11).fontColor($r('app.color.text_muted')).flexShrink(0)
   }
 
   @Builder private selectableText(text: string, key: string) {
@@ -101,6 +106,7 @@ export struct ConversationContentBlock {
           } else if (this.block.status !== 'running') {
             Text(this.statusLabel()).fontSize(12).fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted'))
           }
+          this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-tool-' + this.block.id).width('100%').height(44).padding(0)
@@ -144,6 +150,7 @@ export struct ConversationContentBlock {
           Text('思考').fontSize(13).fontColor($r('app.color.text_secondary'))
           Text(this.block.text.trim().split('\n')[0]).fontSize(12).fontColor($r('app.color.text_muted'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-thinking-' + this.block.id).width('100%').height(44).padding(0)
@@ -165,6 +172,7 @@ export struct ConversationContentBlock {
           Text(this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
             .fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-process-note-' + this.block.id).width('100%').height(44).padding(0)

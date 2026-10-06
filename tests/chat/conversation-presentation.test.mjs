@@ -5,10 +5,29 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const presentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
 const { conversationDisplayMessages: display, toolInputPreview } = presentation;
 const { updateChatMessages } = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
-  { './ConversationPresentation': presentation }, { Observed: target => target });
+  { './ConversationPresentation': presentation,
+    '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') }, { Observed: target => target });
 const plain = value => JSON.parse(JSON.stringify(value));
 const msg = (id, role, text = '', extra = {}) => ({ id, role, text, content: [{ type: 'text', text }], status: 'completed', time: '10:00', ...extra });
 const tool = (id, status = 'completed') => ({ type: 'toolCall', toolCallId: id, toolName: 'read', input: '{"path":"README.md"}', output: 'Contents', status });
+
+test('every step shows the clock time of its own start, falling back to the owning message', () => {
+  const startedAt = '2026-10-06T06:32:15.000Z', date = new Date(startedAt);
+  const clock = date.getHours().toString().padStart(2, '0') + ':' + date.getMinutes().toString().padStart(2, '0');
+  const source = [msg('a1', 'assistant', '', { time: '14:35', content: [
+    { type: 'thinking', text: 'Checking files', startedAt },
+    tool('read')] })];
+  const state = updateChatMessages([], display(source))[0];
+  assert.equal(state.kind, 'process');
+  assert.equal(state.items[0].time, clock);
+  assert.equal(state.items[1].time, '14:35', 'tool steps replayed from native history fall back to the message time');
+  // A live stamp refreshes only that row and keeps the rest of the process panel.
+  const live = structuredClone(source);
+  live[0].content[1].startedAt = startedAt;
+  const next = updateChatMessages([state], display(live))[0];
+  assert.equal(next.items[0], state.items[0]);
+  assert.equal(state.items[1].time, clock);
+});
 
 test('latest errors stay in their turn, earlier errors collapse and manual disclosure survives updates', () => {
   const source = [msg('u1', 'user', 'One'), msg('error1', 'assistant', '', { content: [], error: 'HTTP 503', status: 'failed' })];

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const nav = loadEts('entry/src/main/ets/features/chat/model/ConversationNavigation.ets');
+const clock = loadEts('entry/src/main/ets/shared/model/ClockTime.ets');
+const nav = loadEts('entry/src/main/ets/features/chat/model/ConversationNavigation.ets',
+  { '../../../shared/model/ClockTime': clock });
 const plain = value => JSON.parse(JSON.stringify(value));
 const message = (id, role, text, time = '12:34') => ({ id, role, text, time });
 const anchorIds = anchors => plain(anchors.map(anchor => anchor.messageId));
@@ -17,7 +19,7 @@ test('a full directory retains mounted aliases, omits partial-page introductions
   const anchors = nav.indexedConversationAnchors(entries,loaded);
   assert.equal(anchors.length,81);assert.equal(anchors[72].messageId,'transport-user');
   assert.equal(anchors[0].messageId,'agent-pi-native-0');assert.equal(anchors[0].label,'Question 0');
-  assert.equal(anchors[0].preview,'Answer 0');assert.equal(anchors[0].time,'09:12');
+  assert.equal(anchors[0].preview,'Answer 0');assert.equal(anchors[0].time,clock.localClockTime(entries[0].createdAt));
   assert.equal(anchors.at(-1).messageId,'live-user');assert.equal(anchors.some(anchor=>anchor.messageId==='partial-leading'),false);
 });
 

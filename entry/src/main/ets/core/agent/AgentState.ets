@@ -52,6 +52,7 @@ export function validAgentContent(content: AgentContentBlock[] | undefined): boo
       (block.mimeType !== undefined && typeof block.mimeType !== 'string') ||
       (block.data !== undefined && typeof block.data !== 'string') ||
       (block.detailRef !== undefined && (typeof block.detailRef !== 'string' || !/^[A-Za-z0-9_-]{1,100}:(all|[0-9]+)$/.test(block.detailRef))) ||
+      (block.startedAt !== undefined && (typeof block.startedAt !== 'string' || block.startedAt.length > 40)) ||
       !validAgentToolDiff(block.diff) || (block.diff !== undefined && block.type !== 'toolCall') ||
       (block.status !== undefined && !['running', 'completed', 'failed', 'interrupted'].includes(block.status))) return false;
     if (block.type === 'text' || block.type === 'thinking') return typeof block.text === 'string';
@@ -115,7 +116,8 @@ export function copyAgentQueue(queue: AgentQueuedMessage[] | undefined): AgentQu
 export function copyAgentContent(content: AgentContentBlock[] | undefined): AgentContentBlock[] | undefined {
   return content?.map((block: AgentContentBlock): AgentContentBlock => {
     return { type: block.type, detailRef: block.detailRef, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
-      input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data, diff: copyAgentToolDiff(block.diff) };
+      input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data,
+      startedAt: block.startedAt, diff: copyAgentToolDiff(block.diff) };
   });
 }
 
@@ -148,6 +150,7 @@ function completedContent(messages: AgentMessage[], message: AgentMessage, conte
       block.output = previous.output ?? block.output;
       block.diff = copyAgentToolDiff(previous.diff ?? block.diff);
       block.input = block.input ?? previous.input;
+      block.startedAt = block.startedAt ?? previous.startedAt;
       if (previous.status && previous.status !== 'running') block.status = previous.status;
       else block.status = block.status ?? previous.status ?? 'running';
     } else block.status = block.status ?? 'running';
@@ -390,14 +393,14 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
       throw new Error('远端工具内容无效，需要重新同步');
     let block = toolBlock(messages, event.runId ?? '', data.toolCallId);
     if (!block) {
-      block = { type: 'toolCall', toolCallId: data.toolCallId, toolName: data.toolName ?? '', status: 'running' };
+      block = { type: 'toolCall', toolCallId: data.toolCallId, toolName: data.toolName ?? '', status: 'running', startedAt: event.time };
       const id = 'tool-' + event.runId + '-' + data.toolCallId;
       if (messages.some((message: AgentMessage) => message.id === id)) throw new Error('远端工具标识冲突，需要重新同步');
       messages.push({ id, role: 'assistant', text: '', runId: event.runId ?? '', createdAt: event.time,
         status: 'completed', content: [block] });
     }
     if (data.toolName) block.toolName = data.toolName;
-    if (event.type === 'tool.started') block.input = inputPreview(data.input);
+    if (event.type === 'tool.started') { block.input = inputPreview(data.input); block.startedAt = block.startedAt ?? event.time; }
     else block.output = (data.text ?? '').slice(-16000);
     if (event.type === 'tool.completed') {
       block.status = data.isError ? 'failed' : 'completed';

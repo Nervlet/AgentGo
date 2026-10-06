@@ -1,5 +1,6 @@
 import { MarkdownBlock, MarkdownRun, MarkdownHighlight, MarkdownRow } from '../../../vendor/chat-markdown/index';
 import { AgentContentBlock, AgentToolDiff } from '../../../core/agent/AgentProtocol';
+import { localClockTime } from '../../../shared/model/ClockTime';
 import { ConversationDisplayMessage, ConversationAttachment, ConversationProcessItem, ProcessFileChange, processFileChanges, processSummary } from './ConversationPresentation';
 
 @Observed
@@ -48,18 +49,21 @@ export class ChatContentBlockState {
   output: string = '';
   status: string = '';
   imageSource: string = '';
+  /** Clock time of the step itself, or of its owning message when native history has no step stamp. */
+  time: string = '';
   diff?: AgentToolDiff;
   expanded: boolean = false;
   private revision: string = '';
-  constructor(id: string, block: AgentContentBlock) { this.id = id; this.update(block); }
-  update(block: AgentContentBlock): void {
-    const revision = JSON.stringify(block);
+  constructor(id: string, block: AgentContentBlock, time: string = '') { this.id = id; this.update(block, time); }
+  update(block: AgentContentBlock, time: string = ''): void {
+    const revision = JSON.stringify(block) + '|' + time;
     if (revision === this.revision) return;
     this.revision = revision;
     this.detailRef = block.detailRef ?? '';
     this.type = block.type; this.text = block.text ?? ''; this.toolName = block.toolName ?? '';
     this.diff = block.diff;
     this.input = block.input ?? ''; this.output = block.output ?? ''; this.status = block.status ?? '';
+    this.time = block.startedAt ? localClockTime(block.startedAt) : time;
     this.imageSource = block.type === 'image' && block.data ? 'data:' + block.mimeType + ';base64,' + block.data : '';
   }
 }
@@ -69,8 +73,8 @@ function updateContentBlocks(previous: ChatContentBlockState[], items: Conversat
   previous.forEach((item: ChatContentBlockState) => existing.set(item.id, item));
   return items.map((item: ConversationProcessItem): ChatContentBlockState => {
     const retained = existing.get(item.id);
-    if (retained) { retained.update(item.block); return retained; }
-    return new ChatContentBlockState(item.id, item.block);
+    if (retained) { retained.update(item.block, item.time); return retained; }
+    return new ChatContentBlockState(item.id, item.block, item.time);
   });
 }
 

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const { mergeAgentHistory, applyAgentEvent } = loadEts('entry/src/main/ets/core/agent/AgentState.ets');
+const { mergeAgentHistory, applyAgentEvent, validAgentContent } = loadEts('entry/src/main/ets/core/agent/AgentState.ets');
 const { conversationDisplayMessages: display } = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
 const attachments = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
-const { projectAgentConversation } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': attachments });
+const { projectAgentConversation } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': attachments,
+  '../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') });
 const plain = value => JSON.parse(JSON.stringify(value));
 const msg = (id, role, runId, type, text, extra = {}) => ({ id: 'pi-' + id, piEntryId: id, role, runId,
   text: type === 'text' ? text : '', content: [{ type, text }], createdAt: '2026-10-02T10:00:00Z', status: 'completed', ...extra });
@@ -17,6 +18,23 @@ const user = msg('user', 'user', 'new-run', 'text', 'New question');
 const answer = msg('answer', 'assistant', 'new-run', 'text', 'Final answer');
 const orphan = { ...oldProcess, id: 'transport-old', piEntryId: undefined, status: 'streaming' };
 const shownAnswer = rows => rows.some(row => row.id === answer.id && row.kind === 'message' && row.text === answer.text);
+
+test('live steps keep the clock time of their start event and pi replays inherit it', () => {
+  const base = snapshot([oldUser], { status: 'running', activeRunId: 'run-live' });
+  const started = applyAgentEvent(base, { sessionId: 's', runId: 'run-live', seq: 11, time: '2026-10-06T06:32:15.000Z',
+    type: 'tool.started', data: { toolCallId: 'read-1', toolName: 'read', input: { path: 'README.md' } } });
+  assert.equal(started.messages.at(-1).content[0].startedAt, '2026-10-06T06:32:15.000Z');
+  // Pi replays the finished step without its own stamp; the completion merge must keep the live start time.
+  const completed = applyAgentEvent(started, { sessionId: 's', runId: 'run-live', seq: 12, time: '2026-10-06T06:33:00.000Z',
+    type: 'message.completed', data: { messageId: 'assistant-live', status: 'completed', text: 'done',
+      content: [{ type: 'toolCall', toolCallId: 'read-1', toolName: 'read', status: 'completed' }] } });
+  const tools = completed.messages.flatMap((message) => message.content ?? []).filter((block) => block.toolCallId === 'read-1');
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].startedAt, '2026-10-06T06:32:15.000Z');
+  assert.equal(tools[0].status, 'completed');
+  assert.ok(validAgentContent(completed.messages.flatMap((message) => message.content ?? [])));
+  assert.equal(validAgentContent([{ type: 'toolCall', toolCallId: 't', startedAt: 'x'.repeat(41) }]), false);
+});
 
 test('refresh and reconnect discard superseded unanchored old streams inside the authoritative interval, not the answer', () => {
   for (const direction of ['refresh', 'latest']) for (const status of ['streaming', 'completed']) {

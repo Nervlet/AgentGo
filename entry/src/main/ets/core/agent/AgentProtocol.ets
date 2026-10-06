@@ -26,6 +26,8 @@ export interface AgentContentBlock {
   detailRef?: string;
   text?: string; toolCallId?: string; toolName?: string; input?: string; output?: string; diff?: AgentToolDiff;
   status?: 'running' | 'completed' | 'failed' | 'interrupted'; mimeType?: string; data?: string;
+  /** UTC ISO time when this step started on the machine that ran it; replayed native history may omit it. */
+  startedAt?: string;
 }
 export interface AgentMessage {
   id: string; role: string; text: string; runId: string; createdAt: string;

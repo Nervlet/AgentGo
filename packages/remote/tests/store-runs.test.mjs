@@ -26,11 +26,20 @@ test('run requests survive restart and ACK loss without reexecution or persisted
 });
 test('tool execution records flow directly through the worker without approval messages',t=>{
  const {store}=fixture(t),{runs,children}=service(store);start(runs);
+ const events=[];const collect=event=>events.push(event);store.on('event',collect);t.after(()=>store.off('event',collect));
  children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tc1',toolName:'bash',input:{command:'pwd'}}});
+ const started=events.find(event=>event.type==='tool.started');
  children[0].emit('message',{type:'event',eventType:'tool.completed',data:{toolCallId:'tc1',toolName:'bash',text:'/project',isError:false}});
  assert.equal(store.snapshot('s1').status,'running');
  assert.deepEqual(children[0].sent.map(m=>m.type),['start']);
- assert.equal(store.snapshot('s1').messages.at(-1).content[0].status,'completed');
+ const block=store.snapshot('s1').messages.at(-1).content[0];
+ assert.equal(block.status,'completed');
+ assert.equal(block.startedAt,started.time);
+ // The assistant envelope replays the same step without a stamp; the live start time survives the merge.
+ children[0].emit('message',{type:'event',eventType:'message.completed',data:{messageId:'assistant-1',status:'completed',text:'done',
+   content:[{type:'toolCall',toolCallId:'tc1',toolName:'bash',status:'completed'}]}});
+ const merged=store.snapshot('s1').messages.at(-1).content.find(item=>item.toolCallId==='tc1');
+ assert.equal(merged.startedAt,started.time);
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
  assert.equal(store.snapshot('s1').status,'idle');
 });

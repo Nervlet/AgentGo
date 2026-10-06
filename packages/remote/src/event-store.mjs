@@ -197,6 +197,7 @@ export class EventStore extends EventEmitter {
           if(previous.diff)block.diff=structuredClone(previous.diff);
           if (previous.output !== undefined) block.output = previous.output;
           if (block.input === undefined && previous.input !== undefined) block.input = previous.input;
+          if (!block.startedAt && previous.startedAt) block.startedAt = previous.startedAt;
         }
       }
       const toolIds = new Set(content.filter(block => block.type === 'toolCall').map(block => block.toolCallId));
@@ -216,12 +217,12 @@ export class EventStore extends EventEmitter {
       let message = s.messages.find(item => item.runId === event.runId && item.content?.some(block => block.type === 'toolCall' && block.toolCallId === d.toolCallId));
       if (!message) {
         message = this.assistantMessage(s, event, 'tool-' + event.runId + '-' + d.toolCallId);
-        message.content = [{type:'toolCall',toolCallId:d.toolCallId,toolName:d.toolName ?? '',status:'running'}];
+        message.content = [{type:'toolCall',toolCallId:d.toolCallId,toolName:d.toolName ?? '',status:'running',startedAt:event.time}];
         message.status = 'completed';
       }
       const block = message.content.find(block => block.type === 'toolCall' && block.toolCallId === d.toolCallId);
       if (d.toolName) block.toolName = d.toolName;
-      if (event.type === 'tool.started') { block.input = inputPreview(d.input);block.status ??= 'running'; }
+      if (event.type === 'tool.started') { block.input = inputPreview(d.input);block.status ??= 'running';if(!block.startedAt)block.startedAt=event.time; }
       else {
         block.output = typeof d.text === 'string' ? d.text.slice(-TOOL_OUTPUT_LIMIT) : '';
         if (event.type === 'tool.completed') {block.status = d.isError ? 'failed' : 'completed';const diff=normalizedDiff(d.diff);if(diff&&!d.isError)block.diff=diff;}

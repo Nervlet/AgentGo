@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const { projectAgentConversation: project } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', {
-  './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets')
+  './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
+  '../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets')
 });
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': model });

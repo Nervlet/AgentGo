@@ -9,7 +9,8 @@ const nav = loadEts('entry/src/main/ets/features/projects/model/ProjectNavigatio
 let now = Date.parse('2026-09-28T12:00:00Z');
 class Clock extends Date { static now() { return now; } }
 const { projectAgentConversation: project } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', {
-  './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets')
+  './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
+  '../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets')
 }, { Date: Clock });
 const ids = tasks => Array.from(tasks, task => task.id);
 const plain = value => JSON.parse(JSON.stringify(value));
