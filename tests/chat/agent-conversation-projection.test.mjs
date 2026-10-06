@@ -36,7 +36,18 @@ test('authoritative history projects IDs, content and display times without muta
     ...(message.content ? { content: message.content, status: message.status } : {})
   })));
   assert.notEqual(next.messages[1].content, remote.messages[1].content);
+  assert.equal(next.lastMessageAt, Math.floor(Date.parse(remote.messages[1].createdAt) / 60000) * 60000);
   assert.equal(next.status, 'completed'); assert.equal(original.messages.length, 0);
+});
+
+test('the newest projected message decides the recent-session stamp and survives an unchanged replay', () => {
+  const remote = snapshot(), original = freeze(projected(remote)), later = structuredClone(remote);
+  later.messages.push({ ...remote.messages[1], id: 'a2', text: '补充', content: [{ type: 'text', text: '补充' }],
+    createdAt: '2026-09-13T10:05:41.250Z' });
+  const next = project(original, freeze(later));
+  assert.equal(next.lastMessageAt, Date.parse('2026-09-13T10:05:00.000Z'));
+  assert.equal(project(next, structuredClone(later)), next);
+  assert.equal(project(original, remote).lastMessageAt, original.lastMessageAt);
 });
 
 test('equivalent snapshots preserve task and message identity on repeated delivery', () => {

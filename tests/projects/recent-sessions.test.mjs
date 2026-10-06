@@ -15,7 +15,7 @@ function fixture() {
   return { hosts, projects, tasks };
 }
 
-test('recent sessions unify project and global sessions in explicit visit order without changing ownership', () => {
+test('recent sessions unify project and global sessions in explicit visit order when messages carry no time', () => {
   const f = fixture(); const before = plain(f); let ids = [];
   for (const task of f.tasks) ids = nav.rememberRecentSession(ids, task.id, f.projects, f.tasks);
   ids = nav.rememberRecentSession(ids, f.tasks[0].id, f.projects, f.tasks);
@@ -24,6 +24,35 @@ test('recent sessions unify project and global sessions in explicit visit order 
   assert.equal(rows[0].task, f.tasks[0]); assert.equal(rows[0].group.host, f.hosts[0]); assert.equal(rows[0].project, f.projects[0]);
   assert.equal(rows[1].group, undefined); assert.equal(rows[2].group.host, f.hosts[1]);
   assert.deepEqual(plain(f), before); assert.equal(nav.rememberRecentSession(ids, ids[0], f.projects, f.tasks), ids);
+});
+
+test('recent sessions list the newest conversation first, so revisiting an older session never promotes it', () => {
+  const f = fixture();
+  f.tasks[0].lastMessageAt = 3000; f.tasks[1].lastMessageAt = 1000; f.tasks[2].lastMessageAt = 2000;
+  const visited = f.tasks.map(task => task.id);
+  assert.deepEqual(plain(nav.recentSessionRows(f.hosts, f.projects, f.tasks, visited).map(row => row.task.id)),
+    [f.tasks[0].id, f.tasks[2].id, f.tasks[1].id]);
+  // Revisiting the oldest session only refreshes membership: the order still follows its last message.
+  const revisited = nav.rememberRecentSession(visited, f.tasks[1].id, f.projects, f.tasks);
+  assert.deepEqual(plain(revisited), [f.tasks[1].id, f.tasks[0].id, f.tasks[2].id]);
+  assert.deepEqual(plain(nav.recentSessionRows(f.hosts, f.projects, f.tasks, revisited).map(row => row.task.id)),
+    [f.tasks[0].id, f.tasks[2].id, f.tasks[1].id]);
+  // A newer background reply moves its conversation up without rewriting the stored visit order.
+  f.tasks[1].lastMessageAt = 4000;
+  assert.deepEqual(plain(nav.recentSessionRows(f.hosts, f.projects, f.tasks, revisited).map(row => row.task.id)),
+    [f.tasks[1].id, f.tasks[0].id, f.tasks[2].id]);
+  assert.deepEqual(plain(revisited), [f.tasks[1].id, f.tasks[0].id, f.tasks[2].id]);
+});
+
+test('recent sessions without a message stamp fall back to their run start, then to visit order', () => {
+  const f = fixture();
+  f.tasks[0].agentRunStartedAt = 1000; f.tasks[1].agentRunStartedAt = 5000;
+  f.tasks[2].lastMessageAt = 100; f.tasks[0].lastMessageAt = 200;
+  assert.deepEqual(plain(nav.recentSessionRows(f.hosts, f.projects, f.tasks, f.tasks.map(task => task.id)).map(row => row.task.id)),
+    [f.tasks[1].id, f.tasks[0].id, f.tasks[2].id]);
+  for (const task of f.tasks) { task.lastMessageAt = 7000; task.agentRunStartedAt = undefined; }
+  assert.deepEqual(plain(nav.recentSessionRows(f.hosts, f.projects, f.tasks, f.tasks.map(task => task.id)).map(row => row.task.id)),
+    f.tasks.map(task => task.id));
 });
 
 test('MRU entries are bounded and revisiting a session moves its single reference to the front', () => {

@@ -109,6 +109,8 @@ export interface TaskSession {
   lastSentOrder?: number;
   /** Start (or first observation) of the most recently observed run; frozen across stream updates. */
   agentRunStartedAt?: number;
+  /** Timestamp of the newest projected message; recent shortcuts list newest conversations first. */
+  lastMessageAt?: number;
   archived?: boolean;
   deletion?: TaskDeletion;
   pinned?: boolean;
@@ -228,6 +230,8 @@ export function shortcutTaskVisible(task: TaskSession, projects: ProjectProfile[
 export function pinnedTaskSessions(projects: ProjectProfile[], tasks: TaskSession[]): TaskSession[] {
   return tasks.filter((task: TaskSession) => task.pinned === true && shortcutTaskVisible(task, projects));
 }
+
+/** Shortcuts list the newest conversations first; visits only fill the list, they never reorder it. */
 export function recentTaskSessions(projects: ProjectProfile[], tasks: TaskSession[], ids: string[]): TaskSession[] {
   const result: TaskSession[] = [];
   ids.forEach((id: string): void => {
@@ -235,7 +239,15 @@ export function recentTaskSessions(projects: ProjectProfile[], tasks: TaskSessio
     if (task && shortcutTaskVisible(task, projects) && result.length < MAX_RECENT_SESSIONS &&
       !result.some((item: TaskSession) => item.id === id)) result.push(task);
   });
-  return result;
+  const positions = new Map<string, number>();
+  ids.forEach((id: string, index: number) => positions.set(id, index));
+  return result.sort((left: TaskSession, right: TaskSession): number =>
+    recentActivityAt(right) - recentActivityAt(left) || positions.get(left.id)! - positions.get(right.id)!);
+}
+
+/** Sessions synced before this field existed fall back to their last run start, then to visit order. */
+function recentActivityAt(task: TaskSession): number {
+  return task.lastMessageAt ?? (task.agentRunStartedAt ?? 0);
 }
 
 export function reusableProjectDraft(tasks: TaskSession[], project: ProjectProfile,

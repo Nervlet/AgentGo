@@ -135,6 +135,7 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     (task.agentRunId === undefined || (typeof task.agentRunId === 'string' && task.agentRunId.length > 0 && task.agentRunId.length <= 512)) &&
     (task.lastSentOrder === undefined || (Number.isSafeInteger(task.lastSentOrder) && task.lastSentOrder > 0)) &&
     (task.agentRunStartedAt === undefined || (Number.isSafeInteger(task.agentRunStartedAt) && task.agentRunStartedAt > 0)) &&
+    (task.lastMessageAt === undefined || (Number.isSafeInteger(task.lastMessageAt) && task.lastMessageAt > 0)) &&
     (task.archived === undefined || typeof task.archived === 'boolean') &&
     (task.deletion === undefined || (task.archived === true && validDeletion(task.deletion, task.scope === 'global'))) &&
     (task.pinned === undefined || typeof task.pinned === 'boolean');
@@ -277,7 +278,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),
       forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
       draft: task.draft, messages: messages, reviewed: task.reviewed, unreadReplyId: task.unreadReplyId,
-      agentRunId: task.agentRunId, lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt,
+      agentRunId: task.agentRunId, lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt, lastMessageAt: task.lastMessageAt,
       archived: groupedArchiveIds.includes(task.projectId) ? true : task.archived,
       pinned: groupedArchiveIds.includes(task.projectId) ? false : task.pinned, deletion: copyTaskDeletion(task.deletion)
     };

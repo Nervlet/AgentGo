@@ -95,8 +95,10 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
   const unreadReplyId = nextUnreadReply(original, snapshot);
   const agentRunId = snapshot.status === 'running' ? snapshot.activeRunId || undefined : undefined;
   const agentRunStartedAt = runStartedAt(original, snapshot);
+  const lastMessageAt = projectedMessageAt(source.length > 0 ? source[source.length - 1] : undefined);
   if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title &&
-    original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt) return original;
+    original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt &&
+    original.lastMessageAt === lastMessageAt) return original;
   const messages = sameMessages ? original.messages : source.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
       time: localClockTime(message.createdAt), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
@@ -112,7 +114,13 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     attachments: original.attachments ? accepted.attachments : undefined,
     forkDraft: original.forkDraft, forkOrigin: original.forkOrigin,
     agent: original.agent, status, draft, messages, reviewed: original.reviewed, unreadReplyId, agentRunId,
-    agentRunStartedAt, lastSentOrder: original.lastSentOrder, archived: original.archived, pinned: original.pinned };
+    agentRunStartedAt, lastMessageAt, lastSentOrder: original.lastSentOrder, archived: original.archived, pinned: original.pinned };
+}
+
+/** The newest projected message decides recent-session order; minute precision matches the shown clock and hides second-level noise. */
+function projectedMessageAt(message?: AgentMessage): number | undefined {
+  const parsed = message ? Date.parse(message.createdAt) : Number.NaN;
+  return Number.isSafeInteger(parsed) && parsed > 0 ? Math.floor(parsed / 60000) * 60000 : undefined;
 }
 
 /** A run can fail before producing an assistant entry (for example worker startup).

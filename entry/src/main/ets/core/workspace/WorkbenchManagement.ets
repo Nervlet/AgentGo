@@ -13,7 +13,7 @@ export function copyTaskSession(task: TaskSession): TaskSession {
     agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), messages: task.messages.slice(),
     forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
     reviewed: task.reviewed, unreadReplyId: task.unreadReplyId, agentRunId: task.agentRunId,
-    lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt, archived: task.archived, deletion: copyTaskDeletion(task.deletion), pinned: task.pinned };
+    lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt, lastMessageAt: task.lastMessageAt, archived: task.archived, deletion: copyTaskDeletion(task.deletion), pinned: task.pinned };
 }
 
 export function copyProjectProfile(project: ProjectProfile): ProjectProfile {
