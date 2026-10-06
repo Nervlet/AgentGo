@@ -1,6 +1,7 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CuratedPluginRuntime } from '../../../core/plugins/CuratedPluginRuntime';
-import { CuratedPluginState } from '../../../core/plugins/CuratedPluginModels';
+import { CuratedPluginBlocker, CuratedPluginState } from '../../../core/plugins/CuratedPluginModels';
+import { TaskSession } from '../../../core/workspace/WorkbenchModels';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { BuiltinPluginCard } from './BuiltinPluginCard';
 
@@ -9,10 +10,11 @@ import { BuiltinPluginCard } from './BuiltinPluginCard';
 export struct CuratedPluginsPanel {
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @Prop viewportWidth: number = 680;
+  @Prop tasks: TaskSession[] = [];
+  onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   @State private target: string = '';
   @State private states: CuratedPluginState[] = [];
   @State private loading: boolean = false;
-  @State private checking: boolean = false;
   @State private working: string = '';
   @State private error: string = '';
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
@@ -63,13 +65,6 @@ export struct CuratedPluginsPanel {
       }
     }
   }
-  private async check(): Promise<void> {
-    if (!this.target || this.checking) return;
-    const target = this.target; this.checking = true; this.error = '';
-    try { await CuratedPluginRuntime.check(target); }
-    catch (error) { if (this.active && target === this.target) this.error = (error as Error).message; }
-    finally { if (this.active) { this.checking = false; if (target === this.target) this.refresh(); } }
-  }
   private async install(id: string): Promise<void> {
     const state = this.state(id); if (!state || this.working || this.pending(state)) return;
     const target = this.target; this.working = id; this.error = '';
@@ -89,16 +84,22 @@ export struct CuratedPluginsPanel {
     if (!state) return this.loading ? '正在读取' : this.target ? '待读取' : '未选择机器';
     if (this.pending(state)) return state.message || '正在安装';
     if (state.state === 'interrupted') return '安装被中断';
-    if (!state.version) return '未安装';
-    return (state.enabled ? '已启用 · ' : '已停用 · ') + state.version;
+    if (!state.installed) return '未安装';
+    return state.enabled ? '已启用' : '已停用';
   }
   private action(id: string): string {
     const state = this.state(id); if (!state || this.pending(state)) return '';
-    if (!state.compatible) return '';
-    if (!state.version) return '安装';
-    if (state.updateAvailable) return '更新至 ' + state.availableVersion;
-    if (state.message || state.state === 'interrupted') return '重新安装';
+    if (state.message || state.state === 'interrupted') return '重试';
+    if (!state.installed) return '安装';
     return '';
+  }
+  private blockers(id: string): CuratedPluginBlocker[] { return this.state(id)?.blockingSessions ?? []; }
+  private blockerTitle(blocker: CuratedPluginBlocker): string {
+    return this.tasks.find((task: TaskSession): boolean => task.id === blocker.sessionId)?.title || blocker.title;
+  }
+  private openBlocker(sessionId: string): void {
+    if (this.states.some((state: CuratedPluginState): boolean => state.blockingSessions?.some((blocker: CuratedPluginBlocker): boolean => blocker.sessionId === sessionId)))
+      this.onOpenTask(this.target, sessionId);
   }
   @Builder private card(id: string) {
     Column({ space: ComponentMetrics.spaceSm }) {
@@ -106,13 +107,23 @@ export struct CuratedPluginsPanel {
         scope: '精选第三方 · ' + (id === 'web-access' ? 'Nico Bailon' : 'Browser Use'),
         description: id === 'web-access' ? '搜索网页、提取正文并分页读取结果。' : '操作本地无头浏览器，按会话保留登录状态。',
         status: this.label(id), tone: this.state(id)?.message ? 'warning' : this.state(id)?.enabled ? 'success' : 'neutral',
-        showSwitch: !!this.state(id)?.version, switchOn: this.state(id)?.enabled ?? false,
+        showSwitch: this.state(id)?.installed ?? false, switchOn: this.state(id)?.enabled ?? false,
         canToggle: !this.loading && !this.working && !this.pending(this.state(id)), toggleId: 'curated-toggle-' + id, toggleLabel: '在所选机器启用 ' + id,
         onToggle: (value: boolean): void => { this.configure(id, value); },
         actionId: 'curated-install-' + id, actionLabel: this.action(id), actionDescription: this.action(id) + '到所选 SSH 机器',
         canAct: !this.loading && !this.working && !(id === 'browser-use' && this.state(id)?.rootUser && !this.state(id)?.noSandbox),
-        onAction: (): void => { this.install(id); }, error: this.pending(this.state(id)) ? '' : this.state(id)?.message ?? '',
-        footnote: this.state(id)?.upstreamVersion ? '上游 ' + this.state(id)!.upstreamVersion : '' })
+        onAction: (): void => { this.install(id); }, error: this.pending(this.state(id)) ? '' : this.state(id)?.message ?? '' })
+      ForEach(this.blockers(id), (blocker: CuratedPluginBlocker) => {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: ComponentMetrics.spaceSm }) {
+            Text(this.blockerTitle(blocker)).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
+              .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text('查看任务').fontSize(ComponentMetrics.typeCaption).fontColor(this.accent)
+          }.width('100%')
+        }.id('curated-blocker-' + id + '-' + blocker.sessionId).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+          .backgroundColor(Color.Transparent).accessibilityText('查看占用 ' + id + ' 的任务：' + this.blockerTitle(blocker))
+          .onClick((): void => { this.openBlocker(blocker.sessionId); })
+      }, (blocker: CuratedPluginBlocker): string => blocker.sessionId)
       if (id === 'browser-use' && this.state(id)?.rootUser) {
         Row({ space: ComponentMetrics.spaceSm }) {
           Checkbox({ name: 'no-sandbox' }).id('curated-browser-no-sandbox').select(this.state(id)?.noSandbox ?? false)
@@ -133,12 +144,9 @@ export struct CuratedPluginsPanel {
           Text('运行位置').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).margin({ right: ComponentMetrics.spaceSm })
           Select(this.options()).id('curated-plugin-target').selected(this.index()).value(this.options()[this.index()]?.value ?? '选择 SSH 机器')
             .font({ size: ComponentMetrics.typeCaption }).fontColor($r('app.color.text_primary')).height(ComponentMetrics.touchSize)
-            .backgroundColor(Color.Transparent).enabled(!this.working && !this.checking).onSelect((index: number): void => this.select(index))
-          Button(this.checking ? '正在检查' : '检查更新', { type: ButtonType.Normal }).id('curated-check-updates')
-            .fontSize(ComponentMetrics.typeCaption).fontColor(this.accent).backgroundColor(Color.Transparent).height(ComponentMetrics.touchSize)
-            .enabled(!this.checking && !this.working && !this.loading).onClick((): void => { this.check(); })
+            .backgroundColor(Color.Transparent).enabled(!this.working).onSelect((index: number): void => this.select(index))
         }.width('100%')
-        Text('手机助手与这台机器上的项目会话均可使用。安装后启用，更新在任务结束后生效。')
+        Text('手机助手与这台机器上的项目会话均可使用。安装后立即启用，更新随 AgentGo 自动完成。')
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
       } else {
         Text('请先添加 SSH 连接。插件在所选机器运行，手机通过 MCP 使用。').fontSize(ComponentMetrics.typeCaption)

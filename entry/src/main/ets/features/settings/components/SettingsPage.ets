@@ -4,7 +4,7 @@ import { MembershipPage } from './MembershipPage';
 import { AboutPage } from './AboutPage';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
+import { ProjectProfile, TaskSession } from '../../../core/workspace/WorkbenchModels';
 import { SettingsHeader } from './SettingsHeader';
 import { FeedbackPage } from './FeedbackPage';
 import { BuiltinPluginsPage } from './BuiltinPluginsPage';
@@ -33,6 +33,7 @@ export struct SettingsPage {
   @Prop verificationHost: string = '';
   @Prop hosts: HostProfile[] = [];
   @Prop projects: ProjectProfile[] = [];
+  @Prop tasks: TaskSession[] = [];
   @Prop credentials: CredentialInfo[] = [];
   @Prop agentAccounts: AgentAccountInfo[] = [];
   @Prop terminalPreferences: TerminalPreferences;
@@ -42,6 +43,7 @@ export struct SettingsPage {
   @ObjectLink hostEditor: HostEditorState;
   @ObjectLink editors: SettingsEditorState;
   onOpenPage: (page: SettingsPageRoute) => void = (_page: SettingsPageRoute): void => {};
+  onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   onSelectCategory: (category: SettingsCategory) => void = (_category: SettingsCategory): void => {};
   onExit: () => void = (): void => {};
   onBack: () => void = (): void => {};
@@ -197,7 +199,8 @@ export struct SettingsPage {
           else this.onBack();
         }, onAction: () => this.onOpenHost() })
       if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy' || this.activeSettingsPage() === 'plugin-cloudflare') {
-        BuiltinPluginsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
+        BuiltinPluginsPage({ hosts: this.hosts, tasks: this.tasks, viewportWidth: this.settingsDetailWidth(),
+              onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId),
               leaveRequest: this.editors.pluginsLeaveRequest, backRequest: this.editors.pluginsBack,
               onEditorState: (state: EditorStatus) => { this.editors.pluginsEditorState = state; },
               onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),

@@ -8,6 +8,7 @@ import { PluginService, PluginSnapshot, PluginOperationResult } from '../../../c
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { BuiltinPluginCard } from './BuiltinPluginCard';
 import { CuratedPluginsPanel } from './CuratedPluginsPanel';
+import { TaskSession } from '../../../core/workspace/WorkbenchModels';
 
 class ProxyEditorDraft {
   editingSubscription: boolean = false;
@@ -22,7 +23,9 @@ class ProxyEditorDraft {
 /** A stable settings subtree keeps drafts intact while folding or switching targets. */
 @Component
 export struct BuiltinPluginsPage {
-  @Prop viewportWidth: number = 680;
+  @Prop @Watch('viewportChanged') viewportWidth: number = 680;
+  @Prop tasks: TaskSession[] = [];
+  onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @Prop @Watch('networkVisibilityChanged') showNetwork: boolean = false;
   @Prop @Watch('cloudflareVisibilityChanged') showCloudflare: boolean = false;
@@ -73,17 +76,54 @@ export struct BuiltinPluginsPage {
   private active: boolean = true;
   private request: number = 0;
   private stopWatching: (() => void) | undefined = undefined;
+  private pageScroller: Scroller = new Scroller();
+  private pageOffsets: Map<string, number> = new Map<string, number>();
+  private scrollPage: string = 'catalog';
+  private scrollTimer: number = -1;
+  private watchedWidth: number = 0;
+  private scrollWidth: number = 0;
+  private scrollHeight: number = 0;
 
   aboutToAppear(): void {
     this.active = true;
     this.stopWatching = PluginService.subscribe((snapshot: PluginSnapshot): void => { this.observe(snapshot); });
     this.loadNaming(); this.hostsChanged();
     if (this.showNetwork) this.networkVisibilityChanged();
+    this.restorePageScroll();
     this.reportEditorState();
   }
   aboutToDisappear(): void {
     this.active = false; this.request += 1; this.catalogRequest += 1;
+    if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer);
+    this.scrollTimer = -1;
     this.stopWatching?.(); this.stopWatching = undefined; this.onEditorState({ dirty: false, busy: false });
+  }
+  private pageScrollKey(): string { return this.showCloudflare ? 'cloudflare' : this.showNetwork ? 'network' : 'catalog'; }
+  private viewportChanged(): void {
+    if (this.watchedWidth === this.viewportWidth) return;
+    this.watchedWidth = this.viewportWidth;
+    this.restorePageScroll();
+  }
+  private pageSizeChanged(size: SizeOptions): void {
+    const width = Number(size.width), height = Number(size.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || (width === this.scrollWidth && height === this.scrollHeight)) return;
+    this.scrollWidth = width; this.scrollHeight = height;
+    this.restorePageScroll();
+  }
+  private recordPageScroll(): void {
+    if (!this.active || this.scrollTimer !== -1 || this.pageScrollKey() !== this.scrollPage) return;
+    this.pageOffsets.set(this.scrollPage, this.pageScroller.currentOffset().yOffset);
+  }
+  private restorePageScroll(): void {
+    if (!this.active) return;
+    if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer);
+    this.scrollPage = this.pageScrollKey();
+    // Resize can emit a temporary zero offset before the new layout is ready.
+    // Keep the saved offset until the next layout has been applied.
+    this.scrollTimer = setTimeout((): void => {
+      this.pageScroller.scrollTo({ xOffset: 0, yOffset: this.pageOffsets.get(this.scrollPage) ?? 0 });
+      this.scrollTimer = -1;
+    }, 40);
   }
   private editorStatus(): EditorStatus {
     let dirty = this.dirty() || this.cloudflareEditor.dirty;
@@ -114,11 +154,14 @@ export struct BuiltinPluginsPage {
   }
   private networkVisibilityChanged(): void {
     if (!this.active) return;
+    this.restorePageScroll();
     if (!this.showNetwork) this.loadCatalog();
     else if (!this.loaded && !this.busy) this.loadTarget();
   }
   private cloudflareVisibilityChanged(): void {
-    if (this.active && !this.showCloudflare) this.loadCatalog();
+    if (!this.active) return;
+    this.restorePageScroll();
+    if (!this.showCloudflare) this.loadCatalog();
   }
   private hostsChanged(): void {
     this.loadCatalog();
@@ -489,7 +532,8 @@ export struct BuiltinPluginsPage {
         GridCol() { this.namingPluginCard() }
         GridCol() { this.cloudflarePluginCard() }
       }.id('builtin-plugin-cards').width('100%')
-      CuratedPluginsPanel({ hosts: this.hosts, viewportWidth: this.viewportWidth })
+      CuratedPluginsPanel({ hosts: this.hosts, tasks: this.tasks, viewportWidth: this.viewportWidth,
+        onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId) })
     }.id('builtin-plugins-catalog').width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private cloudflarePluginCard() {
@@ -686,7 +730,7 @@ export struct BuiltinPluginsPage {
           }.width('100%')
         }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
       }
-      Scroll() {
+      Scroll(this.pageScroller) {
         Column() {
           if (this.showCloudflare) {
             CloudflarePluginPage({ hosts: this.hosts, viewportWidth: this.viewportWidth - 40,
@@ -696,6 +740,8 @@ export struct BuiltinPluginsPage {
         }.width('100%').constraintSize({ maxWidth: this.showNetwork ? 760 : 1100 })
           .padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start).enabled(!this.leaveConfirm)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
+        .onDidScroll((): void => this.recordPageScroll())
+        .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.pageSizeChanged(size))
     }.id('builtin-plugins-page').width('100%').height('100%').alignItems(HorizontalAlign.Start)
   }
 }

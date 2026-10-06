@@ -116,14 +116,14 @@ export class PluginService {
   private static curatedSnapshot(target: string, state: CuratedPluginState): PluginSnapshot {
     return { pluginId: state.id, targetId: target, targetName: PluginService.hosts.find((host: HostProfile): boolean => host.id === target)?.name ?? 'SSH 机器',
       revision: state.revision, curated: state, config: { enabled: state.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
-      status: { state: state.state, message: state.message, version: state.version, updatedAt: state.checkedAt, node: '', nodes: [] } };
+      status: { state: state.state, message: state.message, version: '', updatedAt: 0, node: '', nodes: [] } };
   }
   private static async configureCurated(id: string, target: string, patch: NetworkProxyPatch, revision?: string): Promise<PluginOperationResult> {
     let snapshot = new PluginSnapshot();
     try {
       snapshot = await PluginService.get(id, target);
       if (patch.enabled === undefined || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined)
-        throw new Error('精选插件工具只支持启用开关；安装、更新和浏览器沙箱设置请在插件页操作');
+        throw new Error('精选插件工具只支持启用开关；安装和浏览器沙箱设置请在插件页操作');
       const state = await CuratedPluginRuntime.save(id, target, { enabled: patch.enabled }, revision ?? snapshot.revision);
       return { applied: true, errorCode: '', message: state.enabled ? '插件已启用' : '插件已停用', snapshot: PluginService.curatedSnapshot(target, state) };
     } catch (error) { return { applied: false, errorCode: 'CONFIGURATION_FAILED', message: (error as Error).message, snapshot }; }

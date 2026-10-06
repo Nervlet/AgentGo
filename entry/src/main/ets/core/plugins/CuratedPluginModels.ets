@@ -1,8 +1,9 @@
 export interface CuratedPluginConfig { enabled: boolean; noSandbox?: boolean; }
+export interface CuratedPluginBlocker { sessionId: string; title: string; }
 export interface CuratedPluginState {
-  id: string; enabled: boolean; revision: string; version: string; upstreamVersion: string;
-  availableVersion: string; updateAvailable: boolean; compatible: boolean; checkedAt: number;
-  noSandbox: boolean; rootUser: boolean; state: string; message: string; releaseNotes: string;
+  id: string; enabled: boolean; revision: string; installed: boolean;
+  noSandbox: boolean; rootUser: boolean; state: string; message: string;
+  blockingSessions: CuratedPluginBlocker[];
 }
 export interface CuratedToolDefinition { name: string; description: string; parameters: string; }
 export interface CuratedToolJob { jobId: string; state: string; resultJson?: string; message?: string; }

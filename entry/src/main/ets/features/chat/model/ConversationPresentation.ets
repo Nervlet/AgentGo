@@ -96,7 +96,8 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   const visible = messages.filter((message: ChatMessage) => visibleMessageBlocks(message).length > 0 || !!message.error || message.status === 'interrupted');
   if (visible.length === 0) return;
   const last = visible[visible.length - 1];
-  const lastBlocks = visibleMessageBlocks(last);
+  const toolImage = (block: AgentContentBlock): boolean => block.type === 'image' && !!block.toolCallId;
+  const lastBlocks = visibleMessageBlocks(last).filter((block: AgentContentBlock): boolean => !toolImage(block));
   let split = 0;
   lastBlocks.forEach((block: AgentContentBlock, index: number) => {
     if (block.type !== 'text' && block.type !== 'image') split = index + 1;
@@ -104,7 +105,7 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   const answer = lastBlocks.slice(split);
   const items: ConversationProcessItem[] = [];
   visible.forEach((message: ChatMessage) => {
-    const blocks = visibleMessageBlocks(message);
+    const blocks = visibleMessageBlocks(message).filter((block: AgentContentBlock): boolean => !toolImage(block));
     const count = message === last ? split : blocks.length;
     blocks.slice(0, count).forEach((block: AgentContentBlock) => {
       const blockIndex = message.content!.indexOf(block);
@@ -117,6 +118,14 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   });
   if (items.length > 0) result.push({ id: 'process-' + anchorId, role: 'assistant', text: '',
     time: visible[0].time, kind: 'process', items, running, runId: last.runId });
+  visible.forEach((message: ChatMessage): void => {
+    const images = visibleMessageBlocks(message).filter(toolImage);
+    if (images.length > 0) {
+      const shown = displayMessage(message, images);
+      shown.id = message.id + ':tool-images'; shown.error = undefined;
+      result.push(shown);
+    }
+  });
   if (answer.length > 0 || last.error || last.status === 'interrupted') result.push(displayMessage(last, answer));
 }
 

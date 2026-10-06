@@ -64,7 +64,8 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
     let result;
     try {
       const options = { selection: command.selection, accountId: command.accountId, requestId: command.requestId, receiptIds: command.receiptIds,
-        direction: command.direction, cursor: command.cursor, entryId: command.entryId, navigation: command.navigation, offset: command.offset, abort: command.stopOnly };
+        direction: command.direction, cursor: command.cursor, entryId: command.entryId, navigation: command.navigation, offset: command.offset, abort: command.stopOnly,
+        detailRef:command.detailRef,field:command.field,limit:command.limit };
       const run = runs.get(taskId);
       if (run && (!run.agent || run.closing || options.selection || options.abort)) throw Error('会话正在执行，请稍后重试');
       const value = run ? await (run.reading = run.agent.reader.read(options)) : await readDurableView({ storage: await openNativeDurableStorage((kind, payload) => request(scope, kind, payload)), models, cache: cacheFor(taskId), ...options });
@@ -203,7 +204,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
           text: plain(e.message.content), content: uiContent(e.message), error: execution.paused ? undefined : e.message.errorMessage,
           status: e.message.stopReason === 'error' ? 'failed' : e.message.stopReason === 'aborted' ? 'interrupted' : 'completed' });
         if (e.type === 'tool_execution_start') event('tool.started', { toolCallId: e.toolCallId, toolName: e.toolName, input: e.args });
-        if (e.type === 'tool_execution_end') event('tool.completed', { toolCallId: e.toolCallId, toolName: e.toolName, text: plain(e.result.content), isError: e.isError });
+        if (e.type === 'tool_execution_end') event('tool.completed', { toolCallId: e.toolCallId, toolName: e.toolName, text: plain(e.result.content), isError: e.isError,content:e.content });
         if (e.type === 'state_snapshot') {
           await reconcile(); assistantId = 'assistant-' + runId + '-' + (++messageIndex); partialBlocks = [];
           if (e.value.generation?.message) await partial(e.value.generation.message);

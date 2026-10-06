@@ -4,6 +4,7 @@ import { createCodemode, codemodeDefinition } from './codemode.mjs';
 import manifest from '../../application/capabilities.json' with { type: 'json' };
 import { activeConversation, replaceLatestInput } from './durable-branch.mjs';
 import { createDurableReader } from './durable-view.mjs';
+import { imageRefs } from './durable-projection.mjs';
 
 const policies = new Map(manifest.capabilities.map(tool => [tool.name, tool]));
 const ScriptState = defineDoc({ kind: 'agentgo.codemode', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf', initial: () => ({ values: {} }) });
@@ -98,7 +99,9 @@ export async function openDurableSession({ storage, models, selection, instructi
           if (value.type === 'tool_execution_end') {
             state.messages = [...(await root.context(context)).messages];
             const result = value.entry?.model?.find(message => message.role === 'toolResult');
-            await emit({ ...value, result: result ?? textResult('工具执行已中断'), isError: !result || !!result.isError });
+            const index=value.entry?.model?.indexOf(result);
+            await emit({ ...value, result: result ?? textResult('工具执行已中断'), isError: !result || !!result.isError,
+              content:imageRefs(result?.content,value.entry?.id,index,result?.toolCallId) });
           }
           if (value.type === 'snapshot') {
             state.messages = [...(await root.context(context)).messages];

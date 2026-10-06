@@ -44,7 +44,7 @@ export async function download(url, destination, expected, fetchImpl, limit = 40
   if (hash.digest('hex') !== expected) throw Error('PLUGIN_INTEGRITY_FAILED');
 }
 function validateNpmLock(pkg, lock, entry) {
-  if (pkg.version !== entry.version || pkg.dependencies?.['pi-web-access'] !== entry.upstreamVersion || lock.lockfileVersion !== 3 ||
+  if (pkg.dependencies?.['pi-web-access'] !== entry.upstreamVersion || lock.lockfileVersion !== 3 ||
       lock.packages?.['node_modules/pi-web-access']?.version !== entry.upstreamVersion) throw Error('PLUGIN_LOCK_INVALID');
   for (const [name, item] of Object.entries(lock.packages)) {
     if (!name) continue;
@@ -66,8 +66,7 @@ export async function installRelease(entry, directory, { fetchImpl = fetch, envi
     for (const [name, file] of Object.entries(entry.files)) {
       const target = path.join(stage, name);
       signal?.throwIfAborted();
-      if (file.url) await download(approvedUrl(file.url), target, file.sha256, fetchImpl, file.size, signal);
-      else await fs.copyFile(path.join(PLUGIN_ROOT, 'packages', entry.id, name), target);
+      await fs.copyFile(path.join(PLUGIN_ROOT, 'packages', entry.id, name), target);
       const bytes = await fs.readFile(target);
       if (bytes.length !== file.size || digest(bytes) !== file.sha256) throw Error('PLUGIN_INTEGRITY_FAILED');
     }
@@ -92,7 +91,7 @@ export async function installRelease(entry, directory, { fetchImpl = fetch, envi
       await fs.mkdir(path.join(stage, 'bin'));
       await command('tar', ['-xzf', path.join(stage, 'uv.tar.gz'), '--strip-components=1', '-C', path.join(stage, 'bin')], { signal });
       const uv = path.join(stage, 'bin/uv');
-      await command(uv, ['sync', '--frozen', '--no-dev', '--python', '3.12', '--managed-python', '--no-build'],
+      await command(uv, ['sync', '--frozen', '--only-group', 'browser', '--python', '3.12', '--managed-python', '--no-build'],
         { cwd: stage, signal, env: { ...environment, UV_PYTHON_INSTALL_DIR: path.join(directory, 'python'), UV_CACHE_DIR: path.join(directory, 'cache'), UV_NO_PROGRESS: '1' } });
       await download(approvedUrl(target.chrome.url, 'chrome'), path.join(stage, 'chrome.zip'), target.chrome.sha256, fetchImpl, 400 * 1024 * 1024, signal);
       await fs.mkdir(path.join(stage, 'browser'));

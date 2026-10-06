@@ -1,5 +1,5 @@
 import { McpServerInfo } from '../../mcp/McpService';
-import { AgentEventData, AgentModel, AgentMessage, AgentHistory, AgentNavigation } from '../AgentProtocol';
+import { AgentEventData, AgentModel, AgentMessage, AgentHistory, AgentNavigation, AgentDetail } from '../AgentProtocol';
 import { LocalStorageRequest } from './LocalDurableStorage';
 export interface AppToolArgs {
   toolName?: string; argumentsJson?: string;
@@ -26,10 +26,13 @@ export interface LocalExecutionState { status: string; requestStatus?: string; r
 export interface LocalHistoryPatch { messages: AgentMessage[]; history: AgentHistory; execution: LocalExecutionState; }
 export interface LocalDurableView {
   accountId: string; provider: string; modelId: string; thinkingLevel: string;
-  messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation;
+  messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   execution: LocalExecutionState; retiredReceipts: string[];
 }
-export interface LocalViewQuery { direction?: 'before' | 'after' | 'latest' | 'around'; cursor?: string; entryId?: string; navigation?: boolean; offset?: number; stopOnly?: boolean; }
+export interface LocalViewQuery {
+  direction?: 'before' | 'after' | 'latest' | 'around'; cursor?: string; entryId?: string; navigation?: boolean; offset?: number; stopOnly?: boolean;
+  detailRef?: string; field?: string; limit?: number;
+}
 export interface LocalAgentCommand extends LocalViewQuery {
   replaceEntryId?: string;
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;

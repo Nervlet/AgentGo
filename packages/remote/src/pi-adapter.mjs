@@ -92,7 +92,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     onEvent?.(event);
     if(event.type==='message_end'){
       queueMicrotask(()=>{
-        if(['user','assistant'].includes(event.message?.role)){
+        if(['user','assistant','toolResult'].includes(event.message?.role)){
           const entry=[...sessionManager.getEntries()].reverse().find(item=>item.type==='message'&&item.message===event.message);
           if(entry)onEvent?.({type:'nervlet_message_entry',message:event.message,entryId:entry.id});
         }

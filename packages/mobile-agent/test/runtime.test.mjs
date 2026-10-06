@@ -70,6 +70,19 @@ test('global Codemode discovers curated MCP tools and reads durable screenshot j
   assert.deepEqual(calls.map(packet => packet.name), ['discover_plugin_tools', 'call_plugin_tool', 'read_plugin_tool']);
   assert.equal(calls[1].args.toolName, 'browser_navigate'); assert.deepEqual(JSON.parse(calls[1].args.argumentsJson), { url: 'https://example.com' });
   assert.ok(calls.every(packet => /^durable-\d+$/.test(packet.toolCallId)));
+  const picture=packets.find(packet=>packet.type==='tool.completed'&&packet.data.content?.some(block=>block.type==='image'));
+  assert.ok(picture);assert.equal(picture.data.content[0].toolCallId,'curated-3');
+  assert.match(picture.data.content[0].detailRef,/^durable-\d+-0:1$/);
+  assert.ok(!JSON.stringify(picture.data.content).includes(png));
+  const images=projected(packets).flatMap(message=>message.content??[]).filter(block=>block.type==='image');
+  assert.equal(images.length,1);assert.equal(images[0].detailRef,picture.data.content[0].detailRef);
+  const restored=new Promise(resolve=>{
+    const original=packets.push.bind(packets);
+    packets.push=packet=>{original(packet);if(packet.kind==='session.result'&&packet.runId==='image-reader')resolve(packet);};
+  });
+  runtime.receive({...scope,kind:'session',runId:'image-reader',detailRef:images[0].detailRef,field:'output',offset:0});
+  const read=await restored;assert.equal(read.error,undefined,read.result);
+  assert.equal(JSON.parse(read.context).detail.text,png);
 });
 test('global Pi orchestrates App tools in QuickJS and persists nested tasks before tool dispatch', {timeout:10000},async()=>{
  const packets=[];let turns=0,runtime,finish;const done=new Promise(r=>finish=r);

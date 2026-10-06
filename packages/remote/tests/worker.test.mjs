@@ -13,3 +13,19 @@ test('worker stop while SDK initializes prevents prompt execution',async()=>{
  let release,called=false;const worker=createWorkerRun(config,()=>{},{createRun:()=>new Promise(resolve=>{release=()=>resolve({prompt:async()=>{called=true;},abort:async()=>{},dispose(){}});})});
  const result=worker.run();await worker.stop();release();await result;assert.equal(called,false);
 });
+
+test('tool pictures are published only after Pi commits them, using references instead of image bytes',async()=>{
+ const output=[],data=Buffer.alloc(700000).toString('base64');
+ const result={role:'toolResult',toolCallId:'picture',toolName:'codemode',isError:false,
+  content:[{type:'text',text:'Screenshot'},{type:'image',mimeType:'image/png',data}]};
+ const worker=createWorkerRun(config,m=>output.push(m),{createRun:async(_,hooks)=>({
+  async prompt(){
+   hooks.onEvent({type:'tool_execution_end',toolCallId:'picture',toolName:'codemode',result,isError:false});
+   assert.equal(output.some(item=>item.data?.content),false);
+   hooks.onEvent({type:'nervlet_message_entry',message:result,entryId:'saved-result'});
+  },dispose(){},usage(){return undefined;}
+ })});
+ assert.equal(await worker.run(),undefined);
+ assert.deepEqual(output.at(-1).data.content,[{type:'image',mimeType:'image/png',detailRef:'saved-result:1',toolCallId:'picture'}]);
+ assert.ok(JSON.stringify(output).length<2000);assert.ok(!JSON.stringify(output).includes(data));
+});

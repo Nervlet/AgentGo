@@ -26,8 +26,8 @@ export async function mcpExtensionFactories(config, sdk) {
         // its browser tabs. Never write or replace the user's machine mcp.json.
         if (process.env.AGENTGO_CURATED_MCP) {
           const managed = JSON.parse(process.env.AGENTGO_CURATED_MCP);
-          for (const id of managed.plugins) loaded.servers.push({ name: 'agentgo_' + id.replaceAll('-', '_'), source: 'AgentGo curated plugins', scope: 'extension',
-            config: { type: 'http', url: managed.baseUrl + '/' + id + '/' + encodeURIComponent(config.sessionId),
+          for (const { id, directoryKey } of managed.plugins) loaded.servers.push({ name: 'agentgo_' + id.replaceAll('-', '_'), source: 'AgentGo curated plugins', scope: 'extension',
+            config: { type: 'http', url: managed.baseUrl + '/' + id + '/' + encodeURIComponent(config.sessionId) + '?version=' + encodeURIComponent(directoryKey),
               headers: { Authorization: 'Bearer ' + managed.token }, exposure: 'codemode', timeout: 90,
               description: id === 'web-access' ? 'Search the web and read extracted page content.' : 'Control a headless browser; profile and tabs belong to this conversation.' } });
         }

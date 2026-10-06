@@ -1,4 +1,8 @@
 export const plain = content => typeof content === 'string' ? content : (content ?? []).filter(block => block.type === 'text').map(block => block.text).join('\n');
+export const imageRefs = (content,entryId,modelIndex,toolCallId) => (Array.isArray(content)?content:[]).slice(0,1024).flatMap((block,index)=>
+  block?.type==='image' && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType??'') && typeof block.data==='string' &&
+  block.data.length>0 && block.data.length<=28*1024*1024 ?
+    [{type:'image',mimeType:block.mimeType,detailRef:'durable-'+entryId+'-'+modelIndex+':'+index,...(toolCallId?{toolCallId}:{})}] : []);
 export const uiContent = message => (message.content ?? []).filter(block => ['text', 'thinking', 'toolCall'].includes(block.type)).map(block => block.type === 'toolCall' ?
   { type: 'toolCall', toolCallId: block.id, toolName: block.name, input: JSON.stringify(block.arguments), status: 'running' } :
   { type: block.type, text: block.type === 'thinking' ? block.thinking : block.text });
@@ -11,13 +15,17 @@ export function projectEntries(entries) {
     for (const [index, message] of (entry.model ?? []).entries()) {
       if (message.role === 'user') runId = 'durable-run-' + entry.id;
       if (message.role === 'toolResult') {
-        const block = calls.get(message.toolCallId);
-        if (block) { block.output = plain(message.content).slice(-16000); block.status = message.isError ? 'failed' : 'completed'; }
+        const owner = calls.get(message.toolCallId);
+        if (owner) {
+          owner.block.output = plain(message.content).slice(-16000); owner.block.status = message.isError ? 'failed' : 'completed';
+          owner.content.push(...imageRefs(message.content,entry.id,index,message.toolCallId));
+          owner.content.splice(1024);
+        }
         continue;
       }
       if (!['user', 'assistant'].includes(message.role)) continue;
       const content = Array.isArray(message.content) ? uiContent(message) : [{ type: 'text', text: message.content }];
-      for (const block of content) if (block.type === 'toolCall') calls.set(block.toolCallId, block);
+      for (const block of content) if (block.type === 'toolCall') calls.set(block.toolCallId, {block,content});
       // Empty failed/aborted responses still belong to their user turn. Dropping
       // them leaves only the session-level error after reopening the conversation.
       const terminal = message.role === 'assistant' && ['error', 'aborted'].includes(message.stopReason);

@@ -25,7 +25,7 @@ export function createDurableReader(harness, root, storage, cache) {
     }
     return ids;
   }
-  async function read({ selection, accountId, requestId, receiptIds, direction, cursor, entryId, navigation, offset, abort } = {}) {
+  async function read({ selection, accountId, requestId, receiptIds, direction, cursor, entryId, navigation, offset, abort, detailRef, field, limit } = {}) {
     if (abort) await root.abort(context, { background: true });
     if (selection) {
       if (!accountId) throw Error('请选择可用的手机模型服务');
@@ -37,7 +37,8 @@ export function createDurableReader(harness, root, storage, cache) {
     const agent = await harness.snapshot(AgentDoc, root.id, context);
     const account = await harness.snapshot(Account, root.id, context);
     const live = await harness.snapshot(LiveDoc, root.id, context);
-    const page = navigation ? { navigation: await history.navigation(requestId, offset, cursor) } : await history.page({ direction, cursor, entryId, requestId, live });
+    const page = detailRef ? {detail:await history.detail({detailRef,field,offset,limit})} :
+      navigation ? { navigation: await history.navigation(requestId, offset, cursor) } : await history.page({ direction, cursor, entryId, requestId, live });
     return { accountId: account?.accountId ?? '', provider: agent?.model?.provider ?? '', modelId: agent?.model?.modelId ?? '', thinkingLevel: agent?.thinkingLevel ?? '',
       ...page, execution: await execution(requestId), retiredReceipts: await retired(receiptIds) };
   }

@@ -38,7 +38,6 @@ export class CuratedPluginRuntime {
   private async request(target: string, method: string, params: AgentParams): Promise<AgentResult> {
     const result = await this.remote.request(this.host(target), method, params);
     if (result.curatedPlugin) this.listeners.forEach((listener: Listener): void => listener(target, result.curatedPlugin!));
-    result.curatedPlugins?.forEach((state: CuratedPluginState): void => this.listeners.forEach((listener: Listener): void => listener(target, state)));
     return result;
   }
   static async status(id: string, target: string): Promise<CuratedPluginState> {
@@ -47,7 +46,6 @@ export class CuratedPluginRuntime {
     if (!result.curatedPlugin) throw new Error('远端未返回插件状态');
     return result.curatedPlugin;
   }
-  static async check(target: string): Promise<void> { await CuratedPluginRuntime.current().request(target, 'plugins.curated.check', {}); }
   static async install(id: string, target: string, revision: string): Promise<CuratedPluginState> {
     const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.install', { pluginId: id, revision, requestId: util.generateRandomUUID(true) });
     if (!result.curatedPlugin) throw new Error('请重新读取插件安装状态');

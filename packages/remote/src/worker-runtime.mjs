@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createPiRun } from './pi-adapter.mjs';
 import { redact, SecretSafeText } from './secrets.mjs';
 import { RemoteError, fail } from './errors.mjs';
-import { contentText, conversationContent, inputPreview, TOOL_INPUT_LIMIT, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
+import { contentText, conversationContent, conversationImageRefs, inputPreview, TOOL_INPUT_LIMIT, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
 
 export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
   const secret = config.credential.apiKey;
@@ -70,6 +70,12 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
       }
       contexts.push({id,message:event.message,text:inputText(event.message)});
     }else if(event.type==='nervlet_message_entry'){
+      if(event.message?.role==='toolResult'){
+        const content=conversationImageRefs(event.message.content,event.entryId,event.message.toolCallId);
+        if(content.length)publish('tool.completed',{toolCallId:event.message.toolCallId,toolName:event.message.toolName,
+          text:contentText(event.message.content).slice(-TOOL_OUTPUT_LIMIT),isError:!!event.message.isError,content});
+        return;
+      }
       const index=contexts.findIndex(item=>item.message===event.message||(item.text===inputText(event.message)&&item.message.timestamp===event.message.timestamp));
       if(index>=0){const [item]=contexts.splice(index,1);publish('message.context',{messageId:item.id,piEntryId:event.entryId});}
     }else if(event.type==='nervlet_usage'){usage(event.usage);

@@ -22,6 +22,7 @@ function harness(initial=new Map(), durableViews=new Map()) {
     '../../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{beginSession(){},releaseSession(){}}},
     '../../mcp/McpHttp':{McpHttp:class {cancelRun(){}cancel(){}}},
     './LocalToolScheduler':loadEts('entry/src/main/ets/core/agent/local/LocalToolScheduler.ets'),
+    './LocalImagePreview':{localImagePreview:async(ref,read)=>{await read(0);return {detailRef:ref,field:'thumbnail',text:'small-jpeg',mimeType:'image/jpeg',nextOffset:10,hasMore:false};}},
     '../../application/CapabilityDefinitions':loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets'),
     './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key:plain(key)});}}}
   },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
@@ -34,7 +35,8 @@ function harness(initial=new Map(), durableViews=new Map()) {
       durableViews.set(command.taskId,plain(saved));
       await runtime.handle(JSON.stringify({kind:'durable.ready',taskId:command.taskId,runId:command.runId,id:'initialized'}));
       const failure=commands.at(-1).error;
-      await runtime.handle(JSON.stringify({...command,kind:'session.result',context:JSON.stringify(saved),error:!!failure,result:failure}));
+      const result=command.detailRef ? {...saved,messages:undefined,history:undefined,detail:{detailRef:command.detailRef,field:'output',text:'image-base64',mimeType:'image/png',nextOffset:command.offset+12,hasMore:false}} : saved;
+      await runtime.handle(JSON.stringify({...command,kind:'session.result',context:JSON.stringify(result),error:!!failure,result:failure}));
     }
     if(command.kind==='start') {
       const saved=durableViews.get(command.taskId);
@@ -46,6 +48,19 @@ function harness(initial=new Map(), durableViews=new Map()) {
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
   return {runtime,task,records,durableViews,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){await tick();task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
+test('global tool images read through the durable viewer and share a bounded thumbnail cache without changing the transcript', async () => {
+  const h=harness();await tick();
+  const before=JSON.stringify(h.runtime.view(h.task.id).snapshot),ref='durable-12-0:1';
+  const output=await h.runtime.readDetail(h.task.id,ref,'output',0);
+  assert.equal(output.text,'image-base64');assert.equal(output.mimeType,'image/png');
+  const [a,b]=await Promise.all([h.runtime.readDetail(h.task.id,ref,'thumbnail',0),h.runtime.readDetail(h.task.id,ref,'thumbnail',0)]);
+  assert.equal(a,b);assert.equal(a.mimeType,'image/jpeg');
+  assert.equal(h.commands.filter(command=>command.detailRef===ref).length,2);
+  assert.equal(JSON.stringify(h.runtime.view(h.task.id).snapshot),before);
+  assert.ok(!JSON.stringify([...h.records.values()]).includes('image-base64'));
+  await assert.rejects(h.runtime.readDetail(h.task.id,ref,'thumbnail',1),/位置无效/);
+  await assert.rejects(h.runtime.readDetail(h.task.id,'other:1','output',0),/位置无效/);
+});
 test('local model failures belong to the transcript while setup failures remain actionable at the composer', async () => {
   const h = harness(), start = await h.start();
   await h.runtime.handle(JSON.stringify({ ...start, kind: 'event', type: 'run.failed', data: { code: 'LOCAL_MODEL_ERROR', message: 'HTTP 503' } }));

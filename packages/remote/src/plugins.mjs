@@ -12,8 +12,8 @@ export const BUILTIN_PLUGINS = Object.freeze([
 export class BuiltinPluginService {
   constructor(dataDir, options = {}) {
     this.network = new NetworkProxyService({ directory: path.join(dataDir, 'plugins', 'network-proxy'), ...options });
-    this.curated = new CuratedPluginService(path.join(dataDir, 'plugins', 'curated'), { isBusy: options.isBusy,
-      environment: () => this.network.environment(), fetchImpl: (...args) => this.network.fetch(...args), ...options.curated });
+    this.curated = new CuratedPluginService(path.join(dataDir, 'plugins', 'curated'), { isBusy: options.isBusy, sessionInfo: options.sessionInfo,
+      environment: () => this.network.environment(), prepare: () => this.network.prepare(), fetchImpl: (...args) => this.network.fetch(...args), ...options.curated });
     this.network.isBusy = () => this.curated.busy() || this.curated.installations.size > 0;
   }
   start() { return this.curated.start(); }
@@ -28,9 +28,8 @@ export class BuiltinPluginService {
       if (method === 'plugins.curated.lease') return this.curated.lease(params.sessionId, params.leaseActive);
       const id = params.pluginId;
       if (method === 'plugins.curated.status') return { curatedPlugin: await this.curated.status(id) };
-      if (method === 'plugins.curated.check') { await this.network.prepare(); return this.curated.checkUpdates(); }
       if (method === 'plugins.curated.configure') return { curatedPlugin: await this.curated.configure(id, params.curatedConfig, params.revision) };
-      if (method === 'plugins.curated.install') { await this.network.prepare(); return { curatedPlugin: await this.curated.install(id, params.requestId, params.revision) }; }
+      if (method === 'plugins.curated.install') return { curatedPlugin: await this.curated.install(id, params.requestId, params.revision) };
       if (method === 'plugins.curated.tools') { await this.network.prepare(); return { pluginTools: (await this.curated.tools(id, params.sessionId)).map(tool => ({ name: tool.name, description: tool.description ?? tool.name, parameters: JSON.stringify(tool.inputSchema) })) }; }
       if (method === 'plugins.curated.call') { await this.network.prepare(); return { pluginJob: await this.curated.startTool(id, params.sessionId, params.toolName, JSON.parse(params.argumentsJson), params.requestId) }; }
       if (method === 'plugins.curated.read') return { pluginJob: await this.curated.readTool(params.jobId, params.sessionId) };
@@ -50,7 +49,7 @@ export class BuiltinPluginService {
     });
   }
   prepare() { return this.invoke(()=>this.network.prepare()); }
-  environment() { try { return { ...this.network.environment(), ...this.curated.environment() }; } catch(error) { if(error instanceof NetworkProxyError) throw new RemoteError(error.code,error.message); throw error; } }
+  environment(sessionId) { try { return { ...this.network.environment(), ...this.curated.environment(sessionId) }; } catch(error) { if(error instanceof NetworkProxyError) throw new RemoteError(error.code,error.message); throw error; } }
   fetch(input, init) { return this.invoke(()=>this.network.fetch(input, init)); }
   async close() { await this.curated.close(); await this.network.close(); }
 }

@@ -10,8 +10,16 @@ const source=readFileSync(new URL('../../entry/src/main/ets/features/settings/co
 // Execute actual event handlers, leaving ArkUI rendering to device verification.
 const compiled = compileArkUIController(source, 'BuiltinPluginsPage');
 const secretUrl='https://saved.example/config?token=private-secret';
+class PageScroller {
+ offset=0;
+ currentOffset(){return{yOffset:this.offset};}
+ scrollTo({yOffset}){this.offset=yOffset;}
+}
 function harness(initial={}, cloudflareSaved={}) {
  const runtime=runtimeHarness(initial), cloudflare=cloudflareHarness(cloudflareSaved);
+ const timers=new Map();let nextTimer=0;
+ const schedule=(fn,delay)=>{const id=++nextTimer;timers.set(id,setTimeout(()=>{timers.delete(id);fn();},delay));return id;};
+ const cancel=id=>{clearTimeout(timers.get(id));timers.delete(id);};
  let namingDisk;
  const {SessionNamingPreferences}=loadEts('entry/src/main/ets/core/application/SessionNamingPreferences.ets',{
   '../storage/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
@@ -25,13 +33,42 @@ function harness(initial={}, cloudflareSaved={}) {
  });
  service.initialize({filesDir:'/private'});service.setHosts([{id:'ssh-1',name:'Server',hostname:'host',port:22,username:'me'}]);
  const result={exports:{}};
- runInNewContext(compiled,{exports:result.exports,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
+ runInNewContext(compiled,{exports:result.exports,Scroller:PageScroller,setTimeout:schedule,clearTimeout:cancel,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
  const page=new result.exports.BuiltinPluginsPage();page.hosts=[{id:'ssh-1',name:'Server'}];
  return {page,service,runtime,cloudflare};
 }
 
 const savedTunnel = (enabled=true, revision=1) => ({ enabled, revision, hostname:'ssh.example.com', clientId:'private-client-id', clientSecret:'private-client-secret' });
 const tick=()=>new Promise(setImmediate);
+
+test('folding preserves plugin scroll positions and temporary layout resets cannot replace saved offsets',async()=>{
+ const h=harness(),page=h.page;
+ page.pageScroller.offset=148;page.recordPageScroll();
+ page.viewportWidth=320;page.viewportChanged();page.pageSizeChanged({width:320,height:600});
+ page.pageScroller.offset=0;page.recordPageScroll();
+ page.viewportWidth=680;page.viewportChanged();page.pageSizeChanged({width:680,height:600});
+ await new Promise(resolve=>setTimeout(resolve,60));
+ assert.equal(page.pageScroller.offset,148);
+ page.pageScroller.offset=96;page.recordPageScroll();
+ page.viewportChanged();page.pageSizeChanged({width:680,height:600});
+ assert.equal(page.scrollTimer,-1);
+ await new Promise(resolve=>setTimeout(resolve,60));
+ assert.equal(page.pageScroller.offset,96);
+ page.pageScroller.offset=148;page.recordPageScroll();
+ page.showNetwork=true;page.restorePageScroll();
+ await new Promise(resolve=>setTimeout(resolve,60));
+ assert.equal(page.pageScroller.offset,0);
+ page.pageScroller.offset=72;page.recordPageScroll();
+ page.showNetwork=false;page.restorePageScroll();
+ await new Promise(resolve=>setTimeout(resolve,60));
+ assert.equal(page.pageScroller.offset,148);
+ page.showNetwork=true;page.restorePageScroll();
+ await new Promise(resolve=>setTimeout(resolve,60));
+ assert.equal(page.pageScroller.offset,72);
+ page.pageScroller.offset=0;page.restorePageScroll();page.aboutToDisappear();
+ await new Promise(resolve=>setTimeout(resolve,60));
+ assert.equal(page.pageScroller.offset,0);assert.equal(page.scrollTimer,-1);
+});
 
 test('Cloudflare catalog summarizes saved per-host enablement without reading secrets into views or probing connections',async()=>{
  const h=harness({}, {'ssh-1':savedTunnel(), 'ssh-2':savedTunnel(false)});

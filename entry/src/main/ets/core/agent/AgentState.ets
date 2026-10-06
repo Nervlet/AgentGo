@@ -159,6 +159,13 @@ function completedContent(messages: AgentMessage[], message: AgentMessage, conte
   message.content?.forEach((block: AgentContentBlock): void => {
     if (block.type === 'toolCall' && !toolIds.includes(block.toolCallId)) copied.push(block);
   });
+  messages.filter((item: AgentMessage) => item.runId === message.runId).forEach((item: AgentMessage): void => {
+    item.content?.forEach((block: AgentContentBlock): void => {
+      if (block.type === 'image' && toolIds.includes(block.toolCallId) && !copied.some((value: AgentContentBlock): boolean =>
+        value.type === 'image' && value.toolCallId === block.toolCallId && value.detailRef === block.detailRef)) copied.push(block);
+    });
+  });
+  copied.splice(1024);
   return copied;
 }
 
@@ -389,7 +396,9 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     }
   } else if (event.type === 'tool.started' || event.type === 'tool.output' || event.type === 'tool.completed') {
     if (typeof data.toolCallId !== 'string' || !data.toolCallId || (data.toolName !== undefined && typeof data.toolName !== 'string') ||
-      (data.text !== undefined && typeof data.text !== 'string') || !validAgentToolDiff(data.diff) || (data.isError !== undefined && typeof data.isError !== 'boolean'))
+      (data.text !== undefined && typeof data.text !== 'string') || !validAgentToolDiff(data.diff) || (data.isError !== undefined && typeof data.isError !== 'boolean') ||
+      !validAgentContent(data.content) || (data.content !== undefined && (event.type !== 'tool.completed' ||
+      data.content.some((item: AgentContentBlock): boolean => item.type !== 'image' || item.toolCallId !== data.toolCallId))))
       throw new Error('远端工具内容无效，需要重新同步');
     let block = toolBlock(messages, event.runId ?? '', data.toolCallId);
     if (!block) {
@@ -404,7 +413,12 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     else block.output = (data.text ?? '').slice(-16000);
     if (event.type === 'tool.completed') {
       block.status = data.isError ? 'failed' : 'completed';
-      block.diff = copyAgentToolDiff(data.diff);
+      if (data.diff) block.diff = copyAgentToolDiff(data.diff);
+      if (data.content) {
+        const owner = messages.find((message: AgentMessage) => message.content?.includes(block!));
+        if (owner) owner.content = (owner.content ?? []).filter((item: AgentContentBlock): boolean =>
+          item.type !== 'image' || item.toolCallId !== data.toolCallId).concat(copyAgentContent(data.content) ?? []).slice(0, 1024);
+      }
     }
     else if (!block.status) block.status = 'running';
   } else if (event.type === 'run.completed' || event.type === 'run.stopped') {

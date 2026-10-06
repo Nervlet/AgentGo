@@ -6,49 +6,37 @@
       "id": "web-access",
       "name": "Web Access",
       "upstream": "https://github.com/nicobailon/pi-web-access",
-      "upstreamVersion": "0.36.0",
       "files": {
         "package.json": {
-          "sha256": "cf084781562b861db550ddcd82cae436711f7d6e09cdcf045a2db6a15de00d25",
-          "size": 153
+          "sha256": "cf95a33ba66a41d02cd434420deeadca6dce1703a789520766b53bfa6a4cc6e2",
+          "size": 137
         },
         "package-lock.json": {
-          "sha256": "bd737f876126180a39fd026c9139e06fb0ac470d2a2f03c9cb8b02ddb14fa305",
-          "size": 106076
+          "sha256": "ed3b46cc676fb890ad1c8908785c7cf7d44765315799bca92c12adbfe52a62ba",
+          "size": 106028
         }
       },
-      "version": "0.1.0",
-      "adapter": 1,
-      "minRuntime": "0.1.29",
-      "releaseNotes": "搜索、网页提取与结果分页；使用上游标准 MCP。"
+      "upstreamVersion": "0.36.0"
     },
     {
       "id": "browser-use",
       "name": "Browser Use",
       "upstream": "https://github.com/browser-use/browser-use",
-      "upstreamVersion": "0.13.10",
       "files": {
-        "package.json": {
-          "sha256": "08d49e6ae4d46031cb41fe6f6906c9542132657b7c755369da789208f7d14bd3",
-          "size": 105
-        },
         "pyproject.toml": {
-          "sha256": "fb9cac36db1ecc4f01551a70572a12eaf740b801316b08253f29bb6573a1001b",
-          "size": 135
+          "sha256": "80df2e3e532fd118c1e345daad34f31c308ffb609dc2a9057aa49f4dcce8b3e5",
+          "size": 191
         },
         "uv.lock": {
-          "sha256": "ec1f4ffc2ce0eb1fbccd4e24119021a4129419b23f1165338d71ee383c346c83",
-          "size": 332921
+          "sha256": "704f0c67b58c3044c1b64658df28120f24af244da030ab9c865fc6e2f2755359",
+          "size": 780480
         },
         "server.py": {
-          "sha256": "cf110523b5949f997893a330647c514ffbf0ece671e487a43f21e0cadd4d5b41",
-          "size": 2424
+          "sha256": "a7d5ae238328ff33f0bccc753f7407a4492909922ed2d9c50686bbc963f14b96",
+          "size": 5312
         }
       },
-      "version": "0.1.1",
-      "adapter": 1,
-      "minRuntime": "0.1.29",
-      "releaseNotes": "关闭自动下载浏览器扩展，保持固定依赖；本地无头浏览器与会话 profile 使用上游标准 MCP。",
+      "upstreamVersion": "0.13.10",
       "platforms": {
         "darwin-arm64": {
           "uv": {

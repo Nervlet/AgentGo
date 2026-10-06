@@ -32,14 +32,25 @@ export function conversationContent(value) {
         ...(typeof part.output === 'string' ? {output:part.output.slice(-TOOL_OUTPUT_LIMIT)} : {}),
         ...(normalizedDiff(part.diff)?{diff:normalizedDiff(part.diff)}:{})}];
     }
-    if (part?.type === 'image' && typeof part.data === 'string' && typeof part.mimeType === 'string') {
-      return [{type:'image',data:part.data,mimeType:part.mimeType}];
+    if (part?.type === 'image' && typeof part.mimeType === 'string' && (typeof part.data === 'string' || typeof part.detailRef === 'string')) {
+      return [{type:'image',mimeType:part.mimeType,
+        ...(typeof part.data === 'string' ? {data:part.data} : {detailRef:part.detailRef}),
+        ...(typeof part.toolCallId === 'string' ? {toolCallId:part.toolCallId} : {})}];
     }
     return [];
   });
 }
 
+/** Keep image bytes in native Pi history; the phone fetches previews and originals on demand. */
+export function conversationImageRefs(content, entryId, toolCallId) {
+  if (!Array.isArray(content)) return [];
+  return content.slice(0,MAX_CONTENT_BLOCKS).flatMap((block,index) =>
+    block?.type === 'image' && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType ?? '') &&
+    typeof block.data === 'string' && block.data.length > 0 && block.data.length <= 28 * 1024 * 1024 ?
+      [{type:'image',mimeType:block.mimeType,detailRef:entryId+':'+index,...(toolCallId ? {toolCallId} : {})}] : []);
+}
+
 export function hasConversationContent(message) {
   return !!message.error || !!message.text?.trim() || !!message.content?.some(block =>
-    block.type === 'toolCall' || (block.type === 'image' && !!block.data) || !!block.text?.trim());
+    block.type === 'toolCall' || (block.type === 'image' && !!(block.data || block.detailRef)) || !!block.text?.trim());
 }

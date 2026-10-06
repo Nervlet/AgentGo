@@ -29,7 +29,7 @@ status without returning stored credentials.
 ## Curated third-party MCP packages
 
 Settings → Plugins → Curated third-party plugins selects a saved SSH host, installs
-Web Access or Browser Use, enables it, and checks for approved updates. The phone
+Web Access or Browser Use, and enables it. Updates follow the AgentGo release. The phone
 has no Node/Python process environment: its global assistant uses the selected
 host's authenticated SSH management channel. Project Pi sessions on that host
 connect to the same managed services over standard loopback HTTP MCP. Both expose
@@ -49,7 +49,13 @@ tools only through Codemode and coexist with machine-owned `mcp.json` entries.
   successive Pi runs; idle processes close after ten minutes, while profiles,
   cookies, and downloads remain in private host storage. Different conversations
   do not share login profiles. Persistent cookies survive server restart; websites
-  can still expire logins. There is no login UI or cookie import in this version.
+  can still expire logins. The pinned upstream profile-copy hook is bypassed only
+  for AgentGo's private conversation directory, and startup rejects a temporary
+  profile fallback. External profiles retain upstream copy protection. There is
+  no login UI or cookie import in this version. Upstream storage-state APIs save
+  the current cookies atomically in a private file after tool calls and before
+  browser closure, so headless SSH hosts do not depend on an interactive keychain.
+  Saving replaces the snapshot, including cookie removals after logout.
 
 Supported hosts are macOS ARM64 and Linux x64. Installation downloads checksum
 verified uv, managed Python 3.12, locked Python wheels, and Chrome for Testing;
@@ -65,34 +71,40 @@ job belongs to its originating global conversation. A repeated operation ID read
 the original receipt; an interrupted browser action is never replayed automatically.
 Screenshots return MCP image blocks to the model, rather than base64 inside text.
 
-## Independent plugin updates
+## Bundled plugin updates
 
-`catalog.json` records wrapper versions, upstream versions, minimum remote runtime,
-adapter format, exact files, and SHA-256. `browser-assets.json` pins uv/Chrome for
-both platforms. Upstream updates require review, a wrapper version bump, refreshed
-locks/assets, and installation/tool/profile checks. Clients never install an
-unreviewed upstream `latest` version.
+Curated plugins ship with the remote runtime used by each AgentGo App release.
+There is no separate integration version, online plugin catalog, or plugin release
+workflow. `catalog.json` contains upstream pins, adapter format, exact source files,
+and SHA-256. `browser-assets.json` fixes uv and Chrome for both supported platforms.
+The private Web Access npm project and Browser Use dependency group have no package
+release version; upstream dependency versions and lockfile integrity remain required.
 
-After editing approved packages, run:
+Review upstream updates periodically during App release preparation. Refresh the
+pinned dependencies, locks, and browser assets, then verify installation, tools,
+and persistent profiles before preparing and publishing the App's remote runtime.
+Runtime preparation regenerates the bundled catalog automatically. For an isolated
+catalog refresh, run `node scripts/prepare-curated-catalog.mjs`. Clients never resolve
+an upstream `latest` or download integration sources from an online catalog.
 
-```sh
-node scripts/prepare-curated-catalog.mjs
-node scripts/ci/publish-curated-plugins.mjs
-```
+First installation is explicit and enables the plugin immediately after verification.
+When the App deploys its bundled runtime, installed plugins automatically prepare
+any changed content in a fresh directory, including installed but disabled plugins.
+Uninstalled plugins remain uninstalled. The settings page shows installation,
+enablement, progress, errors, and retry; it does not display dependency versions or
+provide a separate update check.
 
-The second command only prepares a reviewable payload under the ignored runtime
-cache. `--publish` uploads an immutable `plugins-<SHA256>` release to
-`Nervlet/AgentGo-runtime`, verifies public downloads, then atomically advances
-`main/plugins/catalog.json`. It uses the existing runtime publication token or
-authenticated `gh`. The manual `Publish curated plugins` workflow does the same.
-Repeated publication reuses verified assets; changed same-version content and
-downgrades are rejected. No HAP publication is involved.
+Existing tasks retain their captured installation, tool definitions, and backend.
+New tasks use the verified installation. Browser engine changes wait for active
+Browser Use conversations, shown with a **View task** action, then close idle browsers
+and back up profiles. A conversation closes its previous backend before another
+installation opens the same persistent profile. Failed updates preserve the active
+installation, enablement, and login data. The same failed content is not retried
+in the background; retry is explicit, while a later App with changed content may
+try again. A validated waiting installation resumes after daemon restart only if
+it matches the bundled manifest; incomplete work requires retry.
 
-The UI's **Check updates** reads that catalog, while the bundled approved catalog
-allows first installation without the update endpoint. **Install/Update** downloads
-to a fresh directory and checks MCP/engine startup before waiting for host tasks,
-phone agent leases, and plugin calls to finish. Only then is the active version
-pointer changed. Failed checks preserve the old version, enablement, and profiles;
-the previous installation remains on disk. An interrupted install needs a manual
-retry. Browser engine changes back up profiles before activation. Runtime/adapter
-incompatibility requires an App update; ordinary approved plugin updates do not.
+The current and previous installations stay on disk. Older trees are removed after
+their tasks and backends release them. Content fingerprints identify installations;
+format markers identify schemas and protocol compatibility. Neither needs a manual
+integration version bump.

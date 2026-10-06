@@ -6,6 +6,28 @@ const {validAgentContent}=loadEts('entry/src/main/ets/core/agent/AgentState.ets'
 const {updateComposerAttachments}=loadEts('entry/src/main/ets/features/chat/model/ComposerAttachmentState.ets',{}, {Observed:value=>value});
 const page=(field,text,offset,hasMore=false,extra={})=>({detailRef:'entry:1',field,text,nextOffset:offset+text.length,hasMore,mimeType:'image/png',...extra});
 
+test('tool image events survive late assistant envelopes, stay outside collapsed execution steps and do not duplicate',()=>{
+ const {applyAgentEvent}=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
+ const {conversationDisplayMessages}=loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
+ let state={sessionId:'s',cwd:'/work',projectId:'p',title:'Images',status:'running',activeRunId:'r',latestSeq:0,updatedAt:'',messages:[]};
+ const send=(type,data)=>{state=applyAgentEvent(state,{sessionId:'s',runId:'r',seq:state.latestSeq+1,type,time:'2026-10-06T11:25:00Z',data});};
+ const image={type:'image',mimeType:'image/png',detailRef:'result:1',toolCallId:'picture'};
+ send('tool.started',{toolCallId:'picture',toolName:'codemode',input:{code:'screenshot'}});
+ send('tool.completed',{toolCallId:'picture',toolName:'codemode',text:'Screenshot',isError:false,content:[image]});
+ send('tool.completed',{toolCallId:'picture',toolName:'codemode',text:'Screenshot',isError:false,content:[image]});
+ assert.equal(state.messages[0].content.filter(block=>block.type==='image').length,1);
+ send('message.completed',{messageId:'assistant',text:'',status:'completed',content:[{type:'toolCall',toolCallId:'picture',toolName:'codemode',status:'running'}]});
+ assert.equal(state.messages.length,1);assert.equal(state.messages[0].content[0].status,'completed');
+ assert.equal(state.messages[0].content[1].detailRef,'result:1');
+ send('message.completed',{messageId:'answer',text:'Scan this code',status:'completed',content:[{type:'text',text:'Scan this code'}]});
+ const before=JSON.stringify(state.messages),shown=conversationDisplayMessages(state.messages);
+ assert.deepEqual(Array.from(shown,message=>message.kind),['process','message','message']);
+ assert.equal(shown[0].items.some(item=>item.block.type==='image'),false);
+ assert.deepEqual(JSON.parse(JSON.stringify(shown[1].content)),[image]);assert.equal(shown[2].text,'Scan this code');
+ assert.equal(JSON.stringify(state.messages),before);
+ assert.throws(()=>send('tool.completed',{toolCallId:'picture',content:[{...image,toolCallId:'other'}]}),/工具内容无效/);
+});
+
 test('a bounded thumbnail is read once; the full image is fetched only by an explicit preview request',async()=>{
   const requests=[];
   const read=async(ref,field,offset)=>{requests.push([ref,field,offset]);return page(field,field==='thumbnail'?'cGlj':offset?'Yg==':'YWFh',offset,field==='output'&&offset===0);};

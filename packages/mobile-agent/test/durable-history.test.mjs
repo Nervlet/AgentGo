@@ -26,9 +26,29 @@ async function fixture(t, count = 120) {
     }, context);
   }
   await seed(0, count);
-  return { history: createDurableHistory(root, storage), turns, root, append, seed,
+  return { history: createDurableHistory(root, storage), turns, root, storage, append, seed,
     resetRead() { read = 0; }, get read() { return read; } };
 }
+
+test('global native history restores tool pictures and reads only the requested pixels from the current conversation',async t=>{
+  const f=await fixture(t,0),data='ABCD'.repeat(20000);let result;
+  await f.root.commit(async tx=>{
+    const user=await f.append(tx,'user','capture');
+    await f.append(tx,'assistant',[{type:'toolCall',id:'capture',name:'codemode',arguments:{}}]);
+    result=await f.append(tx,'toolResult',[{type:'text',text:'ready'},{type:'image',mimeType:'image/png',data}],{toolCallId:'capture'});
+    const answer=await f.append(tx,'assistant',[{type:'text',text:'done'}]);
+    await tx.createSubmission({conversationId:f.root.id,requestId:'image-run',type:'input',status:'done',entry:user.id,answer:answer.id});
+  },context);
+  const history=createDurableHistory(f.root,f.storage),page=await history.page(),ref='durable-'+result.id+'-0:1';
+  assert.ok(JSON.stringify(page).length<3000);
+  assert.deepEqual(page.messages[1].content[1],{type:'image',detailRef:ref,mimeType:'image/png',toolCallId:'capture'});
+  let output='',offset=0;
+  do {const detail=await history.detail({detailRef:ref,offset,limit:32000});output+=detail.text;offset=detail.nextOffset;if(!detail.hasMore)break;}while(true);
+  assert.equal(output,data);
+  await assert.rejects(history.detail({detailRef:'durable-999999-0:1'}),/没有这张图片/);
+  await assert.rejects(history.detail({detailRef:ref,offset:-1}),/位置无效/);
+  await assert.rejects(history.detail({detailRef:ref.replace(':1',':0')}),/没有这张图片/);
+});
 
 test('latest, backward, forward and around pages keep every entry and its tool result with stable submission IDs', async t => {
   const f = await fixture(t); f.resetRead();

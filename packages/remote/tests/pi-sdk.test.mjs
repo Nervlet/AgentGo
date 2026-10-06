@@ -8,6 +8,28 @@ import {AGENT_PROVIDERS} from '../src/provider-catalog.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {workerEnvironment} from '../src/environment.mjs';
 // This release gate uses the installed SDK, never a simulated SDK and never a provider generation.
+test('installed Pi commits image tool results before publishing their native entry references',{timeout:20000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-pi-image-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const png='iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGP4TyJgGNUwqmH4agAAr639H708R/EAAAAASUVORK5CYII=';
+ fs.writeFileSync(path.join(root,'capture.png'),Buffer.from(png,'base64'));
+ let requests=0;const events=[];
+ const server=http.createServer(async(req,res)=>{
+  for await(const _ of req){};requests++;res.writeHead(200,{'content-type':'text/event-stream'});
+  const chunk=(delta,finish_reason=null)=>res.write('data: '+JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason}]})+'\n\n');
+  chunk({role:'assistant'});
+  if(requests===1){chunk({tool_calls:[{index:0,id:'capture',type:'function',function:{name:'read',arguments:JSON.stringify({path:'capture.png'})}}]});chunk({},'tool_calls');}
+  else {chunk({content:'Captured fixture'});chunk({},'stop');}
+  res.end('data: [DONE]\n\n');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ const run=await createPiRun({sessionDir:root,cwd:root,resourceHome:root,prompt:'Read fixture image',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:'test-only-image-key'}},{onEvent:event=>events.push(event)});
+ t.after(()=>run.dispose());await run.prompt();
+ const result=events.find(event=>event.type==='nervlet_message_entry'&&event.message.role==='toolResult');
+ assert.ok(result);assert.equal(result.message.toolCallId,'capture');assert.ok(result.message.content.some(block=>block.type==='image'),JSON.stringify(result.message));
+ const file=fs.readdirSync(path.join(root,'pi')).find(name=>name.endsWith('.jsonl'));
+ const entries=fs.readFileSync(path.join(root,'pi',file),'utf8').trim().split('\n').map(line=>JSON.parse(line));
+ assert.deepEqual(entries.find(entry=>entry.id===result.entryId).message,JSON.parse(JSON.stringify(result.message)));
+});
 test('installed Pi loads direct tools and only the explicitly registered built-in extensions',{timeout:20000},async t=>{
  process.env=workerEnvironment();
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

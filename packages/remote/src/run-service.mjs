@@ -50,7 +50,7 @@ export class RunService {
       const latest = this.store.record(snapshot.sessionId).history.messages.filter(message => message.role === 'user').at(-1);
       if (!latest || latest.id !== replaceEntryId) fail('EDIT_CONFLICT', '只能编辑最后一条用户消息，请刷新后重试');
     }
-    const env = { ...workerEnvironment(), ...this.pluginEnvironment() };
+    const env = { ...workerEnvironment(), ...this.pluginEnvironment(snapshot.sessionId) };
     const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images, replaceEntryId);
     let child;
     try { child = this.workerFactory(env); }

@@ -35,3 +35,14 @@ test('calls without a durable result stay visibly interrupted rather than spinni
   ] }] }]);
   assert.equal(messages[0].content[0].status, 'interrupted'); assert.equal(messages[0].content[0].output, undefined);
 });
+
+test('tool pictures project as stable references beside their owning call without copying pixels into UI history',()=>{
+  const data='A'.repeat(700000),entries=[
+    {id:2,kind:'pi.assistant',model:[{role:'assistant',timestamp:1,content:[{type:'toolCall',id:'capture',name:'codemode',arguments:{}}]}]},
+    {id:3,kind:'pi.tool-result',model:[{role:'toolResult',toolCallId:'capture',content:[{type:'text',text:'captured'},{type:'image',mimeType:'image/png',data}]}]}
+  ];
+  const projected=projectEntries(entries);
+  assert.deepEqual(projected[0].content[1],{type:'image',mimeType:'image/png',detailRef:'durable-3-0:1',toolCallId:'capture'});
+  assert.equal(projected[0].content[0].status,'completed');
+  assert.ok(JSON.stringify(projected).length<2000);assert.deepEqual(projectEntries(JSON.parse(JSON.stringify(entries))),projected);
+});

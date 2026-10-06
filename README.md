@@ -18,6 +18,8 @@
 
 图片附件在输入区显示缩略图，可预览、移除或在上传失败后重试；发送后与文字保留在同一条消息中，点图查看大图。普通附件显示文件名，点开查看路径。上传路径和模型使用的图片尺寸说明不占用聊天正文。
 
+项目会话和手机全局助手也会展示工具返回的图片，包括浏览器截图。图片直接显示在聊天中，收起执行过程仍可看到，点图按需读取原图；重新打开会话时从 Pi 原始记录恢复。聊天同步只传图片引用和缩略图，不重复保存原图。
+
 展开且宽度足够时使用左右分栏，窄屏逐级进入；折叠或调整窗口不重置当前会话、表单和 SSH 连接。布局与组件约定见 [AGENTS.md](AGENTS.md)。
 
 ## 主要能力与边界
@@ -82,7 +84,7 @@ node scripts/build-hap.mjs
 
 首次准备会联网下载并校验固定版本依赖，后续复用缓存。远端压缩包生成在 `.agent-runtime-cache/releases/`，HAP 只包含固定版本、大小、SHA-256 和下载源清单，不再内置两套远端环境；手机 Mihomo 库仍随 HAP 打包。服务器优先用系统 curl 下载，或使用带 timeout 的 wget；失败后由手机通过已配置的网络代理下载到磁盘缓存，再经 SSH 分块上传。手机缓存上限目标为 512 MiB，正在使用的包不被清理，下载和上传都可续传；最终校验通过后才解压。握手同时核对版本号和完整运行包 SHA-256；同版本重新构建也会在远端空闲时切换到新进程，运行中的任务不会被强制结束。远端运行包自带 Node、Pi 和插件，无需在服务器执行 npm 安装。自定义工具链位置使用 `DEVECO_STUDIO_HOME` / `OHOS_NDK_HOME`。
 
-本地 Dev 构建产生新的运行包时，需要先使清单中的固定下载地址可用：运行 `npm ci --prefix scripts/ci --ignore-scripts`，再执行 `node scripts/ci/publish-runtime.mjs --local`。此命令使用已登录 gh 的凭据或显式提供的 `RUNTIME_GITHUB_TOKEN`，只发布独立的公开运行包，不发布 HAP、不访问 CNB、不把凭据写入文件。确认发布成功后构建 HAP；首次部署需要联网，已安装匹配版本的机器可以直接复用。精选 Web Access / Browser Use 的依赖在所选 SSH 机器按需下载；独立审核、发布和更新流程见 [plugins/README.md](plugins/README.md#independent-plugin-updates)。
+本地 Dev 构建产生新的运行包时，需要先使清单中的固定下载地址可用：运行 `npm ci --prefix scripts/ci --ignore-scripts`，再执行 `node scripts/ci/publish-runtime.mjs --local`。此命令使用已登录 gh 的凭据或显式提供的 `RUNTIME_GITHUB_TOKEN`，只发布独立的公开运行包，不发布 HAP、不访问 CNB、不把凭据写入文件。确认发布成功后构建 HAP；首次部署需要联网，已安装匹配版本的机器可以直接复用。精选 Web Access / Browser Use 的依赖在所选 SSH 机器按需下载；依赖清单随 App 固定发布，已安装插件按内容指纹自动对齐，详见 [plugins/README.md](plugins/README.md#bundled-plugin-updates)。
 
 完整构建检查终端、Markdown 和远程运行包的源码与产物摘要；缺失或陈旧会报错。`node scripts/build-hap.mjs --compile-only` 只用于编译检查，其产物不代表远程 Agent 已可用。
 

@@ -189,7 +189,7 @@ export struct ConversationContentBlock {
     else if ((this.compactPreview || !!this.block.detailRef) && this.block.type === 'text') this.processNote()
     else if (this.block.type === 'image') {
       ChatImageAttachment({ imageId: this.block.id, name: '会话图片', source: this.block.imageSource,
-        detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: this.compactPreview ? 88 : 160 })
+        detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: this.compactPreview ? 88 : 160, imageFit: ImageFit.Contain })
     } else if (this.block.text) {
       if (this.block.status === 'failed') {
         Text(this.block.text).fontSize(12).lineHeight(18).fontColor($r('app.color.error_color')).width('100%')

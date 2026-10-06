@@ -11,6 +11,26 @@ import {nativeHistory} from './native-history-fixture.mjs';
 
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-native-history-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const cwd=fs.realpathSync(root),store=new EventStore(root);store.ensure({sessionId:'long',cwd,projectId:'project'});return {root,cwd,store,native:nativeHistory(store.directory('long'),cwd)};}
 
+test('tool image references survive reopening, with cached previews and paged original bytes',async t=>{
+ const {root,store,native}=fixture(t),data=Buffer.alloc(700000,9).toString('base64');
+ native.user('Show the screenshot');
+ const owner=native.assistant([{type:'toolCall',id:'screen',name:'codemode',arguments:{code:'image(result.content[0])'}}]);
+ const result=native.append('message',{message:{role:'toolResult',toolCallId:'screen',toolName:'codemode',isError:false,
+  content:[{type:'text',text:'Screenshot'},{type:'image',mimeType:'image/png',data},{type:'image',mimeType:'text/html',data:'bad'}]}});
+ native.assistant([{type:'text',text:'Scan this code'}]);
+ const before=fs.readFileSync(native.file),snapshot=new EventStore(root).snapshot('long');
+ const content=snapshot.messages.find(message=>message.piEntryId===owner).content;
+ assert.equal(content[0].status,'completed');
+ assert.deepEqual(content[1],{type:'image',mimeType:'image/png',detailRef:result+':1',toolCallId:'screen'});
+ assert.equal(content.length,2);assert.ok(JSON.stringify(snapshot).length<4000);
+ let calls=0;store.record('long').history.resizeImage=async(bytes)=>{calls++;assert.equal(bytes.length,700000);return {mimeType:'image/png',data:'cGlj'};};
+ const request={detailRef:result+':1',field:'thumbnail'};
+ assert.equal((await store.detail('long',request)).text,'cGlj');assert.equal((await store.detail('long',request)).text,'cGlj');assert.equal(calls,1);
+ let original='',offset=0;
+ do{const page=store.detail('long',{detailRef:result+':1',offset,limit:32000});original+=page.text;offset=page.nextOffset;if(!page.hasMore)break;}while(true);
+ assert.equal(original,data);assert.deepEqual(fs.readFileSync(native.file),before);
+});
+
 test('thumbnail requests are bounded, cached and leave the full native image untouched',async t=>{
  const {store,native}=fixture(t);const original=Buffer.from('original-image').toString('base64');
  const id=native.append('message',{message:{role:'user',content:[{type:'text',text:'看看图片'}, {type:'image',mimeType:'image/png',data:original}]}});

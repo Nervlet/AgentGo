@@ -8,7 +8,7 @@ const compiled = compileArkUIController(source, 'CuratedPluginsPanel');
 function fixture() {
   const calls = []; let release;
   const result = { exports: {} }, runtime = { subscribe: () => () => {},
-    status: async (id, target) => { if (target === 'old') await new Promise(resolve => release = resolve); return { id, revision: '1', version: '', compatible: true, message: '', state: 'not-installed', target }; },
+    status: async (id, target) => { if (target === 'old') await new Promise(resolve => release = resolve); return { id, revision: '1', installed: false, message: '', state: 'not-installed', target }; },
     install: async (...args) => calls.push(args) };
   runInNewContext(compiled, { exports: result.exports, setTimeout, clearTimeout,
     require(name) { assert.equal(name, '../../../core/plugins/CuratedPluginRuntime'); return { CuratedPluginRuntime: runtime }; } });
@@ -21,11 +21,38 @@ test('selected host survives resizing; deleted hosts clear state and stale respo
   assert.equal(h.page.target, 'new'); assert.equal(h.page.states.length, 2);
   // Hold both old-host reads, then switch to another host before they complete.
   const releases = [];
-  h.runtime.status = async (id, target) => { if (target === 'old') await new Promise(resolve => releases.push(resolve)); return { id, target, revision: '1', version: '', state: 'not-installed' }; };
+  h.runtime.status = async (id, target) => { if (target === 'old') await new Promise(resolve => releases.push(resolve)); return { id, target, revision: '1', installed: false, state: 'not-installed' }; };
   h.page.hosts = [{ id: 'old', name: 'Old' }, { id: 'new', name: 'New' }]; h.page.target = 'old';
   const stale = h.page.refresh(); h.page.select(1); await new Promise(setImmediate);
   releases.forEach(resolve => resolve()); await stale;
   assert.equal(h.page.target, 'new'); assert.ok(h.page.states.every(state => state.target === 'new'));
   h.page.hosts = []; h.page.hostsChanged(); assert.equal(h.page.target, ''); assert.equal(h.page.states.length, 0);
   h.page.aboutToDisappear();
+});
+test('browser engine wait exposes the owning conversations and opens the selected host task without keeping stale actions', () => {
+  const h = fixture(), opened = [];
+  h.page.target = 'selected-host'; h.page.tasks = [{ id: 'phone-task', title: '手机上的浏览器任务' }];
+  const blocker = { sessionId: 'phone-task', title: 'phone-task' };
+  h.page.states = [{ id: 'browser-use', state: 'waiting', message: '等待浏览器任务结束', blockingSessions: [blocker] }];
+  h.page.onOpenTask = (...args) => opened.push(args);
+  assert.equal(h.page.label('browser-use'), '等待浏览器任务结束');
+  assert.equal(h.page.blockerTitle(blocker), '手机上的浏览器任务');
+  assert.equal(h.page.blockers('web-access').length, 0);
+  h.page.openBlocker('phone-task'); assert.deepEqual(opened, [['selected-host', 'phone-task']]);
+  h.page.states = []; h.page.openBlocker('phone-task'); assert.equal(opened.length, 1);
+});
+
+test('plugin labels and actions describe installation and enablement without versions', () => {
+  const h = fixture();
+  for (const [state, label, action] of [
+    [{ installed: false, enabled: false, state: 'not-installed', message: '' }, '未安装', '安装'],
+    [{ installed: true, enabled: true, state: 'ready', message: '' }, '已启用', ''],
+    [{ installed: true, enabled: false, state: 'disabled', message: '' }, '已停用', ''],
+    [{ installed: true, enabled: true, state: 'installing', message: '正在安装依赖' }, '正在安装依赖', ''],
+    [{ installed: true, enabled: true, state: 'ready', message: '校验失败' }, '已启用', '重试'],
+    [{ installed: false, enabled: false, state: 'interrupted', message: '安装被中断' }, '安装被中断', '重试']
+  ]) {
+    h.page.states = [{ id: 'web-access', ...state }];
+    assert.equal(h.page.label('web-access'), label); assert.equal(h.page.action('web-access'), action);
+  }
 });

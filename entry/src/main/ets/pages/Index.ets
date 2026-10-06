@@ -1687,6 +1687,12 @@ struct Index {
     this.selectTask(task, '', true);
   }
 
+  private openPluginTask(target: string, sessionId: string): void {
+    const task = this.tasks.find((item: TaskSession): boolean => item.id === sessionId && (isGlobalTask(item) || item.hostId === target));
+    if (!task || task.archived) { this.toast('该会话未保存在此设备，或已归档，请在原设备查看'); return; }
+    this.selectTask(task, '', true);
+  }
+
   private openTaskSurfaceList(): void {
     if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenList) return;
     const list = this.taskSurfaceOpenList; AppStorage.setOrCreate('taskSurfaceOpenList', '');
@@ -2102,7 +2108,8 @@ struct Index {
               LocalAgentRuntime.manager().loadHistory(taskId, direction, entryId) : AgentRuntime.manager().loadHistory(taskId, direction, entryId),
             onNavigation: (taskId: string) => isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId)) ?
               LocalAgentRuntime.manager().readNavigation(taskId) : AgentRuntime.manager().readNavigation(taskId),
-            onReadDetail: (taskId: string, ref: string, field: string, offset: number) => AgentRuntime.manager().readDetail(taskId, ref, field, offset),
+            onReadDetail: (taskId: string, ref: string, field: string, offset: number) => isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId)) ?
+              LocalAgentRuntime.manager().readDetail(taskId, ref, field, offset) : AgentRuntime.manager().readDetail(taskId, ref, field, offset),
             agentStatus: this.agentView.status, agentError: this.agentView.connectionError ?? '',
             feedbackConnectionId: this.connectionFeedbackId(), feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
             onFeedback: (target: FeedbackTarget) => { this.reportAgentError(target); },
@@ -2403,11 +2410,12 @@ struct Index {
   private settingsPage() {
     SettingsPage({ settingsPages: this.settingsPages, viewportWidth: this.viewportWidth,
       verificationHost: !isGlobalTask(this.task()) && this.agentView.connected ? (this.host()?.name ?? '') : '',
-      hosts: this.configuredHosts(), projects: this.projects, credentials: this.credentials, agentAccounts: this.agentAccounts,
+      hosts: this.configuredHosts(), projects: this.projects, tasks: this.tasks, credentials: this.credentials, agentAccounts: this.agentAccounts,
       terminalPreferences: this.terminalPreferences, hostEditor: this.hostEditor, editors: this.settingsEditors,
       scrollRequest: this.settingsScrollRequest, backLabel: this.settingsBackLabel(),
       removalDescription: this.hostEditor.deleteConfirm ? this.hostRemovalDescription() : '',
       onOpenPage: (page: SettingsPageRoute) => this.openSettingsPage(page),
+      onOpenTask: (target: string, sessionId: string): void => this.openPluginTask(target, sessionId),
       onSelectCategory: (category: SettingsCategory) => this.selectSettingsCategory(category),
       onExit: () => this.exitSettings(), onBack: () => this.returnFromSettingsPage(),
       onOpenHost: (host?: HostProfile) => this.openHost(host), onRequestHostRemoval: () => this.requestHostRemoval(),

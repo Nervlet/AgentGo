@@ -44,8 +44,11 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
     store=new EventStore(paths.data);store.recoverInterrupted();
-    plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>(runs?.isBusy()??false)||(commands?.isBusy()??false)});
-    runs=new RunService(store,{...runOptions,resourceHome:scope.resourceHome,pluginEnvironment:()=>plugins.environment()});
+    plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>(runs?.isBusy()??false)||(commands?.isBusy()??false),sessionInfo:sessionId=>{
+      runs?.isBusy();
+      return {active:(runs?.active.has(sessionId)??false)||(runs?.recovering.has(sessionId)??false),title:store.list().find(item=>item.sessionId===sessionId)?.title};
+    }});
+    runs=new RunService(store,{...runOptions,resourceHome:scope.resourceHome,pluginEnvironment:sessionId=>plugins.environment(sessionId)});
     commands=new CommandJobService(paths.data,{environment:()=>plugins.environment()});
     await plugins.start();
     titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
@@ -69,7 +72,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
               result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
-            case 'plugins.curated.status':case 'plugins.curated.check':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
+            case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;

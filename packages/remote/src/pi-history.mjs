@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fail, identifier} from './errors.mjs';
-import {contentText} from './conversation-content.mjs';
+import {contentText,conversationImageRefs} from './conversation-content.mjs';
 import {normalizedDiff} from './tool-diff.mjs';
 
 export const HISTORY_PAGE_BYTES = 512 * 1024;
@@ -176,7 +176,7 @@ export class PiHistory {
       return [{type:'toolCall', toolCallId:block.id, toolName:block.name,
         input:typeof target === 'string' ? target.slice(0, 180) : '', detailRef,
         status:output ? output.isError ? 'failed' : 'completed' : ref.effectiveRunId === activeRunId ? 'running' : 'interrupted',
-        ...(diff ? {diff:{...diff, patch:''}} : {})}];
+        ...(diff ? {diff:{...diff, patch:''}} : {})},...conversationImageRefs(output?.content,result?.id,block.id)];
     });
     return {id:'pi-' + ref.id, piEntryId:ref.id, role:raw.role, text:contentText(content), content,
       runId:ref.effectiveRunId, createdAt:entry.timestamp,
@@ -230,7 +230,7 @@ export class PiHistory {
     }
     if (typeof detailRef !== 'string') fail('INVALID_ARGUMENT', '缺少内容标识');
     const [entryId, index] = detailRef.split(':'); identifier(entryId);
-    const ref = this.messages.find(ref => ref.id === entryId);
+    const ref = this.contentReference(entryId);
     if (!ref) fail('MESSAGE_NOT_FOUND', '原生会话中没有这条消息');
     const raw = this.read(ref).message;
     const content = typeof raw.content === 'string' ? [{type:'text', text:raw.content}] : raw.content;
@@ -259,7 +259,7 @@ export class PiHistory {
     if (typeof detailRef !== 'string' || !/^[A-Za-z0-9_-]{1,100}:[0-9]+$/.test(detailRef))
       fail('INVALID_ARGUMENT', '图片标识无效');
     const [entryId, index] = detailRef.split(':');
-    const ref = this.messages.find(item => item.id === entryId);
+    const ref = this.contentReference(entryId);
     if (!ref) fail('MESSAGE_NOT_FOUND', '原生会话中没有这条消息');
     const cached = this.imagePreviews.get(detailRef);
     if (cached) return cached;
@@ -280,6 +280,9 @@ export class PiHistory {
     while (this.imagePreviews.size > 32) this.imagePreviews.delete(this.imagePreviews.keys().next().value);
     pending.catch(() => { if (this.imagePreviews.get(detailRef) === pending) this.imagePreviews.delete(detailRef); });
     return pending;
+  }
+  contentReference(entryId) {
+    return this.messages.find(ref => ref.id === entryId) ?? [...this.results.values()].find(ref => ref.id === entryId);
   }
   runOutput(runId) {
     this.sync(); return this.messages.filter(ref => ref.effectiveRunId === runId && ref.role === 'assistant')

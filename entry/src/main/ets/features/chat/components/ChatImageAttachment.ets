@@ -11,6 +11,7 @@ export struct ChatImageAttachment {
   @Prop source: string = '';
   @Prop detailRef: string = '';
   @Prop tileSize: number = 104;
+  @Prop imageFit: ImageFit = ImageFit.Cover;
   onRead: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   @State private thumbnail: string = '';
   @State private busy: boolean = false;
@@ -77,7 +78,7 @@ export struct ChatImageAttachment {
   build() {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Stack() {
-        if (this.thumbnail) Image(this.thumbnail).width('100%').height('100%').objectFit(ImageFit.Cover)
+        if (this.thumbnail) Image(this.thumbnail).width('100%').height('100%').objectFit(this.imageFit)
           .draggable(false).accessibilityLevel('no')
           .onError(() => { this.thumbnail = ''; this.error = '重新加载'; })
         else Column({ space: ComponentMetrics.spaceXs }) {

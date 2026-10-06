@@ -9,7 +9,7 @@ import { TaskSession, isGlobalTask } from '../../workspace/WorkbenchModels';
 import { AgentView, AgentViewListener } from '../AgentRuntime';
 import { AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentModelThinkingLevel } from '../AgentAccount';
 import { AgentAccountRuntime } from '../AgentAccountRuntime';
-import { AgentEvent, AgentEventData, AgentSnapshot, AgentModel, AgentNavigation, AgentNavigationEntry } from '../AgentProtocol';
+import { AgentEvent, AgentEventData, AgentSnapshot, AgentModel, AgentNavigation, AgentNavigationEntry, AgentDetail } from '../AgentProtocol';
 import { applyAgentEvent, validAgentMessage, validAgentHistory, validAgentNavigation, mergeAgentHistory } from '../AgentState';
 import { AgentMessage } from '../AgentProtocol';
 import { LocalDurableStorage } from './LocalDurableStorage';
@@ -20,6 +20,7 @@ import { LocalAgentHttp } from './LocalAgentHttp';
 import { supportsLocalProvider } from './LocalModelPolicy';
 import { localCredentialReference } from './LocalCredentialReference';
 import { LocalToolScheduler } from './LocalToolScheduler';
+import { localImagePreview } from './LocalImagePreview';
 import { findCapabilityDefinition } from '../../application/CapabilityDefinitions';
 interface LocalNamingMessage { role: string; text: string; }
 class LocalNamingJob {
@@ -57,6 +58,7 @@ export class LocalAgentRuntime {
   private storageClosing: Promise<void> = Promise.resolve();
   private engineEpoch: number = 0;
   private access: Map<string, LocalSessionAccess> = new Map<string, LocalSessionAccess>();
+  private imagePreviews: Map<string, Promise<AgentDetail>> = new Map<string, Promise<AgentDetail>>();
   private naming: Map<string, LocalNamingJob> = new Map<string, LocalNamingJob>();
   private sessions: Map<string, LocalSession> = new Map<string, LocalSession>();
   private listeners: Set<AgentViewListener> = new Set<AgentViewListener>();
@@ -128,6 +130,7 @@ export class LocalAgentRuntime {
     this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
     this.access.forEach((job: LocalSessionAccess) => { clearTimeout(job.timer); job.reject(new Error('手机引擎已断开，请重试')); });
     this.access.clear();
+    this.imagePreviews.clear();
     this.engineReady = false; this.sender = undefined;
     this.engineEpoch += 1; this.storageClosing = this.durable.closeAll();
     this.storageClosing.catch(() => {});
@@ -236,6 +239,7 @@ export class LocalAgentRuntime {
     job.timer = setTimeout(() => { job.reject(new Error('读取会话超时，请重试')); this.restart?.(); }, 120000);
     this.sendCommand({ kind: 'session', taskId, runId: job.runId, selection, accountId, direction: query.direction, cursor: query.cursor,
       entryId: query.entryId, navigation: query.navigation, offset: query.offset, stopOnly: query.stopOnly,
+      detailRef: query.detailRef, field: query.field, limit: query.limit,
       requestId: session.record.resume?.originRunId, receiptIds: session.record.receipts.map((receipt: LocalToolReceipt) => receipt.id)
     }).catch((error: Error) => job.reject(error));
     try { return await pending; } finally { clearTimeout(job.timer); if (this.access.get(taskId) === job) this.access.delete(taskId); }
@@ -250,7 +254,8 @@ export class LocalAgentRuntime {
         if (!value || typeof value.accountId !== 'string' || typeof value.provider !== 'string' || typeof value.modelId !== 'string' ||
           typeof value.thinkingLevel !== 'string' || !this.validExecution(value.execution) || !Array.isArray(value.retiredReceipts) ||
           !value.retiredReceipts.every((id: string) => typeof id === 'string' && /^durable-[1-9]\d*$/.test(id)) ||
-          (!value.navigation && (!Array.isArray(value.messages) || !value.messages.every(validAgentMessage) || !value.history || !validAgentHistory(value.history, false) ||
+          (value.detail !== undefined && !this.validImageDetail(value.detail)) ||
+          (!value.navigation && !value.detail && (!Array.isArray(value.messages) || !value.messages.every(validAgentMessage) || !value.history || !validAgentHistory(value.history, false) ||
           new Set(value.messages.map((m: AgentMessage) => m.id)).size !== value.messages.length))) throw new Error('会话显示记录无效');
         job.resolve(value); return;
       }
@@ -286,6 +291,32 @@ export class LocalAgentRuntime {
       revision = page.revision; anchors.push(...page.anchors); offset = page.nextOffset;
       if (!page.hasMore) return { revision, total: page.total, anchors, nextOffset: offset, hasMore: false };
     }
+  }
+  private validImageDetail(value: AgentDetail): boolean {
+    return !!value && /^durable-[1-9]\d*-[0-9]+:[0-9]+$/.test(value.detailRef) && value.field === 'output' &&
+      typeof value.text === 'string' && value.text.length <= 32000 && Number.isSafeInteger(value.nextOffset) && value.nextOffset >= 0 &&
+      typeof value.hasMore === 'boolean' && /^image\/(png|jpeg|gif|webp)$/.test(value.mimeType || '');
+  }
+  async readDetail(taskId: string, detailRef: string, field: string, offset: number): Promise<AgentDetail> {
+    if (!/^durable-[1-9]\d*-[0-9]+:[0-9]+$/.test(detailRef) || !Number.isSafeInteger(offset) || offset < 0 ||
+      !['output', 'thumbnail'].includes(field) || (field === 'thumbnail' && offset !== 0)) throw new Error('图片读取位置无效');
+    const session = this.session(taskId); await this.load(session);
+    if (field === 'thumbnail') {
+      const key = taskId + ':' + detailRef;
+      let pending = this.imagePreviews.get(key);
+      if (!pending) {
+        pending = localImagePreview(detailRef, (position: number) => this.readDetail(taskId, detailRef, 'output', position));
+        this.imagePreviews.set(key, pending);
+        while (this.imagePreviews.size > 32) this.imagePreviews.delete(this.imagePreviews.keys().next().value!);
+        pending.catch(() => { if (this.imagePreviews.get(key) === pending) this.imagePreviews.delete(key); });
+      }
+      return pending;
+    }
+    const value = await this.accessSession(session, undefined, undefined, { detailRef, field, offset, limit: 32000 });
+    const detail = value.detail;
+    if (!detail || detail.detailRef !== detailRef || detail.field !== field || detail.nextOffset !== offset + detail.text.length ||
+      (detail.hasMore && detail.nextOffset === offset)) throw new Error('图片内容响应无效');
+    return detail;
   }
   private finishTitle(job: LocalNamingJob, title: string | null): void {
     if (this.naming.get(job.taskId) !== job) return;

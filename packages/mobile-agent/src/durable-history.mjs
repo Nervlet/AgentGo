@@ -142,5 +142,18 @@ export function createDurableHistory(root, storage, cache = {}) {
     }
     return { revision: String(latest), total: ids.length, anchors, nextOffset: offset + anchors.length, hasMore: offset + anchors.length < ids.length };
   }
-  return { page, delta, navigation, async latestSubmission() { await loadTurns(); const last = cache.turns.at(-1); return last ? storage.submission(last.id, context) : undefined; } };
+  async function detail({detailRef,field='output',offset=0,limit=16000}) {
+    const match=typeof detailRef==='string'&&/^durable-([1-9]\d*)-([0-9]+):([0-9]+)$/.exec(detailRef);
+    if(!match||field!=='output')throw Error('图片内容标识无效');
+    const id=numeric(match[1]),modelIndex=Number(match[2]),index=Number(match[3]);
+    if(!Number.isSafeInteger(modelIndex)||!Number.isSafeInteger(index)||index>=1024)throw Error('图片内容标识无效');
+    const entry=(await root.entries({minEntryId:id,maxEntryId:id},1,undefined,context)).items.find(entry=>entry.id===id);
+    const block=entry?.model?.[modelIndex]?.content?.[index];
+    if(block?.type!=='image'||!/^image\/(png|jpeg|gif|webp)$/.test(block.mimeType??'')||typeof block.data!=='string'||block.data.length>28*1024*1024)
+      throw Error('当前会话中没有这张图片');
+    if(!Number.isSafeInteger(offset)||offset<0||offset>block.data.length||!Number.isInteger(limit)||limit<1||limit>32000)throw Error('图片读取位置无效');
+    const nextOffset=Math.min(block.data.length,offset+limit);
+    return {detailRef,field,text:block.data.slice(offset,nextOffset),mimeType:block.mimeType,nextOffset,hasMore:nextOffset<block.data.length};
+  }
+  return { page, delta, navigation, detail, async latestSubmission() { await loadTurns(); const last = cache.turns.at(-1); return last ? storage.submission(last.id, context) : undefined; } };
 }

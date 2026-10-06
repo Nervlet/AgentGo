@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { prepareCuratedCatalog } from '../../scripts/prepare-curated-catalog.mjs';
+import { embeddedCatalog, digest, releaseKey, validateCatalog } from '../../packages/remote/src/curated-catalog.mjs';
+
+test('bundled plugin manifest is reproducible and fixes every source file without an integration release version', async () => {
+  const catalog = await embeddedCatalog();
+  assert.deepEqual(await prepareCuratedCatalog(), catalog);
+  for (const entry of catalog.plugins) {
+    assert.ok(!Object.hasOwn(entry, 'version')); assert.ok(!Object.hasOwn(entry, 'minRuntime'));
+    assert.match(entry.upstreamVersion, /^\d+\.\d+\.\d+$/);
+    assert.match(releaseKey(entry), /^[a-f0-9]{16}$/);
+    for (const [name, file] of Object.entries(entry.files)) {
+      const bytes = await fs.readFile(new URL('../../plugins/packages/' + entry.id + '/' + name, import.meta.url));
+      assert.equal(digest(bytes), file.sha256); assert.equal(bytes.length, file.size);
+      assert.ok(!Object.hasOwn(file, 'url'));
+    }
+    const changed = structuredClone(entry); Object.values(changed.files)[0].sha256 = digest('changed adapter');
+    assert.notEqual(releaseKey(changed), releaseKey(entry));
+  }
+  const pkg = JSON.parse(await fs.readFile(new URL('../../plugins/packages/web-access/package.json', import.meta.url)));
+  const lock = JSON.parse(await fs.readFile(new URL('../../plugins/packages/web-access/package-lock.json', import.meta.url)));
+  assert.ok(!Object.hasOwn(pkg, 'version')); assert.ok(!Object.hasOwn(lock, 'version')); assert.ok(!Object.hasOwn(lock.packages[''], 'version'));
+  assert.equal(lock.packages['node_modules/pi-web-access'].version, pkg.dependencies['pi-web-access']);
+  const pythonProject = await fs.readFile(new URL('../../plugins/packages/browser-use/pyproject.toml', import.meta.url), 'utf8');
+  assert.match(pythonProject, /\[dependency-groups\]/); assert.doesNotMatch(pythonProject, /^version\s*=/m);
+  const pythonLock = await fs.readFile(new URL('../../plugins/packages/browser-use/uv.lock', import.meta.url), 'utf8');
+  assert.doesNotMatch(pythonLock, /name = "agentgo-browser-use"/);
+  assert.match(pythonLock, /name = "browser-use"\nversion = "0\.13\.10"/);
+});
+
+test('bundled manifest rejects independent source URLs and unsupported adapter formats', async () => {
+  const catalog = await embeddedCatalog();
+  assert.throws(() => validateCatalog({ ...catalog, adapter: 2 }), /不兼容/);
+  const external = structuredClone(catalog);
+  external.plugins[0].files['package.json'].url = 'https://github.com/Nervlet/AgentGo-runtime/releases/download/plugins-old/package.json';
+  assert.throws(() => validateCatalog(external), /文件校验/);
+});

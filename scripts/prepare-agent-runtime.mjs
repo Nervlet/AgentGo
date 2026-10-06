@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
+import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
 export const VERSION = '0.1.29';
 export const NODE_VERSION = '22.23.0';
@@ -327,6 +328,7 @@ export async function writeClientRuntimeManifest(manifest, stableTag, directory 
   return descriptor;
 }
 export async function prepare(options) {
+  await prepareCuratedCatalog();
   const source=path.join(repo,'packages/remote');
   let pkg,lock;
   try {pkg=JSON.parse(await fs.readFile(path.join(source,'package.json'),'utf8'));lock=JSON.parse(await fs.readFile(path.join(source,'package-lock.json'),'utf8'));}

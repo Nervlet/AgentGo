@@ -201,13 +201,17 @@ export class EventStore extends EventEmitter {
         }
       }
       const toolIds = new Set(content.filter(block => block.type === 'toolCall').map(block => block.toolCallId));
+      for (const item of s.messages.filter(item => item.runId === event.runId)) for (const block of item.content ?? []) {
+        if (block.type === 'image' && toolIds.has(block.toolCallId) && !content.some(value =>
+          value.type === 'image' && value.toolCallId === block.toolCallId && value.detailRef === block.detailRef)) content.push(block);
+      }
       for (const block of message.content) if (block.type === 'toolCall' && !toolIds.has(block.toolCallId)) content.push(block);
       content.splice(MAX_CONTENT_BLOCKS);
       message.content = content;message.text = contentText(content);
       // Tool execution can precede completion of its assistant envelope. Adopt
       // its execution state once, without leaving a duplicate synthetic message.
       s.messages = s.messages.filter(item => item === message || item.runId !== event.runId ||
-        !item.id.startsWith('tool-') || !item.content?.every(block => block.type === 'toolCall' && toolIds.has(block.toolCallId)));
+        !item.id.startsWith('tool-') || !item.content?.every(block => ['toolCall','image'].includes(block.type) && toolIds.has(block.toolCallId)));
       message.status = d.status;
       if (typeof d.error === 'string' && d.error) message.error = d.error;else delete message.error;
       if (!hasConversationContent(message)) s.messages = s.messages.filter(item => item !== message);
@@ -226,6 +230,10 @@ export class EventStore extends EventEmitter {
       else {
         block.output = typeof d.text === 'string' ? d.text.slice(-TOOL_OUTPUT_LIMIT) : '';
         if (event.type === 'tool.completed') {block.status = d.isError ? 'failed' : 'completed';const diff=normalizedDiff(d.diff);if(diff&&!d.isError)block.diff=diff;}
+      }
+      if (event.type === 'tool.completed' && Array.isArray(d.content)) {
+        const images=conversationContent(d.content).filter(value => value.type==='image').map(value=>({...value,toolCallId:d.toolCallId}));
+        message.content=message.content.filter(value=>value.type!=='image'||value.toolCallId!==d.toolCallId).concat(images).slice(0,MAX_CONTENT_BLOCKS);
       }
     } else if (finished.has(event.type)) {
       s.activeRunId = null;
