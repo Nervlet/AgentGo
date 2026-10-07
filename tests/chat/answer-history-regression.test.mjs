@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
+import { conversationPresentation } from '../helpers/conversation-list-model.mjs';
 
 const { mergeAgentHistory, applyAgentEvent, validAgentContent } = loadEts('entry/src/main/ets/core/agent/AgentState.ets');
-const { conversationDisplayMessages: display } = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
+const { conversationDisplayMessages: display } = conversationPresentation;
 const attachments = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
 const { projectAgentConversation } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': attachments,
   '../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') });
@@ -97,12 +98,6 @@ test('only the active run tail is expanded, even with a stale other-run stream a
   const active = rows.filter(row => row.kind === 'process' && row.running);
   assert.equal(active.length, 1); assert.equal(active[0].runId, 'new-run'); assert.equal(active[0].id, 'process-' + queued.id);
   assert.ok(shownAnswer(rows));
-});
-
-test('same-run tool-only ending still does not promote progress text into a final answer', () => {
-  const progress = { ...answer, id: 'progress', text: 'Reading files', content: [{ type: 'text', text: 'Reading files' }] };
-  const tool = { ...answer, id: 'tool', text: '', content: [{ type: 'toolCall', toolCallId: 't', toolName: 'read', status: 'running' }] };
-  assert.equal(display([user, progress, tool], true, 'new-run').filter(row => row.role === 'assistant' && row.kind === 'message').length, 0);
 });
 
 test('new reply tracking ignores stale process entries belonging to an older run', () => {

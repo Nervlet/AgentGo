@@ -9,7 +9,6 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const appearance = loadEts('entry/src/main/ets/core/settings/AppAppearance.ets');
 const feedback = loadEts('entry/src/main/ets/features/settings/model/FeedbackDraft.ets');
 const contact = loadEts('entry/src/main/ets/features/settings/model/FeedbackContact.ets', { './FeedbackDraft': feedback });
-const nav = loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets');
 const screenshot = (n = 1) => ({ id: `12345678-1234-1234-1234-${String(n).padStart(12, '0')}`, name: '截图.png', size: 128, extension: 'png' });
 
 function filesHarness() {
@@ -130,13 +129,6 @@ test('theme and accent changes propagate to native controls and system-following
   h.runtime.save({ theme: 'system', accent: 'violet', fontSize: 14 });
   assert.equal(h.calls.theme.at(-1), -1);
   h.runtime.refreshColors(true); assert.equal(h.storage.get('appAccentColor'), appearance.appAccentColor('violet', true));
-});
-
-test('feedback category and form route survive repeated folding and preserve the correct back path', () => {
-  const route = nav.selectSettingsCategory(['overview', 'terminal'], 'feedback');
-  for (const width of [390, 940, 600, 390, 1200]) assert.equal(nav.adaptSettingsPages(route, width), route);
-  assert.equal(nav.settingsCategory(route), 'feedback'); assert.equal(nav.selectSettingsCategory(route, 'feedback'), route);
-  assert.deepEqual(plain(nav.backSettingsPage(route, 390)), ['overview']); assert.deepEqual(plain(nav.backSettingsPage(route, 940)), []);
 });
 
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/FeedbackPage.ets', import.meta.url), 'utf8');

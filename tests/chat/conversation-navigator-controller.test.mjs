@@ -5,15 +5,11 @@ import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
-import { conversationListModel, frameModel } from '../helpers/conversation-list-model.mjs';
+import { conversationListModel, frameModel, conversationPresentation, presentationModel as presentation } from '../helpers/conversation-list-model.mjs';
 
 const navigation = loadEts('entry/src/main/ets/features/chat/model/ConversationNavigation.ets',
   { '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') });
 const pickerPresentation = loadEts('entry/src/main/ets/features/chat/model/ModelPickerPresentation.ets', { '../../../core/agent/AgentAccount': agentAccountModel });
-const conversationPresentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
-const presentation = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
-  { './ConversationPresentation': conversationPresentation,
-    '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') }, { Observed: target => target });
 const sources = new Map();
 function compileController(name) {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/' + name + '.ets', import.meta.url), 'utf8');

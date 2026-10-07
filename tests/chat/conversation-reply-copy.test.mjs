@@ -3,11 +3,10 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
-import { loadEts } from '../helpers/ets-loader.mjs';
-import { conversationListModel, presentationModel } from '../helpers/conversation-list-model.mjs';
+import { conversationListModel, conversationPresentation, presentationModel } from '../helpers/conversation-list-model.mjs';
 
 const { ChatMessageState, assistantReplyText } = presentationModel;
-const { conversationDisplayMessages } = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
+const { conversationDisplayMessages } = conversationPresentation;
 const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationReplyActions.ets', import.meta.url), 'utf8');
 const code = compileArkUIController(source, 'ConversationReplyActions');
 const message = (text, extra = {}) => new ChatMessageState({ id: 'reply', role: 'assistant', text, content: [{ type: 'text', text }], time: '12:00', ...extra });

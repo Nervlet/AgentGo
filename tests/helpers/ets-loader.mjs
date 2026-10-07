@@ -11,10 +11,15 @@ const candidates = [process.env.NERVLET_TYPESCRIPT,
 const compiler = candidates.find(existsSync);
 if (!compiler) throw new Error('Set NERVLET_TYPESCRIPT to typescript/lib/typescript.js');
 const ts = require(compiler);
+// Cache only generated code; each load still gets fresh exports, dependencies and VM globals.
+const compiled = new Map();
 export function compileEts(source, fileName = 'module.ts') {
+  const cached = compiled.get(fileName);
+  if (cached?.source === source) return cached.outputText;
   const result = ts.transpileModule(source, { fileName, reportDiagnostics: true,
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
   assert.deepEqual(result.diagnostics.filter(item => item.category === ts.DiagnosticCategory.Error), [], fileName);
+  compiled.set(fileName, { source, outputText: result.outputText });
   return result.outputText;
 }
 export function loadEts(relative, dependencies = {}, globals = {}) {

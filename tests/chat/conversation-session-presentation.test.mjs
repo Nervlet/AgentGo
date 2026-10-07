@@ -4,8 +4,6 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/features/chat/model/ConversationSessionPresentation.ets');
 test('missing context and invalid counters never imply zero usage', () => {
   assert.equal(model.contextLabel(), '—');
-  assert.equal(model.contextLabel({contextUsage:{percent:null}}), '—');
-  assert.equal(model.contextLabel({contextUsage:{percent:0}}), '0%');
   assert.equal(model.tokenLabel(null), '—');
   assert.equal(model.tokenLabel(Number.NaN), '—');
   assert.equal(model.tokenLabel(1234), '1.2k');

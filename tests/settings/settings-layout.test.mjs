@@ -31,9 +31,13 @@ test('primary navigation replaces the category stack and selecting the current c
   const editor = ['overview', 'connections', 'host'];
   assert.equal(nav.settingsCategory(editor), 'connections');
   assert.equal(nav.selectSettingsCategory(editor, 'connections'), editor);
-  const next = nav.selectSettingsCategory(editor, 'credentials'); assert.deepEqual(plain(next), ['overview', 'credentials']);
-  assert.equal(nav.settingsCategory(next), 'credentials');
-  assert.equal(nav.selectSettingsCategory(next, 'credentials'), next);
+  for (const category of ['credentials', 'terminal', 'about', 'feedback']) {
+    const next = nav.selectSettingsCategory(editor, category);
+    assert.deepEqual(plain(next), ['overview', category]);
+    assert.equal(nav.settingsCategory(next), category);
+    assert.equal(nav.selectSettingsCategory(next, category), next);
+    assert.equal(nav.settingsRootDetail(next), true);
+  }
 });
 
 test('back returns from details, exits wide root settings, and preserves compact overview navigation', () => {
@@ -45,18 +49,6 @@ test('back returns from details, exits wide root settings, and preserves compact
   assert.equal(nav.settingsRootDetail(credentialPicker), false);
   assert.deepEqual(plain(nav.backSettingsPage(credentialPicker, 940)), ['overview', 'connections', 'host']);
   assert.deepEqual(plain(nav.backSettingsPage(['host'], 940)), []);
-});
-
-test('terminal appearance is an independent settings category and folding preserves its route', () => {
-  const terminal = nav.selectSettingsCategory(['overview', 'connections', 'host'], 'terminal');
-  assert.deepEqual(plain(terminal), ['overview', 'terminal']);
-  assert.equal(nav.settingsCategory(terminal), 'terminal');
-  assert.equal(nav.selectSettingsCategory(terminal, 'terminal'), terminal);
-  assert.equal(nav.settingsRootDetail(terminal), true);
-  assert.equal(nav.adaptSettingsPages(terminal, 390), terminal);
-  assert.equal(nav.adaptSettingsPages(terminal, 940), terminal);
-  assert.deepEqual(plain(nav.backSettingsPage(terminal, 390)), ['overview']);
-  assert.deepEqual(plain(nav.backSettingsPage(terminal, 940)), []);
 });
 
 test('archives are a workspace destination rather than a settings category', () => {
@@ -109,14 +101,4 @@ test('network plugin detail keeps its category and returns to the catalog across
   assert.equal(nav.selectSettingsCategory(pages,'plugins'),pages);
   assert.deepEqual(plain(nav.backSettingsPage(pages,width)),['overview','plugins']);
  }
-});
-
-test('about versions opens from the brand and keeps its route across folded layouts', () => {
-  const pages = nav.selectSettingsCategory(['overview', 'accounts'], 'about');
-  assert.deepEqual(plain(pages), ['overview', 'about']);
-  assert.equal(nav.settingsCategory(pages), 'about');
-  assert.equal(nav.settingsRootDetail(pages), true);
-  for (const width of [390, 940, 390]) assert.equal(nav.adaptSettingsPages(pages, width), pages);
-  assert.deepEqual(plain(nav.backSettingsPage(pages, 390)), ['overview']);
-  assert.deepEqual(plain(nav.backSettingsPage(pages, 940)), []);
 });

@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadEts } from '../helpers/ets-loader.mjs';
+import { parseMarkdown } from '../../packages/chat-markdown/src/index.js';
+import { conversationPresentation as presentation, presentationModel } from '../helpers/conversation-list-model.mjs';
 
-const presentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
 const { conversationDisplayMessages: display, toolInputPreview } = presentation;
-const { updateChatMessages } = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
-  { './ConversationPresentation': presentation,
-    '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') }, { Observed: target => target });
+const { updateChatMessages, updateMarkdownBlocks } = presentationModel;
 const plain = value => JSON.parse(JSON.stringify(value));
 const msg = (id, role, text = '', extra = {}) => ({ id, role, text, content: [{ type: 'text', text }], status: 'completed', time: '10:00', ...extra });
 const tool = (id, status = 'completed') => ({ type: 'toolCall', toolCallId: id, toolName: 'read', input: '{"path":"README.md"}', output: 'Contents', status });
@@ -98,10 +96,12 @@ test('a turn keeps ordered thinking and tools in process while rendering only it
 });
 
 test('tool-only ending never promotes an earlier progress message to a final answer', () => {
-  const rows = display([msg('u', 'user', 'Go'), msg('a', 'assistant', 'Reading'),
-    msg('b', 'assistant', '', { content: [tool('read', 'running')] })], true);
-  assert.deepEqual(Array.from(rows, row => row.kind), ['message', 'process']);
-  assert.equal(rows[1].running, true); assert.equal(rows[1].items.length, 2);
+  for (const runId of [undefined, 'new-run']) {
+    const rows = display([msg('u', 'user', 'Go', { runId }), msg('a', 'assistant', 'Reading', { runId }),
+      msg('b', 'assistant', '', { runId, content: [tool('read', 'running')] })], true, runId);
+    assert.deepEqual(Array.from(rows, row => row.kind), ['message', 'process']);
+    assert.equal(rows[1].running, true); assert.equal(rows[1].items.length, 2);
+  }
 });
 
 test('each user turn has its own process and only the active tail shows running state', () => {
@@ -183,4 +183,46 @@ test('file summaries include confirmed changes only and distinguish equal names 
   assert.equal(updateChatMessages(states, [message])[0].changedFiles, cached);
   const next = plain(message); next.items[4].block.status = 'completed';
   assert.equal(updateChatMessages(states, [next])[0].changedFiles.length, 4);
+});
+
+test('streaming an unfinished fence preserves code identity and existing block state through closure', () => {
+  const prefix = '说明\n\n```python\n';
+  let blocks = updateMarkdownBlocks([], parseMarkdown(prefix + 'print('));
+  const paragraph = blocks[0], code = blocks[1], runs = paragraph.runs;
+  for (const ending of ['print("你', 'print("你好")\n', 'print("你好")\n```', 'print("你好")\n```\n\n结束']) {
+    blocks = updateMarkdownBlocks(blocks, parseMarkdown(prefix + ending));
+    assert.equal(blocks[0], paragraph); assert.equal(blocks[0].runs, runs); assert.equal(blocks[1], code);
+    assert.equal(code.highlight.map(t => t.text).join(''), code.code);
+  }
+  assert.equal(blocks.length, 3);
+});
+
+test('streamed text and equal-length replacements update observed messages without recreating their identity', () => {
+  const first = { id: 'a', role: 'assistant', text: 'abc', time: '10:00' };
+  let items = updateChatMessages([], [first]); const retained = items[0];
+  items = updateChatMessages(items, [{ ...first, text: 'xyz' }, { ...first, id: 'b', text: 'next' }]);
+  assert.equal(items[0], retained); assert.equal(items[0].text, 'xyz');
+  items = updateChatMessages(items, [{ ...first, text: 'xyz123' }]); assert.equal(items.length, 1);
+  assert.equal(items[0], retained); assert.equal(items[0].text, 'xyz123');
+});
+
+test('streamed emphasis and paragraph tails replace incomplete runs without replacing stable blocks', () => {
+  const source = '**修复**\n\n- \x60/model\x60 和 \x60/thinking\x60 选择器中的自定义保存键位失效\n' +
+    '- **扩展 UI prompt 事件**：保留同一个段落的后续文字\n' +
+    '- **RPC \x60clear_queue\x60**：清空排队消息\n\n## 完整标题 — 2026-09-14';
+  let states = [], retained;
+  for (let length = 3; length <= source.length + 2; length += 3) {
+    const prefix = source.slice(0, length);
+    const prior = new Map(states.map(block => [block.id, block]));
+    states = updateMarkdownBlocks(states, parseMarkdown(prefix));
+    if (!retained) retained = states[0];
+    assert.equal(states[0], retained);
+    for (const block of states) if (prior.has(block.id)) assert.equal(block, prior.get(block.id));
+  }
+  assert.deepEqual(states[0].runs.map(run => [run.text, run.bold]), [['修复', true]]);
+  assert.deepEqual(states.map(block => block.runs.map(run => run.text).join('')), [
+    '修复', '/model 和 /thinking 选择器中的自定义保存键位失效',
+    '扩展 UI prompt 事件：保留同一个段落的后续文字', 'RPC clear_queue：清空排队消息',
+    '完整标题 — 2026-09-14'
+  ]);
 });
