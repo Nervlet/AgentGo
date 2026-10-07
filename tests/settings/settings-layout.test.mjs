@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
+import { applicationHosts } from '../helpers/application-hosts.mjs';
 const nav = loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets');
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -64,6 +65,7 @@ test('archives are a workspace destination rather than a settings category', () 
 
 const observed = { Observed: value => value };
 const { HostEditorState } = loadEts('entry/src/main/ets/features/settings/model/HostEditorState.ets', {
+  '../../../core/application/ApplicationHosts': applicationHosts,
   '../../../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets')
 }, observed);
 const { SettingsEditorState } = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', {}, observed);

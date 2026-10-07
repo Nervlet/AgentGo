@@ -4,6 +4,7 @@
 
 - Keep changes focused. Reuse existing modules and shared components; do not redesign unrelated screens or restore rejected designs.
 - This project is pre-release. Implement current formats directly; add legacy compatibility or migration code only when explicitly requested.
+- Write all application-authored model prompts, system instructions, tool descriptions, and parameter guidance in English. Keep user-facing UI localized and preserve user-provided content and the user's requested response language.
 - Use [README.md](README.md) for setup and build commands, and [packages/remote/protocol.md](packages/remote/protocol.md) for the remote protocol.
 
 ## UI and adaptive layout

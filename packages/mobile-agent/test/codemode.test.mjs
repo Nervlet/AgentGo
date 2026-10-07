@@ -43,4 +43,10 @@ test('MCP and durable plugin screenshots reach the model as image blocks without
     assert.equal(output.isError, false); assert.equal(output.content[1].type, 'image'); assert.equal(output.content[1].data, data);
     assert.ok(!output.content[0].text.includes(data)); assert.match(output.content[0].text, /imageIndex/);
   }
+  for (const result of [{ content: [null] }, { resultJson: '{invalid' }]) {
+    const output = await harness(async () => JSON.stringify(result)).tool.execute('image', {
+      code: 'await tool_search({query:"read_item"}); text(await tools.read_item({id:"screenshot"}));'
+    });
+    assert.equal(output.isError, true, 'malformed MCP results must not become successful raw text');
+  }
 });

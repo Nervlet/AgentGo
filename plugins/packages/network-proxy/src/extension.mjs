@@ -16,10 +16,10 @@ async function managedStatus() {
 
 /** Factory used by AgentGo's explicit built-in extension loader. */
 export function managedNetworkExtension(pi) {
-  pi.registerTool({ name: 'network_proxy_status', label: '网络代理状态', description: '查看当前 Agent 专用网络代理是否可用、规则模式及节点。不会显示订阅凭据。', parameters: emptyParameters,
+  pi.registerTool({ name: 'network_proxy_status', label: '网络代理状态', description: 'Read availability, routing mode, and nodes for the Agent-specific network proxy without exposing subscription credentials.', parameters: emptyParameters,
     async execute() { try { return { content: [{ type: 'text', text: JSON.stringify(await managedStatus()) }], details: {} }; } catch { throw Error('代理状态暂时不可用，请在 App 网络代理设置中检查'); } }
   });
-  pi.registerCommand('proxy', { description: '查看 AgentGo 管理的网络代理状态', async handler(_args, ctx) {
+  pi.registerCommand('proxy', { description: 'Read the network proxy state managed by AgentGo.', async handler(_args, ctx) {
     try { const value = await managedStatus(); ctx.ui.notify(`${value.mode === 'rule' ? '规则分流' : 'Agent 全部代理'} · ${value.selectedNode}`, 'info'); }
     catch { ctx.ui.notify('代理状态暂时不可用，请在 App 网络代理设置中检查', 'warning'); }
   } });
@@ -39,13 +39,13 @@ export default function networkProxyExtension(pi) {
   }
   pi.on('session_start', activate);
   pi.on('session_shutdown', async () => { restore(); await service.close(); });
-  pi.registerTool({ name: 'network_proxy_status', label: '网络代理状态', description: '读取当前 Pi 专用代理状态，不显示订阅或节点凭据。', parameters: emptyParameters,
+  pi.registerTool({ name: 'network_proxy_status', label: '网络代理状态', description: 'Read the current Pi-specific proxy state without exposing subscription or node credentials.', parameters: emptyParameters,
     async execute() { return { content: [{ type: 'text', text: JSON.stringify(await service.status()) }], details: {} }; }
   });
-  pi.registerTool({ name: 'network_proxy_test', label: '测试代理', description: '测试当前选中代理节点的连通性。', parameters: emptyParameters,
+  pi.registerTool({ name: 'network_proxy_test', label: '测试代理', description: 'Test connectivity through the currently selected proxy node.', parameters: emptyParameters,
     async execute() { return { content: [{ type: 'text', text: JSON.stringify(await service.test()) }], details: {} }; }
   });
-  pi.registerCommand('proxy', { description: '网络代理：status / test / on / off / select 节点 / import YAML绝对路径', async handler(args, ctx) {
+  pi.registerCommand('proxy', { description: 'Network proxy: status / test / on / off / select <node> / import <absolute YAML path>.', async handler(args, ctx) {
     try {
       const [command = 'status', ...rest] = args.trim().split(/\s+/); let result;
       if (command === 'on' || command === 'off') { result = await service.configure({ enabled: command === 'on' }); await activate(); }

@@ -1,3 +1,4 @@
+import { ApplicationIntegrations } from '../../../core/application/ApplicationIntegrations';
 import { McpService, McpServerInfo } from '../../../core/mcp/McpService';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { FormField } from '../../../shared/components/FormField';
@@ -62,7 +63,7 @@ export struct McpPage {
   private async save(): Promise<void> {
     this.busy = true; this.error = ''; this.report();
     try {
-      await McpService.manager().save({ id: this.serverId || undefined, name: this.name, url: this.url, enabled: this.serverEnabled,
+      await ApplicationIntegrations.saveMcp({ id: this.serverId || undefined, name: this.name, url: this.url, enabled: this.serverEnabled,
         token: this.token || undefined, clearToken: this.clearToken, revision: this.revision || undefined });
       this.token = ''; this.editing = false; await this.reload();
     } catch (error) { this.error = (error as Error).message; }
@@ -70,7 +71,7 @@ export struct McpPage {
   }
   private async remove(): Promise<void> {
     this.busy = true; this.report();
-    try { await McpService.manager().remove(this.serverId, this.revision); this.editing = false; this.token = ''; await this.reload(); }
+    try { await ApplicationIntegrations.removeMcp(this.serverId, this.revision); this.editing = false; this.token = ''; await this.reload(); }
     catch (error) { this.error = (error as Error).message; }
     finally { this.busy = false; this.confirmDelete = false; this.report(); }
   }

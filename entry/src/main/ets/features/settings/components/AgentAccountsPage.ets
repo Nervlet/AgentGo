@@ -23,6 +23,7 @@ import {
 import { AGENT_PROVIDER_PROFILES, AgentProviderProfile, AgentProviderConfigField } from '../../../core/agent/AgentProviderCatalog';
 import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
 import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
+import { ApplicationConfiguration, ConfigurationInteraction } from '../../../core/application/ApplicationConfiguration';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 
@@ -34,6 +35,8 @@ export struct AgentAccountsPage {
   @Prop rootBackVisible: boolean = true;
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
   @Prop @Watch('onBackRequest') backRequest: number = 0;
+  @Prop @Watch('applyConfigurationRequest') configurationRequest: string = '';
+  onConfigurationApplied: (request: string) => void = (_request: string): void => {};
   onClose: () => void = (): void => {};
   onChanged: () => void = (): void => {};
   onDeleted: (id: string) => void = (_id: string): void => {};
@@ -53,8 +56,10 @@ export struct AgentAccountsPage {
   private stopAccounts: (() => void) | undefined = undefined;
   private stopLogin: (() => void) | undefined = undefined;
   private refreshRequest: number = 0;
+  private appliedConfigurationRequest: string = '';
   @State @Watch('reportEditorState') private page: string = 'list';
   @State private selectedId: string = '';
+  @State private requestedCredentialId: string = '';
   private detailOrigin: string = 'list';
   private listScroller: Scroller = new Scroller();
   private catalogScroller: Scroller = new Scroller();
@@ -93,7 +98,34 @@ export struct AgentAccountsPage {
   aboutToDisappear(): void {
     this.active = false; this.stopAccounts?.(); this.stopLogin?.(); this.stopAccounts = undefined; this.stopLogin = undefined; this.refreshRequest++; this.apiKey = ''; this.onEditorState({ dirty: false, busy: false });
   }
-  private foregroundChanged(): void { if (this.foreground && this.loaded) this.refreshAccounts(); }
+  private foregroundChanged(): void { if (this.foreground && this.loaded) { this.applyConfigurationRequest(); this.refreshAccounts(); } }
+  private applyConfigurationRequest(): void {
+    if (!this.configurationRequest) { this.appliedConfigurationRequest = ''; return; }
+    if (!this.active || !this.foreground || !this.loaded || this.busy || this.leaveConfirm || !this.configurationRequest) return;
+    const payload = this.configurationRequest;
+    if (payload === this.appliedConfigurationRequest) return;
+    try {
+      const request = JSON.parse(payload) as ConfigurationInteraction;
+      if (request.kind !== 'modelAccount' && request.kind !== 'modelLogin') return;
+      const account = request.accountId ? this.items.find((item: AgentAccountInfo) => item.id === request.accountId) : undefined;
+      const provider = request.provider ?? account?.provider;
+      if (request.accountId && !account && !provider) throw new Error('模型配置已变化，请重新选择供应商');
+      if (request.kind === 'modelLogin') {
+        if (provider && provider !== 'openai' && provider !== 'openai-codex') throw new Error('请选择支持 ChatGPT 登录的供应商');
+        this.open(provider === 'openai' ? 'openai-chatgpt' : 'openai-codex');
+      } else if (provider) {
+        if (!validAgentProvider(provider) || provider === 'openai-codex') throw new Error('请选择 API Key 供应商');
+        this.open(provider, account?.id);
+        this.selectedId = request.accountId ?? this.selectedId;
+        if (request.baseUrl !== undefined) this.baseUrl = request.baseUrl;
+        if (request.config !== undefined) this.config = copyAgentProviderConfig(request.config);
+        this.requestedCredentialId = request.credentialId ?? '';
+        this.notice = this.requestedCredentialId ? '将使用已保存的凭据；确认服务地址后保存。' : '';
+        this.reportEditorState();
+      } else this.openCatalog();
+    } catch (error) { this.error = (error as Error).message || '配置请求无效，请重新选择'; }
+    this.appliedConfigurationRequest = payload; this.onConfigurationApplied(payload);
+  }
   private profile(): AgentProviderProfile { return AGENT_PROVIDER_PROFILES.find((item: AgentProviderProfile) => item.id === this.provider)!; }
   private cardColumns(): number { return this.viewportWidth >= 980 ? 3 : this.viewportWidth >= 580 ? 2 : 1; }
   private visibleProfiles(): AgentProviderProfile[] {
@@ -115,7 +147,7 @@ export struct AgentAccountsPage {
     return { id: this.selectedId, provider: this.provider, baseUrl: this.baseUrl, config: copyAgentProviderConfig(this.config) };
   }
   private editorStatus(): EditorStatus {
-    return { dirty: (this.page === 'codex' || this.page === 'chatgpt') ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0),
+    return { dirty: (this.page === 'codex' || this.page === 'chatgpt') ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.selected(), this.apiKey.length > 0 || !!this.requestedCredentialId && this.requestedCredentialId !== this.selected()?.credentialId),
       busy: this.busy || ((this.page === 'codex' || this.page === 'chatgpt') && this.codexEditor.busy) };
   }
   private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
@@ -160,14 +192,14 @@ export struct AgentAccountsPage {
     const request = ++this.refreshRequest;
     this.busy = true; this.error = '';
     try {
-      const items = await AgentAccountRuntime.store().list();
+      const items = await ApplicationConfiguration.manager().listAccounts();
       if (!this.active || request !== this.refreshRequest) return;
       this.items = items; this.loaded = true;
     } catch (error) {
       if (this.active && request === this.refreshRequest) this.error = (error as Error).message || '模型配置暂时无法读取，请重试';
-    } finally { this.busy = false; }
+    } finally { this.busy = false; this.applyConfigurationRequest(); }
   }
-  private open(target: string): void {
+  private open(target: string, accountId?: string): void {
     if (this.page === 'list' || this.page === 'catalog') this.detailOrigin = this.page;
     if (target === 'openai-codex') { this.page = 'codex'; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
     if (target === 'openai-chatgpt' || (target === 'openai' && this.configured('openai')?.authType === 'oauth')) {
@@ -176,8 +208,9 @@ export struct AgentAccountsPage {
     if (!validAgentProvider(target)) return;
     const provider = target as AgentProvider;
     const changedProvider = this.page !== 'list' && provider !== this.provider;
-    const item = this.configured(provider);
+    const item = accountId ? this.items.find((account: AgentAccountInfo) => account.id === accountId && account.provider === provider) : this.configured(provider);
     this.apiKey = ''; this.error = ''; this.notice = ''; this.deleting = false;
+    this.requestedCredentialId = '';
     this.urlError = ''; this.keyError = ''; this.configError = ''; this.helpExpanded = false;
     this.selectedId = item?.id ?? 'provider-' + provider;
     this.provider = provider;
@@ -189,7 +222,7 @@ export struct AgentAccountsPage {
   private async refreshAccounts(): Promise<void> {
     const request = ++this.refreshRequest;
     try {
-      const items = await AgentAccountRuntime.store().list();
+      const items = await ApplicationConfiguration.manager().listAccounts();
       if (!this.active || request !== this.refreshRequest) return;
       this.items = items; this.loaded = true; this.onChanged();
     } catch (_) { if (this.active && request === this.refreshRequest) this.error = '账号状态暂时无法读取，请重试。'; }
@@ -210,7 +243,7 @@ export struct AgentAccountsPage {
   }
   private canSave(): boolean {
     return this.loaded && validAgentProvider(this.provider) &&
-      (this.canKeepKey() || this.apiKey.trim().length > 0);
+      (this.canKeepKey() || this.apiKey.trim().length > 0 || !!this.requestedCredentialId);
   }
   private validateFields(): boolean {
     this.urlError = ''; this.configError = ''; this.keyError = '';
@@ -227,7 +260,7 @@ export struct AgentAccountsPage {
     const input = this.input(); let key = this.apiKey.trim();
     this.busy = true; this.operation = 'save'; this.dismissKeyboard();
     try {
-      const saved = await AgentAccountRuntime.store().save(input, key);
+      const saved = await ApplicationConfiguration.manager().saveAccount(input, key, key ? undefined : this.requestedCredentialId || undefined, this.selected()?.updatedAt);
       if (!this.active) return;
       this.items = this.items.filter((item: AgentAccountInfo) => item.id !== saved.id).concat([saved]);
       this.open(saved.provider); this.notice = '配置已保存'; this.onChanged();
@@ -246,11 +279,9 @@ export struct AgentAccountsPage {
       !validAgentProvider(account.provider) || !agentSupportsValidation(account.provider)) return;
     this.busy = true; this.operation = 'verify'; this.error = ''; this.notice = ''; this.dismissKeyboard();
     try {
-      const result = await this.onVerify(account);
-      if (result === 'unverified') throw new Error('验证尚未完成，请检查远端连接后重试');
-      await AgentAccountRuntime.store().setValidation(account.id, account.updatedAt, result);
+      const result = await ApplicationConfiguration.manager().verifyAccount(account.id, '', this.onVerify);
       if (!this.active) return;
-      this.items = await AgentAccountRuntime.store().list(); this.onChanged();
+      this.items = await ApplicationConfiguration.manager().listAccounts(); this.onChanged();
       this.notice = result === 'verified' ? '已读取供应商模型列表。模型调用权限与额度以实际运行结果为准。' : '';
       this.error = result === 'failed' ? '验证未通过，请检查 API Key、服务地址与模型权限。' : '';
     } catch (error) { if (this.active) this.error = (error as Error).message; }
@@ -260,7 +291,7 @@ export struct AgentAccountsPage {
     if (this.busy) return;
     this.busy = true; this.operation = 'remove'; this.error = ''; this.notice = ''; const id = this.selectedId;
     try {
-      await AgentAccountRuntime.store().remove(id);
+      await ApplicationConfiguration.manager().removeAccount(id, this.selected()?.updatedAt);
       if (!this.active) return;
       this.items = this.items.filter((item: AgentAccountInfo) => item.id !== id);
       this.open(this.provider); this.notice = '配置已清除，可以重新配置。'; this.onDeleted(id); this.onChanged();

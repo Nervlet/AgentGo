@@ -4,7 +4,7 @@ import { validateToolArguments } from '@earendil-works/pi-ai';
 
 export const codemodeDefinition = {
   name: 'codemode', label: '组合工具',
-  description: '操作 App 与 MCP 工具的唯一入口。在隔离的 QuickJS 沙箱中运行 JavaScript。每段脚本先 await tool_search({query:"关键词"}) 查看完整参数声明；ALL_TOOLS 仅包含名称和说明。用 await tools.name({...}) 调用，text(value) 输出结果。App 工具可直接在沙箱内搜索；外部 MCP 先搜索并调用 tools.discover_tools({group:"mcp"}) 建立连接，在下一段脚本中搜索、调用发现的工具。独立查询可用 Promise.allSettled；修改操作按依赖顺序 await。沙箱无网络、文件、process 或 require。必须等待每个工具；未等待的操作结果不确定。store/load 保存在当前全局会话，重启后可继续读取。最长 60 秒、每段最多 24 次工具调用。远程长任务返回 jobId 后用 wait_jobs/read_job 接续查询，禁止重复下发。',
+  description: 'The only entry point for App and MCP tools. Execute JavaScript in an isolated QuickJS sandbox. In every script, first await tool_search({query:"keywords"}) to inspect complete parameter declarations; ALL_TOOLS contains names and descriptions only. Invoke await tools.name({...}) and print results with text(value). Search App tools directly in the sandbox. For external MCP servers, first search for and call tools.discover_tools({group:"mcp"}); search and invoke discovered tools in the next script. Use Promise.allSettled for independent queries and await mutations in dependency order. The sandbox has no network, filesystem, process, or require. Await every tool; unawaited operations have uncertain outcomes. store/load persist in the current global session across restarts. Each script is limited to 60 seconds and 24 tool calls. Query long-running remote jobIds with wait_jobs/read_job rather than submitting them again.',
   parameters: { type: 'object', properties: { code: { type: 'string', minLength: 1, maxLength: 24000 } }, required: ['code'], additionalProperties: false }
 };
 
@@ -17,13 +17,13 @@ export function createCodemode({ catalog, invoke, loadStore, saveStore, sandboxF
     function captureImages(value) {
       if (!value || typeof value !== 'object') return value;
       if (typeof value.resultJson === 'string') {
-        try { value = { ...value, result: captureImages(JSON.parse(value.resultJson)), resultJson: undefined }; } catch {}
+        value = { ...value, result: captureImages(JSON.parse(value.resultJson)), resultJson: undefined };
       }
       if (!Array.isArray(value.content)) return value;
       return { ...value, content: value.content.map(block => {
         if (block.type !== 'image') return block;
         if (!['image/png', 'image/jpeg', 'image/webp'].includes(block.mimeType) || typeof block.data !== 'string' ||
-            block.data.length > 900000 || images.length >= 3 || !/^[A-Za-z0-9+/]*={0,2}$/.test(block.data)) return { type: 'text', text: '图片超过限制，请缩小截图范围' };
+            block.data.length > 900000 || images.length >= 3 || !/^[A-Za-z0-9+/]*={0,2}$/.test(block.data)) return { type: 'text', text: 'Image exceeds the limit; reduce the screenshot area.' };
         images.push({ type: 'image', mimeType: block.mimeType, data: block.data });
         return { type: 'image', mimeType: block.mimeType, imageIndex: images.length - 1 };
       }) };
@@ -33,21 +33,23 @@ export function createCodemode({ catalog, invoke, loadStore, saveStore, sandboxF
     const pending = new Set();
     const tools = definitions.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters,
       async execute(args, context) {
-        if (context.signal.aborted || signal?.aborted) throw new Error('已停止');
-        if (!loaded.has(tool.name)) throw new Error('请先 tool_search 查看此工具的完整参数');
-        if (++count > 24) throw new Error('脚本工具调用已达上限，请分段执行');
+        if (context.signal.aborted || signal?.aborted) throw new Error('Stopped.');
+        if (!loaded.has(tool.name)) throw new Error('Use tool_search to inspect this tool\'s complete parameters first.');
+        if (++count > 24) throw new Error('Tool call limit reached; continue in another script.');
         const validated = validateToolArguments(tool, { name: tool.name, arguments: args });
         const call = invoke(tool, validated, context.signal);
         pending.add(call);
         try {
           const result = await call;
-          try { return captureImages(JSON.parse(result)); } catch { return result; }
+          let value;
+          try { value = JSON.parse(result); } catch { return result; }
+          return captureImages(value);
         } finally { pending.delete(call); }
       }
     }));
     const sandbox = sandboxFactory({ tools, timeoutMs: 60000, memoryLimitBytes: 32 * 1024 * 1024,
       globals: [{ name: 'tool_search', async execute(args) {
-        if (!args || typeof args.query !== 'string' || args.query.length > 200) throw new Error('tool_search 需要 query 字符串');
+        if (!args || typeof args.query !== 'string' || args.query.length > 200) throw new Error('tool_search requires a query string of at most 200 characters.');
         const terms = args.query.toLowerCase().trim().split(/\s+/).filter(Boolean);
         const matches = definitions.filter(tool => terms.every(term => (tool.name + ' ' + tool.description + ' ' + (tool.group ?? '')).toLowerCase().includes(term))).slice(0, 12);
         for (const tool of matches) loaded.add(tool.name);
@@ -69,11 +71,11 @@ export function createCodemode({ catalog, invoke, loadStore, saveStore, sandboxF
       }
       const text = JSON.stringify({ ok: execution.ok && !unfinished, output: execution.output,
         value: execution.ok ? execution.value : undefined, calls: execution.calls,
-        error: unfinished ? '有工具尚未返回。先查询当前状态，不要重复执行脚本。' : execution.ok ? undefined : execution.error.message });
-      result = { content: [{ type: 'text', text: text.length <= 128000 ? text : '脚本输出超过 128 KB。请查询已执行工具的结果，并缩小输出范围；不要重复修改。' }, ...images],
+        error: unfinished ? 'Some tools have not returned. Query their current state before proceeding; do not rerun the script.' : execution.ok ? undefined : execution.error.message });
+      result = { content: [{ type: 'text', text: text.length <= 128000 ? text : 'Script output exceeds 128 KB. Query the executed tools\' results and reduce output; do not repeat mutations.' }, ...images],
         details: {}, isError: !execution.ok || unfinished > 0 };
     } catch (error) {
-      result = { content: [{ type: 'text', text: error.message || '脚本执行失败，请先查询操作结果' }], details: {}, isError: true };
+      result = { content: [{ type: 'text', text: error.message || 'Script execution failed; query operation results before proceeding.' }], details: {}, isError: true };
     } finally { await sandbox.close(); }
     return result;
   } };

@@ -27,13 +27,13 @@ export async function openDurableSession({ storage, models, selection, instructi
       if (recovering && !safe(task.input.name)) {
         const receipt = await lookup(operationId);
         result = receipt?.state === 'completed' ? { text: receipt.result ?? '', error: !!receipt.error } :
-          { text: '操作结果尚未确认，请查询原任务或当前状态，不要重复修改。', error: true };
+          { text: 'The operation outcome is unconfirmed. Query the original job or current state; do not repeat mutations.', error: true };
       } else {
         result = { text: await invoke(operationId, task.input.name, task.input.args, taskContext.abortSignal), error: false };
       }
     } catch (error) {
       if (taskContext.abortSignal?.aborted) throw error;
-      result = { text: error.message || '工具调用失败', error: true };
+      result = { text: error.message || 'Tool invocation failed.', error: true };
     }
     await settle(runtime, result, taskContext);
     // The Pi outcome is durable before the host may remove its native operation receipt.
@@ -60,7 +60,7 @@ export async function openDurableSession({ storage, models, selection, instructi
           await api.details({ calls: [...calls] }, taskContext);
           event('tool.started', { toolCallId: callId, toolName: tool.name, input });
           const { outcome } = (await api.waitForTask(id, taskContext)).state;
-          const result = outcome.status === 'completed' ? outcome.result : { text: '工具已中断，请先核对原任务', error: true };
+          const result = outcome.status === 'completed' ? outcome.result : { text: 'Tool interrupted; check the original task before proceeding.', error: true };
           // Committed progress survives an interrupted script without replaying JavaScript.
           api.output(JSON.stringify({ operationId: 'durable-' + id, tool: tool.name, ...result }).slice(0, 8000) + '\n');
           event('tool.completed', { toolCallId: callId, toolName: tool.name, text: result.text, isError: result.error });
@@ -100,7 +100,7 @@ export async function openDurableSession({ storage, models, selection, instructi
             state.messages = [...(await root.context(context)).messages];
             const result = value.entry?.model?.find(message => message.role === 'toolResult');
             const index=value.entry?.model?.indexOf(result);
-            await emit({ ...value, result: result ?? textResult('工具执行已中断'), isError: !result || !!result.isError,
+            await emit({ ...value, result: result ?? textResult('Tool execution was interrupted.'), isError: !result || !!result.isError,
               content:imageRefs(result?.content,value.entry?.id,index,result?.toolCallId) });
           }
           if (value.type === 'snapshot') {

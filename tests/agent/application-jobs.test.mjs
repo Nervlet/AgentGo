@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import {loadEts} from '../helpers/ets-loader.mjs';
 const models=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const management=loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets',{'./WorkbenchModels':models});
+const onboarding=loadEts('entry/src/main/ets/core/workspace/Onboarding.ets',{'./WorkbenchModels':models});
+const terminalHandoff=loadEts('entry/src/main/ets/core/workspace/TerminalHandoff.ets',{'./WorkbenchModels':models});
+const {ApplicationManagement}=loadEts('entry/src/main/ets/core/application/ApplicationManagement.ets',{'../workspace/WorkbenchModels':models,'../workspace/WorkbenchManagement':management,'../workspace/Onboarding':onboarding,'../workspace/TerminalHandoff':terminalHandoff});
 const jobModels=loadEts('entry/src/main/ets/core/application/ApplicationJobModels.ets');
 const plain=value=>JSON.parse(JSON.stringify(value));
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 class RemoteError extends Error{constructor(code,message){super(message);this.code=code;}}
 function setup(saved=[]) {
  let serial=0,state={...models.emptyWorkbench(),hosts:[{id:'h',name:'mac',hostname:'example',port:22,username:'dev',credentialId:'secret'}]};
- const records=new Map(saved.map(job=>[job.id,plain(job)])),calls=[],delegated=[];let hello,remoteRead,delegateError,delegateWait;
+ const records=new Map(saved.map(job=>[job.id,plain(job)])),calls=[],delegated=[];let hello,remoteRead,delegateError,delegateWait,sessionBeforeCreate,creationError; const created=[];
  const remote={request:async(host,method,params)=>{
    calls.push({host:host.id,method,params:plain(params)});
    if(method==='hello'){if(hello)await hello;return {};}
@@ -32,9 +35,11 @@ function setup(saved=[]) {
  '../workspace/AgentConversationProjection':{projectAgentConversation:(task,snapshot)=>({...task,messages:snapshot.messages})},'./ApplicationJobModels':jobModels
  },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);if(ms>=3000)t.unref();return t;},clearTimeout});
  const storage={load:()=>Array.from(records.values()).map(plain),save:job=>records.set(job.id,plain(job))};
- const context={snapshot:()=>plain(state),commit:async(_base,next)=>{state=plain(next);}};
+ const persistence={snapshot:()=>plain(state),commit:async(_base,next)=>{state=plain(next);}};
+ const domain=new ApplicationManagement({...persistence,ready:()=>true,deleteSessions:async()=>{throw Error('not used');}});
+ const context={...persistence,saveProject:project=>domain.saveProject(project),createSession:async(projectId,title,id)=>{created.push({projectId,title,id});if(sessionBeforeCreate)await sessionBeforeCreate;if(creationError)throw creationError;return domain.createSession(projectId,title,false,'',id);}};
  const service=new ApplicationJobService(context,storage,remote,agent);
- return {service,calls,delegated,records,setMembershipPolicy:policy=>{context.requireMembership=policy;},state:()=>state,replace:value=>{state=plain(value);},pause:value=>{hello=value;},read:value=>{remoteRead=value;},rejectDelegate:error=>{delegateError=error;},beforeSubmit:value=>{delegateWait=value;},restart:()=>new ApplicationJobService(context,storage,remote,agent)};
+ return {service,calls,delegated,records,created,beforeCreate:value=>{sessionBeforeCreate=value;},rejectCreation:error=>{creationError=error;},setMembershipPolicy:policy=>{context.requireMembership=policy;},state:()=>state,replace:value=>{state=plain(value);},pause:value=>{hello=value;},read:value=>{remoteRead=value;},rejectDelegate:error=>{delegateError=error;},beforeSubmit:value=>{delegateWait=value;},restart:()=>new ApplicationJobService(context,storage,remote,agent)};
 }
 async function start(h,name,args,operation='operation-1'){const result=JSON.parse(await h.service.execute(name,args,'global-source',operation));await tick();await tick();return result.jobId;}
 test('command acceptance is durable and duplicate receipt returns the same job without replay',async()=>{
@@ -100,4 +105,46 @@ test('membership denies new jobs but preserves idempotent replies and reads for 
  const repeated=JSON.parse(await h.service.execute('remote_exec',{hostId:'h',command:'pwd'},'global-source','operation-1'));
  assert.equal(repeated.jobId,id);assert.equal(h.records.size,1);
  const output=JSON.parse(await h.service.execute('read_job',{jobId:id},'global-source','read'));assert.equal(output.status,'completed');h.service.dispose();
+});
+
+
+test('delegated creation uses the same project and session title validation as UI commands', async () => {
+ const h=setup();
+ await assert.rejects(h.service.verifyProject('h','/project','two\nlines'),/项目名称/);
+ assert.equal(h.state().projects.length,0);
+ await assert.rejects(h.service.verifyProject('h','/project','x'.repeat(81)),/项目名称/);
+ assert.equal(h.state().projects.length,0);
+ const result=JSON.parse(await h.service.verifyProject('h','/project','  Shared project  '));
+ assert.equal(h.state().projects[0].name,'Shared project');
+ const id=await start(h,'delegate_session',{projectId:result.projectId,title:'bad\nname',prompt:'inspect'},'bad-title');
+ assert.equal(h.records.get(id).status,'failed');assert.match(h.records.get(id).error,/会话名称/);
+ assert.equal(h.state().tasks.length,0);assert.equal(h.delegated.length,0);
+ const good=await start(h,'delegate_session',{projectId:result.projectId,title:'  Valid name  ',prompt:'inspect'},'good-title');
+ assert.equal(h.records.get(good).status,'running');assert.equal(h.state().tasks[0].title,'Valid name');
+ assert.equal(h.created.at(-1).id,h.records.get(good).sessionId);h.service.dispose();
+});
+
+test('delegated target reservation survives interruption before state commit and resumes the same session ID', async () => {
+ const h=setup();let release;h.beforeCreate(new Promise(resolve=>release=resolve));
+ const id=await start(h,'delegate_session',{hostId:'h',directory:'/project',title:'Stable target',prompt:'inspect'},'stable-creation');
+ const checkpoint=plain(h.records.get(id)),reserved=checkpoint.sessionId;assert.ok(reserved);assert.equal(h.state().tasks.length,0);
+ assert.equal(h.created[0].id,reserved);assert.equal(h.delegated.length,0);
+ // Simulate the precommit worker dying after its job record was durable.
+ h.rejectCreation(Error('process interrupted'));h.service.dispose();release();await tick();await tick();
+ assert.equal(h.state().tasks.length,0);assert.equal(h.records.get(id).sent,false);
+ h.records.set(id,checkpoint);
+ h.beforeCreate(undefined);h.rejectCreation(undefined);
+ const restored=h.restart();restored.setActive(true);await tick();await tick();
+ assert.equal(h.records.get(id).sessionId,reserved);assert.equal(h.state().tasks.length,1);assert.equal(h.state().tasks[0].id,reserved);
+ assert.deepEqual(h.created.map(item=>item.id),[reserved,reserved]);assert.equal(h.delegated.length,1);
+ restored.dispose();
+});
+
+test('cancel while the shared creation is pending never sends its prepared target', async () => {
+ const h=setup();let release;h.beforeCreate(new Promise(resolve=>release=resolve));
+ const id=await start(h,'delegate_session',{hostId:'h',directory:'/project',prompt:'never send'},'cancel-creation');
+ const reserved=h.records.get(id).sessionId;assert.ok(reserved);
+ await h.service.execute('cancel_job',{jobId:id},'source','cancel');release();await tick();await tick();
+ assert.equal(h.records.get(id).status,'cancelled');assert.equal(h.records.get(id).sent,false);
+ assert.equal(h.state().tasks[0].id,reserved);assert.equal(h.delegated.length,0);h.service.dispose();
 });

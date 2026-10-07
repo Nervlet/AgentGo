@@ -135,7 +135,7 @@ export class CredentialVault implements SavedCredentialProvider {
     this.serial = this.serial.catch(() => {}).then(action);
     return this.serial;
   }
-  async save(info: CredentialInfo, value: CredentialSecret): Promise<void> {
+  async save(info: CredentialInfo, value: CredentialSecret, expectedName?: string): Promise<void> {
     await this.unlock();
     if (!info.name.trim() || info.name.length > 80 || !/^[a-zA-Z0-9-]{1,100}$/.test(info.id) ||
       (info.kind !== 'privateKey' && info.kind !== 'password' && info.kind !== 'apiKey' && info.kind !== 'pluginToken') ||
@@ -144,6 +144,8 @@ export class CredentialVault implements SavedCredentialProvider {
     return this.change(async (): Promise<void> => {
       this.requireUnlocked(); const epoch = this.epoch;
       const records = await this.records();
+      if (expectedName !== undefined && !records.some((record: CredentialRecord) => record.info.id === info.id && record.info.name === expectedName))
+        throw new Error('凭据已变化，请重新读取后保存');
       const sealed = await this.cipher.seal(info.id, JSON.stringify(value));
       this.requireUnlocked(); if (epoch !== this.epoch) throw new Error('凭据库已锁定');
       const next: CredentialRecord = { info: publicInfo(info), nonce: sealed.nonce, ciphertext: sealed.ciphertext };
@@ -155,21 +157,26 @@ export class CredentialVault implements SavedCredentialProvider {
       }
     });
   }
-  async rename(id: string, name: string): Promise<void> {
+  async rename(id: string, name: string, expectedName?: string): Promise<void> {
     await this.unlock();
     if (!name.trim() || name.length > 80) throw new Error('请输入 1–80 字的名称');
     return this.change(async (): Promise<void> => {
       this.requireUnlocked(); const records = await this.records();
       const record = records.find((item: CredentialRecord) => item.info.id === id);
       if (!record) throw new Error('凭据已删除');
+      if (expectedName !== undefined && record.info.name !== expectedName) throw new Error('凭据名称已变化，请重新读取后保存');
       record.info.name = name.trim(); await this.storage.write(records);
     });
   }
-  async remove(id: string): Promise<void> {
+  async remove(id: string, expectedName?: string): Promise<void> {
     await this.unlock();
     return this.change(async (): Promise<void> => {
       this.requireUnlocked();
-      await this.storage.write((await this.records()).filter((item: CredentialRecord) => item.info.id !== id));
+      const records = await this.records();
+      const record = records.find((item: CredentialRecord) => item.info.id === id);
+      if (expectedName !== undefined && (!record || record.info.name !== expectedName))
+        throw new Error('凭据已变化，请重新读取后删除');
+      await this.storage.write(records.filter((item: CredentialRecord) => item.info.id !== id));
     });
   }
 }

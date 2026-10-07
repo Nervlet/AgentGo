@@ -42,8 +42,9 @@ export function attachmentImageInputs(files: TaskAttachment[] = [], target: stri
     throw new Error('每条消息的图片合计不能超过 32 MB，请减少图片后发送');
   return images.map((file: TaskAttachment): AgentImageInput => ({ path: file.remotePath, mimeType: file.mimeType ?? '' }));
 }
-const ATTACHMENT_MARKER: string = '\n\n已上传文件（当前机器上的绝对路径）：\n';
-const FILE_ONLY_PROMPT: string = '请查看我添加的文件。';
+export const ATTACHMENT_MARKER: string = '\n\nUploaded files (absolute paths on the current machine):\n';
+const FILE_ONLY_PROMPT: string = 'Please review the files I attached.';
+const IMAGE_ONLY_PROMPT: string = 'Please review the images I attached.';
 
 export function validAttachment(file: TaskAttachment): boolean {
   return !!file && typeof file.id === 'string' && /^[a-f0-9-]{36}$/.test(file.id) &&
@@ -73,11 +74,21 @@ export function attachmentTarget(host: HostProfile, directory: string): string {
   return JSON.stringify([host.id, host.hostname.trim().toLowerCase(), host.port, host.username, directory]);
 }
 
+/** Recover already uploaded history images as fresh attachment chips without uploading or duplicating their references. */
+export function attachmentsFromHistoryImages(images: AgentImageInput[] | undefined, host: HostProfile | undefined,
+  directory: string, newId: () => string): TaskAttachment[] {
+  if (!host || !images?.length) return [];
+  const target = attachmentTarget(host, directory);
+  return images.map((image: AgentImageInput): TaskAttachment => ({ id: newId(),
+    name: image.path.slice(image.path.lastIndexOf('/') + 1).slice(0, 255) || '图片', size: 0, transferred: 0,
+    remotePath: image.path, mimeType: image.mimeType, target, status: 'ready', error: '' }));
+}
+
 export function attachmentPrompt(draft: string, files: TaskAttachment[] = [], target: string = ''): string {
   if (target && files.some((file: TaskAttachment) => file.target !== target)) throw new Error('附件所属机器已变更，请点击附件重新上传');
   if (files.some((file: TaskAttachment) => file.status !== 'ready')) throw new Error('请等待文件上传完成，或移除上传失败的文件');
   if (!files.length) return draft.trim();
-  return (draft.trim() || (files.every((file: TaskAttachment) => !!file.mimeType) ? '请查看我添加的图片。' : FILE_ONLY_PROMPT)) + ATTACHMENT_MARKER + files.map(attachmentReference).join('\n');
+  return (draft.trim() || (files.every((file: TaskAttachment) => !!file.mimeType) ? IMAGE_ONLY_PROMPT : FILE_ONLY_PROMPT)) + ATTACHMENT_MARKER + files.map(attachmentReference).join('\n');
 }
 
 interface AttachmentReference { name: string; path: string; }

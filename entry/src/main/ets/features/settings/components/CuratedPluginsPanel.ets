@@ -1,5 +1,6 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { CuratedPluginRuntime } from '../../../core/plugins/CuratedPluginRuntime';
+import { PluginService } from '../../../core/application/PluginService';
+import { ApplicationIntegrations } from '../../../core/application/ApplicationIntegrations';
 import { CuratedPluginBlocker, CuratedPluginState } from '../../../core/plugins/CuratedPluginModels';
 import { TaskSession } from '../../../core/workspace/WorkbenchModels';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -24,8 +25,9 @@ export struct CuratedPluginsPanel {
   private stopWatching?: () => void;
   aboutToAppear(): void {
     this.active = true;
-    this.stopWatching = CuratedPluginRuntime.subscribe((target: string, state: CuratedPluginState): void => {
-      if (this.active && target === this.target) this.states = this.states.filter((value: CuratedPluginState): boolean => value.id !== state.id).concat([state]);
+    this.stopWatching = PluginService.subscribe((snapshot): void => {
+      const target = snapshot.targetId, state = snapshot.curated;
+      if (this.active && target === this.target && state) this.states = this.states.filter((value: CuratedPluginState): boolean => value.id !== state.id).concat([state]);
     });
     this.hostsChanged();
   }
@@ -51,7 +53,7 @@ export struct CuratedPluginsPanel {
     if (!target) { this.states = []; return; }
     this.loading = true;
     try {
-      const values = await Promise.all(['web-access', 'browser-use'].map((id: string): Promise<CuratedPluginState> => CuratedPluginRuntime.status(id, target)));
+      const values = await Promise.all(['web-access', 'browser-use'].map(async (id: string): Promise<CuratedPluginState> => (await PluginService.get(id, target)).curated!));
       if (!this.active || generation !== this.generation) return;
       this.states = values;
     } catch (error) { if (this.active && generation === this.generation) this.error = (error as Error).message; }
@@ -68,14 +70,14 @@ export struct CuratedPluginsPanel {
   private async install(id: string): Promise<void> {
     const state = this.state(id); if (!state || this.working || this.pending(state)) return;
     const target = this.target; this.working = id; this.error = '';
-    try { await CuratedPluginRuntime.install(id, target, state.revision); }
+    try { await ApplicationIntegrations.installPlugin(id, target, state.revision); }
     catch (error) { if (this.active && target === this.target) this.error = (error as Error).message; }
     finally { if (this.active) { this.working = ''; if (target === this.target) this.refresh(); } }
   }
   private async configure(id: string, enabled: boolean, noSandbox?: boolean): Promise<void> {
     const state = this.state(id); if (!state || this.working || this.pending(state)) return;
     const target = this.target; this.working = id; this.error = '';
-    try { await CuratedPluginRuntime.save(id, target, { enabled, noSandbox }, state.revision); }
+    try { await ApplicationIntegrations.configurePlugin(id, target, { enabled, noSandbox }, state.revision); }
     catch (error) { if (this.active && target === this.target) this.error = (error as Error).message; }
     finally { if (this.active) { this.working = ''; if (target === this.target) this.refresh(); } }
   }

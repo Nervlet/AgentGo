@@ -1,8 +1,10 @@
 import { util } from '@kit.ArkTS';
 import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
+import { GitBranchChoice, GitBranchChoices, WorkspaceContext } from '../../../core/workspace/WorkspaceBranches';
 import { RemoteDirectorySource, RemoteDirectory, RemoteEntry, RemoteFile, GitStatus, GitHistory, GitChange, GitCommit,
   parseStatus, parseCommitFiles, parseLog } from '../model/RemoteWorkspaceModels';
 
+export { GitBranchChoice, GitBranchChoices } from '../../../core/workspace/WorkspaceBranches';
 export const FILE_PREVIEW_BYTES: number = 65536;
 export function shellQuote(value: string): string {
   if (value.includes('\0')) throw new Error('路径包含无效字符');
@@ -39,13 +41,12 @@ export function fileCommand(directory: string, path: string): string {
     'head -c ' + FILE_PREVIEW_BYTES + ' "$file" | base64\n';
 }
 /** Cheap context read: no working-tree scan and no error panel for ordinary directories. */
-export function branchCommand(directory: string, includeDirectory: boolean = false): string {
-  return directoryPrelude(directory) + (includeDirectory ? 'printf "%s\\000" "$PWD"\n' : '') + 'git rev-parse --git-dir >/dev/null 2>&1 || exit 0\n' +
+export function branchCommand(directory: string): string {
+  return directoryPrelude(directory) + 'cd -P . || exit 1\nprintf "%s\\000" "$PWD"\n' +
+    '[ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = true ] || { printf "\\000"; exit 0; }\n' +
+    'up=$(git rev-parse --show-cdup) || exit 1\ncd -P "./$up" || exit 1\nprintf "%s\\000" "$PWD"\n' +
     'git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null\n';
 }
-export interface GitBranchChoice { ref: string; name: string; remote: boolean; }
-export interface GitBranchChoices { currentRef: string; head: string; branches: GitBranchChoice[]; }
-
 export function branchesCommand(directory: string): string {
   return directoryPrelude(directory, true) +
     'current=$(git symbolic-ref -q HEAD 2>/dev/null || :)\nhead=$(git rev-parse --verify -q HEAD 2>/dev/null || :)\n' +
@@ -111,8 +112,6 @@ export function commitFilesCommand(directory: string, commit: GitCommit): string
     GIT + 'diff --name-status -z --find-renames ' + commitId(commit.parents[0]) + ' ' + commitId(commit.hash) + ' --' :
     GIT + 'diff-tree --root --no-commit-id --name-status -z -r --find-renames ' + commitId(commit.hash) + ' --');
 }
-export interface RemoteWorkspaceContext { directory: string; branch: string; }
-
 export class RemoteWorkspaceService implements RemoteDirectorySource {
   private runner: SshCommandRunner;
   private directory: string;
@@ -147,7 +146,6 @@ export class RemoteWorkspaceService implements RemoteDirectorySource {
     return { path, size, binary, truncated: size > FILE_PREVIEW_BYTES || lines.length > 4000,
       text: lines.slice(0, 4000).join('\n') }; 
   }
-  async branch(): Promise<string> { return (await this.context()).branch; }
   async branches(): Promise<GitBranchChoices> {
     const fields = (await this.read(branchesCommand(this.directory))).split('\0');
     if (fields.length < 3) throw new Error('分支列表读取不完整，请重试');
@@ -163,11 +161,10 @@ export class RemoteWorkspaceService implements RemoteDirectorySource {
   async switchBranch(ref: string, currentRef: string, head: string): Promise<void> {
     await this.read(switchBranchCommand(this.directory, ref, currentRef, head));
   }
-  async context(): Promise<RemoteWorkspaceContext> {
-    const raw = await this.read(branchCommand(this.directory, true)), split = raw.indexOf('\0');
-    const directory = split >= 0 ? raw.slice(0, split) : '';
-    if (!directory.startsWith('/')) throw new Error('工作目录解析失败');
-    return { directory, branch: raw.slice(split + 1).trim() };
+  async context(): Promise<WorkspaceContext> {
+    const fields = (await this.read(branchCommand(this.directory))).split('\0');
+    if (fields.length < 3 || !fields[0].startsWith('/') || fields[1] && !fields[1].startsWith('/')) throw new Error('工作目录解析失败');
+    return { directory: fields[0], repositoryRoot: fields[1], branch: fields[2].trim() };
   }
   async status(): Promise<GitStatus> {
     const raw = await this.read(statusCommand(this.directory)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);

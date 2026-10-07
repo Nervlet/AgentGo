@@ -9,7 +9,7 @@ const code=compileArkUIController(source,'CloudflarePluginPage');
 const configured={enabled:true,hostname:'ssh.example.com',clientId:'private-id',clientSecret:'private-secret',revision:2};
 function setup(saved={'host-a':configured}){
  const h=cloudflareHarness(saved);h.runtime.setHosts([{id:'host-a'},{id:'host-b'}]);
- const result={exports:{}};runInNewContext(code,{exports:result.exports,require(name){assert.equal(name,'../../../core/cloudflare/CloudflareRuntime');return{CloudflareRuntime:h.runtime};}});
+ const result={exports:{}};runInNewContext(code,{exports:result.exports,require(name){if(name==='../../../core/application/ApplicationIntegrations')return{ApplicationIntegrations:{saveCloudflare:(id,patch,revision)=>h.runtime.configureHost(id,patch,Number(revision))}};assert.equal(name,'../../../core/cloudflare/CloudflareRuntime');return{CloudflareRuntime:h.runtime};}});
  const page=new result.exports.CloudflarePluginPage();page.hosts=[{id:'host-a',name:'A'},{id:'host-b',name:'B'}];page.active=true;
  return{page,...h};
 }

@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { AgentAccountInfo } from '../../../core/agent/AgentAccount';
 import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
+import { ApplicationConfiguration } from '../../../core/application/ApplicationConfiguration';
 import { CodexLoginState } from '../../../core/agent/oauth/CodexOAuth';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
@@ -132,7 +133,7 @@ export struct CodexAccountPanel {
     const ids = availableCodexHostIds(this.selectedHosts, this.hosts);
     this.busy = true; this.error = ''; this.notice = ''; this.reportEditorState();
     try {
-      const saved = await AgentAccountRuntime.setAllowedHosts(account.id, ids);
+      const saved = await ApplicationConfiguration.manager().setAccountHosts(account.id, ids, account.updatedAt);
       if (!this.active) return;
       this.savedHosts = (saved.oauth?.allowedHostIds ?? []).slice(); this.selectedHosts = this.savedHosts.slice();
       this.externalChanged = false; this.notice = this.savedHosts.length ? '已保存，可在所选机器的会话中使用。' : '已保存，仅手机全局会话可用。';
@@ -145,7 +146,7 @@ export struct CodexAccountPanel {
     if (!account || this.busy || this.blocked || !this.loggingOut) return;
     this.busy = true; this.error = ''; this.notice = ''; this.reportEditorState();
     try {
-      await AgentAccountRuntime.logout(account.id);
+      await ApplicationConfiguration.manager().removeAccount(account.id, account.updatedAt);
       if (!this.active) return;
       this.savedHosts = []; this.selectedHosts = []; this.externalChanged = false; this.loggingOut = false;
       this.notice = '已退出 ChatGPT'; this.onDeleted(account.id); this.onChanged();

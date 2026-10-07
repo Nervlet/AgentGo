@@ -24,7 +24,7 @@ function harness(initial={}, cloudflareSaved={}) {
  const {SessionNamingPreferences}=loadEts('entry/src/main/ets/core/application/SessionNamingPreferences.ets',{
   '../storage/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
  });
- const {PluginService:service}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
+ const {PluginService:service,PluginOperationError}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
   '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{configure(){},setHosts(){},subscribe:()=>()=>{}}},
   '../plugins/CuratedPluginModels':{isCuratedPlugin:id=>['web-access','browser-use'].includes(id)},
   '../cloudflare/CloudflareRuntime':{CloudflareRuntime:cloudflare.runtime},
@@ -33,7 +33,7 @@ function harness(initial={}, cloudflareSaved={}) {
  });
  service.initialize({filesDir:'/private'});service.setHosts([{id:'ssh-1',name:'Server',hostname:'host',port:22,username:'me'}]);
  const result={exports:{}};
- runInNewContext(compiled,{exports:result.exports,Scroller:PageScroller,setTimeout:schedule,clearTimeout:cancel,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service};}});
+ runInNewContext(compiled,{exports:result.exports,Scroller:PageScroller,setTimeout:schedule,clearTimeout:cancel,require(name){if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service,PluginOperationError};}});
  const page=new result.exports.BuiltinPluginsPage();page.hosts=[{id:'ssh-1',name:'Server'}];
  return {page,service,runtime,cloudflare};
 }
@@ -187,7 +187,7 @@ test('canceling replacement never reveals saved secrets and failed policy change
 });
 test('Agent mutations immediately refresh enabled state, mode, nodes and revision in an idle editor',async()=>{
  const h=harness({local:enabled({revision:1})});h.page.aboutToAppear();await h.page.loadTarget();
- const changed=await h.service.configure('network-proxy','local',{mode:'global'},'1');assert.equal(changed.applied,true);
+ const changed=await h.service.configure('network-proxy','local',{mode:'global'},'1');assert.equal(changed.snapshot.config.mode,'global');
  assert.equal(h.page.mode,'global');assert.equal(h.page.revision,'2');
  await h.service.selectNode('network-proxy','local','node-b','2');assert.equal(h.page.selectedNode,'node-b');assert.equal(h.page.currentStatus.node,'node-b');
  await h.service.setEnabled('network-proxy','local',false,'3');assert.equal(h.page.proxyEnabled,false);assert.equal(h.page.revision,'4');

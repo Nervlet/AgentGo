@@ -7,6 +7,12 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 
 const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets');
 const model = loadEts('entry/src/main/ets/core/agent/AgentAccount.ets', { './AgentProviderCatalog': catalog });
+const { ApplicationConfiguration } = loadEts('entry/src/main/ets/core/application/ApplicationConfiguration.ets', {
+  '../agent/AgentAccount': model,
+  '../settings/AppAppearance': loadEts('entry/src/main/ets/core/settings/AppAppearance.ets'),
+  '../settings/TerminalPreferences': loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets'),
+  '../settings/AppZoom': loadEts('entry/src/main/ets/core/settings/AppZoom.ets')
+});
 const codexEditor = loadEts('entry/src/main/ets/features/settings/model/CodexAccountEditor.ets');
 const editor = loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/AgentAccountsPage.ets', import.meta.url), 'utf8');
@@ -25,8 +31,8 @@ function harness(initial = []) {
   const calls = { saves: [], verifies: [], validations: [], deletes: [], editor: [], closes: 0, leaveAllowed: [], leaveCancelled: [] };
   const store = {
     async list() { if (readError) throw Error(readError); return structuredClone(items); },
-    async save(input, key) {
-      calls.saves.push({ input: plain(input), key });
+    async save(input, key, credentialId) {
+      calls.saves.push({ input: plain(input), key, credentialId });
       const saved = { ...plain(input), credentialId: 'credential-fixture', validation: 'unverified', validatedAt: 0,
         createdAt: 1000, updatedAt: 1001 };
       items = [...items.filter(item => item.id !== saved.id), saved];
@@ -36,6 +42,7 @@ function harness(initial = []) {
     async remove(id) { calls.deletes.push(id); items = items.filter(item => item.id !== id); }
   };
   const dependencies = {
+    '../../../core/application/ApplicationConfiguration': { ApplicationConfiguration: { manager: () => new ApplicationConfiguration({ accounts: store }) } },
     '../model/CodexAccountEditor': codexEditor, '../../../core/agent/AgentAccount': model, '../../../core/agent/AgentProviderCatalog': catalog, '../../../shared/model/EditorStatus': editor,
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, codexLoginStatus: () => ({ status: 'idle', verificationUri: '', userCode: '', expiresAt: 0, message: '', accountId: '' }), subscribe: () => () => {}, subscribeCodexLogin: () => () => {}, store: () => store, newId: () => 'new-' + ++nextId } }
@@ -53,6 +60,36 @@ function harness(initial = []) {
   page.onVerify = async value => { calls.verifies.push(plain(value)); return 'verified'; };
   return { page, calls, store, failRead: message => { readError = message; } };
 }
+
+test('native model requests open the exact saved account and preserve a public draft plus encrypted credential reference', async () => {
+  const saved = account('azure-openai-responses'), { page, calls } = harness([saved]);
+  const acknowledgements = [];
+  page.onConfigurationApplied = value => acknowledgements.push(value);
+  page.configurationRequest = JSON.stringify({ kind: 'modelAccount', accountId: saved.id, provider: saved.provider,
+    credentialId: 'replacement-reference', baseUrl: 'https://new.openai.azure.com',
+    config: { azureDeployment: 'replacement-deployment', azureApiVersion: '2025-04-01-preview' } });
+  page.loaded = false; page.applyConfigurationRequest(); assert.equal(page.page, 'list');
+  await page.initialize();
+  assert.equal(page.page, 'detail'); assert.equal(page.selectedId, saved.id);
+  assert.equal(page.baseUrl, 'https://new.openai.azure.com'); assert.equal(page.config.azureDeployment, 'replacement-deployment');
+  assert.equal(page.apiKey, ''); assert.equal(page.requestedCredentialId, 'replacement-reference');
+  assert.equal(page.canSave(), true); assert.equal(page.editorStatus().dirty, true);
+  page.applyConfigurationRequest(); assert.equal(acknowledgements.length, 1);
+  await page.save(); assert.equal(calls.saves[0].credentialId, 'replacement-reference'); assert.equal(calls.saves[0].key, '');
+  assert.equal(page.requestedCredentialId, '');
+});
+
+test('native OAuth requests select the matching login form and defer until foreground and account loading', () => {
+  const saved = { ...account('openai'), authType: 'oauth' }, { page } = harness([saved]);
+  const acknowledgements = []; page.onConfigurationApplied = value => acknowledgements.push(value);
+  page.configurationRequest = JSON.stringify({ kind: 'modelLogin', accountId: saved.id });
+  page.foreground = false; page.applyConfigurationRequest(); assert.equal(page.page, 'list');
+  page.foreground = true; page.applyConfigurationRequest(); assert.equal(page.page, 'chatgpt');
+  assert.equal(acknowledgements.length, 1); assert.equal(page.apiKey, '');
+  page.configurationRequest = ''; page.applyConfigurationRequest();
+  page.configurationRequest = JSON.stringify({ kind: 'modelLogin', provider: 'openai-codex' }); page.applyConfigurationRequest();
+  assert.equal(page.page, 'codex');
+});
 
 
 test('all providers open clean default forms without a name or a separate account creation step', () => {

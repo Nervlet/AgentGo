@@ -3,8 +3,8 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { NetworkProxyPatch, NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
-import { PluginService, PluginSnapshot, PluginOperationResult } from '../../../core/application/PluginService';
+import { NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
+import { PluginService, PluginConfigurationPatch, PluginSnapshot, PluginOperationResult, PluginOperationError } from '../../../core/application/PluginService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { BuiltinPluginCard } from './BuiltinPluginCard';
 import { CuratedPluginsPanel } from './CuratedPluginsPanel';
@@ -266,9 +266,11 @@ export struct BuiltinPluginsPage {
       if (!this.active) return;
       const latest = this.localProxy();
       this.observe(latest && this.newerRevision(latest.revision, result.snapshot.revision) ? latest : result.snapshot);
-      if (!result.applied) this.catalogError = this.safeMessage(result.message);
     } catch (error) {
-      if (this.active) this.catalogError = this.safeMessage((error as Error).message || '操作未完成，请重试');
+      if (this.active) {
+        if (error instanceof PluginOperationError && error.snapshot) this.observe(error.snapshot);
+        this.catalogError = this.safeMessage((error as Error).message || '操作未完成，请重试');
+      }
     } finally { if (this.active) this.catalogBusy = false; }
   }
   private catalogStatus(): string {
@@ -324,8 +326,13 @@ export struct BuiltinPluginsPage {
     try {
       const result = await PluginService.setEnabled('session-naming', 'local', value, this.namingRevision);
       if (!this.active) return;
-      this.observe(result.snapshot); if (!result.applied) this.namingError = result.message;
-    } catch (_) { if (this.active) this.namingError = '保存失败，请重试'; }
+      this.observe(result.snapshot);
+    } catch (error) {
+      if (this.active) {
+        if (error instanceof PluginOperationError && error.snapshot) this.observe(error.snapshot);
+        this.namingError = this.safeMessage((error as Error).message || '保存失败，请重试');
+      }
+    }
     finally { if (this.active) this.namingBusy = false; }
   }
   private observe(snapshot: PluginSnapshot): void {
@@ -395,7 +402,7 @@ export struct BuiltinPluginsPage {
   private newerRevision(left: string, right: string): boolean {
     return left.length > right.length || (left.length === right.length && left > right);
   }
-  private async perform(action: string, node: string = '', patch?: NetworkProxyPatch): Promise<boolean> {
+  private async perform(action: string, node: string = '', patch?: PluginConfigurationPatch): Promise<boolean> {
     if (this.busy || !this.loaded || this.externalChanged ||
       (['update', 'node', 'test'].includes(action) && (!this.canOperate() || this.editingSubscription))) return false;
     const request = ++this.request; const target = this.targetId; const expected = this.revision;
@@ -410,18 +417,19 @@ export struct BuiltinPluginsPage {
       else if (action === 'node') result = await PluginService.selectNode('network-proxy', target, node, expected);
       else result = await PluginService.test('network-proxy', target, expected);
       if (!this.active || this.request !== request) return false;
-      if (!result.applied) {
-        this.applyPublic(result.snapshot);
-        if (result.errorCode === 'REVISION_CONFLICT') {
-          if (this.editingSubscription || this.dirty()) this.externalChanged = true;
-          else this.applySnapshot(result.snapshot);
-        }
-        this.error = this.safeMessage(result.message); this.keepDraft(); return false;
-      }
       const newest = this.latestSnapshot && this.newerRevision(this.latestSnapshot.revision, result.snapshot.revision) ? this.latestSnapshot : result.snapshot;
       this.applySnapshot(newest); this.notice = this.safeMessage(result.message); this.keepDraft(); return true;
     } catch (error) {
-      if (this.active && this.request === request) this.error = this.safeMessage((error as Error).message || '操作未完成，请重试');
+      if (this.active && this.request === request) {
+        if (error instanceof PluginOperationError && error.snapshot) {
+          this.applyPublic(error.snapshot);
+          if (error.code === 'REVISION_CONFLICT') {
+            if (this.editingSubscription || this.dirty()) this.externalChanged = true;
+            else this.applySnapshot(error.snapshot);
+          }
+        }
+        this.error = this.safeMessage((error as Error).message || '操作未完成，请重试'); this.keepDraft();
+      }
       return false;
     } finally {
       if (this.active && this.request === request) { this.busy = false; this.progress = ''; }
@@ -470,7 +478,7 @@ export struct BuiltinPluginsPage {
   }
   private async saveSubscription(): Promise<void> {
     if (!this.canSubmitSubscription()) return;
-    const patch: NetworkProxyPatch = { subscriptionUrl: this.source === 'url' ? this.subscriptionUrl.trim() : '',
+    const patch: PluginConfigurationPatch = { subscriptionUrl: this.source === 'url' ? this.subscriptionUrl.trim() : '',
       subscriptionContent: this.source === 'content' ? this.subscriptionContent.trim() : '', selectedNode: '' };
     if (!this.subscriptionConfigured) patch.enabled = true;
     await this.perform('save', '', patch);

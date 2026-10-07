@@ -10,6 +10,7 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
 const shell = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceService.ets', {
   '@kit.ArkTS': { util: {} },
+  '../../../core/workspace/WorkspaceBranches': loadEts('entry/src/main/ets/core/workspace/WorkspaceBranches.ets'),
   '../model/RemoteWorkspaceModels': loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets')
 });
 const { transferAttachment } = loadEts('entry/src/main/ets/features/chat/service/AttachmentTransfer.ets', {
@@ -20,6 +21,22 @@ const { transferAttachment } = loadEts('entry/src/main/ets/features/chat/service
 const attachment = (overrides = {}) => ({ id: '11111111-1111-4111-a111-111111111111',
   name: '报告.txt', size: 3, target: 'test-machine', transferred: 3, status: 'ready', remotePath: '/home/test/.nervlet-attachments/upload.123/报告.txt', error: '', ...overrides });
 const plain = value => JSON.parse(JSON.stringify(value));
+
+test('history images become fresh ready chips with unchanged paths, MIME types and workspace ownership', () => {
+  const host = { id: 'host', hostname: 'SERVER.EXAMPLE', port: 22, username: 'user' };
+  const longName = '图'.repeat(300) + '.png'; let ids = 0;
+  const images = [{ path: '/repo/' + longName, mimeType: 'image/png' }, { path: '/repo/', mimeType: 'image/webp' }];
+  const chips = plain(model.attachmentsFromHistoryImages(images, host, '~/repo', () => 'new-' + ++ids));
+  assert.deepEqual(chips, [{ id: 'new-1', name: longName.slice(0, 255), size: 0, transferred: 0, remotePath: images[0].path,
+    mimeType: 'image/png', target: model.attachmentTarget(host, '~/repo'), status: 'ready', error: '' },
+    { id: 'new-2', name: '图片', size: 0, transferred: 0, remotePath: images[1].path,
+      mimeType: 'image/webp', target: model.attachmentTarget(host, '~/repo'), status: 'ready', error: '' }]);
+  assert.equal(ids, 2); assert.equal(images[0].path, '/repo/' + longName);
+  assert.equal(model.attachmentsFromHistoryImages(undefined, host, '/repo', () => ++ids).length, 0);
+  assert.equal(model.attachmentsFromHistoryImages([], host, '/repo', () => ++ids).length, 0);
+  assert.equal(model.attachmentsFromHistoryImages(images, undefined, '/repo', () => ++ids).length, 0);
+  assert.equal(ids, 2, 'missing images or host never allocate attachment identities');
+});
 
 async function remote(t) {
   const home = await mkdtemp(join(tmpdir(), 'nervlet-file-transfer-'));
@@ -84,7 +101,7 @@ test('remote failure does not report completion, and oversize or unsafe names ru
 
 test('prompts reference only uploaded files and permit file-only messages', () => {
   const file = attachment(); const prompt = model.attachmentPrompt('', [file]);
-  assert.match(prompt, /^请查看我添加的文件/); assert.ok(prompt.includes(file.remotePath));
+  assert.match(prompt, /^Please review the files I attached/); assert.ok(prompt.includes(file.remotePath));
   assert.equal(model.attachmentPrompt('  hello  '), 'hello');
   for (const status of ['error', 'uploading']) assert.throws(() => model.attachmentPrompt('hello', [attachment({ status })]), /上传/);
 });

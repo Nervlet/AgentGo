@@ -1,38 +1,37 @@
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import { loadEts, compileEts } from '../helpers/ets-loader.mjs';
+import { loadEts } from '../helpers/ets-loader.mjs';
 import { voiceInputHarness } from '../helpers/voice-input-harness.mjs';
-const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
-const start = source.indexOf('  private async forkAgent('), end = source.indexOf('  private onSelectedTaskChanged(', start);
-assert.ok(start > 0 && end > start);
-const attachmentStart = source.indexOf('  private removeUnreferencedAttachment(');
-const attachmentEnd = source.indexOf('  private cancelAttachmentUploads(', attachmentStart);
-const imageStart = source.indexOf('  private imageAttachments(');
-const imageEnd = source.indexOf('  private restoreQueuedImages(', imageStart);
-assert.ok(imageStart > 0 && imageEnd > imageStart);
-const code = compileEts('class Controller { ' + source.slice(start, end) + source.slice(attachmentStart, attachmentEnd) + source.slice(imageStart, imageEnd) + ' }; exports.Controller=Controller;');
 const models = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
-const { copyTaskSession } = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': models });
-const { copyAttachment, attachmentTarget, attachmentDraftFromPrompt } = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
+const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': models });
+const attachments = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
+const { attachmentTarget } = attachments;
 const { emptyVoiceInputState } = voiceInputHarness().module;
 const plain = value => JSON.parse(JSON.stringify(value));
 const attachment = id => ({ id, name: id + '.txt', size: 1, transferred: 1, status: 'ready', remotePath: '/tmp/' + id, target: 'host', error: '' });
 function harness(failure, state) {
   const events = [], saved = [], enabled = new Set(); let nextTarget = 0;
-  const original = { id: 'source', title: 'Original', projectId: 'project', hostId: 'host', directory: '/workspace', draft: 'Original draft', status: 'completed',
+  const original = { id: 'source', scope: 'project', locationId: 'location', title: 'Original', projectId: 'project', hostId: 'host', directory: '/workspace', draft: 'Original draft', status: 'completed',
     attachments: [attachment('original-file')], messages: [{ id: 'agent-user-1', role: 'user', text: 'Historical question' }] };
-  const manager = { isEnabled: id => enabled.has(id),
+  const manager = { isEnabled: id => enabled.has(id), view: () => ({ capabilities: ['session.edit'], busy: false }),
     async connect(task) { events.push(['connect', task.id]); if (failure === 'connect') throw Error('offline'); },
     async fork(task, host, id, target) { events.push(['fork', target.id, id]); if (failure === 'preflight') throw Error('preflight');
       enabled.add(target.id); if (failure === 'uncertain') throw Error('lost ACK'); return 'Historical question'; },
     async send(task) { events.push(['send', task.id, task.draft]); if (failure === 'send') throw Error('send reply lost'); },
     acknowledgeForkDraft: id => events.push(['ack', id]) };
-  const out = {}; runInNewContext(code, { exports: out, copyTaskSession, isGlobalTask: models.isGlobalTask, AgentRuntime: { manager: () => manager }, copyAttachment, attachmentTarget, attachmentDraftFromPrompt, util: { generateRandomUUID: randomUUID },
-    newProjectTask: () => ({ id: 'branch-' + (++nextTarget), projectId: 'project', draft: '', status: 'idle', messages: [] }) });
-  const p = new out.Controller(); Object.assign(p, { hosts: [{ id: 'host', hostname: 'machine', port: 22, username: 'user' }], tasks: state?.tasks ?? [original], projects: [{ id: 'project' }],
+  const { ApplicationForks } = loadEts('entry/src/main/ets/core/application/ApplicationForks.ets', {
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
+    '../agent/AgentRuntime': { AgentRuntime: { manager: () => manager } },
+    '../agent/local/LocalAgentRuntime': { LocalAgentRuntime: { manager: () => manager } },
+    '../workspace/WorkbenchModels': { ...models, newProjectTask: (project, location, host, title) => ({
+      id: 'branch-' + (++nextTarget), scope: 'project', title, hostId: host.id, directory: location.directory,
+      locationId: location.id, projectId: project.id, draft: '', status: 'idle', messages: [] }) },
+    '../workspace/WorkbenchManagement': management, '../workspace/TaskAttachment': attachments,
+    '../workspace/SessionDeletion': { sessionDeletionPending: (_id, task) => !!task?.deletion }
+  });
+  const p = { hosts: [{ id: 'host', hostname: 'machine', port: 22, username: 'user' }], tasks: state?.tasks ?? [original],
+    projects: [{ id: 'project', locations: [{ id: 'location', hostId: 'host', directory: '/workspace' }] }],
     selectedTaskId: state?.selectedTaskId ?? 'source', forkBusy: false, voiceInput: emptyVoiceInputState(), attachmentBusy: false, attachmentPicking: false,
     store: { async save(value) { events.push(['save', value.tasks.map(t => t.id)]); saved.push(plain(value)); } },
     task() { return this.tasks.find(t => t.id === this.selectedTaskId); }, host: () => ({ id: 'host' }), sessionLocation: () => ({ id: 'location' }),
@@ -40,9 +39,70 @@ function harness(failure, state) {
     updateTask(task) { this.tasks = this.tasks.map(t => t.id === task.id ? task : t); },
     attachmentFiles: () => ({ remove: id => events.push(['remove', id]) }),
     cancelAttachmentUploads() { this.attachmentBusy = false; },
-    revealProject() {}, rememberRecentTask() {}, saveSoon() { events.push(['saveSoon']); }, toast: message => events.push(['toast', message]) });
-  return { p, events, saved, original, enabled, manager };
+    revealProject() {}, rememberRecentTask() {}, saveSoon() { events.push(['saveSoon']); }, toast: message => events.push(['toast', message]) };
+  const context = { snapshot: () => ({ ...models.emptyWorkbench(), ...p.snapshot(), hosts: p.hosts, projects: p.projects }), ready: () => true,
+    beforeInput: () => {}, send: async (_task, operation) => operation(),
+    commit: async (_base, next) => { p.tasks = next.tasks; await p.store.save(p.snapshot()); },
+    removeAttachment: async id => { p.attachmentFiles().remove(id); }, selectSession: id => { p.selectedTaskId = id; } };
+  const forks = new ApplicationForks(context);
+  Object.assign(p, {
+    async forkAgent(messageId, editing = false) {
+      if (this.forkBusy || this.attachmentBusy || this.attachmentPicking) return;
+      this.forkBusy = true; try { await forks.preview(this.task().id, messageId, editing); }
+      catch (error) { this.toast(error.message); } finally { this.forkBusy = false; }
+    },
+    async cancelForkPreview() {
+      if (this.forkBusy || !this.task()?.forkDraft) return;
+      try { await forks.cancelPreview(this.task().id); } catch (error) { this.toast(error.message); }
+    },
+    removeUnreferencedAttachment(id) {
+      if (this.tasks.some(task => (task.attachments ?? []).concat(task.forkDraft?.originalAttachments ?? []).some(file => file.id === id))) return;
+      this.attachmentFiles().remove(id);
+    },
+    async send() {
+      if (this.forkBusy || this.voiceInput.busy) return;
+      const task = this.task(); this.forkBusy = true;
+      try {
+        if (task.forkDraft?.editing) await forks.sendEdited(task.id);
+        else if (task.forkDraft) await forks.sendFork(task.id);
+        else { if (task.forkOrigin && !task.forkOrigin.contextReady) await forks.prepareTarget(task.id);
+          await manager.send(this.task(), this.host()); }
+      } catch (error) { this.toast(error.message); } finally { this.forkBusy = false; }
+    }
+  });
+  return { p, events, saved, original, enabled, manager, forks, context };
 }
+
+test('successful-send ordering is captured by the shared wrapper before fork and edit sends await runtime work', async () => {
+  const { p, forks, context, events, manager } = harness();
+  context.send = async (task, operation) => { events.push(['order', task.id]); await operation(); };
+  await p.forkAgent('agent-user-1'); await p.send();
+  assert.ok(events.findIndex(event => event[0] === 'order') < events.findIndex(event => event[0] === 'send'));
+  const source = p.tasks.find(task => task.id === 'source'); source.messages[0].piEntryId = 'edit-entry';
+  await forks.preview(source.id, 'agent-user-1', true); events.length = 0;
+  await forks.sendEdited(source.id);
+  assert.deepEqual(events.map(event => event[0]), ['order', 'send']);
+});
+
+test('CodeMode prepares the same native review draft without allocating a target or sending', async () => {
+  const { p, forks, events } = harness();
+  const result = JSON.parse(await forks.execute('prepare_session_fork', { sessionId: 'source', messageId: 'user-1' }, 'phone-assistant'));
+  assert.equal(result.requiresInteraction, true); assert.equal(result.sent, false); assert.equal(p.tasks.length, 1);
+  assert.equal(p.task().forkDraft.originalDraft, 'Original draft');
+  assert.equal(events.some(event => ['fork', 'connect', 'send'].includes(event[0])), false);
+  await forks.execute('cancel_session_fork', { sessionId: 'source' }, 'phone-assistant');
+  assert.equal(p.task().draft, 'Original draft');
+  await assert.rejects(forks.execute('prepare_session_fork', { sessionId: 'source', messageId: 'user-1' }, 'source'), /自身/);
+});
+
+test('a message loaded by a history tool can open a preview while its UI projection is absent', async () => {
+  const { p, forks, manager } = harness();
+  manager.view = () => ({ busy: false, capabilities: ['session.edit'], snapshot: { messages: [{ id: 'older-message', role: 'user',
+    text: 'Loaded historical input', createdAt: '2026-10-07', piEntryId: 'older-entry' }] } });
+  await forks.execute('prepare_session_fork', { sessionId: 'source', messageId: 'older-message' }, 'phone-assistant');
+  assert.equal(p.task().draft, 'Loaded historical input');
+  assert.equal(p.task().forkDraft.messageId, 'agent-older-message');
+});
 
 test('fork click opens a persisted local preview without target, RPC or source input loss', async () => {
   const { p, events, saved, original } = harness(); await p.forkAgent('agent-user-1');
@@ -57,7 +117,7 @@ test('fork click opens a persisted local preview without target, RPC or source i
 test('cancel restores the original draft and attachments and removes only unreferenced preview files', async () => {
   const { p, events } = harness(); await p.forkAgent('agent-user-1');
   p.task().draft = 'Edited branch'; p.task().attachments = [attachment('preview-file')];
-  p.cancelForkPreview();
+  await p.cancelForkPreview();
   assert.equal(p.task().draft, 'Original draft'); assert.equal(p.task().forkDraft, undefined);
   assert.equal(p.task().attachments[0].id, 'original-file');
   assert.deepEqual(events.filter(e => e[0] === 'remove'), [['remove', 'preview-file']]);
@@ -68,7 +128,7 @@ test('the original attachment stays retained while previewing and after task swi
   const { p, events } = harness(); await p.forkAgent('agent-user-1');
   p.removeUnreferencedAttachment('original-file'); assert.ok(!events.some(e => e[0] === 'remove'));
   p.tasks.push({ id: 'other', draft: 'Other draft', messages: [] }); p.selectedTaskId = 'other';
-  assert.equal(p.tasks[0].forkDraft.originalDraft, 'Original draft'); p.selectedTaskId = 'source'; p.cancelForkPreview();
+  assert.equal(p.tasks[0].forkDraft.originalDraft, 'Original draft'); p.selectedTaskId = 'source'; await p.cancelForkPreview();
   assert.equal(p.task().attachments[0].id, 'original-file');
 });
 
@@ -76,7 +136,7 @@ test('preview edits and the original input survive app restart without creating 
   const h = harness(); await h.p.forkAgent('agent-user-1'); h.p.task().draft = 'Edited branch';
   await h.p.store.save(h.p.snapshot()); const reopened = harness(undefined, h.saved.at(-1));
   assert.equal(reopened.p.task().draft, 'Edited branch'); assert.equal(reopened.p.tasks.length, 1);
-  reopened.p.cancelForkPreview(); assert.equal(reopened.p.task().draft, 'Original draft');
+  await reopened.p.cancelForkPreview(); assert.equal(reopened.p.task().draft, 'Original draft');
   assert.equal(reopened.events.filter(e => e[0] === 'fork').length, 0);
 });
 
@@ -133,7 +193,7 @@ test('a failed first model send retains the confirmed branch and edited prompt w
 
 test('busy preview cannot be changed or cancelled during its transfer', async () => {
   const { p } = harness(); await p.forkAgent('agent-user-1'); p.forkBusy = true;
-  p.cancelForkPreview(); await p.forkAgent('agent-user-1'); await p.send();
+  await p.cancelForkPreview(); await p.forkAgent('agent-user-1'); await p.send();
   assert.equal(p.task().forkDraft.messageId, 'agent-user-1'); assert.equal(p.tasks.length, 1);
 });
 
@@ -152,7 +212,7 @@ test('a draft edited in another task during target persistence is not overwritte
 
 
 test('a deferred target save and later auto-save both retain the same fork identity before any RPC', async () => {
-  const { p, events, manager } = harness(); await p.forkAgent('agent-user-1');
+  const { p, events, manager, forks } = harness(); await p.forkAgent('agent-user-1');
   let release; const gate = new Promise(resolve => { release = resolve; });
   const queued = []; let durable; let first = true; let tail = Promise.resolve();
   p.store.save = value => {
@@ -169,6 +229,7 @@ test('a deferred target save and later auto-save both retain the same fork ident
   };
   let backgroundSave; p.saveSoon = () => { backgroundSave = p.store.save(p.snapshot()); };
   const sending = p.send();
+  assert.equal(forks.busy('source'), true); assert.equal(forks.busy('branch-1'), true);
   assert.equal(p.tasks.find(task => task.id === 'source').forkDraft.targetTaskId, 'branch-1');
   assert.ok(p.tasks.some(task => task.id === 'branch-1'));
   p.saveSoon();
@@ -179,6 +240,7 @@ test('a deferred target save and later auto-save both retain the same fork ident
   }
   assert.ok(!events.some(event => ['connect', 'fork', 'send'].includes(event[0])));
   release(); await sending; await backgroundSave;
+  assert.equal(forks.busy('source'), false); assert.equal(forks.busy('branch-1'), false);
   assert.deepEqual(events.filter(event => event[0] === 'fork'), [['fork', 'branch-1', 'user-1']]);
   assert.deepEqual(events.filter(event => event[0] === 'send'), [['send', 'branch-1', 'Historical question']]);
 });
@@ -212,14 +274,14 @@ test('image fork restores vision attachments once and cancellation restores the 
   const { p, original, events } = harness();
   const image = { path: '/remote/photo.png', mimeType: 'image/png' };
   original.messages[0].images = [image];
-  original.messages[0].text = 'Describe the photo\n\n已上传文件（当前机器上的绝对路径）：\n' + JSON.stringify({ name: 'photo.png', path: image.path });
+  original.messages[0].text = 'Describe the photo\n\nUploaded files (absolute paths on the current machine):\n' + JSON.stringify({ name: 'photo.png', path: image.path });
   await p.forkAgent('agent-user-1');
   assert.equal(p.task().draft, 'Describe the photo');
   assert.equal(p.task().attachments.length, 1); assert.equal(p.task().attachments[0].remotePath, image.path);
   assert.equal(p.task().attachments[0].mimeType, image.mimeType); assert.equal(p.task().attachments[0].status, 'ready');
   assert.equal(p.task().attachments[0].target, attachmentTarget(p.hosts[0], original.directory));
   assert.equal(original.attachments[0].id, 'original-file');
-  p.cancelForkPreview(); assert.equal(p.task().draft, 'Original draft');
+  await p.cancelForkPreview(); assert.equal(p.task().draft, 'Original draft');
   assert.equal(p.task().attachments[0].id, 'original-file');
   assert.ok(!events.some(event => event[0] === 'send' || event[0] === 'fork'));
 });

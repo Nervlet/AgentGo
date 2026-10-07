@@ -1,5 +1,5 @@
 import { CloudflareRuntime } from '../cloudflare/CloudflareRuntime';
-import { CloudflarePublicConfig } from '../cloudflare/CloudflareModels';
+import { CloudflarePublicConfig, CloudflarePatch } from '../cloudflare/CloudflareModels';
 import { SessionNamingPreferences } from './SessionNamingPreferences';
 import { CuratedPluginRuntime } from '../plugins/CuratedPluginRuntime';
 import { CuratedPluginState, isCuratedPlugin } from '../plugins/CuratedPluginModels';
@@ -7,7 +7,7 @@ import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { NetworkProxyRuntime } from '../network/NetworkProxyRuntime';
 import { NetworkProxyPatch, NetworkProxySnapshot, NetworkProxyOperationError, PublicNetworkProxyConfig,
-  NetworkProxyStatus, NetworkProxyNode, validateNetworkProxyTarget } from '../network/NetworkProxyModels';
+  NetworkProxyStatus, validateNetworkProxyTarget } from '../network/NetworkProxyModels';
 
 export class PluginTarget {
   targetId: string = 'local';
@@ -30,12 +30,17 @@ export class PluginSnapshot {
   config: PublicNetworkProxyConfig = new PublicNetworkProxyConfig();
   status: NetworkProxyStatus = new NetworkProxyStatus();
 }
-export class PluginOperationResult {
-  applied: boolean = false;
-  errorCode: string = '';
-  message: string = '';
-  snapshot: PluginSnapshot = new PluginSnapshot();
+export interface PluginOperationResult { message: string; snapshot: PluginSnapshot; }
+export class PluginOperationError extends Error {
+  code: string;
+  snapshot?: PluginSnapshot;
+  constructor(code: string, message: string, snapshot?: PluginSnapshot) {
+    super(message.replace(/(?:https?|ss|ssr|vmess|vless|trojan|hysteria2|tuic):\/\/[^\s]+/gi, '[地址已隐藏]').slice(0, 300) || '插件操作失败');
+    this.code = code; this.snapshot = snapshot;
+  }
 }
+export class PluginConfigurationPatch extends NetworkProxyPatch { noSandbox?: boolean; hostname?: string; clearToken?: boolean; }
+
 type PluginListener = (snapshot: PluginSnapshot) => void;
 
 /** Shared application boundary for settings and Agent tools; secrets never leave it on reads. */
@@ -82,23 +87,26 @@ export class PluginService {
     PluginService.validate(pluginId, targetId);
     return PluginService.present(await NetworkProxyRuntime.view(targetId, refresh));
   }
-  static async nodes(pluginId: string, targetId: string, refresh: boolean = false): Promise<NetworkProxyNode[]> {
-    return (await PluginService.get(pluginId, targetId, refresh)).status.nodes;
-  }
-  static configure(pluginId: string, targetId: string, patch: NetworkProxyPatch, expectedRevision?: string): Promise<PluginOperationResult> {
+  static async configure(pluginId: string, targetId: string, patch: PluginConfigurationPatch, expectedRevision?: string): Promise<PluginOperationResult> {
     if (isCuratedPlugin(pluginId)) return PluginService.configureCurated(pluginId, targetId, patch, expectedRevision);
     if (pluginId === 'cloudflare-tunnel') return PluginService.configureCloudflare(targetId, patch, expectedRevision);
     if (pluginId === 'session-naming') {
       try {
         PluginService.validateNamingTarget(targetId);
-        if (patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined) throw new Error('自动命名只支持启用开关');
+        if (patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined || patch.noSandbox !== undefined || patch.hostname !== undefined || patch.clearToken !== undefined) throw new Error('自动命名只支持启用开关');
         if (patch.enabled === undefined) throw new Error('请指定是否开启自动命名');
         SessionNamingPreferences.setEnabled(patch.enabled, PluginService.parseRevision(expectedRevision));
-        const result: PluginOperationResult = { applied: true, errorCode: '', message: patch.enabled ? '自动命名已开启' : '自动命名已关闭', snapshot: PluginService.namingSnapshot() }; return Promise.resolve(result);
-      } catch (error) { const result: PluginOperationResult = { applied: false, errorCode: 'CONFIGURATION_FAILED', message: (error as Error).message, snapshot: PluginService.namingSnapshot() }; return Promise.resolve(result); }
+        return { message: patch.enabled ? '自动命名已开启' : '自动命名已关闭', snapshot: PluginService.namingSnapshot() };
+      } catch (error) { throw PluginService.failure(error as Error, 'CONFIGURATION_FAILED', PluginService.namingSnapshot()); }
     }
-    return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> =>
-      NetworkProxyRuntime.configurePatch(targetId, patch, PluginService.parseRevision(expectedRevision)));
+    return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => {
+      if (patch.noSandbox !== undefined || patch.hostname !== undefined || patch.clearToken !== undefined ||
+        Object.keys(patch).some((key: string): boolean => !['enabled', 'mode', 'subscriptionUrl', 'subscriptionContent', 'selectedNode', 'reuseLocalSubscription', 'noSandbox', 'hostname', 'clearToken'].includes(key)))
+        throw new NetworkProxyOperationError('INVALID_ARGUMENT', '网络代理配置包含其他插件的字段');
+      const network: NetworkProxyPatch = { enabled: patch.enabled, mode: patch.mode, subscriptionUrl: patch.subscriptionUrl,
+        subscriptionContent: patch.subscriptionContent, selectedNode: patch.selectedNode, reuseLocalSubscription: patch.reuseLocalSubscription };
+      return NetworkProxyRuntime.configurePatch(targetId, network, PluginService.parseRevision(expectedRevision));
+    });
   }
   static setEnabled(pluginId: string, targetId: string, enabled: boolean, expectedRevision?: string): Promise<PluginOperationResult> {
     return PluginService.configure(pluginId, targetId, { enabled }, expectedRevision);
@@ -118,41 +126,60 @@ export class PluginService {
       revision: state.revision, curated: state, config: { enabled: state.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
       status: { state: state.state, message: state.message, version: '', updatedAt: 0, node: '', nodes: [] } };
   }
-  private static async configureCurated(id: string, target: string, patch: NetworkProxyPatch, revision?: string): Promise<PluginOperationResult> {
-    let snapshot = new PluginSnapshot();
+  static async install(id: string, target: string, revision: string, operationId: string = ''): Promise<PluginOperationResult> {
+    let snapshot: PluginSnapshot | undefined = undefined;
+    try {
+      if (!isCuratedPlugin(id)) throw new Error('此插件不支持安装操作');
+      snapshot = await PluginService.get(id, target);
+      const state = await CuratedPluginRuntime.install(id, target, revision, operationId);
+      return { message: state.message || '安装任务已提交，请读取插件状态', snapshot: PluginService.curatedSnapshot(target, state) };
+    } catch (error) { throw PluginService.failure(error as Error, 'INSTALLATION_FAILED', snapshot); }
+  }
+  private static async configureCurated(id: string, target: string, patch: PluginConfigurationPatch, revision?: string): Promise<PluginOperationResult> {
+    let snapshot: PluginSnapshot | undefined = undefined;
     try {
       snapshot = await PluginService.get(id, target);
-      if (patch.enabled === undefined || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined)
-        throw new Error('精选插件工具只支持启用开关；安装和浏览器沙箱设置请在插件页操作');
-      const state = await CuratedPluginRuntime.save(id, target, { enabled: patch.enabled }, revision ?? snapshot.revision);
-      return { applied: true, errorCode: '', message: state.enabled ? '插件已启用' : '插件已停用', snapshot: PluginService.curatedSnapshot(target, state) };
-    } catch (error) { return { applied: false, errorCode: 'CONFIGURATION_FAILED', message: (error as Error).message, snapshot }; }
+      if ((patch.enabled === undefined && patch.noSandbox === undefined) || patch.mode !== undefined || patch.subscriptionUrl !== undefined ||
+        patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined ||
+        patch.hostname !== undefined || patch.clearToken !== undefined || (patch.noSandbox !== undefined && id !== 'browser-use'))
+        throw new Error('精选插件支持启用开关，Browser Use 还支持浏览器沙箱设置');
+      const state = await CuratedPluginRuntime.save(id, target, { enabled: patch.enabled ?? snapshot.curated!.enabled,
+        noSandbox: patch.noSandbox }, revision ?? snapshot.revision);
+      return { message: state.enabled ? '插件已启用' : '插件已停用', snapshot: PluginService.curatedSnapshot(target, state) };
+    } catch (error) { throw PluginService.failure(error as Error, 'CONFIGURATION_FAILED', snapshot); }
   }
   private static cloudflareSnapshot(target: string, value: CloudflarePublicConfig): PluginSnapshot {
     return { pluginId: 'cloudflare-tunnel', targetId: target, targetName: PluginService.hosts.find((host: HostProfile): boolean => host.id === target)?.name ?? 'SSH 机器',
       revision: value.revision.toString(), cloudflare: value,
       config: { enabled: value.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
       status: { state: value.enabled ? 'configured' : 'disabled', message: value.enabled ? '新 SSH 连接使用 Tunnel；现有会话保持不变' : '新 SSH 连接使用直接连接',
-        node: '', version: '0.1.0', updatedAt: 0, nodes: [] } };
+        node: '', version: '', updatedAt: 0, nodes: [] } };
   }
-  private static async configureCloudflare(target: string, patch: NetworkProxyPatch, revision?: string): Promise<PluginOperationResult> {
-    let snapshot = new PluginSnapshot();
+  /** Native forms may supply tokens; Agent adapters pass only public configuration fields. */
+  static async saveCloudflare(target: string, patch: CloudflarePatch, revision: string): Promise<CloudflarePublicConfig> {
+    const expected = PluginService.parseRevision(revision);
+    if (expected === undefined) throw new Error('请先读取 Cloudflare 配置版本');
+    return CloudflareRuntime.configureHost(target, patch, expected);
+  }
+  private static async configureCloudflare(target: string, patch: PluginConfigurationPatch, revision?: string): Promise<PluginOperationResult> {
+    let snapshot: PluginSnapshot | undefined = undefined;
     try {
       snapshot = await PluginService.get('cloudflare-tunnel', target);
-      if (patch.enabled === undefined || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined ||
-        patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined) throw new Error('Cloudflare 工具仅支持 enabled 开关；域名与凭据请在 App 插件表单配置');
-      const value = await CloudflareRuntime.configureHost(target, { enabled: patch.enabled }, PluginService.parseRevision(revision) ?? Number(snapshot.revision));
+      if ((patch.enabled === undefined && patch.hostname === undefined && patch.clearToken === undefined) || patch.mode !== undefined ||
+        patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined ||
+        patch.reuseLocalSubscription !== undefined || patch.noSandbox !== undefined) throw new Error('Cloudflare 支持启用开关、域名和清除令牌；令牌请在 App 安全表单配置');
+      const value = await PluginService.saveCloudflare(target, { enabled: patch.enabled, hostname: patch.hostname, clearToken: patch.clearToken }, revision ?? snapshot.revision);
       snapshot = PluginService.cloudflareSnapshot(target, value);
-      return { applied: true, errorCode: '', message: snapshot.status.message, snapshot };
-    } catch (error) { return { applied: false, errorCode: 'CONFIGURATION_FAILED', message: (error as Error).message, snapshot }; }
+      return { message: snapshot.status.message, snapshot };
+    } catch (error) { throw PluginService.failure(error as Error, 'CONFIGURATION_FAILED', snapshot); }
   }
   private static async testCloudflare(target: string, revision?: string): Promise<PluginOperationResult> {
-    let snapshot = new PluginSnapshot();
+    let snapshot: PluginSnapshot | undefined = undefined;
     try {
       snapshot = await PluginService.get('cloudflare-tunnel', target);
       const message = await CloudflareRuntime.test(target, PluginService.parseRevision(revision) ?? Number(snapshot.revision));
-      return { applied: true, errorCode: '', message, snapshot };
-    } catch (error) { return { applied: false, errorCode: 'TEST_FAILED', message: (error as Error).message, snapshot }; }
+      return { message, snapshot };
+    } catch (error) { throw PluginService.failure(error as Error, 'TEST_FAILED', snapshot); }
   }
   private static validateNamingTarget(targetId: string): void {
     if (targetId !== 'local') throw new Error('自动命名为 App 统一设置，请使用 local；同时影响本机与 SSH 会话');
@@ -161,7 +188,7 @@ export class PluginService {
     const value = SessionNamingPreferences.view();
     return { pluginId: 'session-naming', targetId: 'local', targetName: '全部会话', revision: value.revision.toString(),
       config: { enabled: value.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
-      status: { state: value.enabled ? 'enabled' : 'disabled', message: '首轮回复后命名，手动名称优先', node: '', version: '0.1.0', updatedAt: 0, nodes: [] } };
+      status: { state: value.enabled ? 'enabled' : 'disabled', message: '首轮回复后命名，手动名称优先', node: '', version: '', updatedAt: 0, nodes: [] } };
   }
   private static parseRevision(value?: string): number | undefined {
     if (value === undefined) return undefined;
@@ -183,17 +210,18 @@ export class PluginService {
       targetName: value.targetId === 'local' ? '本机 · AgentGo' : PluginService.hosts.find((host: HostProfile): boolean => host.id === value.targetId)?.name ?? 'SSH 机器',
       revision: value.revision.toString(), config: value.config, status: value.status };
   }
+  private static failure(error: Error, code: string, snapshot?: PluginSnapshot): PluginOperationError {
+    return new PluginOperationError(error instanceof NetworkProxyOperationError ? error.code : code, error.message, snapshot);
+  }
   private static async mutate(pluginId: string, targetId: string, operation: () => Promise<NetworkProxySnapshot>): Promise<PluginOperationResult> {
     try {
       PluginService.validate(pluginId, targetId);
       const snapshot = PluginService.present(await operation());
-      return { applied: true, errorCode: '', message: snapshot.status.message || '操作已完成', snapshot };
+      return { message: snapshot.status.message || '操作已完成', snapshot };
     } catch (error) {
-      const code = error instanceof NetworkProxyOperationError ? error.code : 'OPERATION_FAILED';
-      let snapshot = new PluginSnapshot();
+      let snapshot: PluginSnapshot | undefined = undefined;
       try { snapshot = await PluginService.get(pluginId, targetId); } catch (_) {}
-      const message = (error as Error).message.replace(/(?:https?|ss|ssr|vmess|vless|trojan|hysteria2|tuic):\/\/[^\s]+/gi, '[地址已隐藏]').slice(0, 300);
-      return { applied: false, errorCode: code, message: message || '插件操作失败', snapshot };
+      throw PluginService.failure(error as Error, 'OPERATION_FAILED', snapshot);
     }
   }
 }

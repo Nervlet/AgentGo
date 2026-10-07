@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const presentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
+const presentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
 const { conversationDisplayMessages: display, toolInputPreview } = presentation;
 const { updateChatMessages } = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
   { './ConversationPresentation': presentation,
@@ -48,7 +48,7 @@ test('uploaded photos display with the user question without transport footers o
   const refs = [{name:'截图一.jpg',path:'/home/me/.nervlet-attachments/upload.a/one.jpg'},
     {name:'截图二.jpg',path:'/home/me/.nervlet-attachments/upload.b/two.jpg'}];
   const hint = '[Image: original 2584x1828, displayed at 2000x1415. Multiply coordinates by 1.29 to map to original image.]';
-  const text = '比较这两张图\n\n已上传文件（当前机器上的绝对路径）：\n' + refs.map(JSON.stringify).join('\n') + '\n\n' + hint + '\n' + hint;
+  const text = '比较这两张图\n\nUploaded files (absolute paths on the current machine):\n' + refs.map(JSON.stringify).join('\n') + '\n\n' + hint + '\n' + hint;
   const source = msg('photos', 'user', text, {content:[{type:'text',text},
     {type:'image',mimeType:'image/jpeg',detailRef:'entry:1'}, {type:'image',mimeType:'image/png',detailRef:'entry:2'}]});
   const before = JSON.stringify(source), shown = display([source]);
@@ -62,7 +62,7 @@ test('uploaded photos display with the user question without transport footers o
 test('mixed uploaded files, live images and literal prose retain their identities', () => {
   const refs=[{name:'notes.md',path:'/work/notes.md'},{name:'photo.dat',path:'/work/photo.dat'}];
   const body='正文里保留 /work/example.jpg 和 [图片]';
-  const text=body+'\n\n已上传文件（当前机器上的绝对路径）：\n'+refs.map(JSON.stringify).join('\n');
+  const text=body+'\n\nUploaded files (absolute paths on the current machine):\n'+refs.map(JSON.stringify).join('\n');
   const shown=display([msg('mixed','user',text,{images:[{path:'/work/photo.dat',mimeType:'image/png'}]})])[0];
   assert.equal(shown.text,body); assert.equal(shown.attachments.length,2);
   assert.equal(shown.attachments[0].name,'photo.dat'); assert.equal(shown.attachments[1].name,'notes.md');

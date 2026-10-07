@@ -1,3 +1,4 @@
+import { ApplicationIntegrations } from '../../../core/application/ApplicationIntegrations';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CloudflareRuntime } from '../../../core/cloudflare/CloudflareRuntime';
 import { CloudflarePublicConfig, CloudflarePatch } from '../../../core/cloudflare/CloudflareModels';
@@ -122,7 +123,7 @@ export struct CloudflarePluginPage {
     const target = this.target, revision = this.snapshot.revision, request = ++this.request;
     this.busy = true; this.error = ''; this.notice = ''; this.report();
     try {
-      const value = await CloudflareRuntime.configureHost(target, patch, revision);
+      const value = await ApplicationIntegrations.saveCloudflare(target, patch, revision.toString());
       if (this.active && request === this.request) { this.apply(value); this.notice = '已保存，仅影响新 SSH 连接；现有会话保持不变。'; this.deleteConfirm = false; }
     } catch (error) { if (this.active && request === this.request) this.error = (error as Error).message || '保存失败，草稿已保留'; }
     finally { if (this.active && request === this.request) { this.busy = false; this.report(); } }

@@ -5,7 +5,7 @@ import { util } from '@kit.ArkTS';
 import { CredentialRuntime } from '../credentials/CredentialRuntime';
 import { AgentAccountStore } from './AgentAccountStore';
 import { DeviceAgentAccountStorage } from './DeviceAgentAccountStorage';
-import { AgentAccountInfo, AgentConnectionCredential } from './AgentAccount';
+import { AgentConnectionCredential } from './AgentAccount';
 import { CodexOAuth, CodexLoginState } from './oauth/CodexOAuth';
 import { OAuthCredential, clearOAuthCredential } from './oauth/OAuthCredential';
 import { DeviceOAuthStorage } from './oauth/DeviceOAuthStorage';
@@ -38,7 +38,6 @@ export class AgentAccountRuntime {
     if (!AgentAccountRuntime.instance) throw new Error('模型服务存储未初始化');
     return AgentAccountRuntime.instance;
   }
-  static newId(): string { return 'account-' + util.generateRandomUUID(true); }
   private static login(): CodexOAuth { if (!AgentAccountRuntime.oauth) throw new Error('登录服务未初始化'); return AgentAccountRuntime.oauth; }
   static async beginChatGptLogin(): Promise<CodexLoginState> {
     const previous = await AgentAccountRuntime.store().chatGptRegistration();
@@ -52,11 +51,8 @@ export class AgentAccountRuntime {
   static subscribeCodexLogin(listener: (state: CodexLoginState) => void): () => void { return AgentAccountRuntime.login().subscribe(listener); }
   static cancelCodexLogin(): void { AgentAccountRuntime.oauth?.cancel(); }
   static subscribe(listener: () => void): () => void { return AgentAccountRuntime.store().subscribe(listener); }
-  static async logout(accountId: string): Promise<void> {
-    AgentAccountRuntime.login().cancel(); AgentAccountRuntime.chatgpt?.cancel(); await AgentAccountRuntime.store().remove(accountId);
-  }
-  static setAllowedHosts(accountId: string, hostIds: string[]): Promise<AgentAccountInfo> {
-    return AgentAccountRuntime.store().setAllowedHosts(accountId, hostIds);
+  static async logout(accountId: string, expectedUpdatedAt?: number): Promise<void> {
+    AgentAccountRuntime.login().cancel(); AgentAccountRuntime.chatgpt?.cancel(); await AgentAccountRuntime.store().remove(accountId, expectedUpdatedAt);
   }
   static credentialForConnection(accountId: string, hostId?: string): Promise<AgentConnectionCredential> {
     return AgentAccountRuntime.store().credentialForConnection(accountId, hostId);

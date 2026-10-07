@@ -1,16 +1,20 @@
+import { ApplicationForkArgs } from '../../application/ApplicationForks';
+import { IntegrationToolArgs } from '../../application/ApplicationIntegrations';
+import { ConfigurationArgs } from '../../application/ApplicationConfiguration';
+import { ApplicationSessionArgs } from '../../application/ApplicationSessions';
+import { ApplicationWorkspaceArgs } from '../../application/ApplicationWorkspace';
 import { McpServerInfo } from '../../mcp/McpService';
 import { AgentEventData, AgentModel, AgentMessage, AgentHistory, AgentNavigation, AgentDetail } from '../AgentProtocol';
 import { LocalStorageRequest } from './LocalDurableStorage';
-export interface AppToolArgs {
+export interface AppToolArgs extends IntegrationToolArgs, ConfigurationArgs, ApplicationSessionArgs, ApplicationWorkspaceArgs, ApplicationForkArgs {
   toolName?: string; argumentsJson?: string;
-  path?: string; oldText?: string; newText?: string; searchContent?: boolean;
-  serverId?: string; name?: string; url?: string;
-  group?: string; kind?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
-  targetId?: string; pluginId?: string; enabled?: boolean; mode?: string; subscriptionUrl?: string; subscriptionContent?: string; reuseLocalSubscription?: boolean;
-  expectedRevision?: string; node?: string; content?: string;
-  projectId?: string; sessionId?: string; title?: string; prompt?: string; archived?: boolean; pinned?: boolean;
-  accountId?: string; modelId?: string; thinkingLevel?: string; hostId?: string; directory?: string;
-  theme?: string; accent?: string; fontSize?: number; terminalFontSize?: number; limit?: number; offset?: number; query?: string;
+  username?: string; port?: number; authentication?: string;
+  baselineName?: string; confirmed?: boolean;
+  oldText?: string; newText?: string; searchContent?: boolean;
+  group?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
+  content?: string;
+  projectId?: string; title?: string; archived?: boolean; pinned?: boolean;
+  modelId?: string; thinkingLevel?: string; directory?: string; query?: string;
 }
 export interface LocalAgentPacket extends LocalStorageRequest {
   kind: string; taskId?: string; runId?: string; id?: string; type?: string; data?: AgentEventData;

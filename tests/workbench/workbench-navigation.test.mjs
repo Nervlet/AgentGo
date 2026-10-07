@@ -7,13 +7,16 @@ import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 import { voiceInputHarness } from '../helpers/voice-input-harness.mjs';
+import { applicationHosts } from '../helpers/application-hosts.mjs';
 
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'Index');
 const plain = value => JSON.parse(JSON.stringify(value));
+const settleCommands = () => new Promise(resolve => setImmediate(resolve));
 const observed = { Observed: value => value };
 const hostEditorModel = loadEts('entry/src/main/ets/features/settings/model/HostEditorState.ets', {
+  '../../../core/application/ApplicationHosts': applicationHosts,
   '../../../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets')
 }, observed);
 const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', {}, observed);
@@ -33,7 +36,7 @@ const models = {
   '../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets'),
   '../core/ssh/HostRemoval': loadEts('entry/src/main/ets/core/ssh/HostRemoval.ets'),
   '../core/workspace/WorkbenchManagement': loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': model }),
-  '../features/terminal/model/TerminalHandoff': loadEts('entry/src/main/ets/features/terminal/model/TerminalHandoff.ets', { '../../../core/workspace/WorkbenchModels': model }),
+  '../core/workspace/TerminalHandoff': loadEts('entry/src/main/ets/core/workspace/TerminalHandoff.ets', { './WorkbenchModels': model }),
   '../core/workspace/Onboarding': loadEts('entry/src/main/ets/core/workspace/Onboarding.ets', { './WorkbenchModels': model }),
   '../app/navigation/WorkbenchLayout': loadEts('entry/src/main/ets/app/navigation/WorkbenchLayout.ets'),
   '../features/projects/model/ProjectNavigation': loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': model,
@@ -129,10 +132,10 @@ function fixture() {
   return state;
 }
 
-function harness() {
+function harness(connectedForSends = false) {
   const voice = voiceInputHarness();
   const calls = { saves: [], connects: [], closes: [], disconnects: [], selects: [], removedViews: [], toasts: [], copied: [], writes: [],
-    workspaceDetaches: [], appearances: [], fullscreen: [], selectionDismissals: [], keyboardModes: [],
+    workspaceDetaches: [], appearances: [], terminalPublications: [], fullscreen: [], selectionDismissals: [], keyboardModes: [],
     agentConnects: [], agentEnsures: [], agentSelects: [], agentVerifies: [], agentDisconnects: [], agentSends: [], agentForgetChecks: [], agentForgotten: [], order: [] };
   const terminalStates = new Map(), timers = new Map(), animations = [];
   let timerId = 0;
@@ -160,12 +163,12 @@ function harness() {
     dispose() {}, write(...args) { calls.writes.push(args); return true; }
   };
   const agentManager = {
-    view: taskId => ({ taskId, connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', tools: [],
-      sshState: { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } }),
+    view: taskId => ({ taskId, connected: connectedForSends, busy: false, status: connectedForSends ? 'Agent 已连接' : '尚未连接 Agent', error: '', accountId: '', tools: [], capabilities: [],
+      sshState: { phase: connectedForSends ? 'ready' : 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } }),
     isEnabled: () => behavior.agentEnabled,
     ensureConnected: async (...args) => { calls.agentEnsures.push(args); },
     savedHostUpdated() {},
-    connect: async (...args) => { calls.agentConnects.push(args); },
+    connect: async (...args) => { if (!agentManager.view(args[0].id).connected) calls.agentConnects.push(args); },
     selectModel: async (...args) => { calls.agentSelects.push(args); },
     verify: async (...args) => { calls.agentVerifies.push(args); return 'verified'; },
     send: async (...args) => { calls.agentSends.push(args); return behavior.agentSend(...args); },
@@ -178,14 +181,17 @@ function harness() {
     subscribe() {}, unsubscribe() {}, detachAll() {}
   };
   const localSessions = new Map();
+  // A phone runtime has its own view; changing a remote fixture must not supply its running task to the phone.
+  const initialAgentView = agentManager.view;
   const localManager = {
-    open(task) { if (!localSessions.has(task.id)) localSessions.set(task.id, { ...agentManager.view(task.id), connected: true, status: '手机 Agent 已就绪', capabilities: ['app.tools'], queue: [] }); return localSessions.get(task.id); },
-    view(id) { return localSessions.get(id) ?? agentManager.view(id); },
+    open(task) { if (!localSessions.has(task.id)) localSessions.set(task.id, { ...initialAgentView(task.id), connected: true, status: '手机 Agent 已就绪', capabilities: ['app.tools'], queue: [] }); return localSessions.get(task.id); },
+    view(id) { return localSessions.get(id) ?? initialAgentView(id); },
     async send(task) { calls.localSends.push(plain(task)); },
     async selectModel(...args) { calls.localSelects.push(args); },
     subscribe() {}, unsubscribe() {}, detach() {}, retryEngine() {}, setForeground() {}, setTools() {}, stop() {}, assertCanForget() {}, forget() {}
   };
   calls.localSends = []; calls.localSelects = []; calls.applicationCommands = []; calls.feedback = [];
+  const application = {};
   const sentFeedback = new Set();
   const dependencies = {
     '../features/settings/service/FeedbackRuntime': { FeedbackRuntime: { sentKeys: () => [...sentFeedback], reportError: async (...args) => {
@@ -196,11 +202,13 @@ function harness() {
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
     '../app/ApplicationRuntime': { ApplicationRuntime: {
       configure() {}, workbench: () => new Store(),
-      service: () => ({ setArchiveInputGuard() {}, archiveSessions: async (...args) => { calls.applicationCommands.push(plain(args)); }, execute: async (...args) => { calls.applicationCommands.push(plain(args)); return 'done'; } }),
-      settings: () => ({ terminal: () => plain(behavior.terminalPreferences),
-        previewTerminal: value => { storage.set('terminalPreferences', plain(value)); index.terminalPreferences = plain(value); },
-        saveTerminal: value => { behavior.appearanceSave(value); calls.appearances.push(plain(value));
-          behavior.terminalPreferences = plain(value); storage.set('terminalPreferences', plain(value)); index.terminalPreferences = plain(value); } })
+      hosts: () => application.hosts, management: () => application.management, workspace: () => application.workspace, sessions: () => application.sessions,
+      forks: () => application.forks,
+      sessionNaming: () => ({ regenerate: async id => { const title = await agentManager.regenerateTitle(id); index.store.stage(index.snapshot()); return title; } }),
+      service: () => ({ setArchiveInputGuard() {}, archiveSessions: async (...args) => { calls.applicationCommands.push(plain(args)); }, execute: async (...args) => { calls.applicationCommands.push(plain(args)); return 'done'; },
+        selectSessionModel: async (id, ...args) => models['../core/workspace/WorkbenchModels'].isGlobalTask(index.tasks.find(task=>task.id===id)) ? localManager.selectModel(id,...args) : agentManager.selectModel(id,...args),
+        stopSession: async id => agentManager.stop(id) }),
+      settings: () => application.settings
     } },
     '../core/application/PluginService': { PluginService: { setHosts() {} } },
     '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
@@ -237,7 +245,9 @@ function harness() {
   const storage = new Map();
   const module = { exports: {} };
   runInNewContext(compiled, {
-    exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => storage.set(key, plain(value)) }, Edge: { Top: 'top', Bottom: 'bottom' },
+    exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => {
+      storage.set(key, plain(value)); if (key === 'applicationConfigurationRequest') index.applicationConfigurationRequest = value;
+    } }, Edge: { Top: 'top', Bottom: 'bottom' },
     KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' }, Curve: { EaseOut: 'ease-out', Friction: 'friction' },
     setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
     clearTimeout(id) { timers.delete(id); },
@@ -257,11 +267,91 @@ function harness() {
     getPromptAction: () => ({ showToast: ({ message }) => calls.toasts.push(message) })
   });
   index.store = new Store();
+  const { ApplicationSettings } = loadEts('entry/src/main/ets/core/application/ApplicationSettings.ets', {
+    '../settings/TerminalPreferences': models['../core/settings/TerminalPreferences'],
+    '../settings/TerminalPreferencesStore': { TerminalPreferencesStore: class {
+      load() { return plain(behavior.terminalPreferences); }
+      save(value) { behavior.appearanceSave(value); calls.order.push('terminal-save'); calls.appearances.push(plain(value)); behavior.terminalPreferences = plain(value); }
+    } }
+  }, { AppStorage: { setOrCreate(key, value) {
+    storage.set(key, plain(value)); calls.order.push('terminal-publish'); calls.terminalPublications.push(plain(value));
+    if (key === 'terminalPreferences') index.terminalPreferences = plain(value);
+  } } });
+  application.settings = new ApplicationSettings({});
+  const { ApplicationConfiguration } = loadEts('entry/src/main/ets/core/application/ApplicationConfiguration.ets', {
+    '../agent/AgentAccount': agentAccountModel,
+    '../settings/AppAppearance': loadEts('entry/src/main/ets/core/settings/AppAppearance.ets'),
+    '../settings/TerminalPreferences': models['../core/settings/TerminalPreferences'],
+    '../settings/AppZoom': loadEts('entry/src/main/ets/core/settings/AppZoom.ets')
+  });
+  application.configuration = new ApplicationConfiguration({ terminal: () => application.settings.terminal(),
+    previewTerminal: value => application.settings.previewTerminal(value), saveTerminal: value => application.settings.saveTerminal(value),
+    appearance: () => ({ theme: 'system', accent: 'blue', fontSize: 14 }), zoom: () => 100 });
+  const context = { snapshot: () => plain(index.snapshot()), ready: () => index.ready,
+    commit: async (base,next) => { await index.store.commit(base,next); index.syncApplicationState(index.store.snapshot()); } };
+  application.hosts = new applicationHosts.ApplicationHosts({ ...context, newId: randomUUID, credentials: async () => index.credentials,
+    hasFileEdits: () => behavior.fileEdits === true,
+    updated(before,previous,host) {
+      if (previous && dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.hostKey(previous) !==
+        dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.hostKey(host)) {
+        before.tasks.filter(task=>task.hostId===host.id).forEach(task=>agentManager.disconnect(task.id));
+        before.workspaces.filter(workspace=>workspace.hostId===host.id).forEach(workspace=>workspace.tabs.filter(tab=>tab.kind==='terminal').forEach(tab=>manager.disconnect(tab.id)));
+        dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.detachHost(host.id);
+      }
+      manager.savedHostUpdated(host); agentManager.savedHostUpdated(host);
+    },
+    async removed(before,next,id) {
+      dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.detachHost(id);
+      await dependencies['../app/WorkbenchHistory'].WorkbenchHistory.releaseRemovedHost(before,next,id,fileId=>index.attachmentFiles().remove(fileId));
+    } });
+  const {ApplicationManagement}=loadEts('entry/src/main/ets/core/application/ApplicationManagement.ets',{
+    '../workspace/WorkbenchModels':model,
+    '../workspace/WorkbenchManagement':models['../core/workspace/WorkbenchManagement'],
+    '../workspace/Onboarding':models['../core/workspace/Onboarding'],
+    '../workspace/TerminalHandoff':models['../core/workspace/TerminalHandoff']
+  });
+  application.management = new ApplicationManagement({ ...context, async deleteSessions(ids,single) {
+    index.store.stage(index.snapshot()); const history=dependencies['../app/WorkbenchHistory'].WorkbenchHistory;
+    if(single) await history.deleteSession(index.store,ids[0],id=>index.attachmentFiles().remove(id));
+    else await history.deleteSessions(index.store,ids,id=>index.attachmentFiles().remove(id));
+    index.syncApplicationState(index.store.snapshot());
+  } });
+  const {ApplicationWorkspace}=loadEts('entry/src/main/ets/core/application/ApplicationWorkspace.ets',{
+    '../forwarding/PortForwardRuntime':{PortForwardRuntime:{manager:()=>({list:()=>[]})}},
+    '../ssh/SshRuntime':dependencies['../core/ssh/SshRuntime'],'../agent/AgentRuntime':dependencies['../core/agent/AgentRuntime'],
+    '../workspace/WorkbenchModels':model,'../workspace/SessionDeletion':models['../core/workspace/SessionDeletion']
+  });
+  application.workspace = new ApplicationWorkspace({ ...context, beforeInput: () => {},
+    remoteFiles: location => ({ context: async () => ({ directory: location.directory, repositoryRoot: location.directory, branch: 'main' }),
+      connectionState: () => ({ phase: 'ready' }), subscribe: () => () => {} }),
+    workspace(task,host) {
+    return dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.open({},host,model.workspaceKey(host.id,task.directory),task.directory);
+  }, releaseTerminal:id=>calls.removedViews.push(id) });
+  const {ApplicationSessions}=loadEts('entry/src/main/ets/core/application/ApplicationSessions.ets',{
+    '@kit.ArkTS':dependencies['@kit.ArkTS'],'../agent/AgentRuntime':dependencies['../core/agent/AgentRuntime'],
+    '../agent/local/LocalAgentRuntime':dependencies['../core/agent/local/LocalAgentRuntime'],'../workspace/WorkbenchModels':model,
+    '../workspace/WorkbenchManagement':models['../core/workspace/WorkbenchManagement'],'../workspace/TaskAttachment':dependencies['../core/workspace/TaskAttachment'],
+    '../workspace/SessionDeletion':models['../core/workspace/SessionDeletion']
+  });
+  application.sessions = new ApplicationSessions({ ...context,
+    beforeInput: id => application.workspace.assertInputAvailable(index.tasks.find(task => task.id === id)),
+    send: (task,operation,guard) => application.management.sendAndRemember(task,operation,true,guard) });
+  const { ApplicationForks } = loadEts('entry/src/main/ets/core/application/ApplicationForks.ets', {
+    '@kit.ArkTS':dependencies['@kit.ArkTS'], '../agent/AgentRuntime':dependencies['../core/agent/AgentRuntime'],
+    '../agent/local/LocalAgentRuntime':dependencies['../core/agent/local/LocalAgentRuntime'],
+    '../workspace/WorkbenchModels':model, '../workspace/WorkbenchManagement':models['../core/workspace/WorkbenchManagement'],
+    '../workspace/TaskAttachment':dependencies['../core/workspace/TaskAttachment'], '../workspace/SessionDeletion':models['../core/workspace/SessionDeletion']
+  });
+  application.forks = new ApplicationForks({ ...context,
+    beforeInput: id => application.workspace.assertInputAvailable(index.tasks.find(task => task.id === id)),
+    removeAttachment: id => index.attachmentFiles().remove(id),
+    send: (task,operation) => application.management.sendAndRemember(task,operation),
+    selectSession: id => index.selectTask(index.tasks.find(task=>task.id===id)) });
   function flushTimers() {
     const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback());
   }
   function open(state = fixture()) { index.applyState(state); index.ready = true; return state; }
-  return { index, calls, storage, localManager, agentManager, manager, terminalStates, behavior, animations, flushTimers, open, voice };
+  return { index, calls, storage, application, localManager, agentManager, manager, terminalStates, behavior, animations, flushTimers, open, voice };
 }
 
 test('project sidebar buttons and swipe-close dismiss chat selection before moving the layout at either width', () => {
@@ -327,11 +417,12 @@ test('real Index session switching restores workspace visibility without connect
   assert.equal(h.index.workspace().activeTabId, before[0].activeTabId);
 });
 
-test('real Index closes a tool in its owning workspace even after another session became current', () => {
-  const h = harness(); const state = h.open();
-  const terminalId = state.workspaces[0].tabs[0].id;
+test('real Index closes a tool in its owning workspace even after another session became current', async () => {
+  const h = harness(); const state = fixture();
+  state.workspaces[0] = model.addTool(state.workspaces[0], 'terminal'); h.open(state);
+  const terminalId = state.workspaces[0].tabs.find(tab => tab.kind === 'terminal').id;
   const secondBefore = plain(state.workspaces[1]);
-  h.index.selectTask(state.tasks[1]); h.index.closeTool(terminalId);
+  h.index.selectTask(state.tasks[1]); await h.index.closeTool(terminalId);
   assert.equal(h.index.selectedTaskId, state.tasks[1].id);
   assert.equal(h.index.workspaces[0].tabs.some(tab => tab.id === terminalId), false);
   assert.deepEqual(plain(h.index.workspaces[1]), secondBefore);
@@ -593,10 +684,10 @@ test('late editor events update only their originating task and ignore removed t
 });
 
 test('late acknowledgement of an older Agent message preserves the new draft the user is typing', async () => {
-  const h = harness(); const state = h.open(); let completeSend;
+  const h = harness(true); const state = h.open(); let completeSend;
   h.behavior.agentSend = () => new Promise(resolve => { completeSend = resolve; });
   h.index.setDraft('first request'); const pending = h.index.send();
-  h.index.setDraft('new draft while reconnecting'); completeSend(); await pending;
+  h.index.setDraft('new draft while reconnecting'); await settleCommands(); completeSend(); await pending;
   assert.equal(h.index.task().draft, 'new draft while reconnecting', 'send completion alone never clears the composer');
   const view = { taskId: state.selectedTaskId, connected: true, busy: false, status: '正在执行', error: '',
     accountId: 'account-1', tools: [], sshState: { phase: 'ready' }, acceptedPrompt: 'first request',
@@ -610,7 +701,7 @@ test('late acknowledgement of an older Agent message preserves the new draft the
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []);
 });
 
-test('editing host identity detaches only that host Agent sessions while a display-name edit preserves connections', () => {
+test('editing host identity detaches only that host Agent sessions while a display-name edit preserves connections', async () => {
   for (const field of ['name', 'address', 'port', 'username']) {
     const h = harness(); const state = fixture();
     const otherHost = { ...state.hosts[0], id: 'other-host', hostname: 'other.local' };
@@ -620,7 +711,7 @@ test('editing host identity detaches only that host Agent sessions while a displ
     h.open(state); const workspaces = plain(h.index.workspaces);
     h.index.openHost(state.hosts[0]);
     h.index.hostEditor[field] = field === 'port' ? '2222' : field === 'address' ? 'changed.local' : 'changed';
-    h.index.saveHost();
+    await h.index.saveHost();
     const expected = field === 'name' ? [] : state.tasks.filter(task => task.hostId === state.hosts[0].id).map(task => task.id);
     assert.deepEqual(h.calls.agentDisconnects, plain(expected));
     assert.equal(h.calls.agentDisconnects.includes(state.tasks[2].id), false);
@@ -632,10 +723,10 @@ test('editing host identity detaches only that host Agent sessions while a displ
 test('host rebinding and deletion refuse to strand unsaved remote file drafts or interrupt pending saves', async () => {
   const h = harness(), state = h.open(), before = plain(h.index.hosts);
   h.behavior.fileEdits = true; h.index.openHost(state.hosts[0]); h.index.hostEditor.address = 'another-machine.local';
-  h.index.saveHost(); assert.deepEqual(plain(h.index.hosts), before); assert.match(h.index.hostEditor.error, /未保存文件/);
+  await h.index.saveHost(); assert.deepEqual(plain(h.index.hosts), before); assert.match(h.index.hostEditor.error, /未保存文件/);
   h.index.hostEditor.deleteConfirm = true; await h.index.deleteSavedHost();
   assert.deepEqual(plain(h.index.hosts), before); assert.deepEqual(h.calls.agentDisconnects, []); assert.deepEqual(h.calls.workspaceDetaches, []);
-  h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Display name only'; h.index.saveHost();
+  h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Display name only'; await h.index.saveHost();
   assert.equal(h.index.hosts[0].name, 'Display name only'); assert.deepEqual(h.calls.workspaceDetaches, []);
 });
 
@@ -718,7 +809,14 @@ test('terminal appearance restores globally and saves before live publication wi
   assert.deepEqual(h.storage.get('terminalPreferences'), { fontId: 'hack', fontSize: 16 });
   const before = plain(h.index.workspaces);
   h.index.viewportWidth = 480; h.index.openSettingsPage('terminal');
-  h.index.saveTerminalPreferences({ fontId: 'fira-code', fontSize: 18 });
+  h.calls.terminalPublications.length = 0; h.calls.order.length = 0;
+  h.application.configuration.setTerminal({ fontId: 'fira-code', fontSize: 18 }, true);
+  assert.equal(h.calls.terminalPublications.length, 1); assert.equal(h.calls.appearances.length, 0);
+  assert.deepEqual(plain(h.index.terminalPreferences), { fontId: 'fira-code', fontSize: 18 });
+  h.calls.order.length = 0;
+  h.application.configuration.setTerminal({ fontId: 'fira-code', fontSize: 18 });
+  assert.equal(h.calls.appearances.length, 1); assert.equal(h.calls.terminalPublications.length, 2);
+  assert.deepEqual(h.calls.order, ['terminal-save', 'terminal-publish']);
   assert.deepEqual(h.storage.get('terminalPreferences'), { fontId: 'fira-code', fontSize: 18 });
   h.index.viewportWidth = 940;
   assert.equal(h.index.activeSettingsPage(), 'terminal');
@@ -731,13 +829,13 @@ test('terminal appearance restores globally and saves before live publication wi
 test('terminal appearance failed persistence leaves selected font and live terminals unchanged', () => {
   const h = harness(); h.open(); h.index.restoreTerminalPreferences();
   h.behavior.appearanceSave = () => { throw Error('disk full'); };
-  h.index.previewTerminalPreferences({ fontId: 'fira-code', fontSize: 18 });
-  assert.equal(h.calls.appearances.length, 0);
-  assert.throws(() => h.index.saveTerminalPreferences({ fontId: 'fira-code', fontSize: 18 }), /未能保存/);
+  const publications = h.calls.terminalPublications.length;
+  assert.throws(() => h.application.configuration.setTerminal({ fontId: 'fira-code', fontSize: 18 }), /disk full/);
   assert.deepEqual(plain(h.index.terminalPreferences), { fontId: 'hack', fontSize: 16 });
   assert.deepEqual(h.storage.get('terminalPreferences'), { fontId: 'hack', fontSize: 16 });
   assert.deepEqual(h.calls.appearances, []);
-  assert.ok(h.calls.toasts.some(message => message.includes('未能保存终端外观')));
+  assert.equal(h.calls.terminalPublications.length, publications);
+  assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.writes, []);
 });
 
 test('opening project navigation at intermediate widths never removes chat or mutates the wide preference', () => {
@@ -1011,6 +1109,7 @@ test('saving a project from the chooser immediately creates its first conversati
   const h = harness(); const state = h.open(); h.index.selectedTaskId = ''; h.index.openNewTask(); h.index.openProject(undefined, true);
   const project = model.bindProjectLocation(h.index.projectDraft, state.hosts[0], '/home/dev/new');
   await h.index.saveProject(project);
+  await settleCommands();
   assert.equal(h.index.creationDialogOpen(), false); assert.equal(h.index.tasks.length, state.tasks.length + 1);
   assert.equal(h.index.task().projectId, project.id); assert.equal(h.index.task().directory, '/home/dev/new');
   assert.equal(h.index.task().title, '新会话'); assert.deepEqual(h.calls.connects, []);
@@ -1044,12 +1143,13 @@ test('creation preserves keyboard resize and form when backing out of the direct
   assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
 });
 
-test('project new-session directly inherits its address, reuses tools and opens chat', () => {
+test('project new-session directly inherits its address, reuses tools and opens chat', async () => {
   for (const width of [400, 1200]) {
     const h = harness(); const state = h.open(); h.index.viewportWidth = width;
     h.index.tasks[1].messages = [{ id: 'previous-question', role: 'user', text: 'Previous question', time: '09:00' }];
     h.index.openTaskDrawer(); h.index.wideToolsMaximized = true;
     h.index.openNewTask(state.projects[1].id);
+    await settleCommands();
     const task = h.index.task();
     assert.equal(h.index.creationDialogOpen(), false); assert.equal(task.projectId, state.projects[1].id);
     assert.equal(task.locationId, state.projects[1].locations[0].id); assert.equal(task.hostId, state.hosts[0].id);
@@ -1062,45 +1162,51 @@ test('project new-session directly inherits its address, reuses tools and opens 
   }
 });
 
-test('new session rejects unavailable project bindings rather than silently using another project', () => {
+test('new session rejects unavailable project bindings rather than silently using another project', async () => {
   for (const invalid of ['missing', 'retired', 'missing-host']) {
     const h = harness(); const state = h.open(); const project = h.index.projects[0];
     if (invalid === 'retired') project.locations[0].retired = true;
     if (invalid === 'missing-host') h.index.hosts = [];
     h.index.openNewTask(invalid === 'missing' ? 'not-a-project' : project.id);
+    await settleCommands();
     assert.equal(h.index.tasks.length, state.tasks.length); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
     assert.match(h.calls.toasts.at(-1), /项目连接不可用/); assert.deepEqual(h.calls.connects, []);
   }
 });
 
-test('global new session uses the active project or the only available project', () => {
+test('global new session uses the active project or the only available project', async () => {
   const h = harness(); const state = h.open();
   h.index.tasks[0].messages = [{ id: 'previous-question', role: 'user', text: 'Previous question', time: '09:00' }];
   h.index.openNewTask();
+  await settleCommands();
   assert.equal(h.index.task().projectId, state.projects[0].id); assert.equal(h.index.tasks.length, state.tasks.length + 1);
   h.index.projects = [state.projects[1]]; h.index.selectedTaskId = ''; h.index.openNewTask();
+  await settleCommands();
   assert.equal(h.index.task().projectId, state.projects[1].id); assert.equal(h.index.creationDialogOpen(), false);
 });
 
-test('the unified new-session entry opens a hidden draft in the current environment and keeps global sessions global', () => {
+test('the unified new-session entry opens a hidden draft in the current environment and keeps global sessions global', async () => {
   const h = harness(); const state = h.open();
   h.index.tasks[0].messages = [{ id: 'first', role: 'user', text: 'Previous request', time: '10:00' }];
   h.index.openNewConversation();
+  await settleCommands();
   const projectDraft = h.index.task();
   assert.equal(projectDraft.projectId, state.projects[0].id);
   assert.equal(h.index.creationDialogOpen(), false);
   assert.ok(!h.index.navigationRows().some(row => row.task?.id === projectDraft.id));
-  h.index.openGlobalTask(); h.index.setDraft('手机上的草稿');
+  h.index.openGlobalTask(); await settleCommands(); h.index.setDraft('手机上的草稿');
   const globalId = h.index.selectedTaskId; const taskCount = h.index.tasks.length;
   h.index.openNewConversation();
+  await settleCommands();
   assert.equal(h.index.selectedTaskId, globalId); assert.equal(h.index.task().scope, 'global');
   assert.equal(h.index.task().draft, '手机上的草稿'); assert.equal(h.index.tasks.length, taskCount);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentSends, []);
   const empty = harness(); empty.open(model.emptyWorkbench()); empty.index.openNewConversation();
+  await settleCommands();
   assert.equal(empty.index.task().scope, 'global'); assert.equal(empty.index.creationDialogOpen(), false);
 });
 
-test('choosing a draft environment across fold changes preserves each project and global draft without publishing or sending them', () => {
+test('choosing a draft environment across fold changes preserves each project and global draft without publishing or sending them', async () => {
   const h = harness(); const state = h.open();
   h.index.setDraft('第一个项目草稿');
   h.index.tasks[1].draft = '第二个项目草稿';
@@ -1110,10 +1216,12 @@ test('choosing a draft environment across fold changes preserves each project an
   assert.equal(h.index.selectedTaskId, firstId); assert.equal(h.index.task().draft, '第一个项目草稿');
   assert.equal(h.index.newTaskPageOpen, false);
   h.index.chooseSessionProject(firstId, state.projects[1].id);
+  await settleCommands();
   assert.equal(h.index.task().draft, '第二个项目草稿'); assert.equal(h.index.tasks.length, state.tasks.length);
-  h.index.chooseGlobalContext(h.index.selectedTaskId); h.index.setDraft('全局草稿');
+  h.index.chooseGlobalContext(h.index.selectedTaskId); await settleCommands(); h.index.setDraft('全局草稿');
   const globalId = h.index.selectedTaskId;
   h.index.chooseSessionProject(globalId, state.projects[0].id);
+  await settleCommands();
   assert.equal(h.index.selectedTaskId, firstId); assert.equal(h.index.task().draft, '第一个项目草稿');
   assert.equal(h.index.tasks.find(task => task.id === globalId).draft, '全局草稿');
   assert.ok(!h.index.navigationRows().some(row => row.kind === 'task'));
@@ -1121,7 +1229,7 @@ test('choosing a draft environment across fold changes preserves each project an
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.agentSends, []);
 });
 
-test('environment selection is unavailable for established conversations, active work and attachment operations', () => {
+test('environment selection is unavailable for established conversations, active work and attachment operations', async () => {
   for (const busy of ['agent', 'attachments', 'picker', 'fork', 'history']) {
     const h = harness(); h.open();
     if (busy === 'agent') h.index.agentView.busy = true;
@@ -1132,11 +1240,13 @@ test('environment selection is unavailable for established conversations, active
     const before = plain(h.index.snapshot());
     h.index.chooseSessionProject(h.index.selectedTaskId, h.index.projects[1].id);
     h.index.chooseGlobalContext(h.index.selectedTaskId);
+    await settleCommands();
     assert.equal(h.index.canChooseSessionContext(), false); assert.equal(h.index.creationDialogOpen(), false);
     assert.deepEqual(plain(h.index.snapshot()), before);
   }
   const h = harness(); h.open(); h.index.hosts[0].removed = true;
   const before = plain(h.index.snapshot()); h.index.openNewConversation();
+  await settleCommands();
   assert.deepEqual(plain(h.index.snapshot()), before); assert.match(h.calls.toasts.at(-1), /项目连接不可用/);
 });
 
@@ -1174,16 +1284,17 @@ test('branch selection checks current context and running sessions, and blocks s
   const choices = await h.index.loadContextBranches(taskId); assert.equal(choices.head, 'abc');
   assert.equal(h.calls.workspaceOpen[1].id, state.hosts[0].id); assert.equal(h.calls.workspaceOpen[3], '~/first');
   await assert.rejects(h.index.switchContextBranch('stale', 'refs/heads/feature', choices.currentRef, choices.head), /暂时不能/);
-  h.index.tasks[1].status = 'running';
+  h.index.tasks[1].status = 'running'; h.index.tasks[1].directory = h.index.tasks[0].directory;
   await assert.rejects(h.index.switchContextBranch(taskId, 'refs/heads/feature', choices.currentRef, choices.head), /正在执行/);
   assert.equal(calls.length, 0); h.index.tasks[1].status = 'idle';
   const pending = h.index.switchContextBranch(taskId, 'refs/heads/feature', choices.currentRef, choices.head);
   assert.equal(h.index.canChooseSessionContext(), false); await h.index.send(); assert.equal(h.calls.agentSends.length, 0);
-  assert.equal(h.index.contextSwitchHostId, state.hosts[0].id); assert.equal(calls.length, 1);
-  finish(); await pending; assert.equal(h.index.contextSwitchHostId, ''); assert.equal(h.index.canChooseSessionContext(), true);
+  assert.deepEqual(Array.from(h.index.contextSwitchWorkspaceIds), [model.workspaceKey(state.hosts[0].id, state.tasks[0].directory)]);
+  await settleCommands(); assert.equal(calls.length, 1);
+  finish(); await pending; assert.equal(h.index.contextSwitchWorkspaceIds.length, 0); assert.equal(h.index.canChooseSessionContext(), true);
   h.behavior.workspaceHandle.controller.switchBranch = async () => { throw Error('dirty worktree'); };
   await assert.rejects(h.index.switchContextBranch(taskId, 'refs/heads/feature', choices.currentRef, choices.head), /dirty/);
-  assert.equal(h.index.contextSwitchHostId, ''); assert.equal(h.index.task().projectId, state.projects[0].id);
+  assert.equal(h.index.contextSwitchWorkspaceIds.length, 0); assert.equal(h.index.task().projectId, state.projects[0].id);
 });
 
 test('project creation with pinned sessions collapsed presets the current machine and cancellation preserves navigation and current work', () => {
@@ -1633,12 +1744,13 @@ test('folding during a held drag cancels overtravel and unfolding restores a usa
 });
 
 
-test('repeated new-session clicks and fold changes reuse the unsent draft without publishing a sidebar row', () => {
+test('repeated new-session clicks and fold changes reuse the unsent draft without publishing a sidebar row', async () => {
   const h = harness(); const state = h.open(); const taskId = state.selectedTaskId;
   h.index.setDraft('草稿不会因为折叠丢失');
   const workspace = h.index.workspace(); const taskCount = h.index.tasks.length;
   for (const width of [390, 940, 680, 390, 1200]) {
     h.index.updateViewportWidth(width); h.index.openNewTask();
+    await settleCommands();
     assert.equal(h.index.selectedTaskId, taskId); assert.equal(h.index.tasks.length, taskCount);
     assert.equal(h.index.task().draft, '草稿不会因为折叠丢失');
     assert.ok(!h.index.navigationRows().some(row => row.task?.id === taskId));
@@ -1646,6 +1758,7 @@ test('repeated new-session clicks and fold changes reuse the unsent draft withou
     assert.deepEqual(plain(h.index.workspace().tabs), plain(workspace.tabs));
   }
   h.index.selectTask(state.tasks[1]); h.index.openNewTask(state.projects[0].id);
+  await settleCommands();
   assert.equal(h.index.selectedTaskId, taskId); assert.equal(h.index.task().draft, '草稿不会因为折叠丢失');
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.agentSends, []);
 });
@@ -1656,7 +1769,7 @@ test('restoring a selected draft reveals the project and retains the input witho
   assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.equal(h.index.task().draft, state.tasks[0].draft);
   assert.equal(h.index.navigationRevealId, 'project-' + state.tasks[0].projectId);
   assert.ok(!h.index.navigationRows().some(row => row.task?.id === state.selectedTaskId));
-  h.index.openNewTask(); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  h.index.openNewTask(); await settleCommands(); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
   assert.equal(h.index.tasks.length, state.tasks.length);
 });
 
@@ -1674,6 +1787,7 @@ test('a rejected first send preserves the hidden draft; the accepted turn publis
   assert.equal(h.index.navigationRows().filter(row => row.kind === 'recent-task' && row.task?.id === original.id).length, 1);
   assert.equal(h.index.navigationRevealId, 'task-' + original.id); assert.equal(h.index.task().draft, '');
   h.index.openNewTask();
+  await settleCommands();
   assert.notEqual(h.index.selectedTaskId, original.id); assert.equal(h.index.tasks.length, count + 1);
   assert.equal(h.index.navigationRows().filter(row => row.kind === 'task').length, 1);
 });
@@ -1765,7 +1879,7 @@ test('combined photo limit rejects the new photo before upload and preserves exi
 test('restored queued images preserve draft text, use the task location and deduplicate references', () => {
   const h = harness(); h.open(); const task = h.index.task(); task.draft = 'Existing draft';
   const image = { path: '/remote/photo.png', mimeType: 'image/png' };
-  const prompt = 'Describe this image\n\n已上传文件（当前机器上的绝对路径）：\n' + JSON.stringify({ name: 'photo.png', path: image.path });
+  const prompt = 'Describe this image\n\nUploaded files (absolute paths on the current machine):\n' + JSON.stringify({ name: 'photo.png', path: image.path });
   const entry = { requestId: 'cancelled-image', status: 'cancelled', prompt, images: [image] };
   h.index.restoreQueuedImages(entry);
   assert.equal(h.index.task().draft, 'Existing draft\n\nDescribe this image');
@@ -1788,18 +1902,18 @@ test('restoring too many queued images keeps the whole current draft unchanged',
 
 
 test('global session works with zero machines, reuses its hidden draft, and sends through the phone runtime', async () => {
-  const h = harness(); h.open(model.emptyWorkbench()); h.index.openGlobalTask();
+  const h = harness(); h.open(model.emptyWorkbench()); h.index.openGlobalTask(); await settleCommands();
   const id = h.index.selectedTaskId; assert.ok(id.startsWith('global-')); assert.equal(h.index.tasks.length,1);
-  h.index.onSelectedTaskChanged(); h.index.setDraft('管理项目',id); h.index.openGlobalTask();
+  h.index.onSelectedTaskChanged(); h.index.setDraft('管理项目',id); h.index.openGlobalTask(); await settleCommands();
   assert.equal(h.index.selectedTaskId,id); assert.equal(h.index.task().draft,'管理项目');
   assert.equal(h.index.hosts.length,0); assert.equal(h.index.projects.length,0); assert.equal(h.index.workspaces.length,0);
   assert.equal(h.index.toolsOpen,false); assert.equal(h.index.navigationRows().filter(r=>r.kind==='task').length,0);
   await h.index.send(); assert.equal(h.calls.localSends.length,1); assert.equal(h.calls.agentSends.length,0); assert.equal(h.calls.agentEnsures.length,0);
   h.index.selectAgentModel('account','model'); await Promise.resolve(); assert.equal(h.calls.localSelects.length,1); assert.equal(h.calls.agentSelects.length,0);
 });
-test('switching between project and global sessions across fold widths retains each draft, tool selection and layout preference', () => {
+test('switching between project and global sessions across fold widths retains each draft, tool selection and layout preference', async () => {
   const h=harness();const state=h.open();const project=state.tasks[1];h.index.selectTask(project);h.index.setDraft('项目草稿',project.id);
-  const before=plain(h.index.workspace());h.index.openGlobalTask();const global=h.index.task();h.index.setDraft('全局草稿',global.id);
+  const before=plain(h.index.workspace());h.index.openGlobalTask();await settleCommands();const global=h.index.task();h.index.setDraft('全局草稿',global.id);
   for(const width of [380,980,380])h.index.updateViewportWidth(width);
   assert.equal(h.index.task().scope,'global');assert.equal(h.index.toolsOpen,false);assert.equal(h.index.workspaces.length,state.workspaces.length);
   h.index.selectTask(h.index.tasks.find(t=>t.id===project.id));assert.equal(h.index.toolsOpen,true);assert.equal(h.index.task().draft,'项目草稿');assert.deepEqual(plain(h.index.workspace()),before);
@@ -1857,9 +1971,9 @@ test('remote and global disclosure survives folding and settings without changin
   assert.deepEqual(h.calls.connects,[]);assert.deepEqual(h.calls.closes,[]);
 });
 
-test('ports are a persistent tool destination and system back delegates to its editor without closing terminals', () => {
+test('ports are a persistent tool destination and system back delegates to its editor without closing terminals', async () => {
   const h = harness(); h.open(); const before = h.index.workspace().tabs.filter(tab => tab.kind === 'terminal').length;
-  h.index.openTool('ports'); const portsId = h.index.workspace().activeTabId;
+  await h.index.openTool('ports'); const portsId = h.index.workspace().activeTabId;
   h.index.portForwardDrafts.begin(h.index.host().id, 'draft'); h.index.portForwardDrafts.update(h.index.host().id, { targetPort: '3000' });
   h.index.updateViewportWidth(320); h.index.updateViewportWidth(1000);
   assert.equal(h.index.workspace().activeTabId, portsId); assert.equal(h.index.portForwardDrafts.get(h.index.host().id).targetPort, '3000');
@@ -1867,12 +1981,12 @@ test('ports are a persistent tool destination and system back delegates to its e
   assert.equal(h.index.workspace().tabs.filter(tab => tab.kind === 'terminal').length, before); assert.deepEqual(h.calls.closes, []);
 });
 
-test('explicit terminal entry requests focus once per click, while tool changes and typing cancel a pending request', () => {
+test('explicit terminal entry requests focus once per click, while tool changes and typing cancel a pending request', async () => {
   const h=harness();const state=h.open();const before=plain(h.index.tasks);
-  h.index.openTool('terminal',true);const id=h.index.workspace().activeTabId;
+  await h.index.openTool('terminal',true);const id=h.index.workspace().activeTabId;
   assert.equal(h.index.terminalFocusTarget,id);const first=h.index.terminalFocusRequest;assert.ok(first>0);
   h.index.selectTool(id);assert.equal(h.index.terminalFocusRequest,first+1);assert.equal(h.index.terminalFocusTarget,id);
-  h.index.openTool('git');assert.equal(h.index.terminalFocusTarget,'');
+  await h.index.openTool('git');assert.equal(h.index.terminalFocusTarget,'');
   h.index.selectTool(id);h.index.setDraft('typing chat');assert.equal(h.index.terminalFocusTarget,'');
   h.index.selectTool(id);h.index.openSettings();assert.equal(h.index.terminalFocusTarget,'');h.index.exitSettings();
   const requests=h.index.terminalFocusRequest;h.index.updateViewportWidth(400);h.index.updateViewportWidth(940);
@@ -2016,7 +2130,7 @@ function orderedSidebarTasks(index, kind = 'task') {
 }
 
 test('successful explicit sends reorder only main session views; visits and background answers leave main and pins alone', async () => {
-  const h = harness(), state = h.open(sendSortFixture()), [a, b] = state.tasks, originalIds = state.tasks.map(task => task.id);
+  const h = harness(true), state = h.open(sendSortFixture()), [a, b] = state.tasks, originalIds = state.tasks.map(task => task.id);
   h.index.selectTask(b); await h.index.send();
   assert.deepEqual(orderedSidebarTasks(h.index), [b.id, a.id]); assert.deepEqual(orderedSidebarTasks(h.index, 'pinned-task'), originalIds);
   assert.deepEqual(plain(h.index.tasks.map(task => task.id)), originalIds, 'sorting must not mutate the backing array');
@@ -2032,7 +2146,7 @@ test('successful explicit sends reorder only main session views; visits and back
 });
 
 test('concurrent sends use click order rather than reply arrival and a late acknowledgement preserves newer drafts/history', async () => {
-  const h = harness(), state = h.open(sendSortFixture()), [a, b] = state.tasks;
+  const h = harness(true), state = h.open(sendSortFixture()), [a, b] = state.tasks;
   let finishA; h.behavior.agentSend = async task => { if (task.id === a.id) await new Promise(resolve => { finishA = resolve; }); };
   const sendingA = h.index.send(); h.index.setDraft('Do not erase this newer draft');
   h.index.onAgentView(agentViewFixture(a.id));
@@ -2046,7 +2160,7 @@ test('concurrent sends use click order rather than reply arrival and a late ackn
 });
 
 test('failed and empty sends do not manufacture successful-send order, while attachment-only sends count', async () => {
-  const h = harness(), state = h.open(sendSortFixture()), [a, b] = state.tasks;
+  const h = harness(true), state = h.open(sendSortFixture()), [a, b] = state.tasks;
   a.lastSentOrder = 10; h.index.selectTask(b); h.behavior.agentSend = async () => { throw Error('offline'); };
   await h.index.send(); assert.deepEqual(orderedSidebarTasks(h.index), [a.id, b.id]);
   assert.equal(h.index.task().lastSentOrder, undefined); assert.equal(h.index.task().draft, b.draft);
@@ -2057,28 +2171,29 @@ test('failed and empty sends do not manufacture successful-send order, while att
 });
 
 test('queued steering/follow-up messages update main order without changing this run start; global sends share the same sequence', async () => {
-  const h = harness(), state = h.open(sendSortFixture()), [a, b] = state.tasks;
+  const h = harness(true), state = h.open(sendSortFixture()), [a, b] = state.tasks;
   const active = agentViewFixture(a.id); active.snapshot.status = 'running'; active.snapshot.activeRunId = 'run';
   h.index.onAgentView(active); const began = h.index.task().agentRunStartedAt;
+  h.agentManager.view = () => active;
   h.agentManager.enqueue = async () => {};
   await h.index.enqueueAgent('steer'); const firstOrder = h.index.task().lastSentOrder;
   assert.ok(firstOrder > 0); assert.equal(h.index.task().agentRunStartedAt, began);
   await h.index.enqueueAgent('followUp'); assert.ok(h.index.task().lastSentOrder > firstOrder);
   assert.equal(h.index.task().agentRunStartedAt, began);
   const global = { ...model.newGlobalTask(), draft: 'Phone work', messages: [{ id: 'u-global', role: 'user', text: 'Earlier', time: '' }] };
-  h.index.tasks = h.index.tasks.concat([global]); h.index.selectTask(global); await h.index.send();
+  h.index.tasks = h.index.tasks.concat([global]); h.index.selectTask(global); h.localManager.open(global); await h.index.send();
   assert.ok(h.index.task().lastSentOrder > h.index.tasks.find(task => task.id === a.id).lastSentOrder);
   assert.equal(h.calls.localSends.length, 1); assert.equal(h.index.tasks.find(task => task.id === b.id).lastSentOrder, undefined);
 });
 
 test('fold/settings/restart retain independent sorting and a restarted counter continues above all persisted send orders', async () => {
-  const h = harness(), state = h.open(sendSortFixture()), [a, b] = state.tasks;
+  const h = harness(true), state = h.open(sendSortFixture()), [a, b] = state.tasks;
   a.lastSentOrder = 41; h.index.selectTask(b); await h.index.send();
   assert.equal(h.index.task().lastSentOrder, 42);
   const before = plain(h.index.snapshot());
   for (const width of [320, 1000, 390, 900]) h.index.updateViewportWidth(width);
   h.index.openSettings(); h.index.exitSettings(); assert.deepEqual(plain(h.index.snapshot()), before);
-  const restored = harness(); restored.behavior.load = async () => before; await restored.index.restore();
+  const restored = harness(true); restored.behavior.load = async () => before; await restored.index.restore();
   assert.deepEqual(orderedSidebarTasks(restored.index), [b.id, a.id]);
   assert.deepEqual(orderedSidebarTasks(restored.index, 'pinned-task'), [a.id, b.id]);
   restored.index.selectTask(restored.index.tasks.find(task => task.id === a.id)); await restored.index.send();
@@ -2088,9 +2203,9 @@ test('fold/settings/restart retain independent sorting and a restarted counter c
 
 test('late successful sends cannot resurrect removed sessions, rank an archived task or cross a restore generation', async () => {
   for (const change of ['remove', 'archive', 'restore']) {
-    const h = harness(), state = h.open(sendSortFixture()), id = state.selectedTaskId;
+    const h = harness(true), state = h.open(sendSortFixture()), id = state.selectedTaskId;
     let finish; h.behavior.agentSend = async () => new Promise(resolve => { finish = resolve; });
-    const sending = h.index.send();
+    const sending = h.index.send(); await settleCommands();
     if (change === 'remove') h.index.tasks = h.index.tasks.filter(task => task.id !== id);
     if (change === 'archive') h.index.tasks.find(task => task.id === id).archived = true;
     if (change === 'restore') h.index.restoreGeneration++;
@@ -2143,7 +2258,7 @@ test('first global send publishes a recent shortcut once and old records seed on
   const h = harness(), state = startedRecentFixture(); h.behavior.load = async () => state; await h.index.restore();
   assert.deepEqual(plain(h.index.recentTaskIds), [state.selectedTaskId]);
   assert.equal(h.index.navigationRevealId, 'recent-task-' + state.selectedTaskId);
-  h.index.openGlobalTask(); const global = h.index.task(); h.index.setDraft('Global question');
+  h.index.openGlobalTask(); await settleCommands(); const global = h.index.task(); h.index.setDraft('Global question');
   assert.ok(!h.index.navigationRows().some(row => row.kind === 'recent-task' && row.task.id === global.id));
   const view = agentViewFixture(global.id); h.index.onAgentView(view); h.index.onAgentView(view);
   assert.equal(h.index.recentTaskIds[0], global.id); assert.equal(h.index.recentTaskIds.filter(id => id === global.id).length, 1);
@@ -2193,6 +2308,81 @@ test('desktop card routes wait for workbench restoration and foreground, then op
   assert.equal(h.index.selectedTaskId, target.id); assert.deepEqual(plain(h.index.settingsPages), []);
   assert.equal(h.storage.get('taskSurfaceOpenTaskId'), ''); assert.equal(h.index.tasks[0].draft, 'Keep unsent input');
   assert.deepEqual(plain(h.index.workspaces), workspaces); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.disconnects, []);
+});
+
+test('native configuration requests survive restoration and background then reach settings with all public draft fields', async () => {
+  const h = harness(), state = fixture(); h.behavior.load = async () => state;
+  const payload = JSON.stringify({ kind: 'modelAccount', accountId: 'new-service', provider: 'deepseek',
+    credentialId: 'saved-reference', baseUrl: 'https://gateway.example.test/v1', config: {} });
+  h.index.applicationConfigurationRequest = payload; h.index.workbenchForeground = false;
+  h.index.openConfigurationRequest(); assert.equal(h.index.nativeConfigurationRequest, '');
+  await h.index.restore(); assert.equal(h.index.nativeConfigurationRequest, '');
+  h.index.workbenchForeground = true; h.index.onForegroundChanged();
+  assert.equal(h.index.activeSettingsPage(), 'accounts'); assert.equal(h.index.nativeConfigurationRequest, payload);
+  assert.equal(h.storage.get('applicationConfigurationRequest'), '');
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(h.calls.closes, []);
+});
+
+test('a late created session stays saved while a newer session selection and project editor keep their state', async () => {
+  for (const global of [false, true]) {
+    const h = harness(), state = h.open();
+    state.tasks.forEach(task => { task.messages = [{ id: 'earlier-user', role: 'user', text: 'Earlier', time: '' }]; });
+    const create = h.application.management.createSession.bind(h.application.management);
+    let finish, createdId;
+    h.application.management.createSession = async (...args) => {
+      const task = await create(...args); createdId = task.id;
+      await new Promise(resolve => { finish = resolve; }); return task;
+    };
+    const pending = global ? h.index.createGlobalTask() : h.index.createTask(state.projects[0].id);
+    await settleCommands(); assert.ok(finish); assert.ok(h.index.tasks.some(task => task.id === createdId));
+    h.index.selectTask(h.index.tasks.find(task => task.id === state.tasks[1].id));
+    h.index.openProject(state.projects[1]); h.index.projectDraft = { ...h.index.projectDraft, name: 'New editor draft' };
+    finish(); await pending;
+    assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.projectPageOpen, true);
+    assert.equal(h.index.projectDraft.name, 'New editor draft'); assert.ok(h.index.tasks.some(task => task.id === createdId));
+  }
+});
+
+test('late session creation cannot navigate across restore or background and the latest creation intent wins', async () => {
+  for (const invalidate of ['restore', 'background', 'newCreation']) {
+    const h = harness(), state = h.open();
+    state.tasks.forEach(task => { task.messages = [{ id: 'earlier-user', role: 'user', text: 'Earlier', time: '' }]; });
+    const create = h.application.management.createSession.bind(h.application.management);
+    let finish, createdId, first = true;
+    h.application.management.createSession = async (...args) => {
+      const task = await create(...args);
+      if (first) { first = false; createdId = task.id; await new Promise(resolve => { finish = resolve; }); }
+      return task;
+    };
+    const pending = h.index.createGlobalTask(); await settleCommands();
+    if (invalidate === 'restore') h.index.restoreGeneration++;
+    if (invalidate === 'background') h.index.workbenchForeground = false;
+    if (invalidate === 'newCreation') await h.index.createTask(state.projects[1].id);
+    const selected = h.index.selectedTaskId; finish(); await pending;
+    assert.equal(h.index.selectedTaskId, selected, invalidate); assert.ok(h.index.tasks.some(task => task.id === createdId));
+  }
+});
+
+test('native configuration delivery waits for native saves and preserves dirty editors until leave is accepted', () => {
+  const h = harness(), state = h.open(); h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Unsaved host';
+  const payload = JSON.stringify({ kind: 'credentialImport', name: 'Imported machine key' });
+  h.index.applicationConfigurationRequest = payload; h.index.hostEditor.saving = true;
+  h.index.openConfigurationRequest(); assert.equal(h.index.nativeConfigurationRequest, '');
+  assert.equal(h.index.applicationConfigurationRequest, payload);
+  h.index.hostEditor.saving = false; h.flushTimers();
+  assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.nativeConfigurationRequest, '');
+  h.index.finishPendingNavigation();
+  assert.equal(h.index.activeSettingsPage(), 'credentials'); assert.equal(h.index.nativeConfigurationRequest, payload);
+  assert.equal(h.index.hostEditor.name, 'Unsaved host'); assert.equal(h.index.settingsEditors.credentialSelectionMode, false);
+});
+
+test('declining native configuration navigation preserves the current draft and does not repeatedly prompt', () => {
+  const h = harness(), state = h.open(); h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Keep this draft';
+  h.index.applicationConfigurationRequest = JSON.stringify({ kind: 'modelLogin', provider: 'openai-codex' });
+  h.index.openConfigurationRequest(); assert.equal(h.index.leaveConfirm, true);
+  h.index.cancelPendingNavigation(); h.index.openConfigurationRequest();
+  assert.equal(h.index.activeSettingsPage(), 'host'); assert.equal(h.index.nativeConfigurationRequest, '');
+  assert.equal(h.index.hostEditor.name, 'Keep this draft'); assert.equal(h.index.applicationConfigurationRequest, '');
 });
 
 test('desktop card navigation respects pending edits and a cancellation keeps the original page and draft', () => {
@@ -2269,11 +2459,13 @@ test('editing the latest user prompt stays in the same task, restores the previo
     { id: 'agent-user-last', role: 'user', text: 'original question', piEntryId: '20' },
     { id: 'agent-answer', role: 'assistant', text: 'original answer' }];
   h.index.agentView = { ...agentViewFixture(id), connected: true, capabilities: ['session.edit'] };
+  h.index.agentView.snapshot.messages = task.messages.map(message => ({ ...message, id: message.id.replace(/^agent-/, ''), createdAt: '' }));
+  if (global) h.localManager.view = () => h.index.agentView; else h.agentManager.view = () => h.index.agentView;
   await h.index.forkAgent('agent-user-one', true); assert.equal(h.index.task().forkDraft, undefined);
   await h.index.forkAgent('agent-user-last', true);
   assert.equal(h.index.task().draft, 'original question'); assert.equal(h.index.task().forkDraft.entryId, '20');
   assert.equal(h.index.tasks.length, count); assert.equal(h.index.selectedTaskId, id);
-  h.index.setDraft('edited question'); h.index.cancelForkPreview();
+  h.index.setDraft('edited question'); await h.index.cancelForkPreview();
   assert.equal(h.index.task().draft, 'keep my separate draft'); assert.equal(h.index.task().messages.at(-1).text, 'original answer');
   await h.index.forkAgent('agent-user-last', true); h.index.setDraft('edited question');
   if (!global) { h.behavior.agentSend = async () => { throw Error('offline'); }; await h.index.send();
@@ -2290,8 +2482,9 @@ test('continue submits a dedicated continuation without overwriting an unsent dr
  const h = harness(); h.open(); const task = h.index.task(), count = h.index.tasks.length;
  task.draft = 'unrelated draft'; task.status = 'idle';
  h.index.agentView = { ...agentViewFixture(task.id), busy: false };
+ h.agentManager.view = () => h.index.agentView;
  const continued = []; h.agentManager.continueTask = async (request, host) => continued.push([plain(request), host.id]);
  await h.index.continueAgent();
- assert.equal(continued.length, 1); assert.equal(continued[0][0].id, task.id); assert.match(continued[0][0].draft, /继续上一次未完成/);
+ assert.equal(continued.length, 1); assert.equal(continued[0][0].id, task.id); assert.match(continued[0][0].draft, /Continue the unfinished task from the previous turn/);
  assert.equal(h.index.task().draft, 'unrelated draft'); assert.equal(h.index.tasks.length, count);
 });

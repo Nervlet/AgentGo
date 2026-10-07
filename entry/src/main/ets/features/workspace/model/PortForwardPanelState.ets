@@ -4,6 +4,7 @@ export interface PortForwardDraft {
   id: string; hostId: string; name: string; direction: ForwardDirection;
   listenPort: string; targetHost: string; targetPort: string;
   external: boolean; advanced: boolean; existing: boolean; original: string;
+  expectedRevision?: string;
 }
 export interface PortForwardDraftPatch {
   name?: string; direction?: ForwardDirection; listenPort?: string; targetHost?: string; targetPort?: string;
@@ -22,7 +23,8 @@ export class PortForwardPanelState {
     if (this.get(hostId)) return;
     const draft: PortForwardDraft = { id, hostId, name: rule?.name ?? '', direction: rule?.direction ?? 'local',
       listenPort: rule?.listenPort.toString() ?? '', targetHost: rule?.targetHost ?? '127.0.0.1', targetPort: rule?.targetPort.toString() ?? '',
-      external: rule?.bindAddress === '0.0.0.0', advanced: !!rule, existing: !!rule, original: '' };
+      external: rule?.bindAddress === '0.0.0.0', advanced: !!rule, existing: !!rule, original: '',
+      expectedRevision: rule ? JSON.stringify(rule) : undefined };
     draft.original = snapshot(draft); this.drafts = this.drafts.concat([draft]);
   }
   update(hostId: string, patch: PortForwardDraftPatch): void {
@@ -31,7 +33,7 @@ export class PortForwardPanelState {
       return { id: draft.id, hostId, name: patch.name ?? draft.name, direction: patch.direction ?? draft.direction,
         listenPort: patch.listenPort ?? draft.listenPort, targetHost: patch.targetHost ?? draft.targetHost,
         targetPort: patch.targetPort ?? draft.targetPort, external: patch.external ?? draft.external,
-        advanced: patch.advanced ?? draft.advanced, existing: draft.existing, original: draft.original };
+        advanced: patch.advanced ?? draft.advanced, existing: draft.existing, original: draft.original, expectedRevision: draft.expectedRevision };
     });
   }
   dirty(hostId: string): boolean { const draft = this.get(hostId); return !!draft && snapshot(draft) !== draft.original; }

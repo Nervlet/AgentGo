@@ -20,5 +20,5 @@ test('errors, timeout and external abort keep the fallback without hanging',asyn
  assert.equal(await generateSessionTitle(conversation,{signal:controller.signal,complete:()=>{called=true;}}),null);assert.equal(called,false);
 });
 test('successful generation uses the task language prompt and no tools',async()=>{
- assert.equal(await generateSessionTitle(conversation,{complete:async(prompt,signal)=>{assert.match(prompt,/使用用户任务的语言/);assert.match(prompt,/修复登录/);assert.equal(signal.aborted,false);return '修复登录超时';}}),'修复登录超时');
+ assert.equal(await generateSessionTitle(conversation,{complete:async(prompt,signal)=>{assert.match(prompt,/Use the language of the user's task/);assert.match(prompt,/修复登录/);assert.equal(signal.aborted,false);return '修复登录超时';}}),'修复登录超时');
 });

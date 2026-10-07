@@ -47,7 +47,7 @@ test('failed WASM compilation reports its cause and permits a later execution', 
   } } });
   const sandbox = new Host({ timeoutMs: 4000, memoryLimitBytes: 32 * 1024 * 1024, tools: [], globals: [] });
   t.after(() => sandbox.close());
-  assert.match((await sandbox.execute('text(1)')).error.message, /编译 QuickJS WASM失败：compile fixture/);
+  assert.match((await sandbox.execute('text(1)')).error.message, /Compiling QuickJS WASM failed: compile fixture/);
   assert.equal((await sandbox.execute('text(2)')).ok, true);
   assert.equal(attempts, 2);
 });
@@ -55,8 +55,8 @@ test('failed WASM compilation reports its cause and permits a later execution', 
 test('worker creation and initialization failures identify the failing stage and release the worker', async () => {
   let terminated = 0;
   for (const [Worker, expected] of [
-    [class { constructor() { throw new Error('origin fixture'); } }, /创建脚本 Worker失败：origin fixture/],
-    [class { postMessage() { throw new Error('clone fixture'); } terminate() { terminated++; } }, /初始化脚本 Worker失败：clone fixture/]
+    [class { constructor() { throw new Error('origin fixture'); } }, /Creating script Worker failed: origin fixture/],
+    [class { postMessage() { throw new Error('clone fixture'); } terminate() { terminated++; } }, /Initializing script Worker failed: clone fixture/]
   ]) {
     const Host = loadHost({ Worker });
     const sandbox = new Host({ timeoutMs: 4000, tools: [], globals: [] });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const setup = loadEts('entry/src/main/ets/core/workspace/Onboarding.ets', { './WorkbenchModels': model });
-const handoff = loadEts('entry/src/main/ets/features/terminal/model/TerminalHandoff.ets', { '../../../core/workspace/WorkbenchModels': model });
+const handoff = loadEts('entry/src/main/ets/core/workspace/TerminalHandoff.ets', { './WorkbenchModels': model });
 const plain = value => JSON.parse(JSON.stringify(value));
 function prepared() {
   const state = model.emptyWorkbench();

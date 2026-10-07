@@ -4,6 +4,7 @@ import { util } from '@kit.ArkTS';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialInfo } from '../../../core/credentials/Credential';
 import { PortForwardRuntime } from '../../../core/forwarding/PortForwardRuntime';
+import { ApplicationWorkspace } from '../../../core/application/ApplicationWorkspace';
 import { PortForwardRule, PortForwardView, forwardActive } from '../../../core/forwarding/PortForwarding';
 import { PortForwardPanelState, PortForwardDraft, PortForwardDraftPatch, draftForwardRule, forwardEndpoint, forwardBrowserUrl } from '../model/PortForwardPanelState';
 import { SshConnectionPane } from '../../connections/components/SshConnectionPane';
@@ -17,6 +18,7 @@ export struct PortForwardingPane {
   @Prop @Watch('hostChanged') host: HostProfile;
   @Prop credentials: CredentialInfo[] = [];
   @ObjectLink drafts: PortForwardPanelState;
+  actions?: ApplicationWorkspace;
   @Prop @Watch('back') backRequest: number = 0;
   onReturnChat: () => void = (): void => {};
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
@@ -60,31 +62,37 @@ export struct PortForwardingPane {
     if (optional && !value.trim()) return '';
     return /^\d+$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= 65535 ? '' : '请输入 1–65535 之间的整数';
   }
+  private operations(): ApplicationWorkspace {
+    if (!this.actions) throw new Error('工作区操作尚未就绪');
+    return this.actions;
+  }
   private async save(): Promise<void> {
     const draft = this.draft(); if (!draft) return;
     if (this.portError(draft.targetPort) || this.portError(draft.listenPort, true)) { this.error = '请检查端口'; return; }
     try {
       const rule = draftForwardRule(draft);
-      PortForwardRuntime.manager().save(rule); this.drafts.discard(draft.hostId); this.error = '';
+      await this.operations().saveForward(rule, draft.expectedRevision); this.drafts.discard(draft.hostId); this.error = '';
       if (!draft.existing) await this.start(rule.id);
     } catch (error) { this.error = (error as Error).message; }
   }
   private async start(id: string): Promise<void> {
     const hostId = this.host.id;
     try {
-      this.error = ''; await PortForwardRuntime.manager().start(id);
+      this.error = ''; await this.operations().startForward(id);
       if (this.host.id === hostId && PortForwardRuntime.manager().connection(id)) this.authId = id;
     } catch (error) { if (this.host.id === hostId) this.error = (error as Error).message; }
   }
   private operate(view: PortForwardView): void {
     if (view.state.requiresInteraction) this.authId = view.rule.id;
-    else if (forwardActive(view.state)) PortForwardRuntime.manager().stop(view.rule.id);
+    else if (forwardActive(view.state)) {
+      try { this.operations().stopForward(view.rule.id); } catch (error) { this.error = (error as Error).message; }
+    }
     else this.start(view.rule.id);
   }
   private remove(rule: PortForwardRule): void {
     this.getUIContext().showAlertDialog({ title: '删除“' + rule.name + '”？', message: '停止此映射并删除规则，不删除远程服务或项目文件。',
       primaryButton: { value: '取消', action: (): void => {} }, secondaryButton: { value: '删除', action: (): void => {
-        try { PortForwardRuntime.manager().remove(rule.id); } catch (error) { this.error = (error as Error).message; }
+        try { this.operations().removeForward(rule.id, JSON.stringify(rule)); } catch (error) { this.error = (error as Error).message; }
       } } });
   }
   private address(rule: PortForwardRule): string {
@@ -145,7 +153,8 @@ export struct PortForwardingPane {
           onAuthenticate: (kind: string, secret: string, passphrase: string): void => { PortForwardRuntime.manager().connection(this.authId)?.authenticate(kind, secret, passphrase); },
           onSelectCredential: (credential: CredentialInfo): void => { PortForwardRuntime.manager().connection(this.authId)?.selectCredential(credential.id, credential.kind); },
           onUseSaved: (): void => { PortForwardRuntime.manager().connection(this.authId)?.useSaved(true); },
-          onCancel: (): void => { PortForwardRuntime.manager().stop(this.authId); this.authId = ''; } }).layoutWeight(1)
+          onCancel: (): void => { try { this.operations().stopForward(this.authId); this.authId = ''; }
+            catch (error) { this.error = (error as Error).message; } } }).layoutWeight(1)
       } else if (this.draft()) {
         Scroll() {
           PortForwardEditor({ draft: this.draft()!, dirty: this.drafts.dirty(this.host.id), editable: !this.host.removed, error: this.error,

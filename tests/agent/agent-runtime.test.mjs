@@ -1323,7 +1323,7 @@ test('an image-only native draft starts one vision run and acknowledges the gene
  const h=harness({savedAccounts:[visionAccount],capabilities:['sessions.resume','input.images']});
  await h.runtime.send({...task,draft:'',attachments:[visionAttachment()]},host);
  const requests=h.calls.filter(call=>call.method==='run.start');assert.equal(requests.length,1);
- assert.match(requests[0].params.prompt,/^请查看我添加的图片/);
+ assert.match(requests[0].params.prompt,/^Please review the images I attached/);
  assert.deepEqual(requests[0].params.images,[{path:visionAttachment().remotePath,mimeType:'image/png'}]);
  assert.ok(h.views.some(view=>view.acceptedPrompt===requests[0].params.prompt));assert.equal(h.records.get(task.id).pending,undefined);
 });

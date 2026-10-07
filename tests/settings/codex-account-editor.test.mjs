@@ -5,6 +5,13 @@ import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/features/settings/model/CodexAccountEditor.ets');
+const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets');
+const { ApplicationConfiguration } = loadEts('entry/src/main/ets/core/application/ApplicationConfiguration.ets', {
+  '../agent/AgentAccount': loadEts('entry/src/main/ets/core/agent/AgentAccount.ets', { './AgentProviderCatalog': catalog }),
+  '../settings/AppAppearance': loadEts('entry/src/main/ets/core/settings/AppAppearance.ets'),
+  '../settings/TerminalPreferences': loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets'),
+  '../settings/AppZoom': loadEts('entry/src/main/ets/core/settings/AppZoom.ets')
+});
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/CodexAccountPanel.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'CodexAccountPanel');
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -24,7 +31,12 @@ function harness(accounts = []) {
     async setAllowedHosts(id, ids) { calls.scopes.push({ id, ids: Array.from(ids) }); if (failSave) throw Error('fixture'); return account(Array.from(ids)); },
     async logout(id) { calls.deletes.push(id); }
   };
+  let panel;
+  const configuration = new ApplicationConfiguration({ hosts: () => panel.hosts,
+    accounts: { list: async () => panel.accounts, setAllowedHosts: (...args) => runtime.setAllowedHosts(...args) },
+    logoutAccount: (...args) => runtime.logout(...args) });
   const dependencies = {
+    '../../../core/application/ApplicationConfiguration': { ApplicationConfiguration: { manager: () => configuration } },
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: runtime },
     '../model/CodexAccountEditor': model,
     '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain', createData: (mime, text) => ({ mime, text }),
@@ -34,7 +46,7 @@ function harness(accounts = []) {
   runInNewContext(compiled, { exports: result.exports, Scroller: class {}, setInterval: () => 1, clearInterval: () => {}, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
-  const panel = new result.exports.CodexAccountPanel(); panel.accounts = structuredClone(accounts);
+  panel = new result.exports.CodexAccountPanel(); panel.accounts = structuredClone(accounts);
   panel.hosts = [host('first'), host('second')];
   panel.getUIContext = () => ({ getHostContext: () => ({ openLink: async uri => calls.browser.push(uri) }) });
   panel.onEditorState = value => calls.editor.push(plain(value)); panel.onChanged = () => calls.changes++;

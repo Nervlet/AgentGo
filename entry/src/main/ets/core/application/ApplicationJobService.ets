@@ -4,14 +4,14 @@ import { AgentParams, AgentResult } from '../agent/AgentProtocol';
 import { AgentView } from '../agent/AgentRuntime';
 import { AgentRemoteError } from '../agent/AgentRpcClient';
 import { HostProfile } from '../ssh/HostProfile';
-import { PersistedWorkbench, ProjectProfile, TaskSession, bindProjectLocation, newProject, newProjectTask, isGlobalTask } from '../workspace/WorkbenchModels';
+import { PersistedWorkbench, ProjectProfile, TaskSession, bindProjectLocation, newProject, isGlobalTask } from '../workspace/WorkbenchModels';
 import { copyTaskSession } from '../workspace/WorkbenchManagement';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { projectAgentConversation } from '../workspace/AgentConversationProjection';
 import { ApplicationJob, ApplicationJobOutput, ApplicationJobStore, ApplicationJobOperations, terminalApplicationJob } from './ApplicationJobModels';
 export interface JobRemote { request(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult>; }
 export interface JobAgent { sync(task: TaskSession, host: HostProfile): Promise<void>; delegate(task: TaskSession, host: HostProfile, requestId: string, onSubmit: () => void): Promise<string>; }
-interface JobContext { requireMembership?: () => void; activity?: (id: string, active: boolean) => void; completed?: (hostId: string) => void; snapshot: () => PersistedWorkbench; commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>; }
+export interface JobContext { saveProject: (project: ProjectProfile) => Promise<void>; createSession: (projectId: string, title: string | undefined, sessionId: string) => Promise<TaskSession>; requireMembership?: () => void; activity?: (id: string, active: boolean) => void; completed?: (hostId: string) => void; snapshot: () => PersistedWorkbench; commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>; }
 interface VerifiedProject { projectId: string; }
 interface JobPage { offset: number; value: ApplicationJobOutput; }
 function targetKey(host: HostProfile): string { return JSON.stringify([host.hostname,host.port,host.username]); }
@@ -149,20 +149,22 @@ export class ApplicationJobService implements ApplicationJobOperations {
       const result=await this.remote.request(host,'command.start',{jobId:job.id,cwd:args.directory,command:args.command,timeoutSeconds:args.timeoutSeconds,sourceSessionId:job.sourceId});
       if(!result.commandJob)throw new Error('远端未返回命令状态');job.accepted=true;job.args=undefined;this.apply(job,result.commandJob);
     } else {
-      if(!job.sessionId) {
-        if(!job.projectId){const project=JSON.parse(await this.verifyProject(job.hostId,args.directory!,args.directory!.split('/').filter((part: string): boolean=>!!part).pop()||'项目')) as VerifiedProject;job.projectId=project.projectId;this.save(job);}
+      // Reserve and persist the target ID before creating it. A restart may resume
+      // that same missing draft, but never manufacture a second target for this job.
+      if(!args.sessionId && (!job.sessionId || !this.context.snapshot().tasks.some((task: TaskSession): boolean => task.id === job.sessionId))) {
+        if(!job.projectId){const project=JSON.parse(await this.verifyProject(job.hostId,args.directory!,args.directory!.split('/').filter((part: string): boolean=>!!part).pop()?.slice(0,80)||'项目')) as VerifiedProject;job.projectId=project.projectId;this.save(job);}
         if(!this.active(job))return;
-        const base=this.context.snapshot(),state=this.context.snapshot();
+        const state=this.context.snapshot();
         const project=state.projects.find((p: ProjectProfile): boolean=>p.id===job.projectId);
         const location=project?.locations.find(l=>!l.retired&&l.hostId===job.hostId);
         if(!project||!location)throw new Error('项目不可用');
         await this.remote.request(host,'directory.verify',{cwd:location.directory});if(!this.active(job))return;
         const latestProject=this.context.snapshot().projects.find((item: ProjectProfile):boolean=>item.id===project.id);
         if(!latestProject?.locations.some(item=>!item.retired&&item.id===location.id&&item.hostId===host.id&&item.directory===location.directory))throw new Error('验证期间项目位置已变化，请重新选择');
-        const task=newProjectTask(project,location,host,'新会话');
-        if(args.title){task.title=args.title;task.titleSource='manual';}
-        job.sessionId=task.id;this.save(job);
-        state.tasks=[task].concat(state.tasks);await this.context.commit(base,state);
+        if(!job.sessionId){job.sessionId='task-'+util.generateRandomUUID();this.save(job);}
+        const created=await this.context.createSession(project.id,args.title,job.sessionId);
+        if(created.id!==job.sessionId || created.projectId!==project.id || created.hostId!==job.hostId || created.directory!==location.directory)
+          throw new Error('会话环境已变化，委派未发送');
       }
       if(!this.active(job))return;
       const task=copyTaskSession(this.task(job.sessionId!));host=this.host(task.hostId,job);
@@ -233,11 +235,11 @@ export class ApplicationJobService implements ApplicationJobOperations {
       const host=this.host(hostId);const identity=targetKey(host);const verified=await this.remote.request(host,'directory.verify',{cwd:directory});
       if(this.closed||targetKey(this.host(hostId))!==identity)throw new Error('验证期间 SSH 机器已变化，请重新选择');
       if(!verified.cwd?.startsWith('/'))throw new Error('未能确认真实工作目录');
-      const base=this.context.snapshot(),state=this.context.snapshot();
+      const state=this.context.snapshot();
       const existing=state.projects.find((p: ProjectProfile): boolean=>p.locations.some(l=>!l.retired&&l.hostId===hostId&&l.directory===verified.cwd));
       if(existing){return JSON.stringify({projectId:existing.id,name:existing.name,hostId,directory:verified.cwd,directoryVerified:true,reused:true});}
-      const project=bindProjectLocation(newProject(title.slice(0,80)),host,verified.cwd);
-      state.projects=state.projects.concat([project]);await this.context.commit(base,state);
+      const project=bindProjectLocation(newProject(title),host,verified.cwd);
+      await this.context.saveProject(project);
       return JSON.stringify({projectId:project.id,name:project.name,hostId,directory:verified.cwd,directoryVerified:true,reused:false});
     });
     this.projectQueue=operation.then(()=>{},()=>{});return operation;

@@ -8,7 +8,7 @@ const page=(field,text,offset,hasMore=false,extra={})=>({detailRef:'entry:1',fie
 
 test('tool image events survive late assistant envelopes, stay outside collapsed execution steps and do not duplicate',()=>{
  const {applyAgentEvent}=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
- const {conversationDisplayMessages}=loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
+ const {conversationDisplayMessages}=loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
  let state={sessionId:'s',cwd:'/work',projectId:'p',title:'Images',status:'running',activeRunId:'r',latestSeq:0,updatedAt:'',messages:[]};
  const send=(type,data)=>{state=applyAgentEvent(state,{sessionId:'s',runId:'r',seq:state.latestSeq+1,type,time:'2026-10-06T11:25:00Z',data});};
  const image={type:'image',mimeType:'image/png',detailRef:'result:1',toolCallId:'picture'};

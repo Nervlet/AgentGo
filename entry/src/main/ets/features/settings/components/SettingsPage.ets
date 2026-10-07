@@ -36,6 +36,8 @@ export struct SettingsPage {
   @Prop tasks: TaskSession[] = [];
   @Prop credentials: CredentialInfo[] = [];
   @Prop agentAccounts: AgentAccountInfo[] = [];
+  @Prop configurationRequest: string = '';
+  onConfigurationApplied: (request: string) => void = (_request: string): void => {};
   @Prop terminalPreferences: TerminalPreferences;
   @Prop backLabel: string = '返回工作台';
   @Prop removalDescription: string = '';
@@ -58,8 +60,6 @@ export struct SettingsPage {
   onCredentialDeleted: (id: string) => void = (_id: string): void => {};
   onAccountsChanged: () => void = (): void => {};
   onVerifyAccount: (account: AgentAccountInfo) => Promise<AgentAccountValidation> = (_account: AgentAccountInfo): Promise<AgentAccountValidation> => Promise.reject(new Error('模型验证未连接'));
-  onTerminalPreview: (preferences: TerminalPreferences) => void = (_preferences: TerminalPreferences): void => {};
-  onTerminalChange: (preferences: TerminalPreferences) => void = (_preferences: TerminalPreferences): void => {};
   onLeaveAllowed: () => void = (): void => {};
   onLeaveCancelled: () => void = (): void => {};
   private settingsScroller: Scroller = new Scroller();
@@ -237,6 +237,7 @@ export struct SettingsPage {
       Column() {
         if (this.activeSettingsPage() === 'credentials') {
           CredentialsPage({ hosts: this.configuredHosts(), viewportWidth: this.settingsDetailWidth(), backRequest: this.editors.credentialsBack,
+            configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
             rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.credentialsLeaveRequest,
             selectionMode: this.editors.credentialSelectionMode, selectionKind: this.editors.credentialSelectionKind,
             onEditorState: (state: EditorStatus) => { this.editors.credentialsEditorState = state; },
@@ -248,6 +249,7 @@ export struct SettingsPage {
           MembershipPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
         } else if (this.activeSettingsPage() === 'accounts') {
           AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
+            configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
             rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,
             onEditorState: (state: EditorStatus) => { this.editors.accountsEditorState = state; },
             onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
@@ -269,9 +271,7 @@ export struct SettingsPage {
             onClose: () => this.onBack() })
         } else if (this.activeSettingsPage() === 'terminal') {
           TerminalAppearancePage({ preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
-            rootBackVisible: this.settingsDetailBackVisible(), onChange: (value: TerminalPreferences) => this.onTerminalChange(value),
-            onPreview: (value: TerminalPreferences) => this.onTerminalPreview(value),
-            onClose: () => this.onBack() })
+            rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
         } else if (this.activeSettingsPage() === 'about') {
           AboutPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
         } else if (this.activeSettingsPage() === 'feedback') {

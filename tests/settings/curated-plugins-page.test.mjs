@@ -11,7 +11,12 @@ function fixture() {
     status: async (id, target) => { if (target === 'old') await new Promise(resolve => release = resolve); return { id, revision: '1', installed: false, message: '', state: 'not-installed', target }; },
     install: async (...args) => calls.push(args) };
   runInNewContext(compiled, { exports: result.exports, setTimeout, clearTimeout,
-    require(name) { assert.equal(name, '../../../core/plugins/CuratedPluginRuntime'); return { CuratedPluginRuntime: runtime }; } });
+    require(name) {
+      if (name === '../../../core/application/ApplicationIntegrations') return { ApplicationIntegrations: {
+        installPlugin: (...args) => runtime.install(...args), configurePlugin: (...args) => runtime.save(...args) } };
+      assert.equal(name, '../../../core/application/PluginService');
+      return { PluginService: { subscribe: runtime.subscribe, get: async (id, target) => ({ curated: await runtime.status(id, target) }) } };
+    } });
   const page = new result.exports.CuratedPluginsPanel(); page.active = true;
   return { page, runtime, calls, unblock: () => release?.() };
 }
@@ -55,4 +60,14 @@ test('plugin labels and actions describe installation and enablement without ver
     h.page.states = [{ id: 'web-access', ...state }];
     assert.equal(h.page.label('web-access'), label); assert.equal(h.page.action('web-access'), action);
   }
+});
+
+test('curated page submits installation and sandbox settings through the shared application commands', async () => {
+  const h = fixture(); h.page.target = 'new'; await h.page.refresh();
+  await h.page.install('web-access'); assert.deepEqual(h.calls[0], ['web-access', 'new', '1']);
+  h.runtime.save = async (...args) => { h.calls.push(args); };
+  await h.page.configure('browser-use', false, true);
+  assert.equal(h.calls[1][0], 'browser-use'); assert.equal(h.calls[1][1], 'new');
+  assert.equal(h.calls[1][2].enabled, false); assert.equal(h.calls[1][2].noSandbox, true); assert.equal(h.calls[1][3], '1');
+  h.page.aboutToDisappear();
 });

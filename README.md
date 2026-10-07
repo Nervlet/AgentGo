@@ -234,6 +234,12 @@ third_party/       第三方许可证
 
 `core` 不依赖 `pages`、`features` 或 `app`；由 `app` 组装运行时和必要的平台回调。模块边界由测试检查。表单焦点、导航和提示归界面，业务规则与持久化归服务。
 
+UI 与手机 Agent CodeMode 共用 `core/application/` 的领域服务：连接配置由 `ApplicationHosts` 处理，项目和会话管理由 `ApplicationManagement` 处理，历史、排队和继续任务由 `ApplicationSessions` 处理，终端、端口映射、远端文件和 Git 操作由 `ApplicationWorkspace` 处理，编辑和分叉由 `ApplicationForks` 处理，账号、凭据及外观由 `ApplicationConfiguration` 处理，插件和 MCP 配置由 `ApplicationIntegrations` 处理。`ApplicationService` 仅校验工具参数并转交领域服务，`ApplicationRuntime` 组装原生依赖；新增业务操作应先实现共享服务，再接 UI 和工具入口。
+
+`packages/application/capabilities.json` 同时登记工具、所属处理器和 UI 操作的对应关系。不能直接由工具执行的原生交互与纯展示操作需注明原因；账号登录、秘密输入、系统授权及分叉发送仍通过原生交互完成。生成脚本同步 ArkTS 定义和 Pi 工具目录，客户端测试检查工具分派、UI 映射及交互例外，防止声明与实现分离。现有连接、账号、插件和 MCP 的修改使用修订号检测过期表单；SSH 密钥、密码及访问令牌不进入工具参数或返回值。
+
+应用提供的模型提示词、系统指令、工具说明和参数说明统一使用英文。界面保持本地化，用户输入、自定义机器指令和外部工具内容保留原文；回答及自动标题遵循用户任务的语言。
+
 ## 测试
 
 ```sh

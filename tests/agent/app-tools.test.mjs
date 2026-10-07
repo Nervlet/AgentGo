@@ -4,8 +4,23 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const management=loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets',{'./WorkbenchModels':model});
+const onboarding=loadEts('entry/src/main/ets/core/workspace/Onboarding.ets',{'./WorkbenchModels':model});
+const terminalHandoff=loadEts('entry/src/main/ets/core/workspace/TerminalHandoff.ets',{'./WorkbenchModels':model});
+const {ApplicationManagement}=loadEts('entry/src/main/ets/core/application/ApplicationManagement.ets',{
+ '../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
+ '../workspace/Onboarding':onboarding,'../workspace/TerminalHandoff':terminalHandoff
+});
 const appearanceModel=loadEts('entry/src/main/ets/core/settings/AppAppearance.ets');
 const terminalModel=loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets');
+const {ApplicationConfiguration}=loadEts('entry/src/main/ets/core/application/ApplicationConfiguration.ets',{
+ '../agent/AgentAccount':agentAccountModel,'../settings/AppAppearance':appearanceModel,'../settings/TerminalPreferences':terminalModel,
+ '../settings/AppZoom':loadEts('entry/src/main/ets/core/settings/AppZoom.ets')
+});
+const hostsModule=loadEts('entry/src/main/ets/core/application/ApplicationHosts.ets',{
+ '../workspace/Onboarding':onboarding,
+ '../ssh/HostProfile':loadEts('entry/src/main/ets/core/ssh/HostProfile.ets'),
+ '../ssh/HostRemoval':loadEts('entry/src/main/ets/core/ssh/HostRemoval.ets')
+});
 const plain=v=>JSON.parse(JSON.stringify(v));
 const definitions=loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets');
 const discovery=loadEts('entry/src/main/ets/core/application/ToolDiscovery.ets',{'./CapabilityDefinitions':definitions});
@@ -13,18 +28,18 @@ const validation=loadEts('entry/src/main/ets/core/application/CapabilityValidati
 const workbenchModel=loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets',{'../workspace/WorkbenchModels':model});
 const instructionsModel=loadEts('entry/src/main/ets/core/instructions/MachineInstructionsModels.ets');
 function harness(localFiles, prepareFeedback){
- let state=model.emptyWorkbench(),ready=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences();
+ let state=model.emptyWorkbench(),ready=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences(),zoom=100;
  const jobs=[],sent=[],calls=[],views=new Map(),pluginCalls=[],instructionCalls=[];let revision=1;
  const pluginConfig={enabled:false,mode:'rule',subscriptionUrl:'https://subscription.invalid/secret-token',subscriptionContent:'private-node-password'};
  const publicPlugin=()=>({pluginId:'network-proxy',targetId:'local',revision:'proxy-'+revision,config:{enabled:pluginConfig.enabled,mode:pluginConfig.mode,hasSubscription:true},status:{state:pluginConfig.enabled?'running':'disabled',nodes:[{name:'Node A',type:'http'}]}});
  const pluginGet=async(pluginId,targetId)=>{if(pluginId!=='network-proxy')throw Error('找不到插件');if(targetId!=='local'&&!state.hosts.some(h=>h.id===targetId&&!h.removed))throw Error('找不到机器');return {...publicPlugin(),targetId};};
  const pluginMutate=async(name,pluginId,targetId,args,expectedRevision)=>{
   pluginCalls.push({name,pluginId,targetId,args:plain(args),expectedRevision});const before=await pluginGet(pluginId,targetId);
-  if(expectedRevision!==undefined&&expectedRevision!==before.revision)return {applied:false,errorCode:'REVISION_CONFLICT',message:'配置已更新',snapshot:before};
+  if(expectedRevision!==undefined&&expectedRevision!==before.revision)throw Object.assign(Error('配置已更新'),{code:'REVISION_CONFLICT',snapshot:before});
   if(name==='configure')for(const [key,value] of Object.entries(args))if(value!==undefined)pluginConfig[key]=value;
-  revision++;return {applied:true,errorCode:'',message:'已完成',snapshot:{...publicPlugin(),targetId}};
+  revision++;return {message:'已完成',snapshot:{...publicPlugin(),targetId}};
  };
- const plugins={PluginService:{list:async()=>[{id:'network-proxy',name:'网络代理',targets:[{targetId:'local'}]}],get:pluginGet,
+ const plugins={PluginService:{list:async()=>[{id:'network-proxy',name:'网络代理',targets:[{targetId:'local',name:'此手机'},...state.hosts.filter(host=>!host.removed).map(host=>({targetId:host.id,name:host.name}))]}],get:pluginGet,
   configure:(id,target,patch,expected)=>pluginMutate('configure',id,target,patch,expected),update:(id,target,expected)=>pluginMutate('update',id,target,{},expected),
   selectNode:(id,target,node,expected)=>pluginMutate('select',id,target,{node},expected),test:(id,target)=>pluginMutate('test',id,target,{},undefined)}};
  let instructions={path:'/home/dev/.pi/agent/AGENTS.md',content:'# Original',revision:'sha256:'+'1'.repeat(64),exists:true};
@@ -34,9 +49,16 @@ function harness(localFiles, prepareFeedback){
  }}};
  const manager={assertCanForget(){},assertCanArchive(){},view:id=>views.get(id)||{busy:false,connected:false},open:task=>manager.view(task.id),send:async(task,host,preserve)=>sent.push({task:plain(task),host:plain(host),preserve}),stop:async id=>calls.push(id),selectModel:async(...args)=>calls.push(args)};
  const accounts=[{id:'account-1',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'private-credential',apiKey:'private-key'}];
+ const configuration=new ApplicationConfiguration({accounts:{list:async()=>accounts},hosts:()=>state.hosts,
+  appearance:()=>plain(appearance),saveAppearance:v=>{appearance=plain(v);},terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);},zoom:()=>zoom,saveZoom:v=>{zoom=v;}});
+ const mcp={McpService:{manager:()=>({list:async()=>[]})}};
+ const integration=loadEts('entry/src/main/ets/core/application/ApplicationIntegrations.ets',{'../mcp/McpService':mcp,'./PluginService':plugins});
+ const context={snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready};
+ const records=new ApplicationManagement({...context,deleteSessions:async()=>{throw Error('deletion is not configured in this fixture');}});
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
+ './ApplicationIntegrations':integration,'./ApplicationHosts':hostsModule,
  '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{}},
- '../mcp/McpService':{McpService:{manager:()=>({list:async()=>[]})}},
+ '../mcp/McpService':mcp,
  '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
  './ToolDiscovery':discovery,'./CapabilityValidation':validation,'./PluginService':plugins,'../instructions/MachineInstructionsRuntime':machineInstructions,'../instructions/MachineInstructionsModels':instructionsModel,
  '../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},'../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>manager}},
@@ -44,7 +66,8 @@ function harness(localFiles, prepareFeedback){
  '../agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
  '../settings/AppAppearance':appearanceModel,'../settings/TerminalPreferences':terminalModel
  });
- const application=new applicationModule.ApplicationService({prepareFeedback,localFiles,jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}},snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready,appearance:()=>plain(appearance),saveAppearance:v=>{appearance=plain(v);},terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);}});
+ const application=new applicationModule.ApplicationService({...context,management:records,prepareFeedback,localFiles,extension:async(name,args)=>definitions.findCapabilityDefinition(name)?.handler==='configuration'?configuration.execute(name,args):undefined,
+  jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}}});
  const service=application;
  return {service,application,jobs,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
 }
@@ -119,10 +142,10 @@ test('plugin tools route explicit IDs and string revisions through the shared se
  assert.equal(h.pluginCalls[0].args.subscriptionUrl,'https://subscription.invalid/user-secret');
  const publicRead=await h.service.execute('get_plugin_config',{targetId:'local',pluginId:'network-proxy'},'source');
  for(const output of [configured,publicRead,JSON.stringify(listed)])for(const secret of ['user-secret','secret-token','private-node-password','ssh-secret'])assert.ok(!output.includes(secret));
- await assert.rejects(h.service.execute('configure_plugin',{targetId:'local',pluginId:'network-proxy',enabled:false,expectedRevision:'proxy-1'},'source'),/REVISION_CONFLICT/);
- const selected=JSON.parse(await h.service.execute('select_plugin_node',{targetId:'local',pluginId:'network-proxy',node:'Node A',expectedRevision:'proxy-2'},'source'));assert.equal(selected.applied,true);
- assert.equal(JSON.parse(await h.service.execute('test_plugin_connection',{targetId:'ssh-1',pluginId:'network-proxy'},'source')).applied,true);
- assert.equal(JSON.parse(await h.service.execute('update_plugin_subscription',{targetId:'local',pluginId:'network-proxy'},'source')).applied,true);
+ await assert.rejects(h.service.execute('configure_plugin',{targetId:'local',pluginId:'network-proxy',enabled:false,expectedRevision:'proxy-1'},'source'),error=>error.code==='REVISION_CONFLICT'&&error.snapshot.revision==='proxy-2');
+ const selected=JSON.parse(await h.service.execute('select_plugin_node',{targetId:'local',pluginId:'network-proxy',node:'Node A',expectedRevision:'proxy-2'},'source'));assert.equal(selected.snapshot.revision,'proxy-3');
+ assert.equal(JSON.parse(await h.service.execute('test_plugin_connection',{targetId:'ssh-1',pluginId:'network-proxy'},'source')).snapshot.targetId,'ssh-1');
+ assert.equal(JSON.parse(await h.service.execute('update_plugin_subscription',{targetId:'local',pluginId:'network-proxy'},'source')).snapshot.revision,'proxy-5');
  await assert.rejects(h.service.execute('get_plugin_config',{targetId:'guessed-host',pluginId:'network-proxy'},'source'),/找不到机器/);
 });
 

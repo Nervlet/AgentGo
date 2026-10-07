@@ -1,0 +1,101 @@
+import { HostProfile, HostDraft, parseHostProfile } from '../ssh/HostProfile';
+import { hostRemovalImpact, removeSavedHost, HostRemovalImpact } from '../ssh/HostRemoval';
+import { PersistedWorkbench } from '../workspace/WorkbenchModels';
+import { CredentialInfo } from '../credentials/Credential';
+import { SetupDraft, prepareSetupHost } from '../workspace/Onboarding';
+import { AuthenticationKind } from '../ssh/HostProfile';
+
+export function hostRevision(host: HostProfile): string {
+  return JSON.stringify([host.id, host.name, host.hostname, host.port, host.username, host.authentication, host.credentialId ?? '', host.removed === true]);
+}
+export interface HostOperationContext {
+  snapshot: () => PersistedWorkbench;
+  commit: (base: PersistedWorkbench, next: PersistedWorkbench) => Promise<void>;
+  ready: () => boolean;
+  newId: () => string;
+  credentials: () => Promise<CredentialInfo[]>;
+  hasFileEdits: (id: string) => boolean;
+  updated: (before: PersistedWorkbench, previous: HostProfile | undefined, host: HostProfile) => void;
+  removed: (before: PersistedWorkbench, next: PersistedWorkbench, id: string) => Promise<void>;
+}
+export interface HostSaveResult { host: HostProfile; revision: string; needsCredential: boolean; }
+export interface HostRemovalResult { removed: boolean; cleanupPending: boolean; }
+
+/** Durable connection mutations are shared by the editor, onboarding and Agent. */
+export class ApplicationHosts {
+  private context: HostOperationContext;
+  private queue: Promise<void> = Promise.resolve();
+  constructor(context: HostOperationContext) { this.context = context; }
+  private change<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(action); this.queue = result.then((): void => {}, (): void => {}); return result;
+  }
+  private requireReady(): void { if (!this.context.ready()) throw new Error('工作台尚未就绪'); }
+  private check(host: HostProfile | undefined, expectedRevision?: string): void {
+    if (expectedRevision !== undefined && expectedRevision !== (host ? hostRevision(host) : 'missing'))
+      throw new Error('连接已在其他位置修改，请重新读取后合并');
+  }
+  impact(id: string): HostRemovalImpact { this.requireReady(); return hostRemovalImpact(this.context.snapshot(), id); }
+  private async publish(before: PersistedWorkbench, previous: HostProfile | undefined, host: HostProfile,
+    setupDraft?: SetupDraft): Promise<HostSaveResult> {
+    if (host.authentication !== 'password' && host.authentication !== 'privateKey') throw new Error('认证方式无效');
+    if (host.credentialId) {
+      const credential = (await this.context.credentials()).find((value: CredentialInfo) => value.id === host.credentialId);
+      if (!credential || credential.kind !== host.authentication) throw new Error('凭据不存在或与认证方式不匹配');
+    }
+    const addressChanged = previous && (previous.hostname !== host.hostname || previous.port !== host.port ||
+      previous.username !== host.username || previous.authentication !== host.authentication || previous.credentialId !== host.credentialId);
+    if (addressChanged && this.context.hasFileEdits(host.id)) throw new Error('此机器仍有未保存文件或保存操作，请先保存或放弃');
+    const next = this.context.snapshot();
+    const latest = next.hosts.find((value: HostProfile) => value.id === host.id);
+    if (previous && (!latest || hostRevision(latest) !== hostRevision(previous))) throw new Error('连接已在其他位置修改，请重新读取后合并');
+    next.hosts = previous ? next.hosts.map((value: HostProfile) => value.id === host.id ? host : value) : next.hosts.concat([host]);
+    if (setupDraft) next.setupDraft = setupDraft;
+    await this.context.commit(this.context.snapshot(), next);
+    this.context.updated(before, previous, host);
+    return { host, revision: hostRevision(host), needsCredential: !host.credentialId };
+  }
+  prepareSetup(draft: SetupDraft, credentialId?: string, authentication?: AuthenticationKind): Promise<HostSaveResult> {
+    return this.change(async (): Promise<HostSaveResult> => {
+      this.requireReady(); const before = this.context.snapshot();
+      const prepared = prepareSetupHost(before, draft, credentialId, authentication);
+      const host = prepared.hosts.find((value: HostProfile) => value.id === prepared.setupDraft?.hostId)!;
+      return this.publish(before, before.hosts.find((value: HostProfile) => value.id === host.id), host, prepared.setupDraft);
+    });
+  }
+  save(draft: HostDraft, id?: string, expectedRevision?: string): Promise<HostSaveResult> {
+    return this.change(async (): Promise<HostSaveResult> => {
+      this.requireReady();
+      const before = this.context.snapshot();
+      const previous = id ? before.hosts.find((host: HostProfile) => host.id === id) : undefined;
+      if (id && (!previous || previous.removed)) throw new Error('连接已不存在，请重新读取');
+      this.check(previous, expectedRevision);
+      const host = parseHostProfile(draft, id ?? this.context.newId());
+      return this.publish(before, previous, host);
+    });
+  }
+  remove(id: string, expectedRevision?: string): Promise<HostRemovalResult> {
+    return this.change(async (): Promise<HostRemovalResult> => {
+      this.requireReady(); const before = this.context.snapshot();
+      this.check(before.hosts.find((host: HostProfile) => host.id === id), expectedRevision);
+      if (this.context.hasFileEdits(id)) throw new Error('此机器仍有未保存文件或保存操作，请先保存或放弃');
+      const next = removeSavedHost(before, id);
+      if (next === before) return { removed: false, cleanupPending: false };
+      await this.context.commit(before, next);
+      try { await this.context.removed(before, this.context.snapshot(), id); }
+      catch (_) { return { removed: true, cleanupPending: true }; }
+      return { removed: true, cleanupPending: false };
+    });
+  }
+  detachCredential(id: string): Promise<void> {
+    return this.change(async (): Promise<void> => {
+      this.requireReady(); const before = this.context.snapshot(); const next = this.context.snapshot();
+      const changed = before.hosts.filter((host: HostProfile) => host.credentialId === id);
+      if (changed.some((host: HostProfile) => this.context.hasFileEdits(host.id))) throw new Error('此凭据关联的机器仍有未保存文件，请先保存或放弃');
+      next.hosts = before.hosts.map((host: HostProfile) => host.credentialId === id ?
+        { id: host.id, name: host.name, hostname: host.hostname, username: host.username, port: host.port,
+          authentication: host.authentication, removed: host.removed, credentialId: undefined } : host);
+      await this.context.commit(before, next);
+      changed.forEach((host: HostProfile): void => this.context.updated(before, host, next.hosts.find((value: HostProfile) => value.id === host.id)!));
+    });
+  }
+}

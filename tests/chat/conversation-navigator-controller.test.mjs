@@ -10,7 +10,7 @@ import { conversationListModel, frameModel } from '../helpers/conversation-list-
 const navigation = loadEts('entry/src/main/ets/features/chat/model/ConversationNavigation.ets',
   { '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') });
 const pickerPresentation = loadEts('entry/src/main/ets/features/chat/model/ModelPickerPresentation.ets', { '../../../core/agent/AgentAccount': agentAccountModel });
-const conversationPresentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
+const conversationPresentation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
 const presentation = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets',
   { './ConversationPresentation': conversationPresentation,
     '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') }, { Observed: target => target });

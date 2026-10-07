@@ -1,4 +1,4 @@
-import { PersistedWorkbench, ProjectWorkspace, TaskSession, ToolSession, workspaceKey } from '../../../core/workspace/WorkbenchModels';
+import { PersistedWorkbench, ProjectWorkspace, TaskSession, ToolSession, workspaceKey } from './WorkbenchModels';
 
 /** Attach an already authenticated, manager-owned terminal without starting another SSH connection. */
 export function attachSetupTerminal(state: PersistedWorkbench, sessionId: string): PersistedWorkbench {

@@ -67,13 +67,15 @@ export class AgentAccountStore {
     return this.change(async (): Promise<void> => { await this.cleanup(await this.records()); });
   }
 
-  async save(input: AgentAccountInput, apiKey: string): Promise<AgentAccountInfo> {
+  async save(input: AgentAccountInput, apiKey: string, savedCredentialId?: string, expectedUpdatedAt?: number): Promise<AgentAccountInfo> {
     if (!input || typeof input.id !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(input.id) ||
       !validAgentProvider(input.provider) || input.provider === 'openai-codex' ||
       typeof apiKey !== 'string' || apiKey.length > 16384 || /[\u0000-\u0020\u007f]/.test(apiKey)) {
       throw new Error('请检查供应商和 API Key');
     }
     const baseUrl = normalizeAgentAccountBaseUrl(input.provider, input.baseUrl);
+    if (savedCredentialId !== undefined && (!/^[a-zA-Z0-9-]{1,100}$/.test(savedCredentialId) || apiKey))
+      throw new Error('请选择已有 API Key 凭据，或填写新的 API Key');
     const config = normalizeAgentProviderConfig(input.provider, input.config);
     const snapshot: AgentAccountInput = { id: input.id, provider: input.provider,
       baseUrl, config };
@@ -82,22 +84,25 @@ export class AgentAccountStore {
       await this.change(async (): Promise<void> => {
         const accounts = await this.records();
         const existing = accounts.find((account: AgentAccountInfo) => account.id === snapshot.id);
+        if (expectedUpdatedAt !== undefined && (!existing || existing.updatedAt !== expectedUpdatedAt))
+          throw new Error('模型配置已变化，请重新读取后保存');
         if (existing && existing.provider !== snapshot.provider) throw new Error('供应商不能更换，请打开对应供应商配置');
         if (accounts.some((account: AgentAccountInfo) => account.provider === snapshot.provider && account.id !== snapshot.id)) {
           throw new Error('该供应商已配置，请重新打开后编辑');
         }
-        if (!apiKey && !existing) throw new Error('请填写 API Key');
-        if (!apiKey && existing && !agentCanKeepKey(snapshot, existing)) {
+        if (!apiKey && !savedCredentialId && !existing) throw new Error('请填写 API Key');
+        if (!apiKey && existing && !agentCanKeepKey(snapshot, existing) &&
+          (!savedCredentialId || savedCredentialId === existing.credentialId)) {
           throw new Error('更换服务地址、服务商或云配置时，请重新填写 API Key');
         }
         await this.vault.unlock();
         // Existing references must resolve before accepting an unchanged key.
-        if (!apiKey && existing) {
-          const key = await this.vault.read(existing.credentialId, 'apiKey', false);
+        if (!apiKey && (savedCredentialId || existing)) {
+          const key = await this.vault.read(savedCredentialId ?? existing!.credentialId, 'apiKey', false);
           key.secret = ''; key.passphrase = '';
         }
-        const credentialId = apiKey ? 'agent-key-' + this.newId() : existing!.credentialId;
-        const changed = !existing || !!apiKey || !agentCanKeepKey(snapshot, existing);
+        const credentialId = apiKey ? 'agent-key-' + this.newId() : savedCredentialId ?? existing!.credentialId;
+        const changed = !existing || !!apiKey || credentialId !== existing.credentialId || !agentCanKeepKey(snapshot, existing);
         const now = Math.max(this.clock(), existing ? existing.updatedAt + 1 : 0);
         const next: AgentAccountInfo = { id: snapshot.id, provider: snapshot.provider,
           baseUrl, config, credentialId, validation: changed ? 'unverified' : existing!.validation,
@@ -126,10 +131,12 @@ export class AgentAccountStore {
     return copyAgentAccount(result);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, expectedUpdatedAt?: number): Promise<void> {
     return this.change(async (): Promise<void> => {
       const accounts = await this.records();
       const removed = accounts.find((account: AgentAccountInfo) => account.id === id);
+      if (expectedUpdatedAt !== undefined && (!removed || removed.updatedAt !== expectedUpdatedAt))
+        throw new Error('模型配置已变化，请重新读取后删除');
       if (!removed) return;
       if (removed.authType !== 'oauth') await this.vault.unlock();
       const next = accounts.filter((account: AgentAccountInfo) => account.id !== id);
@@ -201,13 +208,15 @@ export class AgentAccountStore {
     try { guard(); return copyOAuthCredential(secret); } finally { clearOAuthCredential(secret); }
   }
 
-  async setAllowedHosts(id: string, hostIds: string[]): Promise<AgentAccountInfo> {
+  async setAllowedHosts(id: string, hostIds: string[], expectedUpdatedAt?: number): Promise<AgentAccountInfo> {
     if (!Array.isArray(hostIds) || hostIds.length > 100 || hostIds.some((host: string): boolean =>
       typeof host !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(host) || host === 'local')) throw new Error('授权机器无效');
     const hosts = Array.from(new Set<string>(hostIds)); let result: AgentAccountInfo | undefined = undefined;
     await this.change(async (): Promise<void> => {
       const accounts = await this.records(); const account = accounts.find((item: AgentAccountInfo): boolean => item.id === id);
       if (!account || account.authType !== 'oauth' || !account.oauth) throw new Error('登录账号已删除，请重新选择');
+      if (expectedUpdatedAt !== undefined && account.updatedAt !== expectedUpdatedAt)
+        throw new Error('模型配置已变化，请重新读取后保存授权');
       const guard = this.vault.connectionGuard(); guard();
       account.oauth.allowedHostIds = hosts.slice(); account.updatedAt = Math.max(this.clock(), account.updatedAt + 1);
       await this.storage.write(accounts); result = copyAgentAccount(account); this.publish();

@@ -18,7 +18,7 @@ test('vision input contains remote paths only, enforces sizes and upload target,
   const picture = file({mimeType:'image/png',localPath:'/app/chat-attachments/'+id});
   assert.deepEqual(plain(model.attachmentImageInputs([picture,file({name:'notes.txt'})],'machine')),
     [{path:picture.remotePath,mimeType:'image/png'}]);
-  assert.match(model.attachmentPrompt('',[picture]), /^请查看我添加的图片/);
+  assert.match(model.attachmentPrompt('',[picture]), /^Please review the images I attached/);
   assert.ok(model.attachmentPrompt('',[picture]).includes(picture.remotePath));
   assert.throws(()=>model.attachmentImageInputs([picture],'different'), /机器/);
   assert.throws(()=>model.attachmentImageInputs([file({mimeType:'image/png',status:'uploading'})]), /上传/);

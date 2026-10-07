@@ -53,35 +53,37 @@ export class McpService {
     const server = (await this.read()).find((item: McpServerSecret) => item.id === id && item.enabled);
     if (!server) throw new Error('MCP 服务已关闭或移除'); return server;
   }
-  private change(operation: (servers: McpServerSecret[]) => McpServerSecret[]): Promise<void> {
-    const running = this.queue.catch(() => {}).then(async (): Promise<void> => {
+  private change(operation: (servers: McpServerSecret[]) => McpServerSecret[]): Promise<McpServerInfo[]> {
+    const running = this.queue.catch(() => {}).then(async (): Promise<McpServerInfo[]> => {
       const servers = operation(await this.read());
       const sealed = await this.cipher.seal('mcp-servers', JSON.stringify(servers));
       const record: CredentialRecord = { info: { id: 'mcp-servers', name: 'MCP', kind: 'pluginToken', algorithm: '', publicKey: '', fingerprint: '', encryptedKey: false, createdAt: Date.now() }, nonce: sealed.nonce, ciphertext: sealed.ciphertext };
       writeSettingsFile(this.path, JSON.stringify(record));
       this.listeners.forEach((listener: () => void) => { try { listener(); } catch (_) {} });
+      return servers.map(publicMcpServer);
     });
-    this.queue = running; return running;
+    this.queue = running.then((): void => {}, (): void => {}); return running;
   }
-  save(draft: McpServerDraft): Promise<void> {
+  save(draft: McpServerDraft): Promise<McpServerInfo> {
     const name = draft.name.trim(); const url = validateMcpUrl(draft.url);
     if (!name || name.length > 60 || /[\r\n\u0000]/.test(name)) throw new Error('名称须为 1–60 个字符');
     if (draft.token !== undefined && (draft.token.length > 16000 || /[\r\n\u0000]/.test(draft.token))) throw new Error('访问令牌格式无效');
+    const id = draft.id ?? 'mcp-' + util.generateRandomUUID();
     return this.change((servers: McpServerSecret[]): McpServerSecret[] => {
       const existing = draft.id ? servers.find((item: McpServerSecret) => item.id === draft.id) : undefined;
       if (draft.id && (!existing || existing.revision !== draft.revision)) throw new Error('配置已变更，请重新打开后修改');
       if (existing?.token && existing.url !== url && !draft.token && !draft.clearToken) throw new Error('更换地址时，请重新填写或清除访问令牌');
       if (!existing && servers.length >= 16) throw new Error('最多保存 16 个 MCP 服务');
-      const server: McpServerSecret = { id: existing?.id ?? 'mcp-' + util.generateRandomUUID(), name, url, enabled: draft.enabled,
+      const server: McpServerSecret = { id, name, url, enabled: draft.enabled,
         token: draft.clearToken ? '' : draft.token?.trim() || existing?.token || '', revision: util.generateRandomUUID() };
       return existing ? servers.map((item: McpServerSecret) => item.id === existing.id ? server : item) : servers.concat([server]);
-    });
+    }).then((servers: McpServerInfo[]): McpServerInfo => servers.find((server: McpServerInfo): boolean => server.id === id)!);
   }
   remove(id: string, revision: string): Promise<void> {
     return this.change((servers: McpServerSecret[]): McpServerSecret[] => {
       const found = servers.find((server: McpServerSecret) => server.id === id);
       if (!found || found.revision !== revision) throw new Error('配置已变更，请重新打开');
       return servers.filter((server: McpServerSecret) => server.id !== id);
-    });
+    }).then((): void => {});
   }
 }

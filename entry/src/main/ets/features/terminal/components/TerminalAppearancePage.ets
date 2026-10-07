@@ -6,8 +6,7 @@ import {
 } from '../../../core/settings/TerminalPreferences';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { AppAppearance, AppTheme, AppAccent, defaultAppAppearance, appAccentColor, MIN_APP_FONT_SIZE, MAX_APP_FONT_SIZE } from '../../../core/settings/AppAppearance';
-import { AppAppearanceRuntime } from '../../../app/AppAppearanceRuntime';
-import { AppZoomRuntime } from '../../../app/AppZoomRuntime';
+import { ApplicationConfiguration } from '../../../core/application/ApplicationConfiguration';
 import { MIN_APP_ZOOM, MAX_APP_ZOOM, APP_ZOOM_STEP } from '../../../core/settings/AppZoom';
 import { SettingsHeader } from '../../settings/components/SettingsHeader';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
@@ -17,8 +16,6 @@ export struct TerminalAppearancePage {
   @Prop preferences: TerminalPreferences = defaultTerminalPreferences();
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
-  onChange: (value: TerminalPreferences) => void = (_value: TerminalPreferences): void => {};
-  onPreview: (value: TerminalPreferences) => void = (_value: TerminalPreferences): void => {};
   onClose: () => void = (): void => {};
 
   @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
@@ -28,7 +25,6 @@ export struct TerminalAppearancePage {
   @State private zoomError: string = '';
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @StorageProp('isDarkMode') private dark: boolean = false;
   @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
   private pendingTerminal?: TerminalPreferences;
@@ -36,7 +32,7 @@ export struct TerminalAppearancePage {
   @State private error: string = '';
 
   aboutToAppear(): void {
-    this.appearance = AppAppearanceRuntime.preferences();
+    this.appearance = ApplicationConfiguration.manager().appearance();
     this.error = AppStorage.get<string>('appAppearanceError') ?? '';
     // Register each weight under its own family: FontOptions has no weight descriptor.
     const fonts = this.getUIContext().getFont();
@@ -60,26 +56,28 @@ export struct TerminalAppearancePage {
   aboutToDisappear(): void { this.flush(); }
   private foregroundChanged(): void { if (!this.foreground) this.flush(); }
   private flush(): void {
-    try { AppAppearanceRuntime.commitPreview(); } catch (_) { this.error = '界面字号未能保存，请重试'; }
-    this.appearance = AppAppearanceRuntime.preferences();
+    try { ApplicationConfiguration.manager().commitAppearancePreview(); } catch (_) { this.error = '界面字号未能保存，请重试'; }
+    this.appearance = ApplicationConfiguration.manager().appearance();
     if (this.pendingTerminal) { const value = this.pendingTerminal; this.pendingTerminal = undefined; this.change(value); }
   }
   private changeAppearance(theme: AppTheme, accent: AppAccent, size: number, commit: boolean = true): void {
     const next: AppAppearance = { theme, accent, fontSize: Math.round(size) };
     this.error = '';
     try {
-      if (commit) AppAppearanceRuntime.save(next); else AppAppearanceRuntime.preview(next);
-      this.appearance = AppAppearanceRuntime.preferences();
+      ApplicationConfiguration.manager().setAppearance(next, !commit);
+      this.appearance = ApplicationConfiguration.manager().appearance();
     } catch (_) { this.error = 'App 外观未能保存，请重试'; }
   }
   private resizeTerminal(value: number, mode: SliderChangeMode): void {
     const next: TerminalPreferences = { fontId: this.preferences.fontId, fontSize: Math.round(value) };
-    this.pendingTerminal = next; this.onPreview(next);
+    this.pendingTerminal = next;
+    try { ApplicationConfiguration.manager().setTerminal(next, true); }
+    catch (_) { this.error = '终端外观暂时无法预览，请重试'; }
     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
   }
   private changeZoom(percent: number): void {
     this.zoomError = '';
-    try { AppZoomRuntime.save(percent); }
+    try { ApplicationConfiguration.manager().setZoom(percent); }
     catch (error) { this.zoomError = (error as Error).message + '。可重试保存当前比例。'; }
   }
   private previewAvailable(): boolean {
@@ -93,8 +91,11 @@ export struct TerminalAppearancePage {
   private change(value: TerminalPreferences): void {
     this.pendingTerminal = undefined;
     this.error = '';
-    try { this.onChange(value); }
-    catch (_) { this.error = '外观设置未能保存，请重试'; }
+    try { ApplicationConfiguration.manager().setTerminal(value); }
+    catch (_) {
+      this.error = '外观设置未能保存，请重试';
+      try { ApplicationConfiguration.manager().setTerminal(ApplicationConfiguration.manager().settings().terminal, true); } catch (_) {}
+    }
   }
   private selectFont(id: TerminalFontId): void {
     if (id !== this.preferences.fontId) this.change({ fontId: id, fontSize: this.preferences.fontSize });

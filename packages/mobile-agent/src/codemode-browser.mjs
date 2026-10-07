@@ -1,6 +1,6 @@
 import wasmBytes from 'quickjs-wasi/quickjs.wasm';
 let compiled;
-const describeError = error => String(error?.message || error || '未知错误').slice(0, 240);
+const describeError = error => String(error?.message || error || 'Unknown error').slice(0, 240);
 function compileWasm() {
   compiled ??= Promise.resolve().then(() => WebAssembly.compile(wasmBytes)).catch(error => {
     compiled = undefined;
@@ -30,7 +30,7 @@ export class CodemodeSandbox {
               if (json === undefined || json === null) storeWrites.delete.push(key);
               else storeWrites.set[key] = JSON.parse(json);
             }
-          } catch { error = { kind: 'sandbox', message: '脚本存储无效或超过限制' }; }
+          } catch { error = { kind: 'sandbox', message: 'Script storage is invalid or exceeds its limit.' }; }
         }
         done = true;
         clearTimeout(timer); signal?.removeEventListener('abort', abort); this.active.delete(abort);
@@ -40,36 +40,36 @@ export class CodemodeSandbox {
         else { result.value = value; result.storeWrites = storeWrites; }
         resolve(result);
       };
-      const abort = () => finish({ kind: 'aborted', message: '脚本已停止；已提交的工具请查询结果' });
+      const abort = () => finish({ kind: 'aborted', message: 'Script stopped; query the results of tools already submitted.' });
       this.active.add(abort);
       if (signal?.aborted) { abort(); return; }
       signal?.addEventListener('abort', abort, { once: true });
-      timer = setTimeout(() => finish({ kind: 'timeout', message: '脚本执行超过 60 秒，已终止沙箱' }), this.options.timeoutMs);
+      timer = setTimeout(() => finish({ kind: 'timeout', message: 'Script exceeded 60 seconds; the sandbox was terminated.' }), this.options.timeoutMs);
       const fail = message => finish({ kind: 'sandbox', message });
       const tools = new Map(this.options.tools.map(tool => [tool.name, tool]));
       const globals = new Map(this.options.globals.map(tool => [tool.name, tool]));
-      let stage = '编译 QuickJS WASM';
+      let stage = 'Compiling QuickJS WASM';
       compileWasm().then(wasm => {
         if (done) return;
-        stage = '创建脚本 Worker';
+        stage = 'Creating script Worker';
         worker = new Worker(new URL('codemode-worker.js', location.href));
-        worker.onerror = event => fail(`脚本沙箱启动或执行失败：${describeError(event)}`);
-        worker.onmessageerror = () => fail('脚本沙箱消息无法反序列化');
+        worker.onerror = event => fail(`Script sandbox startup or execution failed: ${describeError(event)}`);
+        worker.onmessageerror = () => fail('Script sandbox message could not be deserialized.');
         worker.onmessage = async ({ data: message }) => {
           if (done) return;
           try {
             if (message.type === 'output') {
               outputSize += JSON.stringify(message.item).length;
-              if (outputSize > 128000 || output.length >= 256) { fail('脚本输出超过限制，请缩小输出范围'); return; }
+              if (outputSize > 128000 || output.length >= 256) { fail('Script output exceeds its limit; reduce output.'); return; }
               output.push(message.item);
             } else if (message.type === 'call') {
-              if (++callCount > 64 || pending.has(message.id)) { fail('脚本调用次数超过限制'); return; }
+              if (++callCount > 64 || pending.has(message.id)) { fail('Script call limit exceeded.'); return; }
               const controller = new AbortController(); pending.set(message.id, controller);
               const record = { name: message.name, status: 'cancelled', durationMs: 0 }; const started = performance.now();
               if (message.target === 'tool') calls.push(record);
               try {
                 const tool = (message.target === 'tool' ? tools : globals).get(message.name);
-                if (!tool || typeof message.args !== 'string' || message.args.length > 256000) throw new Error('脚本工具参数无效');
+                if (!tool || typeof message.args !== 'string' || message.args.length > 256000) throw new Error('Invalid script tool arguments.');
                 const value = await tool.execute(JSON.parse(message.args), { signal: controller.signal });
                 record.status = 'ok';
                 if (!done) worker.postMessage({ type: 'result', id: message.id, ok: true, payload: value === undefined ? undefined : JSON.stringify(value) });
@@ -81,14 +81,14 @@ export class CodemodeSandbox {
               if (message.ok) finish(undefined, message.value === undefined ? undefined : JSON.parse(message.value), message.writes);
               else finish({ kind: 'script', ...JSON.parse(message.error) });
             } else if (message.type === 'crash') fail(message.message);
-          } catch { fail('脚本沙箱返回无效数据'); }
+          } catch { fail('Script sandbox returned invalid data.'); }
         };
-        stage = '初始化脚本 Worker';
+        stage = 'Initializing script Worker';
         worker.postMessage({ code, tools: this.options.tools.map(tool => ({ name: tool.name, jsName: tool.name.replace(/[^A-Za-z0-9_$]/g, '_'), description: tool.description })),
           globals: this.options.globals.map(tool => ({ name: tool.name, spread: !!tool.spread })), wasm,
           memoryLimitBytes: this.options.memoryLimitBytes, interrupt: new ArrayBuffer(4),
           store: Object.fromEntries(Object.entries(store).map(([key, value]) => [key, JSON.stringify(value)])) });
-      }).catch(error => fail(`${stage}失败：${describeError(error)}`));
+      }).catch(error => fail(`${stage} failed: ${describeError(error)}`));
     });
   }
 }

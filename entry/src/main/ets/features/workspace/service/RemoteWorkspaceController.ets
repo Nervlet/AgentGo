@@ -1,4 +1,5 @@
 import { RemoteWorkspaceService, GitBranchChoices } from './RemoteWorkspaceService';
+import { ApplicationWorkspaceController } from '../../../core/application/ApplicationWorkspace';
 import { RemoteEntry, RemoteFile, GitChange, GitCommit, GitGraphRow, DiffLine, buildGitGraph, parseDiff, parentPath } from '../model/RemoteWorkspaceModels';
 import { RemoteTextFileService, EditableRemoteFile } from './RemoteTextFileService';
 export interface FileEditView {
@@ -33,7 +34,7 @@ export function emptyWorkspaceView(): WorkspaceView {
     diff: [], diffLoading: false, diffError: '', historyRoot: '', ref: '', refs: [], graph: [], historyMore: false, historyLoading: false, historyError: '', historyLoaded: false,
     commitFiles: [], commitLoading: false, commitError: '', commitDiff: [], commitDiffLoading: false, commitDiffError: '' };
 }
-export class RemoteWorkspaceController {
+export class RemoteWorkspaceController implements ApplicationWorkspaceController {
   private static nextEditorIdentity: number = 0;
   view: WorkspaceView = emptyWorkspaceView();
   private listeners: Set<(view: WorkspaceView) => void> = new Set();

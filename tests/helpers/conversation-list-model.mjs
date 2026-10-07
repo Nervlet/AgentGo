@@ -2,7 +2,7 @@ import { parseMarkdown } from '../../packages/chat-markdown/src/index.js';
 import { loadEts } from './ets-loader.mjs';
 
 export const presentationModel = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets', {
-  './ConversationPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets'),
+  './ConversationPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') }),
   '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets')
 }, { Observed: value => value });
 export const dataOperations = { ADD: 'add', DELETE: 'delete', CHANGE: 'change', RELOAD: 'reload' };

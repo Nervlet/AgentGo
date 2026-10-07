@@ -1,3 +1,4 @@
+import { hostRevision } from '../../../core/application/ApplicationHosts';
 import { HostProfile, parseHostProfile } from '../../../core/ssh/HostProfile';
 
 /** One connection draft survives child credential pages and width changes. */
@@ -13,9 +14,12 @@ export class HostEditorState {
   error: string = '';
   deleteConfirm: boolean = false;
   deleteBusy: boolean = false;
+  revision: string = 'missing';
+  saving: boolean = false;
   baseline: string = '';
 
   open(host?: HostProfile): void {
+    this.revision = host ? hostRevision(host) : 'missing'; this.saving = false;
     this.id = host?.id ?? ''; this.name = host?.name ?? '';
     this.address = host?.hostname ?? ''; this.username = host?.username ?? '';
     this.port = host ? host.port.toString() : '22';

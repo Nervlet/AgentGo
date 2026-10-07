@@ -1,5 +1,6 @@
 import { AgentContentBlock, AgentImageInput } from '../../../core/agent/AgentProtocol';
 import { ChatMessage } from '../../../core/workspace/WorkbenchModels';
+import { ATTACHMENT_MARKER } from '../../../core/workspace/TaskAttachment';
 
 export interface ConversationProcessItem {
   id: string;
@@ -24,7 +25,6 @@ export interface ConversationAttachment {
   detailRef: string;
 }
 interface UploadedReference { name: string; path: string; }
-const UPLOADED_FILES_MARKER: string = '\n\n已上传文件（当前机器上的绝对路径）：\n';
 
 /** Interpret only the exact generated footer. The saved prompt and model input remain intact. */
 export function userAttachmentDisplay(message: ChatMessage, content: AgentContentBlock[]): ConversationDisplayMessage {
@@ -39,9 +39,9 @@ export function userAttachmentDisplay(message: ChatMessage, content: AgentConten
     if (start >= 0 && notes.length <= imageCount && notes.every((line: string) => hint.test(line))) text = text.slice(0, start);
   }
   const references: UploadedReference[] = [];
-  const marker = text.lastIndexOf(UPLOADED_FILES_MARKER);
+  const marker = text.lastIndexOf(ATTACHMENT_MARKER);
   if (marker >= 0) {
-    const lines = text.slice(marker + UPLOADED_FILES_MARKER.length).split('\n');
+    const lines = text.slice(marker + ATTACHMENT_MARKER.length).split('\n');
     if (lines.length > 0 && lines.length <= 10) {
       for (const line of lines) {
         let item: UploadedReference;

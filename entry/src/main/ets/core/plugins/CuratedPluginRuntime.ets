@@ -46,8 +46,8 @@ export class CuratedPluginRuntime {
     if (!result.curatedPlugin) throw new Error('远端未返回插件状态');
     return result.curatedPlugin;
   }
-  static async install(id: string, target: string, revision: string): Promise<CuratedPluginState> {
-    const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.install', { pluginId: id, revision, requestId: util.generateRandomUUID(true) });
+  static async install(id: string, target: string, revision: string, operationId: string = ''): Promise<CuratedPluginState> {
+    const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.install', { pluginId: id, revision, requestId: operationId || util.generateRandomUUID(true) });
     if (!result.curatedPlugin) throw new Error('请重新读取插件安装状态');
     return result.curatedPlugin;
   }

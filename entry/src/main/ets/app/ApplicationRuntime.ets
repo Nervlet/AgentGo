@@ -1,14 +1,32 @@
+import { util } from '@kit.ArkTS';
+import { ApplicationForks } from '../core/application/ApplicationForks';
+import { ApplicationHosts } from '../core/application/ApplicationHosts';
+import { ApplicationManagement } from '../core/application/ApplicationManagement';
+import { ApplicationSessions } from '../core/application/ApplicationSessions';
+import { ApplicationWorkspace, ApplicationRemoteFilesPort } from '../core/application/ApplicationWorkspace';
+import { ApplicationConfiguration } from '../core/application/ApplicationConfiguration';
+import { findCapabilityDefinition } from '../core/application/CapabilityDefinitions';
+import { SshKeyService } from '../core/credentials/SshKeyService';
+import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
+import { AppZoomRuntime } from './AppZoomRuntime';
+import { WorkbenchHistory } from './WorkbenchHistory';
+import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
+import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
 import { LocalWorkspaceRuntime } from '../features/workspace/service/LocalWorkspaceRuntime';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { McpService } from '../core/mcp/McpService';
 import { PortForwardRuntime } from '../core/forwarding/PortForwardRuntime';
 import { MembershipRuntime } from './MembershipRuntime';
 import { SshRuntime } from '../core/ssh/SshRuntime';
-import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
+import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../features/workspace/service/RemoteWorkspaceRuntime';
+import { RemoteWorkspaceService } from '../features/workspace/service/RemoteWorkspaceService';
+import { GitChange, GitCommit, ChangeScope } from '../features/workspace/model/RemoteWorkspaceModels';
+import { WorkspaceContext } from '../core/workspace/WorkspaceBranches';
+import { SshConnectionState } from '../core/ssh/SshConnectionState';
 import { AppAppearanceRuntime } from './AppAppearanceRuntime';
 import { HostProfile } from '../core/ssh/HostProfile';
 import { AgentParams, AgentResult } from '../core/agent/AgentProtocol';
-import { TaskSession } from '../core/workspace/WorkbenchModels';
+import { workspaceKey, isGlobalTask, TaskSession } from '../core/workspace/WorkbenchModels';
 import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
 import { BackgroundExecution } from '../core/application/BackgroundExecution';
 import { DeviceBackgroundDriver } from '../core/application/DeviceBackgroundDriver';
@@ -50,6 +68,43 @@ class JobAgentAdapter implements JobAgent {
   }
 }
 
+/** Projects the existing native workspace services without owning the visible editor or file selection. */
+class WorkspaceFilesAdapter implements ApplicationRemoteFilesPort {
+  private handle: RemoteWorkspaceHandle;
+  private service: RemoteWorkspaceService;
+  private hostId: string;
+  constructor(handle: RemoteWorkspaceHandle, directory: string, hostId: string) {
+    this.handle = handle; this.service = new RemoteWorkspaceService(handle.connection, directory); this.hostId = hostId;
+  }
+  context(): Promise<WorkspaceContext> { return this.service.context(); }
+  async list(path: string, limit: number): Promise<string> { return JSON.stringify(await this.service.list(path, limit)); }
+  async read(path: string, editable: boolean): Promise<string> {
+    return JSON.stringify(editable ? await this.handle.editor.read(path) : await this.service.file(path));
+  }
+  async write(path: string, revision: string, text: string): Promise<string> {
+    const value = await this.handle.editor.save(path, revision, text);
+    RemoteWorkspaceRuntime.refreshHost(this.hostId); return JSON.stringify(value);
+  }
+  async status(): Promise<string> { return JSON.stringify(await this.service.status()); }
+  async history(limit: number, ref: string, offset: number): Promise<string> { return JSON.stringify(await this.service.history(limit, ref, offset)); }
+  private commit(hash: string, parent: string): GitCommit {
+    return { hash, parents: parent ? [parent] : [], author: '', timestamp: 0, refs: '', subject: '' };
+  }
+  async diff(path: string, scope: string, previousPath: string, commitHash: string, parentHash: string): Promise<string> {
+    const change: GitChange = { id: scope + ':' + path, path, previousPath, status: '', scope: scope as ChangeScope };
+    return JSON.stringify({ text: await this.service.diff(change, commitHash ? this.commit(commitHash, parentHash) : undefined) });
+  }
+  async commitFiles(commitHash: string, parentHash: string): Promise<string> {
+    return JSON.stringify(await this.service.commitFiles(this.commit(commitHash, parentHash)));
+  }
+  hasFileEdits(): boolean { return this.handle.controller.hasFileEdits(); }
+  connectionState(editable: boolean): SshConnectionState { return editable ? this.handle.editor.state : this.handle.connection.state; }
+  subscribe(editable: boolean, listener: (state: SshConnectionState) => void): () => void {
+    return editable ? this.handle.editor.subscribe(listener) : this.handle.connection.subscribe(listener);
+  }
+  cancelEdit(): void { this.handle.editor.cancel(); }
+}
+
 /** Composition root. Pages subscribe to this state; they never supply the Agent's state. */
 export class ApplicationRuntime {
   private static execution?: BackgroundExecution;
@@ -76,6 +131,11 @@ export class ApplicationRuntime {
   private static naming?: SessionNamingCoordinator;
   private static state?: ApplicationWorkbench;
   private static operations?: ApplicationService;
+  private static forkOperations?: ApplicationForks;
+  private static hostOperations?: ApplicationHosts;
+  private static managementOperations?: ApplicationManagement;
+  private static sessionOperations?: ApplicationSessions;
+  private static workspaceOperations?: ApplicationWorkspace;
   private static preferences?: ApplicationSettings;
   private static unsubscribeTargets?: () => void;
   static configure(context: common.UIAbilityContext): void {
@@ -101,21 +161,87 @@ export class ApplicationRuntime {
     const jobRemote=new NetworkProxyRemote(context,()=>{},'jobs.command','application-jobs');
     const gateway=new JobRemoteAdapter(jobRemote);
     const agent=new JobAgentAdapter();
-    const jobs=new ApplicationJobService({requireMembership: (): void => MembershipRuntime.assertAccess(), completed:(hostId:string):void=>RemoteWorkspaceRuntime.refreshHost(hostId),snapshot:()=>state.snapshot(),commit:(base,next)=>state.commit(base,next)},new DeviceApplicationJobStore(context),gateway,agent);
+    const jobs=new ApplicationJobService({requireMembership: (): void => MembershipRuntime.assertAccess(), completed:(hostId:string):void=>RemoteWorkspaceRuntime.refreshHost(hostId),snapshot:()=>state.snapshot(),commit:(base,next)=>state.commit(base,next),
+      saveProject: (project) => management.saveProject(project), createSession: (projectId, title, sessionId) => management.createSession(projectId, title, false, '', sessionId)},new DeviceApplicationJobStore(context),gateway,agent);
     ApplicationRuntime.jobs=jobs;ApplicationRuntime.jobRemote=jobRemote;
     const listener: AgentViewListener=(view: AgentView):void=>jobs.observe(view);
     ApplicationRuntime.jobListener=listener;AgentRuntime.manager().subscribe(listener);
-    const operations = new ApplicationService({jobs,
+    const attachments = new AttachmentFiles(context);
+    const hosts = new ApplicationHosts({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next),
+      ready: () => ApplicationRuntime.state === state && state.isReady(), newId: () => 'host-' + util.generateRandomUUID(), credentials: () => CredentialRuntime.vault().list(),
+      hasFileEdits: (id) => RemoteWorkspaceRuntime.hasFileEdits(id),
+      updated: (before, previous, host): void => {
+        if (previous && RemoteWorkspaceRuntime.hostKey(previous) !== RemoteWorkspaceRuntime.hostKey(host)) {
+          before.tasks.filter((task) => task.hostId === host.id).forEach((task) => AgentRuntime.manager().disconnect(task.id));
+          before.workspaces.filter((workspace) => workspace.hostId === host.id).forEach((workspace) => workspace.tabs.forEach((tab): void => {
+            if (tab.kind === 'terminal') SshRuntime.manager().disconnect(tab.id);
+          }));
+          RemoteWorkspaceRuntime.detachHost(host.id);
+        }
+        SshRuntime.manager().savedHostUpdated(host); AgentRuntime.manager().savedHostUpdated(host);
+      },
+      removed: async (before, next, id): Promise<void> => {
+        RemoteWorkspaceRuntime.detachHost(id);
+        await WorkbenchHistory.releaseRemovedHost(before, next, id, (fileId) => attachments.remove(fileId));
+      } });
+    const management = new ApplicationManagement({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
+      deleteSessions: (ids, single) => single ? WorkbenchHistory.deleteSession(state, ids[0], (id) => attachments.remove(id)) :
+        WorkbenchHistory.deleteSessions(state, ids, (id) => attachments.remove(id)) });
+    const sessions = new ApplicationSessions({ snapshot: () => state.snapshot(), ready: () => ApplicationRuntime.state === state && state.isReady(),
+      beforeInput: (id): void | Promise<void> => { if (forks.busy(id)) throw new Error('分支正在处理，请稍后重试'); const task = state.snapshot().tasks.find((task) => task.id === id); if (task) return workspace.assertInputAvailable(task); },
+      send: (task, operation, guard) => management.sendAndRemember(task, operation, true, guard) });
+    const workspace = new ApplicationWorkspace({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
+      remoteFiles: (task, host) => new WorkspaceFilesAdapter(RemoteWorkspaceRuntime.open(context, host, workspaceKey(host.id, task.directory), task.directory), task.directory, host.id),
+      workspace: (task, host) => {
+        const handle = RemoteWorkspaceRuntime.open(context, host, workspaceKey(host.id, task.directory), task.directory);
+        if (handle.connection.state.phase !== 'ready' && (!AgentRuntime.manager().view(task.id).connected || !host.credentialId || handle.connection.state.requiresInteraction))
+          throw new Error('请先连接当前机器，再读取分支');
+        return handle;
+      },
+      releaseTerminal: (id): void => TerminalViewStateStore.remove(id),
+      beforeInput: (id): void => { if (forks.busy(id)) throw new Error('分支正在处理，请稍后重试'); } });
+    ApplicationConfiguration.configure({ vault: CredentialRuntime.vault(), accounts: AgentAccountRuntime.store(), hosts: () => state.snapshot().hosts,
+      detachCredential: (id) => hosts.detachCredential(id), newCredentialId: () => CredentialRuntime.newId(),
+      logoutAccount: (id, revision) => AgentAccountRuntime.logout(id, revision),
+      keys: { generate: () => SshKeyService.generate(), inspect: (key, phrase) => SshKeyService.inspect(key, phrase) },
+      appearance: () => AppAppearanceRuntime.preferences(), previewAppearance: (value) => AppAppearanceRuntime.preview(value),
+      saveAppearance: (value) => AppAppearanceRuntime.save(value), commitAppearancePreview: () => AppAppearanceRuntime.commitPreview(),
+      terminal: () => settings.terminal(), previewTerminal: (value) => settings.previewTerminal(value), saveTerminal: (value) => settings.saveTerminal(value),
+      zoom: () => AppZoomRuntime.percent(), saveZoom: (percent) => AppZoomRuntime.save(percent),
+      requestInteraction: (request) => {
+        AppStorage.setOrCreate('applicationConfigurationRequest', JSON.stringify(request));
+        return { status: 'needs_user_interaction', page: request.kind.startsWith('credential') ? 'credentials' : 'accounts',
+          message: '已请求打开原生配置页；请在手机完成配置，然后继续任务。未保存凭据或完成登录。' };
+      },
+      verifyAccount: async (account, hostId) => {
+        const task = state.snapshot().tasks.find((task) => !isGlobalTask(task) && !task.archived && task.hostId === hostId && AgentRuntime.manager().view(task.id).connected);
+        if (!task) throw new Error('请先连接指定机器的项目会话，再验证模型服务');
+        return AgentRuntime.manager().verify(account, task);
+      } });
+    const forks = new ApplicationForks({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
+      send: (task, operation) => management.sendAndRemember(task, operation),
+      removeAttachment: (id) => attachments.remove(id), selectSession: (id): void => { AppStorage.setOrCreate('taskSurfaceOpenTaskId', id); },
+      beforeInput: (id): void | Promise<void> => { const task = state.snapshot().tasks.find((task) => task.id === id); if (task) return workspace.assertInputAvailable(task); } });
+    ApplicationRuntime.forkOperations = forks;
+    ApplicationRuntime.hostOperations = hosts; ApplicationRuntime.managementOperations = management;
+    ApplicationRuntime.sessionOperations = sessions; ApplicationRuntime.workspaceOperations = workspace;
+    const operations = new ApplicationService({jobs, hosts, management,
+      extension: async (name, args, sourceId): Promise<string | undefined> => {
+        const handler = findCapabilityDefinition(name)?.handler;
+        if (handler === 'configuration') return ApplicationConfiguration.manager().execute(name, args);
+        if (handler === 'sessions') return sessions.execute(name, args, sourceId);
+        if (handler === 'workspace') return workspace.execute(name, args);
+        if (handler === 'forks') return forks.execute(name, args, sourceId);
+        return undefined;
+      },
       prepareFeedback: (message, taskId): string => {
         const draft = FeedbackRuntime.prepare(message, taskId, true);
         return JSON.stringify({ saved: true, sent: false, hasDiagnostics: !!draft.diagnostics,
           message: '反馈草稿已保存，已请求打开反馈页；也可在设置 → 反馈与投诉中查看，核对后使用邮件发送。' });
       },
       localFiles: (name, args) => LocalWorkspaceRuntime.store().execute(name, args), snapshot: () => state.snapshot(),
-      commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => state.isReady(),
-      regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id),
-      appearance: () => AppAppearanceRuntime.preferences(), saveAppearance: (value) => AppAppearanceRuntime.save(value),
-      terminal: () => settings.terminal(), saveTerminal: (value: TerminalPreferences) => settings.saveTerminal(value) });
+      commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
+      regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
     TaskSurfaceRuntime.configure(context, state); TaskPetRuntime.configure(context);
     ApplicationRuntime.naming = new SessionNamingCoordinator(state, (): void => MembershipRuntime.assertAccess());
@@ -125,10 +251,16 @@ export class ApplicationRuntime {
     LocalAgentRuntime.manager().setTools((name, args, sourceId, operationId) => ApplicationRuntime.service().execute(name, args, sourceId, operationId));
     ApplicationRuntime.foreground(ApplicationRuntime.foregroundActive);
   }
+  static forks(): ApplicationForks { if (!ApplicationRuntime.forkOperations) throw new Error('分叉服务尚未就绪'); return ApplicationRuntime.forkOperations; }
+  static hosts(): ApplicationHosts { if (!ApplicationRuntime.hostOperations) throw new Error('连接服务尚未就绪'); return ApplicationRuntime.hostOperations; }
+  static management(): ApplicationManagement { if (!ApplicationRuntime.managementOperations) throw new Error('记录服务尚未就绪'); return ApplicationRuntime.managementOperations; }
+  static sessions(): ApplicationSessions { if (!ApplicationRuntime.sessionOperations) throw new Error('会话服务尚未就绪'); return ApplicationRuntime.sessionOperations; }
+  static workspace(): ApplicationWorkspace { if (!ApplicationRuntime.workspaceOperations) throw new Error('工作区服务尚未就绪'); return ApplicationRuntime.workspaceOperations; }
   static sessionNaming(): SessionNamingCoordinator {
     if (!ApplicationRuntime.naming) throw new Error('自动命名尚未就绪'); return ApplicationRuntime.naming;
   }
   static dispose(): void {
+    ApplicationConfiguration.dispose();
     FeedbackRuntime.dispose();
     TaskPetRuntime.dispose(); TaskSurfaceRuntime.dispose();
     PortForwardRuntime.dispose();
@@ -140,6 +272,8 @@ export class ApplicationRuntime {
     ApplicationRuntime.unsubscribeTargets?.(); ApplicationRuntime.unsubscribeTargets = undefined;
     MachineInstructionsRuntime.dispose(); LocalWorkspaceRuntime.dispose();
     ApplicationRuntime.state = undefined; ApplicationRuntime.operations = undefined; ApplicationRuntime.preferences = undefined;
+    ApplicationRuntime.forkOperations = undefined; ApplicationRuntime.hostOperations = undefined;
+    ApplicationRuntime.managementOperations = undefined; ApplicationRuntime.sessionOperations = undefined; ApplicationRuntime.workspaceOperations = undefined;
   }
   static workbench(): ApplicationWorkbench {
     if (!ApplicationRuntime.state) throw new Error('应用尚未初始化');

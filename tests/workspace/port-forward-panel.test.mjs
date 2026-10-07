@@ -49,6 +49,8 @@ function harness() {
     throw Error(name);
   } });
   const page = new exports.PortForwardingPane(); page.host = { id: 'one', name: 'Server' }; page.drafts = new PortForwardPanelState();
+  page.actions = { saveForward: async (rule, revision) => manager.save(rule, revision), startForward: id => manager.start(id),
+    stopForward: id => manager.stop(id), removeForward: (id, revision) => manager.remove(id, revision) };
   page.getUIContext = () => ({ showAlertDialog: value => { dialog = value; } }); page.aboutToAppear();
   return { page, manager, dialog: () => dialog, saved: () => saved, starts: () => starts, stops: () => stops, detached: () => detached };
 }

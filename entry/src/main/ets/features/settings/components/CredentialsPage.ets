@@ -6,7 +6,8 @@ import { SettingsHeader } from './SettingsHeader';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
-import { CredentialInfo, CredentialSecret } from '../../../core/credentials/Credential';
+import { CredentialInfo } from '../../../core/credentials/Credential';
+import { ApplicationConfiguration, ConfigurationInteraction } from '../../../core/application/ApplicationConfiguration';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
 import { SshKeyService } from '../../../core/credentials/SshKeyService';
@@ -22,6 +23,8 @@ export struct CredentialsPage {
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
   @Prop selectionMode: boolean = false;
   @Prop selectionKind: string = '';
+  @Prop @Watch('applyConfigurationRequest') configurationRequest: string = '';
+  onConfigurationApplied: (request: string) => void = (_request: string): void => {};
   onEditorState: (status: EditorStatus) => void = (_status: EditorStatus): void => {};
   onLeaveAllowed: (requestId: number) => void = (_requestId: number): void => {};
   onLeaveCancelled: (requestId: number) => void = (_requestId: number): void => {};
@@ -31,9 +34,10 @@ export struct CredentialsPage {
   onChanged: () => void = (): void => {};
   onDeleted: (id: string) => void = (_id: string): void => {};
   @State private showCreate: boolean = false;
-  @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private items: CredentialInfo[] = [];
+  private loaded: boolean = false;
+  private appliedConfigurationRequest: string = '';
   @State @Watch('reportEditorState') private page: string = 'list';
   @State private selectedId: string = '';
   @State @Watch('reportEditorState') private name: string = '';
@@ -82,14 +86,38 @@ export struct CredentialsPage {
   private foregroundChanged(): void {
     this.unlocked = CredentialRuntime.vault().isUnlocked();
     if (!this.foreground) this.clearSecrets();
+    else this.applyConfigurationRequest();
+  }
+  private applyConfigurationRequest(): void {
+    if (!this.configurationRequest) { this.appliedConfigurationRequest = ''; return; }
+    if (!this.active || !this.foreground || !this.loaded || this.busy) return;
+    const payload = this.configurationRequest;
+    if (payload === this.appliedConfigurationRequest) return;
+    try {
+      const request = JSON.parse(payload) as ConfigurationInteraction;
+      if (!request.kind.startsWith('credential')) return;
+      const item = request.credentialId ? this.items.find((info: CredentialInfo) => info.id === request.credentialId) : undefined;
+      if (request.credentialId && !item) throw new Error('凭据已变化，请重新选择');
+      if (item) {
+        if (request.kind === 'credentialImport' && item.kind !== 'privateKey' || request.kind === 'credentialPassword' && item.kind !== 'password')
+          throw new Error('凭据类型与配置请求不一致');
+        this.detail(item); this.updating = request.kind !== 'credentialUnlock';
+      } else if (request.kind === 'credentialImport' || request.kind === 'credentialPassword') this.open(request.kind === 'credentialImport' ? 'import' : 'password');
+      else this.open('list');
+      if (request.name !== undefined && request.kind !== 'credentialUnlock') this.name = request.name;
+      if (request.kind === 'credentialUnlock') this.notice = '请点击解锁，完成后返回会话继续任务。';
+      this.reportEditorState();
+    } catch (error) { this.error = (error as Error).message || '配置请求无效，请重新选择'; }
+    this.appliedConfigurationRequest = payload; this.onConfigurationApplied(payload);
   }
   private clearSecrets(): void { this.secret = ''; this.passphrase = ''; }
   private dismissKeyboard(): void {
     try { this.getUIContext().getFocusController().clearFocus(); inputMethod.getController().stopInputSession().catch(() => {}); } catch (_) {}
   }
   private async refresh(): Promise<void> {
-    try { this.items = await CredentialRuntime.vault().list(); this.unlocked = CredentialRuntime.vault().isUnlocked(); }
-    catch (_) { this.error = '凭据库暂时无法读取，请检查应用存储'; }
+    try { this.items = await ApplicationConfiguration.manager().listCredentials(); this.loaded = true; this.unlocked = CredentialRuntime.vault().isUnlocked(); }
+    catch (_) { this.error = '凭据库暂时无法读取，请检查应用存储'; return; }
+    this.applyConfigurationRequest();
   }
   private selected(): CredentialInfo | undefined { return this.items.find((item: CredentialInfo) => item.id === this.selectedId); }
   private references(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.credentialId === this.selectedId); }
@@ -139,19 +167,16 @@ export struct CredentialsPage {
     this.dismissKeyboard();
     this.clearSecrets();
     try {
-      await CredentialRuntime.vault().unlock();
-      if (!this.active) return;
-      const info: CredentialInfo = { id: CredentialRuntime.newId(), name,
-        kind: mode === 'password' ? 'password' : 'privateKey', algorithm: '', fingerprint: '', publicKey: '', encryptedKey: false, createdAt: Date.now() };
-      if (mode !== 'password') {
-        const key = mode === 'generate' ? await SshKeyService.generate() : await SshKeyService.inspect(secret, passphrase);
-        info.algorithm = key.algorithm; info.fingerprint = key.fingerprint; info.publicKey = key.publicKey; info.encryptedKey = key.encrypted;
-        if (mode === 'generate') { secret = key.privateKey; key.privateKey = ''; passphrase = ''; }
-      }
-      await CredentialRuntime.vault().save(info, { kind: info.kind, secret, passphrase });
+      const info = await ApplicationConfiguration.manager().saveCredential(mode, name, secret, passphrase, (): boolean => this.active);
+      if (!info || !this.active) return;
       await this.refresh(); this.onChanged(); this.detail(info);
       this.notice = mode === 'generate' ? '密钥已生成并安全保存。将下面的公钥添加到远程机器后即可使用。' : '凭据已安全保存，可在 SSH 连接中选择。';
-    } catch (error) { this.error = (error as Error).message; }
+    } catch (error) {
+      if (this.active) {
+        this.error = (error as Error).message;
+        if (this.foreground) { this.secret = mode === 'generate' ? '' : secret; this.passphrase = passphrase; }
+      }
+    }
     finally { secret = ''; passphrase = ''; this.busy = false; }
   }
   private async saveDetail(): Promise<void> {
@@ -162,25 +187,20 @@ export struct CredentialsPage {
     this.busy = true; this.error = ''; this.clearSecrets();
     this.dismissKeyboard();
     try {
-      if (this.updating) {
-        let value: CredentialSecret;
-        if (info.kind === 'password') value = { kind: 'password', secret: replacement, passphrase: '' };
-        else {
-          value = await CredentialRuntime.vault().read(info.id, info.kind, true); value.passphrase = phrase;
-          await SshKeyService.inspect(value.secret, phrase);
-        }
-        try { await CredentialRuntime.vault().save({ id: info.id, name, kind: info.kind, algorithm: info.algorithm,
-          fingerprint: info.fingerprint, publicKey: info.publicKey, encryptedKey: info.encryptedKey, createdAt: info.createdAt }, value); }
-        finally { value.secret = ''; value.passphrase = ''; }
-      } else await CredentialRuntime.vault().rename(info.id, name);
+      await ApplicationConfiguration.manager().updateCredential(info, name, replacement, phrase, this.updating);
       await this.refresh(); this.onChanged(); this.updating = false; this.notice = '已保存';
-    } catch (error) { this.error = (error as Error).message; }
+    } catch (error) {
+      if (this.active) {
+        this.error = (error as Error).message;
+        if (this.foreground && this.updating) { this.secret = replacement; this.passphrase = phrase; }
+      }
+    }
     finally { replacement = ''; phrase = ''; this.busy = false; }
   }
   private async remove(): Promise<void> {
     this.busy = true; this.error = '';
     try {
-      const id = this.selectedId; await CredentialRuntime.vault().remove(id); this.onDeleted(id);
+      const id = this.selectedId; await ApplicationConfiguration.manager().removeCredential(id, this.selected()?.name); this.onDeleted(id);
       await this.refresh(); this.onChanged(); this.page = 'list'; this.selectedId = ''; this.deleting = false;
     } catch (error) { this.error = (error as Error).message; }
     finally { this.busy = false; }

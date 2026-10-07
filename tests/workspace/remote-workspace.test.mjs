@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, rm, symlink, stat } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, rm, symlink, stat, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
@@ -11,7 +11,8 @@ class Decoder { static create(){return new Decoder();} decodeToString(bytes){ret
 class Encoder { encodeInto(text){return new TextEncoder().encode(text);} }
 const util = {TextDecoder:Decoder,TextEncoder:Encoder,Base64Helper:class {encodeToStringSync(bytes){return Buffer.from(bytes).toString('base64');}decodeSync(text){return new Uint8Array(Buffer.from(text,'base64'));}}};
 const models = loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets');
-const api = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceService.ets',{'@kit.ArkTS':{util},'../model/RemoteWorkspaceModels':models});
+const api = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceService.ets',{'@kit.ArkTS':{util},'../model/RemoteWorkspaceModels':models,
+  '../../../core/workspace/WorkspaceBranches': loadEts('entry/src/main/ets/core/workspace/WorkspaceBranches.ets') });
 const {RemoteWorkspaceController} = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceController.ets',{'../model/RemoteWorkspaceModels':models});
 const {SshCommandSession} = loadEts('entry/src/main/ets/core/ssh/SshCommandSession.ets',{'@kit.ArkTS':{util}},{setTimeout,clearTimeout});
 const runner = {async run(command){try{const r=await exec('/bin/sh',['-c',command],{maxBuffer:4*1024*1024});return {...r,exitCode:0};}catch(e){return{stdout:e.stdout,stderr:e.stderr||e.stdout,exitCode:e.code};}}};
@@ -28,7 +29,7 @@ test('branch menu lists local and remote branches and safely switches an exact l
  assert.equal(choices.currentRef,'refs/heads/main');assert.equal(choices.head,hash);
  assert(choices.branches.some(branch=>branch.name===hostile&&!branch.remote));assert(choices.branches.some(branch=>branch.name==='origin/remote'&&branch.remote));
  assert(!choices.branches.some(branch=>branch.ref.endsWith('/HEAD')));
- await service.switchBranch('refs/heads/'+hostile,choices.currentRef,choices.head);assert.equal(await service.branch(),hostile);
+ await service.switchBranch('refs/heads/'+hostile,choices.currentRef,choices.head);assert.equal((await service.context()).branch,hostile);
  await assert.rejects(stat(join(dir,'SENTINEL')));await assert.rejects(service.switchBranch('refs/tags/invalid','',''),/无效/);
 });
 test('branch switching rejects stale checkout, tracked changes, untracked files and ignored file collisions without losing them', async t => {
@@ -41,8 +42,8 @@ test('branch switching rejects stale checkout, tracked changes, untracked files 
  assert.equal((await exec('/bin/cat',[join(dir,'base')])).stdout,'local changes');await git(dir,'restore','base');
  await writeFile(join(dir,'new-file'),'untracked');await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,choices.head),/未提交/);await rm(join(dir,'new-file'));
  await writeFile(join(dir,'ignored'),'keep ignored');await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,choices.head));
- assert.equal(await service.branch(),'main');assert.equal((await exec('/bin/cat',[join(dir,'ignored')])).stdout,'keep ignored');
- await rm(join(dir,'ignored'));await service.switchBranch('refs/heads/feature',choices.currentRef,choices.head);assert.equal(await service.branch(),'feature');
+ assert.equal((await service.context()).branch,'main');assert.equal((await exec('/bin/cat',[join(dir,'ignored')])).stdout,'keep ignored');
+ await rm(join(dir,'ignored'));await service.switchBranch('refs/heads/feature',choices.currentRef,choices.head);assert.equal((await service.context()).branch,'feature');
  await assert.rejects(service.switchBranch('refs/heads/main',choices.currentRef,choices.head),/变化/);
 });
 test('remote branch selection creates a tracking branch without fetching or resetting an existing branch', async t => {
@@ -50,9 +51,9 @@ test('remote branch selection creates a tracking branch without fetching or rese
  const parent=await fixture(t),dir=join(parent,'clone');await git(parent,'clone',source,dir);
  const service=new api.RemoteWorkspaceService(runner,dir);let choices=await service.branches();
  await service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head);
- assert.equal(await service.branch(),'feature');assert.equal(await git(dir,'rev-parse','--abbrev-ref','@{upstream}'),'origin/feature');
+ assert.equal((await service.context()).branch,'feature');assert.equal(await git(dir,'rev-parse','--abbrev-ref','@{upstream}'),'origin/feature');
  choices=await service.branches();await service.switchBranch('refs/heads/main',choices.currentRef,choices.head);choices=await service.branches();
- await assert.rejects(service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head));assert.equal(await service.branch(),'main');
+ await assert.rejects(service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head));assert.equal((await service.context()).branch,'main');
 });
 test('switching branch refreshes existing workspace views and rejects duplicate mutations', async () => {
  let finish;const calls=[];const service={switchBranch:()=>new Promise(resolve=>{finish=resolve;}),context:async()=>({branch:'feature',directory:'/repo'})};
@@ -230,16 +231,22 @@ test('project directory browsing filters files before pagination and returns nav
 
 test('composer branch read handles normal directories, unborn branches, changes and detached HEAD without scanning files', async t => {
   const dir = await fixture(t);
-  assert.equal(await new api.RemoteWorkspaceService(runner, dir).branch(), '');
+  const ordinary = await new api.RemoteWorkspaceService(runner, dir).context();
+  assert.equal(ordinary.branch, ''); assert.equal(ordinary.repositoryRoot, '');
   const repository = await repo(t), service = new api.RemoteWorkspaceService(runner, repository);
-  assert.equal(await service.branch(), 'main');
+  assert.equal((await service.context()).branch, 'main');
   await writeFile(join(repository, 'base'), 'base'); const hash = await commit(repository, 'base');
   await git(repository, 'checkout', '-b', 'feature/compact-composer');
-  assert.equal(await service.branch(), 'feature/compact-composer');
+  assert.equal((await service.context()).branch, 'feature/compact-composer');
   await mkdir(join(repository, "子目录 ' 空间"));
-  assert.equal(await new api.RemoteWorkspaceService(runner, join(repository, "子目录 ' 空间")).branch(), 'feature/compact-composer');
+  const child = await new api.RemoteWorkspaceService(runner, join(repository, "子目录 ' 空间")).context();
+  assert.equal(child.branch, 'feature/compact-composer'); assert.equal(child.repositoryRoot, await realpath(repository));
+  const alias = join(dir, 'alias'); await symlink(repository, alias);
+  assert.equal((await new api.RemoteWorkspaceService(runner, alias).context()).repositoryRoot, child.repositoryRoot);
+  const worktree = join(dir, 'worktree'); await git(repository, 'worktree', 'add', '-b', 'independent', worktree);
+  assert.equal((await new api.RemoteWorkspaceService(runner, worktree).context()).repositoryRoot, await realpath(worktree));
   await git(repository, 'checkout', '--detach', hash);
-  assert.equal(await service.branch(), await git(repository, 'rev-parse', '--short', 'HEAD'));
+  assert.equal((await service.context()).branch, await git(repository, 'rev-parse', '--short', 'HEAD'));
   assert.doesNotMatch(api.branchCommand(repository), /status|diff|log --/);
 });
 
@@ -264,7 +271,7 @@ test('branch refresh deduplicates reads, hides absent branches and preserves ope
 test('composer context resolves home and exact quoted directories without changing the file browser location', async t => {
   const dir = await fixture(t), nested = join(dir, "project ' 中文\nfolder"); await mkdir(nested);
   const service = new api.RemoteWorkspaceService(runner, nested);
-  const context = await service.context(); assert.equal(context.branch, ''); assert.equal(context.directory, (await service.list('', 1)).path);
+  const context = await service.context(); assert.equal(context.branch, ''); assert.equal(context.directory, await realpath((await service.list('', 1)).path));
   const home = await new api.RemoteWorkspaceService(runner, '~/').context(); assert.ok(home.directory.startsWith('/')); assert.equal(home.directory.includes('~'), false);
   const c = new RemoteWorkspaceController(service); c.view.path = 'child'; c.view.resolvedPath = '/old/child'; c.view.filePath = 'child/file.ts';
   await c.refreshBranch(); assert.equal(c.view.rootPath, context.directory); assert.equal(c.view.path, 'child'); assert.equal(c.view.resolvedPath, '/old/child'); assert.equal(c.view.filePath, 'child/file.ts');

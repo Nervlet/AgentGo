@@ -1,4 +1,5 @@
 import { PortForwardingPane } from '../../workspace/components/PortForwardingPane';
+import { ApplicationWorkspace } from '../../../core/application/ApplicationWorkspace';
 import { PortForwardPanelState } from '../../workspace/model/PortForwardPanelState';
 import { CredentialInfo } from '../../../core/credentials/Credential';
 import { RemoteWorkspacePane } from '../../workspace/components/RemoteWorkspacePane';
@@ -22,6 +23,7 @@ export struct ToolWorkspacePane {
   @Prop task: TaskSession;
   @Prop credentials: CredentialInfo[] = [];
   @ObjectLink portForwardDrafts: PortForwardPanelState;
+  workspaceActions?: ApplicationWorkspace;
   @Prop host: HostProfile;
   @Prop paneVisible: boolean = true;
   @Prop terminalFocusTarget: string = '';
@@ -385,7 +387,7 @@ export struct ToolWorkspacePane {
             topReserved: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 96 : 0,
             onManageCredentials: this.onManageWorkspaceCredentials })
             .width('100%').height('100%').visibility(this.activeKind() === 'terminal' || this.activeKind() === 'ports' ? Visibility.Hidden : Visibility.Visible)
-          PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts,
+          PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts, actions: this.workspaceActions,
             backRequest: this.portForwardDrafts.backRequest, onReturnChat: this.onReturnChat })
             .width('100%').height('100%')
             .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 44 : 0 })

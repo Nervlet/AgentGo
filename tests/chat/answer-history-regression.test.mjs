@@ -3,7 +3,7 @@ import test from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 const { mergeAgentHistory, applyAgentEvent, validAgentContent } = loadEts('entry/src/main/ets/core/agent/AgentState.ets');
-const { conversationDisplayMessages: display } = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets');
+const { conversationDisplayMessages: display } = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', { '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets') });
 const attachments = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
 const { projectAgentConversation } = loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': attachments,
   '../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') });

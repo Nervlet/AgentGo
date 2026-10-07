@@ -12,11 +12,11 @@ export function createPhoneMcp(send, scope, servers = []) {
       const client = new McpClient({ name: 'AgentGo', version: '1.0.0', requestTimeoutMs: 60000 });
       connections.push({ client, transport });
       try {
-        if (closed) throw new Error('MCP 已关闭');
+        if (closed) throw new Error('MCP is closed.');
         await client.connect(new StreamableHttpTransport({ url: server.url, fetch: transport.fetch, openGetStream: false, maxMessageBytes: 2 * 1024 * 1024, reconnect: { maxRetries: 0 } }));
         const tools = await client.listTools({ timeoutMs: 15000 });
-        if (closed) throw new Error('MCP 已关闭');
-        if (tools.length > 200) throw new Error('MCP 工具数量超过限制');
+        if (closed) throw new Error('MCP is closed.');
+        if (tools.length > 200) throw new Error('MCP tool count exceeds its limit.');
         const names = new Set();
         for (const tool of tools) {
           if (typeof tool.name !== 'string' || tool.name.length > 160 || !tool.inputSchema || JSON.stringify(tool.inputSchema).length > 32000) continue;
@@ -27,7 +27,7 @@ export function createPhoneMcp(send, scope, servers = []) {
             async call(args, signal) {
               const result = await client.callTool(tool.name, args, { signal, timeoutMs: 60000 });
               const text = JSON.stringify(result);
-              if (text.length > 900000) throw new Error('MCP 返回过大，请缩小查询范围；不要重复修改');
+              if (text.length > 900000) throw new Error('MCP result is too large; narrow the query and do not repeat mutations.');
               return text;
             } });
         }

@@ -40,7 +40,7 @@ export class BuiltinMcpTransport {
       this.#state = 'initialized';
       this.#reply(id, { protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : LATEST_PROTOCOL_VERSION,
         capabilities: { tools: {} }, serverInfo: { name: 'agentgo', version: '1.0.0' },
-        instructions: 'AgentGo 应用能力。目标使用明确 ID；长任务通过返回的 jobId 查询，重连后先核对原任务。' });
+        instructions: 'AgentGo application capabilities. Use explicit target IDs. Query long-running tasks by their returned jobId; after reconnecting, check the original task before submitting again.' });
       return;
     }
     if (this.#state !== 'ready') { this.#reply(id, undefined, { code: -32000, message: 'MCP handshake incomplete' }); return; }
