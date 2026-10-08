@@ -9,19 +9,19 @@ async function managedStatus() {
   const settings = JSON.parse(await fs.readFile(process.env.AGENTGO_NETWORK_PROXY, 'utf8'));
   const config = JSON.parse(await fs.readFile(process.env.AGENTGO_PROXY_CONTROL, 'utf8'));
   const response = await fetch(`http://${config['external-controller']}/proxies/AgentGo`, { headers: { Authorization: `Bearer ${config.secret}` }, signal: AbortSignal.timeout(5000) });
-  if (!response.ok) throw Error('代理状态暂时不可用');
+  if (!response.ok) throw Error('连接状态暂时不可用');
   const group = await response.json();
   return { enabled: settings.enabled, mode: settings.mode, selectedNode: group.now || settings.selectedNode, nodes: group.all || [] };
 }
 
 /** Factory used by AgentGo's explicit built-in extension loader. */
 export function managedNetworkExtension(pi) {
-  pi.registerTool({ name: 'network_proxy_status', label: '网络代理状态', description: 'Read availability, routing mode, and nodes for the Agent-specific network proxy without exposing subscription credentials.', parameters: emptyParameters,
-    async execute() { try { return { content: [{ type: 'text', text: JSON.stringify(await managedStatus()) }], details: {} }; } catch { throw Error('代理状态暂时不可用，请在 App 网络代理设置中检查'); } }
+  pi.registerTool({ name: 'network_proxy_status', label: '网络加速状态', description: 'Read availability, routing mode, and nodes for the Agent-specific network proxy without exposing subscription credentials.', parameters: emptyParameters,
+    async execute() { try { return { content: [{ type: 'text', text: JSON.stringify(await managedStatus()) }], details: {} }; } catch { throw Error('连接状态暂时不可用，请在 App 网络加速设置中检查'); } }
   });
   pi.registerCommand('proxy', { description: 'Read the network proxy state managed by AgentGo.', async handler(_args, ctx) {
-    try { const value = await managedStatus(); ctx.ui.notify(`${value.mode === 'rule' ? '规则分流' : 'Agent 全部代理'} · ${value.selectedNode}`, 'info'); }
-    catch { ctx.ui.notify('代理状态暂时不可用，请在 App 网络代理设置中检查', 'warning'); }
+    try { const value = await managedStatus(); ctx.ui.notify(`${value.mode === 'rule' ? '按规则连接' : '统一使用所选线路'} · ${value.selectedNode}`, 'info'); }
+    catch { ctx.ui.notify('连接状态暂时不可用，请在 App 网络加速设置中检查', 'warning'); }
   } });
 }
 
@@ -39,10 +39,10 @@ export default function networkProxyExtension(pi) {
   }
   pi.on('session_start', activate);
   pi.on('session_shutdown', async () => { restore(); await service.close(); });
-  pi.registerTool({ name: 'network_proxy_status', label: '网络代理状态', description: 'Read the current Pi-specific proxy state without exposing subscription or node credentials.', parameters: emptyParameters,
+  pi.registerTool({ name: 'network_proxy_status', label: '网络加速状态', description: 'Read the current Pi-specific proxy state without exposing subscription or node credentials.', parameters: emptyParameters,
     async execute() { return { content: [{ type: 'text', text: JSON.stringify(await service.status()) }], details: {} }; }
   });
-  pi.registerTool({ name: 'network_proxy_test', label: '测试代理', description: 'Test connectivity through the currently selected proxy node.', parameters: emptyParameters,
+  pi.registerTool({ name: 'network_proxy_test', label: '测试连接', description: 'Test connectivity through the currently selected proxy node.', parameters: emptyParameters,
     async execute() { return { content: [{ type: 'text', text: JSON.stringify(await service.test()) }], details: {} }; }
   });
   pi.registerCommand('proxy', { description: 'Network proxy: status / test / on / off / select <node> / import <absolute YAML path>.', async handler(args, ctx) {

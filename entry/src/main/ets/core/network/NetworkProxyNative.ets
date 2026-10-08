@@ -49,7 +49,7 @@ export class NetworkProxyNative {
   async test(name: string): Promise<NetworkProxyStatus> {
     const result = JSON.parse(await mihomo.testNode(name, 'https://www.gstatic.com/generate_204')) as NativeProxyResult;
     const status = await this.status();
-    if (result.ok === false || result.delay === undefined || result.delay < 0) throw new Error('所选节点连接测试失败');
+    if (result.ok === false || result.delay === undefined || result.delay < 0) throw new Error('所选线路连接测试失败');
     status.nodes = status.nodes.map((node: NetworkProxyNode): NetworkProxyNode =>
       ({ name: node.name, type: node.type, delay: node.name === name ? result.delay! : node.delay }));
     status.message = '连接成功 · ' + Math.round(result.delay) + ' ms';

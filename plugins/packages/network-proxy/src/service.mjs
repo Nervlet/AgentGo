@@ -64,9 +64,9 @@ export class NetworkProxyService {
     if (input.subscriptionUrl !== undefined && input.subscriptionUrl !== this.config.subscriptionUrl && input.subscriptionContent === undefined) next.subscriptionContent = '';
     if (!next.subscriptionContent && next.subscriptionUrl && next.enabled) next.subscriptionContent = await this.download(next.subscriptionUrl);
     const nodes = next.subscriptionContent ? subscriptionNodes(next.subscriptionContent) : [];
-    if (next.enabled && !nodes.length) reject('SUBSCRIPTION_REQUIRED', '请先添加 Mihomo / Clash YAML 节点订阅');
+    if (next.enabled && !nodes.length) reject('SUBSCRIPTION_REQUIRED', '请先添加订阅链接或配置文本');
     if (next.selectedNode && !nodes.some(node => node.name === next.selectedNode)) {
-      if (input.selectedNode && input.selectedNode !== this.config.selectedNode) reject('NODE_NOT_FOUND', '所选节点不在当前订阅中');
+      if (input.selectedNode && input.selectedNode !== this.config.selectedNode) reject('NODE_NOT_FOUND', '所选线路不在当前订阅中');
       next.selectedNode = nodes[0]?.name || '';
     }
     if (!next.selectedNode) next.selectedNode = nodes[0]?.name || '';
@@ -100,7 +100,7 @@ export class NetworkProxyService {
   }
   async download(address) {
     try { const response = await (this.agent ? proxyFetch(address, { dispatcher: this.agent, redirect: 'error', signal: AbortSignal.timeout(20000) }) : this.fetchImpl(address, { redirect: 'error', signal: AbortSignal.timeout(20000) })); return await boundedBody(response, MAX_SUBSCRIPTION_BYTES); }
-    catch (error) { if (error.code?.startsWith('SUBSCRIPTION_')) throw error; reject('SUBSCRIPTION_FETCH_FAILED', '远端无法读取订阅，可在 App 下载后同步或导入 YAML'); }
+    catch (error) { if (error.code?.startsWith('SUBSCRIPTION_')) throw error; reject('SUBSCRIPTION_FETCH_FAILED', '远端无法读取订阅，可从本机复制或粘贴配置文本'); }
   }
   prepare() { return this.serialize(() => this.prepareOwned()); }
   async prepareOwned() {
@@ -112,7 +112,7 @@ export class NetworkProxyService {
     }
   }
   async launch(config, nodes) {
-    if (!this.available()) reject('MIHOMO_MISSING', '远端 Mihomo 内核尚未准备好，请更新远端组件');
+    if (!this.available()) reject('MIHOMO_MISSING', '远端网络组件尚未就绪，请更新远端组件');
     const connection = { port: await freePort(), controllerPort: await freePort(), username: 'agentgo', password: randomBytes(24).toString('hex'), secret: randomBytes(32).toString('hex') };
     while (connection.controllerPort === connection.port) connection.controllerPort = await freePort();
     const directory = path.join(this.directory, 'core-' + randomBytes(8).toString('hex'));
@@ -128,7 +128,7 @@ export class NetworkProxyService {
       for (let attempt = 0; attempt < 60 && !failed && Date.now() < deadline; attempt++) {
         try { const info = await this.api('/version', {}, instance); instance.version = typeof info.version === 'string' ? info.version.slice(0,100) : ''; ready = true; break; } catch { await sleep(100); }
       }
-      if (!ready || failed) reject('MIHOMO_START_FAILED', 'Mihomo 启动失败，请检查内核版本和订阅节点配置');
+      if (!ready || failed) reject('MIHOMO_START_FAILED', '网络组件启动失败，请更新组件或检查连接配置');
       instance.agent = new ProxyAgent(this.proxyUrl(connection));
       return instance;
     } catch (error) { await this.disposeCore(instance); throw error; }
@@ -145,7 +145,7 @@ export class NetworkProxyService {
     return body ? JSON.parse(body) : {};
   }
   select(node) { return this.serialize(async () => {
-    await this.load(); if (typeof node !== 'string' || !this.nodes.some(item=>item.name===node)) reject('NODE_NOT_FOUND', '节点不存在');
+    await this.load(); if (typeof node !== 'string' || !this.nodes.some(item=>item.name===node)) reject('NODE_NOT_FOUND', '线路不存在');
     await this.prepareOwned();
     if (!this.config.enabled || !this.child) reject('PROXY_NOT_READY', '请先启用代理');
     const previous = this.config.selectedNode;
@@ -156,7 +156,7 @@ export class NetworkProxyService {
   }); }
   test(node) { return this.serialize(async () => {
     await this.load(); const selected = node || this.config.selectedNode;
-    if (!this.nodes.some(item=>item.name===selected)) reject('NODE_NOT_FOUND', '节点不存在');
+    if (!this.nodes.some(item=>item.name===selected)) reject('NODE_NOT_FOUND', '线路不存在');
     await this.prepareOwned();
     if (!this.config.enabled || !this.child) reject('PROXY_NOT_READY', '请先启用代理');
     try { const result = await this.api(`/proxies/${encodeURIComponent(selected)}/delay?timeout=4000&url=${encodeURIComponent('https://www.gstatic.com/generate_204')}`); return { node: selected, delay: Number.isFinite(result.delay) ? result.delay : 0, ok: Number.isFinite(result.delay) && result.delay > 0 }; }

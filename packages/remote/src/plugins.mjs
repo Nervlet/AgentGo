@@ -5,7 +5,7 @@ import { fail, RemoteError } from './errors.mjs';
 import { CuratedPluginService } from './curated-plugins.mjs';
 
 export const BUILTIN_PLUGINS = Object.freeze([
-  Object.freeze({ id: 'network-proxy', package: '@agentgo/pi-network-proxy', name: '网络代理', version: '0.1.0', description: 'Mihomo 规则分流，仅用于 Agent 的模型和工具请求', enabled: false, optional: true }),
+  Object.freeze({ id: 'network-proxy', package: '@agentgo/pi-network-proxy', name: '网络加速', version: '0.1.0', description: '为所选设备上的 Agent 请求配置网络线路', enabled: false, optional: true }),
   Object.freeze({ id: 'session-naming', package: '@agentgo/pi-session-naming', name: '会话自动命名', version: '0.1.0', description: '首轮回复后概括标题，由 App 统一控制开关', enabled: true, optional: true, settingsScope: 'app' })
 ]);
 

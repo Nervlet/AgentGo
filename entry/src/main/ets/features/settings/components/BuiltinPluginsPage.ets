@@ -221,7 +221,7 @@ export struct BuiltinPluginsPage {
     const index = this.availableHosts().findIndex((host: HostProfile): boolean => host.id === this.targetId);
     return index >= 0 ? index + 1 : this.targetOptions().length - 1;
   }
-  private scopeText(): string { return this.targetId === 'local' ? '只代理本机 AgentGo 的请求' : '只代理这台机器上 Pi 的请求'; }
+  private scopeText(): string { return this.targetId === 'local' ? '仅用于本机 AgentGo 的网络请求' : '仅用于所选设备上的 Agent 请求'; }
   private dirty(): boolean { return this.loaded && (this.subscriptionUrl.length > 0 || this.subscriptionContent.length > 0); }
   private canOperate(): boolean { return this.targetExists() && this.loaded && this.proxyEnabled && !this.dirty() && !this.externalChanged; }
   private deviceKey(id: string): string {
@@ -355,8 +355,8 @@ export struct BuiltinPluginsPage {
       (['update', 'node', 'test'].includes(action) && (!this.canOperate() || this.editingSubscription))) return false;
     const request = ++this.request; const target = this.targetId; const expected = this.revision;
     this.busy = true; this.error = ''; this.notice = '';
-    this.progress = action === 'save' ? '正在保存订阅与配置…' : action === 'update' ? '正在更新订阅与节点…' :
-      action === 'node' ? '正在切换节点…' : action === 'test' ? '正在测试实际连接…' : '正在应用配置…';
+    this.progress = action === 'save' ? '正在保存订阅与配置…' : action === 'update' ? '正在更新订阅…' :
+      action === 'node' ? '正在切换线路…' : action === 'test' ? '正在测试连接…' : '正在应用配置…';
     try {
       let result: PluginOperationResult;
       if (action === 'save' || action === 'mode') result = await PluginService.configure('network-proxy', target, patch ?? {}, expected);
@@ -386,7 +386,7 @@ export struct BuiltinPluginsPage {
   private async refreshStatus(): Promise<void> {
     if (this.busy || !this.loaded) return;
     const request = ++this.request; const target = this.targetId;
-    this.busy = true; this.error = ''; this.notice = ''; this.progress = '正在刷新代理状态…';
+    this.busy = true; this.error = ''; this.notice = ''; this.progress = '正在刷新连接状态…';
     try {
       const snapshot = await PluginService.get('network-proxy', target, true);
       if (!this.active || this.request !== request) return;
@@ -461,9 +461,9 @@ export struct BuiltinPluginsPage {
     if (!this.subscriptionConfigured) return '未配置订阅';
     if (this.currentStatus.state === 'error') return '需要检查';
     if (!this.proxyEnabled) return '已关闭';
-    return this.currentStatus.state === 'running' ? '代理已启用' : '等待连接';
+    return this.currentStatus.state === 'running' ? '已启用' : '等待连接';
   }
-  private nodeName(): string { return this.currentStatus.node || this.selectedNode || '启用后选择节点'; }
+  private nodeName(): string { return this.currentStatus.node || this.selectedNode || '启用后选择线路'; }
   private feedbackText(): string {
     if (this.busy) return this.progress;
     return this.error || (this.currentStatus.state === 'error' ? this.safeMessage(this.currentStatus.message) : this.notice);
@@ -485,7 +485,7 @@ export struct BuiltinPluginsPage {
     this.recordPageScroll(); this.pluginDetail = id; this.restorePageScroll();
   }
   private pageTitle(): string {
-    if (this.showNetwork) return '网络代理';
+    if (this.showNetwork) return '网络加速';
     if (this.pluginDetail === 'local-linux') return '本机 Linux';
     if (this.pluginDetail === 'web-access') return 'Web Access';
     if (this.pluginDetail === 'browser-use') return 'Browser Use';
@@ -547,8 +547,8 @@ export struct BuiltinPluginsPage {
       .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
   @Builder private networkPluginRow() {
-    SettingsRow({ pluginId: 'network-proxy', rowId: 'proxy-open-config', title: '网络代理',
-      description: this.targetId === 'local' ? '模型请求与资源下载' : '这台机器上的 Pi 请求', status: this.catalogStatus(), tone: this.catalogTone(),
+    SettingsRow({ pluginId: 'network-proxy', rowId: 'proxy-open-config', title: '网络加速',
+      description: this.targetId === 'local' ? '模型请求与资源下载' : '所选设备上的 Agent 请求', status: this.catalogStatus(), tone: this.catalogTone(),
       available: !this.editorStatus().busy, onOpen: () => this.onOpenNetwork() })
   }
   @Builder private targetPicker() {
@@ -561,7 +561,7 @@ export struct BuiltinPluginsPage {
   @Builder private subscriptionEditor() {
     Column({ space: 12 }) {
       Row() {
-        Text(this.source === 'url' ? '订阅链接' : 'Clash / Mihomo 配置').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
+        Text(this.source === 'url' ? '订阅链接' : '配置文本').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
         if (this.subscriptionConfigured) this.iconAction('proxy-cancel-edit', 'close', '取消更换订阅', () => { this.cancelSubscription(); })
       }.width('100%')
@@ -574,14 +574,14 @@ export struct BuiltinPluginsPage {
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeUrl(value); })
       } else {
-        TextArea({ text: this.subscriptionContent, placeholder: '粘贴 Clash / Mihomo YAML 配置' }).id('proxy-subscription-content')
+        TextArea({ text: this.subscriptionContent, placeholder: '粘贴配置文本' }).id('proxy-subscription-content')
           .height(144).fontSize(13).maxLength(524288).borderRadius(9)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeContent(value); })
       }
       Row() {
         Blank().layoutWeight(1)
-        Button(this.source === 'url' ? '使用配置文本' : '使用订阅链接', { type: ButtonType.Normal })
+        Button(this.source === 'url' ? '配置文本' : '订阅链接', { type: ButtonType.Normal })
           .id('proxy-change-source').height(44).padding({ left: 10, right: 10 }).borderRadius(8)
           .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).backgroundColor(Color.Transparent)
           .enabled(this.loaded && !this.busy).onClick(() => { this.changeSource(this.source === 'url' ? 'content' : 'url'); })
@@ -604,13 +604,13 @@ export struct BuiltinPluginsPage {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Toggle({ type: ToggleType.Switch, isOn: this.loaded && this.proxyEnabled }).id('proxy-enabled').width(44).height(28)
           .responseRegion({ x: -6, y: -8, width: 56, height: 44 }).selectedColor(this.accent)
-          .enabled(this.canChangeEnabled()).accessibilityText('启用网络代理，' + this.connectionHint())
+          .enabled(this.canChangeEnabled()).accessibilityText('启用网络加速，' + this.connectionHint())
           .onChange((value: boolean) => { this.changeEnabled(value); })
       }.width('100%').constraintSize({ minHeight: 56 }).padding({ top: 4, bottom: 14 })
       if (this.loaded && this.subscriptionConfigured) {
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         Row({ space: 4 }) {
-          Text('当前节点').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text('当前线路').fontSize(12).fontColor($r('app.color.text_secondary'))
           if (this.currentStatus.nodes.length > 0) {
             Select(this.nodeOptions()).id('proxy-node').height(44).layoutWeight(1).selected(this.nodeIndex()).value(this.nodeName())
               .font({ size: 13 }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
@@ -624,7 +624,7 @@ export struct BuiltinPluginsPage {
           }
         }.width('100%').constraintSize({ minHeight: 50 }).padding({ top: 4 })
         Row() {
-          Text(this.currentStatus.nodes.length > 0 ? this.currentStatus.nodes.length + ' 个节点可用' : '')
+          Text(this.currentStatus.nodes.length > 0 ? this.currentStatus.nodes.length + ' 条可用线路' : '')
             .fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
           this.textAction('proxy-test', '测试连接', () => { this.perform('test'); }, () => this.canOperate() && !this.editingSubscription)
           this.iconAction('proxy-refresh-status', 'refresh', '刷新连接状态', () => { this.refreshStatus(); })
@@ -637,7 +637,7 @@ export struct BuiltinPluginsPage {
       Row({ space: 10 }) {
         WorkbenchIcon({ name: 'link', iconSize: 17, color: $r('app.color.text_secondary') })
         Column({ space: 4 }) {
-          Text('订阅').fontSize(13).fontColor($r('app.color.text_primary'))
+          Text('连接配置').fontSize(13).fontColor($r('app.color.text_primary'))
           Text(this.source === 'url' ? '订阅链接已保存' : '使用配置文本').fontSize(11).fontColor($r('app.color.text_muted'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.source === 'url') this.iconAction('proxy-update', 'refresh', '更新订阅', () => { this.perform('update'); }, () => this.canOperate())
@@ -646,12 +646,12 @@ export struct BuiltinPluginsPage {
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       Row({ space: 8 }) {
         Text('连接策略').fontSize(13).fontColor($r('app.color.text_primary'))
-        Select([{ value: '规则分流' }, { value: '全部代理' }]).id('proxy-mode').layoutWeight(1).height(44)
-          .selected(this.mode === 'rule' ? 0 : 1).value(this.mode === 'rule' ? '规则分流' : '全部代理')
+        Select([{ value: '按规则连接' }, { value: '统一使用所选线路' }]).id('proxy-mode').layoutWeight(1).height(44)
+          .selected(this.mode === 'rule' ? 0 : 1).value(this.mode === 'rule' ? '按规则连接' : '统一使用所选线路')
           .font({ size: 13 }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
           .enabled(!this.busy).onSelect((index: number) => { this.changeMode(index); })
       }.width('100%').constraintSize({ minHeight: 56 })
-      Text(this.mode === 'rule' ? '国内常用服务直连，其余 Agent 请求走代理' : '全部 Agent 请求走代理，内网仍然直连')
+      Text(this.mode === 'rule' ? '按规则选择直连或所选线路' : '适用请求均使用所选线路，内网地址保持直连')
         .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: 12 })
     }.id('proxy-preferences-card').width('100%').padding({ top: 8, bottom: 8 }).alignItems(HorizontalAlign.Start)
   }

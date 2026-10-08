@@ -182,13 +182,13 @@ func validateFields(value any, depth int) bool {
 }
 func parseNodes(content string) (*nodeSet, error) {
 	if len(content) == 0 || len(content) > maxSubscription {
-		return nil, errors.New("请导入不超过 512 KiB 的 Mihomo / Clash YAML 节点订阅")
+		return nil, errors.New("请填写配置内容，大小不超过 512 KiB")
 	}
 	var document struct {
 		Proxies []map[string]any `yaml:"proxies"`
 	}
 	if yaml.Unmarshal([]byte(content), &document) != nil || len(document.Proxies) == 0 || len(document.Proxies) > 1000 {
-		return nil, errors.New("订阅需要包含 1 至 1000 个 proxies 节点")
+		return nil, errors.New("配置需要包含 1 至 1000 条可用线路")
 	}
 	set := &nodeSet{nodes: make(map[string]MC.Proxy), info: []nodeInfo{}}
 	failed := true
@@ -204,20 +204,20 @@ func parseNodes(content string) (*nodeSet, error) {
 		host, _ := node["server"].(string)
 		port, portOK := node["port"].(int)
 		if !textSafe(name) || name == "DIRECT" || name == "REJECT" || name == "GLOBAL" || name == "AgentGo" || set.nodes[name] != nil {
-			return nil, errors.New("订阅存在无效、重复或保留的节点名称")
+			return nil, errors.New("订阅存在无效、重复或保留的线路名称")
 		}
 		if !allowed[kind] {
-			return nil, errors.New("本机订阅包含暂不支持的节点类型")
+			return nil, errors.New("本机订阅包含暂不支持的线路类型")
 		}
 		if host == "" || len(host) > 253 || strings.ContainsAny(host, " /\\\t\r\n\x00") || !portOK || port < 1 || port > 65535 {
-			return nil, errors.New("订阅节点服务器或端口无效")
+			return nil, errors.New("订阅线路服务器或端口无效")
 		}
 		if !validateFields(node, 0) {
-			return nil, errors.New("订阅节点含有不支持的本地插件或文件配置")
+			return nil, errors.New("订阅线路含有不支持的本地插件或文件配置")
 		}
 		proxy, err := adapter.ParseProxy(node)
 		if err != nil {
-			return nil, errors.New("订阅节点参数无效，请检查订阅格式")
+			return nil, errors.New("订阅线路参数无效，请检查订阅格式")
 		}
 		set.nodes[name] = proxy
 		set.info = append(set.info, nodeInfo{name, kind, -1})
@@ -333,7 +333,7 @@ func (m *manager) selectNode(name string) (snapshot, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.set == nil || m.set.nodes[name] == nil {
-		return snapshot{}, errors.New("所选节点不在当前订阅中")
+		return snapshot{}, errors.New("所选线路不在当前订阅中")
 	}
 	m.selected = name
 	return m.snapshotLocked(false), nil
@@ -505,7 +505,7 @@ func (m *manager) test(name, target string) (any, error) {
 	set := m.set
 	if set == nil || set.nodes[name] == nil {
 		m.mu.Unlock()
-		return nil, errors.New("所选节点不在当前订阅中")
+		return nil, errors.New("所选线路不在当前订阅中")
 	}
 	proxy := set.nodes[name]
 	set.refs.Add(1)

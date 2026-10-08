@@ -137,7 +137,7 @@ export class NetworkProxyRuntime {
         status = await current.native.test(state.node);
       } else {
         const result = await current.remote.request(current.host(target), 'plugins.test', { pluginId: 'network-proxy' });
-        if (!result.ok || result.delay === undefined || result.delay < 0) throw new Error('所选节点连接测试失败');
+        if (!result.ok || result.delay === undefined || result.delay < 0) throw new Error('所选线路连接测试失败');
         status = current.remoteStatus(await current.remote.request(current.host(target), 'plugins.status', { pluginId: 'network-proxy' }));
         status.nodes = status.nodes.map((value: NetworkProxyNode): NetworkProxyNode =>
           ({ name: value.name, type: value.type, delay: value.name === result.node ? result.delay! : value.delay }));
@@ -277,13 +277,13 @@ export class NetworkProxyRuntime {
       throw new Error('配置保存失败，已恢复原代理配置');
     }
     this.configs.set(target, next); if (target === 'local') this.localReady = true;
-    status.message = next.enabled ? (refresh ? '订阅已更新' : '配置已保存，代理已启用') : '配置已保存，代理已停用';
+    status.message = next.enabled ? (refresh ? '订阅已更新' : '配置已保存，网络加速已启用') : '配置已保存，网络加速已关闭';
     return this.publish(target, status);
   }
   private async select(target: string, name: string): Promise<NetworkProxyStatus> {
     this.assertLocalIdle(target);
     const old = await this.loadConfig(target);
-    if (!old.enabled || !name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error('请选择有效的代理节点');
+    if (!old.enabled || !name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error('请选择有效线路');
     if (target === 'local') await this.ensureLocal();
     const previous = target === 'local' ? (await this.native.status()).node :
       (await this.remote.request(this.host(target), 'plugins.status', { pluginId: 'network-proxy' })).selectedNode ?? '';
@@ -296,9 +296,9 @@ export class NetworkProxyRuntime {
         if (target === 'local') await this.native.select(previous);
         else await this.remote.request(this.host(target), 'plugins.select', { pluginId: 'network-proxy', node: previous });
       }
-      throw new Error('节点选择保存失败，请重试');
+      throw new Error('线路选择保存失败，请重试');
     }
-    this.configs.set(target, next); status.message = '节点已切换，后续连接生效';
+    this.configs.set(target, next); status.message = '线路已切换，后续连接生效';
     return this.publish(target, status);
   }
 }

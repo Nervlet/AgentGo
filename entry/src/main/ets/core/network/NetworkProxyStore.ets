@@ -70,7 +70,7 @@ export class NetworkProxyStore {
         if (end < text.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
         const id = 'network-proxy-' + targetId + '-' + chunks.length;
         const sealed = await this.cipher.seal(id, text.slice(offset, end));
-        chunks.push({ info: { id, name: '网络代理', kind: 'pluginToken', algorithm: '', fingerprint: '',
+        chunks.push({ info: { id, name: '网络加速', kind: 'pluginToken', algorithm: '', fingerprint: '',
           publicKey: '', encryptedKey: false, createdAt: Date.now() }, nonce: sealed.nonce, ciphertext: sealed.ciphertext });
         offset = end;
         if (chunks.length > MAX_CHUNKS) throw new Error('代理配置文件过大');

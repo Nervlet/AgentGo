@@ -16,8 +16,8 @@ export class PluginTarget {
 }
 export class BuiltinPluginSummary {
   id: string = 'network-proxy';
-  name: string = '网络代理';
-  description: string = '为本机 AgentGo 或指定 SSH 机器上的 Pi 配置应用内网络代理';
+  name: string = '网络加速';
+  description: string = '为模型请求与资源下载配置网络线路';
   targets: PluginTarget[] = [];
 }
 export class PluginSnapshot {
@@ -59,8 +59,8 @@ export class PluginService {
     PluginService.hosts.filter((host: HostProfile): boolean => !host.removed).forEach((host: HostProfile): void => {
       targets.push({ targetId: host.id, name: host.name, kind: 'ssh' });
     });
-    const plugins: BuiltinPluginSummary[] = [{ id: 'network-proxy', name: '网络代理',
-      description: '为本机 AgentGo 或指定 SSH 机器上的 Pi 配置应用内网络代理', targets }];
+    const plugins: BuiltinPluginSummary[] = [{ id: 'network-proxy', name: '网络加速',
+      description: '为模型请求与资源下载配置网络线路', targets }];
     plugins.push({ id: 'session-naming', name: '会话自动命名', description: '默认开启，首轮回复后生成简短标题；统一作用于全局和项目会话',
       targets: [{targetId: 'local', name: '全部会话 · App 统一设置', kind: 'app'}] });
     plugins.push({ id: 'local-linux', name: '本机 Linux', description: '默认开启，按需下载 Linux 环境，在手机运行命令并读写手机工作区',
@@ -106,7 +106,7 @@ export class PluginService {
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => {
       if (patch.noSandbox !== undefined ||
         Object.keys(patch).some((key: string): boolean => !['enabled', 'mode', 'subscriptionUrl', 'subscriptionContent', 'selectedNode', 'reuseLocalSubscription', 'noSandbox'].includes(key)))
-        throw new NetworkProxyOperationError('INVALID_ARGUMENT', '网络代理配置包含其他插件的字段');
+        throw new NetworkProxyOperationError('INVALID_ARGUMENT', '网络加速配置包含其他插件的字段');
       const network: NetworkProxyPatch = { enabled: patch.enabled, mode: patch.mode, subscriptionUrl: patch.subscriptionUrl,
         subscriptionContent: patch.subscriptionContent, selectedNode: patch.selectedNode, reuseLocalSubscription: patch.reuseLocalSubscription };
       return NetworkProxyRuntime.configurePatch(targetId, network, PluginService.parseRevision(expectedRevision));

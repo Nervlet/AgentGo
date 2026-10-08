@@ -62,7 +62,7 @@ export const SETTINGS_GROUPS: SettingsNavigationGroup[] = [
     { category: 'accounts', icon: 'agent', title: '模型服务', description: 'API Key 与 ChatGPT 账号授权' },
     { category: 'agents', icon: 'file', title: 'AGENTS.md', description: '管理本机和 SSH 机器的通用指令' },
     { category: 'mcp', icon: 'settings', title: 'MCP 服务', description: '连接外部工具，按需发现和调用' },
-    { category: 'plugins', icon: 'settings', title: '插件', description: '网络代理与可选扩展' }
+    { category: 'plugins', icon: 'settings', title: '插件', description: '网络加速与可选扩展' }
   ] },
   { title: '通用', items: [
     { category: 'terminal', icon: 'palette', title: 'App 外观', description: '主题、界面缩放与终端字体' },
