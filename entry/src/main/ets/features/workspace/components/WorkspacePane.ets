@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { CredentialInfo } from '../../../core/credentials/Credential';
@@ -7,7 +8,7 @@ import { SshConnectionPane } from '../../connections/components/SshConnectionPan
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { WorkspaceRuntime, WorkspaceHandle } from '../service/WorkspaceRuntime';
 import { WorkspaceView, emptyWorkspaceView } from '../service/WorkspaceController';
-import { RemoteEntry, GitChange, GitCommit, DiffLine, displayPath, fileLanguage, lineDiff, parentPath } from '../model/WorkspaceModels';
+import { RemoteEntry, GitChange, GitCommit, DiffLine, DiffScope, diffScopeLabel, displayPath, fileLanguage, lineDiff, parentPath } from '../model/WorkspaceModels';
 import { RemoteCodeView } from './RemoteCodeView';
 import { RemoteDiffPreview } from './RemoteDiffPreview';
 import { RemoteReadState } from './RemoteReadState';
@@ -23,6 +24,8 @@ import { FormAction } from '../../../shared/components/FormAction';
 
 @Component
 export struct WorkspacePane {
+  @Prop @Watch('syncTurnContext') taskId: string = '';
+  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error('请先连接会话'); };
   @Prop @Watch('attach') workspaceId: string = '';
   @Prop @Watch('attach') directory: string = '';
   @Prop @Watch('attach') host: HostProfile | undefined = undefined;
@@ -64,6 +67,7 @@ export struct WorkspacePane {
     try {
       const handle = WorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext, this.host, this.workspaceId, this.directory);
       this.handle = handle;
+      this.syncTurnContext();
       this.detachView = handle.controller.subscribe((view: WorkspaceView) => { this.view = view; });
       this.detachConnection = handle.connection.subscribe((state: SshConnectionState) => {
         this.connection = state;
@@ -80,6 +84,12 @@ export struct WorkspacePane {
     } catch (error) { this.attachError = (error as Error).message; }
   }
   private async loadCredentials(): Promise<void> { try { this.credentials = await CredentialRuntime.vault().list(); } catch (_) { this.credentials = []; } }
+  private syncTurnContext(): void {
+    const taskId = this.taskId;
+    if (!taskId) return;
+    this.handle?.controller.setTurnContext(taskId, (turnId?: string, path?: string): Promise<AgentTurnChanges> => this.onReadChanges(taskId, turnId, path));
+    if (this.visible && this.kind === 'diff') this.handle?.controller.activate('diff');
+  }
   private activate(): void {
     ChatTextSelection.dismiss();
     if (this.visible && this.foreground) {
@@ -104,8 +114,13 @@ export struct WorkspacePane {
     return this.view.entries.filter((entry: RemoteEntry) => (this.hidden || !entry.name.startsWith('.')) && entry.name.toLowerCase().includes(this.query.toLowerCase()));
   }
   private changeLabel(change: GitChange): string {
-    const scope = change.scope === 'staged' ? '已暂存' : change.scope === 'untracked' ? '未跟踪' : change.scope === 'commit' ? '' : '未暂存';
-    return (change.status === 'U' ? '冲突 · ' : '') + scope + (change.previousPath ? ' · 原 ' + displayPath(change.previousPath) : '');
+    const notes: string[] = [];
+    if (change.status === 'U') notes.push('冲突');
+    if (change.scope === 'untracked') notes.push('未跟踪');
+    if (change.previousPath) notes.push('原 ' + displayPath(change.previousPath));
+    if (change.binary) notes.push('二进制');
+    else if (change.added !== undefined && change.removed !== undefined) notes.push('+' + change.added + ' −' + change.removed);
+    return notes.join(' · ');
   }
   private time(timestamp: number): string { return new Date(timestamp * 1000).toLocaleString(); }
   @Builder private icon(name: string, label: string, id: string, action: () => void) {
@@ -117,17 +132,28 @@ export struct WorkspacePane {
     Text(message).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary')).padding(12).width('100%')
   }
   @Builder private changesHeader() {
-    Row() {
-      if (this.view.change) this.icon('chevron-left', '返回列表', 'remote-back', () => this.handle?.controller.closeChange())
-      Text(displayPath(this.view.change && !this.wide() ? this.view.change.path :
-        (this.view.branch || '工作区') + ' · ' + this.view.changes.length + ' 项改动'))
-        .fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1).padding({ left: this.view.change ? 0 : 10 })
-      if (this.view.changesLoading) {
-        LoadingProgress().width(18).height(18).margin({ right: 5 })
+    Column() {
+      Row({ space: 4 }) {
+        if (this.view.change) this.icon('chevron-left', '返回文件列表', 'remote-back', () => this.handle?.controller.closeChange())
+        Select([{ value: '本轮修改' }, { value: '全部未提交' }, { value: '未暂存' }, { value: '已暂存' }])
+          .id('diff-scope-selector').selected(['current_turn', 'uncommitted', 'unstaged', 'staged'].indexOf(this.view.diffScope))
+          .value(diffScopeLabel(this.view.diffScope)).font({ size: 12 }).fontColor($r('app.color.text_primary'))
+          .backgroundColor(Color.Transparent).height(44).layoutWeight(1).accessibilityText('Diff 查看范围')
+          .onSelect((index: number) => {
+            const scopes: DiffScope[] = ['current_turn', 'uncommitted', 'unstaged', 'staged'];
+            this.handle?.controller.selectDiffScope(scopes[index]);
+          })
+        if (this.view.changesLoading) LoadingProgress().width(18).height(18)
+        else if (this.widthValue - this.topReserved >= 320) {
+          Text(String(this.view.changes.length) + ' 个文件').fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
+        }
+        this.icon('refresh', '刷新差异', 'remote-refresh', () => this.refresh())
+      }.width('100%').constraintSize({ minHeight: 44 }).padding({ right: this.topReserved })
+      if (this.view.change && !this.wide()) {
+        Text(displayPath(this.view.change.path)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').padding({ left: 12, right: 12, bottom: 8 })
       }
-      this.icon('refresh', '刷新当前工具', 'remote-refresh', () => this.refresh())
-    }.width('100%').height(44).padding({ right: this.topReserved })
+    }.width('100%')
       .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
   }
   private async localFileAction(action: string): Promise<void> {
@@ -460,7 +486,7 @@ export struct WorkspacePane {
                 .maxLines(2).padding({ left: 10, right: 8, top: 6, bottom: 6 }).width('100%')
             }
             if (this.view.changesError || this.view.changes.length === 0) {
-              ListItem() { RemoteReadState({ loading: this.view.changesLoading, error: this.view.changesError, empty: '工作区干净，没有未提交的改动',
+              ListItem() { RemoteReadState({ loading: this.view.changesLoading, error: this.view.changesError, empty: '此范围内没有改动',
                 onRetry: () => this.handle?.controller.status() }) }
             }
               ForEach(this.view.changes, (change: GitChange) => {
@@ -470,9 +496,10 @@ export struct WorkspacePane {
         }.width(this.listWidth(!!this.view.change)).height('100%').visibility(this.wide() || !this.view.change ? Visibility.Visible : Visibility.None).clip(true)
         Column() {
           if (this.view.change) {
-            if (this.wide()) this.note(displayPath(this.view.change.path) + ' · ' + this.changeLabel(this.view.change))
+            if (this.wide()) this.note(displayPath(this.view.change.path) + (this.changeLabel(this.view.change) ? ' · ' + this.changeLabel(this.view.change) : ''))
             RemoteDiffPreview({ lines: this.view.diff, loading: this.view.diffLoading, error: this.view.diffError, identity: this.view.change.id,
-              onRetry: () => { if (this.view.change) this.handle?.controller.openChange(this.view.change); } }).layoutWeight(1)
+              empty: this.view.change.status ? '没有可显示的文本差异' : '此文件在所选范围内没有改动',
+              onRetry: () => { if (this.view.changesError) this.handle?.controller.status(); else if (this.view.change) this.handle?.controller.openChange(this.view.change); } }).layoutWeight(1)
           } else this.note('选择改动文件查看 Diff')
         }.width(this.detailWidth(!!this.view.change)).height('100%').visibility(this.wide() || !!this.view.change ? Visibility.Visible : Visibility.None)
           .border({ width: { left: this.wide() ? 0.5 : 0 }, color: $r('app.color.divider_color') }).clip(true)

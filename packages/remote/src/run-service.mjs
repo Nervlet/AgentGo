@@ -168,7 +168,7 @@ export class RunService {
       if (message.type === 'event') {
         if (!['message.delta','message.completed','message.user','message.context','tool.started','tool.output','tool.completed','session.activity','session.usage'].includes(message.eventType)) return;
         this.store.append(sessionId,running.runId,message.eventType,message.data);
-      } else if(message.type==='replaced'){
+      } else if(message.type==='replaced'||message.type==='history'){
         const page=this.store.snapshot(sessionId);
         this.store.append(sessionId,running.runId,'session.history',{messages:page.messages,history:page.history});
       } else if(message.type==='queue'){

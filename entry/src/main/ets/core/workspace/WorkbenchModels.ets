@@ -1,13 +1,14 @@
 import { TaskAttachment } from './TaskAttachment';
 import { SetupDraft } from './Onboarding';
 import { HostProfile } from '../ssh/HostProfile';
-import { AgentContentBlock, AgentMessageStatus, AgentImageInput } from '../agent/AgentProtocol';
+import { AgentContentBlock, AgentMessageStatus, AgentImageInput, AgentTurnChanges } from '../agent/AgentProtocol';
 
 export const CURRENT_WORKBENCH_VERSION: number = 5;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
 export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'ports';
 
 export interface ChatMessage {
+  turnChanges?: AgentTurnChanges;
   id: string;
   role: 'user' | 'assistant';
   text: string;

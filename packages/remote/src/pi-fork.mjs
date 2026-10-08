@@ -3,6 +3,7 @@ import path from 'node:path';
 import { loadPi } from './pi-adapter.mjs';
 import { privateDirectory } from './paths.mjs';
 import { fail, identifier } from './errors.mjs';
+import { TURN_CHANGES_TYPE } from './turn-changes.mjs';
 
 function userText(message) {
   const content = message.content;
@@ -102,6 +103,8 @@ export async function forkPiSession({ sourceDir, targetDir, cwd, entryId }, { lo
       for (const entry of [header, ...retained]) fs.writeFileSync(fd, JSON.stringify(entry) + '\n');
       fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
+    if (retained.some(entry => entry.type === 'custom' && entry.customType === TURN_CHANGES_TYPE && entry.data.state === 'completed'))
+      fs.cpSync(path.join(source, 'changes.git'), path.join(target, 'changes.git'), {recursive:true});
     fs.renameSync(pendingFile, sessionFile);
   } catch (error) {
     try { fs.unlinkSync(pendingFile); } catch {}

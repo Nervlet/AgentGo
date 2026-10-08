@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fail, identifier} from './errors.mjs';
-import {contentText,conversationImageRefs} from './conversation-content.mjs';
+import {contentText,toolResultText,conversationImageRefs} from './conversation-content.mjs';
 import {normalizedDiff} from './tool-diff.mjs';
+import {TurnChangeStore, TURN_CHANGES_TYPE} from './turn-changes.mjs';
 
 export const HISTORY_PAGE_BYTES = 512 * 1024;
 export const HISTORY_PAGE_SIZE = 40;
@@ -44,9 +45,10 @@ export class PiHistory {
   constructor(directory, cwd, {resizeImage = resizePreview} = {}) {
     this.directory = path.join(directory, 'pi'); this.cwd = cwd;
     this.file = ''; this.offset = 0; this.entries = new Map(); this.branch = [];
-    this.messages = []; this.results = new Map(); this.runId = ''; this.identity = '';
+    this.messages = []; this.results = new Map(); this.nestedCalls = new Set(); this.runId = ''; this.identity = '';
     this.navigation = []; this.revision = 'empty';
     this.imagePreviews = new Map(); this.resizeImage = resizeImage;
+    this.turns = new Map(); this.changeStore = new TurnChangeStore(directory, cwd);
   }
   sync() {
     if (!fs.existsSync(this.directory)) return;
@@ -57,7 +59,7 @@ export class PiHistory {
     const identity = `${candidate.stat.dev}:${candidate.stat.ino}`;
     if (candidate.file !== this.file || this.identity !== identity || candidate.stat.size < this.offset) {
       this.file = candidate.file; this.identity = identity; this.offset = 0;
-      this.entries.clear(); this.branch = []; this.messages = []; this.results.clear(); this.runId = '';
+      this.entries.clear(); this.branch = []; this.messages = []; this.results.clear(); this.nestedCalls.clear(); this.runId = '';
       this.navigation = []; this.revision = 'empty';
       this.imagePreviews.clear();
     }
@@ -87,7 +89,10 @@ export class PiHistory {
           const ref = {id:entry.id, parentId:entry.parentId, type:entry.type, role:entry.message?.role,
             offset, length:bytes.length, timestamp:entry.timestamp,
             toolCallId:entry.message?.toolCallId, toolIds:entry.message?.role==='assistant'&&Array.isArray(entry.message.content)?entry.message.content.filter(block=>block.type==='toolCall').map(block=>block.id):[],
+            nestedIds:entry.message?.nestedCalls?.calls.map(call=>call.id) ?? [],
             preview: ['user', 'assistant'].includes(entry.message?.role) ? navigationText(entry.message.content) : '',
+            changes:entry.type === 'custom' && entry.customType === TURN_CHANGES_TYPE ?
+              {turnId:entry.data.turnId, root:entry.data.root, state:entry.data.state, fileCount:entry.data.files.length, files:[], ...(entry.data.error ? {error:entry.data.error} : {})} : undefined,
             runId:entry.type === 'custom' && entry.customType === 'agentgo.run' ? entry.data?.runId : undefined};
           this.entries.set(entry.id, ref); leaf = ref;
         }
@@ -98,16 +103,27 @@ export class PiHistory {
     if (!leaf) return;
     const branch = []; let current = leaf;
     while (current) { branch.push(current); current = this.entries.get(current.parentId); }
-    this.branch = branch.reverse(); this.messages = []; this.results = new Map();
-    let runId = '', explicitRun=false; const toolOwners=new Map();
+    this.branch = branch.reverse(); this.messages = []; this.results = new Map(); this.nestedCalls.clear();
+    let runId = '', turnId = '', explicitRun=false; const toolOwners=new Map();
+    this.turns.clear(); const lastAssistants = new Map();
     for (const ref of this.branch) {
       if (ref.runId) {runId = ref.runId;explicitRun=true;}
+      if (ref.changes) this.turns.set(ref.changes.turnId, ref);
       if (ref.type !== 'message') continue;
+      if (ref.role === 'user') turnId = ref.id;
+      ref.turnId = turnId; ref.turnChanges = undefined;
+      if (ref.role === 'assistant') lastAssistants.set(turnId, ref);
       // Plain Pi sessions (including existing histories) need no AgentGo metadata.
       if (!explicitRun && ref.role === 'user') runId = 'pi-' + ref.id;
       ref.effectiveRunId = runId || 'pi-history';
       if (ref.role === 'user' || ref.role === 'assistant') {this.messages.push(ref);for(const id of ref.toolIds)toolOwners.set(id,ref.id);}
-      else if (ref.role === 'toolResult') this.results.set(toolOwners.get(ref.toolCallId)+':'+ref.toolCallId, ref);
+      else if (ref.role === 'toolResult') {
+        this.results.set(toolOwners.get(ref.toolCallId)+':'+ref.toolCallId, ref);
+        for (const id of ref.nestedIds) this.nestedCalls.add(ref.effectiveRunId + ':' + id);
+      }
+    }
+    for (const [id, ref] of lastAssistants) {
+      ref.turnChanges = this.turns.get(id)?.changes;
     }
     this.runId = runId;
     this.revision = createHash('sha256').update(this.identity + ':' + leaf.id).digest('hex');
@@ -159,6 +175,18 @@ export class PiHistory {
       return JSON.parse(bytes.toString('utf8'));
     } finally { fs.closeSync(fd); }
   }
+  async changes({turnId, path: filePath, activeRunId = null, offset, limit} = {}) {
+    this.sync();
+    const selected = turnId || this.messages.findLast(ref => ref.role === 'user')?.id;
+    const user = this.messages.find(ref => ref.role === 'user' && ref.id === selected);
+    if (!user) fail('TURN_NOT_FOUND', '此轮消息不在当前会话分支中');
+    const ref = this.turns.get(selected);
+    if (!ref) return {turnId:selected, root:this.cwd, state:'unavailable', fileCount:0, files:[], error:'此轮未记录文件快照'};
+    const record = this.read(ref).data;
+    if (record.state === 'running' && user.effectiveRunId !== activeRunId)
+      return {turnId:selected, root:record.root, state:'unavailable', fileCount:0, files:[], error:'本轮结束前未保存完整文件快照'};
+    return this.changeStore.read(record, filePath, {offset, limit});
+  }
   project(ref, activeRunId = null) {
     const entry = this.read(ref), raw = entry.message;
     const values = typeof raw.content === 'string' ? [{type:'text', text:raw.content}] : raw.content ?? [];
@@ -179,7 +207,8 @@ export class PiHistory {
         ...(diff ? {diff:{...diff, patch:''}} : {})},...conversationImageRefs(output?.content,result?.id,block.id)];
     });
     return {id:'pi-' + ref.id, piEntryId:ref.id, role:raw.role, text:contentText(content), content,
-      runId:ref.effectiveRunId, createdAt:entry.timestamp,
+      runId:ref.effectiveRunId, createdAt:entry.timestamp, ...(ref.turnChanges ? {turnChanges:ref.turnChanges.state === 'running' && ref.effectiveRunId !== activeRunId ?
+        {...ref.turnChanges, state:'unavailable', error:'本轮结束前未保存完整文件快照'} : ref.turnChanges} : {}),
       ...(raw.role === 'assistant' ? {status:raw.stopReason === 'error' ? 'failed' : raw.stopReason === 'aborted' ? 'interrupted' : 'completed',
         ...(raw.errorMessage ? {error:raw.errorMessage} : {})} : {})};
   }
@@ -244,7 +273,7 @@ export class PiHistory {
         diff = !output?.isError ? normalizedDiff(output?.details?.agentgoDiff) : undefined;
         if (field === 'input') text = JSON.stringify(block.arguments ?? {}, null, 2);
         else if (field === 'diff') text = diff?.patch ?? '';
-        else if (field === 'output') text = contentText(output?.content);
+        else if (field === 'output') text = toolResultText(output);
         else fail('INVALID_ARGUMENT', '工具内容字段无效');
       } else if (block.type === 'image') { text = block.data; mimeType = block.mimeType; }
       else text = block.text ?? block.thinking ?? '';

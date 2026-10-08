@@ -1457,6 +1457,32 @@ test('detail cursor must advance by the returned text length',async()=>{
  await h.runtime.connect(task,host);await assert.rejects(h.runtime.readDetail(task.id,'entry:0','output',0),/内容响应无效/);
 });
 
+test('turn file pagination pins the first user entry and does not alter the transcript', async () => {
+ const files = Array.from({length:405}, (_, i) => ({path:'file-' + i, previousPath:'', status:'M', added:1, removed:1, binary:false}));
+ const h = harness({featureRequest:async (method, params) => {
+  if (method !== 'session.changes') return;
+  if (params.offset) assert.equal(params.turnId, 'selected-turn');
+  const page = files.slice(params.offset, params.offset + params.limit), nextOffset = params.offset + page.length;
+  return {changes:{turnId:'selected-turn', root:'/project', state:'completed', fileCount:files.length, files:page, nextOffset, hasMore:nextOffset < files.length}};
+ }});
+ await h.runtime.connect(task, host); const before = h.runtime.view(task.id).snapshot;
+ const result = await h.runtime.readChanges(task.id);
+ assert.deepEqual(normalize(result.files), files); assert.equal(result.turnId, 'selected-turn');
+ assert.equal(h.calls.filter(call => call.method === 'session.changes').length, 2);
+ assert.equal(h.runtime.view(task.id).snapshot, before); assert.equal(h.keyReads(), 0);
+});
+
+test('turn file replies stop on non-progressing pages and discarded connections', async () => {
+ const change = {turnId:'turn', root:'/project', state:'completed', fileCount:5, files:[], nextOffset:0, hasMore:true};
+ const h = harness({featureRequest:async method => method === 'session.changes' ? {changes:change} : undefined});
+ await h.runtime.connect(task, host); await assert.rejects(h.runtime.readChanges(task.id), /分页无效/);
+ let release;
+ const other = harness({featureRequest:async method => method === 'session.changes' ? new Promise(resolve => {release = resolve;}) : undefined});
+ await other.runtime.connect(task, host); const pending = other.runtime.readChanges(task.id); await new Promise(setImmediate);
+ other.runtime.disconnect(task.id); release({changes:{...change, fileCount:0, hasMore:false}});
+ await assert.rejects(pending, /连接已变化/);
+});
+
 
 test('desktop refresh reads one authoritative snapshot without creating connections or replaying queued operations', async () => {
   const h = harness();

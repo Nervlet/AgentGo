@@ -2,7 +2,7 @@ import { util } from '@kit.ArkTS';
 import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
 import { WorkspaceFileSource } from './WorkspaceBackend';
 import { GitBranchChoice, GitBranchChoices, WorkspaceContext } from '../../../core/workspace/WorkspaceBranches';
-import { RemoteDirectorySource, RemoteDirectory, RemoteEntry, RemoteFile, GitStatus, GitHistory, GitChange, GitCommit,
+import { RemoteDirectorySource, RemoteDirectory, RemoteEntry, RemoteFile, GitStatus, GitHistory, GitChange, GitCommit, DiffScope,
   parseStatus, parseCommitFiles, parseLog } from '../model/WorkspaceModels';
 
 export { GitBranchChoice, GitBranchChoices } from '../../../core/workspace/WorkspaceBranches';
@@ -70,10 +70,13 @@ export function switchBranchCommand(directory: string, ref: string, currentRef: 
     '[ -z "$dirty" ] || { printf "工作目录有未提交的修改，请先提交或自行处理后再切换分支"; exit 1; }\n' +
     GIT + 'switch --no-overwrite-ignore --no-recurse-submodules --no-guess ' + (remote ? '--track ' : '') + '-- ' + shellQuote(target) + '\n';
 }
-export function statusCommand(directory: string): string {
+export function statusCommand(directory: string, scope?: DiffScope): string {
   return directoryPrelude(directory, true) + 'printf "%s\\000" "$PWD"\n' +
     'branch=$(git symbolic-ref --short -q HEAD || git rev-parse --short HEAD)\nprintf "%s\\000" "$branch"\n' +
-    GIT + 'status --porcelain=v1 -z --untracked-files=all\n';
+    (scope === 'uncommitted' ?
+      'base=$(git rev-parse --verify -q HEAD || git hash-object -t tree --stdin < /dev/null) || exit 1\n' +
+      GIT + 'diff --no-ext-diff --no-textconv --name-status -z --find-renames "$base" -- || exit 1\nprintf "\\000"\n' +
+      GIT + 'ls-files --others --exclude-standard -z\n' : GIT + 'status --porcelain=v1 -z --untracked-files=all\n');
 }
 function commitId(hash: string): string {
   if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new Error('无效的提交 ID'); return hash;
@@ -91,7 +94,10 @@ export function diffCommand(directory: string, change: GitChange, commit?: GitCo
   } else if (commit) {
     script += commit.parents.length > 0 ? GIT + 'diff ' + options + commitId(commit.parents[0]) + ' ' + commitId(commit.hash) + ' -- ' + changePaths(change) :
       GIT + 'show --format= --root ' + options + commitId(commit.hash) + ' -- ' + changePaths(change);
-  } else script += GIT + 'diff ' + options + (change.scope === 'staged' ? '--cached ' : '') + '-- ' + changePaths(change);
+  } else {
+    if (change.scope === 'uncommitted') script += 'base=$(git rev-parse --verify -q HEAD || git hash-object -t tree --stdin < /dev/null) || exit 1\n';
+    script += GIT + 'diff ' + options + (change.scope === 'staged' ? '--cached ' : change.scope === 'uncommitted' ? '"$base" ' : '') + '-- ' + changePaths(change);
+  }
   return script;
 }
 export function historyCommand(directory: string, limit: number, ref: string, offset: number = 0): string {
@@ -179,9 +185,19 @@ export class WorkspaceService implements RemoteDirectorySource {
     if (fields.length < 3 || !fields[0].startsWith('/') || fields[1] && !fields[1].startsWith('/')) throw new Error('工作目录解析失败');
     return { directory: this.files ? this.directory : fields[0], repositoryRoot: fields[1], branch: fields[2].trim() };
   }
-  async status(): Promise<GitStatus> {
-    const raw = await this.read(statusCommand(this.gitDirectory)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
-    return { root: raw.slice(0, first), branch: raw.slice(first + 1, second), changes: parseStatus(raw.slice(second + 1)) };
+  async status(scope?: DiffScope): Promise<GitStatus> {
+    const raw = await this.read(statusCommand(this.gitDirectory, scope)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
+    let changes: GitChange[];
+    if (scope === 'uncommitted') {
+      const fields = raw.slice(second + 1).split('\0'), boundary = fields.indexOf('');
+      changes = parseCommitFiles(fields.slice(0, boundary).join('\0')).map((change: GitChange): GitChange =>
+        ({ id: 'uncommitted:' + change.path, path: change.path, previousPath: change.previousPath, status: change.status, scope: 'uncommitted' }));
+      fields.slice(boundary + 1).filter((path: string): boolean => !!path).forEach((path: string): void => {
+        changes.push({ id: 'untracked:' + path, path, previousPath: '', status: '?', scope: 'untracked' });
+      });
+    } else changes = parseStatus(raw.slice(second + 1)).filter((change: GitChange): boolean =>
+      scope === 'staged' ? change.scope === 'staged' : scope === 'unstaged' ? change.scope !== 'staged' : true);
+    return { root: raw.slice(0, first), branch: raw.slice(first + 1, second), changes };
   }
   async diff(change: GitChange, commit?: GitCommit): Promise<string> {
     const text = await this.read(diffCommand(this.gitDirectory, change, commit));

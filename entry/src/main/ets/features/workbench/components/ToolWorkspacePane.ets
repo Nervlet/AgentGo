@@ -13,6 +13,7 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { WorkbenchLayoutAction, fullscreenToolInsets, fullscreenTerminalInsets, FULLSCREEN_TOOL_ACTION_HEIGHT } from '../../../app/navigation/WorkbenchLayout';
 import { TerminalRuntime } from '../../../core/workspace/TerminalRuntime';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
+import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 
 // Layout and tabs only. TerminalRuntime owns connections independently of views.
 @Component
@@ -21,6 +22,7 @@ export struct ToolWorkspacePane {
   @StorageProp('appAccentBackground') private accentBackground: string = '#EAF0FF';
   @Prop @Watch('onWorkspaceChanged') workspace: ProjectWorkspace;
   @Prop task: TaskSession;
+  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error('请先连接会话'); };
   @Prop credentials: CredentialInfo[] = [];
   @ObjectLink portForwardDrafts: PortForwardPanelState;
   workspaceActions?: ApplicationWorkspace;
@@ -379,7 +381,7 @@ export struct ToolWorkspacePane {
           // Keep the terminal mounted and fill the viewport; the fullscreen exit control floats above it.
           Column() { this.terminalContent() }.width('100%').height('100%')
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
-          WorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host,
+          WorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host, taskId: this.task.id, onReadChanges: this.onReadChanges,
             kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal' && this.activeKind() !== 'ports',
             topReserved: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 96 : 0,
             onManageCredentials: this.onManageWorkspaceCredentials })

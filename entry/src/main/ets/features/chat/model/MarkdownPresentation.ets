@@ -1,5 +1,5 @@
 import { MarkdownBlock, MarkdownRun, MarkdownHighlight, MarkdownRow } from '../../../vendor/chat-markdown/index';
-import { AgentContentBlock, AgentToolDiff } from '../../../core/agent/AgentProtocol';
+import { AgentContentBlock, AgentToolDiff, AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { localClockTime } from '../../../shared/model/ClockTime';
 import { ConversationDisplayMessage, ConversationAttachment, ConversationProcessItem, ProcessFileChange, processFileChanges, processSummary } from './ConversationPresentation';
 
@@ -93,6 +93,12 @@ export class ChatMessageState {
   running: boolean = false;
   summary: string = '';
   changedFiles: ProcessFileChange[] = [];
+  turnId: string = '';
+  changeCount: number = 0;
+  filesLoaded: boolean = false;
+  filesLoading: boolean = false;
+  filesError: string = '';
+  filesExpanded: boolean = false;
   expanded: boolean = false;
   blocks: ChatContentBlockState[] = [];
   attachments: ConversationAttachment[] = [];
@@ -113,13 +119,19 @@ export class ChatMessageState {
     this.errorCollapsed = message.errorCollapsed ?? false;
     this.running = message.running ?? false;
     const items = message.items ?? [];
-    this.changedFiles = this.kind === 'process' ? processFileChanges(items) : [];
-    this.summary = this.kind === 'process' ? processSummary(items, this.running, this.changedFiles.length) : '';
+    const turnId = message.turnChanges?.turnId ?? '';
+    if (this.turnId !== turnId) { this.changedFiles = []; this.filesLoaded = false; this.filesLoading = false; this.filesError = ''; }
+    this.turnId = turnId; this.changeCount = message.turnChanges?.fileCount ?? 0;
+    this.summary = this.kind === 'process' ? processSummary(items, this.running) : '';
     this.items = updateContentBlocks(this.items, items);
     const content: AgentContentBlock[] = message.kind === 'process' ? [] : message.content ?? [];
     this.blocks = updateContentBlocks(this.blocks, content.map((block: AgentContentBlock, index: number): ConversationProcessItem => {
       return { id: message.id + ':' + index, block, time: message.time };
     }));
+  }
+  loadFileChanges(changes: AgentTurnChanges): void {
+    if (changes.turnId !== this.turnId) return;
+    this.changedFiles = processFileChanges(changes); this.filesLoaded = true; this.filesError = '';
   }
 }
 

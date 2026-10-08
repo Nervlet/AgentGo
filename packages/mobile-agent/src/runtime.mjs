@@ -175,7 +175,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
         return m.provider === 'openai-codex' ? streamCodex(m, modelContext, scoped) : models.streamSimple(m, modelContext, scoped);
       };
       const agent = await openDurableSession({ storage: await openNativeDurableStorage((kind, payload) => request(scope, kind, payload)),
-        models: { getModel: () => model, streamSimple, completeSimple: (...args) => streamSimple(...args).result() }, selection, catalog, invoke, lookup, event,
+        models: { getModel: () => model, streamSimple, completeSimple: (...args) => streamSimple(...args).result() }, selection, catalog, invoke, lookup,
         cache: cacheFor(taskId), replacement: command.replaceEntryId ? { entryId: command.replaceEntryId, requestId: command.requestId || runId, prompt: command.prompt } : undefined, retire: toolCallId => request(scope, 'tool.committed', { toolCallId }),
         instructions: PHONE_AGENT_INSTRUCTIONS + (command.machineInstructions ? '\n\n# Machine-wide instructions\n' + command.machineInstructions : '') });
       run.agent = agent;
@@ -221,6 +221,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
           text: plain(e.message.content), content: uiContent(e.message), error: execution.paused ? undefined : e.message.errorMessage,
           status: e.message.stopReason === 'error' ? 'failed' : e.message.stopReason === 'aborted' ? 'interrupted' : 'completed' });
         if (e.type === 'tool_execution_start') event('tool.started', { toolCallId: e.toolCallId, toolName: e.toolName, input: e.args });
+        if (e.type === 'tool_execution_update') event('tool.output', { toolCallId: e.toolCallId, text: plain(e.partialResult.content).slice(-8000) });
         if (e.type === 'tool_execution_end') event('tool.completed', { toolCallId: e.toolCallId, toolName: e.toolName, text: plain(e.result.content), isError: e.isError,content:e.content });
         if (e.type === 'state_snapshot') {
           await reconcile(); assistantId = 'assistant-' + runId + '-' + (++messageIndex); partialBlocks = [];

@@ -1,4 +1,6 @@
 import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
+import { AgentTurnChanges, AgentFileChange } from './AgentProtocol';
+import { validAgentTurnChanges } from './AgentState';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { attachmentPrompt, attachmentTarget, attachmentImageInputs } from '../workspace/TaskAttachment';
 import { common } from '@kit.AbilityKit';
@@ -576,6 +578,26 @@ export class AgentRuntime {
       (result.detail.hasMore && result.detail.nextOffset === offset) || !validAgentToolDiff(result.detail.diff) ||
       (result.detail.mimeType !== undefined && !/^image\/(png|jpeg|gif|webp)$/.test(result.detail.mimeType))) throw new Error('内容响应无效');
     return result.detail;
+  }
+  async readChanges(taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> {
+    const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
+    if (!session.connected || !rpc) throw new Error('请先连接会话');
+    const files: AgentFileChange[] = [];
+    let selected = turnId;
+    while (true) {
+      const result = await rpc.request('session.changes', { sessionId: taskId, turnId: selected, path, offset: files.length, limit: 400 });
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
+      const changes = result.changes;
+      if (!changes || !validAgentTurnChanges(changes) || selected && changes.turnId !== selected ||
+        path && changes.state === 'completed' && changes.path !== path) throw new Error('本轮差异响应无效');
+      if (path || changes.state !== 'completed') return changes;
+      selected = changes.turnId;
+      if (changes.nextOffset !== files.length + changes.files.length || changes.hasMore !== (changes.nextOffset < changes.fileCount) ||
+        changes.hasMore && changes.files.length === 0) throw new Error('本轮文件列表分页无效');
+      files.push(...changes.files);
+      if (!changes.hasMore) return { turnId: changes.turnId, root: changes.root, state: changes.state, fileCount: changes.fileCount,
+        files, nextOffset: files.length, hasMore: false };
+    }
   }
   private statusLabel(snapshot: AgentSnapshot): string {
     if (snapshot.status === 'running') return '正在远端执行';

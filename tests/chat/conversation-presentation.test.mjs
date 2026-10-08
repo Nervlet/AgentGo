@@ -158,31 +158,23 @@ test('a replayed tool keeps its expanded identity when its fallback is adopted i
   assert.equal(next[1].items[0], rows[1].items[0]); assert.equal(next[1].items[0].expanded, true);
 });
 
-test('file summaries include confirmed changes only and distinguish equal names without parsing patches', () => {
-  const change = (id, path, status = 'completed', extra = {}) => ({ id, time: '', block: {
-    type: 'toolCall', toolName: 'edit', status,
-    diff: { path, patch: '', added: 1, removed: 1, truncated: false, ...extra }
-  } });
-  const items = [change('a', 'src/index.ts'), change('b', 'src/index.ts'),
-    change('c', 'tests/index.ts'), change('failed', 'secret.ts', 'failed'),
-    change('active', 'active.ts', 'running'), change('cancelled', 'cancelled.ts', 'interrupted'),
-    change('same', 'unchanged.ts', 'completed', { added: 0, removed: 0 }),
-    change('trimmed', 'image.bin', 'completed', { added: 0, removed: 0, truncated: true })];
-  const before = JSON.stringify(items);
-  assert.deepEqual(plain(presentation.processFileChanges(items)), [
-    { path: 'src/index.ts', label: 'src/index.ts', blockIds: ['a', 'b'] },
-    { path: 'tests/index.ts', label: 'tests/index.ts', blockIds: ['c'] },
-    { path: 'image.bin', label: 'image.bin', blockIds: ['trimmed'] }
-  ]);
-  assert.equal(JSON.stringify(items), before);
-  assert.match(presentation.processSummary(items, false), /修改了 3 个文件.*有失败/);
-  assert.match(presentation.processSummary(items, true), /^正在处理/);
-  const message = { ...msg('process', 'assistant'), kind: 'process', items };
-  const states = updateChatMessages([], [message]);
-  const cached = states[0].changedFiles;
+test('file summaries use saved turn net changes and preserve metadata without parsing tool patches', () => {
+  const items = [{ id: 'failed-call', block: { type: 'toolCall', status: 'failed', diff: { path: 'partial.txt', added: 200, removed: 100 } } }];
+  const files = ['src/index.ts', 'tests/index.ts', 'image.bin'].map((path, i) => ({ path, previousPath: '', status: 'M', added: i, removed: i, binary: i === 2 }));
+  const changes = { turnId: 'user1', root: '/project', state: 'completed', fileCount: files.length, files };
+  const before = JSON.stringify(changes);
+  assert.deepEqual(plain(presentation.processFileChanges(changes)), files.map(file => ({ ...file, label: file.path })));
+  assert.equal(JSON.stringify(changes), before);
+  assert.deepEqual(plain(presentation.processFileChanges()), []);
+  assert.deepEqual(plain(presentation.processFileChanges({ ...changes, state: 'running' })), []);
+  assert.match(presentation.processSummary(items, false), /执行过程.*有失败/);
+  const message = { ...msg('process', 'assistant'), kind: 'process', items, turnChanges: changes };
+  const states = updateChatMessages([], [message]); states[0].loadFileChanges(changes); const cached = states[0].changedFiles;
+  assert.equal(states[0].turnId, 'user1');
   assert.equal(updateChatMessages(states, [message])[0].changedFiles, cached);
-  const next = plain(message); next.items[4].block.status = 'completed';
-  assert.equal(updateChatMessages(states, [next])[0].changedFiles.length, 4);
+  const next = plain(message); next.turnChanges.turnId = 'user2'; next.turnChanges.files.pop(); next.turnChanges.fileCount = 2;
+  const updated = updateChatMessages(states, [next])[0]; assert.equal(updated.changedFiles.length, 0);
+  updated.loadFileChanges(next.turnChanges); assert.equal(updated.changedFiles.length, 2);
 });
 
 test('streaming an unfinished fence preserves code identity and existing block state through closure', () => {

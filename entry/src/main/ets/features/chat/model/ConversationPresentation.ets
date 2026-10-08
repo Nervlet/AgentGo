@@ -1,4 +1,4 @@
-import { AgentContentBlock, AgentImageInput } from '../../../core/agent/AgentProtocol';
+import { AgentContentBlock, AgentImageInput, AgentTurnChanges, AgentFileChange } from '../../../core/agent/AgentProtocol';
 import { ChatMessage } from '../../../core/workspace/WorkbenchModels';
 import { ATTACHMENT_MARKER } from '../../../core/workspace/TaskAttachment';
 
@@ -116,8 +116,9 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
       items.push({ id: message.id + ':error', block: { type: 'text', text: message.error, status: 'failed' }, time: message.time });
     }
   });
-  if (items.length > 0) result.push({ id: 'process-' + anchorId, role: 'assistant', text: '',
-    time: visible[0].time, kind: 'process', items, running, runId: last.runId });
+  const changes = messages.find((message: ChatMessage): boolean => !!message.turnChanges)?.turnChanges;
+  if (items.length > 0 || (changes?.fileCount ?? 0) > 0) result.push({ id: 'process-' + anchorId, role: 'assistant', text: '',
+    time: visible[0].time, kind: 'process', items, running, runId: last.runId, turnChanges: changes });
   visible.forEach((message: ChatMessage): void => {
     const images = visibleMessageBlocks(message).filter(toolImage);
     if (images.length > 0) {
@@ -186,34 +187,20 @@ export function toolInputPreview(input: string): string {
   return input.replace(/\s+/g, ' ').trim().slice(0, 180);
 }
 
-export interface ProcessFileChange { path: string; label: string; blockIds: string[]; }
+export interface ProcessFileChange extends AgentFileChange { label: string; }
 
-/** Confirmed tool changes, not a Git working-tree diff. Compute only when message content changes. */
-export function processFileChanges(items: ConversationProcessItem[]): ProcessFileChange[] {
-  const files = new Map<string, ProcessFileChange>();
-  const seen = new Set<string>();
-  items.forEach((item: ConversationProcessItem) => {
-    const diff = item.block.diff;
-    if (item.block.type !== 'toolCall' || item.block.status !== 'completed' || !diff?.path ||
-      (!diff.truncated && diff.added === 0 && diff.removed === 0)) return;
-    if (seen.has(item.id)) return;
-    seen.add(item.id);
-    const existing = files.get(diff.path);
-    if (existing) existing.blockIds.push(item.id);
-    else files.set(diff.path, { path: diff.path, label: diff.path.split('/').filter((part: string) => !!part).pop() || diff.path, blockIds: [item.id] });
-  });
-  const changes = Array.from(files.values());
-  const names = new Map<string, number>();
-  changes.forEach((file: ProcessFileChange) => names.set(file.label, (names.get(file.label) ?? 0) + 1));
-  changes.forEach((file: ProcessFileChange) => { if ((names.get(file.label) ?? 0) > 1) file.label = file.path; });
-  return changes;
+/** Chat and the side panel share the same saved net change summary. */
+export function processFileChanges(changes?: AgentTurnChanges): ProcessFileChange[] {
+  if (changes?.state !== 'completed') return [];
+  return changes.files.map((file: AgentFileChange): ProcessFileChange => ({ path: file.path, label: file.path,
+    previousPath: file.previousPath, status: file.status, added: file.added, removed: file.removed, binary: file.binary }));
 }
 
-export function processSummary(items: ConversationProcessItem[], running: boolean, changedFiles: number = processFileChanges(items).length): string {
+export function processSummary(items: ConversationProcessItem[], running: boolean): string {
   const tools = items.filter((item: ConversationProcessItem) => item.block.type === 'toolCall');
   const failed = tools.some((item: ConversationProcessItem) => item.block.status === 'failed');
   const interrupted = tools.some((item: ConversationProcessItem) => item.block.status === 'interrupted');
-  const prefix = running ? '正在处理' : changedFiles > 0 ? '修改了 ' + changedFiles + ' 个文件' : '执行过程';
+  const prefix = running ? '正在处理' : '执行过程';
   const status = failed ? ' · 有失败' : interrupted ? ' · 已中断' : '';
   return prefix + status + (tools.length > 0 ? ' · ' + tools.length + ' 次调用' : ' · 思考与分析');
 }

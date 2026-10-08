@@ -1468,29 +1468,35 @@ test('a process finished in another session collapses on return while fork previ
   assert.equal(h.pane.displayedMessages[1].expanded,false);
 });
 
-test('file summary opens only matching diffs and retains selection across width and session changes', () => {
-  const h = harness(), source = diffTask('summary', 4);
-  source.messages[1].content[2].diff.path = 'src/file-0.ts';
+test('all changed files expand independently and clicks route the saved turn without scrolling into tool logs', async () => {
+  const h = harness(), source = diffTask('summary', 4), opened = [];
+  source.messages[1].turnChanges = { turnId: 'native-user', root: '/project', state: 'completed', fileCount: 5, files: Array.from({ length: 5 }, (_, i) =>
+    ({ path: 'src/file-' + i + '.ts', previousPath: '', status: 'M', added: i + 1, removed: 1, binary: false })) };
+  const savedChanges = source.messages[1].turnChanges; source.messages[1].turnChanges = { ...savedChanges, files: [] };
+  h.pane.onReadChanges = async () => savedChanges;
+  h.pane.onOpenTurnDiff = (...args) => opened.push(args);
   h.open(source); h.flush();
   const process = h.pane.displayedMessages[1];
-  assert.equal(process.expanded, false);
-  h.pane.openProcessFile(process, 'src/file-0.ts'); h.flush();
-  assert.equal(process.expanded, true);
-  assert.deepEqual(Array.from(process.items, b => b.expanded), [true, false, true, false]);
-  assert.equal(h.pane.followLatest, false);
-  assert.equal(h.pane.readingAnchorId, 'summary:' + process.items[0].id + ':content');
-  const openedRows = Array.from({ length: h.pane.listData.totalCount() }, (_, i) => h.pane.listData.getData(i));
-  assert.equal(openedRows.filter(r => r.kind === 'toolDiff').length, 2);
+  assert.equal(process.expanded, false); assert.equal(process.filesExpanded, false);
+  h.pane.toggleFiles(process); await new Promise(resolve => setImmediate(resolve)); h.flush();
+  assert.equal(process.filesExpanded, true); assert.equal(process.expanded, false);
+  const rows = () => Array.from({ length: h.pane.listData.totalCount() }, (_, i) => h.pane.listData.getData(i));
+  assert.equal(rows().filter(r => r.kind === 'changedFile').length, 5);
+  const scrolls = h.calls.scroll.length;
+  h.pane.openProcessFile(process, 'src/file-4.ts'); h.flush();
+  assert.deepEqual(opened, [['summary', 'native-user', 'src/file-4.ts']]);
+  assert.equal(h.calls.scroll.length, scrolls);
+  assert.equal(rows().filter(r => r.kind === 'toolDiff').length, 0);
   for (const width of [280, 940, 320]) {
     h.pane.historyWidth = width; h.pane.viewportSizeChanged({ width, height: 600 }); h.pane.onTaskChanged(); h.flush();
-    assert.equal(process.items[0].expanded, true);
+    assert.equal(process.filesExpanded, true); assert.equal(process.expanded, false);
   }
   h.open(task('other', 1)); h.flush();
-  const calls = h.calls.scroll.length;
-  h.pane.openProcessFile(process, 'src/file-0.ts');
-  assert.equal(h.calls.scroll.length, calls, 'a stale chip cannot jump in another session');
+  h.pane.openProcessFile(process, 'src/file-0.ts'); assert.equal(opened.length, 1);
   h.open(source); h.flush();
-  assert.deepEqual(Array.from(h.pane.displayedMessages[1].items, b => b.expanded), [true, false, true, false]);
+  assert.equal(h.pane.displayedMessages[1].filesExpanded, true);
+  h.pane.toggleFiles(h.pane.displayedMessages[1]); h.flush();
+  assert.equal(rows().filter(r => r.kind === 'changedFile').length, 0);
 });
 
 test('transport errors are independent of whichever history page is displayed', () => {

@@ -14,6 +14,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { WorkspaceRuntime, WorkspaceHandle } from '../../workspace/service/WorkspaceRuntime';
+import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { WorkspaceView } from '../../workspace/service/WorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
@@ -65,6 +66,8 @@ export struct ConversationPane {
   onHistory: (taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string) => Promise<void> = async () => {};
   onNavigation: (taskId: string) => Promise<AgentNavigation> = async () => { throw new Error('请先连接会话'); };
   onReadDetail: (taskId: string, ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  onOpenTurnDiff: (taskId: string, turnId: string, path: string) => void = () => {};
+  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error('请先连接会话'); };
   private historyEpoch: number = 0;
   // ArkUI may deliver the parent's updated task one frame after the history RPC promise resolves.
   private historyPresentationPending: boolean = false;
@@ -199,6 +202,8 @@ export struct ConversationPane {
   @State private navigationError: string = '';
   private followByTask: Map<string, boolean> = new Map<string, boolean>();
   private expandedProcesses: Set<string> = new Set<string>();
+  private expandedFileLists: Set<string> = new Set<string>();
+  private fileChangesByTurn: Map<string, AgentTurnChanges> = new Map<string, AgentTurnChanges>();
   private processRunning: Map<string, boolean> = new Map<string, boolean>();
   private leadingProcessIds: Map<string, string> = new Map<string, string>();
   private expandedContentByTask: Map<string, Set<string>> = new Map<string, Set<string>>();
@@ -399,6 +404,9 @@ export struct ConversationPane {
       this.processRunning.set(key, message.running);
     }
     message.expanded = this.expandedProcesses.has(key);
+    message.filesExpanded = this.expandedFileLists.has(key);
+    const files = this.fileChangesByTurn.get(this.task.id + ':' + message.turnId);
+    if (files && !message.filesLoaded) message.loadFileChanges(files);
   }
 
   private toggleProcess(message: ChatMessageState): void {
@@ -411,26 +419,35 @@ export struct ConversationPane {
   }
 
   private openProcessFile(message: ChatMessageState, path: string): void {
-    if (message.running || !this.displayedMessages.includes(message)) return;
-    const file = message.changedFiles.find((item) => item.path === path);
-    if (!file) return;
-    const ids = new Set<string>(file.blockIds);
-    const blocks = message.items.filter((block: ChatContentBlockState) => ids.has(block.id));
-    if (blocks.length === 0) return;
+    if (!message.turnId || !this.displayedMessages.includes(message) || !message.changedFiles.some(file => file.path === path)) return;
+    this.rememberReadingAnchor(); this.rememberScrollOffset();
+    this.onOpenTurnDiff(this.task.id, message.turnId, path);
+  }
+  private toggleFiles(message: ChatMessageState): void {
     this.beforeDisclosure();
-    message.expanded = true;
-    this.expandedProcesses.add(this.task.id + ':' + message.id);
-    blocks.forEach((block: ChatContentBlockState) => { block.expanded = true; });
-    this.contentDisclosureChanged();
-    const index = this.listData.indexOf(this.task.id + ':' + blocks[0].id + ':content');
-    if (index < 0) return;
-    this.userScrolling = false; this.restoringScroll = true;
-    this.readingAnchorId = this.listData.getData(index).id; this.readingAnchorOffset = 0;
-    this.lastVisible = -1;
-    this.messageScroller.scrollToIndex(index + 1, false, ScrollAlign.START);
-    this.restoringScroll = false; this.firstVisible = index; this.updateActiveAnchor();
-    this.followByTask.set(this.visibleTaskId, false);
-    this.readingPositions.set(this.visibleTaskId, { rowId: this.readingAnchorId, offset: 0 });
+    const key = this.task.id + ':' + message.id;
+    if (this.expandedFileLists.has(key)) this.expandedFileLists.delete(key);
+    else this.expandedFileLists.add(key);
+    message.filesExpanded = this.expandedFileLists.has(key);
+    if (message.filesExpanded && !message.filesLoaded) this.loadFileChanges(message);
+    this.refreshList(); this.scheduleMeasurements();
+  }
+  private async loadFileChanges(message: ChatMessageState): Promise<void> {
+    if (message.filesLoading || message.filesLoaded || !message.turnId) return;
+    const taskId = this.task.id, turnId = message.turnId;
+    message.filesLoading = true; message.filesError = ''; this.refreshList();
+    try {
+      const changes = await this.onReadChanges(taskId, turnId);
+      if (changes.state !== 'completed') throw new Error(changes.error || '本轮差异尚未保存');
+      this.fileChangesByTurn.set(taskId + ':' + turnId, changes);
+      if (message.turnId === turnId) message.loadFileChanges(changes);
+    } catch (error) { if (message.turnId === turnId) message.filesError = (error as Error).message; }
+    finally {
+      if (message.turnId === turnId) message.filesLoading = false;
+      if (this.task.id === taskId && this.displayedMessages.includes(message)) {
+        this.beforeDisclosure(); this.refreshList(); this.scheduleMeasurements();
+      }
+    }
   }
 
   private rememberContentDisclosure(): void {
@@ -1415,7 +1432,9 @@ export struct ConversationPane {
                 retryEnabled: this.canRetry(), onContinue: () => { this.jumpToLatest(); this.onContinue(); }, onRetry: () => { this.jumpToLatest(); this.onRetry(); },
                 onFeedback: this.onFeedback, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), editVisible: row.message.role === 'user' && row.message.id === this.latestUserId(), editEnabled: this.canEdit(row.message), onEdit: () => this.onEdit(row.message.id),
                 forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
-                onToggleProcess: () => this.toggleProcess(row.message), onOpenProcessFile: (path: string) => this.openProcessFile(row.message, path), onContentChanged: () => this.contentDisclosureChanged() })
+                onToggleProcess: () => this.toggleProcess(row.message), onToggleFiles: () => this.toggleFiles(row.message),
+                onLoadFiles: () => this.loadFileChanges(row.message),
+                onOpenProcessFile: (path: string) => this.openProcessFile(row.message, path), onContentChanged: () => this.contentDisclosureChanged() })
             }.id('conversation-row-' + row.id).width('100%')
               .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
           }, (row: ConversationListRow) => row.id)

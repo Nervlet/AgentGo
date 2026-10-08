@@ -10,6 +10,7 @@ import { installProviderFetchGuard, prepareProviderRuntime, radiusGateway } from
 import {createResourceLoader} from './session-resources.mjs';
 import {modelImages} from './image-input.mjs';
 import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
+import {turnChangesExtension} from './turn-changes.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
 import { builtinExtensionFactories } from './plugins.mjs';
 import { installProxyTransport } from '../../../plugins/packages/network-proxy/src/transport.mjs';
@@ -61,8 +62,10 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
       return {message:redact(message,apiKey)};
     });
   }};
+  let sessionManager;
+  const changes=turnChangesExtension(config,()=>sessionManager,()=>onEvent?.({type:'nervlet_changes'}));
   const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
-    extensionFactories:[privacy,...builtinExtensionFactories(),...await mcpExtensionFactories(config,sdk)],
+    extensionFactories:[privacy,changes.extension,...builtinExtensionFactories(),...await mcpExtensionFactories(config,sdk)],
     agentsFilesOverride:()=>({agentsFiles:agentInstructions(config.cwd,config.resourceHome)}),
     systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.']
   });
@@ -70,7 +73,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   const privacyHook=loadedExtensions.extensions.find(extension=>extension.path==='<inline:nervlet-credential-privacy>');
   if(!privacyHook?.handlers.get('message_end')?.length)fail('PLUGIN_INIT_FAILED','内置凭据保护未挂载，任务未运行');
   if(loadedExtensions.errors.length)fail('PLUGIN_INIT_FAILED','内置凭据保护组件未正确加载，任务未运行');
-  const sessionManager=sdk.SessionManager.continueRecent(config.cwd,piDir);
+  sessionManager=sdk.SessionManager.continueRecent(config.cwd,piDir);
   if (config.replaceEntryId) {
     const latest = sessionManager.getBranch().filter(entry => entry.type === 'message' && entry.message?.role === 'user').at(-1);
     if (!latest || latest.id !== config.replaceEntryId) fail('EDIT_CONFLICT', '最后一条消息已变化，请刷新后重试');
@@ -106,7 +109,8 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     async enqueue(mode,prompt,refs){const pictures=modelImages(model,refs);await (mode==='steer'?session.steer(prompt,pictures):session.followUp(prompt,pictures));return (mode==='steer'?session.getSteeringMessages():session.getFollowUpMessages()).at(-1)??prompt;},
     replaceQueue(items){session.clearQueue();return Promise.all(items.map(item=>{const pictures=modelImages(model,item.images);return item.mode==='steer'?session.steer(item.prompt,pictures):session.followUp(item.prompt,pictures);}));},
     async prompt(){
-      await session.prompt(config.prompt,{expandPromptTemplates:true,images,source:'rpc'});
+      try { await session.prompt(config.prompt,{expandPromptTemplates:true,images,source:'rpc'}); }
+      finally { await changes.finish(); }
       if(extensionError)fail('PLUGIN_EXECUTION_FAILED','内置组件执行失败，任务已停止');
       const last=[...session.messages].reverse().find(message=>message.role==='assistant');
       if(last?.stopReason==='error') {

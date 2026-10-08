@@ -1,4 +1,5 @@
 import { ConfigurationInteraction } from '../core/application/ApplicationConfiguration';
+import { AgentTurnChanges } from '../core/agent/AgentProtocol';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { FeedbackTarget } from '../features/settings/model/FeedbackTarget';
 import { PortForwardPanelState } from '../features/workspace/model/PortForwardPanelState';
@@ -1535,6 +1536,17 @@ struct Index {
       if (kind === 'terminal') this.requestTerminalFocus();
     } catch (error) { this.toast((error as Error).message); }
   }
+  private async openTurnDiff(taskId: string, turnId: string, path: string): Promise<void> {
+    if (this.task()?.id !== taskId) return;
+    try {
+      const workspace = this.workspace();
+      const handle = WorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext,
+        this.workspaceHost(), workspace.id, workspace.directory);
+      handle.controller.setTurnContext(taskId, (id?: string, file?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, id, file));
+      const loading = handle.controller.openTurn(turnId, path);
+      await this.openTool('diff'); await loading;
+    } catch (error) { this.toast((error as Error).message); }
+  }
 
   private requestTerminalFocus(): void {
     const terminal = activeWorkspaceTool(this.workspace());
@@ -1956,6 +1968,8 @@ struct Index {
             onHistory: (taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string) => ApplicationRuntime.sessions().loadHistory(taskId, direction, entryId),
             onNavigation: (taskId: string) => ApplicationRuntime.sessions().navigation(taskId),
             onReadDetail: (taskId: string, ref: string, field: string, offset: number) => ApplicationRuntime.sessions().detail(taskId, ref, field, offset),
+            onOpenTurnDiff: (taskId: string, turnId: string, path: string) => this.openTurnDiff(taskId, turnId, path),
+            onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
             agentStatus: this.agentView.status, agentError: this.agentView.connectionError ?? '',
             feedbackConnectionId: this.connectionFeedbackId(), feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
             onFeedback: (target: FeedbackTarget) => { this.reportAgentError(target); },
@@ -2012,6 +2026,7 @@ struct Index {
           }
           Column() {
             ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.workspaceHost(), workspaceActions: ApplicationRuntime.workspace(),
+              onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
               credentials: this.credentials, portForwardDrafts: this.portForwardDrafts,
               paneVisible: this.toolsOpen && this.workspaceVisible(),
               terminalFocusTarget: this.terminalFocusTarget, terminalFocusRequest: this.terminalFocusRequest,

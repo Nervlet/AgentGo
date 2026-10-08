@@ -4,6 +4,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { HostProfile } from '../ssh/HostProfile';
 import { validAgentContent, validAgentMessageStatus, copyAgentContent, validAgentImages, copyAgentImages } from '../agent/AgentState';
+import { validAgentTurnChanges } from '../agent/AgentState';
 import {
   ChatMessage, ProjectNavigationState, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, TaskForkDraft, TaskForkOrigin, copyTaskForkDraft, copyTaskForkOrigin, ToolSession,
   emptyWorkbench, workspaceKey, TERMINAL_GROUP_ID, CURRENT_WORKBENCH_VERSION, MAX_RECENT_SESSIONS, TaskDeletion, copyTaskDeletion
@@ -88,7 +89,7 @@ function validMessage(message: ChatMessage): boolean {
     typeof message.text === 'string' && typeof message.time === 'string' &&
     (message.runId === undefined || typeof message.runId === 'string') &&
     (message.piEntryId === undefined || typeof message.piEntryId === 'string') &&
-    validAgentImages(message.images) && validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
+    validAgentTurnChanges(message.turnChanges) && validAgentImages(message.images) && validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
     (message.role !== 'assistant' || (Array.isArray(message.content) && message.status !== undefined)) &&
     (message.error === undefined || typeof message.error === 'string');
 }
@@ -268,7 +269,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
     const cached = task.scope === 'global' ? task.messages.slice(-40) : task.messages;
     const messages: ChatMessage[] = cached.map((message: ChatMessage): ChatMessage => {
       return { id: message.id, role: message.role, text: message.text, time: message.time,
-        runId: message.runId, piEntryId: message.piEntryId, images: copyAgentImages(message.images), content: copyAgentContent(message.content), status: message.status, error: message.error };
+        runId: message.runId, piEntryId: message.piEntryId, images: copyAgentImages(message.images), content: copyAgentContent(message.content), status: message.status, error: message.error, turnChanges: message.turnChanges };
     });
     return {
       id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,

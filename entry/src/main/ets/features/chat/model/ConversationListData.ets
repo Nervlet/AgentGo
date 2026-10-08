@@ -2,6 +2,7 @@ import { ToolDiffChunk, ToolDiffPresentation, presentToolDiff, toolDiffNotice } 
 import { parseMarkdown } from '../../../vendor/chat-markdown/index';
 import { ChatMessageState, ChatContentBlockState, MarkdownBlockState, updateMarkdownBlocks, assistantReplyText } from './MarkdownPresentation';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { ProcessFileChange } from './ConversationPresentation';
 
 @Observed
 export class ConversationListRow {
@@ -12,6 +13,7 @@ export class ConversationListRow {
   content?: ChatContentBlockState;
   markdown?: MarkdownBlockState;
   diff?: ToolDiffChunk;
+  changedFile?: ProcessFileChange;
   text: string = '';
   inset: boolean = false;
   constructor(id: string, kind: string, message: ChatMessageState) {
@@ -62,7 +64,6 @@ export class ConversationListData implements IDataSource {
     if (row.kind === 'header') return 24;
     if (row.kind === 'replyActions') return ComponentMetrics.touchSize + 5;
     if (row.kind === 'process' && row.message.running && row.message.expanded) return 54 + Math.min(3, row.message.items.length) * 52;
-    if (row.kind === 'process' && !row.message.expanded && row.message.changedFiles.length > 0) return 93;
     if (row.kind === 'toolDiff' && row.diff) return 37 + row.diff.lines.length * 22;
     if (row.kind === 'toolNote') return 32;
     if (row.kind === 'markdown') {
@@ -145,8 +146,18 @@ export class ConversationListData implements IDataSource {
     };
     messages.forEach((message: ChatMessageState) => {
       if (message.kind === 'process') {
-        add(message.id + ':process', 'process', message);
+        if (message.items.length > 0 || message.running) add(message.id + ':process', 'process', message);
         if (message.expanded && !message.running) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
+        if (message.changeCount > 0) {
+          add(message.id + ':files', 'changedFiles', message);
+          if (message.filesExpanded) {
+            if (message.filesLoading || message.filesError) add(message.id + ':files-state', 'changedFilesState', message);
+            message.changedFiles.forEach((file: ProcessFileChange): void => {
+              add(message.id + ':file:' + file.path, 'changedFile', message);
+              next[next.length - 1].changedFile = file;
+            });
+          }
+        }
       } else if (message.role !== 'assistant') {
         add(message.id + ':message', 'message', message);
         message.blocks.filter((content: ChatContentBlockState) => !!content.detailRef && content.type !== 'image')

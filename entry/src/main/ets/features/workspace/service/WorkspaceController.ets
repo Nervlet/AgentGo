@@ -1,6 +1,7 @@
 import { WorkspaceService, GitBranchChoices } from './WorkspaceService';
+import { AgentTurnChanges, AgentFileChange } from '../../../core/agent/AgentProtocol';
 import { ApplicationWorkspaceController } from '../../../core/application/ApplicationWorkspace';
-import { RemoteEntry, RemoteFile, GitChange, GitCommit, GitGraphRow, DiffLine, buildGitGraph, parseDiff, parentPath } from '../model/WorkspaceModels';
+import { RemoteEntry, RemoteFile, GitChange, GitStatus, GitCommit, GitGraphRow, DiffLine, DiffScope, buildGitGraph, parseDiff, parentPath } from '../model/WorkspaceModels';
 import { WorkspaceEditor, EditableWorkspaceFile } from './WorkspaceBackend';
 export interface FileEditView {
   identity: number; open: boolean; loading: boolean; saving: boolean; text: string; original: string; revision: string;
@@ -19,6 +20,7 @@ function emptyFileEdit(): FileEditView {
     standardSaveAccepted: false, conflict: false, remoteText: '' };
 }
 export interface WorkspaceView {
+  diffScope: DiffScope; turnId: string;
   edit: FileEditView;
   path: string; resolvedPath: string; rootPath: string; entries: RemoteEntry[]; directoryMore: boolean; directoryLoading: boolean; directoryError: string; directoryLoaded: boolean;
   filePath: string; file?: RemoteFile; fileLoading: boolean; fileError: string;
@@ -29,7 +31,7 @@ export interface WorkspaceView {
   commitChange?: GitChange; commitDiff: DiffLine[]; commitDiffLoading: boolean; commitDiffError: string;
 }
 export function emptyWorkspaceView(): WorkspaceView {
-  return { edit: emptyFileEdit(), path: '', resolvedPath: '', rootPath: '', entries: [], directoryMore: false, directoryLoading: false, directoryError: '', directoryLoaded: false,
+  return { diffScope: 'uncommitted', turnId: '', edit: emptyFileEdit(), path: '', resolvedPath: '', rootPath: '', entries: [], directoryMore: false, directoryLoading: false, directoryError: '', directoryLoaded: false,
     filePath: '', fileLoading: false, fileError: '', repository: '', branch: '', changes: [], changesLoading: false, changesError: '', changesLoaded: false,
     diff: [], diffLoading: false, diffError: '', historyRoot: '', ref: '', refs: [], graph: [], historyMore: false, historyLoading: false, historyError: '', historyLoaded: false,
     commitFiles: [], commitLoading: false, commitError: '', commitDiff: [], commitDiffLoading: false, commitDiffError: '' };
@@ -45,6 +47,8 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   private branchRead?: Promise<void>;
   private branchChanging: boolean = false;
   private diffRequest: number = 0;
+  private turnSessionId: string = '';
+  private readTurn?: (turnId?: string, path?: string) => Promise<AgentTurnChanges>;
   private historyRequest: number = 0;
   private commitRequest: number = 0;
   private commitDiffRequest: number = 0;
@@ -320,23 +324,73 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     read.finally(() => { if (this.branchRead === read) this.branchRead = undefined; });
     return read;
   }
+  setTurnContext(sessionId: string, read: (turnId?: string, path?: string) => Promise<AgentTurnChanges>): void {
+    this.readTurn = read;
+    if (sessionId === this.turnSessionId) return;
+    this.turnSessionId = sessionId; this.view.turnId = '';
+    if (this.view.diffScope === 'current_turn') {
+      this.changesRequest++; this.closeChange(); this.view.changes = []; this.view.changesLoaded = false;
+      this.view.changesLoading = false; this.view.changesError = ''; this.publish();
+    }
+  }
+  async selectDiffScope(scope: DiffScope): Promise<void> {
+    if (scope === this.view.diffScope) return;
+    this.view.diffScope = scope; this.diffRequest++; this.view.diff = []; this.view.diffError = '';
+    await this.status();
+  }
+  async openTurn(turnId: string, path: string): Promise<void> {
+    this.view.diffScope = 'current_turn'; this.view.turnId = turnId;
+    this.view.change = { id: 'current_turn:' + path, path, previousPath: '', status: '', scope: 'current_turn' };
+    this.diffRequest++; this.view.diff = []; this.view.diffError = '';
+    await this.status();
+  }
   async status(): Promise<void> {
     const request = ++this.changesRequest;
     this.view.changesLoading = true; this.view.changesError = ''; this.publish();
     try {
-      const status = await this.service.status(); if (request !== this.changesRequest) return;
+      let status: GitStatus;
+      if (this.view.diffScope === 'current_turn') {
+        if (!this.readTurn) throw new Error('请先选择会话');
+        const turn = await this.readTurn(this.view.turnId || undefined);
+        if (request !== this.changesRequest) return;
+        this.view.turnId = turn.turnId;
+        if (turn.state !== 'completed') throw new Error(turn.error || '本轮仍在执行，结束后可查看完整差异');
+        status = { root: turn.root, branch: this.view.branch, changes: turn.files.map((file: AgentFileChange): GitChange =>
+          ({ id: 'current_turn:' + file.path, path: file.path, previousPath: file.previousPath, status: file.status, scope: 'current_turn',
+            added: file.added, removed: file.removed, binary: file.binary })) };
+      } else status = await this.service.status(this.view.diffScope);
+      if (request !== this.changesRequest) return;
       this.branchRequest++;
       this.view.repository = status.root; this.view.branch = status.branch; this.view.changes = status.changes; this.view.changesLoaded = true;
-      const selected = this.view.change ? status.changes.find((change: GitChange) => change.id === this.view.change?.id) : undefined;
+      const selected = this.view.change ? status.changes.find((change: GitChange) => change.path === this.view.change?.path) : undefined;
       if (selected) this.openChange(selected);
-      else { this.diffRequest++; this.view.change = undefined; this.view.diff = []; this.view.diffLoading = false; this.view.diffError = ''; }
-    } catch (error) { if (request === this.changesRequest) this.view.changesError = (error as Error).message; }
+      else {
+        this.diffRequest++;
+        if (this.view.change) this.view.change = { id: this.view.diffScope + ':' + this.view.change.path, path: this.view.change.path,
+          previousPath: '', status: '', scope: this.view.diffScope === 'unstaged' ? 'working' : this.view.diffScope };
+        this.view.diff = []; this.view.diffLoading = false; this.view.diffError = '';
+      }
+    } catch (error) {
+      if (request === this.changesRequest) {
+        this.view.changesError = (error as Error).message; this.view.changes = [];
+        if (this.view.change) { this.diffRequest++; this.view.diffLoading = false; this.view.diffError = this.view.changesError; }
+      }
+    }
     finally { if (request === this.changesRequest) { this.view.changesLoading = false; this.publish(); } }
   }
   async openChange(change: GitChange): Promise<void> {
     const request = ++this.diffRequest;
     this.view.change = change; this.view.diff = []; this.view.diffError = ''; this.view.diffLoading = true; this.publish();
-    try { const text = await this.service.diff(change); if (request === this.diffRequest) this.view.diff = parseDiff(text); }
+    try {
+      let text: string;
+      if (change.scope === 'current_turn') {
+        if (!this.readTurn) throw new Error('请先选择会话');
+        const result = await this.readTurn(this.view.turnId, change.path);
+        if (result.state !== 'completed') throw new Error(result.error || '本轮差异尚未保存');
+        text = (result.patch ?? '') + (result.truncated ? '\n\n[差异较大，仅预览前 4,000 行 / 256 KB]' : '');
+      } else text = await this.service.diff(change);
+      if (request === this.diffRequest) this.view.diff = parseDiff(text);
+    }
     catch (error) { if (request === this.diffRequest) this.view.diffError = (error as Error).message; }
     finally { if (request === this.diffRequest) { this.view.diffLoading = false; this.publish(); } }
   }
@@ -389,6 +443,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
 
 function copyWorkspaceView(view: WorkspaceView): WorkspaceView {
   return {
+    diffScope: view.diffScope, turnId: view.turnId,
     edit: copyFileEdit(view.edit),
     path: view.path,
     resolvedPath: view.resolvedPath,

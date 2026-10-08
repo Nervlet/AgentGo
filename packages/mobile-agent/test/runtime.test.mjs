@@ -85,10 +85,14 @@ test('global Codemode discovers curated MCP tools and reads durable screenshot j
   assert.equal(JSON.parse(read.context).detail.text,png);
 });
 test('global Pi orchestrates App tools in QuickJS and persists nested tasks before tool dispatch', {timeout:10000},async()=>{
- const packets=[];let turns=0,runtime,finish;const done=new Promise(r=>finish=r);
+ const packets=[];let turns=0,runtime,finish,releaseSecond;const done=new Promise(r=>finish=r),progress=new Promise(r=>releaseSecond=r);
  runtime=createPhoneRuntime(packet=>{
   packets.push(packet);
-  if(['tool','tool.begin','tool.end'].includes(packet.kind))queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:packet.id,result:packet.kind==='tool'?JSON.stringify({found:packet.args.query}):''}));
+  if(['tool','tool.begin','tool.end'].includes(packet.kind)){
+   const reply=()=>runtime.receive({...scope,kind:'reply',id:packet.id,result:packet.kind==='tool'?JSON.stringify({found:packet.args.query}):''});
+   if(packet.kind==='tool'&&packet.args.query==='server-b')progress.then(reply);else queueMicrotask(reply);
+  }
+  if(packet.type==='tool.output')releaseSecond();
   if(packet.type?.startsWith('run.'))finish(packet);
  },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'script',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await Promise.all([tools.find_targets({query:"server-a"}),tools.find_targets({query:"server-b"})]));'}}],'toolUse'):answer([{type:'text',text:'done'}]))}});
  runtime.receive({...scope,kind:'start',prompt:'Find two targets',selection:{provider:'test',modelId:'fake'}});
@@ -96,6 +100,8 @@ test('global Pi orchestrates App tools in QuickJS and persists nested tasks befo
  const children=packets.filter(p=>p.kind==='tool');assert.equal(children.length,2);assert.ok(children.every(p=>/^durable-\d+$/.test(p.toolCallId)));assert.notEqual(children[0].toolCallId,children[1].toolCallId);
  assert.ok(packets.slice(0,packets.findIndex(p=>p.kind==='tool')).some(p=>p.kind==='storage'&&p.action==='commit'));
  const final=projected(packets);assert.ok(final.flatMap(m=>m.content??[]).some(b=>b.toolCallId==='script'&&b.status==='completed'));
+ assert.ok(packets.filter(p=>p.type?.startsWith('tool.')).every(p=>p.data.toolCallId==='script'));
+ assert.ok(packets.some(p=>p.type==='tool.output'&&p.data.text.includes('server-a')));
 });
 test('actual Pi Agent executes native tool, persists before mutation, then continues the model',async()=>{
   const packets=[];let turns=0;let runtime;let finish;

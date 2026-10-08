@@ -73,7 +73,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'hello':
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
@@ -102,6 +102,10 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'session.history':result={snapshot:store.snapshot(p.sessionId,p)};break;
             case 'session.navigation':result={navigation:store.navigation(p.sessionId,p)};break;
             case 'session.detail':result={detail:await store.detail(p.sessionId,p)};break;
+            case 'session.changes':{
+              const record = store.record(p.sessionId);
+              result={changes:await record.history.changes({...p,activeRunId:record.snapshot.activeRunId})};break;
+            }
             case 'session.subscribe':{
               // Resume supplies an authoritative bounded page, then live events.
               subscribed.add(p.sessionId);result={snapshot:store.snapshot(p.sessionId)};break;

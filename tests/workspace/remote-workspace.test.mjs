@@ -129,6 +129,38 @@ test('staged, unstaged, renamed and untracked changes use literal paths and real
  assert.match(await service.diff(staged),/\+const a = 2/);assert.match(await service.diff(working),/\+const a = 3/);
  const renamed=status.changes.find(c=>c.status==='R');assert.equal(renamed.previousPath,'old name');assert.equal(renamed.path,'new name');assert.match(await service.diff(renamed),/rename to new name/);
  const patch=await service.diff(status.changes.find(c=>c.path===hostile));assert.match(patch,/literal new file/);assert.doesNotMatch(patch,/unrelated/);
+ const all=await service.status('uncommitted');
+ assert.equal(all.changes.filter(c=>c.path==='base.ts').length,1);
+ assert.match(await service.diff(all.changes.find(c=>c.path==='base.ts')),/-const a = 1;\n\+const a = 3;/);
+ assert.ok(all.changes.some(c=>c.path===hostile&&c.scope==='untracked'));
+ const index=await service.status('staged'),work=await service.status('unstaged');
+ assert.ok(index.changes.every(c=>c.scope==='staged'));
+ assert.ok(work.changes.every(c=>c.scope==='working'||c.scope==='untracked'));
+ await writeFile(join(dir,'base.ts'),'const a = 1;\n');
+ assert.ok(!(await service.status('uncommitted')).changes.some(c=>c.path==='base.ts'),'reverting a staged change in the working tree has no net difference');
+});
+test('uncommitted scope works before the first commit without changing the Git index',async t=>{
+ const dir=await repo(t);await writeFile(join(dir,'first.txt'),'staged\n');await git(dir,'add','first.txt');
+ await writeFile(join(dir,'first.txt'),'working\n');await writeFile(join(dir,'new.txt'),'new\n');
+ const service=new api.WorkspaceService(runner,dir),status=await service.status('uncommitted');
+ assert.equal(status.changes.length,2);assert.match(await service.diff(status.changes.find(c=>c.path==='first.txt')),/\+working/);
+ assert.match(await git(dir,'show',':first.txt'),/staged/);
+});
+test('turn scope pins its session and user entry, preserves selected paths and discards late scope results',async()=>{
+ const calls=[],service={status:async scope=>({root:'/repo',branch:'main',changes:scope==='staged'?[]:[{id:'uncommitted:a',path:'a',previousPath:'',status:'M',scope:'uncommitted'}]}),diff:async()=>'+workspace'};
+ const c=new WorkspaceController(service);let release;
+ c.setTurnContext('session',async(id,path)=>{calls.push([id,path]);return {turnId:id||'latest',root:'/repo',state:'completed',files:[{path:'a',previousPath:'',status:'M',added:1,removed:1,binary:false}],patch:'@@ -1 +1 @@\n-before\n+turn'};});
+ await c.openTurn('older-user','a');await Promise.resolve();
+ assert.equal(c.view.diffScope,'current_turn');assert.equal(c.view.turnId,'older-user');assert.equal(c.view.change.path,'a');
+ assert.ok(c.view.diff.some(line=>line.text==='+turn'));
+ await c.selectDiffScope('staged');assert.equal(c.view.change.path,'a');assert.equal(c.view.change.status,'');
+ await c.selectDiffScope('current_turn');await Promise.resolve();assert.equal(c.view.turnId,'older-user');
+ assert.ok(calls.every(([id])=>id==='older-user'));
+ c.setTurnContext('session',async()=>new Promise(resolve=>release=resolve));const late=c.status();
+ await c.selectDiffScope('uncommitted');release({turnId:'older-user',root:'/old',state:'completed',files:[]});await late;
+ assert.equal(c.view.repository,'/repo');assert.equal(c.view.diffScope,'uncommitted');
+ c.setTurnContext('other-session',async()=>({turnId:'other-user',root:'/other',state:'completed',files:[]}));
+ await c.selectDiffScope('current_turn');assert.equal(c.view.turnId,'other-user');assert.equal(c.view.repository,'/other');
 });
 test('history retains merges, refs, pagination and commit-specific patches',async t=>{
  const dir=await repo(t);await writeFile(join(dir,'base'),'root\n');const rootHash=await commit(dir,'root');await git(dir,'checkout','-b','feature');await writeFile(join(dir,'feature'),'branch\n');const featureHash=await commit(dir,'feature work');

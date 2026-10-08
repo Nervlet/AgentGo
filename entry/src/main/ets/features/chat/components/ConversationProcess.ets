@@ -5,14 +5,12 @@ import { ChatMessageState, ChatContentBlockState } from '../model/MarkdownPresen
 import { toolDisplayName, toolInputPreview } from '../model/ConversationPresentation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ConversationContentBlock } from './ConversationContentBlock';
-import { ConversationChangedFiles } from './ConversationChangedFiles';
 
 @Component
 export struct ConversationProcess {
   @ObjectLink @Watch('processChanged') message: ChatMessageState;
   @Prop detailsInline: boolean = true;
   onToggle: () => void = (): void => {};
-  onOpenFile: (path: string) => void = () => {};
   onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = (): void => {};
 
@@ -112,10 +110,6 @@ export struct ConversationProcess {
           }, (item: ChatContentBlockState) => item.id)
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 14, right: 2, bottom: 8 })
           .border({ width: { left: 1 }, color: $r('app.color.divider_color') })
-      }
-      if (!this.message.running && !this.message.expanded && this.message.changedFiles.length > 0) {
-        ConversationChangedFiles({ files: this.message.changedFiles,
-          onOpen: (path: string) => this.onOpenFile(path), onShowAll: () => this.onToggle() })
       }
     }.width('100%').alignItems(HorizontalAlign.Start).borderRadius(ComponentMetrics.surfaceRadius)
   }

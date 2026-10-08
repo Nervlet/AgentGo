@@ -1,4 +1,16 @@
 import { AgentEvent, AgentSnapshot, AgentMessage, AgentContentBlock, AgentMessageStatus, AgentQueuedMessage, AgentUsage, AgentActivity, AgentImageInput, AgentToolDiff, AgentResource, AgentHistory, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
+import { AgentTurnChanges, AgentFileChange } from './AgentProtocol';
+
+export function validAgentTurnChanges(value: AgentTurnChanges | undefined): boolean {
+  return value === undefined || (!!value && typeof value.turnId === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value.turnId) &&
+    typeof value.root === 'string' && ['running', 'completed', 'unavailable'].includes(value.state) && Number.isSafeInteger(value.fileCount) && value.fileCount >= 0 &&
+    Array.isArray(value.files) && value.files.length <= value.fileCount &&
+    value.files.every((file: AgentFileChange): boolean => !!file && typeof file.path === 'string' && !!file.path &&
+      typeof file.previousPath === 'string' && typeof file.status === 'string' && Number.isSafeInteger(file.added) && file.added >= 0 &&
+      Number.isSafeInteger(file.removed) && file.removed >= 0 && typeof file.binary === 'boolean') &&
+    (value.patch === undefined || typeof value.patch === 'string') && (value.path === undefined || typeof value.path === 'string') &&
+    (value.error === undefined || typeof value.error === 'string') && (value.truncated === undefined || typeof value.truncated === 'boolean'));
+}
 
 export function validAgentImages(images: AgentImageInput[] | undefined): boolean {
   return images === undefined || (Array.isArray(images) && images.length <= 10 && images.every((image: AgentImageInput): boolean =>
@@ -70,7 +82,7 @@ export function validAgentMessageStatus(status: AgentMessageStatus | undefined):
 export function validAgentMessage(message: AgentMessage): boolean {
   return !!message && typeof message.id === 'string' && !!message.id && typeof message.text === 'string' &&
     typeof message.runId === 'string' && !!message.runId && (message.role === 'user' || message.role === 'assistant') &&
-    typeof message.createdAt === 'string' && validAgentImages(message.images) && validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
+    typeof message.createdAt === 'string' && validAgentTurnChanges(message.turnChanges) && validAgentImages(message.images) && validAgentContent(message.content) && validAgentMessageStatus(message.status) &&
     (message.role !== 'assistant' || (Array.isArray(message.content) && message.status !== undefined)) &&
     (message.error === undefined || typeof message.error === 'string') &&
     (message.piEntryId === undefined || (typeof message.piEntryId === 'string' && !!message.piEntryId && message.piEntryId.length <= 160));
@@ -222,7 +234,7 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
     // Native Pi IDs replace transport IDs at checkpoints. Keep the UI row ID and disclosure anchors stable.
     const updated: AgentMessage = { id: saved.id, role: message.role, text: message.text, runId: message.runId,
       createdAt: message.createdAt, content: message.content, status: message.status, error: message.error,
-      piEntryId: message.piEntryId ?? saved.piEntryId, images: message.images ?? saved.images };
+      piEntryId: message.piEntryId ?? saved.piEntryId, images: message.images ?? saved.images, turnChanges: message.turnChanges };
     updates.set(saved.id, updated); return updated;
   });
   // A distant jump is a new contiguous window. Never imply that the skipped messages were loaded.
@@ -290,7 +302,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     // Loaded historical runs are immutable. Do not recopy all their content on every live token.
     if (message.runId !== event.runId && !(event.type === 'message.context' && message.id === event.data.messageId)) return message;
     return { id: message.id, role: message.role, text: message.text, runId: message.runId, createdAt: message.createdAt,
-      content: copyAgentContent(message.content), status: message.status, error: message.error, piEntryId: message.piEntryId, images: copyAgentImages(message.images) };
+      content: copyAgentContent(message.content), status: message.status, error: message.error, piEntryId: message.piEntryId, images: copyAgentImages(message.images), turnChanges: message.turnChanges };
   });
   const next: AgentSnapshot = { sessionId: previous.sessionId, cwd: previous.cwd, projectId: previous.projectId,
     title: previous.title, titleRevision: previous.titleRevision, status: previous.status, activeRunId: previous.activeRunId,

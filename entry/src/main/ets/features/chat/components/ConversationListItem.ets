@@ -5,6 +5,8 @@ import { ConversationListRow } from '../model/ConversationListData';
 import { ConversationMessage } from './ConversationMessage';
 import { ConversationReplyActions } from './ConversationReplyActions';
 import { ConversationProcess } from './ConversationProcess';
+import { ConversationChangedFiles, ConversationChangedFile } from './ConversationChangedFiles';
+import { RemoteReadState } from '../../workspace/components/RemoteReadState';
 import { ConversationContentBlock } from './ConversationContentBlock';
 import { MarkdownBlockView } from './MarkdownBlockView';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
@@ -31,6 +33,8 @@ export struct ConversationListItem {
   onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
+  onToggleFiles: () => void = () => {};
+  onLoadFiles: () => void = () => {};
   onOpenProcessFile: (path: string) => void = () => {};
   onContentChanged: () => void = () => {};
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
@@ -55,7 +59,13 @@ export struct ConversationListItem {
           onContinue: this.onContinue, onRetry: this.onRetry })
       } else if (this.row.kind === 'process') {
         ConversationProcess({ message: this.row.message, onReadDetail: this.onReadDetail, detailsInline: false,
-          onToggle: () => this.onToggleProcess(), onOpenFile: (path: string) => this.onOpenProcessFile(path), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
+          onToggle: () => this.onToggleProcess(), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
+      } else if (this.row.kind === 'changedFiles') {
+        ConversationChangedFiles({ count: this.row.message.changeCount, expanded: this.row.message.filesExpanded, onToggle: this.onToggleFiles })
+      } else if (this.row.kind === 'changedFilesState') {
+        RemoteReadState({ loading: this.row.message.filesLoading, error: this.row.message.filesError, onRetry: this.onLoadFiles })
+      } else if (this.row.kind === 'changedFile' && this.row.changedFile) {
+        ConversationChangedFile({ file: this.row.changedFile, onOpen: () => this.onOpenProcessFile(this.row.changedFile!.path) })
       } else if (this.row.kind === 'markdown' && this.row.markdown) {
         MarkdownBlockView({ block: this.row.markdown })
       } else if (this.row.kind === 'toolDiff' && this.row.diff) {

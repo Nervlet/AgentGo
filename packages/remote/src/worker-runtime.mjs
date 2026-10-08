@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createPiRun } from './pi-adapter.mjs';
 import { redact, SecretSafeText } from './secrets.mjs';
 import { RemoteError, fail } from './errors.mjs';
-import { contentText, conversationContent, conversationImageRefs, inputPreview, TOOL_INPUT_LIMIT, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
+import { contentText, toolResultText, conversationContent, conversationImageRefs, inputPreview, TOOL_INPUT_LIMIT, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
 
 export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
   const secret = config.credential.apiKey;
@@ -57,7 +57,11 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
     return streams.get(key);
   }
   function event(event) {
+    // Follow Pi's presentation: nested executions belong to their parent's result,
+    // never independent assistant messages. Pi persists them as nestedCalls.
+    if (event.type.startsWith('tool_execution_') && event.parentToolCallId) return;
     if(event.type==='nervlet_session_replaced'){send({type:'replaced'});
+    }else if(event.type==='nervlet_changes'){send({type:'history'});
     }else if(event.type==='queue_update'){reconcileQueue(event);
     }else if(event.type==='message_start'&&event.message?.role==='user'){
       let id='user-'+config.runId;
@@ -72,8 +76,8 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
     }else if(event.type==='nervlet_message_entry'){
       if(event.message?.role==='toolResult'){
         const content=conversationImageRefs(event.message.content,event.entryId,event.message.toolCallId);
-        if(content.length)publish('tool.completed',{toolCallId:event.message.toolCallId,toolName:event.message.toolName,
-          text:contentText(event.message.content).slice(-TOOL_OUTPUT_LIMIT),isError:!!event.message.isError,content});
+        if(content.length || event.message.nestedCalls)publish('tool.completed',{toolCallId:event.message.toolCallId,toolName:event.message.toolName,
+          text:toolResultText(redact(event.message,secret)).slice(-TOOL_OUTPUT_LIMIT),isError:!!event.message.isError,content});
         return;
       }
       const index=contexts.findIndex(item=>item.message===event.message||(item.text===inputText(event.message)&&item.message.timestamp===event.message.timestamp));

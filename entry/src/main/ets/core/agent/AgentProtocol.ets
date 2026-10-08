@@ -4,6 +4,12 @@ import { NetworkProxyConfig } from '../network/NetworkProxyModels';
 import { CuratedPluginConfig, CuratedPluginState, CuratedToolDefinition, CuratedToolJob } from '../plugins/CuratedPluginModels';
 export interface AgentImageInput { path: string; mimeType: string; }
 export interface AgentToolDiff { path: string; patch: string; added: number; removed: number; truncated: boolean; }
+export interface AgentFileChange { path: string; previousPath: string; status: string; added: number; removed: number; binary: boolean; }
+export interface AgentTurnChanges {
+  turnId: string; root: string; state: 'running' | 'completed' | 'unavailable'; fileCount: number; files: AgentFileChange[]; error?: string;
+  nextOffset?: number; hasMore?: boolean;
+  path?: string; patch?: string; truncated?: boolean;
+}
 export interface AgentResource { id: string; kind: 'skill' | 'prompt'; name: string; description: string; path: string; command: string; }
 export interface AgentModelConfig {
   region?: string; azureDeployment?: string; azureApiVersion?: string;
@@ -12,6 +18,7 @@ export interface AgentModelConfig {
 export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
+  turnId?: string; path?: string;
   mcpDraft?: DeviceMcpDraft; mcpServerId?: string;
   replaceEntryId?: string;
   jobId?: string; command?: string; timeoutSeconds?: number; offset?: number; limit?: number;
@@ -34,6 +41,7 @@ export interface AgentContentBlock {
   startedAt?: string;
 }
 export interface AgentMessage {
+  turnChanges?: AgentTurnChanges;
   id: string; role: string; text: string; runId: string; createdAt: string;
   content?: AgentContentBlock[]; status?: AgentMessageStatus; error?: string; piEntryId?: string; images?: AgentImageInput[];
 }
@@ -67,6 +75,7 @@ export interface AgentSnapshot {
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  changes?: AgentTurnChanges;
   mcpServers?: DeviceMcpServer[]; mcpServer?: DeviceMcpServer; removed?: boolean;
   curatedPlugin?: CuratedPluginState; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;

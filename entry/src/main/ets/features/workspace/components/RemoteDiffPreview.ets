@@ -8,6 +8,7 @@ export struct RemoteDiffPreview {
   @Prop loading: boolean = false;
   @Prop error: string = '';
   @Prop identity: string = '';
+  @Prop empty: string = '没有可显示的文本差异';
   onRetry: () => void = (): void => {};
 
   build() {
@@ -15,7 +16,7 @@ export struct RemoteDiffPreview {
       if (this.loading || this.error) {
         RemoteReadState({ loading: this.loading, error: this.error, onRetry: (): void => this.onRetry() })
       } else if (this.lines.length === 0 || this.lines.length === 1 && this.lines[0].text === '') {
-        RemoteReadState({ empty: '没有可显示的文本差异' })
+        RemoteReadState({ empty: this.empty })
       } else {
         RemoteCodeView({ lines: this.lines, diffMode: true, identity: this.identity }).layoutWeight(1)
       }

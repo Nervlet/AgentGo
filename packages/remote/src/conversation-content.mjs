@@ -10,6 +10,19 @@ export function contentText(value) {
   return Array.isArray(value) ? value.filter(part => part?.type === 'text').map(part => part.text ?? '').join('\n') : '';
 }
 
+/** Pi owns nested-call identity, order and status; render its bounded record inside the parent result. */
+export function toolResultText(result) {
+  const output = contentText(result?.content), nested = result?.nestedCalls;
+  if (!nested) return output;
+  const states = {ok:'完成', error:'失败', unfinished:'未完成'};
+  const lines = nested.calls.map(call => {
+    const args = call.arguments === undefined ? '参数未记录' : JSON.stringify(call.arguments);
+    const duration = call.durationMs === undefined ? '' : ` · ${call.durationMs} ms`;
+    return `${states[call.status]} · ${call.name}${duration}\n${args}${call.error ? '\n' + call.error : ''}`;
+  });
+  return [output, `子步骤 · ${nested.calls.length}${nested.complete ? '' : ' · 记录不完整'}`, ...lines].filter(Boolean).join('\n\n');
+}
+
 export function inputPreview(value) {
   const serialized = typeof value === 'string' ? value : JSON.stringify(value ?? {});
   return serialized.length > TOOL_INPUT_LIMIT ? serialized.slice(0, TOOL_INPUT_LIMIT) + '\n…' : serialized;

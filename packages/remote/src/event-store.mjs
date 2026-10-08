@@ -45,7 +45,6 @@ export class EventStore extends EventEmitter {
     const record = this.record(sessionId), snapshot = structuredClone(record.snapshot);
     const page = record.history.page({...params, activeRunId:snapshot.activeRunId});
     const durable = new Set(page.messages.map(message => message.piEntryId));
-    const nativeIds = new Set(record.history.messages.map(ref => ref.id));
     const nativeUserRuns = new Set(record.history.messages.filter(ref => ref.role === 'user').map(ref => ref.effectiveRunId));
     const completedNativeRuns = new Set(record.history.messages.filter(ref => ref.role === 'assistant' &&
       record.runs.get(ref.effectiveRunId)?.status === 'completed').map(ref => ref.effectiveRunId));
@@ -59,6 +58,10 @@ export class EventStore extends EventEmitter {
     }
     snapshot.messages = page.history.after ? page.messages : page.messages.concat(snapshot.messages.filter(message =>
       !durable.has(message.piEntryId) && !record.history.entries.has(message.piEntryId) &&
+      // Nested calls are already recorded inside the native parent result, including
+      // failed/cancelled runs. They never form an additional assistant turn.
+      !(message.content?.length && message.content.every(block =>
+        ['toolCall','image'].includes(block.type) && record.history.nestedCalls.has(message.runId + ':' + block.toolCallId))) &&
       // Only unfinished previews belong after the native tail. A successful run's native
       // transcript supersedes its unanchored transport remnants; never append them to a
       // later question. Failed/interrupted output and active streams remain inspectable.

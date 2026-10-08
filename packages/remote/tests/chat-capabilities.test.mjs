@@ -1,3 +1,4 @@
+import {PiHistory} from '../src/pi-history.mjs';
 import {nativeHistory} from './native-history-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,9 +51,39 @@ test('discovered Markdown skills and prompts really expand in Pi; project JS nev
  const config={sessionDir:path.join(root,'session'),resourceHome:path.join(root,'empty-home'),cwd:root,runId:'actual',prompt:'/skill:explain initial',images,model,credential};
  const listed=await sessionResources(config);assert.deepEqual(listed.resources.map(x=>[x.kind,x.command]),[['skill','/skill:explain'],['skill','/skill:harmonyos-remote-development'],['prompt','/review']]);
  const {sdk,ai}=await loadPi();let releaseFirst,started;const ready=new Promise(resolve=>started=resolve);const calls=[],events=[];
- const worker=createWorkerRun(config,item=>events.push(item),{createRun:(c,h)=>createPiRun(c,{...h,load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);assert.deepEqual(options.resourceLoader.getExtensions().extensions.map(x=>x.path),['<inline:nervlet-credential-privacy>',...builtinExtensionFactories().map(item=>'<inline:'+item.name+'>'),'<inline:agentgo-codemode>','<inline:agentgo-tool-search>','<inline:agentgo-mcp>']);result.session.agent.streamFunction=(selected,context)=>{calls.push(structuredClone(context.messages.filter(x=>x.role==='user')));const stream=new ai.AssistantMessageEventStream(),complete=()=>stream.push({type:'done',reason:'stop',message:answer(selected)});if(calls.length===1){releaseFirst=complete;started();}else queueMicrotask(complete);return stream;};return result;}}})})});
+ const worker=createWorkerRun(config,item=>events.push(item),{createRun:(c,h)=>createPiRun(c,{...h,load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);assert.deepEqual(options.resourceLoader.getExtensions().extensions.map(x=>x.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-turn-changes>',...builtinExtensionFactories().map(item=>'<inline:'+item.name+'>'),'<inline:agentgo-codemode>','<inline:agentgo-tool-search>','<inline:agentgo-mcp>']);result.session.agent.streamFunction=(selected,context)=>{calls.push(structuredClone(context.messages.filter(x=>x.role==='user')));const stream=new ai.AssistantMessageEventStream(),complete=()=>stream.push({type:'done',reason:'stop',message:answer(selected)});if(calls.length===1){releaseFirst=complete;started();}else queueMicrotask(complete);return stream;};return result;}}})})});
  const running=worker.run();await Promise.race([ready,running.then(result=>{throw Error('Worker ended before the first model request: '+JSON.stringify(result));})]);await worker.enqueue({requestId:'guide',mode:'steer',prompt:'/review module',images,messageId:'queued-guide'});await worker.enqueue({requestId:'follow',mode:'followUp',prompt:'/review later',images,messageId:'queued-follow'});await worker.enqueue({requestId:'cancel',mode:'steer',prompt:'/review cancelled',images,messageId:'queued-cancel'});await worker.cancel('cancel');releaseFirst();assert.equal(await running,undefined);assert.equal(calls.length,3);assert.match(calls[0][0].content[0].text,/<skill name="explain"/);assert.match(calls[0][0].content[0].text,/initial/);assert.equal(calls[0][0].content[1].type,'image');assert.equal(calls[0][0].content[1].data,png.toString('base64'));assert.equal(calls[1][1].content[0].text,'Review module carefully.');assert.equal(calls[1][1].content[1].type,'image');const queued=events.find(x=>x.eventType==='message.user');assert.equal(queued.data.text,'/review module');assert.deepEqual(queued.data.images,images);assert.equal(events.filter(x=>x.eventType==='message.context').length,6);assert.equal(calls[2][2].content[0].text,'Review later carefully.');assert.equal(calls[2][2].content[1].type,'image');assert.equal(events.filter(x=>x.eventType==='message.user').length,2);assert.ok(events.some(x=>x.type==='queue'&&x.requestId==='cancel'&&x.status==='cancelled'));
 });
+test('actual Pi queued follow-ups get separate immutable user-turn snapshots',{timeout:20000},async t=>{
+ const {root}=fixture(t), {sdk,ai}=await loadPi(), sessionDir=path.join(root,'session');
+ fs.writeFileSync(path.join(root,'turn.txt'),'zero\n');
+ let releaseFirst,started,count=0;const ready=new Promise(resolve=>{started=resolve;});
+ const worker=createWorkerRun({cwd:root,sessionDir,resourceHome:path.join(root,'empty-home'),runId:'queued-snapshots',prompt:'first',model,credential},()=>{},
+  {createRun:(c,h)=>createPiRun(c,{...h,load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{
+   const result=await sdk.createAgentSession(options);
+   result.session.agent.streamFunction=selected=>{
+    count++;fs.writeFileSync(path.join(root,'turn.txt'),count+'\n');
+    const stream=new ai.AssistantMessageEventStream(),complete=()=>stream.push({type:'done',reason:'stop',message:answer(selected)});
+    if(count===1){releaseFirst=complete;started();}else queueMicrotask(complete);
+    return stream;
+   };return result;
+  }}})})});
+ const running=worker.run();
+ await Promise.race([ready,running.then(()=>{throw Error('Worker ended before the first input');})]);
+ await worker.enqueue({requestId:'second',mode:'followUp',prompt:'second',messageId:'queued-second'});
+ releaseFirst();await running;assert.equal(count,2);
+ const history=new PiHistory(sessionDir,root),users=history.page().messages.filter(message=>message.role==='user');
+ assert.equal(users.length,2);
+ assert.match((await history.changes({turnId:users[0].piEntryId,path:'turn.txt'})).patch,/-zero\n\+1/);
+ assert.match((await history.changes({turnId:users[1].piEntryId,path:'turn.txt'})).patch,/-1\n\+2/);
+});
+
 test('actual Pi write and edit tools emit redacted unified patches through worker events',{timeout:20000},async t=>{
  const {root}=fixture(t);const {sdk,ai}=await loadPi();const events=[];let turn=0;const worker=createWorkerRun({cwd:root,sessionDir:path.join(root,'session'),resourceHome:path.join(root,'empty-home'),runId:'tools',prompt:'local fixture',model,credential},item=>events.push(item),{createRun:(c,h)=>createPiRun(c,{...h,load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);result.session.agent.streamFunction=selected=>{const stream=new ai.AssistantMessageEventStream();const content=turn===0?[{type:'toolCall',id:'write-test',name:'write',arguments:{path:'made.txt',content:'before\n'}}]:turn===1?[{type:'toolCall',id:'edit-test',name:'edit',arguments:{path:'made.txt',edits:[{oldText:'before',newText:'after '+credential.apiKey}]}}]:[{type:'text',text:'done'}];const reason=turn++<2?'toolUse':'stop';queueMicrotask(()=>stream.push({type:'done',reason,message:answer(selected,content,reason)}));return stream;};return result;}}})})});assert.equal(await worker.run(),undefined);const diffs=events.filter(x=>x.eventType==='tool.completed').map(x=>x.data.diff);assert.equal(diffs.length,2);assert.equal(diffs[1].path,path.join(root,'made.txt'));assert.equal(applyPatch('',diffs[0].patch),'before\n');assert.equal(applyPatch('before\n',diffs[1].patch),'after [redacted]\n');assert.ok(!JSON.stringify(events).includes(credential.apiKey));assert.equal(fs.readFileSync(path.join(root,'made.txt'),'utf8'),'after [redacted]\n');
+ const history=new PiHistory(path.join(root,'session'),root),page=history.page();
+ const summary=page.messages.at(-1).turnChanges;assert.deepEqual(summary.files,[]);
+ const changes=await history.changes({turnId:summary.turnId});assert.equal(summary.fileCount,1,JSON.stringify(changes.files));assert.deepEqual(changes.files.map(file=>file.path),['made.txt']);
+ assert.match((await history.changes({turnId:summary.turnId,path:'made.txt'})).patch,/\+after \[redacted\]/);
+ assert.ok(events.some(event=>event.type==='history'));
+
 });

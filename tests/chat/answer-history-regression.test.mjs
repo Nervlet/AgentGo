@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { EventStore } from '../../packages/remote/src/event-store.mjs';
+import { createWorkerRun } from '../../packages/remote/src/worker-runtime.mjs';
+import { nativeHistory } from '../../packages/remote/tests/native-history-fixture.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { conversationPresentation } from '../helpers/conversation-list-model.mjs';
 
@@ -19,6 +25,81 @@ const user = msg('user', 'user', 'new-run', 'text', 'New question');
 const answer = msg('answer', 'assistant', 'new-run', 'text', 'Final answer');
 const orphan = { ...oldProcess, id: 'transport-old', piEntryId: undefined, status: 'streaming' };
 const shownAnswer = rows => rows.some(row => row.id === answer.id && row.kind === 'message' && row.text === answer.text);
+
+test('Pi nested calls stay inside their parent through checkpoints, queued input and later runs', async t => {
+  for (const terminal of ['run.completed', 'run.failed', 'run.stopped']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-nested-turn-'));
+    t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+    const store = new EventStore(root); store.ensure({sessionId:'s', cwd:root});
+    let phone = store.snapshot('s');
+    store.on('event', event => { phone = applyAgentEvent(phone, plain(event)); });
+    const run = store.begin('s', 'first', 'First question', {});
+    const native = nativeHistory(store.directory('s'), root, run);
+    const userEntry = native.user('First question');
+    store.append('s', run, 'message.context', {messageId:'user-' + run, piEntryId:userEntry});
+    const nativeMessage = {role:'assistant', content:[{type:'toolCall', id:'root', name:'codemode', arguments:{code:'read'}}], stopReason:'toolUse'};
+    const parent = native.assistant(nativeMessage.content);
+    const nestedCalls = {complete:true, calls:[{id:'root/1', name:'bash', arguments:{command:'pwd'}, status:'ok'},
+      {id:'root/2', name:'bash', arguments:{command:'exit 1'}, status:'error', error:'Exit 1'}]};
+    const result = {role:'toolResult', toolCallId:'root', toolName:'codemode', content:[{type:'text',text:'Parent output'}], isError:true, nestedCalls};
+    const resultEntry = native.append('message', {message:result});
+    const worker = createWorkerRun({runId:run, credential:{apiKey:'fixture-key'}}, message => {
+      if (message.type === 'event') store.append('s', run, message.eventType, message.data);
+    }, {createRun:async (_config, hooks) => ({dispose(){}, async prompt() {
+      const emit = hooks.onEvent;
+      emit({type:'message_start', message:nativeMessage}); emit({type:'message_end', message:nativeMessage});
+      emit({type:'nervlet_message_entry', entryId:parent, message:nativeMessage});
+      for (const call of nestedCalls.calls) {
+        emit({type:'tool_execution_start', toolCallId:call.id, parentToolCallId:'root', toolName:call.name, args:call.arguments});
+        emit({type:'tool_execution_update', toolCallId:call.id, parentToolCallId:'root', partialResult:{content:[]}});
+        emit({type:'tool_execution_end', toolCallId:call.id, parentToolCallId:'root', result:{content:[]}, isError:call.status === 'error'});
+      }
+      emit({type:'nervlet_message_entry', entryId:resultEntry, message:result});
+    }})});
+    await worker.run();
+    assert.equal(phone.messages.flatMap(message => message.content ?? []).filter(block => block.type === 'toolCall').length, 1);
+    assert.match(phone.messages.at(-1).content[0].output, /子步骤 · 2[\s\S]*Exit 1/);
+    const queued = native.user('Queued question');
+    store.append('s', run, 'message.user', {messageId:'queued', text:'Queued question'});
+    store.append('s', run, 'message.context', {messageId:'queued', piEntryId:queued});
+    const final = native.assistant([{type:'text',text:'Queued answer'}]);
+    store.append('s', run, 'message.completed', {messageId:'final', text:'Queued answer', content:[{type:'text',text:'Queued answer'}], status:'completed'});
+    store.append('s', run, 'message.context', {messageId:'final', piEntryId:final});
+    const checkpoint = store.snapshot('s');
+    store.append('s', null, 'session.history', {messages:checkpoint.messages, history:checkpoint.history});
+    assert.equal(display(phone.messages).at(-1).text, 'Queued answer');
+    store.append('s', run, terminal, terminal === 'run.failed' ? {code:'TEST',message:'Request failed'} : {});
+    const second = store.begin('s', 'second', 'Later question', {});
+    native.append('custom', {customType:'agentgo.run', data:{runId:second}});
+    const nextUser = native.user('Later question');
+    store.append('s', second, 'message.context', {messageId:'user-' + second, piEntryId:nextUser});
+    native.assistant([{type:'text',text:'Later answer'}]); store.append('s', second, 'run.completed', {});
+    assert.equal(display(phone.messages).at(-1).text, 'Later answer');
+    for (const params of [{}, {limit:1}, {after:parent}, {around:parent}]) {
+      const page = store.snapshot('s', params);
+      assert.equal(page.messages.some(message => message.id.startsWith('tool-')), false);
+    }
+    const detail = store.detail('s', {detailRef:parent + ':0', field:'output'});
+    assert.match(detail.text, /Parent output[\s\S]*完成 · bash[\s\S]*失败 · bash[\s\S]*Exit 1/);
+    assert.equal(new EventStore(root).detail('s', {detailRef:parent + ':0', field:'output'}).text, detail.text);
+  }
+});
+
+test('native nested records supersede cached standalone child rows even when their run was cancelled', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-nested-cache-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const store = new EventStore(root); store.ensure({sessionId:'s', cwd:root});
+  const run = store.begin('s', 'first', 'Question', {}), native = nativeHistory(store.directory('s'), root, run);
+  const userEntry = native.user('Question'); store.append('s', run, 'message.context', {messageId:'user-' + run, piEntryId:userEntry});
+  native.assistant([{type:'toolCall', id:'root', name:'codemode', arguments:{}}]);
+  store.append('s', run, 'tool.completed', {toolCallId:'root/1', toolName:'bash', text:'Failed step', isError:true});
+  native.append('message', {message:{role:'toolResult', toolCallId:'root', content:[], isError:true,
+    nestedCalls:{complete:true, calls:[{id:'root/1', name:'bash', status:'error', error:'Failed step'}]}}});
+  const bytes = fs.readFileSync(native.file);
+  store.append('s', run, 'run.stopped', {});
+  assert.equal(store.snapshot('s').messages.some(message => message.id.startsWith('tool-')), false);
+  assert.deepEqual(fs.readFileSync(native.file), bytes);
+});
 
 test('live steps keep the clock time of their start event and pi replays inherit it', () => {
   const base = snapshot([oldUser], { status: 'running', activeRunId: 'run-live' });

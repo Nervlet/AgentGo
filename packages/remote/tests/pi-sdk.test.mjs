@@ -7,7 +7,44 @@ import http from 'node:http';
 import {AGENT_PROVIDERS} from '../src/provider-catalog.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {workerEnvironment} from '../src/environment.mjs';
+import {createWorkerRun} from '../src/worker-runtime.mjs';
 // This release gate uses the installed SDK, never a simulated SDK and never a provider generation.
+test('installed Pi owns nested execution records and the worker exposes only their parent call', {timeout:20000}, async t => {
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-pi-nested-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ let requests=0;const nativeEvents=[],wire=[];
+ const server=http.createServer(async(req,res)=>{
+  for await(const _ of req){};requests++;res.writeHead(200,{'content-type':'text/event-stream'});
+  const chunk=(delta,finish_reason=null)=>res.write('data: '+JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason}]})+'\n\n');
+  chunk({role:'assistant'});
+  if(requests===1){chunk({tool_calls:[{index:0,id:'script',type:'function',function:{name:'codemode',arguments:JSON.stringify({code:'text(await tools.bash({command:"printf nested-ok"}));'})}}]});chunk({},'tool_calls');}
+  else {chunk({content:'Finished'});chunk({},'stop');}
+  res.end('data: [DONE]\n\n');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ const {sdk,ai}=await loadPi();
+ const worker=createWorkerRun({runId:'nested-run',sessionDir:root,cwd:root,resourceHome:root,prompt:'Run fixture',
+  model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:'fixture-key'}},
+  event=>wire.push(event),{createRun:(config,hooks)=>createPiRun(config,{
+   onEvent:event=>{nativeEvents.push(event);hooks.onEvent(event);},
+   load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{
+    const result=await sdk.createAgentSession(options);
+    result.session.setActiveToolsByName([...result.session.getActiveToolNames(),'codemode']);
+    return result;
+   }}})
+  })});
+ await worker.run();
+ const nested=nativeEvents.find(event=>event.type==='tool_execution_start'&&event.parentToolCallId==='script');
+ assert.ok(nested,'real Pi must emit a nested bash call: '+JSON.stringify(nativeEvents.filter(event=>event.type==='tool_execution_end'||event.type==='nervlet_message_entry')));
+ const committed=nativeEvents.find(event=>event.type==='nervlet_message_entry'&&event.message.nestedCalls);
+ assert.equal(committed.message.nestedCalls.calls[0].id,nested.toolCallId);
+ assert.equal(committed.message.nestedCalls.calls[0].name,'bash');
+ assert.equal(committed.message.nestedCalls.calls[0].status,'ok');
+ assert.ok(wire.filter(event=>event.eventType?.startsWith('tool.')).every(event=>event.data.toolCallId==='script'));
+ assert.match(wire.filter(event=>event.eventType==='tool.completed').at(-1).data.text,/子步骤 · 1[\s\S]*完成 · bash/);
+ assert.equal(requests,2);
+});
+
 test('installed Pi commits image tool results before publishing their native entry references',{timeout:20000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-pi-image-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const png='iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGP4TyJgGNUwqmH4agAAr639H708R/EAAAAASUVORK5CYII=';
@@ -41,7 +78,7 @@ test('installed Pi loads direct tools and only the explicitly registered built-i
  });t.after(()=>run.dispose());
  assert.ok(session.getActiveToolNames().includes('bash'));assert.ok(session.getActiveToolNames().includes('write'));
  const extensions=loader.getExtensions().extensions;
- assert.deepEqual(extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-codemode>','<inline:agentgo-tool-search>','<inline:agentgo-mcp>']);
+ assert.deepEqual(extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-turn-changes>','<inline:agentgo-codemode>','<inline:agentgo-tool-search>','<inline:agentgo-mcp>']);
  assert.ok(extensions[0].handlers.get('message_end')?.length);
  for(const name of ['read','bash','edit','write','grep','find','ls']) {
   assert.ok(session.getActiveToolNames().includes(name));

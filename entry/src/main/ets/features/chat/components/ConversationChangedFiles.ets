@@ -1,35 +1,47 @@
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ProcessFileChange } from '../model/ConversationPresentation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { displayPath } from '../../workspace/model/WorkspaceModels';
 
-/** A bounded summary; the full diff stays in the virtualized conversation. */
+/** File disclosure is independent from the execution log; rows use the conversation's virtual list. */
 @Component
 export struct ConversationChangedFiles {
-  @Prop files: ProcessFileChange[] = [];
-  onOpen: (path: string) => void = () => {};
-  onShowAll: () => void = () => {};
+  @Prop count: number = 0;
+  @Prop expanded: boolean = false;
+  onToggle: () => void = () => {};
 
   build() {
-    Row({ space: 6 }) {
-      ForEach(this.files.slice(0, 2), (file: ProcessFileChange) => {
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          Row({ space: 5 }) {
-            WorkbenchIcon({ name: 'diff', iconSize: 14, color: $r('app.color.text_secondary') })
-            Text(file.label).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER).layoutWeight(1)
-          }.height(28).width('100%').padding({ left: 8, right: 8 }).borderRadius(ComponentMetrics.chipRadius)
-            .backgroundColor($r('app.color.component_chip'))
-            .border({ width: 0.5, color: $r('app.color.component_border') })
-        }.id('process-changed-file-' + file.blockIds[0]).height(44).layoutWeight(1).padding(0)
-          .backgroundColor(Color.Transparent).accessibilityText('查看文件变更：' + file.path)
-          .onClick(() => this.onOpen(file.path))
-      }, (file: ProcessFileChange) => file.path)
-      if (this.files.length > 2) {
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          Text('+' + (this.files.length - 2)).fontSize(12).fontColor($r('app.color.text_muted'))
-        }.width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText('展开全部 ' + this.files.length + ' 个文件的执行过程').onClick(() => this.onShowAll())
-      }
-    }.width('100%').padding({ left: 2, right: 2 })
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Row({ space: 8 }) {
+        WorkbenchIcon({ name: 'diff', iconSize: 16, color: $r('app.color.text_secondary') })
+        Text('修改了 ' + this.count + ' 个文件').fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        WorkbenchIcon({ name: this.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14 })
+      }.width('100%').padding({ left: 10, right: 10 })
+    }.id('conversation-changed-files-toggle').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+      .padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.surfaceRadius)
+      .accessibilityText((this.expanded ? '收起' : '展开全部') + this.count + ' 个修改文件').onClick(this.onToggle)
+  }
+}
+
+@Component
+export struct ConversationChangedFile {
+  @Prop file: ProcessFileChange;
+  onOpen: () => void = () => {};
+
+  build() {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Row({ space: 8 }) {
+        Text(this.file.status).fontSize(11).fontFamily('monospace').width(16).fontColor($r('app.color.text_muted'))
+        Text(displayPath(this.file.path)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER).layoutWeight(1)
+        if (this.file.binary) Text('二进制').fontSize(11).fontColor($r('app.color.text_muted'))
+        else {
+          Text('+' + this.file.added).fontSize(11).fontColor($r('app.color.syntax_string'))
+          Text('−' + this.file.removed).fontSize(11).fontColor($r('app.color.error_color'))
+        }
+      }.width('100%').padding({ left: 12, right: 10, top: 6, bottom: 6 })
+    }.id('process-changed-file-' + this.file.path).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+      .padding(0).backgroundColor($r('app.color.component_surface')).borderRadius(ComponentMetrics.surfaceRadius)
+      .accessibilityText('查看本轮文件差异：' + this.file.path).onClick(this.onOpen)
   }
 }

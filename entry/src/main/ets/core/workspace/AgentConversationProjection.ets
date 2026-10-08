@@ -90,6 +90,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
       return saved.id === 'agent-' + message.id && saved.role === (message.role === 'user' ? 'user' : 'assistant') &&
         saved.text === message.text && saved.time === localClockTime(message.createdAt) &&
         saved.runId === message.runId && saved.piEntryId === message.piEntryId && saved.status === message.status && saved.error === message.error &&
+        JSON.stringify(saved.turnChanges) === JSON.stringify(message.turnChanges) &&
         sameContent(saved.content, message.content) && sameImages(saved.images, message.images);
     });
   const unreadReplyId = nextUnreadReply(original, snapshot);
@@ -101,7 +102,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
     original.lastMessageAt === lastMessageAt) return original;
   const messages = sameMessages ? original.messages : source.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
-      time: localClockTime(message.createdAt), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error,
+      time: localClockTime(message.createdAt), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error, turnChanges: message.turnChanges,
       images: message.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })),
       content: message.content?.map((block: AgentContentBlock): AgentContentBlock => {
         return { type: block.type, detailRef: block.detailRef, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,

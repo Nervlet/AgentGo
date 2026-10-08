@@ -19,16 +19,19 @@ function stream(content, stopReason = 'stop') {
 
 test('real Durable persists a model/tool loop and deduplicates a submission across SQLite reopen', { timeout: 10000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-durable-')); const file = path.join(directory, 'session.db');
-  let requests = 0; const invocations = [];
+  let requests = 0; const invocations = [], events = [];
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use App tools.', catalog: () => tools, lookup: async () => undefined,
     invoke: async (...args) => { invocations.push(args); return '{"targets":[]}'; },
     models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'query', name: 'codemode', arguments: { code: 'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));' } }], 'toolUse') : stream([{ type: 'text', text: '已查询' }]) } };
   let session;
   try {
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    session.subscribe(event => events.push(event));
     assert.equal((await session.submit('request-a', '查询机器')).status, 'done');
     assert.equal(requests, 2); assert.equal(invocations.length, 1);
     assert.ok(session.state.messages.some(message => message.role === 'toolResult'));
+    assert.ok(events.some(event => event.type === 'tool_execution_end'));
+    assert.ok(events.filter(event => event.type.startsWith('tool_execution_')).every(event => event.toolCallId === 'query'));
     await session.close();
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
     assert.equal((await session.submit('request-a', '查询机器')).status, 'done');
@@ -70,7 +73,7 @@ test('interrupted Codemode never replays its script or a completed child mutatio
   const child = new Promise(resolve => { childDone = resolve; });
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use App tools.', catalog: () => tools, lookup: async () => undefined,
     invoke: async () => { invocations++; return '{"jobId":"already-cancelled"}'; },
-    event: (type, data) => { if (type === 'tool.completed') { childTaskId = Number(data.toolCallId.split('.task-')[1]); childDone(); } },
+    retire: async id => { childTaskId = Number(id.slice('durable-'.length)); childDone(); },
     models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'script', name: 'codemode', arguments: {
       code: 'await tool_search({query:"cancel_job"}); await tools.cancel_job({jobId:"original"}); await new Promise(() => {});'
     } }], 'toolUse') : stream([{ type: 'text', text: '脚本中断后查询原任务' }]) } };

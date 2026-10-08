@@ -1,5 +1,6 @@
 import { util } from '@kit.ArkTS';
 import { AgentRuntime, AgentView } from '../agent/AgentRuntime';
+import { AgentTurnChanges } from '../agent/AgentProtocol';
 import { AgentContentBlock, AgentMessage, AgentHistory, AgentImageInput, AgentQueuedMessage, AgentQueueMode, AgentNavigation, AgentDetail } from '../agent/AgentProtocol';
 import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
 import { HostProfile } from '../ssh/HostProfile';
@@ -106,6 +107,12 @@ export class ApplicationSessions {
     const task = this.task(sessionId); await this.connect(task);
     return isGlobalTask(task) ? LocalAgentRuntime.manager().readDetail(sessionId, detailRef, field, offset) :
       AgentRuntime.manager().readDetail(sessionId, detailRef, field, offset);
+  }
+  async changes(sessionId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> {
+    const task = this.task(sessionId);
+    if (isGlobalTask(task)) throw new Error('手机会话尚未记录本轮文件快照');
+    await this.connect(task);
+    return AgentRuntime.manager().readChanges(sessionId, turnId, path);
   }
   async submit(task: TaskSession, sourceId: string = '', preserveDraft: boolean = false, completionGuard?: () => boolean): Promise<void> {
     const current = this.task(task.id); this.input(current, sourceId);

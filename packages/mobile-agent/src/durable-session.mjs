@@ -11,10 +11,11 @@ const ScriptState = defineDoc({ kind: 'agentgo.codemode', version: 1, scope: 'co
 const textResult = text => ({ content: [{ type: 'text', text }] });
 
 /** One durable owner for a phone conversation. UI and HTTP transports are injected by the host. */
-export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, replacement, retire = async () => {}, event = () => {}, report = () => {} }) {
+export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, replacement, retire = async () => {}, report = () => {} }) {
   const registry = createRegistry();
   let root, stream, closing;
   const listeners = new Set();
+  let toolOutputs = new Map();
   const state = { messages: [], tools: [] };
   let publication = Promise.resolve();
   const emit = async value => { for (const listener of listeners) await listener(value); };
@@ -55,15 +56,12 @@ export async function openDurableSession({ storage, models, selection, instructi
         saveStore: values => api.commit(async tx => { (await tx.doc(ScriptState, api.conversationId)).values = values; }, taskContext),
         invoke: async (tool, input) => {
           const id = await api.createTask(Invocation, { name: tool.name, args: input }, { ownership: { kind: 'task', taskId: api.taskId } }, taskContext);
-          const callId = api.callId + '.task-' + id;
           calls.push({ taskId: id, toolName: tool.name });
           await api.details({ calls: [...calls] }, taskContext);
-          event('tool.started', { toolCallId: callId, toolName: tool.name, input });
           const { outcome } = (await api.waitForTask(id, taskContext)).state;
           const result = outcome.status === 'completed' ? outcome.result : { text: 'Tool interrupted; check the original task before proceeding.', error: true };
           // Committed progress survives an interrupted script without replaying JavaScript.
           api.output(JSON.stringify({ operationId: 'durable-' + id, tool: tool.name, ...result }).slice(0, 8000) + '\n');
-          event('tool.completed', { toolCallId: callId, toolName: tool.name, text: result.text, isError: result.error });
           if (result.error) throw Error(result.text);
           return result.text;
         } });
@@ -83,6 +81,7 @@ export async function openDurableSession({ storage, models, selection, instructi
     const reader = createDurableReader(harness, root, storage, cache);
     state.messages = [...(await root.context(context)).messages];
     stream = await watchEvents(harness, root.id, context);
+    toolOutputs = new Map(stream.snapshot.tools.map(tool => [tool.callId, tool.output ?? '']));
     stream.start(async events => {
       publication = (async () => {
         for (const value of events) {
@@ -96,7 +95,14 @@ export async function openDurableSession({ storage, models, selection, instructi
             for (const message of value.entry.model ?? []) await emit({ type: 'message_end', message });
           }
           if (value.type === 'tool_execution_start') await emit(value);
+          if (value.type === 'tool_execution_update' && value.output) {
+            const update = value.output;
+            const output = 'set' in update ? update.set : (toolOutputs.get(value.toolCallId) ?? '').slice(update.trimStart ?? 0) + (update.append ?? '');
+            toolOutputs.set(value.toolCallId, output);
+            await emit({ ...value, partialResult: textResult(output) });
+          }
           if (value.type === 'tool_execution_end') {
+            toolOutputs.delete(value.toolCallId);
             state.messages = [...(await root.context(context)).messages];
             const result = value.entry?.model?.find(message => message.role === 'toolResult');
             const index=value.entry?.model?.indexOf(result);
@@ -104,6 +110,7 @@ export async function openDurableSession({ storage, models, selection, instructi
               content:imageRefs(result?.content,value.entry?.id,index,result?.toolCallId) });
           }
           if (value.type === 'snapshot') {
+            toolOutputs = new Map(value.tools.map(tool => [tool.callId, tool.output ?? '']));
             state.messages = [...(await root.context(context)).messages];
             await emit({ type: 'state_snapshot', value });
           }
