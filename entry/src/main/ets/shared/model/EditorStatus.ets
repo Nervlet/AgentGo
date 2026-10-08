@@ -1,4 +1,4 @@
-/** UI-only status. Never pass credential material to navigation or persistence. */
+/** UI-only status. Never pass credential material to navigation metadata. */
 export interface EditorStatus {
   dirty: boolean;
   busy: boolean;

@@ -1,3 +1,4 @@
+import { DeviceMcpServer, DeviceMcpDraft } from '../mcp/DeviceMcpModels';
 import { ApplicationJobOutput } from '../application/ApplicationJobModels';
 import { NetworkProxyConfig } from '../network/NetworkProxyModels';
 import { CuratedPluginConfig, CuratedPluginState, CuratedToolDefinition, CuratedToolJob } from '../plugins/CuratedPluginModels';
@@ -11,6 +12,7 @@ export interface AgentModelConfig {
 export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
+  mcpDraft?: DeviceMcpDraft; mcpServerId?: string;
   replaceEntryId?: string;
   jobId?: string; command?: string; timeoutSeconds?: number; offset?: number; limit?: number;
   protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
@@ -65,6 +67,7 @@ export interface AgentSnapshot {
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  mcpServers?: DeviceMcpServer[]; mcpServer?: DeviceMcpServer; removed?: boolean;
   curatedPlugin?: CuratedPluginState; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;

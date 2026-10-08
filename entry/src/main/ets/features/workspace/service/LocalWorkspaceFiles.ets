@@ -1,0 +1,40 @@
+import { util } from '@kit.ArkTS';
+import { LocalFilesRuntime } from '../../../core/files/LocalFilesRuntime';
+import { localWorkspacePath, LocalFileEntry } from '../../../core/files/LocalWorkspaceModels';
+import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
+import { WorkspaceFileSource, WorkspaceEditor, EditableWorkspaceFile } from './WorkspaceBackend';
+import { RemoteDirectory, RemoteEntry, RemoteFile } from '../model/WorkspaceModels';
+import { relativePath } from './WorkspaceService';
+
+export class LocalWorkspaceFiles implements WorkspaceFileSource, WorkspaceEditor {
+  private directory: string;
+  state: SshConnectionState = { phase: 'ready', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  constructor(directory: string) { this.directory = localWorkspacePath(directory); }
+  private path(relative: string): string { return localWorkspacePath(this.directory + (relative ? '/' + relativePath(relative) : '')); }
+  private text(content: string): string { return content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'); }
+  async list(path: string, limit: number): Promise<RemoteDirectory> {
+    const value = await LocalFilesRuntime.store().list(this.path(path), 0, limit);
+    return { path: value.path, more: value.nextOffset !== undefined,
+      entries: value.entries.map((entry: LocalFileEntry): RemoteEntry => ({ name: entry.name,
+        path: entry.path.slice(this.directory.length + 1), kind: entry.directory ? 'directory' : 'file' })) };
+  }
+  async file(path: string): Promise<RemoteFile> {
+    const value = await LocalFilesRuntime.store().preview(this.path(path));
+    return { path, text: value.text, size: value.size, binary: value.binary, truncated: value.truncated };
+  }
+  async read(path: string): Promise<EditableWorkspaceFile> {
+    const value = await LocalFilesRuntime.store().read(this.path(path));
+    if (!value.exists) throw new Error('文件已不存在，请刷新目录');
+    return { text: this.text(value.content), revision: value.revision.slice(7), size: value.content ? new util.TextEncoder().encodeInto(value.content).length : 0 };
+  }
+  async save(path: string, revision: string, text: string): Promise<EditableWorkspaceFile> {
+    const current = await LocalFilesRuntime.store().read(this.path(path));
+    if (current.revision !== 'sha256:' + revision) throw new Error('文件已被修改，请重新读取后合并；草稿已保留');
+    const crlf = current.content.includes('\r\n') && !current.content.replace(/\r\n/g, '').includes('\n');
+    const content = (current.content.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? text.replace(/\n/g, '\r\n') : text);
+    const value = await LocalFilesRuntime.store().write(this.path(path), content, current.revision);
+    return { text: this.text(value.content), revision: value.revision.slice(7), size: content ? new util.TextEncoder().encodeInto(content).length : 0 };
+  }
+  subscribe(listener: (state: SshConnectionState) => void): () => void { listener(this.state); return (): void => {}; }
+  cancel(): void {}
+}

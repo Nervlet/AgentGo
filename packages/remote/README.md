@@ -12,6 +12,7 @@ Remote is an owner-only Unix-socket service reached through an SSH exec channel 
 - src/worker.mjs and worker-runtime.mjs: isolated worker lifecycle and translation of Pi events into the App protocol.
 - src/pi-adapter.mjs: the only coding-agent SDK integration point; isolated settings, credentials and session files.
 - src/mcp.mjs: Pi built-in Codemode, tool discovery, and machine-owned MCP configuration.
+- src/mcp-configuration.mjs: revision-checked native settings management for each SSH device.
 - src/session-resources.mjs and instructions.mjs: bounded Markdown resources and machine/project instructions.
 - src/plugins.mjs: bundled plugin registry, proxy lifecycle and inline Pi extension factories.
 
@@ -75,7 +76,7 @@ Credential checks use documented non-generation model-list requests. An absent m
 
 ## MCP and Codemode
 
-Pi's built-in MCP, Codemode and tool-search extensions load alongside the maintained App extensions. Servers are read from `<resourceHome>/.pi/agent/mcp.json` (normally `~/.pi/agent/mcp.json`; Dev uses its own resource home). For example:
+Pi's built-in MCP, Codemode and tool-search extensions load alongside the maintained App extensions. Settings → MCP Services selects the phone or a saved SSH device. Remote HTTP and stdio entries can be added, edited, disabled and removed there; credentials are entered only in native forms. Servers are read from `<resourceHome>/.pi/agent/mcp.json` (normally `~/.pi/agent/mcp.json`; Dev uses its own resource home). For example:
 
 ```json
 {

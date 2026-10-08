@@ -1,13 +1,16 @@
-import { CloudflarePluginPage } from './CloudflarePluginPage';
+import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
-import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorStatus';
+import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
 import { PluginService, PluginConfigurationPatch, PluginSnapshot, PluginOperationResult, PluginOperationError } from '../../../core/application/PluginService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { BuiltinPluginCard } from './BuiltinPluginCard';
+import { SettingsRow } from './SettingsRow';
+import { SettingsHeader } from './SettingsHeader';
+import { SettingsDevicePicker } from './SettingsDevicePicker';
 import { CuratedPluginsPanel } from './CuratedPluginsPanel';
+import { LocalLinuxPlugin } from './LocalLinuxPlugin';
 import { TaskSession } from '../../../core/workspace/WorkbenchModels';
 
 class ProxyEditorDraft {
@@ -28,9 +31,10 @@ export struct BuiltinPluginsPage {
   onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @Prop @Watch('networkVisibilityChanged') showNetwork: boolean = false;
-  @Prop @Watch('cloudflareVisibilityChanged') showCloudflare: boolean = false;
-  @State private cloudflareEditor: EditorStatus = { dirty: false, busy: false };
-  onOpenCloudflare: () => void = (): void => {};
+  @Prop rootBackVisible: boolean = true;
+  @State private pluginDetail: string = '';
+  @State private linuxBusy: boolean = false;
+  @State private curatedBusy: boolean = false;
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
   @Prop @Watch('back') backRequest: number = 0;
   onClose: () => void = (): void => {};
@@ -43,14 +47,8 @@ export struct BuiltinPluginsPage {
   @State @Watch('reportEditorState') private namingBusy: boolean = false;
   @State private namingError: string = '';
   @State private catalogStates: PluginSnapshot[] = [];
-  @State private cloudflareStates: PluginSnapshot[] = [];
   @State private catalogReadFailures: string[] = [];
-  @State private cloudflareCatalogLoading: boolean = true;
   private catalogRequest: number = 0;
-  @State @Watch('reportEditorState') private catalogBusy: boolean = false;
-  @State private catalogError: string = '';
-  @State private leaveConfirm: boolean = false;
-  private pendingLeave: number = 0;
   onOpenNetwork: () => void = (): void => {};
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
@@ -74,11 +72,13 @@ export struct BuiltinPluginsPage {
   private latestSnapshot?: PluginSnapshot;
   private drafts: Map<string, ProxyEditorDraft> = new Map<string, ProxyEditorDraft>();
   private active: boolean = true;
+  private restoringDraft: boolean = false;
+  private targetKey: string = 'local';
   private request: number = 0;
   private stopWatching: (() => void) | undefined = undefined;
   private pageScroller: Scroller = new Scroller();
   private pageOffsets: Map<string, number> = new Map<string, number>();
-  private scrollPage: string = 'catalog';
+  private scrollPage: string = 'catalog:local';
   private scrollTimer: number = -1;
   private watchedWidth: number = 0;
   private scrollWidth: number = 0;
@@ -86,6 +86,9 @@ export struct BuiltinPluginsPage {
 
   aboutToAppear(): void {
     this.active = true;
+    this.targetId = SettingsDrafts.get('proxy/target') ?? 'local';
+    this.targetKey = SettingsDrafts.get('proxy/target-key') ?? this.deviceKey(this.targetId);
+    this.restoreDraft();
     this.stopWatching = PluginService.subscribe((snapshot: PluginSnapshot): void => { this.observe(snapshot); });
     this.loadNaming(); this.hostsChanged();
     if (this.showNetwork) this.networkVisibilityChanged();
@@ -93,12 +96,13 @@ export struct BuiltinPluginsPage {
     this.reportEditorState();
   }
   aboutToDisappear(): void {
+    this.keepDraft(); SettingsDrafts.flush();
     this.active = false; this.request += 1; this.catalogRequest += 1;
     if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer);
     this.scrollTimer = -1;
     this.stopWatching?.(); this.stopWatching = undefined; this.onEditorState({ dirty: false, busy: false });
   }
-  private pageScrollKey(): string { return this.showCloudflare ? 'cloudflare' : this.showNetwork ? 'network' : 'catalog'; }
+  private pageScrollKey(): string { return (this.showNetwork ? 'network' : this.pluginDetail || 'catalog') + ':' + this.targetId; }
   private viewportChanged(): void {
     if (this.watchedWidth === this.viewportWidth) return;
     this.watchedWidth = this.viewportWidth;
@@ -126,67 +130,42 @@ export struct BuiltinPluginsPage {
     }, 40);
   }
   private editorStatus(): EditorStatus {
-    let dirty = this.dirty() || this.cloudflareEditor.dirty;
+    let dirty = this.dirty();
     this.drafts.forEach((draft: ProxyEditorDraft, target: string): void => {
       if (target !== this.targetId && (draft.subscriptionUrl.length > 0 || draft.subscriptionContent.length > 0)) dirty = true;
     });
-    return { dirty, busy: this.busy || this.catalogBusy || this.namingBusy || this.cloudflareEditor.busy };
+    return { dirty, busy: this.busy || this.namingBusy || this.curatedBusy || this.linuxBusy };
   }
-  private reportEditorState(): void { if (this.active) this.onEditorState(this.editorStatus()); }
+  private reportEditorState(): void { if (this.active) { if (!this.busy) this.keepDraft(); this.onEditorState(this.editorStatus()); } }
   private requestLeave(): void { this.tryLeave(this.leaveRequest); }
-  private back(): void { if (this.leaveConfirm) this.cancelLeave(); else this.tryLeave(0); }
+  private back(): void { this.tryLeave(0); }
   private tryLeave(id: number): void {
-    const decision = editorLeaveDecision(this.editorStatus());
-    if (decision === 'busy') { if (id > 0) this.onLeaveCancelled(id); return; }
-    if (decision === 'confirm') { this.pendingLeave = id; this.leaveConfirm = true; return; }
-    if (id > 0) this.onLeaveAllowed(id); else this.onClose();
-  }
-  private cancelLeave(): void {
-    const id = this.pendingLeave; this.pendingLeave = 0; this.leaveConfirm = false;
-    if (id > 0) this.onLeaveCancelled(id);
-  }
-  private discardAndLeave(): void {
-    const id = this.pendingLeave; this.pendingLeave = 0; this.leaveConfirm = false;
-    this.drafts.clear(); this.subscriptionUrl = ''; this.subscriptionContent = ''; this.cloudflareEditor = { dirty: false, busy: false };
-    if (this.latestSnapshot) this.applySnapshot(this.latestSnapshot);
-    this.reportEditorState();
+    if (this.editorStatus().busy) { if (id > 0) this.onLeaveCancelled(id); return; }
+    this.keepDraft(); SettingsDrafts.flush();
+    if (id === 0 && this.pluginDetail) { this.openPlugin(''); return; }
     if (id > 0) this.onLeaveAllowed(id); else this.onClose();
   }
   private networkVisibilityChanged(): void {
     if (!this.active) return;
     this.restorePageScroll();
     if (!this.showNetwork) this.loadCatalog();
-    else if (!this.loaded && !this.busy) this.loadTarget();
-  }
-  private cloudflareVisibilityChanged(): void {
-    if (!this.active) return;
-    this.restorePageScroll();
-    if (!this.showCloudflare) this.loadCatalog();
+    else if (!this.busy) { if (!this.loaded) this.loadTarget(); else this.refreshStatus(); }
   }
   private hostsChanged(): void {
     this.loadCatalog();
-    if (this.targetId !== 'local' && !this.hosts.some((host: HostProfile): boolean => host.id === this.targetId && !host.removed) && !this.busy) {
-      this.keepDraft(); this.targetId = 'local'; this.loaded = false; this.networkVisibilityChanged();
-    }
+    if (!this.targetExists()) this.error = '当前 SSH 连接已移除，草稿已保留。请返回插件页选择其他设备。';
   }
   private async loadCatalog(): Promise<void> {
     const request = ++this.catalogRequest;
     const hosts = this.availableHosts().map((host: HostProfile): string => host.id);
     this.catalogStates = this.catalogStates.filter((item: PluginSnapshot): boolean => item.targetId === 'local' || hosts.includes(item.targetId));
-    this.cloudflareStates = this.cloudflareStates.filter((item: PluginSnapshot): boolean => hosts.includes(item.targetId));
-    const keys = new Set<string>(['network-proxy:local']);
-    hosts.forEach((target: string): void => { keys.add('network-proxy:' + target); keys.add('cloudflare-tunnel:' + target); });
-    this.catalogReadFailures = this.catalogReadFailures.filter((key: string): boolean => keys.has(key));
-    this.cloudflareCatalogLoading = true;
-    const reads = ['local'].concat(hosts).map((target: string): Promise<void> => this.readCatalog('network-proxy', target, request));
-    await Promise.all(hosts.map((target: string): Promise<void> => this.readCatalog('cloudflare-tunnel', target, request)));
-    if (this.active && request === this.catalogRequest) this.cloudflareCatalogLoading = false;
-    // An unrelated proxy mutation can hold its read queue; don't delay the Tunnel summary behind it.
-    await Promise.all(reads);
+    this.catalogReadFailures = this.catalogReadFailures.filter((key: string): boolean =>
+      key === 'network-proxy:local' || hosts.some((target: string): boolean => key === 'network-proxy:' + target));
+    if (!this.targetExists()) return;
+    await this.readCatalog('network-proxy', this.targetId, request);
   }
   private catalogSnapshot(plugin: string, target: string): PluginSnapshot | undefined {
-    const states = plugin === 'cloudflare-tunnel' ? this.cloudflareStates : this.catalogStates;
-    return states.find((item: PluginSnapshot): boolean => item.targetId === target);
+    return this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === target);
   }
   private catalogFailed(plugin: string, target: string): boolean { return this.catalogReadFailures.includes(plugin + ':' + target); }
   private async readCatalog(plugin: string, target: string, request: number): Promise<void> {
@@ -201,108 +180,74 @@ export struct BuiltinPluginsPage {
     }
   }
   private observeCatalog(snapshot: PluginSnapshot): void {
-    const cloudflare = snapshot.pluginId === 'cloudflare-tunnel';
-    if (!cloudflare && snapshot.pluginId !== 'network-proxy') return;
-    if ((cloudflare || snapshot.targetId !== 'local') && !this.availableHosts().some((host: HostProfile): boolean => host.id === snapshot.targetId)) return;
+    if (snapshot.pluginId !== 'network-proxy') return;
+    if (snapshot.targetId !== 'local' && !this.availableHosts().some((host: HostProfile): boolean => host.id === snapshot.targetId)) return;
     const old = this.catalogSnapshot(snapshot.pluginId, snapshot.targetId);
     if (old && this.newerRevision(old.revision, snapshot.revision)) return;
     this.catalogReadFailures = this.catalogReadFailures.filter((key: string): boolean => key !== snapshot.pluginId + ':' + snapshot.targetId);
-    const next = (cloudflare ? this.cloudflareStates : this.catalogStates)
+    const next = this.catalogStates
       .filter((item: PluginSnapshot): boolean => item.targetId !== snapshot.targetId).concat([snapshot]);
-    if (cloudflare) this.cloudflareStates = next; else this.catalogStates = next;
-  }
-  private cloudflareEnabledCount(): number {
-    return this.cloudflareStates.filter((item: PluginSnapshot): boolean => !this.catalogFailed('cloudflare-tunnel', item.targetId) && item.cloudflare?.enabled === true).length;
-  }
-  private cloudflareConfiguredCount(): number {
-    return this.cloudflareStates.filter((item: PluginSnapshot): boolean => !this.catalogFailed('cloudflare-tunnel', item.targetId) &&
-      !!item.cloudflare?.hostname && item.cloudflare?.hasServiceToken === true).length;
-  }
-  private cloudflareFailureCount(): number {
-    return this.availableHosts().filter((host: HostProfile): boolean => this.catalogFailed('cloudflare-tunnel', host.id)).length;
-  }
-  private cloudflareCatalogStatus(): string {
-    if (!this.availableHosts().length) return '未添加 SSH 连接';
-    if (this.cloudflareCatalogLoading) return '正在读取';
-    const failed = this.cloudflareFailureCount();
-    if (failed) return failed === this.availableHosts().length ? '读取失败' : '部分读取失败';
-    const enabled = this.cloudflareEnabledCount();
-    if (enabled) return '已启用 ' + enabled + ' 台';
-    return this.cloudflareConfiguredCount() ? '均未启用' : '待配置';
-  }
-  private cloudflareCatalogHint(): string {
-    const total = this.availableHosts().length;
-    if (!total) return '请先保存 SSH 连接，再分别配置 Tunnel。';
-    if (this.cloudflareCatalogLoading) return '正在读取已保存配置，不会发起连接测试。';
-    const failed = this.cloudflareFailureCount();
-    if (failed) return failed + ' / ' + total + ' 台配置读取失败；已读取配置中有 ' + this.cloudflareEnabledCount() + ' 台启用。请进入配置重试。';
-    if (!this.cloudflareConfiguredCount()) return '请先配置域名和 Service Token，再按连接启用。';
-    return this.cloudflareConfiguredCount() + ' / ' + total + ' 台已配置；启用仅影响新连接，不代表通路已验证。';
-  }
-  private localProxy(): PluginSnapshot | undefined {
-    return this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === 'local');
-  }
-  private canChangeCatalogProxy(): boolean {
-    const local = this.localProxy();
-    const localDraft = this.targetId === 'local' ? this.editingSubscription || this.dirty() :
-      this.drafts.get('local')?.editingSubscription === true;
-    return !!local && !this.catalogFailed('network-proxy', 'local') && !this.catalogBusy && !this.busy && !localDraft &&
-      (local.config.enabled || local.config.hasSubscriptionUrl || local.config.hasSubscriptionContent);
-  }
-  private catalogHint(): string {
-    if (this.catalogFailed('network-proxy', 'local')) return '本机配置读取失败，请进入配置重新读取；未更改已保存设置。';
-    const local = this.localProxy();
-    if (!local) return '正在读取本机配置…';
-    if (!local.config.hasSubscriptionUrl && !local.config.hasSubscriptionContent) return '请先添加订阅，再启用本机代理。';
-    if (!this.busy && !this.catalogBusy && !this.canChangeCatalogProxy()) return '请进入配置，保存或取消本机订阅修改。';
-    return '本机与 SSH 机器分别配置、独立启用。';
-  }
-  private async changeCatalogProxy(value: boolean): Promise<void> {
-    const local = this.localProxy();
-    if (!local || !this.canChangeCatalogProxy() || value === local.config.enabled) return;
-    this.catalogBusy = true; this.catalogError = '';
-    try {
-      const result = await PluginService.setEnabled('network-proxy', 'local', value, local.revision);
-      if (!this.active) return;
-      const latest = this.localProxy();
-      this.observe(latest && this.newerRevision(latest.revision, result.snapshot.revision) ? latest : result.snapshot);
-    } catch (error) {
-      if (this.active) {
-        if (error instanceof PluginOperationError && error.snapshot) this.observe(error.snapshot);
-        this.catalogError = this.safeMessage((error as Error).message || '操作未完成，请重试');
-      }
-    } finally { if (this.active) this.catalogBusy = false; }
+    this.catalogStates = next;
   }
   private catalogStatus(): string {
-    if (this.catalogFailed('network-proxy', 'local')) return '本机读取失败';
-    const local = this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === 'local');
-    if (!local) return '正在读取本机配置…';
-    if (!local.config.hasSubscriptionUrl && !local.config.hasSubscriptionContent) return '本机未配置';
-    if (local.status.state === 'error') return '本机需要检查';
-    return local.config.enabled ? '本机已开启' : '本机已关闭';
+    if (!this.targetExists()) return '连接已移除';
+    if (this.catalogFailed('network-proxy', this.targetId)) return '读取失败';
+    const snapshot = this.catalogSnapshot('network-proxy', this.targetId);
+    if (!snapshot) return '正在读取';
+    if (snapshot.status.state === 'error') return '需要检查';
+    if (snapshot.config.enabled) return '已启用';
+    return snapshot.config.hasSubscriptionUrl || snapshot.config.hasSubscriptionContent ? '已关闭' : '待配置';
   }
   private catalogTone(): string {
-    if (this.catalogFailed('network-proxy', 'local')) return 'warning';
-    const local = this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === 'local');
-    if (local?.status.state === 'error') return 'warning';
-    return local?.config.enabled && local?.status.state === 'running' ? 'success' : 'neutral';
+    const snapshot = this.catalogSnapshot('network-proxy', this.targetId);
+    if (this.catalogFailed('network-proxy', this.targetId) || snapshot?.status.state === 'error') return 'warning';
+    return snapshot?.config.enabled ? 'success' : 'neutral';
   }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.removed !== true); }
-  private targetOptions(): SelectOption[] {
-    const options: SelectOption[] = [{ value: '本机 · AgentGo' }];
-    return options.concat(this.availableHosts().map((host: HostProfile): SelectOption => ({ value: host.name + ' · SSH' })));
+  private targetExists(): boolean {
+    return this.targetKey === this.deviceKey(this.targetId) && (this.targetId === 'local' || this.availableHosts().some((host: HostProfile): boolean => host.id === this.targetId));
   }
-  private targetIndex(): number { return this.targetId === 'local' ? 0 : this.availableHosts().findIndex((host: HostProfile) => host.id === this.targetId) + 1; }
+  private targetLabel(): string {
+    return this.targetId === 'local' ? '本机' : this.availableHosts().find((host: HostProfile): boolean => host.id === this.targetId)?.name ?? '连接已移除';
+  }
+  private targetOptions(): SelectOption[] {
+    const options: SelectOption[] = [{ value: '本机' }];
+    this.availableHosts().forEach((host: HostProfile): void => { options.push({ value: host.name + ' · SSH' }); });
+    if (!this.targetExists()) options.push({ value: '连接已移除' });
+    return options;
+  }
+  private targetIndex(): number {
+    if (this.targetId === 'local') return 0;
+    const index = this.availableHosts().findIndex((host: HostProfile): boolean => host.id === this.targetId);
+    return index >= 0 ? index + 1 : this.targetOptions().length - 1;
+  }
   private scopeText(): string { return this.targetId === 'local' ? '只代理本机 AgentGo 的请求' : '只代理这台机器上 Pi 的请求'; }
   private dirty(): boolean { return this.loaded && (this.subscriptionUrl.length > 0 || this.subscriptionContent.length > 0); }
-  private canOperate(): boolean { return this.loaded && this.proxyEnabled && !this.dirty() && !this.externalChanged; }
+  private canOperate(): boolean { return this.targetExists() && this.loaded && this.proxyEnabled && !this.dirty() && !this.externalChanged; }
+  private deviceKey(id: string): string {
+    if (id === 'local') return 'local';
+    const host = this.hosts.find((item: HostProfile): boolean => item.id === id && !item.removed);
+    return host ? JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]) : 'missing:' + id;
+  }
+  private draftKey(): string { return 'proxy/draft/' + this.targetKey; }
+  private restoreDraft(): void {
+    const draft = SettingsDrafts.read<ProxyEditorDraft>(this.draftKey());
+    if (!draft?.snapshot) return;
+    this.restoringDraft = true;
+    this.applySnapshot(draft.snapshot); this.editingSubscription = draft.editingSubscription;
+    this.subscriptionUrl = draft.subscriptionUrl; this.subscriptionContent = draft.subscriptionContent; this.source = draft.source;
+    this.revision = draft.revision; this.externalChanged = draft.externalChanged;
+    this.drafts.set(this.targetId, draft); this.restoringDraft = false;
+  }
   private keepDraft(): void {
-    if (!this.loaded) return;
+    if (!this.active || this.restoringDraft || !this.loaded) return;
     const draft = new ProxyEditorDraft();
     draft.editingSubscription = this.editingSubscription; draft.subscriptionUrl = this.subscriptionUrl;
     draft.subscriptionContent = this.subscriptionContent; draft.source = this.source; draft.revision = this.revision;
     draft.externalChanged = this.externalChanged; draft.snapshot = this.latestSnapshot;
-    this.drafts.set(this.targetId, draft); this.reportEditorState();
+    this.drafts.set(this.targetId, draft);
+    SettingsDrafts.put('proxy/target', this.targetId); SettingsDrafts.put('proxy/target-key', this.targetKey);
+    if (this.dirty()) SettingsDrafts.put(this.draftKey(), JSON.stringify(draft)); else SettingsDrafts.remove(this.draftKey());
   }
   private applyPublic(snapshot: PluginSnapshot): void {
     this.proxyEnabled = snapshot.config.enabled; this.mode = snapshot.config.mode; this.selectedNode = snapshot.config.selectedNode;
@@ -341,7 +286,6 @@ export struct BuiltinPluginsPage {
       if (this.newerRevision(this.namingRevision, snapshot.revision)) return;
       this.namingEnabled = snapshot.config.enabled; this.namingRevision = snapshot.revision; this.namingLoaded = true; return;
     }
-    if (snapshot.pluginId === 'cloudflare-tunnel') { this.observeCatalog(snapshot); return; }
     if (snapshot.pluginId !== 'network-proxy') return;
     this.observeCatalog(snapshot);
     if (snapshot.targetId !== this.targetId) {
@@ -362,28 +306,32 @@ export struct BuiltinPluginsPage {
     this.keepDraft();
   }
   private async selectTarget(index: number): Promise<void> {
-    if (this.busy) return;
+    if (this.editorStatus().busy) return;
     const id = index === 0 ? 'local' : this.availableHosts()[index - 1]?.id;
-    if (!id || id === this.targetId) return;
-    this.keepDraft(); this.targetId = id; this.error = ''; this.notice = '';
-    const draft = this.drafts.get(id);
-    if (draft?.snapshot) {
-      this.applySnapshot(draft.snapshot); this.editingSubscription = draft.editingSubscription;
-      this.subscriptionUrl = draft.subscriptionUrl; this.subscriptionContent = draft.subscriptionContent; this.source = draft.source;
-      if (draft.editingSubscription || this.dirty()) { this.revision = draft.revision; this.externalChanged = draft.externalChanged; }
-      return;
+    if (!id || (id === this.targetId && this.targetExists())) return;
+    this.recordPageScroll(); this.keepDraft(); this.request++;
+    this.restoringDraft = true; this.targetId = id; this.targetKey = this.deviceKey(id); this.error = ''; this.notice = ''; this.progress = '';
+    this.loaded = false; this.latestSnapshot = undefined;
+    this.subscriptionUrl = ''; this.subscriptionContent = ''; this.externalChanged = false;
+    this.currentStatus = { state: 'disabled', message: '', node: '', version: '', updatedAt: 0, nodes: [] };
+    this.restoreDraft(); this.restoringDraft = false;
+    this.restorePageScroll(); this.reportEditorState();
+    await this.loadCatalog();
+    if (this.showNetwork && this.targetId === id) {
+      if (!this.loaded) await this.loadTarget(); else await this.refreshStatus();
     }
-    await this.loadTarget();
   }
-  private changeSource(source: string): void { if (this.source !== source) { this.source = source; this.notice = ''; } }
-  private changeUrl(value: string): void { this.subscriptionUrl = value; this.notice = ''; }
-  private changeContent(value: string): void { this.subscriptionContent = value; this.notice = ''; }
+  private changeSource(source: string): void { if (this.source !== source) { this.source = source; this.notice = ''; this.keepDraft(); } }
+  private changeUrl(value: string): void { this.subscriptionUrl = value; this.notice = ''; this.keepDraft(); }
+  private changeContent(value: string): void { this.subscriptionContent = value; this.notice = ''; this.keepDraft(); }
   private safeMessage(message: string): string {
     let result = message;
     if (this.subscriptionUrl.length > 0) result = result.split(this.subscriptionUrl).join('订阅地址');
     return result.replace(/(?:https?|ss|ssr|vmess|vless|trojan|hysteria2|tuic):[/][/][^\s]+/gi, '[地址已隐藏]').slice(0, 500);
   }
   private async loadTarget(): Promise<void> {
+    if (!this.targetExists()) return;
+    if (this.targetId !== 'local') this.readCatalog('network-proxy', 'local', this.catalogRequest);
     const request = ++this.request; const target = this.targetId;
     this.busy = true; this.loaded = false; this.error = ''; this.notice = ''; this.progress = '正在读取配置…';
     try {
@@ -403,7 +351,7 @@ export struct BuiltinPluginsPage {
     return left.length > right.length || (left.length === right.length && left > right);
   }
   private async perform(action: string, node: string = '', patch?: PluginConfigurationPatch): Promise<boolean> {
-    if (this.busy || !this.loaded || this.externalChanged ||
+    if (this.busy || !this.loaded || !this.targetExists() || this.externalChanged ||
       (['update', 'node', 'test'].includes(action) && (!this.canOperate() || this.editingSubscription))) return false;
     const request = ++this.request; const target = this.targetId; const expected = this.revision;
     this.busy = true; this.error = ''; this.notice = '';
@@ -418,7 +366,7 @@ export struct BuiltinPluginsPage {
       else result = await PluginService.test('network-proxy', target, expected);
       if (!this.active || this.request !== request) return false;
       const newest = this.latestSnapshot && this.newerRevision(this.latestSnapshot.revision, result.snapshot.revision) ? this.latestSnapshot : result.snapshot;
-      this.applySnapshot(newest); this.notice = this.safeMessage(result.message); this.keepDraft(); return true;
+      this.applySnapshot(newest); this.notice = this.safeMessage(result.message); this.keepDraft(); await SettingsDrafts.flush(); return true;
     } catch (error) {
       if (this.active && this.request === request) {
         if (error instanceof PluginOperationError && error.snapshot) {
@@ -454,7 +402,7 @@ export struct BuiltinPluginsPage {
   }
   private async reloadLatest(): Promise<void> {
     if (this.busy) return;
-    this.drafts.delete(this.targetId); await this.loadTarget();
+    this.drafts.delete(this.targetId); SettingsDrafts.remove(this.draftKey()); await this.loadTarget();
   }
   private stateColor(): ResourceColor {
     return this.currentStatus.state === 'running' ? $r('app.color.success_color') :
@@ -466,10 +414,10 @@ export struct BuiltinPluginsPage {
   private nodeIndex(): number { return this.currentStatus.nodes.findIndex((node: NetworkProxyNode) => node.name === (this.currentStatus.node || this.selectedNode)); }
   private canSubmitSubscription(): boolean {
     const value = this.source === 'url' ? this.subscriptionUrl.trim() : this.subscriptionContent.trim();
-    return this.loaded && !this.busy && !this.externalChanged && value.length > 0;
+    return this.targetExists() && this.loaded && !this.busy && !this.externalChanged && value.length > 0;
   }
   private canReuseLocalSubscription(): boolean {
-    return this.targetId !== 'local' && this.loaded && !this.busy && !this.dirty() && !this.externalChanged &&
+    return this.targetId !== 'local' && this.targetExists() && this.loaded && !this.busy && !this.dirty() && !this.externalChanged &&
       this.catalogStates.some((snapshot: PluginSnapshot): boolean => snapshot.targetId === 'local' && snapshot.config.hasSubscriptionUrl);
   }
   private async reuseLocalSubscription(): Promise<void> {
@@ -488,7 +436,7 @@ export struct BuiltinPluginsPage {
     this.applySnapshot(this.latestSnapshot); this.error = ''; this.notice = ''; this.keepDraft();
   }
   private canChangeEnabled(): boolean {
-    return this.loaded && !this.busy && !this.catalogBusy && !this.editingSubscription && !this.externalChanged &&
+    return this.targetExists() && this.loaded && !this.busy && !this.editingSubscription && !this.externalChanged &&
       (this.subscriptionConfigured || this.proxyEnabled);
   }
   private connectionHint(): string {
@@ -531,72 +479,94 @@ export struct BuiltinPluginsPage {
       .id(id).width(44).height(44).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
       .enabled(available() && !this.busy).accessibilityText(label).onClick(action)
   }
+  private isCatalog(): boolean { return !this.showNetwork && !this.pluginDetail; }
+  private openPlugin(id: string): void {
+    if (this.editorStatus().busy) return;
+    this.recordPageScroll(); this.pluginDetail = id; this.restorePageScroll();
+  }
+  private pageTitle(): string {
+    if (this.showNetwork) return '网络代理';
+    if (this.pluginDetail === 'local-linux') return '本机 Linux';
+    if (this.pluginDetail === 'web-access') return 'Web Access';
+    if (this.pluginDetail === 'browser-use') return 'Browser Use';
+    return '插件';
+  }
+  private headerPlugin(): string {
+    return this.showNetwork ? 'network-proxy' : this.pluginDetail;
+  }
   @Builder private pluginCatalog() {
-    Column({ space: ComponentMetrics.spaceLg }) {
-      Text('按需配置功能，开关作用范围见各插件说明').fontSize(ComponentMetrics.typeCaption)
-        .fontColor($r('app.color.text_secondary')).width('100%')
-      GridRow({ columns: this.viewportWidth >= 680 ? 2 : 1, gutter: ComponentMetrics.spaceMd }) {
-        GridCol() { this.networkPluginCard() }
-        GridCol() { this.namingPluginCard() }
-        GridCol() { this.cloudflarePluginCard() }
-      }.id('builtin-plugin-cards').width('100%')
-      CuratedPluginsPanel({ hosts: this.hosts, tasks: this.tasks, viewportWidth: this.viewportWidth,
+    Column() {
+      Column({ space: ComponentMetrics.spaceXl }) {
+        Column() {
+          this.sectionTitle('所有会话')
+          this.namingSetting()
+        }.id('plugin-global-settings').width('100%')
+        this.sectionTitle(this.targetLabel() + '上的插件')
+        if (!this.targetExists()) Text('此连接已移除。请选择其他设备，未保存的草稿仍保留。')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
+      }.width('100%').visibility(this.isCatalog() ? Visibility.Visible : Visibility.None)
+      LocalLinuxPlugin({ detailVisible: this.pluginDetail === 'local-linux', onOpen: (): void => this.openPlugin('local-linux'),
+        onBusyChanged: (value: boolean): void => { this.linuxBusy = value; this.reportEditorState(); } })
+        .visibility(this.targetId === 'local' && (this.isCatalog() || this.pluginDetail === 'local-linux') ? Visibility.Visible : Visibility.None)
+      Column() {
+        this.networkPluginRow()
+      }.width('100%').visibility(this.isCatalog() && this.targetExists() ? Visibility.Visible : Visibility.None)
+      CuratedPluginsPanel({ targetId: this.targetId === 'local' || !this.targetExists() ? '' : this.targetId,
+        visible: !this.showNetwork, tasks: this.tasks, detailId: this.pluginDetail,
+        onOpen: (id: string): void => this.openPlugin(id),
+        onBusyChanged: (value: boolean): void => { this.curatedBusy = value; this.reportEditorState(); },
         onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId) })
+        .visibility(this.targetId !== 'local' && this.targetExists() ? Visibility.Visible : Visibility.None)
     }.id('builtin-plugins-catalog').width('100%').alignItems(HorizontalAlign.Start)
   }
-  @Builder private cloudflarePluginCard() {
-    BuiltinPluginCard({ pluginId: 'cloudflare-tunnel', cardId: 'builtin-plugin-cloudflare', title: 'Cloudflare Tunnel',
-      scope: '按 SSH 连接独立启用', description: this.cloudflareCatalogHint(), status: this.cloudflareCatalogStatus(),
-      tone: this.cloudflareFailureCount() ? 'warning' : 'neutral',
-      actionId: 'cloudflare-open-config', actionLabel: '按连接配置', actionDescription: '选择 SSH 连接，配置并启停 Cloudflare Tunnel',
-      onAction: () => this.onOpenCloudflare() })
+  @Builder private sectionTitle(title: string) {
+    Text(title).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
+      .padding({ bottom: ComponentMetrics.spaceMd }).border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
-  @Builder private namingPluginCard() {
-    BuiltinPluginCard({ pluginId: 'session-naming', cardId: 'builtin-plugin-session-naming', title: '会话自动命名',
-      scope: '全局与项目会话', description: '首轮回复后用一次简短请求生成标题，手动名称保留。', footnote: '复用当前模型',
-      showSwitch: true, switchOn: this.namingLoaded && this.namingEnabled, canToggle: this.namingLoaded && !this.namingBusy,
-      toggleId: 'session-naming-enabled', toggleLabel: '启用全局与项目会话自动命名', onToggle: (value: boolean) => { this.changeNaming(value); },
-      status: this.namingBusy ? '正在保存' : !this.namingLoaded ? (this.namingError ? '读取失败' : '正在读取') : this.namingEnabled ? '已开启' : '已关闭',
-      tone: this.namingError ? 'warning' : this.namingLoaded && this.namingEnabled ? 'success' : 'neutral', error: this.namingError,
-      actionId: 'naming-reload', actionLabel: this.namingError ? '重读配置' : '', canAct: !this.namingBusy,
-      onAction: () => { this.loadNaming(); } })
+  @Builder private namingSetting() {
+    Column({ space: ComponentMetrics.spaceSm }) {
+      Row({ space: ComponentMetrics.spaceMd }) {
+        Column({ space: ComponentMetrics.spaceXs }) {
+          Text('自动命名').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text('保留手动设置的标题').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        if (this.namingBusy || (!this.namingLoaded && !this.namingError)) LoadingProgress().width(20).height(20).color(this.accent)
+        Toggle({ type: ToggleType.Switch, isOn: this.namingLoaded && this.namingEnabled })
+          .id('session-naming-enabled').width(44).height(28).selectedColor(this.accent)
+          .responseRegion({ x: -6, y: -8, width: 56, height: 44 })
+          .enabled(this.namingLoaded && !this.namingBusy).accessibilityText('为所有设备的会话自动命名')
+          .onChange((value: boolean): void => { this.changeNaming(value); })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.settingsRowHeight })
+      if (this.namingError) {
+        Row() {
+          Text(this.namingError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.warning_color')).layoutWeight(1)
+          this.textAction('naming-reload', '重新读取', () => { this.loadNaming(); }, () => !this.namingBusy)
+        }.width('100%')
+      }
+    }.id('builtin-plugin-session-naming').width('100%').alignItems(HorizontalAlign.Start)
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
-  @Builder private networkPluginCard() {
-    BuiltinPluginCard({ pluginId: 'network-proxy', cardId: 'builtin-plugin-mihomo', title: '网络代理',
-      scope: '开关仅作用于本机', description: this.catalogHint(),
-      showSwitch: true, switchOn: this.localProxy()?.config.enabled ?? false, canToggle: this.canChangeCatalogProxy(),
-      toggleId: 'proxy-catalog-enabled', toggleLabel: '启用本机网络代理，SSH 机器请进入按机器配置',
-      onToggle: (value: boolean) => { this.changeCatalogProxy(value); },
-      status: this.catalogBusy ? '正在应用' : this.catalogStatus(), tone: this.catalogTone(), error: this.catalogError,
-      actionId: 'proxy-open-config', actionLabel: '按机器配置', actionDescription: '配置本机或 SSH 机器的网络代理',
-      canAct: !this.catalogBusy && !this.busy, onAction: () => this.onOpenNetwork() })
+  @Builder private networkPluginRow() {
+    SettingsRow({ pluginId: 'network-proxy', rowId: 'proxy-open-config', title: '网络代理',
+      description: this.targetId === 'local' ? '模型请求与资源下载' : '这台机器上的 Pi 请求', status: this.catalogStatus(), tone: this.catalogTone(),
+      available: !this.editorStatus().busy, onOpen: () => this.onOpenNetwork() })
   }
-  @Builder private targetBar() {
-    Column({ space: 2 }) {
-      Row({ space: 6 }) {
-        WorkbenchIcon({ name: this.targetId === 'local' ? 'phone' : 'server', iconSize: 17, color: $r('app.color.text_secondary') })
-        Text('配置位置').fontSize(12).fontColor($r('app.color.text_secondary'))
-        Select(this.targetOptions()).id('proxy-target').layoutWeight(1).height(44)
-          .selected(this.targetIndex()).value(this.targetOptions()[this.targetIndex()]?.value ?? '选择机器')
-          .font({ size: 13, weight: FontWeight.Medium }).fontColor($r('app.color.text_primary'))
-          .backgroundColor(Color.Transparent).enabled(!this.busy).onSelect((index: number) => { this.selectTarget(index); })
-      }.width('100%')
-      Text(this.scopeText() + ' · 开关、节点和策略即时应用').fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
-    }.width('100%').padding({ bottom: 4 }).alignItems(HorizontalAlign.Start)
+  @Builder private targetPicker() {
+    if (this.isCatalog()) {
+      SettingsDevicePicker({ pickerId: 'plugin-target', options: this.targetOptions(), selectedIndex: this.targetIndex(),
+        value: this.targetOptions()[this.targetIndex()]?.value as string ?? '选择设备', viewportWidth: this.viewportWidth,
+        available: !this.editorStatus().busy, onSelect: (index: number): void => { this.selectTarget(index); } })
+    }
   }
   @Builder private subscriptionEditor() {
     Column({ space: 12 }) {
       Row() {
-        Column({ space: 5 }) {
-          Text(this.subscriptionConfigured ? '更换订阅' : '添加订阅').fontSize(16).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          Text(this.subscriptionConfigured ? '保存后应用到当前机器' : '添加一次，即可选择节点并开启代理')
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        Text(this.source === 'url' ? '订阅链接' : 'Clash / Mihomo 配置').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).layoutWeight(1)
         if (this.subscriptionConfigured) this.iconAction('proxy-cancel-edit', 'close', '取消更换订阅', () => { this.cancelSubscription(); })
       }.width('100%')
       if (this.targetId !== 'local') {
-        this.textAction('proxy-reuse-local', '复用本机订阅并启用', () => { this.reuseLocalSubscription(); }, () => this.canReuseLocalSubscription())
+        this.textAction('proxy-reuse-local', '复制本机订阅并启用', () => { this.reuseLocalSubscription(); }, () => this.canReuseLocalSubscription())
       }
       if (this.source === 'url') {
         TextInput({ text: this.subscriptionUrl, placeholder: '粘贴订阅链接' }).id('proxy-subscription-url')
@@ -610,7 +580,7 @@ export struct BuiltinPluginsPage {
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeContent(value); })
       }
       Row() {
-        Text('Clash / Mihomo YAML').fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
+        Blank().layoutWeight(1)
         Button(this.source === 'url' ? '使用配置文本' : '使用订阅链接', { type: ButtonType.Normal })
           .id('proxy-change-source').height(44).padding({ left: 10, right: 10 }).borderRadius(8)
           .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).backgroundColor(Color.Transparent)
@@ -619,9 +589,7 @@ export struct BuiltinPluginsPage {
       SettingsSaveBar({ actionId: 'proxy-save', label: this.subscriptionConfigured ? '保存更改' : '保存并启用',
         status: this.dirty() ? '订阅尚未保存' : '填写订阅后保存', actionEnabled: this.canSubmitSubscription(), busy: this.busy,
         onSave: () => { this.saveSubscription(); } })
-    }.id('proxy-subscription-editor').width('100%').padding(14).borderRadius(ComponentMetrics.surfaceRadius)
-      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
-      .backgroundColor($r('app.color.component_surface')).alignItems(HorizontalAlign.Start)
+    }.id('proxy-subscription-editor').width('100%').padding({ top: ComponentMetrics.spaceLg, bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
   }
   @Builder private connectionCard() {
     Column({ space: 0 }) {
@@ -656,15 +624,13 @@ export struct BuiltinPluginsPage {
           }
         }.width('100%').constraintSize({ minHeight: 50 }).padding({ top: 4 })
         Row() {
-          Text(this.currentStatus.nodes.length > 0 ? this.currentStatus.nodes.length + ' 个节点可用' : '节点选择将在启用后显示')
+          Text(this.currentStatus.nodes.length > 0 ? this.currentStatus.nodes.length + ' 个节点可用' : '')
             .fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
           this.textAction('proxy-test', '测试连接', () => { this.perform('test'); }, () => this.canOperate() && !this.editingSubscription)
           this.iconAction('proxy-refresh-status', 'refresh', '刷新连接状态', () => { this.refreshStatus(); })
         }.width('100%').margin({ bottom: -6 })
       }
-    }.id('proxy-connection-card').width('100%').padding({ left: 14, right: 14, top: 12, bottom: 10 }).borderRadius(ComponentMetrics.surfaceRadius)
-      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
-      .backgroundColor($r('app.color.component_surface')).alignItems(HorizontalAlign.Start)
+    }.id('proxy-connection-card').width('100%').padding({ top: 12, bottom: 20 }).border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') }).alignItems(HorizontalAlign.Start)
   }
   @Builder private preferencesCard() {
     Column({ space: 0 }) {
@@ -687,9 +653,7 @@ export struct BuiltinPluginsPage {
       }.width('100%').constraintSize({ minHeight: 56 })
       Text(this.mode === 'rule' ? '国内常用服务直连，其余 Agent 请求走代理' : '全部 Agent 请求走代理，内网仍然直连')
         .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: 12 })
-    }.id('proxy-preferences-card').width('100%').padding({ left: 14, right: 12 }).borderRadius(ComponentMetrics.surfaceRadius)
-      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
-      .backgroundColor($r('app.color.component_surface')).alignItems(HorizontalAlign.Start)
+    }.id('proxy-preferences-card').width('100%').padding({ top: 8, bottom: 8 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private feedback() {
     if (this.externalChanged) {
@@ -710,7 +674,6 @@ export struct BuiltinPluginsPage {
   }
   @Builder private networkDetail() {
     Column({ space: 12 }) {
-      this.targetBar()
       this.connectionCard()
       if (!this.loaded) {
         Column({ space: 12 }) {
@@ -725,28 +688,18 @@ export struct BuiltinPluginsPage {
     }.id('network-proxy-detail').width('100%').alignItems(HorizontalAlign.Start)
   }
   build() {
-    Column({ space: 16 }) {
-      if (this.leaveConfirm) {
-        Column({ space: 10 }) {
-          Text('还有未保存的插件配置').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text('离开会放弃当前及其他机器的插件草稿。已保存的设置和现有 SSH 会话会保留。').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
-          Row({ space: 8 }) {
-            Button('继续编辑', { type: ButtonType.Normal }).id('proxy-keep-editing').height(44).layoutWeight(1).borderRadius(10)
-              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
-            Button('放弃并离开', { type: ButtonType.Normal }).id('proxy-discard-editing').height(44).layoutWeight(1).borderRadius(10)
-              .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
-          }.width('100%')
-        }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background')).alignItems(HorizontalAlign.Start)
-      }
+    Column() {
+      SettingsHeader({ title: this.pageTitle(), pluginId: this.headerPlugin(),
+        description: this.isCatalog() ? '' : this.targetLabel(), backVisible: this.rootBackVisible || !this.isCatalog(),
+        backLabel: this.isCatalog() ? '设置' : '插件', actionEnabled: !this.editorStatus().busy,
+        onBack: (): void => this.back(), accessory: () => { this.targetPicker(); } })
+
       Scroll(this.pageScroller) {
         Column() {
-          if (this.showCloudflare) {
-            CloudflarePluginPage({ hosts: this.hosts, viewportWidth: this.viewportWidth - 40,
-              onEditorState: (value: EditorStatus): void => { this.cloudflareEditor = value; this.reportEditorState(); } })
-          } else if (this.showNetwork) this.networkDetail()
-          else this.pluginCatalog()
-        }.width('100%').constraintSize({ maxWidth: this.showNetwork ? 760 : 1100 })
-          .padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start).enabled(!this.leaveConfirm)
+          Column() { this.pluginCatalog() }.width('100%').visibility(!this.showNetwork ? Visibility.Visible : Visibility.None)
+          Column() { this.networkDetail() }.width('100%').visibility(this.showNetwork ? Visibility.Visible : Visibility.None)
+        }.width('100%')
+          .padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
         .onDidScroll((): void => this.recordPageScroll())
         .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.pageSizeChanged(size))

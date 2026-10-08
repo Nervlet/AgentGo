@@ -36,6 +36,16 @@ OpenAI Sign in with ChatGPT uses the same OAuth envelope, requires `credentials.
 - run.start({sessionId,requestId:string,prompt:string,model,credential}) -> {accepted:true,runId,duplicate:boolean}. requestId is a client-generated UUID or comparable stable ID; reuse only for the same session/prompt/model (including thinkingLevel). Persist acceptance before invoking worker. Same requestId+same payload returns the original runId (even after completion/restart); a different payload returns REQUEST_CONFLICT. Credentials are excluded from persisted payload and hash. One active run per session and canonical cwd; conflicts are RUN_ACTIVE / WORKSPACE_BUSY. Limit global concurrent workers; return CAPACITY_EXCEEDED.
 - run.stop({sessionId,runId}) -> {requested:true,runId}. Idempotent. Asks worker to abort model/tools. Emits run.stopped only after exit/ack; hard-kills unresponsive workers. Does not claim rollback of completed side effects.
 
+## Device MCP settings
+
+`mcp.configure` advertises machine MCP management. The authenticated SSH login and runtime environment select `<resourceHome>/.pi/agent/mcp.json`; the caller cannot select another file or a project config.
+
+- `mcp.list({})` returns `{mcpServers:[{id,name,transport,url,command,argumentsJson,enabled,hasToken,hasEnvironment,editable,revision}]}`. Authorization headers, OAuth settings, and environment values are never returned. The application tool projection also omits command arguments.
+- `mcp.save({mcpDraft:{id?,name,transport:'http'|'stdio',url?,command?,argumentsJson?,enabled,token?,clearToken?,environmentJson?,clearEnvironment?,revision?}})` returns `{mcpServer}`. Existing entries require their file revision. Names must not collide with existing Pi namespaces. Secrets are submitted only through the native form over SSH; blank fields preserve them. Changing an endpoint or command with bound secrets requires explicit replacement/clearing. Transport changes require a new entry.
+- `mcp.remove({mcpServerId,revision})` returns `{removed:true}`.
+
+Writes preserve other entries and Pi options, use a private temporary file and atomic replacement, and reject changed revisions or unsafe file types. Configuration is bounded to 256 KiB and 64 entries. Listing and saving never launch MCP commands. The next Pi run loads the saved standard config; active runs retain their existing clients. Phone MCP stays in the phone's encrypted store and is not copied to SSH devices.
+
 ## Snapshot
 
 {sessionId,cwd,projectId,title,status:'idle'|'running'|'failed'|'interrupted',activeRunId:string|null,latestSeq:number,updatedAt:string,history:{before?:string,after?:string,total:number,revision?:string},messages:[{id,piEntryId?,role:'user'|'assistant',text,runId,createdAt,content?,status?,error?}],lastError?:{code,message}}

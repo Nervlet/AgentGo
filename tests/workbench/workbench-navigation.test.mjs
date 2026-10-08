@@ -1,3 +1,7 @@
+import { beforeEach } from 'node:test';
+import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
+const settingsDrafts = memorySettingsDrafts();
+beforeEach(() => settingsDrafts.reset());
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -16,11 +20,13 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const settleCommands = () => new Promise(resolve => setImmediate(resolve));
 const observed = { Observed: value => value };
 const hostEditorModel = loadEts('entry/src/main/ets/features/settings/model/HostEditorState.ets', {
+  '../../../core/storage/SettingsDrafts': { SettingsDrafts: settingsDrafts },
   '../../../core/application/ApplicationHosts': applicationHosts,
   '../../../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets')
 }, observed);
 const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', {}, observed);
 const models = {
+  '../core/storage/SettingsDrafts': { SettingsDrafts: settingsDrafts },
   '../features/workspace/model/PortForwardPanelState': loadEts('entry/src/main/ets/features/workspace/model/PortForwardPanelState.ets', {
     '../../../core/forwarding/PortForwarding': loadEts('entry/src/main/ets/core/forwarding/PortForwarding.ets')
   }, observed),
@@ -214,8 +220,7 @@ function harness(connectedForSends = false) {
     '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
     '../features/chat/service/AttachmentFiles': { AttachmentFiles: class { async remove() {} } },
     '../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
-    '../features/workspace/service/LocalWorkspaceRuntime': { LocalWorkspaceRuntime: { controller: () => ({ back: () => false }) } },
-    '../features/workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: { dispose() {}, back: () => false, hasFileEdits: () => behavior.fileEdits === true,
+    '../features/workspace/service/WorkspaceRuntime': { WorkspaceRuntime: { dispose() {}, back: () => false, hasFileEdits: () => behavior.fileEdits === true,
       open: (...args) => { assert.ok(behavior.workspaceHandle, 'Configure a workspace handle for this operation'); calls.workspaceOpen = args; return behavior.workspaceHandle; },
       hostKey: host => JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]), detachHost: id => calls.workspaceDetaches.push(id) } },
     ...models,
@@ -292,16 +297,16 @@ function harness(connectedForSends = false) {
   application.hosts = new applicationHosts.ApplicationHosts({ ...context, newId: randomUUID, credentials: async () => index.credentials,
     hasFileEdits: () => behavior.fileEdits === true,
     updated(before,previous,host) {
-      if (previous && dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.hostKey(previous) !==
-        dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.hostKey(host)) {
+      if (previous && dependencies['../features/workspace/service/WorkspaceRuntime'].WorkspaceRuntime.hostKey(previous) !==
+        dependencies['../features/workspace/service/WorkspaceRuntime'].WorkspaceRuntime.hostKey(host)) {
         before.tasks.filter(task=>task.hostId===host.id).forEach(task=>agentManager.disconnect(task.id));
         before.workspaces.filter(workspace=>workspace.hostId===host.id).forEach(workspace=>workspace.tabs.filter(tab=>tab.kind==='terminal').forEach(tab=>manager.disconnect(tab.id)));
-        dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.detachHost(host.id);
+        dependencies['../features/workspace/service/WorkspaceRuntime'].WorkspaceRuntime.detachHost(host.id);
       }
       manager.savedHostUpdated(host); agentManager.savedHostUpdated(host);
     },
     async removed(before,next,id) {
-      dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.detachHost(id);
+      dependencies['../features/workspace/service/WorkspaceRuntime'].WorkspaceRuntime.detachHost(id);
       await dependencies['../app/WorkbenchHistory'].WorkbenchHistory.releaseRemovedHost(before,next,id,fileId=>index.attachmentFiles().remove(fileId));
     } });
   const {ApplicationManagement}=loadEts('entry/src/main/ets/core/application/ApplicationManagement.ets',{
@@ -318,14 +323,15 @@ function harness(connectedForSends = false) {
   } });
   const {ApplicationWorkspace}=loadEts('entry/src/main/ets/core/application/ApplicationWorkspace.ets',{
     '../forwarding/PortForwardRuntime':{PortForwardRuntime:{manager:()=>({list:()=>[]})}},
-    '../ssh/SshRuntime':dependencies['../core/ssh/SshRuntime'],'../agent/AgentRuntime':dependencies['../core/agent/AgentRuntime'],
+    '../workspace/TerminalRuntime':{TerminalRuntime:{manager:()=>dependencies['../core/ssh/SshRuntime'].SshRuntime.manager(),connect:(...args)=>dependencies['../core/ssh/SshRuntime'].SshRuntime.manager().connect(...args)}},
+    '../agent/local/LocalAgentRuntime':dependencies['../core/agent/local/LocalAgentRuntime'],'../agent/AgentRuntime':dependencies['../core/agent/AgentRuntime'],
     '../workspace/WorkbenchModels':model,'../workspace/SessionDeletion':models['../core/workspace/SessionDeletion']
   });
   application.workspace = new ApplicationWorkspace({ ...context, beforeInput: () => {},
-    remoteFiles: location => ({ context: async () => ({ directory: location.directory, repositoryRoot: location.directory, branch: 'main' }),
+    files: location => ({ context: async () => ({ directory: location.directory, repositoryRoot: location.directory, branch: 'main' }),
       connectionState: () => ({ phase: 'ready' }), subscribe: () => () => {} }),
     workspace(task,host) {
-    return dependencies['../features/workspace/service/RemoteWorkspaceRuntime'].RemoteWorkspaceRuntime.open({},host,model.workspaceKey(host.id,task.directory),task.directory);
+    return dependencies['../features/workspace/service/WorkspaceRuntime'].WorkspaceRuntime.open({},host,model.workspaceKey(host.id,task.directory),task.directory);
   }, releaseTerminal:id=>calls.removedViews.push(id) });
   const {ApplicationSessions}=loadEts('entry/src/main/ets/core/application/ApplicationSessions.ets',{
     '@kit.ArkTS':dependencies['@kit.ArkTS'],'../agent/AgentRuntime':dependencies['../core/agent/AgentRuntime'],
@@ -471,15 +477,13 @@ test('closing the project chooser does not create a session or require a discard
   assert.deepEqual(plain(h.index.tasks), plain(state.tasks)); assert.deepEqual(h.calls.connects, []);
 });
 
-test('real Index guards dirty host profiles and delegates project editor departure before changing routes', () => {
+test('real Index keeps host drafts without blocking routes and delegates project editor departure', () => {
   const h = harness(); const state = h.open();
   h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]);
   h.index.hostEditor.name = 'Unsaved name';
   h.index.selectSettingsCategory('credentials');
-  assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.activeSettingsPage(), 'host');
-  h.index.cancelPendingNavigation();
-  assert.equal(h.index.hostEditor.name, 'Unsaved name');
-  h.index.selectSettingsCategory('credentials'); h.index.finishPendingNavigation();
+  assert.equal(h.index.leaveConfirm, false); assert.equal(h.index.activeSettingsPage(), 'credentials');
+  h.index.hostEditor.open(state.hosts[0]); assert.equal(h.index.hostEditor.name, 'Unsaved name');
   assert.equal(h.index.activeSettingsPage(), 'credentials');
   h.index.settingsPages = []; h.index.projectPageOpen = true;
   h.index.projectEditorState = { dirty: true, busy: false };
@@ -726,7 +730,7 @@ test('host rebinding and deletion refuse to strand unsaved remote file drafts or
   await h.index.saveHost(); assert.deepEqual(plain(h.index.hosts), before); assert.match(h.index.hostEditor.error, /未保存文件/);
   h.index.hostEditor.deleteConfirm = true; await h.index.deleteSavedHost();
   assert.deepEqual(plain(h.index.hosts), before); assert.deepEqual(h.calls.agentDisconnects, []); assert.deepEqual(h.calls.workspaceDetaches, []);
-  h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Display name only'; await h.index.saveHost();
+  h.index.openHost(state.hosts[0]); h.index.hostEditor.address = state.hosts[0].hostname; h.index.hostEditor.name = 'Display name only'; await h.index.saveHost();
   assert.equal(h.index.hosts[0].name, 'Display name only'); assert.deepEqual(h.calls.workspaceDetaches, []);
 });
 
@@ -1225,7 +1229,8 @@ test('choosing a draft environment across fold changes preserves each project an
   assert.equal(h.index.selectedTaskId, firstId); assert.equal(h.index.task().draft, '第一个项目草稿');
   assert.equal(h.index.tasks.find(task => task.id === globalId).draft, '全局草稿');
   assert.ok(!h.index.navigationRows().some(row => row.kind === 'task'));
-  assert.deepEqual(h.index.workspaces.map(workspace => workspace.tabs[0].id), terminalIds);
+  assert.deepEqual(h.index.workspaces.filter(workspace => workspace.hostId).map(workspace => workspace.tabs[0].id), terminalIds);
+  assert.equal(h.index.workspaces.filter(workspace => !workspace.hostId).length, 1);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.agentSends, []);
 });
 
@@ -1906,7 +1911,7 @@ test('global session works with zero machines, reuses its hidden draft, and send
   const id = h.index.selectedTaskId; assert.ok(id.startsWith('global-')); assert.equal(h.index.tasks.length,1);
   h.index.onSelectedTaskChanged(); h.index.setDraft('管理项目',id); h.index.openGlobalTask(); await settleCommands();
   assert.equal(h.index.selectedTaskId,id); assert.equal(h.index.task().draft,'管理项目');
-  assert.equal(h.index.hosts.length,0); assert.equal(h.index.projects.length,0); assert.equal(h.index.workspaces.length,0);
+  assert.equal(h.index.hosts.length,0); assert.equal(h.index.projects.length,0); assert.equal(h.index.workspaces.length,1);assert.equal(h.index.workspaces[0].hostId,'');
   assert.equal(h.index.toolsOpen,false); assert.equal(h.index.navigationRows().filter(r=>r.kind==='task').length,0);
   await h.index.send(); assert.equal(h.calls.localSends.length,1); assert.equal(h.calls.agentSends.length,0); assert.equal(h.calls.agentEnsures.length,0);
   h.index.selectAgentModel('account','model'); await Promise.resolve(); assert.equal(h.calls.localSelects.length,1); assert.equal(h.calls.agentSelects.length,0);
@@ -1915,9 +1920,13 @@ test('switching between project and global sessions across fold widths retains e
   const h=harness();const state=h.open();const project=state.tasks[1];h.index.selectTask(project);h.index.setDraft('项目草稿',project.id);
   const before=plain(h.index.workspace());h.index.openGlobalTask();await settleCommands();const global=h.index.task();h.index.setDraft('全局草稿',global.id);
   for(const width of [380,980,380])h.index.updateViewportWidth(width);
-  assert.equal(h.index.task().scope,'global');assert.equal(h.index.toolsOpen,false);assert.equal(h.index.workspaces.length,state.workspaces.length);
+  assert.equal(h.index.task().scope,'global');assert.equal(h.index.toolsOpen,false);assert.equal(h.index.workspaces.filter(w=>w.hostId==='').length,1);
   h.index.selectTask(h.index.tasks.find(t=>t.id===project.id));assert.equal(h.index.toolsOpen,true);assert.equal(h.index.task().draft,'项目草稿');assert.deepEqual(plain(h.index.workspace()),before);
   h.index.selectTask(h.index.tasks.find(t=>t.id===global.id));assert.equal(h.index.task().draft,'全局草稿');assert.equal(h.index.toolsOpen,false);
+  h.index.setToolsVisible(true); h.index.onSelectedTaskChanged();
+  for (const width of [380,980,380]) h.index.updateViewportWidth(width);
+  assert.equal(h.index.toolsOpen,true); assert.equal(h.index.workspace().toolsVisible,true);
+  h.index.onSelectedTaskChanged(); assert.equal(h.index.toolsOpen,true);
 });
 
 
@@ -2299,7 +2308,7 @@ test('recent section toggling only changes disclosure and tolerates a detached l
 test('desktop card routes wait for workbench restoration and foreground, then open the existing task without replacing drafts or terminals', () => {
   const h = harness(), state = h.open(), target = state.tasks[1];
   h.index.tasks[0].draft = 'Keep unsent input';
-  const workspaces = plain(h.index.workspaces); h.index.settingsPages = ['overview', 'task-status'];
+  const workspaces = plain(h.index.workspaces); h.index.settingsPages = ['overview', 'task-cards'];
   h.index.taskSurfaceOpenTaskId = target.id; h.index.ready = false; h.index.openTaskSurfaceRequest();
   assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.equal(h.storage.has('taskSurfaceOpenTaskId'), false);
   h.index.ready = true; h.index.workbenchForeground = false; h.index.openTaskSurfaceRequest();
@@ -2370,28 +2379,27 @@ test('native configuration delivery waits for native saves and preserves dirty e
   h.index.openConfigurationRequest(); assert.equal(h.index.nativeConfigurationRequest, '');
   assert.equal(h.index.applicationConfigurationRequest, payload);
   h.index.hostEditor.saving = false; h.flushTimers();
-  assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.nativeConfigurationRequest, '');
-  h.index.finishPendingNavigation();
+  assert.equal(h.index.leaveConfirm, false); assert.equal(h.index.nativeConfigurationRequest, payload);
+  assert.equal(h.index.hostEditor.name, 'Unsaved host');
   assert.equal(h.index.activeSettingsPage(), 'credentials'); assert.equal(h.index.nativeConfigurationRequest, payload);
   assert.equal(h.index.hostEditor.name, 'Unsaved host'); assert.equal(h.index.settingsEditors.credentialSelectionMode, false);
 });
 
-test('declining native configuration navigation preserves the current draft and does not repeatedly prompt', () => {
+test('native configuration navigation keeps host drafts without prompting', () => {
   const h = harness(), state = h.open(); h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Keep this draft';
   h.index.applicationConfigurationRequest = JSON.stringify({ kind: 'modelLogin', provider: 'openai-codex' });
-  h.index.openConfigurationRequest(); assert.equal(h.index.leaveConfirm, true);
-  h.index.cancelPendingNavigation(); h.index.openConfigurationRequest();
-  assert.equal(h.index.activeSettingsPage(), 'host'); assert.equal(h.index.nativeConfigurationRequest, '');
+  h.index.openConfigurationRequest(); assert.equal(h.index.leaveConfirm, false);
+  h.index.openConfigurationRequest();
+  assert.equal(h.index.activeSettingsPage(), 'accounts'); assert.ok(h.index.nativeConfigurationRequest);
   assert.equal(h.index.hostEditor.name, 'Keep this draft'); assert.equal(h.index.applicationConfigurationRequest, '');
 });
 
-test('desktop card navigation respects pending edits and a cancellation keeps the original page and draft', () => {
+test('desktop card navigation opens the task while retaining host drafts', () => {
   const h = harness(), state = h.open(); h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]);
   h.index.hostEditor.name = 'Unsubmitted host edit'; h.index.taskSurfaceOpenTaskId = state.tasks[1].id;
-  h.index.openTaskSurfaceRequest(); assert.equal(h.index.leaveConfirm, true);
-  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.equal(h.index.activeSettingsPage(), 'host');
-  h.index.cancelPendingNavigation(); assert.equal(h.index.hostEditor.name, 'Unsubmitted host edit');
-  assert.equal(h.index.activeSettingsPage(), 'host'); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
+  h.index.openTaskSurfaceRequest(); assert.equal(h.index.leaveConfirm, false);
+  assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.activeSettingsPage(), '');
+  h.index.openHost(state.hosts[0]); assert.equal(h.index.hostEditor.name, 'Unsubmitted host edit');
 });
 
 test('stale task cards cannot reopen removed or archived sessions', () => {
@@ -2413,20 +2421,20 @@ test('native card editing waits for restoration, validates ownership and preserv
   h.index.ready = true; h.index.workbenchForeground = false; h.index.openTaskSurfaceEditor();
   assert.equal(h.storage.has('taskSurfaceEditingFormId'), false);
   h.index.workbenchForeground = true; h.index.openTaskSurfaceEditor();
-  assert.equal(h.index.activeSettingsPage(), 'task-status'); assert.equal(h.storage.get('taskSurfaceEditingFormId'), '123');
+  assert.equal(h.index.activeSettingsPage(), 'task-cards'); assert.equal(h.storage.get('taskSurfaceEditingFormId'), '123');
   assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(h.calls.fullscreen, []);
   h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Keep this edit';
   h.index.taskSurfaceOpenEditorId = '123'; h.index.openTaskSurfaceEditor();
-  assert.equal(h.index.leaveConfirm, true); h.index.cancelPendingNavigation();
-  assert.equal(h.index.activeSettingsPage(), 'host'); assert.equal(h.index.hostEditor.name, 'Keep this edit');
+  assert.equal(h.index.leaveConfirm, false);
+  assert.equal(h.index.activeSettingsPage(), 'task-cards'); assert.equal(h.index.hostEditor.name, 'Keep this edit');
   h.index.taskSurfaceOpenEditorId = '999'; h.index.openTaskSurfaceEditor();
-  assert.match(h.calls.toasts.at(-1), /卡片已移除/); assert.equal(h.index.activeSettingsPage(), 'host');
+  assert.match(h.calls.toasts.at(-1), /卡片已移除/); assert.equal(h.index.activeSettingsPage(), 'task-cards');
 });
 
 test('card list headings reveal the matching sidebar group without changing selected task, MRU order or terminal sessions', () => {
   for (const list of ['pinned', 'recent']) {
     const h = harness(), state = h.open(startedRecentFixture());
-    h.index.selectTask(state.tasks[0]); h.index.settingsPages = ['overview', 'task-status'];
+    h.index.selectTask(state.tasks[0]); h.index.settingsPages = ['overview', 'task-cards'];
     h.index.pinnedCollapsed = true; h.index.recentCollapsed = true; h.index.railHidden = true;
     const recent = plain(h.index.recentTaskIds), workspaces = plain(h.index.workspaces);
     h.index.taskSurfaceOpenList = list; h.index.openTaskSurfaceList();
@@ -2444,9 +2452,9 @@ test('card list routes preserve dirty edits and defer until the app is ready and
   h.index.ready = true; h.index.workbenchForeground = false; h.index.openTaskSurfaceList();
   assert.equal(h.storage.has('taskSurfaceOpenList'), false);
   h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Keep list route draft';
-  h.index.workbenchForeground = true; h.index.openTaskSurfaceList(); assert.equal(h.index.leaveConfirm, true);
-  h.index.cancelPendingNavigation(); assert.equal(h.index.hostEditor.name, 'Keep list route draft');
-  assert.equal(h.index.activeSettingsPage(), 'host');
+  h.index.workbenchForeground = true; h.index.openTaskSurfaceList(); assert.equal(h.index.leaveConfirm, false);
+  assert.equal(h.index.activeSettingsPage(), '');
+  h.index.openHost(state.hosts[0]); assert.equal(h.index.hostEditor.name, 'Keep list route draft');
 });
 
 test('editing the latest user prompt stays in the same task, restores the previous draft on cancel and keeps failures editable', async () => {

@@ -18,14 +18,14 @@ export interface SshDataSnapshot {
 }
 export interface SshDataTransport {
   /** Executes the supplied command without requesting a PTY. No implicit cd. */
-  createExec(hostname: string, port: number, command: string, hostId?: string): number;
+  createExec(hostname: string, port: number, command: string): number;
   /** Zero offset creates with EXCL. Positive offset resumes a regular file with exact size/mode.
    * The caller must own the private temporary path and verify the final whole-file hash. */
-  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset: number, hostId?: string): number;
+  createUpload(hostname: string, port: number, absoluteRemotePath: string, mode: number, resumeOffset: number): number;
   /** Reads a regular file without text decoding or a shell; unsupported transports fail closed. */
-  createDownload?(hostname: string, port: number, absoluteRemotePath: string, hostId?: string): number;
+  createDownload?(hostname: string, port: number, absoluteRemotePath: string): number;
   /** Bounded SFTP text-edit request over stdin, no remote shell/interpreter. */
-  createTextFile?(hostname: string, port: number, directory: string, hostId?: string): number;
+  createTextFile?(hostname: string, port: number, directory: string): number;
   pollData(id: number): SshDataSnapshot;
   trust(id: number, fingerprint: string): boolean;
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean;
@@ -35,4 +35,8 @@ export interface SshDataTransport {
   finishInput(id: number): boolean;
   /** Cancels only this connection. Partial upload files are not deleted implicitly. */
   close(id: number): boolean;
+}
+
+export interface SshForwardTransport extends SshDataTransport {
+  createForward(hostname: string, port: number, direction: string, bindAddress: string, listenPort: number, targetHost: string, targetPort: number): number;
 }

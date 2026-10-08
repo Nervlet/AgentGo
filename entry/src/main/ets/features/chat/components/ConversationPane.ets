@@ -4,7 +4,7 @@ import { ConversationSessionControl } from './ConversationSessionControl';
 import { ConversationQueueBar } from './ConversationQueueBar';
 import { ComposerActions } from './ComposerActions';
 import { ComposerContextPicker } from './ComposerContextPicker';
-import { GitBranchChoices } from '../../workspace/service/RemoteWorkspaceService';
+import { GitBranchChoices } from '../../workspace/service/WorkspaceService';
 import { insertResourceCommand } from '../model/ConversationResources';
 import { activityLabel } from '../model/ConversationSessionPresentation';
 import { TaskAttachment, attachmentTarget } from '../../../core/workspace/TaskAttachment';
@@ -13,8 +13,8 @@ import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
-import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../../workspace/service/RemoteWorkspaceRuntime';
-import { WorkspaceView } from '../../workspace/service/RemoteWorkspaceController';
+import { WorkspaceRuntime, WorkspaceHandle } from '../../workspace/service/WorkspaceRuntime';
+import { WorkspaceView } from '../../workspace/service/WorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -227,7 +227,7 @@ export struct ConversationPane {
   @State private historyHeight: number = 0;
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged') private branchForeground: boolean = true;
   @State private gitBranch: string = '';
-  private branchHandle?: RemoteWorkspaceHandle;
+  private branchHandle?: WorkspaceHandle;
   private branchKey: string = '';
   private detachBranch?: () => void;
   private branchTimer: number = -1;
@@ -1075,7 +1075,7 @@ export struct ConversationPane {
             .backgroundColor($r('app.color.sidebar_handle_background'))
             .border({ width: 0.5, color: $r('app.color.divider_color'), radius: 10 })
         }.id('chat-open-tools').width(44).height(44).padding(0).borderRadius(12)
-          .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.globalSession() ? '打开手机文件' : '展开工具区')
+          .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText('展开工具区')
           .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
       }
     }.width('100%').padding({ left: 4, right: 4, top: 4 }).alignItems(VerticalAlign.Top)
@@ -1140,11 +1140,11 @@ export struct ConversationPane {
     if (this.globalSession() || !this.branchForeground || !this.paneVisible || !this.host || this.host.removed || this.task.hostId !== this.host.id) {
       this.clearBranchContext(); return;
     }
-    const key = RemoteWorkspaceRuntime.hostKey(this.host) + '\0' + workspaceKey(this.task.hostId, this.task.directory);
+    const key = WorkspaceRuntime.hostKey(this.host) + '\0' + workspaceKey(this.task.hostId, this.task.directory);
     if (key !== this.branchKey) {
       this.clearBranchContext();
       try {
-        const handle = RemoteWorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext,
+        const handle = WorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext,
           this.host, workspaceKey(this.task.hostId, this.task.directory), this.task.directory);
         this.branchHandle = handle; this.branchKey = key;
         this.detachBranch = handle.controller.subscribe((view: WorkspaceView) => {

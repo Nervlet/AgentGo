@@ -16,10 +16,8 @@ import { AppBrand } from '../shared/components/AppBrand';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
 import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, MAX_IMAGE_TOTAL_SIZE, attachmentTarget, attachmentDraftFromPrompt, attachmentsFromHistoryImages } from '../core/workspace/TaskAttachment';
 import { SshCommandSession } from '../core/ssh/SshCommandSession';
-import { LocalWorkspaceRuntime } from '../features/workspace/service/LocalWorkspaceRuntime';
-import { LocalWorkspacePane } from '../features/workspace/components/LocalWorkspacePane';
-import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
-import { GitBranchChoices } from '../features/workspace/service/RemoteWorkspaceService';
+import { WorkspaceRuntime } from '../features/workspace/service/WorkspaceRuntime';
+import { GitBranchChoices } from '../features/workspace/service/WorkspaceService';
 import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
 import { NavigationGuardBar } from '../shared/components/NavigationGuardBar';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
@@ -34,6 +32,7 @@ import { util } from '@kit.ArkTS';
 import { SshConnectionPane } from '../features/connections/components/SshConnectionPane';
 import { activeWorkspaceTool } from '../core/workspace/WorkbenchModels';
 import { common } from '@kit.AbilityKit';
+import { SettingsDrafts } from '../core/storage/SettingsDrafts';
 import { inputMethod } from '@kit.IMEKit';
 import { KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
 import { HostProfile } from '../core/ssh/HostProfile';
@@ -128,7 +127,6 @@ struct Index {
   @StorageProp('workbenchNavigationBottom') private navigationBottom: number = 0;
   @StorageProp('workbenchKeyboardVisible') private keyboardVisible: boolean = false;
   @State @Watch('onFocusLayoutChanged') private toolsOpen: boolean = false;
-  private localFilesOpen: boolean = false;
   @State private terminalFocusRequest: number = 0;
   @State private terminalFocusTarget: string = '';
   // Explicit focus is independent of width; compact single-pane layout never enables it.
@@ -250,7 +248,7 @@ struct Index {
     LocalAgentRuntime.manager().detach();
     AgentRuntime.manager().unsubscribe(this.agentListener);
     AgentRuntime.manager().detachAll();
-    RemoteWorkspaceRuntime.dispose();
+    WorkspaceRuntime.dispose();
     SshRuntime.manager().dispose();
     TerminalViewStateStore.clear();
   }
@@ -289,7 +287,7 @@ struct Index {
     if (this.activeSettingsPage() === 'credentials') { this.settingsEditors.credentialsBack += 1; return true; }
     if (this.activeSettingsPage() === 'accounts') { this.settingsEditors.accountsBack += 1; return true; }
     if (this.activeSettingsPage() === 'agents') { this.settingsEditors.instructionsBack += 1; return true; }
-    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy' || this.activeSettingsPage() === 'plugin-cloudflare') { this.settingsEditors.pluginsBack += 1; return true; }
+    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') { this.settingsEditors.pluginsBack += 1; return true; }
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
@@ -297,9 +295,8 @@ struct Index {
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
-    if (this.toolsOpen && isGlobalTask(this.task()) && LocalWorkspaceRuntime.controller().back()) { this.dismissKeyboard(); return true; }
     if (this.toolsOpen && !isGlobalTask(this.task()) && activeWorkspaceTool(this.workspace())?.kind === 'ports') { this.portForwardDrafts.backRequest++; return true; }
-    if (this.toolsOpen && !isGlobalTask(this.task()) && RemoteWorkspaceRuntime.back(this.host(), this.workspace().id, this.workspace().directory,
+    if (this.toolsOpen && WorkspaceRuntime.back(this.workspaceHost(), this.workspace().id, this.workspace().directory,
       activeWorkspaceTool(this.workspace())?.kind ?? 'terminal')) { this.dismissKeyboard(); return true; }
     // System edge-back dismisses the workspace after its current detail and transient surfaces.
     if (this.toolsOpen) {
@@ -335,7 +332,9 @@ struct Index {
     this.restoreTerminalPreferences();
     this.refreshAgentAccounts();
     try {
+      const draftsReady = SettingsDrafts.ready();
       const data = await this.store.load();
+      await draftsReady;
       if (generation !== this.restoreGeneration) return;
       this.hosts = data.hosts;
       this.tasks = data.tasks;
@@ -347,7 +346,7 @@ struct Index {
       const selected = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
       this.navigationRevealId = selected ? (isTaskDraft(selected) ? 'project-' + selected.projectId : 'task-' + selected.id) : '';
       workspaceAdded = this.ensureTaskWorkspace();
-      this.toolsOpen = this.selectedTaskId ? (isGlobalTask(this.task()) ? this.localFilesOpen : this.workspace().toolsVisible !== false) : false;
+      this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
       const savedSetup = cleanSetup(data.setupDraft);
       if (savedSetup) { this.setupDraft = savedSetup; this.setupPending = true; }
     } catch (error) {
@@ -380,8 +379,9 @@ struct Index {
     this.hosts = next.hosts; this.projects = next.projects; this.tasks = next.tasks; this.workspaces = next.workspaces;
     this.setProjectNavigation(cleanProjectNavigation(next.projectNavigation ?? this.navigationSnapshot(), this.hosts, this.projects));
     this.selectedTaskId = next.selectedTaskId;
+    if (this.ensureTaskWorkspace()) this.saveSoon();
     this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
-    if (changedSelection) this.toolsOpen = this.selectedTaskId ? (isGlobalTask(this.task()) ? this.localFilesOpen : this.workspace().toolsVisible !== false) : false;
+    if (changedSelection) this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
   }
 
   private snapshot(): PersistedWorkbench {
@@ -513,7 +513,7 @@ struct Index {
     if (this.activeSettingsPage() === 'agents') {
       this.pendingNavigation = action; this.settingsEditors.instructionsLeaveRequest += 1; return;
     }
-    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy' || this.activeSettingsPage() === 'plugin-cloudflare') {
+    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
       this.pendingNavigation = action; this.settingsEditors.pluginsLeaveRequest += 1; return;
     }
     if (this.projectPageOpen) {
@@ -523,8 +523,8 @@ struct Index {
     }
     const originalName = this.managedKind === 'task' ? this.tasks.find((task: TaskSession) => task.id === this.managedId)?.title :
       this.projects.find((project: ProjectProfile) => project.id === this.managedId)?.name;
-    if ((this.activeSettingsPage() === 'host' && !this.hostEditor.deleteConfirm && this.hostEditor.dirty()) ||
-      (this.managedKind !== '' && this.managedName !== originalName)) {
+    if (this.activeSettingsPage() === 'host') { this.hostEditor.keepDraft(); SettingsDrafts.flush(); }
+    if (this.managedKind !== '' && this.managedName !== originalName) {
       if (this.sidebarFormOpen()) this.ensureProjectNavigation();
       this.pendingNavigation = action; this.leaveConfirm = true;
       return;
@@ -861,7 +861,7 @@ struct Index {
   private returnFromSettingsPage(): void {
     if (this.hostEditor.deleteBusy) return;
     if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return; }
-    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents' || this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy' || this.activeSettingsPage() === 'plugin-cloudflare') { this.popSettingsPage(); return; }
+    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents' || this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') { this.popSettingsPage(); return; }
     this.navigateSafely(() => this.popSettingsPage());
   }
 
@@ -904,7 +904,7 @@ struct Index {
       }
       this.settingsPages = []; this.finishCredentialReturn(); this.toast('已选择凭据，请在终端确认使用');
     } else {
-      this.hostEditor.credentialId = credential.id; this.settingsEditors.credentialSelectionMode = false; this.popSettingsPage();
+      this.hostEditor.credentialId = credential.id; this.hostEditor.keepDraft(); this.settingsEditors.credentialSelectionMode = false; this.popSettingsPage();
     }
   }
 
@@ -1099,6 +1099,8 @@ struct Index {
     return this.tasks.find((item: TaskSession) => item.id === this.selectedTaskId) ?? this.tasks[0];
   }
 
+  private workspaceHost(): HostProfile | undefined { return isGlobalTask(this.task()) ? undefined : this.host(); }
+
   private host(): HostProfile {
     return this.hosts.find((item: HostProfile) => item.id === this.task()?.hostId) ?? this.hosts[0];
   }
@@ -1106,7 +1108,7 @@ struct Index {
   /** Create once from navigation/load events; rendering only reads the stored workspace. */
   private ensureTaskWorkspace(): boolean {
     const task = this.task();
-    if (!task || isGlobalTask(task) || this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory))) return false;
+    if (!task || this.workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory))) return false;
     this.workspaces = this.workspaces.concat([newWorkspace(task.hostId, task.directory)]);
     return true;
   }
@@ -1205,7 +1207,7 @@ struct Index {
 
   private async uploadAttachments(original: TaskSession, host: HostProfile, attachments: TaskAttachment[]): Promise<void> {
     const epoch = this.attachmentEpoch; const files = this.attachmentFiles();
-    const hostKey = RemoteWorkspaceRuntime.hostKey(host);
+    const hostKey = WorkspaceRuntime.hostKey(host);
     this.attachmentBusy = true; this.attachmentHost = host;
     const connection = files.connection(host); this.attachmentConnection = connection;
     const detach = connection.subscribe((state: SshConnectionState) => {
@@ -1219,7 +1221,7 @@ struct Index {
           const current = this.tasks.find((task: TaskSession) => task.id === original.id);
           const currentHost = this.hosts.find((item: HostProfile) => item.id === original.hostId);
           return epoch !== this.attachmentEpoch || !current || current.directory !== original.directory ||
-            !currentHost || RemoteWorkspaceRuntime.hostKey(currentHost) !== hostKey ||
+            !currentHost || WorkspaceRuntime.hostKey(currentHost) !== hostKey ||
             !current.attachments?.some((item: TaskAttachment) => item.id === attachment.id);
         };
         if (cancelled()) {
@@ -1391,7 +1393,7 @@ struct Index {
     if (entered) { this.terminalFocusTarget = ''; this.rememberRecentTask(this.task()); }
     this.lastAgentEntryTaskId = this.selectedTaskId;
     if (isGlobalTask(this.task())) {
-      this.toolsOpen = false;
+      this.toolsOpen = this.workspace().toolsVisible !== false;
       try { this.agentView = LocalAgentRuntime.manager().open(this.task()); }
       catch (error) { this.agentView = LocalAgentRuntime.manager().view(this.selectedTaskId); this.agentView.error = (error as Error).message; }
       this.observeSessionActivity(this.task(), this.agentView);
@@ -1520,13 +1522,11 @@ struct Index {
     this.resetSplitResize();
     this.toolsOpen = visible;
     if (!this.task()) return;
-    if (isGlobalTask(this.task())) { this.localFilesOpen = visible; return; }
     const workspace = this.workspace(); workspace.toolsVisible = visible; this.updateWorkspace(workspace);
   }
 
   private async openTool(kind: ToolKind, createNew: boolean = false): Promise<void> {
     if (kind !== 'terminal') this.dismissKeyboard(); else ChatTextSelection.dismiss();
-    if (this.task() && isGlobalTask(this.task())) { this.setToolsVisible(true); return; }
     if (!this.task()) return;
     try {
       if (kind === 'terminal') await ApplicationRuntime.workspace().openTerminal(this.task().id, createNew);
@@ -1538,7 +1538,7 @@ struct Index {
 
   private requestTerminalFocus(): void {
     const terminal = activeWorkspaceTool(this.workspace());
-    if (terminal?.kind !== 'terminal' || this.host().removed) { this.terminalFocusTarget = ''; return; }
+    if (terminal?.kind !== 'terminal' || this.workspaceHost()?.removed) { this.terminalFocusTarget = ''; return; }
     this.terminalFocusTarget = terminal.id; this.terminalFocusRequest++;
   }
 
@@ -1592,7 +1592,7 @@ struct Index {
     if (!TaskSurfaceRuntime.cards().some(card => card.formId === id)) { this.toast('此卡片已移除'); return; }
     this.navigateSafely(() => {
       AppStorage.setOrCreate('taskSurfaceEditingFormId', id);
-      this.openSettingsPage('task-status');
+      this.openSettingsPage('task-cards');
     });
   }
 
@@ -1607,7 +1607,7 @@ struct Index {
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
       if (fromTaskSurface) { this.settingsPages = []; this.archivesOpen = false; }
-      this.dismissOverlays(); this.toolsOpen = isGlobalTask(current) ? this.localFilesOpen : this.workspace().toolsVisible !== false; this.saveSoon();
+      this.dismissOverlays(); this.toolsOpen = this.workspace().toolsVisible !== false; this.saveSoon();
     });
   }
 
@@ -1704,7 +1704,7 @@ struct Index {
       const editor = this.hostEditor;
       const result = await ApplicationRuntime.hosts().save({ name: editor.name, hostname: editor.address, username: editor.username,
         port: editor.port, authentication: editor.authentication, credentialId: editor.credentialId || undefined }, editor.id || undefined, editor.id ? editor.revision : undefined);
-      this.newHostId = result.host.id; editor.revision = result.revision; editor.baseline = editor.signature();
+      editor.clearDraft(); await SettingsDrafts.flush(); this.newHostId = result.host.id; editor.revision = result.revision; editor.baseline = editor.signature();
       this.dismissKeyboard(); this.popSettingsPage();
       if (this.selectedTaskId && this.task()?.hostId === result.host.id) this.onSelectedTaskChanged();
       this.toast('连接配置已保存，可在项目终端中连接');
@@ -1739,7 +1739,7 @@ struct Index {
     this.hostEditor.deleteBusy = true; this.hostEditor.error = '';
     try { await this.removeHostFromPhone(this.hostEditor.id); }
     catch (error) { this.hostEditor.deleteBusy = false; this.hostEditor.error = (error as Error).message; return; }
-    this.hostEditor.deleteBusy = false; this.hostEditor.deleteConfirm = false; this.hostEditor.id = '';
+    this.hostEditor.clearDraft(); this.hostEditor.deleteBusy = false; this.hostEditor.deleteConfirm = false; this.hostEditor.id = '';
     this.hostEditor.baseline = this.hostEditor.signature(); this.popSettingsPage();
   }
 
@@ -1755,7 +1755,8 @@ struct Index {
     try {
       const task = await ApplicationRuntime.management().createSession(undefined, undefined, true, selectedId);
       if (!this.creationNavigationCurrent(request, generation, selectedId)) return;
-      this.toolsOpen = false; this.wideToolsMaximized = false; this.selectedTaskId = task.id;
+      this.wideToolsMaximized = false; this.selectedTaskId = task.id; this.ensureTaskWorkspace();
+      this.toolsOpen = this.workspace().toolsVisible !== false;
       this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = '';
       this.dismissKeyboard(); this.dismissOverlays(); this.persist();
     } catch (error) { if (this.creationNavigationCurrent(request, generation, selectedId)) this.toast((error as Error).message); }
@@ -1840,7 +1841,7 @@ struct Index {
     }
     this.selectedTaskId = next.selectedTaskId; this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
     if (this.ensureTaskWorkspace()) this.saveSoon();
-    this.toolsOpen = this.selectedTaskId ? (isGlobalTask(this.task()) ? this.localFilesOpen : this.workspace().toolsVisible !== false) : false;
+    this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
   }
 
   private managedBaselineName: string = '';
@@ -1982,7 +1983,7 @@ struct Index {
             onContextBranches: (taskId: string) => this.loadContextBranches(taskId),
             onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => this.switchContextBranch(taskId, ref, currentRef, head),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
-            toolKind: isGlobalTask(this.task()) ? 'tree' : activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
+            toolKind: activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
             onToggleTools: () => this.toggleWorkspace(),
             onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: () => this.send(),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
@@ -2010,10 +2011,7 @@ struct Index {
             })
           }
           Column() {
-            if (isGlobalTask(this.task())) LocalWorkspacePane({ fullscreen: this.toolFullscreen(),
-              onReturnChat: () => this.returnToChat(), onMaximize: () => this.toggleToolFullscreen() })
-              .width(this.toolContentWidth()).height('100%')
-            else ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.host(), workspaceActions: ApplicationRuntime.workspace(),
+            ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.workspaceHost(), workspaceActions: ApplicationRuntime.workspace(),
               credentials: this.credentials, portForwardDrafts: this.portForwardDrafts,
               paneVisible: this.toolsOpen && this.workspaceVisible(),
               terminalFocusTarget: this.terminalFocusTarget, terminalFocusRequest: this.terminalFocusRequest,

@@ -1,3 +1,4 @@
+import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -14,14 +15,13 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { codexLoginPending, codexLoginLabel, sameCodexHosts, availableCodexHostIds, officialCodexVerificationUri } from '../model/CodexAccountEditor';
 
 /** Polling belongs to the runtime, so switching apps or pages preserves the login. */
+interface CodexHostsDraft { selectedHosts: string[]; savedHosts: string[]; }
+
 @Component
 export struct CodexAccountPanel {
   @Prop @Watch('flowChanged') publicApi: boolean = false;
   @Prop @Watch('accountsChanged') accounts: AgentAccountInfo[] = [];
   @Prop hosts: HostProfile[] = [];
-  @Prop viewportWidth: number = 700;
-  @Prop @Watch('discardChanges') discardRequest: number = 0;
-  @Prop blocked: boolean = false;
   onChanged: () => void = (): void => {};
   onDeleted: (id: string) => void = (_id: string): void => {};
   onEditorState: (status: EditorStatus) => void = (_status: EditorStatus): void => {};
@@ -38,6 +38,7 @@ export struct CodexAccountPanel {
   private scroller: Scroller = new Scroller();
   @State private now: number = Date.now();
   private active: boolean = true;
+  private restoringDraft: boolean = false;
   private accountId: string = '';
   private savedHosts: string[] = [];
   private stopWatching: (() => void) | undefined = undefined;
@@ -49,27 +50,36 @@ export struct CodexAccountPanel {
     this.flowChanged();
   }
   private flowChanged(): void {
-    this.stopWatching?.(); this.stopTimer(); this.accountId = ''; this.accountsChanged();
+    this.keepDraft(); this.stopWatching?.(); this.stopTimer(); this.accountId = ''; this.accountsChanged();
     this.observeLogin(this.publicApi ? AgentAccountRuntime.chatGptLoginStatus() : AgentAccountRuntime.codexLoginStatus());
     const listener = (state: CodexLoginState): void => this.observeLogin(state);
     this.stopWatching = this.publicApi ? AgentAccountRuntime.subscribeChatGptLogin(listener) : AgentAccountRuntime.subscribeCodexLogin(listener);
   }
   aboutToDisappear(): void {
-    this.active = false; this.stopWatching?.(); this.stopWatching = undefined;
+    this.keepDraft(); SettingsDrafts.flush(); this.active = false; this.stopWatching?.(); this.stopWatching = undefined;
     this.stopTimer(); this.onEditorState({ dirty: false, busy: false });
   }
   private account(): AgentAccountInfo | undefined {
     return this.accounts.find((item: AgentAccountInfo): boolean => item.provider === (this.publicApi ? 'openai' : 'openai-codex') && item.authType === 'oauth');
   }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile): boolean => !host.removed); }
-  private dirty(): boolean { return !!this.account() && !sameCodexHosts(this.savedHosts, this.selectedHosts); }
-  private reportEditorState(): void { if (this.active) this.onEditorState({ dirty: this.dirty(), busy: this.busy }); }
+  private dirty(): boolean { return !!this.accountId && !sameCodexHosts(this.savedHosts, this.selectedHosts); }
+  private draftKey(): string { return 'oauth-hosts/draft/' + this.accountId; }
+  private keepDraft(): void {
+    if (!this.active || !this.accountId || this.busy || this.restoringDraft) return;
+    if (this.dirty()) SettingsDrafts.put(this.draftKey(), JSON.stringify({ selectedHosts: this.selectedHosts, savedHosts: this.savedHosts } as CodexHostsDraft));
+    else SettingsDrafts.remove(this.draftKey());
+  }
+  private reportEditorState(): void { if (this.active) { this.keepDraft(); this.onEditorState({ dirty: this.dirty(), busy: this.busy }); } }
   private accountsChanged(): void {
     const account = this.account();
     const ids = account?.oauth?.allowedHostIds ?? [];
     if (this.accountId !== (account?.id ?? '')) {
-      this.accountId = account?.id ?? ''; this.savedHosts = ids.slice(); this.selectedHosts = ids.slice();
+      this.restoringDraft = true; this.accountId = account?.id ?? ''; this.savedHosts = ids.slice(); this.selectedHosts = ids.slice();
       this.externalChanged = false; this.loggingOut = false;
+      const draft = SettingsDrafts.read<CodexHostsDraft>(this.draftKey());
+      if (draft) { this.savedHosts = draft.savedHosts; this.selectedHosts = draft.selectedHosts; this.externalChanged = !sameCodexHosts(ids, this.savedHosts); }
+      this.restoringDraft = false;
     } else if (!sameCodexHosts(ids, this.savedHosts)) {
       if (this.dirty()) this.externalChanged = true;
       else { this.savedHosts = ids.slice(); this.selectedHosts = ids.slice(); this.externalChanged = false; }
@@ -77,9 +87,10 @@ export struct CodexAccountPanel {
     this.reportEditorState();
   }
   private discardChanges(): void {
+    this.restoringDraft = true; SettingsDrafts.remove(this.draftKey());
     this.savedHosts = (this.account()?.oauth?.allowedHostIds ?? []).slice();
     this.selectedHosts = this.savedHosts.slice(); this.externalChanged = false; this.error = ''; this.notice = '';
-    this.reportEditorState();
+    this.restoringDraft = false; this.reportEditorState();
   }
   private stopTimer(): void { if (this.timer >= 0) { clearInterval(this.timer); this.timer = -1; } }
   private observeLogin(state: CodexLoginState): void {
@@ -97,43 +108,43 @@ export struct CodexAccountPanel {
     return minutes > 0 ? '验证码约 ' + minutes + ' 分钟后过期' : '验证码已过期，请重新登录';
   }
   private async beginLogin(): Promise<void> {
-    if (this.busy || this.blocked || codexLoginPending(this.login)) return;
+    if (this.busy || codexLoginPending(this.login)) return;
     this.error = ''; this.notice = ''; this.loggingOut = false;
     try { this.observeLogin(this.publicApi ? await AgentAccountRuntime.beginChatGptLogin() : await AgentAccountRuntime.beginCodexLogin());
       if (this.publicApi && this.login.status === 'pending') await this.openBrowser(); }
     catch (_) { if (this.active) this.error = '暂时无法开始登录，请检查网络后重试。'; }
   }
   private cancelLogin(): void {
-    if (this.blocked) return;
     if (this.publicApi) AgentAccountRuntime.cancelChatGptLogin(); else AgentAccountRuntime.cancelCodexLogin();
     this.observeLogin(this.publicApi ? AgentAccountRuntime.chatGptLoginStatus() : AgentAccountRuntime.codexLoginStatus()); this.notice = '';
   }
   private async copyCode(): Promise<void> {
-    if (!this.codeAvailable() || this.blocked) return;
+    if (!this.codeAvailable()) return;
     try {
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.login.userCode));
       if (this.active) { this.notice = '验证码已复制'; this.error = ''; }
     } catch (_) { if (this.active) this.error = '复制失败，请重试或手动输入验证码。'; }
   }
   private async openBrowser(): Promise<void> {
-    if (this.blocked || (this.publicApi ? this.login.status !== 'pending' : !this.codeAvailable())) return;
+    if ((this.publicApi ? this.login.status !== 'pending' : !this.codeAvailable())) return;
     const uri = this.publicApi && this.login.verificationUri.startsWith('https://auth.openai.com/api/accounts/authorize?') ? this.login.verificationUri : officialCodexVerificationUri(this.login.verificationUri);
     if (!uri) { this.error = '授权页面地址无效，请取消后重新登录。'; return; }
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(uri); }
     catch (_) { if (this.active) this.error = '无法打开系统浏览器，请重试。'; }
   }
   private toggleHost(host: HostProfile): void {
-    if (this.busy || this.blocked || !this.account() || host.removed) return;
+    if (this.busy || !this.account() || host.removed) return;
     this.selectedHosts = this.selectedHosts.includes(host.id) ? this.selectedHosts.filter((id: string): boolean => id !== host.id) : this.selectedHosts.concat([host.id]);
     this.notice = ''; this.reportEditorState();
   }
   private async saveHosts(): Promise<void> {
     const account = this.account();
-    if (!account || this.busy || this.blocked || !this.dirty() || this.externalChanged) return;
+    if (!account || this.busy || !this.dirty() || this.externalChanged) return;
     const ids = availableCodexHostIds(this.selectedHosts, this.hosts);
     this.busy = true; this.error = ''; this.notice = ''; this.reportEditorState();
     try {
       const saved = await ApplicationConfiguration.manager().setAccountHosts(account.id, ids, account.updatedAt);
+      SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
       if (!this.active) return;
       this.savedHosts = (saved.oauth?.allowedHostIds ?? []).slice(); this.selectedHosts = this.savedHosts.slice();
       this.externalChanged = false; this.notice = this.savedHosts.length ? '已保存，可在所选机器的会话中使用。' : '已保存，仅手机全局会话可用。';
@@ -143,10 +154,11 @@ export struct CodexAccountPanel {
   }
   private async logout(): Promise<void> {
     const account = this.account();
-    if (!account || this.busy || this.blocked || !this.loggingOut) return;
+    if (!account || this.busy || !this.loggingOut) return;
     this.busy = true; this.error = ''; this.notice = ''; this.reportEditorState();
     try {
       await ApplicationConfiguration.manager().removeAccount(account.id, account.updatedAt);
+      SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
       if (!this.active) return;
       this.savedHosts = []; this.selectedHosts = []; this.externalChanged = false; this.loggingOut = false;
       this.notice = '已退出 ChatGPT'; this.onDeleted(account.id); this.onChanged();
@@ -154,7 +166,7 @@ export struct CodexAccountPanel {
     finally { this.busy = false; this.reportEditorState(); }
   }
   @Builder private action(label: string, icon: string, id: string, action: () => void, primary: boolean = false) {
-    FormAction({ label, icon, actionId: id, primary, available: !this.busy && !this.blocked, onAction: action })
+    FormAction({ label, icon, actionId: id, primary, available: !this.busy, onAction: action })
   }
   @Builder private chatGptLogin() {
     Column({ space: ComponentMetrics.spaceMd }) {
@@ -188,13 +200,13 @@ export struct CodexAccountPanel {
               .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
             Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: ComponentMetrics.iconAction }) }
               .id('codex-copy-code').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-              .accessibilityText('复制验证码').enabled(this.codeAvailable() && !this.blocked).onClick(() => this.copyCode())
+              .accessibilityText('复制验证码').enabled(this.codeAvailable()).onClick(() => this.copyCode())
           }.padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceXs, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
             .borderRadius(ComponentMetrics.controlRadius).width('100%').backgroundColor($r('app.color.component_inset'))
           Text(this.timeRemaining()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
           Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
             FormAction({ label: '打开官方授权页', icon: 'link', actionId: 'codex-open-browser', primary: true,
-              available: this.codeAvailable() && !this.blocked, onAction: (): void => { this.openBrowser(); } })
+              available: this.codeAvailable(), onAction: (): void => { this.openBrowser(); } })
             this.action('取消登录', '', 'codex-cancel-login', () => this.cancelLogin())
           }
         } else {
@@ -228,7 +240,7 @@ export struct CodexAccountPanel {
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight }).padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
     }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? '，已选择' : '，未选择'))
-      .enabled(!this.busy && !this.blocked).onClick(() => this.toggleHost(host))
+      .enabled(!this.busy).onClick(() => this.toggleHost(host))
     Divider().strokeWidth(0.5).color($r('app.color.component_border'))
   }
   @Builder private accountCard() {
@@ -256,7 +268,7 @@ export struct CodexAccountPanel {
       this.action('重新载入授权', 'refresh', 'codex-reload-hosts', () => this.discardChanges())
     } else {
       FormAction({ actionId: 'codex-save-hosts', label: this.busy && !this.loggingOut ? '正在保存' : '保存使用范围', primary: true,
-        available: this.dirty() && !this.blocked && !this.externalChanged && !this.busy,
+        available: this.dirty() && !this.externalChanged && !this.busy,
         busy: this.busy && !this.loggingOut, onAction: (): void => { this.saveHosts(); } })
     }
   }
@@ -272,7 +284,7 @@ export struct CodexAccountPanel {
   }
   @Builder private logoutActions() {
     FormAction({ label: '退出 ChatGPT 登录', actionId: 'codex-logout', quiet: true, destructive: true,
-      available: !this.busy && !this.blocked, onAction: (): void => { this.loggingOut = !this.loggingOut; } })
+      available: !this.busy, onAction: (): void => { this.loggingOut = !this.loggingOut; } })
     if (this.loggingOut) {
       Column({ space: ComponentMetrics.spaceSm }) {
         Text('从 AgentGo 移除此授权；已启动的远端任务可能继续运行。')
@@ -280,7 +292,7 @@ export struct CodexAccountPanel {
         Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
           this.action('取消', '', 'codex-keep-account', () => { this.loggingOut = false; })
           FormAction({ label: this.busy ? '正在退出' : '确认退出', actionId: 'codex-confirm-logout', destructive: true,
-            available: !this.busy && !this.blocked, busy: this.busy, onAction: (): void => { this.logout(); } })
+            available: !this.busy, busy: this.busy, onAction: (): void => { this.logout(); } })
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
     }
@@ -297,7 +309,7 @@ export struct CodexAccountPanel {
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         this.help()
         if (this.account()) this.logoutActions()
-      }.width(Math.min(this.viewportWidth, ComponentMetrics.formMaxWidth + ComponentMetrics.pageInset * 2))
+      }.width('100%')
         .padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset,
           top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSection }).alignItems(HorizontalAlign.Start)
     }.id('codex-account-panel').width('100%').height('100%').align(Alignment.TopStart)

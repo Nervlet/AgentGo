@@ -19,6 +19,7 @@ function harness(initial=new Map(), durableViews=new Map()) {
     '../../instructions/MachineInstructionsModels':{resolveInstructionsTarget:()=>({targetId:'local'})},
     '../AgentState':state,'./LocalAgentProjection':loadEts('entry/src/main/ets/core/agent/local/LocalAgentProjection.ets'),'./LocalCredentialReference':credentialReference,'./LocalAgentStore':{LocalAgentStore:Store},'./LocalDurableStorage':{LocalDurableStorage:class{async closeAll(){}async remove(){}async request(){return '';}}},'./LocalModelPolicy':{supportsLocalProvider:()=>true},
     '../../mcp/McpService':{McpService:{manager:()=>({list:async()=>[]})}},
+    '../../linux/LinuxSandboxRuntime': { LinuxSandboxRuntime: { configure() {}, subscribe: () => () => {}, assertIdle() {}, forget() {}, cancelSession: async () => {}, view: () => ({enabled:true, revision:0, state:'idle', installed:false, activeJobs:0, message:''}) } },
     '../../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{beginSession(){},releaseSession(){}}},
     '../../mcp/McpHttp':{McpHttp:class {cancelRun(){}cancel(){}}},
     './LocalToolScheduler':loadEts('entry/src/main/ets/core/agent/local/LocalToolScheduler.ets'),

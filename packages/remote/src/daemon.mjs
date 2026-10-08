@@ -1,3 +1,4 @@
+import { McpConfiguration } from './mcp-configuration.mjs';
 import { CommandJobService, commandDirectory } from './command-jobs.mjs';
 import {sessionResources} from './session-resources.mjs';
 import fs from 'node:fs';
@@ -36,6 +37,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
   process.umask(0o077);
   const runtimeSha256 = runtimeArchiveSha256();
   const scope=remoteEnvironment(environment);
+  const mcp=new McpConfiguration(scope.resourceHome);
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
   const sockets=new Set();let closing=false;
@@ -71,9 +73,12 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'hello':
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
+            case 'mcp.list':result=mcp.list();break;
+            case 'mcp.save':result=mcp.save(p.mcpDraft);break;
+            case 'mcp.remove':result=mcp.remove(p.mcpServerId,p.revision);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;
             case 'command.cancel':result=commands.cancel(p);break;

@@ -1,7 +1,7 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 
-/** Metadata only. The destination stays intact until the entire new file is durable. */
+/** Metadata or ciphertext only. The destination stays intact until the entire new file is durable. */
 export function writeSettingsFile(path: string, text: string): void {
   const bytes = new util.TextEncoder().encodeInto(text);
   const file = fileIo.openSync(path + '.tmp', fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);

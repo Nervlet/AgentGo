@@ -1,3 +1,4 @@
+import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,8 +9,11 @@ const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/
 const compiled = compileArkUIController(source, 'CredentialsPage');
 function harness(items = []) {
   const acknowledgements = [], vault = { isUnlocked: () => false };
+  const configuration = { listCredentials: async () => items };
+  const drafts = memorySettingsDrafts();
   const dependencies = {
-    '../../../core/application/ApplicationConfiguration': { ApplicationConfiguration: { manager: () => ({ listCredentials: async () => items }) } },
+    '../../../core/storage/SettingsDrafts': { SettingsDrafts: drafts },
+    '../../../core/application/ApplicationConfiguration': { ApplicationConfiguration: { manager: () => configuration } },
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { vault: () => vault } },
     '../../../core/credentials/SshKeyService': { SshKeyService: {} },
     '../../../shared/model/EditorStatus': loadEts('entry/src/main/ets/shared/model/EditorStatus.ets'),
@@ -23,7 +27,7 @@ function harness(items = []) {
   const page = new result.exports.CredentialsPage();
   page.getUIContext = () => ({ getFocusController: () => ({ clearFocus() {} }) });
   page.onConfigurationApplied = value => acknowledgements.push(value);
-  return { page, acknowledgements };
+  return { page, acknowledgements, drafts, configuration };
 }
 test('credential import requests open the native secret form with only a public name', async () => {
   const { page, acknowledgements } = harness();
@@ -42,5 +46,35 @@ test('credential references select the existing item and preserve native unlock 
   assert.equal(page.name, 'Renamed machine'); assert.equal(page.secret, '');
   page.configurationRequest = ''; page.applyConfigurationRequest();
   page.configurationRequest = JSON.stringify({ kind: 'credentialUnlock', credentialId: info.id }); page.applyConfigurationRequest();
-  assert.equal(page.updating, false); assert.equal(page.name, info.name); assert.equal(page.unlocked, false);
+  assert.equal(page.updating, true); assert.equal(page.name, 'Renamed machine'); assert.equal(page.unlocked, false);
+});
+
+test('credential drafts survive navigation, background redaction and remount without touching saved credentials', async () => {
+  const h = harness(); await h.page.refresh(); h.page.open('import');
+  h.page.name = 'Draft key'; h.page.secret = 'draft-private-key'; h.page.passphrase = 'draft-passphrase'; h.page.reportEditorState();
+  h.page.foreground = false; h.page.foregroundChanged(); assert.equal(h.page.secret, '');
+  h.page.foreground = true; h.page.foregroundChanged(); assert.equal(h.page.secret, 'draft-private-key');
+  h.page.back(); assert.equal(h.page.page, 'list'); h.page.open('import'); assert.equal(h.page.passphrase, 'draft-passphrase');
+  h.page.aboutToDisappear(); const resumed = new h.page.constructor(); await resumed.refresh();
+  assert.equal(resumed.page, 'import'); assert.equal(resumed.name, 'Draft key'); assert.equal(resumed.secret, 'draft-private-key');
+  assert.equal(resumed.items.length, 0); resumed.discardDraft(); assert.equal(resumed.secret, '');
+  assert.equal(h.drafts.keys('credentials/draft/').length, 0);
+});
+
+test('a cancelled credential authentication retains encrypted drafts; successful retry removes only the committed draft', async () => {
+  const saved = [], h = harness(saved); await h.page.refresh(); h.page.open('password');
+  h.page.name = 'Unfinished'; h.page.secret = 'private-password'; let calls = 0;
+  h.configuration.saveCredential = async () => {
+    calls++; h.page.foreground = false; h.page.foregroundChanged();
+    throw Error('Authentication cancelled');
+  };
+  await h.page.saveNew(); assert.equal(calls, 1); assert.equal(h.page.secret, '');
+  assert.equal(h.drafts.read('credentials/draft/password').secret, 'private-password'); assert.equal(saved.length, 0);
+  h.page.foreground = true; h.page.foregroundChanged(); assert.equal(h.page.secret, 'private-password');
+  h.configuration.saveCredential = async (mode, name, secret) => {
+    assert.equal(mode, 'password'); assert.equal(secret, 'private-password');
+    const info = { id: 'saved', name, kind: 'password' }; saved.push(info); return info;
+  };
+  await h.page.saveNew(); assert.equal(h.page.page, 'detail'); assert.equal(h.page.secret, '');
+  assert.equal(h.drafts.keys('credentials/draft/').length, 0); assert.equal(saved.length, 1);
 });

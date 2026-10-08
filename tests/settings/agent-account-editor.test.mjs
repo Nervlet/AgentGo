@@ -1,3 +1,4 @@
+import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -41,7 +42,9 @@ function harness(initial = []) {
     async setValidation(...args) { calls.validations.push(plain(args)); },
     async remove(id) { calls.deletes.push(id); items = items.filter(item => item.id !== id); }
   };
+  const drafts = memorySettingsDrafts();
   const dependencies = {
+    '../../../core/storage/SettingsDrafts': { SettingsDrafts: drafts },
     '../../../core/application/ApplicationConfiguration': { ApplicationConfiguration: { manager: () => new ApplicationConfiguration({ accounts: store }) } },
     '../model/CodexAccountEditor': codexEditor, '../../../core/agent/AgentAccount': model, '../../../core/agent/AgentProviderCatalog': catalog, '../../../shared/model/EditorStatus': editor,
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
@@ -58,7 +61,7 @@ function harness(initial = []) {
   page.onLeaveAllowed = id => calls.leaveAllowed.push(id);
   page.onLeaveCancelled = id => calls.leaveCancelled.push(id);
   page.onVerify = async value => { calls.verifies.push(plain(value)); return 'verified'; };
-  return { page, calls, store, failRead: message => { readError = message; } };
+  return { page, calls, store, drafts, failRead: message => { readError = message; } };
 }
 
 test('native model requests open the exact saved account and preserve a public draft plus encrypted credential reference', async () => {
@@ -100,7 +103,7 @@ test('all providers open clean default forms without a name or a separate accoun
     assert.equal(page.editorStatus().dirty, false); assert.equal(page.canSave(), false);
     assert.equal('name' in page.input(), false);
     assert.equal(page.providerStatus(profile.id), '未配置');
-    page.back(); assert.equal(page.page, 'list'); assert.equal(page.leaveConfirm, false);
+    page.back(); assert.equal(page.page, 'list');
   }
 });
 
@@ -116,13 +119,14 @@ test('wide and narrow entry both show the provider card gallery', async () => {
   }
 });
 
-test('switching providers protects unsaved input; discarding opens the requested provider with its own defaults', () => {
+test('switching providers keeps separate drafts and immediately opens the requested provider', () => {
   const { page } = harness(); page.open('deepseek');
   page.baseUrl = 'https://gateway.example.test/v1'; page.apiKey = 'pending-fixture';
   page.tryLeave(0, 'kimi-coding');
-  assert.equal(page.leaveConfirm, true); assert.equal(page.provider, 'deepseek');
-  page.cancelLeave(); assert.equal(page.apiKey, 'pending-fixture');
-  page.tryLeave(0, 'kimi-coding'); page.discardAndLeave();
+  assert.equal(page.provider, 'kimi-coding');
+  page.tryLeave(0, 'deepseek'); assert.equal(page.apiKey, 'pending-fixture');
+  assert.equal(page.baseUrl, 'https://gateway.example.test/v1');
+  page.tryLeave(0, 'kimi-coding');
   assert.equal(page.provider, 'kimi-coding'); assert.equal(page.apiKey, '');
   assert.equal(page.baseUrl, model.defaultAgentBaseUrl('kimi-coding'));
   assert.equal('model' in page.input(), false);
@@ -186,7 +190,7 @@ test('unsupported and dirty forms cannot invoke a verification request', async (
   for (const profile of catalog.AGENT_PROVIDER_PROFILES.filter(item => item.id !== 'openai-codex')) {
     const saved = account(profile.id), { page, calls } = harness([saved]); page.open(saved.provider);
     page.baseUrl += '/unsaved'; await page.verify(); assert.equal(calls.verifies.length, 0);
-    page.open(saved.provider); await page.verify();
+    page.discardDraft(); await page.verify();
     assert.equal(calls.verifies.length, profile.validationSupported ? 1 : 0, profile.id);
     assert.equal(calls.validations.length, profile.validationSupported ? 1 : 0, profile.id);
     assert.equal(page.busy, false);
@@ -204,10 +208,10 @@ test('folding, busy state and outer navigation preserve the selected provider an
   const { page, calls } = harness(); page.open('minimax-cn'); page.apiKey = 'draft-fixture';
   const draft = plain(page.input());
   for (const width of [715, 390, 715]) { page.viewportWidth = width; assert.deepEqual(plain(page.input()), draft); }
-  page.tryLeave(7, ''); assert.equal(page.leaveConfirm, true);
-  page.cancelLeave(); assert.deepEqual(calls.leaveCancelled, [7]);
+  page.tryLeave(7, ''); assert.deepEqual(calls.leaveAllowed, [7]);
+  assert.deepEqual(calls.leaveCancelled, []);
   page.busy = true; page.tryLeave(0, 'kimi-coding'); page.tryLeave(8, '');
-  assert.deepEqual(plain(page.input()), draft); assert.deepEqual(calls.leaveCancelled, [7, 8]);
+  assert.deepEqual(plain(page.input()), draft); assert.deepEqual(calls.leaveCancelled, [8]);
   assert.equal(page.apiKey, 'draft-fixture');
 });
 
@@ -267,8 +271,8 @@ test('card search and configured filter preserve the active editor draft', () =>
     page.viewportWidth = width;
     assert.deepEqual(plain(page.input()), draft); assert.equal(page.apiKey, 'pending-fixture');
   }
-  page.back(); assert.equal(page.leaveConfirm, true);
-  page.cancelLeave(); assert.deepEqual(plain(page.input()), draft);
+  page.back(); assert.equal(page.page, 'list');
+  page.open('cloudflare-ai-gateway'); assert.deepEqual(plain(page.input()), draft);
   page.search = 'nothing-matches'; assert.equal(page.visibleProfiles().length, 0);
 });
 
@@ -277,8 +281,8 @@ test('changing cloud routing fields requires a new key and is protected when lea
   page.open(saved.provider); assert.equal(page.canKeepKey(), true);
   page.config = model.withAgentConfigValue(page.config, 'cloudflareAccountId', 'b'.repeat(32));
   assert.equal(page.editorStatus().dirty, true); assert.equal(page.canKeepKey(), false); assert.equal(page.canSave(), false);
-  page.tryLeave(9, ''); assert.equal(page.leaveConfirm, true); assert.deepEqual(calls.leaveAllowed, []);
-  page.cancelLeave(); assert.equal(model.agentConfigValue(page.config, 'cloudflareAccountId'), 'b'.repeat(32));
+  page.tryLeave(9, ''); assert.deepEqual(calls.leaveAllowed, [9]);
+  assert.equal(model.agentConfigValue(page.config, 'cloudflareAccountId'), 'b'.repeat(32));
 });
 
 
@@ -290,31 +294,29 @@ test('configured landing and searchable add catalog preserve drafts without a th
   page.search = 'moonshot';
   assert.ok(page.displayedProfiles().length > 0); assert.ok(page.displayedProfiles().every(item => item.id.includes('moonshot')));
   page.tryLeave(31, ''); assert.deepEqual(calls.leaveAllowed, [31]);
-  page.open('openai'); page.apiKey = 'pending-fixture'; page.back(); assert.equal(page.leaveConfirm, true);
-  page.cancelLeave(); assert.equal(page.apiKey, 'pending-fixture');
+  page.open('openai'); page.apiKey = 'pending-fixture'; page.back(); assert.equal(page.page, 'catalog');
+  page.open('openai'); assert.equal(page.apiKey, 'pending-fixture');
 });
 
 
 test('Codex login opens a dedicated panel without API key metadata or resetting a pending key draft', () => {
   const { page } = harness(); page.open('deepseek'); page.apiKey = 'pending-key';
-  page.tryLeave(0, 'openai-codex'); assert.equal(page.leaveConfirm, true); assert.equal(page.page, 'detail');
-  page.cancelLeave(); assert.equal(page.apiKey, 'pending-key');
+  page.tryLeave(0, 'openai-codex'); assert.equal(page.page, 'codex'); assert.equal(page.apiKey, '');
+  page.tryLeave(0, 'deepseek'); assert.equal(page.apiKey, 'pending-key');
   page.foreground = false; page.foregroundChanged(); assert.equal(page.apiKey, 'pending-key');
-  page.tryLeave(0, 'openai-codex'); page.discardAndLeave(); assert.equal(page.page, 'codex'); assert.equal(page.apiKey, '');
+  page.tryLeave(0, 'openai-codex'); assert.equal(page.page, 'codex'); assert.equal(page.apiKey, '');
   assert.equal(page.editorStatus().dirty, false);
   page.back(); assert.equal(page.page, 'list'); assert.equal(page.showCodexCard(), false);
   page.openCatalog(); assert.equal(page.showCodexCard(), true);
 });
 
-test('Codex machine draft participates in outer navigation and is discarded only after confirmation', () => {
+test('Codex machine drafts do not block navigation and pending saves still do', () => {
   const { page, calls } = harness(); page.open('openai-codex');
   page.codexEditor = { dirty: true, busy: false }; page.tryLeave(91, '');
-  assert.equal(page.leaveConfirm, true); page.cancelLeave(); assert.equal(page.codexDiscard, 0);
-  assert.deepEqual(calls.leaveCancelled, [91]);
-  page.tryLeave(92, ''); page.discardAndLeave(); assert.equal(page.codexDiscard, 1);
-  assert.deepEqual(calls.leaveAllowed, [92]);
+  assert.equal(page.codexEditor.dirty, true); assert.deepEqual(calls.leaveCancelled, []);
+  page.tryLeave(92, ''); assert.deepEqual(calls.leaveAllowed, [91, 92]);
   page.codexEditor = { dirty: true, busy: true }; page.tryLeave(93, '');
-  assert.deepEqual(calls.leaveCancelled, [91, 93]);
+  assert.deepEqual(calls.leaveCancelled, [93]);
 });
 
 test('OAuth progress and catalog search reflect a resumable login while API key forms retain their draft', async () => {
@@ -344,6 +346,18 @@ test('provider details return to their source catalog with search preserved acro
  const {page,calls}=harness();page.openCatalog();page.search='openai';page.open('openai-codex');
  for(const width of [390,940,390])page.viewportWidth=width;
  page.back();assert.equal(page.page,'catalog');assert.equal(page.search,'openai');assert.equal(calls.closes,0);
- page.open('openai');page.apiKey='unsaved';page.back();assert.equal(page.leaveConfirm,true);page.discardAndLeave();
+ page.open('openai');page.apiKey='unsaved';page.back();assert.equal(page.page,'catalog');
  assert.equal(page.page,'catalog');assert.equal(page.search,'openai');page.back();assert.equal(page.page,'list');
+});
+
+test('model account drafts survive remount with their original revision and never overwrite a newer configuration', async () => {
+  const saved = account(), h = harness([saved]); h.page.open(saved.provider);
+  h.page.baseUrl = 'https://draft.test/v1'; h.page.apiKey = 'private draft key'; h.page.reportEditorState(); h.page.aboutToDisappear();
+  assert.equal(h.calls.saves.length, 0); assert.equal(h.page.apiKey, '');
+  const resumed = new h.page.constructor(); await resumed.initialize();
+  assert.equal(resumed.page, 'detail'); assert.equal(resumed.apiKey, 'private draft key'); assert.equal(resumed.baseUrl, 'https://draft.test/v1');
+  resumed.items = [{ ...saved, updatedAt: 5000 }]; await resumed.save();
+  assert.equal(h.calls.saves.length, 0); assert.match(resumed.error, /其他位置更新/); assert.equal(resumed.apiKey, 'private draft key');
+  resumed.discardDraft(); assert.equal(resumed.apiKey, ''); assert.equal(resumed.baseUrl, saved.baseUrl);
+  assert.equal(h.drafts.keys('accounts/draft/').length, 0);
 });

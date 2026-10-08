@@ -3,12 +3,12 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { SshExecChannel, DataStateListener } from '../../../core/ssh/SshExecChannel';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 
-export interface EditableRemoteFile { text: string; revision: string; size: number; }
+import { EditableWorkspaceFile, WorkspaceEditor } from './WorkspaceBackend';
 export const EDIT_FILE_BYTES: number = 65536;
 export type TextFileChannelFactory = (listener: DataStateListener) => SshExecChannel;
 
 /** One independently authenticated SFTP operation. No remote command, interpreter or Agent runtime. */
-export class RemoteTextFileService {
+export class RemoteTextFileService implements WorkspaceEditor {
   private host: HostProfile;
   private directory: string;
   private factory: TextFileChannelFactory;
@@ -30,7 +30,7 @@ export class RemoteTextFileService {
     this.publish({ phase: 'closed', message: '文件编辑连接已取消', fingerprint: this.state.fingerprint,
       previousFingerprint: this.state.previousFingerprint, keyType: this.state.keyType, generation: this.epoch, requiresInteraction: false });
   }
-  private async request(path: string, revision: string = '', text: string = ''): Promise<EditableRemoteFile> {
+  private async request(path: string, revision: string = '', text: string = ''): Promise<EditableWorkspaceFile> {
     if (this.channel) throw new Error('文件编辑操作仍在进行，请稍候');
     // HarmonyOS TextEncoder.encodeInto('') returns undefined instead of an empty array.
     const encoder = new util.TextEncoder(), pathBytes = path.length ? encoder.encodeInto(path) : new Uint8Array(0),
@@ -71,8 +71,8 @@ export class RemoteTextFileService {
       channel.close();
     }
   }
-  read(path: string): Promise<EditableRemoteFile> { return this.request(path); }
-  save(path: string, revision: string, text: string): Promise<EditableRemoteFile> {
+  read(path: string): Promise<EditableWorkspaceFile> { return this.request(path); }
+  save(path: string, revision: string, text: string): Promise<EditableWorkspaceFile> {
     if (!revision) return Promise.reject(new Error('缺少文件版本，请重新读取'));
     return this.request(path, revision, text);
   }

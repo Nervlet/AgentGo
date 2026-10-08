@@ -6,7 +6,7 @@ export interface SshSnapshot {
   output: string;
 }
 export interface SshTransport {
-  create(hostname: string, port: number, directory: string, hostId?: string): number;
+  create(hostname: string, port: number, directory: string): number;
   poll(id: number): SshSnapshot;
   trust(id: number, fingerprint: string): boolean;
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean;

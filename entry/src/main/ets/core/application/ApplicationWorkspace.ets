@@ -1,6 +1,7 @@
 import { PortForwardRuntime } from '../forwarding/PortForwardRuntime';
 import { PortForwardRule, PortForwardView, ForwardDirection } from '../forwarding/PortForwarding';
-import { SshRuntime } from '../ssh/SshRuntime';
+import { TerminalRuntime } from '../workspace/TerminalRuntime';
+import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { HostProfile } from '../ssh/HostProfile';
 import { AgentRuntime } from '../agent/AgentRuntime';
@@ -21,8 +22,8 @@ export interface ApplicationWorkspaceContext {
   snapshot: () => PersistedWorkbench;
   commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>;
   ready: () => boolean;
-  workspace: (task: TaskSession, host: HostProfile) => ApplicationWorkspaceHandle;
-  remoteFiles: (location: TaskSession | ProjectWorkspace, host: HostProfile) => ApplicationRemoteFilesPort;
+  workspace: (task: TaskSession, host: HostProfile | undefined) => ApplicationWorkspaceHandle;
+  files: (location: TaskSession | ProjectWorkspace, host: HostProfile | undefined) => ApplicationWorkspaceFilesPort;
   beforeInput: (sessionId: string) => void;
   releaseTerminal: (terminalId: string) => void;
 }
@@ -32,7 +33,7 @@ export interface ApplicationWorkspaceController {
 }
 export interface ApplicationWorkspaceHandle { controller: ApplicationWorkspaceController; }
 /** Composition adapts existing remote services; the application never implements SFTP or Git twice. */
-export interface ApplicationRemoteFilesPort {
+export interface ApplicationWorkspaceFilesPort {
   context: () => Promise<WorkspaceContext>;
   list: (path: string, limit: number) => Promise<string>;
   read: (path: string, editable: boolean) => Promise<string>;
@@ -73,23 +74,26 @@ export class ApplicationWorkspace {
     return key !== undefined && this.changingWorkspaces.has(key);
   }
   assertInputAvailable(task: TaskSession): void | Promise<void> {
-    if (!isGlobalTask(task) && this.changingWorkspaces.size) return this.scope(task).then((key: string): void => {
+    if (this.changingWorkspaces.size) return this.scope(task).then((key: string): void => {
       if (this.changingWorkspaces.has(key)) throw new Error('此工作区正在切换分支或保存文件，请稍后继续');
     });
   }
   private async scope(task: TaskSession | ProjectWorkspace,
-    port: ApplicationRemoteFilesPort = this.context.remoteFiles(task, this.host(task.hostId))): Promise<string> {
+    port: ApplicationWorkspaceFilesPort = this.context.files(task, this.workspaceHost(task.hostId))): Promise<string> {
+    if (!task.hostId) {
+      const key = workspaceKey('', '/workspace'); this.workspaceScopes.set(key, key); return key;
+    }
     const value = await this.readFiles(task.id, port, false, () => port.context());
     const key = workspaceKey(task.hostId, value.repositoryRoot || value.directory);
     this.workspaceScopes.set(workspaceKey(task.hostId, task.directory), key); return key;
   }
-  private async lock(task: TaskSession, port: ApplicationRemoteFilesPort): Promise<string> {
+  private async lock(task: TaskSession, port: ApplicationWorkspaceFilesPort): Promise<string> {
     const key = await this.scope(task, port);
     if (this.changingWorkspaces.has(key)) throw new Error('此工作区正在切换分支或保存文件，请稍后');
     this.changingWorkspaces.add(key);
     try {
       for (const item of this.context.snapshot().tasks.filter((item: TaskSession) => item.hostId === task.hostId)) {
-        const view = AgentRuntime.manager().view(item.id);
+        const view = isGlobalTask(item) ? LocalAgentRuntime.manager().view(item.id) : AgentRuntime.manager().view(item.id);
         if ((item.status === 'running' || view.busy || view.pendingOperation || view.snapshot?.activeRunId) &&
           (item.id === task.id || await this.scope(item) === key)) throw new Error('此工作区有会话正在执行，请结束后再修改');
       }
@@ -102,10 +106,10 @@ export class ApplicationWorkspace {
     if (!id) throw new Error('请指定会话 ID');
     const task = this.context.snapshot().tasks.find((item: TaskSession) => item.id === id);
     if (!task) throw new Error('指定会话不存在');
-    if (isGlobalTask(task)) throw new Error('手机全局会话不绑定远程工作区');
     if (sessionDeletionPending(id, task)) throw new Error('此会话删除未完成，请继续清理');
     return task;
   }
+  private workspaceHost(id: string, active: boolean = true): HostProfile | undefined { return id ? this.host(id, active) : undefined; }
   private host(id: string, active: boolean = true): HostProfile {
     const host = this.context.snapshot().hosts.find((item: HostProfile) => item.id === id && (!active || !item.removed));
     if (!host) throw new Error('SSH 机器不可用');
@@ -120,7 +124,7 @@ export class ApplicationWorkspace {
     throw new Error('终端不存在，请先列出终端');
   }
   private terminalResult(location: TerminalLocation): TerminalSummary {
-    const state = SshRuntime.manager().state(location.terminal.id);
+    const state = TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId, false)).state(location.terminal.id);
     return { terminalId: location.terminal.id, workspaceId: location.workspace.id, hostId: location.workspace.hostId,
       directory: location.workspace.directory, label: location.terminal.label, state,
       requiresInteraction: !!state.requiresInteraction || state.phase === 'verify' || state.phase === 'auth' };
@@ -137,7 +141,7 @@ export class ApplicationWorkspace {
     return value;
   }
   async openTool(sessionId: string, kind: ToolKind, createNew: boolean = false): Promise<ProjectWorkspace> {
-    const task = this.task(sessionId); if (task.archived) throw new Error('请先恢复归档会话'); this.host(task.hostId);
+    const task = this.task(sessionId); if (!task.hostId && kind === 'ports') throw new Error('本机工作区暂不支持端口映射'); if (task.archived) throw new Error('请先恢复归档会话'); this.workspaceHost(task.hostId);
     const base = this.context.snapshot();
     const id = workspaceKey(task.hostId, task.directory);
     const current = base.workspaces.find((item: ProjectWorkspace) => item.id === id) ?? newWorkspace(task.hostId, task.directory);
@@ -154,7 +158,7 @@ export class ApplicationWorkspace {
     const workspace = await this.openTool(sessionId, 'terminal', createNew);
     const terminal = activeWorkspaceTool(workspace);
     if (!terminal || terminal.kind !== 'terminal') throw new Error('终端未创建');
-    await SshRuntime.manager().connect(terminal.id, this.host(workspace.hostId), workspace.directory);
+    TerminalRuntime.connect(terminal.id, this.workspaceHost(workspace.hostId), workspace.directory).catch((): void => {});
     return this.terminalResult({ workspace, terminal });
   }
   async closeTerminal(terminalId: string): Promise<void> {
@@ -166,15 +170,16 @@ export class ApplicationWorkspace {
     if (!workspace) throw new Error('工作区标签已不存在');
     const terminal = workspace.tabs.find((tab: ToolSession) => tab.id === toolId)?.kind === 'terminal';
     next.workspaces = next.workspaces.map((item: ProjectWorkspace) => item.id === workspace.id ? removeTool(item, toolId) : item);
+    if (terminal && !workspace.hostId) await TerminalRuntime.manager().close(toolId);
     await this.context.commit(base, next);
-    if (terminal) { SshRuntime.manager().close(toolId); this.context.releaseTerminal(toolId); }
+    if (terminal) { if (workspace.hostId) await TerminalRuntime.manager(this.workspaceHost(workspace.hostId, false)).close(toolId); this.context.releaseTerminal(toolId); }
   }
   async writeTerminal(terminalId: string, input: string): Promise<boolean> {
-    const location = this.terminal(terminalId); this.host(location.workspace.hostId);
+    const location = this.terminal(terminalId); this.workspaceHost(location.workspace.hostId);
     if (typeof input !== 'string' || !input || input.length > 64000) throw new Error('终端输入无效');
     if (this.changingWorkspaces.size && this.changingWorkspaces.has(await this.scope(location.workspace)))
       throw new Error('此工作区正在切换分支或保存文件，请稍后输入');
-    return SshRuntime.manager().write(terminalId, input);
+    return TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId)).write(terminalId, input);
   }
   async saveForward(rule: PortForwardRule, expectedRevision?: string): Promise<ForwardResult> {
     this.ready(); this.host(rule.hostId);
@@ -193,12 +198,12 @@ export class ApplicationWorkspace {
     this.ready(); this.forward(id); PortForwardRuntime.manager().stop(id); return this.forwardResult(this.forward(id));
   }
   async branches(sessionId: string): Promise<GitBranchChoices> {
-    const task = this.task(sessionId), host = this.host(task.hostId);
+    const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
     if (task.archived) throw new Error('请先恢复归档会话');
     return this.context.workspace(task, host).controller.branches();
   }
   async switchBranch(sessionId: string, ref: string, currentRef: string, head: string): Promise<void> {
-    const task = this.task(sessionId), host = this.host(task.hostId);
+    const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
     this.context.beforeInput(sessionId);
     if (task.archived || !isTaskDraft(task) || task.forkDraft || task.attachments?.some((item) => item.status === 'uploading'))
       throw new Error('当前会话暂时不能切换分支');
@@ -207,10 +212,10 @@ export class ApplicationWorkspace {
     try { await handle.controller.switchBranch(ref, currentRef, head); }
     finally { this.changingWorkspaces.delete(key); }
   }
-  private files(sessionId: string): ApplicationRemoteFilesPort {
-    const task = this.task(sessionId), host = this.host(task.hostId);
+  private files(sessionId: string): ApplicationWorkspaceFilesPort {
+    const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
     if (task.archived) throw new Error('请先恢复归档会话');
-    return this.context.remoteFiles(task, host);
+    return this.context.files(task, host);
   }
   private filePath(path: string, empty: boolean = false): void {
     if (typeof path !== 'string' || !empty && !path || path.startsWith('/') || path.includes('\0') ||
@@ -219,7 +224,7 @@ export class ApplicationWorkspace {
   private commitHash(hash: string, empty: boolean = false): void {
     if ((!empty || hash) && !/^[0-9a-f]{40,64}$/.test(hash)) throw new Error('无效的提交 ID');
   }
-  private async readFiles<T>(sessionId: string, port: ApplicationRemoteFilesPort, editable: boolean,
+  private async readFiles<T>(sessionId: string, port: ApplicationWorkspaceFilesPort, editable: boolean,
     operation: () => Promise<T>, writing: boolean = false): Promise<T> {
     const requiresInteraction = (state: SshConnectionState): boolean => !!state.requiresInteraction || state.phase === 'verify' || state.phase === 'auth';
     const current = port.connectionState(editable);
@@ -247,9 +252,9 @@ export class ApplicationWorkspace {
     if (!/^[0-9a-f]{64}$/.test(revision)) throw new Error('文件版本无效，请使用 editable=true 重新读取完整文本');
     if (typeof text !== 'string') throw new Error('请输入完整文件内容');
     const task = this.task(sessionId); this.context.beforeInput(sessionId);
-    this.host(task.hostId);
+    this.workspaceHost(task.hostId);
     if (task.archived || task.forkDraft || task.forkOrigin && !task.forkOrigin.contextReady) throw new Error('请先恢复会话并完成或取消分支草稿');
-    if (!standardSaveAccepted) return JSON.stringify({ sessionId, path, applied: false, requiresInteraction: true, phase: 'standardFileSave',
+    if (task.hostId && !standardSaveAccepted) return JSON.stringify({ sessionId, path, applied: false, requiresInteraction: true, phase: 'standardFileSave',
       message: '请明确接受普通文件保存限制：内容、权限和属主保留；ACL、扩展属性不保留，硬链接不同步。确认后以 standardSaveAccepted=true 重试。' });
     const port = this.files(sessionId);
     const key = await this.lock(task, port);
@@ -310,14 +315,14 @@ export class ApplicationWorkspace {
     if (['read_terminal', 'write_terminal', 'reconnect_terminal', 'disconnect_terminal'].includes(name)) {
       const location = this.terminal(args.terminalId);
       if (name === 'read_terminal') {
-        const output = SshRuntime.manager().history(location.terminal.id).join(''), offset = args.offset ?? 0, limit = args.limit ?? 16000;
+        const output = TerminalRuntime.read(location.terminal.id, this.workspaceHost(location.workspace.hostId, false)), offset = args.offset ?? 0, limit = args.limit ?? 16000;
         return JSON.stringify({ terminal: this.terminalResult(location), output: output.slice(offset, offset + limit),
           nextOffset: offset + limit < output.length ? offset + limit : undefined, total: output.length });
       }
       if (name === 'write_terminal') {
-        if (!await this.writeTerminal(location.terminal.id, args.input!)) throw new Error('终端尚未就绪；请连接并完成原生认证');
-      } else if (name === 'reconnect_terminal') await SshRuntime.manager().connect(location.terminal.id, this.host(location.workspace.hostId), location.workspace.directory);
-      else SshRuntime.manager().disconnect(location.terminal.id);
+        if (!await this.writeTerminal(location.terminal.id, args.input!)) throw new Error('终端尚未就绪，请在工作区启动或恢复连接');
+      } else if (name === 'reconnect_terminal') await TerminalRuntime.connect(location.terminal.id, this.workspaceHost(location.workspace.hostId), location.workspace.directory);
+      else TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId)).disconnect(location.terminal.id);
       return JSON.stringify(this.terminalResult(location));
     }
     if (name === 'list_port_forwards') return JSON.stringify(PortForwardRuntime.manager().list().map((value: PortForwardView) => this.forwardResult(value)));

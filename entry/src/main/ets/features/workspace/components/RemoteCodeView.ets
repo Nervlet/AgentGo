@@ -1,7 +1,7 @@
 import { WorkspaceListData } from '../model/WorkspaceListData';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { highlightCode, MarkdownHighlight } from '../../../vendor/chat-markdown/index';
-import { DiffLine } from '../model/RemoteWorkspaceModels';
+import { DiffLine } from '../model/WorkspaceModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ChatTextSelectionOwner } from '../../chat/service/ChatTextSelection';
 interface CodeRow { number: string; runs: MarkdownHighlight[]; }

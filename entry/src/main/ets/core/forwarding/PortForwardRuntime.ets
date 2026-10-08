@@ -1,7 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { nativeSshForwardTransport } from '../ssh/SshCore';
-import { RoutedSshTransport, SshForwardOptions } from '../ssh/RoutedSshTransport';
-import { SshDataTransport, SshDataSnapshot } from '../ssh/SshDataTransport';
+import { SshDataTransport, SshDataSnapshot, SshForwardTransport } from '../ssh/SshDataTransport';
 import { SshExecChannel } from '../ssh/SshExecChannel';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { KnownHostsStore } from '../ssh/KnownHostsStore';
@@ -11,12 +10,11 @@ import { PortForwarding, PortForwardRule, PortForwardStorage } from './PortForwa
 
 class ForwardTransport implements SshDataTransport {
   private rule: PortForwardRule;
-  private transport: RoutedSshTransport = nativeSshForwardTransport();
+  private transport: SshForwardTransport = nativeSshForwardTransport();
   constructor(rule: PortForwardRule) { this.rule = rule; }
-  createExec(hostname: string, port: number, _command: string, hostId?: string): number {
-    const options: SshForwardOptions = { direction: this.rule.direction, bindAddress: this.rule.bindAddress,
-      listenPort: this.rule.listenPort, targetHost: this.rule.targetHost, targetPort: this.rule.targetPort };
-    return this.transport.createForward(hostname, port, options, hostId);
+  createExec(hostname: string, port: number, _command: string): number {
+    return this.transport.createForward(hostname, port, this.rule.direction, this.rule.bindAddress,
+      this.rule.listenPort, this.rule.targetHost, this.rule.targetPort);
   }
   createUpload(_hostname: string, _port: number, _path: string, _mode: number, _offset: number): number { return 0; }
   pollData(id: number): SshDataSnapshot { return this.transport.pollData(id); }

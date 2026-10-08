@@ -62,8 +62,7 @@ empty files, Unicode/newline/shell-metacharacter paths, symlinks, bounded buffer
 under a slow consumer, cancellation, changed files, permission failures and disconnection.
 Without the host probe dependencies, this suite explicitly skips rather than
 claiming native coverage. ArkTS tests separately exercise asynchronous disk
-backpressure, private staging cleanup, system-picker cancellation, and routing
-through Cloudflare. The real picker and device storage still need phone verification.
+backpressure, private staging cleanup, system-picker cancellation. The real picker and device storage still need phone verification.
 
 ## SFTP text editing
 

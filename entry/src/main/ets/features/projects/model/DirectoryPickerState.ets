@@ -1,4 +1,4 @@
-import { RemoteDirectorySource, RemoteEntry } from '../../workspace/model/RemoteWorkspaceModels';
+import { RemoteDirectorySource, RemoteEntry } from '../../workspace/model/WorkspaceModels';
 export interface DirectoryPickerSnapshot { requestedPath: string; path: string; entries: RemoteEntry[]; loading: boolean; error: string; more: boolean; }
 export function emptyDirectoryPicker(): DirectoryPickerSnapshot { return { requestedPath: '~', path: '', entries: [], loading: false, error: '', more: false }; }
 export function directoryParent(path: string): string {

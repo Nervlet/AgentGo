@@ -5,9 +5,9 @@ import { CredentialInfo } from '../../../core/credentials/Credential';
 import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
 import { SshConnectionPane } from '../../connections/components/SshConnectionPane';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { RemoteWorkspaceRuntime, RemoteWorkspaceHandle } from '../../workspace/service/RemoteWorkspaceRuntime';
-import { RemoteWorkspaceService } from '../../workspace/service/RemoteWorkspaceService';
-import { RemoteEntry, displayPath } from '../../workspace/model/RemoteWorkspaceModels';
+import { WorkspaceRuntime, WorkspaceHandle } from '../../workspace/service/WorkspaceRuntime';
+import { WorkspaceService } from '../../workspace/service/WorkspaceService';
+import { RemoteEntry, displayPath } from '../../workspace/model/WorkspaceModels';
 import { DirectoryPickerState, DirectoryPickerSnapshot, emptyDirectoryPicker, selectableDirectory, directoryParent } from '../model/DirectoryPickerState';
 
 @Component
@@ -23,7 +23,7 @@ export struct RemoteDirectoryPicker {
   @State private query: string = '';
   @State private hidden: boolean = false;
   @State private attachError: string = '';
-  private handle?: RemoteWorkspaceHandle;
+  private handle?: WorkspaceHandle;
   private controller?: DirectoryPickerState;
   private detachConnection?: () => void;
   private attachedKey: string = '';
@@ -31,14 +31,14 @@ export struct RemoteDirectoryPicker {
   aboutToAppear(): void { this.attach(); }
   aboutToDisappear(): void { this.attachedKey = ''; this.controller?.cancel(); this.detachConnection?.(); }
   private attach(): void {
-    const key = RemoteWorkspaceRuntime.hostKey(this.host);
+    const key = WorkspaceRuntime.hostKey(this.host);
     if (key === this.attachedKey) return;
     this.controller?.cancel(); this.detachConnection?.(); this.attachedKey = key;
     this.query = ''; this.attachError = ''; this.onSelection('');
     try {
-      const handle = RemoteWorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext, this.host, 'directory-picker', '/');
+      const handle = WorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext, this.host, 'directory-picker', '/');
       this.handle = handle;
-      this.controller = new DirectoryPickerState(new RemoteWorkspaceService(handle.connection, '/'), (view: DirectoryPickerSnapshot) => {
+      this.controller = new DirectoryPickerState(new WorkspaceService(handle.connection, '/'), (view: DirectoryPickerSnapshot) => {
         if (this.attachedKey !== key) return;
         this.view = view; this.onSelection(selectableDirectory(view) ? view.path : '');
       });
@@ -131,10 +131,10 @@ export struct RemoteDirectoryPicker {
         SshConnectionPane({ host: this.host, state: this.connection, credentials: this.credentials, allowCredentialManagement: false,
           selectedCredentialId: this.connection.credentialId || '', credentialBusy: this.connection.credentialBusy || false,
           authActionLabel: '认证并浏览目录', onConnect: () => this.controller?.open(), onCancel: () => this.handle?.connection.close(),
-          onTrust: () => { this.handle?.connection.trust(); },
-          onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.connection.authenticate(kind, secret, passphrase),
-          onSelectCredential: (credential: CredentialInfo) => this.handle?.connection.selectCredential(credential.id, credential.kind),
-          onUseSaved: () => { this.handle?.connection.useSaved(); } })
+          onTrust: () => { this.handle?.connection.trust?.(); },
+          onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.connection.authenticate?.(kind, secret, passphrase),
+          onSelectCredential: (credential: CredentialInfo) => this.handle?.connection.selectCredential?.(credential.id, credential.kind),
+          onUseSaved: () => { this.handle?.connection.useSaved?.(); } })
       } else {
         Row() {
           Column({ space: 2 }) {

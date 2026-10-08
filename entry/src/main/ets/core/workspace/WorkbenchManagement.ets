@@ -132,7 +132,7 @@ export function setTasksArchived(state: PersistedWorkbench, ids: string[], archi
 }
 
 function withoutUnusedWorkspaces(state: PersistedWorkbench, remaining: TaskSession[], projects: ProjectProfile[], affectedKeys: string[]): ProjectWorkspace[] {
-  return state.workspaces.filter((workspace: ProjectWorkspace) => !affectedKeys.includes(workspace.id) ||
+  return state.workspaces.filter((workspace: ProjectWorkspace) => !workspace.hostId || !affectedKeys.includes(workspace.id) ||
     remaining.some((task: TaskSession) => workspaceKey(task.hostId, task.directory) === workspace.id) ||
     projects.some((project: ProjectProfile) => project.locations.some((location) => workspaceKey(location.hostId, location.directory) === workspace.id)));
 }

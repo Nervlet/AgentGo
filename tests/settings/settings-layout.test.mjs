@@ -1,3 +1,7 @@
+import { beforeEach } from 'node:test';
+import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
+const settingsDrafts = memorySettingsDrafts();
+beforeEach(() => settingsDrafts.reset());
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -21,7 +25,7 @@ test('wide overview opens connections once; folding preserves the chosen categor
   const root = ['overview']; assert.equal(nav.adaptSettingsPages(root, 390), root);
   const wide = nav.adaptSettingsPages(root, 940); assert.deepEqual(plain(wide), ['overview', 'connections']);
   assert.equal(nav.adaptSettingsPages(wide, 390), wide);
-  for (const route of [['overview', 'connections', 'host'], ['overview', 'credentials'], ['overview', 'connections', 'host', 'credentials']]) {
+  for (const route of [['overview', 'connections', 'host'], ['overview', 'credentials'], ['overview', 'agents'], ['overview', 'task-cards'], ['overview', 'pets'], ['overview', 'connections', 'host', 'credentials']]) {
     assert.equal(nav.adaptSettingsPages(route, 390), route);
     assert.equal(nav.adaptSettingsPages(route, 940), route);
   }
@@ -31,7 +35,7 @@ test('primary navigation replaces the category stack and selecting the current c
   const editor = ['overview', 'connections', 'host'];
   assert.equal(nav.settingsCategory(editor), 'connections');
   assert.equal(nav.selectSettingsCategory(editor, 'connections'), editor);
-  for (const category of ['credentials', 'terminal', 'about', 'feedback']) {
+  for (const category of ['credentials', 'terminal', 'about', 'feedback', 'agents', 'task-cards', 'pets']) {
     const next = nav.selectSettingsCategory(editor, category);
     assert.deepEqual(plain(next), ['overview', category]);
     assert.equal(nav.settingsCategory(next), category);
@@ -57,6 +61,7 @@ test('archives are a workspace destination rather than a settings category', () 
 
 const observed = { Observed: value => value };
 const { HostEditorState } = loadEts('entry/src/main/ets/features/settings/model/HostEditorState.ets', {
+  '../../../core/storage/SettingsDrafts': { SettingsDrafts: settingsDrafts },
   '../../../core/application/ApplicationHosts': applicationHosts,
   '../../../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets')
 }, observed);

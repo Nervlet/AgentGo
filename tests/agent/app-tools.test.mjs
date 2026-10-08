@@ -52,12 +52,13 @@ function harness(localFiles, prepareFeedback){
  const configuration=new ApplicationConfiguration({accounts:{list:async()=>accounts},hosts:()=>state.hosts,
   appearance:()=>plain(appearance),saveAppearance:v=>{appearance=plain(v);},terminal:()=>plain(terminal),saveTerminal:v=>{terminal=plain(v);},zoom:()=>zoom,saveZoom:v=>{zoom=v;}});
  const mcp={McpService:{manager:()=>({list:async()=>[]})}};
- const integration=loadEts('entry/src/main/ets/core/application/ApplicationIntegrations.ets',{'../mcp/McpService':mcp,'./PluginService':plugins});
+ const integration=loadEts('entry/src/main/ets/core/application/ApplicationIntegrations.ets',{'../mcp/DeviceMcpRuntime':{DeviceMcpRuntime:{list:async target=>{if(target!=='local')throw Error('找不到设备');return [];}}},'./PluginService':plugins});
  const context={snapshot:()=>plain(state),commit:async(base,next)=>{state=plain(workbenchModel.mergeWorkbench(base,next,state));},ready:()=>ready};
  const records=new ApplicationManagement({...context,deleteSessions:async()=>{throw Error('deletion is not configured in this fixture');}});
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
  './ApplicationIntegrations':integration,'./ApplicationHosts':hostsModule,
- '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{}},
+ '../linux/LinuxSandboxRuntime': { LinuxSandboxRuntime: { configure() {}, subscribe: () => () => {}, assertIdle() {}, cancelSession: async () => {}, view: () => ({enabled:true, revision:0, state:'idle', installed:false, activeJobs:0, message:''}) } },
+    '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{}},
  '../mcp/McpService':mcp,
  '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
  './ToolDiscovery':discovery,'./CapabilityValidation':validation,'./PluginService':plugins,'../instructions/MachineInstructionsRuntime':machineInstructions,'../instructions/MachineInstructionsModels':instructionsModel,

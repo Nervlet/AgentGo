@@ -53,6 +53,8 @@ const dependencies = spawnSync(node, [path.join(root, 'scripts/prepare-ssh-deps.
 if (dependencies.status !== 0) process.exit(dependencies.status ?? 1);
 const proxyCore = spawnSync(node, [path.join(root, 'scripts/prepare-mihomo-native.mjs')], { cwd: root, env: toolchain.env, stdio: 'inherit' });
 if (proxyCore.status !== 0) process.exit(proxyCore.status ?? 1);
+const linuxCore = spawnSync(node, [path.join(root, 'scripts/prepare-linux-native.mjs')], { cwd: root, env: toolchain.env, stdio: 'inherit' });
+if (linuxCore.status !== 0) process.exit(linuxCore.status ?? 1);
 const result = spawnSync(node, [hvigor, '--mode', 'module', '-p', `product=${product}`,
   '-p', `module=entry@${target}`, '-p', `buildMode=${buildMode}`, 'assembleHap', '--no-daemon'], {
   cwd: root,

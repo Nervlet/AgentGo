@@ -87,7 +87,7 @@ function harness() {
     '../../../core/settings/AppAppearance': loadEts('entry/src/main/ets/core/settings/AppAppearance.ets'),
     '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     '../../../core/workspace/WorkbenchModels': workspaceModel,
-    '../../workspace/service/RemoteWorkspaceRuntime': { RemoteWorkspaceRuntime: branchRuntime },
+    '../../workspace/service/WorkspaceRuntime': { WorkspaceRuntime: branchRuntime },
     '../../../core/agent/AgentAccount': agentAccountModel,
     '../model/ConversationResources': loadEts('entry/src/main/ets/features/chat/model/ConversationResources.ets'),
     '../model/ConversationNavigation': navigation,

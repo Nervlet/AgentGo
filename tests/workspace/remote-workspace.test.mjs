@@ -10,10 +10,10 @@ const exec = promisify(execFile);
 class Decoder { static create(){return new Decoder();} decodeToString(bytes){return new TextDecoder().decode(bytes);} }
 class Encoder { encodeInto(text){return new TextEncoder().encode(text);} }
 const util = {TextDecoder:Decoder,TextEncoder:Encoder,Base64Helper:class {encodeToStringSync(bytes){return Buffer.from(bytes).toString('base64');}decodeSync(text){return new Uint8Array(Buffer.from(text,'base64'));}}};
-const models = loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets');
-const api = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceService.ets',{'@kit.ArkTS':{util},'../model/RemoteWorkspaceModels':models,
+const models = loadEts('entry/src/main/ets/features/workspace/model/WorkspaceModels.ets');
+const api = loadEts('entry/src/main/ets/features/workspace/service/WorkspaceService.ets',{'@kit.ArkTS':{util},'../model/WorkspaceModels':models,
   '../../../core/workspace/WorkspaceBranches': loadEts('entry/src/main/ets/core/workspace/WorkspaceBranches.ets') });
-const {RemoteWorkspaceController} = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceController.ets',{'../model/RemoteWorkspaceModels':models});
+const {WorkspaceController} = loadEts('entry/src/main/ets/features/workspace/service/WorkspaceController.ets',{'../model/WorkspaceModels':models});
 const {SshCommandSession} = loadEts('entry/src/main/ets/core/ssh/SshCommandSession.ets',{'@kit.ArkTS':{util}},{setTimeout,clearTimeout});
 const runner = {async run(command){try{const r=await exec('/bin/sh',['-c',command],{maxBuffer:4*1024*1024});return {...r,exitCode:0};}catch(e){return{stdout:e.stdout,stderr:e.stderr||e.stdout,exitCode:e.code};}}};
 async function fixture(t){const dir=await mkdtemp(join(tmpdir(),'nervlet-tools-'));t.after(()=>rm(dir,{recursive:true,force:true}));return dir;}
@@ -25,7 +25,7 @@ test('branch menu lists local and remote branches and safely switches an exact l
  const dir=await repo(t);await writeFile(join(dir,'base'),'main');const hash=await commit(dir,'base');
  const hostile="feature/quote'$(touch-SENTINEL)";await git(dir,'branch',hostile);await git(dir,'update-ref','refs/remotes/origin/remote',hash);
  await git(dir,'symbolic-ref','refs/remotes/origin/HEAD','refs/remotes/origin/remote');
- const service=new api.RemoteWorkspaceService(runner,dir),choices=await service.branches();
+ const service=new api.WorkspaceService(runner,dir),choices=await service.branches();
  assert.equal(choices.currentRef,'refs/heads/main');assert.equal(choices.head,hash);
  assert(choices.branches.some(branch=>branch.name===hostile&&!branch.remote));assert(choices.branches.some(branch=>branch.name==='origin/remote'&&branch.remote));
  assert(!choices.branches.some(branch=>branch.ref.endsWith('/HEAD')));
@@ -36,7 +36,7 @@ test('branch switching rejects stale checkout, tracked changes, untracked files 
  const dir=await repo(t);await writeFile(join(dir,'base'),'main');await commit(dir,'base');await git(dir,'checkout','-b','feature');
  await writeFile(join(dir,'ignored'),'branch content');await commit(dir,'feature');await git(dir,'checkout','main');
  await writeFile(join(dir,'.gitignore'),'ignored\n');await commit(dir,'ignore');
- const service=new api.RemoteWorkspaceService(runner,dir);let choices=await service.branches();
+ const service=new api.WorkspaceService(runner,dir);let choices=await service.branches();
  await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,'old-head'),/变化/);
  await writeFile(join(dir,'base'),'local changes');await assert.rejects(service.switchBranch('refs/heads/feature',choices.currentRef,choices.head),/未提交/);
  assert.equal((await exec('/bin/cat',[join(dir,'base')])).stdout,'local changes');await git(dir,'restore','base');
@@ -49,25 +49,25 @@ test('branch switching rejects stale checkout, tracked changes, untracked files 
 test('remote branch selection creates a tracking branch without fetching or resetting an existing branch', async t => {
  const source=await repo(t);await writeFile(join(source,'base'),'main');await commit(source,'main');await git(source,'branch','feature');
  const parent=await fixture(t),dir=join(parent,'clone');await git(parent,'clone',source,dir);
- const service=new api.RemoteWorkspaceService(runner,dir);let choices=await service.branches();
+ const service=new api.WorkspaceService(runner,dir);let choices=await service.branches();
  await service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head);
  assert.equal((await service.context()).branch,'feature');assert.equal(await git(dir,'rev-parse','--abbrev-ref','@{upstream}'),'origin/feature');
  choices=await service.branches();await service.switchBranch('refs/heads/main',choices.currentRef,choices.head);choices=await service.branches();
  await assert.rejects(service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head));assert.equal((await service.context()).branch,'main');
 });
 test('switching branch refreshes existing workspace views and rejects duplicate mutations', async () => {
- let finish;const calls=[];const service={switchBranch:()=>new Promise(resolve=>{finish=resolve;}),context:async()=>({branch:'feature',directory:'/repo'})};
- const c=new RemoteWorkspaceController(service);c.view.directoryLoaded=true;c.view.changesLoaded=true;c.view.historyLoaded=true;c.view.filePath='src/file';
+ let finish;const calls=[];const service={selectDirectory:()=>false,switchBranch:()=>new Promise(resolve=>{finish=resolve;}),context:async()=>({branch:'feature',directory:'/repo'})};
+ const c=new WorkspaceController(service);c.view.directoryLoaded=true;c.view.changesLoaded=true;c.view.historyLoaded=true;c.view.filePath='src/file';
  c.list=()=>calls.push('files');c.status=()=>calls.push('diff');c.history=()=>calls.push('history');c.openFile=path=>calls.push(path);
  const pending=c.switchBranch('refs/heads/feature','refs/heads/main','hash');await assert.rejects(c.switchBranch('same','',''),/正在切换/);
  finish();await pending;assert.equal(c.view.branch,'feature');assert.deepEqual(calls,['files','src/file','diff','history']);
 });
 test('checkout restarts first-time workspace reads that were still loading and ignores their stale results', async () => {
  let finishOld;const pendingOld=new Promise(resolve=>{finishOld=resolve;});let directoryReads=0,historyReads=0;
- const service={switchBranch:async()=>{},context:async()=>({branch:'feature',directory:'/repo'}),
+ const service={selectDirectory:()=>false,switchBranch:async()=>{},context:async()=>({branch:'feature',directory:'/repo'}),
    list:async()=>++directoryReads===1?pendingOld:{path:'/repo',entries:[{name:'new'}],more:false},
    history:async()=>({root:'/repo',refs:[],commits:[],more:false,snapshot:String(++historyReads)})};
- const c=new RemoteWorkspaceController(service);const old=c.list();c.view.historyLoading=true;
+ const c=new WorkspaceController(service);const old=c.list();c.view.historyLoading=true;
  await c.switchBranch('refs/heads/feature','refs/heads/main','hash');await Promise.resolve();
  finishOld({path:'/repo',entries:[{name:'old'}],more:false});await old;
  assert.equal(directoryReads,2);assert.equal(c.view.entries[0].name,'new');assert.equal(c.view.directoryLoaded,true);
@@ -86,7 +86,7 @@ test('breadcrumbs retain the project root and exact clickable paths at every dep
  assert.equal(preview.at(-2).path,path,'the containing directory remains clickable in preview');
 });
 test('jumping to an ancestor updates path immediately and ignores a late deeper listing',async()=>{
- const requests=new Map(),c=new RemoteWorkspaceController({list(path){return new Promise(resolve=>requests.set(path,resolve));}});
+ const requests=new Map(),c=new WorkspaceController({selectDirectory:()=>false,list(path){return new Promise(resolve=>requests.set(path,resolve));}});
  const deeper=c.list('Desktop/asr/voiceprint');
  assert.equal(c.view.path,'Desktop/asr/voiceprint');
  c.view.filePath='Desktop/asr/voiceprint/notes.md';
@@ -101,7 +101,7 @@ test('jumping to an ancestor updates path immediately and ignores a late deeper 
 test('directory reads preserve quotes, Chinese, newlines, dotfiles and literal shell syntax',async t=>{
  const dir=await fixture(t),folder="子目录 ' 空间",name="-$(touch SENTINEL)\n'代码.ts";
  await mkdir(join(dir,folder));await writeFile(join(dir,folder,name),'const 答案 = 42;\n');await writeFile(join(dir,'.hidden'),'ok');
- const service=new api.RemoteWorkspaceService(runner,dir),listing=await service.list('',500);
+ const service=new api.WorkspaceService(runner,dir),listing=await service.list('',500);
  assert.equal(listing.entries[0].kind,'directory');assert(listing.entries.some(e=>e.name==='.hidden'));
  assert.equal((await service.list(folder,500)).entries[0].name,name);
  const file=await service.file(folder+'/'+name);assert.equal(file.text,'const 答案 = 42;\n');assert.equal(file.binary,false);
@@ -109,21 +109,21 @@ test('directory reads preserve quotes, Chinese, newlines, dotfiles and literal s
 });
 test('listing, binary, large and empty previews report boundaries',async t=>{
  const dir=await fixture(t);for(let i=0;i<5;i++)await writeFile(join(dir,'f'+i),'');
- const service=new api.RemoteWorkspaceService(runner,dir);assert.equal((await service.list('',2)).more,true);
+ const service=new api.WorkspaceService(runner,dir);assert.equal((await service.list('',2)).more,true);
  await writeFile(join(dir,'binary'),Buffer.from([0,255,30,17]));assert.equal((await service.file('binary')).binary,true);
  await writeFile(join(dir,'large'),'a'.repeat(80000));const large=await service.file('large');assert.equal(large.truncated,true);assert.equal(large.text.length,65536);
  assert.equal((await service.file('f0')).text,'');await symlink('missing',join(dir,'broken'));assert((await service.list('',50)).entries.some(e=>e.name==='broken'));
  await assert.rejects(service.file('broken'),/普通文件/);await assert.rejects(service.file('missing'),/普通文件/);
 });
 test('nonrepo and empty repository have distinct outcomes',async t=>{
- const dir=await fixture(t);await assert.rejects(new api.RemoteWorkspaceService(runner,dir).status(),/不属于 Git/);
- const empty=await repo(t),service=new api.RemoteWorkspaceService(runner,empty);assert.equal((await service.status()).changes.length,0);assert.equal((await service.history(40,'')).commits.length,0);
+ const dir=await fixture(t);await assert.rejects(new api.WorkspaceService(runner,dir).status(),/不属于 Git/);
+ const empty=await repo(t),service=new api.WorkspaceService(runner,empty);assert.equal((await service.status()).changes.length,0);assert.equal((await service.history(40,'')).commits.length,0);
 });
 test('staged, unstaged, renamed and untracked changes use literal paths and real patches',async t=>{
  const dir=await repo(t);await writeFile(join(dir,'base.ts'),'const a = 1;\n');await writeFile(join(dir,'old name'),'rename\n');await mkdir(join(dir,'sub'));await commit(dir,'initial');
  await writeFile(join(dir,'base.ts'),'const a = 2;\n');await git(dir,'add','base.ts');await writeFile(join(dir,'base.ts'),'const a = 3;\n');await git(dir,'mv','old name','new name');
  const hostile=':(glob)*.txt';await writeFile(join(dir,hostile),'literal new file\n');await writeFile(join(dir,'other.txt'),'unrelated\n');
- const service=new api.RemoteWorkspaceService(runner,join(dir,'sub')),status=await service.status();assert.equal(status.root.replace(/^\/private\//,'/'),dir.replace(/^\/private\//,'/'));assert.equal(status.branch,'main');
+ const service=new api.WorkspaceService(runner,join(dir,'sub')),status=await service.status();assert.equal(status.root.replace(/^\/private\//,'/'),dir.replace(/^\/private\//,'/'));assert.equal(status.branch,'main');
  assert.equal(status.changes.filter(c=>c.path==='base.ts').length,2);
  const staged=status.changes.find(c=>c.path==='base.ts'&&c.scope==='staged'),working=status.changes.find(c=>c.path==='base.ts'&&c.scope==='working');
  assert.match(await service.diff(staged),/\+const a = 2/);assert.match(await service.diff(working),/\+const a = 3/);
@@ -133,7 +133,7 @@ test('staged, unstaged, renamed and untracked changes use literal paths and real
 test('history retains merges, refs, pagination and commit-specific patches',async t=>{
  const dir=await repo(t);await writeFile(join(dir,'base'),'root\n');const rootHash=await commit(dir,'root');await git(dir,'checkout','-b','feature');await writeFile(join(dir,'feature'),'branch\n');const featureHash=await commit(dir,'feature work');
  await git(dir,'checkout','main');await writeFile(join(dir,'main'),'main\n');await commit(dir,'main work');await git(dir,'merge','--no-ff','feature','-m','merge feature');
- const service=new api.RemoteWorkspaceService(runner,dir),history=await service.history(40,'');assert.equal(history.commits.length,4);assert.equal(history.commits[0].parents.length,2);assert(history.refs.includes('refs/heads/feature'));
+ const service=new api.WorkspaceService(runner,dir),history=await service.history(40,'');assert.equal(history.commits.length,4);assert.equal(history.commits[0].parents.length,2);assert(history.refs.includes('refs/heads/feature'));
  assert.equal((await service.history(2,'')).more,true);assert.equal((await service.history(40,'refs/heads/feature')).commits[0].hash,featureHash);
  const graph=models.buildGitGraph(history.commits);assert(graph.some(r=>r.lanes===2));assert.equal(graph[0].edges.filter(e=>!e.upper).length,2);
  const files=await service.commitFiles(history.commits[0]);assert.deepEqual(plain(files.map(f=>f.path)),['feature']);assert.match(await service.diff(files[0],history.commits[0]),/\+branch/);
@@ -145,7 +145,7 @@ test('conflicts and hunk line numbers retain semantics',()=>{
 });
 test('late file/commit results cannot overwrite newer selections or reopen closed previews',async()=>{
  const files=new Map(),commits=new Map(),service={file(path){return new Promise(r=>files.set(path,r));},commitFiles(c){return new Promise(r=>commits.set(c.hash,r));}};
- const c=new RemoteWorkspaceController(service),a=c.openFile('a'),b=c.openFile('b');files.get('b')({path:'b',text:'B'});await b;files.get('a')({path:'a',text:'A'});await a;assert.equal(c.view.file.text,'B');
+ const c=new WorkspaceController(service),a=c.openFile('a'),b=c.openFile('b');files.get('b')({path:'b',text:'B'});await b;files.get('a')({path:'a',text:'A'});await a;assert.equal(c.view.file.text,'B');
  const pending=c.openFile('c');c.closeFile();files.get('c')({path:'c',text:'C'});await pending;assert.equal(c.view.filePath,'');assert.equal(c.view.file,undefined);
  const first=c.openCommit({hash:'a'}),second=c.openCommit({hash:'b'});commits.get('b')([{path:'B'}]);await second;commits.get('a')([{path:'A'}]);await first;assert.equal(c.view.commitFiles[0].path,'B');
 });
@@ -164,12 +164,12 @@ test('cancel before queued work starts does not reopen a connection',async()=>{
 
 test('history pages advance the offset without dropping earlier commits',async()=>{
  const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:0,refs:'',subject:hash});
- const service={async history(limit,ref,offset){calls.push({limit,ref,offset});return{root:'/r',refs:[],commits:offset?[make('b')]:[make('a')],more:offset===0};}};
- const c=new RemoteWorkspaceController(service);await c.history();await c.history(true);assert.deepEqual(calls.map(x=>x.offset),[0,1]);assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['a','b']);
+ const service={selectDirectory:()=>false,async history(limit,ref,offset){calls.push({limit,ref,offset});return{root:'/r',refs:[],commits:offset?[make('b')]:[make('a')],more:offset===0};}};
+ const c=new WorkspaceController(service);await c.history();await c.history(true);assert.deepEqual(calls.map(x=>x.offset),[0,1]);assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['a','b']);
  await c.history(false,'refs/heads/other');assert.equal(calls[2].offset,0);assert.equal(c.view.graph.length,1);
 });
 test('detail back unwinds commit diff, commit, changed file and file preview before closing the tool',()=>{
- const c=new RemoteWorkspaceController({});c.view.commit={hash:'a'};c.view.commitChange={id:'f'};
+ const c=new WorkspaceController({selectDirectory:()=>false,});c.view.commit={hash:'a'};c.view.commitChange={id:'f'};
  assert.equal(c.back('git'),true);assert(c.view.commit);assert.equal(c.view.commitChange,undefined);assert.equal(c.back('git'),true);assert.equal(c.back('git'),false);
  c.view.change={id:'f'};assert.equal(c.back('diff'),true);assert.equal(c.back('diff'),false);c.view.filePath='a';assert.equal(c.back('tree'),true);assert.equal(c.back('tree'),false);
 });
@@ -192,11 +192,12 @@ test('runtime shares one command connection across projects, isolates browsing, 
  const created=[];
  class Connection {constructor(host){this.host=host;this.closed=0;created.push(this);}close(){this.closed++;}}
  class Service {constructor(connection,directory){this.connection=connection;this.directory=directory;}}
- const {RemoteWorkspaceRuntime:R}=loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceRuntime.ets',{
+ const {WorkspaceRuntime:R}=loadEts('entry/src/main/ets/features/workspace/service/WorkspaceRuntime.ets',{
   '../../../core/ssh/SshCommandSession':{SshCommandSession:Connection},'../../../core/ssh/SshExecChannel':{SshExecChannel:class{}},
   '../../../core/ssh/SshCore':{nativeSshDataTransport:()=>({})},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:class{}},
   '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{configure(){},connections(){return {};}}},
-  './RemoteWorkspaceService':{RemoteWorkspaceService:Service},'./RemoteWorkspaceController':{RemoteWorkspaceController},
+  './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'./LinuxWorkspaceConnection':{LinuxWorkspaceConnection:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
+  './WorkspaceService':{WorkspaceService:Service},'./WorkspaceController':{WorkspaceController},
   './RemoteEditorPreferences':{RemoteEditorPreferences:class{accepted(){return false;}accept(){}}},
   './RemoteTextFileService':{RemoteTextFileService:class{state={requiresInteraction:false};cancel(){}}},
   './RemoteFileDownload':{RemoteFileDownload:class{cancelled=0;disposed=0;state={busy:false,phase:'idle',connection:{}};snapshot(){return this.state;}cancel(){this.cancelled++;}dispose(){this.disposed++;}}},
@@ -216,7 +217,7 @@ test('project directory browsing filters files before pagination and returns nav
   for (let i = 0; i < 5; i++) await writeFile(join(dir, 'a' + i), '');
   for (const name of names) await mkdir(join(dir, name));
   await symlink(names[0], join(dir, 'linked')); await mkdir(join(dir, '.hidden'));
-  const service = new api.RemoteWorkspaceService(runner, '/');
+  const service = new api.WorkspaceService(runner, '/');
   const partial = await service.directories(dir, 2); assert.equal(partial.entries.length, 2); assert.equal(partial.more, true);
   const all = await service.directories(dir, 20); assert.equal(all.entries.length, 4); assert.equal(all.more, false);
   assert.ok(all.entries.every(entry => entry.kind === 'directory' && entry.path === all.path + '/' + entry.name));
@@ -231,20 +232,20 @@ test('project directory browsing filters files before pagination and returns nav
 
 test('composer branch read handles normal directories, unborn branches, changes and detached HEAD without scanning files', async t => {
   const dir = await fixture(t);
-  const ordinary = await new api.RemoteWorkspaceService(runner, dir).context();
+  const ordinary = await new api.WorkspaceService(runner, dir).context();
   assert.equal(ordinary.branch, ''); assert.equal(ordinary.repositoryRoot, '');
-  const repository = await repo(t), service = new api.RemoteWorkspaceService(runner, repository);
+  const repository = await repo(t), service = new api.WorkspaceService(runner, repository);
   assert.equal((await service.context()).branch, 'main');
   await writeFile(join(repository, 'base'), 'base'); const hash = await commit(repository, 'base');
   await git(repository, 'checkout', '-b', 'feature/compact-composer');
   assert.equal((await service.context()).branch, 'feature/compact-composer');
   await mkdir(join(repository, "子目录 ' 空间"));
-  const child = await new api.RemoteWorkspaceService(runner, join(repository, "子目录 ' 空间")).context();
+  const child = await new api.WorkspaceService(runner, join(repository, "子目录 ' 空间")).context();
   assert.equal(child.branch, 'feature/compact-composer'); assert.equal(child.repositoryRoot, await realpath(repository));
   const alias = join(dir, 'alias'); await symlink(repository, alias);
-  assert.equal((await new api.RemoteWorkspaceService(runner, alias).context()).repositoryRoot, child.repositoryRoot);
+  assert.equal((await new api.WorkspaceService(runner, alias).context()).repositoryRoot, child.repositoryRoot);
   const worktree = join(dir, 'worktree'); await git(repository, 'worktree', 'add', '-b', 'independent', worktree);
-  assert.equal((await new api.RemoteWorkspaceService(runner, worktree).context()).repositoryRoot, await realpath(worktree));
+  assert.equal((await new api.WorkspaceService(runner, worktree).context()).repositoryRoot, await realpath(worktree));
   await git(repository, 'checkout', '--detach', hash);
   assert.equal((await service.context()).branch, await git(repository, 'rev-parse', '--short', 'HEAD'));
   assert.doesNotMatch(api.branchCommand(repository), /status|diff|log --/);
@@ -252,7 +253,7 @@ test('composer branch read handles normal directories, unborn branches, changes 
 
 test('branch refresh deduplicates reads, hides absent branches and preserves open tool details', async () => {
   let resolve, calls = 0;
-  const c = new RemoteWorkspaceController({ context() { calls++; return new Promise(r => { resolve = branch => r({ branch, directory: '/home/test/project' }); }); } });
+  const c = new WorkspaceController({selectDirectory:()=>false, context() { calls++; return new Promise(r => { resolve = branch => r({ branch, directory: '/home/test/project' }); }); } });
   c.view.rootPath = '/home/test/project'; c.view.filePath = 'keep.ts'; c.view.change = { id: 'selected' }; c.view.diff = [{ text: 'keep patch' }];
   const before = plain(c.view); let notifications = 0; c.subscribe(() => notifications++);
   const first = c.refreshBranch(), second = c.refreshBranch();
@@ -270,10 +271,10 @@ test('branch refresh deduplicates reads, hides absent branches and preserves ope
 
 test('composer context resolves home and exact quoted directories without changing the file browser location', async t => {
   const dir = await fixture(t), nested = join(dir, "project ' 中文\nfolder"); await mkdir(nested);
-  const service = new api.RemoteWorkspaceService(runner, nested);
+  const service = new api.WorkspaceService(runner, nested);
   const context = await service.context(); assert.equal(context.branch, ''); assert.equal(context.directory, await realpath((await service.list('', 1)).path));
-  const home = await new api.RemoteWorkspaceService(runner, '~/').context(); assert.ok(home.directory.startsWith('/')); assert.equal(home.directory.includes('~'), false);
-  const c = new RemoteWorkspaceController(service); c.view.path = 'child'; c.view.resolvedPath = '/old/child'; c.view.filePath = 'child/file.ts';
+  const home = await new api.WorkspaceService(runner, '~/').context(); assert.ok(home.directory.startsWith('/')); assert.equal(home.directory.includes('~'), false);
+  const c = new WorkspaceController(service); c.view.path = 'child'; c.view.resolvedPath = '/old/child'; c.view.filePath = 'child/file.ts';
   await c.refreshBranch(); assert.equal(c.view.rootPath, context.directory); assert.equal(c.view.path, 'child'); assert.equal(c.view.resolvedPath, '/old/child'); assert.equal(c.view.filePath, 'child/file.ts');
 });
 
@@ -281,7 +282,7 @@ test('composer context resolves home and exact quoted directories without changi
 test('a failed branch switch cannot append commits from the previous branch', async () => {
  const calls=[]; let fail=true;
  const make=hash=>({hash,parents:[],author:'a',timestamp:0,refs:'',subject:hash});
- const c=new RemoteWorkspaceController({async history(limit,ref,offset){
+ const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){
   calls.push({ref,offset});
   if (ref==='refs/heads/b' && fail) throw Error('temporarily offline');
   return {root:'/r',refs:[],commits:[make(ref==='refs/heads/b'?'b':'a')],more:true};
@@ -297,7 +298,7 @@ test('a failed branch switch cannot append commits from the previous branch', as
 
 test('history snapshots include detached HEAD, symbolic HEAD and tag changes',async t=>{
  const dir=await repo(t);await git(dir,'commit','--allow-empty','-m','root');await git(dir,'branch','other');
- const service=new api.RemoteWorkspaceService(runner,dir),main=await service.history(40,'');
+ const service=new api.WorkspaceService(runner,dir),main=await service.history(40,'');
  await git(dir,'checkout','other');const other=await service.history(40,'');
  assert.notEqual(other.snapshot,main.snapshot,'checkout to a same-tip branch changes HEAD decoration');
  await git(dir,'checkout','--detach');await git(dir,'commit','--allow-empty','-m','detached work');
@@ -310,8 +311,8 @@ test('history snapshots include detached HEAD, symbolic HEAD and tag changes',as
 
 test('history restarts from the first page when a real Git branch moves between pages',async t=>{
  const dir=await repo(t);for(const message of ['a','b','c','d'])await git(dir,'commit','--allow-empty','-m',message);
- const service=new api.RemoteWorkspaceService(runner,dir),calls=[];
- const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);return service.history(2,ref,offset);}});
+ const service=new api.WorkspaceService(runner,dir),calls=[];
+ const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);return service.history(2,ref,offset);}});
  await c.history(false,'refs/heads/main');assert.deepEqual(plain(c.view.graph.map(r=>r.commit.subject)),['d','c']);
  const selected=c.view.graph[1].commit;c.view.commit=selected;
  await git(dir,'update-ref','refs/heads/main','HEAD~1');await c.history(true);
@@ -325,7 +326,7 @@ test('history reads retry once when refs change during the Git log command',asyn
  const dir=await repo(t);await git(dir,'commit','--allow-empty','-m','root');let calls=0;
  const movingRunner={async run(command){calls++;return runner.run(command.replace('history_after=$(history_snapshot)',
   'git update-ref refs/heads/race HEAD\nhistory_after=$(history_snapshot)'));}};
- const history=await new api.RemoteWorkspaceService(movingRunner,dir).history(40,'');
+ const history=await new api.WorkspaceService(movingRunner,dir).history(40,'');
  assert.equal(calls,2);assert(history.snapshot.includes('refs/heads/race '));
  assert.deepEqual(plain(history.commits.map(c=>c.subject)),['root']);assert(history.refs.includes('refs/heads/race'));
 });
@@ -334,12 +335,12 @@ test('history reads stop retrying when refs keep changing',async t=>{
  const dir=await repo(t);await git(dir,'commit','--allow-empty','-m','root');let calls=0;
  const movingRunner={async run(command){calls++;return runner.run(command.replace('history_after=$(history_snapshot)',
   'git update-ref refs/heads/race-'+calls+' HEAD\nhistory_after=$(history_snapshot)'));}};
- await assert.rejects(new api.RemoteWorkspaceService(movingRunner,dir).history(40,''),/正在变化/);assert.equal(calls,2);
+ await assert.rejects(new api.WorkspaceService(movingRunner,dir).history(40,''),/正在变化/);assert.equal(calls,2);
 });
 
 test('pagination refresh is bounded even when every returned snapshot changes',async()=>{
  const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash});
- const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);return {root:'/r',refs:[],
+ const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);return {root:'/r',refs:[],
   commits:[make('page-'+calls.length)],more:true,snapshot:'snapshot-'+calls.length};}});
  await c.history();await c.history(true);assert.deepEqual(calls,[0,1,0]);
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['page-3']);assert.equal(c.view.historyLoading,false);
@@ -349,7 +350,7 @@ test('a late snapshot refresh cannot replace a newly selected branch',async()=>{
  let aCalls=0,releaseReload,enteredReload;
  const reloadEntered=new Promise(resolve=>enteredReload=resolve),reloadResult=new Promise(resolve=>releaseReload=resolve);
  const make=(hash,snapshot)=>({root:'/r',refs:[],commits:[{hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash}],more:true,snapshot});
- const c=new RemoteWorkspaceController({async history(limit,ref,offset){
+ const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){
   if(ref==='refs/heads/b')return make('b','b1');
   aCalls++;if(aCalls===1)return make('a','a1');if(aCalls===2)return make('old-a-page','a2');
   enteredReload();return reloadResult;
@@ -363,7 +364,7 @@ test('a late snapshot refresh cannot replace a newly selected branch',async()=>{
 
 test('retrying a failed history page retains earlier pages and resumes its offset',async()=>{
  const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash});let fail=true;
- const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);
+ const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);
   if(offset===2&&fail)throw Error('page temporarily unavailable');
   return {root:'/r',refs:[],commits:[make(['a','b','c'][offset])],more:offset<2,snapshot:'stable'};
  }});
@@ -377,7 +378,7 @@ test('retrying a failed history page retains earlier pages and resumes its offse
 
 test('retrying a failed snapshot refresh restarts at the first page',async()=>{
  const calls=[],make=(hash,snapshot)=>({root:'/r',refs:[],commits:[{hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash}],more:true,snapshot});
- const c=new RemoteWorkspaceController({async history(limit,ref,offset){calls.push(offset);
+ const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);
   if(calls.length===1)return make('old','before');if(calls.length===2)return make('changed-page','after');
   if(calls.length===3)throw Error('refresh temporarily unavailable');return make('new-head','after');
  }});
@@ -385,4 +386,16 @@ test('retrying a failed snapshot refresh restarts at the first page',async()=>{
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['old']);
  await c.retryHistory();assert.deepEqual(calls,[0,1,0,0]);
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['new-head']);assert.equal(c.view.historyError,'');
+});
+
+test('local Git follows the selected folder while SSH stays anchored to its project',async t=>{
+  const root=await fixture(t),child=join(root,'repo');await mkdir(child);await git(child,'init','-b','main','--template=');
+  await writeFile(join(child,'new.txt'),'untracked');
+  const files={list:async path=>({path:root+'/'+path,entries:[],more:false})};
+  const local=new api.WorkspaceService(runner,root,files),controller=new WorkspaceController(local);
+  await assert.rejects(local.status(),/不属于 Git/);await controller.list('repo');await controller.status();
+  assert.equal(controller.view.branch,'main');assert.equal(controller.view.changes[0].path,'new.txt');
+  await controller.list('');assert.equal(controller.view.branch,'');assert.equal(controller.view.changesLoaded,false);
+  await assert.rejects(local.status(),/不属于 Git/);
+  const remote=new api.WorkspaceService(runner,root);assert.equal(remote.selectDirectory('repo'),false);await assert.rejects(remote.status(),/不属于 Git/);
 });

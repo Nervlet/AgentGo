@@ -1,4 +1,4 @@
-import { GitEdge, GitGraphRow } from './RemoteWorkspaceModels';
+import { GitEdge, GitGraphRow } from './WorkspaceModels';
 
 export function gitGraphNodeX(lane: number, laneWidth: number = 14, inset: number = 14): number {
   return inset + lane * laneWidth;

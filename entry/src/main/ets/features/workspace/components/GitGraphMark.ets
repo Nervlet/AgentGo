@@ -1,4 +1,4 @@
-import { GitGraphRow, GitEdge } from '../model/RemoteWorkspaceModels';
+import { GitGraphRow, GitEdge } from '../model/WorkspaceModels';
 import { gitGraphEdgeSegment, gitGraphNodeX } from '../model/GitGraphLayout';
 
 /** The canvas uses vp throughout so edges reach both row boundaries on dense displays. */

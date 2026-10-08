@@ -2,10 +2,7 @@ export interface SshSnapshot { phase: string; message: string; fingerprint: stri
 export interface SshDataSnapshot { phase: string; message: string; fingerprint: string; keyType: string; stdoutBase64: string; stderrBase64: string; exitCode: number; bytesTransferred: number; totalBytes?: number; }
 export interface SshKeyMaterial { privateKey: string; publicKey: string; fingerprint: string; algorithm: string; encrypted: boolean; }
 declare const sshCore: {
-  createForward(hostname: string, port: number, direction: string, bindAddress: string, listenPort: number, targetHost: string, targetPort: number,
-    tunnelHostname?: string, clientId?: string, clientSecret?: string, caDirectory?: string): number;
-  createTunnel(hostname: string, port: number, target: string, mode: number, permissions: number, resumeOffset: number,
-    tunnelHostname: string, clientId: string, clientSecret: string, caDirectory: string): number;
+  createForward(hostname: string, port: number, direction: string, bindAddress: string, listenPort: number, targetHost: string, targetPort: number): number;
   generateKey(): Promise<SshKeyMaterial>;
   inspectKey(privateKey: string, passphrase: string): Promise<SshKeyMaterial>;
   createExec(hostname: string, port: number, command: string): number;

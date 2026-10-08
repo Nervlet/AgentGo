@@ -185,7 +185,7 @@ test('an empty selection remains empty after restart without losing saved histor
   const h = harness();
   const state = h.model.currentWorkbench();
   state.tasks[0].draft = '退出后继续保留的草稿';
-  state.workspaces[0].tabs[1].output = 'saved terminal history';
+  state.workspaces[0].tabs[1].label = 'Saved terminal';
   state.selectedTaskId = '';
   await h.store.save(state);
   const restored = await h.restart().load();
@@ -196,7 +196,7 @@ test('an empty selection remains empty after restart without losing saved histor
   const reopened = await h.restart().load();
   assert.equal(reopened.selectedTaskId, state.tasks[0].id);
   assert.equal(reopened.tasks[0].draft, state.tasks[0].draft);
-  assert.equal(reopened.workspaces[0].tabs[1].output, 'saved terminal history');
+  assert.equal(reopened.workspaces[0].tabs[1].label, 'Saved terminal');
 });
 
 test('ports selection round-trips without opening extra tools or losing the remembered terminal', async () => {
@@ -219,8 +219,7 @@ test('tasks keep independent drafts while the same project shares terminal state
   const secondKey = model.workspaceKey(state.tasks[1].hostId, state.tasks[1].directory);
   assert.equal(firstKey, secondKey);
   const terminal = state.workspaces[0].tabs.find(tab => tab.kind === 'terminal');
-  terminal.input = 'git status';
-  terminal.output = 'existing command history';
+  terminal.label = 'Repository terminal';
   state.selectedTaskId = state.tasks[1].id;
   await store.save(state);
   const restored = await store.load();
@@ -228,8 +227,8 @@ test('tasks keep independent drafts while the same project shares terminal state
   assert.equal(restored.tasks[0].draft, '第一项任务的草稿');
   assert.equal(restored.tasks[1].draft, '第二项任务的草稿');
   assert.equal(restored.workspaces[0].id, secondKey);
-  assert.equal(restored.workspaces[0].tabs.find(tab => tab.id === terminal.id).input, 'git status');
-  assert.equal(restored.workspaces[0].tabs.find(tab => tab.id === terminal.id).output, 'existing command history');
+  assert.equal(restored.workspaces[0].tabs.find(tab => tab.id === terminal.id).label, 'Repository terminal');
+  assert.equal(restored.workspaces[0].tabs.find(tab => tab.id === terminal.id).output, undefined);
 });
 
 test('terminals can multiply; other tool kinds activate the existing tab without mutating the input', () => {
@@ -251,12 +250,11 @@ test('terminals can multiply; other tool kinds activate the existing tab without
   assert.equal(new Set(workspace.tabs.map(tab => tab.id)).size, workspace.tabs.length);
 });
 
-test('a long Unicode conversation and terminal history survive the SDK string limit', async () => {
+test('a long Unicode conversation and workspace selection survive the SDK string limit', async () => {
   const h = harness();
   const state = h.model.currentWorkbench();
   state.tasks[0].draft = '长文本🙂'.repeat(12000);
   state.tasks[0].messages[0].text = '用户要求🧑‍💻'.repeat(5000);
-  state.workspaces[0].tabs[1].output = 'build output\n'.repeat(4000);
   await h.store.save(state);
   assert.deepEqual(normalize(await h.restart().load()), normalize(state));
   for (const value of h.savedValues()) {
@@ -364,7 +362,7 @@ test('new SSH tasks and terminals start empty without synthetic output', () => {
   const task = model.newTask(host, 'My task', 'project', '~/project');
   assert.equal(task.status, 'idle');
   assert.equal(task.messages.length, 0);
-  assert.equal(model.newWorkspace(host.id, task.directory).tabs[0].output, '');
+  assert.equal(model.newWorkspace(host.id, task.directory).tabs[0].output, undefined);
 });
 
 
@@ -382,7 +380,7 @@ test('each project binds one directory while separate projects retain isolated t
     state.hosts.find(item => item.id === project.locations[0].hostId), 'Task ' + index));
   state.workspaces = state.tasks.map((task, index) => {
     const workspace = h.model.newWorkspace(task.hostId, task.directory);
-    workspace.tabs[0].output = 'history ' + index; workspace.tabs[0].input = 'draft ' + index; return workspace;
+    workspace.tabs[0].label = 'Terminal ' + index; return workspace;
   });
   state.selectedTaskId = state.tasks[2].id;
   await h.store.save(state);
@@ -497,7 +495,7 @@ test('returning to the terminal group restores the last terminal after other too
   const state = h.model.currentWorkbench();
   const first = state.workspaces[0].tabs.find(tab => tab.kind === 'terminal');
   const second = state.workspaces[0].tabs.filter(tab => tab.kind === 'terminal')[1];
-  first.input = 'pwd'; second.input = 'git status'; second.output = 'second terminal output';
+  first.label = 'Shell'; second.label = 'Git';
   let workspace = h.model.activateTool(state.workspaces[0], second.id);
   workspace = h.model.activateTool(workspace, workspace.tabs.find(tab => tab.kind === 'tree').id);
   state.workspaces = [workspace];
@@ -506,9 +504,9 @@ test('returning to the terminal group restores the last terminal after other too
   const selected = h.model.activateTool(restored.workspaces[0], h.model.TERMINAL_GROUP_ID);
   assert.equal(selected.activeTabId, second.id);
   assert.equal(selected.activeTerminalId, second.id);
-  assert.equal(selected.tabs.find(tab => tab.id === first.id).input, 'pwd');
-  assert.equal(selected.tabs.find(tab => tab.id === second.id).input, 'git status');
-  assert.equal(selected.tabs.find(tab => tab.id === second.id).output, 'second terminal output');
+  assert.equal(selected.tabs.find(tab => tab.id === first.id).label, 'Shell');
+  assert.equal(selected.tabs.find(tab => tab.id === second.id).label, 'Git');
+  assert.equal(selected.tabs.find(tab => tab.id === second.id).output, undefined);
 });
 
 test('closing terminals stays inside their group; closing the last leaves a persistent empty group', async () => {
@@ -532,7 +530,7 @@ test('closing terminals stays inside their group; closing the last leaves a pers
   const reopened = h.model.addTool(restored.workspaces[0], 'terminal');
   assert.equal(reopened.tabs.filter(tab => tab.kind === 'terminal').length, 1);
   assert.equal(reopened.activeTabId, reopened.activeTerminalId);
-  assert.equal(reopened.tabs.find(tab => tab.id === reopened.activeTabId).output, '');
+  assert.equal(reopened.tabs.find(tab => tab.id === reopened.activeTabId).output, undefined);
 });
 
 test('closing an inactive terminal preserves the visible tool and other sessions', () => {
@@ -813,7 +811,7 @@ test('removed, retired, archived and workspace visibility flags persist with com
   const h = harness(); const state = removalFixture(h.model);
   state.tasks[0].archived = true; state.selectedTaskId = state.tasks[1].id;
   state.workspaces[0].toolsVisible = false; state.workspaces[1].toolsVisible = true;
-  state.workspaces[0].tabs[0].output = 'preserved historical terminal output';
+  state.workspaces[0].tabs[0].label = 'Preserved terminal';
   const next = retainedRemovedState(state);
   await h.store.save(next);
   assert.deepEqual(normalize(await h.restart().load()), normalize(next));
@@ -1276,4 +1274,14 @@ test('malformed or nonarchived deletion progress cannot overwrite the saved work
     await assert.rejects(h.store.save(invalid)); assert.deepEqual(normalize(await h.restart().load()), normalize(original));
   }
   const invalid = normalize(original); invalid.tasks[0].deletion = { stage: 'local_pending' }; await assert.rejects(h.store.save(invalid));
+});
+
+test('archiving and deleting the final phone conversation retains the shared workspace and terminal tabs',async()=>{
+  const h=harness(),state=h.model.emptyWorkbench(),task=h.model.newGlobalTask();
+  const management=loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets',{'./WorkbenchModels':h.model});
+  state.tasks=[task];state.selectedTaskId=task.id;state.workspaces=[h.model.addTool(h.model.newWorkspace('','/workspace'),'terminal')];
+  state.workspaces[0].toolsVisible=true;const expected=normalize(state.workspaces);
+  const archived=management.setTaskArchived(state,task.id,true);assert.deepEqual(normalize(archived.workspaces),expected);
+  const deleted=management.deleteArchivedTask(archived,task.id);assert.equal(deleted.tasks.length,0);assert.deepEqual(normalize(deleted.workspaces),expected);
+  await h.store.save(deleted);assert.deepEqual(normalize((await h.restart().load()).workspaces),expected);
 });

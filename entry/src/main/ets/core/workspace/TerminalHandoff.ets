@@ -21,7 +21,7 @@ export function attachSetupTerminal(state: PersistedWorkbench, sessionId: string
       const match = /^终端 (\d+)$/.exec(tab.label);
       if (match) number = Math.max(number, Number(match[1]) + 1);
     });
-    tabs.push({ id: sessionId, kind: 'terminal', label: '终端 ' + number, input: '', output: '', filePath: '' });
+    tabs.push({ id: sessionId, kind: 'terminal', label: '终端 ' + number });
   }
   const updated: ProjectWorkspace = { id: workspace.id, hostId: workspace.hostId, directory: workspace.directory,
     tabs, activeTabId: sessionId, activeTerminalId: sessionId, toolsVisible: true };

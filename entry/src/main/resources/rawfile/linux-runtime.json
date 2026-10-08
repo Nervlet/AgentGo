@@ -1,0 +1,20 @@
+{
+  "kernel": {
+    "platform": "linux-arm64",
+    "asset": "kernel_aarch64",
+    "sha256": "914e3d790e191c17e7e1a845418c1deaede5bff318eb69754382f6deadd156f5",
+    "size": 12980736,
+    "urls": [
+      "https://github.com/harmoninux/linux-config/releases/download/kernel-20260228/kernel_aarch64"
+    ]
+  },
+  "rootfs": {
+    "platform": "linux-arm64",
+    "asset": "rootfs_aarch64.qcow2",
+    "sha256": "367962e0df197e75dfed6f89cafd231bd4dadcdd5eb77d0a2d2f320cf660c834",
+    "size": 48631808,
+    "urls": [
+      "https://github.com/harmoninux/linux-config/releases/download/rootfs-20260117/rootfs_aarch64.qcow2"
+    ]
+  }
+}

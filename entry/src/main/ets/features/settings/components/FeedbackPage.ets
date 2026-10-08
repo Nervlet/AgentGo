@@ -238,8 +238,7 @@ export struct FeedbackPage {
             TextInput({ text: this.contact, placeholder: '邮箱或其他联系方式' }).id('feedback-contact').height(44).maxLength(120).fontSize(14)
               .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
               .onChange((value: string) => { this.contact = value; this.changed(); })
-          }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
-            .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start).enabled(this.loaded && !this.sending)
+          }.width('100%').padding({ bottom: M.spaceLg }).alignItems(HorizontalAlign.Start).enabled(this.loaded && !this.sending)
           if (this.error) {
             Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
             if (!this.loaded) Button('重新读取').height(44).onClick(() => this.load())
@@ -272,8 +271,8 @@ export struct FeedbackPage {
             }.width('100%')
             if (this.notice) { Text(this.notice).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')) }
           }.width('100%').alignItems(HorizontalAlign.Start)
-        }.width('100%').constraintSize({ maxWidth: 760 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
+        }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
-    }.id('settings-feedback-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+    }.id('settings-feedback-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }
 }

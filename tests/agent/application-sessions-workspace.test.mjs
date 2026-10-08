@@ -181,20 +181,21 @@ function workspaceHarness() {
     start: async id => calls.push(['start', id]), stop: id => calls.push(['stop', id]) };
   const { ApplicationWorkspace } = loadEts('entry/src/main/ets/core/application/ApplicationWorkspace.ets', {
     '../forwarding/PortForwardRuntime': { PortForwardRuntime: { manager: () => forwards } },
-    '../ssh/SshRuntime': { SshRuntime: { manager: () => terminals } },
+    '../workspace/TerminalRuntime': { TerminalRuntime: { manager: () => terminals, read: () => terminals.history().join(''), connect: (...args) => terminals.connect(...args) } },
+    '../agent/local/LocalAgentRuntime': { LocalAgentRuntime: { manager: () => ({view: id => agentViews.get(id) ?? {busy: false}}) } },
     '../agent/AgentRuntime': { AgentRuntime: { manager: () => ({ view: id => agentViews.get(id) ?? { busy: false } }) } },
     '../workspace/WorkbenchModels': model, '../workspace/SessionDeletion': { sessionDeletionPending: (_id, task) => !!task?.deletion }
   });
   const context = { snapshot: () => copy(state), ready: () => true,
     beforeInput: () => {},
-    remoteFiles: location => ({ context: async () => ({ directory: location.directory,
+    files: location => ({ context: async () => ({ directory: location.directory,
       repositoryRoot: location.directory.startsWith('/repo') || location.directory === '/alias' ? '/repo' : location.directory, branch: 'main' }),
       connectionState: () => ({ phase: 'ready' }), subscribe: () => () => {} }),
     commit: async (_base, next) => { if (failCommit) throw Error('Disk full'); state = copy(next); calls.push(['commit']); },
     releaseTerminal: id => calls.push(['removeView', id]),
     workspace: () => ({ controller: { branches: async () => ({ currentRef: 'main', head: 'abcdef' }),
       switchBranch: async (...args) => { calls.push(['switch', ...args]); } } }) };
-  return { service: new ApplicationWorkspace(context), context, calls, rules, agentViews, state: () => state,
+  return { service: new ApplicationWorkspace(context), context, calls, rules, agentViews, terminals, state: () => state,
     failCommit: () => { failCommit = true; } };
 }
 
@@ -255,7 +256,7 @@ function remoteFilesHarness() {
     subscribe: (editable, listener) => { listeners.add(listener); return () => listeners.delete(listener); },
     cancelEdit: () => requests.push(['cancelEdit'])
   };
-  h.context.remoteFiles = (task, target) => { assert.equal(task.directory, '/repo'); assert.equal(target.id, host.id); return port; };
+  h.context.files = (task, target) => { assert.equal(task.directory, '/repo'); assert.equal(target.id, host.id); return port; };
   return { ...h, port, listeners, requests };
 }
 
@@ -357,4 +358,20 @@ test('preview reads report native trust without cancelling the shared command co
   const result = JSON.parse(await service.execute('list_workspace_files', { sessionId: 'remote-task' }));
   assert.equal(result.requiresInteraction, true); assert.equal(result.phase, 'verify');
   assert.equal(requests.length, 0); assert.equal(listeners.size, 0);
+});
+
+test('phone sessions share terminals, return during boot, and retain a tab when guest stop fails',async()=>{
+  const h=workspaceHarness(),a=model.newGlobalTask(),b=model.newGlobalTask();h.state().tasks.push(a,b);
+  let finish;h.terminals.connect=async(id,host,directory)=>{
+    assert.equal(host,undefined);assert.equal(directory,'/workspace');h.calls.push(['connect',id]);await new Promise(resolve=>{finish=resolve;});
+  };
+  const terminal=await h.service.openTerminal(a.id);assert.equal(terminal.requiresInteraction,false);assert.ok(finish);
+  const shared=h.state().workspaces.find(workspace=>!workspace.hostId);assert.ok(shared.tabs.some(tab=>tab.id===terminal.terminalId));
+  await h.service.openTool(b.id,'tree');assert.equal(h.state().workspaces.filter(workspace=>!workspace.hostId).length,1);
+  h.terminals.close=async()=>{throw Error('stop unconfirmed');};
+  await assert.rejects(h.service.closeTerminal(terminal.terminalId),/stop unconfirmed/);
+  assert.ok(h.state().workspaces.find(workspace=>!workspace.hostId).tabs.some(tab=>tab.id===terminal.terminalId));
+  h.terminals.close=async()=>{h.calls.push(['closed']);};await h.service.closeTerminal(terminal.terminalId);
+  assert.equal(h.calls.at(-3)[0],'closed');assert.equal(h.calls.at(-2)[0],'commit');assert.equal(h.calls.at(-1)[0],'removeView');finish();
+  await assert.rejects(h.service.openTool(a.id,'ports'),/本机/);
 });

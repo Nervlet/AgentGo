@@ -1,3 +1,4 @@
+import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -14,6 +15,7 @@ function sharedComposition(trace={}) {
  const capture=name=>class {constructor(context){trace[name]=context;}async detachCredential(){}};
  const vault={list:async()=>[],read(){throw Error('initialization must not read secrets');}};
  return {
+  '../core/linux/LinuxSandboxRuntime':{LinuxSandboxRuntime:{setActivity(){},setAllowed(){}}},
   '@kit.ArkTS':{util:{generateRandomUUID:()=> 'fixture-uuid'}},
   '../core/application/ApplicationHosts':{ApplicationHosts:capture('hosts')},
   '../core/application/ApplicationManagement':{ApplicationManagement:capture('management')},
@@ -29,7 +31,7 @@ function sharedComposition(trace={}) {
   './WorkbenchHistory':{WorkbenchHistory:{}},
   '../features/chat/service/AttachmentFiles':{AttachmentFiles:class{}},
   '../features/terminal/service/TerminalViewStateStore':{TerminalViewStateStore:{remove(){}}},
-  '../features/workspace/service/RemoteWorkspaceService':{RemoteWorkspaceService:class {
+  '../features/workspace/service/WorkspaceService':{WorkspaceService:class {
    constructor(connection,directory){trace.workspaceService={connection,directory};trace.fileCalls=[];}
    async list(...args){trace.fileCalls.push(['list',...args]);return {entries:[{path:args[0]+'/sample.txt'}]};}
    async file(...args){trace.fileCalls.push(['file',...args]);return {text:'read-only text'};}
@@ -53,6 +55,7 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
  class ApplicationService {constructor(context){this.context=context;}async execute(name,args={},source='source'){const result=await this.context.extension?.(name,args,source,'');if(result!==undefined)return result;return {name,ready:this.context.ready(),hosts:this.context.snapshot().hosts.map(host=>host.id)};}}
  class ApplicationSettings {terminal(){return {fontId:'jetbrains-mono',fontSize:14};}previewTerminal(){}saveTerminal(){}}
  const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
+  '../core/storage/SettingsDrafts':{SettingsDrafts:memorySettingsDrafts()},
   '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),foreground(){},dispose(){}}},
   './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
   './TaskSurfaceRuntime':{TaskSurfaceRuntime:{configure(){},foreground(){},dispose(){}}},
@@ -64,12 +67,13 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
   '../core/agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{remoteConfigured=true;},manager:()=>({setMembershipPolicy(){},subscribe(){},unsubscribe(){}})}},
   '../core/instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{instructionsConfigured++;},dispose:()=>{instructionsDisposed++;}}},
   '../features/settings/service/FeedbackRuntime':{FeedbackRuntime:{configure(){},dispose(){}}},
-  '../features/workspace/service/LocalWorkspaceRuntime':{LocalWorkspaceRuntime:{configure(){},dispose(){},store:()=>({execute:async()=>''})}},
-  '../features/workspace/service/RemoteWorkspaceRuntime':{RemoteWorkspaceRuntime:{refreshHost:id=>refreshed.push(id),open:(...args)=>{composition.workspaceOpen=args;return filesHandle;}}},
+  '../core/files/LocalFilesRuntime':{LocalFilesRuntime:{configure(){},dispose(){},store:()=>({execute:async()=>''})}},
+  '../features/workspace/service/WorkspaceRuntime':{WorkspaceRuntime:{refreshHost:id=>refreshed.push(id),open:(...args)=>{composition.workspaceOpen=args;return filesHandle;}}},
   '../core/application/BackgroundExecution':{BackgroundExecution:class{constructor(){}allowed(){return true;}foreground(){}activity(){}dispose(){}}},
     '../core/application/DeviceBackgroundDriver':{DeviceBackgroundDriver:class{}},'../core/credentials/CredentialRuntime':{CredentialRuntime:{backgroundExecution(){}}},
   '../core/application/ApplicationJobService':{ApplicationJobService:class{observe(){}dispose(){}setActive(){}}},'../core/application/ApplicationJobStore':{DeviceApplicationJobStore:class{}},'../core/network/NetworkProxyRemote':{NetworkProxyRemote:class{dispose(){}}},
   '../core/application/SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
+   '../core/mcp/DeviceMcpRuntime':{DeviceMcpRuntime:{configure(){},setHosts(){},dispose(){}}},
    '../core/mcp/McpService':{McpService:{configure(){}}},
     '../core/application/PluginService':{PluginService:{initialize:()=>{initialized++;},setHosts:hosts=>seeded.push(hosts.map(host=>host.id))}},
     ...sharedComposition(composition)
@@ -81,7 +85,8 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
  assert.equal(typeof composition.configuration.detachCredential,'function');assert.equal(typeof composition.configuration.logoutAccount,'function');
  assert.equal(typeof composition.hosts.updated,'function');assert.equal(typeof composition.hosts.removed,'function');
  assert.deepEqual(await composition.hosts.credentials(),[]);
- const files=composition.workspace.remoteFiles({id:'saved-task',directory:'~/project'},initial.hosts[0]);
+ filesHandle.service = new (sharedComposition(composition)['../features/workspace/service/WorkspaceService'].WorkspaceService)(filesHandle.connection,'~/project');
+ const files=composition.workspace.files({id:'saved-task',hostId:initial.hosts[0].id,directory:'~/project'},initial.hosts[0]);
  assert.equal(composition.workspaceOpen[2],model.workspaceKey('saved-host','~/project'));assert.equal(composition.workspaceOpen[3],'~/project');
  assert.equal(composition.workspaceService.connection,filesHandle.connection);assert.equal(composition.workspaceService.directory,'~/project');
  assert.equal(JSON.parse(await files.list('src',20)).entries[0].path,'src/sample.txt');
@@ -117,6 +122,7 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
   class ApplicationSettings {terminal(){return {fontId:'jetbrains-mono',fontSize:14};}previewTerminal(){}saveTerminal(){}}
   class ApplicationService {constructor(context){this.context=context;}execute(){return Promise.resolve(this.context.ready());}}
   const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
+  '../core/storage/SettingsDrafts':{SettingsDrafts:memorySettingsDrafts()},
   '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),foreground(){},dispose(){}}},
   './MembershipRuntime':{MembershipRuntime:{configure(){},assertAccess(){}}},
   './TaskSurfaceRuntime':{TaskSurfaceRuntime:{configure(){},foreground(){},dispose(){}}},
@@ -129,12 +135,13 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
     manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;},setMembershipPolicy(){},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
    '../core/instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{},dispose:()=>{}}},
    '../features/settings/service/FeedbackRuntime':{FeedbackRuntime:{configure(){},dispose(){}}},
-  '../features/workspace/service/LocalWorkspaceRuntime':{LocalWorkspaceRuntime:{configure(){},dispose(){},store:()=>({execute:async()=>''})}},
-  '../features/workspace/service/RemoteWorkspaceRuntime':{RemoteWorkspaceRuntime:{refreshHost(){}}},
+  '../core/files/LocalFilesRuntime':{LocalFilesRuntime:{configure(){},dispose(){},store:()=>({execute:async()=>''})}},
+  '../features/workspace/service/WorkspaceRuntime':{WorkspaceRuntime:{refreshHost(){}}},
   '../core/application/BackgroundExecution':{BackgroundExecution:class{constructor(){}allowed(){return true;}foreground(){}activity(){}dispose(){}}},
     '../core/application/DeviceBackgroundDriver':{DeviceBackgroundDriver:class{}},'../core/credentials/CredentialRuntime':{CredentialRuntime:{backgroundExecution(){}}},
   '../core/application/ApplicationJobService':{ApplicationJobService:class{observe(){}dispose(){}setActive(){}}},'../core/application/ApplicationJobStore':{DeviceApplicationJobStore:class{}},'../core/network/NetworkProxyRemote':{NetworkProxyRemote:class{dispose(){}}},
   '../core/application/SessionNamingCoordinator':{SessionNamingCoordinator:class{dispose(){}}},
+   '../core/mcp/DeviceMcpRuntime':{DeviceMcpRuntime:{configure(){},setHosts(){},dispose(){}}},
    '../core/mcp/McpService':{McpService:{configure(){}}},
     '../core/application/PluginService':{PluginService:{initialize:()=>{if(++pluginAttempts===1&&failure==='plugin')throw Error('initialization failed');},setHosts:hosts=>{seeded=hosts.map(host=>host.id);}}},
     ...sharedComposition()

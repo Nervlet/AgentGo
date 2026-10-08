@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
-const models = loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets');
+const models = loadEts('entry/src/main/ets/features/workspace/model/WorkspaceModels.ets');
 const layout = loadEts('entry/src/main/ets/features/workspace/model/GitGraphLayout.ets', {
-  './RemoteWorkspaceModels': models
+  './WorkspaceModels': models
 });
 const plain = value => JSON.parse(JSON.stringify(value));
 const commit = (hash, ...parents) => ({ hash, parents, author: 'Test', timestamp: 0, refs: '', subject: hash });

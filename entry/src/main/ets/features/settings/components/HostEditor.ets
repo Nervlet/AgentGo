@@ -1,3 +1,6 @@
+import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { FormField } from '../../../shared/components/FormField';
 import { SettingsSection } from './SettingsSection';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { HostEditorState } from '../model/HostEditorState';
@@ -10,6 +13,7 @@ export struct HostEditor {
   @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
   @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @ObjectLink hostEditor: HostEditorState;
+  @Prop viewportWidth: number = 400;
   @Prop credentials: CredentialInfo[] = [];
   @Prop savedName: string = '';
   @Prop removalDescription: string = '';
@@ -18,14 +22,12 @@ export struct HostEditor {
   onSave: () => void = (): void => {};
   onDelete: () => void = (): void => {};
 
+  aboutToDisappear(): void { this.hostEditor.keepDraft(); SettingsDrafts.flush(); }
+
   @Builder
   private field(label: string, value: string, placeholder: string, changed: (value: string) => void) {
-    Column({ space: 5 }) {
-      Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      TextInput({ text: value, placeholder }).height(44).fontSize(14).borderRadius(10)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-        .placeholderColor($r('app.color.text_muted')).onChange(changed)
-    }.width('100%').alignItems(HorizontalAlign.Start)
+    FormField({ fieldId: 'host-field-' + label, label, value, placeholder,
+      horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, onChange: (next: string): void => { changed(next); this.hostEditor.keepDraft(); } })
   }
 
 
@@ -38,9 +40,9 @@ export struct HostEditor {
   @Builder
   private credentialMenu() {
     Menu() {
-      MenuItem({ content: '每次连接时输入' }).onClick(() => { this.hostEditor.credentialId = ''; })
+      MenuItem({ content: '每次连接时输入' }).onClick(() => { this.hostEditor.credentialId = ''; this.hostEditor.keepDraft(); })
       ForEach(this.credentials.filter((item: CredentialInfo) => item.kind === this.hostEditor.authentication), (item: CredentialInfo) => {
-        MenuItem({ content: item.name }).onClick(() => { this.hostEditor.credentialId = item.id; })
+        MenuItem({ content: item.name }).onClick(() => { this.hostEditor.credentialId = item.id; this.hostEditor.keepDraft(); })
       }, (item: CredentialInfo) => item.id)
       MenuItem(this.manageCredentialsMenuLabel).accessibilityText('管理密钥与密码').onClick(() => {
         this.onManageCredentials(this.hostEditor.authentication);
@@ -74,10 +76,8 @@ export struct HostEditor {
     Column({ space: 14 }) {
       this.field('名称', this.hostEditor.name, '例如 Mac mini', (value: string) => { this.hostEditor.name = value; })
       this.field('主机地址', this.hostEditor.address, 'IP 地址或域名', (value: string) => { this.hostEditor.address = value; })
-      Row({ space: 12 }) {
-        Column() { this.field('用户名', this.hostEditor.username, '例如 dev', (value: string) => { this.hostEditor.username = value; }) }.layoutWeight(1)
-        Column() { this.field('端口', this.hostEditor.port, '22', (value: string) => { this.hostEditor.port = value; }) }.width(96)
-      }.width('100%')
+      this.field('端口', this.hostEditor.port, '22', (value: string) => { this.hostEditor.port = value; })
+      this.field('用户名', this.hostEditor.username, '例如 dev', (value: string) => { this.hostEditor.username = value; })
     }.width('100%')
   }
   @Builder private authenticationFields() {
@@ -99,15 +99,14 @@ export struct HostEditor {
         }.width('100%')
       }.id('host-credential-select').height(44).width('100%').padding({ left: 12, right: 12 }).borderRadius(10)
         .backgroundColor($r('app.color.raised_background')).bindMenu(this.credentialMenu)
-      Text('可复用已保存的密钥或密码，也可在连接时输入。').fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private hostForm() {
-    Column({ space: 16 }) {
-      SettingsSection({ title: '连接信息', body: () => { this.connectionFields(); } })
-      SettingsSection({ title: '身份认证', body: () => { this.authenticationFields(); } })
+    Column({ space: ComponentMetrics.spaceXl }) {
+      SettingsSection({ title: '连接', body: () => { this.connectionFields(); } })
+      SettingsSection({ title: '认证', body: () => { this.authenticationFields(); } })
       if (this.hostEditor.error) Text(this.hostEditor.error).fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
-      SettingsSaveBar({ actionId: 'host-save', label: '保存连接', status: this.hostEditor.dirty() ? '有未保存的更改' : this.hostEditor.id ? '已保存' : '填写连接信息后保存',
+      SettingsSaveBar({ actionId: 'host-save', label: '保存', status: this.hostEditor.dirty() ? '草稿自动保留，保存后生效' : this.hostEditor.id ? '已保存' : '',
         actionEnabled: !this.hostEditor.deleteBusy, onSave: () => this.onSave() })
       Button({ type: ButtonType.Normal }) {
         ActionLabel({ label: '连接并打开终端', icon: 'terminal', color: $r('app.color.text_secondary'), textSize: 13 })

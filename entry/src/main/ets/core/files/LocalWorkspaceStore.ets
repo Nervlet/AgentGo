@@ -6,6 +6,8 @@ import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 import { LOCAL_WORKSPACE_ROOT, LOCAL_TEXT_LIMIT, LOCAL_IMPORT_LIMIT, LocalFileEntry, LocalDirectory,
   LocalFileDocument, LocalFileMatch, LocalFileSearch, localWorkspacePath, localParent, localChild, replaceLocalText } from './LocalWorkspaceModels';
 
+export interface LocalFilePreview { size: number; binary: boolean; truncated: boolean; text: string; }
+
 /** One serialized gateway for UI, tools and imports, with compare-before-replace writes. */
 export class LocalWorkspaceStore {
   private context: common.UIAbilityContext;
@@ -66,12 +68,37 @@ export class LocalWorkspaceStore {
     const path = localWorkspacePath(input), native = this.native(path, true);
     if (!fileIo.accessSync(native)) return { path, content: '', revision: 'missing', exists: false };
     const bytes = this.bytes(native); let content: string;
-    try { content = bytes.length ? new util.TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decodeToString(bytes) : ''; }
+    const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+    const body = bom ? bytes.slice(3) : bytes;
+    // Preserve the marker explicitly; native decoder BOM behavior varies by SDK.
+    try { content = (bom ? '\uFEFF' : '') + (body.length ? util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(body) : ''); }
     catch (_) { throw new Error('此文件不是 UTF-8 文本，可导出后使用其他应用打开'); }
     if (content.includes('\u0000')) throw new Error('此文件包含二进制内容，可导出原文件');
     return { path, content, revision: await this.digest(bytes), exists: true };
   }
   read(path: string): Promise<LocalFileDocument> { return this.serial((): Promise<LocalFileDocument> => this.readNow(path)); }
+  preview(path: string): Promise<LocalFilePreview> {
+    return this.serial(async (): Promise<LocalFilePreview> => {
+      const file = fileIo.openSync(this.native(path), fileIo.OpenMode.READ_ONLY);
+      try {
+        const stat = fileIo.statSync(file.fd);
+        if (!stat.isFile()) throw new Error('请选择普通文件');
+        const bytes = new Uint8Array(Math.min(stat.size, 65536));
+        let offset = 0;
+        while (offset < bytes.length) {
+          const chunk = new Uint8Array(bytes.length - offset), count = fileIo.readSync(file.fd, chunk.buffer as ArrayBuffer);
+          if (!count) break; bytes.set(chunk.subarray(0, count), offset); offset += count;
+        }
+        let text = '', binary = bytes.includes(0);
+        if (!binary) {
+          try { text = util.TextDecoder.create('utf-8', { fatal: true, ignoreBOM: true }).decodeToString(bytes.slice(0, offset), { stream: stat.size > offset }); }
+          catch (_) { binary = true; }
+        }
+        const lines = text.split('\n');
+        return { size: stat.size, binary, truncated: stat.size > offset || lines.length > 4000, text: lines.slice(0, 4000).join('\n') };
+      } finally { fileIo.closeSync(file); }
+    });
+  }
   private listNow(input: string, offset: number = 0, limit: number = 100): LocalDirectory {
     const path = localWorkspacePath(input), native = this.native(path);
     if (!fileIo.lstatSync(native).isDirectory()) throw new Error('此路径不是目录');
@@ -90,7 +117,8 @@ export class LocalWorkspaceStore {
   private writeBytes(path: string, bytes: Uint8Array): void {
     const temp = this.stage(path.slice(0, path.lastIndexOf('/')));
     try {
-      const file = fileIo.openSync(temp, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
+      if (fileIo.accessSync(path)) fileIo.copyFileSync(path, temp);
+      const file = fileIo.openSync(temp, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
       try {
         let offset = 0;
         while (offset < bytes.length) {

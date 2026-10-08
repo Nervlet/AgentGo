@@ -1,4 +1,4 @@
-import { GitCommit } from './RemoteWorkspaceModels';
+import { GitCommit } from './WorkspaceModels';
 
 export interface GitRefLabel { name: string; kind: string; current: boolean; }
 /** Decoration is display-only: preserve Git's original commit IDs and ref names for actions. */

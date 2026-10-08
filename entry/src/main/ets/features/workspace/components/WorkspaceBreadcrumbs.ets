@@ -1,4 +1,4 @@
-import { WorkspaceBreadcrumb, workspaceBreadcrumbs } from '../model/RemoteWorkspaceModels';
+import { WorkspaceBreadcrumb, workspaceBreadcrumbs } from '../model/WorkspaceModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 @Component

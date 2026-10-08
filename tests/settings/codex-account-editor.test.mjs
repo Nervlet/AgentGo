@@ -1,3 +1,4 @@
+import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -35,7 +36,9 @@ function harness(accounts = []) {
   const configuration = new ApplicationConfiguration({ hosts: () => panel.hosts,
     accounts: { list: async () => panel.accounts, setAllowedHosts: (...args) => runtime.setAllowedHosts(...args) },
     logoutAccount: (...args) => runtime.logout(...args) });
+  const drafts = memorySettingsDrafts();
   const dependencies = {
+    '../../../core/storage/SettingsDrafts': { SettingsDrafts: drafts },
     '../../../core/application/ApplicationConfiguration': { ApplicationConfiguration: { manager: () => configuration } },
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: runtime },
     '../model/CodexAccountEditor': model,
@@ -51,7 +54,7 @@ function harness(accounts = []) {
   panel.getUIContext = () => ({ getHostContext: () => ({ openLink: async uri => calls.browser.push(uri) }) });
   panel.onEditorState = value => calls.editor.push(plain(value)); panel.onChanged = () => calls.changes++;
   panel.onDeleted = () => {}; panel.aboutToAppear();
-  return { panel, calls, emit(value) { login = value; observer?.(login); }, failScopeSave() { failSave = true; } };
+  return { panel, calls, drafts, emit(value) { login = value; observer?.(login); }, failScopeSave() { failSave = true; } };
 }
 
 test('first login grants no remote machines, and a newly added machine never becomes selected', () => {
@@ -119,4 +122,20 @@ test('server refreshes with identical scopes do not overwrite edits or imply a c
   panel.accounts = [account(['first'])]; panel.accountsChanged();
   assert.deepEqual(plain(panel.selectedHosts), ['first', 'second']); assert.equal(panel.externalChanged, false);
   assert.equal(model.sameCodexHosts(['a', 'b', 'a'], ['b', 'a']), true);
+});
+
+test('OAuth host selection is retained across remount without granting access before Save', () => {
+  const h = harness([account()]); h.panel.toggleHost(h.panel.hosts[0]); h.panel.aboutToDisappear();
+  assert.equal(h.calls.scopes.length, 0);
+  const resumed = new h.panel.constructor(); resumed.accounts = [account()]; resumed.hosts = h.panel.hosts; resumed.accountsChanged();
+  assert.deepEqual(Array.from(resumed.selectedHosts), ['first']); assert.equal(resumed.dirty(), true);
+  assert.equal(h.calls.scopes.length, 0); resumed.discardChanges(); assert.equal(h.drafts.keys('oauth-hosts/draft/').length, 0);
+});
+
+test('switching to an OAuth provider without an account cannot clear the previous provider draft', () => {
+  const h = harness([account()]); h.panel.toggleHost(h.panel.hosts[0]);
+  h.panel.publicApi = true; h.panel.keepDraft(); h.panel.accountsChanged();
+  assert.equal(h.panel.accountId, ''); assert.equal(h.drafts.keys('oauth-hosts/draft/').length, 1);
+  h.panel.publicApi = false; h.panel.accountsChanged();
+  assert.deepEqual(Array.from(h.panel.selectedHosts), ['first']); assert.equal(h.calls.scopes.length, 0);
 });

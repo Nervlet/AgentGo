@@ -1,5 +1,5 @@
-import { McpService, McpServerDraft, McpServerInfo } from '../mcp/McpService';
-import { CloudflarePatch, CloudflarePublicConfig } from '../cloudflare/CloudflareModels';
+import { DeviceMcpRuntime } from '../mcp/DeviceMcpRuntime';
+import { DeviceMcpDraft, DeviceMcpServer } from '../mcp/DeviceMcpModels';
 import { NetworkProxyMode } from '../network/NetworkProxyModels';
 import { PluginService, PluginConfigurationPatch, PluginOperationResult } from './PluginService';
 
@@ -13,21 +13,24 @@ export interface IntegrationToolArgs {
   subscriptionContent?: string;
   reuseLocalSubscription?: boolean;
   noSandbox?: boolean;
-  hostname?: string;
   clearToken?: boolean;
   node?: string;
+  transport?: string; command?: string; argumentsJson?: string;
   serverId?: string;
   name?: string;
   url?: string;
 }
 interface IntegrationTarget { id: string; name: string; }
+interface McpToolServer { id: string; name: string; transport: string; url: string; enabled: boolean;
+  hasToken: boolean; hasEnvironment: boolean; editable: boolean; revision: string; }
 /** Typed application commands are shared by UI and the MCP projection. Native forms alone accept secrets. */
 export class ApplicationIntegrations {
-  static saveMcp(draft: McpServerDraft): Promise<McpServerInfo> { return McpService.manager().save(draft); }
-  static removeMcp(serverId: string, expectedRevision: string): Promise<void> { return McpService.manager().remove(serverId, expectedRevision); }
-  static saveCloudflare(targetId: string, patch: CloudflarePatch, expectedRevision: string): Promise<CloudflarePublicConfig> {
-    return PluginService.saveCloudflare(targetId, patch, expectedRevision);
+  private static publicMcp(server: DeviceMcpServer): McpToolServer {
+    return { id: server.id, name: server.name, transport: server.transport, url: server.url, enabled: server.enabled,
+      hasToken: server.hasToken, hasEnvironment: server.hasEnvironment, editable: server.editable, revision: server.revision };
   }
+  static saveMcp(targetId: string, draft: DeviceMcpDraft): Promise<DeviceMcpServer> { return DeviceMcpRuntime.save(targetId, draft); }
+  static removeMcp(targetId: string, serverId: string, expectedRevision: string): Promise<void> { return DeviceMcpRuntime.remove(targetId, serverId, expectedRevision); }
   static installPlugin(pluginId: string, targetId: string, expectedRevision: string, operationId: string = ''): Promise<PluginOperationResult> {
     return PluginService.install(pluginId, targetId, expectedRevision, operationId);
   }
@@ -36,14 +39,14 @@ export class ApplicationIntegrations {
   }
   /** Capability validation happens before this adapter; it never accepts credential values. */
   static async execute(name: string, args: IntegrationToolArgs, operationId: string = ''): Promise<string | undefined> {
-    if (name === 'list_mcp_servers') return JSON.stringify(await McpService.manager().list());
+    if (name === 'list_mcp_servers') return JSON.stringify((await DeviceMcpRuntime.list(args.targetId!)).map(ApplicationIntegrations.publicMcp));
     if (name === 'configure_mcp_server') {
-      const server = await ApplicationIntegrations.saveMcp({ id: args.serverId, name: args.name!, url: args.url!,
+      const server = await ApplicationIntegrations.saveMcp(args.targetId!, { transport: args.transport!, command: args.command, argumentsJson: args.argumentsJson, id: args.serverId, name: args.name!, url: args.url!,
         enabled: args.enabled!, clearToken: args.clearToken, revision: args.expectedRevision });
-      return JSON.stringify({ saved: true, server, message: '已保存；新配置从下一次全局任务生效。' });
+      return JSON.stringify({ saved: true, server: ApplicationIntegrations.publicMcp(server), message: '已保存；配置从所选设备的下一轮任务生效。' });
     }
     if (name === 'remove_mcp_server') {
-      await ApplicationIntegrations.removeMcp(args.serverId!, args.expectedRevision!);
+      await ApplicationIntegrations.removeMcp(args.targetId!, args.serverId!, args.expectedRevision!);
       return JSON.stringify({ removed: true, serverId: args.serverId });
     }
     if (name === 'list_plugins') {
@@ -62,7 +65,7 @@ export class ApplicationIntegrations {
     if (name === 'configure_plugin') {
       const patch: PluginConfigurationPatch = { enabled: args.enabled, mode: args.mode as NetworkProxyMode,
         subscriptionUrl: args.subscriptionUrl, subscriptionContent: args.subscriptionContent, reuseLocalSubscription: args.reuseLocalSubscription,
-        noSandbox: args.noSandbox, hostname: args.hostname, clearToken: args.clearToken };
+        noSandbox: args.noSandbox };
       return JSON.stringify(await ApplicationIntegrations.configurePlugin(args.pluginId!, args.targetId!, patch, args.expectedRevision));
     }
     if (name === 'update_plugin_subscription') return JSON.stringify(await PluginService.update(args.pluginId!, args.targetId!, args.expectedRevision));

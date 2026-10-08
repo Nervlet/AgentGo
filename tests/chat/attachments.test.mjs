@@ -8,15 +8,15 @@ import { randomBytes } from 'node:crypto';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 const model = loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
-const shell = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceService.ets', {
+const shell = loadEts('entry/src/main/ets/features/workspace/service/WorkspaceService.ets', {
   '@kit.ArkTS': { util: {} },
   '../../../core/workspace/WorkspaceBranches': loadEts('entry/src/main/ets/core/workspace/WorkspaceBranches.ets'),
-  '../model/RemoteWorkspaceModels': loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets')
+  '../model/WorkspaceModels': loadEts('entry/src/main/ets/features/workspace/model/WorkspaceModels.ets')
 });
 const { transferAttachment } = loadEts('entry/src/main/ets/features/chat/service/AttachmentTransfer.ets', {
   '@kit.ArkTS': { util: { Base64Helper: class { encodeToStringSync(bytes) { return Buffer.from(bytes).toString('base64'); } } } },
   '../../../core/workspace/TaskAttachment': model,
-  '../../workspace/service/RemoteWorkspaceService': shell
+  '../../workspace/service/WorkspaceService': shell
 });
 const attachment = (overrides = {}) => ({ id: '11111111-1111-4111-a111-111111111111',
   name: '报告.txt', size: 3, target: 'test-machine', transferred: 3, status: 'ready', remotePath: '/home/test/.nervlet-attachments/upload.123/报告.txt', error: '', ...overrides });

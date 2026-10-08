@@ -187,6 +187,34 @@
     {
       "name": "status_error_background",
       "value": "#12BD4259"
+    },
+    {
+      "name": "settings_background",
+      "value": "#FAF9F7"
+    },
+    {
+      "name": "settings_navigation",
+      "value": "#F1F0ED"
+    },
+    {
+      "name": "settings_divider",
+      "value": "#E5E3E0"
+    },
+    {
+      "name": "settings_preview_light",
+      "value": "#FAF9F7"
+    },
+    {
+      "name": "settings_preview_dark",
+      "value": "#202125"
+    },
+    {
+      "name": "settings_preview_light_line",
+      "value": "#D5D3D0"
+    },
+    {
+      "name": "settings_preview_dark_line",
+      "value": "#4E5057"
     }
   ]
 }

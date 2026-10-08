@@ -8,7 +8,7 @@ import { AgentEventData, AgentModel, AgentMessage, AgentHistory, AgentNavigation
 import { LocalStorageRequest } from './LocalDurableStorage';
 export interface AppToolArgs extends IntegrationToolArgs, ConfigurationArgs, ApplicationSessionArgs, ApplicationWorkspaceArgs, ApplicationForkArgs {
   toolName?: string; argumentsJson?: string;
-  username?: string; port?: number; authentication?: string;
+  hostname?: string; username?: string; port?: number; authentication?: string;
   baselineName?: string; confirmed?: boolean;
   oldText?: string; newText?: string; searchContent?: boolean;
   group?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];

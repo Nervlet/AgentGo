@@ -14,8 +14,8 @@ const available=process.platform==='darwin'&&existsSync(python)&&existsSync(libr
 let compiled;
 async function probe(){
  if(!compiled)compiled=(async()=>{const dir=await mkdtemp(path.join(tmpdir(),'agentgo-download-probe-')),file=path.join(dir,'probe');
-  const files=['tests/ssh/download-probe.cpp','entry/src/main/cpp/ssh/Session.cpp','entry/src/main/cpp/ssh/Download.cpp','entry/src/main/cpp/ssh/TextFile.cpp','entry/src/main/cpp/ssh/Forwarding.cpp','entry/src/main/cpp/ssh/WebSocketTunnel.cpp','entry/src/main/cpp/ssh/TunnelSocket.cpp'];
-  const result=spawnSync('/usr/bin/clang++',['-std=c++17','-pthread','-fsanitize=address,undefined','-fno-omit-frame-pointer','-Ientry/src/main/cpp','-I'+source,'-I'+openssl+'/include',...files,library,'-L'+openssl+'/lib','-lssl','-lcrypto','-o',file],{cwd:root,encoding:'utf8'});
+  const files=['tests/ssh/download-probe.cpp','entry/src/main/cpp/ssh/Session.cpp','entry/src/main/cpp/ssh/Download.cpp','entry/src/main/cpp/ssh/TextFile.cpp','entry/src/main/cpp/ssh/Forwarding.cpp'];
+  const result=spawnSync('/usr/bin/clang++',['-std=c++17','-pthread','-fsanitize=address,undefined','-fno-omit-frame-pointer','-Ientry/src/main/cpp','-I'+source,'-I'+openssl+'/include',...files,library,'-L'+openssl+'/lib','-lcrypto','-o',file],{cwd:root,encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);return{dir,file};})();return compiled;
 }
 test.after(async()=>{if(compiled){const p=await compiled;await rm(p.dir,{recursive:true,force:true});}});

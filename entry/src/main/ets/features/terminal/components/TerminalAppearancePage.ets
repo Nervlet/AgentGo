@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSection } from '../../settings/components/SettingsSection';
 import {
   TerminalPreferences, TerminalFontChoice, TerminalFontId, TERMINAL_FONT_CHOICES,
@@ -13,6 +14,7 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 @Component
 export struct TerminalAppearancePage {
+  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @Prop preferences: TerminalPreferences = defaultTerminalPreferences();
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
@@ -172,49 +174,69 @@ export struct TerminalAppearancePage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
+  @Builder private themePreview(theme: AppTheme) {
+    Row() {
+      Column({ space: 7 }) {
+        Rect().width('64%').height(4).fill(this.accent).borderRadius(2)
+        Rect().width('64%').height(3).fill(theme === 'dark' ? $r('app.color.settings_preview_dark_line') : $r('app.color.settings_preview_light_line')).borderRadius(2)
+      }.width('30%').height(64).padding({ top: 12 }).alignItems(HorizontalAlign.Center)
+      Column({ space: 7 }) {
+        Rect().width('56%').height(5).fill(theme === 'dark' || theme === 'system' ? $r('app.color.settings_preview_light') : $r('app.color.settings_preview_dark')).borderRadius(2)
+        Rect().width('88%').height(3).fill(theme === 'dark' || theme === 'system' ? $r('app.color.settings_preview_dark_line') : $r('app.color.settings_preview_light_line')).borderRadius(2)
+        Rect().width('88%').height(3).fill(theme === 'dark' || theme === 'system' ? $r('app.color.settings_preview_dark_line') : $r('app.color.settings_preview_light_line')).borderRadius(2)
+      }.layoutWeight(1).height(64).padding({ top: 12, left: 8 }).alignItems(HorizontalAlign.Start)
+        .backgroundColor(theme === 'system' || theme === 'dark' ? $r('app.color.settings_preview_dark') : $r('app.color.settings_preview_light'))
+    }.width('100%').height(64).clip(true).borderRadius(ComponentMetrics.chipRadius)
+      .backgroundColor(theme === 'dark' ? $r('app.color.settings_preview_dark') : $r('app.color.settings_preview_light'))
+      .accessibilityLevel('no-hide-descendants')
+  }
   @Builder private themeOption(theme: AppTheme, title: string) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 6 }) {
-        WorkbenchIcon({ name: theme === 'system' ? 'layout' : theme === 'light' ? 'sun' : 'moon', iconSize: 16,
-          color: this.appearance.theme === theme ? this.accent : $r('app.color.text_secondary') })
-        Text(title).fontSize(12).maxLines(2).fontColor(this.appearance.theme === theme ? this.accent : $r('app.color.text_primary'))
-      }.justifyContent(FlexAlign.Center)
-    }.id('app-theme-' + theme).layoutWeight(1).height(48).padding(0).borderRadius(9)
-      .backgroundColor(this.appearance.theme === theme ? this.accentBackground : $r('app.color.raised_background'))
+      Column({ space: ComponentMetrics.spaceSm }) {
+        this.themePreview(theme)
+        Row({ space: ComponentMetrics.spaceXs }) {
+          Text(title).fontSize(ComponentMetrics.typeCaption).maxLines(2).fontColor($r('app.color.text_primary'))
+          if (this.appearance.theme === theme) WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accent })
+        }.constraintSize({ minHeight: 24 }).justifyContent(FlexAlign.Center)
+      }.width('100%').padding(ComponentMetrics.spaceSm)
+    }.id('app-theme-' + theme).layoutWeight(1).padding(0).borderRadius(ComponentMetrics.controlRadius)
+      .border({ width: 1, color: this.appearance.theme === theme ? this.accent : $r('app.color.settings_divider') })
+      .backgroundColor(this.appearance.theme === theme ? this.accentBackground : Color.Transparent)
       .accessibilityText(title + (this.appearance.theme === theme ? '，已选中' : ''))
       .onClick(() => this.changeAppearance(theme, this.appearance.accent, this.appearance.fontSize))
   }
   @Builder private accentOption(accent: AppAccent, label: string) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 6 }) {
-        Circle().width(16).height(16).fill(appAccentColor(accent, this.dark))
-        Text(label).fontSize(12).fontColor($r('app.color.text_primary'))
-        if (this.appearance.accent === accent) WorkbenchIcon({ name: 'check', iconSize: 14, color: this.accent })
-      }.justifyContent(FlexAlign.Center)
-    }.id('app-accent-' + accent).layoutWeight(1).height(44).padding(0).borderRadius(8)
-      .backgroundColor(this.appearance.accent === accent ? this.accentBackground : Color.Transparent)
+      Stack() {
+        Circle().width(24).height(24).fill(appAccentColor(accent, this.dark))
+        if (this.appearance.accent === accent) WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accentContent })
+      }
+    }.id('app-accent-' + accent).width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
+      .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
       .accessibilityText(label + (this.appearance.accent === accent ? '，已选中' : ''))
       .onClick(() => this.changeAppearance(this.appearance.theme, accent, this.appearance.fontSize))
   }
   @Builder private appControls() {
-    this.zoomControls()
     Column({ space: 16 }) {
-      Text('主题与颜色').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text('配色').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       Row({ space: 8 }) {
         this.themeOption('system', '跟随系统')
         this.themeOption('light', '浅色')
         this.themeOption('dark', '深色')
       }.width('100%')
-      Text('强调色').fontSize(12).fontColor($r('app.color.text_secondary'))
-      Row({ space: 8 }) { this.accentOption('blue', '蓝色'); this.accentOption('green', '绿色'); this.accentOption('violet', '紫色') }.width('100%')
-    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+      Row() {
+        Text('强调色').fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        this.accentOption('violet', '紫色'); this.accentOption('blue', '蓝色'); this.accentOption('green', '绿色')
+      }.width('100%').padding({ top: ComponentMetrics.spaceMd })
+    }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
+    this.zoomControls()
     Column({ space: 8 }) {
       Row() {
         Text('界面文字大小').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
         Text(this.appearance.fontSize.toString()).fontSize(13).fontColor(this.accent)
       }.width('100%')
-      Text('仅调整文字大小。要让文字、按钮、图标和布局一起变化，请使用上方的界面缩放。').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Text('单独调整文字，不改变控件大小。').fontSize(12).fontColor($r('app.color.text_secondary'))
       Slider({ value: this.appearance.fontSize, min: MIN_APP_FONT_SIZE, max: MAX_APP_FONT_SIZE, step: 1 }).id('app-font-size-slider')
         .width('100%').height(44).selectedColor(this.accent).blockColor(this.accent).trackColor($r('app.color.selected_background'))
         .accessibilityText('界面文字大小，' + MIN_APP_FONT_SIZE + ' 到 ' + MAX_APP_FONT_SIZE)
@@ -227,21 +249,23 @@ export struct TerminalAppearancePage {
         .fontSize(13).fontColor($r('app.color.text_secondary')).backgroundColor(Color.Transparent)
         .enabled(this.appearance.fontSize !== 14)
         .onClick(() => this.changeAppearance(this.appearance.theme, this.appearance.accent, 14))
-    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
   @Builder private zoomControls() {
     Column({ space: 8 }) {
       Text('界面缩放').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('在主界面双指捏合或张开，整体缩放文字、图标、按钮和布局。终端内的手势仅调整终端字号。')
+      Text('主界面可用双指缩放；终端内手势仅调整终端字号。')
         .fontSize(12).fontColor($r('app.color.text_secondary'))
       Row({ space: 12 }) {
         Button('−', { type: ButtonType.Normal }).id('app-zoom-out').width(44).height(44)
+          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).borderRadius(ComponentMetrics.controlRadius)
           .accessibilityText('缩小界面').enabled(this.zoomAvailable && this.zoomPercent > MIN_APP_ZOOM)
           .onClick(() => this.changeZoom(this.zoomPercent - APP_ZOOM_STEP))
         Text(this.zoomPercent + '%').id('app-zoom-percent').fontSize(17).fontColor(this.accent)
           .textAlign(TextAlign.Center).layoutWeight(1).accessibilityText('界面缩放 ' + this.zoomPercent + '%')
         Button('+', { type: ButtonType.Normal }).id('app-zoom-in').width(44).height(44)
+          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).borderRadius(ComponentMetrics.controlRadius)
           .accessibilityText('放大界面').enabled(this.zoomAvailable && this.zoomPercent < MAX_APP_ZOOM)
           .onClick(() => this.changeZoom(this.zoomPercent + APP_ZOOM_STEP))
       }.width('100%')
@@ -254,8 +278,8 @@ export struct TerminalAppearancePage {
         Button('重试保存', { type: ButtonType.Normal }).height(44).enabled(this.zoomAvailable)
           .onClick(() => this.changeZoom(this.zoomPercent))
       }
-    }.width('100%').padding(16).borderRadius(14).backgroundColor($r('app.color.panel_background'))
-      .border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
   @Builder private livePreview() {
     Column({ space: 18 }) {
@@ -269,23 +293,15 @@ export struct TerminalAppearancePage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: 'App 外观', description: '更改立即生效，并自动保存。', backVisible: this.rootBackVisible, onBack: this.onClose })
+      SettingsHeader({ title: 'App 外观', backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
-        Column({ space: 16 }) {
-          GridRow({ columns: 12, gutter: 16 }) {
-            GridCol({ span: this.viewportWidth >= 720 ? 7 : 12 }) {
-              Column({ space: 16 }) {
-                this.appControls()
-                SettingsSection({ title: '终端字体', body: () => { this.preferencesControls(); } })
-              }.width('100%')
-            }
-            GridCol({ span: this.viewportWidth >= 720 ? 5 : 12 }) {
-              SettingsSection({ title: '实时预览', body: () => { this.livePreview(); } })
-            }
-          }.width('100%')
+        Column({ space: ComponentMetrics.spaceXl }) {
+          this.appControls()
+          SettingsSection({ title: '终端字体', body: () => { this.preferencesControls(); } })
+          SettingsSection({ title: '实时预览', body: () => { this.livePreview(); } })
           if (this.error) Text(this.error).fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
-        }.width('100%').constraintSize({ maxWidth: 1100 }).padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
+        }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
       }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
-    }.id('terminal-appearance-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+    }.id('terminal-appearance-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }
 }

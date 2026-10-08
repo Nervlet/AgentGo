@@ -2,7 +2,7 @@ import { PortForwardingPane } from '../../workspace/components/PortForwardingPan
 import { ApplicationWorkspace } from '../../../core/application/ApplicationWorkspace';
 import { PortForwardPanelState } from '../../workspace/model/PortForwardPanelState';
 import { CredentialInfo } from '../../../core/credentials/Credential';
-import { RemoteWorkspacePane } from '../../workspace/components/RemoteWorkspacePane';
+import { WorkspacePane } from '../../workspace/components/WorkspacePane';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { TerminalPane } from '../../terminal/components/TerminalPane';
 import { TerminalActionsMenu } from '../../terminal/components/TerminalActionsMenu';
@@ -11,10 +11,10 @@ import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, to
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { WorkbenchLayoutAction, fullscreenToolInsets, fullscreenTerminalInsets, FULLSCREEN_TOOL_ACTION_HEIGHT } from '../../../app/navigation/WorkbenchLayout';
-import { SshRuntime } from '../../../core/ssh/SshRuntime';
+import { TerminalRuntime } from '../../../core/workspace/TerminalRuntime';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 
-// Layout and tabs only. SSH lifetime is owned by SshSessionManager.
+// Layout and tabs only. TerminalRuntime owns connections independently of views.
 @Component
 export struct ToolWorkspacePane {
   @StorageProp('appAccentColor') private accent: string = '#4B78E6';
@@ -24,7 +24,7 @@ export struct ToolWorkspacePane {
   @Prop credentials: CredentialInfo[] = [];
   @ObjectLink portForwardDrafts: PortForwardPanelState;
   workspaceActions?: ApplicationWorkspace;
-  @Prop host: HostProfile;
+  @Prop host: HostProfile | undefined = undefined;
   @Prop paneVisible: boolean = true;
   @Prop terminalFocusTarget: string = '';
   @Prop terminalFocusRequest: number = 0;
@@ -79,7 +79,7 @@ export struct ToolWorkspacePane {
   private onWorkspaceChanged(): void {
     if (this.activeKind() === 'terminal') {
       this.activeTerminalStateId = rememberedTerminalId(this.workspace);
-      this.activeTerminalPhase = SshRuntime.manager().state(this.activeTerminalStateId).phase;
+      this.activeTerminalPhase = TerminalRuntime.manager(this.host).state(this.activeTerminalStateId).phase;
     }
     if (this.pendingCloseId && !this.workspace.tabs.some((tab: ToolSession) => tab.id === this.pendingCloseId)) this.pendingCloseId = '';
     if (this.lastTerminalTabSelection !== this.workspace.activeTabId) {
@@ -112,9 +112,6 @@ export struct ToolWorkspacePane {
     if (kind === 'tree') {
       return 'tree';
     }
-    if (kind === 'file') {
-      return 'file';
-    }
     return 'terminal';
   }
 
@@ -132,7 +129,7 @@ export struct ToolWorkspacePane {
   }
 
   private railEntries(): ToolRailEntry[] {
-    return toolRailEntries();
+    return toolRailEntries().filter((entry: ToolRailEntry) => !!this.host || entry.kind !== 'ports');
   }
 
   private toolLabel(entry: ToolRailEntry): string {
@@ -144,7 +141,7 @@ export struct ToolWorkspacePane {
   private toolTabWidth(): number { return this.paneWidth >= 440 ? 72 : 44; }
 
   private railEntrySelected(entry: ToolRailEntry): boolean {
-    return entry.kind === this.activeKind() || (entry.kind === 'tree' && this.activeKind() === 'file');
+    return entry.kind === this.activeKind();
   }
 
   private openRailEntry(entry: ToolRailEntry): void {
@@ -155,7 +152,7 @@ export struct ToolWorkspacePane {
   private requestCloseTerminal(id: string): void {
     const tab = this.workspace.tabs.find((item: ToolSession) => item.id === id && item.kind === 'terminal');
     if (!tab) return;
-    const state = SshRuntime.manager().state(id);
+    const state = TerminalRuntime.manager(this.host).state(id);
     if (state.phase !== 'ready') { this.onClose(id); return; }
     this.pendingCloseId = id; this.pendingCloseLabel = tab.label; this.pendingCloseGeneration = state.generation; this.pendingCloseChanged = false;
   }
@@ -165,7 +162,7 @@ export struct ToolWorkspacePane {
     if (!id) return;
     const tab = this.workspace.tabs.find((item: ToolSession) => item.id === id && item.kind === 'terminal');
     if (!tab) { this.pendingCloseId = ''; return; }
-    const state = SshRuntime.manager().state(id);
+    const state = TerminalRuntime.manager(this.host).state(id);
     // A reconnect while this confirmation was open requires a fresh decision.
     if (state.phase === 'ready' && state.generation !== this.pendingCloseGeneration) {
       this.pendingCloseGeneration = state.generation; this.pendingCloseChanged = true; return;
@@ -174,7 +171,7 @@ export struct ToolWorkspacePane {
   }
 
   private terminalStatusLabel(): string {
-    if (this.host.removed) return '连接已移除';
+    if (this.host?.removed) return '连接已移除';
     if (this.activeTerminalPhase === 'ready') return '已连接';
     if (this.activeTerminalPhase === 'connecting') return '正在连接';
     if (this.activeTerminalPhase === 'auth' || this.activeTerminalPhase === 'verify') return '等待认证';
@@ -187,7 +184,7 @@ export struct ToolWorkspacePane {
     Column({ space: 4 }) {
       Text('关闭 ' + this.pendingCloseLabel + '？').fontSize(13).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
-      Text(this.pendingCloseChanged ? '终端刚刚重新连接，请再确认是否断开并关闭。' : 'SSH 连接会断开，远程运行中的命令可能中断。').fontSize(12)
+      Text(this.pendingCloseChanged ? '终端刚刚重新连接，请再确认是否断开并关闭。' : (this.host ? 'SSH 连接会断开，远程运行中的命令可能中断。' : '此终端及其中运行的命令会停止，工作文件仍保留。')).fontSize(12)
         .fontColor($r('app.color.text_secondary')).width('100%')
       Row({ space: 6 }) {
         Button('保留终端', { type: ButtonType.Normal }).id('terminal-close-cancel').height(44).layoutWeight(1)
@@ -203,7 +200,7 @@ export struct ToolWorkspacePane {
 
   @Builder
   private terminalMenu(tab: ToolSession) {
-    TerminalActionsMenu(tab.id, this.host.name, this.workspace.directory)
+    TerminalActionsMenu(tab.id, this.host?.name ?? '本机 Linux', this.workspace.directory, this.host)
   }
 
   @Builder
@@ -213,7 +210,7 @@ export struct ToolWorkspacePane {
         Row({ space: 4 }) {
           if (tab.id === this.activeTerminalStateId && tab.id === this.workspace.activeTabId) {
             Column().width(6).height(6).borderRadius(3)
-              .backgroundColor(!this.host.removed && this.activeTerminalPhase === 'ready' ? $r('app.color.success_color') : $r('app.color.text_muted'))
+              .backgroundColor(!this.host?.removed && this.activeTerminalPhase === 'ready' ? $r('app.color.success_color') : $r('app.color.text_muted'))
           }
           Text(tab.label).fontSize(12).layoutWeight(1)
             .fontColor(tab.id === this.workspace.activeTabId ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
@@ -286,7 +283,7 @@ export struct ToolWorkspacePane {
       Button({ type: ButtonType.Normal }) {
         WorkbenchIcon({ name: 'plus', iconSize: 18, color: $r('app.color.text_secondary') })
       }.id('terminal-add-session').width(44).height(44).padding(0).borderRadius(0)
-        .backgroundColor(Color.Transparent).accessibilityText('新建终端').enabled(!this.host.removed)
+        .backgroundColor(Color.Transparent).accessibilityText('新建终端').enabled(!this.host?.removed)
         .onClick((): void => this.onAdd('terminal'))
       if (this.railHidden) this.returnToChatButton()
     }.id('terminal-session-bar').width('100%').height(44)
@@ -298,8 +295,8 @@ export struct ToolWorkspacePane {
     if (this.terminalSessions().length === 0) {
       Column({ space: 10 }) {
         WorkbenchIcon({ name: 'terminal', iconSize: 25, color: $r('app.color.text_muted') })
-        Text(this.host.removed ? '连接已移除' : '还没有打开的终端').fontSize(14).fontColor($r('app.color.text_primary'))
-        if (!this.host.removed) {
+        Text(this.host?.removed ? '连接已移除' : '还没有打开的终端').fontSize(14).fontColor($r('app.color.text_primary'))
+        if (!this.host?.removed) {
           Button({ type: ButtonType.Normal }) {
             ActionLabel({ label: '新建终端', icon: 'plus' })
           }.id('terminal-create-first').height(44).fontSize(13)
@@ -371,7 +368,7 @@ export struct ToolWorkspacePane {
     Stack() {
       SafeAreaPaint({ coverTop: true })
       // This paint sits outside the clipped tool content, so the terminal stays continuous through the bottom inset.
-      if (this.activeKind() === 'terminal' && (this.activeTerminalPhase === 'ready' || this.host.removed)) {
+      if (this.activeKind() === 'terminal' && (this.activeTerminalPhase === 'ready' || this.host?.removed)) {
         SafeAreaPaint({ paintColor: $r('app.color.terminal_background') })
       }
       Column() {
@@ -382,12 +379,12 @@ export struct ToolWorkspacePane {
           // Keep the terminal mounted and fill the viewport; the fullscreen exit control floats above it.
           Column() { this.terminalContent() }.width('100%').height('100%')
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
-          RemoteWorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host,
+          WorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host,
             kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal' && this.activeKind() !== 'ports',
             topReserved: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 96 : 0,
             onManageCredentials: this.onManageWorkspaceCredentials })
             .width('100%').height('100%').visibility(this.activeKind() === 'terminal' || this.activeKind() === 'ports' ? Visibility.Hidden : Visibility.Visible)
-          PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts, actions: this.workspaceActions,
+          if (this.host) PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts, actions: this.workspaceActions,
             backRequest: this.portForwardDrafts.backRequest, onReturnChat: this.onReturnChat })
             .width('100%').height('100%')
             .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 44 : 0 })

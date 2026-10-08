@@ -7,9 +7,9 @@ const util = {
   TextDecoder: class { static create(label, options) { const decoder = new TextDecoder(label, options); return { decodeToString: b => decoder.decode(b) }; } },
   Base64Helper: class { decodeSync(s) { return new Uint8Array(Buffer.from(s, 'base64')); } }
 };
-const models = loadEts('entry/src/main/ets/features/workspace/model/RemoteWorkspaceModels.ets');
+const models = loadEts('entry/src/main/ets/features/workspace/model/WorkspaceModels.ets');
 const editing = loadEts('entry/src/main/ets/features/workspace/service/RemoteTextFileService.ets', { '@kit.ArkTS': { util } });
-const { RemoteWorkspaceController: Controller } = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceController.ets', { '../model/RemoteWorkspaceModels': models });
+const { WorkspaceController: Controller } = loadEts('entry/src/main/ets/features/workspace/service/WorkspaceController.ets', { '../model/WorkspaceModels': models });
 const host = { id: 'host', hostname: 'remote', username: 'user', port: 22 };
 const reply = (text = 'old', revision = 'a'.repeat(64)) => ({ stdout: revision + '\n' + Buffer.from(text).toString('base64'), stderr: '', exitCode: 0 });
 function transport(result = reply()) {
@@ -78,7 +78,7 @@ test('separate SFTP authentication, cancellation and stale connection callbacks 
 });
 
 function controller(editor = {}, preference = undefined) {
-  const service = { file: async path => ({ path, text: 'old', size: 3, binary: false, truncated: false }),
+  const service = {selectDirectory:()=>false, file: async path => ({ path, text: 'old', size: 3, binary: false, truncated: false }),
     list: async path => ({ path: '/repo' + (path ? '/' + path : ''), entries: [], more: false }), status: async () => ({ root: '/repo', branch: 'main', changes: [] }) };
   return new Controller(service, { cancel() {}, read: async () => ({ text: 'old', revision: 'a'.repeat(64), size: 3 }),
     save: async (_p, _r, text) => ({ text, revision: 'b'.repeat(64), size: text.length }), ...editor }, undefined, preference);
@@ -170,8 +170,8 @@ test('late TextArea callbacks and reads cannot reopen an editor or contaminate a
 });
 
 test('system back dismisses discard confirmation first, and edit capacity refusal leaves preview intact', async () => {
-  const c = await opened(); c.updateFileDraft('mine'); assert.equal(c.back('file'), true); assert.equal(c.view.edit.discardPending, true);
-  assert.equal(c.back('file'), true); assert.equal(c.view.edit.discardPending, false); assert.equal(c.view.edit.text, 'mine');
+  const c = await opened(); c.updateFileDraft('mine'); assert.equal(c.back('tree'), true); assert.equal(c.view.edit.discardPending, true);
+  assert.equal(c.back('tree'), true); assert.equal(c.view.edit.discardPending, false); assert.equal(c.view.edit.text, 'mine');
   c.finishEditing(); c.discardAndContinue(); await c.openFile('file'); c.canEdit = () => false; await c.beginEditing();
   assert.equal(c.view.edit.open, false); assert.equal(c.view.filePath, 'file'); assert.match(c.view.edit.error, /8/);
 });
@@ -181,12 +181,13 @@ test('runtime retains eight editing workspaces through eviction/pause and cancel
   class Connection { close() {} }
   class Service { async file(path) { return { path, text: 'old', size: 3, binary: false, truncated: false }; } }
   class Editor { state = { requiresInteraction: false }; cancel() { cancellations++; } async read() { return { text: 'old', revision: 'r', size: 3 }; } async save() { saves++; } }
-  const { RemoteWorkspaceRuntime: R } = loadEts('entry/src/main/ets/features/workspace/service/RemoteWorkspaceRuntime.ets', {
+  const { WorkspaceRuntime: R } = loadEts('entry/src/main/ets/features/workspace/service/WorkspaceRuntime.ets', {
     '../../../core/ssh/SshCommandSession': { SshCommandSession: Connection }, '../../../core/ssh/SshExecChannel': { SshExecChannel: class {} },
     '../../../core/ssh/SshCore': { nativeSshDataTransport: () => ({}) }, '../../../core/ssh/KnownHostsStore': { KnownHostsStore: class {} },
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { configure() {}, connections() { return {}; } } },
-    './RemoteWorkspaceService': { RemoteWorkspaceService: Service }, './RemoteTextFileService': { RemoteTextFileService: Editor },
-    './RemoteWorkspaceController': { RemoteWorkspaceController: Controller }, './DeviceDownloadFiles': { DeviceDownloadFiles: class {} },
+    './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'./LinuxWorkspaceConnection':{LinuxWorkspaceConnection:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
+  './WorkspaceService': { WorkspaceService: Service }, './RemoteTextFileService': { RemoteTextFileService: Editor },
+    './WorkspaceController': { WorkspaceController: Controller }, './DeviceDownloadFiles': { DeviceDownloadFiles: class {} },
     './RemoteEditorPreferences': { RemoteEditorPreferences: class { accepted() { return false; } accept() {} } },
     './RemoteFileDownload': { RemoteFileDownload: class { cancel() {} dispose() {} snapshot() { return { busy: false }; } } }
   });

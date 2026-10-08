@@ -16,8 +16,8 @@ let compiled;
 async function probe() {
   if (!compiled) compiled = (async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'agentgo-edit-probe-')), file = path.join(dir, 'probe');
-    const files = ['tests/ssh/text-file-probe.cpp', ...['Session', 'Download', 'TextFile', 'Forwarding', 'WebSocketTunnel', 'TunnelSocket'].map(n => 'entry/src/main/cpp/ssh/' + n + '.cpp')];
-    const r = spawnSync('/usr/bin/clang++', ['-std=c++17', '-pthread', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-Ientry/src/main/cpp', '-I' + source, '-I' + openssl + '/include', ...files, library, '-L' + openssl + '/lib', '-lssl', '-lcrypto', '-o', file], { cwd: root, encoding: 'utf8' });
+    const files = ['tests/ssh/text-file-probe.cpp', ...['Session', 'Download', 'TextFile', 'Forwarding'].map(n => 'entry/src/main/cpp/ssh/' + n + '.cpp')];
+    const r = spawnSync('/usr/bin/clang++', ['-std=c++17', '-pthread', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-Ientry/src/main/cpp', '-I' + source, '-I' + openssl + '/include', ...files, library, '-L' + openssl + '/lib', '-lcrypto', '-o', file], { cwd: root, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr); return { dir, file };
   })();
   return compiled;

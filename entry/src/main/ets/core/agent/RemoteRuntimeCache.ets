@@ -42,8 +42,9 @@ export class RemoteRuntimeCache {
   private directory: string;
   private cancelled: () => boolean;
   private progress: (message: string) => void;
-  constructor(context: common.UIAbilityContext, cancelled: () => boolean, progress: (message: string) => void) {
-    this.directory = context.cacheDir + '/remote-runtime'; this.cancelled = cancelled; this.progress = progress;
+  constructor(context: common.UIAbilityContext, cancelled: () => boolean, progress: (message: string) => void,
+    cacheName: 'remote-runtime' | 'linux-runtime' = 'remote-runtime') {
+    this.directory = context.cacheDir + '/' + cacheName; this.cancelled = cancelled; this.progress = progress;
   }
   private check(): void { if (this.cancelled()) throw new Error('连接已暂停，返回 App 后自动继续'); }
   private prepareDirectory(): void {

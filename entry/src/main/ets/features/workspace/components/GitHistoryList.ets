@@ -1,4 +1,4 @@
-import { GitCommit, GitGraphRow } from '../model/RemoteWorkspaceModels';
+import { GitCommit, GitGraphRow } from '../model/WorkspaceModels';
 import { GitRefLabel, gitRefLabels, gitCommitDate, gitHistoryRowHeight } from '../model/GitHistoryPresentation';
 import { gitGraphWidth } from '../model/GitGraphLayout';
 import { WorkspaceListData } from '../model/WorkspaceListData';

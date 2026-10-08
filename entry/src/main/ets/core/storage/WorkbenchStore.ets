@@ -152,17 +152,16 @@ function validDeletion(value: TaskDeletion, global: boolean): boolean {
 
 function validTool(tool: ToolSession): boolean {
   return !!tool && typeof tool.id === 'string' && tool.id.length > 0 &&
-    (tool.kind === 'terminal' || tool.kind === 'diff' || tool.kind === 'git' || tool.kind === 'tree' || tool.kind === 'file' || tool.kind === 'ports') &&
-    typeof tool.label === 'string' && typeof tool.input === 'string' &&
-    typeof tool.output === 'string' && typeof tool.filePath === 'string';
+    (tool.kind === 'terminal' || tool.kind === 'diff' || tool.kind === 'git' || tool.kind === 'tree' || tool.kind === 'ports') &&
+    typeof tool.label === 'string';
 }
 
 function validWorkspace(workspace: ProjectWorkspace, hosts: HostProfile[]): boolean {
   return !!workspace && typeof workspace.id === 'string' &&
     typeof workspace.hostId === 'string' && typeof workspace.directory === 'string' &&
     workspace.id === workspaceKey(workspace.hostId, workspace.directory) &&
-    hosts.some((host: HostProfile) => host.id === workspace.hostId) &&
     Array.isArray(workspace.tabs) && workspace.tabs.every((tool: ToolSession) => validTool(tool)) &&
+    (workspace.hostId === '' ? workspace.directory === '/workspace' && workspace.tabs.every((tool: ToolSession) => tool.kind !== 'ports') : hosts.some((host: HostProfile) => host.id === workspace.hostId)) &&
     typeof workspace.activeTabId === 'string' &&
     (workspace.toolsVisible === undefined || typeof workspace.toolsVisible === 'boolean') &&
     (workspace.activeTabId === '' || workspace.activeTabId === TERMINAL_GROUP_ID ||
@@ -286,8 +285,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
   const workspaces: ProjectWorkspace[] = state.workspaces.map((workspace: ProjectWorkspace): ProjectWorkspace => {
     const tabs: ToolSession[] = workspace.tabs.map((tool: ToolSession): ToolSession => {
       return {
-        id: tool.id, kind: tool.kind, label: tool.label, input: tool.input,
-        output: tool.output, filePath: tool.filePath
+        id: tool.id, kind: tool.kind, label: tool.label
       };
     });
     return {

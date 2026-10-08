@@ -29,7 +29,7 @@ function harness(options={}) {
 }
 const b64=text=>Buffer.from(text).toString('base64');
 test('text editing selects the SFTP mode and retains normal trust, input framing and completion checks',async()=>{
- const h=harness();await h.channel.openTextFile(host,'~/repo');assert.deepEqual(h.calls.created,[['edit','example.test',22,'~/repo',host.id]]);
+ const h=harness();await h.channel.openTextFile(host,'~/repo');assert.deepEqual(h.calls.created,[['edit','example.test',22,'~/repo']]);
  await h.tick({phase:'verify'});assert.equal(h.calls.trusted.length,1);await h.tick({phase:'ready'});
  await h.channel.send('\n4\nfile');await h.channel.finishInput();assert.equal(h.calls.eof,1);
  const response='a'.repeat(64)+'\nb2xk';await h.tick({phase:'closed',exitCode:0,stdoutBase64:b64(response)});
@@ -41,7 +41,7 @@ test('empty writes stay no-ops instead of depending on an empty encodeInto resul
 });
 test('download streams raw bytes without text capture, and waits for the sink before completing',async()=>{
  let release;const blocks=[],h=harness({binary:async bytes=>{blocks.push(Buffer.from(bytes));await new Promise(r=>release=r);}});
- await h.channel.openDownload(host,'/空 格\n$(literal).bin');assert.equal(h.calls.created[0][0],'download');assert.equal(h.calls.created[0].at(-1),host.id);
+ await h.channel.openDownload(host,'/空 格\n$(literal).bin');assert.equal(h.calls.created[0][0],'download');assert.deepEqual(h.calls.created[0],['download','example.test',22,'/空 格\n$(literal).bin']);
  const bytes=Buffer.from([0,255,128,240,159,10]);await h.tick({phase:'closed',exitCode:0,totalBytes:bytes.length,stdoutBase64:b64(bytes)});
  let completed=false;h.channel.done.then(()=>completed=true);await flush();assert.equal(completed,false);assert.equal(h.calls.closed,0);
  const polls=h.calls.polls;await h.tick({phase:'closed',exitCode:0});assert.equal(h.calls.polls,polls);

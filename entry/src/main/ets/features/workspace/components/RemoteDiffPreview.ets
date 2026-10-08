@@ -1,4 +1,4 @@
-import { DiffLine } from '../model/RemoteWorkspaceModels';
+import { DiffLine } from '../model/WorkspaceModels';
 import { RemoteCodeView } from './RemoteCodeView';
 import { RemoteReadState } from './RemoteReadState';
 

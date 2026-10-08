@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
-import { StandardSavePreference } from './RemoteWorkspaceController';
+import { StandardSavePreference } from './WorkspaceController';
 
 const MAX_BYTES = 4096;
 interface RemoteEditorPreferenceFile { standardSaveAccepted?: boolean; }

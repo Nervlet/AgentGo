@@ -5,17 +5,15 @@ export struct SettingsSection {
   @Prop description: string = '';
   @BuilderParam body: () => void;
   build() {
-    Column({ space: 12 }) {
+    Column({ space: ComponentMetrics.spaceLg }) {
       if (this.title) {
         Column({ space: 4 }) {
-          Text(this.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text(this.title).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           if (this.description) Text(this.description).fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
-        }.width('100%').alignItems(HorizontalAlign.Start)
+        }.width('100%').padding({ bottom: ComponentMetrics.spaceMd }).alignItems(HorizontalAlign.Start)
+          .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
       }
       this.body()
-    }.width('100%').padding(14).borderRadius(ComponentMetrics.surfaceRadius)
-      .border({ width: 0.5, radius: ComponentMetrics.surfaceRadius, color: $r('app.color.component_border') })
-      .backgroundColor($r('app.color.component_surface'))
-      .alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
   }
 }

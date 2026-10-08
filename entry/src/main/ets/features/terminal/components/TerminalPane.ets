@@ -13,6 +13,7 @@ import { PinchTouchTracker } from '../../../shared/model/PinchTracker';
 import { TerminalViewStateStore } from '../service/TerminalViewStateStore';
 import { validateTerminalLink, openTerminalLink, copyTerminalLink } from '../service/TerminalLinkService';
 import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
+import { TerminalRuntime } from '../../../core/workspace/TerminalRuntime';
 import { SshRuntime } from '../../../core/ssh/SshRuntime';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { TerminalListener } from '../../../core/ssh/SshSessionManager';
@@ -28,7 +29,7 @@ interface TerminalAppearanceResult {
 
 @Component
 export struct TerminalPane {
-  @Prop @Watch('onHostChanged') host: HostProfile;
+  @Prop @Watch('onHostChanged') host: HostProfile | undefined = undefined;
   @Prop sessionId: string = '';
   @Prop directory: string = '';
   @Prop showStatusBar: boolean = true;
@@ -68,7 +69,7 @@ export struct TerminalPane {
 
   aboutToAppear(): void {
     this.active = true;
-    const manager = SshRuntime.manager();
+    const manager = TerminalRuntime.manager(this.host);
     this.state = manager.state(this.sessionId);
     this.historyAvailable = manager.history(this.sessionId).length > 0;
     this.onStateChanged(this.sessionId, this.state);
@@ -86,13 +87,13 @@ export struct TerminalPane {
         if (this.webReady) this.javascript('window.terminalApi?.reset(' + state.generation + ')');
       }
       if (output) this.historyAvailable = true;
-      if (generationChanged && this.host.removed && this.webReady) this.restoreHistory();
+      if (generationChanged && this.host?.removed && this.webReady) this.restoreHistory();
       if (output && this.webReady) this.write(output);
       this.scheduleTerminalFocus();
     };
     manager.subscribe(this.sessionId, this.listener);
     this.ensureConnection();
-    this.bridge.setInputHandler((data: string) => { if (this.visibleInWorkspace && !this.host.removed) manager.write(this.sessionId, data); });
+    this.bridge.setInputHandler((data: string) => { if (this.visibleInWorkspace && !this.host?.removed) manager.write(this.sessionId, data); });
     this.bridge.setResizeHandler((columns: number, rows: number) => { if (this.visibleInWorkspace) manager.resize(this.sessionId, columns, rows); });
     this.bridge.setViewportHandler((value: string) => {
       TerminalViewStateStore.saveJson(this.sessionId, this.state.generation, value);
@@ -123,8 +124,8 @@ export struct TerminalPane {
     this.finishFontPinch(); this.fontFrame.cancel();
     this.active = false;
     this.finishFocusRequest();
-    SshRuntime.manager().setViewVisible(this.sessionId, false);
-    if (this.listener) SshRuntime.manager().unsubscribe(this.sessionId, this.listener);
+    TerminalRuntime.manager(this.host).setViewVisible(this.sessionId, false);
+    if (this.listener) TerminalRuntime.manager(this.host).unsubscribe(this.sessionId, this.listener);
     this.listener = undefined; this.webReady = false; this.webPainted = false;
     this.bridge.setRenderedHandler(() => {}); this.bridge.setAppearanceHandler(() => {});
     this.bridge.setInputHandler(() => {}); this.bridge.setResizeHandler(() => {}); this.bridge.setReadyHandler(() => {});
@@ -140,26 +141,26 @@ export struct TerminalPane {
 
   private ensureConnection(): void {
     if (!this.active) return;
-    const manager = SshRuntime.manager();
+    const manager = TerminalRuntime.manager(this.host);
     manager.setViewVisible(this.sessionId, this.visibleInWorkspace);
-    if (this.visibleInWorkspace) manager.ensureConnected(this.sessionId, this.host, this.directory);
+    if (this.visibleInWorkspace) TerminalRuntime.ensureConnected(this.sessionId, this.host, this.directory);
   }
   private onHostChanged(): void {
     this.finishFontPinch();
     this.ensureConnection();
-    if (this.host.removed) this.finishFocusRequest();
+    if (this.host?.removed) this.finishFocusRequest();
     if (this.webReady) {
-      this.javascript('window.terminalApi?.setReadOnly(' + (this.host.removed === true) + ')');
-      if (this.host.removed) this.restoreHistory();
+      this.javascript('window.terminalApi?.setReadOnly(' + (this.host?.removed === true) + ')');
+      if (this.host?.removed) this.restoreHistory();
     }
   }
   private restoreHistory(): void {
     const saved = TerminalViewStateStore.get(this.sessionId, this.state.generation);
-    const history = SshRuntime.manager().history(this.sessionId);
+    const history = TerminalRuntime.manager(this.host).history(this.sessionId);
     this.historyAvailable = history.length > 0;
     this.javascript('window.terminalApi?.reset(' + this.state.generation + ')');
     this.javascript('window.terminalApi?.beginRestore(' + this.state.generation + ')');
-    this.javascript('window.terminalApi?.setReadOnly(' + (this.host.removed === true) + ')');
+    this.javascript('window.terminalApi?.setReadOnly(' + (this.host?.removed === true) + ')');
     history.forEach((data: string) => this.write(data));
     this.javascript('window.terminalApi?.endRestore(' + JSON.stringify(saved ?? null) + ')');
   }
@@ -184,7 +185,7 @@ export struct TerminalPane {
   private focusReady(request: number, epoch: number): boolean {
     return request > 0 && request === this.focusRequest && request !== this.handledFocusRequest && epoch === this.focusEpoch &&
       this.active && this.visibleInWorkspace && this.webReady && this.webPainted && this.state.phase === 'ready' &&
-      !this.host.removed && !this.link;
+      !this.host?.removed && !this.link;
   }
 
   private scheduleTerminalFocus(): void {
@@ -245,7 +246,7 @@ export struct TerminalPane {
   private onForegroundChanged(): void { if (!this.foreground) this.finishFontPinch(); }
   private fontResizeReady(): boolean {
     return this.active && this.foreground && this.visibleInWorkspace && this.webReady && this.webPainted &&
-      ((this.state.phase === 'ready' && !this.host.removed) || (this.host.removed === true && this.historyAvailable));
+      ((this.state.phase === 'ready' && !this.host?.removed) || (this.host?.removed === true && this.historyAvailable));
   }
   private onFontTouch(event: TouchEvent): void {
     // Keep the entire terminal touch sequence out of the App font-scale surface.
@@ -319,7 +320,7 @@ export struct TerminalPane {
   }
 
   @Builder private terminalMenu() {
-    TerminalActionsMenu(this.sessionId, this.host.name, this.directory)
+    TerminalActionsMenu(this.sessionId, this.host?.name ?? '本机 Linux', this.directory, this.host)
   }
 
   @Builder private linkActions() {
@@ -346,11 +347,11 @@ export struct TerminalPane {
 
   build() {
     Stack() {
-      SafeAreaPaint({ coverTop: false, paintColor: (this.state.phase === 'ready' || this.host.removed) ?
+      SafeAreaPaint({ coverTop: false, paintColor: (this.state.phase === 'ready' || this.host?.removed) ?
         $r('app.color.terminal_background') : $r('app.color.panel_background') })
       Column() {
-        if (!this.host.removed && this.state.phase === 'ready' && this.showStatusBar) {
-          Text('已连接 · ' + this.host.name).id('ssh-connected').fontSize(11).fontColor($r('app.color.success_color'))
+        if (!this.host?.removed && this.state.phase === 'ready' && this.showStatusBar) {
+          Text('已连接 · ' + this.host?.name).id('ssh-connected').fontSize(11).fontColor($r('app.color.success_color'))
             .width('100%').height(24).padding({ left: 8 }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .accessibilityText('已连接，长按打开终端快捷键')
             .bindContextMenu(this.terminalMenu, ResponseType.LongPress)
@@ -368,7 +369,7 @@ export struct TerminalPane {
               this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge',
                 ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'terminalRendered', 'getTerminalAppearance', 'terminalAppearanceChanged']);
             })
-            .visibility((this.state.phase === 'ready' && !this.host.removed) || (this.host.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
+            .visibility((this.state.phase === 'ready' && !this.host?.removed) || (this.host?.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
           if (this.fontPinching) {
             Text('字号 ' + this.fontPreviewSize).fontSize(13).fontColor($r('app.color.terminal_foreground'))
               .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd,
@@ -377,7 +378,7 @@ export struct TerminalPane {
               .margin({ top: ComponentMetrics.spaceSm }).align(Alignment.Top).hitTestBehavior(HitTestMode.None)
               .accessibilityLevel('no')
           }
-          if (this.host.removed && !this.historyAvailable) {
+          if (this.host?.removed && !this.historyAvailable) {
             Column({ space: 8 }) {
               Text('连接已移除').fontSize(15).fontColor($r('app.color.text_primary'))
               Text('当前没有可回看的终端输出。会话和草稿仍保留。').fontSize(12)
@@ -385,23 +386,35 @@ export struct TerminalPane {
             }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
               .backgroundColor($r('app.color.panel_background'))
           }
-          if (!this.host.removed && this.state.phase !== 'ready') {
+          if (this.host && !this.host.removed && this.state.phase !== 'ready') {
             SshConnectionPane({ host: this.host, state: this.state, credentials: this.credentials,
-              selectedCredentialId: this.state.credentialId ?? this.host.credentialId ?? '', credentialBusy: this.state.credentialBusy ?? false,
+              selectedCredentialId: this.state.credentialId ?? this.host?.credentialId ?? '', credentialBusy: this.state.credentialBusy ?? false,
               onSelectCredential: (credential: CredentialInfo) => {
                 SshRuntime.manager().selectCredential(this.sessionId, credential.id, credential.kind);
               },
               onManageCredentials: () => { this.dismissKeyboard(); this.onManageCredentials(this.sessionId, this.state.generation); },
               onUseSaved: () => { this.dismissKeyboard(); SshRuntime.manager().useSaved(this.sessionId, true); },
-              onConnect: () => { SshRuntime.manager().connect(this.sessionId, this.host, this.directory); },
-              onCancel: () => { this.dismissKeyboard(); SshRuntime.manager().disconnect(this.sessionId); },
+              onConnect: () => { TerminalRuntime.connect(this.sessionId, this.host, this.directory); },
+              onCancel: () => { this.dismissKeyboard(); TerminalRuntime.manager(this.host).disconnect(this.sessionId); },
               onTrust: () => { SshRuntime.manager().trust(this.sessionId); },
               onAuthenticate: (kind: string, secret: string, passphrase: string) => {
                 this.dismissKeyboard(); SshRuntime.manager().authenticate(this.sessionId, kind, secret, passphrase);
               } })
           }
+          if (!this.host && this.state.phase !== 'ready') {
+            Column({ space: 12 }) {
+              if (this.state.phase === 'connecting' || this.state.phase === 'closing') LoadingProgress().width(28).height(28)
+              Text(this.state.message).id('local-terminal-status').fontSize(ComponentMetrics.typeBody)
+                .fontColor($r('app.color.terminal_foreground')).textAlign(TextAlign.Center)
+              if (this.state.phase === 'error' || this.state.phase === 'closed' || this.state.phase === 'idle') {
+                Button('启动终端', { type: ButtonType.Normal }).id('local-terminal-connect').height(44)
+                  .onClick(() => { TerminalRuntime.connect(this.sessionId, undefined, this.directory); })
+              }
+            }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
+              .backgroundColor($r('app.color.terminal_background'))
+          }
         }.width('100%').layoutWeight(1).backgroundColor($r('app.color.terminal_background'))
-        if (this.host.removed && this.historyAvailable) {
+        if (this.host?.removed && this.historyAvailable) {
           Text('连接已移除 · 仅查看本次打开期间保留的终端记录').id('terminal-read-only').fontSize(11)
             .fontColor($r('app.color.text_secondary')).width('100%').padding(6)
         }

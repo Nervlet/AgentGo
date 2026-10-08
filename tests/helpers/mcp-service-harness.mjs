@@ -9,5 +9,16 @@ export function mcpServiceHarness() {
     '../storage/SettingsFile': { readSettingsFile: () => disk, writeSettingsFile: (_path, value) => { disk = value; } }
   });
   McpService.configure({ filesDir: '/app' }); const service = McpService.manager(); service.subscribe(() => events.push('changed'));
-  return { service, validateMcpUrl, events };
+  const requests = [], hosts = [{ id: 'ssh-1', name: 'Server', hostname: 'remote.test', port: 22, username: 'user', authentication: 'password' }];
+  let remoteRequest = async () => { throw Error('远程未连接'); };
+  const { DeviceMcpRuntime } = loadEts('entry/src/main/ets/core/mcp/DeviceMcpRuntime.ets', {
+    './McpService': { McpService: { manager: () => service } },
+    '../network/NetworkProxyRemote': { NetworkProxyRemote: class {
+      async request(host, method, params) { requests.push({ host, method, params }); return remoteRequest(host, method, params); }
+      dispose() {}
+    } }
+  });
+  DeviceMcpRuntime.configure({}); DeviceMcpRuntime.setHosts(hosts);
+  return { service, validateMcpUrl, events, device: DeviceMcpRuntime, hosts, requests,
+    setRemoteRequest: handler => { remoteRequest = handler; } };
 }

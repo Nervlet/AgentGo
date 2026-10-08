@@ -1,9 +1,9 @@
-import { CloudflareRuntime } from '../cloudflare/CloudflareRuntime';
-import { CloudflarePublicConfig, CloudflarePatch } from '../cloudflare/CloudflareModels';
 import { SessionNamingPreferences } from './SessionNamingPreferences';
 import { CuratedPluginRuntime } from '../plugins/CuratedPluginRuntime';
 import { CuratedPluginState, isCuratedPlugin } from '../plugins/CuratedPluginModels';
 import { common } from '@kit.AbilityKit';
+import { LinuxSandboxRuntime } from '../linux/LinuxSandboxRuntime';
+import { LinuxSandboxSnapshot } from '../linux/LinuxSandboxModels';
 import { HostProfile } from '../ssh/HostProfile';
 import { NetworkProxyRuntime } from '../network/NetworkProxyRuntime';
 import { NetworkProxyPatch, NetworkProxySnapshot, NetworkProxyOperationError, PublicNetworkProxyConfig,
@@ -21,8 +21,8 @@ export class BuiltinPluginSummary {
   targets: PluginTarget[] = [];
 }
 export class PluginSnapshot {
+  linux?: LinuxSandboxSnapshot;
   curated?: CuratedPluginState;
-  cloudflare?: CloudflarePublicConfig;
   pluginId: string = 'network-proxy';
   targetId: string = 'local';
   targetName: string = '本机 · AgentGo';
@@ -39,20 +39,19 @@ export class PluginOperationError extends Error {
     this.code = code; this.snapshot = snapshot;
   }
 }
-export class PluginConfigurationPatch extends NetworkProxyPatch { noSandbox?: boolean; hostname?: string; clearToken?: boolean; }
+export class PluginConfigurationPatch extends NetworkProxyPatch { noSandbox?: boolean; }
 
 type PluginListener = (snapshot: PluginSnapshot) => void;
 
 /** Shared application boundary for settings and Agent tools; secrets never leave it on reads. */
 export class PluginService {
   private static hosts: HostProfile[] = [];
-  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CloudflareRuntime.configure(context); CuratedPluginRuntime.configure(context); }
+  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CuratedPluginRuntime.configure(context); LinuxSandboxRuntime.configure(context); }
   static setHosts(hosts: HostProfile[]): void {
     PluginService.hosts = hosts.map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name,
       hostname: host.hostname, port: host.port, username: host.username, authentication: host.authentication,
       credentialId: host.credentialId, removed: host.removed }));
     NetworkProxyRuntime.setHosts(PluginService.hosts);
-    CloudflareRuntime.setHosts(PluginService.hosts);
     CuratedPluginRuntime.setHosts(PluginService.hosts);
   }
   static list(): Promise<BuiltinPluginSummary[]> {
@@ -64,8 +63,8 @@ export class PluginService {
       description: '为本机 AgentGo 或指定 SSH 机器上的 Pi 配置应用内网络代理', targets }];
     plugins.push({ id: 'session-naming', name: '会话自动命名', description: '默认开启，首轮回复后生成简短标题；统一作用于全局和项目会话',
       targets: [{targetId: 'local', name: '全部会话 · App 统一设置', kind: 'app'}] });
-    plugins.push({ id: 'cloudflare-tunnel', name: 'Cloudflare Tunnel', description: '按 SSH 连接使用 Cloudflare Access 隧道；Service Token 仅在 App 安全表单配置',
-      targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') });
+    plugins.push({ id: 'local-linux', name: '本机 Linux', description: '默认开启，按需下载 Linux 环境，在手机运行命令并读写手机工作区',
+      targets: [{ targetId: 'local', name: '本机 · 手机工作区', kind: 'local' }] });
     ['web-access', 'browser-use'].forEach((id: string): void => { plugins.push({ id, name: id === 'web-access' ? 'Web Access' : 'Browser Use',
       description: id === 'web-access' ? '精选第三方插件：网页搜索、正文提取和结果分页' : '精选第三方插件：本地无头浏览器、按会话保存登录状态',
       targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') }); });
@@ -74,34 +73,39 @@ export class PluginService {
   static subscribe(listener: PluginListener): () => void {
     const stopNetwork = NetworkProxyRuntime.subscribeSnapshots((value: NetworkProxySnapshot): void => { listener(PluginService.present(value)); });
     const stopNaming = SessionNamingPreferences.subscribe(() => listener(PluginService.namingSnapshot()));
-    const stopCloudflare = CloudflareRuntime.service().subscribe((target: string, value: CloudflarePublicConfig): void => {
-      listener(PluginService.cloudflareSnapshot(target, value));
-    });
+    const stopLinux = LinuxSandboxRuntime.subscribe(() => listener(PluginService.linuxSnapshot()));
     const stopCurated = CuratedPluginRuntime.subscribe((target: string, value: CuratedPluginState): void => listener(PluginService.curatedSnapshot(target, value)));
-    return () => { stopNetwork(); stopNaming(); stopCloudflare(); stopCurated(); };
+    return () => { stopNetwork(); stopNaming(); stopLinux(); stopCurated(); };
   }
   static async get(pluginId: string, targetId: string, refresh: boolean = false): Promise<PluginSnapshot> {
+    if (pluginId === 'local-linux') { PluginService.validateLinuxTarget(targetId); return PluginService.linuxSnapshot(); }
     if (isCuratedPlugin(pluginId)) return PluginService.curatedSnapshot(targetId, await CuratedPluginRuntime.status(pluginId, targetId));
     if (pluginId === 'session-naming') { PluginService.validateNamingTarget(targetId); return PluginService.namingSnapshot(); }
-    if (pluginId === 'cloudflare-tunnel') return PluginService.cloudflareSnapshot(targetId, await CloudflareRuntime.service().get(targetId));
     PluginService.validate(pluginId, targetId);
     return PluginService.present(await NetworkProxyRuntime.view(targetId, refresh));
   }
   static async configure(pluginId: string, targetId: string, patch: PluginConfigurationPatch, expectedRevision?: string): Promise<PluginOperationResult> {
+    if (pluginId === 'local-linux') {
+      PluginService.validateLinuxTarget(targetId);
+      if (typeof patch.enabled !== 'boolean' || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined ||
+        patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined || patch.noSandbox !== undefined)
+        throw new Error('本机 Linux 只支持启用开关');
+      await LinuxSandboxRuntime.service().setEnabled(patch.enabled, PluginService.parseRevision(expectedRevision));
+      return { message: patch.enabled ? '本机 Linux 已启用' : '本机 Linux 已暂停，软件与工作文件保留', snapshot: PluginService.linuxSnapshot() };
+    }
     if (isCuratedPlugin(pluginId)) return PluginService.configureCurated(pluginId, targetId, patch, expectedRevision);
-    if (pluginId === 'cloudflare-tunnel') return PluginService.configureCloudflare(targetId, patch, expectedRevision);
     if (pluginId === 'session-naming') {
       try {
         PluginService.validateNamingTarget(targetId);
-        if (patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined || patch.noSandbox !== undefined || patch.hostname !== undefined || patch.clearToken !== undefined) throw new Error('自动命名只支持启用开关');
+        if (patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined || patch.noSandbox !== undefined) throw new Error('自动命名只支持启用开关');
         if (patch.enabled === undefined) throw new Error('请指定是否开启自动命名');
         SessionNamingPreferences.setEnabled(patch.enabled, PluginService.parseRevision(expectedRevision));
         return { message: patch.enabled ? '自动命名已开启' : '自动命名已关闭', snapshot: PluginService.namingSnapshot() };
       } catch (error) { throw PluginService.failure(error as Error, 'CONFIGURATION_FAILED', PluginService.namingSnapshot()); }
     }
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => {
-      if (patch.noSandbox !== undefined || patch.hostname !== undefined || patch.clearToken !== undefined ||
-        Object.keys(patch).some((key: string): boolean => !['enabled', 'mode', 'subscriptionUrl', 'subscriptionContent', 'selectedNode', 'reuseLocalSubscription', 'noSandbox', 'hostname', 'clearToken'].includes(key)))
+      if (patch.noSandbox !== undefined ||
+        Object.keys(patch).some((key: string): boolean => !['enabled', 'mode', 'subscriptionUrl', 'subscriptionContent', 'selectedNode', 'reuseLocalSubscription', 'noSandbox'].includes(key)))
         throw new NetworkProxyOperationError('INVALID_ARGUMENT', '网络代理配置包含其他插件的字段');
       const network: NetworkProxyPatch = { enabled: patch.enabled, mode: patch.mode, subscriptionUrl: patch.subscriptionUrl,
         subscriptionContent: patch.subscriptionContent, selectedNode: patch.selectedNode, reuseLocalSubscription: patch.reuseLocalSubscription };
@@ -118,7 +122,6 @@ export class PluginService {
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.selectNodeView(targetId, node, PluginService.parseRevision(expectedRevision)));
   }
   static test(pluginId: string, targetId: string, expectedRevision?: string): Promise<PluginOperationResult> {
-    if (pluginId === 'cloudflare-tunnel') return PluginService.testCloudflare(targetId, expectedRevision);
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.testView(targetId, PluginService.parseRevision(expectedRevision)));
   }
   private static curatedSnapshot(target: string, state: CuratedPluginState): PluginSnapshot {
@@ -129,6 +132,13 @@ export class PluginService {
   static async install(id: string, target: string, revision: string, operationId: string = ''): Promise<PluginOperationResult> {
     let snapshot: PluginSnapshot | undefined = undefined;
     try {
+      if (id === 'local-linux') {
+        PluginService.validateLinuxTarget(target);
+        snapshot = PluginService.linuxSnapshot();
+        if (revision !== snapshot.revision) throw new Error('配置已更新，请重新读取');
+        LinuxSandboxRuntime.service().install();
+        return { message: '正在准备本机 Linux，请查询插件状态', snapshot: PluginService.linuxSnapshot() };
+      }
       if (!isCuratedPlugin(id)) throw new Error('此插件不支持安装操作');
       snapshot = await PluginService.get(id, target);
       const state = await CuratedPluginRuntime.install(id, target, revision, operationId);
@@ -141,48 +151,22 @@ export class PluginService {
       snapshot = await PluginService.get(id, target);
       if ((patch.enabled === undefined && patch.noSandbox === undefined) || patch.mode !== undefined || patch.subscriptionUrl !== undefined ||
         patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined ||
-        patch.hostname !== undefined || patch.clearToken !== undefined || (patch.noSandbox !== undefined && id !== 'browser-use'))
+        (patch.noSandbox !== undefined && id !== 'browser-use'))
         throw new Error('精选插件支持启用开关，Browser Use 还支持浏览器沙箱设置');
       const state = await CuratedPluginRuntime.save(id, target, { enabled: patch.enabled ?? snapshot.curated!.enabled,
         noSandbox: patch.noSandbox }, revision ?? snapshot.revision);
       return { message: state.enabled ? '插件已启用' : '插件已停用', snapshot: PluginService.curatedSnapshot(target, state) };
     } catch (error) { throw PluginService.failure(error as Error, 'CONFIGURATION_FAILED', snapshot); }
   }
-  private static cloudflareSnapshot(target: string, value: CloudflarePublicConfig): PluginSnapshot {
-    return { pluginId: 'cloudflare-tunnel', targetId: target, targetName: PluginService.hosts.find((host: HostProfile): boolean => host.id === target)?.name ?? 'SSH 机器',
-      revision: value.revision.toString(), cloudflare: value,
-      config: { enabled: value.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
-      status: { state: value.enabled ? 'configured' : 'disabled', message: value.enabled ? '新 SSH 连接使用 Tunnel；现有会话保持不变' : '新 SSH 连接使用直接连接',
-        node: '', version: '', updatedAt: 0, nodes: [] } };
-  }
-  /** Native forms may supply tokens; Agent adapters pass only public configuration fields. */
-  static async saveCloudflare(target: string, patch: CloudflarePatch, revision: string): Promise<CloudflarePublicConfig> {
-    const expected = PluginService.parseRevision(revision);
-    if (expected === undefined) throw new Error('请先读取 Cloudflare 配置版本');
-    return CloudflareRuntime.configureHost(target, patch, expected);
-  }
-  private static async configureCloudflare(target: string, patch: PluginConfigurationPatch, revision?: string): Promise<PluginOperationResult> {
-    let snapshot: PluginSnapshot | undefined = undefined;
-    try {
-      snapshot = await PluginService.get('cloudflare-tunnel', target);
-      if ((patch.enabled === undefined && patch.hostname === undefined && patch.clearToken === undefined) || patch.mode !== undefined ||
-        patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined || patch.selectedNode !== undefined ||
-        patch.reuseLocalSubscription !== undefined || patch.noSandbox !== undefined) throw new Error('Cloudflare 支持启用开关、域名和清除令牌；令牌请在 App 安全表单配置');
-      const value = await PluginService.saveCloudflare(target, { enabled: patch.enabled, hostname: patch.hostname, clearToken: patch.clearToken }, revision ?? snapshot.revision);
-      snapshot = PluginService.cloudflareSnapshot(target, value);
-      return { message: snapshot.status.message, snapshot };
-    } catch (error) { throw PluginService.failure(error as Error, 'CONFIGURATION_FAILED', snapshot); }
-  }
-  private static async testCloudflare(target: string, revision?: string): Promise<PluginOperationResult> {
-    let snapshot: PluginSnapshot | undefined = undefined;
-    try {
-      snapshot = await PluginService.get('cloudflare-tunnel', target);
-      const message = await CloudflareRuntime.test(target, PluginService.parseRevision(revision) ?? Number(snapshot.revision));
-      return { message, snapshot };
-    } catch (error) { throw PluginService.failure(error as Error, 'TEST_FAILED', snapshot); }
-  }
   private static validateNamingTarget(targetId: string): void {
     if (targetId !== 'local') throw new Error('自动命名为 App 统一设置，请使用 local；同时影响本机与 SSH 会话');
+  }
+  private static validateLinuxTarget(targetId: string): void { if (targetId !== 'local') throw new Error('本机 Linux 请使用 local 目标'); }
+  private static linuxSnapshot(): PluginSnapshot {
+    const value = LinuxSandboxRuntime.view();
+    return { pluginId: 'local-linux', targetId: 'local', targetName: '本机 · 手机工作区', revision: value.revision.toString(), linux: value,
+      config: { enabled: value.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
+      status: { state: value.state, message: value.message, version: 'Alpine Linux / ARM64 TCI', updatedAt: 0, node: '', nodes: [] } };
   }
   private static namingSnapshot(): PluginSnapshot {
     const value = SessionNamingPreferences.view();

@@ -78,8 +78,8 @@ export struct MembershipPage {
           .fontColor($r('app.color.accent_content')).fontSize(M.typeBody).enabled(!this.view.busy)
           .onClick(() => { MembershipRuntime.manager().trial(); })
       }
-    }.width('100%').padding(M.surfaceInset).alignItems(HorizontalAlign.Start).borderRadius(M.surfaceRadius)
-      .backgroundColor($r('app.color.component_surface')).border({ width: 0.5, color: $r('app.color.component_border') })
+    }.width('100%').padding({ bottom: M.spaceXl }).alignItems(HorizontalAlign.Start)
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
   @Builder private planRow(plan: MembershipPlan) {
     Button({ type: ButtonType.Normal }) {
@@ -135,7 +135,7 @@ export struct MembershipPage {
       Scroll(this.scroller) {
         Column({ space: M.spaceLg }) {
           this.account()
-          Text('选择会员套餐').fontSize(M.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
+          Text('会员套餐').fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
           this.caption('各套餐享有相同的 AgentGo 功能。模型 API 用量由你配置的服务商单独计费。')
           Column() {
             ForEach(this.plans(), (plan: MembershipPlan) => {
@@ -162,9 +162,9 @@ export struct MembershipPage {
           if (this.view.error) Text(this.view.error).fontSize(M.typeBody).lineHeight(M.lineBody).fontColor($r('app.color.error_color')).width('100%')
           if (this.view.notice) this.caption(this.view.notice)
           this.actions()
-        }.width('100%').constraintSize({ maxWidth: M.formMaxWidth }).padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })
+        }.width('100%').padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })
           .alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
-    }.id('settings-membership').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+    }.id('settings-membership').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }
 }

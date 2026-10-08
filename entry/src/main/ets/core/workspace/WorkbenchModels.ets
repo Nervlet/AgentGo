@@ -5,7 +5,7 @@ import { AgentContentBlock, AgentMessageStatus, AgentImageInput } from '../agent
 
 export const CURRENT_WORKBENCH_VERSION: number = 5;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
-export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'file' | 'ports';
+export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'ports';
 
 export interface ChatMessage {
   id: string;
@@ -120,9 +120,6 @@ export interface ToolSession {
   id: string;
   kind: ToolKind;
   label: string;
-  input: string;
-  output: string;
-  filePath: string;
 }
 
 export const TERMINAL_GROUP_ID: string = 'terminal-group';
@@ -179,7 +176,7 @@ export function emptyWorkbench(): PersistedWorkbench {
 }
 
 export function workspaceKey(hostId: string, directory: string): string {
-  return `${encodeURIComponent(hostId)}:${encodeURIComponent(directory.trim())}`;
+  return `${encodeURIComponent(hostId)}:${encodeURIComponent(hostId ? directory.trim() : "/workspace")}`;
 }
 
 export function newTask(host: HostProfile, title: string, project: string,
@@ -395,8 +392,7 @@ export function addTool(workspace: ProjectWorkspace, kind: ToolKind): ProjectWor
   });
   const tool: ToolSession = {
     id: makeId('tool'), kind: kind,
-    label: kind === 'terminal' ? `终端 ${terminalNumber}` : toolLabel(kind),
-    input: '', output: '', filePath: ''
+    label: kind === 'terminal' ? `终端 ${terminalNumber}` : toolLabel(kind)
   };
   tabs.push(tool);
   return {
@@ -409,7 +405,7 @@ export function addTool(workspace: ProjectWorkspace, kind: ToolKind): ProjectWor
 export function newWorkspace(hostId: string, directory: string): ProjectWorkspace {
   const workspace: ProjectWorkspace = {
     id: workspaceKey(hostId, directory), hostId: hostId,
-    directory: directory.trim(), tabs: [], activeTabId: ''
+    directory: hostId ? directory.trim() : "/workspace", toolsVisible: hostId ? undefined : false, tabs: [], activeTabId: ''
   };
   return addTool(workspace, 'tree');
 }

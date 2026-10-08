@@ -29,4 +29,8 @@ export class ComponentMetrics {
   public static readonly iconStroke: number = 1.7;
   public static readonly rowMinHeight: number = 52;
   public static readonly formMaxWidth: number = 640;
+  public static readonly settingsTitle: number = 28;
+  public static readonly settingsRowHeight: number = 80;
+  public static readonly settingsInlineWidth: number = 480;
+  public static readonly settingsDevicePickerMaxWidth: number = 170;
 }

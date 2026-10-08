@@ -1,7 +1,7 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { GitBranchChoice, GitBranchChoices } from '../../workspace/service/RemoteWorkspaceService';
+import { GitBranchChoice, GitBranchChoices } from '../../workspace/service/WorkspaceService';
 
 /** One anchored menu; choosing a machine only browses its projects until a project is selected. */
 @Component

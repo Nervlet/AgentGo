@@ -23,9 +23,7 @@ export struct AboutPage {
       this.versionRow('Pi Durable', BuildVersions.mobilePiDurable)
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       this.versionRow('Pi AI', BuildVersions.mobilePiAi)
-    }.width('100%').padding(16).borderRadius(ComponentMetrics.surfaceRadius)
-      .backgroundColor($r('app.color.component_surface'))
-      .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.surfaceRadius })
+    }.width('100%').padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
   }
 
   @Builder private remoteVersions() {
@@ -39,9 +37,7 @@ export struct AboutPage {
       this.versionRow('Node.js', BuildVersions.remoteNode)
       Text('此 App 内置的运行包版本。连接机器时检查并部署，有运行中的任务时，需等空闲后重连更新。')
         .fontSize(12).lineHeight(19).fontColor($r('app.color.text_muted')).width('100%').padding({ top: 10 })
-    }.width('100%').padding(16).borderRadius(ComponentMetrics.surfaceRadius)
-      .backgroundColor($r('app.color.component_surface'))
-      .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.surfaceRadius })
+    }.width('100%').padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
   }
 
   build() {
@@ -56,9 +52,9 @@ export struct AboutPage {
           }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 8, bottom: 12 })
           this.phoneVersions()
           this.remoteVersions()
-        }.width('100%').constraintSize({ maxWidth: 640 }).padding({ left: 20, right: 20, bottom: 24 })
+        }.width('100%').padding({ left: 20, right: 20, bottom: 24 })
           .alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
-    }.id('settings-about-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+    }.id('settings-about-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }
 }

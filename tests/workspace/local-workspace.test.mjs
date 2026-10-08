@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const base = 'entry/src/main/ets/';
 const models = loadEts(base + 'core/files/LocalWorkspaceModels.ets');
-function fixture(t) {
+function fixture(t, { stripDecoderBom = false } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-files-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   fs.mkdirSync(path.join(directory, 'local-workspace'));
@@ -19,7 +19,7 @@ function fixture(t) {
     statSync: value => typeof value === 'number' ? fs.fstatSync(value) : fs.statSync(value),
     readSync: (fd, buffer) => fs.readSync(fd, new Uint8Array(buffer)),
     writeSync: (fd, buffer) => { if (failWrite) throw Error('disk full'); return fs.writeSync(fd, new Uint8Array(buffer)); },
-    fsyncSync: fs.fsyncSync, renameSync: fs.renameSync, unlinkSync: fs.unlinkSync,
+    copyFileSync: fs.copyFileSync, fsyncSync: fs.fsyncSync, renameSync: fs.renameSync, unlinkSync: fs.unlinkSync,
     copyFile: async (source, destination) => {
       const bytes = typeof source === 'number' ? fs.readFileSync(source) : fs.readFileSync(source);
       fs.writeFileSync(destination, bytes);
@@ -27,15 +27,28 @@ function fixture(t) {
   };
   const { LocalWorkspaceStore } = loadEts(base + 'core/files/LocalWorkspaceStore.ets', {
     '@kit.CoreFileKit': { fileIo: io, picker: { DocumentViewPicker: class { async select() { return selected; } async save() { return saved; } } }, fileUri: { FileUri: class { constructor(uri) { this.name = path.basename(uri); } } } },
-    '@kit.ArkTS': { util: { generateRandomUUID: () => randomUUID(), TextEncoder: class { encodeInto(s) { return s ? new TextEncoder().encode(s) : undefined; } }, TextDecoder: class { constructor(encoding, options) { this.decoder = new TextDecoder(encoding, options); } decodeToString(bytes) { return this.decoder.decode(bytes); } } } },
+    '@kit.ArkTS': { util: { generateRandomUUID: () => randomUUID(), TextEncoder: class { encodeInto(s) { return s ? new TextEncoder().encode(s) : undefined; } }, TextDecoder: class { static create(...args) { return new this(...args); } constructor(encoding, options) { this.decoder = new TextDecoder(encoding, stripDecoderBom ? { ...options, ignoreBOM: false } : options); } decodeToString(bytes,options) { return this.decoder.decode(bytes,options); }  } } },
     '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd: () => { const hash = createHash('sha256'); return { async update({ data }) { hash.update(data); }, async digest() { return { data: hash.digest() }; } }; } } },
     './LocalWorkspaceModels': models
   });
   const store = new LocalWorkspaceStore({ filesDir: directory });
-  const { LocalWorkspaceController } = loadEts(base + 'features/workspace/service/LocalWorkspaceController.ets', {
-    '../../../core/files/LocalWorkspaceModels': models
+  const util = { TextEncoder: class { encodeInto(s) { return new TextEncoder().encode(s); } }, TextDecoder: class {
+    constructor(encoding, options) { this.decoder = new TextDecoder(encoding, options); }
+    decodeToString(bytes, options) { return this.decoder.decode(bytes, options); }
+  } };
+  const workspaceModels = loadEts(base + 'features/workspace/model/WorkspaceModels.ets');
+  const serviceApi = loadEts(base + 'features/workspace/service/WorkspaceService.ets', {
+    '@kit.ArkTS': {util}, '../model/WorkspaceModels': workspaceModels, '../../../core/workspace/WorkspaceBranches':loadEts(base + 'core/workspace/WorkspaceBranches.ets')
   });
-  return { directory, root: path.join(directory, 'local-workspace'), store, controller: new LocalWorkspaceController(store),
+  const {LocalWorkspaceFiles} = loadEts(base + 'features/workspace/service/LocalWorkspaceFiles.ets', {
+    '@kit.ArkTS': {util}, '../../../core/files/LocalFilesRuntime': {LocalFilesRuntime: {store:()=>store}},
+    '../../../core/files/LocalWorkspaceModels': models, './WorkspaceService': serviceApi
+  });
+  const files = new LocalWorkspaceFiles('/workspace');
+  const {WorkspaceController} = loadEts(base + 'features/workspace/service/WorkspaceController.ets', {'../model/WorkspaceModels':workspaceModels});
+  const service = new serviceApi.WorkspaceService({run:async()=>{throw Error('file browsing must not boot Linux');}}, '/workspace', files);
+  const controller = new WorkspaceController(service, files, ()=>true, {accepted:()=>true});
+  return { directory, root: path.join(directory, 'local-workspace'), store, controller, files, serviceApi, WorkspaceController,
     select: values => { selected = values; }, save: values => { saved = values; }, failWrite: () => { failWrite = true; } };
 }
 test('virtual paths reject traversal, app data, reserved staging paths and symlinks', async t => {
@@ -90,19 +103,17 @@ test('imports avoid overwrites, export binary and empty files, and respect picke
   f.save([]); assert.equal(await f.store.exportFile('empty'), false);
   f.select([]); assert.equal((await f.store.importFiles('/workspace')).length, 0);
 });
-test('controller retains drafts through navigation and conflicts; export waits for a saved version', async t => {
-  const { store, controller } = fixture(t);
-  const doc = await store.write('draft.txt', 'before', 'missing');
-  const entry = { name: 'draft.txt', path: doc.path, directory: false, size: 6 };
-  await controller.open(entry); controller.edit(); controller.draft('my draft');
-  assert.equal(controller.back(), true); await controller.open(entry); assert.equal(controller.view().selected.draft, 'my draft');
-  await controller.exportFile(); assert.match(controller.view().error, /先保存/);
-  await store.write(doc.path, 'another writer', doc.revision);
-  await controller.save(); assert.match(controller.view().error, /已被修改/);
-  assert.equal(controller.view().selected.draft, 'my draft');
-  assert.equal((await store.read(doc.path)).content, 'another writer');
+test('unified controller keeps the local draft when leaving or saving conflicts with an external writer', async t => {
+  const {store,controller} = fixture(t);
+  const doc = await store.write('draft.txt','before','missing');
+  await controller.openFile('draft.txt'); await controller.beginEditing(); controller.updateFileDraft('my draft');
+  controller.closeFile(); assert.equal(controller.view.edit.discardPending,true);
+  controller.keepEditing(); assert.equal(controller.view.edit.text,'my draft');
+  await store.write(doc.path,'another writer',doc.revision);
+  await controller.saveEditing();
+  assert.equal(controller.view.edit.conflict,true); assert.equal(controller.view.edit.text,'my draft');
+  assert.equal((await store.read(doc.path)).content,'another writer');
 });
-
 
 test('empty text works when the native encoder returns undefined for an empty string', async t => {
  const {store}=fixture(t); const doc=await store.write('empty.txt','','missing');
@@ -113,7 +124,55 @@ test('empty text works when the native encoder returns undefined for an empty st
 test('large previews stay bounded while the stored and editable document remains complete', async t => {
  const {store,controller}=fixture(t),content='line\n'.repeat(20000);
  const doc=await store.write('many-lines.txt',content,'missing');
- const preview=models.localTextPreview(content);assert.equal(preview.truncated,true);assert.equal(preview.text.split('\n').length,4000);
- await controller.open({name:'many-lines.txt',path:doc.path,directory:false,size:content.length});
- assert.equal(controller.view().selected.draft,content);
+ const preview=await store.preview(doc.path);assert.equal(preview.truncated,true);assert.equal(preview.text.split('\n').length,4000);
+ await controller.openFile('many-lines.txt'); await controller.beginEditing();
+ assert.equal(controller.view.edit.text,content); assert.equal((await store.preview(doc.path)).truncated,true);
+});
+
+test('the shared editor preserves local BOM, CRLF and executable mode during atomic save', async t => {
+  const {store,files,root}=fixture(t);await store.write('script.sh','\ufeffecho before\r\n','missing');
+  fs.chmodSync(path.join(root,'script.sh'),0o755);
+  const opened=await files.read('script.sh');assert.equal(opened.text,'echo before\n');
+  await files.save('script.sh',opened.revision,'echo after\n');
+  assert.equal((await store.read('script.sh')).content,'\ufeffecho after\r\n');
+  assert.equal(fs.statSync(path.join(root,'script.sh')).mode&0o777,0o755);
+  await assert.rejects(files.save('script.sh',opened.revision,'old writer'),/已被修改/);
+});
+test('BOM survives native decoders that strip it regardless of ignoreBOM', async t => {
+  const {store, files, root} = fixture(t, {stripDecoderBom: true});
+  fs.writeFileSync(path.join(root, 'bom.txt'), '\ufeffbefore\r\n');
+  const opened = await files.read('bom.txt');
+  assert.equal(opened.text, 'before\n');
+  await files.save('bom.txt', opened.revision, 'after\n');
+  assert.deepEqual(fs.readFileSync(path.join(root, 'bom.txt')), Buffer.from('\ufeffafter\r\n'));
+  fs.writeFileSync(path.join(root, 'empty-bom.txt'), '\ufeff');
+  assert.equal((await store.read('empty-bom.txt')).content, '\ufeff');
+});
+test('binary and large UTF-8 previews stay bounded without loading Linux', async t=>{
+  const {root,files}=fixture(t);fs.writeFileSync(path.join(root,'binary'),Buffer.from([255,0,1]));
+  assert.equal((await files.file('binary')).binary,true);
+  fs.writeFileSync(path.join(root,'large'), '中'.repeat(100000));
+  const preview=await files.file('large');assert.equal(preview.binary,false);assert.equal(preview.truncated,true);assert.equal(preview.text.includes('�'),false);
+});
+
+test('the local runtime shares native files with tools, refreshes writes without booting Linux, and detaches on dispose',async t=>{
+  const f=fixture(t),empty=class{};
+  const {WorkspaceRuntime:R}=loadEts(base+'features/workspace/service/WorkspaceRuntime.ets',{
+    '../../../core/ssh/SshCommandSession':{SshCommandSession:empty},'../../../core/ssh/SshExecChannel':{SshExecChannel:empty},
+    '../../../core/ssh/SshCore':{},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:empty},'../../../core/credentials/CredentialRuntime':{},
+    './LocalWorkspaceFiles':{LocalWorkspaceFiles:class{constructor(){return f.files;}}},
+    './LinuxWorkspaceConnection':{LinuxWorkspaceConnection:class{async run(){throw Error('must not boot');}}},
+    '../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{configure(){},store:()=>f.store}},
+    './WorkspaceService':f.serviceApi,'./WorkspaceController':{WorkspaceController:f.WorkspaceController},
+    './RemoteEditorPreferences':{RemoteEditorPreferences:empty},'./RemoteTextFileService':{RemoteTextFileService:empty},
+    './RemoteFileDownload':{RemoteFileDownload:empty},'./DeviceDownloadFiles':{DeviceDownloadFiles:empty}
+  });
+  const handle=R.open({},undefined,'phone','/workspace');assert.equal(R.open({},undefined,'phone','/workspace'),handle);
+  await handle.controller.list();await f.store.write('from-agent.txt','hello','missing');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(handle.controller.view.entries[0].name,'from-agent.txt');
+  await handle.controller.openFile('from-agent.txt');await handle.controller.beginEditing();handle.controller.updateFileDraft('my draft');
+  await f.store.write('another.txt','outside editor','missing');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(handle.controller.view.edit.text,'my draft');assert.equal(handle.controller.view.edit.standardSaveAccepted,true);
+  R.dispose();await f.store.write('after-dispose.txt','new','missing');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(handle.controller.view.entries.some(entry=>entry.name==='after-dispose.txt'),false);
 });

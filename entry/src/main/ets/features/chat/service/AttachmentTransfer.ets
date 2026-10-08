@@ -1,7 +1,7 @@
 import { util } from '@kit.ArkTS';
 import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
 import { TaskAttachment, MAX_ATTACHMENT_SIZE } from '../../../core/workspace/TaskAttachment';
-import { shellQuote } from '../../workspace/service/RemoteWorkspaceService';
+import { shellQuote } from '../../workspace/service/WorkspaceService';
 
 export type AttachmentReader = (offset: number, length: number) => Promise<Uint8Array>;
 

@@ -4,7 +4,7 @@ import { MembershipRuntime } from '../app/MembershipRuntime';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
 import { AppAppearanceRuntime } from '../app/AppAppearanceRuntime';
 import { AppZoomRuntime } from '../app/AppZoomRuntime';
-import { RemoteWorkspaceRuntime } from '../features/workspace/service/RemoteWorkspaceRuntime';
+import { WorkspaceRuntime } from '../features/workspace/service/WorkspaceRuntime';
 import {
   AbilityConstant,
   Configuration,
@@ -95,7 +95,7 @@ export default class EntryAbility extends UIAbility {
     ApplicationRuntime.dispose();
     NetworkProxyRuntime.dispose();
     CuratedPluginRuntime.dispose();
-    RemoteWorkspaceRuntime.dispose();
+    WorkspaceRuntime.dispose();
     WorkbenchWindowController.detach();
     AppZoomRuntime.detach();
     CredentialRuntime.lock();
@@ -113,7 +113,7 @@ export default class EntryAbility extends UIAbility {
 
   onBackground(): void {
     MembershipRuntime.foreground(false);
-    RemoteWorkspaceRuntime.pause();
+    WorkspaceRuntime.pause();
     WorkbenchWindowController.foreground(false);
     ApplicationRuntime.foreground(false);
     CredentialRuntime.foreground(false);

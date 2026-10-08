@@ -13,6 +13,7 @@ export struct FormField {
   @Prop error: string = '';
   @Prop secret: boolean = false;
   @Prop editable: boolean = true;
+  @Prop horizontal: boolean = false;
   @Prop limit: number = 2048;
   @State private revealed: boolean = false;
   @State private focused: boolean = false;
@@ -24,9 +25,12 @@ export struct FormField {
   private valueChanged(): void { if (!this.value) this.revealed = false; }
 
   build() {
-    Column({ space: ComponentMetrics.spaceSm }) {
+    Flex({ direction: this.horizontal ? FlexDirection.Row : FlexDirection.Column, alignItems: ItemAlign.Start }) {
       Text(this.label).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary')).width('100%')
+        .fontColor($r('app.color.text_primary')).width(this.horizontal ? '24%' : '100%')
+        .padding({ top: this.horizontal ? ComponentMetrics.spaceMd : 0, right: ComponentMetrics.spaceMd,
+          bottom: this.horizontal ? 0 : ComponentMetrics.spaceSm })
+      Column({ space: ComponentMetrics.spaceSm }) {
       Row() {
         TextInput({ text: this.value, placeholder: this.placeholder })
           .id(this.fieldId).layoutWeight(1).height(ComponentMetrics.touchSize)
@@ -56,6 +60,7 @@ export struct FormField {
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
           .fontColor(this.error ? $r('app.color.error_color') : $r('app.color.text_secondary'))
       }
-    }.width('100%').alignItems(HorizontalAlign.Start)
+      }.width(this.horizontal ? '76%' : '100%').alignItems(HorizontalAlign.Start)
+    }.width('100%')
   }
 }

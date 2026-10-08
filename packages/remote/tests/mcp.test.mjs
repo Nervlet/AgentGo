@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createPiRun, loadPi } from '../src/pi-adapter.mjs';
+import { McpConfiguration } from '../src/mcp-configuration.mjs';
 import { CuratedPluginService } from '../src/curated-plugins.mjs';
 function response(message) {
   if (message.id === undefined) return;
@@ -25,9 +26,9 @@ test('remote Pi connects machine HTTP and stdio MCP tools, calls them through Qu
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(value));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => { server.closeAllConnections(); server.close(); });
-  fs.writeFileSync(path.join(root, '.pi/agent/mcp.json'), JSON.stringify({ mcpServers: {
-    http_fixture: { url: 'http://127.0.0.1:' + server.address().port + '/mcp' }, stdio_fixture: { command: process.execPath, args: [fixture] }
-  } }));
+  const settings = new McpConfiguration(root);
+  settings.save({ name: 'http_fixture', transport: 'http', url: 'http://127.0.0.1:' + server.address().port + '/mcp', enabled: true });
+  settings.save({ name: 'stdio_fixture', transport: 'stdio', command: process.execPath, argumentsJson: JSON.stringify([fixture]), enabled: true });
   fs.writeFileSync(path.join(root, '.pi/mcp.json'), JSON.stringify({ mcpServers: { untrusted: { command: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(path.join(root, 'must-not-exist'))},'executed')`] } } }));
   const managedCalls = [];
   const curated = new CuratedPluginService(path.join(root, 'curated'), { installer: async entry => path.join(root, entry.id),

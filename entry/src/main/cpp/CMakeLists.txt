@@ -5,11 +5,11 @@ set(SSH_DEPS "${REPO_ROOT}/.native-deps/${OHOS_ARCH}")
 if(NOT EXISTS "${SSH_DEPS}/lib/libssh2.a")
   message(FATAL_ERROR "Run scripts/prepare-ssh-deps.mjs with OHOS_ARCH=${OHOS_ARCH} before building")
 endif()
-add_library(ssh_core SHARED ssh_core.cpp ssh/Session.cpp ssh/Download.cpp ssh/TextFile.cpp ssh/Forwarding.cpp ssh/TunnelSocket.cpp ssh/WebSocketTunnel.cpp credentials/KeyCodec.cpp credentials/KeyNapi.cpp)
+add_library(ssh_core SHARED ssh_core.cpp ssh/Session.cpp ssh/Download.cpp ssh/TextFile.cpp ssh/Forwarding.cpp credentials/KeyCodec.cpp credentials/KeyNapi.cpp)
 target_compile_features(ssh_core PRIVATE cxx_std_17)
 target_compile_definitions(ssh_core PRIVATE NERVLET_HARMONY)
 target_include_directories(ssh_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SSH_DEPS}/include")
-target_link_libraries(ssh_core PRIVATE "${SSH_DEPS}/lib/libssh2.a" "${SSH_DEPS}/lib/libssl.a" "${SSH_DEPS}/lib/libcrypto.a" libace_napi.z.so libhilog_ndk.z.so)
+target_link_libraries(ssh_core PRIVATE "${SSH_DEPS}/lib/libssh2.a" "${SSH_DEPS}/lib/libcrypto.a" libace_napi.z.so libhilog_ndk.z.so)
 target_link_options(ssh_core PRIVATE "-Wl,--exclude-libs,ALL")
 
 # App-private HTTP/CONNECT proxy backed by audited Mihomo outbound adapters.
@@ -22,3 +22,18 @@ set_target_properties(agentgo_mihomo PROPERTIES IMPORTED_LOCATION "${PROXY_DEPS}
 add_library(agentgo_proxy SHARED mihomo/bridge.cpp)
 target_compile_features(agentgo_proxy PRIVATE cxx_std_17)
 target_link_libraries(agentgo_proxy PRIVATE agentgo_mihomo libace_napi.z.so)
+
+# Headless Linux backend. TCI is mandatory; no executable-memory/JIT permission is used.
+set(LINUX_DEPS "${REPO_ROOT}/.native-deps/linux/${OHOS_ARCH}")
+if(NOT EXISTS "${LINUX_DEPS}/libqemu-system-aarch64-tci.so")
+  message(FATAL_ERROR "Run scripts/prepare-linux-native.mjs before building")
+endif()
+add_library(agentgo_qemu SHARED IMPORTED)
+set_target_properties(agentgo_qemu PROPERTIES IMPORTED_LOCATION "${LINUX_DEPS}/libqemu-system-aarch64-tci.so")
+add_library(agentgo_slirp SHARED IMPORTED)
+set_target_properties(agentgo_slirp PROPERTIES IMPORTED_LOCATION "${LINUX_DEPS}/libslirp.so.0")
+add_library(agentgo_linux SHARED linux/bridge.cpp linux/terminal.cpp)
+target_compile_features(agentgo_linux PRIVATE cxx_std_17)
+# Keep the QEMU libraries in the package, but load QEMU only when the native worker starts.
+target_link_libraries(agentgo_linux PRIVATE agentgo_qemu agentgo_slirp libace_napi.z.so dl)
+target_link_options(agentgo_linux PRIVATE "-Wl,--as-needed")

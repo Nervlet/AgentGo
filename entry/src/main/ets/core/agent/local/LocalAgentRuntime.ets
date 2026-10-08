@@ -1,5 +1,6 @@
 import { McpService } from '../../mcp/McpService';
 import { CuratedPluginRuntime } from '../../plugins/CuratedPluginRuntime';
+import { LinuxSandboxRuntime } from '../../linux/LinuxSandboxRuntime';
 import { McpHttp } from '../../mcp/McpHttp';
 import { MachineInstructionsRuntime } from '../../instructions/MachineInstructionsRuntime';
 import { resolveInstructionsTarget } from '../../instructions/MachineInstructionsModels';
@@ -441,6 +442,7 @@ export class LocalAgentRuntime {
   }
   stop(taskId: string): void {
     const session = this.sessions.get(taskId); const runId = session?.runId;
+    LinuxSandboxRuntime.cancelSession(taskId).catch((error: Error): void => { if (session) { session.error = error.message; this.publish(session); } });
     if(!session)return;
     session.record.resume=undefined;session.record.abortPending=true;session.pausing=false;try{this.store.save(session.record);}catch(_){session.error='停止状态保存失败，请检查存储空间';}
     if(!runId){this.publish(session);if(this.engineReady)this.stopPending(session);return;}
@@ -463,9 +465,10 @@ export class LocalAgentRuntime {
       session.stopping = false; session.busy = false; this.publish(session);
     });
   }
-  assertCanForget(taskId: string): void { const session = this.sessions.get(taskId); if (session) this.assertIdle(session); }
+  assertCanForget(taskId: string): void { LinuxSandboxRuntime.assertIdle(taskId); const session = this.sessions.get(taskId); if (session) this.assertIdle(session); }
   async forget(taskId: string): Promise<void> {
     this.assertCanForget(taskId); this.cancelTitle(taskId);
+    LinuxSandboxRuntime.forget(taskId);
     await this.durable.remove(taskId); this.store.remove(taskId); this.sessions.delete(taskId);
   }
   private event(session: LocalSession, runId: string, type: string, data: AgentEventData): void {

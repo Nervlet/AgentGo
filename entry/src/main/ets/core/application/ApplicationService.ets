@@ -6,6 +6,7 @@ import { ApplicationJobOperations } from './ApplicationJobModels';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { validateCapabilityArgs } from './CapabilityValidation';
 import { CuratedPluginRuntime } from '../plugins/CuratedPluginRuntime';
+import { LinuxSandboxRuntime } from '../linux/LinuxSandboxRuntime';
 import { MachineInstructionsRuntime } from '../instructions/MachineInstructionsRuntime';
 import { resolveInstructionsTarget } from '../instructions/MachineInstructionsModels';
 import { AgentRuntime } from '../agent/AgentRuntime';
@@ -81,6 +82,7 @@ export class ApplicationService {
       if (!task) throw new Error('所选会话已不存在，请刷新后重试');
       if (sessionDeletionPending(id, task)) throw new Error('此会话删除未完成，请继续清理');
       if (archived) {
+        LinuxSandboxRuntime.assertIdle(id);
         this.archiveInputGuard(id);
         this.idle(task);
         if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id);
@@ -92,6 +94,11 @@ export class ApplicationService {
   async execute(name: string, args: AppToolArgs, sourceId: string, operationId: string = ''): Promise<string> {
     validateCapabilityArgs(name, args);
     this.writable();
+    if (['local_exec', 'list_local_jobs', 'read_local_job', 'cancel_local_job'].includes(name)) {
+      const source = this.context.snapshot().tasks.find((task: TaskSession): boolean => task.id === sourceId);
+      if (!source || !isGlobalTask(source)) throw new Error('本机 Linux 命令请在手机会话中执行');
+      return LinuxSandboxRuntime.execute(name, args, sourceId, operationId);
+    }
     const integration = await ApplicationIntegrations.execute(name, args, operationId);
     if (integration !== undefined) return integration;
     const extension = await this.context.extension(name, args, sourceId, operationId);

@@ -3,6 +3,7 @@ import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 interface ToolGroup { id: string; description: string; keywords: string; }
 interface DiscoveredTool { name: string; description: string; }
 const GROUPS: ToolGroup[] = [
+  {id:'linux',description:'Run and monitor commands in the phone Linux environment',keywords:'linux local sandbox shell bash python node git apk 本机 沙盒 命令 脚本'},
   {id:'files',description:'Read, write, edit, list, and search phone-workspace files',keywords:'file files filesystem local workspace read write edit search 手机 文件 文件夹 工作区 读取 写入 编辑 搜索'},
   {id:'mcp',description:'Configure MCP services and discover external tools',keywords:'mcp external tools 外部工具 外部服务'},
   {id:'sessions',description:'Create, read, rename, archive, pin, stop, and manage sessions',keywords:'session conversation chat 会话 对话 归档 置顶 标题 命名 pin archive'},

@@ -109,7 +109,7 @@ export class SshSessionManager {
       const known = await this.trustStore.get(terminal.endpoint);
       if (terminal.epoch !== epoch || this.terminals.get(id) !== terminal) return;
       terminal.knownFingerprint = known;
-      terminal.handle = this.transport.create(host.hostname.trim(), host.port, directory, host.id);
+      terminal.handle = this.transport.create(host.hostname.trim(), host.port, directory);
       if (!terminal.handle) throw new Error('无法创建 SSH 会话，最多同时打开 16 个连接');
       this.transport.resize(terminal.handle, terminal.columns, terminal.rows);
       if (this.timer === -1) this.timer = setInterval(() => this.tick(), 40);

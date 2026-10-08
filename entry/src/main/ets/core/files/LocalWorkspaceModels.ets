@@ -6,11 +6,6 @@ export interface LocalDirectory { path: string; entries: LocalFileEntry[]; total
 export interface LocalFileDocument { path: string; content: string; revision: string; exists: boolean; }
 export interface LocalFileMatch { path: string; line?: number; text?: string; directory?: boolean; }
 export interface LocalFileSearch { matches: LocalFileMatch[]; truncated: boolean; skipped: number; scanned: number; }
-export interface LocalTextPreview { text: string; truncated: boolean; }
-export function localTextPreview(content: string): LocalTextPreview {
-  const text = content.slice(0, 64000).split('\n').slice(0, 4000).join('\n');
-  return { text, truncated: text.length < content.length };
-}
 
 /** All paths are virtual. Native app data is never addressable through this API. */
 export function localWorkspacePath(input: string = LOCAL_WORKSPACE_ROOT): string {

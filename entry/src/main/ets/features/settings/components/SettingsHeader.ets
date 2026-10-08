@@ -1,6 +1,7 @@
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { PluginIcon } from '../../../shared/components/PluginIcon';
+import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 
 @Component
 export struct SettingsHeader {
@@ -9,37 +10,52 @@ export struct SettingsHeader {
   @Prop pluginId: string = '';
   @Prop description: string = '';
   @Prop backVisible: boolean = false;
+  @Prop backLabel: string = '设置';
   @Prop actionLabel: string = '';
   @Prop actionId: string = '';
   @Prop actionEnabled: boolean = true;
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   onBack: () => void = (): void => {};
   onAction: () => void = (): void => {};
+  @Builder private noAccessory() {}
+  @BuilderParam accessory: () => void = this.noAccessory;
   build() {
-    Row({ space: 8 }) {
+    Column({ space: M.spaceSm }) {
       if (this.backVisible) {
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
-          .width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-          .accessibilityText('返回').enabled(this.actionEnabled).onClick(this.onBack)
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: M.spaceXs }) {
+            WorkbenchIcon({ name: 'chevron-left', iconSize: M.iconInline, color: $r('app.color.text_secondary') })
+            Text(this.backLabel).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
+          }
+        }.constraintSize({ minHeight: M.touchSize, maxWidth: '100%' }).padding({ right: M.spaceMd })
+          .backgroundColor(Color.Transparent).borderRadius(M.controlRadius)
+          .accessibilityText('返回' + this.backLabel).enabled(this.actionEnabled).onClick(this.onBack)
       }
-      if (this.provider) ProviderIcon({ provider: this.provider, iconSize: 24 })
-      else if (this.pluginId) PluginIcon({ pluginId: this.pluginId })
+      Row({ space: M.spaceMd }) {
+      if (this.provider || this.pluginId) {
+        Row() {
+          if (this.provider) ProviderIcon({ provider: this.provider, iconSize: M.spaceXl })
+          else PluginIcon({ pluginId: this.pluginId, iconSize: M.spaceXl })
+        }.width(M.touchSize).height(M.touchSize).flexShrink(0).justifyContent(FlexAlign.Center)
+          .backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
+      }
       Column({ space: 5 }) {
-        Text(this.title).fontSize(19).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(this.title).fontSize(M.settingsTitle).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.description) Text(this.description).fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       if (this.actionLabel) {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 5 }) {
-            WorkbenchIcon({ name: 'plus', iconSize: 16, color: this.accentContent })
-            Text(this.actionLabel).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
+            WorkbenchIcon({ name: 'plus', iconSize: M.iconInline, color: this.accent })
+            Text(this.actionLabel).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor(this.accent)
           }
         }.id(this.actionId).height(44).padding({ left: 12, right: 12 }).borderRadius(10)
-          .backgroundColor(this.accent).enabled(this.actionEnabled).accessibilityText(this.actionLabel).onClick(this.onAction)
+          .backgroundColor(Color.Transparent).enabled(this.actionEnabled).accessibilityText(this.actionLabel).onClick(this.onAction)
       }
-    }.width('100%').padding({ left: this.backVisible ? 8 : 20, right: 20, top: 16, bottom: 16 })
-      .alignItems(VerticalAlign.Center)
+      this.accessory()
+      }.width('100%').alignItems(VerticalAlign.Center).constraintSize({ minHeight: M.touchSize })
+    }.width('100%').padding({ left: M.pageInset, right: M.pageInset,
+      top: this.backVisible ? M.spaceSm : M.spaceXl, bottom: M.spaceXl }).alignItems(HorizontalAlign.Start)
   }
 }
