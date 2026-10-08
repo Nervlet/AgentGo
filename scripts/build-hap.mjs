@@ -14,9 +14,6 @@ import { createRequire } from 'node:module';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const toolchain = resolveToolchain();
-if (!fs.existsSync(path.join(toolchain.sdk, 'default/openharmony/ets/api/@ohos.window.floatView.d.ts'))) {
-  throw new Error('此工程需要 HarmonyOS API 26 工具链。请升级 DevEco Studio 或设置 DEVECO_CLI_CLT_PATH；最低兼容版本仍为 API 12。');
-}
 const { node, hvigor } = toolchain;
 const { product, target, compileOnly, buildMode } = parseBuildArguments(process.argv.slice(2));
 if (product === 'dev') {

@@ -671,7 +671,7 @@ export const APPLICATION_UI_ACTIONS: ApplicationUiAction[] = [
     "handler": "application",
     "exposure": "interaction",
     "tools": [],
-    "reason": "Desktop card and pet configuration, addition, and display permissions retain native system interaction."
+    "reason": "Desktop card configuration and addition retain native system interaction."
   },
   {
     "id": "feedback.send",

@@ -1,5 +1,5 @@
-export type SettingsPageRoute = 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'pets' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
-export type SettingsCategory = 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'pets' | 'plugins' | 'terminal' | 'feedback' | 'about';
+export type SettingsPageRoute = 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
+export type SettingsCategory = 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'terminal' | 'feedback' | 'about';
 
 export function settingsUseSplit(width: number): boolean {
   return Number.isFinite(width) && width >= 600;
@@ -12,7 +12,7 @@ export function settingsSidebarWidth(width: number): number {
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
   if (page === 'plugin-proxy') return 'plugins';
-  if (page === 'membership' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'pets' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
+  if (page === 'membership' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
   return 'connections';
 }
 
@@ -28,7 +28,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'membership' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'pets' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'membership' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.
@@ -66,8 +66,7 @@ export const SETTINGS_GROUPS: SettingsNavigationGroup[] = [
   ] },
   { title: '通用', items: [
     { category: 'terminal', icon: 'palette', title: 'App 外观', description: '主题、界面缩放与终端字体' },
-    { category: 'task-cards', icon: 'layout', title: '任务卡片', description: '在桌面查看会话进展' },
-    { category: 'pets', icon: 'agent', title: 'Pets', description: '陪伴任务的小伙伴' }
+    { category: 'task-cards', icon: 'layout', title: '任务卡片', description: '在桌面查看会话进展' }
   ] },
   { title: '帮助与支持', items: [
     { category: 'feedback', icon: 'chat', title: '反馈与投诉', description: '问题反馈、投诉举报与个人信息请求' }

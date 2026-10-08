@@ -38,7 +38,6 @@
 - **MCP**：App 能力通过内置 `agentgo` MCP 提供给本地 Codemode，复用同一份工具契约、原生权限和业务执行器；内部消息传输不监听网络端口。设置 → MCP 服务，按本机或 SSH 设备分别配置。本机支持 HTTP，配置与令牌在手机加密保存；SSH 支持 HTTP / stdio，写入该登录用户、当前运行环境的 `.pi/agent/mcp.json`。配置不跨设备复制，下一轮任务生效。切换设备保留草稿，保存与删除检查版本冲突。令牌和环境变量仅通过原生表单填写，不返回给 Agent。在 Codemode 中通过 `discover_tools({group:"mcp"})` 首次发现时连接；下一段脚本用 `tool_search` 查询参数并调用，不向模型追加独立工具。手机暂不运行 stdio 服务、不处理 MCP 浏览器 OAuth；远程 Pi 支持机器级 `mcp.json` 中的 HTTP / stdio，详情见远端说明。
 - **AGENTS.md**：设置中编辑手机或 SSH 机器的 AGENTS.md。远程机器指令位于 `~/.pi/agent/AGENTS.md`，项目目录的 `AGENTS.md` 由 Pi 另行读取。保存检查版本冲突并保留未保存草稿。
 - **任务卡片**：设置 → 任务卡片，选择“已置顶”或“最近会话”列表，再添加 2×2 / 2×4 桌面卡片。列表与主界面的分组、排序一致，包括已结束的会话；按可用高度显示可滚动的任务列表（最近会话最多 8 项，置顶卡片展示前 8 项并提供其余任务入口），点击标题打开对应分组，点击任务打开会话。长按卡片编辑可切换列表类型，不再配置单个 session。右上角刷新会在后台重新读取已连接会话的状态，不重连或重发任务；连接不可用、App 已结束时提示待同步，需要打开 App 恢复连接。普通回合结束仅显示“本轮已结束”，不推断任务成功。
-- **Pets**：独立的设置页提供外观状态预览和悬浮小窗开关。启用还需 API 26+ 设备、获批的签名 Profile ACL 及用户显示授权；当前普通签名关闭小窗入口，不自动弹出，旧系统仍可使用桌面卡片。
 
 凭据经 HUKS 加密保存；系统身份验证可复用 5 分钟，离开 App 超过 30 秒锁定凭据，不主动断开已有连接。首次连接和主机指纹变化需确认后才发送 SSH 凭据。卸载或清除应用数据会丢失本机凭据；当前不提供私钥导出、云同步、SSH Agent 转发或跳板机。
 
@@ -50,9 +49,7 @@
 
 远程任务可在手机断开后继续执行，本地任务能否持续在后台运行取决于系统。远程运行包支持 macOS ARM64 和 Linux x64，自动安装与升级遵循版本校验及空闲切换规则，详见 [远端服务说明](packages/remote/README.md)和 [JSONL 协议](packages/remote/protocol.md)。
 
-「任务卡片」与「Pets」是两个独立的设置入口。桌面卡片展示最近同步的任务元数据与更新时间，不保存对话正文、命令参数、输出或凭据。断线或运行状态超过 60 秒未更新时，在下一次刷新中显示待同步，不推断远端任务已完成。应用进程停止后，卡片按系统刷新时机读取缓存；当前没有推送网关，不能承诺 App 结束后的实时更新。pet 显示真实运行状态，不延长手机助手的后台执行额度；关闭小窗不停止已提交的远端任务。
-
-`FLOAT_VIEW` 同时受 ACL 与用户授权约束。[官方受限权限列表](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/restricted-permissions#ohospermissionfloat_view)目前仅开放游戏直播与金融实时盯盘，AgentGo 的 AI 任务显示是否可用须经华为核准。构建插件只读取当前产品的签名 Profile：包含有效、匹配包名的 `FLOAT_VIEW` ACL 才将权限写入产物并开放入口；否则保持普通安装与卡片可用，不修改 Profile、不绕过权限审核。获批后更换签名 Profile 并重新构建，再做真机授权、跨应用显示与折叠验收。
+在设置 → 任务卡片中添加和管理桌面卡片。桌面卡片展示最近同步的任务元数据与更新时间，不保存对话正文、命令参数、输出或凭据。断线或运行状态超过 60 秒未更新时，在下一次刷新中显示待同步，不推断远端任务已完成。应用进程停止后，卡片按系统刷新时机读取缓存；当前没有推送网关，不能承诺 App 结束后的实时更新。
 
 ### 本机 Linux（内置插件）
 
@@ -78,7 +75,7 @@ Skill 随远程组件分发，模型默认只看到名称与描述，调用时�
 
 ## 开发与构建
 
-目标 HarmonyOS 26 / API 26，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、支持 API 26 的 DevEco Studio 或 Command Line Tools（26.0.0.x 任一包含 API 26 SDK 的版本，例如 26.0.0.821 / 26.0.0.851）、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链），cmake / ninja / meson / pkg-config / Python 3（构建本机 Linux TCI）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本也会扫描本机 `~/Library/Caches/AgentGo/toolchains/26.0.0.*/command-line-tools` 并选用最高版本，把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。pet 原生接口仅在系统版本与能力检查通过、用户授权后动态加载，升级 target 不提高最低安装版本；仍需在旧系统验证升级后行为。
+目标 HarmonyOS 26 / API 26，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、支持 API 26 的 DevEco Studio 或 Command Line Tools（26.0.0.x 任一包含 API 26 SDK 的版本，例如 26.0.0.821 / 26.0.0.851）、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链），cmake / ninja / meson / pkg-config / Python 3（构建本机 Linux TCI）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本也会扫描本机 `~/Library/Caches/AgentGo/toolchains/26.0.0.*/command-line-tools` 并选用最高版本，把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。
 
 1. 将 `build-profile.example.json5` 复制为 `build-profile.json5`，执行 `ohpm install --all` 安装项目依赖。稳定版按本机证书配置签名；Dev 可使用下方命令行签名流程，也可在 DevEco Studio 配置。签名材料与构建缓存不提交。
 2. 在仓库根目录准备手机和远程运行组件，再构建完整安装包：

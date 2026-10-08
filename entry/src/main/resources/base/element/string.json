@@ -9,10 +9,6 @@
       "value": "查看 AgentGo 最近同步的任务状态，点击打开任务"
     },
     {
-      "name": "task_pet_permission_reason",
-      "value": "显示你主动开启的 pet 任务小窗，方便查看任务状态"
-    },
-    {
       "name": "microphone_reason",
       "value": "将你主动输入的语音转为任务草稿"
     },

@@ -1,4 +1,4 @@
-/** Card router parameters arrive as JSON; pet restores supply direct Want parameters. */
+/** Desktop card router parameters arrive as JSON. */
 function cardParameters(parameters?: Record<string, Object>): Record<string, Object> {
   const encoded = parameters?.['params'];
   if (typeof encoded !== 'string' || encoded.length > 2048) return {};
@@ -9,7 +9,7 @@ function cardParameters(parameters?: Record<string, Object>): Record<string, Obj
 }
 /** External wants select only an existing task; they never contain a prompt or an executable action. */
 export function taskSurfaceRequestId(parameters?: Record<string, Object>): string {
-  const value = parameters?.['taskSurfaceTaskId'] ?? cardParameters(parameters)['taskSurfaceTaskId'];
+  const value = cardParameters(parameters)['taskSurfaceTaskId'];
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(value) ? value : '';
 }
 export function taskSurfaceEditRequestId(parameters?: Record<string, Object>): string {

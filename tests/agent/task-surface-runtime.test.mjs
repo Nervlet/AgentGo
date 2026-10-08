@@ -57,6 +57,11 @@ test('runtime updates every registered card without a mounted task page, coalesc
   assert.equal(saved.primary.state, 'syncing'); assert.equal(updates.length, 2);
   await advance(4750); assert.equal(updates.length, 4); assert.equal(updates.at(-1)[1].card.primary.state, 'syncing');
   [...remote][0](view); await advance(250); assert.equal(saved.primary.state, 'thinking');
+  TaskSurfaceRuntime.foreground(false);
+  assert.equal([...timers.values()].filter(timer => timer.delay).length, 0);
+  await advance(15000);
+  TaskSurfaceRuntime.foreground(true);
+  assert.equal([...timers.values()].filter(timer => timer.delay).length, 1);
   await advance(surfaces.TASK_SURFACE_FRESH_MS + 15000);
   assert.equal(saved.primary.state, 'syncing'); assert.equal(saved.runningCount, 0);
   task.status = 'completed';

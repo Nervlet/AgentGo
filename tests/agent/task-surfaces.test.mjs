@@ -86,8 +86,8 @@ test('local background pause and SSH confirmation produce actionable states with
 });
 
 test('external card routes accept only bounded task identifiers and decode copies only display fields', () => {
-  for (const value of [undefined, null, 42, '../task', 'task;command', 'x'.repeat(161)]) assert.equal(navigation.taskSurfaceRequestId({ taskSurfaceTaskId: value }), '');
-  assert.equal(navigation.taskSurfaceRequestId({ taskSurfaceTaskId: 'task_a-12', prompt: 'execute' }), 'task_a-12');
+  for (const value of [undefined, null, 42, '../task', 'task;command', 'x'.repeat(161)]) assert.equal(navigation.taskSurfaceRequestId({ params: JSON.stringify({ taskSurfaceTaskId: value }) }), '');
+  assert.equal(navigation.taskSurfaceRequestId({ params: JSON.stringify({ taskSurfaceTaskId: 'task_a-12', prompt: 'execute' }) }), 'task_a-12');
   const value = surface.emptyTaskSurface(); value.credentials = 'secret'; value.primary.outputs = 'secret';
   assert.doesNotMatch(JSON.stringify(surface.decodeTaskSurface(JSON.stringify(value))), /secret/);
   for (const invalid of [{ ...value, version: 1 }, { ...value, runningCount: -1 }, { ...value, items: [{ ...value.primary, state: 'invented' }] }])

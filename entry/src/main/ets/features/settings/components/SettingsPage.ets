@@ -1,6 +1,5 @@
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { McpPage } from './McpPage';
-import { PetsPage } from '../../task-status/components/PetsPage';
 import { TaskCardsPage } from '../../task-status/components/TaskCardsPage';
 import { MembershipPage } from './MembershipPage';
 import { AboutPage } from './AboutPage';
@@ -88,7 +87,6 @@ export struct SettingsPage {
     if (this.activeSettingsPage() === 'agents') return 'AGENTS.md';
     if (this.activeSettingsPage() === 'plugins') return '插件';
     if (this.activeSettingsPage() === 'task-cards') return '任务卡片';
-    if (this.activeSettingsPage() === 'pets') return 'Pets';
     if (this.activeSettingsPage() === 'terminal') return 'App 外观';
     if (this.activeSettingsPage() === 'connections') return 'SSH 连接';
     if (this.activeSettingsPage() === 'host') return this.hostEditor.id ? '编辑连接' : '添加连接';
@@ -217,8 +215,6 @@ export struct SettingsPage {
               onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
           } else if (this.activeSettingsPage() === 'task-cards') {
             TaskCardsPage({ rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(), onClose: this.onBack })
-          } else if (this.activeSettingsPage() === 'pets') {
-            PetsPage({ rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(), onClose: this.onBack })
           } else if (this.activeSettingsPage() === 'agents') {
             AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
               backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),

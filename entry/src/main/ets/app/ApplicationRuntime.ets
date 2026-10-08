@@ -50,7 +50,6 @@ import { ApplicationSettings } from '../core/application/ApplicationSettings';
 import { PluginService } from '../core/application/PluginService';
 import { SessionNamingCoordinator } from '../core/application/SessionNamingCoordinator';
 import { TaskSurfaceRuntime } from './TaskSurfaceRuntime';
-import { TaskPetRuntime } from './TaskPetRuntime';
 
 class WorkbenchStorageAdapter implements WorkbenchPersistence {
   private storage: WorkbenchStore;
@@ -116,7 +115,6 @@ export class ApplicationRuntime {
   static foreground(active: boolean): void {
     if (!active) SettingsDrafts.flush();
     ApplicationRuntime.foregroundActive=active;
-    TaskPetRuntime.foreground(active);
     TaskSurfaceRuntime.foreground(active);
     ApplicationRuntime.execution?.foreground(active);
     PortForwardRuntime.foreground(active);
@@ -249,7 +247,7 @@ export class ApplicationRuntime {
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
-    TaskSurfaceRuntime.configure(context, state); TaskPetRuntime.configure(context);
+    TaskSurfaceRuntime.configure(context, state);
     ApplicationRuntime.naming = new SessionNamingCoordinator(state, (): void => MembershipRuntime.assertAccess());
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
     LinuxSandboxRuntime.setActivity((active: boolean): void => {
@@ -273,7 +271,7 @@ export class ApplicationRuntime {
     LinuxSandboxRuntime.setAllowed(false);
     ApplicationConfiguration.dispose();
     FeedbackRuntime.dispose();
-    TaskPetRuntime.dispose(); TaskSurfaceRuntime.dispose();
+    TaskSurfaceRuntime.dispose();
     PortForwardRuntime.dispose();
     ApplicationRuntime.wasReady=false;
     ApplicationRuntime.execution?.dispose();ApplicationRuntime.execution=undefined;CredentialRuntime.backgroundExecution(false);

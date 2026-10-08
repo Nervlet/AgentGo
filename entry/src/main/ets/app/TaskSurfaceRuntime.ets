@@ -26,7 +26,6 @@ export class TaskSurfaceRuntime {
   private lastFormAt: number = 0;
   private semantic: string = '';
   private foregroundActive: boolean = true;
-  private petVisible: boolean = false;
   private closed: boolean = false;
   private constructor(context: common.UIAbilityContext, workbench: ApplicationWorkbench) {
     this.workbench = workbench; this.store = new TaskSurfaceStore(context.filesDir);
@@ -46,10 +45,6 @@ export class TaskSurfaceRuntime {
   static foreground(active: boolean): void {
     const current = TaskSurfaceRuntime.current; if (!current) return;
     current.foregroundActive = active; current.publish();
-  }
-  static petVisibility(visible: boolean): void {
-    const current = TaskSurfaceRuntime.current; if (!current) return;
-    current.petVisible = visible; current.updateAgeTimer();
   }
   static snapshot(): TaskSurfaceSnapshot {
     return freshTaskSurface(AppStorage.get<TaskSurfaceSnapshot>('taskSurfaceSnapshot') ?? emptyTaskSurface());
@@ -128,7 +123,7 @@ export class TaskSurfaceRuntime {
   }
   private updateAgeTimer(): void {
     const snapshot = TaskSurfaceRuntime.snapshot();
-    const needsTimer = !this.closed && (this.foregroundActive || this.petVisible) &&
+    const needsTimer = !this.closed && this.foregroundActive &&
       (snapshot.runningCount > 0 || surfaceRunning(snapshot.primary.state));
     if (!needsTimer && this.ageTimer !== -1) { clearInterval(this.ageTimer); this.ageTimer = -1; }
     if (needsTimer && this.ageTimer === -1) this.ageTimer = setInterval((): void => this.publish(), 15000);

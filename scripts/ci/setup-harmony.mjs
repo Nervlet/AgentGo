@@ -71,8 +71,6 @@ export async function setupHarmony(env = process.env) {
     'sdk/default/openharmony/native/llvm/bin/clang', 'sdk/default/hms/toolchains/lib/sdk-sign-tool-full.jar']) {
     if (!fs.existsSync(path.join(tools, name))) throw Error('Incomplete Command Line Tools archive: ' + name);
   }
-  if (!fs.existsSync(path.join(tools, 'sdk/default/openharmony/ets/api/@ohos.window.floatView.d.ts')))
-    throw Error('Configure HARMONY_CLT_URL and HARMONY_CLT_SHA256 for API 26 Command Line Tools');
   fs.appendFileSync(env.GITHUB_ENV, `DEVECO_CLI_CLT_PATH=${tools}\nDEVECO_SDK_HOME=${tools}/sdk\nOHOS_NDK_HOME=${tools}/sdk/default/openharmony/native\n`);
   // Keep setup-node's npm 11 on PATH for runtime packaging; Hvigor uses its bundled Node separately.
   fs.appendFileSync(env.GITHUB_PATH, path.join(tools, 'ohpm/bin') + '\n');
