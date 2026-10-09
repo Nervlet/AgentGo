@@ -1,5 +1,5 @@
 {
-  "enabled": true,
+  "enabled": false,
   "sandboxOnly": true,
   "appId": "6917617062727057041",
   "packageName": "com.nervlet.agentgo",

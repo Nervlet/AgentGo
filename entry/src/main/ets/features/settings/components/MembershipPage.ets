@@ -30,7 +30,7 @@ export struct MembershipPage {
   private plans(): MembershipPlan[] { return this.view.plans.length > 0 ? this.view.plans : PREVIEW_PLANS; }
   private selectedPlan(): MembershipPlan { return this.plans().find((plan: MembershipPlan): boolean => plan.id === this.selected) ?? this.plans()[0]; }
   private title(): string {
-    if (!this.view.configured) return '会员服务即将开放';
+    if (!this.view.configured) return '内测免费使用';
     if (this.view.entitlement?.active && Date.now() < this.view.entitlement.expiresAt) return this.view.entitlement.source === 'trial' ? '正在免费试用' : 'AgentGo 会员';
     if (this.view.entitlement?.trialAvailable) return '本机 7 天免费试用待领取';
     if (!this.view.entitlement) return this.view.busy ? '正在核验会员状态' : '会员状态暂未同步';
@@ -38,6 +38,7 @@ export struct MembershipPage {
     return '会员状态待刷新';
   }
   private expiry(): string {
+    if (!this.view.configured) return '当前版本不限制使用期限';
     const value = this.view.entitlement;
     if (!value || !value.active) return '本机试用到期不会自动扣费';
     const date = new Date(value.expiresAt);
@@ -70,7 +71,7 @@ export struct MembershipPage {
       Text(this.expiry()).fontSize(M.typeCaption).lineHeight(M.lineCaption)
         .fontColor($r('app.color.text_secondary')).width('100%')
       if (!this.view.configured) {
-        this.caption('会员购买尚未开放。当前版本的使用方式保持不变。')
+        this.caption('会员购买尚未开放。')
       } else if (this.view.entitlement?.trialAvailable && !this.view.entitlement?.active) {
         this.caption('试用记录保存在本机，不随华为账号同步。卸载或清除数据可能重新获得试用。')
         Button('开始 7 天免费试用', { type: ButtonType.Normal }).id('membership-trial').width('100%')
