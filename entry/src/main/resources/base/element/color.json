@@ -21,6 +21,14 @@
       "value": "#22252B"
     },
     {
+      "name": "terminal_helper_key_background",
+      "value": "#8022252B"
+    },
+    {
+      "name": "terminal_helper_key_selected_background",
+      "value": "#B3ECEDEF"
+    },
+    {
       "name": "start_window_background",
       "value": "#F9FAFC"
     },

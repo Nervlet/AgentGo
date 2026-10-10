@@ -21,6 +21,7 @@ import { SshConnectionPane } from '../../connections/components/SshConnectionPan
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { TerminalActionsMenu } from './TerminalActionsMenu';
+import { TerminalKeyBar } from './TerminalKeyBar';
 
 interface TerminalAppearanceResult {
   status: string;
@@ -47,6 +48,9 @@ export struct TerminalPane {
   private fontTouch: PinchTouchTracker = new PinchTouchTracker();
   @State private appearanceNotice: string = '';
   @State private webPainted: boolean = false;
+  @StorageLink('terminalHelperKeysVisible') @Watch('onHelperKeysVisibilityChanged') private helperKeysVisible: boolean = true;
+  @State private controlActive: boolean = false;
+  @State private altActive: boolean = false;
   @State private state: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   @State private credentials: CredentialInfo[] = [];
   @State private historyAvailable: boolean = false;
@@ -79,7 +83,7 @@ export struct TerminalPane {
       const credentialsChanged = state.credentialId !== this.state.credentialId ||
         (state.phase === 'auth' && this.state.phase !== 'auth');
       this.state = state;
-      if (generationChanged || state.phase !== 'ready') this.finishFontPinch();
+      if (generationChanged || state.phase !== 'ready') { this.finishFontPinch(); this.clearInputModifiers(); }
       this.onStateChanged(this.sessionId, state);
       if (credentialsChanged) this.refreshCredentials();
       if (generationChanged) {
@@ -93,7 +97,13 @@ export struct TerminalPane {
     };
     manager.subscribe(this.sessionId, this.listener);
     this.ensureConnection();
-    this.bridge.setInputHandler((data: string) => { if (this.visibleInWorkspace && !this.host?.removed) manager.write(this.sessionId, data); });
+    this.bridge.setInputHandler((data: string) => { if (this.terminalInputReady()) manager.write(this.sessionId, data); });
+    this.bridge.setControlHandler((pressed: boolean) => {
+      if (this.active) this.controlActive = pressed && this.terminalInputReady() && this.helperKeysVisible;
+    });
+    this.bridge.setAltHandler((pressed: boolean) => {
+      if (this.active) this.altActive = pressed && this.terminalInputReady() && this.helperKeysVisible;
+    });
     this.bridge.setResizeHandler((columns: number, rows: number) => { if (this.visibleInWorkspace) manager.resize(this.sessionId, columns, rows); });
     this.bridge.setViewportHandler((value: string) => {
       TerminalViewStateStore.saveJson(this.sessionId, this.state.generation, value);
@@ -128,6 +138,8 @@ export struct TerminalPane {
     if (this.listener) TerminalRuntime.manager(this.host).unsubscribe(this.sessionId, this.listener);
     this.listener = undefined; this.webReady = false; this.webPainted = false;
     this.bridge.setRenderedHandler(() => {}); this.bridge.setAppearanceHandler(() => {});
+    this.bridge.setControlHandler(() => {}); this.controlActive = false;
+    this.bridge.setAltHandler(() => {}); this.altActive = false;
     this.bridge.setInputHandler(() => {}); this.bridge.setResizeHandler(() => {}); this.bridge.setReadyHandler(() => {});
     this.bridge.setViewportHandler(() => {}); this.bridge.setLinkHandler(() => {}); this.bridge.setCopyLinkHandler(() => {});
   }
@@ -168,6 +180,7 @@ export struct TerminalPane {
   private onVisibilityChanged(): void {
     this.ensureConnection();
     if (!this.visibleInWorkspace) {
+      this.clearInputModifiers();
       this.finishFontPinch();
       this.finishFocusRequest();
       if (this.webFocused) this.dismissKeyboard();
@@ -243,7 +256,26 @@ export struct TerminalPane {
     this.bridge.setTerminalAppearance(value);
     if (this.webReady) this.javascript('window.terminalApi?.setAppearance(' + this.bridge.getTerminalAppearance() + ')');
   }
-  private onForegroundChanged(): void { if (!this.foreground) this.finishFontPinch(); }
+  private onForegroundChanged(): void {
+    if (!this.foreground) { this.finishFontPinch(); this.clearInputModifiers(); }
+  }
+  private terminalInputReady(): boolean {
+    return this.active && this.foreground && this.visibleInWorkspace && this.webReady && this.webPainted &&
+      this.state.phase === 'ready' && !this.host?.removed && !this.link;
+  }
+  private sendHelperKey(key: string): void {
+    if (this.terminalInputReady()) this.javascript('window.terminalApi?.pressKey(' + JSON.stringify(key) + ')');
+  }
+  private clearInputModifiers(): void {
+    this.controlActive = false; this.altActive = false;
+    if (this.webReady) this.javascript('window.terminalApi?.clearModifiers()');
+  }
+  private onHelperKeysVisibilityChanged(): void {
+    if (!this.helperKeysVisible) this.clearInputModifiers();
+  }
+  private setHelperKeysVisible(visible: boolean): void {
+    this.clearInputModifiers(); this.helperKeysVisible = visible;
+  }
   private fontResizeReady(): boolean {
     return this.active && this.foreground && this.visibleInWorkspace && this.webReady && this.webPainted &&
       ((this.state.phase === 'ready' && !this.host?.removed) || (this.host?.removed === true && this.historyAvailable));
@@ -305,7 +337,7 @@ export struct TerminalPane {
   private showLink(value: string): void {
     const link = validateTerminalLink(value);
     if (!link) { this.notice = '仅支持有效的 HTTP 或 HTTPS 链接'; return; }
-    this.dismissKeyboard(); this.link = link; this.notice = '';
+    this.clearInputModifiers(); this.dismissKeyboard(); this.link = link; this.notice = '';
   }
   private async openLink(): Promise<void> {
     if (this.linkBusy) return;
@@ -346,7 +378,7 @@ export struct TerminalPane {
   }
 
   build() {
-    Stack() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
       SafeAreaPaint({ coverTop: false, paintColor: (this.state.phase === 'ready' || this.host?.removed) ?
         $r('app.color.terminal_background') : $r('app.color.panel_background') })
       Column() {
@@ -356,7 +388,7 @@ export struct TerminalPane {
             .accessibilityText('已连接，长按打开终端快捷键')
             .bindContextMenu(this.terminalMenu, ResponseType.LongPress)
         }
-        Stack() {
+        Stack({ alignContent: Alignment.BottomEnd }) {
           Web({ src: $rawfile('terminal/index.html'), controller: this.controller }).id('ssh-terminal-web')
             .width('100%').height('100%').javaScriptAccess(true).domStorageAccess(false)
             .backgroundColor($r('app.color.terminal_background')).opacity(this.webPainted ? 1 : 0)
@@ -367,7 +399,7 @@ export struct TerminalPane {
             .onOverrideUrlLoading(() => this.webReady)
             .onControllerAttached(() => {
               this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge',
-                ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'terminalRendered', 'getTerminalAppearance', 'terminalAppearanceChanged']);
+                ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'terminalRendered', 'getTerminalAppearance', 'terminalAppearanceChanged', 'controlModifierChanged', 'altModifierChanged']);
             })
             .visibility((this.state.phase === 'ready' && !this.host?.removed) || (this.host?.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
           if (this.fontPinching) {
@@ -412,6 +444,22 @@ export struct TerminalPane {
               }
             }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
               .backgroundColor($r('app.color.terminal_background'))
+          }
+          if (!this.host?.removed && this.state.phase === 'ready' && this.helperKeysVisible) {
+            TerminalKeyBar({ inputEnabled: this.terminalInputReady(), controlActive: this.controlActive, altActive: this.altActive,
+              onKey: (key: string) => this.sendHelperKey(key), onClearModifiers: () => this.clearInputModifiers(),
+              onHide: () => this.setHelperKeysVisible(false) }).id('terminal-helper-overlay')
+              .width('calc(100% - ' + ComponentMetrics.spaceXs * 2 + 'vp)').margin(ComponentMetrics.spaceXs)
+          }
+          if (!this.host?.removed && this.state.phase === 'ready' && !this.helperKeysVisible) {
+            Button({ type: ButtonType.Normal }) {
+              WorkbenchIcon({ name: 'chevron-up', iconSize: ComponentMetrics.iconAction,
+                color: $r('app.color.terminal_foreground') })
+            }.id('terminal-helper-show').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
+              .padding(0).backgroundColor($r('app.color.terminal_helper_key_background')).borderRadius(ComponentMetrics.controlRadius)
+              .margin(ComponentMetrics.spaceXs).focusable(false).focusOnTouch(false)
+              .accessibilityText('显示终端辅助按键').onClick(() => this.setHelperKeysVisible(true))
+              .onTouch((event: TouchEvent) => event.stopPropagation())
           }
         }.width('100%').layoutWeight(1).backgroundColor($r('app.color.terminal_background'))
         if (this.host?.removed && this.historyAvailable) {

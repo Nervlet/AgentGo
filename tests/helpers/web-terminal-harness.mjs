@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as terminalFonts from '../../packages/web-terminal/src/terminal-fonts.js';
+import * as terminalKeys from '../../packages/web-terminal/src/terminal-keys.js';
 
 const source = readFileSync(new URL('../../packages/web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 
@@ -20,7 +21,7 @@ export function controlledFonts() {
 /** Run the real terminal entrypoint. Font completion, parsing and animation frames remain separately controllable. */
 export function createWebTerminal({ systemDark = false, appearance, font, deferredFrames = false,
   initiallyVisible = true, columns = 80, rows = 24 } = {}) {
-  const frames = [], parsed = [], ready = [], rendered = [], resizes = [], nativeResizes = [], statuses = [], writes = [], reports = [], input = [];
+  const frames = [], parsed = [], ready = [], rendered = [], resizes = [], nativeResizes = [], statuses = [], writes = [], reports = [], input = [], modifiers = [], altModifiers = [];
   let fitAction = () => {}, openCount = 0, resetCount = 0, nativeVisible = initiallyVisible, resolveReady;
   const whenReady = new Promise(resolve => { resolveReady = resolve; });
   const colorListeners = new Set();
@@ -29,6 +30,7 @@ export function createWebTerminal({ systemDark = false, appearance, font, deferr
   class MockTerminal {
     constructor(options) {
       this.textarea = {}; this.options = options; this.cols = columns; this.rows = rows; this.unicode = {}; this.lines = new Map();
+      this.modes = { applicationCursorKeysMode: false };
       this.buffer = { active: { baseY: 100, viewportY: 100,
         getLine: index => ({ translateToString: () => this.lines.get(index) ?? 'line-' + index }) } };
     }
@@ -43,7 +45,7 @@ export function createWebTerminal({ systemDark = false, appearance, font, deferr
     blur() { this.blurred = true; }
     focus() { this.focusCount = (this.focusCount ?? 0) + 1; context.document.activeElement = this.textarea; }
   }
-  const context = { ...terminalFonts, Terminal: MockTerminal,
+  const context = { ...terminalFonts, ...terminalKeys, Terminal: MockTerminal,
     FitAddon: class { activate(terminal) { this.terminal = terminal; } fit() { fitAction(this.terminal); } },
     Unicode11Addon: class {}, WebLinksAddon: class {}, ResizeObserver: class { observe() {} }, Uint8Array, atob, JSON,
     requestAnimationFrame: callback => deferredFrames ? frames.push(callback) : callback(),
@@ -55,13 +57,14 @@ export function createWebTerminal({ systemDark = false, appearance, font, deferr
         terminalReady() { ready.push(true); if (!nativeVisible) context.window.terminalApi.setActive(false); resolveReady(); },
         terminalAppearanceChanged: state => statuses.push(JSON.parse(state)),
         terminalRendered: generation => rendered.push(generation), viewportChanged: value => reports.push(JSON.parse(value)),
-        sendInput: value => input.push(value)
+        sendInput: value => input.push(value), controlModifierChanged: active => modifiers.push(active),
+        altModifierChanged: active => altModifiers.push(active)
       } }
   };
   runInNewContext(source + '\nglobalThis.testTerminal = terminal; globalThis.testFit = fitAndNotify;', context);
   const flushParsed = () => { while (parsed.length) parsed.shift()(); };
   return { ...font, api: context.window.terminalApi, terminal: context.testTerminal, fit: context.testFit,
-    ready, whenReady, rendered, resizes, nativeResizes, statuses, writes, reports, input,
+    ready, whenReady, rendered, resizes, nativeResizes, statuses, writes, reports, input, modifiers, altModifiers,
     openCount: () => openCount, resetCount: () => resetCount, setFit: action => { fitAction = action; },
     setNativeVisible: value => { nativeVisible = value; },
     setSystemDark(value) { colorScheme.matches = value; for (const listener of colorListeners) listener(colorScheme); },

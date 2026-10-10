@@ -1147,6 +1147,139 @@ test('creation preserves keyboard resize and form when backing out of the direct
   assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
 });
 
+function terminalKeyboardHarness(local = false) {
+  const state = fixture();
+  if (local) state.tasks[0] = model.newGlobalTask();
+  const task = state.tasks[0];
+  state.selectedTaskId = task.id;
+  state.workspaces[0] = model.addTool(model.newWorkspace(task.hostId, task.directory), 'terminal');
+  state.workspaces[0].toolsVisible = true;
+  const h = harness(); h.open(state);
+  h.index.onFocusLayoutChanged();
+  return h;
+}
+
+test('terminal keyboard avoidance resizes the shared native page across folding and fullscreen without reconnecting', () => {
+  for (const local of [false, true]) {
+    const h = terminalKeyboardHarness(local), before = plain(h.index.snapshot());
+    assert.deepEqual(h.calls.keyboardModes, ['resize']);
+    for (const width of [400, 940, 400]) {
+      h.index.updateViewportWidth(width);
+      for (const fullscreen of [false, true, false]) {
+        h.index.wideToolsMaximized = fullscreen; h.index.onFocusLayoutChanged();
+        assert.equal(h.calls.keyboardModes.at(-1), 'resize');
+        assert.equal(h.index.wideToolsMaximized, fullscreen, 'keyboard avoidance does not implicitly enter fullscreen');
+      }
+      h.index.keyboardVisible = true; assert.equal(h.index.workbenchHeight(), '100%');
+      h.index.keyboardVisible = false;
+    }
+    assert.deepEqual(h.calls.keyboardModes, ['resize'], 'keep a single owner while resizing');
+    assert.deepEqual(plain(h.index.snapshot()), before);
+    assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.disconnects, []);
+    assert.deepEqual(h.calls.writes, []);
+  }
+});
+
+test('terminal keyboard resize restores the original mode when hidden or another tool is selected', () => {
+  const h = terminalKeyboardHarness();
+  h.index.toolsOpen = false; h.index.onFocusLayoutChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
+  h.index.toolsOpen = true; h.index.onFocusLayoutChanged();
+  assert.equal(h.calls.keyboardModes.at(-1), 'resize');
+  h.index.workspaces[0] = model.addTool(h.index.workspace(), 'git'); h.index.updateKeyboardAvoidMode();
+  assert.equal(h.calls.keyboardModes.at(-1), 'offset');
+  assert.equal(h.index.previousKeyboardAvoidMode, undefined);
+});
+
+test('keyboard resize follows a terminal-only group selection and stops for a different session', () => {
+  const h = terminalKeyboardHarness();
+  h.index.workspaces[0].activeTabId = model.TERMINAL_GROUP_ID; h.index.updateKeyboardAvoidMode();
+  assert.equal(h.calls.keyboardModes.at(-1), 'resize');
+  h.index.selectTask(h.index.tasks[1]); h.index.onFocusLayoutChanged();
+  assert.equal(h.calls.keyboardModes.at(-1), 'offset');
+});
+
+test('covering the terminal restores keyboard behavior and revealing it acquires resize again', () => {
+  for (const [field, covered, uncovered] of [
+    ['settingsPages', ['credentials'], []], ['archivesOpen', true, false],
+    ['setupOpen', true, false], ['activeOverlay', 'tasks', ''], ['workbenchForeground', false, true]
+  ]) {
+    const h = terminalKeyboardHarness(); h.index.updateViewportWidth(400);
+    h.index[field] = covered; h.index.onFocusLayoutChanged();
+    assert.equal(h.calls.keyboardModes.at(-1), 'offset', field);
+    h.index[field] = uncovered; h.index.onFocusLayoutChanged();
+    assert.equal(h.calls.keyboardModes.at(-1), 'resize', field);
+  }
+});
+
+test('folding an overlay navigation drawer into a docked list resumes terminal resize', () => {
+  const h = terminalKeyboardHarness(); h.index.updateViewportWidth(400);
+  h.index.activeOverlay = 'tasks'; h.index.onFocusLayoutChanged();
+  assert.equal(h.calls.keyboardModes.at(-1), 'offset');
+  h.index.updateViewportWidth(940);
+  assert.equal(h.calls.keyboardModes.at(-1), 'resize');
+  h.index.updateViewportWidth(400);
+  assert.equal(h.calls.keyboardModes.at(-1), 'offset');
+});
+
+test('closing a creation dialog does not release keyboard resize still needed by the terminal', () => {
+  const h = terminalKeyboardHarness();
+  h.index.newTaskPageOpen = true; h.index.onCreationDialogChanged();
+  h.index.newTaskPageOpen = false; h.index.onCreationDialogChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize']);
+  h.index.toolsOpen = false; h.index.onFocusLayoutChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
+});
+
+test('hiding the terminal while a creation dialog is open retains resize until both have closed', () => {
+  const h = terminalKeyboardHarness();
+  h.index.newTaskPageOpen = true; h.index.onCreationDialogChanged();
+  h.index.toolsOpen = false; h.index.onFocusLayoutChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize']);
+  h.index.newTaskPageOpen = false; h.index.onCreationDialogChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
+});
+
+test('connection-test and temporary SSH terminals resize their native controls too', () => {
+  const h = harness(); h.open();
+  h.index.connectionOpen = true; h.index.onFocusLayoutChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize']);
+  h.index.connectionOpen = false; h.index.onFocusLayoutChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
+});
+
+test('keyboard mode acquisition tolerates startup with no workspace and retries a failed request', () => {
+  const h = harness();
+  assert.doesNotThrow(() => h.index.updateKeyboardAvoidMode());
+  h.open();
+  h.index.workspaces[0] = model.addTool(h.index.workspace(), 'terminal');
+  h.index.toolsOpen = true;
+  const ui = h.index.getUIContext();
+  h.index.getUIContext = () => ({ ...ui, setKeyboardAvoidMode() { throw Error('not ready'); } });
+  h.index.updateKeyboardAvoidMode(); assert.equal(h.index.previousKeyboardAvoidMode, undefined);
+  h.index.getUIContext = () => ui; h.index.updateKeyboardAvoidMode();
+  assert.deepEqual(h.calls.keyboardModes, ['resize']);
+  h.index.restoreKeyboardAvoidMode();
+  assert.deepEqual(h.calls.keyboardModes, ['resize', 'offset']);
+});
+
+test('restoring terminal keyboard avoidance preserves a pre-existing resize preference', () => {
+  const h = harness(); h.open();
+  const ui = h.index.getUIContext();
+  h.index.getUIContext = () => ({ ...ui, getKeyboardAvoidMode: () => 'resize' });
+  h.index.connectionOpen = true; h.index.onFocusLayoutChanged();
+  h.index.connectionOpen = false; h.index.onFocusLayoutChanged();
+  assert.deepEqual(h.calls.keyboardModes, ['resize', 'resize']);
+});
+
+test('terminal mode watchers cover tool selection, visibility and folding', () => {
+  assert.match(source, /@State @Watch\('updateKeyboardAvoidMode'\) private workspaces:/);
+  for (const field of ['projectNavExpanded', 'sidebarHidden', 'archivesOpen', 'managedKind']) {
+    assert.ok(source.includes("@State @Watch('updateKeyboardAvoidMode') private " + field + ':'), field);
+  }
+  assert.match(source, /aboutToDisappear\(\): void \{[\s\S]*?this\.restoreKeyboardAvoidMode\(\)/);
+});
+
 test('project new-session directly inherits its address, reuses tools and opens chat', async () => {
   for (const width of [400, 1200]) {
     const h = harness(); const state = h.open(); h.index.viewportWidth = width;

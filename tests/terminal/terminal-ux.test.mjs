@@ -81,6 +81,25 @@ test('viewport restoration waits for replay parsing, finds shifted lines, and pr
   fit(); assert.equal(terminal.buffer.active.viewportY, 45);
 });
 
+test('keyboard-sized fits preserve reading position, input focus and pending modifiers without resetting the terminal', async () => {
+  for (const [keys, expected] of [[['Ctrl'], '\x03'], [['Alt'], '\x1bc'], [['Ctrl', 'Alt'], '\x1b\x03']]) {
+    const web = await webTerminal(), { terminal, api, flush, fit } = web;
+    api.beginRestore(3); api.endRestore({ ...sample(), anchor: 'line-12' }); flush();
+    api.focus(); keys.forEach(key => api.pressKey(key));
+    for (const rows of [10, 24]) {
+      web.setFit(current => { current.rows = rows; }); fit();
+      assert.equal(terminal.buffer.active.viewportY, 12);
+      assert.equal(terminal.focusCount, 1);
+      if (keys.includes('Ctrl')) assert.equal(web.modifiers.at(-1), true);
+      if (keys.includes('Alt')) assert.equal(web.altModifiers.at(-1), true);
+      assert.equal(web.openCount(), 1); assert.equal(web.resetCount(), 0);
+    }
+    assert.deepEqual(web.resizes, [[80, 24], [80, 10], [80, 24]]);
+    terminal.input('c'); assert.deepEqual(web.input, [expected]);
+    assert.equal(web.modifiers.at(-1), false); assert.equal(web.altModifiers.at(-1), false);
+  }
+});
+
 test('bottom-following sessions stay at bottom and reconnect invalidates pending restoration', async () => {
   const { terminal, api, flush, reports } = await webTerminal();
   api.beginRestore(3); api.endRestore({ ...sample(), followOutput: true }); flush();

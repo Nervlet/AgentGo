@@ -38,7 +38,9 @@ export function terminalPaneHarness() {
     '../service/TerminalViewStateStore': { TerminalViewStateStore: {} },
     '../service/TerminalLinkService': { validateTerminalLink: () => undefined },
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: {} },
-    '../../../core/workspace/TerminalRuntime': { TerminalRuntime: { manager: () => ({ setViewVisible() {} }), ensureConnected() {} } },
+    '../../../core/workspace/TerminalRuntime': { TerminalRuntime: { manager: () => ({
+      state: () => pane.state, history: () => [], subscribe() {}, unsubscribe() {}, setViewVisible() {}
+    }), ensureConnected() {} } },
     '../../../core/ssh/SshRuntime': { SshRuntime: { manager: () => ({ setViewVisible() {}, ensureConnected() {} }) } }
   };
   const module = { exports: {} };

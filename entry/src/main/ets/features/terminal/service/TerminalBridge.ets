@@ -15,6 +15,13 @@ export class TerminalBridge {
   private appearance: TerminalPreferences = defaultTerminalPreferences();
   private appearanceHandler: (value: string) => void = (_value: string): void => {};
   private renderedHandler: (generation: number) => void = (_generation: number): void => {};
+  private controlHandler: (active: boolean) => void = (_active: boolean): void => {};
+  private altHandler: (active: boolean) => void = (_active: boolean): void => {};
+
+  setControlHandler(handler: (active: boolean) => void): void { this.controlHandler = handler; }
+  controlModifierChanged(active: boolean): void { this.controlHandler(active); }
+  setAltHandler(handler: (active: boolean) => void): void { this.altHandler = handler; }
+  altModifierChanged(active: boolean): void { this.altHandler(active); }
 
   setTerminalAppearance(value: TerminalPreferences): void { this.appearance = { fontId: value.fontId, fontSize: value.fontSize }; }
   getTerminalAppearance(): string { return JSON.stringify(this.appearance); }

@@ -119,7 +119,7 @@ struct Index {
   private projectNavigationScroller: ListScroller = new ListScroller();
   @State private projectDraft: ProjectProfile = newProject('新项目');
   private createAfterProject: boolean = false;
-  @State private workspaces: ProjectWorkspace[] = [];
+  @State @Watch('updateKeyboardAvoidMode') private workspaces: ProjectWorkspace[] = [];
   @State @Watch('onSelectedTaskChanged') private selectedTaskId: string = '';
   @State private ready: boolean = false;
   @State private loadError: string = '';
@@ -132,11 +132,11 @@ struct Index {
   @State private terminalFocusTarget: string = '';
   // Explicit focus is independent of width; compact single-pane layout never enables it.
   @State @Watch('onFocusLayoutChanged') private wideToolsMaximized: boolean = false;
-  @State private projectNavExpanded: boolean = false;
-  @State private sidebarHidden: boolean = false;
+  @State @Watch('updateKeyboardAvoidMode') private projectNavExpanded: boolean = false;
+  @State @Watch('updateKeyboardAvoidMode') private sidebarHidden: boolean = false;
   @State private sessionActionBusy: boolean = false;
   @State private archiveError: string = '';
-  @State private archivesOpen: boolean = false;
+  @State @Watch('updateKeyboardAvoidMode') private archivesOpen: boolean = false;
   @State private archiveBackRequest: number = 0;
   private archivesReturnToNavigation: boolean = false;
   private settingsReturnToProjectNavigation: boolean = false;
@@ -158,7 +158,7 @@ struct Index {
   @State private projectEditorState: EditorStatus = { dirty: false, busy: false };
   @State private projectLeaveRequest: number = 0;
   @State private leaveConfirm: boolean = false;
-  @State private managedKind: string = '';
+  @State @Watch('updateKeyboardAvoidMode') private managedKind: string = '';
   @State private managedId: string = '';
   @State private managedName: string = '';
   @State private historyDeleteConfirm: boolean = false;
@@ -269,6 +269,7 @@ struct Index {
       this.openConfigurationRequest();
       this.onSelectedTaskChanged(true);
     }
+    this.updateKeyboardAvoidMode();
   }
 
   onBackPress(): boolean {
@@ -458,16 +459,30 @@ struct Index {
   }
 
   private onCreationDialogChanged(): void {
-    if (this.creationDialogOpen()) {
-      ChatTextSelection.dismiss();
-      try {
-        if (this.previousKeyboardAvoidMode === undefined) {
-          this.previousKeyboardAvoidMode = this.getUIContext().getKeyboardAvoidMode();
-          this.getUIContext().setKeyboardAvoidMode(PageKeyboardAvoidMode.RESIZE);
-        }
-      } catch (_) {}
-    } else this.restoreKeyboardAvoidMode();
+    if (this.creationDialogOpen()) ChatTextSelection.dismiss();
     this.onFocusLayoutChanged();
+  }
+
+  private updateKeyboardAvoidMode(): void {
+    const task = this.tasks.find((item: TaskSession) => item.id === this.selectedTaskId);
+    const workspace = task ? this.workspaces.find((item: ProjectWorkspace) =>
+      item.id === workspaceKey(task.hostId, task.directory)) : undefined;
+    const terminalVisible = this.toolsOpen && workspace !== undefined && this.workspaceVisible() &&
+      (activeWorkspaceTool(workspace)?.kind ?? 'terminal') === 'terminal';
+    if (!this.creationDialogOpen() && !this.connectionOpen && !terminalVisible) {
+      this.restoreKeyboardAvoidMode();
+      return;
+    }
+    // Web-only avoidance leaves native helper controls under the IME. Resize their shared page instead.
+    // Dialogs and terminals share one owner, so closing either cannot restore the mode while the other needs it.
+    try {
+      if (this.previousKeyboardAvoidMode === undefined) {
+        const ui = this.getUIContext();
+        const previous = ui.getKeyboardAvoidMode();
+        ui.setKeyboardAvoidMode(PageKeyboardAvoidMode.RESIZE);
+        this.previousKeyboardAvoidMode = previous;
+      }
+    } catch (_) {}
   }
 
   private restoreKeyboardAvoidMode(): void {
@@ -587,6 +602,7 @@ struct Index {
     this.viewportWidth = width;
     const pages = adaptSettingsPages(this.settingsPages, width);
     if (pages !== this.settingsPages) this.settingsPages = pages;
+    this.updateKeyboardAvoidMode();
   }
   private workbenchHeight(): string {
     // expandSafeArea only paints beyond the inset; the working panes also need the recovered layout height.
@@ -1633,6 +1649,7 @@ struct Index {
       this.creationDialogOpen() || this.wideToolsMaximized)) this.voiceController?.cancel();
     if (this.splitDragTaskId && !this.splitResizeContextValid()) this.resetSplitResize();
     WorkbenchWindowController.setFullscreen(this.toolFullscreen());
+    this.updateKeyboardAvoidMode();
   }
 
   private toggleToolFullscreen(): void {

@@ -5,6 +5,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import '@xterm/xterm/css/xterm.css';
 import './terminal.css';
 import { createTerminalFontLoader, createTerminalAppearanceController, readTerminalAppearance, SYSTEM_MONO_FAMILY } from './terminal-fonts.js';
+import { altInput, controlInput, terminalKeySequence } from './terminal-keys.js';
 
 // Terminal colors are independent of the App/system theme. Native surfaces use
 // the matching terminal_* resources, so padding and the Web grid share a base.
@@ -68,6 +69,32 @@ let fittingViewport = false;
 let terminalActive = true;
 let terminalOpened = false;
 let pendingAppearanceViewport;
+let controlModifier = false;
+let altModifier = false;
+
+function setControlModifier(value) {
+  controlModifier = value === true && terminalActive && terminalOpened && !terminal.options.disableStdin;
+  window.nativeBridge?.controlModifierChanged?.(controlModifier);
+}
+
+function setAltModifier(value) {
+  altModifier = value === true && terminalActive && terminalOpened && !terminal.options.disableStdin;
+  window.nativeBridge?.altModifierChanged?.(altModifier);
+}
+
+function clearModifiers() {
+  setControlModifier(false);
+  setAltModifier(false);
+}
+
+function sendTerminalInput(data) {
+  if (!terminalActive || !terminalOpened || terminal.options.disableStdin || typeof data !== 'string' || !data) return false;
+  let input = controlModifier ? controlInput(data) : data;
+  if (altModifier) input = altInput(input);
+  if (controlModifier || altModifier) clearModifiers();
+  window.nativeBridge?.sendInput?.(input);
+  return true;
+}
 
 function captureViewport() {
   const buffer = terminal.buffer.active;
@@ -178,11 +205,22 @@ window.terminalApi = {
     // On reveal send the current geometry once even if the Web layout did not change.
     if (terminalActive && !wasActive) { lastColumns = 0; lastRows = 0; }
     if (terminalActive) requestAnimationFrame(fitAndNotify);
-    else { reportViewport(); terminal.blur(); }
+    else { clearModifiers(); reportViewport(); terminal.blur(); }
   },
   setReadOnly(value) {
     terminal.options.disableStdin = value === true;
     terminal.options.cursorBlink = value !== true;
+    if (value === true) clearModifiers();
+  },
+  setControlModifier,
+  setAltModifier,
+  clearModifiers,
+  pressKey(key) {
+    if (!terminalActive || !terminalOpened || terminal.options.disableStdin) return false;
+    if (key === 'Ctrl') { setControlModifier(!controlModifier); return true; }
+    if (key === 'Alt') { setAltModifier(!altModifier); return true; }
+    const data = terminalKeySequence(key, terminal.modes.applicationCursorKeysMode, controlModifier, altModifier);
+    return data === undefined ? false : sendTerminalInput(data);
   },
   writeBase64(encoded) {
     const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
@@ -208,6 +246,7 @@ window.terminalApi = {
     });
   },
   reset(generation = viewportGeneration + 1) {
+    clearModifiers();
     restoreEpoch += 1;
     viewportGeneration = generation;
     restoringViewport = true;
@@ -235,9 +274,7 @@ window.terminalApi = {
   }
 };
 
-terminal.onData((data) => {
-  if (terminalActive) window.nativeBridge?.sendInput?.(data);
-});
+terminal.onData(sendTerminalInput);
 
 new ResizeObserver(() => fitAndNotify()).observe(document.body);
 
