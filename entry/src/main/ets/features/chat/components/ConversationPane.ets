@@ -205,6 +205,8 @@ export struct ConversationPane {
   private expandedFileLists: Set<string> = new Set<string>();
   private fileChangesByTurn: Map<string, AgentTurnChanges> = new Map<string, AgentTurnChanges>();
   private processRunning: Map<string, boolean> = new Map<string, boolean>();
+  private autoCollapsedProcess: string = '';
+  private pendingProcessCollapses: Set<string> = new Set<string>();
   private leadingProcessIds: Map<string, string> = new Map<string, string>();
   private expandedContentByTask: Map<string, Set<string>> = new Map<string, Set<string>>();
   private readingAnchorId: string = '';
@@ -279,7 +281,7 @@ export struct ConversationPane {
       this.forkReadingPositions.set(this.task.id, { rowId: this.readingAnchorId, offset: this.readingAnchorOffset,
         following: this.followLatest, unseen: this.hasUnseenOutput });
     }
-    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId);
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showContinue());
     this.retainLeadingProcessIds(visible);
     const contentChanged = switched || this.messagesChanged(visible);
     const tail = visible[visible.length - 1], previousTail = this.displayedMessages[this.displayedMessages.length - 1];
@@ -390,14 +392,33 @@ export struct ConversationPane {
     this.rememberReadingAnchor(); this.rememberScrollOffset();
   }
 
+  private readingProcess(message: ChatMessageState): boolean {
+    if (ChatTextSelection.hasSelection()) return true;
+    const current = this.visibleTaskId === this.task.id;
+    const following = current ? this.followLatest : this.followByTask.get(this.task.id) ?? true;
+    const anchor = current ? this.readingAnchorId : this.readingPositions.get(this.task.id)?.rowId ?? '';
+    return !following && (anchor === this.task.id + ':' + message.id + ':process' ||
+      message.items.some((block: ChatContentBlockState): boolean => anchor.startsWith(this.task.id + ':' + block.id + ':')));
+  }
+
   private syncProcessDisclosure(message: ChatMessageState): void {
     if (message.kind !== 'process') return;
     const key = this.task.id + ':' + message.id;
     if (!this.inForkPreview()) {
       const wasRunning = this.processRunning.get(key);
-      if (message.running && wasRunning !== true) this.expandedProcesses.add(key);
-      if (!message.running && wasRunning === true) {
-        this.expandedProcesses.delete(key);
+      const unsuccessful = message.status === 'failed' || message.status === 'interrupted';
+      if (message.running) {
+        this.pendingProcessCollapses.delete(key);
+        if (this.autoCollapsedProcess === key) this.autoCollapsedProcess = '';
+        if (wasRunning !== true) this.expandedProcesses.add(key);
+      } else if (unsuccessful) {
+        // Recovery can arrive one frame after the task prop; correct only our own automatic collapse.
+        this.pendingProcessCollapses.delete(key);
+        if (wasRunning === undefined || this.autoCollapsedProcess === key) this.expandedProcesses.add(key);
+        if (this.autoCollapsedProcess === key) this.autoCollapsedProcess = '';
+      } else if (wasRunning === true) this.pendingProcessCollapses.add(key);
+      if (this.pendingProcessCollapses.has(key) && message.status === 'completed' && !this.readingProcess(message)) {
+        this.pendingProcessCollapses.delete(key); this.expandedProcesses.delete(key); this.autoCollapsedProcess = key;
         const expanded = this.expandedContentByTask.get(this.task.id);
         message.items.forEach((block: ChatContentBlockState) => { block.expanded = false; expanded?.delete(block.id); });
       }
@@ -409,10 +430,21 @@ export struct ConversationPane {
     if (files && !message.filesLoaded) message.loadFileChanges(files);
   }
 
+  private settleProcessCollapses(): boolean {
+    if (this.inForkPreview() || this.pendingProcessCollapses.size === 0) return false;
+    const before = this.pendingProcessCollapses.size;
+    this.displayedMessages.forEach((message: ChatMessageState) => this.syncProcessDisclosure(message));
+    if (this.pendingProcessCollapses.size === before) return false;
+    this.refreshList(); this.scheduleMeasurements();
+    return true;
+  }
+
   private toggleProcess(message: ChatMessageState): void {
     this.beforeDisclosure();
     message.expanded = !message.expanded;
     const key = this.task.id + ':' + message.id;
+    this.pendingProcessCollapses.delete(key);
+    if (this.autoCollapsedProcess === key) this.autoCollapsedProcess = '';
     if (message.expanded) this.expandedProcesses.add(key);
     else this.expandedProcesses.delete(key);
     this.refreshList(); this.scheduleMeasurements();
@@ -457,7 +489,7 @@ export struct ConversationPane {
     this.displayedMessages.forEach((message: ChatMessageState) => {
       if (message.errorExpanded) expanded.add(message.id + ':error'); else expanded.delete(message.id + ':error');
       message.items.concat(message.blocks).forEach((block) => {
-        if (block.type !== 'toolCall' && block.type !== 'thinking') return;
+        if (block.type !== 'toolCall' && block.type !== 'thinking' && !(block.type === 'text' && block.detailRef)) return;
         if (block.expanded) expanded.add(block.id); else expanded.delete(block.id);
         if (block.expanded && this.readingAnchorId.startsWith(this.visibleTaskId + ':' + block.id + ':')) readingBlock = block.id;
       });
@@ -479,7 +511,7 @@ export struct ConversationPane {
     this.displayedMessages.forEach((message: ChatMessageState) => {
       active.add(message.id + ':error'); message.errorExpanded = expanded.has(message.id + ':error');
       message.items.concat(message.blocks).forEach((block) => {
-        if (block.type !== 'toolCall' && block.type !== 'thinking') return;
+        if (block.type !== 'toolCall' && block.type !== 'thinking' && !(block.type === 'text' && block.detailRef)) return;
         active.add(block.id); block.expanded = expanded.has(block.id);
       });
     });
@@ -513,7 +545,7 @@ export struct ConversationPane {
     this.scheduleReplySeen();
   }
   private refreshAnchors(): void {
-    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId);
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showContinue());
     const loaded = conversationAnchors(visible.filter((message: ConversationDisplayMessage) => message.kind !== 'process'), this.navigationCache);
     this.anchors = this.navigationReady && !this.inForkPreview() ? indexedConversationAnchors(this.navigationEntries, loaded, this.directoryAnchors) : loaded;
     this.conversationTurns = this.anchors.filter((anchor: ConversationAnchor) => anchor.role === 'user').length;
@@ -620,7 +652,10 @@ export struct ConversationPane {
   }
 
   private onAgentContentChanged(): void {
-    if (this.followLatest) this.scheduleScroll();
+    if (ChatTextSelection.hasSelection()) {
+      this.cancelScroll(); this.followLatest = false; this.rememberReadingAnchor();
+      this.hasUnseenOutput = true;
+    } else if (this.followLatest) this.scheduleScroll();
     else this.hasUnseenOutput = true;
   }
 
@@ -721,6 +756,7 @@ export struct ConversationPane {
       if (this.followLatest) this.hasUnseenOutput = false;
       this.rememberReadingAnchor();
       this.rememberScrollOffset();
+      if (this.followLatest && this.settleProcessCollapses()) this.scheduleScroll();
     }
     this.scheduleReplySeen();
   }
@@ -771,6 +807,7 @@ export struct ConversationPane {
     this.navigationActive = false; this.userScrolling = false; this.cancelScroll();
     this.followLatest = true; this.hasUnseenOutput = false;
     this.readingAnchorId = '';
+    this.settleProcessCollapses();
     this.followByTask.set(this.task.id, true); this.scheduleScroll();
   }
 
@@ -981,7 +1018,7 @@ export struct ConversationPane {
     return this.showContinue() ? this.displayedMessages[this.displayedMessages.length - 1]?.id ?? '' : '';
   }
   private onRecoveryChanged(): void {
-    if (this.visibleTaskId === this.task.id) { this.refreshList(); this.scheduleMeasurements(); }
+    if (this.visibleTaskId === this.task.id) { this.onTaskChanged(); this.refreshList(); this.scheduleMeasurements(); }
   }
   private canRetry(): boolean {
     return this.agentConnected && !this.agentBusy && !this.contextChanging && this.capabilities.includes('session.edit') &&

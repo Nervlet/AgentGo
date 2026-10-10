@@ -70,6 +70,16 @@ test('older OS missing reset API still closes the native overlay, and released n
   }
 });
 
+test('selection ownership can defer layout changes without closing the native menu', () => {
+  const { TextController, ChatTextSelection } = harness(), controller = new TextController();
+  assert.equal(ChatTextSelection.hasSelection(), false);
+  ChatTextSelection.changed(controller, 0, 8); assert.equal(ChatTextSelection.hasSelection(), true);
+  assert.deepEqual(controller.calls, []);
+  ChatTextSelection.changed(controller, 1, 1); assert.equal(ChatTextSelection.hasSelection(), false);
+  ChatTextSelection.changed(controller, 0, 8); ChatTextSelection.release(controller);
+  assert.equal(ChatTextSelection.hasSelection(), false);
+});
+
 test('collapsed or invalid native selections release ownership', () => {
   for (const [start, end] of [[0, 0], [-1, -1], [-1, 8]]) {
     const { TextController, ChatTextSelection } = harness();

@@ -14,6 +14,8 @@ export interface ConversationDisplayMessage extends ChatMessage {
   running?: boolean;
   attachments?: ConversationAttachment[];
   errorCollapsed?: boolean;
+  /** Original block IDs survive movement between live progress and the final answer. */
+  contentIds?: string[];
 }
 
 export interface ConversationAttachment {
@@ -88,11 +90,14 @@ function displayMessage(message: ChatMessage, content: AgentContentBlock[]): Con
   if (message.role === 'user') return userAttachmentDisplay(message, content);
   return { id: message.id, role: message.role, text: content.filter((block: AgentContentBlock) => block.type === 'text')
     .map((block: AgentContentBlock) => block.text ?? '').join('\n'), time: message.time,
-    runId: message.runId, piEntryId: message.piEntryId, content, status: message.status, error: message.error, kind: 'message' };
+    runId: message.runId, piEntryId: message.piEntryId, content,
+    contentIds: content.map((block: AgentContentBlock, index: number): string =>
+      message.id + ':' + (message.content?.indexOf(block) ?? index)),
+    status: message.status, error: message.error, kind: 'message' };
 }
 
 function appendAssistantTurn(result: ConversationDisplayMessage[], messages: ChatMessage[], anchorId: string,
-  running: boolean): void {
+  running: boolean, interrupted: boolean): void {
   const visible = messages.filter((message: ChatMessage) => visibleMessageBlocks(message).length > 0 || !!message.error || message.status === 'interrupted');
   if (visible.length === 0) return;
   const last = visible[visible.length - 1];
@@ -102,7 +107,7 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   lastBlocks.forEach((block: AgentContentBlock, index: number) => {
     if (block.type !== 'text' && block.type !== 'image') split = index + 1;
   });
-  const answer = lastBlocks.slice(split);
+  let answer = lastBlocks.slice(split);
   const items: ConversationProcessItem[] = [];
   visible.forEach((message: ChatMessage) => {
     const blocks = visibleMessageBlocks(message).filter((block: AgentContentBlock): boolean => !toolImage(block));
@@ -116,9 +121,20 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
       items.push({ id: message.id + ':error', block: { type: 'text', text: message.error, status: 'failed' }, time: message.time });
     }
   });
+  // A trailing text block is only a candidate answer until the whole run settles.
+  // Keep live narration in the same ordered process, without manufacturing a process for plain chat.
+  if (running && items.length > 0) {
+    answer.forEach((block: AgentContentBlock): void => {
+      items.push({ id: last.id + ':' + last.content!.indexOf(block), block, time: last.time });
+    });
+    answer = [];
+  }
+  const status = running ? 'streaming' : interrupted ? 'interrupted' : last.error ? 'failed' : last.status === 'interrupted' ||
+    (answer.length === 0 && items.some((item: ConversationProcessItem): boolean => item.block.status === 'interrupted')) ?
+    'interrupted' : last.status ?? 'completed';
   const changes = messages.find((message: ChatMessage): boolean => !!message.turnChanges)?.turnChanges;
   if (items.length > 0 || (changes?.fileCount ?? 0) > 0) result.push({ id: 'process-' + anchorId, role: 'assistant', text: '',
-    time: visible[0].time, kind: 'process', items, running, runId: last.runId, turnChanges: changes });
+    time: visible[0].time, kind: 'process', items, running, status, runId: last.runId, turnChanges: changes });
   visible.forEach((message: ChatMessage): void => {
     const images = visibleMessageBlocks(message).filter(toolImage);
     if (images.length > 0) {
@@ -127,12 +143,16 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
       result.push(shown);
     }
   });
-  if (answer.length > 0 || last.error || last.status === 'interrupted') result.push(displayMessage(last, answer));
+  if (answer.length > 0 || last.error || last.status === 'interrupted' || interrupted) {
+    const shown = displayMessage(last, answer);
+    if (interrupted && !last.error) shown.status = 'interrupted';
+    result.push(shown);
+  }
 }
 
 /** Empty streaming assistant entries never reach ArkUI, so they cannot reserve inter-message spacing. */
 export function conversationDisplayMessages(messages: ChatMessage[], running: boolean = false,
-  activeRunId?: string): ConversationDisplayMessage[] {
+  activeRunId?: string, interrupted: boolean = false): ConversationDisplayMessage[] {
   const result: ConversationDisplayMessage[] = [];
   let activeTail = messages.length - 1;
   if (activeRunId) {
@@ -153,8 +173,9 @@ export function conversationDisplayMessages(messages: ChatMessage[], running: bo
     // A stale replay or a separate run without a user bubble must never absorb another
     // run's answer. Queued user messages still delimit separate turns within one run.
     while (end < messages.length && messages[end].role === 'assistant' && messages[end].runId === message.runId) end += 1;
+    const active = index <= activeTail && activeTail < end;
     appendAssistantTurn(result, messages.slice(index, end), anchorId || message.id,
-      running && index <= activeTail && activeTail < end);
+      running && active, !running && interrupted && active);
     index = end;
     if (index < messages.length && messages[index].role === 'assistant') anchorId = messages[index].id;
   }
@@ -196,11 +217,13 @@ export function processFileChanges(changes?: AgentTurnChanges): ProcessFileChang
     previousPath: file.previousPath, status: file.status, added: file.added, removed: file.removed, binary: file.binary }));
 }
 
-export function processSummary(items: ConversationProcessItem[], running: boolean): string {
+export function processSummary(items: ConversationProcessItem[], running: boolean, status: string = ''): string {
   const tools = items.filter((item: ConversationProcessItem) => item.block.type === 'toolCall');
   const failed = tools.some((item: ConversationProcessItem) => item.block.status === 'failed');
   const interrupted = tools.some((item: ConversationProcessItem) => item.block.status === 'interrupted');
   const prefix = running ? '正在处理' : '执行过程';
-  const status = failed ? ' · 有失败' : interrupted ? ' · 已中断' : '';
-  return prefix + status + (tools.length > 0 ? ' · ' + tools.length + ' 次调用' : ' · 思考与分析');
+  const outcome = !running && status === 'failed' ? ' · 已失败' + (interrupted ? ' · 有中断' : '') :
+    !running && status === 'interrupted' ? ' · 已中断' : failed ? ' · 有失败' : interrupted ? ' · 已中断' : '';
+  return prefix + outcome + (tools.length > 0 ? ' · ' + tools.length + ' 次调用' :
+    items.some((item: ConversationProcessItem): boolean => item.block.type === 'thinking') ? ' · 思考与分析' : ' · 阶段进展');
 }

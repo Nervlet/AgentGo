@@ -122,11 +122,11 @@ export class ChatMessageState {
     const turnId = message.turnChanges?.turnId ?? '';
     if (this.turnId !== turnId) { this.changedFiles = []; this.filesLoaded = false; this.filesLoading = false; this.filesError = ''; }
     this.turnId = turnId; this.changeCount = message.turnChanges?.fileCount ?? 0;
-    this.summary = this.kind === 'process' ? processSummary(items, this.running) : '';
+    this.summary = this.kind === 'process' ? processSummary(items, this.running, this.status) : '';
     this.items = updateContentBlocks(this.items, items);
     const content: AgentContentBlock[] = message.kind === 'process' ? [] : message.content ?? [];
     this.blocks = updateContentBlocks(this.blocks, content.map((block: AgentContentBlock, index: number): ConversationProcessItem => {
-      return { id: message.id + ':' + index, block, time: message.time };
+      return { id: message.contentIds?.[index] ?? message.id + ':' + index, block, time: message.time };
     }));
   }
   loadFileChanges(changes: AgentTurnChanges): void {

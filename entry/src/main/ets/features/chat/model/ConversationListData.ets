@@ -63,7 +63,6 @@ export class ConversationListData implements IDataSource {
   private estimate(row: ConversationListRow): number {
     if (row.kind === 'header') return 24;
     if (row.kind === 'replyActions') return ComponentMetrics.touchSize + 5;
-    if (row.kind === 'process' && row.message.running && row.message.expanded) return 54 + Math.min(3, row.message.items.length) * 52;
     if (row.kind === 'toolDiff' && row.diff) return 37 + row.diff.lines.length * 22;
     if (row.kind === 'toolNote') return 32;
     if (row.kind === 'markdown') {
@@ -103,7 +102,7 @@ export class ConversationListData implements IDataSource {
       markdown?: MarkdownBlockState, inset: boolean = false, text: string = '', diff?: ToolDiffChunk): void => {
       const key = taskId + ':' + id;
       const row = existing.get(key) ?? new ConversationListRow(key, kind, message);
-      row.kind = kind; row.message = message; row.content = content; row.markdown = markdown;
+      row.kind = kind; row.message = message; row.messageId = message.id; row.content = content; row.markdown = markdown;
       row.inset = inset; row.text = text; row.diff = diff;
       next.push(row);
     };
@@ -113,7 +112,14 @@ export class ConversationListData implements IDataSource {
       });
     };
     const addContent = (message: ChatMessageState, content: ChatContentBlockState, inset: boolean): void => {
-      if (content.detailRef) {
+      if (content.type === 'text' && content.status !== 'failed' && message.role === 'assistant') {
+        // Text previews remain readable even when native history provides an on-demand full body.
+        addMarkdown(message, content, inset);
+        if (content.detailRef) {
+          add(content.id + ':content', 'textDetail', message, content, undefined, inset);
+          if (content.expanded) add(content.id + ':detail', 'detail', message, content, undefined, inset);
+        }
+      } else if (content.detailRef) {
         add(content.id + ':content', 'content', message, content, undefined, inset);
         if (content.expanded) add(content.id + ':detail', 'detail', message, content, undefined, inset);
       } else if (content.type === 'text' && content.status !== 'failed') {
@@ -147,7 +153,7 @@ export class ConversationListData implements IDataSource {
     messages.forEach((message: ChatMessageState) => {
       if (message.kind === 'process') {
         if (message.items.length > 0 || message.running) add(message.id + ':process', 'process', message);
-        if (message.expanded && !message.running) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
+        if (message.expanded) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
         if (message.changeCount > 0) {
           add(message.id + ':files', 'changedFiles', message);
           if (message.filesExpanded) {

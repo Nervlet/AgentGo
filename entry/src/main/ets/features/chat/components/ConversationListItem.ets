@@ -58,8 +58,7 @@ export struct ConversationListItem {
           recoveryEnabled: this.recoveryEnabled, retryEnabled: this.retryEnabled,
           onContinue: this.onContinue, onRetry: this.onRetry })
       } else if (this.row.kind === 'process') {
-        ConversationProcess({ message: this.row.message, onReadDetail: this.onReadDetail, detailsInline: false,
-          onToggle: () => this.onToggleProcess(), onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
+        ConversationProcess({ message: this.row.message, onToggle: () => this.onToggleProcess() })
       } else if (this.row.kind === 'changedFiles') {
         ConversationChangedFiles({ count: this.row.message.changeCount, expanded: this.row.message.filesExpanded, onToggle: this.onToggleFiles })
       } else if (this.row.kind === 'changedFilesState') {
@@ -75,8 +74,9 @@ export struct ConversationListItem {
           .padding({ left: 8, right: 8, top: 2, bottom: 2 }).wordBreak(WordBreak.BREAK_ALL)
       } else if (this.row.kind === 'detail' && this.row.content) {
         ConversationDetail({ block: this.row.content, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
-      } else if (this.row.kind === 'content' && this.row.content) {
+      } else if ((this.row.kind === 'content' || this.row.kind === 'textDetail') && this.row.content) {
         ConversationContentBlock({ block: this.row.content, onReadDetail: this.onReadDetail, detailsInline: false,
+          previewVisible: this.row.kind === 'textDetail',
           onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
       } else if (this.row.kind === 'error') {
         ConversationError({ message: this.row.message, taskId: this.taskId, sendingId: this.feedbackSendingId,

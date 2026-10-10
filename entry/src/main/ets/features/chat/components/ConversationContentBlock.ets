@@ -14,7 +14,7 @@ import { ChatImageAttachment } from './ChatImageAttachment';
 export struct ConversationContentBlock {
   @ObjectLink block: ChatContentBlockState;
   @Prop detailsInline: boolean = true;
-  @Prop compactPreview: boolean = false;
+  @Prop previewVisible: boolean = false;
   onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
   onBeforeResize: () => void = (): void => {};
   onContentChanged: () => void = (): void => {};
@@ -169,14 +169,16 @@ export struct ConversationContentBlock {
             WorkbenchIcon({ name: this.block.status === 'failed' ? 'close' : 'history', iconSize: 14 })
           }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
             .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
-          Text(this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
+          Text(this.previewVisible ? (this.block.expanded ? '收起完整内容' : '查看完整内容') :
+            this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
             .fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-process-note-' + this.block.id).width('100%').height(44).padding(0)
-        .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起过程说明' : '展开过程说明')
+        .backgroundColor(Color.Transparent).accessibilityText(this.previewVisible ? (this.block.expanded ? '收起完整内容' : '查看完整内容') :
+          this.block.expanded ? '收起过程说明' : '展开过程说明')
         .onClick(() => this.toggle())
       if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
       else if (this.block.expanded && !this.block.detailRef) MarkdownMessage({ source: this.block.text })
@@ -186,10 +188,10 @@ export struct ConversationContentBlock {
   build() {
     if (this.block.type === 'toolCall') this.toolCall()
     else if (this.block.type === 'thinking') this.thinking()
-    else if ((this.compactPreview || !!this.block.detailRef) && this.block.type === 'text') this.processNote()
+    else if (this.block.detailRef && this.block.type === 'text') this.processNote()
     else if (this.block.type === 'image') {
       ChatImageAttachment({ imageId: this.block.id, name: '会话图片', source: this.block.imageSource,
-        detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: this.compactPreview ? 88 : 160, imageFit: ImageFit.Contain })
+        detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: 160, imageFit: ImageFit.Contain })
     } else if (this.block.text) {
       if (this.block.status === 'failed') {
         Text(this.block.text).fontSize(12).lineHeight(18).fontColor($r('app.color.error_color')).width('100%')

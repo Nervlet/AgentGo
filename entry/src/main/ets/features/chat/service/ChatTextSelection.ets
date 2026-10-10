@@ -10,6 +10,8 @@ export class ChatTextSelection {
     }
   }
 
+  static hasSelection(): boolean { return ChatTextSelection.active !== undefined; }
+
   static dismiss(): void {
     const controller = ChatTextSelection.active;
     // Clear ownership before invoking native callbacks; repeated dismissals are harmless.
