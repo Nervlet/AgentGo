@@ -1,3 +1,4 @@
+import { SavedSecretView } from './SavedSecretView';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { SettingsRow } from './SettingsRow';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -253,6 +254,16 @@ export struct AgentAccountsPage {
     if (this.configured('openai-codex')) return '已登录 ChatGPT';
     return codexLoginPending(this.codexLogin) ? codexLoginLabel(this.codexLogin) : '未登录';
   }
+  private async readSavedKey(): Promise<string> {
+    const account = this.selected();
+    if (!account || account.authType === 'oauth') throw new Error('请重新选择 API Key 账号');
+    let value = await AgentAccountRuntime.store().readKey(account.id, false);
+    try {
+      const fresh = (await AgentAccountRuntime.store().list()).find((item: AgentAccountInfo): boolean => item.id === account.id);
+      if (!fresh || fresh.updatedAt !== account.updatedAt || fresh.credentialId !== account.credentialId) throw new Error('配置已变化，请重新读取');
+      return value;
+    } finally { value = ''; }
+  }
   private canKeepKey(): boolean {
     return agentCanKeepKey(this.input(), this.selected());
   }
@@ -378,6 +389,11 @@ export struct AgentAccountsPage {
     }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private authenticationFields() {
+    if (this.selected() && this.selected()?.authType !== 'oauth') {
+      SavedSecretView({ viewId: 'agent-account-saved-key', label: 'API Key / Token',
+        identity: JSON.stringify([this.selectedId, this.selected()?.credentialId, this.selected()?.updatedAt]), available: !this.busy,
+        load: (): Promise<string> => this.readSavedKey() })
+    }
     FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'agent-account-key', identity: this.provider, label: 'API Key / Token',
       value: this.apiKey, placeholder: this.canKeepKey() ? '输入新 Key 以替换' : '输入 API Key 或 Token',
       secret: true, limit: 16384, editable: !this.busy,

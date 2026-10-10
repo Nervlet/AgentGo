@@ -1,3 +1,4 @@
+import { SavedSecretView } from './SavedSecretView';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { SettingsRow } from './SettingsRow';
 import { FormField } from '../../../shared/components/FormField';
@@ -174,6 +175,13 @@ export struct CredentialsPage {
     this.deleting = false; this.updating = false; this.page = 'detail';
     this.restoreDraft(); this.restoringDraft = false; this.reportEditorState();
   }
+  private async readSavedCredential(passphrase: boolean = false): Promise<string> {
+    const item = this.selected();
+    if (!item) throw new Error('凭据已移除，请重新选择');
+    const value = await CredentialRuntime.vault().read(item.id, item.kind, false);
+    try { return passphrase ? value.passphrase : value.secret; }
+    finally { value.secret = ''; value.passphrase = ''; }
+  }
   private async unlock(): Promise<void> {
     this.busy = true; this.error = '';
     try { await CredentialRuntime.vault().unlock(); this.unlocked = true; }
@@ -335,6 +343,13 @@ export struct CredentialsPage {
   }
   @Builder private details() {
     this.nameField()
+    SavedSecretView({ viewId: 'credential-saved-secret', label: this.selected()?.kind === 'privateKey' ? '私钥' : '密码',
+      identity: JSON.stringify([this.selectedId, this.selected()]), available: !this.busy,
+      load: (): Promise<string> => this.readSavedCredential() })
+    if (this.selected()?.encryptedKey) {
+      SavedSecretView({ viewId: 'credential-saved-passphrase', label: '私钥口令', identity: JSON.stringify([this.selectedId, this.selected()]),
+        available: !this.busy, load: (): Promise<string> => this.readSavedCredential(true) })
+    }
     if (this.selected()?.kind === 'privateKey') {
       Text(this.selected()?.algorithm ?? '').fontSize(13).fontColor($r('app.color.text_primary'))
       Text(this.selected()?.fingerprint ?? '').id('credential-fingerprint').fontSize(12).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary'))

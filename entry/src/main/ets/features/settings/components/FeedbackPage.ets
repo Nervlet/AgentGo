@@ -5,6 +5,7 @@ import { FEEDBACK_EMAIL, FEEDBACK_GUIDE_URL, feedbackMail, feedbackCopyText } fr
 import { BuildVersions } from '../model/BuildVersions';
 import { FeedbackDraftStore } from '../service/FeedbackDraftStore';
 import { FeedbackRuntime } from '../service/FeedbackRuntime';
+import { AppDiagnosticsRuntime } from '../service/AppDiagnosticsRuntime';
 import { SettingsHeader } from './SettingsHeader';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
@@ -26,6 +27,9 @@ export struct FeedbackPage {
   @State private error: string = '';
   @State private notice: string = '';
   @State private sending: boolean = false;
+  @State private automaticDiagnostics: boolean = false;
+  @State private automaticError: string = '';
+  @StorageProp('appDailyDiagnosticsStatus') private automaticStatus: string = '已关闭，不采集或发送自动诊断';
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
@@ -40,6 +44,7 @@ export struct FeedbackPage {
     this.mailAttempt++;
     this.store = new FeedbackDraftStore(this.getUIContext().getHostContext() as common.UIAbilityContext);
     this.load();
+    this.automaticDiagnostics = AppStorage.get<boolean>('appDailyDiagnosticsEnabled') ?? false;
     FeedbackRuntime.editorActive(true);
   }
   aboutToDisappear(): void { this.flush(); FeedbackRuntime.editorActive(false); this.active = false; this.mailAttempt++; this.sending = false; }
@@ -162,6 +167,30 @@ export struct FeedbackPage {
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(FEEDBACK_GUIDE_URL); }
     catch (_) { if (this.active) this.error = '暂时无法打开处理说明，可通过下方邮箱联系我们'; }
   }
+  private setAutomaticDiagnostics(value: boolean): void {
+    this.automaticDiagnostics = value; this.automaticError = '';
+    try { AppDiagnosticsRuntime.setEnabled(value); }
+    catch (error) { this.automaticError = (error as Error).message; }
+    this.automaticDiagnostics = AppStorage.get<boolean>('appDailyDiagnosticsEnabled') ?? false;
+  }
+  @Builder private automaticDiagnosticsSection() {
+    Column({ space: M.spaceSm }) {
+      Row({ space: M.spaceMd }) {
+        Text('允许自动发送错误日报').fontSize(M.typeBody).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.automaticDiagnostics }).id('feedback-automatic-diagnostics')
+          .constraintSize({ minWidth: M.touchSize, minHeight: M.touchSize }).accessibilityText('允许自动发送错误日报')
+          .onChange((value: boolean): void => this.setAutomaticDiagnostics(value))
+      }.width('100%').constraintSize({ minHeight: M.touchSize })
+      Text('默认关闭。允许后将 App 技术故障和插件管理失败的错误码、阶段、次数、版本及系统 API 信息发送至 PostHog 欧洲区。不发送聊天、命令、日志原文、截图、主机信息或设备唯一标识。')
+        .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
+      Text('每个安装实例每天最多一份自动日报，按 UTC 日且新日报至少间隔 24 小时；有错误才收集，次日前台联网后发送。关闭后停止采集并清理待发记录，手动反馈不受此配额影响。')
+        .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
+      Text(this.automaticError || this.automaticStatus).id('feedback-automatic-status').fontSize(M.typeCaption).lineHeight(M.lineCaption)
+        .fontColor(this.automaticError ? $r('app.color.error_color') : $r('app.color.text_secondary'))
+    }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: M.spaceMd })
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
+  }
   @Builder private kindOption(kind: FeedbackKind, title: string, icon: string) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 5 }) {
@@ -179,6 +208,7 @@ export struct FeedbackPage {
       SettingsHeader({ title: '反馈与投诉', description: '通过邮件反馈，由运营方接收并回复。草稿自动保存在本机。', backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         Column({ space: 16 }) {
+          this.automaticDiagnosticsSection()
           Column({ space: 14 }) {
             Text('反馈类型').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             Row({ space: 8 }) { this.kindOption('issue', '问题', 'bug'); this.kindOption('feature', '功能建议', 'plus'); this.kindOption('experience', '使用体验', 'chat') }.width('100%')

@@ -39,6 +39,7 @@ function harness(initial = []) {
       items = [...items.filter(item => item.id !== saved.id), saved];
       return saved;
     },
+    async readKey(id, unlock) { assert.equal(unlock, false); return 'stored-key-' + id; },
     async setValidation(...args) { calls.validations.push(plain(args)); },
     async remove(id) { calls.deletes.push(id); items = items.filter(item => item.id !== id); }
   };
@@ -63,6 +64,13 @@ function harness(initial = []) {
   page.onVerify = async value => { calls.verifies.push(plain(value)); return 'verified'; };
   return { page, calls, store, drafts, failRead: message => { readError = message; } };
 }
+
+test('saved model key preview never backfills the replacement field or becomes an edit draft', async () => {
+  const {page,drafts,calls}=harness([account()]);page.open('deepseek');
+  assert.equal(await page.readSavedKey(),'stored-key-saved-deepseek');assert.equal(page.apiKey,'');assert.equal(page.editorStatus().dirty,false);
+  page.keepDraft();assert.equal(JSON.stringify(drafts.snapshot()).includes('stored-key'),false);assert.equal(calls.saves.length,0);
+  page.baseUrl='https://different.test/v1';assert.equal(page.canKeepKey(),false);await page.readSavedKey();assert.equal(page.apiKey,'');
+});
 
 test('native model requests open the exact saved account and preserve a public draft plus encrypted credential reference', async () => {
   const saved = account('azure-openai-responses'), { page, calls } = harness([saved]);

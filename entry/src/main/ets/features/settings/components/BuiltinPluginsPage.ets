@@ -1,3 +1,5 @@
+import { SavedSecretView } from './SavedSecretView';
+import { NetworkProxyRuntime } from '../../../core/network/NetworkProxyRuntime';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
@@ -321,6 +323,15 @@ export struct BuiltinPluginsPage {
       if (!this.loaded) await this.loadTarget(); else await this.refreshStatus();
     }
   }
+  private async readSavedSubscription(): Promise<string> {
+    const target = this.targetId, key = this.targetKey, revision = this.revision;
+    if (key !== this.deviceKey(target)) throw new Error('设备连接已变更');
+    const config = await NetworkProxyRuntime.load(target);
+    try {
+      if (key !== this.deviceKey(target) || String(config.revision ?? 0) !== revision) throw new Error('配置已变更，请重新读取');
+      return this.latestSnapshot?.config.hasSubscriptionUrl ? config.subscriptionUrl : config.subscriptionContent;
+    } finally { config.subscriptionUrl = ''; config.subscriptionContent = ''; }
+  }
   private changeSource(source: string): void { if (this.source !== source) { this.source = source; this.notice = ''; this.keepDraft(); } }
   private changeUrl(value: string): void { this.subscriptionUrl = value; this.notice = ''; this.keepDraft(); }
   private changeContent(value: string): void { this.subscriptionContent = value; this.notice = ''; this.keepDraft(); }
@@ -643,6 +654,9 @@ export struct BuiltinPluginsPage {
         if (this.source === 'url') this.iconAction('proxy-update', 'refresh', '更新订阅', () => { this.perform('update'); }, () => this.canOperate())
         this.textAction('proxy-edit-subscription', '更换', () => { this.editingSubscription = true; this.notice = ''; this.error = ''; })
       }.width('100%').constraintSize({ minHeight: 62 })
+      SavedSecretView({ viewId: 'proxy-saved-subscription', label: this.source === 'url' ? '订阅链接' : '配置文本',
+        identity: JSON.stringify([this.targetKey, this.revision]), available: !this.busy && !this.externalChanged && this.targetKey === this.deviceKey(this.targetId),
+        load: (): Promise<string> => this.readSavedSubscription() })
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       Row({ space: 8 }) {
         Text('连接策略').fontSize(13).fontColor($r('app.color.text_primary'))

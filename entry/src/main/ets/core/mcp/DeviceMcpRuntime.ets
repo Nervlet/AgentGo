@@ -2,7 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
 import { McpService, McpServerInfo } from './McpService';
-import { DeviceMcpServer, DeviceMcpDraft } from './DeviceMcpModels';
+import { CredentialRuntime } from '../credentials/CredentialRuntime';
+import { DeviceMcpServer, DeviceMcpDraft, DeviceMcpSecrets } from './DeviceMcpModels';
 
 type Listener = (targetId: string, progress?: string) => void;
 /** One management API; each device owns and executes its own configuration. */
@@ -50,6 +51,23 @@ export class DeviceMcpRuntime {
     if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error('设备连接已变更，请重新读取');
     if (!result.mcpServers) throw new Error('远程未返回 MCP 配置');
     return result.mcpServers;
+  }
+  /** Explicit authenticated native preview; intentionally absent from ApplicationIntegrations and MCP tools. */
+  static async savedSecrets(targetId: string, id: string, revision: string): Promise<DeviceMcpSecrets> {
+    if (!CredentialRuntime.vault().isUnlocked()) throw new Error('请先完成身份验证');
+    let value: DeviceMcpSecrets;
+    if (targetId === 'local') value = { token: await McpService.manager().savedToken(id, revision), environmentJson: '' };
+    else {
+      const service = DeviceMcpRuntime.service(), key = DeviceMcpRuntime.targetKey(targetId);
+      const result = await service.remote.request(service.host(targetId), 'mcp.readSecrets', { mcpServerId: id, revision });
+      value = result.mcpSecrets ?? { token: '', environmentJson: '' };
+      try {
+        if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error('设备连接已变更');
+        if (!result.mcpSecrets || typeof value.token !== 'string' || typeof value.environmentJson !== 'string') throw new Error('远程未返回有效的已保存配置');
+      } catch (error) { value.token = ''; value.environmentJson = ''; throw error as Error; }
+    }
+    if (!CredentialRuntime.vault().isUnlocked()) { value.token = ''; value.environmentJson = ''; throw new Error('凭据库已锁定'); }
+    return value;
   }
   static async save(targetId: string, draft: DeviceMcpDraft): Promise<DeviceMcpServer> {
     if (targetId === 'local') {

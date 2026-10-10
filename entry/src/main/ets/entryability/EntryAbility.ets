@@ -1,4 +1,5 @@
 import { rpc } from '@kit.IPCKit';
+import { AppDiagnosticsRuntime } from '../features/settings/service/AppDiagnosticsRuntime';
 import { TaskSurfaceRuntime } from '../app/TaskSurfaceRuntime';
 import { MembershipRuntime } from '../app/MembershipRuntime';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
@@ -55,6 +56,8 @@ export default class EntryAbility extends UIAbility {
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    AppDiagnosticsRuntime.configure(this.context);
+    CuratedPluginRuntime.setDiagnosticHandler((state): void => AppDiagnosticsRuntime.curated(state));
     if (launchParam.launchReason !== AbilityConstant.LaunchReason.CALL) this.receiveTaskSurfaceWant(want);
     this.callee.on('refreshTaskCard', (data: rpc.MessageSequence): rpc.Parcelable => {
       const id = taskCardRefreshRequest(data.readString());
@@ -92,7 +95,7 @@ export default class EntryAbility extends UIAbility {
     MembershipRuntime.dispose();
     AgentAccountRuntime.cancelCodexLogin();
     AgentAccountRuntime.cancelChatGptLogin();
-    ApplicationRuntime.dispose();
+    ApplicationRuntime.dispose(); AppDiagnosticsRuntime.dispose();
     NetworkProxyRuntime.dispose();
     CuratedPluginRuntime.dispose();
     WorkspaceRuntime.dispose();
@@ -103,6 +106,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    AppDiagnosticsRuntime.foreground(true);
     AppZoomRuntime.refreshDisplay();
     MembershipRuntime.foreground(true);
     WorkbenchWindowController.foreground(true);
@@ -112,6 +116,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    AppDiagnosticsRuntime.foreground(false);
     MembershipRuntime.foreground(false);
     WorkspaceRuntime.pause();
     WorkbenchWindowController.foreground(false);
@@ -130,11 +135,13 @@ export default class EntryAbility extends UIAbility {
       WorkbenchWindowController.attach(this.mainWindow);
       this.updateSystemBarTheme(this.context.config.colorMode);
     } catch {
+      AppDiagnosticsRuntime.record('APP_WINDOW_FAILED');
       hilog.error(DOMAIN, 'NervletSSH', 'Failed to get the main window');
     }
 
     windowStage.loadContent('pages/Index', (error) => {
       if (error.code) {
+        AppDiagnosticsRuntime.record('APP_PAGE_LOAD_FAILED');
         hilog.error(DOMAIN, 'NervletSSH', 'Failed to load Index: %{public}s', JSON.stringify(error));
         return;
       }

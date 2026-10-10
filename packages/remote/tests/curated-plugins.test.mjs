@@ -48,6 +48,28 @@ test('first installations enable despite unrelated Agent jobs and phone leases; 
   assert.equal(after.installed, before.installed); assert.equal(h.service.state('web-access').installedKey, 'web-access'); assert.equal(after.enabled, true); assert.match(after.message, /校验失败/);
   assert.equal(await fs.readFile(path.join(profile, 'cookie'), 'utf8'), 'saved-login');
 });
+test('structured installation failures preserve stage and UUID across polling/restart and clear after a successful retry', async t => {
+  let fail = true;
+  const h = await fixture(t, { installer: async (_entry, _directory, { diagnosticStage }) => {
+    diagnosticStage('extract-tools');
+    if (fail) throw Object.assign(Error('private command path /home/user/secret'), { code: 'ENOENT', diagnostic: 'API key secret' });
+    return '/versions/web-access';
+  } });
+  await h.install(); const first = await h.service.status('web-access');
+  assert.equal(first.failure.stage, 'extract-tools'); assert.equal(first.failure.code, 'PLUGIN_COMMAND_MISSING');
+  assert.match(first.message, /解压运行工具/); assert.equal(JSON.stringify(first.failure).includes('secret'), false);
+  assert.equal((await h.service.status('web-access')).failure.id, first.failure.id);
+  const saved = JSON.parse(await fs.readFile(h.service.file('web-access'), 'utf8'));
+  assert.deepEqual(saved.failure, first.failure); assert.equal(JSON.stringify(saved).includes('/home/user'), false);
+  await h.service.close();
+  const reopened = new CuratedPluginService(h.directory, { installer: h.service.installer });
+  await reopened.start(); t.after(() => reopened.close());
+  assert.equal((await reopened.status('web-access')).failure.id, first.failure.id);
+  fail = false; await reopened.install('web-access', 'retry'); await reopened.installations.get('web-access'); await reopened.tick();
+  assert.equal((await reopened.status('web-access')).failure, undefined);
+  assert.equal((await reopened.status('web-access')).state, 'ready');
+});
+
 test('managed HTTP MCP uses standard discovery and calls; clients reconnect to the same conversation backend', async t => {
   const h = await fixture(t); await h.install();
   const connect = async session => { const client = new McpClient({ name: 'fixture', version: '1' });

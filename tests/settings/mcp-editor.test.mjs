@@ -22,6 +22,14 @@ function fixture() {
   return { ...h, drafts, app: ApplicationIntegrations, page: new result.exports.McpPage() };
 }
 
+test('saved MCP token preview does not change the form, stored revision, clearing choice or drafts', async () => {
+  const h=fixture();const server=await h.device.save('local',{transport:'http',name:'Saved',url:'https://saved.test/mcp',enabled:false,token:'saved-private-token'});
+  h.page.servers=[server];h.page.open(server);const before=h.page.saved;
+  assert.equal(await h.page.readSavedSecret(),'saved-private-token');assert.equal(h.page.token,'');assert.equal(h.page.dirty(),false);assert.equal(h.page.saved,before);
+  h.page.report();assert.equal(JSON.stringify(h.drafts.snapshot()).includes('saved-private-token'),false);
+  assert.equal((await h.service.list())[0].revision,server.revision);
+});
+
 test('MCP form and Agent share saved configuration, address binding, explicit token clearing and stale-delete protection', async () => {
   const h = fixture(); h.page.open(); h.page.name = 'Private docs'; h.page.url = 'https://docs.test/mcp'; h.page.token = 'private-token';
   await h.page.save(); assert.equal(h.page.editing, false); assert.equal(h.page.token, '');

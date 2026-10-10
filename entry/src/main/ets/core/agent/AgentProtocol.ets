@@ -1,4 +1,4 @@
-import { DeviceMcpServer, DeviceMcpDraft } from '../mcp/DeviceMcpModels';
+import { DeviceMcpServer, DeviceMcpDraft, DeviceMcpSecrets } from '../mcp/DeviceMcpModels';
 import { ApplicationJobOutput } from '../application/ApplicationJobModels';
 import { NetworkProxyConfig } from '../network/NetworkProxyModels';
 import { CuratedPluginConfig, CuratedPluginState, CuratedToolDefinition, CuratedToolJob } from '../plugins/CuratedPluginModels';
@@ -76,7 +76,7 @@ export interface AgentPlugin { id: string; name: string; version: string; descri
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
   changes?: AgentTurnChanges;
-  mcpServers?: DeviceMcpServer[]; mcpServer?: DeviceMcpServer; removed?: boolean;
+  mcpServers?: DeviceMcpServer[]; mcpServer?: DeviceMcpServer; mcpSecrets?: DeviceMcpSecrets; removed?: boolean;
   curatedPlugin?: CuratedPluginState; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;

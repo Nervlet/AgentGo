@@ -48,6 +48,13 @@ export class McpService {
     return result;
   }
   async list(): Promise<McpServerInfo[]> { await this.queue.catch(() => {}); return (await this.read()).map(publicMcpServer); }
+  /** Native settings preview only; public list and Agent results remain redacted. */
+  async savedToken(id: string, revision: string): Promise<string> {
+    await this.queue.catch(() => {});
+    const server = (await this.read()).find((item: McpServerSecret): boolean => item.id === id);
+    if (!server || server.revision !== revision) throw new Error('配置已变更，请重新打开');
+    return server.token;
+  }
   async connection(id: string): Promise<McpServerSecret> {
     await this.queue.catch(() => {});
     const server = (await this.read()).find((item: McpServerSecret) => item.id === id && item.enabled);

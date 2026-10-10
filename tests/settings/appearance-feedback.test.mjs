@@ -136,7 +136,7 @@ const compiled = compileArkUIController(source, 'FeedbackPage');
 
 function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
   let saved = plain(initial), failure = false;
-  const calls = { saves: [], removed: [], prepared: [], mail: [], clipboard: [], links: [] }, timers = new Map(); let nextTimer = 0;
+  const calls = { saves: [], removed: [], prepared: [], mail: [], clipboard: [], links: [], automatic: [] }, timers = new Map(), storage = new Map(); let nextTimer = 0;
   const behavior = { select: async () => ['uri'], prepare: async () => screenshot(),
     attachments: async images => images.map(image => 'file://app/feedback-images/' + image.id + '.png'),
     mail: async () => {} };
@@ -151,7 +151,7 @@ function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
     async mailAttachments(images) { return behavior.attachments(images); }
   }
   const result = { exports: {} };
-  runInNewContext(compiled, { exports: result.exports, Date, setTimeout: callback => { const id = ++nextTimer; timers.set(id, callback); return id; },
+  runInNewContext(compiled, { exports: result.exports, Date, AppStorage: { get: key => storage.get(key) }, setTimeout: callback => { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout: id => timers.delete(id), require(name) {
       if (name === '../model/FeedbackDraft') return feedback;
       if (name === '../model/FeedbackContact') return contact;
@@ -160,6 +160,10 @@ function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
       if (name === '@kit.BasicServicesKit') return { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
         createData: (_type, value) => value, getSystemPasteboard: () => ({ setData: async value => calls.clipboard.push(value) }) } };
       if (name === '../service/FeedbackRuntime') return { FeedbackRuntime: { editorActive() {}, diagnostics: () => 'diagnostic summary' } };
+      if (name === '../service/AppDiagnosticsRuntime') return { AppDiagnosticsRuntime: { setEnabled(value) {
+        calls.automatic.push(value); if (behavior.automaticFailure) throw Error('settings unavailable');
+        storage.set('appDailyDiagnosticsEnabled', value);
+      } } };
       if (name === '../service/FeedbackDraftStore') return { FeedbackDraftStore: Store };
       throw Error('Unexpected import ' + name);
     } });
@@ -168,6 +172,18 @@ function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
     openLink: async url => calls.links.push(url) }) }); page.aboutToAppear();
   return { page, calls, timers, behavior, saved: () => saved, fail: value => { failure = value; } };
 }
+
+test('automatic diagnostic consent is separate from mail drafts and failed settings roll back the switch', () => {
+  const h = feedbackHarness(); h.page.message = 'my draft'; h.page.changed();
+  assert.equal(h.page.automaticDiagnostics, false);
+  h.page.setAutomaticDiagnostics(true); assert.equal(h.page.automaticDiagnostics, true);
+  assert.equal(h.page.message, 'my draft'); assert.equal(h.calls.mail.length, 0); assert.equal(h.calls.saves.length, 0);
+  h.behavior.automaticFailure = true; h.page.setAutomaticDiagnostics(false);
+  assert.equal(h.page.automaticDiagnostics, true); assert.equal(h.page.automaticError, 'settings unavailable');
+  h.behavior.automaticFailure = false; h.page.setAutomaticDiagnostics(false); assert.equal(h.page.automaticDiagnostics, false);
+  h.page.aboutToDisappear(); assert.equal(h.saved().message, 'my draft');
+  assert.match(source, /feedback-automatic-diagnostics/); assert.match(source, /PostHog 欧洲区/);
+});
 
 test('feedback edits debounce to one write, and leaving flushes the latest local draft', () => {
   const h = feedbackHarness(); h.page.message = 'first'; h.page.changed(); h.page.message = 'latest'; h.page.contact = 'hello'; h.page.changed();

@@ -8,7 +8,9 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/CredentialsPage.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'CredentialsPage');
 function harness(items = []) {
-  const acknowledgements = [], vault = { isUnlocked: () => false };
+  const acknowledgements = [], vault = { isUnlocked: () => false, async read(id, kind, unlock) {
+    assert.equal(unlock, false); return {kind,secret:'stored-private-key',passphrase:'stored-passphrase'};
+  } };
   const configuration = { listCredentials: async () => items };
   const drafts = memorySettingsDrafts();
   const dependencies = {
@@ -29,6 +31,13 @@ function harness(items = []) {
   page.onConfigurationApplied = value => acknowledgements.push(value);
   return { page, acknowledgements, drafts, configuration };
 }
+test('saved credential preview never backfills the update password/passphrase or draft', async () => {
+  const info={id:'key',name:'Key',kind:'privateKey',encryptedKey:true},h=harness([info]);await h.page.refresh();h.page.detail(info);
+  assert.equal(await h.page.readSavedCredential(),'stored-private-key');assert.equal(await h.page.readSavedCredential(true),'stored-passphrase');
+  assert.equal(h.page.secret,'');assert.equal(h.page.passphrase,'');assert.equal(h.page.editorStatus().dirty,false);
+  h.page.keepDraft();assert.equal(JSON.stringify(h.drafts.snapshot()).includes('stored-private-key'),false);
+});
+
 test('credential import requests open the native secret form with only a public name', async () => {
   const { page, acknowledgements } = harness();
   page.configurationRequest = JSON.stringify({ kind: 'credentialImport', name: 'Mac mini key' });

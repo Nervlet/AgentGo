@@ -7,12 +7,11 @@ import { PLUGIN_IDS, embeddedCatalog, validateCatalog, releaseKey, releaseDigest
 import { atomicJson, installRelease } from './curated-install.mjs';
 import { fail } from './errors.mjs';
 import { workerEnvironment } from './environment.mjs';
+import { curatedErrorMessage, curatedFailure, CURATED_FAILURE_STAGES } from './curated-diagnostics.mjs';
 
 const stateMessages = { downloading: '正在准备插件', installing: '正在安装依赖', verifying: '正在检查启动', waiting: '正在启用插件', interrupted: '上次操作被中断，请核对后重试' };
-const safeError = error => ({ PLUGIN_INTEGRITY_FAILED: '下载校验失败，现有插件保留', PLUGIN_DOWNLOAD_FAILED: '下载失败，请检查网络后重试',
-  DEPENDENCY_INSTALL_FAILED: '依赖安装或启动检查失败，请检查 Python、解压工具和浏览器系统库；现有插件保留', PLUGIN_PLATFORM_UNSUPPORTED: '当前仅支持 macOS ARM64 和 Linux x64',
-  BROWSER_ROOT_SANDBOX: '请使用普通 SSH 用户，或允许浏览器无沙箱运行后重试' }[error.code ?? error.message] ?? '插件操作失败，现有插件和配置保留');
-const initial = () => ({ revision: 0, enabled: false, noSandbox: false, installed: null, installedKey: null, previous: null, previousKey: null, attemptedDigest: '', pending: null, lastError: '' });
+const safeError = curatedErrorMessage;
+const initial = () => ({ revision: 0, enabled: false, noSandbox: false, installed: null, installedKey: null, previous: null, previousKey: null, attemptedDigest: '', pending: null, lastError: '', failure: null });
 export class CuratedPluginService {
   constructor(directory, { isBusy = () => false, sessionInfo = () => ({}), environment = () => ({}), prepare = async () => {}, fetchImpl = fetch, installer = installRelease, backendFactory, catalogLoader = embeddedCatalog } = {}) {
     this.directory = directory; this.isBusy = isBusy; this.getEnvironment = environment; this.fetch = fetchImpl; this.installer = installer;
@@ -108,7 +107,7 @@ export class CuratedPluginService {
     return { id, enabled: state.enabled, revision: String(state.revision), installed: !!state.installed, noSandbox: state.noSandbox,
       state: state.pending?.state ?? (state.installed ? state.enabled ? 'ready' : 'disabled' : 'not-installed'),
       message: state.lastError || (blockingSessions.length ? '等待浏览器任务结束' : stateMessages[state.pending?.state]) || '', blockingSessions,
-      rootUser: process.getuid?.() === 0 };
+      rootUser: process.getuid?.() === 0, failure: state.failure ?? undefined };
   }
   async configure(id, { enabled, noSandbox }, expected) {
     return this.serial(id, async () => {
@@ -133,7 +132,7 @@ export class CuratedPluginService {
       if (state.pending && state.pending.state !== 'interrupted') fail('PLUGIN_BUSY', '已有安装操作，请等待结束');
       const entry = this.approved(id);
       if (id === 'browser-use' && process.getuid?.() === 0 && !state.noSandbox) fail('BROWSER_ROOT_SANDBOX', 'root 无法启用 Chrome 沙箱；请使用普通 SSH 用户，或明确允许无沙箱运行');
-      const old = { ...state }; state.pending = { requestId, entry, state: 'downloading' }; state.attemptedDigest = releaseDigest(entry); state.lastError = ''; state.revision++;
+      const old = { ...state }; state.pending = { requestId, entry, state: 'downloading', stage: 'prepare' }; state.attemptedDigest = releaseDigest(entry); state.lastError = ''; state.failure = null; state.revision++;
       try { await this.save(id); } catch (error) { this.states.set(id, old); throw error; }
       const controller = new AbortController(); this.installControllers.set(id, controller);
       const operation = this.download(id, entry, controller.signal); this.installations.set(id, operation);
@@ -146,13 +145,14 @@ export class CuratedPluginService {
       await this.prepare(); signal.throwIfAborted();
       const directory = path.join(this.directory, id);
       const release = await this.installer(entry, directory, { fetchImpl: this.fetch, signal, environment: this.getEnvironment(), noSandbox: this.state(id).noSandbox,
-        progress: phase => { const state = this.state(id); if (state.pending) state.pending.state = phase; } });
+        progress: phase => { const state = this.state(id); if (state.pending) state.pending.state = phase; },
+        diagnosticStage: phase => { const state = this.state(id); if (state.pending && CURATED_FAILURE_STAGES.includes(phase)) state.pending.stage = phase; } });
       if (this.closed) return;
       this.state(id).pending.directoryKey = path.basename(release); this.state(id).pending.state = 'waiting'; await this.save(id); await this.tick();
     } catch (error) {
       const state = this.state(id);
       if (signal?.aborted && state.pending) { state.pending.state = 'interrupted'; state.lastError = stateMessages.interrupted; }
-      else { state.pending = null; state.lastError = safeError(error); }
+      else { const stage = state.pending?.stage ?? 'prepare'; state.failure = curatedFailure(error, stage); state.pending = null; state.lastError = safeError(error, stage); }
       await this.save(id);
     }
   }
@@ -175,7 +175,8 @@ export class CuratedPluginService {
         await this.serial(id, async () => {
           const current = this.state(id);
           if (this.closed || (current.pending && current.pending.state !== 'interrupted')) return;
-          this.state(id).attemptedDigest = desired; this.state(id).lastError = safeError(error); await this.save(id);
+          this.state(id).attemptedDigest = desired; this.state(id).lastError = safeError(error, 'prepare');
+          this.state(id).failure = curatedFailure(error, 'prepare'); await this.save(id);
         });
       }
     }
@@ -198,10 +199,10 @@ export class CuratedPluginService {
           }
           const next = { ...state, previous: state.installed, previousKey: state.installedKey,
             installed: state.pending.entry, installedKey: state.pending.directoryKey, enabled: state.installed ? state.enabled : true,
-            pending: null, lastError: '', revision: state.revision + 1 };
+            pending: null, lastError: '', failure: null, revision: state.revision + 1 };
           await atomicJson(this.file(id), next);
           this.remember(id, next.installed, next.installedKey); this.states.set(id, next);
-        } catch (error) { state.lastError = safeError(error); state.pending = null; await this.save(id); }
+        } catch (error) { state.lastError = safeError(error, 'activate'); state.failure = curatedFailure(error, 'activate'); state.pending = null; await this.save(id); }
         finally { this.activating.delete(id); }
       });
       for (const [key, value] of this.backends) if (!value.busy && !this.sessionActive(value.sessionId) && Date.now() - value.usedAt > 10 * 60 * 1000) {

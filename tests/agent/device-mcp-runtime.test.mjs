@@ -21,6 +21,18 @@ test('MCP management routes explicit device IDs without forwarding local configu
   await assert.rejects(h.device.save('local', { ...draft, transport: 'stdio' }), /HTTP/);
 });
 
+test('private MCP preview requires an unlock, captures device identity, and remains absent from public tools', async () => {
+  const h=mcpServiceHarness();h.vault.unlocked=false;
+  await assert.rejects(h.device.savedSecrets('ssh-1','server','r1'),/身份验证/);assert.equal(h.requests.length,0);
+  h.vault.unlocked=true;h.setRemoteRequest(async()=>({mcpSecrets:{token:'remote-token',environmentJson:'{"KEY":"remote-env"}'}}));
+  assert.equal((await h.device.savedSecrets('ssh-1','server','r1')).token,'remote-token');
+  const reply={token:'old-token',environmentJson:'old-env'};
+  h.setRemoteRequest(async()=>{h.device.setHosts([{...h.hosts[0],hostname:'changed.test'}]);return{mcpSecrets:reply};});
+  await assert.rejects(h.device.savedSecrets('ssh-1','server','r1'),/连接已变更/);assert.deepEqual(reply,{token:'',environmentJson:''});
+  const {ApplicationIntegrations:app}=loadEts('entry/src/main/ets/core/application/ApplicationIntegrations.ets',{'../mcp/DeviceMcpRuntime':{DeviceMcpRuntime:h.device},'./PluginService':{PluginService:{}}});
+  assert.equal(await app.execute('read_mcp_secrets',{targetId:'ssh-1'}),undefined);
+});
+
 test('native remote forms receive public connection fields, while tool reads and commits omit arguments and credentials', async () => {
   const h = mcpServiceHarness();
   const remote = { ...draft, id: 'remote', transport: 'stdio', command: 'node', argumentsJson: '["private-argument"]', revision: 'r1', hasEnvironment: true, editable: true };

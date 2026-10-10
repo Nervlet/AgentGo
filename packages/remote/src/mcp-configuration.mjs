@@ -64,6 +64,18 @@ export class McpConfiguration {
     const state = this.read();
     return { mcpServers: Object.entries(state.config.mcpServers ?? {}).map(([name, config]) => this.present(name, config, state.revision)) };
   }
+  /** Private SSH management request for the authenticated native settings viewer, not a model tool. */
+  readSecrets(id, expectedRevision) {
+    const state = this.read();
+    if (state.revision !== expectedRevision || !Object.hasOwn(state.config.mcpServers ?? {}, id)) fail('MCP_REVISION_CONFLICT', 'MCP 配置已变更，请重新读取');
+    const config = state.config.mcpServers[id];
+    const auth = Object.entries(record(config.headers) ? config.headers : {}).find(([key]) => key.toLowerCase() === 'authorization')?.[1];
+    const token = typeof auth === 'string' ? auth.replace(/^Bearer\s+/i, '') : '';
+    const environmentJson = record(config.env) ? JSON.stringify(config.env, null, 2) : '';
+    if (token.length > 16000 || environmentJson.length > 32000) fail('INVALID_MCP_CONFIG', '已保存配置过大，无法预览');
+    // Return literals only. Do not execute commands, resolve environment references or expose OAuth caches.
+    return { mcpSecrets: { token, environmentJson } };
+  }
   commit(state) {
     const content = JSON.stringify(state.config, null, 2) + '\n';
     if (Buffer.byteLength(content) > LIMIT) fail('INVALID_MCP_CONFIG', 'MCP 配置超过 256 KiB');

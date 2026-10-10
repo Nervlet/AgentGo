@@ -1,3 +1,4 @@
+import { SavedSecretView } from './SavedSecretView';
 import { SettingsRow } from './SettingsRow';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { ApplicationIntegrations } from '../../../core/application/ApplicationIntegrations';
@@ -170,6 +171,11 @@ export struct McpPage {
     SettingsDrafts.remove(this.draftKey()); this.editing = false;
     this.open(this.servers.find(server => server.id === this.serverId));
   }
+  private async readSavedSecret(environment: boolean = false): Promise<string> {
+    const value = await DeviceMcpRuntime.savedSecrets(this.targetId, this.serverId, this.revision);
+    try { return environment ? value.environmentJson : value.token; }
+    finally { value.token = ''; value.environmentJson = ''; }
+  }
   private async save(): Promise<void> {
     if (this.busy || !this.targetValid || !this.editable) return;
     this.busy = true; this.error = ''; this.report();
@@ -232,6 +238,8 @@ export struct McpPage {
               helper: this.hasToken ? '已保存；留空保留当前令牌。' : '公开服务可留空。需要 OAuth 的服务暂请使用其访问令牌。',
               onChange: (value: string) => { this.token = value; this.report(); } })
             if (this.hasToken) {
+              SavedSecretView({ viewId: 'mcp-saved-token', label: '访问令牌', identity: JSON.stringify([this.targetKey, this.serverId, this.revision, this.servers.find((server: DeviceMcpServer): boolean => server.id === this.serverId)?.revision]),
+                available: !this.busy && this.targetValid && this.servers.some((server: DeviceMcpServer): boolean => server.id === this.serverId && server.revision === this.revision), load: (): Promise<string> => this.readSavedSecret() })
               Row() {
                 Text('清除已保存的令牌').layoutWeight(1).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
                 Toggle({ type: ToggleType.Switch, isOn: this.clearToken }).enabled(!this.busy).onChange((value: boolean) => { this.clearToken = value; this.report(); })
@@ -244,6 +252,10 @@ export struct McpPage {
                 helper: 'JSON 字符串数组。', onChange: (value: string): void => { this.argumentsJson = value; this.report(); } })
               FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-env', label: '环境变量', value: this.environmentJson, secret: true, editable: !this.busy, limit: 32000,
                 helper: this.hasEnvironment ? '已保存；留空保留。填写 JSON 对象可替换。' : '可选的 JSON 对象，如 {"API_KEY":"…"}。', onChange: (value: string): void => { this.environmentJson = value; this.report(); } })
+              if (this.hasEnvironment) SavedSecretView({ viewId: 'mcp-saved-environment', label: '环境变量',
+                identity: JSON.stringify([this.targetKey, this.serverId, this.revision, this.servers.find((server: DeviceMcpServer): boolean => server.id === this.serverId)?.revision]),
+                available: !this.busy && this.targetValid && this.servers.some((server: DeviceMcpServer): boolean => server.id === this.serverId && server.revision === this.revision),
+                load: (): Promise<string> => this.readSavedSecret(true) })
               if (this.hasEnvironment) Row() {
                 Text('清除已保存的环境变量').layoutWeight(1).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
                 Toggle({ type: ToggleType.Switch, isOn: this.clearEnvironment }).enabled(!this.busy).accessibilityText('清除已保存的环境变量')

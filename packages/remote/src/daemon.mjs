@@ -77,6 +77,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
+            case 'mcp.readSecrets':result=mcp.readSecrets(p.mcpServerId,p.revision);break;
             case 'mcp.save':result=mcp.save(p.mcpDraft);break;
             case 'mcp.remove':result=mcp.remove(p.mcpServerId,p.revision);break;
             case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;

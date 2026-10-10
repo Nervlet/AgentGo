@@ -34,7 +34,8 @@ function harness() {
     } } },
     '@kit.BasicServicesKit': { deviceInfo: { osFullName: 'HarmonyOS test', sdkApiVersion: 26, deviceType: 'phone' } },
     '../model/BuildVersions': { BuildVersions: { appVersion: '1.0.0', appBuild: '1000000', mobilePiDurable: '1.0.2', remoteRuntime: '0.1.27' } },
-    '../model/FeedbackConfig': { FeedbackConfig: config }
+    '../model/FeedbackConfig': { FeedbackConfig: config },
+    '../model/DailyDiagnostics': loadEts(path + 'model/DailyDiagnostics.ets')
   });
   return { reporter: new FeedbackReporter(), calls, sessions, config, behavior };
 }
@@ -101,6 +102,41 @@ test('oversized replies and application disposal cancel the request and release 
   await assert.rejects(pending, /反馈未能发送/);
   assert.equal(h.sessions[0].cancelled, true); assert.equal(h.sessions[0].closed, true);
   await assert.rejects(h.reporter.submit('test', incident, ''), /尚未就绪/); assert.equal(h.calls.length, 1);
+});
+
+function dailyReport() {
+  return { id: randomUUID(), createdAt: Date.parse('2026-10-11T12:00:00Z'), bucket: { day: '2026-10-10', omitted: 0,
+    groups: [{ module: 'browser-use', stage: 'download-tools', code: 'PLUGIN_NETWORK_FAILED', platform: 'linux-x64',
+      build: 'a'.repeat(64), count: 15000, firstSeen: Date.parse('2026-10-10T12:00:00Z'), lastSeen: Date.parse('2026-10-10T13:00:00Z') }] },
+    environment: { version: '1.0.0', buildNumber: '1000000', sourceBuild: 'a'.repeat(64), product: 'dev', sdkApi: 26 } };
+}
+
+test('daily diagnostics send one custom event, only closed technical fields and no exception, user or installation identity', async () => {
+  const h = harness(), report = dailyReport();
+  report.secret = 'private'; report.bucket.groups[0].message = 'private conversation'; report.environment.hostname = 'private host';
+  await h.reporter.submitDaily(report); const event = JSON.parse(h.calls[0].body);
+  assert.equal(event.event, 'agentgo_daily_diagnostics'); assert.equal(event.uuid, report.id); assert.equal(event.distinct_id, report.id);
+  assert.equal(event.properties.$process_person_profile, false); assert.equal(event.properties.$geoip_disable, true); assert.equal(event.properties.$ip, '0.0.0.0');
+  assert.equal(event.properties.error_groups.length, 1); assert.equal(event.properties.error_groups[0].count, 15000);
+  assert.equal(event.properties.$exception_list, undefined); assert.equal(event.properties.report_day, '2026-10-10');
+  assert.equal(h.calls[0].body.includes('private'), false); assert.ok(h.calls[0].body.length < 32768);
+});
+
+test('automatic retries preserve the exact HTTP event and manual reports use a separate exception event', async () => {
+  const h = harness(), report = dailyReport(); h.behavior.error = Error('private network details');
+  await assert.rejects(h.reporter.submitDaily(report)); h.behavior.error = undefined; await h.reporter.submitDaily(report);
+  assert.equal(h.calls[0].body, h.calls[1].body);
+  await h.reporter.submit('manual', incident, 'chosen diagnostic');
+  assert.equal(JSON.parse(h.calls[2].body).event, '$exception'); assert.notEqual(JSON.parse(h.calls[2].body).uuid, report.id);
+});
+
+test('invalid automatic records, wrong endpoints and unavailable configuration never send; quotas are not success', async () => {
+  const h = harness(), report = dailyReport(); report.bucket.groups[0].code = 'LOCAL_MODEL_ERROR';
+  await assert.rejects(h.reporter.submitDaily(report), /记录无效/); assert.equal(h.calls.length, 0);
+  const off = harness(); off.config.posthogProjectToken = ''; await assert.rejects(off.reporter.submitDaily(dailyReport())); assert.equal(off.calls.length, 0);
+  const wrong = harness(); wrong.config.posthogHost = 'https://private.example'; await assert.rejects(wrong.reporter.submitDaily(dailyReport())); assert.equal(wrong.calls.length, 0);
+  const quota = harness(); quota.behavior.body = '{"status":1,"quota_limited":["events"]}';
+  await assert.rejects(quota.reporter.submitDaily(dailyReport())); assert.equal(quota.sessions[0].closed, true);
 });
 
 test('missing or private API keys and an unexpected destination cannot trigger transmission', async () => {

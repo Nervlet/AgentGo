@@ -26,6 +26,18 @@ test('MCP config belongs to its device and standard Pi file, keeps unrelated fie
   assert.throws(() => a.remove(first.id, first.revision), /已变更/);
 });
 
+test('private management reads stored literals for one server without changing files or exposing other credentials or OAuth', t => {
+  const {manager}=fixture(t);manager.save({...httpDraft('other'),token:'unrelated-secret'});
+  const saved=manager.save({...httpDraft('selected'),enabled:false,token:'selected-secret'}).mcpServer;
+  const before=fs.readFileSync(manager.file,'utf8');assert.equal(manager.readSecrets(saved.id,saved.revision).mcpSecrets.token,'selected-secret');
+  assert.equal(fs.readFileSync(manager.file,'utf8'),before);assert.ok(!JSON.stringify(manager.list()).includes('selected-secret'));
+  assert.throws(()=>manager.readSecrets(saved.id,'stale'),/已变更/);assert.throws(()=>manager.readSecrets('missing',saved.revision),/已变更/);
+  const raw=JSON.parse(before);raw.mcpServers.selected.oauth={refreshToken:'never-expose'};raw.mcpServers.selected.env={KEY:'${ENV_REFERENCE}'};
+  fs.writeFileSync(manager.file,JSON.stringify(raw));const current=manager.list().mcpServers.find(s=>s.id===saved.id);
+  const result=manager.readSecrets(current.id,current.revision);assert.ok(result.mcpSecrets.environmentJson.includes('${ENV_REFERENCE}'));
+  assert.ok(!JSON.stringify(result).includes('unrelated-secret'));assert.ok(!JSON.stringify(result).includes('never-expose'));
+});
+
 test('stale writes, names and authorization retargets are rejected without replacing the file', t => {
   const { manager } = fixture(t), first = manager.save({ ...httpDraft(), token: 'private-token' }).mcpServer;
   const before = fs.readFileSync(manager.file, 'utf8');

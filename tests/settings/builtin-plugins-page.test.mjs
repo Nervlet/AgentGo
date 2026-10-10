@@ -34,7 +34,7 @@ function harness(initial={}) {
  });
  service.initialize({filesDir:'/private'});service.setHosts([{id:'ssh-1',name:'Server',hostname:'host',port:22,username:'me'}]);
  const result={exports:{}};
- runInNewContext(compiled,{exports:result.exports,Scroller:PageScroller,setTimeout:schedule,clearTimeout:cancel,require(name){if(name==='../../../core/storage/SettingsDrafts')return{SettingsDrafts:drafts};if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service,PluginOperationError};}});
+ runInNewContext(compiled,{exports:result.exports,Scroller:PageScroller,setTimeout:schedule,clearTimeout:cancel,require(name){if(name==='../../../core/network/NetworkProxyRuntime')return{NetworkProxyRuntime:runtime.runtime};if(name==='../../../core/storage/SettingsDrafts')return{SettingsDrafts:drafts};if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service,PluginOperationError};}});
  const page=new result.exports.BuiltinPluginsPage();page.hosts=[{id:'ssh-1',name:'Server'}];
  return {page,service,runtime,drafts};
 }
@@ -171,6 +171,14 @@ test('plugin catalog reads saved summaries without starting proxy or contacting 
  assert.equal(h.page.loaded,true);assert.equal(h.page.editingSubscription,true);assert.equal(h.page.subscriptionConfigured,false);
  assert.equal(h.page.canSubmitSubscription(),false);
 });
+test('saved subscription preview is read-only and cannot populate or serialize the replacement draft', async () => {
+ const {page,runtime,drafts}=harness({local:enabled({subscriptionUrl:secretUrl})});await page.loadTarget();
+ const before=JSON.stringify(drafts.snapshot());const value=await page.readSavedSubscription();
+ assert.equal(value,secretUrl);assert.equal(page.subscriptionUrl,'');assert.equal(page.subscriptionContent,'');assert.equal(page.dirty(),false);
+ page.keepDraft();assert.equal(JSON.stringify(drafts.snapshot()).includes(secretUrl),false);assert.equal(JSON.stringify(drafts.snapshot()),before);
+ page.revision='outdated';await assert.rejects(page.readSavedSubscription(),/配置已变更/);
+});
+
 test('first subscription saves and enables through the business service and clears secret inputs',async()=>{
  const h=harness();h.page.aboutToAppear();await h.page.loadTarget();h.page.changeUrl(secretUrl);await h.page.saveSubscription();
  assert.equal(h.runtime.disk.get('local').enabled,true);assert.equal(h.runtime.disk.get('local').subscriptionUrl,secretUrl);
