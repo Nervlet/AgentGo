@@ -57,6 +57,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     JSON.stringify(JSON.parse(descriptor.stdout)) !== JSON.stringify(clientRuntimeManifest(runtime, plan.preview ? undefined : plan.tag)))
     throw Error('HAP must contain the pinned download manifest, not remote runtime archives');
   const result = await collectArtifact(plan, root, path.join(root, 'release-assets'), verifySignature);
-  await collectRuntimeAssets(path.join(root, RUNTIME_DIRECTORY), path.join(root, 'runtime-assets'));
+  await collectRuntimeAssets(path.join(root, RUNTIME_DIRECTORY), path.join(root, 'runtime-assets'), plan.preview ? undefined : plan.tag);
   console.log(`Verified ${plan.bundle} ${plan.versionName}: ${result.name} / SHA256 ${result.sha256}`);
 }

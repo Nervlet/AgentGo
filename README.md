@@ -152,7 +152,7 @@ Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile
 2. 创建 `harmony-dev`、`harmony-release` 两个 Environments，各自设置 Secret **`HARMONY_SIGNING_BUNDLE`**。Dev 必须是 `com.nervlet.agentgo.dev` 的 debug Profile；正式版必须是 `com.nervlet.agentgo` 的 release Profile，证书与私钥匹配且未过期。正式发布不能复用调试 Profile。
 3. 限制 Dev 环境仅允许默认分支、正式环境仅允许 `v*` tag；保护默认分支和版本 tag，仅允许可信维护者发布。可为正式环境设置审核人。签名任务不运行 PR 代码；不要给不可信分支配置签名授权。
 4. 允许工作流的发布 job 使用 `contents: write`；构建 job 只有读取权限。预留 `prerelease` tag，不要手工占用或锁定它；滚动 pre-release 不能启用不可变 Release 限制。正式版工作流本身不会移动 tag 或覆盖已发布版本。
-5. 公开运行包仓库为 `Nervlet/AgentGo-runtime`，与私有应用源码仓库分开，初始化 `main` 分支。创建仅限该仓库、Contents 读写的 fine-grained PAT，存入应用仓库的 Actions Secret `RUNTIME_GITHUB_TOKEN`；不要使用客户端下载凭据或公开主仓库。所有运行包按内容摘要发布到不可变的 `runtime-<SHA256>` Release，Dev HAP 的滚动更新不会删除它们。
+5. 公开运行包仓库为 `Nervlet/AgentGo-runtime`，与私有应用源码仓库分开，初始化 `main` 分支。创建仅限该仓库、Contents 读写的 fine-grained PAT，存入应用仓库的 Actions Secret `RUNTIME_GITHUB_TOKEN`；不要使用客户端下载凭据或公开主仓库。Dev 运行包覆盖同一个 `prerelease` Release，正式运行包按 `vMAJOR.MINOR.PATCH` 发布并永久保留；正式版拒绝覆盖。预留运行包仓库的 `prerelease` tag，不要启用不可变 Release 限制。
 6. 正式版镜像仓库为 `https://cnb.cool/Nervlet.AgentGo/remote-runtime`，保持公开并初始化 README。仅授权该仓库 Release 读写的令牌存入 `CNB_RELEASE_TOKEN`。正式版先尝试 CNB 的 `vMAJOR.MINOR.PATCH` 附件，失败后尝试 GitHub 的同一内容；Dev 仅使用 GitHub。发布先校验 GitHub 备份，再发布并匿名下载校验 CNB 镜像，最后才发布 HAP。
 
 签名 bundle 包含加密口令、keystore、证书、Profile 及 keystore 旁的 `material/`，**拥有完整签名能力，必须作为 Secret 保管**，不能只迁移加密口令字符串。先在本机安装 CI 辅助依赖，再从有效的 Hvigor 配置导出，不会修改原配置：
@@ -174,7 +174,7 @@ rm -rf "$secret_dir"
 
 流水线运行客户端、Markdown、插件和会员回归及生成资源检查，准备完整远端运行包后编译签名；远端 SDK/socket 和 E2E 测试仍需另行运行。上传前使用官方工具验签，核对包名、debug/release、版本及嵌入 Profile。HAP 发布产物为 HAP、SHA-256 和构建来源 JSON；另有独立的公开运行包及清单，包含远端源码和第三方依赖，不包含手机签名材料或凭据；签名目录在临时位置恢复，始终清理，不进入缓存或 artifact。新文件上传完成且发布成功后才删除旧的 CI 产物；上传失败保留上一版，发布 API 状态不明确时保留所有文件供核对/重试。GitHub artifact 保留 7 天，Release 产物不依赖此期限。
 
-CNB 清理按该运行包仓库所有 Release 附件容量计数：预计上传后超过 70 GiB 时，优先清理最早发布的旧正式镜像，目标降至 60 GiB；保留当前和 Latest 版本、不清理未完成草稿或非工作流附件。只有确认 GitHub 上同一运行包的大小和 SHA-256 后才删除镜像；GitHub 历史运行包不自动删除。此统计不是整个 CNB 组织的对象存储用量，其他附件/LFS 应另行监控。
+Dev 运行包的附件名包含内容摘要，发布先上传并校验新文件；CI 在 HAP 发布成功后才清理滚动 Release 中的旧附件，失败时保留上一版。`--local` 发布成功后立即清理旧附件，因此旧 Dev App 在新机器上首次部署前需要更新 App，已安装的匹配运行包和手机缓存仍可复用。本地发布与 CI 共用同一个预览版，请勿同时发布。历史 `runtime-<SHA256>` Release 不在自动清理范围内。GitHub 和 CNB 的正式版本及附件均不自动删除；容量不足时应扩容或人工处理其他数据，不能通过删除正式版本腾出空间。CNB 仓库初始化只建立 Git 分支，首个正式版本完成上传和匿名下载校验后才算镜像可用。
 
 工作流合入默认分支后才会显示手动入口。推送版本示例：`git tag v1.2.3 && git push origin v1.2.3`。发布到 GitHub 不等于 AppGallery 上架或可直接点击安装；Dev 包仅供 Profile 授权设备使用，HAP 含有公开证书和嵌入授权信息，不应把调试分发当作通用正式分发。首次云端构建和真机安装需分别验证。
 

@@ -14,7 +14,7 @@ const dependencies={'../../shared/model/RuntimeEnvironment':environment,'@kit.Ar
 const api=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',dependencies,{setTimeout,clearTimeout,setInterval,clearInterval});
 const {remoteShellQuote,remoteExecCommand,parseRemoteProbe,remoteVersionDirectory,remoteInstallScript,selectRemoteTarget,remoteBridgeCommand,REMOTE_INSTALLATION_MISSING_SENTINEL,REMOTE_INSTALLATION_MISSING_EXIT_CODE}=api;
 const releaseTag='runtime-'+'c'.repeat(64);
-const target={platform:'darwin-arm64',asset:'remote/test.tar.gz',sha256:'a'.repeat(64),size:3,urls:['https://github.com/Nervlet/AgentGo-runtime/releases/download/'+releaseTag+'/test.tar.gz']};
+const target={platform:'darwin-arm64',asset:'remote/test.tar.gz',sha256:'a'.repeat(64),size:3,urls:['https://github.com/Nervlet/AgentGo-runtime/releases/download/v1.0.0/test.tar.gz']};
 const manifest={format:2,version:'0.1.0',releaseTag,targets:[target]};
 const host={id:'host',hostname:'test',port:22,username:'user',authentication:'privateKey',credentialId:'credential-1'};
 function harness(results=[],options={}) {
@@ -292,7 +292,7 @@ test('Dev cached and freshly prepared bridges always select the Dev root, even i
  assert.equal(environment.REMOTE_ENVIRONMENT,'stable');assert.equal(dev.REMOTE_ENVIRONMENT,'dev');
  const record={key:cacheApi.remoteInstallationKey(host),home:'/Users/test',platform:target.platform,version:manifest.version,sha256:target.sha256,verifiedAt:1};
  for(const scope of [environment,dev]){
-  const h=harness([{stdout:probe},{stdout:target.sha256}],{environment:scope,cache:{get(){return record;}}});
+  const h=harness([{stdout:probe},{stdout:target.sha256}],{environment:scope,manifest:scope.REMOTE_ENVIRONMENT==='dev'?{...manifest,targets:[{...target,urls:[target.urls[0].replace('/v1.0.0/','/prerelease/')]}]}:manifest,cache:{get(){return record;}}});
   const prepared=await h.bootstrap.prepare(host),cached=await h.bootstrap.cached(host);
   assert.equal(cached.command,prepared.command);
   assert.ok(cached.command.includes(scope.remoteAppDirectory('/Users/test')+'/remote/data'));
@@ -317,7 +317,7 @@ test('phone cache failure never opens an upload or runs extraction',async()=>{
  await assert.rejects(h.bootstrap.prepare(host),/no valid cache/);assert.equal(h.calls.filter(call=>call.upload).length,0);
  assert.ok(!h.calls.some(call=>call.command.includes('actualVersion=')));
 });
-test('pinned manifests reject moving refs, foreign URLs and a CNB mirror on Dev',()=>{
+test('manifests accept channel-specific releases and reject foreign URLs or mismatched mirrors',()=>{
  for(const urls of [['https://github.com/Nervlet/AgentGo-runtime/releases/latest/test.tar.gz'],['https://evil.example/test.tar.gz'],
   ['https://cnb.cool/Nervlet.AgentGo/remote-runtime/-/releases/download/v1.0.0/other.tar.gz',target.urls[0]]])
   assert.throws(()=>selectRemoteTarget({...manifest,targets:[{...target,urls}]},target.platform),/下载源无效/);
@@ -326,6 +326,11 @@ test('pinned manifests reject moving refs, foreign URLs and a CNB mirror on Dev'
  const dev=loadEts('entry/src/main/ets/shared/model/RuntimeEnvironment.ets',{'BuildProfile':{BUNDLE_NAME:'com.nervlet.agentgo.dev'}});
  const devApi=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',{...dependencies,'../../shared/model/RuntimeEnvironment':dev},{setTimeout,clearTimeout,setInterval,clearInterval});
  assert.throws(()=>devApi.selectRemoteTarget(stable,target.platform),/下载源无效/);
+ const preview={...manifest,targets:[{...target,urls:[target.urls[0].replace('/v1.0.0/', '/prerelease/')]}]};
+ assert.equal(devApi.selectRemoteTarget(preview,target.platform).urls.length,1);
+ assert.throws(()=>selectRemoteTarget(preview,target.platform),/下载源无效/);
+ const mixed={...stable,targets:[{...stable.targets[0],urls:[stable.targets[0].urls[0].replace('/v1.0.0/','/v1.0.1/'),target.urls[0]]}]};
+ assert.throws(()=>selectRemoteTarget(mixed,target.platform),/下载源无效/);
 });
 test('system downloader shell verifies size/hash and falls back between fixed sources',async()=>{
  const base=await fs.mkdtemp(path.join(os.tmpdir(),'agentgo-direct-download-'));

@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { manifestFor, VERSION, NODE_VERSION } from '../prepare-agent-runtime.mjs';
+import { clientRuntimeManifest } from '../runtime-distribution.mjs';
 import { fileSha256 } from './setup-harmony.mjs';
 
-export async function validateRuntimeAssets(directory) {
+export async function validateRuntimeAssets(directory, stableTag) {
   const manifestFile = path.join(directory, 'manifest.json');
   if (!fs.lstatSync(manifestFile).isFile()) throw Error('Runtime manifest must be a regular file');
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-  const expected = manifestFor(manifest.targets ?? []);
+  const expected = clientRuntimeManifest(manifestFor(manifest.targets ?? []), stableTag);
   if (manifest.format !== 2 || manifest.version !== VERSION || manifest.nodeVersion !== NODE_VERSION ||
     !/^[a-f0-9]{64}$/.test(manifest.sourceSha256 ?? '') || !/^\d+\.\d+\.\d+$/.test(manifest.sdkVersion ?? '') ||
     manifest.releaseTag !== expected.releaseTag || JSON.stringify(manifest.targets) !== JSON.stringify(expected.targets) ||
@@ -22,9 +23,11 @@ export async function validateRuntimeAssets(directory) {
   if (fs.readdirSync(directory).sort().join('\n') !== files.map(file => file.name).sort().join('\n')) throw Error('Unexpected file in runtime release payload');
   return { manifest, files };
 }
-export async function collectRuntimeAssets(source, output) {
+export async function collectRuntimeAssets(source, output, stableTag) {
   const { manifest, files } = await validateRuntimeAssets(source);
   fs.mkdirSync(output, { recursive: true });
   for (const file of files) fs.copyFileSync(path.join(source, file.name), path.join(output, file.name), fs.constants.COPYFILE_EXCL);
-  return manifest;
+  const descriptor = clientRuntimeManifest(manifest, stableTag);
+  fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(descriptor, null, 2) + '\n');
+  return descriptor;
 }

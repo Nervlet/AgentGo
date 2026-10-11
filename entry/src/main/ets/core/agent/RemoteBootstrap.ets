@@ -46,10 +46,13 @@ export function selectRemoteTarget(manifest: RemoteManifest, platform: string): 
       !Array.isArray(item.urls) || item.urls.length < 1 || item.urls.length > 2)
       throw new Error('远端组件校验信息无效');
     const filename = item.asset.slice(7);
-    const github = 'https://github.com/Nervlet/AgentGo-runtime/releases/download/' + manifest.releaseTag + '/' + filename;
-    if (item.urls[item.urls.length - 1] !== github || (item.urls.length === 2 &&
-      (REMOTE_ENVIRONMENT === 'dev' || !/^https:\/\/cnb\.cool\/Nervlet\.AgentGo\/remote-runtime\/-\/releases\/download\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\/[A-Za-z0-9._-]+\.tar\.gz$/.test(item.urls[0]) ||
-        item.urls[0].slice(item.urls[0].lastIndexOf('/') + 1) !== filename))) throw new Error('远端组件下载源无效');
+    const github = item.urls[item.urls.length - 1];
+    const githubMatch = /^https:\/\/github\.com\/Nervlet\/AgentGo-runtime\/releases\/download\/(prerelease|v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\/[A-Za-z0-9._-]+\.tar\.gz$/.exec(github);
+    if (!githubMatch || github.slice(github.lastIndexOf('/') + 1) !== filename ||
+      (REMOTE_ENVIRONMENT === 'dev' ? githubMatch[1] !== 'prerelease' : githubMatch[1] === 'prerelease') ||
+      (item.urls.length === 2 && (REMOTE_ENVIRONMENT === 'dev' ||
+        item.urls[0] !== 'https://cnb.cool/Nervlet.AgentGo/remote-runtime/-/releases/download/' + githubMatch[1] + '/' + filename)))
+      throw new Error('远端组件下载源无效');
     platforms.push(item.platform);
   });
   const target = manifest.targets.find((item: RemoteTarget) => item.platform === platform);

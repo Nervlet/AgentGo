@@ -204,7 +204,7 @@ jobs:
         with:
           name: runtime-${{ needs.plan.outputs.asset-base }}
           path: runtime-assets
-      - name: Publish immutable runtimes before releasing the HAP
+      - name: Publish and verify runtimes before releasing the HAP
         env:
           RUNTIME_GITHUB_TOKEN: ${{ secrets.RUNTIME_GITHUB_TOKEN }}
           CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
@@ -213,3 +213,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish-release.mjs
+      - name: Retire superseded preview runtime assets
+        if: needs.plan.outputs.product == 'dev'
+        env:
+          RUNTIME_GITHUB_TOKEN: ${{ secrets.RUNTIME_GITHUB_TOKEN }}
+        run: node scripts/ci/publish-runtime.mjs --prune-preview

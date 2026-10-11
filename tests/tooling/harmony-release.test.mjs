@@ -67,6 +67,10 @@ test('workflow has no commit/PR trigger, separates write permission, pins action
   }
   const cleanup = workflow.jobs.build.steps.at(-1); assert.equal(cleanup.if, 'always()'); assert.match(cleanup.run, /agentgo-signing/);
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('scripts/ci/artifact.mjs')));
+  const publishSteps = workflow.jobs.publish.steps;
+  const hapIndex = publishSteps.findIndex(step => step.run === 'node scripts/ci/publish-release.mjs');
+  const pruneIndex = publishSteps.findIndex(step => step.run === 'node scripts/ci/publish-runtime.mjs --prune-preview');
+  assert.ok(pruneIndex > hapIndex); assert.equal(publishSteps[pruneIndex].if, "needs.plan.outputs.product == 'dev'");
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('scripts/prepare-agent-runtime.mjs')));
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('tests/ssh/build-probe.mjs')));
   assert.doesNotMatch(JSON.stringify(workflow), /--compile-only|pull_request_target/);

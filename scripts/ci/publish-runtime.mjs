@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -6,8 +5,8 @@ import { validatePreparedRuntime } from '../prepare-agent-runtime.mjs';
 import { validateRuntimeAssets } from './runtime-assets.mjs';
 import { githubApi, releaseByTag } from './publish-release.mjs';
 import { currentPlan } from './release-plan.mjs';
-import { publishCnbRuntime, cleanupCnbRuntimes, cnbApi } from './publish-cnb-runtime.mjs';
-import { GITHUB_RUNTIME_REPOSITORY, CNB_RUNTIME_REPOSITORY, RUNTIME_DIRECTORY } from '../runtime-distribution.mjs';
+import { publishCnbRuntime, cnbApi } from './publish-cnb-runtime.mjs';
+import { GITHUB_RUNTIME_REPOSITORY, CNB_RUNTIME_REPOSITORY, RUNTIME_DIRECTORY, PREVIEW_RUNTIME_TAG, STABLE_RUNTIME_TAG } from '../runtime-distribution.mjs';
 
 export const RUNTIME_MARKER = '<!-- agentgo-runtime-workflow -->';
 export async function githubRuntimeAssets(api, release) {
@@ -23,46 +22,66 @@ export function checkGithubRuntimeAsset(asset, file) {
   if (!asset || asset.size !== file.size || asset.digest !== 'sha256:' + file.sha256 || asset.state !== 'uploaded')
     throw Error('GitHub runtime asset checksum/size mismatch: ' + file.name);
 }
-/** Dedicated immutable releases keep older Dev clients working despite a rolling HAP prerelease. */
-export async function publishGithubRuntime({ api, directory, commit }) {
+/** Keep preview uploads until the matching HAP has been published successfully. */
+export function publicationFiles(files, preview) {
+  return files.map(file => ({ ...file, sourceName: file.name,
+    name: preview && file.name === 'manifest.json' ? `manifest-${file.sha256}.json` : file.name }));
+}
+export async function publishGithubRuntime({ api, directory, commit, stableTag }) {
   if (!/^[a-f0-9]{40}$/.test(commit ?? '')) throw Error('Runtime publication requires a commit identity');
-  const { manifest, files } = await validateRuntimeAssets(directory);
-  const tag = manifest.releaseTag;
+  if (stableTag !== undefined && !STABLE_RUNTIME_TAG.test(stableTag)) throw Error('Invalid stable runtime tag');
+  const { manifest, files: originalFiles } = await validateRuntimeAssets(directory, stableTag);
+  const preview = stableTag === undefined, tag = stableTag || PREVIEW_RUNTIME_TAG;
+  const files = publicationFiles(originalFiles, preview);
+  const body = `${RUNTIME_MARKER}\nApp source/base commit: ${commit}\nRuntime identity: ${manifest.releaseTag}\nSource SHA-256: ${manifest.sourceSha256}\nProtocol version: ${manifest.version}\n`;
   let release = await releaseByTag(api, tag);
-  if (release && !release.body?.includes(RUNTIME_MARKER)) throw Error('Runtime release is not owned by this workflow');
+  if (release && (!release.body?.includes(RUNTIME_MARKER) || (preview && !release.prerelease))) throw Error('Runtime release is not owned by this workflow');
+  if (release && !preview && release.body !== body) throw Error('Refusing to replace a different stable runtime version');
   if (!release) {
     if (await api('GET', '/git/ref/tags/' + tag)) throw Error('Runtime tag exists without a workflow-owned release');
-    release = await api('POST', '/releases', { tag_name: tag, target_commitish: 'main', name: 'AgentGo Remote ' + manifest.version + ' · ' + tag.slice(8, 20),
-      body: `${RUNTIME_MARKER}\nApp source/base commit: ${commit}\nSource SHA-256: ${manifest.sourceSha256}\nProtocol version: ${manifest.version}\n`,
-      draft: true, prerelease: true, make_latest: 'false' });
+    release = await api('POST', '/releases', { tag_name: tag, target_commitish: 'main', name: 'AgentGo Remote · ' + tag,
+      body, draft: true, prerelease: preview, make_latest: 'false' });
   }
   const existing = await githubRuntimeAssets(api, release);
-  if (existing.some(asset => !files.some(file => file.name === asset.name))) throw Error('Unexpected asset in immutable runtime release');
+  if (!preview && existing.some(asset => !files.some(file => file.name === asset.name))) throw Error('Unexpected asset in immutable runtime release');
   for (const file of files) {
     const asset = existing.find(asset => asset.name === file.name);
     if (asset) checkGithubRuntimeAsset(asset, file);
     else {
-      if (!release.draft) throw Error('Published runtime release is incomplete; refusing to mutate it');
-      checkGithubRuntimeAsset(await api('POST', `/releases/${release.id}/assets?name=${encodeURIComponent(file.name)}`, undefined, path.join(directory, file.name)), file);
+      if (!preview && !release.draft) throw Error('Published runtime release is incomplete; refusing to mutate it');
+      checkGithubRuntimeAsset(await api('POST', `/releases/${release.id}/assets?name=${encodeURIComponent(file.name)}`, undefined, path.join(directory, file.sourceName)), file);
     }
   }
-  if (release.draft) release = await api('PATCH', '/releases/' + release.id, { draft: false, prerelease: true, make_latest: 'false' });
+  // Only switch the release metadata after every new file has been verified. Failures retain old assets.
+  if (release.draft || preview) release = await api('PATCH', '/releases/' + release.id, { body, draft: false, prerelease: preview, make_latest: 'false' });
   if (release.draft) throw Error('Runtime release was not published');
   const uploaded = await githubRuntimeAssets(api, release);
   for (const file of files) checkGithubRuntimeAsset(uploaded.find(asset => asset.name === file.name), file);
   return { manifest, files, release };
 }
-export async function verifyGithubRuntime(api, descriptor) {
-  const release = await releaseByTag(api, descriptor.releaseTag);
-  if (!release || release.draft || !release.body?.includes(RUNTIME_MARKER)) return false;
+export async function prunePreviewRuntime({ api, directory, commit }) {
+  const { manifest, files: originalFiles } = await validateRuntimeAssets(directory);
+  const files = publicationFiles(originalFiles, true);
+  const release = await releaseByTag(api, PREVIEW_RUNTIME_TAG);
+  if (!release || release.draft || !release.prerelease || !release.body?.includes(RUNTIME_MARKER) ||
+    !release.body.includes(`App source/base commit: ${commit}\n`) || !release.body.includes(`Runtime identity: ${manifest.releaseTag}\n`))
+    throw Error('Preview runtime changed; refusing to remove assets');
   const assets = await githubRuntimeAssets(api, release);
-  return descriptor.files.every(file => {
-    try { checkGithubRuntimeAsset(assets.find(asset => asset.name === file.name), file); return true; } catch { return false; }
-  });
+  for (const file of files) checkGithubRuntimeAsset(assets.find(asset => asset.name === file.name), file);
+  const retired = assets.filter(asset => !files.some(file => file.name === asset.name));
+  if (retired.some(asset => !/^(?:manifest-[a-f0-9]{64}\.json|nervlet-remote-[A-Za-z0-9._-]+-[a-f0-9]{12}\.tar\.gz)$/.test(asset.name)))
+    throw Error('Unexpected asset in rolling runtime release');
+  for (const asset of retired) {
+    const current = await releaseByTag(api, PREVIEW_RUNTIME_TAG);
+    if (current?.body !== release.body || current.id !== release.id) throw Error('Preview runtime changed during cleanup');
+    await api('DELETE', '/releases/assets/' + asset.id);
+  }
+  return retired.length;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const local = process.argv.length === 3 && process.argv[2] === '--local';
-  if (process.argv.length > (local ? 3 : 2)) throw Error('Usage: node scripts/ci/publish-runtime.mjs [--local]');
+  const prune = process.argv.length === 3 && process.argv[2] === '--prune-preview';
+  if (process.argv.length > 2 && !local && !prune) throw Error('Usage: node scripts/ci/publish-runtime.mjs [--local|--prune-preview]');
   if (!local && process.env.GITHUB_REPOSITORY !== 'Nervlet/AgentGo') throw Error('Unexpected runtime source repository');
   let token = process.env.RUNTIME_GITHUB_TOKEN;
   let plan;
@@ -80,18 +99,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else plan = currentPlan();
   const api = githubApi(GITHUB_RUNTIME_REPOSITORY, token);
   const directory = path.resolve(local ? RUNTIME_DIRECTORY : 'runtime-assets');
-  const result = await publishGithubRuntime({ api, directory, commit: plan.sha });
-  console.log('Published immutable GitHub runtime: ' + result.manifest.releaseTag);
-  if (!plan.preview) {
-    const cnb = cnbApi(CNB_RUNTIME_REPOSITORY, process.env.CNB_RELEASE_TOKEN);
-    try {
-      await cleanupCnbRuntimes({ api: cnb, protectedTag: plan.tag, reserveBytes: result.files.reduce((sum, file) => sum + file.size, 0),
-        verifyBackup: descriptor => verifyGithubRuntime(api, descriptor) });
-    } catch { console.warn('CNB pre-upload capacity cleanup needs attention; only verified mirrors may be retired.'); }
-    await publishCnbRuntime({ api: cnb, directory, tag: plan.tag, result });
-    try {
-      const removed = await cleanupCnbRuntimes({ api: cnb, protectedTag: plan.tag, verifyBackup: descriptor => verifyGithubRuntime(api, descriptor) });
-      console.log('CNB mirror verified; retired runtime versions: ' + removed);
-    } catch { console.warn('CNB publication succeeded, but capacity cleanup needs attention. No unverified GitHub backup is deleted.'); }
+  if (prune) {
+    if (!plan.preview) throw Error('Only preview builds can prune rolling assets');
+    console.log('Removed superseded preview runtime assets: ' + await prunePreviewRuntime({ api, directory, commit: plan.sha }));
+  } else {
+    const result = await publishGithubRuntime({ api, directory, commit: plan.sha, stableTag: plan.preview ? undefined : plan.tag });
+    console.log('Published GitHub runtime: ' + result.release.tag_name + ' / ' + result.manifest.releaseTag);
+    if (!plan.preview) {
+      const cnb = cnbApi(CNB_RUNTIME_REPOSITORY, process.env.CNB_RELEASE_TOKEN);
+      await publishCnbRuntime({ api: cnb, directory, tag: plan.tag, result });
+      console.log('CNB stable runtime published and anonymously verified: ' + plan.tag);
+    } else if (local) {
+      console.log('Removed superseded preview runtime assets: ' + await prunePreviewRuntime({ api, directory, commit: plan.sha }));
+    }
   }
 }
