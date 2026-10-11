@@ -2,10 +2,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { validatePreparedRuntime } from '../prepare-agent-runtime.mjs';
-import { validateRuntimeAssets } from './runtime-assets.mjs';
+import { validateRuntimeAssets, publicationFiles } from './runtime-assets.mjs';
 import { githubApi, releaseByTag } from './publish-release.mjs';
 import { currentPlan } from './release-plan.mjs';
-import { publishCnbRuntime, cnbApi } from './publish-cnb-runtime.mjs';
+import { publishCnbRuntime, pruneCnbPreviewRuntime, cnbApi } from './publish-cnb-runtime.mjs';
 import { GITHUB_RUNTIME_REPOSITORY, CNB_RUNTIME_REPOSITORY, RUNTIME_DIRECTORY, PREVIEW_RUNTIME_TAG, STABLE_RUNTIME_TAG } from '../runtime-distribution.mjs';
 
 export const RUNTIME_MARKER = '<!-- agentgo-runtime-workflow -->';
@@ -21,11 +21,6 @@ export async function githubRuntimeAssets(api, release) {
 export function checkGithubRuntimeAsset(asset, file) {
   if (!asset || asset.size !== file.size || asset.digest !== 'sha256:' + file.sha256 || asset.state !== 'uploaded')
     throw Error('GitHub runtime asset checksum/size mismatch: ' + file.name);
-}
-/** Keep preview uploads until the matching HAP has been published successfully. */
-export function publicationFiles(files, preview) {
-  return files.map(file => ({ ...file, sourceName: file.name,
-    name: preview && file.name === 'manifest.json' ? `manifest-${file.sha256}.json` : file.name }));
 }
 export async function publishGithubRuntime({ api, directory, commit, stableTag }) {
   if (!/^[a-f0-9]{40}$/.test(commit ?? '')) throw Error('Runtime publication requires a commit identity');
@@ -97,20 +92,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       token = auth.stdout.trim();
     }
   } else plan = currentPlan();
+  // Require both credentials before changing either public channel.
+  const cnb = cnbApi(CNB_RUNTIME_REPOSITORY, process.env.CNB_RELEASE_TOKEN);
   const api = githubApi(GITHUB_RUNTIME_REPOSITORY, token);
   const directory = path.resolve(local ? RUNTIME_DIRECTORY : 'runtime-assets');
   if (prune) {
     if (!plan.preview) throw Error('Only preview builds can prune rolling assets');
-    console.log('Removed superseded preview runtime assets: ' + await prunePreviewRuntime({ api, directory, commit: plan.sha }));
+    const result = await validateRuntimeAssets(directory);
+    console.log('Removed superseded CNB preview assets: ' + await pruneCnbPreviewRuntime({ api: cnb, result, commit: plan.sha }));
+    console.log('Removed superseded GitHub preview assets: ' + await prunePreviewRuntime({ api, directory, commit: plan.sha }));
   } else {
     const result = await publishGithubRuntime({ api, directory, commit: plan.sha, stableTag: plan.preview ? undefined : plan.tag });
     console.log('Published GitHub runtime: ' + result.release.tag_name + ' / ' + result.manifest.releaseTag);
-    if (!plan.preview) {
-      const cnb = cnbApi(CNB_RUNTIME_REPOSITORY, process.env.CNB_RELEASE_TOKEN);
-      await publishCnbRuntime({ api: cnb, directory, tag: plan.tag, result });
-      console.log('CNB stable runtime published and anonymously verified: ' + plan.tag);
-    } else if (local) {
-      console.log('Removed superseded preview runtime assets: ' + await prunePreviewRuntime({ api, directory, commit: plan.sha }));
+    await publishCnbRuntime({ api: cnb, directory, tag: plan.preview ? PREVIEW_RUNTIME_TAG : plan.tag, result, commit: plan.sha });
+    console.log('CNB runtime published and anonymously verified: ' + (plan.preview ? PREVIEW_RUNTIME_TAG : plan.tag));
+    if (local) {
+      console.log('Removed superseded CNB preview assets: ' + await pruneCnbPreviewRuntime({ api: cnb, result, commit: plan.sha }));
+      console.log('Removed superseded GitHub preview assets: ' + await prunePreviewRuntime({ api, directory, commit: plan.sha }));
     }
   }
 }

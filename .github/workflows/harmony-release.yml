@@ -1,9 +1,11 @@
 name: HarmonyOS release
 
-# Ordinary commits/PRs never build. "prerelease" deliberately does not match v*.
+# Main pushes update Dev; numbered tags publish permanent versions. PRs never sign.
 'on':
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
@@ -12,7 +14,7 @@ permissions:
 
 # Never cancel an in-flight release upload. Different immutable versions may build independently.
 concurrency:
-  group: agentgo-release-${{ github.event_name == 'workflow_dispatch' && 'prerelease' || github.ref }}
+  group: agentgo-release-${{ startsWith(github.ref, 'refs/tags/v') && github.ref || 'prerelease' }}
   cancel-in-progress: false
 
 env:
@@ -43,12 +45,9 @@ jobs:
         env:
           RUNTIME_GITHUB_TOKEN: ${{ secrets.RUNTIME_GITHUB_TOKEN }}
           CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
-          PRODUCT: ${{ steps.plan.outputs.product }}
         run: |
           test -n "$RUNTIME_GITHUB_TOKEN" || { echo 'Missing RUNTIME_GITHUB_TOKEN (Contents read/write on Nervlet/AgentGo-runtime only)'; exit 1; }
-          if [ "$PRODUCT" = default ]; then
-            test -n "$CNB_RELEASE_TOKEN" || { echo 'Missing CNB_RELEASE_TOKEN'; exit 1; }
-          fi
+          test -n "$CNB_RELEASE_TOKEN" || { echo 'Missing CNB_RELEASE_TOKEN'; exit 1; }
 
   build:
     needs: plan
@@ -217,4 +216,5 @@ jobs:
         if: needs.plan.outputs.product == 'dev'
         env:
           RUNTIME_GITHUB_TOKEN: ${{ secrets.RUNTIME_GITHUB_TOKEN }}
+          CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
         run: node scripts/ci/publish-runtime.mjs --prune-preview

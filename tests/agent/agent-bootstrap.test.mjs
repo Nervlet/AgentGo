@@ -326,8 +326,11 @@ test('manifests accept channel-specific releases and reject foreign URLs or mism
  const dev=loadEts('entry/src/main/ets/shared/model/RuntimeEnvironment.ets',{'BuildProfile':{BUNDLE_NAME:'com.nervlet.agentgo.dev'}});
  const devApi=loadEts('entry/src/main/ets/core/agent/RemoteBootstrap.ets',{...dependencies,'../../shared/model/RuntimeEnvironment':dev},{setTimeout,clearTimeout,setInterval,clearInterval});
  assert.throws(()=>devApi.selectRemoteTarget(stable,target.platform),/下载源无效/);
- const preview={...manifest,targets:[{...target,urls:[target.urls[0].replace('/v1.0.0/', '/prerelease/')]}]};
- assert.equal(devApi.selectRemoteTarget(preview,target.platform).urls.length,1);
+ const preview={...manifest,targets:[{...target,urls:stable.targets[0].urls.map(url=>url.replace('/v1.0.0/', '/prerelease/'))}]};
+ assert.equal(devApi.selectRemoteTarget(preview,target.platform).urls.length,2);
+ assert.match(devApi.selectRemoteTarget(preview,target.platform).urls[0],/^https:\/\/cnb\.cool\//);
+ const mixedPreview={...preview,targets:[{...preview.targets[0],urls:[stable.targets[0].urls[0],preview.targets[0].urls[1]]}]};
+ assert.throws(()=>devApi.selectRemoteTarget(mixedPreview,target.platform),/下载源无效/);
  assert.throws(()=>selectRemoteTarget(preview,target.platform),/下载源无效/);
  const mixed={...stable,targets:[{...stable.targets[0],urls:[stable.targets[0].urls[0].replace('/v1.0.0/','/v1.0.1/'),target.urls[0]]}]};
  assert.throws(()=>selectRemoteTarget(mixed,target.platform),/下载源无效/);

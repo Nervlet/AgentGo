@@ -31,3 +31,9 @@ export async function collectRuntimeAssets(source, output, stableTag) {
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(descriptor, null, 2) + '\n');
   return descriptor;
 }
+
+/** Content-addressed preview manifests let old and new HAPs coexist during publication. */
+export function publicationFiles(files, preview) {
+  return files.map(file => ({ ...file, sourceName: file.sourceName ?? file.name,
+    name: preview && file.name === 'manifest.json' ? `manifest-${file.sha256}.json` : file.name }));
+}

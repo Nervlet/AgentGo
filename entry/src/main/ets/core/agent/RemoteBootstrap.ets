@@ -50,8 +50,7 @@ export function selectRemoteTarget(manifest: RemoteManifest, platform: string): 
     const githubMatch = /^https:\/\/github\.com\/Nervlet\/AgentGo-runtime\/releases\/download\/(prerelease|v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\/[A-Za-z0-9._-]+\.tar\.gz$/.exec(github);
     if (!githubMatch || github.slice(github.lastIndexOf('/') + 1) !== filename ||
       (REMOTE_ENVIRONMENT === 'dev' ? githubMatch[1] !== 'prerelease' : githubMatch[1] === 'prerelease') ||
-      (item.urls.length === 2 && (REMOTE_ENVIRONMENT === 'dev' ||
-        item.urls[0] !== 'https://cnb.cool/Nervlet.AgentGo/remote-runtime/-/releases/download/' + githubMatch[1] + '/' + filename)))
+      (item.urls.length === 2 && (item.urls[0] !== 'https://cnb.cool/Nervlet.AgentGo/remote-runtime/-/releases/download/' + githubMatch[1] + '/' + filename)))
       throw new Error('远端组件下载源无效');
     platforms.push(item.platform);
   });

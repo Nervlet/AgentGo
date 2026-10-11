@@ -22,14 +22,15 @@ const plan = changes => releasePlan({ ...env, ...changes }, { versionName: '1.2.
 const tagged = () => plan({ GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v1.2.3' });
 function temporary(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-ci-test-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; }
 
-test('only manual default-branch builds and exact stable version tags can publish', () => {
+test('default-branch pushes and manual builds roll Dev; exact stable version tags publish permanent versions', () => {
   assert.equal(plan().product, 'dev'); assert.equal(plan().tag, 'prerelease'); assert.equal(plan().versionName, '1.2.3-dev.9');
   assert.equal(plan().versionCode, 1002003); assert.equal(plan().buildMode, 'debug');
   assert.throws(() => releasePlan(env, { versionName: '1.2.3', versionCode: -1 }));
   assert.equal(plan({ GITHUB_RUN_NUMBER: '10' }).versionCode, plan().versionCode);
   assert.equal(tagged().product, 'default'); assert.equal(tagged().versionCode, 1002003); assert.equal(tagged().buildMode, 'release');
   assert.equal(tagged().environment, 'harmony-release'); assert.equal(plan().environment, 'harmony-dev');
-  for (const changes of [{ GITHUB_EVENT_NAME: 'push' }, { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_REF: 'refs/heads/feature' },
+  assert.equal(plan({ GITHUB_EVENT_NAME: 'push' }).tag, 'prerelease');
+  for (const changes of [{ GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/feature' }, { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_REF: 'refs/heads/feature' },
     { GITHUB_SHA: 'untrusted-ref' }, { GITHUB_RUN_NUMBER: '1\nINJECT=x' }, { GITHUB_RUN_ATTEMPT: '0' },
     { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/prerelease' }]) assert.throws(() => plan(changes));
   for (const version of ['0.0.0', '01.2.3', '1.2', '1.2.3-rc.1', '1.2.3+build', '1.2.3\n', '1.1000.0', '1000.0.0', '1.2/3'])
@@ -52,9 +53,9 @@ test('event identity peels annotated tags and rejects a checkout that no longer 
   assert.throws(() => checkedOutCommit('--untrusted-option', cwd));
 });
 
-test('workflow has no commit/PR trigger, separates write permission, pins actions and uploads no signing files', () => {
+test('workflow signs main pushes and tags, excludes PRs, separates write permission and pins actions', () => {
   assert.deepEqual(Object.keys(workflow.on).sort(), ['push', 'workflow_dispatch']);
-  assert.deepEqual(workflow.on.push, { tags: ['v*'] }); assert.equal(workflow.concurrency['cancel-in-progress'], false);
+  assert.deepEqual(workflow.on.push, { branches: ['main'], tags: ['v*'] }); assert.equal(workflow.concurrency['cancel-in-progress'], false);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   assert.equal(workflow.jobs.build.permissions, undefined); assert.deepEqual(workflow.jobs.publish.permissions, { contents: 'write' });
   assert.equal(workflow.jobs.build['runs-on'], 'macos-15'); assert.match(workflow.jobs.build.environment, /needs.plan.outputs.environment/);
@@ -70,6 +71,8 @@ test('workflow has no commit/PR trigger, separates write permission, pins action
   const publishSteps = workflow.jobs.publish.steps;
   const hapIndex = publishSteps.findIndex(step => step.run === 'node scripts/ci/publish-release.mjs');
   const pruneIndex = publishSteps.findIndex(step => step.run === 'node scripts/ci/publish-runtime.mjs --prune-preview');
+  assert.equal(publishSteps[pruneIndex].env.CNB_RELEASE_TOKEN, '${{ secrets.CNB_RELEASE_TOKEN }}');
+  assert.equal(workflow.concurrency.group, "agentgo-release-${{ startsWith(github.ref, 'refs/tags/v') && github.ref || 'prerelease' }}");
   assert.ok(pruneIndex > hapIndex); assert.equal(publishSteps[pruneIndex].if, "needs.plan.outputs.product == 'dev'");
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('scripts/prepare-agent-runtime.mjs')));
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('tests/ssh/build-probe.mjs')));

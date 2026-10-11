@@ -20,7 +20,8 @@ export function releasePlan(env, app) {
     if (!/^[1-9]\d*$/.test(env[key] ?? '') || !Number.isSafeInteger(Number(env[key]))) throw Error('Invalid ' + key);
   }
   let product, buildMode, tag, versionName, code;
-  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch' ||
+    (env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_DEFAULT_BRANCH && env.GITHUB_REF === 'refs/heads/' + env.GITHUB_DEFAULT_BRANCH)) {
     if (!env.GITHUB_DEFAULT_BRANCH || env.GITHUB_REF !== 'refs/heads/' + env.GITHUB_DEFAULT_BRANCH)
       throw Error('手动签名发布只允许仓库默认分支');
     versionCode(app.versionName);
@@ -34,7 +35,7 @@ export function releasePlan(env, app) {
     tag = env.GITHUB_REF.slice('refs/tags/'.length);
     versionName = tag.slice(1); code = versionCode(versionName);
     product = 'default'; buildMode = 'release';
-  } else throw Error('Only manual builds and version tag pushes may publish');
+  } else throw Error('Only default-branch builds and version tag pushes may publish');
   const preview = product === 'dev';
   return { product, buildMode, tag, preview, versionName, versionCode: code,
     bundle: preview ? 'com.nervlet.agentgo.dev' : 'com.nervlet.agentgo',

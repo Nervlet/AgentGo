@@ -17,11 +17,11 @@ export function githubRuntimeUrl(tag, asset) {
   return `https://github.com/${GITHUB_RUNTIME_REPOSITORY}/releases/download/${tag}/${asset.slice(7)}`;
 }
 export function cnbRuntimeUrl(tag, asset) {
-  if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag) || !/^remote\/(?:[A-Za-z0-9._-]+\.tar\.gz|manifest\.json)$/.test(asset)) throw Error('Invalid stable runtime identity');
+  if (!(tag === PREVIEW_RUNTIME_TAG || STABLE_RUNTIME_TAG.test(tag)) || !/^remote\/(?:[A-Za-z0-9._-]+\.tar\.gz|manifest(?:-[a-f0-9]{64})?\.json)$/.test(asset)) throw Error('Invalid runtime identity');
   return `https://cnb.cool/${CNB_RUNTIME_REPOSITORY}/-/releases/download/${tag}/${asset.slice(7)}`;
 }
 export function clientRuntimeManifest(manifest, stableTag) {
   const releaseTag = runtimeReleaseTag(manifest);
   return { ...manifest, format: 2, releaseTag, targets: manifest.targets.map(target => ({ ...target,
-    urls: [...(stableTag ? [cnbRuntimeUrl(stableTag, target.asset)] : []), githubRuntimeUrl(stableTag || PREVIEW_RUNTIME_TAG, target.asset)] })) };
+    urls: [cnbRuntimeUrl(stableTag || PREVIEW_RUNTIME_TAG, target.asset), githubRuntimeUrl(stableTag || PREVIEW_RUNTIME_TAG, target.asset)] })) };
 }

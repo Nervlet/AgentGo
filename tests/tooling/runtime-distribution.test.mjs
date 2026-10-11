@@ -8,7 +8,7 @@ import { manifestFor, VERSION, NODE_VERSION, writeClientRuntimeManifest } from '
 import { clientRuntimeManifest, CNB_RUNTIME_REPOSITORY } from '../../scripts/runtime-distribution.mjs';
 import { validateRuntimeAssets, collectRuntimeAssets } from '../../scripts/ci/runtime-assets.mjs';
 import { publishGithubRuntime, prunePreviewRuntime } from '../../scripts/ci/publish-runtime.mjs';
-import { cnbApi, putCnbAsset, verifyCnbPublicFile, publishCnbRuntime, mirrorDescriptor } from '../../scripts/ci/publish-cnb-runtime.mjs';
+import { cnbApi, putCnbAsset, verifyCnbPublicFile, publishCnbRuntime, pruneCnbPreviewRuntime, mirrorDescriptor } from '../../scripts/ci/publish-cnb-runtime.mjs';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 function fixture(t, revision = '') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-runtime-release-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -45,9 +45,9 @@ function github() {
 }
 function cnb() {
   let release = null, upload = null; const calls = []; const payloads = new Map();
-  const h = { calls, payloads, get release() { return release; }, set release(value) { release = value; } };
+  const h = { calls, payloads, fail: () => false, get release() { return release; }, set release(value) { release = value; } };
   h.api = async (method, route, data) => {
-    calls.push({ method, route, data });
+    calls.push({ method, route, data }); if (h.fail(method, route, data)) throw Error('simulated failure');
     if (method === 'GET' && route.startsWith('/releases/tags/')) return release;
     if (method === 'GET' && route.startsWith('/releases?')) return release ? [release] : [];
     if (method === 'POST' && route === '/releases') return release = { ...data, id: 'release-id', assets: [] };
@@ -60,19 +60,21 @@ function cnb() {
       assert.ok(route.endsWith('?ttl=0')); const bytes = payloads.get(upload.asset_name);
       release.assets.push({ id: upload.asset_name, name: upload.asset_name, size: bytes.length, hash_algo: 'sha256', hash_value: sha(bytes) }); return null;
     }
+    if (method === 'DELETE' && route.includes('/assets/')) { release.assets = release.assets.filter(asset => asset.id !== route.split('/').at(-1)); return null; }
     if (method === 'PATCH') return release = { ...release, ...data };
     assert.fail(method + ' ' + route);
   };
-  h.put = async (_address, file) => payloads.set(path.basename(file), fs.readFileSync(file));
+  h.put = async (address, file) => payloads.set(new URL(address).pathname.slice(1), fs.readFileSync(file));
   h.verify = async (_tag, file) => { assert.equal(sha(payloads.get(file.name)), file.sha256); };
   return h;
 }
 test('Dev uses one rolling release; stable clients pin numbered CNB and GitHub releases', t => {
   const { manifest } = fixture(t), dev = clientRuntimeManifest(manifest), stable = clientRuntimeManifest(manifest, 'v1.2.3');
-  assert.equal(dev.targets[0].urls.length, 1); assert.equal(stable.targets[0].urls.length, 2);
+  assert.equal(dev.targets[0].urls.length, 2); assert.equal(stable.targets[0].urls.length, 2);
   assert.match(stable.targets[0].urls[0], /cnb.cool\/Nervlet.AgentGo\/remote-runtime\/-\/releases\/download\/v1.2.3\//);
   assert.match(stable.targets[0].urls[1], /download\/v1.2.3\//);
-  assert.match(dev.targets[0].urls[0], /download\/prerelease\//);
+  assert.match(dev.targets[0].urls[0], /cnb.cool.*download\/prerelease\//);
+  assert.match(dev.targets[0].urls[1], /github.com.*download\/prerelease\//);
   assert.throws(() => clientRuntimeManifest(manifest, 'latest')); assert.throws(() => clientRuntimeManifest(manifest, 'v1.2.3-dev.1'));
   const changed = manifestFor(manifest.targets.map(target => ({ ...target, sha256: 'b'.repeat(64) })));
   assert.notEqual(changed.releaseTag, manifest.releaseTag);
@@ -112,9 +114,9 @@ test('runtime releases not owned by this workflow fail closed', async t => {
   const h = fixture(t), g = github(); await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) });
   g.release.body = 'unrelated release'; await assert.rejects(publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) }), /not owned/);
 });
-test('CNB publishes numbered stable mirrors only, with permanent attachments and anonymous verification', async t => {
+test('CNB publishes numbered stable mirrors with permanent attachments and anonymous verification', async t => {
   const h = fixture(t), result = await validateRuntimeAssets(h.directory), mirror = cnb();
-  await assert.rejects(publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'prerelease', result }), /numbered stable/);
+  await assert.rejects(publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'latest', result }), /Invalid CNB runtime tag/);
   await publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'v1.2.3', result, put: mirror.put, verify: mirror.verify });
   assert.deepEqual(mirrorDescriptor(mirror.release), { releaseTag: result.manifest.releaseTag, files: result.files });
   assert.equal(mirror.release.draft, false); assert.equal(mirror.release.prerelease, false); assert.equal(mirror.release.assets.length, 3);
@@ -199,4 +201,56 @@ test('stable publication uses the same pinned manifest and archives on GitHub an
   mirror.release.assets.pop();
   await assert.rejects(publishCnbRuntime({ api: mirror.api, directory, tag: 'v1.2.3', result }), /incomplete/);
   assert.equal(mutations(), count);
+});
+
+test('CNB rolling preview keeps old attachments on failure and cleans only the matching publication', async t => {
+  const first = fixture(t), next = fixture(t, 'next'), mirror = cnb(), g = github(), commit = 'a'.repeat(40);
+  const publish = async (directory, verify = mirror.verify) => {
+    const result = await publishGithubRuntime({ api: g.api, directory, commit });
+    await publishCnbRuntime({ api: mirror.api, directory, tag: 'prerelease', result, commit, put: mirror.put, verify });
+    return result;
+  };
+  await publish(first.directory);
+  const old = mirror.release.assets.map(asset => asset.name), oldBody = mirror.release.body;
+  assert.equal(mirror.release.prerelease, true);
+  assert.ok(old.some(name => /^manifest-[a-f0-9]{64}\.json$/.test(name)));
+  mirror.fail = (method, route, data) => method === 'POST' && route.endsWith('/asset-upload-url') && data.asset_name.includes('linux-x64');
+  await assert.rejects(publish(next.directory), /simulated failure/);
+  assert.equal(mirror.release.body, oldBody);
+  assert.ok(old.every(name => mirror.release.assets.some(asset => asset.name === name)));
+  assert.equal(mirror.calls.some(call => call.method === 'DELETE'), false);
+  mirror.fail = () => false;
+  await assert.rejects(publish(next.directory, async () => { throw Error('anonymous download failed'); }), /anonymous download failed/);
+  assert.ok(old.every(name => mirror.release.assets.some(asset => asset.name === name)));
+  const result = await publish(next.directory);
+  assert.equal(mirror.calls.filter(call => call.method === 'POST' && call.route === '/releases').length, 1);
+  assert.equal(mirror.release.tag_name, 'prerelease');
+  const raw = await validateRuntimeAssets(next.directory);
+  await assert.rejects(pruneCnbPreviewRuntime({ api: mirror.api, result, commit: 'b'.repeat(40) }), /changed/);
+  await assert.rejects(pruneCnbPreviewRuntime({ api: mirror.api, result: await validateRuntimeAssets(first.directory), commit }), /changed/);
+  assert.equal(await pruneCnbPreviewRuntime({ api: mirror.api, result: raw, commit }), 3);
+  assert.equal(mirror.release.assets.length, 3);
+  assert.equal(await pruneCnbPreviewRuntime({ api: mirror.api, result, commit }), 0);
+  for (const file of result.files) assert.equal(sha(mirror.payloads.get(file.name)), g.assets.find(asset => asset.name === file.name).digest.slice(7));
+  mirror.release.assets.push({ id: 'foreign', name: 'manual.txt' });
+  await assert.rejects(pruneCnbPreviewRuntime({ api: mirror.api, result, commit }), /Unexpected asset/);
+});
+test('CNB preview refuses unowned releases and stops cleanup when publication changes', async t => {
+  const h = fixture(t), next = fixture(t, 'next'), mirror = cnb(), commit = 'a'.repeat(40);
+  const result = await validateRuntimeAssets(h.directory);
+  const publish = (directory, result) => publishCnbRuntime({ api: mirror.api, directory, tag: 'prerelease', result, commit, put: mirror.put, verify: mirror.verify });
+  await publish(h.directory, result);
+  const body = mirror.release.body;
+  mirror.release.body = 'unrelated';
+  await assert.rejects(publish(h.directory, result), /not owned/);
+  mirror.release.body = body;
+  const nextResult = await validateRuntimeAssets(next.directory);
+  await publish(next.directory, nextResult);
+  let reads = 0;
+  const changing = async (method, route, data) => {
+    if (method === 'GET' && ++reads === 2) mirror.release.body = 'concurrent publication';
+    return mirror.api(method, route, data);
+  };
+  await assert.rejects(pruneCnbPreviewRuntime({ api: changing, result: nextResult, commit }), /changed during cleanup/);
+  assert.equal(mirror.calls.some(call => call.method === 'DELETE'), false);
 });
