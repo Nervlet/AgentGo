@@ -40,8 +40,14 @@ export class HuaweiMembershipPlatform implements MembershipPlatform {
     if (this.sandboxOnly && deviceInfo.sdkApiVersion < 23) {
       throw new MembershipFailure('SANDBOX_UNSUPPORTED', '此沙盒联调版本需要 HarmonyOS 6.1（API 23）及以上版本');
     }
-    if (this.sandboxOnly && !await iap.isSandboxActivated(this.context)) {
-      throw new MembershipFailure('SANDBOX_REQUIRED', '此版本仅用于沙盒测试，请先将当前华为账号添加到 AGC 沙盒测试账号');
+    if (deviceInfo.sdkApiVersion >= 23) {
+      const sandbox = await iap.isSandboxActivated(this.context);
+      if (this.sandboxOnly && !sandbox) {
+        throw new MembershipFailure('SANDBOX_REQUIRED', '此版本仅用于沙盒测试，请先将当前华为账号添加到 AGC 沙盒测试账号');
+      }
+      if (!this.sandboxOnly && sandbox) {
+        throw new MembershipFailure('PRODUCTION_REQUIRED', '当前支付环境为沙盒，请使用 AgentGo Dev 测试；正式支付需使用正式签名与生产环境');
+      }
     }
   }
   private failure(error: BusinessError): Error {
@@ -103,7 +109,8 @@ export class HuaweiMembershipPlatform implements MembershipPlatform {
         let result: iap.QueryPurchaseResult;
         try { result = await iap.queryPurchases(this.context, { productType: type, queryType: type === 2 ? iap.PurchaseQueryType.CURRENT_ENTITLEMENT : iap.PurchaseQueryType.ALL, continuationToken: cursor }); }
         catch (error) { throw this.failure(error as BusinessError); }
-        for (const receipt of result.purchaseDataList) await onReceipt(receipt);
+        // Native IAP can omit the receipt list when this page has no purchases.
+        for (const receipt of result.purchaseDataList ?? []) await onReceipt(receipt);
         if (!result.continuationToken) break;
         if (seen.has(result.continuationToken) || page === 99) throw new Error('购买记录尚未同步完成，请稍后重试');
         cursor = result.continuationToken; seen.add(cursor);

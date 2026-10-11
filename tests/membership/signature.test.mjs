@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { X509Certificate, sign, verify } from 'node:crypto';
+import { X509Certificate, createPublicKey, sign, verify } from 'node:crypto';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { TextEncoder, TextDecoder } from 'node:util';
 const models = loadEts('entry/src/main/ets/core/membership/MembershipModels.ets');
@@ -53,7 +53,7 @@ test('real ES256 and PKIX validation: rejects tampering, foreign root, missing I
       return {
         native, getBasicConstraints: () => native.ca ? 0 : -1,
         checkValidityWithDate(date) { assert.ok(Number.isFinite(asnDate(date))); if (asnDate(date) < Date.parse(native.validFrom) || asnDate(date) >= Date.parse(native.validTo)) throw new Error('expired'); },
-        getPublicKey: () => native.publicKey,
+        getPublicKey: () => ({ getEncoded: () => ({ data: native.publicKey.export({ type: 'spki', format: 'der' }) }) }),
         getExtensionsObject: () => ({ getOidList: () => ({ data: name === 2 ? [new TextEncoder().encode('1.3.6.1.4.1.2011.2.415.1.1\0')] : [] }) })
       };
     },
@@ -65,9 +65,18 @@ test('real ES256 and PKIX validation: rejects tampering, foreign root, missing I
       await run(['verify', '-x509_strict', '-purpose', 'any', '-attime', String(asnDate(params.date) / 1000), '-CAfile', 'root.pem', '-untrusted', 'verify-intermediate.pem', 'verify-leaf.pem']);
     } })
   };
-  const cryptoFramework = { createVerify(algorithm) {
+  const importedKeys = new WeakSet();
+  const cryptoFramework = { createAsyKeyGenerator(algorithm) {
+    assert.equal(algorithm, 'ECC256');
+    return { async convertKey(encoded, privateKey) {
+      assert.equal(privateKey, null);
+      const pubKey = createPublicKey({ key: Buffer.from(encoded.data), type: 'spki', format: 'der' });
+      importedKeys.add(pubKey); return { pubKey };
+    } };
+  }, createVerify(algorithm) {
     assert.equal(algorithm, 'ECC256|SHA256'); let key;
-    return { init: async value => { key = value; }, verify: async (input, signature) => verify('sha256', input.data, key, signature.data) };
+    return { init: async value => { assert.ok(importedKeys.has(value), 'verification requires a CryptoFramework key'); key = value; },
+      verify: async (input, signature) => verify('sha256', input.data, key, signature.data) };
   } };
   const dependencies = { '@kit.ArkTS': { util }, '@kit.DeviceCertificateKit': { cert }, '@kit.CryptoArchitectureKit': { cryptoFramework }, './MembershipModels': models };
   const { HuaweiJwsVerifier, joseToDer } = loadEts('entry/src/main/ets/core/membership/HuaweiJwsVerifier.ets', dependencies);

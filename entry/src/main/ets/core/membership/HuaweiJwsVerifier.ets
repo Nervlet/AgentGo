@@ -46,8 +46,10 @@ export class HuaweiJwsVerifier implements MembershipVerifier {
         keyUsage: [cert.KeyUsageType.KEYUSAGE_DIGITAL_SIGNATURE] });
       const oids = chain[0].getExtensionsObject().getOidList(cert.ExtensionOidType.EXTENSION_OID_TYPE_UNCRITICAL).data;
       if (!oids.some((oid: Uint8Array): boolean => new util.TextDecoder().decodeToString(oid).replace(/\u0000+$/, '') === '1.3.6.1.4.1.2011.2.415.1.1')) throw new Error('Not an IAP certificate');
+      // Import the encoded key into CryptoFramework; certificate-native key handles are not interchangeable.
+      const keyPair = await cryptoFramework.createAsyKeyGenerator('ECC256').convertKey(chain[0].getPublicKey().getEncoded(), null);
       const verify = cryptoFramework.createVerify('ECC256|SHA256');
-      await verify.init(chain[0].getPublicKey());
+      await verify.init(keyPair.pubKey);
       if (!await verify.verify({ data: new util.TextEncoder().encodeInto(parts[0] + '.' + parts[1]) },
         { data: joseToDer(this.decode(parts[2])) })) throw new Error('Bad signature');
       return new util.TextDecoder().decodeToString(this.decode(parts[1]));

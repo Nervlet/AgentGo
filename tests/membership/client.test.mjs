@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
-import { validateMembershipConfig } from '../../scripts/validate-membership-config.mjs';
+import { validateMembershipConfig } from '../../scripts/validate-membership-config.cjs';
 
 const models = loadEts('entry/src/main/ets/core/membership/MembershipModels.ets');
 const receipts = loadEts('entry/src/main/ets/core/membership/MembershipReceipts.ets', { './MembershipModels': models });

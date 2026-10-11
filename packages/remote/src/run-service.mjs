@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
 import { forkPiSession } from './pi-fork.mjs';
 import { fork } from 'node:child_process';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {sdkAvailable} from './dependencies.mjs';
 export {sdkAvailable};
@@ -16,7 +15,7 @@ export class RunService {
   constructor(store, { workerFactory, resourceHome, pluginEnvironment = () => ({}), maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable, forkSession = forkPiSession } = {}) {
     this.store = store; this.active = new Map(); this.maxWorkers = maxWorkers; this.stopTimeoutMs = stopTimeoutMs; this.sdkReady = sdkReady;
     this.recovering = new Map();this.mutating=new Set();this.forkSession=forkSession;
-    for (const summary of store.list()) {const lease=readLease(store.directory(summary.sessionId));if(lease)this.recovering.set(summary.sessionId,{...lease,cwd:summary.cwd});}
+    for (const summary of store.list()) {const lease=readLease(store.directory(summary.sessionId));if(lease)this.recovering.set(summary.sessionId,lease);}
     this.pluginEnvironment = pluginEnvironment;
     this.resourceHome = resourceHome;
     this.workerFactory = workerFactory ?? ((env) => fork(workerFile, [], { stdio: ['ignore','ignore','ignore','ipc'], env, detached: true, serialization: 'json' }));
@@ -37,15 +36,9 @@ export class RunService {
     readImageInputs(images,{metadataOnly:true});
     const credential = normalizeCredential(model, params.credential);
     if (!this.sdkReady()) fail('SDK_MISSING', '远端 Pi 运行依赖尚未安装完整，请重新准备远端组件');
-    if (snapshot.activeRunId || this.active.has(snapshot.sessionId) || this.mutating.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
-    if (this.active.size >= this.maxWorkers) fail('CAPACITY_EXCEEDED', '远端并发任务已满，请稍后重试');
     this.isBusy();
-    for (const running of [...this.active.values(),...this.recovering.values()]) {
-      const relative = path.relative(running.cwd, snapshot.cwd);
-      const reverse = path.relative(snapshot.cwd, running.cwd);
-      const contains = p => p === '' || (!p.startsWith('..' + path.sep) && p !== '..' && !path.isAbsolute(p));
-      if (contains(relative) || contains(reverse)) fail('WORKSPACE_BUSY', '此目录或其上下级目录正在被另一个任务使用');
-    }
+    if (snapshot.activeRunId || this.active.has(snapshot.sessionId) || this.recovering.has(snapshot.sessionId) || this.mutating.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
+    if (this.active.size + this.recovering.size >= this.maxWorkers) fail('CAPACITY_EXCEEDED', '远端并发任务已满，请稍后重试');
     if (replaceEntryId) {
       const latest = this.store.record(snapshot.sessionId).history.messages.filter(message => message.role === 'user').at(-1);
       if (!latest || latest.id !== replaceEntryId) fail('EDIT_CONFLICT', '只能编辑最后一条用户消息，请刷新后重试');
@@ -55,7 +48,7 @@ export class RunService {
     let child;
     try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
-    const running = { child, runId, operation, cwd:snapshot.cwd, result:null, stopping:false, timer:null };
+    const running = { child, runId, operation, result:null, stopping:false, timer:null };
     this.active.set(snapshot.sessionId, running);
     child.on('message', message => this.handleWorker(snapshot.sessionId, running, message));
     child.on('error', () => {

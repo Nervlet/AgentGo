@@ -105,7 +105,7 @@ node scripts/build-hap.mjs
 
 ### 在手机上开发 AgentGo
 
-`default` 产品仍为 `com.nervlet.agentgo`；`dev` 产品为 `com.nervlet.agentgo.dev`，桌面显示 **AgentGo Dev**，可与稳定版共存。两者复用源码，本地数据和凭据独立；Dev 默认关闭会员接入，不用于测试稳定版的华为账号或支付。已有 `build-profile.json5` 需要从示例补入 `dev` 产品及 `entry@dev` 关联，保留原签名配置。
+`default` 产品仍为 `com.nervlet.agentgo`；`dev` 产品为 `com.nervlet.agentgo.dev`，桌面显示 **AgentGo Dev**，可与稳定版共存。两者复用源码，本地数据和凭据独立；Dev 使用独立华为 APP ID 和沙盒 IAP；正式版使用生产 IAP。两套购买记录与权益缓存不互通。已有 `build-profile.json5` 需要从示例补入 `dev` 产品及 `entry@dev` 关联，保留原签名配置。
 
 正式版使用远程 `~/.agentgo/remote`，Dev 使用 `~/.agentgo-dev/remote`，分别保存运行组件、会话、插件设置和后台任务，并连接各自的守护进程。机器级指令、Skills 和快捷命令在正式版使用 `~/.pi/agent`，Dev 使用 `~/.agentgo-dev/.pi/agent`；Dev 不自动复制正式版历史或凭据。项目目录里的 `AGENTS.md`、`.pi` 和源码仍属于所选项目，两个 Agent 并行修改时应使用不同 Git worktree。
 
@@ -174,7 +174,7 @@ CNB 清理按该运行包仓库所有 Release 附件容量计数：预计上传�
 
 设置 →「账号与会员」直接使用华为 IAP Kit 查询商品、购买、恢复购买和管理订阅，**无需部署 AgentGo 会员服务器、数据库、通知地址或商户私钥**。Account Kit 仅静默读取当前系统华为账号的 OpenID，用于隔离本机权益缓存；不请求 ID Token，不创建 AgentGo 登录会话。
 
-快速迭代阶段，正式版与 Dev 的 `membership.json` 均为 `enabled: false`，不限制使用期限、不校验会员或调用华为购买服务；原有试用和购买记录保留。审核结果不会自动改变已安装版本的开关。待华为审核及账号、IAP 接入完成，并通过下方真机验收后，将 `entry/src/main/resources/rawfile/membership.json` 的 `enabled` 改为 `true`，重新构建、分发正式版；Dev 继续关闭。现有 `sandboxOnly: true` 与商品配置保留供后续沙盒联调，正式收费须按下方流程切换生产环境。
+正式版与 Dev 的 `membership.json` 均为 `enabled: true`。`default` 使用 `entry/src/main/resources/rawfile/membership.json`，包名 `com.nervlet.agentgo`、APP ID `6917617062727057041`、`sandboxOnly: false`；`dev` 使用 `entry/src/dev/resources/rawfile/membership.json`，包名 `com.nervlet.agentgo.dev`、APP ID `6917617551919101833`、`sandboxOnly: true`。Hvigor 按所选产品从该配置注入 `app_id` / `client_id`，本地脚本同时核对签名 Profile 的包名、APP ID 与 IAP 能力；环境错配会阻止构建。Dev 仅允许 debug 模式和调试签名，不能发起真实扣费。生产配置本身不代表华为正式服务及商品已激活，后台开通、审核完成后才可正式收费。
 
 启用会员后，新 Agent 请求、Agent 远程命令 / 委派以及新终端连接校验会员；可先领取本机 7 天试用。历史查看、停止操作和已接受的任务恢复保持可用，不中断已有连接。会员不含第三方模型 API 费用。
 
@@ -187,10 +187,10 @@ CNB 清理按该运行包仓库所有 Release 附件容量计数：预计上传�
 
 启用顺序：
 
-1. 在 AGC 为 `com.nervlet.agentgo` 开通账号及数字商品服务，配置实际签名指纹和沙盒测试账号。创建三个商品；包月 / 包年放入**同一订阅组、相同等级**，周期分别为月 / 年。上架价格在 AGC 配置，购买页以华为查询返回的本地化价格为准。
-2. 核对 `entry/src/main/module.json5` 的 `app_id`、`client_id` 与签名 Profile。把 APP ID、包名、订阅组 ID、三个真实商品 ID 写入 `membership.json` 的 `appId`、`packageName`、`groupId`、`monthProductId`、`monthlyProductId`、`annualProductId`。构建会校验这些字段及 ID 是否一致。最低 API 12 保持不变；API 14 以下无法购买非续期商品。
-3. 正式收费前配置真实隐私政策和会员协议 HTTPS 地址，协议须说明本机试用、价格、自动续费周期和取消方式。沙盒联调使用 `sandboxOnly: true` 和 HarmonyOS 6.1 / API 23 以上设备（`isSandboxActivated` 的最低版本）；旧系统会拒绝沙盒操作。不需要填写任何会员 API 地址。稳定包名的 debug 沙盒可在协议地址未准备时测试真实沙盒商品，页面明确显示不会真实扣费；商品未配置或未查询成功时禁止购买，仍可验证本机试用。release 或非沙盒构建仍要求完整配置及正式协议。Dev 产品仍关闭会员，华为沙盒使用稳定版包名及调试签名。
-4. 验证真机沙盒购买、恢复、取消续费、退款、切换账号 / 套餐、离线重启、到期和折叠布局后再开放收费。正式发行使用审核通过的商品和 `sandboxOnly: false`；沙盒权益不会作为正式会员缓存使用。
+1. 在 AGC 分别为 `com.nervlet.agentgo` 与 `com.nervlet.agentgo.dev` 配置账号及数字商品服务，并在项目设置 → 开放能力管理中启用、保存「应用内购买服务」。更新并重新下载调试 Profile，确认其中包含 `com.huawei.service.iap` 能力，再用新 Profile 构建签名；仅完成商户服务开通不会更新已有签名文件。配置实际签名指纹和沙盒测试账号。创建三个商品；包月 / 包年放入**同一订阅组、相同等级**，周期分别为月 / 年。上架价格在 AGC 配置，购买页以华为查询返回的本地化价格为准。
+2. 分别把 APP ID、包名、订阅组 ID、三个真实商品 ID 写入两套 `membership.json` 的 `appId`、`packageName`、`groupId`、`monthProductId`、`monthlyProductId`、`annualProductId`。`entry/hvigorfile.ts` 按所选产品将 APP ID 注入 `module.json` 的 `app_id` / `client_id`。构建会核对签名 Profile，并从最终 HAP 再次读取配置，阻止资源覆盖顺序错误或旧配置进入安装包。Dev 资源目录必须排在 main 之前。最低 API 12 保持不变；API 14 以下无法购买非续期商品。
+3. 正式收费前配置真实隐私政策和会员协议 HTTPS 地址，协议须说明本机试用、价格、自动续费周期和取消方式。沙盒联调使用 `sandboxOnly: true` 和 HarmonyOS 6.1 / API 23 以上设备（`isSandboxActivated` 的最低版本）；旧系统会拒绝沙盒操作。不需要填写任何会员 API 地址。Dev 的 debug 沙盒可在协议地址未准备时测试真实沙盒商品，页面明确显示不会真实扣费；商品未配置或未查询成功时禁止购买，仍可验证本机试用。release 或非沙盒构建仍要求完整配置及正式协议。Dev 沙盒使用独立包名及其调试 Profile；生产包在支持环境查询的设备上会拒绝沙盒，避免购买后回执环境不匹配。
+4. 验证真机沙盒购买、恢复、取消续费、退款、切换账号 / 套餐、离线重启、到期和折叠布局后再开放收费。正式发行使用带 IAP 能力的发布 Profile、审核通过的商品和 `sandboxOnly: false`，运行 `node scripts/build-hap.mjs --product default --build-mode release`；Dev 使用 `node scripts/build-hap.mjs --product dev`。调试编译通过不代表已经生成正式签名包，CI 的签名材料也需同步更新 Profile；沙盒权益不会作为正式会员缓存使用。
 
 购买、恢复与刷新都直接读取华为签名回执。客户端固定信任[官方 Huawei CBG Root CA G2](https://pki.consumer.huawei.com/ca/cer/RootCaG2Ecdsa.cer)，校验证书链、有效期、IAP 叶证书 OID 和 ES256 签名，以及应用、包名（订阅）、环境和商品；仅解码 JWT 不会授予权益。随包公有根证书 `huawei-iap-root.cer` 的 SHA-256 为 `df21a3c09f7954579305f85c64f80cad86f79853ee3a887c1dec95d218df3a37`，来源及验证要求见[华为验签说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/iap-verifying-signature)。应用不包含商户私钥。
 
@@ -198,7 +198,9 @@ CNB 清理按该运行包仓库所有 Release 附件容量计数：预计上传�
 
 启动恢复本机缓存；回到前台静默核对华为账号，账号切换或退出后清除旧账号的付费权益。付费状态正常每 24 小时向华为刷新，前台每 5 分钟检查到期和刷新需求，失败至少间隔 5 分钟重试；购买、手动恢复和刷新即时核验。离线付费授权最长 72 小时且不超过实际到期时间，重启不会延长；本机试用完整持续 7 天。检测到时间回拨会阻止使用，需恢复正确时间。离线或身份服务不可达时无法即时发现退款 / 账号变更，重新联网核验后更新；纯客户端方案也无法防止被修改过的客户端绕过检查。
 
-本地回归使用华为 API 替身与真实 ES256 / 证书链测试，不能替代 HarmonyOS 真机支付验收。仓库保留 AGC 三款商品草稿和订阅组配置，隐私政策和会员协议已配置为官网 HTTPS 页面；会员限制在迭代阶段关闭，协议发布不代表真实收费已经开通。2026-10-01 真机本机试用已领取成功；当时 IAP 返回 `1001860002`，AGC 的应用内购买能力开关关闭，尝试启用时要求先开通商户服务并签署协议，真实沙盒购买尚未完成。
+本地回归使用华为 API 替身与真实 ES256 / 证书链测试，不能替代 HarmonyOS 真机支付验收。仓库保留 AGC 三款商品草稿和订阅组配置，隐私政策和会员协议已配置为官网 HTTPS 页面；两套会员入口已按环境启用，协议发布不代表真实收费已经开通。2026-10-10 曾使用稳定包名的临时沙盒配置在真机完成三款商品价格查询、连续包月沙盒购买、订单验签、确认发货、恢复购买、取消续费后的状态同步及联网重启后的权益保留，华为收银台明确提示不产生扣费。此前的 `1001860002` 已通过启用 IAP 能力并更新签名 Profile 排除；联调同时修复空购买列表处理、公钥跨模块传递导致的原生崩溃及价格查询后的列表刷新。单月与包年实际购买、退款、切换账号 / 套餐、离线重启、到期及折叠布局仍需真机验收，尚未开放正式收费。
+
+2026-10-11 已分别构建正式版 release 与 Dev debug 签名包，并通过华为官方验签及包内支付配置检查。Dev 已在真机安装并查询到三款独立沙盒商品，尚未完成 Dev 包名下的购买验收。正式版后台仍显示沙盒环境，《华为数字商品及联运服务协议》待签署，正式服务激活及商品审核尚未完成；生产包未安装或进行真实扣费验证。
 
 ## 修改入口
 

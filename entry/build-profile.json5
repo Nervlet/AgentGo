@@ -32,7 +32,7 @@
         "abilities": [{ "name": "EntryAbility", "label": "$string:app_name_dev" }]
       },
       "resource": {
-        "directories": ["./src/main/resources", "./src/dev/resources"]
+        "directories": ["./src/dev/resources", "./src/main/resources"]
       }
     }
   ]

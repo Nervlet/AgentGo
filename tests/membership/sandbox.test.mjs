@@ -52,6 +52,16 @@ test('identity is obtained silently from native Account Kit without tokens or ba
   assert.equal(f.authRequests[0].forceLogin, false); assert.equal(f.authRequests[0].idTokenSignAlgorithm, undefined);
   f.account(''); await assert.rejects(f.platform.account(), error => error.code === 'NO_ACCOUNT');
 });
+test('production builds reject sandbox before purchase, restore, delivery or management', async () => {
+  const f = setup(false), plan = { productId: 'monthly', type: 2 };
+  for (const action of [() => f.platform.products([plan]), () => f.platform.purchase(plan),
+    () => f.platform.restore(async () => {}), () => f.platform.finish({ productType: 2, purchaseToken: 't', purchaseOrderId: 'o' }),
+    () => f.platform.manage('group')]) {
+    await assert.rejects(action(), /当前支付环境为沙盒/);
+  }
+  assert.equal(f.calls.length, 0); assert.equal(f.requests.length, 0);
+  f.sandbox(false); await f.platform.purchase(plan); assert.equal(f.calls.length, 1);
+});
 test('restore requests current subscriptions, includes finished nonrenewing orders, and exhausts pages', async () => {
   const f = setup(); const receipts = [];
   f.iap.queryPurchases = async (_context, params) => {
@@ -69,6 +79,18 @@ test('API 12 omits nonrenewing queries and cannot show a purchasable single mont
   const plans = await f.platform.products([{ productId: 'month', type: 3 }, { productId: 'monthly', type: 2 }]);
   assert.equal(plans[0].available, false); assert.equal(plans[1].available, true);
   await f.platform.restore(async () => {}); assert.equal(f.requests.length, 1); assert.equal(f.requests[0].productType, 2);
+});
+
+test('restore accepts omitted native receipt lists and still follows continuation pages', async () => {
+  const f = setup(); const receipts = [];
+  f.iap.queryPurchases = async (_context, params) => {
+    f.requests.push(params);
+    if (params.productType === 3) return {};
+    return params.continuationToken ? { purchaseDataList: ['subscription'] } : { continuationToken: 'next' };
+  };
+  await f.platform.restore(async value => receipts.push(value));
+  assert.deepEqual(receipts, ['subscription']);
+  assert.deepEqual(f.requests.map(p => [p.productType, p.continuationToken]), [[2, undefined], [2, 'next'], [3, undefined]]);
 });
 
 test('older devices cannot fall through from unsupported sandbox detection to real payment', async () => {

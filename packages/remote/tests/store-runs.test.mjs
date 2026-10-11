@@ -43,13 +43,16 @@ test('tool execution records flow directly through the worker without approval m
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
  assert.equal(store.snapshot('s1').status,'idle');
 });
-test('stop interrupts a running tool and waits for worker exit before releasing workspace',async t=>{
+test('stop waits for worker exit before releasing its session without blocking another session in the workspace',async t=>{
  const {store,cwd}=fixture(t);store.ensure({sessionId:'s2',cwd});const {runs,children}=service(store),{runId}=start(runs);
  children[0].emit('message',{type:'event',eventType:'tool.started',data:{toolCallId:'tc1',toolName:'write',input:{path:'a.txt'}}});
  runs.stop({sessionId:'s1',runId});assert.equal(runs.active.size,1);assert.equal(children[0].sent.at(-1).type,'stop');
- assert.throws(()=>start(runs,{sessionId:'s2'}),{code:'WORKSPACE_BUSY'});
- await new Promise(resolve=>setTimeout(resolve,25));assert.equal(runs.active.size,0);assert.equal(store.snapshot('s1').status,'interrupted');
+ assert.throws(()=>start(runs,{requestId:'next'}),{code:'RUN_ACTIVE'});
+ const second=start(runs,{sessionId:'s2'});assert.equal(runs.active.size,2);
+ await new Promise(resolve=>setTimeout(resolve,25));assert.equal(runs.active.size,1);assert.equal(store.snapshot('s1').status,'interrupted');
  assert.equal(store.record('s1').runs.get(runId).status,'cancelled');
+ assert.equal(store.snapshot('s2').activeRunId,second.runId);assert.equal(children[1].sent.some(message=>message.type==='stop'),false);
+ children[1].emit('message',{type:'end'});children[1].emit('exit',0);
 });
 test('restart interrupts active runs and ignores an incomplete atomic state replacement',t=>{
  const {root,store}=fixture(t);store.begin('s1','one','prompt',model);const file=path.join(store.directory('s1'),'state.json');
@@ -67,9 +70,33 @@ test('lookup resolves lost acknowledgements without requiring original configura
  const restarted=service(new EventStore(root));assert.equal(restarted.runs.lookup({sessionId:'s1',requestId:'request-1'}).runId,first.runId);assert.equal(restarted.children.length,0);
 });
 
-test('a prior daemon worker lease prevents overlapping execution while its process still exists',t=>{
- const {store}=fixture(t);fs.writeFileSync(path.join(store.directory('s1'),'worker.json'),JSON.stringify({pid:process.pid,runId:'previous-run'}));
- const {runs}=service(store);assert.equal(runs.isBusy(),true);assert.throws(()=>start(runs),{code:'WORKSPACE_BUSY'});
+test('a prior daemon worker lease locks only its own session and counts toward worker capacity',t=>{
+ const {store,cwd}=fixture(t);fs.writeFileSync(path.join(store.directory('s1'),'worker.json'),JSON.stringify({pid:process.pid,runId:'previous-run'}));
+ for(const sessionId of ['s2','s3','s4'])store.ensure({sessionId,cwd});
+ const {runs,children}=service(store);assert.equal(runs.isBusy(),true);assert.throws(()=>start(runs),{code:'RUN_ACTIVE'});
+ start(runs,{sessionId:'s2'});start(runs,{sessionId:'s3'});
+ assert.throws(()=>start(runs,{sessionId:'s4'}),{code:'CAPACITY_EXCEEDED'});
+ for(const child of children){child.emit('message',{type:'end'});child.emit('exit',0);}
+});
+
+test('same-project sessions in shared and nested directories run independently within the worker limit',t=>{
+ const {store,cwd}=fixture(t);const nested=path.join(cwd,'nested');fs.mkdirSync(nested);
+ for(const [sessionId,directory] of [['s2',cwd],['s3',nested],['s4',cwd]])store.ensure({sessionId,cwd:directory,projectId:store.snapshot('s1').projectId});
+ const {runs,children}=service(store);const first=start(runs),second=start(runs,{sessionId:'s2'}),third=start(runs,{sessionId:'s3'});
+ assert.equal(new Set([first.runId,second.runId,third.runId]).size,3);
+ assert.equal(children.length,3);assert.equal(runs.active.size,3);
+ assert.throws(()=>start(runs,{requestId:'another'}),{code:'RUN_ACTIVE'});
+ assert.throws(()=>start(runs,{sessionId:'s4'}),{code:'CAPACITY_EXCEEDED'});
+ assert.equal(runs.lookup({sessionId:'s4',requestId:'request-1'}).accepted,false);
+ children[1].emit('message',{type:'event',eventType:'message.delta',data:{messageId:'reply-s2',delta:'Only session two',contentIndex:0,contentType:'text'}});
+ assert.equal(store.snapshot('s2').messages.at(-1).text,'Only session two');
+ assert.equal(store.snapshot('s1').messages.some(message=>message.text==='Only session two'),false);
+ assert.equal(store.snapshot('s3').messages.some(message=>message.text==='Only session two'),false);
+ children[1].emit('message',{type:'end'});children[1].emit('exit',0);
+ assert.equal(store.snapshot('s1').activeRunId,first.runId);assert.equal(store.snapshot('s3').activeRunId,third.runId);
+ assert.equal(start(runs,{sessionId:'s4'}).accepted,true);
+ for(const child of [children[0],children[2],children[3]]){child.emit('message',{type:'end'});child.emit('exit',0);}
+ assert.equal(runs.active.size,0);
 });
 
 test('an interrupted first journal write can be safely recreated',t=>{

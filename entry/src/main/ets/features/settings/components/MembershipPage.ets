@@ -142,7 +142,7 @@ export struct MembershipPage {
             ForEach(this.plans(), (plan: MembershipPlan) => {
               this.planRow(plan)
               Divider().strokeWidth(0.5).color($r('app.color.component_border'))
-            }, (plan: MembershipPlan) => plan.id)
+            }, (plan: MembershipPlan) => plan.id + '|' + plan.price + '|' + plan.renewal)
           }.width('100%')
           if (this.view.configured && this.view.purchaseConfigured && (!this.view.entitlement?.active || this.view.entitlement?.source !== 'paid')) {
             if (MembershipRuntime.settings().sandboxOnly) this.caption('沙盒测试不会产生真实扣费，测试订阅会加速续期。')
