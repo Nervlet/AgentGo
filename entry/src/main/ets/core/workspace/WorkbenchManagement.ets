@@ -1,5 +1,7 @@
 import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectWorkspace, workspaceKey, copyTaskForkDraft, copyTaskForkOrigin, copyTaskDeletion, isTaskDraft, isGlobalTask } from './WorkbenchModels';
 
+import { copyAgentWorkspace } from '../agent/AgentWorkspace';
+
 function checkedName(value: string, label: string): string {
   const name = value.trim();
   if (!name || /[\r\n\0]/.test(name)) throw new Error('请输入有效的' + label);
@@ -9,7 +11,7 @@ function checkedName(value: string, label: string): string {
 
 export function copyTaskSession(task: TaskSession): TaskSession {
   return { id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,
-    projectId: task.projectId, locationId: task.locationId, directory: task.directory,
+    projectId: task.projectId, locationId: task.locationId, directory: task.directory, projectDirectory: task.projectDirectory, workspace: copyAgentWorkspace(task.workspace),
     agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), messages: task.messages.slice(),
     forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
     reviewed: task.reviewed, unreadReplyId: task.unreadReplyId, agentRunId: task.agentRunId,

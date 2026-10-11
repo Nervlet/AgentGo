@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fail, text } from './errors.mjs';
 import { workerEnvironment } from './environment.mjs';
+import {inside} from './workspace-git.mjs';
 
 export const terminalCommandStates = new Set(['completed','failed','cancelled','interrupted']);
 export function writeJob(file, value) {
@@ -40,6 +41,10 @@ export class CommandJobService {
   }
   isBusy() {
     return fs.readdirSync(this.directory).some(id => { try { const value=this.record(id); return !terminalCommandStates.has(value.status) && alive(value.pid); } catch { return false; } });
+  }
+  isBusyAt(root){
+    return fs.readdirSync(this.directory).some(id=>{try{const r=this.record(id);return !terminalCommandStates.has(r.status)&&
+      (alive(r.pid)||Date.now()-Date.parse(r.createdAt)<15000)&&(inside(root,r.cwd)||inside(r.cwd,root));}catch{return false;}});
   }
   start(params) {
     const id=text(params.jobId,'任务 ID',160), folder=this.folder(id);

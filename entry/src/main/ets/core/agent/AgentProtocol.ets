@@ -3,6 +3,12 @@ import { ApplicationJobOutput } from '../application/ApplicationJobModels';
 import { NetworkProxyConfig } from '../network/NetworkProxyModels';
 import { CuratedPluginConfig, CuratedPluginState, CuratedToolDefinition, CuratedToolJob } from '../plugins/CuratedPluginModels';
 export interface AgentImageInput { path: string; mimeType: string; }
+export interface AgentWorkspace {
+  mode: 'worktree'; sourceCwd: string; sourceRoot: string; root: string; branch: string; targetBranch: string;
+  baseCommit: string; autoMerge: boolean; state: string; message: string; lastCommit?: string; lastAction?: string;
+}
+export interface AgentWorkspaceInfo { cwd: string; git: boolean; root: string; branch: string; head: string; dirty: boolean; }
+export interface AgentGitPreview { cwd: string; files: string[]; ignoreText: string; revision: string; }
 export interface AgentToolDiff { path: string; patch: string; added: number; removed: number; truncated: boolean; }
 export interface AgentFileChange { path: string; previousPath: string; status: string; added: number; removed: number; binary: boolean; }
 export interface AgentTurnChanges {
@@ -18,6 +24,7 @@ export interface AgentModelConfig {
 export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
+  workspaceMode?: 'worktree'; autoMerge?: boolean; ignoreText?: string; files?: string[];
   turnId?: string; path?: string;
   mcpDraft?: DeviceMcpDraft; mcpServerId?: string;
   replaceEntryId?: string;
@@ -68,6 +75,7 @@ export interface AgentNavigation {
 }
 export interface AgentDetail { detailRef: string; field: string; text: string; nextOffset: number; hasMore: boolean; diff?: AgentToolDiff; mimeType?: string; }
 export interface AgentSnapshot {
+  workspace?: AgentWorkspace;
   sessionId: string; cwd: string; projectId: string; title: string; titleRevision?: number; status: string;
   activeRunId: string | null; latestSeq: number; updatedAt: string;
   history?: AgentHistory; messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
@@ -75,6 +83,7 @@ export interface AgentSnapshot {
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  workspaceInfo?: AgentWorkspaceInfo; gitPreview?: AgentGitPreview;
   changes?: AgentTurnChanges;
   mcpServers?: DeviceMcpServer[]; mcpServer?: DeviceMcpServer; mcpSecrets?: DeviceMcpSecrets; removed?: boolean;
   curatedPlugin?: CuratedPluginState; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
@@ -88,6 +97,7 @@ export interface AgentResult {
   nodes?: AgentProxyNode[]; updatedAt?: number; message?: string; node?: string; delay?: number; ok?: boolean;
 }
 export interface AgentEventData {
+  workspace?: AgentWorkspace; cwd?: string;
   replaceEntryId?: string;
   title?: string; titleRevision?: number; messages?: AgentMessage[]; history?: AgentHistory;
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;

@@ -6,7 +6,7 @@ import { AgentProvider, defaultAgentBaseUrl, normalizeAgentAccountBaseUrl, norma
   validAgentProvider, validAgentThinkingLevel } from './AgentAccount';
 export interface PendingAgentRun { replaceEntryId?: string; preserveDraft?: boolean; requestId: string; prompt: string; accountId: string; model: AgentModel; target: string; images?: AgentImageInput[]; }
 export interface PendingAgentControl {
-  requestId: string; kind: 'queue' | 'compact'; target: string; runId?: string; prompt: string; mode?: AgentQueueMode; images?: AgentImageInput[];
+  requestId: string; kind: 'queue' | 'compact' | 'integrate' | 'revert'; target: string; runId?: string; prompt: string; mode?: AgentQueueMode; images?: AgentImageInput[];
 }
 export interface PendingAgentFork { sourceSessionId: string; messageId: string; target: string; }
 export interface AgentLocalSession { taskId: string; accountId: string; modelId?: string; thinkingLevel?: string; enabled: boolean; pending?: PendingAgentRun; control?: PendingAgentControl; fork?: PendingAgentFork; forkDraft?: string; }
@@ -44,11 +44,11 @@ export class AgentSessionCache {
     if (record.thinkingLevel !== undefined && !validAgentThinkingLevel(record.thinkingLevel)) return false;
     if (record.forkDraft !== undefined && (typeof record.forkDraft !== 'string' || record.forkDraft.length > 128000)) return false;
     const control = record.control;
-    if (control !== undefined && (!control || !['queue', 'compact'].includes(control.kind) ||
+    if (control !== undefined && (!control || !['queue', 'compact', 'integrate', 'revert'].includes(control.kind) ||
       typeof control.requestId !== 'string' || !control.requestId || control.requestId.length > 160 ||
       /[\u0000-\u0020\u007f]/.test(control.requestId) || !this.validTarget(control.target) ||
       typeof control.prompt !== 'string' || control.prompt.length > 128000 || !this.validImages(control.images) ||
-      (control.kind === 'compact' && !!control.images?.length) ||
+      (control.kind !== 'queue' && !!control.images?.length) ||
       (control.kind === 'queue' && (!control.prompt.trim() || !['steer', 'followUp'].includes(control.mode ?? '') ||
         typeof control.runId !== 'string' || !control.runId || control.runId.length > 160)))) return false;
     const fork = record.fork;

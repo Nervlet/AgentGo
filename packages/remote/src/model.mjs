@@ -36,7 +36,7 @@ export function providerRequestEnv(model) {
     env.CLOUDFLARE_ACCOUNT_ID=config.cloudflareAccountId;
     if (model.provider==='cloudflare-ai-gateway') env.CLOUDFLARE_GATEWAY_ID=config.cloudflareGatewayId;
   }
-  if (model.provider==='azure-openai-responses') {
+  if (model.provider==='azure') {
     env.AZURE_OPENAI_BASE_URL=model.baseUrl;
     if (config.azureApiVersion) env.AZURE_OPENAI_API_VERSION=config.azureApiVersion;
     if (config.azureDeployment) env.AZURE_OPENAI_DEPLOYMENT_NAME_MAP=model.modelId+'='+config.azureDeployment;

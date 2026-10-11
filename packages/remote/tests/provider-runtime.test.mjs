@@ -58,7 +58,7 @@ test('catalog covers all 40 chat API Key providers and the explicit OAuth-only C
 });
 
 test('cloud configuration is validated, normalized, and changes durable model request identity',()=>{
-  assert.throws(()=>selection('azure-openai-responses',{baseUrl:''}),{code:'INVALID_MODEL'});
+  assert.throws(()=>selection('azure',{baseUrl:''}),{code:'INVALID_MODEL'});
   assert.throws(()=>selection('cloudflare-workers-ai',{config:{}}),{code:'INVALID_MODEL'});
   assert.throws(()=>selection('cloudflare-ai-gateway',{config:{cloudflareAccountId:'a'.repeat(32)}}),{code:'INVALID_MODEL'});
   assert.throws(()=>selection('cloudflare-workers-ai',{config:{cloudflareAccountId:'bad/account'}}),{code:'INVALID_MODEL'});
@@ -66,7 +66,7 @@ test('cloud configuration is validated, normalized, and changes durable model re
   assert.throws(()=>selection('deepseek',{config:{region:'us-east-1'}}),{code:'INVALID_MODEL'});
   assert.throws(()=>selection('google-vertex',{config:{GOOGLE_APPLICATION_CREDENTIALS:'/secret/file'}}),{code:'INVALID_MODEL'});
   assert.equal(selection('amazon-bedrock').config.region,'us-east-1');
-  assert.equal(selection('azure-openai-responses').config.azureApiVersion,'v1');
+  assert.equal(selection('azure').config.azureApiVersion,'v1');
   assert.equal(selection('google-vertex').baseUrl,'');
   assert.notDeepEqual(selection('amazon-bedrock'),selection('amazon-bedrock',{config:{region:'eu-west-1'}}));
 });
@@ -80,7 +80,7 @@ test('automatic endpoints preserve each native API route for multi-API providers
   }
 });
 
-for (const id of ['google','google-vertex','azure-openai-responses','cloudflare-workers-ai','cloudflare-ai-gateway']) {
+for (const id of ['google','google-vertex','azure','cloudflare-workers-ai','cloudflare-ai-gateway']) {
   test(id+' reaches its real SDK transport with scoped configuration and safe credentials',async t=>{
     const requests=[];
     mockFetch(t,async(input,init)=>{
@@ -89,7 +89,7 @@ for (const id of ['google','google-vertex','azure-openai-responses','cloudflare-
     });
     const release=installProviderFetchGuard();t.after(release);
     const {sdk,ai}=await loadPi();
-    const choice=selection(id,id==='azure-openai-responses'?{config:{azureDeployment:'deployment-prod',azureApiVersion:'2025-04-01-preview'}}:{});
+    const choice=selection(id,id==='azure'?{config:{azureDeployment:'deployment-prod',azureApiVersion:'2025-04-01-preview'}}:{});
     const {modelRuntime,model}=await prepareProviderRuntime(choice,key,sdk,ai);
     const answer=await infer(modelRuntime,model);
     assert.equal(answer.stopReason,'error');assert.ok(requests.length>0,answer.errorMessage);
@@ -97,7 +97,7 @@ for (const id of ['google','google-vertex','azure-openai-responses','cloudflare-
     assert.ok(requests.every(request=>request.init?.redirect==='error'));
     const request=requests[0];
     if(id.startsWith('google')) assert.equal(request.headers.get('x-goog-api-key'),key);
-    if(id==='azure-openai-responses') {
+    if(id==='azure') {
       assert.equal(request.headers.get('api-key'),key);
       assert.ok(request.url.includes('api-version=2025-04-01-preview'));
       assert.equal(JSON.parse(request.init.body).model,'deployment-prod');

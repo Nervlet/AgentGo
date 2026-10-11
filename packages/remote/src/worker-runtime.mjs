@@ -5,11 +5,11 @@ import { redact, SecretSafeText } from './secrets.mjs';
 import { RemoteError, fail } from './errors.mjs';
 import { contentText, toolResultText, conversationContent, conversationImageRefs, inputPreview, TOOL_INPUT_LIMIT, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
 
-export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
+export function createWorkerRun(config, send, {createRun=createPiRun,integrate}={}) {
   const secret = config.credential.apiKey;
   let agent, stopping=false, messageId='', number=0, timer, lastMessageError;
   let streams = new Map(), pending = [], previewRemaining=64000;
-  let inputs=[],initialUserSeen=false,finished=false,rebuilding=false;
+  let inputs=[],initialUserSeen=false,finished=false,rebuilding=false,integrating=false;
   async function dispatch(item){item.phase='submitting';const expanded=await agent.enqueue(item.mode,item.prompt,item.images);item.expanded=typeof expanded==='string'?expanded:item.prompt;item.phase='submitted';}
   function reconcileQueue(event){
     if(rebuilding)return;
@@ -129,16 +129,26 @@ export function createWorkerRun(config, send, {createRun=createPiRun}={}) {
         agent=await createRun(config,{onEvent:event});
         if (stopping) { await agent.abort();return; }
         for(const item of inputs.filter(item=>item.status==='queued'))await dispatch(item);
-        if(config.operation==='compact')await agent.compact();else await agent.prompt();
+        if(config.operation==='compact')await agent.compact();
+        else if(!['integrate','revert'].includes(config.operation))await agent.prompt();
+        if(config.workspace&&config.operation!=='compact'&&!stopping&&!lastMessageError&&integrate){
+          integrating=true;await integrate(redact(agent.completion?.(),secret));
+        }
         usage(agent.usage?.());
         if (!stopping) return lastMessageError;
       } catch (error) {
         if (!stopping) return {code:error instanceof RemoteError ? error.code : 'AGENT_ERROR',message:error instanceof RemoteError ? redact(error.message,secret) : 'Agent 请求失败，请检查模型配置与远端网络'};
       } finally { finished=true;finishText();await agent?.dispose(); }
     },
+    async repairIntegration(prompt){
+      if(!integrating||stopping||finished)fail('WORKSPACE_STOPPED','合入已停止');
+      lastMessageError=undefined;await agent.prompt(prompt);
+      if(lastMessageError)fail(lastMessageError.code,lastMessageError.message);
+      return redact(agent.completion?.(),secret);
+    },
     async enqueue(item){
       if(inputs.some(existing=>existing.requestId===item.requestId))return;
-      if(stopping||finished||config.operation==='compact'){queueState(item,'failed','任务已结束或正在整理上下文，消息未执行');return;}
+      if(stopping||finished||integrating||config.operation==='compact'){queueState(item,'failed','任务已结束或正在整理、合入，消息未执行');return;}
       const input={...item,status:'queued',phase:'waiting'};inputs.push(input);
       try{if(agent)await dispatch(input);}catch(error){queueState(input,'failed',error instanceof RemoteError?error.message+'，消息未执行':'无法加入执行队列，消息未执行');}
     },

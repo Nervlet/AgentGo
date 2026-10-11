@@ -34,7 +34,7 @@ const PHONE_AGENT_INSTRUCTIONS = [
 function environment(selection) {
   const c = selection.config ?? {}; const env = {};
   if (selection.provider.startsWith('cloudflare-')) { env.CLOUDFLARE_ACCOUNT_ID = c.cloudflareAccountId; env.CLOUDFLARE_GATEWAY_ID = c.cloudflareGatewayId; }
-  if (selection.provider === 'azure-openai-responses') {
+  if (selection.provider === 'azure') {
     env.AZURE_OPENAI_BASE_URL = selection.baseUrl;
     if (c.azureApiVersion) env.AZURE_OPENAI_API_VERSION = c.azureApiVersion;
     if (c.azureDeployment) env.AZURE_OPENAI_DEPLOYMENT_NAME_MAP = selection.modelId + '=' + c.azureDeployment;

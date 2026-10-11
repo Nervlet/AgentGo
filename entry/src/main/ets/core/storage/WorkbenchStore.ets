@@ -5,6 +5,7 @@ import { preferences } from '@kit.ArkData';
 import { HostProfile } from '../ssh/HostProfile';
 import { validAgentContent, validAgentMessageStatus, copyAgentContent, validAgentImages, copyAgentImages } from '../agent/AgentState';
 import { validAgentTurnChanges } from '../agent/AgentState';
+import { validAgentWorkspace, copyAgentWorkspace } from '../agent/AgentWorkspace';
 import {
   ChatMessage, ProjectNavigationState, PersistedWorkbench, ProjectWorkspace, ProjectProfile, ProjectLocation, TaskSession, TaskForkDraft, TaskForkOrigin, copyTaskForkDraft, copyTaskForkOrigin, ToolSession,
   emptyWorkbench, workspaceKey, TERMINAL_GROUP_ID, CURRENT_WORKBENCH_VERSION, MAX_RECENT_SESSIONS, TaskDeletion, copyTaskDeletion
@@ -121,7 +122,8 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
     (task.scope === 'global' ? task.hostId === '' && task.projectId === '' && task.locationId === '' &&
       task.project === '' && task.directory === '' && (!task.forkDraft || task.forkDraft.editing === true) && !task.forkOrigin && !(task.attachments?.length) :
       task.scope === 'project' && hosts.some((host: HostProfile) => host.id === task.hostId)) &&
-    typeof task.project === 'string' && typeof task.directory === 'string' &&
+    typeof task.project === 'string' && typeof task.directory === 'string' && validAgentWorkspace(task.workspace) &&
+    (task.workspace ? task.scope === 'project' && typeof task.projectDirectory === 'string' && !!task.projectDirectory : task.projectDirectory === undefined) &&
     task.agent === 'pi' &&
     (task.status === 'idle' || task.status === 'running' || task.status === 'waiting' || task.status === 'completed') &&
     typeof task.draft === 'string' && validForkDraft(task.forkDraft) && validForkOrigin(task.forkOrigin) &&
@@ -210,7 +212,7 @@ function validProjectBindings(state: PersistedWorkbench): boolean {
     state.tasks.every((task: TaskSession) => task.scope === 'global' || state.projects.some((project: ProjectProfile) =>
       project.id === task.projectId && project.name === task.project &&
       project.locations.some((location: ProjectLocation) => location.id === task.locationId &&
-        location.hostId === task.hostId && location.directory === task.directory)));
+        location.hostId === task.hostId && location.directory === (task.projectDirectory ?? task.directory))));
 }
 
 function validProjectNavigation(value?: ProjectNavigationState): boolean {
@@ -274,7 +276,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
     return {
       id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,
       projectId: task.projectId, locationId: task.locationId,
-      directory: task.directory, agent: task.agent, status: restore && task.scope === 'global' && task.status === 'running' ? 'idle' : task.status,
+      directory: task.directory, projectDirectory: task.projectDirectory, workspace: copyAgentWorkspace(task.workspace), agent: task.agent, status: restore && task.scope === 'global' && task.status === 'running' ? 'idle' : task.status,
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),
       forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
       draft: task.draft, messages: messages, reviewed: task.reviewed, unreadReplyId: task.unreadReplyId,

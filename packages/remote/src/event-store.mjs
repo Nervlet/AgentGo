@@ -9,7 +9,7 @@ import { privateDirectory, canonicalCwd, durableAppend } from './paths.mjs';
 import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
 
 const finished = new Set(['run.completed','run.failed','run.stopped','run.interrupted']);
-const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.queue',
+const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.queue', 'session.workspace',
   'session.usage', 'session.activity', 'session.history', 'run.started', 'message.user', 'message.context',
   'message.delta', 'message.completed', 'tool.started', 'tool.output', 'tool.completed']);
 export class EventStore extends EventEmitter {
@@ -89,7 +89,7 @@ export class EventStore extends EventEmitter {
     const sessionId = identifier(params.sessionId);
     if (fs.existsSync(path.join(this.deletedRoot, sessionId))) fail('SESSION_DELETED', '此会话已彻底删除，请新建会话'); const cwd = canonicalCwd(text(params.cwd, '目录', 4096));
     const existing = this.sessions.get(sessionId);
-    if (existing) { if (existing.snapshot.cwd !== cwd) fail('SESSION_CONFLICT', '此会话已绑定其他目录'); return this.snapshot(sessionId); }
+    if (existing) { if (existing.snapshot.cwd !== cwd && existing.snapshot.workspace?.sourceCwd !== cwd) fail('SESSION_CONFLICT', '此会话已绑定其他目录'); return this.snapshot(sessionId); }
     privateDirectory(this.directory(sessionId)); const record=this.emptyRecord(sessionId); record.history=new PiHistory(this.directory(sessionId),cwd); this.sessions.set(sessionId,record);
     try { this.append(sessionId, null, 'session.created', { cwd, projectId: typeof params.projectId === 'string' ? params.projectId.slice(0,200) : '', title: typeof params.title === 'string' ? params.title.slice(0,200) : path.basename(cwd) }); }
     catch(error) { this.sessions.delete(sessionId); throw error; }
@@ -103,15 +103,19 @@ export class EventStore extends EventEmitter {
     if(title!==current.title||revision!==(current.titleRevision??0))this.append(current.sessionId,null,'session.title',{title,titleRevision:revision});
     return {updated:true};
   }
-  deleteSession(params) {
+  validateDeletion(params) {
     const sessionId = identifier(params.sessionId), record = this.sessions.get(sessionId);
     const expectedProject = text(params.projectId, '项目标识', 200), suppliedCwd = text(params.cwd, '目录', 4096);
     if (record) {
       let expectedCwd; try { expectedCwd = canonicalCwd(suppliedCwd); } catch { expectedCwd = path.resolve(suppliedCwd); }
-      if (record.snapshot.projectId !== expectedProject || record.snapshot.cwd !== expectedCwd)
+      if (record.snapshot.projectId !== expectedProject || record.snapshot.cwd !== expectedCwd && record.snapshot.workspace?.sourceCwd !== expectedCwd)
         fail('SESSION_CONFLICT', '会话所属项目或目录不匹配，未删除');
       if (record.snapshot.activeRunId) fail('RUN_ACTIVE', '当前会话仍有运行任务');
     }
+    return sessionId;
+  }
+  deleteSession(params) {
+    const sessionId=this.validateDeletion(params);
     const marker = path.join(this.deletedRoot, sessionId);
     // Persist the deletion intent before touching files. Retrying after disconnect or process death is safe.
     if (!fs.existsSync(marker)) { durableAppend(marker, {deleted:true}); const fd=fs.openSync(this.deletedRoot,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);} }
@@ -155,14 +159,16 @@ export class EventStore extends EventEmitter {
     const s = record.snapshot, d = event.data;
     s.latestSeq = event.seq; s.updatedAt = event.time;
     if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;}
+    else if(event.type==='session.workspace'){s.workspace=structuredClone(d.workspace);if(d.cwd)s.cwd=d.cwd;}
     else if (event.type === 'session.created') { Object.assign(s, {cwd:d.cwd,projectId:d.projectId,title:d.title}); }
     else if(event.type==='session.history') {}
     else if (event.type === 'run.started') {
       if (d.replaceEntryId) { const index = s.messages.findIndex(message => message.piEntryId === d.replaceEntryId); if (index >= 0) s.messages = s.messages.slice(0, index); }
       s.status = 'running'; s.activeRunId = event.runId; delete s.lastError;
-      record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash,...(d.operation==='compact'?{kind:'compact'}:{})});
+      if(s.workspace&&d.operation!=='compact')s.workspace={...s.workspace,state:'working',message:'正在修改独立工作区'};
+      record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash,...(d.operation?{kind:d.operation}:{})});
       s.activity={type:d.operation==='compact'?'compacting':'idle'};
-      if(d.operation!=='compact'){record.pendingMessage={id:'user-' + event.runId,role:'user',text:d.prompt,...(d.images?.length?{images:structuredClone(d.images)}:{}),runId:event.runId,createdAt:event.time};s.messages.push(record.pendingMessage);}
+      if(!d.operation){record.pendingMessage={id:'user-' + event.runId,role:'user',text:d.prompt,...(d.images?.length?{images:structuredClone(d.images)}:{}),runId:event.runId,createdAt:event.time};s.messages.push(record.pendingMessage);}
     } else if(event.type==='session.queue'){
       s.queue=structuredClone(d.queue);
       if(d.request)record.requests.set(d.request.requestId,{runId:event.runId,hash:d.request.hash,kind:'queue'});
@@ -260,14 +266,14 @@ export class EventStore extends EventEmitter {
     if (!message) { message = {id,role:'assistant',text:'',content:[],status:'streaming',runId:event.runId,createdAt:event.time};snapshot.messages.push(message); }
     return message;
   }
-  requestHash(prompt, model, operation='prompt', images=[], replaceEntryId) { return createHash('sha256').update(JSON.stringify({prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation==='compact'?{operation}:{})})).digest('hex'); }
+  requestHash(prompt, model, operation='prompt', images=[], replaceEntryId) { return createHash('sha256').update(JSON.stringify({prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{})})).digest('hex'); }
   existingRequest(sessionId, requestId, hash) {
     const request = this.record(sessionId).requests.get(requestId);
     if (request && request.hash !== hash) fail('REQUEST_CONFLICT', '此请求标识已用于不同内容');
     return request;
   }
   begin(sessionId, requestId, prompt, model, operation='prompt', images=[], replaceEntryId) {
-    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation==='compact'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images,replaceEntryId)}); return runId;
+    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images,replaceEntryId)}); return runId;
   }
   commitFork(stage,params,fork){
     const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');

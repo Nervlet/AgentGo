@@ -13,7 +13,9 @@ import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
-export const VERSION = '0.1.29';
+import {WorktreeService} from './worktree-service.mjs';
+import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from './workspace-git.mjs';
+export const VERSION = '0.1.31';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -41,16 +43,22 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
   const sockets=new Set();let closing=false;
-  let store,runs,server,plugins,titles,commands;
+  let store,runs,server,plugins,titles,commands,worktrees;
   function releaseLock(){try{const owner=JSON.parse(fs.readFileSync(paths.lock,'utf8'));if(owner.pid===process.pid)fs.unlinkSync(paths.lock);}catch{}}
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
     store=new EventStore(paths.data);store.recoverInterrupted();
+    worktrees=new WorktreeService(store,{busy:(root,sessionId)=>{
+      if(commands?.isBusyAt(root))return true;
+      return [...(runs?.active.keys()??[]),...(runs?.recovering.keys()??[])].some(id=>id!==sessionId&&
+        inside(root,store.record(id).snapshot.cwd));
+    },...runOptions.worktreeOptions});
+    await worktrees.recover();
     plugins=new BuiltinPluginService(paths.data,{...pluginOptions,isBusy:()=>(runs?.isBusy()??false)||(commands?.isBusy()??false),sessionInfo:sessionId=>{
       runs?.isBusy();
       return {active:(runs?.active.has(sessionId)??false)||(runs?.recovering.has(sessionId)??false),title:store.list().find(item=>item.sessionId===sessionId)?.title};
     }});
-    runs=new RunService(store,{...runOptions,resourceHome:scope.resourceHome,pluginEnvironment:sessionId=>plugins.environment(sessionId)});
+    runs=new RunService(store,{...runOptions,worktrees,resourceHome:scope.resourceHome,pluginEnvironment:sessionId=>plugins.environment(sessionId)});
     commands=new CommandJobService(paths.data,{environment:()=>plugins.environment()});
     await plugins.start();
     titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
@@ -73,17 +81,26 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'hello':
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               initialized=true;
-              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify']};break;
+              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','runs.stop','credentials.memory','credentials.oauth.openai-codex','credentials.oauth.openai','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
             case 'mcp.readSecrets':result=mcp.readSecrets(p.mcpServerId,p.revision);break;
             case 'mcp.save':result=mcp.save(p.mcpDraft);break;
             case 'mcp.remove':result=mcp.remove(p.mcpServerId,p.revision);break;
-            case 'command.start':if(!commands.has(p.jobId))await plugins.prepare();result=commands.start(p);break;
+            case 'command.start':if(!commands.has(p.jobId)){worktrees.assertAvailable(commandDirectory(p.cwd));await plugins.prepare();worktrees.assertAvailable(commandDirectory(p.cwd));}result=commands.start(p);break;
             case 'command.read':result=commands.read(p);break;
             case 'command.cancel':result=commands.cancel(p);break;
             case 'directory.verify':result={cwd:commandDirectory(p.cwd)};break;
+            case 'workspace.inspect':result={workspaceInfo:await inspectWorkspace(store.record(p.sessionId).snapshot.workspace?.sourceCwd??store.record(p.sessionId).snapshot.cwd)};break;
+            case 'workspace.previewGit':result={gitPreview:await initializationPreview(store.record(p.sessionId).snapshot.cwd,p.ignoreText)};break;
+            case 'workspace.initializeGit':case 'workspace.configure':{
+              runs.isBusy();
+              if(runs.mutating.has(p.sessionId)||runs.recovering.has(p.sessionId)||runs.active.has(p.sessionId))fail('RUN_ACTIVE','会话仍在处理中');
+              result=request.method==='workspace.initializeGit'?{workspaceInfo:await worktrees.initialize(p)}:{snapshot:await worktrees.configure(p)};break;
+            }
+            case 'workspace.integrate':case 'workspace.revert':
+              if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p,request.method==='workspace.revert'?'revert':'integrate');break;
             case 'run.read':result=runs.read(p);break;
             case 'credentials.check':await plugins.prepare();result=await check(p,(input,init)=>plugins.fetch(input,init));break;
             case 'session.resume':{
@@ -97,7 +114,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'session.title.generate':await plugins.prepare();result=await titles.generate(p);break;
             case 'session.title.cancel':titles.cancel(p.sessionId);result={cancelled:true};break;
             case 'session.title.set':titles.cancel(p.sessionId);result=store.setTitle(p);break;
-            case 'session.delete':titles.cancel(p.sessionId);result=runs.deleteSession(p);subscribed.delete(p.sessionId);break;
+            case 'session.delete':titles.cancel(p.sessionId);result=await runs.deleteSession(p);subscribed.delete(p.sessionId);break;
             case 'session.list':result={sessions:store.list()};break;
             case 'session.read':result=store.snapshot(p.sessionId);break;
             case 'session.history':result={snapshot:store.snapshot(p.sessionId,p)};break;

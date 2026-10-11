@@ -191,3 +191,14 @@ test('reading an old native page neither announces its old answer nor acknowledg
  assert.equal(project(original,old).unreadReplyId,'agent-pi-recent');
  assert.equal(project(task(),old).unreadReplyId,undefined);
 });
+
+test('isolated workspace changes the tool directory but preserves project identity, drafts and archive state', () => {
+  const workspace = {mode:'worktree',sourceCwd:'/remote/path',sourceRoot:'/remote/path',root:'/agentgo/task',branch:'agentgo/task',targetBranch:'main',baseCommit:'a'.repeat(40),autoMerge:true,state:'attention',message:'Needs a decision',receipt:{secret:'private'}};
+  const original = task({draft:'Keep my draft',archived:true});
+  const next = project(original,snapshot({cwd:'/agentgo/task',workspace}));
+  assert.equal(next.directory,'/agentgo/task');assert.equal(next.projectDirectory,'~/projects/app');
+  assert.equal(next.projectId,original.projectId);assert.equal(next.draft,original.draft);assert.equal(next.archived,true);
+  assert.equal(next.workspace.receipt,undefined);assert.equal(next.status,'waiting');
+  const updated = project(next,snapshot({cwd:'/agentgo/task',workspace:{...workspace,state:'merged'}}));
+  assert.equal(updated.projectDirectory,'~/projects/app');assert.equal(updated.status,'completed');
+});

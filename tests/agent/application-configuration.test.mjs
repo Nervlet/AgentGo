@@ -97,7 +97,7 @@ test('CodeMode management while locked requests native authentication without at
 
 test('native configuration requests preserve validated public service drafts without forwarding secret fields', async () => {
   const h = harness();
-  await h.service.execute('request_configuration', { kind: 'modelAccount', provider: 'azure-openai-responses',
+  await h.service.execute('request_configuration', { kind: 'modelAccount', provider: 'azure',
     accountId: 'draft-account', credentialId: 'saved-reference', baseUrl: 'https://fixture.openai.azure.com',
     configJson: '{"azureDeployment":"draft-deployment","azureApiVersion":"2025-04-01-preview"}' });
   assert.equal(h.interactions[0].accountId, 'draft-account'); assert.equal(h.interactions[0].credentialId, 'saved-reference');

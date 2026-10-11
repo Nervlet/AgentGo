@@ -1,6 +1,6 @@
 {
   "name": "@nervlet/remote",
-  "version": "0.1.29",
+  "version": "0.1.31",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,9 +11,9 @@
     "check:sdk": "node src/check-sdk.mjs"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.0.2",
-    "@earendil-works/pi-coding-agent": "1.0.2",
-    "@earendil-works/pi-mcp": "1.0.2",
+    "@earendil-works/pi-ai": "1.1.0",
+    "@earendil-works/pi-coding-agent": "1.1.0",
+    "@earendil-works/pi-mcp": "1.1.0",
     "diff": "8.0.4",
     "npm": "11.16.0"
   }

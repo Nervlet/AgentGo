@@ -1,4 +1,4 @@
-// Providers from pinned Pi 1.0.2. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 1.1.0. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {
@@ -167,7 +167,7 @@ export const AGENT_PROVIDERS = [
     "configFields": []
   },
   {
-    "id": "azure-openai-responses",
+    "id": "azure",
     "label": "Azure OpenAI",
     "baseUrl": "",
     "defaultModel": "gpt-5-mini",

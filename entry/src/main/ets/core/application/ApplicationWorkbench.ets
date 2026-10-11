@@ -83,7 +83,7 @@ export function mergeWorkbench(base: PersistedWorkbench, next: PersistedWorkbenc
     result.tasks.filter((task: TaskSession) => task.scope !== 'global').forEach((task: TaskSession) => {
       const project = result.projects.find((item: ProjectProfile) => item.id === task.projectId);
       if (project?.locations.some((location: ProjectLocation) => location.id === task.locationId &&
-        location.hostId === task.hostId && location.directory === task.directory)) return;
+        location.hostId === task.hostId && location.directory === (task.projectDirectory ?? task.directory))) return;
       const live = current.projects.find((item: ProjectProfile) => item.id === task.projectId);
       if (live) result.projects = project ? result.projects.map((item: ProjectProfile) => item.id === live.id ? live : item) : result.projects.concat([live]);
     });

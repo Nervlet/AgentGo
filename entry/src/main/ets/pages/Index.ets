@@ -1454,6 +1454,7 @@ struct Index {
         }
       });
       this.updateTask(task);
+      if (task.id === this.selectedTaskId && this.ensureTaskWorkspace()) this.saveSoon();
       if (isTaskDraft(original) && !isTaskDraft(task)) {
         // A first accepted turn publishes this draft once, at the top of its project.
         this.tasks = [task].concat(this.tasks.filter((item: TaskSession) => item.id !== task.id));

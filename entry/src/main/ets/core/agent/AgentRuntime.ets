@@ -1,3 +1,4 @@
+import { validAgentWorkspace } from './AgentWorkspace';
 import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
 import { AgentTurnChanges, AgentFileChange } from './AgentProtocol';
 import { validAgentTurnChanges } from './AgentState';
@@ -233,7 +234,7 @@ export class AgentRuntime {
     session.channel = channel; return channel;
   }
   private target(task: TaskSession, host: HostProfile): string {
-    return JSON.stringify([host.id, host.hostname, host.port, host.username, task.directory]);
+    return JSON.stringify([host.id, host.hostname, host.port, host.username, task.projectDirectory ?? task.directory]);
   }
   private automaticTarget(task: TaskSession, host: HostProfile): string {
     return JSON.stringify([this.target(task, host), host.authentication, host.credentialId]);
@@ -491,7 +492,7 @@ export class AgentRuntime {
       !['idle', 'running', 'failed', 'interrupted'].includes(snapshot.status) ||
       !Number.isSafeInteger(snapshot.latestSeq) || snapshot.latestSeq < 0 || typeof snapshot.updatedAt !== 'string' ||
       !Array.isArray(snapshot.messages) || !validAgentQueue(snapshot.queue) || !validAgentUsage(snapshot.usage) ||
-      !validAgentActivity(snapshot.activity) || !validAgentHistory(snapshot.history)) return false;
+      !validAgentWorkspace(snapshot.workspace) || !validAgentActivity(snapshot.activity) || !validAgentHistory(snapshot.history)) return false;
     const active = snapshot.status === 'running';
     if (active ? typeof snapshot.activeRunId !== 'string' || !snapshot.activeRunId : snapshot.activeRunId !== null) return false;
     if (snapshot.lastError && (typeof snapshot.lastError.code !== 'string' || typeof snapshot.lastError.message !== 'string')) return false;
@@ -630,7 +631,7 @@ export class AgentRuntime {
       if (event.type === 'session.queue' || event.type === 'message.user' || event.type === 'run.started') {
         const local = this.cache.get(session.taskId);
         const pending = local.control;
-        if (pending && ((pending.kind === 'compact' && event.type === 'run.started' && event.data.requestId === pending.requestId) ||
+        if (pending && ((pending.kind !== 'queue' && event.type === 'run.started' && event.data.requestId === pending.requestId) ||
           (pending.kind === 'queue' && (event.data.requestId === pending.requestId ||
             session.snapshot.queue?.some((entry: AgentQueuedMessage) => entry.requestId === pending.requestId))))) {
           if (pending.kind === 'queue') session.acceptedPrompt = pending.prompt;
@@ -890,15 +891,32 @@ export class AgentRuntime {
       await this.synchronize(session);
     } finally { session.sending = false; this.publish(session); }
   }
-  async compact(taskId: string): Promise<void> {
-    const session = this.session(taskId); this.requireCapability(session, 'session.compact');
+  async workspaceRequest(taskId: string, method: string, params: AgentParams = {}): Promise<AgentResult> {
+    if (!['workspace.inspect', 'workspace.previewGit', 'workspace.initializeGit', 'workspace.configure'].includes(method))
+      throw new Error('工作区操作无效');
+    const session = this.session(taskId); this.requireCapability(session, 'workspace.worktree');
+    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('请等待当前任务结束');
+    const generation = session.generation, rpc = session.rpc!;
+    session.busy = true; this.publish(session);
+    try {
+      params.sessionId = taskId;
+      const result = await rpc.request(method, params);
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已变化，请重连确认工作区状态');
+      if (result.snapshot) this.acceptSnapshot(session, result.snapshot);
+      return result;
+    } finally { if (session.generation === generation) { session.busy = false; this.publish(session); } }
+  }
+  async compact(taskId: string): Promise<void> { return this.controlRun(taskId, 'compact'); }
+  async workspaceAction(taskId: string, kind: 'integrate' | 'revert'): Promise<void> { return this.controlRun(taskId, kind); }
+  private async controlRun(taskId: string, kind: 'compact' | 'integrate' | 'revert'): Promise<void> {
+    const session = this.session(taskId); this.requireCapability(session, kind === 'compact' ? 'session.compact' : 'workspace.worktree');
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('请在当前任务结束后整理上下文');
     session.busy = true; session.error = ''; this.publish(session);
     const generation = session.generation; const rpc = session.rpc!;
     let credential: AgentCredential | undefined = undefined; let sent = false; let requestId = ''; let created = false;
     try {
       let record = this.cache.get(taskId);
-      if (record.pending || record.fork || (record.control && record.control.kind !== 'compact'))
+      if (record.pending || record.fork || (record.control && record.control.kind !== kind))
         throw new Error('请先确认上一项待处理操作');
       if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
       record = this.cache.get(taskId);
@@ -915,13 +933,13 @@ export class AgentRuntime {
       credential = await this.connectionCredential(session, account);
       if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error('连接已取消');
       created = !record.control;
-      const pending: PendingAgentControl = record.control ?? { requestId: 'compact-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
-        kind: 'compact', target: session.target, prompt: '' };
+      const pending: PendingAgentControl = record.control ?? { requestId: kind + '-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
+        kind, target: session.target, prompt: '' };
       requestId = pending.requestId; record.control = pending; this.cache.put(record);
       sent = true;
-      const result = await rpc.request('session.compact', { sessionId: taskId, requestId, model, credential });
+      const result = await rpc.request(kind === 'compact' ? 'session.compact' : 'workspace.' + kind, { sessionId: taskId, requestId, model, credential });
       if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
-      if (result.accepted !== true) throw new Error('远端未能确认上下文整理是否开始');
+      if (result.accepted !== true) throw new Error('远端未能确认操作是否开始，请重连同步');
       this.clearControl(taskId, requestId); await this.synchronize(session);
     } catch (error) {
       // run.started is authoritative even when its acceptance reply was lost.

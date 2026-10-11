@@ -13,6 +13,7 @@ import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
 import {turnChangesExtension} from './turn-changes.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
 import { builtinExtensionFactories } from './plugins.mjs';
+import {completionTool,worktreeInstructions} from './worktree-completion.mjs';
 import { installProxyTransport } from '../../../plugins/packages/network-proxy/src/transport.mjs';
 export {PI_VERSION};
 
@@ -42,12 +43,13 @@ export async function createPiRun(config, {onEvent,load=loadPi}={}) {
   } catch(error) { releaseFetch();throw error; }
 }
 async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,releaseFetch}) {
+  let receipt;
   const agentDir=privateDirectory(path.join(config.sessionDir,'runtime'));
   const piDir=privateDirectory(path.join(config.sessionDir,'pi'));
   const settingsManager=sdk.SettingsManager.inMemory({
     compaction:{enabled:true},retry:{enabled:true,maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[],
-    defaultTools:['read','bash','edit','write','grep','find','ls',...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])]
+    defaultTools:['read','bash','edit','write','grep','find','ls',...(config.workspace?['agentgo_finish_task']:[]),...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])]
   });
   const codexFailure=createCodexFailureTracker();let lastCodexFailure;
   const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai,credential,codexFailure);
@@ -67,7 +69,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
     extensionFactories:[privacy,changes.extension,...builtinExtensionFactories(),...await mcpExtensionFactories(config,sdk)],
     agentsFilesOverride:()=>({agentsFiles:agentInstructions(config.cwd,config.resourceHome)}),
-    systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.']
+    systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.',...(config.workspace?[worktreeInstructions]:[])]
   });
   const loadedExtensions=resourceLoader.getExtensions();
   const privacyHook=loadedExtensions.extensions.find(extension=>extension.path==='<inline:nervlet-credential-privacy>');
@@ -85,13 +87,15 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
     // Pi treats `tools` as a registry allowlist. defaultTools preserves the
     // initial loadout while allowing the trusted MCP extension to register tools.
-    customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey)]
+    customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey),...(config.workspace?[completionTool(value=>{receipt=redact(value,apiKey);})]:[])]
   });
   let extensionError=false;
   await session.bindExtensions({mode:'print',onError:()=>{extensionError=true;void session.abort();},abortHandler:()=>{void session.abort();}});
   const requiredTools=['read','bash','edit','write','grep','find','ls'];
   if(requiredTools.some(name=>!session.getActiveToolNames().includes(name))){session.dispose();fail('SDK_INCOMPATIBLE','Pi 编码工具未完整加载，任务未运行');}
   const unsubscribe=session.subscribe(event=>{
+    if(event.type==='message_start'&&event.message?.role==='user'||
+      ['tool_execution_start','tool_execution_end'].includes(event.type)&&event.toolName!=='agentgo_finish_task')receipt=undefined;
     onEvent?.(event);
     if(event.type==='message_end'){
       queueMicrotask(()=>{
@@ -104,12 +108,14 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     }
   });
   return {
+    completion:()=>receipt,
     async compact(){return session.compact(config.customInstructions);},
     usage:()=>session.getSessionStats(),
     async enqueue(mode,prompt,refs){const pictures=modelImages(model,refs);await (mode==='steer'?session.steer(prompt,pictures):session.followUp(prompt,pictures));return (mode==='steer'?session.getSteeringMessages():session.getFollowUpMessages()).at(-1)??prompt;},
     replaceQueue(items){session.clearQueue();return Promise.all(items.map(item=>{const pictures=modelImages(model,item.images);return item.mode==='steer'?session.steer(item.prompt,pictures):session.followUp(item.prompt,pictures);}));},
-    async prompt(){
-      try { await session.prompt(config.prompt,{expandPromptTemplates:true,images,source:'rpc'}); }
+    async prompt(input=config.prompt){
+      receipt=undefined;
+      try { await session.prompt(input,{expandPromptTemplates:true,images:input===config.prompt?images:undefined,source:'rpc'}); }
       finally { await changes.finish(); }
       if(extensionError)fail('PLUGIN_EXECUTION_FAILED','内置组件执行失败，任务已停止');
       const last=[...session.messages].reverse().find(message=>message.role==='assistant');

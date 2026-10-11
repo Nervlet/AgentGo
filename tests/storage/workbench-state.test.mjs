@@ -68,6 +68,7 @@ function harness() {
         return { preferences: { getPreferences: async () => preferences } };
       }
       if (specifier === '../workspace/TaskAttachment') return loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets');
+      if (specifier === '../agent/AgentWorkspace') return loadEts('entry/src/main/ets/core/agent/AgentWorkspace.ets');
       if (specifier === '../agent/AgentState') return loadEts('entry/src/main/ets/core/agent/AgentState.ets');
       if (specifier === '../workspace/WorkbenchModels') return model;
       if (specifier === '../workspace/Onboarding') return onboarding;
@@ -1284,4 +1285,16 @@ test('archiving and deleting the final phone conversation retains the shared wor
   const archived=management.setTaskArchived(state,task.id,true);assert.deepEqual(normalize(archived.workspaces),expected);
   const deleted=management.deleteArchivedTask(archived,task.id);assert.equal(deleted.tasks.length,0);assert.deepEqual(normalize(deleted.workspaces),expected);
   await h.store.save(deleted);assert.deepEqual(normalize((await h.restart().load()).workspaces),expected);
+});
+
+test('worktree task survives restart with its logical project and independent tools directory', async()=>{
+  const h=harness(),state=h.model.currentWorkbench(),task=state.tasks[0];
+  task.projectDirectory=task.directory;task.directory='/agentgo/worktrees/task';
+  task.workspace={mode:'worktree',sourceCwd:'/source/project',sourceRoot:'/source/project',root:task.directory,branch:'agentgo/task',targetBranch:'main',baseCommit:'a'.repeat(40),autoMerge:true,state:'attention',message:'Need a decision',receipt:{private:true}};
+  await h.store.save(state);
+  const saved=await h.restart().load(),restored=saved.tasks.find(item=>item.id===task.id);
+  assert.equal(restored.directory,task.directory);assert.equal(restored.projectDirectory,task.projectDirectory);
+  assert.equal(restored.projectId,task.projectId);assert.equal(restored.workspace.state,'attention');
+  assert.equal(restored.workspace.receipt,undefined);
+  restored.projectDirectory='/wrong/project';await assert.rejects(h.store.save(saved));
 });

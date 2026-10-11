@@ -10,7 +10,7 @@ export struct ProviderIcon {
       case 'moonshotai': return $r('app.media.provider_moonshot');
       case 'kimi-coding': return $r('app.media.provider_kimi_color');
       case 'deepseek': return $r('app.media.provider_deepseek_color');
-      case 'azure-openai-responses': return $r('app.media.provider_azure_color');
+      case 'azure': return $r('app.media.provider_azure_color');
       case 'cerebras': return $r('app.media.provider_cerebras_color');
       case 'mistral': return $r('app.media.provider_mistral_color');
       case 'xiaomi': return $r('app.media.provider_xiaomimimo');

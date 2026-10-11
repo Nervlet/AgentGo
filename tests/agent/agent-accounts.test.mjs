@@ -303,7 +303,7 @@ test('provider settings discard obsolete model defaults; only chat selection con
 test('cloud routing configuration is public and durable while Keys remain only in the encrypted vault', async () => {
   for (const [provider, baseUrl, config] of [
     ['amazon-bedrock', '', { region: 'eu-west-1' }],
-    ['azure-openai-responses', 'https://fixture.openai.azure.com', { azureDeployment: 'chat-deployment', azureApiVersion: '2025-04-01-preview' }],
+    ['azure', 'https://fixture.openai.azure.com', { azureDeployment: 'chat-deployment', azureApiVersion: '2025-04-01-preview' }],
     ['cloudflare-workers-ai', '', { cloudflareAccountId: '0123456789abcdef0123456789abcdef' }],
     ['cloudflare-ai-gateway', '', { cloudflareAccountId: '0123456789abcdef0123456789abcdef', cloudflareGatewayId: 'production' }]
   ]) {
@@ -325,7 +325,7 @@ test('cloud routing configuration is public and durable while Keys remain only i
 test('changing a cloud route requires a replacement Key and invalidates old verification atomically', async () => {
   for (const [provider, baseUrl, config, changed] of [
     ['amazon-bedrock', '', { region: 'us-east-1' }, { region: 'eu-west-1' }],
-    ['azure-openai-responses', 'https://fixture.openai.azure.com', { azureDeployment: 'original', azureApiVersion: 'v1' }, { azureDeployment: 'replacement', azureApiVersion: 'v1' }],
+    ['azure', 'https://fixture.openai.azure.com', { azureDeployment: 'original', azureApiVersion: 'v1' }, { azureDeployment: 'replacement', azureApiVersion: 'v1' }],
     ['cloudflare-ai-gateway', '', { cloudflareAccountId: '0123456789abcdef0123456789abcdef', cloudflareGatewayId: 'original' },
       { cloudflareAccountId: 'abcdef0123456789abcdef0123456789', cloudflareGatewayId: 'replacement' }]
   ]) {

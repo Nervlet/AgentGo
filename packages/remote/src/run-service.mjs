@@ -12,7 +12,8 @@ import { workerEnvironment } from './environment.mjs';
 import {readLease,writeLease,clearLease,processAlive} from './worker-leases.mjs';
 const workerFile = fileURLToPath(new URL('./worker.mjs', import.meta.url));
 export class RunService {
-  constructor(store, { workerFactory, resourceHome, pluginEnvironment = () => ({}), maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable, forkSession = forkPiSession } = {}) {
+  constructor(store, { workerFactory, resourceHome, worktrees, pluginEnvironment = () => ({}), maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable, forkSession = forkPiSession } = {}) {
+    this.worktrees=worktrees;
     this.store = store; this.active = new Map(); this.maxWorkers = maxWorkers; this.stopTimeoutMs = stopTimeoutMs; this.sdkReady = sdkReady;
     this.recovering = new Map();this.mutating=new Set();this.forkSession=forkSession;
     for (const summary of store.list()) {const lease=readLease(store.directory(summary.sessionId));if(lease)this.recovering.set(summary.sessionId,lease);}
@@ -22,11 +23,12 @@ export class RunService {
   }
   isBusy() {
     for(const [sessionId,lease] of this.recovering)if(!processAlive(lease.pid)){clearLease(this.store.directory(sessionId),lease.runId);this.recovering.delete(sessionId);}
-    return this.active.size > 0 || this.recovering.size > 0 || this.mutating.size>0;
+    return this.active.size > 0 || this.recovering.size > 0 || this.mutating.size>0 || !!this.worktrees?.integrating.size || !!this.worktrees?.preparing.size;
   }
   start(params, operation='prompt') {
     const snapshot = this.store.snapshot(params.sessionId);
-    const requestId = text(params.requestId, '请求标识', 160), prompt = operation==='compact' ? (params.customInstructions===undefined?'':text(params.customInstructions,'整理要求',8000)) : text(params.prompt, '消息', 128000), model = normalizeModel(params.model);
+    const requestId = text(params.requestId, '请求标识', 160), prompt = operation==='compact' ? (params.customInstructions===undefined?'':text(params.customInstructions,'整理要求',8000)) : ['integrate','revert'].includes(operation) ? operation : text(params.prompt, '消息', 128000), model = normalizeModel(params.model);
+    if(['integrate','revert'].includes(operation)&&!snapshot.workspace)fail('WORKSPACE_MISSING','此会话没有独立 Worktree');
     const images=operation==='compact'?[]:imageReferences(params.images);
     const replaceEntryId = params.replaceEntryId === undefined ? undefined : text(params.replaceEntryId, '编辑消息位置', 160);
     if (replaceEntryId && operation !== 'prompt') fail('INVALID_ARGUMENT', '此操作不支持编辑消息');
@@ -37,7 +39,8 @@ export class RunService {
     const credential = normalizeCredential(model, params.credential);
     if (!this.sdkReady()) fail('SDK_MISSING', '远端 Pi 运行依赖尚未安装完整，请重新准备远端组件');
     this.isBusy();
-    if (snapshot.activeRunId || this.active.has(snapshot.sessionId) || this.recovering.has(snapshot.sessionId) || this.mutating.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
+    if (snapshot.activeRunId || this.active.has(snapshot.sessionId) || this.recovering.has(snapshot.sessionId) || this.mutating.has(snapshot.sessionId) || this.worktrees?.integrating.has(snapshot.sessionId) || this.worktrees?.preparing.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
+    this.worktrees?.assertAvailable(snapshot.cwd,snapshot.sessionId);
     if (this.active.size + this.recovering.size >= this.maxWorkers) fail('CAPACITY_EXCEEDED', '远端并发任务已满，请稍后重试');
     if (replaceEntryId) {
       const latest = this.store.record(snapshot.sessionId).history.messages.filter(message => message.role === 'user').at(-1);
@@ -48,7 +51,7 @@ export class RunService {
     let child;
     try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
-    const running = { child, runId, operation, result:null, stopping:false, timer:null };
+    const running = { child, runId, operation, result:null, stopping:false, timer:null,controller:new AbortController() };
     this.active.set(snapshot.sessionId, running);
     child.on('message', message => this.handleWorker(snapshot.sessionId, running, message));
     child.on('error', () => {
@@ -60,7 +63,7 @@ export class RunService {
     try{if(Number.isInteger(child.pid))writeLease(this.store.directory(snapshot.sessionId),{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
-    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
+    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
       if (error && this.active.get(snapshot.sessionId)===running) { running.result={type:'run.failed',data:{code:'WORKER_START_FAILED',message:'无法向执行进程发送任务'}}; this.kill(running); }
     }); } catch {
       // Acceptance is durable already. A failed IPC handoff must not look like a rejected request.
@@ -102,7 +105,7 @@ export class RunService {
     if(existing)return {accepted:true,runId:existing.runId,requestId,duplicate:true};
     readImageInputs(images,{metadataOnly:true});
     const running=this.active.get(snapshot.sessionId);
-    if(!running||running.runId!==runId||running.stopping||running.result||running.operation==='compact')fail('RUN_CONFLICT','任务已结束或无法接受新消息，请刷新后发送');
+    if(!running||running.runId!==runId||running.stopping||running.result||running.integrating||running.operation!=='prompt')fail('RUN_CONFLICT','任务正在整理或合入，暂时不能加入新消息');
     const queue=snapshot.queue??[];if(queue.filter(item=>item.status==='queued').length>=20)fail('QUEUE_LIMIT','待执行消息已满，请等待或取消部分消息');
     const item={requestId,runId,mode,prompt,...(images.length?{images}:{}),status:'queued',messageId:'user-'+runId+'-'+createHash('sha256').update(requestId).digest('hex').slice(0,16)};
     this.store.append(snapshot.sessionId,runId,'session.queue',{queue:[...queue.filter(item=>item.status==='queued'),...queue.filter(item=>item.status!=='queued').slice(-30),item],request:{requestId,hash}});
@@ -133,12 +136,18 @@ export class RunService {
     const directory = this.store.directory(params.sessionId); this.isBusy();
     const lease = readLease(directory);
     if (lease && processAlive(lease.pid)) fail('RUN_ACTIVE', '此会话的执行进程尚未退出');
-    if (this.active.has(params.sessionId) || this.recovering.has(params.sessionId) || this.mutating.has(params.sessionId))
+    if (this.active.has(params.sessionId) || this.recovering.has(params.sessionId) || this.mutating.has(params.sessionId) || this.worktrees?.preparing.has(params.sessionId))
       fail('RUN_ACTIVE', '此会话仍在执行或创建分支，请结束后再删除');
+    this.store.validateDeletion(params);
+    if(this.worktrees&&this.store.sessions.get(params.sessionId)?.snapshot.workspace){
+      this.mutating.add(params.sessionId);
+      return this.worktrees.remove(params.sessionId).then(()=>this.store.deleteSession(params)).finally(()=>this.mutating.delete(params.sessionId));
+    }
     return this.store.deleteSession(params);
   }
   async forkSessionAt(params){
     const source=this.store.snapshot(params.sourceSessionId);const target=params.targetSessionId;this.store.directory(target);
+    if(source.workspace)fail('WORKSPACE_FORK','独立工作区的历史分支请在新会话中创建，避免两个会话共用同一 Worktree');
     const messageId=text(params.messageId,'消息标识',240);
     const existing=this.store.sessions.get(target)?.snapshot;
     if(existing){if(existing.fork?.sourceSessionId===source.sessionId&&existing.fork?.messageId===messageId)return {snapshot:this.store.snapshot(target),draft:existing.fork.draft,duplicate:true};fail('SESSION_CONFLICT','目标会话已存在');}
@@ -158,7 +167,22 @@ export class RunService {
   handleWorker(sessionId, running, message) {
     if (this.active.get(sessionId)!==running || !message || running.result) return;
     try {
-      if (message.type === 'event') {
+      if(message.type==='integration.ready'&&this.worktrees&&!running.integrating){
+        running.integrating=true;
+        const receipt=running.operation==='integrate'?this.worktrees.state(sessionId)?.receipt:message.receipt;
+        void this.worktrees.integrate(sessionId,running.runId,receipt,{signal:running.controller.signal,
+          force:['integrate','revert'].includes(running.operation),action:running.operation==='revert'?'revert':'integrate',
+          repair:prompt=>new Promise((resolve,reject)=>{
+            const id=randomUUID();running.repair={id,resolve,reject};this.sendControl(sessionId,running,{type:'integration.repair',id,prompt});
+          })
+        }).catch(()=>{}).finally(()=>{
+          running.repair?.reject(new Error('Integration ended'));running.repair=undefined;
+          if(this.active.get(sessionId)===running&&!running.stopping)this.sendControl(sessionId,running,{type:'integration.result'});
+        });
+      }else if(message.type==='integration.repaired'&&running.repair?.id===message.id){
+        const pending=running.repair;running.repair=undefined;
+        if(message.error)pending.reject(new Error(message.error));else pending.resolve(message.receipt);
+      }else if (message.type === 'event') {
         if (!['message.delta','message.completed','message.user','message.context','tool.started','tool.output','tool.completed','session.activity','session.usage'].includes(message.eventType)) return;
         this.store.append(sessionId,running.runId,message.eventType,message.data);
       } else if(message.type==='replaced'||message.type==='history'){
@@ -181,9 +205,13 @@ export class RunService {
   finish(sessionId, running, result) {
     if (this.active.get(sessionId)!==running) return;
     if (running.timer) clearTimeout(running.timer);
+    running.controller.abort();running.repair?.reject(new Error('Worker ended'));running.repair=undefined;
     clearLease(this.store.directory(sessionId),running.runId);
     this.active.delete(sessionId);
     this.store.append(sessionId,running.runId,result.type,result.data);
+    const workspace=this.worktrees?.state(sessionId);
+    if(workspace && ['working','verifying','queued','merging','repairing'].includes(workspace.state))
+      this.worktrees.update(sessionId,running.runId,{state:'attention',message:'运行已结束，未合入改动仍保留在 Worktree'});
   }
   kill(running) {
     // A detached worker has its own process group; do not signal unrelated processes.
@@ -198,6 +226,7 @@ export class RunService {
     if (running.runId!==runId) fail('RUN_CONFLICT','运行任务已改变，请刷新');
     if (!running.stopping) {
       running.stopping=true;
+      running.controller.abort();running.repair?.reject(new Error('Stopped'));running.repair=undefined;
       running.child.send({type:'stop'},()=>{});
       running.timer=setTimeout(()=>this.kill(running),this.stopTimeoutMs); running.timer.unref?.();
     }

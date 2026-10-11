@@ -10,7 +10,7 @@ export const LOCAL_MODEL_ORIGINS: Record<string, string[]> = {
   "anthropic": [
     "https://api.anthropic.com"
   ],
-  "azure-openai-responses": [],
+  "azure": [],
   "baseten": [
     "https://inference.baseten.co"
   ],

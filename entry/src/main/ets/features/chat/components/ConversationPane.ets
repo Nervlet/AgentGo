@@ -1,3 +1,5 @@
+import { SessionWorktreePanel } from './SessionWorktreePanel';
+import { workspacePhase } from '../../../core/agent/AgentWorkspace';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource, AgentHistory, AgentDetail, AgentNavigation, AgentNavigationEntry } from '../../../core/agent/AgentProtocol';
 import { ConversationSessionControl } from './ConversationSessionControl';
@@ -119,6 +121,7 @@ export struct ConversationPane {
   private forkReadingPositions: Map<string, ForkReadingPosition> = new Map<string, ForkReadingPosition>();
   onEnqueue: (mode: 'steer' | 'followUp') => void = () => {};
   onCancelQueued: (requestId: string) => void = () => {};
+  @State private worktreeOpen: boolean = false;
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
   onEdit: (messageId: string) => void = () => {};
@@ -267,6 +270,7 @@ export struct ConversationPane {
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
     if (switched) {
+      this.worktreeOpen = false;
       this.historyEpoch += 1; this.historyLoading = false; this.historyError = ''; this.historyPresentationPending = false;
       this.navigationEpoch += 1; this.navigationEntries = []; this.directoryAnchors = []; this.navigationKey = ''; this.navigationRevision = '';
       this.navigationLoading = false; this.navigationReady = false; this.navigationError = '';
@@ -1025,7 +1029,7 @@ export struct ConversationPane {
       !!this.task.messages.find((message: ChatMessage) => message.id === this.latestUserId())?.piEntryId;
   }
   private canFork(message: ChatMessageState): boolean {
-    return message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
+    return !this.task.workspace && message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
   }
   private placeholder(): string {
     if (this.task.forkDraft?.editing) return '修改最后一条消息，重新发送…';
@@ -1235,6 +1239,7 @@ export struct ConversationPane {
   @Builder private composerContext() {
     ComposerContextPicker({ taskId: this.task.id, hostId: this.task.hostId, hostName: this.host?.name ?? '',
       projectId: this.task.projectId, projectName: this.task.project, directory: this.displayDirectory(),
+      worktree: !!this.task.workspace, onWorktree: () => { this.worktreeOpen = true; },
       globalSession: this.globalSession(), branch: this.gitBranch, hosts: this.contextHosts, projects: this.contextProjects,
       selectionEnabled: this.canChooseContext && !this.voiceActive(), changing: this.contextChanging, visible: this.paneVisible,
       availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
@@ -1242,6 +1247,27 @@ export struct ConversationPane {
       onProject: this.onContextProject, onGlobal: this.onContextGlobal, onNewProject: this.onContextNewProject,
       onNewHost: this.onContextNewHost, onDirectory: () => this.showDirectory(),
       onBranches: this.onContextBranches, onBranch: this.onContextBranch })
+      .bindSheet($$this.worktreeOpen, this.worktreePanel, { height: SheetSize.LARGE, showClose: true,
+        title: { title: '独立 Worktree' } })
+    if (this.task.workspace) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        Row({ space: ComponentMetrics.spaceSm }) {
+          WorkbenchIcon({ name: 'git', iconSize: ComponentMetrics.iconInline })
+          Text(workspacePhase(this.task.workspace) + ' · ' + this.task.workspace.targetBranch)
+            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          WorkbenchIcon({ name: 'chevron-right', iconSize: ComponentMetrics.iconInline })
+        }.width('100%')
+      }.id('worktree-status').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+        .backgroundColor(Color.Transparent).accessibilityText(this.task.workspace.message + '，查看工作区设置')
+        .onClick(() => this.worktreeOpen = true)
+    }
+  }
+
+  @Builder private worktreePanel() {
+    SessionWorktreePanel({ taskId: this.task.id, workspace: this.task.workspace, connected: this.agentConnected,
+      running: this.running() || this.agentBusy, configurable: !this.task.messages.length && !(this.task.attachments?.length),
+      onClose: () => this.worktreeOpen = false, onConnect: this.onConnectAgent })
   }
 
   @Builder private composerAttachments() {

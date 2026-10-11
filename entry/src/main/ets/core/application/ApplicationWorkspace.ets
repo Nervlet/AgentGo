@@ -205,7 +205,7 @@ export class ApplicationWorkspace {
   async switchBranch(sessionId: string, ref: string, currentRef: string, head: string): Promise<void> {
     const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
     this.context.beforeInput(sessionId);
-    if (task.archived || !isTaskDraft(task) || task.forkDraft || task.attachments?.some((item) => item.status === 'uploading'))
+    if (task.workspace || task.archived || !isTaskDraft(task) || task.forkDraft || task.attachments?.some((item) => item.status === 'uploading'))
       throw new Error('当前会话暂时不能切换分支');
     const handle = this.context.workspace(task, host);
     const key = await this.lock(task, this.files(sessionId));

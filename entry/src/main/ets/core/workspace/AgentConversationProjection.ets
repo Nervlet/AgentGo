@@ -2,6 +2,7 @@ import { acceptAttachmentPrompt, AcceptedAttachmentDraft } from './TaskAttachmen
 import { AgentSnapshot, AgentMessage, AgentContentBlock, AgentImageInput, AgentToolDiff } from '../agent/AgentProtocol';
 import { ChatMessage, TaskSession, TaskStatus } from './WorkbenchModels';
 import { localClockTime } from '../../shared/model/ClockTime';
+import { copyAgentWorkspace } from '../agent/AgentWorkspace';
 
 function sameDiff(left?: AgentToolDiff, right?: AgentToolDiff): boolean {
   return left === right || (!!left && !!right && left.path === right.path && left.patch === right.patch &&
@@ -74,7 +75,8 @@ function runStartedAt(original: TaskSession, snapshot: AgentSnapshot): number | 
 export function projectAgentConversation(original: TaskSession, snapshot: AgentSnapshot, acceptedPrompt: string = ''): TaskSession {
   const source = terminalMessages(snapshot);
   const status: TaskStatus = snapshot.status === 'running' ? 'running' :
-    (snapshot.status === 'idle' && snapshot.messages.length > 0 ? 'completed' : 'idle');
+    (snapshot.workspace && ['attention', 'review'].includes(snapshot.workspace.state) ? 'waiting' :
+      snapshot.status === 'idle' && snapshot.messages.length > 0 ? 'completed' : 'idle');
   // A delayed acceptance from the source must never clear the separately edited local branch preview.
   const accepted: AcceptedAttachmentDraft = original.forkDraft ? { draft: original.draft, attachments: original.attachments ?? [] } :
     acceptAttachmentPrompt(original.draft, original.attachments ?? [], acceptedPrompt);
@@ -99,7 +101,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
   const lastMessageAt = projectedMessageAt(source.length > 0 ? source[source.length - 1] : undefined);
   if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title &&
     original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt &&
-    original.lastMessageAt === lastMessageAt) return original;
+    original.lastMessageAt === lastMessageAt && (!snapshot.workspace || original.directory === snapshot.cwd) && JSON.stringify(original.workspace) === JSON.stringify(copyAgentWorkspace(snapshot.workspace))) return original;
   const messages = sameMessages ? original.messages : source.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
       time: localClockTime(message.createdAt), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error, turnChanges: message.turnChanges,
@@ -111,7 +113,8 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
       }) };
   });
   return { id: original.id, scope: original.scope, title, titleSource: title !== original.title ? 'fallback' : original.titleSource, titleRevision: original.titleRevision, hostId: original.hostId, project: original.project,
-    projectId: original.projectId, locationId: original.locationId, directory: original.directory,
+    projectId: original.projectId, locationId: original.locationId, directory: snapshot.workspace ? snapshot.cwd : original.directory,
+    projectDirectory: snapshot.workspace ? (original.projectDirectory ?? original.directory) : undefined, workspace: copyAgentWorkspace(snapshot.workspace),
     attachments: original.attachments ? accepted.attachments : undefined,
     forkDraft: original.forkDraft, forkOrigin: original.forkOrigin,
     agent: original.agent, status, draft, messages, reviewed: original.reviewed, unreadReplyId, agentRunId,

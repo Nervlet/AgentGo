@@ -1,7 +1,7 @@
 import { AGENT_PROVIDER_PROFILES, AgentProviderModel, AgentProviderConfigKey } from './AgentProviderCatalog';
 import { AgentModelConfig, AgentCredential } from './AgentProtocol';
 
-export type AgentProvider = "deepseek" | "moonshotai-cn" | "kimi-coding" | "minimax-cn" | "zai-coding-cn" | "qwen-token-plan-cn" | "xiaomi" | "xiaomi-token-plan-cn" | "ant-ling" | "amazon-bedrock" | "anthropic" | "azure-openai-responses" | "baseten" | "cerebras" | "cloudflare-ai-gateway" | "cloudflare-workers-ai" | "fireworks" | "github-copilot" | "google" | "google-vertex" | "groq" | "huggingface" | "minimax" | "mistral" | "moonshotai" | "nvidia" | "openai" | "openai-codex" | "opencode-go" | "opencode" | "openrouter" | "qwen-token-plan" | "qwen-token-plan-individual" | "radius" | "together" | "vercel-ai-gateway" | "xai" | "xiaomi-token-plan-ams" | "xiaomi-token-plan-sgp" | "zai";
+export type AgentProvider = "deepseek" | "moonshotai-cn" | "kimi-coding" | "minimax-cn" | "zai-coding-cn" | "qwen-token-plan-cn" | "xiaomi" | "xiaomi-token-plan-cn" | "ant-ling" | "amazon-bedrock" | "anthropic" | "azure" | "baseten" | "cerebras" | "cloudflare-ai-gateway" | "cloudflare-workers-ai" | "fireworks" | "github-copilot" | "google" | "google-vertex" | "groq" | "huggingface" | "minimax" | "mistral" | "moonshotai" | "nvidia" | "openai" | "openai-codex" | "opencode-go" | "opencode" | "openrouter" | "qwen-token-plan" | "qwen-token-plan-individual" | "radius" | "together" | "vercel-ai-gateway" | "xai" | "xiaomi-token-plan-ams" | "xiaomi-token-plan-sgp" | "zai";
 export const DEFAULT_AGENT_PROVIDER: AgentProvider = 'deepseek';
 export type AgentAccountValidation = 'unverified' | 'verified' | 'failed';
 

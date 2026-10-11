@@ -1,5 +1,6 @@
 import { AgentEvent, AgentSnapshot, AgentMessage, AgentContentBlock, AgentMessageStatus, AgentQueuedMessage, AgentUsage, AgentActivity, AgentImageInput, AgentToolDiff, AgentResource, AgentHistory, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
 import { AgentTurnChanges, AgentFileChange } from './AgentProtocol';
+import { validAgentWorkspace, copyAgentWorkspace } from './AgentWorkspace';
 
 export function validAgentTurnChanges(value: AgentTurnChanges | undefined): boolean {
   return value === undefined || (!!value && typeof value.turnId === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value.turnId) &&
@@ -207,7 +208,7 @@ function snapshotHistory(snapshot: AgentSnapshot, messages: AgentMessage[], hist
   return { sessionId: snapshot.sessionId, cwd: snapshot.cwd, projectId: snapshot.projectId, title: snapshot.title,
     titleRevision: snapshot.titleRevision, status: snapshot.status, activeRunId: snapshot.activeRunId,
     latestSeq: snapshot.latestSeq, updatedAt: snapshot.updatedAt, lastError: snapshot.lastError,
-    queue: snapshot.queue, usage: snapshot.usage, activity: snapshot.activity, messages, history };
+    queue: snapshot.queue, usage: snapshot.usage, activity: snapshot.activity, workspace: snapshot.workspace, messages, history };
 }
 
 /** Merge adjacent pages and native checkpoints without replacing already displayed history. */
@@ -307,12 +308,16 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
   const next: AgentSnapshot = { sessionId: previous.sessionId, cwd: previous.cwd, projectId: previous.projectId,
     title: previous.title, titleRevision: previous.titleRevision, status: previous.status, activeRunId: previous.activeRunId,
     latestSeq: event.seq, updatedAt: event.time, messages, history: previous.history, lastError: previous.lastError,
-    queue: previous.queue, usage: previous.usage, activity: previous.activity };
+    queue: previous.queue, usage: previous.usage, activity: previous.activity, workspace: previous.workspace };
   if (previous.history?.after && (event.type.startsWith('message.') || event.type.startsWith('tool.'))) { next.messages = previous.messages; return next; }
   const data = event.data;
   if (event.type === 'session.title') {
     if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > 80 || !Number.isSafeInteger(data.titleRevision) || data.titleRevision! < 0) throw new Error('远端标题无效');
     next.title = data.title; next.titleRevision = data.titleRevision;
+  } else if (event.type === 'session.workspace') {
+    if (!data.workspace || !validAgentWorkspace(data.workspace) ||
+      (data.cwd !== undefined && (typeof data.cwd !== 'string' || !data.cwd.startsWith('/')))) throw new Error('远端工作区数据无效');
+    next.workspace = copyAgentWorkspace(data.workspace); if (data.cwd) next.cwd = data.cwd;
   } else if (event.type === 'run.resumed') {
     next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;
   } else if (event.type === 'run.paused') {
@@ -322,7 +327,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (data.replaceEntryId) { const index = messages.findIndex((message: AgentMessage) => message.piEntryId === data.replaceEntryId); if (index >= 0) messages.splice(index); }
     next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;
     const id = 'user-' + event.runId;
-    if (!previous.history?.after && data.operation !== 'compact' && !messages.some((item: AgentMessage) => item.id === id))
+    if (!previous.history?.after && !data.operation && !messages.some((item: AgentMessage) => item.id === id))
       messages.push({ id, role: 'user', text: data.prompt ?? '', runId: event.runId ?? '', createdAt: event.time, images: copyAgentImages(data.images) });
   } else if (event.type === 'session.history') {
     if (!Array.isArray(data.messages) || !data.messages.every((message: AgentMessage) => validAgentMessage(message)) || !data.history || !validAgentHistory(data.history) ||

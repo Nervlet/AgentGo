@@ -22,7 +22,7 @@ const compiled = compileArkUIController(source, 'AgentAccountsPage');
 const plain = value => JSON.parse(JSON.stringify(value));
 function account(provider = 'deepseek') {
   return { id: 'saved-' + provider, provider,
-    baseUrl: model.defaultAgentBaseUrl(provider) || (provider === 'azure-openai-responses' ? 'https://fixture.openai.azure.com' : ''),
+    baseUrl: model.defaultAgentBaseUrl(provider) || (provider === 'azure' ? 'https://fixture.openai.azure.com' : ''),
     config: { ...model.defaultAgentProviderConfig(provider), ...(provider.startsWith('cloudflare-') ? { cloudflareAccountId: 'a'.repeat(32), ...(provider === 'cloudflare-ai-gateway' ? { cloudflareGatewayId: 'fixture-gateway' } : {}) } : {}) },
     model: model.defaultAgentModel(provider), credentialId: 'credential-existing',
     validation: 'unverified', validatedAt: 0, createdAt: 1000, updatedAt: 1000 };
@@ -73,7 +73,7 @@ test('saved model key preview never backfills the replacement field or becomes a
 });
 
 test('native model requests open the exact saved account and preserve a public draft plus encrypted credential reference', async () => {
-  const saved = account('azure-openai-responses'), { page, calls } = harness([saved]);
+  const saved = account('azure'), { page, calls } = harness([saved]);
   const acknowledgements = [];
   page.onConfigurationApplied = value => acknowledgements.push(value);
   page.configurationRequest = JSON.stringify({ kind: 'modelAccount', accountId: saved.id, provider: saved.provider,

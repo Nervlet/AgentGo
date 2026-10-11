@@ -27,6 +27,8 @@ export function loadEts(relative, dependencies = {}, globals = {}) {
   const code = compileEts(source, relative.replace(/\.ets$/, '.ts'));
   const result = { exports: {} };
   runInNewContext(code, { ...globals, exports: result.exports, require(name) {
+    if (!(name in dependencies) && (name === './AgentWorkspace' || name === '../agent/AgentWorkspace'))
+      return loadEts('entry/src/main/ets/core/agent/AgentWorkspace.ets');
     if (!(name in dependencies)) throw new Error('Unexpected dependency: ' + name);
     return dependencies[name];
   } });

@@ -1,6 +1,7 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { GitBranchChoice, GitBranchChoices } from '../../workspace/service/WorkspaceService';
 
 /** One anchored menu; choosing a machine only browses its projects until a project is selected. */
@@ -14,6 +15,8 @@ export struct ComposerContextPicker {
   @Prop directory: string = '';
   @Prop globalSession: boolean = false;
   @Prop branch: string = '';
+  @Prop worktree: boolean = false;
+  onWorktree: () => void = () => {};
   @Prop hosts: HostProfile[] = [];
   @Prop projects: ProjectProfile[] = [];
   @Prop selectionEnabled: boolean = false;
@@ -150,7 +153,7 @@ export struct ComposerContextPicker {
             } else {
               ForEach(this.matchingBranches(), (branch: GitBranchChoice) => {
                 this.option('git', branch.name, branch.remote ? '远程分支 · 创建本地跟踪分支' : '', branch.ref === this.choices.currentRef,
-                  this.selectionEnabled, () => this.selectBranch(branch))
+                  this.selectionEnabled && !this.worktree, () => this.selectBranch(branch))
               }, (branch: GitBranchChoice) => branch.ref)
               if (!this.error && !this.matchingBranches().length) this.hint(this.query ? '没有匹配的分支' : '暂无可切换分支，请先创建首次提交')
             }
@@ -169,7 +172,7 @@ export struct ComposerContextPicker {
         if (!this.browsingHostId && this.selectionEnabled) this.option('server', '选择 SSH 机器', '', false, true, () => this.open('machine'))
       } else if (this.menu === 'branch') {
         Row({ space: 4 }) {
-          Text('分支属于项目目录，同目录的会话会共用。').fontSize(11).lineHeight(16).fontColor($r('app.color.text_muted')).layoutWeight(1)
+          Text(this.worktree ? '独立工作区的分支由当前会话管理。' : '分支属于项目目录，同目录的会话会共用。').fontSize(11).lineHeight(16).fontColor($r('app.color.text_muted')).layoutWeight(1)
           Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'refresh', iconSize: 16, strokeWidth: 1.4 }) }
             .width(44).height(44).padding(0).backgroundColor(Color.Transparent).enabled(!this.loading && !this.switching)
             .accessibilityText('刷新分支').onClick(() => this.loadBranches())
@@ -187,10 +190,15 @@ export struct ComposerContextPicker {
     return kind === 'machine' ? (this.globalSession ? '手机' : this.hostName) : kind === 'project' ? (this.globalSession ? '全局会话' : this.projectName) : this.branch;
   }
   private pillMaxWidth(kind: string): number {
-    const width = Math.max(132, this.availableWidth - 12);
+    const width = Math.max(132, this.availableWidth - (this.showWorktree() ? 116 : 12));
     const hasBranch = !this.globalSession && !!this.branch;
     const share = kind === 'machine' ? (hasBranch ? 0.35 : 0.4) : kind === 'project' ? (hasBranch ? 0.4 : 0.6) : 0.25;
     return Math.max(44, Math.min(kind === 'project' ? 320 : 200, width * share));
+  }
+  private showWorktree(): boolean { return !this.globalSession && !!this.hostId && !!this.projectId; }
+  private openWorktree(): void {
+    if (this.changing) return;
+    this.close(); this.onBeforeOpen(); this.onWorktree();
   }
   // Read reactive props inside the builder; value parameters would retain the initial session's labels.
   @Builder private pill(kind: string) {
@@ -213,6 +221,18 @@ export struct ComposerContextPicker {
         Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('branch') }
           .id('composer-branch').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('branch') }).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText('选择 Git 分支：' + this.branch).enabled(!this.changing).onClick(() => this.open('branch'))
+      }
+      if (this.showWorktree()) {
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
+          Row({ space: 6 }) {
+            Checkbox({ name: 'composer-worktree-state' }).select(this.worktree).width(16).height(16).margin(0)
+              .focusable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+            Text('Worktree').fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          }.width('100%').padding({ left: 7, right: 7 }).hitTestBehavior(HitTestMode.None)
+        }.id('composer-worktree').width(104).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
+          .accessibilityText(this.worktree ? 'Worktree，已启用，查看设置' : 'Worktree，未启用，设置独立工作区')
+          .enabled(!this.changing).onClick(() => this.openWorktree())
       }
     }.id('composer-context').width('100%').height(44)
       .bindPopup(this.menu !== '', { builder: this.menuBody, placement: Placement.TopLeft, width: this.menuWidth(),

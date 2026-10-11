@@ -1,7 +1,7 @@
 import { TaskAttachment } from './TaskAttachment';
 import { SetupDraft } from './Onboarding';
 import { HostProfile } from '../ssh/HostProfile';
-import { AgentContentBlock, AgentMessageStatus, AgentImageInput, AgentTurnChanges } from '../agent/AgentProtocol';
+import { AgentContentBlock, AgentMessageStatus, AgentImageInput, AgentTurnChanges, AgentWorkspace } from '../agent/AgentProtocol';
 
 export const CURRENT_WORKBENCH_VERSION: number = 5;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
@@ -83,6 +83,9 @@ export function copyTaskForkOrigin(value?: TaskForkOrigin): TaskForkOrigin | und
 }
 
 export interface TaskSession {
+  /** Logical project address is retained when directory becomes a session-owned checkout. */
+  projectDirectory?: string;
+  workspace?: AgentWorkspace;
   /** Global sessions own no execution address. */
   scope: 'global' | 'project';
   id: string;
@@ -252,7 +255,7 @@ export function reusableProjectDraft(tasks: TaskSession[], project: ProjectProfi
   location: ProjectLocation, selectedTaskId: string = ''): TaskSession | undefined {
   const drafts = tasks.filter((task: TaskSession) => !task.archived && !task.forkOrigin && isTaskDraft(task) &&
     task.projectId === project.id && task.locationId === location.id &&
-    task.hostId === location.hostId && task.directory === location.directory);
+    task.hostId === location.hostId && (task.projectDirectory ?? task.directory) === location.directory);
   return drafts.find((task: TaskSession) => task.id === selectedTaskId) ??
     drafts.find((task: TaskSession) => task.draft.trim().length > 0 || (task.attachments?.length ?? 0) > 0) ?? drafts[0];
 }

@@ -999,7 +999,7 @@ function persistentCloudCache() {
 
 const cloudAccounts = [
   { id: 'bedrock', provider: 'amazon-bedrock', baseUrl: '', model: 'amazon.nova-2-lite-v1:0', config: { region: 'eu-west-1' } },
-  { id: 'azure', provider: 'azure-openai-responses', baseUrl: 'https://fixture.openai.azure.com', model: 'gpt-5-mini', config: { azureDeployment: 'team-chat', azureApiVersion: 'v1' } },
+  { id: 'azure', provider: 'azure', baseUrl: 'https://fixture.openai.azure.com', model: 'gpt-5-mini', config: { azureDeployment: 'team-chat', azureApiVersion: 'v1' } },
   { id: 'cloudflare', provider: 'cloudflare-ai-gateway', baseUrl: '', model: 'gpt-5-mini', config: { cloudflareAccountId: '0123456789abcdef0123456789abcdef', cloudflareGatewayId: 'production' } },
   { id: 'vertex', provider: 'google-vertex', baseUrl: '', model: 'gemini-2.5-flash' }
 ];
@@ -1539,4 +1539,17 @@ test('remote continuation keeps the draft and rejects an already completed task'
  assert.ok(h.views.every(view=>!view.acceptedPrompt));
  h.patchSnapshot({status:'idle'});h.runtime.disconnect(task.id);
  await assert.rejects(h.runtime.continueTask(task,host),/没有可继续/);h.runtime.detachAll();
+});
+
+test('workspace configuration updates the snapshot without changing transport identity after projection', async () => {
+  const workspace={mode:'worktree',sourceCwd:'/project',sourceRoot:'/project',root:'/agentgo/task',branch:'agentgo/task',targetBranch:'main',baseCommit:'a'.repeat(40),autoMerge:true,state:'ready',message:'Ready'};
+  const h=harness({capabilities:['sessions.resume','workspace.worktree'],featureRequest:(method,params,{snapshot})=>{
+    if(method==='workspace.configure'){Object.assign(snapshot,{cwd:'/agentgo/task',workspace,latestSeq:1});return {snapshot:normalize(snapshot)};}
+  }});
+  await h.runtime.connect(task,host);
+  await h.runtime.workspaceRequest(task.id,'workspace.configure',{workspaceMode:'worktree',autoMerge:true});
+  const projected={...task,projectDirectory:task.directory,directory:'/agentgo/task',workspace};
+  const opens=h.calls.filter(call=>call.method==='session.resume').length;
+  await h.runtime.connect(projected,host);
+  assert.equal(h.calls.filter(call=>call.method==='session.resume').length,opens);
 });
