@@ -5,8 +5,8 @@ import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
 import { src } from '../browser-build.mjs';
 
-// Run the actual browser bundles through the Web Worker message interface.
-const hostBundle = await build({ entryPoints: [src('codemode-browser.mjs')], bundle: true, platform: 'browser', format: 'cjs', loader: { '.wasm': 'binary' }, write: false });
+// Match the shipped ES2022 target, including the WASM binary decoder.
+const hostBundle = await build({ entryPoints: [src('codemode-browser.mjs')], bundle: true, platform: 'browser', format: 'cjs', target: 'es2022', loader: { '.wasm': 'binary' }, write: false });
 function loadHost(overrides = {}) {
   const module = { exports: {} };
   runInNewContext(hostBundle.outputFiles[0].text, { module, Uint8Array, ArrayBuffer, WebAssembly, atob, Worker: BrowserWorker, URL, location: { href: 'https://app.test/mobile-agent/index.html' }, setTimeout, clearTimeout, AbortController, performance, ...overrides });
