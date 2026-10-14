@@ -66,14 +66,14 @@ struct Resources {
 };
 int localListener(const ForwardRule& rule) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) throw std::runtime_error("无法创建监听端口");
+    if (fd < 0) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_could_not_create_listening_port]");
     nonblocking(fd);
     int yes = 1; setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
     sockaddr_in address{}; address.sin_family = AF_INET; address.sin_port = htons(rule.listenPort);
     inet_pton(AF_INET, rule.bindAddress.c_str(), &address.sin_addr);
     if (bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) || listen(fd, 16)) {
         int error = errno; ::close(fd);
-        throw std::runtime_error(error == EADDRINUSE ? "监听端口已被占用，请更换端口" : "无法监听此端口，请检查端口和权限");
+        throw std::runtime_error(error == EADDRINUSE ? "[AGENTGO_NATIVE:workspace_native_the_listening_port_is_in_use_choose_another]" : "[AGENTGO_NATIVE:workspace_native_could_not_listen_on_this_port_check_the]");
     }
     return fd;
 }
@@ -83,7 +83,7 @@ void Session::runForward() {
         forward_.listenPort < 1 || forward_.listenPort > 65535 || forward_.targetPort < 1 || forward_.targetPort > 65535 ||
         forward_.targetHost.empty() || forward_.targetHost.size() > 253 ||
         forward_.targetHost.find_first_of(" \t\r\n/\0", 0, 6) != std::string::npos)
-        throw std::runtime_error("端口映射参数无效");
+        throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_invalid_port_forwarding_parameters]");
     Resources resources(session_);
     addrinfo* addresses = nullptr;
     std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> owned(nullptr, freeaddrinfo);
@@ -91,19 +91,19 @@ void Session::runForward() {
         // Resolve on the phone for -R; -L target names are resolved by the SSH server.
         addrinfo hints{}; hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM;
         if (getaddrinfo(forward_.targetHost.c_str(), std::to_string(forward_.targetPort).c_str(), &hints, &addresses))
-            throw std::runtime_error("无法解析手机侧目标地址");
+            throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_could_not_resolve_the_phone_side_target_address]");
         owned.reset(addresses);
         int bound = 0;
         const auto deadline = Clock::now() + std::chrono::seconds(15);
         while (!stopped_ && !(resources.remote = libssh2_channel_forward_listen_ex(session_,
             forward_.bindAddress.c_str(), forward_.listenPort, &bound, 16))) {
             if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN)
-                throw std::runtime_error("远程监听失败：端口被占用，或服务器未允许 TCP 转发");
+                throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_remote_listener_failed_the_port_is_in_use]");
             waitSocket(deadline);
         }
     } else resources.listener = localListener(forward_);
     if (stopped_) return;
-    phase("ready", "映射已启动");
+    phase("ready", "[AGENTGO_NATIVE:workspace_native_forwarding_started]");
     libssh2_keepalive_config(session_, 1, 15);
     auto keepalive = Clock::now();
     int pendingWrite = -1;
@@ -114,10 +114,10 @@ void Session::runForward() {
                 peer.channel = libssh2_channel_forward_accept(resources.remote);
                 if (peer.channel) {
                     peer.nextAddress = addresses; peer.failed = !connectNext(peer);
-                    if (peer.failed) phase("ready", "手机侧目标连接失败，请检查目标地址和服务");
+                    if (peer.failed) phase("ready", "[AGENTGO_NATIVE:workspace_native_phone_side_target_connection_failed_check_the_address]");
                     resources.peers.push_back(std::move(peer));
                 } else if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN)
-                    throw std::runtime_error("SSH 转发连接已中断，请重新启动映射");
+                    throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_ssh_forwarding_connection_interrupted_restart_forwarding]");
             } else {
                 peer.fd = accept(resources.listener, nullptr, nullptr);
                 if (peer.fd >= 0) {
@@ -130,8 +130,8 @@ void Session::runForward() {
                             waitSocket(deadline);
                         }
                     } catch (...) { ::close(peer.fd); throw; }
-                    if (!peer.channel) { ::close(peer.fd); phase("ready", "目标连接失败，请检查目标服务或服务器转发权限"); }
-                    else { resources.peers.push_back(std::move(peer)); phase("ready", "映射已启动"); }
+                    if (!peer.channel) { ::close(peer.fd); phase("ready", "[AGENTGO_NATIVE:workspace_native_target_connection_failed_check_the_target_service_or]"); }
+                    else { resources.peers.push_back(std::move(peer)); phase("ready", "[AGENTGO_NATIVE:workspace_native_forwarding_started]"); }
                 }
             }
         }
@@ -155,7 +155,7 @@ void Session::runForward() {
                     if (getsockopt(peer.fd, SOL_SOCKET, SO_ERROR, &error, &length) != 0 || error != 0)
                         peer.failed = !connectNext(peer);
                 } else if (Clock::now() - peer.opened > std::chrono::seconds(10)) peer.failed = !connectNext(peer);
-                if (peer.failed) phase("ready", "手机侧目标连接失败，请检查目标地址和服务");
+                if (peer.failed) phase("ready", "[AGENTGO_NATIVE:workspace_native_phone_side_target_connection_failed_check_the_address]");
                 if (peer.connecting && !peer.failed) continue;
             }
             char buffer[BUFFER_SIZE];
@@ -203,20 +203,20 @@ void Session::runForward() {
             }
             if (peer.failed || (peer.sentEof && peer.channelEof && peer.toSocket.empty())) {
                 if (peer.failed && pendingWrite == static_cast<int>(index))
-                    throw std::runtime_error("转发连接写入中断，请重新启动映射");
+                    throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_forwarding_connection_write_interrupted_restart_forwarding]");
                 peer.closing = true; progress = true;
             }
         }
         if (pendingWrite < 0 && Clock::now() - keepalive >= std::chrono::seconds(15)) {
             int seconds = 0;
-            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "SSH 转发连接未响应", 10);
+            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "[AGENTGO_NATIVE:workspace_native_ssh_forwarding_connection_is_not_responding]", 10);
             keepalive = Clock::now();
         }
         // Detect disconnects even with no forwarded traffic; never busy-spin on an idle listener.
         char byte;
         auto n = recv(socket_, &byte, 1, MSG_PEEK);
         if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
-            throw std::runtime_error("SSH 转发连接已断开，请重新启动映射");
+            throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_ssh_forwarding_disconnected_restart_forwarding]");
         if (!progress) {
             std::vector<pollfd> events;
             // An idle local listener does not call a libssh2 read operation. In

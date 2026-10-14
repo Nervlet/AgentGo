@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -27,10 +28,10 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
   constructor(context: common.UIAbilityContext) { this.context = context; this.directory = context.filesDir + '/linux'; }
   installed(): boolean { return fs.accessSync(this.directory + '/image-ready') && fs.accessSync(this.directory + '/rootfs.qcow2') && fs.accessSync(this.directory + '/kernel'); }
   running(): boolean { return this.ready && native.state() === 'running'; }
-  private check(): void { if (this.paused) throw new Error('本机 Linux 已暂停，请返回 App 并启用插件后继续'); }
+  private check(): void { if (this.paused) throw new Error(localized($r('app.string.workspace_local_linux_is_paused_return_to_the_app'))); }
   private async request(channel: string, request: GuestRequest): Promise<GuestValue> {
     const response = JSON.parse(await native.request(this.directory + (channel === 'guest' ? '/qga' : '/qmp'), channel, JSON.stringify(request))) as GuestResponse;
-    if (response.error) throw new Error(response.error.desc ?? 'Linux 控制请求失败');
+    if (response.error) throw new Error(response.error.desc ?? localized($r('app.string.workspace_linux_control_request_failed')));
     const value = response.return ?? {};
     return { pid: value['pid'] as number | undefined, exited: value['exited'] as boolean | undefined,
       exitcode: value['exitcode'] as number | undefined, signal: value['signal'] as number | undefined,
@@ -39,21 +40,21 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
   async shell(script: string): Promise<LinuxShellResult> {
     this.check();
     const started = await this.request('guest', { execute: 'guest-exec', arguments: { path: '/bin/sh', arg: ['-c', script], 'capture-output': true } });
-    if (!started.pid) throw new Error('Linux 未返回命令进程');
+    if (!started.pid) throw new Error(localized($r('app.string.workspace_linux_did_not_return_a_command_process')));
     for (let count = 0; count < 400; count++) {
       const result = await this.request('guest', { execute: 'guest-exec-status', arguments: { pid: started.pid } });
       if (result.exited) {
-        if (result.outTruncated) throw new Error('Linux 控制输出超过限制');
+        if (result.outTruncated) throw new Error(localized($r('app.string.workspace_linux_control_output_exceeds_the_limit')));
         return { exitCode: result.exitcode ?? (128 + (result.signal ?? 0)),
           bytes: result.outData ? new util.Base64Helper().decodeSync(result.outData) : new Uint8Array(0) };
       }
       await new Promise<void>((resolve): void => { setTimeout(resolve, 100); });
     }
-    throw new Error('Linux 控制命令未及时返回，请查询原任务');
+    throw new Error(localized($r('app.string.workspace_linux_control_command_did_not_respond_in_time')));
   }
   prepare(progress: (message: string) => void): Promise<void> {
     if (native.state() === 'failed' || native.state() === 'stopped') {
-      this.ready = false; return Promise.reject(new Error('Linux 已停止，请重启 AgentGo 后重试；工作文件保留'));
+      this.ready = false; return Promise.reject(new Error(localized($r('app.string.workspace_linux_stopped_restart_agentgo_and_try_again_workspace'))));
     }
     if (this.ready) return Promise.resolve();
     if (this.boot) return this.boot;
@@ -65,7 +66,7 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
     if (!fs.accessSync(this.directory)) fs.mkdirSync(this.directory, true);
     const workspace = this.context.filesDir + '/local-workspace';
     if (!fs.accessSync(workspace)) fs.mkdirSync(workspace);
-    if (fs.lstatSync(workspace).isSymbolicLink()) throw new Error('手机工作区不能是符号链接');
+    if (fs.lstatSync(workspace).isSymbolicLink()) throw new Error(localized($r('app.string.workspace_the_phone_workspace_cannot_be_a_symbolic_link')));
     if (!this.installed()) {
       const manifest = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(await this.context.resourceManager.getRawFileContent('linux-runtime.json'))) as GuestManifest;
       const cache = new RemoteRuntimeCache(this.context, (): boolean => this.paused, progress, 'linux-runtime');
@@ -75,7 +76,7 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
         const destination = this.directory + '/' + names[index];
         // An existing writable disk belongs to the user, even after an interrupted installation.
         if (index === 1 && fs.accessSync(destination)) continue;
-        progress(index === 0 ? '正在下载 Linux 内核' : '正在下载 Linux 基础环境');
+        progress(index === 0 ? localized($r('app.string.workspace_downloading_the_linux_kernel')) : localized($r('app.string.workspace_downloading_the_linux_base_environment')));
         const file = await cache.acquire(artifacts[index]);
         try { this.check(); await fs.copyFile(file.path, destination + '.pending'); fs.renameSync(destination + '.pending', destination); }
         finally { file.release(); }
@@ -83,7 +84,7 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
       const file = fs.openSync(this.directory + '/image-ready', fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY);
       fs.closeSync(file);
     }
-    this.check(); progress('正在启动本机 Linux，可能需要数分钟');
+    this.check(); progress(localized($r('app.string.workspace_starting_local_linux_this_may_take_a_few')));
     if (native.state() === 'idle') {
       for (const name of ['qmp', 'qga']) { const path = this.directory + '/' + name; if (fs.accessSync(path)) fs.unlinkSync(path); }
       const args = ['-machine', 'virt', '-cpu', 'max,sve=off,pmu=off', '-accel', 'tcg,thread=single,tb-size=64', '-smp', '1', '-m', '512M',
@@ -109,24 +110,24 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
     const deadline = Date.now() + 600000;
     while (Date.now() < deadline) {
       this.check();
-      if (native.state() !== 'running') throw new Error('Linux 启动失败，请重启 App 并检查本机 Linux 启动日志');
+      if (native.state() !== 'running') throw new Error(localized($r('app.string.workspace_linux_failed_to_start_restart_the_app_and')));
       try { await this.request('guest', { execute: 'guest-ping' }); connected = true; break; } catch (_) {}
       await new Promise<void>((resolve): void => { setTimeout(resolve, 1000); });
     }
     if (!connected) {
       // Keep the same worker on retries: QEMU global state cannot be initialized twice.
-      throw new Error('本机 Linux 启动未完成，请重试；已下载的环境保留');
+      throw new Error(localized($r('app.string.workspace_local_linux_startup_did_not_finish_try_again')));
     }
     const mounted = await this.shell('mkdir -p /workspace /var/lib/agentgo/jobs\n' +
       'if ! awk \'$2=="/workspace" {found=1} END {exit !found}\' /proc/mounts; then\n' +
       // The upstream image may have mounted this tag during OpenRC startup; reuse that one 9p channel.
       'share=$(awk \'$1=="hostshare" && $3=="9p" {print $2; exit}\' /proc/mounts)\n' +
       'if test -n "$share"; then mount -o bind "$share" /workspace; else mount -t 9p -o trans=virtio,version=9p2000.L hostshare /workspace; fi\nfi');
-    if (mounted.exitCode !== 0) throw new Error('Linux 工作区挂载失败，手机文件保持不变');
+    if (mounted.exitCode !== 0) throw new Error(localized($r('app.string.workspace_linux_workspace_mount_failed_phone_files_are_unchanged')));
     this.ready = true;
   }
   terminalPath(slot: number): string {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= 8) throw new Error('无效的本机终端');
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 8) throw new Error(localized($r('app.string.workspace_invalid_local_terminal')));
     return this.directory + '/terminal-' + slot;
   }
   pause(paused: boolean): Promise<void> {
@@ -139,26 +140,26 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
   }
   async start(job: LinuxJob): Promise<void> {
     await this.prepare((): void => {}); this.check(); const result = await this.shell(linuxStartCommand(job));
-    if (result.exitCode !== 0) throw new Error('Linux 未接受命令');
+    if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_linux_did_not_accept_the_command')));
   }
   async read(job: LinuxJob, offset: number, limit: number): Promise<LinuxJobOutput> {
     await this.prepare((): void => {}); this.check();
     const result = await this.shell(linuxReadCommand(job, offset, limit + 3));
-    if (result.exitCode === 44) return { status: 'interrupted', output: 'Linux 中没有此命令记录；原命令不会自动重跑', nextOffset: offset, size: 0 };
-    if (result.exitCode !== 0) throw new Error('本机命令输出读取失败');
+    if (result.exitCode === 44) return { status: 'interrupted', output: localized($r('app.string.workspace_linux_has_no_record_of_this_command_the')), nextOffset: offset, size: 0 };
+    if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_could_not_read_local_command_output')));
     const first = result.bytes.indexOf(10), second = result.bytes.indexOf(10, first + 1);
-    if (first < 0 || second < 0) throw new Error('本机命令状态无效');
+    if (first < 0 || second < 0) throw new Error(localized($r('app.string.workspace_invalid_local_command_state')));
     const decoder = util.TextDecoder.create('utf-8');
     const status = decoder.decodeToString(result.bytes.slice(0, first));
     const size = Number(decoder.decodeToString(result.bytes.slice(first + 1, second)).trim());
     const bytes = linuxOutputPage(result.bytes.slice(second + 1), limit, status === 'running');
-    if (!Number.isSafeInteger(size) || size < 0 || size > 1048576 || (!['running', 'interrupted'].includes(status) && !/^\d+$/.test(status))) throw new Error('本机命令状态无效');
+    if (!Number.isSafeInteger(size) || size < 0 || size > 1048576 || (!['running', 'interrupted'].includes(status) && !/^\d+$/.test(status))) throw new Error(localized($r('app.string.workspace_invalid_local_command_state')));
     const exitCode = ['running', 'interrupted'].includes(status) ? undefined : Number(status);
     return { status: status === 'interrupted' ? 'interrupted' : exitCode === undefined ? 'running' : exitCode === 0 ? 'completed' : 'failed',
       output: decoder.decodeToString(bytes), nextOffset: offset + bytes.length, size, exitCode };
   }
   async cancel(job: LinuxJob): Promise<void> {
     const result = await this.shell(linuxCancelCommand(job));
-    if (result.exitCode !== 0) throw new Error('停止尚未确认，请再次查询本机任务');
+    if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_stop_not_confirmed_check_the_local_task_again')));
   }
 }

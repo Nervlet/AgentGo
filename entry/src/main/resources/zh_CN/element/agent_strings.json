@@ -1,0 +1,1956 @@
+{
+  "string": [
+    {
+      "name": "agent_unknown_provider_0",
+      "value": "未知供应商"
+    },
+    {
+      "name": "agent_select_a_valid_model_provider_1",
+      "value": "请选择有效的模型供应商"
+    },
+    {
+      "name": "agent_invalid_provider_2",
+      "value": "供应商无效"
+    },
+    {
+      "name": "agent_signed_in_auto_renewal_3",
+      "value": "已登录 · 自动续期"
+    },
+    {
+      "name": "agent_signed_in_refresh_pending_4",
+      "value": "已登录 · 待刷新"
+    },
+    {
+      "name": "agent_model_list_verified_5",
+      "value": "模型列表验证通过"
+    },
+    {
+      "name": "agent_verification_failed_6",
+      "value": "验证未通过"
+    },
+    {
+      "name": "agent_saved_not_verified_7",
+      "value": "已保存 · 未验证"
+    },
+    {
+      "name": "agent_enter_a_complete_service_url_without_credentials_api_keys_8",
+      "value": "服务地址需为完整 URL，且不能包含账号、Key、查询参数或片段"
+    },
+    {
+      "name": "agent_invalid_service_port_9",
+      "value": "服务地址的端口无效"
+    },
+    {
+      "name": "agent_use_https_for_model_services_http_is_only_supported_10",
+      "value": "模型服务请使用 HTTPS；HTTP 仅支持远端机器的本地回环地址"
+    },
+    {
+      "name": "agent_invalid_model_service_configuration_11",
+      "value": "模型服务配置无效"
+    },
+    {
+      "name": "agent_this_provider_does_not_support_the_supplied_configuration_fields_12",
+      "value": "此供应商不支持所填配置字段"
+    },
+    {
+      "name": "agent_enter_the_model_service_resource_endpoint_15",
+      "value": "请填写模型服务资源端点"
+    },
+    {
+      "name": "agent_off_16",
+      "value": "关闭"
+    },
+    {
+      "name": "agent_minimal_17",
+      "value": "极低"
+    },
+    {
+      "name": "agent_low_18",
+      "value": "低"
+    },
+    {
+      "name": "agent_medium_19",
+      "value": "中"
+    },
+    {
+      "name": "agent_high_20",
+      "value": "高"
+    },
+    {
+      "name": "agent_very_high_21",
+      "value": "极高"
+    },
+    {
+      "name": "agent_maximum_22",
+      "value": "最高"
+    },
+    {
+      "name": "agent_default_23",
+      "value": "默认"
+    },
+    {
+      "name": "agent_model_service_storage_is_not_initialized_24",
+      "value": "模型服务存储未初始化"
+    },
+    {
+      "name": "agent_sign_in_service_is_not_initialized_25",
+      "value": "登录服务未初始化"
+    },
+    {
+      "name": "agent_sign_in_storage_is_not_initialized_26",
+      "value": "登录存储未初始化"
+    },
+    {
+      "name": "agent_model_configuration_is_damaged_the_original_file_is_preserved_27",
+      "value": "模型配置数据损坏，原文件已保留"
+    },
+    {
+      "name": "agent_model_configuration_is_damaged_or_includes_unsupported_providers_the_28",
+      "value": "模型配置数据损坏或含不支持的供应商，原文件已保留"
+    },
+    {
+      "name": "agent_duplicate_configurations_for_the_same_provider_the_original_file_29",
+      "value": "同一供应商存在重复配置，原文件已保留"
+    },
+    {
+      "name": "agent_check_the_provider_and_api_key_30",
+      "value": "请检查供应商和 API Key"
+    },
+    {
+      "name": "agent_select_an_existing_api_key_credential_or_enter_a_31",
+      "value": "请选择已有 API Key 凭据，或填写新的 API Key"
+    },
+    {
+      "name": "agent_model_configuration_changed_reload_before_saving_32",
+      "value": "模型配置已变化，请重新读取后保存"
+    },
+    {
+      "name": "agent_the_provider_cannot_be_changed_open_the_corresponding_provider_33",
+      "value": "供应商不能更换，请打开对应供应商配置"
+    },
+    {
+      "name": "agent_this_provider_is_already_configured_reopen_it_to_edit_34",
+      "value": "该供应商已配置，请重新打开后编辑"
+    },
+    {
+      "name": "agent_enter_an_api_key_35",
+      "value": "请填写 API Key"
+    },
+    {
+      "name": "agent_re_enter_the_api_key_when_changing_the_service_36",
+      "value": "更换服务地址、服务商或云配置时，请重新填写 API Key"
+    },
+    {
+      "name": "agent_could_not_save_the_configuration_37",
+      "value": "配置未能保存"
+    },
+    {
+      "name": "agent_model_configuration_changed_reload_before_deleting_38",
+      "value": "模型配置已变化，请重新读取后删除"
+    },
+    {
+      "name": "agent_model_configuration_was_deleted_select_it_again_39",
+      "value": "模型配置已删除，请重新选择"
+    },
+    {
+      "name": "agent_this_account_uses_sign_in_authorization_read_it_through_40",
+      "value": "此账号使用登录授权，请通过连接凭据接口读取"
+    },
+    {
+      "name": "agent_sign_in_canceled_41",
+      "value": "登录已取消"
+    },
+    {
+      "name": "agent_invalid_signed_in_account_configuration_42",
+      "value": "登录账号配置无效"
+    },
+    {
+      "name": "agent_sign_in_incomplete_43",
+      "value": "登录未完成"
+    },
+    {
+      "name": "agent_invalid_authorized_machine_44",
+      "value": "授权机器无效"
+    },
+    {
+      "name": "agent_the_signed_in_account_was_deleted_select_it_again_45",
+      "value": "登录账号已删除，请重新选择"
+    },
+    {
+      "name": "agent_model_configuration_changed_reload_before_saving_authorization_46",
+      "value": "模型配置已变化，请重新读取后保存授权"
+    },
+    {
+      "name": "agent_could_not_save_authorization_scope_47",
+      "value": "授权范围保存失败"
+    },
+    {
+      "name": "agent_this_machine_is_not_authorized_for_chatgpt_select_allowed_48",
+      "value": "此机器尚未获得 ChatGPT 授权，请在模型服务中选择允许使用的机器"
+    },
+    {
+      "name": "agent_this_account_was_signed_out_sign_in_again_49",
+      "value": "登录账号已退出，请重新登录"
+    },
+    {
+      "name": "agent_sign_in_state_changed_try_again_50",
+      "value": "登录状态已变化，请重试"
+    },
+    {
+      "name": "agent_chatgpt_sign_in_expired_sign_in_again_51",
+      "value": "ChatGPT 登录已过期，请重新登录"
+    },
+    {
+      "name": "agent_the_signed_in_account_changed_sign_in_again_52",
+      "value": "登录账号发生变化，请重新登录"
+    },
+    {
+      "name": "agent_sign_in_state_changed_sign_in_again_53",
+      "value": "登录状态已变化，请重新登录"
+    },
+    {
+      "name": "agent_could_not_save_refreshed_authorization_try_again_54",
+      "value": "登录刷新保存失败，请重试"
+    },
+    {
+      "name": "agent_invalid_configuration_verification_state_55",
+      "value": "配置验证状态无效"
+    },
+    {
+      "name": "agent_use_a_meta_model_api_key_56",
+      "value": "使用 Meta Model API Key。"
+    },
+    {
+      "name": "agent_optionally_enter_a_complete_https_url_for_a_proxy_57",
+      "value": "可填写代理或兼容服务的完整 HTTPS 地址。"
+    },
+    {
+      "name": "agent_sign_in_with_a_chatgpt_account_short_lived_access_58",
+      "value": "使用 ChatGPT 账号登录授权；短期访问令牌由手机管理，不支持填写 API Key。"
+    },
+    {
+      "name": "agent_uses_the_official_openai_codex_service_custom_endpoints_are_59",
+      "value": "使用 OpenAI Codex 官方服务，不支持自定义地址。"
+    },
+    {
+      "name": "agent_use_a_deepseek_api_key_60",
+      "value": "使用 DeepSeek 开放平台 API Key。"
+    },
+    {
+      "name": "agent_kimi_platform_china_61",
+      "value": "Kimi 开放平台 · 国内"
+    },
+    {
+      "name": "agent_use_a_moonshot_china_platform_api_key_kimi_code_62",
+      "value": "使用月之暗面国内开放平台 API Key；不能使用 Kimi Code 会员 Key。"
+    },
+    {
+      "name": "agent_use_the_coding_key_from_the_kimi_code_subscription_63",
+      "value": "使用 Kimi Code 会员控制台的编程专用 Key；与开放平台 Key 不通用。"
+    },
+    {
+      "name": "agent_minimax_china_64",
+      "value": "MiniMax · 国内"
+    },
+    {
+      "name": "agent_use_a_minimax_china_api_key_or_token_plan_65",
+      "value": "使用 MiniMax 国内 API Key 或 Token Plan Key，按所填 Key 对应的资源计费。"
+    },
+    {
+      "name": "agent_zhipu_glm_coding_china_66",
+      "value": "智谱 GLM Coding · 国内"
+    },
+    {
+      "name": "agent_use_a_zhipu_china_glm_coding_plan_key_ensure_67",
+      "value": "使用智谱国内 GLM Coding Plan 的 Key；请确认套餐包含所选模型。"
+    },
+    {
+      "name": "agent_alibaba_bailian_token_plan_china_68",
+      "value": "阿里百炼 Token Plan · 国内"
+    },
+    {
+      "name": "agent_use_a_beijing_region_token_plan_key_standard_dashscope_69",
+      "value": "使用北京地域 Token Plan 专用 Key；不能使用普通 DashScope 按量或 Coding Plan Key。"
+    },
+    {
+      "name": "agent_xiaomi_mimo_70",
+      "value": "小米 MiMo"
+    },
+    {
+      "name": "agent_use_a_xiaomi_mimo_platform_pay_as_you_go_71",
+      "value": "使用小米 MiMo 开放平台按量 API Key；Token Plan 请选对应套餐入口。"
+    },
+    {
+      "name": "agent_xiaomi_mimo_token_plan_china_72",
+      "value": "小米 MiMo Token Plan · 国内"
+    },
+    {
+      "name": "agent_use_a_xiaomi_china_cluster_token_plan_key_starting_73",
+      "value": "使用小米中国集群 Token Plan 专用 Key（tp- 开头）；与按量 Key 分开管理。"
+    },
+    {
+      "name": "agent_ant_bailing_74",
+      "value": "蚂蚁百灵"
+    },
+    {
+      "name": "agent_use_an_ant_bailing_platform_api_token_75",
+      "value": "使用蚂蚁百灵开放平台 API Token。"
+    },
+    {
+      "name": "agent_enter_an_amazon_bedrock_api_key_bearer_token_this_76",
+      "value": "填写 Amazon Bedrock API Key（Bearer Token）；此入口不读取 IAM Access Key、AWS Profile 或角色凭据。"
+    },
+    {
+      "name": "agent_leave_empty_to_use_each_model_s_native_pi_77",
+      "value": "留空使用各模型的 Pi 原生端点；仅在需要代理时填写完整 HTTPS 地址。"
+    },
+    {
+      "name": "agent_use_an_anthropic_api_key_account_permissions_and_quotas_78",
+      "value": "使用 Anthropic 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_an_azure_openai_api_key_account_permissions_and_79",
+      "value": "使用 Azure OpenAI 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_enter_an_azure_resource_endpoint_such_as_https_your_80",
+      "value": "填写 Azure 资源端点，例如 https://your-resource.openai.azure.com；支持自定义部署名称。"
+    },
+    {
+      "name": "agent_deployment_name_81",
+      "value": "部署名称"
+    },
+    {
+      "name": "agent_leave_empty_to_use_the_current_model_id_82",
+      "value": "留空使用当前模型 ID"
+    },
+    {
+      "name": "agent_api_version_83",
+      "value": "API 版本"
+    },
+    {
+      "name": "agent_use_a_baseten_api_key_account_permissions_and_quotas_84",
+      "value": "使用 Baseten 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_cerebras_api_key_account_permissions_and_quotas_85",
+      "value": "使用 Cerebras 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_cloudflare_api_token_with_ai_gateway_permissions_86",
+      "value": "使用启用 AI Gateway 权限的 Cloudflare API Token；上游模型凭据在网关中配置，应用发送 cf-aig-authorization。"
+    },
+    {
+      "name": "agent_32_character_account_id_87",
+      "value": "32 位账号标识"
+    },
+    {
+      "name": "agent_gateway_name_88",
+      "value": "网关名称"
+    },
+    {
+      "name": "agent_use_a_cloudflare_api_token_with_workers_ai_permissions_89",
+      "value": "使用具有 Workers AI 权限的 Cloudflare API Token，并填写 Account ID。"
+    },
+    {
+      "name": "agent_use_a_fireworks_api_key_account_permissions_and_quotas_90",
+      "value": "使用 Fireworks 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_enter_an_access_token_that_can_call_the_copilot_91",
+      "value": "填写可直接调用 Copilot API 的访问令牌；普通 GitHub PAT 不能替代 Copilot 会话令牌，此处不提供 OAuth 登录。"
+    },
+    {
+      "name": "agent_use_a_google_api_key_account_permissions_and_quotas_92",
+      "value": "使用 Google 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_enter_a_google_cloud_vertex_ai_express_api_key_93",
+      "value": "填写 Google Cloud Vertex AI Express 模式 API Key；此入口不需要 ADC、服务账号文件或项目/地域配置。"
+    },
+    {
+      "name": "agent_use_a_groq_api_key_account_permissions_and_quotas_94",
+      "value": "使用 Groq 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_hugging_face_api_key_account_permissions_and_95",
+      "value": "使用 Hugging Face 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_minimax_api_key_account_permissions_and_quotas_96",
+      "value": "使用 MiniMax 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_mistral_api_key_account_permissions_and_quotas_97",
+      "value": "使用 Mistral 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_moonshot_ai_api_key_account_permissions_and_98",
+      "value": "使用 Moonshot AI 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_an_nvidia_api_key_account_permissions_and_quotas_99",
+      "value": "使用 NVIDIA 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_an_openai_api_key_account_permissions_and_quotas_100",
+      "value": "使用 OpenAI 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_an_opencode_go_api_key_account_permissions_and_101",
+      "value": "使用 OpenCode Go 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_an_opencode_zen_api_key_account_permissions_and_102",
+      "value": "使用 OpenCode Zen 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_an_openrouter_api_key_account_permissions_and_quotas_103",
+      "value": "使用 OpenRouter 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_qwen_token_plan_api_key_account_permissions_104",
+      "value": "使用 Qwen Token Plan 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_qwen_token_plan_individual_api_key_account_105",
+      "value": "使用 Qwen Token Plan Individual 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_radius_api_key_available_models_are_read_106",
+      "value": "使用 Radius API Key；连接时从所填网关读取可用模型，自动选择服务返回的首个可用模型。"
+    },
+    {
+      "name": "agent_automatically_select_an_available_model_107",
+      "value": "自动选择服务可用模型"
+    },
+    {
+      "name": "agent_use_a_together_api_key_account_permissions_and_quotas_108",
+      "value": "使用 Together 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_vercel_ai_gateway_api_key_account_permissions_109",
+      "value": "使用 Vercel AI Gateway 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_an_xai_api_key_account_permissions_and_quotas_110",
+      "value": "使用 xAI 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_xiaomi_token_plan_ams_api_key_account_111",
+      "value": "使用 Xiaomi Token Plan AMS 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_xiaomi_token_plan_sgp_api_key_account_112",
+      "value": "使用 Xiaomi Token Plan SGP 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_use_a_z_ai_api_key_account_permissions_and_113",
+      "value": "使用 Z.AI 的 API Key；按对应账号权限及额度计费。"
+    },
+    {
+      "name": "agent_remote_connection_closed_114",
+      "value": "远端连接已断开"
+    },
+    {
+      "name": "agent_invalid_remote_request_parameters_115",
+      "value": "远端请求参数无效"
+    },
+    {
+      "name": "agent_could_not_encode_the_remote_request_116",
+      "value": "远端请求无法编码"
+    },
+    {
+      "name": "agent_remote_request_exceeds_the_limit_117",
+      "value": "远端请求超过限制"
+    },
+    {
+      "name": "agent_remote_response_timed_out_reconnect_to_sync_state_and_118",
+      "value": "远端响应超时，请重连同步状态后重试"
+    },
+    {
+      "name": "agent_send_failed_reconnect_to_sync_state_119",
+      "value": "发送失败，请重连同步状态"
+    },
+    {
+      "name": "agent_remote_message_exceeds_the_limit_120",
+      "value": "远端消息超过限制"
+    },
+    {
+      "name": "agent_invalid_remote_protocol_format_121",
+      "value": "远端协议格式错误"
+    },
+    {
+      "name": "agent_incompatible_remote_protocol_version_122",
+      "value": "远端协议版本不兼容"
+    },
+    {
+      "name": "agent_invalid_remote_event_123",
+      "value": "远端事件无效"
+    },
+    {
+      "name": "agent_could_not_process_the_remote_event_reconnect_to_sync_124",
+      "value": "远端事件未能处理，请重连同步状态"
+    },
+    {
+      "name": "agent_remote_response_is_missing_a_request_id_125",
+      "value": "远端响应缺少请求标识"
+    },
+    {
+      "name": "agent_invalid_remote_error_response_format_126",
+      "value": "远端错误响应格式无效"
+    },
+    {
+      "name": "agent_invalid_remote_response_result_127",
+      "value": "远端响应结果无效"
+    },
+    {
+      "name": "agent_remote_request_failed_128",
+      "value": "远端请求失败"
+    },
+    {
+      "name": "agent_remote_response_is_missing_a_result_129",
+      "value": "远端响应缺少结果"
+    },
+    {
+      "name": "agent_disconnected_remote_tasks_continue_running_reconnect_to_sync_progress_130",
+      "value": "连接已断开；远端任务继续运行，重连可同步进度"
+    },
+    {
+      "name": "agent_agent_not_connected_131",
+      "value": "尚未连接 Agent"
+    },
+    {
+      "name": "agent_not_connected_132",
+      "value": "尚未连接"
+    },
+    {
+      "name": "agent_setup_paused_it_will_continue_when_you_return_to_133",
+      "value": "已暂停准备，返回 App 后自动继续"
+    },
+    {
+      "name": "agent_agent_is_not_initialized_134",
+      "value": "Agent 尚未初始化"
+    },
+    {
+      "name": "agent_send_result_is_unconfirmed_reconnect_to_sync_135",
+      "value": "发送结果待确认，请重连同步"
+    },
+    {
+      "name": "agent_connect_a_remote_agent_that_supports_automatic_naming_first_136",
+      "value": "请先连接支持自动命名的远程 Agent"
+    },
+    {
+      "name": "agent_wait_for_the_current_response_before_generating_a_title_137",
+      "value": "请等当前回复完成后生成标题"
+    },
+    {
+      "name": "agent_select_a_model_service_first_138",
+      "value": "请先选择模型服务"
+    },
+    {
+      "name": "agent_a_task_is_running_wait_for_it_to_finish_139",
+      "value": "当前任务执行中，请结束后再切换模型"
+    },
+    {
+      "name": "agent_this_provider_configuration_was_removed_configure_it_again_or_140",
+      "value": "该供应商配置已移除，请重新配置或选择其他模型"
+    },
+    {
+      "name": "agent_this_model_provider_is_not_supported_yet_select_a_141",
+      "value": "此模型供应商暂不支持，请在设置中选择国内供应商"
+    },
+    {
+      "name": "agent_this_provider_does_not_support_the_selected_model_select_142",
+      "value": "该供应商不支持此模型，请重新选择"
+    },
+    {
+      "name": "agent_this_model_does_not_support_the_selected_reasoning_level_143",
+      "value": "此模型不支持所选推理强度"
+    },
+    {
+      "name": "agent_confirm_or_cancel_pending_operations_before_switching_models_144",
+      "value": "请先确认或取消待处理操作，再切换模型"
+    },
+    {
+      "name": "agent_reconnect_to_check_whether_the_last_message_was_accepted_145",
+      "value": "请先重连，确认上次消息是否已被接受"
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_the_last_send_146",
+      "value": "远端未能确认上次发送结果"
+    },
+    {
+      "name": "agent_a_message_is_running_remotely_wait_for_it_to_147",
+      "value": "消息正在远端执行，请结束后再切换模型"
+    },
+    {
+      "name": "agent_disconnected_148",
+      "value": "连接已断开"
+    },
+    {
+      "name": "agent_remote_tasks_continue_after_your_phone_disconnects_reconnect_to_149",
+      "value": "远端任务不会因手机断线而停止，重连后同步进度"
+    },
+    {
+      "name": "agent_agent_connection_is_no_longer_valid_150",
+      "value": "Agent 连接已失效"
+    },
+    {
+      "name": "agent_incompatible_remote_protocol_151",
+      "value": "远端协议不兼容"
+    },
+    {
+      "name": "agent_connection_canceled_152",
+      "value": "连接已取消"
+    },
+    {
+      "name": "agent_this_session_is_being_deleted_153",
+      "value": "此会话正在删除"
+    },
+    {
+      "name": "agent_select_an_available_ssh_connection_154",
+      "value": "请选择可用的真实 SSH 连接"
+    },
+    {
+      "name": "agent_return_to_the_app_to_connect_155",
+      "value": "请返回 App 后连接"
+    },
+    {
+      "name": "agent_the_pending_request_belongs_to_the_previous_connection_restore_156",
+      "value": "待确认请求属于原连接，请恢复原连接并同步，或在新的会话中使用此连接"
+    },
+    {
+      "name": "agent_remote_components_are_missing_preparing_them_again_157",
+      "value": "远端组件缺失，正在重新准备"
+    },
+    {
+      "name": "agent_restoring_agent_connection_159",
+      "value": "正在恢复 Agent 连接"
+    },
+    {
+      "name": "agent_connecting_to_agent_160",
+      "value": "正在连接 Agent"
+    },
+    {
+      "name": "agent_remote_session_snapshot_is_missing_161",
+      "value": "远端缺少会话快照"
+    },
+    {
+      "name": "agent_agent_is_not_connected_162",
+      "value": "Agent 未连接"
+    },
+    {
+      "name": "agent_remote_upgrade_is_incomplete_finish_the_task_and_try_163",
+      "value": "远端升级未完成，请结束任务后重试"
+    },
+    {
+      "name": "agent_the_remote_agent_lacks_sessions_resume_support_update_the_164",
+      "value": "远端 Agent 缺少 sessions.resume 能力，请更新远端组件后重试"
+    },
+    {
+      "name": "agent_invalid_remote_session_data_165",
+      "value": "远端会话数据无效"
+    },
+    {
+      "name": "agent_connect_to_the_session_first_166",
+      "value": "请先连接会话"
+    },
+    {
+      "name": "agent_syncing_session_try_again_later_167",
+      "value": "正在同步会话，请稍后重试"
+    },
+    {
+      "name": "agent_invalid_conversation_position_168",
+      "value": "对话位置无效"
+    },
+    {
+      "name": "agent_the_session_connection_changed_try_again_169",
+      "value": "会话连接已变化，请重试"
+    },
+    {
+      "name": "agent_invalid_remote_history_page_170",
+      "value": "远端历史页面无效"
+    },
+    {
+      "name": "agent_invalid_remote_history_page_reconnect_the_session_171",
+      "value": "远端历史页面无效，请重新连接会话"
+    },
+    {
+      "name": "agent_invalid_conversation_index_response_172",
+      "value": "对话目录响应无效"
+    },
+    {
+      "name": "agent_invalid_conversation_index_position_173",
+      "value": "对话目录位置无效"
+    },
+    {
+      "name": "agent_the_session_is_changing_try_again_later_174",
+      "value": "会话正在变化，请稍后重试"
+    },
+    {
+      "name": "agent_invalid_content_response_175",
+      "value": "内容响应无效"
+    },
+    {
+      "name": "agent_invalid_turn_diff_response_176",
+      "value": "本轮差异响应无效"
+    },
+    {
+      "name": "agent_invalid_changed_files_page_177",
+      "value": "本轮文件列表分页无效"
+    },
+    {
+      "name": "agent_running_remotely_178",
+      "value": "正在远端执行"
+    },
+    {
+      "name": "agent_execution_failed_179",
+      "value": "执行失败"
+    },
+    {
+      "name": "agent_execution_interrupted_180",
+      "value": "执行已中断"
+    },
+    {
+      "name": "agent_agent_ready_181",
+      "value": "Agent 已就绪"
+    },
+    {
+      "name": "agent_too_much_incremental_data_during_recovery_reconnect_to_sync_182",
+      "value": "恢复期间的增量数据超过限制，请重连同步"
+    },
+    {
+      "name": "agent_tool_184",
+      "value": "工具"
+    },
+    {
+      "name": "agent_the_target_session_is_running_wait_for_completion_the_187",
+      "value": "目标会话正在运行，请等待完成；未中断原任务"
+    },
+    {
+      "name": "agent_delegation_result_is_unconfirmed_query_it_using_jobid_188",
+      "value": "委派结果未确认，请通过 jobId 查询"
+    },
+    {
+      "name": "agent_no_interrupted_task_is_available_to_continue_189",
+      "value": "当前没有可继续的中断任务"
+    },
+    {
+      "name": "agent_preparing_connection_please_wait_190",
+      "value": "正在准备连接，请稍候"
+    },
+    {
+      "name": "agent_the_target_session_has_a_running_or_unconfirmed_operation_191",
+      "value": "目标会话有运行中或待确认操作，请先处理"
+    },
+    {
+      "name": "agent_reconnect_to_confirm_or_cancel_pending_operations_before_sending_192",
+      "value": "请先重连确认或取消待处理操作，再发送新消息"
+    },
+    {
+      "name": "agent_restoring_branch_context_reconnect_before_sending_193",
+      "value": "正在恢复分支上下文，请先重连后发送"
+    },
+    {
+      "name": "agent_configure_a_model_provider_in_settings_first_194",
+      "value": "请先在设置中配置模型供应商"
+    },
+    {
+      "name": "agent_this_model_provider_is_not_supported_yet_select_another_195",
+      "value": "此模型供应商暂不支持，请重新选择"
+    },
+    {
+      "name": "agent_the_selected_model_is_not_in_the_supported_catalog_196",
+      "value": "所选模型不在当前支持目录中，请在聊天中重新选择"
+    },
+    {
+      "name": "agent_the_pending_message_s_model_configuration_changed_restore_the_197",
+      "value": "待确认消息的模型配置已变更，请先恢复原配置后重试"
+    },
+    {
+      "name": "agent_this_model_does_not_support_images_select_an_image_198",
+      "value": "当前模型不支持图片识别，请选择支持图片的模型后发送"
+    },
+    {
+      "name": "agent_disconnected_reconnect_before_sending_again_199",
+      "value": "连接已断开，请重连后重试发送"
+    },
+    {
+      "name": "agent_the_remote_agent_has_not_accepted_the_message_200",
+      "value": "远端尚未接受消息"
+    },
+    {
+      "name": "agent_remote_machine_is_not_determined_reconnect_201",
+      "value": "远端机器尚未确定，请重新连接"
+    },
+    {
+      "name": "agent_connection_changed_reload_the_commands_202",
+      "value": "连接已改变，请重新加载命令"
+    },
+    {
+      "name": "agent_invalid_remote_command_list_update_the_remote_components_203",
+      "value": "远端命令列表格式无效，请更新远端组件"
+    },
+    {
+      "name": "agent_reconnect_to_confirm_remote_task_state_204",
+      "value": "请先重连以确认远端任务状态"
+    },
+    {
+      "name": "agent_the_remote_agent_does_not_support_this_capability_yet_205",
+      "value": "远端暂不支持此能力，请更新远端组件后重试"
+    },
+    {
+      "name": "agent_reconnect_to_confirm_pending_operations_206",
+      "value": "请先重连确认待处理操作"
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_the_pending_operation_207",
+      "value": "远端未能确认待处理操作"
+    },
+    {
+      "name": "agent_connection_changed_reconnect_first_208",
+      "value": "当前连接已变更，请先重连"
+    },
+    {
+      "name": "agent_processing_the_previous_operation_please_wait_209",
+      "value": "正在处理上一项操作，请稍候"
+    },
+    {
+      "name": "agent_select_steer_or_follow_up_210",
+      "value": "请选择补充指导或后续执行"
+    },
+    {
+      "name": "agent_confirm_the_previous_pending_operation_first_211",
+      "value": "请先确认上一项待处理操作"
+    },
+    {
+      "name": "agent_the_task_has_ended_send_a_message_directly_212",
+      "value": "当前任务已结束，请直接发送消息"
+    },
+    {
+      "name": "agent_the_pending_message_belongs_to_a_previous_task_cancel_213",
+      "value": "待确认消息属于之前的任务，请先取消后重新发送"
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_whether_the_message_214",
+      "value": "远端未能确认消息是否已加入队列"
+    },
+    {
+      "name": "agent_this_message_was_already_processed_refresh_to_view_it_215",
+      "value": "该消息已处理，请刷新后查看"
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_cancellation_reconnect_to_216",
+      "value": "远端未能确认取消结果，请重连同步"
+    },
+    {
+      "name": "agent_invalid_workspace_operation_217",
+      "value": "工作区操作无效"
+    },
+    {
+      "name": "agent_wait_for_the_current_task_to_finish_218",
+      "value": "请等待当前任务结束"
+    },
+    {
+      "name": "agent_connection_changed_reconnect_to_confirm_workspace_state_219",
+      "value": "连接已变化，请重连确认工作区状态"
+    },
+    {
+      "name": "agent_compact_context_after_the_current_task_finishes_220",
+      "value": "请在当前任务结束后整理上下文"
+    },
+    {
+      "name": "agent_configure_a_model_provider_first_221",
+      "value": "请先配置模型供应商"
+    },
+    {
+      "name": "agent_the_selected_model_is_unavailable_select_another_model_222",
+      "value": "所选模型已不可用，请重新选择"
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_whether_the_operation_223",
+      "value": "远端未能确认操作是否开始，请重连同步"
+    },
+    {
+      "name": "agent_the_remote_agent_does_not_support_branch_recovery_yet_224",
+      "value": "远端暂不支持恢复分支，请更新远端组件"
+    },
+    {
+      "name": "agent_remote_branch_context_is_incomplete_reconnect_to_recover_it_225",
+      "value": "远端分支上下文不完整，请重连恢复"
+    },
+    {
+      "name": "agent_create_a_branch_after_the_current_task_finishes_226",
+      "value": "请在当前任务结束后创建分支"
+    },
+    {
+      "name": "agent_a_session_branch_must_keep_the_current_project_and_227",
+      "value": "会话分支必须保留当前项目和工作目录"
+    },
+    {
+      "name": "agent_this_user_message_no_longer_exists_refresh_and_try_228",
+      "value": "该用户消息已不存在，请刷新后重试"
+    },
+    {
+      "name": "agent_the_target_session_already_exists_restore_the_existing_branch_229",
+      "value": "目标会话已存在，请恢复已有分支"
+    },
+    {
+      "name": "agent_this_model_provider_is_not_supported_yet_select_another_230",
+      "value": "此模型供应商暂不支持，请在设置中重新选择"
+    },
+    {
+      "name": "agent_this_service_does_not_support_model_list_verification_after_231",
+      "value": "此服务暂不提供模型列表验证；保存后可直接用于任务，不会自动发送生成请求"
+    },
+    {
+      "name": "agent_open_a_project_session_and_connect_its_remote_agent_232",
+      "value": "请先进入一个项目会话并连接远端 Agent，再验证账号"
+    },
+    {
+      "name": "agent_connect_the_current_project_s_remote_agent_before_verifying_233",
+      "value": "请先连接当前项目的远端 Agent，再验证账号"
+    },
+    {
+      "name": "agent_disconnected_234",
+      "value": "已断开连接"
+    },
+    {
+      "name": "agent_remote_tasks_continue_running_reconnect_to_sync_results_235",
+      "value": "远端任务继续执行，重新连接可同步结果"
+    },
+    {
+      "name": "agent_this_session_has_running_or_unconfirmed_operations_restore_it_236",
+      "value": "此会话仍在执行或有待确认操作，请先恢复会话并处理完成"
+    },
+    {
+      "name": "agent_remote_deletion_was_not_confirmed_phone_records_are_preserved_237",
+      "value": "远程未确认删除，手机记录已保留，请重试"
+    },
+    {
+      "name": "agent_restore_and_reconnect_this_session_to_confirm_remote_task_238",
+      "value": "请先恢复并重连此会话，确认远端任务状态后再清理历史"
+    },
+    {
+      "name": "agent_this_session_has_running_or_unconfirmed_tasks_resolve_them_239",
+      "value": "此会话仍有执行中或待确认的任务，请先处理完成再清理历史"
+    },
+    {
+      "name": "agent_this_session_has_running_or_unconfirmed_operations_resolve_them_240",
+      "value": "此会话仍在执行或有待确认操作，请先处理完成"
+    },
+    {
+      "name": "agent_local_agent_records_are_too_large_241",
+      "value": "Agent 本地记录过大"
+    },
+    {
+      "name": "agent_local_agent_records_are_damaged_the_original_file_is_242",
+      "value": "Agent 本地记录损坏，原文件已保留"
+    },
+    {
+      "name": "agent_local_agent_records_are_damaged_or_contain_unsupported_model_243",
+      "value": "Agent 本地记录损坏或含不支持的模型供应商，原文件已保留"
+    },
+    {
+      "name": "agent_invalid_local_agent_send_record_244",
+      "value": "Agent 本地发送记录无效"
+    },
+    {
+      "name": "agent_invalid_local_agent_session_id_245",
+      "value": "Agent 本地会话标识无效"
+    },
+    {
+      "name": "agent_maximum_number_of_local_agent_sessions_reached_246",
+      "value": "Agent 本地会话数量已达上限"
+    },
+    {
+      "name": "agent_local_agent_storage_is_full_247",
+      "value": "Agent 本地记录空间已满"
+    },
+    {
+      "name": "agent_agent_send_record_was_not_saved_248",
+      "value": "Agent 发送记录未保存"
+    },
+    {
+      "name": "agent_conflicting_remote_history_message_ids_sync_again_249",
+      "value": "远端历史消息标识冲突，需要重新同步"
+    },
+    {
+      "name": "agent_a_gap_was_detected_in_remote_events_sync_again_250",
+      "value": "远端事件存在缺口，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_event_content_sync_again_251",
+      "value": "远端事件内容无效，需要重新同步"
+    },
+    {
+      "name": "agent_remote_run_ids_do_not_match_sync_again_252",
+      "value": "远端运行标识不一致，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_title_253",
+      "value": "远端标题无效"
+    },
+    {
+      "name": "agent_invalid_remote_workspace_data_254",
+      "value": "远端工作区数据无效"
+    },
+    {
+      "name": "agent_invalid_remote_task_content_sync_again_255",
+      "value": "远端任务内容无效，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_history_page_sync_again_256",
+      "value": "远端历史页面无效，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_message_queue_sync_again_257",
+      "value": "远端消息队列无效，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_usage_data_sync_again_258",
+      "value": "远端用量无效，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_task_state_sync_again_259",
+      "value": "远端任务状态无效，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_follow_up_message_sync_again_260",
+      "value": "远端补充消息无效，需要重新同步"
+    },
+    {
+      "name": "agent_conflicting_remote_follow_up_message_ids_sync_again_261",
+      "value": "远端补充消息标识冲突，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_context_id_sync_again_262",
+      "value": "远端上下文标识无效，需要重新同步"
+    },
+    {
+      "name": "agent_conflicting_remote_context_ids_sync_again_263",
+      "value": "远端上下文标识冲突，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_message_content_sync_again_264",
+      "value": "远端消息内容无效，需要重新同步"
+    },
+    {
+      "name": "agent_conflicting_remote_message_ids_sync_again_265",
+      "value": "远端消息标识冲突，需要重新同步"
+    },
+    {
+      "name": "agent_conflicting_remote_message_block_ids_sync_again_266",
+      "value": "远端消息块标识冲突，需要重新同步"
+    },
+    {
+      "name": "agent_invalid_remote_tool_content_sync_again_267",
+      "value": "远端工具内容无效，需要重新同步"
+    },
+    {
+      "name": "agent_conflicting_remote_tool_ids_sync_again_268",
+      "value": "远端工具标识冲突，需要重新同步"
+    },
+    {
+      "name": "agent_remote_execution_interrupted_269",
+      "value": "远端执行中断"
+    },
+    {
+      "name": "agent_remote_event_type_is_no_longer_supported_sync_again_270",
+      "value": "远端事件类型不再支持，需要重新同步"
+    },
+    {
+      "name": "agent_editing_271",
+      "value": "正在修改"
+    },
+    {
+      "name": "agent_verifying_272",
+      "value": "正在验证"
+    },
+    {
+      "name": "agent_waiting_to_merge_273",
+      "value": "等待合入"
+    },
+    {
+      "name": "agent_merging_274",
+      "value": "正在合入"
+    },
+    {
+      "name": "agent_repairing_275",
+      "value": "正在修复"
+    },
+    {
+      "name": "agent_reverted_276",
+      "value": "已撤销"
+    },
+    {
+      "name": "agent_merged_277",
+      "value": "已合入"
+    },
+    {
+      "name": "agent_awaiting_review_278",
+      "value": "待审核"
+    },
+    {
+      "name": "agent_needs_attention_279",
+      "value": "待处理"
+    },
+    {
+      "name": "agent_isolated_workspace_280",
+      "value": "独立工作区"
+    },
+    {
+      "name": "agent_model_service_file_is_too_large_281",
+      "value": "模型服务文件过大"
+    },
+    {
+      "name": "agent_model_service_storage_is_full_282",
+      "value": "模型服务存储空间已满"
+    },
+    {
+      "name": "agent_could_not_write_account_configuration_283",
+      "value": "账号配置未能写入"
+    },
+    {
+      "name": "agent_invalid_remote_path_284",
+      "value": "远端路径无效"
+    },
+    {
+      "name": "agent_could_not_identify_the_remote_system_286",
+      "value": "无法识别远端系统"
+    },
+    {
+      "name": "agent_invalid_remote_home_directory_287",
+      "value": "远端用户目录无效"
+    },
+    {
+      "name": "agent_invalid_remote_release_manifest_288",
+      "value": "远端发布清单无效"
+    },
+    {
+      "name": "agent_invalid_remote_component_checksum_information_289",
+      "value": "远端组件校验信息无效"
+    },
+    {
+      "name": "agent_invalid_remote_component_download_source_290",
+      "value": "远端组件下载源无效"
+    },
+    {
+      "name": "agent_could_not_confirm_the_remote_resume_offset_298",
+      "value": "无法确认远端续传位置"
+    },
+    {
+      "name": "agent_unexpected_remote_resume_file_size_299",
+      "value": "远端续传文件大小异常"
+    },
+    {
+      "name": "agent_resuming_transfer_304",
+      "value": "正在从断点继续传输"
+    },
+    {
+      "name": "agent_calculating_transfer_speed_305",
+      "value": "正在计算传输速度"
+    },
+    {
+      "name": "agent_this_package_is_missing_the_remote_runtime_manifest_use_306",
+      "value": "此安装包缺少远端运行组件清单，请使用完整构建"
+    },
+    {
+      "name": "agent_connection_paused_it_will_continue_when_you_return_to_307",
+      "value": "连接已暂停，返回 App 后自动继续"
+    },
+    {
+      "name": "agent_remote_setup_timed_out_it_will_continue_after_reconnecting_308",
+      "value": "准备远端环境超时，将在重连后继续"
+    },
+    {
+      "name": "agent_the_phone_runtime_cache_is_incomplete_try_again_311",
+      "value": "手机运行包缓存不完整，请重试"
+    },
+    {
+      "name": "agent_server_download_failed_preparing_transfer_through_the_phone_cache_312",
+      "value": "服务器下载失败，正在准备手机缓存中转"
+    },
+    {
+      "name": "agent_resuming_component_transfer_313",
+      "value": "正在恢复组件传输"
+    },
+    {
+      "name": "agent_connecting_component_transfer_channel_314",
+      "value": "正在连接组件传输通道"
+    },
+    {
+      "name": "agent_component_upload_failed_it_will_resume_after_reconnecting_315",
+      "value": "上传组件失败，重连后将继续传输"
+    },
+    {
+      "name": "agent_checking_remote_environment_316",
+      "value": "正在检查远端环境"
+    },
+    {
+      "name": "agent_downloading_remote_components_on_the_server_317",
+      "value": "正在由服务器下载远端组件"
+    },
+    {
+      "name": "agent_could_not_confirm_server_download_results_reconnect_318",
+      "value": "无法确认服务器运行包下载结果，请重连"
+    },
+    {
+      "name": "agent_verifying_and_installing_components_319",
+      "value": "正在校验并安装组件"
+    },
+    {
+      "name": "agent_starting_agent_320",
+      "value": "正在启动 Agent"
+    },
+    {
+      "name": "agent_cache_write_incomplete_321",
+      "value": "缓存写入未完成"
+    },
+    {
+      "name": "agent_invalid_runtime_download_url_322",
+      "value": "运行包下载地址无效"
+    },
+    {
+      "name": "agent_invalid_runtime_resume_response_323",
+      "value": "运行包续传响应无效"
+    },
+    {
+      "name": "agent_runtime_cache_path_is_not_a_directory_check_phone_324",
+      "value": "运行包缓存位置不是目录，请检查手机存储"
+    },
+    {
+      "name": "agent_verifying_phone_cache_325",
+      "value": "正在校验手机缓存"
+    },
+    {
+      "name": "agent_runtime_download_or_verification_failed_check_the_phone_network_326",
+      "value": "运行包下载或校验失败，请检查手机网络、代理和剩余空间后重试"
+    },
+    {
+      "name": "agent_reusing_phone_runtime_cache_327",
+      "value": "正在复用手机运行包缓存"
+    },
+    {
+      "name": "agent_runtime_package_exceeds_the_manifest_size_328",
+      "value": "运行包超过清单大小"
+    },
+    {
+      "name": "agent_could_not_write_runtime_cache_329",
+      "value": "运行包缓存写入失败"
+    },
+    {
+      "name": "agent_too_many_runtime_download_redirects_331",
+      "value": "运行包下载跳转过多"
+    },
+    {
+      "name": "agent_invalid_runtime_download_redirect_332",
+      "value": "运行包下载跳转无效"
+    },
+    {
+      "name": "agent_the_runtime_package_must_be_downloaded_again_333",
+      "value": "运行包需要重新下载"
+    },
+    {
+      "name": "agent_runtime_download_incomplete_334",
+      "value": "运行包下载未完成"
+    },
+    {
+      "name": "agent_invalid_transfer_record_id_335",
+      "value": "传输记录标识无效"
+    },
+    {
+      "name": "agent_transfer_recovery_record_is_too_large_336",
+      "value": "传输恢复记录过大"
+    },
+    {
+      "name": "agent_could_not_write_transfer_record_337",
+      "value": "传输记录写入失败"
+    },
+    {
+      "name": "agent_codex_authorization_is_no_longer_valid_sign_in_again_341",
+      "value": "Codex 登录已失效，请重新登录"
+    },
+    {
+      "name": "agent_chatgpt_authorization_is_no_longer_valid_sign_in_again_342",
+      "value": "ChatGPT 登录已失效，请重新登录"
+    },
+    {
+      "name": "agent_invalid_chatgpt_request_343",
+      "value": "ChatGPT 请求无效"
+    },
+    {
+      "name": "agent_this_chatgpt_account_cannot_use_the_selected_model_344",
+      "value": "当前 ChatGPT 账号不可使用此模型"
+    },
+    {
+      "name": "agent_model_request_does_not_match_the_service_configuration_345",
+      "value": "模型请求不符合当前服务配置"
+    },
+    {
+      "name": "agent_invalid_model_request_headers_346",
+      "value": "模型请求头无效"
+    },
+    {
+      "name": "agent_invalid_session_credential_reference_in_codex_request_347",
+      "value": "Codex 请求的会话凭据引用无效"
+    },
+    {
+      "name": "agent_the_account_for_this_codex_request_changed_send_again_348",
+      "value": "Codex 请求的账号已改变，请重新发送"
+    },
+    {
+      "name": "agent_codex_credential_references_can_only_be_used_in_authorization_349",
+      "value": "Codex 凭据引用只能用于授权请求头"
+    },
+    {
+      "name": "agent_model_request_is_missing_a_credential_reference_350",
+      "value": "模型请求缺少凭据引用"
+    },
+    {
+      "name": "agent_model_response_exceeds_the_size_limit_351",
+      "value": "模型响应超过大小限制"
+    },
+    {
+      "name": "agent_cannot_connect_to_the_model_service_from_this_phone_352",
+      "value": "手机无法连接模型服务，请检查网络、代理和服务地址"
+    },
+    {
+      "name": "agent_local_proxy_setup_failed_check_network_proxy_configuration_in_353",
+      "value": "本机代理准备失败，请在设置中检查网络代理配置"
+    },
+    {
+      "name": "agent_could_not_save_background_progress_354",
+      "value": "后台进度保存失败"
+    },
+    {
+      "name": "agent_select_a_model_service_again_before_restoring_the_task_355",
+      "value": "恢复任务前请重新选择模型服务"
+    },
+    {
+      "name": "agent_on_device_agent_is_not_initialized_356",
+      "value": "手机 Agent 尚未初始化"
+    },
+    {
+      "name": "agent_on_device_engine_disconnected_try_again_357",
+      "value": "手机引擎已断开，请重试"
+    },
+    {
+      "name": "agent_this_is_not_a_global_session_358",
+      "value": "此会话不是全局会话"
+    },
+    {
+      "name": "agent_global_session_context_is_missing_existing_chat_history_is_359",
+      "value": "全局会话上下文文件缺失，已有聊天记录已保留，请新建会话"
+    },
+    {
+      "name": "agent_loading_session_360",
+      "value": "正在读取会话"
+    },
+    {
+      "name": "agent_stopping_361",
+      "value": "正在停止"
+    },
+    {
+      "name": "agent_saving_background_progress_362",
+      "value": "正在保存后台进度"
+    },
+    {
+      "name": "agent_recovery_blocked_check_the_reason_363",
+      "value": "恢复受阻，请查看原因"
+    },
+    {
+      "name": "agent_restoring_task_364",
+      "value": "正在恢复任务"
+    },
+    {
+      "name": "agent_paused_return_to_the_app_to_continue_365",
+      "value": "已暂停，返回 App 后继续"
+    },
+    {
+      "name": "agent_running_on_device_366",
+      "value": "正在手机执行"
+    },
+    {
+      "name": "agent_running_in_background_367",
+      "value": "正在后台执行"
+    },
+    {
+      "name": "agent_on_device_agent_ready_368",
+      "value": "手机 Agent 已就绪"
+    },
+    {
+      "name": "agent_preparing_on_device_agent_369",
+      "value": "正在准备手机 Agent"
+    },
+    {
+      "name": "agent_on_device_agent_is_not_ready_try_again_later_370",
+      "value": "手机 Agent 尚未就绪，请稍后重试"
+    },
+    {
+      "name": "agent_global_session_is_not_open_371",
+      "value": "全局会话未打开"
+    },
+    {
+      "name": "agent_the_previous_task_did_not_finish_check_execution_history_372",
+      "value": "上次任务未完成，请查看执行记录"
+    },
+    {
+      "name": "agent_on_device_engine_changed_try_again_373",
+      "value": "手机引擎已变化，请重试"
+    },
+    {
+      "name": "agent_session_storage_is_busy_try_again_later_374",
+      "value": "会话正在读写，请稍后重试"
+    },
+    {
+      "name": "agent_loading_session_timed_out_try_again_375",
+      "value": "读取会话超时，请重试"
+    },
+    {
+      "name": "agent_could_not_load_session_376",
+      "value": "会话读取失败"
+    },
+    {
+      "name": "agent_session_display_records_are_too_large_377",
+      "value": "会话显示记录过大"
+    },
+    {
+      "name": "agent_invalid_session_display_records_378",
+      "value": "会话显示记录无效"
+    },
+    {
+      "name": "agent_session_navigation_changed_try_again_379",
+      "value": "会话导航已变化，请重试"
+    },
+    {
+      "name": "agent_invalid_image_location_380",
+      "value": "图片读取位置无效"
+    },
+    {
+      "name": "agent_invalid_image_content_response_381",
+      "value": "图片内容响应无效"
+    },
+    {
+      "name": "agent_open_agentgo_in_the_foreground_before_generating_a_title_382",
+      "value": "请在前台打开 AgentGo 后生成标题"
+    },
+    {
+      "name": "agent_generating_title_383",
+      "value": "标题正在生成"
+    },
+    {
+      "name": "agent_select_an_available_on_device_model_first_384",
+      "value": "请先选择可用的手机模型"
+    },
+    {
+      "name": "agent_naming_canceled_385",
+      "value": "命名已取消"
+    },
+    {
+      "name": "agent_model_configuration_updated_386",
+      "value": "模型配置已更新"
+    },
+    {
+      "name": "agent_title_request_incomplete_387",
+      "value": "标题请求未完成"
+    },
+    {
+      "name": "agent_this_model_service_does_not_support_on_device_execution_388",
+      "value": "该模型服务暂不支持手机执行"
+    },
+    {
+      "name": "agent_this_provider_does_not_support_the_selected_model_389",
+      "value": "该供应商不支持此模型"
+    },
+    {
+      "name": "agent_the_session_is_running_wait_for_it_to_finish_390",
+      "value": "会话执行中，请结束后再操作"
+    },
+    {
+      "name": "agent_the_session_is_paused_resume_or_stop_it_first_391",
+      "value": "会话已暂停，请先恢复或停止后再操作"
+    },
+    {
+      "name": "agent_the_previous_task_has_not_ended_stop_it_first_392",
+      "value": "上次任务尚未结束，请先停止"
+    },
+    {
+      "name": "agent_open_an_unarchived_global_session_in_the_foreground_393",
+      "value": "请在前台打开未归档的全局会话"
+    },
+    {
+      "name": "agent_message_is_too_long_split_it_into_smaller_messages_394",
+      "value": "消息过长，请分段发送"
+    },
+    {
+      "name": "agent_on_device_agent_is_not_ready_395",
+      "value": "手机 Agent 尚未就绪"
+    },
+    {
+      "name": "agent_select_a_model_service_for_this_session_first_396",
+      "value": "请先为此会话选择模型服务"
+    },
+    {
+      "name": "agent_configure_and_select_a_model_service_supported_on_this_397",
+      "value": "请先配置并选择可在手机使用的模型服务"
+    },
+    {
+      "name": "agent_sending_paused_return_to_the_app_and_try_again_398",
+      "value": "已暂停发送，请返回 App 后重试"
+    },
+    {
+      "name": "agent_select_a_model_again_399",
+      "value": "请重新选择模型"
+    },
+    {
+      "name": "agent_could_not_save_stop_state_check_available_storage_400",
+      "value": "停止状态保存失败，请检查存储空间"
+    },
+    {
+      "name": "agent_on_device_execution_stopped_401",
+      "value": "手机执行已停止"
+    },
+    {
+      "name": "agent_on_device_execution_stopped_query_results_for_any_unconfirmed_402",
+      "value": "手机执行已停止；未确认的操作请先查询结果"
+    },
+    {
+      "name": "agent_execution_stopped_but_history_could_not_be_saved_check_403",
+      "value": "执行已停止，但历史保存失败，请检查存储空间"
+    },
+    {
+      "name": "agent_invalid_message_edit_confirmation_404",
+      "value": "编辑消息确认无效"
+    },
+    {
+      "name": "agent_invalid_edited_history_405",
+      "value": "编辑后的历史无效"
+    },
+    {
+      "name": "agent_invalid_operation_receipt_id_406",
+      "value": "操作回执标识无效"
+    },
+    {
+      "name": "agent_invalid_mcp_receipt_407",
+      "value": "MCP 回执无效"
+    },
+    {
+      "name": "agent_execution_stopped_408",
+      "value": "执行已停止"
+    },
+    {
+      "name": "agent_an_execution_receipt_already_exists_for_this_mcp_tool_409",
+      "value": "MCP 工具已有执行回执，请查询结果，不可重复执行"
+    },
+    {
+      "name": "agent_invalid_mcp_result_410",
+      "value": "MCP 结果无效"
+    },
+    {
+      "name": "agent_invalid_app_tool_request_411",
+      "value": "App 工具请求无效"
+    },
+    {
+      "name": "agent_the_result_of_this_operation_is_unconfirmed_query_it_412",
+      "value": "此操作结果未确认，请先查询，不可重复执行"
+    },
+    {
+      "name": "agent_tool_execution_failed_413",
+      "value": "工具执行失败"
+    },
+    {
+      "name": "agent_tool_result_is_too_large_narrow_the_query_and_414",
+      "value": "工具结果过大，请缩小查询范围后重试"
+    },
+    {
+      "name": "agent_model_configuration_changed_send_again_415",
+      "value": "模型配置已更改，请重新发送"
+    },
+    {
+      "name": "agent_on_device_agent_operation_failed_416",
+      "value": "手机 Agent 操作失败"
+    },
+    {
+      "name": "agent_invalid_global_session_id_417",
+      "value": "全局会话标识无效"
+    },
+    {
+      "name": "agent_global_session_records_are_too_large_the_original_file_418",
+      "value": "全局会话记录过大，原文件已保留"
+    },
+    {
+      "name": "agent_could_not_read_global_session_records_the_original_file_419",
+      "value": "全局会话记录无法读取，原文件已保留"
+    },
+    {
+      "name": "agent_global_session_context_is_too_large_create_a_new_420",
+      "value": "全局会话上下文过大，请新建会话"
+    },
+    {
+      "name": "agent_global_session_records_were_not_saved_421",
+      "value": "全局会话记录未保存"
+    },
+    {
+      "name": "agent_invalid_database_session_id_422",
+      "value": "数据库会话标识无效"
+    },
+    {
+      "name": "agent_session_storage_is_still_in_use_423",
+      "value": "会话存储仍在使用"
+    },
+    {
+      "name": "agent_invalid_database_parameters_424",
+      "value": "数据库参数无效"
+    },
+    {
+      "name": "agent_on_device_agent_requires_harmonyos_api_14_or_later_425",
+      "value": "手机 Agent 需要 HarmonyOS API 14 或更新版本"
+    },
+    {
+      "name": "agent_session_storage_is_still_held_by_the_previous_execution_426",
+      "value": "会话存储仍由上一执行引擎持有"
+    },
+    {
+      "name": "agent_database_query_failed_existing_records_are_preserved_427",
+      "value": "数据库查询失败，已有记录已保留"
+    },
+    {
+      "name": "agent_session_execution_database_is_missing_existing_records_are_preserved_428",
+      "value": "会话执行数据库缺失，已有记录已保留，请新建会话"
+    },
+    {
+      "name": "agent_database_execution_engine_is_no_longer_valid_429",
+      "value": "数据库执行引擎已失效"
+    },
+    {
+      "name": "agent_database_transaction_already_exists_or_has_an_invalid_id_430",
+      "value": "数据库事务已存在或标识无效"
+    },
+    {
+      "name": "agent_database_transaction_is_no_longer_valid_431",
+      "value": "数据库事务已失效"
+    },
+    {
+      "name": "agent_database_transaction_has_not_started_432",
+      "value": "数据库事务未开始"
+    },
+    {
+      "name": "agent_invalid_database_request_433",
+      "value": "数据库请求无效"
+    },
+    {
+      "name": "agent_unsupported_database_operation_434",
+      "value": "数据库操作不支持"
+    },
+    {
+      "name": "agent_unsupported_database_column_type_435",
+      "value": "数据库列类型不支持"
+    },
+    {
+      "name": "agent_image_is_too_large_436",
+      "value": "图片过大"
+    },
+    {
+      "name": "agent_invalid_image_dimensions_437",
+      "value": "图片尺寸无效"
+    },
+    {
+      "name": "agent_thumbnail_is_too_large_438",
+      "value": "缩略图过大"
+    },
+    {
+      "name": "agent_chatgpt_identity_verification_failed_sign_in_again_439",
+      "value": "ChatGPT 身份校验未通过，请重新登录"
+    },
+    {
+      "name": "agent_invalid_openai_public_key_440",
+      "value": "OpenAI 公钥无效"
+    },
+    {
+      "name": "agent_invalid_sign_in_callback_url_441",
+      "value": "登录回调地址无效"
+    },
+    {
+      "name": "agent_duplicate_sign_in_callback_parameters_442",
+      "value": "登录回调参数重复"
+    },
+    {
+      "name": "agent_the_callback_does_not_belong_to_this_authorization_try_443",
+      "value": "登录回调不属于此次授权，请重试"
+    },
+    {
+      "name": "agent_preparing_secure_sign_in_444",
+      "value": "正在准备安全登录"
+    },
+    {
+      "name": "agent_complete_authorization_in_the_system_browser_then_return_to_445",
+      "value": "在系统浏览器中完成授权，然后返回 AgentGo"
+    },
+    {
+      "name": "agent_chatgpt_plan_authorization_was_not_granted_you_can_sign_446",
+      "value": "未同意 ChatGPT 计划使用授权，可重新登录"
+    },
+    {
+      "name": "agent_chatgpt_sign_in_incomplete_try_again_447",
+      "value": "ChatGPT 登录未完成，请重试"
+    },
+    {
+      "name": "agent_chatgpt_registration_is_incomplete_or_does_not_match_sign_448",
+      "value": "ChatGPT 注册信息不完整或不匹配，请重新登录"
+    },
+    {
+      "name": "agent_verifying_identity_and_available_models_449",
+      "value": "正在验证身份与可用模型"
+    },
+    {
+      "name": "agent_chatgpt_authorization_exchange_failed_sign_in_again_450",
+      "value": "ChatGPT 授权交换失败，请重新登录"
+    },
+    {
+      "name": "agent_chatgpt_did_not_return_an_identity_token_451",
+      "value": "ChatGPT 未返回身份凭证"
+    },
+    {
+      "name": "agent_the_returned_account_does_not_match_the_selected_account_452",
+      "value": "返回账号与当前选择不符，原授权已保留"
+    },
+    {
+      "name": "agent_connected_to_chatgpt_453",
+      "value": "已连接 ChatGPT"
+    },
+    {
+      "name": "agent_chatgpt_sign_in_failed_454",
+      "value": "ChatGPT 登录失败"
+    },
+    {
+      "name": "agent_chatgpt_returned_an_invalid_authorization_response_455",
+      "value": "ChatGPT 返回无效的授权响应"
+    },
+    {
+      "name": "agent_chatgpt_plan_access_was_not_granted_authorize_again_456",
+      "value": "未获准使用 ChatGPT 计划，请重新授权"
+    },
+    {
+      "name": "agent_chatgpt_returned_invalid_credentials_or_expiry_information_457",
+      "value": "ChatGPT 返回的凭据或有效期无效"
+    },
+    {
+      "name": "agent_could_not_read_available_chatgpt_models_check_subscription_permissions_458",
+      "value": "无法读取 ChatGPT 可用模型，请检查订阅权限后重试"
+    },
+    {
+      "name": "agent_invalid_chatgpt_model_list_459",
+      "value": "ChatGPT 模型列表无效"
+    },
+    {
+      "name": "agent_no_available_models_were_provided_for_this_chatgpt_account_460",
+      "value": "此 ChatGPT 账号暂未提供可用模型"
+    },
+    {
+      "name": "agent_chatgpt_authorization_does_not_belong_to_this_device_sign_461",
+      "value": "ChatGPT 授权不属于此设备，请重新登录"
+    },
+    {
+      "name": "agent_chatgpt_authorization_refresh_failed_sign_in_again_462",
+      "value": "ChatGPT 授权刷新失败，请重新登录"
+    },
+    {
+      "name": "agent_chatgpt_account_does_not_match_sign_in_again_463",
+      "value": "ChatGPT 账号不匹配，请重新登录"
+    },
+    {
+      "name": "agent_getting_sign_in_code_464",
+      "value": "正在获取登录码…"
+    },
+    {
+      "name": "agent_invalid_sign_in_code_response_467",
+      "value": "登录码响应无效"
+    },
+    {
+      "name": "agent_sign_in_and_enter_the_device_code_in_your_468",
+      "value": "请在浏览器登录并输入设备码，完成后返回 AgentGo"
+    },
+    {
+      "name": "agent_could_not_get_a_codex_sign_in_code_check_469",
+      "value": "无法获取 Codex 登录码，请检查网络与代理，并确认账号允许设备码登录"
+    },
+    {
+      "name": "agent_sign_in_confirmed_saving_securely_470",
+      "value": "登录已确认，正在安全保存…"
+    },
+    {
+      "name": "agent_signed_in_to_codex_access_is_limited_to_this_471",
+      "value": "Codex 已登录，默认仅在本机使用"
+    },
+    {
+      "name": "agent_sign_in_code_expired_request_a_new_one_472",
+      "value": "登录码已过期，请重新获取"
+    },
+    {
+      "name": "agent_codex_sign_in_incomplete_try_again_if_authorization_was_473",
+      "value": "Codex 登录未完成，请重试；若已拒绝授权，请重新发起登录"
+    },
+    {
+      "name": "agent_codex_authorization_expired_or_could_not_be_refreshed_sign_474",
+      "value": "Codex 登录已失效或刷新失败，请重新登录"
+    },
+    {
+      "name": "agent_invalid_codex_sign_in_response_sign_in_again_475",
+      "value": "Codex 登录响应无效，请重新登录"
+    },
+    {
+      "name": "agent_could_not_refresh_codex_authorization_check_the_network_or_476",
+      "value": "Codex 登录刷新失败，请检查网络或重新登录"
+    },
+    {
+      "name": "agent_invalid_sign_in_credential_reference_477",
+      "value": "登录凭据引用无效"
+    },
+    {
+      "name": "agent_sign_in_credentials_are_no_longer_valid_sign_in_478",
+      "value": "登录凭据已失效，请重新登录"
+    },
+    {
+      "name": "agent_invalid_sign_in_credential_file_479",
+      "value": "登录凭据文件无效"
+    },
+    {
+      "name": "agent_could_not_read_sign_in_credentials_sign_in_again_480",
+      "value": "登录凭据无法读取，请重新登录"
+    },
+    {
+      "name": "agent_sign_in_credential_reference_already_exists_481",
+      "value": "登录凭据引用已存在"
+    },
+    {
+      "name": "agent_model_sign_in_482",
+      "value": "模型登录"
+    },
+    {
+      "name": "agent_could_not_save_sign_in_credentials_483",
+      "value": "登录凭据保存失败"
+    },
+    {
+      "name": "agent_could_not_save_sign_in_credentials_try_again_484",
+      "value": "登录凭据保存失败，请重试"
+    },
+    {
+      "name": "agent_invalid_chatgpt_identity_token_485",
+      "value": "ChatGPT 身份凭证无效"
+    },
+    {
+      "name": "agent_invalid_chatgpt_device_id_check_app_data_486",
+      "value": "ChatGPT 设备标识无效，请检查应用数据"
+    },
+    {
+      "name": "agent_chatgpt_identity_signature_verification_failed_check_the_network_and_487",
+      "value": "ChatGPT 身份签名校验失败，请检查网络和设备时间后重试"
+    },
+    {
+      "name": "agent_sign_in_callback_closed_try_again_488",
+      "value": "登录回调已关闭，请重试"
+    },
+    {
+      "name": "agent_could_not_start_the_local_sign_in_callback_try_489",
+      "value": "无法启动本机登录回调，请重试"
+    },
+    {
+      "name": "agent_invalid_sign_in_request_490",
+      "value": "登录请求无效"
+    },
+    {
+      "name": "agent_invalid_sign_in_credentials_sign_in_again_494",
+      "value": "登录凭据无效，请重新登录"
+    },
+    {
+      "name": "agent_invalid_chatgpt_registration_sign_in_again_495",
+      "value": "ChatGPT 注册信息无效，请重新登录"
+    },
+    {
+      "name": "agent_enter_field",
+      "value": "请填写%1$s"
+    },
+    {
+      "name": "agent_invalid_field_format",
+      "value": "%1$s格式无效"
+    },
+    {
+      "name": "agent_channel_closed_code",
+      "value": "远端 Agent 通道已关闭（退出码 %1$d）"
+    },
+    {
+      "name": "agent_running_tool",
+      "value": "正在执行 %1$s"
+    },
+    {
+      "name": "agent_tool_failed",
+      "value": "失败：%1$s"
+    },
+    {
+      "name": "agent_tool_completed",
+      "value": "完成：%1$s"
+    },
+    {
+      "name": "agent_unsupported_platform",
+      "value": "第一版远端环境支持 Apple 芯片 Mac 和 Linux x64；当前系统为 %1$s %2$s"
+    },
+    {
+      "name": "agent_missing_platform_runtime",
+      "value": "此安装包没有包含 %1$s 运行组件"
+    },
+    {
+      "name": "agent_minutes_seconds",
+      "value": "%1$d分%2$d秒"
+    },
+    {
+      "name": "agent_seconds",
+      "value": "%1$d秒"
+    },
+    {
+      "name": "agent_upload_progress",
+      "value": "传输远端组件 %1$d%% · %2$s\n%3$s"
+    },
+    {
+      "name": "agent_speed_eta",
+      "value": "%1$s · 预计剩余 %2$s"
+    },
+    {
+      "name": "agent_setup_failed_detail",
+      "value": "远端环境准备失败：%1$s"
+    },
+    {
+      "name": "agent_exit_code",
+      "value": "退出码 %1$d"
+    },
+    {
+      "name": "agent_download_progress",
+      "value": "手机下载运行包 %1$d%% · %2$s / %3$s MB"
+    },
+    {
+      "name": "agent_http_error_detail",
+      "value": "模型服务返回 HTTP %1$d：%2$s"
+    },
+    {
+      "name": "agent_http_error_chatgpt",
+      "value": "模型服务返回 HTTP %1$d，请检查 ChatGPT 登录状态、可用额度和网络"
+    },
+    {
+      "name": "agent_http_error_api_key",
+      "value": "模型服务返回 HTTP %1$d，请检查 API Key、额度和服务地址"
+    },
+    {
+      "name": "agent_codex_http_error",
+      "value": "Codex 登录服务返回 HTTP %1$d，请检查代理节点后重试"
+    },
+    {
+      "name": "agent_network_error_code",
+      "value": "（网络错误 %1$d）"
+    },
+    {
+      "name": "agent_oauth_connection_failed",
+      "value": "无法连接 OpenAI 登录服务%1$s，请检查网络与代理"
+    }
+  ]
+}

@@ -5,6 +5,8 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 /** Compact trailing status; the owning session button supplies its full accessibility description. */
 @Component
 export struct SessionActivityBadge {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private label(): string { this.appLanguageRevision; return activityLabel(this.state, this.unread); }
   @Prop state: SessionActivityState = 'idle';
   @Prop unread: boolean = false;
   @StorageProp('workbenchForeground') private foreground: boolean = true;
@@ -28,7 +30,7 @@ export struct SessionActivityBadge {
           .color(this.color()).enableLoading(this.foreground)
       } else WorkbenchIcon({ name: this.icon(), iconSize: ComponentMetrics.iconInline,
         strokeWidth: ComponentMetrics.iconStroke, color: this.color() })
-      Text(activityLabel(this.state, this.unread)).fontSize(ComponentMetrics.typeCaption).fontColor(this.color())
+      Text(this.label()).fontSize(ComponentMetrics.typeCaption).fontColor(this.color())
         .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Center)
     }.constraintSize({ maxWidth: ComponentMetrics.touchSize * 2 }).flexShrink(0)
       .accessibilityLevel('no-hide-descendants')

@@ -23,8 +23,8 @@ function sessionsHarness() {
   const views = new Map();
   const snapshot = { sessionId: task.id, status: 'interrupted', messages: [{ id: 'm1', piEntryId: 'entry-1', role: 'user',
     text: 'original message', runId: 'run-1', createdAt: 'today' }], history: { before: 'older', revision: 'rev-1' } };
-  views.set(task.id, { busy: false, connected: true, capabilities: ['session.edit'], queue: [], snapshot });
-  views.set(local.id, { busy: false, connected: true, capabilities: ['session.edit'], queue: [], snapshot: { ...snapshot, sessionId: local.id } });
+  views.set(task.id, { busy: false, connected: true, capabilities: ['session.edit', 'runs.recover'], queue: [], snapshot });
+  views.set(local.id, { busy: false, connected: true, capabilities: ['session.edit', 'runs.recover'], queue: [], snapshot: { ...snapshot, sessionId: local.id } });
   const calls = [];
   const listeners = new Set();
   const runtime = { view: id => views.get(id), open: task => views.get(task.id), connect: async task => calls.push(['connect', task.id]),
@@ -111,11 +111,11 @@ test('retry persists successful-send order even when the current composer is emp
   const workbench = new ApplicationWorkbench({ load: async () => copy(state), save: async () => {} }); await workbench.load();
   const management = new ApplicationManagement({ snapshot: () => workbench.snapshot(), commit: (base, next) => workbench.commit(base, next),
     ready: () => workbench.isReady(), deleteSessions: async () => {} });
-  context.snapshot = () => workbench.snapshot(); context.send = (request, execute) => management.sendAndRemember(request, execute);
+  context.snapshot = () => workbench.snapshot(); context.send = (request, execute) => management.sendAndRemember(request, execute, true);
   await service.execute('retry_session', { sessionId: 'remote-task' }, 'global-task');
   assert.ok(workbench.snapshot().tasks[0].lastSentOrder > 0, 'retry must participate in the same persisted session order as other sends');
   assert.equal(workbench.durableSnapshot().tasks[0].lastSentOrder, workbench.snapshot().tasks[0].lastSentOrder);
-  assert.equal(calls.find(call => call[0] === 'send')[1].draft, 'original message');
+  assert.equal(calls.find(call => call[0] === 'continue')[1].draft, '');
   assert.equal(workbench.snapshot().tasks[0].draft, '');
 });
 
@@ -156,13 +156,13 @@ test('both submission adapters reject self-operations and native input guards be
   assert.equal(calls.some(call => call[0] === 'connect' || call[0] === 'send'), false);
 });
 
-test('retry replaces the latest supported message without overwriting an unrelated draft', async () => {
+test('retry recovers the failed request without overwriting an unrelated draft', async () => {
   const { service, state, calls, views } = sessionsHarness();
   views.get('remote-task').snapshot.messages[0].images = [{ path: '/repo/image.png', mimeType: 'image/png' }];
   await service.execute('retry_session', { sessionId: 'remote-task' }, 'global-task');
-  const send = calls.find(call => call[0] === 'send');
-  assert.equal(send[1].draft, 'original message'); assert.equal(send[3], true); assert.equal(send[6], 'entry-1');
-  assert.equal(send[1].attachments[0].remotePath, '/repo/image.png');
+  const continued = calls.find(call => call[0] === 'continue');
+  assert.equal(continued[1].draft, 'unsent input'); assert.equal(continued[3], 'retry');
+  assert.equal(calls.some(call => call[0] === 'send'), false);
   assert.equal(state.tasks[0].draft, 'unsent input');
   views.get('remote-task').snapshot.history.after = 'newer';
   await assert.rejects(service.retry('remote-task'), /最新历史/);

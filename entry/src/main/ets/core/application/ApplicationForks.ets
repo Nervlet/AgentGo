@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { AgentRuntime } from '../agent/AgentRuntime';
 import { AgentImageInput } from '../agent/AgentProtocol';
@@ -27,20 +28,20 @@ export class ApplicationForks {
   constructor(context: ApplicationForkContext) { this.context = context; }
   busy(sessionId: string): boolean { return this.active.has(sessionId); }
   private task(sessionId: string | undefined): TaskSession {
-    if (!this.context.ready()) throw new Error('工作台尚未就绪');
+    if (!this.context.ready()) throw new Error(localized($r('app.string.application_workbench_is_not_ready')));
     const task = this.context.snapshot().tasks.find((item: TaskSession) => item.id === sessionId);
-    if (!task || task.archived) throw new Error('会话不存在或已归档');
-    if (sessionDeletionPending(task.id, task)) throw new Error('此会话删除未完成，请继续清理');
+    if (!task || task.archived) throw new Error(localized($r('app.string.application_chat_does_not_exist_or_is_archived')));
+    if (sessionDeletionPending(task.id, task)) throw new Error(localized($r('app.string.application_chat_deletion_is_incomplete_continue_cleanup')));
     return task;
   }
   private host(task: TaskSession): HostProfile {
     const host = this.context.snapshot().hosts.find((item: HostProfile) => item.id === task.hostId && !item.removed);
-    if (!host) throw new Error('会话连接已不存在');
+    if (!host) throw new Error(localized($r('app.string.application_chat_connection_no_longer_exists')));
     return host;
   }
   private input(task: TaskSession, sourceId: string = ''): void | Promise<void> {
-    if (sourceId === task.id) throw new Error('当前助手不能修改自身正在执行的会话');
-    if (this.busy(task.id)) throw new Error('分支正在处理，请稍后重试');
+    if (sourceId === task.id) throw new Error(localized($r('app.string.application_the_assistant_cannot_modify_its_own_running_chat')));
+    if (this.busy(task.id)) throw new Error(localized($r('app.string.application_fork_operation_is_in_progress_try_again_later')));
     return this.context.beforeInput(task.id);
   }
   restoreSource(source: TaskSession): TaskSession {
@@ -66,13 +67,13 @@ export class ApplicationForks {
       if (loaded) message = { id: 'agent-' + loaded.id, role: 'user', text: loaded.text, time: loaded.createdAt,
         piEntryId: loaded.piEntryId, images: loaded.images, runId: loaded.runId };
     }
-    if (!message || source.forkDraft || source.status === 'running' || this.busy(source.id)) throw new Error('当前消息暂时不能分叉或编辑');
-    if (!editing && isGlobalTask(source)) throw new Error('手机全局会话暂不支持分叉');
+    if (!message || source.forkDraft || source.status === 'running' || this.busy(source.id)) throw new Error(localized($r('app.string.application_this_message_cannot_be_forked_or_edited_right_now')));
+    if (!editing && isGlobalTask(source)) throw new Error(localized($r('app.string.application_global_phone_chats_do_not_support_forking_yet')));
     const latest = view.snapshot?.messages.filter((item) => item.role === 'user').pop();
     const latestMatches = latest ? latest.piEntryId === message.piEntryId : source.messages.filter((item: ChatMessage) => item.role === 'user').pop()?.id === message.id;
     if (editing && (!message.piEntryId || !latestMatches ||
       view.snapshot?.history?.after || view.busy || view.pendingOperation || !view.capabilities.includes('session.edit')))
-      throw new Error('请在最新历史且任务结束后编辑最新用户消息');
+      throw new Error(localized($r('app.string.application_load_the_latest_history_and_finish_the_task_before_editing_the_la')));
     const preview = copyTaskSession(source);
     preview.forkDraft = { editing: editing || undefined, entryId: editing ? message.piEntryId : undefined,
       messageId: message.id, sourceLabel: source.title, originalDraft: source.draft,
@@ -86,7 +87,7 @@ export class ApplicationForks {
   }
   async cancelPreview(sessionId: string, sourceId: string = ''): Promise<boolean> {
     const source = this.task(sessionId), checked = this.input(source, sourceId); if (checked) await checked;
-    if (this.busy(source.id)) throw new Error('分支正在处理，请稍后重试');
+    if (this.busy(source.id)) throw new Error(localized($r('app.string.application_fork_operation_is_in_progress_try_again_later')));
     if (!source.forkDraft) return false;
     const targetId = source.forkDraft.targetTaskId;
     const target = targetId ? this.context.snapshot().tasks.find((item: TaskSession) => item.id === targetId) : undefined;
@@ -108,7 +109,7 @@ export class ApplicationForks {
   async sendEdited(sessionId: string): Promise<void> {
     const task = this.task(sessionId), checked = this.input(task); if (checked) await checked;
     const entryId = task.forkDraft?.entryId;
-    if (!entryId || !task.forkDraft?.editing || this.busy(task.id)) throw new Error('编辑草稿已变化，请重新打开后重试');
+    if (!entryId || !task.forkDraft?.editing || this.busy(task.id)) throw new Error(localized($r('app.string.application_edit_draft_changed_reopen_it_and_retry')));
     this.active.add(task.id);
     try {
       await this.context.send(task, async (): Promise<void> => {
@@ -137,7 +138,7 @@ export class ApplicationForks {
   }
   async publishTarget(sourceId: string, targetId: string): Promise<void> {
     const source = this.task(sourceId), target = this.task(targetId);
-    if (!source.forkDraft) throw new Error('分支草稿已变化，请重新打开后重试');
+    if (!source.forkDraft) throw new Error(localized($r('app.string.application_fork_draft_changed_reopen_it_and_retry')));
     const restored = this.restoreSource(source), branch = copyTaskSession(target);
     if (branch.forkOrigin?.contextReady !== true) branch.status = 'waiting';
     const base = this.context.snapshot(), next = this.context.snapshot();
@@ -148,13 +149,13 @@ export class ApplicationForks {
   async sendFork(sessionId: string): Promise<void> {
     const source = this.task(sessionId), checked = this.input(source); if (checked) await checked;
     const preview = source.forkDraft;
-    if (!preview || preview.editing || isGlobalTask(source) || this.busy(source.id)) throw new Error('分支草稿已变化，请重新打开后重试');
+    if (!preview || preview.editing || isGlobalTask(source) || this.busy(source.id)) throw new Error(localized($r('app.string.application_fork_draft_changed_reopen_it_and_retry')));
     const state = this.context.snapshot(), host = this.host(source);
     const project = state.projects.find((item: ProjectProfile) => item.id === source.projectId);
     const location = project?.locations.find((item: ProjectLocation) => item.id === source.locationId && !item.retired);
-    if (!project || !location || location.hostId !== source.hostId || location.directory !== source.directory) throw new Error('项目执行地址已变化，请重新打开后重试');
+    if (!project || !location || location.hostId !== source.hostId || location.directory !== source.directory) throw new Error(localized($r('app.string.application_project_execution_location_changed_reopen_it_and_retry')));
     const existing = preview.targetTaskId ? state.tasks.find((item: TaskSession) => item.id === preview.targetTaskId) : undefined;
-    const target = existing ? copyTaskSession(existing) : newProjectTask(project, location, host, (source.title + ' · 分叉').slice(0, 80));
+    const target = existing ? copyTaskSession(existing) : newProjectTask(project, location, host, (localized($r('app.string.application_fork_title'), source.title)).slice(0, 80));
     target.draft = source.draft; target.attachments = source.attachments?.map((file: TaskAttachment) => copyAttachment(file));
     target.forkOrigin = target.forkOrigin ?? { sourceTaskId: source.id, messageId: preview.messageId, contextReady: false };
     let published = false; this.active.add(source.id); this.active.add(target.id);
@@ -191,9 +192,9 @@ export class ApplicationForks {
       await this.preview(args.sessionId!, args.messageId!, args.editing ?? false, sourceId);
       this.context.selectSession?.(args.sessionId!);
       return JSON.stringify({ sessionId: args.sessionId, prepared: true, requiresInteraction: true, sent: false,
-        message: '分支或编辑草稿已保存，请在原生会话页核对后点击发送；尚未创建远程分支或执行消息。' });
+        message: localized($r('app.string.application_the_fork_or_edit_draft_was_saved_review_it_in_the_native_chat_and')) });
     }
-    if (name !== 'cancel_session_fork') throw new Error('未知分支操作');
+    if (name !== 'cancel_session_fork') throw new Error(localized($r('app.string.application_unknown_fork_operation')));
     const retainedTarget = await this.cancelPreview(args.sessionId!, sourceId);
     return JSON.stringify({ sessionId: args.sessionId, cancelled: true, retainedTarget });
   }

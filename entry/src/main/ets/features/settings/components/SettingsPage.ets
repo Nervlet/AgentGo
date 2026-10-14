@@ -1,3 +1,5 @@
+import { GeneralSettingsPage } from './GeneralSettingsPage';
+import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { McpPage } from './McpPage';
 import { TaskCardsPage } from '../../task-status/components/TaskCardsPage';
@@ -24,11 +26,30 @@ import { HostEditor } from './HostEditor';
 import { CredentialsPage } from './CredentialsPage';
 import { AgentAccountsPage } from './AgentAccountsPage';
 import { SettingsSidebar } from './SettingsSidebar';
-import { SettingsPageRoute, SettingsCategory, SETTINGS_GROUPS, SettingsNavigationGroup, SettingsNavigationItem, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
+import { SettingsPageRoute, SettingsCategory, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
 
 /** Owns the stable settings detail tree; routing decisions remain with the workbench. */
 @Component
 export struct SettingsPage {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+  private navigationGroups(): SettingsNavigationGroup[] { this.appLanguageRevision; return settingsGroups(); }
+  private navigationTitle(category: SettingsCategory): string {
+    this.appLanguageRevision;
+    for (const group of settingsGroups()) {
+      const entry = group.items.find((item: SettingsNavigationItem): boolean => item.category === category);
+      if (entry) return entry.title;
+    }
+    return '';
+  }
+  private navigationGroupTitle(category: SettingsCategory): string {
+    this.appLanguageRevision;
+    return settingsGroups().find((group: SettingsNavigationGroup): boolean => group.items[0].category === category)?.title ?? '';
+  }
+
   @Prop settingsPages: SettingsPageRoute[] = [];
   @Prop viewportWidth: number = 700;
   @Prop verificationHost: string = '';
@@ -40,7 +61,7 @@ export struct SettingsPage {
   @Prop configurationRequest: string = '';
   onConfigurationApplied: (request: string) => void = (_request: string): void => {};
   @Prop terminalPreferences: TerminalPreferences;
-  @Prop backLabel: string = '返回工作台';
+  @Prop backLabel: string = '';
   @Prop removalDescription: string = '';
   @Prop @Watch('resetSettingsScroll') scrollRequest: number = 0;
   @ObjectLink hostEditor: HostEditorState;
@@ -60,7 +81,7 @@ export struct SettingsPage {
   onCredentialsChanged: () => void = (): void => {};
   onCredentialDeleted: (id: string) => void = (_id: string): void => {};
   onAccountsChanged: () => void = (): void => {};
-  onVerifyAccount: (account: AgentAccountInfo) => Promise<AgentAccountValidation> = (_account: AgentAccountInfo): Promise<AgentAccountValidation> => Promise.reject(new Error('模型验证未连接'));
+  onVerifyAccount: (account: AgentAccountInfo) => Promise<AgentAccountValidation> = (_account: AgentAccountInfo): Promise<AgentAccountValidation> => Promise.reject(new Error(this.localized($r('app.string.settings_model_verification_is_not_connected_603'))));
   onLeaveAllowed: () => void = (): void => {};
   onLeaveCancelled: () => void = (): void => {};
   @StorageProp('settingsDraftError') private draftError: string = '';
@@ -83,50 +104,50 @@ export struct SettingsPage {
   private settingsDetailWidth(): number { return Math.max(0, this.viewportWidth - settingsSidebarWidth(this.viewportWidth)); }
   private settingsDetailBackVisible(): boolean { return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages); }
   private settingsPageTitle(): string {
-    if (this.activeSettingsPage() === 'accounts') return '模型服务';
+    if (this.activeSettingsPage() === 'accounts') return this.localized($r('app.string.settings_model_services_52'));
     if (this.activeSettingsPage() === 'agents') return 'AGENTS.md';
-    if (this.activeSettingsPage() === 'plugins') return '插件';
-    if (this.activeSettingsPage() === 'task-cards') return '任务卡片';
-    if (this.activeSettingsPage() === 'terminal') return 'App 外观';
-    if (this.activeSettingsPage() === 'connections') return 'SSH 连接';
-    if (this.activeSettingsPage() === 'host') return this.hostEditor.id ? '编辑连接' : '添加连接';
-    return '设置';
+    if (this.activeSettingsPage() === 'plugins') return this.localized($r('app.string.settings_plugins_57'));
+    if (this.activeSettingsPage() === 'task-cards') return this.localized($r('app.string.settings_task_cards_62'));
+    if (this.activeSettingsPage() === 'terminal') return this.localized($r('app.string.settings_app_appearance_60'));
+    if (this.activeSettingsPage() === 'connections') return this.localized($r('app.string.settings_ssh_connections_48'));
+    if (this.activeSettingsPage() === 'host') return this.hostEditor.id ? this.localized($r('app.string.settings_edit_connection_604')) : this.localized($r('app.string.settings_add_connection_605'));
+    return this.localized($r('app.string.settings_settings_184'));
   }
 
   @Builder
   private settingsOverview() {
     Column({ space: 0 }) {
-      ForEach(SETTINGS_GROUPS, (group: SettingsNavigationGroup) => {
-        Text(group.title).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+      ForEach(this.navigationGroups(), (group: SettingsNavigationGroup) => {
+        Text(this.navigationGroupTitle(group.items[0].category)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
           .padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceSm }).width('100%')
         ForEach(group.items, (entry: SettingsNavigationItem) => {
-          SettingsRow({ rowId: 'settings-' + entry.category, icon: entry.icon, title: entry.title,
+          SettingsRow({ rowId: 'settings-' + entry.category, icon: entry.icon, title: this.navigationTitle(entry.category),
             onOpen: (): void => this.onOpenPage(entry.category) })
         }, (entry: SettingsNavigationItem) => entry.category)
-      }, (group: SettingsNavigationGroup) => group.title)
+      }, (group: SettingsNavigationGroup) => group.items[0].category)
       Button({ type: ButtonType.Normal }) { AppBrand({ iconSize: 26, textSize: 13 }) }
         .id('settings-about').height(56).padding({ left: 0, right: 16 }).backgroundColor(Color.Transparent)
-        .accessibilityText('关于 AgentGo，查看版本信息').onClick(() => this.onOpenPage('about'))
+        .accessibilityText(this.localized($r('app.string.settings_about_agentgo_view_version_information_606'))).onClick(() => this.onOpenPage('about'))
     }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
 
   @Builder private connectionRow(host: HostProfile) {
     SettingsRow({ rowId: 'settings-host-' + host.id, icon: 'server', title: host.name,
       description: host.username + '@' + host.hostname + ':' + host.port,
-      status: host.authentication === 'privateKey' ? 'SSH 密钥' : '密码', onOpen: (): void => this.onOpenHost(host) })
+      status: host.authentication === 'privateKey' ? this.localized($r('app.string.settings_ssh_key_365')) : this.localized($r('app.string.settings_password_364')), onOpen: (): void => this.onOpenHost(host) })
   }
 
   @Builder private connectionSettings() {
     Column({ space: 0 }) {
       Row() {
-        Text('我的设备').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        Text(this.configuredHosts().length + ' 台').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+        Text(this.localized($r('app.string.settings_my_devices_607'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        Text(this.localized($r('app.string.settings_device_count'), this.configuredHosts().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }.width('100%').padding({ bottom: ComponentMetrics.spaceMd })
         .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
       if (this.configuredHosts().length === 0) {
         Column({ space: ComponentMetrics.spaceSm }) {
-          Text('添加你的第一台设备').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text('保存 SSH 连接，开始远程任务。').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.settings_add_your_first_device_609'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text(this.localized($r('app.string.settings_save_an_ssh_connection_to_start_remote_tasks_610'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
         }.id('settings-hosts-empty').width('100%').padding({ top: ComponentMetrics.spaceSection, bottom: ComponentMetrics.spaceSection }).alignItems(HorizontalAlign.Start)
       } else {
         Column() {
@@ -140,9 +161,9 @@ export struct SettingsPage {
   private settingsDetailPage() {
     Column() {
       if (this.activeSettingsPage() !== 'plugins' && this.activeSettingsPage() !== 'plugin-proxy') SettingsHeader({ title: this.settingsPageTitle(),
-        backLabel: this.activeSettingsPage() === 'host' ? 'SSH 连接' : this.activeSettingsPage() === 'overview' ? '工作区' : '设置',
+        backLabel: this.activeSettingsPage() === 'host' ? this.localized($r('app.string.settings_ssh_connections_48')) : this.activeSettingsPage() === 'overview' ? this.localized($r('app.string.settings_workspace_611')) : this.localized($r('app.string.settings_settings_184')),
         backVisible: this.settingsDetailBackVisible(), actionEnabled: !this.hostEditor.deleteBusy,
-        actionLabel: this.activeSettingsPage() === 'connections' ? '添加' : '', actionId: 'settings-add-host',
+        actionLabel: this.activeSettingsPage() === 'connections' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'settings-add-host',
         onBack: () => this.onBack(), onAction: () => this.onOpenHost() })
       if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
         BuiltinPluginsPage({ hosts: this.hosts, rootBackVisible: this.settingsDetailBackVisible(), tasks: this.tasks, viewportWidth: this.settingsDetailWidth(),
@@ -161,7 +182,7 @@ export struct SettingsPage {
             removalDescription: this.removalDescription, onManageCredentials: this.onManageCredentials,
             onTest: this.onTestHost, onSave: this.onSaveHost, onDelete: this.onDeleteHost })
           if (this.activeSettingsPage() === 'host' && this.hostEditor.id && !this.hostEditor.deleteConfirm) {
-            Button('删除此连接', { type: ButtonType.Normal }).id('host-delete').height(44).margin({ left: 16, bottom: 16 })
+            Button(this.localized($r('app.string.settings_delete_this_connection_612')), { type: ButtonType.Normal }).id('host-delete').height(44).margin({ left: 16, bottom: 16 })
               .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(13).enabled(!this.hostEditor.deleteBusy)
               .onClick(() => this.onRequestHostRemoval())
           }
@@ -184,7 +205,7 @@ export struct SettingsPage {
           if (this.draftError) {
             Row({ space: ComponentMetrics.spaceSm }) {
               Text(this.draftError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
-              Button('重试', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
+              Button(this.localized($r('app.string.settings_retry_186')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
                 .onClick((): void => { SettingsDrafts.flush(); })
             }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset })
           }
@@ -198,6 +219,8 @@ export struct SettingsPage {
               onSelected: (credential: CredentialInfo) => this.onSelectCredential(credential),
               onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
               onDeleted: (id: string) => this.onCredentialDeleted(id) })
+          } else if (this.activeSettingsPage() === 'general') {
+            GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
           } else if (this.activeSettingsPage() === 'membership') {
             MembershipPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
           } else if (this.activeSettingsPage() === 'accounts') {

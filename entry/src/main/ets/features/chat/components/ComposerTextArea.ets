@@ -1,8 +1,15 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 
 /** Own the editor's geometry so typing/IME layout does not invalidate the conversation tree. */
 @Component
 export struct ComposerTextArea {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop taskId: string = '';
   @Prop @Watch('onValueChanged') value: string = '';
   @Prop placeholder: string = '';
@@ -77,6 +84,6 @@ export struct ComposerTextArea {
       .onEditChange((): void => this.measure())
       .onFocus(() => this.onFocusChanged(this.taskId, true))
       .onBlur(() => this.onFocusChanged(this.taskId, false))
-      .id('session-draft-input').accessibilityText('Agent 任务输入框')
+      .id('session-draft-input').accessibilityText(this.localized($r('app.string.chat_agent_task_input')))
   }
 }

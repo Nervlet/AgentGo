@@ -1,3 +1,4 @@
+import { LanguageRuntime } from '../app/LanguageRuntime';
 import { rpc } from '@kit.IPCKit';
 import { AppDiagnosticsRuntime } from '../features/settings/service/AppDiagnosticsRuntime';
 import { TaskSurfaceRuntime } from '../app/TaskSurfaceRuntime';
@@ -56,6 +57,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    LanguageRuntime.configure(this.context);
     AppDiagnosticsRuntime.configure(this.context);
     CuratedPluginRuntime.setDiagnosticHandler((state): void => AppDiagnosticsRuntime.curated(state));
     if (launchParam.launchReason !== AbilityConstant.LaunchReason.CALL) this.receiveTaskSurfaceWant(want);
@@ -91,6 +93,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    LanguageRuntime.detach();
     this.callee.off('refreshTaskCard');
     MembershipRuntime.dispose();
     AgentAccountRuntime.cancelCodexLogin();
@@ -106,6 +109,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    LanguageRuntime.refresh();
     AppDiagnosticsRuntime.foreground(true);
     AppZoomRuntime.refreshDisplay();
     MembershipRuntime.foreground(true);
@@ -126,6 +130,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {
+    LanguageRuntime.refresh();
     this.updateSystemBarTheme(newConfig.colorMode);
   }
 
@@ -146,11 +151,13 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       hilog.info(DOMAIN, 'NervletSSH', 'Index loaded');
+      LanguageRuntime.attach();
       AppZoomRuntime.attach(windowStage);
     });
   }
 
   onWindowStageDestroy(): void {
+    LanguageRuntime.detach();
     AppZoomRuntime.detach();
     WorkbenchWindowController.detach();
     this.mainWindow = undefined;

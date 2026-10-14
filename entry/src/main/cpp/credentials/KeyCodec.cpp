@@ -15,7 +15,7 @@ namespace {
 using Key = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
 using Bio = std::unique_ptr<BIO, decltype(&BIO_free)>;
 using Num = std::unique_ptr<BIGNUM, decltype(&BN_clear_free)>;
-void check(bool value, const char* message = "私钥格式无效或口令不正确") { if (!value) throw std::runtime_error(message); }
+void check(bool value, const char* message = "[AGENTGO_NATIVE:workspace_native_invalid_private_key_format_or_incorrect_passphrase]") { if (!value) throw std::runtime_error(message); }
 std::string b64(const std::string& input) {
     std::string out(4 * ((input.size() + 2) / 3), '\0');
     EVP_EncodeBlock(reinterpret_cast<unsigned char*>(out.data()), reinterpret_cast<const unsigned char*>(input.data()), input.size()); return out;
@@ -43,12 +43,12 @@ std::string publicBlob(EVP_PKEY* key, std::string& type) {
         check(EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_RSA_N, &n) == 1);
         Num nn(n, BN_clear_free); check(EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_RSA_E, &e) == 1); Num ee(e, BN_clear_free);
         field(blob, type); field(blob, mpint(e)); field(blob, mpint(n));
-    } else throw std::runtime_error("第一版支持 Ed25519 和 RSA 私钥");
+    } else throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_ed25519_and_rsa_private_keys_are_supported]");
     return blob;
 }
 void describe(KeyMaterial& result, const std::string& blob) {
     Reader reader{blob}; const auto type = reader.next();
-    check(type == "ssh-ed25519" || type == "ssh-rsa", "第一版支持 Ed25519 和 RSA 私钥");
+    check(type == "ssh-ed25519" || type == "ssh-rsa", "[AGENTGO_NATIVE:workspace_native_ed25519_and_rsa_private_keys_are_supported]");
     result.algorithm = type == "ssh-ed25519" ? "Ed25519" : "RSA";
     result.publicKey = type + " " + b64(blob);
     unsigned char digest[SHA256_DIGEST_LENGTH]; SHA256(reinterpret_cast<const unsigned char*>(blob.data()), blob.size(), digest);
@@ -97,7 +97,7 @@ void validatePlainOpenSsh(const std::string& section, const std::string& blob) {
         check(EVP_PKEY_fromdata(ctx.get(), &raw, EVP_PKEY_KEYPAIR, params.get()) == 1); Key key(raw, EVP_PKEY_free);
         std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> verify(EVP_PKEY_CTX_new(key.get(), nullptr), EVP_PKEY_CTX_free);
         check(verify && EVP_PKEY_pairwise_check(verify.get()) == 1);
-    } else throw std::runtime_error("第一版支持 Ed25519 和 RSA 私钥");
+    } else throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_ed25519_and_rsa_private_keys_are_supported]");
     check(actual == blob); r.next(); // comment
     // OpenSSH may need zero padding bytes when the payload already fits the block.
     check(section.size() % 8 == 0 && section.size() - r.pos <= 8); unsigned char padding = 1;
@@ -106,7 +106,7 @@ void validatePlainOpenSsh(const std::string& section, const std::string& blob) {
 }
 KeyMaterial::~KeyMaterial() { if (!privateKey.empty()) OPENSSL_cleanse(privateKey.data(), privateKey.size()); }
 KeyMaterial generateEd25519() {
-    Key key(EVP_PKEY_Q_keygen(nullptr, nullptr, "ED25519"), EVP_PKEY_free); check(key != nullptr, "密钥生成失败");
+    Key key(EVP_PKEY_Q_keygen(nullptr, nullptr, "ED25519"), EVP_PKEY_free); check(key != nullptr, "[AGENTGO_NATIVE:workspace_native_key_generation_failed]");
     std::string type; const auto blob = publicBlob(key.get(), type); Reader reader{blob}; reader.next(); const auto pub = reader.next();
     unsigned char seed[32], checkInt[4]; size_t size = sizeof(seed);
     check(EVP_PKEY_get_raw_private_key(key.get(), seed, &size) == 1 && size == 32 && RAND_bytes(checkInt, sizeof(checkInt)) == 1);
@@ -135,7 +135,7 @@ KeyMaterial inspectKey(const std::string& text, const std::string& passphrase) {
         describe(result, blob); result.encrypted = cipher != "none";
         if (!result.encrypted) { check(kdf == "none" && options.empty()); validatePlainOpenSsh(section, blob); }
         else {
-            check(kdf == "bcrypt" && !section.empty() && (cipher == "aes256-ctr" || cipher == "aes256-cbc" || cipher == "aes128-ctr" || cipher == "aes192-ctr"), "不支持此 OpenSSH 私钥加密方式");
+            check(kdf == "bcrypt" && !section.empty() && (cipher == "aes256-ctr" || cipher == "aes256-cbc" || cipher == "aes128-ctr" || cipher == "aes192-ctr"), "[AGENTGO_NATIVE:workspace_native_this_openssh_private_key_encryption_method_is_not]");
             Reader params{options}; check(!params.next().empty()); check(params.number() > 0 && params.pos == options.size());
         }
     } else {

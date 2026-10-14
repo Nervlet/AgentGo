@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -6,13 +7,20 @@ import { readConversationImage } from '../service/ConversationImage';
 
 @Component
 export struct ChatImageAttachment {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop imageId: string = '';
-  @Prop name: string = '图片';
+  @Prop name: string = '';
+  private displayName(): string { return this.name || this.localized($r('app.string.chat_image')); }
   @Prop source: string = '';
   @Prop detailRef: string = '';
   @Prop tileSize: number = 104;
   @Prop imageFit: ImageFit = ImageFit.Cover;
-  onRead: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  onRead: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
   @State private thumbnail: string = '';
   @State private busy: boolean = false;
   @State private error: string = '';
@@ -34,7 +42,7 @@ export struct ChatImageAttachment {
       const source = await readConversationImage(this.onRead, this.detailRef, true, () => epoch === this.epoch);
       if (epoch === this.epoch) this.thumbnail = source;
     }
-    catch (_) { if (epoch === this.epoch) this.error = '重新加载'; }
+    catch (_) { if (epoch === this.epoch) this.error = this.localized($r('app.string.chat_reload')); }
     finally { if (epoch === this.epoch) this.busy = false; }
   }
   private async openPreview(): Promise<void> {
@@ -55,21 +63,21 @@ export struct ChatImageAttachment {
   @Builder private preview() {
     Column({ space: ComponentMetrics.spaceSm }) {
       Row({ space: ComponentMetrics.spaceSm }) {
-        Text(this.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
+        Text(this.displayName()).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'close', iconSize: 18 }) }
           .id('image-preview-close').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-          .backgroundColor(Color.Transparent).accessibilityText('关闭图片预览').onClick(() => this.closePreview())
+          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_close_image_preview'))).onClick(() => this.closePreview())
       }.width('100%')
       Stack() {
         if (this.previewSource) Image(this.previewSource).width('100%').height('100%').objectFit(ImageFit.Contain)
-          .draggable(false).accessibilityText(this.name)
-          .onError(() => { this.previewSource = ''; this.previewError = '图片无法显示，请重新加载'; })
+          .draggable(false).accessibilityText(this.displayName())
+          .onError(() => { this.previewSource = ''; this.previewError = this.localized($r('app.string.chat_could_not_display_image_reload_to_try_again')); })
         if (this.previewBusy) LoadingProgress().width(32).height(32)
       }.width('100%').layoutWeight(1)
       if (this.previewError) {
         Text(this.previewError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).maxLines(2)
-        Button('重新加载', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize)
+        Button(this.localized($r('app.string.chat_reload')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).onClick(() => this.openPreview())
       }
     }.width('100%').height('100%').padding(ComponentMetrics.spaceMd).backgroundColor($r('app.color.component_surface'))
@@ -80,7 +88,7 @@ export struct ChatImageAttachment {
       Stack() {
         if (this.thumbnail) Image(this.thumbnail).width('100%').height('100%').objectFit(this.imageFit)
           .draggable(false).accessibilityLevel('no')
-          .onError(() => { this.thumbnail = ''; this.error = '重新加载'; })
+          .onError(() => { this.thumbnail = ''; this.error = this.localized($r('app.string.chat_reload')); })
         else Column({ space: ComponentMetrics.spaceXs }) {
           if (this.busy) LoadingProgress().width(22).height(22)
           else WorkbenchIcon({ name: this.error ? 'refresh' : 'image', iconSize: 24 })
@@ -90,7 +98,7 @@ export struct ChatImageAttachment {
     }.id('image-attachment-' + this.imageId).width(this.tileSize).height(this.tileSize).padding(0)
       .borderRadius(ComponentMetrics.controlRadius).clip(true).backgroundColor($r('app.color.component_inset'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
-      .accessibilityText((this.error ? '重新加载图片 ' : '预览图片 ') + this.name)
+      .accessibilityText(this.error ? this.localized($r('app.string.chat_reload_image_named'), this.displayName()) : this.localized($r('app.string.chat_preview_image_named'), this.displayName()))
       .enabled(!!this.source || !!this.detailRef)
       .onClick(() => { if (this.error) this.loadThumbnail(); else this.openPreview(); })
       .bindSheet(this.previewOpen, this.preview, { height: '80%', showClose: false, dragBar: false,

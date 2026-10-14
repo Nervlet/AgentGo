@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { url } from '@kit.ArkTS';
@@ -13,14 +14,14 @@ export function validateTerminalLink(value: string): string | undefined {
 
 export async function openTerminalLink(context: common.UIAbilityContext, value: string): Promise<void> {
   const link = validateTerminalLink(value);
-  if (!link) throw new Error('仅支持有效的 HTTP 或 HTTPS 链接');
+  if (!link) throw new Error(localized($r('app.string.workspace_only_valid_http_or_https_links_are_supported')));
   try { await context.openLink(link); }
-  catch (_) { throw new Error('无法打开链接，可以复制后在浏览器中打开'); }
+  catch (_) { throw new Error(localized($r('app.string.workspace_could_not_open_the_link_copy_it_and'))); }
 }
 
 export async function copyTerminalLink(value: string): Promise<void> {
   const link = validateTerminalLink(value);
-  if (!link) throw new Error('仅支持有效的 HTTP 或 HTTPS 链接');
+  if (!link) throw new Error(localized($r('app.string.workspace_only_valid_http_or_https_links_are_supported')));
   try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link)); }
-  catch (_) { throw new Error('复制失败，请重试'); }
+  catch (_) { throw new Error(localized($r('app.string.workspace_could_not_copy_try_again'))); }
 }

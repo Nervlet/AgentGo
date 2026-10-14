@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { HostProfile, AuthenticationKind } from '../ssh/HostProfile';
 import { PersistedWorkbench, ProjectProfile, ProjectLocation, ProjectWorkspace, newProject, bindProjectLocation,
   newProjectTask, newWorkspace, normalizeDirectory, workspaceKey, CURRENT_WORKBENCH_VERSION } from './WorkbenchModels';
@@ -26,22 +27,22 @@ export function cleanSetup(draft?: SetupDraft): SetupDraft | undefined {
 }
 
 export function setupHostError(draft: SetupDraft): string {
-  if (!draft.hostname.trim() || !draft.username.trim()) return '请填写主机地址和登录用户名';
+  if (!draft.hostname.trim() || !draft.username.trim()) return localized($r('app.string.workspace_enter_the_host_address_and_login_username'));
   if (/[\s\/\0]/.test(draft.hostname.trim()) || /[\s\0]/.test(draft.username.trim())) {
-    return '地址无需 ssh:// 前缀，主机地址和用户名不能包含空格';
+    return localized($r('app.string.workspace_do_not_include_ssh_in_the_address_the_2'));
   }
   const port: number = Number(draft.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return '端口请输入 1–65535 之间的整数';
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return localized($r('app.string.workspace_enter_a_whole_number_port_from_1_to'));
   return '';
 }
 
 export function setupDirectoryError(directory: string): string {
   return /^(\/|~\/)/.test(directory.trim()) && !/[\r\n\0]/.test(directory) ? '' :
-    '请选择远端工作目录';
+    localized($r('app.string.workspace_select_a_remote_working_directory'));
 }
 
 export function directoryProjectName(directory: string): string {
-  return normalizeDirectory(directory).split('/').filter((part: string) => part.length > 0 && part !== '~').pop() || '远程项目';
+  return normalizeDirectory(directory).split('/').filter((part: string) => part.length > 0 && part !== '~').pop() || localized($r('app.string.workspace_remote_project'));
 }
 
 let nextSetupHostId: number = 0;
@@ -50,17 +51,17 @@ let nextSetupHostId: number = 0;
 export function prepareSetupHost(state: PersistedWorkbench, draft: SetupDraft, credentialId?: string,
   authentication?: AuthenticationKind): PersistedWorkbench {
   const clean = cleanSetup(draft);
-  if (!clean) throw new Error('连接草稿无效，请重新填写');
+  if (!clean) throw new Error(localized($r('app.string.workspace_invalid_connection_draft_enter_the_details_again')));
   if (credentialId !== undefined && (typeof credentialId !== 'string' || credentialId.length > 100 || /[\s\0]/.test(credentialId))) {
-    throw new Error('请选择有效的登录凭据');
+    throw new Error(localized($r('app.string.workspace_select_valid_login_credentials')));
   }
   if (authentication !== undefined && authentication !== 'password' && authentication !== 'privateKey') {
-    throw new Error('请选择有效的认证方式');
+    throw new Error(localized($r('app.string.workspace_select_a_valid_authentication_method')));
   }
   let existing: HostProfile | undefined;
   if (clean.hostId) {
     existing = state.hosts.find((host: HostProfile) => host.id === clean.hostId && host.removed !== true);
-    if (!existing) throw new Error('这台连接已不可用，请选择其他机器');
+    if (!existing) throw new Error(localized($r('app.string.workspace_this_connection_is_unavailable_select_another_host')));
   } else {
     const error = setupHostError(clean); if (error) throw new Error(error);
     existing = state.hosts.find((host: HostProfile) => host.removed !== true &&
@@ -89,7 +90,7 @@ export function prepareSetupHost(state: PersistedWorkbench, draft: SetupDraft, c
 export function finishSetup(state: PersistedWorkbench, draft: SetupDraft): PersistedWorkbench {
   const host: HostProfile | undefined = state.hosts.find((item: HostProfile) =>
     item.id === draft.hostId && item.removed !== true);
-  if (!host) throw new Error('请先选择一台已保存的机器');
+  if (!host) throw new Error(localized($r('app.string.workspace_select_a_saved_host_first')));
   const error: string = setupDirectoryError(draft.directory);
   if (error) throw new Error(error);
   const directory: string = normalizeDirectory(draft.directory);
@@ -102,7 +103,7 @@ export function finishSetup(state: PersistedWorkbench, draft: SetupDraft): Persi
   }
   const location: ProjectLocation = project.locations.find((item: ProjectLocation) =>
     item.retired !== true && item.hostId === host.id && item.directory === directory)!;
-  const task = newProjectTask(project, location, host, draft.prompt.trim().slice(0, 28) || 'SSH 终端');
+  const task = newProjectTask(project, location, host, draft.prompt.trim().slice(0, 28) || localized($r('app.string.workspace_ssh_terminal')));
   task.draft = draft.prompt.trim();
   const workspaces: ProjectWorkspace[] = state.workspaces.slice();
   if (!workspaces.some((item: ProjectWorkspace) => item.id === workspaceKey(host.id, directory))) {

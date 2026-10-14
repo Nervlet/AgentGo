@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { REMOTE_ENVIRONMENT } from '../../shared/model/RuntimeEnvironment';
 import { LocalInstructionsStore } from './LocalInstructionsStore';
 import { common } from '@kit.AbilityKit';
@@ -30,7 +31,7 @@ export class MachineInstructionsRuntime {
   }
   private static current(): MachineInstructionsRuntime {
     if (!MachineInstructionsRuntime.instance || MachineInstructionsRuntime.instance.closed)
-      throw new MachineInstructionsError('NOT_READY', '机器指令服务未初始化');
+      throw new MachineInstructionsError('NOT_READY', localized($r('app.string.settings_core_machine_instructions_service_is_not_initialized_179')));
     return MachineInstructionsRuntime.instance;
   }
   static subscribe(listener: InstructionsListener): () => void {
@@ -56,7 +57,7 @@ export class MachineInstructionsRuntime {
     const key = target.host ? JSON.stringify([target.host.hostname, target.host.port, target.host.username]) : 'local';
     const previous = this.queues.get(key) ?? Promise.resolve();
     const result = previous.then(async (): Promise<MachineInstructionsDocument> => {
-      if (this.closed) throw new MachineInstructionsError('CLOSED', '机器指令读取已取消，请重试');
+      if (this.closed) throw new MachineInstructionsError('CLOSED', localized($r('app.string.settings_core_machine_instructions_reading_canceled_try_again_180')));
       cancellation?.check();
       const document = await operation(); cancellation?.check();
       if (!this.closed) this.listeners.forEach((listener: InstructionsListener): void => {
@@ -70,12 +71,12 @@ export class MachineInstructionsRuntime {
   }
   private async execute(target: MachineInstructionsTarget, request: InstructionsRequest, cancellation?: InstructionsReadCancellation): Promise<MachineInstructionsDocument> {
     if (!target.host) return request.action === 'write' ? this.local.write(request.content!, request.expectedRevision!) : this.local.read();
-    if (!target.host.credentialId) throw new MachineInstructionsError('AUTH_REQUIRED', '请先在 SSH 连接中为此机器保存登录凭据');
+    if (!target.host.credentialId) throw new MachineInstructionsError('AUTH_REQUIRED', localized($r('app.string.settings_core_save_login_credentials_for_this_machine_in_ssh_connections_f_181')));
     let interaction = ''; let timer = -1; let stopCancelling: (() => void) | undefined;
     const channel = new SshExecChannel(nativeSshDataTransport(), this.trust, CredentialRuntime.connections(),
       (state: SshConnectionState): void => {
         if (state.requiresInteraction && (state.phase === 'verify' || state.phase === 'auth')) {
-          interaction = '请先在工作台连接此机器，确认指纹并解锁或保存 SSH 凭据';
+          interaction = localized($r('app.string.settings_core_connect_this_machine_in_the_workbench_first_confirm_its_fing_182'));
           channel.close();
         }
       });
@@ -83,7 +84,7 @@ export class MachineInstructionsRuntime {
     try {
       const operation = (async (): Promise<SshExecResult> => {
         await channel.open(target.host!, instructionsCommand(REMOTE_ENVIRONMENT)); await channel.ready;
-        if (this.closed) throw new MachineInstructionsError('CLOSED', '机器指令读取已取消，请重试');
+        if (this.closed) throw new MachineInstructionsError('CLOSED', localized($r('app.string.settings_core_machine_instructions_reading_canceled_try_again_180')));
         const transfer = (async (): Promise<SshExecResult> => {
           await channel.send(JSON.stringify(request)); await channel.finishInput(); return await channel.done;
         })();
@@ -92,26 +93,26 @@ export class MachineInstructionsRuntime {
       })();
       const cancelled = new Promise<SshExecResult>((_resolve, reject) => {
         stopCancelling = cancellation?.subscribe((): void => {
-          reject(new MachineInstructionsError('CANCELLED', '已取消读取机器指令')); channel.close();
+          reject(new MachineInstructionsError('CANCELLED', localized($r('app.string.settings_core_machine_instructions_reading_canceled_149')))); channel.close();
         });
       });
       const result = await Promise.race<SshExecResult>([operation, cancelled, new Promise<SshExecResult>((_resolve, reject) => {
         timer = setTimeout((): void => {
           reject(new MachineInstructionsError('TIMEOUT', request.action === 'write' ?
-            '保存响应超时，请重新读取确认是否已保存；当前草稿已保留' : '读取超时，请检查 SSH 连接后重试'));
+            localized($r('app.string.settings_core_save_response_timed_out_reload_to_check_whether_it_was_saved_183')) : localized($r('app.string.settings_core_read_timed_out_check_the_ssh_connection_and_retry_184'))));
           channel.close();
         }, 45000);
       })]);
       if (result.exitCode === 127 || /python3.*(not found|command not found|No such file)/i.test(result.stderr))
-        throw new MachineInstructionsError('PYTHON_REQUIRED', '远端未找到 Python 3；请在该机器安装 Python 3 后重试');
-      if (result.exitCode !== 0) throw new MachineInstructionsError('REMOTE_FAILED', '远端文件操作未完成，请检查 SSH 连接和文件权限后重试');
+        throw new MachineInstructionsError('PYTHON_REQUIRED', localized($r('app.string.settings_core_python_3_was_not_found_remotely_install_python_3_on_that_mac_185')));
+      if (result.exitCode !== 0) throw new MachineInstructionsError('REMOTE_FAILED', localized($r('app.string.settings_core_remote_file_action_incomplete_check_the_ssh_connection_and_f_186')));
       return parseInstructionsReply(result.stdout);
     } catch (error) {
       cancellation?.check();
       if (interaction) throw new MachineInstructionsError('AUTH_REQUIRED', interaction);
       if ((error as MachineInstructionsError).code) throw error as MachineInstructionsError;
       throw new MachineInstructionsError('CONNECTION_FAILED', request.action === 'write' ?
-        'SSH 保存连接中断，请重新读取确认状态；当前草稿已保留' : 'SSH 读取失败，请检查连接后重试');
+        localized($r('app.string.settings_core_ssh_connection_interrupted_while_saving_reload_to_check_stat_187')) : localized($r('app.string.settings_core_ssh_read_failed_check_the_connection_and_retry_188')));
     } finally {
       stopCancelling?.(); if (timer !== -1) clearTimeout(timer); this.channels.delete(channel); channel.close();
     }

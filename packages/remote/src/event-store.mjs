@@ -266,14 +266,14 @@ export class EventStore extends EventEmitter {
     if (!message) { message = {id,role:'assistant',text:'',content:[],status:'streaming',runId:event.runId,createdAt:event.time};snapshot.messages.push(message); }
     return message;
   }
-  requestHash(prompt, model, operation='prompt', images=[], replaceEntryId) { return createHash('sha256').update(JSON.stringify({prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{})})).digest('hex'); }
+  requestHash(prompt, model, operation='prompt', images=[], replaceEntryId, recoverySeq) { return createHash('sha256').update(JSON.stringify({prompt,model,...(recoverySeq!==undefined?{recoverySeq}:{}),...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{})})).digest('hex'); }
   existingRequest(sessionId, requestId, hash) {
     const request = this.record(sessionId).requests.get(requestId);
     if (request && request.hash !== hash) fail('REQUEST_CONFLICT', '此请求标识已用于不同内容');
     return request;
   }
-  begin(sessionId, requestId, prompt, model, operation='prompt', images=[], replaceEntryId) {
-    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images,replaceEntryId)}); return runId;
+  begin(sessionId, requestId, prompt, model, operation='prompt', images=[], replaceEntryId, recoverySeq) {
+    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images,replaceEntryId,recoverySeq)}); return runId;
   }
   commitFork(stage,params,fork){
     const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');

@@ -1,3 +1,5 @@
+import { toolSessionLabel } from '../../../core/workspace/WorkbenchModels';
+import { localized } from '../../../shared/i18n/Localization';
 import { PortForwardingPane } from '../../workspace/components/PortForwardingPane';
 import { ApplicationWorkspace } from '../../../core/application/ApplicationWorkspace';
 import { PortForwardPanelState } from '../../workspace/model/PortForwardPanelState';
@@ -18,11 +20,17 @@ import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 // Layout and tabs only. TerminalRuntime owns connections independently of views.
 @Component
 export struct ToolWorkspacePane {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @StorageProp('appAccentColor') private accent: string = '#4B78E6';
   @StorageProp('appAccentBackground') private accentBackground: string = '#EAF0FF';
   @Prop @Watch('onWorkspaceChanged') workspace: ProjectWorkspace;
   @Prop task: TaskSession;
-  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error('请先连接会话'); };
+  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error(this.localized($r('app.string.workspace_connect_to_a_session_first'))); };
   @Prop credentials: CredentialInfo[] = [];
   @ObjectLink portForwardDrafts: PortForwardPanelState;
   workspaceActions?: ApplicationWorkspace;
@@ -117,6 +125,11 @@ export struct ToolWorkspacePane {
     return 'terminal';
   }
 
+  private sessionLabel(tab: ToolSession): string {
+    this.appLanguageRevision;
+    return toolSessionLabel(tab);
+  }
+
   private terminalSessions(): ToolSession[] {
     return this.workspace.tabs.filter((tab: ToolSession) => tab.kind === 'terminal');
   }
@@ -131,11 +144,12 @@ export struct ToolWorkspacePane {
   }
 
   private railEntries(): ToolRailEntry[] {
+    this.appLanguageRevision;
     return toolRailEntries().filter((entry: ToolRailEntry) => !!this.host || entry.kind !== 'ports');
   }
 
   private toolLabel(entry: ToolRailEntry): string {
-    if (entry.kind === 'tree') return '文件';
+    if (entry.kind === 'tree') return this.localized($r('app.string.workspace_files_2'));
     if (entry.kind === 'git') return 'Git';
     return entry.label;
   }
@@ -156,7 +170,7 @@ export struct ToolWorkspacePane {
     if (!tab) return;
     const state = TerminalRuntime.manager(this.host).state(id);
     if (state.phase !== 'ready') { this.onClose(id); return; }
-    this.pendingCloseId = id; this.pendingCloseLabel = tab.label; this.pendingCloseGeneration = state.generation; this.pendingCloseChanged = false;
+    this.pendingCloseId = id; this.pendingCloseLabel = this.sessionLabel(tab); this.pendingCloseGeneration = state.generation; this.pendingCloseChanged = false;
   }
 
   private confirmCloseTerminal(): void {
@@ -173,26 +187,26 @@ export struct ToolWorkspacePane {
   }
 
   private terminalStatusLabel(): string {
-    if (this.host?.removed) return '连接已移除';
-    if (this.activeTerminalPhase === 'ready') return '已连接';
-    if (this.activeTerminalPhase === 'connecting') return '正在连接';
-    if (this.activeTerminalPhase === 'auth' || this.activeTerminalPhase === 'verify') return '等待认证';
-    if (this.activeTerminalPhase === 'error') return '连接失败';
-    return '未连接';
+    if (this.host?.removed) return this.localized($r('app.string.workspace_connection_removed'));
+    if (this.activeTerminalPhase === 'ready') return this.localized($r('app.string.workspace_connected_2'));
+    if (this.activeTerminalPhase === 'connecting') return this.localized($r('app.string.workspace_connecting_2'));
+    if (this.activeTerminalPhase === 'auth' || this.activeTerminalPhase === 'verify') return this.localized($r('app.string.workspace_awaiting_authentication'));
+    if (this.activeTerminalPhase === 'error') return this.localized($r('app.string.workspace_connection_failed'));
+    return this.localized($r('app.string.workspace_not_connected_2'));
   }
 
   @Builder
   private closeConfirmation() {
     Column({ space: 4 }) {
-      Text('关闭 ' + this.pendingCloseLabel + '？').fontSize(13).fontWeight(FontWeight.Medium)
+      Text(this.localized($r('app.string.workspace_close_terminal_question'), this.pendingCloseLabel)).fontSize(13).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
-      Text(this.pendingCloseChanged ? '终端刚刚重新连接，请再确认是否断开并关闭。' : (this.host ? 'SSH 连接会断开，远程运行中的命令可能中断。' : '此终端及其中运行的命令会停止，工作文件仍保留。')).fontSize(12)
+      Text(this.pendingCloseChanged ? this.localized($r('app.string.workspace_the_terminal_just_reconnected_confirm_again_to_disconnect')) : (this.host ? this.localized($r('app.string.workspace_the_ssh_connection_will_close_commands_running_remotely')) : this.localized($r('app.string.workspace_this_terminal_and_its_running_commands_will_stop')))).fontSize(12)
         .fontColor($r('app.color.text_secondary')).width('100%')
       Row({ space: 6 }) {
-        Button('保留终端', { type: ButtonType.Normal }).id('terminal-close-cancel').height(44).layoutWeight(1)
+        Button($r('app.string.workspace_keep_terminal'), { type: ButtonType.Normal }).id('terminal-close-cancel').height(44).layoutWeight(1)
           .fontSize(12).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
           .onClick(() => { this.pendingCloseId = ''; })
-        Button('断开并关闭', { type: ButtonType.Normal }).id('terminal-close-confirm').height(44).layoutWeight(1)
+        Button($r('app.string.workspace_disconnect_and_close'), { type: ButtonType.Normal }).id('terminal-close-confirm').height(44).layoutWeight(1)
           .fontSize(12).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.selected_background'))
           .onClick(() => { this.confirmCloseTerminal(); })
       }.width('100%')
@@ -202,7 +216,7 @@ export struct ToolWorkspacePane {
 
   @Builder
   private terminalMenu(tab: ToolSession) {
-    TerminalActionsMenu(tab.id, this.host?.name ?? '本机 Linux', this.workspace.directory, this.host)
+    TerminalActionsMenu(tab.id, this.host?.name ?? this.localized($r('app.string.workspace_local_linux')), this.workspace.directory, this.host)
   }
 
   @Builder
@@ -214,20 +228,20 @@ export struct ToolWorkspacePane {
             Column().width(6).height(6).borderRadius(3)
               .backgroundColor(!this.host?.removed && this.activeTerminalPhase === 'ready' ? $r('app.color.success_color') : $r('app.color.text_muted'))
           }
-          Text(tab.label).fontSize(12).layoutWeight(1)
+          Text(this.sessionLabel(tab)).fontSize(12).layoutWeight(1)
             .fontColor(tab.id === this.workspace.activeTabId ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.width('100%')
       }.id('terminal-tab-' + tab.id).height(44).layoutWeight(1).padding({ left: 4, right: 4 }).borderRadius(0)
         .backgroundColor(Color.Transparent)
-        .accessibilityText(tab.label + (tab.id === this.workspace.activeTabId ? '，已选中，' + this.terminalStatusLabel() : '，点击切换，长按打开快捷键'))
+        .accessibilityText(tab.id === this.workspace.activeTabId ? this.localized($r('app.string.workspace_selected_terminal_label'), this.sessionLabel(tab), this.terminalStatusLabel()) : this.localized($r('app.string.workspace_inactive_terminal_label'), this.sessionLabel(tab)))
         .onClick((): void => this.onSelect(tab.id))
         .bindContextMenu(this.terminalMenu(tab), ResponseType.LongPress)
       if (tab.id === this.workspace.activeTabId) {
         Button({ type: ButtonType.Normal }) {
           WorkbenchIcon({ name: 'close', iconSize: 15, color: $r('app.color.text_secondary') })
         }.id('terminal-close-' + tab.id).width(44).height(44).padding(0).borderRadius(0)
-          .backgroundColor(Color.Transparent).accessibilityText('关闭 ' + tab.label)
+          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.workspace_close_tab'), this.sessionLabel(tab)))
           .onClick((): void => this.requestCloseTerminal(tab.id))
       }
     }.width(104).height(44)
@@ -252,7 +266,7 @@ export struct ToolWorkspacePane {
       WorkbenchIcon({ name: this.chatHidden ? 'chat' : 'minus', iconSize: 18,
         color: $r('app.color.text_secondary') })
     }.id('workspace-collapse').width(44).height(44).padding(0).borderRadius(0)
-      .backgroundColor(Color.Transparent).accessibilityText('收起工具，回到对话')
+      .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_collapse_tools_and_return_to_conversation'))
       .onClick((): void => this.onReturnChat())
   }
 
@@ -261,7 +275,7 @@ export struct ToolWorkspacePane {
     Button({ type: ButtonType.Normal }) {
       WorkbenchIcon({ name: 'chevron-down', iconSize: 18, color: $r('app.color.text_secondary') })
     }.id('workspace-show-tool-tabs').width(44).height(44).padding(0).borderRadius(6)
-      .backgroundColor($r('app.color.panel_background')).accessibilityText('展开工具标签栏')
+      .backgroundColor($r('app.color.panel_background')).accessibilityText($r('app.string.workspace_expand_tool_tab_bar'))
       .onClick((): void => this.onLayoutAction('rail'))
   }
 
@@ -273,7 +287,7 @@ export struct ToolWorkspacePane {
     }.id('workspace-exit-fullscreen').width(44).height(44).padding(0).borderRadius(8)
       .margin({ top: this.activeKind() === 'terminal' ? 8 : 2, right: 8 })
       .backgroundColor(this.activeKind() === 'terminal' ? $r('app.color.terminal_control_background') : $r('app.color.panel_background'))
-      .accessibilityText('退出全屏')
+      .accessibilityText($r('app.string.workspace_exit_full_screen'))
       .onClick((): void => this.onMaximize())
   }
 
@@ -285,7 +299,7 @@ export struct ToolWorkspacePane {
       Button({ type: ButtonType.Normal }) {
         WorkbenchIcon({ name: 'plus', iconSize: 18, color: $r('app.color.text_secondary') })
       }.id('terminal-add-session').width(44).height(44).padding(0).borderRadius(0)
-        .backgroundColor(Color.Transparent).accessibilityText('新建终端').enabled(!this.host?.removed)
+        .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_new_terminal')).enabled(!this.host?.removed)
         .onClick((): void => this.onAdd('terminal'))
       if (this.railHidden) this.returnToChatButton()
     }.id('terminal-session-bar').width('100%').height(44)
@@ -297,10 +311,10 @@ export struct ToolWorkspacePane {
     if (this.terminalSessions().length === 0) {
       Column({ space: 10 }) {
         WorkbenchIcon({ name: 'terminal', iconSize: 25, color: $r('app.color.text_muted') })
-        Text(this.host?.removed ? '连接已移除' : '还没有打开的终端').fontSize(14).fontColor($r('app.color.text_primary'))
+        Text(this.host?.removed ? this.localized($r('app.string.workspace_connection_removed')) : this.localized($r('app.string.workspace_no_terminals_open'))).fontSize(14).fontColor($r('app.color.text_primary'))
         if (!this.host?.removed) {
           Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: '新建终端', icon: 'plus' })
+            ActionLabel({ label: this.localized($r('app.string.workspace_new_terminal')), icon: 'plus' })
           }.id('terminal-create-first').height(44).fontSize(13)
           .padding({ left: 18, right: 18 }).borderRadius(8)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
@@ -337,7 +351,7 @@ export struct ToolWorkspacePane {
     }.id('tool-rail-' + tab.id).width(this.toolTabWidth()).height(44).padding(0).borderRadius(0)
       .backgroundColor(this.railEntrySelected(tab) ? this.accentBackground : Color.Transparent)
       .border({ width: { bottom: 2 }, color: this.railEntrySelected(tab) ? this.accent : Color.Transparent })
-      .accessibilityText(tab.label + (this.railEntrySelected(tab) ? '，已选中' : ''))
+      .accessibilityText(this.railEntrySelected(tab) ? this.localized($r('app.string.workspace_selected_label'), this.toolLabel(tab)) : this.toolLabel(tab))
       .onClick((): void => this.openRailEntry(tab))
   }
 
@@ -353,12 +367,12 @@ export struct ToolWorkspacePane {
       Button({ type: ButtonType.Normal }) {
         WorkbenchIcon({ name: 'chevron-up', iconSize: 18, color: $r('app.color.text_secondary') })
       }.id('workspace-hide-tool-tabs').width(44).height(44).padding(0).borderRadius(0)
-        .backgroundColor(Color.Transparent).accessibilityText('隐藏工具标签栏')
+        .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_hide_tool_tab_bar'))
         .onClick((): void => this.onLayoutAction('rail'))
       Button({ type: ButtonType.Normal }) {
         WorkbenchIcon({ name: 'expand', iconSize: 18, color: $r('app.color.text_secondary') })
       }.id('workspace-toggle-split').width(44).height(44).padding(0).borderRadius(0)
-        .backgroundColor(Color.Transparent).accessibilityText('全屏显示当前工具')
+        .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_show_current_tool_full_screen'))
         .onClick((): void => this.onMaximize())
       this.returnToChatButton()
     }.id('workspace-tool-header').width('100%').height(44)

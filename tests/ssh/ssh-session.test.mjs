@@ -1,7 +1,7 @@
 import { compileEts } from '../helpers/ets-loader.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 const code = compileEts(readFileSync(new URL('../../entry/src/main/ets/core/ssh/SshSessionManager.ets', import.meta.url), 'utf8'));
 const host = { id: 'host', hostname: 'dev.example', port: 22, username: 'dev', authentication: 'password' };
@@ -26,7 +26,7 @@ function harness(credentials) {
   };
   const trustStore = { async get(endpoint) { return keys.get(endpoint) || ''; }, async put(endpoint, fingerprint) { keys.set(endpoint, fingerprint); } };
   const module = { exports: {} };
-  runInNewContext(code, { exports: module.exports, setInterval(fn) { callbacks.set(++timer, fn); return timer; }, clearInterval(id) { callbacks.delete(id); } });
+  runEts(code, { exports: module.exports, setInterval(fn) { callbacks.set(++timer, fn); return timer; }, clearInterval(id) { callbacks.delete(id); } });
   const manager = new module.exports.SshSessionManager(transport, trustStore, credentials);
   function snapshot(id, phase, fingerprint = 'SHA256:verified', output = '') { handles.set(id, { phase, message: phase, fingerprint, keyType: 'Ed25519', output }); manager.tick(); }
   return { manager, snapshot, handles, closed, writes, auth, trusts, keys, trustStore, sizes, callbacks };

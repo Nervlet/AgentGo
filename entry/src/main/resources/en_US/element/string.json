@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "task_card_name",
+      "value": "Task Status"
+    },
+    {
+      "name": "task_card_description",
+      "value": "View recently synced AgentGo task status and tap to open a task"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "Convert speech you choose to provide into a task draft"
+    },
+    {
+      "name": "module_desc",
+      "value": "AgentGo SSH and remote agent workbench"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "AgentGo main ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "AgentGo"
+    },
+    {
+      "name": "task_card_recent_name",
+      "value": "Recent Sessions"
+    },
+    {
+      "name": "task_card_pinned_name",
+      "value": "Pinned"
+    },
+    {
+      "name": "agent_recovery_invalid_request",
+      "value": "The recovery request is missing a valid chat position."
+    },
+    {
+      "name": "agent_recovery_state_changed",
+      "value": "The chat has changed. Refresh it and try again."
+    },
+    {
+      "name": "agent_recovery_context_missing",
+      "value": "The interrupted response could not be located. Refresh the chat."
+    },
+    {
+      "name": "agent_recovery_unavailable",
+      "value": "This chat has no unfinished model request to recover."
+    }
+  ]
+}

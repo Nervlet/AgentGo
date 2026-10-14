@@ -82,9 +82,9 @@ test('native SFTP editor refuses symlink paths, special files, traversal and rea
 
 test('native SFTP version check detects content and ordinary permission changes, including same-size same-mtime edits', options, async t => {
   const f = await fixture(t), old = await f.request(), before = await stat(path.join(f.dir, 'file'));
-  await writeFile(path.join(f.dir, 'file'), 'NEW'); await utimes(path.join(f.dir, 'file'), before.atime, before.mtime); assert.match(await f.request('file', old.revision, 'mine', 'error'), /变化/);
+  await writeFile(path.join(f.dir, 'file'), 'NEW'); await utimes(path.join(f.dir, 'file'), before.atime, before.mtime); assert.match(await f.request('file', old.revision, 'mine', 'error'), /\[AGENTGO_NATIVE:workspace_native_remote_content_or_regular_attributes_changed_verify_and\]/);
   const changed = await f.request(); await chmod(path.join(f.dir, 'file'), (before.mode & 0o777) ^ 0o100);
-  assert.match(await f.request('file', changed.revision, 'mine', 'error'), /变化/);
+  assert.match(await f.request('file', changed.revision, 'mine', 'error'), /\[AGENTGO_NATIVE:workspace_native_remote_content_or_regular_attributes_changed_verify_and\]/);
   assert.equal(await readFile(path.join(f.dir, 'file'), 'utf8'), 'NEW');
 });
 

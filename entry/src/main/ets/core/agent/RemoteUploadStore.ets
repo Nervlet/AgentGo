@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -24,7 +25,7 @@ export class RemoteUploadStore {
     } catch (_) { return []; }
   }
   token(key: string): string {
-    if (!key || key.length > 4096) throw new Error('传输记录标识无效');
+    if (!key || key.length > 4096) throw new Error(localized($r('app.string.agent_invalid_transfer_record_id_335')));
     const records = this.read();
     const existing = records.find((record: UploadRecord) => record.key === key);
     if (existing) return existing.token;
@@ -39,7 +40,7 @@ export class RemoteUploadStore {
   }
   private write(records: UploadRecord[]): void {
     const bytes = new util.TextEncoder().encodeInto(JSON.stringify(records));
-    if (bytes.length > MAX_BYTES) throw new Error('传输恢复记录过大');
+    if (bytes.length > MAX_BYTES) throw new Error(localized($r('app.string.agent_transfer_recovery_record_is_too_large_336')));
     const temporary = this.path + '.tmp';
     let fd: number = -1;
     try {
@@ -47,7 +48,7 @@ export class RemoteUploadStore {
       let offset = 0;
       while (offset < bytes.length) {
         const written = fileIo.writeSync(fd, bytes.slice(offset).buffer as ArrayBuffer);
-        if (!Number.isInteger(written) || written <= 0 || written > bytes.length - offset) throw new Error('传输记录写入失败');
+        if (!Number.isInteger(written) || written <= 0 || written > bytes.length - offset) throw new Error(localized($r('app.string.agent_could_not_write_transfer_record_337')));
         offset += written;
       }
       fileIo.fsyncSync(fd); fileIo.closeSync(fd); fd = -1;

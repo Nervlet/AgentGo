@@ -263,3 +263,41 @@ test('editing the first input starts an empty context and deduplicates before ad
     assert.ok(!JSON.stringify(contexts.at(-1)).includes('old'));
   } finally { await session?.close(); }
 });
+
+for (const mode of ['continue', 'retry']) test(mode + ' recovers the failed model call without adding input or replaying a completed mutation', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-manual-recovery-')), file = path.join(directory, 'session.db');
+  t.after(() => rm(directory, { recursive: true }));
+  let session, requests = 0, invocations = 0; const contexts = [];
+  const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use tools.', catalog: () => tools, lookup: async () => undefined,
+    invoke: async () => { invocations++; return '{"jobId":"completed-mutation"}'; },
+    models: { getModel: () => model, streamSimple: (_m, input) => {
+      contexts.push(input.messages); requests++;
+      if (requests === 1) return stream([{ type: 'toolCall', id: 'mutation', name: 'codemode', arguments: { code: 'await tool_search({query:"cancel_job"}); text(await tools.cancel_job({jobId:"original"}));' } }], 'toolUse');
+      return stream([{ type: 'text', text: requests === 2 ? 'failed partial' : 'Recovered' }], requests === 2 ? 'error' : 'stop');
+    } } };
+  try {
+    session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.submit('original', 'Cancel original job')).status, 'unanswered');
+    const before = await session.reader.read(); const revision = before.history.revision;
+    assert.equal(invocations, 1); assert.equal(before.execution.status, 'failed');
+    await assert.rejects(session.recover('stale', mode, '0'), /chat has changed/);
+    await session.close(); session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.recover('recovery', mode, revision)).status, 'done');
+    assert.equal(requests, 3); assert.equal(invocations, 1);
+    const after = await session.reader.read();
+    assert.equal(after.execution.status, 'idle');
+    const navigation = await session.reader.read({ navigation: true });
+    assert.equal(navigation.navigation.total, 2);
+    assert.deepEqual(navigation.navigation.anchors.map(item => item.role), ['user', 'assistant']);
+    await assert.rejects(session.recover('no-unfinished-request', mode, after.history.revision), /no unfinished model request/);
+    assert.equal(after.messages.filter(m => m.role === 'user').length, 1);
+    for (const message of before.messages) assert.ok(after.messages.some(m => m.piEntryId === message.piEntryId));
+    assert.ok(contexts[2].some(m => m.role === 'toolResult'));
+    assert.ok(!contexts[2].some(m => m.role === 'assistant' && m.stopReason === 'error'));
+    await session.close(); session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
+    assert.equal((await session.recover('recovery', mode, revision)).status, 'done');
+    assert.equal(requests, 3); assert.equal((await session.reader.execution()).status, 'idle');
+    assert.equal((await session.reader.read({ navigation: true })).navigation.total, 2);
+    await assert.rejects(session.recover('recovery', mode, '0'), /不同内容/);
+  } finally { await session?.close(); }
+});

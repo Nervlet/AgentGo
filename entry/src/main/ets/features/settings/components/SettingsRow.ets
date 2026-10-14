@@ -41,7 +41,7 @@ export struct SettingsRow {
     }.id(this.rowId).width('100%').constraintSize({ minHeight: M.settingsRowHeight }).padding(0)
       .borderRadius(0).backgroundColor(Color.Transparent)
       .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
-      .accessibilityText(this.title + (this.description ? '，' + this.description : '') + (this.status ? '，' + this.status : ''))
+      .accessibilityText(this.title + (this.description ? ', ' + this.description : '') + (this.status ? ', ' + this.status : ''))
       .enabled(this.available).onClick(this.onOpen)
   }
 }

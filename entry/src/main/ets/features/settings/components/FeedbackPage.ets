@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common, wantConstant } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { FeedbackDraft, FeedbackImage, FeedbackKind, MAX_FEEDBACK_IMAGES } from '../model/FeedbackDraft';
@@ -12,6 +13,12 @@ import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 
 @Component
 export struct FeedbackPage {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop rootBackVisible: boolean = true;
   onClose: () => void = (): void => {};
   @State private kind: FeedbackKind = 'issue';
@@ -29,7 +36,7 @@ export struct FeedbackPage {
   @State private sending: boolean = false;
   @State private automaticDiagnostics: boolean = false;
   @State private automaticError: string = '';
-  @StorageProp('appDailyDiagnosticsStatus') private automaticStatus: string = '已关闭，不采集或发送自动诊断';
+  @StorageProp('appDailyDiagnosticsStatus') private automaticStatus: string = this.localized($r('app.string.settings_off_automatic_diagnostics_are_neither_collected_nor_sent_71'));
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
@@ -57,7 +64,7 @@ export struct FeedbackPage {
       this.images = value.images; this.savedAt = value.updatedAt; this.loaded = true; this.error = '';
       this.pending = this.store!.hasPending();
       if (this.pending) this.changed();
-    } catch (_) { this.error = '草稿暂时无法读取，原文件已保留，请重试'; }
+    } catch (_) { this.error = this.localized($r('app.string.settings_cannot_read_the_draft_right_now_the_original_file_is_preserved_tr_440')); }
   }
   private draft(images: FeedbackImage[] = this.images): FeedbackDraft {
     return { kind: this.kind, message: this.message, contact: this.contact, images,
@@ -65,7 +72,7 @@ export struct FeedbackPage {
   }
   private collectDiagnostics(): void {
     this.diagnostics = FeedbackRuntime.diagnostics(); this.diagnosticsExpanded = true;
-    if (!this.message.trim()) this.message = '使用过程中遇到问题，请协助排查。';
+    if (!this.message.trim()) this.message = this.localized($r('app.string.settings_i_encountered_an_issue_while_using_the_app_please_help_investigat_114'));
     this.changed();
   }
   private changed(): void {
@@ -83,7 +90,7 @@ export struct FeedbackPage {
     } catch (_) {
       this.store?.retain(this.draft());
       this.pending = true;
-      this.error = '草稿尚未保存，请检查可用空间后重试';
+      this.error = this.localized($r('app.string.settings_draft_not_saved_check_available_storage_space_and_retry_441'));
     }
   }
   private async addImages(): Promise<void> {
@@ -101,7 +108,7 @@ export struct FeedbackPage {
           const draft = this.draft(next); store.save(draft); this.images = next; this.savedAt = draft.updatedAt; this.pending = false;
         } catch (error) { await store.remove(image); throw error as Error; }
       }
-    } catch (error) { if (this.active) this.error = (error as Error).message || '未能添加截图，请重试'; }
+    } catch (error) { if (this.active) this.error = (error as Error).message || this.localized($r('app.string.settings_could_not_add_screenshot_try_again_442')); }
     finally { this.busy = false; }
   }
   private async removeImage(image: FeedbackImage): Promise<void> {
@@ -111,13 +118,13 @@ export struct FeedbackPage {
       const draft = this.draft(next); this.store.save(draft);
       this.images = next; this.savedAt = draft.updatedAt; this.pending = false; this.error = '';
       await this.store.remove(image);
-    } catch (_) { this.error = '未能移除截图，请重试'; }
+    } catch (_) { this.error = this.localized($r('app.string.settings_could_not_remove_screenshot_try_again_443')); }
   }
   private imageSource(image: FeedbackImage): string { return this.store ? 'file://' + this.store.imagePath(image) : ''; }
   private async composeMail(): Promise<void> {
     if (!this.store || !this.loaded || this.busy || this.sending) return;
     this.error = ''; this.notice = '';
-    if (!this.message.trim()) { this.error = '请填写需要反馈或投诉的具体事项'; return; }
+    if (!this.message.trim()) { this.error = this.localized($r('app.string.settings_describe_the_issue_or_complaint_15')); return; }
     this.flush(true);
     if (this.error) return;
     const draft = this.draft();
@@ -140,17 +147,17 @@ export struct FeedbackPage {
         onError: (_code: number, _name: string, _message: string): void => {
           failed = true;
           if (this.active && attempt === this.mailAttempt) {
-            this.notice = ''; this.error = '未能打开邮件应用。可复制内容和邮箱后发送，截图需手动添加。';
+            this.notice = ''; this.error = this.localized($r('app.string.settings_could_not_open_the_email_app_copy_the_content_and_email_address_t_444'));
           }
         },
         onResult: (): void => {}
       };
       await (this.getUIContext().getHostContext() as common.UIAbilityContext).startAbilityByType('mail', parameters, callback);
       if (this.active && attempt === this.mailAttempt && !failed) {
-        this.notice = '请在邮件应用中核对内容并发送。草稿仍保留，是否送达以邮件状态和回复为准。';
+        this.notice = this.localized($r('app.string.settings_review_and_send_in_your_email_app_your_draft_is_preserved_check_d_445'));
       }
     } catch (_) {
-      if (this.active && attempt === this.mailAttempt) this.error = '未能准备邮件。请检查截图，或复制内容和邮箱后发送。';
+      if (this.active && attempt === this.mailAttempt) this.error = this.localized($r('app.string.settings_could_not_prepare_the_email_check_screenshots_or_copy_the_content_446'));
     } finally { if (this.active && attempt === this.mailAttempt) this.sending = false; }
   }
   private async copyFeedback(emailOnly: boolean): Promise<void> {
@@ -158,14 +165,14 @@ export struct FeedbackPage {
     try {
       const text = emailOnly ? FEEDBACK_EMAIL : feedbackCopyText(this.draft(), BuildVersions.appVersion);
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
-      if (this.active) this.notice = emailOnly ? '邮箱已复制' : '文字已复制，尚未发送。截图需在邮件中手动添加。';
+      if (this.active) this.notice = emailOnly ? this.localized($r('app.string.settings_email_address_copied_447')) : this.localized($r('app.string.settings_text_copied_but_not_sent_add_screenshots_manually_in_your_email_a_448'));
     } catch (_) {
-      if (this.active) this.error = !emailOnly && !this.message.trim() ? '请先填写具体事项' : '复制失败，请重试';
+      if (this.active) this.error = !emailOnly && !this.message.trim() ? this.localized($r('app.string.settings_enter_the_details_first_449')) : this.localized($r('app.string.settings_could_not_copy_try_again_450'));
     }
   }
   private async openGuide(): Promise<void> {
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(FEEDBACK_GUIDE_URL); }
-    catch (_) { if (this.active) this.error = '暂时无法打开处理说明，可通过下方邮箱联系我们'; }
+    catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_cannot_open_the_handling_guide_contact_us_at_the_email_address_be_451')); }
   }
   private setAutomaticDiagnostics(value: boolean): void {
     this.automaticDiagnostics = value; this.automaticError = '';
@@ -173,20 +180,25 @@ export struct FeedbackPage {
     catch (error) { this.automaticError = (error as Error).message; }
     this.automaticDiagnostics = AppStorage.get<boolean>('appDailyDiagnosticsEnabled') ?? false;
   }
+  private automaticStatusText(): string {
+    this.appLanguageRevision;
+    this.automaticStatus;
+    return AppDiagnosticsRuntime.statusText();
+  }
   @Builder private automaticDiagnosticsSection() {
     Column({ space: M.spaceSm }) {
       Row({ space: M.spaceMd }) {
-        Text('允许自动发送错误日报').fontSize(M.typeBody).fontWeight(FontWeight.Medium)
+        Text(this.localized($r('app.string.settings_allow_automatic_daily_error_reports_452'))).fontSize(M.typeBody).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
         Toggle({ type: ToggleType.Switch, isOn: this.automaticDiagnostics }).id('feedback-automatic-diagnostics')
-          .constraintSize({ minWidth: M.touchSize, minHeight: M.touchSize }).accessibilityText('允许自动发送错误日报')
+          .constraintSize({ minWidth: M.touchSize, minHeight: M.touchSize }).accessibilityText(this.localized($r('app.string.settings_allow_automatic_daily_error_reports_452')))
           .onChange((value: boolean): void => this.setAutomaticDiagnostics(value))
       }.width('100%').constraintSize({ minHeight: M.touchSize })
-      Text('默认关闭。允许后将 App 技术故障和插件管理失败的错误码、阶段、次数、版本及系统 API 信息发送至 PostHog 欧洲区。不发送聊天、命令、日志原文、截图、主机信息或设备唯一标识。')
+      Text(this.localized($r('app.string.settings_off_by_default_when_enabled_error_codes_stages_counts_versions_an_453')))
         .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
-      Text('每个安装实例每天最多一份自动日报，按 UTC 日且新日报至少间隔 24 小时；有错误才收集，次日前台联网后发送。关闭后停止采集并清理待发记录，手动反馈不受此配额影响。')
+      Text(this.localized($r('app.string.settings_at_most_one_automatic_report_per_installation_per_utc_day_with_at_454')))
         .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
-      Text(this.automaticError || this.automaticStatus).id('feedback-automatic-status').fontSize(M.typeCaption).lineHeight(M.lineCaption)
+      Text(this.automaticError || this.automaticStatusText()).id('feedback-automatic-status').fontSize(M.typeCaption).lineHeight(M.lineCaption)
         .fontColor(this.automaticError ? $r('app.color.error_color') : $r('app.color.text_secondary'))
     }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: M.spaceMd })
       .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
@@ -200,43 +212,43 @@ export struct FeedbackPage {
     }.id('feedback-kind-' + kind).constraintSize({ minHeight: M.touchSize }).layoutWeight(1)
       .padding({ top: M.spaceSm, bottom: M.spaceSm }).borderRadius(9)
       .backgroundColor(this.kind === kind ? this.accentBackground : $r('app.color.raised_background'))
-      .accessibilityText(title + (this.kind === kind ? '，已选择' : ''))
+      .accessibilityText(title + (this.kind === kind ? this.localized($r('app.string.settings_selected_325')) : ''))
       .onClick(() => { this.kind = kind; this.changed(); })
   }
   build() {
     Column() {
-      SettingsHeader({ title: '反馈与投诉', description: '通过邮件反馈，由运营方接收并回复。草稿自动保存在本机。', backVisible: this.rootBackVisible, onBack: this.onClose })
+      SettingsHeader({ title: this.localized($r('app.string.settings_feedback_complaints_65')), description: this.localized($r('app.string.settings_send_feedback_by_email_to_the_operator_for_a_reply_drafts_are_sav_455')), backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         Column({ space: 16 }) {
           this.automaticDiagnosticsSection()
           Column({ space: 14 }) {
-            Text('反馈类型').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Row({ space: 8 }) { this.kindOption('issue', '问题', 'bug'); this.kindOption('feature', '功能建议', 'plus'); this.kindOption('experience', '使用体验', 'chat') }.width('100%')
-            Row({ space: M.spaceSm }) { this.kindOption('complaint', '投诉举报', 'chat'); this.kindOption('privacy', '个人信息', 'lock'); this.kindOption('security', '安全问题', 'shield') }.width('100%')
+            Text(this.localized($r('app.string.settings_feedback_type_456'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Row({ space: 8 }) { this.kindOption('issue', this.localized($r('app.string.settings_issue_457')), 'bug'); this.kindOption('feature', this.localized($r('app.string.settings_feature_suggestion_12')), 'plus'); this.kindOption('experience', this.localized($r('app.string.settings_user_experience_13')), 'chat') }.width('100%')
+            Row({ space: M.spaceSm }) { this.kindOption('complaint', this.localized($r('app.string.settings_report_a_complaint_9')), 'chat'); this.kindOption('privacy', this.localized($r('app.string.settings_personal_information_458')), 'lock'); this.kindOption('security', this.localized($r('app.string.settings_security_issue_11')), 'shield') }.width('100%')
             Row() {
-              Text('详细描述').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+              Text(this.localized($r('app.string.settings_description_459'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
               Text(this.message.length + ' / 2000').fontSize(11).fontColor($r('app.color.text_muted'))
             }.width('100%')
-            TextArea({ text: this.message, placeholder: '发生了什么？你希望怎样改进？\n如果是问题，请写下操作步骤和预期结果。' })
+            TextArea({ text: this.message, placeholder: this.localized($r('app.string.settings_what_happened_what_would_you_like_improved_for_issues_include_the_460')) })
               .id('feedback-message').width('100%').height(176).fontSize(14).maxLength(2000)
               .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(10)
               .onChange((value: string) => { this.message = value; this.changed(); })
-            Text('可补充操作步骤和预期结果。不要填写密码、私钥、API Key 或无关个人信息。')
+            Text(this.localized($r('app.string.settings_include_steps_and_expected_results_do_not_include_passwords_priva_461')))
               .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
             Column({ space: M.spaceXs }) {
-              Text('诊断信息').fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-              Text(this.diagnostics ? '已附带脱敏错误摘要、错误码和运行信息，可展开核对。' : '自动整理版本、系统信息和本次运行的脱敏错误摘要。')
+              Text(this.localized($r('app.string.settings_diagnostics_462'))).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              Text(this.diagnostics ? this.localized($r('app.string.settings_redacted_error_summaries_error_codes_and_runtime_information_are__463')) : this.localized($r('app.string.settings_collect_versions_system_information_and_redacted_error_summaries__464')))
                 .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
               Flex({ wrap: FlexWrap.Wrap }) {
                 if (this.diagnostics) {
-                  Button(this.diagnosticsExpanded ? '收起诊断' : '查看诊断', { type: ButtonType.Normal }).id('feedback-view-diagnostics')
+                  Button(this.diagnosticsExpanded ? this.localized($r('app.string.settings_collapse_diagnostics_465')) : this.localized($r('app.string.settings_view_diagnostics_466')), { type: ButtonType.Normal }).id('feedback-view-diagnostics')
                     .constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent)
                     .onClick(() => { this.diagnosticsExpanded = !this.diagnosticsExpanded; })
-                  Button('移除诊断', { type: ButtonType.Normal }).id('feedback-remove-diagnostics')
+                  Button(this.localized($r('app.string.settings_remove_diagnostics_467')), { type: ButtonType.Normal }).id('feedback-remove-diagnostics')
                     .constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent)
                     .onClick(() => { this.diagnostics = ''; this.diagnosticsExpanded = false; this.changed(); })
                 }
-                Button(this.diagnostics ? '重新收集' : '收集诊断信息', { type: ButtonType.Normal }).id('feedback-collect-diagnostics')
+                Button(this.diagnostics ? this.localized($r('app.string.settings_collect_again_468')) : this.localized($r('app.string.settings_collect_diagnostics_469')), { type: ButtonType.Normal }).id('feedback-collect-diagnostics')
                   .constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent)
                   .onClick(() => this.collectDiagnostics())
               }.width('100%')
@@ -246,57 +258,57 @@ export struct FeedbackPage {
               }
             }.width('100%').alignItems(HorizontalAlign.Start)
             Row() {
-              Text('截图').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-              Text('选填 · 最多 3 张 · 每张 5 MB').fontSize(11).fontColor($r('app.color.text_muted'))
+              Text(this.localized($r('app.string.settings_screenshots_470'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+              Text(this.localized($r('app.string.settings_optional_up_to_3_5_mb_each_471'))).fontSize(11).fontColor($r('app.color.text_muted'))
             }.width('100%')
             ForEach(this.images, (image: FeedbackImage) => {
               Row({ space: 10 }) {
                 Image(this.imageSource(image)).width(48).height(48).borderRadius(7).objectFit(ImageFit.Cover)
                 Text(image.name).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
                 Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 18 }) }
-                  .width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText('移除截图 ' + image.name)
+                  .width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.settings_remove_screenshot_named'), image.name))
                   .enabled(!this.busy).onClick(() => this.removeImage(image))
               }.width('100%')
             }, (image: FeedbackImage) => image.id)
             if (this.images.length < 3) {
               Button({ type: ButtonType.Normal }) {
-                Row({ space: 8 }) { WorkbenchIcon({ name: 'plus', iconSize: 18 }); Text(this.busy ? '正在添加…' : '添加截图').fontSize(13).fontColor($r('app.color.text_secondary')) }
+                Row({ space: 8 }) { WorkbenchIcon({ name: 'plus', iconSize: 18 }); Text(this.busy ? this.localized($r('app.string.settings_adding_473')) : this.localized($r('app.string.settings_add_screenshot_474'))).fontSize(13).fontColor($r('app.color.text_secondary')) }
               }.id('feedback-add-image').width('100%').height(52).borderRadius(10).backgroundColor(Color.Transparent)
                 .border({ width: 1, radius: 10, color: $r('app.color.divider_color'), style: BorderStyle.Dashed }).enabled(!this.busy).onClick(() => this.addImages())
             }
-            Text('联系方式 · 选填').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            TextInput({ text: this.contact, placeholder: '邮箱或其他联系方式' }).id('feedback-contact').height(44).maxLength(120).fontSize(14)
+            Text(this.localized($r('app.string.settings_contact_details_optional_475'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            TextInput({ text: this.contact, placeholder: this.localized($r('app.string.settings_email_or_other_contact_details_476')) }).id('feedback-contact').height(44).maxLength(120).fontSize(14)
               .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
               .onChange((value: string) => { this.contact = value; this.changed(); })
           }.width('100%').padding({ bottom: M.spaceLg }).alignItems(HorizontalAlign.Start).enabled(this.loaded && !this.sending)
           if (this.error) {
             Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
-            if (!this.loaded) Button('重新读取').height(44).onClick(() => this.load())
+            if (!this.loaded) Button(this.localized($r('app.string.settings_reload_148'))).height(44).onClick(() => this.load())
           }
           Row({ space: 8 }) {
             WorkbenchIcon({ name: this.error ? 'refresh' : this.pending ? 'history' : 'check', iconSize: 16, color: $r('app.color.text_muted') })
-            Text(!this.loaded ? '草稿暂时无法读取' : this.pending ? this.error ? '草稿尚未保存' : '正在保存草稿…' : this.savedAt > 0 ? '草稿已自动保存在本机' : '填写后自动保存草稿')
+            Text(!this.loaded ? this.localized($r('app.string.settings_cannot_read_the_draft_right_now_477')) : this.pending ? this.error ? this.localized($r('app.string.settings_draft_not_saved_478')) : this.localized($r('app.string.settings_saving_draft_479')) : this.savedAt > 0 ? this.localized($r('app.string.settings_draft_saved_automatically_on_this_device_480')) : this.localized($r('app.string.settings_your_draft_is_saved_automatically_as_you_type_481')))
               .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-            if (this.pending && this.error && this.loaded) Button('重试保存', { type: ButtonType.Normal }).id('feedback-save').height(44)
+            if (this.pending && this.error && this.loaded) Button(this.localized($r('app.string.settings_retry_save_482')), { type: ButtonType.Normal }).id('feedback-save').height(44)
               .padding({ left: 12, right: 12 }).borderRadius(10).backgroundColor($r('app.color.raised_background'))
               .fontColor(this.accent).fontSize(13).onClick(() => this.flush(true))
           }.width('100%').constraintSize({ minHeight: 44 })
           Column({ space: M.spaceSm }) {
-            Text('接收邮箱').fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
+            Text(this.localized($r('app.string.settings_recipient_email_483'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
             Text(FEEDBACK_EMAIL).fontSize(M.typeBody).fontColor($r('app.color.text_primary')).copyOption(CopyOptions.InApp)
-            Text('打开邮件会将描述、保留的诊断摘要和所选截图交给邮件应用，由你核对后发送。错误摘要会隐藏凭据和地址，不读取聊天记录或命令输出。')
+            Text(this.localized($r('app.string.settings_opening_email_passes_your_description_retained_diagnostic_summary_484')))
               .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
-            Button(this.sending ? '正在准备邮件…' : '打开邮件并填写', { type: ButtonType.Normal }).id('feedback-compose-mail')
+            Button(this.sending ? this.localized($r('app.string.settings_preparing_email_485')) : this.localized($r('app.string.settings_open_email_and_compose_486')), { type: ButtonType.Normal }).id('feedback-compose-mail')
               .width('100%').constraintSize({ minHeight: M.touchSize }).borderRadius(M.controlRadius).fontSize(M.typeBody)
               .backgroundColor(this.accent).fontColor(this.accentContent).enabled(this.loaded && !this.busy && !this.sending)
               .onClick(() => this.composeMail())
             Flex({ wrap: FlexWrap.Wrap }) {
-              Button('复制内容', { type: ButtonType.Normal }).id('feedback-copy-content').constraintSize({ minHeight: M.touchSize })
+              Button(this.localized($r('app.string.settings_copy_content_487')), { type: ButtonType.Normal }).id('feedback-copy-content').constraintSize({ minHeight: M.touchSize })
                 .fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent).enabled(this.loaded && !this.sending)
                 .onClick(() => this.copyFeedback(false))
-              Button('复制邮箱', { type: ButtonType.Normal }).id('feedback-copy-email').constraintSize({ minHeight: M.touchSize })
+              Button(this.localized($r('app.string.settings_copy_email_address_488')), { type: ButtonType.Normal }).id('feedback-copy-email').constraintSize({ minHeight: M.touchSize })
                 .fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent).onClick(() => this.copyFeedback(true))
-              Button('处理流程', { type: ButtonType.Normal }).id('feedback-guide').constraintSize({ minHeight: M.touchSize })
+              Button(this.localized($r('app.string.settings_handling_process_489')), { type: ButtonType.Normal }).id('feedback-guide').constraintSize({ minHeight: M.touchSize })
                 .fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor(this.accent).onClick(() => this.openGuide())
             }.width('100%')
             if (this.notice) { Text(this.notice).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')) }

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { huks } from '@kit.UniversalKeystoreKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { util } from '@kit.ArkTS';
@@ -15,7 +16,7 @@ export class HuksCredentialCipher implements CredentialCipher {
   }
   private async prepareKey(): Promise<void> {
     if (await huks.hasKeyItem(this.keyAlias, { properties: [] })) return;
-    if ((await this.storage.read()).length > 0) throw new Error('设备加密密钥不可用，请重新导入凭据');
+    if ((await this.storage.read()).length > 0) throw new Error(localized($r('app.string.settings_core_device_encryption_key_unavailable_import_credentials_again_37')));
     await huks.generateKeyItem(this.keyAlias, { properties: [
       { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },
       { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 },
@@ -37,11 +38,11 @@ export class HuksCredentialCipher implements CredentialCipher {
     const session = await huks.initSession(this.keyAlias, options);
     try {
       const result = await huks.finishSession(session.handle, options);
-      if (!result.outData) throw new Error('设备加密服务未返回数据');
+      if (!result.outData) throw new Error(localized($r('app.string.settings_core_device_encryption_service_returned_no_data_38')));
       return result.outData;
     } catch (_) {
       await huks.abortSession(session.handle, { properties: [] }).catch(() => {});
-      throw new Error(encrypt ? '凭据加密失败，未保存' : '凭据解密失败，请重新导入');
+      throw new Error(encrypt ? localized($r('app.string.settings_core_credential_encryption_failed_nothing_was_saved_39')) : localized($r('app.string.settings_core_credential_decryption_failed_import_again_40')));
     } finally { options.inData?.fill(0); }
   }
   async seal(id: string, value: string): Promise<SealedCredential> {
@@ -58,7 +59,7 @@ export class HuksCredentialCipher implements CredentialCipher {
     // Never generate a replacement key when opening existing encrypted data.
     const base64 = new util.Base64Helper();
     const nonce = base64.decodeSync(record.nonce); const ciphertext = base64.decodeSync(record.ciphertext);
-    if (nonce.length !== 12 || ciphertext.length < 17 || ciphertext.length > 150000) throw new Error('凭据密文格式无效');
+    if (nonce.length !== 12 || ciphertext.length < 17 || ciphertext.length > 150000) throw new Error(localized($r('app.string.settings_core_invalid_encrypted_credential_format_41')));
     const bytes = await this.crypt(record.info.id, ciphertext, nonce, false);
     try { return new util.TextDecoder('utf-8', { fatal: true }).decodeToString(bytes); }
     finally { bytes.fill(0); }

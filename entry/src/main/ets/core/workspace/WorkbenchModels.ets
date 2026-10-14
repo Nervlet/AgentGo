@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { TaskAttachment } from './TaskAttachment';
 import { SetupDraft } from './Onboarding';
 import { HostProfile } from '../ssh/HostProfile';
@@ -73,7 +74,7 @@ export function copyTaskForkDraft(value?: TaskForkDraft, restore: boolean = fals
       const interrupted = restore && file.status === 'uploading';
       return { id: file.id, name: file.name, size: file.size, transferred: file.transferred, target: file.target,
         status: interrupted ? 'error' : file.status, remotePath: file.remotePath, mimeType: file.mimeType, localPath: file.localPath,
-        error: interrupted ? '上传已中断，点击重试' : file.error };
+        error: interrupted ? localized($r('app.string.workspace_upload_interrupted_tap_to_retry')) : file.error };
     }),
     targetTaskId: value.targetTaskId } : undefined;
 }
@@ -185,13 +186,13 @@ export function workspaceKey(hostId: string, directory: string): string {
 
 export function newTask(host: HostProfile, title: string, project: string,
   directory: string): TaskSession {
-  if (host.removed === true) throw new Error('连接已删除，请在可用连接上新建项目');
+  if (host.removed === true) throw new Error(localized($r('app.string.workspace_connection_deleted_create_a_project_on_an_available')));
   return {
     id: makeId('task'), scope: 'project',
-    title: title.trim() || '新任务',
-    titleSource: !title.trim() || ['新会话', '新任务', 'SSH 终端'].includes(title.trim()) ? 'placeholder' : 'manual', titleRevision: 0,
+    title: title.trim() || localized($r('app.string.workspace_new_task')),
+    titleSource: !title.trim() || isDefaultTaskTitle(title.trim()) ? 'placeholder' : 'manual', titleRevision: 0,
     hostId: host.id,
-    project: project.trim() || '远程项目',
+    project: project.trim() || localized($r('app.string.workspace_remote_project')),
     projectId: '', locationId: '',
     directory: directory.trim(),
     agent: 'pi',
@@ -205,7 +206,7 @@ export function newTask(host: HostProfile, title: string, project: string,
 export function isGlobalTask(task: TaskSession | undefined): boolean { return task?.scope === 'global'; }
 
 export function newGlobalTask(): TaskSession {
-  return { id: makeId('global'), scope: 'global', title: '新会话', titleSource: 'placeholder', titleRevision: 0, hostId: '', project: '', projectId: '',
+  return { id: makeId('global'), scope: 'global', title: localized($r('app.string.workspace_new_session')), titleSource: 'placeholder', titleRevision: 0, hostId: '', project: '', projectId: '',
     locationId: '', directory: '', agent: 'pi', status: 'idle', draft: '', messages: [], reviewed: false };
 }
 
@@ -268,7 +269,7 @@ export function normalizeDirectory(directory: string): string {
 }
 
 export function newProject(name: string): ProjectProfile {
-  return { id: makeId('project'), name: name.trim() || '新项目',
+  return { id: makeId('project'), name: name.trim() || localized($r('app.string.workspace_new_project')),
     locations: [], defaultLocationId: '' };
 }
 
@@ -278,8 +279,8 @@ export function activeProjectLocations(project: ProjectProfile): ProjectLocation
 
 function locationPath(host: HostProfile, directory: string): string {
   const path = normalizeDirectory(directory);
-  if (!/^(\/|~\/)/.test(path) || /[\r\n\0]/.test(path)) throw new Error('目录请使用绝对路径或 ~/ 开头的路径');
-  if (host.removed === true) throw new Error('连接已删除，请选择可用连接');
+  if (!/^(\/|~\/)/.test(path) || /[\r\n\0]/.test(path)) throw new Error(localized($r('app.string.workspace_use_an_absolute_directory_path_or_one_starting')));
+  if (host.removed === true) throw new Error(localized($r('app.string.workspace_connection_deleted_select_an_available_connection')));
   return path;
 }
 
@@ -288,7 +289,7 @@ export function bindProjectLocation(project: ProjectProfile, host: HostProfile,
   const path = locationPath(host, directory);
   const existing = project.locations.find((location: ProjectLocation) => location.hostId === host.id && location.directory === path);
   if (existing && existing.retired !== true) return project;
-  if (project.locations.length > 0) throw new Error('一个项目只能绑定一台机器的一个目录，请新建项目');
+  if (project.locations.length > 0) throw new Error(localized($r('app.string.workspace_a_project_can_use_only_one_directory_on')));
   const location: ProjectLocation = { id: makeId('location'), hostId: host.id, directory: path,
     label: label.trim() || path.split('/').filter((part: string) => part.length > 0).pop() || '/' };
   return { id: project.id, name: project.name,
@@ -297,11 +298,11 @@ export function bindProjectLocation(project: ProjectProfile, host: HostProfile,
 
 export function newProjectTask(project: ProjectProfile, location: ProjectLocation,
   host: HostProfile, title: string): TaskSession {
-  if (location.retired === true || host.removed === true) throw new Error('项目连接不可用，请检查 SSH 连接');
+  if (location.retired === true || host.removed === true) throw new Error(localized($r('app.string.workspace_project_connection_unavailable_check_the_ssh_connection')));
   if (project.locations.length !== 1 || !project.locations.some((item: ProjectLocation) => item.retired !== true && item.id === location.id &&
     item.hostId === location.hostId && item.directory === location.directory) ||
     location.hostId !== host.id) {
-    throw new Error('会话的机器或目录与项目不一致');
+    throw new Error(localized($r('app.string.workspace_the_session_host_or_directory_does_not_match')));
   }
   const task: TaskSession = newTask(host, title, project.name, location.directory);
   task.projectId = project.id; task.locationId = location.id;
@@ -309,27 +310,27 @@ export function newProjectTask(project: ProjectProfile, location: ProjectLocatio
 }
 
 function toolLabel(kind: ToolKind): string {
-  if (kind === 'ports') return '端口';
+  if (kind === 'ports') return localized($r('app.string.workspace_ports'));
   if (kind === 'diff') {
-    return '改动';
+    return localized($r('app.string.workspace_changes'));
   }
   if (kind === 'git') {
-    return 'Git 图';
+    return localized($r('app.string.workspace_git_graph'));
   }
   if (kind === 'tree') {
-    return '文件树';
+    return localized($r('app.string.workspace_file_tree'));
   }
-  return '文件';
+  return localized($r('app.string.workspace_files_2'));
 }
 
 /** Permanent tool destinations are independent of the sessions opened inside them. */
 export function toolRailEntries(): ToolRailEntry[] {
   return [
-    { id: 'tree-group', kind: 'tree', label: '文件浏览' },
-    { id: 'diff-group', kind: 'diff', label: 'Diff' },
-    { id: 'git-group', kind: 'git', label: 'Git 图' },
-    { id: 'ports-group', kind: 'ports', label: '端口' },
-    { id: TERMINAL_GROUP_ID, kind: 'terminal', label: '终端' }
+    { id: 'tree-group', kind: 'tree', label: localized($r('app.string.workspace_file_browser')) },
+    { id: 'diff-group', kind: 'diff', label: localized($r('app.string.workspace_changes')) },
+    { id: 'git-group', kind: 'git', label: localized($r('app.string.workspace_git_graph')) },
+    { id: 'ports-group', kind: 'ports', label: localized($r('app.string.workspace_ports')) },
+    { id: TERMINAL_GROUP_ID, kind: 'terminal', label: localized($r('app.string.workspace_terminal_2')) }
   ];
 }
 
@@ -388,7 +389,7 @@ export function addTool(workspace: ProjectWorkspace, kind: ToolKind): ProjectWor
   let terminalNumber: number = 1;
   tabs.forEach((tab: ToolSession) => {
     if (tab.kind === 'terminal') {
-      const labelNumber: number = Number(tab.label.replace('终端 ', ''));
+      const labelNumber: number = Number(/(\d+)$/.exec(tab.label)?.[1] ?? 'NaN');
       if (Number.isFinite(labelNumber)) {
         terminalNumber = Math.max(terminalNumber, labelNumber + 1);
       }
@@ -396,7 +397,7 @@ export function addTool(workspace: ProjectWorkspace, kind: ToolKind): ProjectWor
   });
   const tool: ToolSession = {
     id: makeId('tool'), kind: kind,
-    label: kind === 'terminal' ? `终端 ${terminalNumber}` : toolLabel(kind)
+    label: kind === 'terminal' ? localized($r('app.string.workspace_terminal_number'), terminalNumber) : toolLabel(kind)
   };
   tabs.push(tool);
   return {
@@ -412,4 +413,24 @@ export function newWorkspace(hostId: string, directory: string): ProjectWorkspac
     directory: hostId ? directory.trim() : "/workspace", toolsVisible: hostId ? undefined : false, tabs: [], activeTabId: ''
   };
   return addTool(workspace, 'tree');
+}
+
+/** Default titles are metadata, not user content, and remain identifiable across language changes. */
+export function isDefaultTaskTitle(title: string): boolean {
+  return ['新会话', '新任务', 'SSH 终端', 'New session', 'New chat', 'New task', 'SSH terminal'].includes(title);
+}
+
+/** Render generated tool labels in the current language without mutating stored workspace state. */
+export function toolSessionLabel(tab: ToolSession): string {
+  if (tab.kind !== 'terminal') return toolLabel(tab.kind);
+  const number = /(\d+)$/.exec(tab.label);
+  return number ? localized($r('app.string.workspace_terminal_number'), Number(number[1])) : tab.label;
+}
+
+/** Only application placeholders change language; manual and generated titles remain intact. */
+export function taskDisplayTitle(task: TaskSession): string {
+  if (task.titleSource !== 'placeholder' && (task.titleSource || !isDefaultTaskTitle(task.title))) return task.title;
+  if (task.title === 'SSH 终端' || task.title === 'SSH terminal') return localized($r('app.string.workspace_ssh_terminal'));
+  if (task.title === '新任务' || task.title === 'New task') return localized($r('app.string.workspace_new_task'));
+  return localized($r('app.string.workspace_new_session'));
 }

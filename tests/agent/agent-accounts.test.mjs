@@ -10,7 +10,7 @@ const { AgentAccountStore } = loadEts('entry/src/main/ets/core/agent/AgentAccoun
   './AgentAccount': models, './oauth/OAuthCredential': loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets')
 });
 
-const keyProfiles = agentProviderCatalog.AGENT_PROVIDER_PROFILES.filter(profile => profile.authType !== 'oauth');
+const keyProfiles = agentProviderCatalog.agentProviderProfiles().filter(profile => profile.authType !== 'oauth');
 function harness() {
   let accounts = [], credentials = [], nextId = 0, time = 1000, metadataFails = false, vaultFails = false;
   let authenticate = async () => {};

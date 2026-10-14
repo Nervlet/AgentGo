@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ChatMessageState } from '../model/MarkdownPresentation';
 import { FeedbackAction } from '../../settings/components/FeedbackAction';
 import { FeedbackTarget, messageFeedbackId } from '../../settings/model/FeedbackTarget';
@@ -7,6 +8,12 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 /** Error ownership follows the message, so pagination and session switches cannot move it into the composer. */
 @Component
 export struct ConversationError {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @ObjectLink message: ChatMessageState;
   @Prop taskId: string = '';
   @Prop sendingId: string = '';
@@ -22,10 +29,10 @@ export struct ConversationError {
           Row({ space: 6 }) {
             WorkbenchIcon({ name: this.message.errorExpanded ? 'chevron-down' : 'chevron-right', iconSize: 14,
               color: $r('app.color.text_secondary') })
-            Text('本轮执行未完成').fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.chat_this_turn_did_not_finish')).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
           }
         }.id('message-error-toggle-' + this.message.id).constraintSize({ minHeight: M.touchSize })
-          .backgroundColor(Color.Transparent).accessibilityText(this.message.errorExpanded ? '收起错误详情' : '展开错误详情')
+          .backgroundColor(Color.Transparent).accessibilityText(this.message.errorExpanded ? this.localized($r('app.string.chat_collapse_error_details')) : this.localized($r('app.string.chat_expand_error_details')))
           .onClick(() => { this.onBeforeResize(); this.message.errorExpanded = !this.message.errorExpanded; this.onContentChanged(); })
       }
       if (!this.message.errorCollapsed || this.message.errorExpanded) {

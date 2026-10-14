@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 export const MIN_APP_ZOOM: number = 80;
 export const MAX_APP_ZOOM: number = 140;
 export const APP_ZOOM_STEP: number = 5;
@@ -15,7 +16,7 @@ export function scaledAppZoom(start: number, scale: number): number {
 export function appZoomDensity(systemDensity: number, percent: number): number {
   const density = systemDensity * percent / 100;
   if (!validAppZoom(percent) || !Number.isFinite(systemDensity) || systemDensity <= 0 || density < 0.5 || density > 4) {
-    throw new Error('当前系统显示大小不支持此缩放比例，请使用更接近 100% 的比例');
+    throw new Error(localized($r('app.string.settings_core_the_current_system_display_size_does_not_support_this_scale__2')));
   }
   return density;
 }

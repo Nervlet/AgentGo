@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AppBrand } from '../../../shared/components/AppBrand';
 import { RemoteDirectoryPicker } from '../../projects/components/RemoteDirectoryPicker';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
@@ -9,6 +10,12 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 @Component
 export struct SetupPane {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
   @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @Prop @Watch('onDraftChanged') draft: SetupDraft = emptySetup();
@@ -52,14 +59,14 @@ export struct SetupPane {
     return this.hosts.find((host: HostProfile) => host.id === this.draft.hostId)?.name ?? this.draft.hostname;
   }
   private credentialName(): string {
-    if (!this.selectedCredentialId) return '连接时输入密码或私钥';
-    return this.credentials.find((credential: CredentialInfo) => credential.id === this.selectedCredentialId)?.name ?? '凭据不可用，请重新选择';
+    if (!this.selectedCredentialId) return this.localized($r('app.string.settings_enter_a_password_or_private_key_when_connecting_615'));
+    return this.credentials.find((credential: CredentialInfo) => credential.id === this.selectedCredentialId)?.name ?? this.localized($r('app.string.settings_credentials_unavailable_select_again_502'));
   }
   @Builder private credentialMenu() {
     Menu() {
-      MenuItem({ content: '连接时输入密码或私钥' }).onClick(() => this.onCredential(''))
+      MenuItem({ content: this.localized($r('app.string.settings_enter_a_password_or_private_key_when_connecting_615')) }).onClick(() => this.onCredential(''))
       ForEach(this.credentials, (credential: CredentialInfo) => {
-        MenuItem({ content: credential.name + ' · ' + (credential.kind === 'privateKey' ? credential.algorithm : '密码') })
+        MenuItem({ content: credential.name + ' · ' + (credential.kind === 'privateKey' ? credential.algorithm : this.localized($r('app.string.settings_password_364'))) })
           .onClick(() => this.onCredential(credential.id))
       }, (credential: CredentialInfo) => credential.id)
     }
@@ -88,16 +95,16 @@ export struct SetupPane {
       SafeAreaPaint({ coverTop: false })
       Scroll() {
         Column({ space: 12 }) {
-          Text('开始远程工作').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
-          this.stepLabel(1, '连接与验证')
-          this.stepLabel(2, '绑定项目（可选）')
+          Text(this.localized($r('app.string.settings_start_remote_work_616'))).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
+          this.stepLabel(1, this.localized($r('app.string.settings_connect_verify_617')))
+          this.stepLabel(2, this.localized($r('app.string.settings_link_project_optional_618')))
           Divider().color($r('app.color.divider_color'))
-          Text(this.draft.step > 1 ? '已连接的机器' : '连接信息').fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
-          Text(this.hostName() || '尚未填写机器').fontSize(13).fontColor($r('app.color.text_primary'))
+          Text(this.draft.step > 1 ? this.localized($r('app.string.settings_connected_machine_619')) : this.localized($r('app.string.settings_connection_information_620'))).fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
+          Text(this.hostName() || this.localized($r('app.string.settings_no_machine_entered_621'))).fontSize(13).fontColor($r('app.color.text_primary'))
             .width('100%').wordBreak(WordBreak.BREAK_ALL)
           if (this.draft.username) Text(this.draft.username + '@' + this.draft.hostname + ':' + this.draft.port)
             .fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
-          Text('先连接 SSH，就能使用终端。项目用于整理机器与工作目录，可以稍后设置。')
+          Text(this.localized($r('app.string.settings_connect_over_ssh_to_use_the_terminal_projects_organize_machines_a_622')))
             .fontSize(12).lineHeight(20).fontColor($r('app.color.text_secondary')).width('100%')
         }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
       }.id('setup-sidebar').width(this.sidebarWidth()).height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
@@ -106,10 +113,10 @@ export struct SetupPane {
   }
   @Builder private machine() {
     Column({ space: 14 }) {
-      AppBrand({ iconSize: 40, textSize: 20, subtitle: 'SSH 连接与远程 Agent' })
+      AppBrand({ iconSize: 40, textSize: 20, subtitle: this.localized($r('app.string.settings_ssh_connection_remote_agent_623')) })
         .id('setup-brand').padding({ bottom: 4 })
-      Text('准备在哪台机器上工作？').fontSize(22).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('填写地址和登录用户名，接下来验证主机指纹并登录。')
+      Text(this.localized($r('app.string.settings_which_machine_will_you_work_on_624'))).fontSize(22).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text(this.localized($r('app.string.settings_enter_the_address_and_login_username_next_verify_the_host_fingerp_625')))
         .fontSize(13).lineHeight(21).fontColor($r('app.color.text_secondary'))
       if (this.availableHosts().length > 0) {
         ForEach(this.availableHosts(), (host: HostProfile) => {
@@ -129,20 +136,20 @@ export struct SetupPane {
         }, (host: HostProfile) => host.id)
         if (this.draft.hostId) {
           Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: '添加机器', icon: 'plus', color: $r('app.color.text_secondary') })
+            ActionLabel({ label: this.localized($r('app.string.settings_add_machine_626')), icon: 'plus', color: $r('app.color.text_secondary') })
           }.id('setup-another-host').height(44).fontSize(13).padding(0)
             .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).onClick((): void => this.onHost(''))
         }
       }
       if (!this.draft.hostId) {
-        this.input('主机地址', 'hostname', this.draft.hostname, '例如 192.168.1.10 或 dev.example.com')
+        this.input(this.localized($r('app.string.settings_host_address_497')), 'hostname', this.draft.hostname, this.localized($r('app.string.settings_for_example_192_168_1_10_or_dev_example_com_627')))
         Row({ space: 12 }) {
-          Column() { this.input('登录用户名', 'username', this.draft.username, '例如 dev') }.layoutWeight(1)
-          Column() { this.input('端口', 'port', this.draft.port, '22') }.width(90)
+          Column() { this.input(this.localized($r('app.string.settings_login_username_628')), 'username', this.draft.username, this.localized($r('app.string.settings_for_example_dev_501'))) }.layoutWeight(1)
+          Column() { this.input(this.localized($r('app.string.settings_port_499')), 'port', this.draft.port, '22') }.width(90)
         }.width('100%')
       }
       Column({ space: 6 }) {
-        Text('登录凭据（可选）').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        Text(this.localized($r('app.string.settings_login_credentials_optional_629'))).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
         Button({ type: ButtonType.Normal }) {
           Row({ space: 8 }) {
             Text(this.credentialName()).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
@@ -152,39 +159,39 @@ export struct SetupPane {
         }.id('setup-credential-select').width('100%').height(46).padding({ left: 12, right: 12 }).borderRadius(8)
           .backgroundColor($r('app.color.raised_background')).bindMenu(this.credentialMenu)
       }.width('100%')
-      Text('无需先创建项目。连接成功后可直接使用临时终端，或再绑定工作目录。')
+      Text(this.localized($r('app.string.settings_no_project_required_first_after_connecting_use_a_temporary_termin_630')))
         .fontSize(12).lineHeight(20).fontColor($r('app.color.text_muted'))
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private directory() {
     Column({ space: 14 }) {
-      Text('连接成功后，绑定项目').fontSize(22).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text(this.localized($r('app.string.settings_link_a_project_after_connecting_631'))).fontSize(22).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Row({ space: 8 }) {
         WorkbenchIcon({ name: 'server', iconSize: 17 })
-        Text(this.hostName() + ' · SSH 已验证').fontSize(12).fontColor($r('app.color.success_color'))
+        Text(this.localized($r('app.string.settings_verified_host'), this.hostName())).fontSize(12).fontColor($r('app.color.success_color'))
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
       }.width('100%')
       Button({ type: ButtonType.Normal }) {
         Row({ space: 8 }) {
           WorkbenchIcon({ name: 'folder', iconSize: 18 })
-          Text(this.draft.directory || '选择远端文件夹').fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text(this.draft.directory || this.localized($r('app.string.settings_choose_remote_folder_633'))).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           WorkbenchIcon({ name: 'chevron-right', iconSize: 15 })
         }.width('100%')
       }.id('setup-directory').width('100%').constraintSize({ minHeight: 46 }).padding(12).borderRadius(8)
         .backgroundColor($r('app.color.raised_background')).onClick(() => this.openDirectoryPicker())
-      Text('项目绑定一个工作目录，之后的新会话和新终端都使用这里。更换目录请新建项目。')
+      Text(this.localized($r('app.string.settings_a_project_is_linked_to_one_working_directory_used_by_new_sessions_634')))
         .fontSize(12).lineHeight(20).fontColor($r('app.color.text_secondary'))
       Row({ space: 10 }) {
         WorkbenchIcon({ name: 'folder', iconSize: 20 })
         Column({ space: 5 }) {
-          Text(this.draft.directory.trim() ? directoryProjectName(this.draft.directory) : '项目名将取自目录')
+          Text(this.draft.directory.trim() ? directoryProjectName(this.draft.directory) : this.localized($r('app.string.settings_project_name_comes_from_the_directory_635')))
             .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text('保存为项目，方便下次回到这个目录。项目名称可稍后修改。')
+          Text(this.localized($r('app.string.settings_save_as_a_project_to_return_to_this_directory_easily_you_can_rena_636')))
             .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%').padding(14).borderRadius(10).backgroundColor($r('app.color.raised_background'))
-      Text('暂时不需要项目，也可以返回已连接的临时终端继续使用。').fontSize(12).lineHeight(20).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_you_can_also_return_to_the_connected_temporary_terminal_without_c_637'))).fontSize(12).lineHeight(20).fontColor($r('app.color.text_muted'))
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   build() {
@@ -192,10 +199,10 @@ export struct SetupPane {
       Row() {
         Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
           .id('setup-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText(this.directoryPickerOpen ? '返回绑定项目' : this.draft.step > 1 ? '返回临时终端' : '返回工作区').onClick(this.onBack)
-        Text(this.directoryPickerOpen ? '选择工作目录' : this.draft.step > 1 ? '绑定项目' : '连接我的机器').fontSize(16).fontWeight(FontWeight.Medium)
+          .accessibilityText(this.directoryPickerOpen ? this.localized($r('app.string.settings_back_to_link_project_638')) : this.draft.step > 1 ? this.localized($r('app.string.settings_back_to_temporary_terminal_639')) : this.localized($r('app.string.settings_back_to_workspace_640'))).onClick(this.onBack)
+        Text(this.directoryPickerOpen ? this.localized($r('app.string.settings_choose_working_directory_641')) : this.draft.step > 1 ? this.localized($r('app.string.settings_link_project_642')) : this.localized($r('app.string.settings_connect_my_machine_643'))).fontSize(16).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
-        Button(this.draft.step > 1 ? '稍后绑定' : '稍后继续', { type: ButtonType.Normal }).id('setup-later').height(44).fontSize(12)
+        Button(this.draft.step > 1 ? this.localized($r('app.string.settings_link_later_644')) : this.localized($r('app.string.settings_continue_later_645')), { type: ButtonType.Normal }).id('setup-later').height(44).fontSize(12)
           .padding({ left: 12, right: 12 }).backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).onClick(this.onLater)
       }.width('100%').height(44).border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
       Row() {
@@ -207,7 +214,7 @@ export struct SetupPane {
               ForEach(this.availableHosts().filter((host: HostProfile) => host.id === this.draft.hostId), (host: HostProfile) => {
                 RemoteDirectoryPicker({ host, initialDirectory: this.draft.directory || '~', onSelection: (path: string) => { this.pickedDirectory = path; } }).layoutWeight(1)
               }, (host: HostProfile) => host.id)
-              Button('使用此目录', { type: ButtonType.Normal }).id('setup-directory-use').height(44).width('100%').borderRadius(8)
+              Button(this.localized($r('app.string.settings_use_this_directory_646')), { type: ButtonType.Normal }).id('setup-directory-use').height(44).width('100%').borderRadius(8)
                 .backgroundColor(this.appAccent).fontColor(this.appAccentContent).enabled(!!this.pickedDirectory)
                 .onClick(() => this.useDirectory())
             }.width('100%').height('100%').padding(12)
@@ -216,9 +223,9 @@ export struct SetupPane {
             Column({ space: 20 }) {
               if (!this.wide()) {
                 Row() {
-                  this.stepLabel(1, '连接与验证')
+                  this.stepLabel(1, this.localized($r('app.string.settings_connect_verify_617')))
                   Blank().layoutWeight(1)
-                  this.stepLabel(2, '项目（可选）')
+                  this.stepLabel(2, this.localized($r('app.string.settings_project_optional_647')))
                 }.width('100%')
               }
               if (this.draft.step === 1) this.machine()
@@ -226,7 +233,7 @@ export struct SetupPane {
               Column({ space: 8 }) {
                 if (this.error) Text(this.error).id('setup-error').fontSize(12).lineHeight(18).fontColor($r('app.color.error_color')).width('100%')
                 Button({ type: ButtonType.Normal }) {
-                  ActionLabel({ label: this.draft.step === 1 ? '连接并验证' : '进入工作区',
+                  ActionLabel({ label: this.draft.step === 1 ? this.localized($r('app.string.settings_connect_and_verify_648')) : this.localized($r('app.string.settings_enter_workspace_649')),
                     icon: this.draft.step === 1 ? 'link' : 'folder', color: $r('app.color.app_background') })
                 }
                   .id('setup-next').width('100%').height(46).fontSize(14).borderRadius(10)

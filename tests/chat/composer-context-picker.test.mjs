@@ -1,14 +1,14 @@
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 const plain = value => JSON.parse(JSON.stringify(value));
 function picker() {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ComposerContextPicker.ets', import.meta.url), 'utf8');
   const compiled = compileArkUIController(source, 'ComposerContextPicker');
   const module = { exports: {} };
-  runInNewContext(compiled, { module, exports: module.exports, Scroller: class { scrollTo() {} } });
+  runEts(compiled, { module, exports: module.exports, Scroller: class { scrollTo() {} } });
   const p = new module.exports.ComposerContextPicker(); p.taskId = 'a'; p.hostId = 'h1'; p.selectionEnabled = true;
   return p;
 }

@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { PortForwardRule, ForwardDirection, validateForwardRule } from '../../../core/forwarding/PortForwarding';
 
 export interface PortForwardDraft {
@@ -40,7 +41,7 @@ export class PortForwardPanelState {
   discard(hostId: string): void { this.drafts = this.drafts.filter((draft: PortForwardDraft) => draft.hostId !== hostId); }
 }
 export function draftForwardRule(draft: PortForwardDraft): PortForwardRule {
-  return validateForwardRule({ id: draft.id, hostId: draft.hostId, name: draft.name.trim() || '端口 ' + draft.targetPort.trim(),
+  return validateForwardRule({ id: draft.id, hostId: draft.hostId, name: draft.name.trim() || localized($r('app.string.workspace_port_name_2'), draft.targetPort.trim()),
     direction: draft.direction, bindAddress: draft.external ? '0.0.0.0' : '127.0.0.1',
     listenPort: Number(draft.listenPort.trim() || draft.targetPort), targetHost: draft.targetHost, targetPort: Number(draft.targetPort) });
 }

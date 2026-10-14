@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentAccountInfo, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -9,6 +10,14 @@ import { ModelPickerGroup, modelDisplayName, modelPickerGroups } from '../model/
 /** One persistent surface keeps search, model selection and effort together across window changes. */
 @Component
 export struct ModelPickerCard {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
+  private thinkingLabel(level: string): string { this.appLanguageRevision; return agentThinkingLabel(level); }
+
   @Prop accounts: AgentAccountInfo[] = [];
   @Prop accountId: string = '';
   @Prop modelId: string = '';
@@ -36,11 +45,13 @@ export struct ModelPickerCard {
     this.listScroller.scrollTo({ xOffset: 0, yOffset: 0 });
     this.panelScroller.scrollTo({ xOffset: 0, yOffset: 0 });
   }
-  private groups(): ModelPickerGroup[] { return modelPickerGroups(this.accounts, this.query); }
+  private modelLabel(name: string): string { this.appLanguageRevision; return modelDisplayName(name); }
+  private groups(): ModelPickerGroup[] { this.appLanguageRevision; return modelPickerGroups(this.accounts, this.query); }
   private selected(group: ModelPickerGroup, model: AgentProviderModel): boolean {
     return group.accountId === this.accountId && model.id === this.modelId;
   }
   private modelRowHeight(model: AgentProviderModel): number {
+    this.appLanguageRevision;
     const scale = this.appearance.fontSize / 14;
     const label = modelDisplayName(model.name), key = this.appearance.fontSize + ':' + label;
     let width = this.labelWidths.get(key);
@@ -74,11 +85,11 @@ export struct ModelPickerCard {
 
   @Builder private header() {
     Row() {
-      Text('选择模型').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.chat_choose_model')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         .layoutWeight(1).padding({ left: 6 })
       Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
         .id('model-picker-close').width(44).height(44).padding(0).borderRadius(ComponentMetrics.controlRadius)
-        .backgroundColor(Color.Transparent).accessibilityText('关闭模型选择器').onClick(this.onClose)
+        .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_close_model_picker'))).onClick(this.onClose)
     }.width('100%').height(44)
   }
 
@@ -86,8 +97,8 @@ export struct ModelPickerCard {
     if (this.modelId) {
       Column({ space: 0 }) {
         Row({ space: 8 }) {
-          Text('思考强度').fontSize(12).fontColor($r('app.color.text_secondary'))
-          Text(this.levels.length > 1 ? modelDisplayName(this.modelName) : '此模型无需调整')
+          Text($r('app.string.chat_reasoning_effort')).fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text(this.levels.length > 1 ? this.modelLabel(this.modelName) : this.localized($r('app.string.chat_no_adjustment_needed_for_this_model')))
             .fontSize(12).fontColor($r('app.color.text_muted')).layoutWeight(1).textAlign(TextAlign.End)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.width('100%').height(24)
@@ -96,14 +107,14 @@ export struct ModelPickerCard {
             Row({ space: 2 }) {
               ForEach(this.levels, (level: string) => {
                 Button({ type: ButtonType.Normal }) {
-                  Text(agentThinkingLabel(level)).fontSize(12).maxLines(1)
+                  Text(this.thinkingLabel(level)).fontSize(12).maxLines(1)
                     .fontWeight(level === this.thinkingLevel ? FontWeight.Medium : FontWeight.Normal)
                     .fontColor(level === this.thinkingLevel ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
                 }.id('model-picker-effort-' + level).height(44).layoutWeight(1).padding(0)
                   .backgroundColor(level === this.thinkingLevel ? $r('app.color.component_highlight') : Color.Transparent)
                   .border({ radius: ComponentMetrics.controlRadius, width: level === this.thinkingLevel ? 0.5 : 0,
                     color: $r('app.color.component_border') }).enabled(this.selectionEnabled)
-                  .accessibilityText(agentThinkingLabel(level) + (level === this.thinkingLevel ? '，已选中' : ''))
+                  .accessibilityText(this.thinkingLabel(level) + (level === this.thinkingLevel ? this.localized($r('app.string.chat_selected')) : ''))
                   .onClick(() => this.chooseThinking(level))
               }, (level: string) => level)
             }.width(this.effortWidth()).height(48).padding(2).borderRadius(ComponentMetrics.controlRadius + 2)
@@ -115,14 +126,14 @@ export struct ModelPickerCard {
         .border({ width: { top: 0.5 }, color: $r('app.color.component_border') })
     }
     if (!this.selectionEnabled) {
-      Text('当前任务结束后可切换').fontSize(12).fontColor($r('app.color.text_muted')).width('100%').height(24).padding({ left: 6 })
+      Text($r('app.string.chat_available_after_the_current_task_finishes_237')).fontSize(12).fontColor($r('app.color.text_muted')).width('100%').height(24).padding({ left: 6 })
     }
   }
 
   @Builder private modelRow(group: ModelPickerGroup, model: AgentProviderModel) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 8 }) {
-        Text(modelDisplayName(model.name)).fontSize(14).lineHeight(20)
+        Text(this.modelLabel(model.name)).fontSize(14).lineHeight(20)
           .fontColor($r('app.color.text_primary'))
           .fontWeight(this.selected(group, model) ? FontWeight.Medium : FontWeight.Normal)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.Start)
@@ -135,7 +146,7 @@ export struct ModelPickerCard {
       .border({ radius: ComponentMetrics.controlRadius, width: this.selected(group, model) ? 0.5 : 0,
         color: $r('app.color.component_border') })
       .backgroundColor(this.selected(group, model) ? $r('app.color.component_highlight') : Color.Transparent)
-      .enabled(this.selectionEnabled).accessibilityText(group.label + '，' + model.id + (this.selected(group, model) ? '，已选中' : ''))
+      .enabled(this.selectionEnabled).accessibilityText(group.label + ', ' + model.id + (this.selected(group, model) ? this.localized($r('app.string.chat_selected')) : ''))
       .onClick(() => this.selectModel(group.accountId, model.id))
   }
 
@@ -151,7 +162,7 @@ export struct ModelPickerCard {
           ForEach(group.models, (model: AgentProviderModel) => { this.modelRow(group, model) }, (model: AgentProviderModel) => model.id)
         }, (group: ModelPickerGroup) => group.accountId + ':' + group.models.map((model: AgentProviderModel) => model.id).join(','))
         if (this.groups().length === 0) {
-          Text(this.accounts.length === 0 ? '先配置一个模型服务' : '没有匹配的模型')
+          Text(this.accounts.length === 0 ? this.localized($r('app.string.chat_configure_a_model_provider_first')) : this.localized($r('app.string.chat_no_matching_models')))
             .fontSize(13).fontColor($r('app.color.text_muted')).width('100%').height(64).textAlign(TextAlign.Center)
         }
       }.width('100%')
@@ -163,11 +174,11 @@ export struct ModelPickerCard {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 8 }) {
         WorkbenchIcon({ name: 'settings', iconSize: 15 })
-        Text('配置模型服务').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1).textAlign(TextAlign.Start)
+        Text($r('app.string.chat_configure_model_providers')).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1).textAlign(TextAlign.Start)
         WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
       }.width('100%')
     }.id('agent-manage-accounts').width('100%').height(44).padding({ left: 8, right: 8 })
-      .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius).accessibilityText('配置模型服务').onClick(this.onAccounts)
+      .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius).accessibilityText(this.localized($r('app.string.chat_configure_model_providers'))).onClick(this.onAccounts)
   }
 
   build() {
@@ -176,12 +187,12 @@ export struct ModelPickerCard {
         this.header()
         Row({ space: 8 }) {
           WorkbenchIcon({ name: 'search', iconSize: 16, color: $r('app.color.text_muted') })
-          TextInput({ text: this.query, placeholder: '搜索模型或服务' })
+          TextInput({ text: this.query, placeholder: this.localized($r('app.string.chat_search_models_or_providers')) })
             .id('model-picker-search').height(44).layoutWeight(1).fontSize(13).fontColor($r('app.color.text_primary'))
             .placeholderColor($r('app.color.text_muted')).backgroundColor(Color.Transparent)
             .padding({ left: 0, right: 4 }).borderRadius(ComponentMetrics.controlRadius)
             .onChange((value: string) => { this.query = value; this.listScroller.scrollTo({ xOffset: 0, yOffset: 0 }); })
-            .accessibilityText('搜索模型或服务')
+            .accessibilityText(this.localized($r('app.string.chat_search_models_or_providers')))
         }.width('100%').height(44).padding({ left: 12, right: 4 }).margin({ bottom: 4 })
           .border({ radius: ComponentMetrics.controlRadius, width: 0.5, color: $r('app.color.component_border') })
           .backgroundColor($r('app.color.component_inset'))

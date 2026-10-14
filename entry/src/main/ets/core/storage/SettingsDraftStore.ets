@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { CredentialCipher, CredentialRecord, CredentialStorage } from '../credentials/Credential';
 
 interface DraftEntry { key: string; value: string; }
@@ -34,7 +35,7 @@ export class SettingsDraftStore {
       if (!Array.isArray(entries) || entries.some(entry => typeof entry.key !== 'string' || typeof entry.value !== 'string')) throw new Error('Invalid drafts');
       entries.forEach(entry => { if (!this.values.has(entry.key)) this.values.set(entry.key, entry.value); });
       this.readable = true; this.onError('');
-    } catch (_) { this.onError('无法读取已存草稿，原文件已保留。当前编辑暂存于内存，请保持应用开启。'); }
+    } catch (_) { this.onError(localized($r('app.string.app_could_not_read_the_saved_draft_the_original_file_138'))); }
   }
   get(key: string): string | undefined { return this.values.get(key); }
   keys(prefix: string): string[] { return Array.from(this.values.keys()).filter(key => key.startsWith(prefix)); }
@@ -82,6 +83,6 @@ export class SettingsDraftStore {
         }
         await this.storage.write(records); this.persisted = generation; this.onError('');
       }
-    } catch (_) { this.onError('草稿未能写入设备，当前输入仍保留。请检查存储空间后重试。'); }
+    } catch (_) { this.onError(localized($r('app.string.app_could_not_save_the_draft_to_this_device_your_139'))); }
   }
 }

@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { FormAction } from '../../../shared/components/FormAction';
 import { SettingsSection } from './SettingsSection';
@@ -5,6 +6,12 @@ import { SettingsSection } from './SettingsSection';
 /** Configuration and failure recovery live in the destination, away from the catalog. */
 @Component
 export struct BuiltinPluginDetail {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop detailId: string = '';
   @Prop title: string = '';
   @Prop description: string = '';
@@ -27,7 +34,7 @@ export struct BuiltinPluginDetail {
   @Builder private stateContent() {
     Row({ space: M.spaceMd }) {
       Column({ space: M.spaceXs }) {
-        Text(this.showSwitch ? '启用 ' + this.title : this.status).fontSize(M.typeLabel).fontWeight(FontWeight.Medium)
+        Text(this.showSwitch ? this.localized($r('app.string.settings_enable_plugin_named'), this.title) : this.status).fontSize(M.typeLabel).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).width('100%')
         if (this.showSwitch) Text(this.status).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -50,8 +57,8 @@ export struct BuiltinPluginDetail {
 
   build() {
     Column({ space: M.spaceXl }) {
-      SettingsSection({ title: '状态', body: () => { this.stateContent(); } })
-      SettingsSection({ title: '插件信息', body: () => { this.information(); } })
+      SettingsSection({ title: this.localized($r('app.string.settings_status_228')), body: () => { this.stateContent(); } })
+      SettingsSection({ title: this.localized($r('app.string.settings_plugin_information_229')), body: () => { this.information(); } })
     }.id(this.detailId).width('100%').alignItems(HorizontalAlign.Start)
   }
 }

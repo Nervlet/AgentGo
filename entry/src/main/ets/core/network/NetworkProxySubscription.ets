@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { util } from '@kit.ArkTS';
 
@@ -20,21 +21,21 @@ export async function fetchProxySubscription(address: string, proxy: rcp.ProxyCo
       } } }
     });
     const response = await session.fetch(request);
-    if (tooLarge) throw new Error('订阅超过 512 KiB');
-    if (response.statusCode >= 300 && response.statusCode < 400) throw new Error('订阅地址发生跳转，请填写最终 HTTPS 地址');
-    if (response.statusCode !== 200) throw new Error('订阅服务返回 HTTP ' + response.statusCode);
+    if (tooLarge) throw new Error(localized($r('app.string.settings_core_subscription_exceeds_512_kib_122')));
+    if (response.statusCode >= 300 && response.statusCode < 400) throw new Error(localized($r('app.string.settings_core_subscription_url_redirects_enter_the_final_https_url_123')));
+    if (response.statusCode !== 200) throw new Error(localized($r('app.string.settings_subscription_http_status'), response.statusCode));
     // RCP omits response.body when onDataReceive is registered. Decode the collected bytes,
     // after all chunks arrive so multi-byte characters split across chunks stay intact.
     const content = new util.TextDecoder('utf-8', { fatal: true }).decodeToString(buffer.subarray(0, received));
-    if (new util.TextEncoder().encodeInto(content).byteLength > 512 * 1024) throw new Error('订阅超过 512 KiB');
-    if (!content.trim()) throw new Error('订阅内容为空');
+    if (new util.TextEncoder().encodeInto(content).byteLength > 512 * 1024) throw new Error(localized($r('app.string.settings_core_subscription_exceeds_512_kib_122')));
+    if (!content.trim()) throw new Error(localized($r('app.string.settings_core_subscription_content_is_empty_125')));
     return content;
   } catch (error) {
     const message = (error as Error).message;
-    if (tooLarge) throw new Error('订阅超过 512 KiB');
-    if (message.startsWith('订阅')) throw new Error(message);
+    if (tooLarge) throw new Error(localized($r('app.string.settings_core_subscription_exceeds_512_kib_122')));
+    if (message.startsWith(localized($r('app.string.settings_core_subscription_126')))) throw new Error(message);
     const code = (error as SubscriptionRequestFailure)?.code;
-    const detail = typeof code === 'number' && Number.isSafeInteger(code) ? '（网络错误 ' + code + '）' : '';
-    throw new Error('无法下载订阅' + detail + '，请检查网络或使用离线导入');
+    const detail = typeof code === 'number' && Number.isSafeInteger(code) ? localized($r('app.string.settings_subscription_network_code'), code) : '';
+    throw new Error(localized($r('app.string.settings_subscription_download_failed'), detail));
   } finally { buffer.fill(0); session.close(); }
 }

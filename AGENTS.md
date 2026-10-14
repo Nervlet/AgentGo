@@ -6,6 +6,7 @@
 - This project is pre-release. Implement current formats directly; add legacy compatibility or migration code only when explicitly requested.
 - Write all application-authored model prompts, system instructions, tool descriptions, and parameter guidance in English. Keep user-facing UI localized and preserve user-provided content and the user's requested response language.
 - Use [README.md](README.md) for setup and build commands, and [packages/remote/protocol.md](packages/remote/protocol.md) for the remote protocol.
+- Put app-authored UI text in native locale resources (`base`/`en_US` English, `zh_CN` Chinese); use stable semantic resource names and whole-sentence positional placeholders. Resolve strings at display time, use `appLanguageRevision` for cached presentation, and keep business state/identities independent of translated text. Preserve user content and terminal output. Run `node scripts/check-localization.mjs` after copy changes.
 
 ## UI and adaptive layout
 

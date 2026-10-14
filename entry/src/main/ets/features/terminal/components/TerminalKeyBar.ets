@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
@@ -16,6 +17,12 @@ type TerminalKeySide = 'left' | 'right';
 /** Separate corner groups leave the terminal center clear and keep native touch targets intact. */
 @Component
 export struct TerminalKeyBar {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop inputEnabled: boolean = false;
   @Prop controlActive: boolean = false;
   @Prop altActive: boolean = false;
@@ -108,18 +115,17 @@ export struct TerminalKeyBar {
   }
 
   private keyName(key: string): string {
-    if (key === 'Ctrl' || key === 'Alt') return (key === 'Ctrl' ? 'Control' : 'Alt') + ' 组合键，' +
-      (this.selected(key) ? '已开启，作用于下一次输入' : '未开启');
-    if (key === 'Fn') return this.functionKeys ? '收起 F1 到 F12 功能键' : '显示 F1 到 F12 功能键';
-    if (key === 'Esc') return 'Escape 键';
-    if (key === 'Tab') return 'Tab 补全键';
-    if (key === '↑') return '向上方向键';
-    if (key === '↓') return '向下方向键';
-    if (key === '←') return '向左方向键';
-    if (key === '→') return '向右方向键';
-    if (key === 'PgUp') return 'Page Up 向上翻页';
-    if (key === 'PgDn') return 'Page Down 向下翻页';
-    return key + ' 键';
+    if (key === 'Ctrl' || key === 'Alt') return this.localized($r('app.string.workspace_modifier_key_accessibility'), key === 'Ctrl' ? 'Control' : 'Alt', this.selected(key) ? this.localized($r('app.string.workspace_enabled_for_the_next_input')) : this.localized($r('app.string.workspace_disabled')));
+    if (key === 'Fn') return this.functionKeys ? this.localized($r('app.string.workspace_hide_f1_f12_function_keys')) : this.localized($r('app.string.workspace_show_f1_f12_function_keys'));
+    if (key === 'Esc') return this.localized($r('app.string.workspace_escape_key'));
+    if (key === 'Tab') return this.localized($r('app.string.workspace_tab_completion_key'));
+    if (key === '↑') return this.localized($r('app.string.workspace_up_arrow_key'));
+    if (key === '↓') return this.localized($r('app.string.workspace_down_arrow_key'));
+    if (key === '←') return this.localized($r('app.string.workspace_left_arrow_key'));
+    if (key === '→') return this.localized($r('app.string.workspace_right_arrow_key'));
+    if (key === 'PgUp') return this.localized($r('app.string.workspace_page_up_key'));
+    if (key === 'PgDn') return this.localized($r('app.string.workspace_page_down_key'));
+    return this.localized($r('app.string.workspace_key_accessibility'), key);
   }
 
   private press(key: string): void {
@@ -178,7 +184,7 @@ export struct TerminalKeyBar {
         }.id('terminal-helper-hide').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
           .padding(0).backgroundColor($r('app.color.terminal_helper_key_background')).borderRadius(ComponentMetrics.controlRadius)
           .focusable(false).focusOnTouch(false)
-          .accessibilityText('隐藏终端辅助按键').onClick(() => this.onHide())
+          .accessibilityText($r('app.string.workspace_hide_terminal_helper_keys')).onClick(() => this.onHide())
       }.width(this.groupWidths().right).alignItems(VerticalAlign.Bottom).clip(true)
     }.width('100%').padding(ComponentMetrics.spaceXs).backgroundColor(Color.Transparent)
       .responseRegion(this.helperResponseRegions())

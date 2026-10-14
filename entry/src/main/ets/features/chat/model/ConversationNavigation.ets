@@ -1,3 +1,4 @@
+import { localized, localizationLocale } from '../../../shared/i18n/Localization';
 import { ChatMessage } from '../../../core/workspace/WorkbenchModels';
 import { AgentNavigationEntry } from '../../../core/agent/AgentProtocol';
 import { localClockTime } from '../../../shared/model/ClockTime';
@@ -56,7 +57,7 @@ function shorten(text: string, length: number): string {
 function anchorLabel(message: ChatMessage, text: string): string {
   const first = text.split(/\n|[。！？!?]|\.(?=\s|$)/)[0].trim();
   return shorten(first || text, LABEL_LENGTH) ||
-    (message.role === 'user' ? '新消息' : (message.role === 'assistant' ? '助手回复' : '会话开始'));
+    (message.role === 'user' ? localized($r('app.string.chat_new_message')) : (message.role === 'assistant' ? localized($r('app.string.chat_assistant_reply')) : localized($r('app.string.chat_chat_start'))));
 }
 
 export interface ConversationExcerpt {
@@ -66,6 +67,7 @@ export interface ConversationExcerpt {
 }
 
 interface CachedConversationExcerpt {
+  language: string;
   source: string;
   role: string;
   excerpt: ConversationExcerpt;
@@ -88,11 +90,11 @@ export class ConversationNavigationCache {
 
   get(message: ChatMessage): ConversationExcerpt {
     const cached = this.entries.get(message.id);
-    if (cached && cached.source === message.text && cached.role === message.role) return cached.excerpt;
+    if (cached && cached.source === message.text && cached.role === message.role && cached.language === localizationLocale()) return cached.excerpt;
     const text = excerptText(message.text);
     const excerpt: ConversationExcerpt = { label: anchorLabel(message, text),
       preview: shorten(text, PREVIEW_LENGTH), hasText: text.length > 0 };
-    this.entries.set(message.id, { source: message.text, role: message.role, excerpt });
+    this.entries.set(message.id, { source: message.text, role: message.role, language: localizationLocale(), excerpt });
     return excerpt;
   }
 }
@@ -149,7 +151,7 @@ export function indexedConversationAnchors(entries: AgentNavigationEntry[], load
     const first = text.split(/\n|[。！？!?]|\.(?=\s|$)/)[0].trim();
     const messageId = 'agent-pi-' + entry.piEntryId;
     return { id: 'anchor-' + messageId, messageId, piEntryId: entry.piEntryId, messageIndex: entry.messageIndex, role: entry.role,
-      label: shorten(first || text, LABEL_LENGTH) || (entry.role === 'user' ? '新消息' : '助手回复'),
+      label: shorten(first || text, LABEL_LENGTH) || (entry.role === 'user' ? localized($r('app.string.chat_new_message')) : localized($r('app.string.chat_assistant_reply'))),
       preview: shorten(excerptText(entry.preview), PREVIEW_LENGTH), time: localClockTime(entry.createdAt) };
   });
   const anchors = directory.map((anchor: ConversationAnchor): ConversationAnchor => {

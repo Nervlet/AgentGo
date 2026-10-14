@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
@@ -21,13 +22,13 @@ export class DeviceMcpRuntime {
     if (!DeviceMcpRuntime.current) DeviceMcpRuntime.current = new DeviceMcpRuntime(context);
   }
   private static service(): DeviceMcpRuntime {
-    if (!DeviceMcpRuntime.current) throw new Error('MCP 服务尚未就绪');
+    if (!DeviceMcpRuntime.current) throw new Error(localized($r('app.string.settings_core_mcp_service_is_not_ready_44')));
     return DeviceMcpRuntime.current;
   }
   static setHosts(hosts: HostProfile[]): void { DeviceMcpRuntime.service().hosts = hosts.filter(host => !host.removed); }
   private host(targetId: string): HostProfile {
     const host = this.hosts.find(item => item.id === targetId);
-    if (!host) throw new Error('请选择已保存的 SSH 设备');
+    if (!host) throw new Error(localized($r('app.string.settings_core_select_a_saved_ssh_device_45')));
     return host;
   }
   static targetKey(targetId: string): string {
@@ -48,13 +49,13 @@ export class DeviceMcpRuntime {
     if (targetId === 'local') return (await McpService.manager().list()).map(DeviceMcpRuntime.local);
     const service = DeviceMcpRuntime.service(); const key = DeviceMcpRuntime.targetKey(targetId);
     const result = await service.remote.request(service.host(targetId), 'mcp.list', {});
-    if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error('设备连接已变更，请重新读取');
-    if (!result.mcpServers) throw new Error('远程未返回 MCP 配置');
+    if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error(localized($r('app.string.settings_core_device_connection_changed_reload_46')));
+    if (!result.mcpServers) throw new Error(localized($r('app.string.settings_core_the_remote_machine_returned_no_mcp_configuration_47')));
     return result.mcpServers;
   }
   /** Explicit authenticated native preview; intentionally absent from ApplicationIntegrations and MCP tools. */
   static async savedSecrets(targetId: string, id: string, revision: string): Promise<DeviceMcpSecrets> {
-    if (!CredentialRuntime.vault().isUnlocked()) throw new Error('请先完成身份验证');
+    if (!CredentialRuntime.vault().isUnlocked()) throw new Error(localized($r('app.string.settings_core_complete_identity_verification_first_48')));
     let value: DeviceMcpSecrets;
     if (targetId === 'local') value = { token: await McpService.manager().savedToken(id, revision), environmentJson: '' };
     else {
@@ -62,30 +63,30 @@ export class DeviceMcpRuntime {
       const result = await service.remote.request(service.host(targetId), 'mcp.readSecrets', { mcpServerId: id, revision });
       value = result.mcpSecrets ?? { token: '', environmentJson: '' };
       try {
-        if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error('设备连接已变更');
-        if (!result.mcpSecrets || typeof value.token !== 'string' || typeof value.environmentJson !== 'string') throw new Error('远程未返回有效的已保存配置');
+        if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error(localized($r('app.string.settings_core_device_connection_changed_49')));
+        if (!result.mcpSecrets || typeof value.token !== 'string' || typeof value.environmentJson !== 'string') throw new Error(localized($r('app.string.settings_core_the_remote_machine_returned_no_valid_saved_configuration_50')));
       } catch (error) { value.token = ''; value.environmentJson = ''; throw error as Error; }
     }
-    if (!CredentialRuntime.vault().isUnlocked()) { value.token = ''; value.environmentJson = ''; throw new Error('凭据库已锁定'); }
+    if (!CredentialRuntime.vault().isUnlocked()) { value.token = ''; value.environmentJson = ''; throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_25'))); }
     return value;
   }
   static async save(targetId: string, draft: DeviceMcpDraft): Promise<DeviceMcpServer> {
     if (targetId === 'local') {
-      if (draft.transport !== 'http' || draft.command || draft.environmentJson || draft.clearEnvironment) throw new Error('本机 MCP 目前支持 HTTP 服务');
+      if (draft.transport !== 'http' || draft.command || draft.environmentJson || draft.clearEnvironment) throw new Error(localized($r('app.string.settings_core_on_device_mcp_currently_supports_http_services_51')));
       return DeviceMcpRuntime.local(await McpService.manager().save(draft));
     }
     const service = DeviceMcpRuntime.service(); const key = DeviceMcpRuntime.targetKey(targetId);
     const result = await service.remote.request(service.host(targetId), 'mcp.save', { mcpDraft: draft });
-    if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error('原设备上的操作已完成，但连接已变更，请重新读取');
-    if (!result.mcpServer) throw new Error('保存结果未确认，请重新读取后核对');
+    if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error(localized($r('app.string.settings_core_the_action_completed_on_the_original_device_but_the_connecti_52')));
+    if (!result.mcpServer) throw new Error(localized($r('app.string.settings_core_save_result_unconfirmed_reload_to_check_53')));
     service.publish(targetId); return result.mcpServer;
   }
   static async remove(targetId: string, id: string, revision: string): Promise<void> {
     if (targetId === 'local') { await McpService.manager().remove(id, revision); return; }
     const service = DeviceMcpRuntime.service(); const key = DeviceMcpRuntime.targetKey(targetId);
     const result = await service.remote.request(service.host(targetId), 'mcp.remove', { mcpServerId: id, revision });
-    if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error('原设备上的操作已完成，但连接已变更，请重新读取');
-    if (!result.removed) throw new Error('删除结果未确认，请重新读取后核对');
+    if (key !== DeviceMcpRuntime.targetKey(targetId)) throw new Error(localized($r('app.string.settings_core_the_action_completed_on_the_original_device_but_the_connecti_52')));
+    if (!result.removed) throw new Error(localized($r('app.string.settings_core_deletion_result_unconfirmed_reload_to_check_54')));
     service.publish(targetId);
   }
   static dispose(): void {

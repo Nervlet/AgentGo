@@ -232,3 +232,53 @@ test('editing the latest prompt branches the installed Pi session before that in
  assert.deepEqual(sdk.SessionManager.continueRecent(root,pi).buildSessionContext().messages,[]);
  await assert.rejects(createPiRun(config,{load,onEvent:()=>{}}),{code:'EDIT_CONFLICT'});
 });
+
+test('remote recovery preserves completed tool results and failed history without a new user input',{timeout:30000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-pi-recovery-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ let requests=0, failing=true;const bodies=[];
+ const server=http.createServer(async(req,res)=>{
+  let body='';for await(const chunk of req)body+=chunk;bodies.push(JSON.parse(body));requests++;
+  if(requests>1&&failing){res.writeHead(400,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:'fixture invalid response'}}));return;}
+  res.writeHead(200,{'content-type':'text/event-stream'});
+  const chunk=(delta,finish_reason=null)=>res.write('data: '+JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason}]})+'\n\n');
+  chunk({role:'assistant'});
+  if(requests===1){chunk({tool_calls:[{index:0,id:'mutation',type:'function',function:{name:'bash',arguments:JSON.stringify({command:'printf executed >> mutation.txt'})}}]});chunk({},'tool_calls');}
+  else {chunk({content:'Recovered from existing results'});chunk({},'stop');}
+  res.end('data: [DONE]\n\n');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ const config={runId:'original',sessionDir:root,cwd:root,resourceHome:root,prompt:'Run fixture',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:'fixture-key'}};
+ let run=await createPiRun(config);await assert.rejects(run.prompt(),{code:'PROVIDER_ERROR'});await run.dispose();
+ const file=path.join(root,'pi',fs.readdirSync(path.join(root,'pi')).find(n=>n.endsWith('.jsonl')));
+ const entries=()=>fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse);
+ const before=entries();assert.ok(before.some(e=>e.message?.stopReason==='error'));
+ failing=false;const count=requests;
+ run=await createPiRun({...config,runId:'recovery',operation:'retry',prompt:''});
+ try{await run.recover();}finally{await run.dispose();}
+ assert.equal(requests,count+1);assert.equal(fs.readFileSync(path.join(root,'mutation.txt'),'utf8'),'executed');
+ assert.equal(entries().filter(e=>e.message?.role==='user').length,1);
+ assert.ok(bodies.at(-1).messages.some(m=>m.role==='tool'));
+ for(const entry of before)assert.ok(entries().some(e=>e.id===entry.id));
+ assert.ok(entries().some(e=>Array.isArray(e.message?.content)&&e.message.content.some(b=>b.text==='Recovered from existing results')));
+});
+
+test('interrupted remote tool rounds retain completed results and mark missing outcomes without replay',{timeout:20000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-pi-interrupted-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ let sent;const server=http.createServer(async(req,res)=>{
+  let body='';for await(const chunk of req)body+=chunk;sent=JSON.parse(body);
+  res.writeHead(200,{'content-type':'text/event-stream'});
+  for(const [delta,finish_reason] of [[{role:'assistant',content:'Inspect the unknown operation'},null],[{},'stop']])res.write('data: '+JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason}]})+'\n\n');
+  res.end('data: [DONE]\n\n');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ const {sdk}=await loadPi();const pi=path.join(root,'pi');fs.mkdirSync(pi);const manager=sdk.SessionManager.create(root,pi);
+ manager.appendMessage({role:'user',content:'Run both operations',timestamp:Date.now()});
+ manager.appendMessage({role:'assistant',content:['completed','unknown'].map(id=>({type:'toolCall',id,name:'bash',arguments:{command:'printf repeated >> must-not-exist'}})),stopReason:'toolUse',api:'openai-completions',provider:'deepseek',model:'deepseek-flash',timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}});
+ manager.appendMessage({role:'toolResult',toolCallId:'completed',toolName:'bash',content:[{type:'text',text:'Existing completed result'}],isError:false,timestamp:Date.now()});
+ const run=await createPiRun({runId:'resume',sessionDir:root,cwd:root,resourceHome:root,operation:'continue',prompt:'',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:'fixture-key'}});
+ try{await run.recover();}finally{await run.dispose();}
+ assert.equal(sent.messages.filter(m=>m.role==='user').length,1);
+ assert.match(JSON.stringify(sent.messages.find(m=>m.tool_call_id==='completed')),/Existing completed result/);
+ assert.match(JSON.stringify(sent.messages.find(m=>m.tool_call_id==='unknown')),/outcome is unknown/);
+ assert.equal(fs.existsSync(path.join(root,'must-not-exist')),false);
+});

@@ -1,3 +1,5 @@
+import { remoteWorkspaceMessage } from '../../../core/agent/RemoteAgentMessages';
+import { localized } from '../../../shared/i18n/Localization';
 import { SessionWorktreePanel } from './SessionWorktreePanel';
 import { workspacePhase } from '../../../core/agent/AgentWorkspace';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -30,7 +32,7 @@ import { ModelPickerCard } from './ModelPickerCard';
 import { ComposerTextArea } from './ComposerTextArea';
 import { VoiceInputState } from '../service/VoiceInputController';
 import { VoiceInputWaveform } from './VoiceInputWaveform';
-import { emptyVoiceLevels, voiceElapsedLabel } from '../model/VoiceInputWaveform';
+import { emptyVoiceLevels, voiceElapsedLabel, voiceInputStatusLabel } from '../model/VoiceInputWaveform';
 import { modelDisplayName } from '../model/ModelPickerPresentation';
 import { ChatMessageState, ChatContentBlockState, updateChatMessages } from '../model/MarkdownPresentation';
 import { ConversationListItem } from './ConversationListItem';
@@ -48,16 +50,24 @@ interface ForkReadingPosition { rowId: string; offset: number; following: boolea
 /** Remote Agent conversation. Layout changes never create or stop a remote run. */
 @Component
 export struct ConversationPane {
+  @StorageProp('appLanguageRevision') @Watch('onLanguageChanged') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
   @StorageProp('appAccentColor') private accent: string = '#4B78E6';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private composerFocused: boolean = false;
   @State private resolvedDirectory: string = '';
+  private voiceStatusLabel(): string { this.appLanguageRevision; return voiceInputStatusLabel(this.voiceInput.status); }
+
   @Prop
   @Watch('onTaskChanged')
   task: TaskSession;
   @Prop @Watch('syncBranchContext') host: HostProfile | undefined = undefined;
-  @Prop agentStatus: string = '未连接';
+  @Prop agentStatus: string = '';
   @Prop agentError: string = '';
   @Prop @Watch('syncBranchContext') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
@@ -66,10 +76,10 @@ export struct ConversationPane {
   @State private historyLoading: boolean = false;
   @State private historyError: string = '';
   onHistory: (taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string) => Promise<void> = async () => {};
-  onNavigation: (taskId: string) => Promise<AgentNavigation> = async () => { throw new Error('请先连接会话'); };
-  onReadDetail: (taskId: string, ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  onNavigation: (taskId: string) => Promise<AgentNavigation> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
+  onReadDetail: (taskId: string, ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
   onOpenTurnDiff: (taskId: string, turnId: string, path: string) => void = () => {};
-  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error('请先连接会话'); };
+  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
   private historyEpoch: number = 0;
   // ArkUI may deliver the parent's updated task one frame after the history RPC promise resolves.
   private historyPresentationPending: boolean = false;
@@ -265,6 +275,17 @@ export struct ConversationPane {
     this.cancelListRefresh();
     this.cancelAuxiliaryUpdate();
     this.suspendScroll();
+  }
+
+  /** Relabel existing observed rows without replacing the task, draft, or list identities. */
+  private onLanguageChanged(): void {
+    if (!this.visibleTaskId || this.visibleTaskId !== this.task.id) return;
+    this.rememberReadingAnchor(); this.rememberScrollOffset();
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showContinue());
+    this.displayedMessages = updateChatMessages(this.displayedMessages, visible);
+    this.directoryAnchors = indexedConversationAnchors(this.navigationEntries, []);
+    this.refreshAnchors(); this.refreshList();
+    this.scheduleScroll(); this.scheduleMeasurements();
   }
 
   private onTaskChanged(): void {
@@ -474,7 +495,7 @@ export struct ConversationPane {
     message.filesLoading = true; message.filesError = ''; this.refreshList();
     try {
       const changes = await this.onReadChanges(taskId, turnId);
-      if (changes.state !== 'completed') throw new Error(changes.error || '本轮差异尚未保存');
+      if (changes.state !== 'completed') throw new Error(changes.error || this.localized($r('app.string.chat_this_turn_s_diff_has_not_been_saved')));
       this.fileChangesByTurn.set(taskId + ':' + turnId, changes);
       if (message.turnId === turnId) message.loadFileChanges(changes);
     } catch (error) { if (message.turnId === turnId) message.filesError = (error as Error).message; }
@@ -955,7 +976,7 @@ export struct ConversationPane {
   private activeModelName(): string {
     const account = this.activeAccount();
     if (!account) return '';
-    return agentAccountModels(account).find((model: AgentProviderModel) => model.id === this.activeModelId())?.name ?? '重新选择模型';
+    return agentAccountModels(account).find((model: AgentProviderModel) => model.id === this.activeModelId())?.name ?? this.localized($r('app.string.chat_choose_another_model'));
   }
   private thinkingOptions(): string[] {
     const account = this.activeAccount();
@@ -1025,17 +1046,16 @@ export struct ConversationPane {
     if (this.visibleTaskId === this.task.id) { this.onTaskChanged(); this.refreshList(); this.scheduleMeasurements(); }
   }
   private canRetry(): boolean {
-    return this.agentConnected && !this.agentBusy && !this.contextChanging && this.capabilities.includes('session.edit') &&
-      !!this.task.messages.find((message: ChatMessage) => message.id === this.latestUserId())?.piEntryId;
+    return this.agentConnected && !this.agentBusy && !this.contextChanging && this.capabilities.includes('runs.recover') && this.showContinue();
   }
   private canFork(message: ChatMessageState): boolean {
     return !this.task.workspace && message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
   }
   private placeholder(): string {
-    if (this.task.forkDraft?.editing) return '修改最后一条消息，重新发送…';
-    if (this.inForkPreview()) return '修改这条问题，发送后创建分叉…';
-    if (this.running()) return this.queueMode === 'steer' ? '补充指导，在本轮响应后处理…' : '安排下一步，当前任务完成后执行…';
-    return this.globalSession() ? '管理会话、调整设置，或安排项目任务…' : '描述任务，或粘贴代码…';
+    if (this.task.forkDraft?.editing) return this.localized($r('app.string.chat_edit_the_last_message_and_resend_136'));
+    if (this.inForkPreview()) return this.localized($r('app.string.chat_edit_this_question_and_send_to_create_a_fork'));
+    if (this.running()) return this.queueMode === 'steer' ? this.localized($r('app.string.chat_add_guidance_to_handle_after_this_response')) : this.localized($r('app.string.chat_queue_the_next_step_after_the_current_task'));
+    return this.globalSession() ? this.localized($r('app.string.chat_manage_chats_adjust_settings_or_assign_project_tasks')) : this.localized($r('app.string.chat_describe_a_task_or_paste_code'));
   }
 
   private onPaneVisibilityChanged(): void {
@@ -1055,7 +1075,7 @@ export struct ConversationPane {
   }
   private modelPillLabelWidth(): number {
     // 8vp padding, 12vp chevron, a 20vp provider mark and 4vp gaps.
-    return this.measuredLabel(modelDisplayName(this.activeModelName()) || '选择模型', 13) + (this.activeAccount() ? 48 : 24);
+    return this.measuredLabel(modelDisplayName(this.activeModelName()) || this.localized($r('app.string.chat_choose_model')), 13) + (this.activeAccount() ? 48 : 24);
   }
   private showModelName(): boolean {
     return this.modelPillAvailableWidth() >= Math.ceil((this.activeAccount() ? 48 : 24) + this.measuredLabel('…', 13));
@@ -1063,11 +1083,11 @@ export struct ConversationPane {
   private showThinking(): boolean {
     // The model name gets priority; show effort only when both labels fit in full.
     return this.thinkingOptions().length > 1 && this.activeThinkingLevel() !== 'off' &&
-      Math.ceil(this.modelPillLabelWidth() + this.measuredLabel('思考·' + agentThinkingLabel(this.activeThinkingLevel()), 12) + 4) <= this.modelPillAvailableWidth();
+      Math.ceil(this.modelPillLabelWidth() + this.measuredLabel(this.localized($r('app.string.chat_thinking_level'), agentThinkingLabel(this.activeThinkingLevel())), 12) + 4) <= this.modelPillAvailableWidth();
   }
   private modelPillWidth(): number {
     const contentWidth = this.modelPillLabelWidth() +
-      (this.showThinking() ? this.measuredLabel('思考·' + agentThinkingLabel(this.activeThinkingLevel()), 12) + 4 : 0);
+      (this.showThinking() ? this.measuredLabel(this.localized($r('app.string.chat_thinking_level'), agentThinkingLabel(this.activeThinkingLevel())), 12) + 4 : 0);
     return Math.max(44, Math.min(Math.ceil(contentWidth), this.modelPillAvailableWidth()));
   }
 
@@ -1080,15 +1100,15 @@ export struct ConversationPane {
   private connectionError(): string {
     return this.agentError;
   }
-  private runStatusText(): string { return activityLabel(this.activity) || this.agentStatus; }
+  private runStatusText(): string { this.appLanguageRevision; return activityLabel(this.activity) || this.agentStatus || this.localized($r('app.string.chat_disconnected')); }
   @Builder private queueModeMenu() {
     Column({ space: 2 }) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 10 }) {
           WorkbenchIcon({ name: 'return', iconSize: 18 })
           Column({ space: 3 }) {
-            Text('补充指导').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text('本轮响应后处理').fontSize(11).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.chat_steer')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text($r('app.string.chat_after_this_response')).fontSize(11).fontColor($r('app.color.text_secondary'))
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           if (this.queueMode === 'steer') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
         }.width('100%').padding(10)
@@ -1099,8 +1119,8 @@ export struct ConversationPane {
         Row({ space: 10 }) {
           WorkbenchIcon({ name: 'history', iconSize: 18 })
           Column({ space: 3 }) {
-            Text('稍后执行').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text('当前任务完成后处理').fontSize(11).fontColor($r('app.color.text_secondary'))
+            Text($r('app.string.chat_queue')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text($r('app.string.chat_after_the_current_task')).fontSize(11).fontColor($r('app.color.text_secondary'))
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           if (this.queueMode === 'followUp') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
         }.width('100%').padding(10)
@@ -1133,7 +1153,7 @@ export struct ConversationPane {
             .backgroundColor($r('app.color.sidebar_handle_background'))
             .border({ width: 0.5, color: $r('app.color.divider_color'), radius: 10 })
         }.id('chat-open-tools').width(44).height(44).padding(0).borderRadius(12)
-          .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText('展开工具区')
+          .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.localized($r('app.string.chat_expand_tools')))
           .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
       }
     }.width('100%').padding({ left: 4, right: 4, top: 4 }).alignItems(VerticalAlign.Top)
@@ -1145,10 +1165,10 @@ export struct ConversationPane {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 6 }) {
           WorkbenchIcon({ name: this.executionExpanded ? 'chevron-down' : 'chevron-right', iconSize: 14 })
-          Text('执行记录（' + this.executionHistory.length + '）').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.chat_execution_count'), this.executionHistory.length)).fontSize(12).fontColor($r('app.color.text_secondary'))
         }.width('100%')
       }.id('agent-execution-records').width('100%').height(44).padding({ left: 2, right: 2 })
-        .backgroundColor(Color.Transparent).accessibilityText(this.executionExpanded ? '收起执行记录' : '展开执行记录')
+        .backgroundColor(Color.Transparent).accessibilityText(this.executionExpanded ? this.localized($r('app.string.chat_collapse_execution_history')) : this.localized($r('app.string.chat_expand_execution_history')))
         .onClick(() => { ChatTextSelection.dismiss(); this.executionExpanded = !this.executionExpanded; })
       if (this.executionExpanded) {
         Column({ space: 6 }) {
@@ -1174,12 +1194,12 @@ export struct ConversationPane {
         Image($r('app.media.agentgo_brand')).width(56).height(56).objectFit(ImageFit.Contain).borderRadius(14).clip(true)
           .draggable(false).accessibilityLevel('no')
       }
-      Text(this.globalSession() ? '今天想交给 AgentGo 什么？' : '想在 ' + this.task.project + ' 中完成什么？')
+      Text(this.globalSession() ? this.localized($r('app.string.chat_what_would_you_like_agentgo_to_do_today')) : this.localized($r('app.string.chat_project_welcome'), this.task.project))
         .id('conversation-welcome-title').fontSize(this.historyWidth >= 560 ? 26 : 22)
         .fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         .textAlign(TextAlign.Center).width('100%').maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.historyHeight >= 150) {
-        Text(this.globalSession() ? '管理 App、查看项目进度，或让不同会话协作。' : '描述问题、编写代码或排查故障，从第一条消息开始。')
+        Text(this.globalSession() ? this.localized($r('app.string.chat_manage_the_app_check_project_progress_or_coordinate_chats')) : this.localized($r('app.string.chat_describe_a_problem_write_code_or_troubleshoot_start_with_a_messag')))
           .fontSize(13).lineHeight(21).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center).width('100%')
       }
     }.id('conversation-welcome').width('100%').constraintSize({ maxWidth: 600 })
@@ -1224,14 +1244,14 @@ export struct ConversationPane {
   }
 
   private displayDirectory(): string {
-    return this.resolvedDirectory || (this.task.directory.startsWith('/') ? this.task.directory : '连接后显示目录');
+    return this.resolvedDirectory || (this.task.directory.startsWith('/') ? this.task.directory : this.localized($r('app.string.chat_directory_available_after_connecting')));
   }
 
   private async showDirectory(): Promise<void> {
     const path = this.resolvedDirectory || this.task.directory;
     try {
-      const result = await this.getUIContext().getPromptAction().showDialog({ title: '工作目录', message: path,
-        buttons: [{ text: '关闭', color: this.accent }, { text: '复制路径', color: this.accent }] });
+      const result = await this.getUIContext().getPromptAction().showDialog({ title: this.localized($r('app.string.chat_working_directory')), message: path,
+        buttons: [{ text: this.localized($r('app.string.chat_close')), color: this.accent }, { text: this.localized($r('app.string.chat_copy_path')), color: this.accent }] });
       if (result.index === 1) await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, path));
     } catch (_) {}
   }
@@ -1248,7 +1268,7 @@ export struct ConversationPane {
       onNewHost: this.onContextNewHost, onDirectory: () => this.showDirectory(),
       onBranches: this.onContextBranches, onBranch: this.onContextBranch })
       .bindSheet($$this.worktreeOpen, this.worktreePanel, { height: SheetSize.LARGE, showClose: true,
-        title: { title: '独立 Worktree' } })
+        title: { title: this.localized($r('app.string.chat_isolated_worktree')) } })
     if (this.task.workspace) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: ComponentMetrics.spaceSm }) {
@@ -1259,7 +1279,7 @@ export struct ConversationPane {
           WorkbenchIcon({ name: 'chevron-right', iconSize: ComponentMetrics.iconInline })
         }.width('100%')
       }.id('worktree-status').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-        .backgroundColor(Color.Transparent).accessibilityText(this.task.workspace.message + '，查看工作区设置')
+        .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_workspace_settings_label'), remoteWorkspaceMessage(this.task.workspace)))
         .onClick(() => this.worktreeOpen = true)
     }
   }
@@ -1282,17 +1302,17 @@ export struct ConversationPane {
           Button({ type: ButtonType.Circle, stateEffect: false }) {
             WorkbenchIcon({ name: 'close', iconSize: 16, color: $r('app.color.text_secondary') })
           }.id('voice-input-cancel').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-            .backgroundColor(Color.Transparent).accessibilityText('取消语音输入，恢复录音前的草稿').onClick(() => this.onVoiceCancel())
+            .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_cancel_voice_input_and_restore_the_previous_draft'))).onClick(() => this.onVoiceCancel())
           Row({ space: ComponentMetrics.spaceSm }) {
-            if (this.voiceInput.status === '正在聆听') {
+            if (this.voiceInput.status === 'listening') {
               if (this.voiceInput.levelAvailable) VoiceInputWaveform({ levels: this.voiceInput.levels, color: this.accent }).layoutWeight(1)
               else Row() { WorkbenchIcon({ name: 'mic', iconSize: 20, color: this.accent }) }.layoutWeight(1).justifyContent(FlexAlign.Center)
               Text(voiceElapsedLabel(this.voiceInput.seconds)).id('voice-input-elapsed').fontSize(ComponentMetrics.typeCaption)
                 .fontColor($r('app.color.text_secondary')).maxLines(1).flexShrink(0)
-                .accessibilityText('正在聆听，已录音 ' + this.voiceInput.seconds.toString() + ' 秒')
+                .accessibilityText(this.localized($r('app.string.chat_listening_seconds'), this.voiceInput.seconds))
             } else {
               LoadingProgress().width(20).height(20).color(this.accent)
-              Text(this.voiceInput.status).id('voice-input-status').fontSize(ComponentMetrics.typeCaption)
+              Text(this.voiceStatusLabel()).id('voice-input-status').fontSize(ComponentMetrics.typeCaption)
                 .fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
             }
           }.layoutWeight(1).alignItems(VerticalAlign.Center)
@@ -1302,20 +1322,20 @@ export struct ConversationPane {
               WorkbenchIcon({ name: 'check', iconSize: 18, color: this.accent })
             }.width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
           }.id('voice-input-finish').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-            .backgroundColor(Color.Transparent).enabled(this.voiceInput.status === '正在聆听')
-            .accessibilityText('结束录音并保留文字').onClick(() => this.onVoiceFinish())
+            .backgroundColor(Color.Transparent).enabled(this.voiceInput.status === 'listening')
+            .accessibilityText(this.localized($r('app.string.chat_finish_recording_and_keep_text'))).onClick(() => this.onVoiceFinish())
         }.width('100%').height(ComponentMetrics.touchSize)
       } else {
         Row({ space: ComponentMetrics.spaceSm }) {
-          Text(this.voiceInput.status).id('voice-input-error').fontSize(ComponentMetrics.typeCaption)
+          Text(this.voiceStatusLabel()).id('voice-input-error').fontSize(ComponentMetrics.typeCaption)
             .fontColor($r('app.color.error_color')).layoutWeight(1)
-          Button(this.voiceInput.permissionRequired ? '去授权' : '重试', { type: ButtonType.Normal })
+          Button(this.voiceInput.permissionRequired ? this.localized($r('app.string.chat_authorize')) : this.localized($r('app.string.chat_retry')), { type: ButtonType.Normal })
             .id('voice-input-retry').height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
             .fontSize(ComponentMetrics.typeCaption).padding({ left: 8, right: 8 }).backgroundColor(Color.Transparent)
             .fontColor(this.accent).onClick(() => this.onVoice())
           Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
             .id('voice-input-dismiss').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-            .backgroundColor(Color.Transparent).accessibilityText('关闭语音输入提示').onClick(() => this.onVoiceCancel())
+            .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_close_voice_input_notice'))).onClick(() => this.onVoiceCancel())
         }.width('100%')
       }
     }.id('composer-voice-status').width('100%')
@@ -1352,20 +1372,20 @@ export struct ConversationPane {
           Row({ space: 7 }) {
             WorkbenchIcon({ name: this.task.forkDraft?.editing ? 'edit' : 'fork', iconSize: 16, color: this.accent })
             Column({ space: 2 }) {
-              Text(this.task.forkDraft?.editing ? '编辑最后一条消息' : '分叉草稿').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
-              Text(this.task.forkDraft?.editing ? '重新发送将替换本轮回复，已执行的操作不会撤销' : this.forkSourceLabel() || '修改问题后发送，原会话保留').fontSize(11).fontColor($r('app.color.text_secondary'))
+              Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_edit_last_message')) : this.localized($r('app.string.chat_fork_draft'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
+              Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_resending_replaces_this_turn_s_reply_actions_already_performed_ar')) : this.forkSourceLabel() || this.localized($r('app.string.chat_edit_the_question_and_send_the_original_chat_is_preserved'))).fontSize(11).fontColor($r('app.color.text_secondary'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               WorkbenchIcon({ name: 'close', iconSize: 15, color: $r('app.color.text_secondary') })
             }.id('composer-cancel-fork').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-              .enabled(!this.agentBusy).accessibilityText(this.task.forkDraft?.editing ? '取消编辑并恢复原草稿' : '取消分叉并恢复原草稿').onClick(() => this.onCancelFork())
+              .enabled(!this.agentBusy).accessibilityText(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_cancel_editing_and_restore_draft')) : this.localized($r('app.string.chat_cancel_fork_and_restore_draft'))).onClick(() => this.onCancelFork())
           }.id('composer-fork-source').width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10 })
             .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
         }
         if ((this.task.attachments?.length ?? 0) > 0) this.composerAttachments()
         ForEach([this.task.id], (taskId: string) => {
-          ComposerTextArea({ taskId, value: this.task.draft, placeholder: this.voiceActive() ? '请说话，识别文字会显示在这里…' : this.placeholder(),
+          ComposerTextArea({ taskId, value: this.task.draft, placeholder: this.voiceActive() ? this.localized($r('app.string.chat_speak_now_transcribed_text_will_appear_here')) : this.placeholder(),
             readOnly: this.voiceActive(),
             onDraft: (id: string, value: string) => this.onDraft(value, id),
             onFocusChanged: (id: string, focused: boolean) => { if (id === this.task.id) this.composerFocused = focused; },
@@ -1393,11 +1413,11 @@ export struct ConversationPane {
               Row({ space: 4 }) {
                 if (this.activeAccount()) ProviderIcon({ provider: this.activeAccount()?.provider ?? '', iconSize: 16, compact: true }).flexShrink(0)
                 if (this.showModelName()) {
-                  Text(modelDisplayName(this.activeModelName()) || '选择模型').fontSize(13).fontColor($r('app.color.text_primary'))
+                  Text(modelDisplayName(this.activeModelName()) || this.localized($r('app.string.chat_choose_model'))).fontSize(13).fontColor($r('app.color.text_primary'))
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
                 }
                 if (this.showThinking()) {
-                  Text('思考·' + agentThinkingLabel(this.activeThinkingLevel())).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(1)
+                  Text(this.localized($r('app.string.chat_thinking_level'), agentThinkingLabel(this.activeThinkingLevel()))).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(1)
                 }
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 12, color: $r('app.color.text_muted') })
               }.width('100%').height(30).padding({ left: 4, right: 4 })
@@ -1405,7 +1425,7 @@ export struct ConversationPane {
                 .backgroundColor(this.modelPickerOpen ? $r('app.color.component_chip') : Color.Transparent)
             }.id('composer-account').height(44).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
               .borderRadius(10).enabled(!this.voiceActive())
-              .accessibilityText('选择模型：' + (this.activeAccountName() ? this.activeAccountName() + '，' + this.composerModelLabel() : '尚未配置'))
+              .accessibilityText(this.localized($r('app.string.chat_choose_model_label'), this.activeAccountName() ? this.activeAccountName() + ', ' + this.composerModelLabel() : this.localized($r('app.string.chat_not_configured'))))
               .onClick(() => { ChatTextSelection.dismiss(); this.queueModeOpen = false; this.modelPickerOpen = !this.modelPickerOpen; })
               .onDisAppear(() => { this.modelPickerOpen = false; })
               .bindPopup(this.modelPickerOpen, { builder: this.modelPicker, placement: Placement.Top,
@@ -1417,19 +1437,19 @@ export struct ConversationPane {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               WorkbenchIcon({ name: 'mic', iconSize: 19, color: this.voiceActive() ? this.accent : $r('app.color.text_secondary') })
             }.id('composer-voice').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-              .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText(this.voiceActive() ? '结束语音输入' : '语音输入')
+              .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText(this.voiceActive() ? this.localized($r('app.string.chat_finish_voice_input')) : this.localized($r('app.string.chat_voice_input')))
               .onClick(() => { if (this.voiceActive()) this.onVoiceFinish(); else this.onVoice(); })
           } else {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
             }.id('agent-stop').width(44).height(44).padding(0).borderRadius(10).backgroundColor(Color.Transparent)
-              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? '停止手机 Agent' : '停止当前远端任务').onClick(() => this.onStop())
+              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? this.localized($r('app.string.chat_stop_phone_agent')) : this.localized($r('app.string.chat_stop_current_remote_task'))).onClick(() => this.onStop())
           }
           Row({ space: 0 }) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 3 }) {
                 if (this.queueControls() && this.queueSendLabelVisible()) {
-                  Text(this.queueMode === 'steer' ? '补充' : '排队').fontSize(12).maxLines(1)
+                  Text(this.queueMode === 'steer' ? this.localized($r('app.string.chat_steer_183')) : this.localized($r('app.string.chat_queue_184'))).fontSize(12).maxLines(1)
                     .fontColor(this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted'))
                 }
                 WorkbenchIcon({ name: 'send', iconSize: 17, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted') })
@@ -1438,7 +1458,7 @@ export struct ConversationPane {
                 .backgroundColor(this.queueControls() ? Color.Transparent : this.canSend() ? $r('app.color.text_primary') : $r('app.color.subtle_background'))
             }.id('agent-send').width(this.queueControls() && this.queueSendLabelVisible() ? 64 : 44).height(44).padding(0)
               .backgroundColor(Color.Transparent).enabled(this.canSend())
-              .accessibilityText(this.queueControls() ? (this.queueMode === 'steer' ? '发送补充指导' : '加入稍后执行队列') : (this.inForkPreview() ? '创建分叉并发送' : this.globalSession() ? '发送给全局助手' : '发送到远端 Agent'))
+              .accessibilityText(this.queueControls() ? (this.queueMode === 'steer' ? this.localized($r('app.string.chat_send_steering_message')) : this.localized($r('app.string.chat_add_to_queue'))) : (this.inForkPreview() ? this.localized($r('app.string.chat_create_fork_and_send')) : this.globalSession() ? this.localized($r('app.string.chat_send_to_global_assistant')) : this.localized($r('app.string.chat_send_to_remote_agent'))))
               .onClick(() => this.send())
             if (this.queueControls()) {
               Button({ type: ButtonType.Normal, stateEffect: false }) {
@@ -1446,7 +1466,7 @@ export struct ConversationPane {
               }.id('composer-queue-mode').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
                 .enabled(!this.voiceActive())
                 .border({ width: { left: 0.5 }, color: $r('app.color.divider_color') })
-                .accessibilityText('发送方式：' + (this.queueMode === 'steer' ? '补充指导' : '稍后执行'))
+                .accessibilityText(this.localized($r('app.string.chat_send_mode_label'), this.queueMode === 'steer' ? this.localized($r('app.string.chat_steer')) : this.localized($r('app.string.chat_queue'))))
                 .onClick(() => { this.modelPickerOpen = false; this.queueModeOpen = !this.queueModeOpen; })
                 .bindPopup(this.queueModeOpen, { builder: this.queueModeMenu, placement: Placement.Top,
                   width: Math.max(180, Math.min(270, this.historyWidth - 16)), popupColor: Color.Transparent, enableArrow: false,
@@ -1469,12 +1489,12 @@ export struct ConversationPane {
       Row({ space: 6 }) {
         if (this.historyLoading && this.historyDirection === direction) LoadingProgress().width(16).height(16)
         Text(this.historyError && this.historyDirection === direction ? this.historyError :
-          !this.agentConnected ? '连接后继续加载' : this.historyLoading && this.historyDirection === direction ? '正在加载…' :
-          direction === 'before' ? '继续下拉查看更早消息' : '继续上滑查看后续消息')
+          !this.agentConnected ? this.localized($r('app.string.chat_connect_to_load_more')) : this.historyLoading && this.historyDirection === direction ? this.localized($r('app.string.chat_loading')) :
+          direction === 'before' ? this.localized($r('app.string.chat_pull_down_further_for_earlier_messages')) : this.localized($r('app.string.chat_swipe_up_further_for_later_messages')))
           .fontSize(ComponentMetrics.typeCaption).fontColor(this.historyError && this.historyDirection === direction ?
             $r('app.color.error_color') : $r('app.color.text_muted')).layoutWeight(1)
         if (this.historyError && this.historyDirection === direction) {
-          Button('重试', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
+          Button(this.localized($r('app.string.chat_retry')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
             .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
             .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory(direction))
         }
@@ -1507,22 +1527,22 @@ export struct ConversationPane {
             if (this.historyError && (this.historyDirection === 'around' || this.historyDirection === 'latest')) {
               Row() {
                 Text(this.historyError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
-                Button('重试', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
+                Button(this.localized($r('app.string.chat_retry')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
                   .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.historyLoading && this.agentConnected)
                   .onClick(() => this.loadHistory(this.historyDirection, this.historyEntry))
               }.width('100%')
             }
             if (this.navigationError && !this.inForkPreview()) {
               Row() {
-                Text(this.navigationReady ? '目录更新失败' : '目录加载失败，当前显示已加载范围').fontSize(ComponentMetrics.typeCaption)
+                Text(this.navigationReady ? this.localized($r('app.string.chat_could_not_refresh_navigation')) : this.localized($r('app.string.chat_could_not_load_navigation_showing_loaded_messages'))).fontSize(ComponentMetrics.typeCaption)
                   .fontColor($r('app.color.text_muted')).layoutWeight(1)
-                Button('重试目录', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize)
+                Button(this.localized($r('app.string.chat_retry_navigation')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize)
                   .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
                   .enabled(!this.navigationLoading && this.agentConnected).onClick(() => this.retryNavigation())
               }.width('100%')
             }
             if (this.history?.after && !this.inForkPreview()) {
-                Button('回到最新', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).width('100%')
+                Button(this.localized($r('app.string.chat_jump_to_latest')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).width('100%')
                   .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
                   .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory('latest'))
             }
@@ -1580,7 +1600,7 @@ export struct ConversationPane {
       }.width('100%').layoutWeight(1)
       if (this.hasUnseenOutput && !this.followLatest && !this.showNavigator()) {
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '回到最新', icon: 'chevron-down', textSize: 12 })
+          ActionLabel({ label: this.localized($r('app.string.chat_jump_to_latest')), icon: 'chevron-down', textSize: 12 })
         }.id('agent-latest').height(44).fontSize(12).borderRadius(8)
           .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).onClick(() => this.returnToLatest())
       }

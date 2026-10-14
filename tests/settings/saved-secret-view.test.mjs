@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/SavedSecretView.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'SavedSecretView');
@@ -10,7 +10,7 @@ function fixture() {
   const timers = new Map(), result = { exports: {} }, calls = { auth: 0, reads: 0 }; let timerId = 0;
   const vault = { unlocked: false, isUnlocked() { return this.unlocked; }, async unlock() { calls.auth++; await behavior.auth(); this.unlocked = true; } };
   const behavior = { auth: async () => {}, read: async () => 'saved-private-secret' };
-  runInNewContext(compiled, { exports: result.exports,
+  runEts(compiled, { exports: result.exports,
     setInterval: callback => { const id = ++timerId; timers.set(id, callback); return id; }, clearInterval: id => timers.delete(id),
     require(name) { assert.equal(name, '../../../core/credentials/CredentialRuntime'); return { CredentialRuntime: { vault: () => vault } }; } });
   const view = new result.exports.SavedSecretView(); view.identity = 'account|revision'; view.load = async () => { calls.reads++; return behavior.read(); }; view.aboutToAppear();

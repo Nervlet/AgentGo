@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -7,6 +8,12 @@ import { GitBranchChoice, GitBranchChoices } from '../../workspace/service/Works
 /** One anchored menu; choosing a machine only browses its projects until a project is selected. */
 @Component
 export struct ComposerContextPicker {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('taskChanged') taskId: string = '';
   @Prop hostId: string = '';
   @Prop hostName: string = '';
@@ -107,7 +114,7 @@ export struct ComposerContextPicker {
       }.width('100%')
     }.width('100%').height(subtitle ? 54 : 44).padding({ left: 10, right: 10 }).borderRadius(12)
       .backgroundColor(selected ? $r('app.color.component_highlight') : Color.Transparent)
-      .enabled(enabled).accessibilityText(title + (subtitle ? '，' + subtitle : '') + (selected ? '，已选中' : ''))
+      .enabled(enabled).accessibilityText(title + (subtitle ? ', ' + subtitle : '') + (selected ? this.localized($r('app.string.chat_selected')) : ''))
       .onClick(action)
   }
   @Builder private hint(text: string) {
@@ -121,7 +128,7 @@ export struct ComposerContextPicker {
       }
       Row({ space: 8 }) {
         WorkbenchIcon({ name: 'search', iconSize: 17, strokeWidth: 1.4 })
-        TextInput({ text: this.query, placeholder: this.menu === 'machine' ? '搜索 SSH 机器' : this.menu === 'project' ? '搜索 Project' : '搜索 Git 分支' })
+        TextInput({ text: this.query, placeholder: this.menu === 'machine' ? this.localized($r('app.string.chat_search_ssh_hosts')) : this.menu === 'project' ? this.localized($r('app.string.chat_search_projects')) : this.localized($r('app.string.chat_search_git_branches')) })
           .layoutWeight(1).height(44).padding({ left: 0, right: 0 }).fontSize(13).fontColor($r('app.color.text_primary'))
           .placeholderColor($r('app.color.text_muted')).backgroundColor(Color.Transparent)
           .enabled(!this.switching).onChange((value: string) => this.query = value)
@@ -134,28 +141,28 @@ export struct ComposerContextPicker {
               this.option('server', host.name, host.username + '@' + host.hostname, host.id === this.hostId && !this.globalSession,
                 this.selectionEnabled, () => this.browse(host.id))
             }, (host: HostProfile) => host.id)
-            if (this.matches('手机 全局会话')) this.option('phone', '手机', '全局会话 · 不绑定 SSH 和项目', this.globalSession,
+            if (this.matches(this.localized($r('app.string.chat_phone_global_chat')))) this.option('phone', this.localized($r('app.string.chat_phone')), this.localized($r('app.string.chat_global_chat_no_ssh_host_or_project')), this.globalSession,
               this.selectionEnabled, () => { this.close(); this.onGlobal(this.taskId); })
-            if (!this.matchingHosts().length && !this.matches('手机 全局会话')) this.hint('没有匹配的机器')
+            if (!this.matchingHosts().length && !this.matches(this.localized($r('app.string.chat_phone_global_chat')))) this.hint(this.localized($r('app.string.chat_no_matching_hosts')))
           } else if (this.menu === 'project') {
             ForEach(this.matchingProjects(), (project: ProjectProfile) => {
               this.option('folder', project.name, project.id === this.projectId ? this.directory : project.locations[0].directory,
                 project.id === this.projectId, this.selectionEnabled, () => { this.close(); this.onProject(this.taskId, project.id); })
             }, (project: ProjectProfile) => project.id)
-            if (!this.browsingHostId) this.hint('全局会话在手机执行，不绑定项目。选择 SSH 机器后即可选择 Project。')
-            else if (!this.matchingProjects().length) this.hint(this.query ? '没有匹配的项目' : '这台机器还没有项目')
+            if (!this.browsingHostId) this.hint(this.localized($r('app.string.chat_global_chats_run_on_your_phone_without_a_project_choose_an_ssh_ho')))
+            else if (!this.matchingProjects().length) this.hint(this.query ? this.localized($r('app.string.chat_no_matching_projects')) : this.localized($r('app.string.chat_no_projects_on_this_host_yet')))
           } else if (this.menu === 'branch') {
             if (this.loading || this.switching) {
               Row({ space: 8 }) {
                 LoadingProgress().width(16).height(16)
-                Text(this.switching ? '正在切换分支…' : '读取分支…').fontSize(12).fontColor($r('app.color.text_secondary'))
+                Text(this.switching ? this.localized($r('app.string.chat_switching_branch')) : this.localized($r('app.string.chat_loading_branches'))).fontSize(12).fontColor($r('app.color.text_secondary'))
               }.width('100%').height(52).justifyContent(FlexAlign.Center)
             } else {
               ForEach(this.matchingBranches(), (branch: GitBranchChoice) => {
-                this.option('git', branch.name, branch.remote ? '远程分支 · 创建本地跟踪分支' : '', branch.ref === this.choices.currentRef,
+                this.option('git', branch.name, branch.remote ? this.localized($r('app.string.chat_remote_branch_create_a_local_tracking_branch')) : '', branch.ref === this.choices.currentRef,
                   this.selectionEnabled && !this.worktree, () => this.selectBranch(branch))
               }, (branch: GitBranchChoice) => branch.ref)
-              if (!this.error && !this.matchingBranches().length) this.hint(this.query ? '没有匹配的分支' : '暂无可切换分支，请先创建首次提交')
+              if (!this.error && !this.matchingBranches().length) this.hint(this.query ? this.localized($r('app.string.chat_no_matching_branches')) : this.localized($r('app.string.chat_create_an_initial_commit_to_switch_branches')))
             }
             if (this.error) this.hint(this.error)
           }
@@ -163,22 +170,22 @@ export struct ComposerContextPicker {
       }.width('100%').constraintSize({ maxHeight: this.listHeight() }).scrollBar(BarState.Auto)
       Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ top: 3 })
       if (this.menu === 'machine' && this.selectionEnabled) {
-        this.option('plus', '添加 SSH 机器', '', false, true, () => { this.close(); this.onNewHost(); })
+        this.option('plus', this.localized($r('app.string.chat_add_ssh_host')), '', false, true, () => { this.close(); this.onNewHost(); })
       } else if (this.menu === 'project') {
-        if (this.selectionEnabled && this.browsingHostId) this.option('plus', '新建 Project', '', false, true,
+        if (this.selectionEnabled && this.browsingHostId) this.option('plus', this.localized($r('app.string.chat_new_project')), '', false, true,
           () => { const hostId = this.browsingHostId; this.close(); this.onNewProject(this.taskId, hostId); })
-        if (this.projectId && this.browsingHostId === this.hostId) this.option('copy', '查看或复制工作目录', this.directory, false, true,
+        if (this.projectId && this.browsingHostId === this.hostId) this.option('copy', this.localized($r('app.string.chat_view_or_copy_working_directory')), this.directory, false, true,
           () => { this.close(); this.onDirectory(); })
-        if (!this.browsingHostId && this.selectionEnabled) this.option('server', '选择 SSH 机器', '', false, true, () => this.open('machine'))
+        if (!this.browsingHostId && this.selectionEnabled) this.option('server', this.localized($r('app.string.chat_choose_ssh_host')), '', false, true, () => this.open('machine'))
       } else if (this.menu === 'branch') {
         Row({ space: 4 }) {
-          Text(this.worktree ? '独立工作区的分支由当前会话管理。' : '分支属于项目目录，同目录的会话会共用。').fontSize(11).lineHeight(16).fontColor($r('app.color.text_muted')).layoutWeight(1)
+          Text(this.worktree ? this.localized($r('app.string.chat_this_chat_manages_the_branch_of_its_isolated_workspace')) : this.localized($r('app.string.chat_branches_belong_to_the_project_directory_and_are_shared_by_chats_'))).fontSize(11).lineHeight(16).fontColor($r('app.color.text_muted')).layoutWeight(1)
           Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'refresh', iconSize: 16, strokeWidth: 1.4 }) }
             .width(44).height(44).padding(0).backgroundColor(Color.Transparent).enabled(!this.loading && !this.switching)
-            .accessibilityText('刷新分支').onClick(() => this.loadBranches())
+            .accessibilityText(this.localized($r('app.string.chat_refresh_branches'))).onClick(() => this.loadBranches())
         }.width('100%').padding({ left: 10 })
       }
-      if (!this.selectionEnabled && !this.changing) this.hint('会话环境已固定，可在新会话中切换。')
+      if (!this.selectionEnabled && !this.changing) this.hint(this.localized($r('app.string.chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir')))
     }.width('100%').padding(6).borderRadius(18).backgroundColor($r('app.color.component_surface'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
       .shadow({ radius: 16, color: $r('app.color.component_shadow'), offsetY: 4 })
@@ -187,7 +194,7 @@ export struct ComposerContextPicker {
     return kind === 'machine' ? (this.globalSession ? 'phone' : 'server') : kind === 'project' ? (this.globalSession ? 'chat' : 'folder') : 'git';
   }
   private pillLabel(kind: string): string {
-    return kind === 'machine' ? (this.globalSession ? '手机' : this.hostName) : kind === 'project' ? (this.globalSession ? '全局会话' : this.projectName) : this.branch;
+    return kind === 'machine' ? (this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName) : kind === 'project' ? (this.globalSession ? this.localized($r('app.string.chat_global_chat')) : this.projectName) : this.branch;
   }
   private pillMaxWidth(kind: string): number {
     const width = Math.max(132, this.availableWidth - (this.showWorktree() ? 116 : 12));
@@ -213,25 +220,25 @@ export struct ComposerContextPicker {
     Row({ space: 2 }) {
       Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('machine') }
         .id('composer-machine').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('machine') }).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText('选择 SSH 机器：' + (this.globalSession ? '手机' : this.hostName)).enabled(!this.changing).onClick(() => this.open('machine'))
+        .accessibilityText(this.localized($r('app.string.chat_choose_host_label'), this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName)).enabled(!this.changing).onClick(() => this.open('machine'))
       Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('project') }
         .id('composer-project').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('project') }).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText('选择 Project：' + this.projectName + '，' + this.directory).enabled(!this.changing).onClick(() => this.open('project'))
+        .accessibilityText(this.localized($r('app.string.chat_choose_project_label'), this.projectName, this.directory)).enabled(!this.changing).onClick(() => this.open('project'))
       if (!this.globalSession && this.branch) {
         Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('branch') }
           .id('composer-branch').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('branch') }).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText('选择 Git 分支：' + this.branch).enabled(!this.changing).onClick(() => this.open('branch'))
+          .accessibilityText(this.localized($r('app.string.chat_choose_branch_label'), this.branch)).enabled(!this.changing).onClick(() => this.open('branch'))
       }
       if (this.showWorktree()) {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Row({ space: 6 }) {
             Checkbox({ name: 'composer-worktree-state' }).select(this.worktree).width(16).height(16).margin(0)
               .focusable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-            Text('Worktree').fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+            Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           }.width('100%').padding({ left: 7, right: 7 }).hitTestBehavior(HitTestMode.None)
         }.id('composer-worktree').width(104).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText(this.worktree ? 'Worktree，已启用，查看设置' : 'Worktree，未启用，设置独立工作区')
+          .accessibilityText(this.worktree ? this.localized($r('app.string.chat_worktree_enabled_view_settings')) : this.localized($r('app.string.chat_worktree_disabled_set_up_an_isolated_workspace')))
           .enabled(!this.changing).onClick(() => this.openWorktree())
       }
     }.id('composer-context').width('100%').height(44)

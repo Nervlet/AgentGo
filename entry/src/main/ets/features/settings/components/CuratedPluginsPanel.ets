@@ -1,3 +1,5 @@
+import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
+import { localized } from '../../../shared/i18n/Localization';
 import { PluginService } from '../../../core/application/PluginService';
 import { ApplicationIntegrations } from '../../../core/application/ApplicationIntegrations';
 import { CuratedPluginBlocker, CuratedPluginState } from '../../../core/plugins/CuratedPluginModels';
@@ -19,6 +21,12 @@ class PluginActionFailure extends PluginReadFailure {
 /** Uses the catalog device context; hidden panels never start remote reads. */
 @Component
 export struct CuratedPluginsPanel {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('contextChanged') targetId: string = '';
   @Prop @Watch('contextChanged') visible: boolean = true;
   onBusyChanged: (busy: boolean) => void = (_busy: boolean): void => {};
@@ -66,7 +74,8 @@ export struct CuratedPluginsPanel {
   private readFailure(id: string): PluginReadFailure | undefined { return this.readFailures.find((value: PluginReadFailure): boolean => value.id === id); }
   private actionFailure(id: string): PluginActionFailure | undefined { return this.actionFailures.find((value: PluginActionFailure): boolean => value.id === id); }
   private errorMessage(id: string): string {
-    return this.readFailure(id)?.message || this.actionFailure(id)?.message || (this.pending(this.state(id)) ? '' : this.state(id)?.message ?? '');
+    this.appLanguageRevision;
+    return remoteAuthoredMessage(this.readFailure(id)?.message || this.actionFailure(id)?.message || (this.pending(this.state(id)) ? '' : this.state(id)?.message ?? ''));
   }
   private canConfigure(id: string): boolean { return !this.loading && !this.working && !this.readFailure(id) && !this.pending(this.state(id)); }
   private canRunAction(id: string): boolean {
@@ -91,7 +100,7 @@ export struct CuratedPluginsPanel {
       const before = this.state(id);
       try {
         const state = (await PluginService.get(id, target)).curated;
-        if (!state) throw new Error('插件状态暂时不可用，请重试');
+        if (!state) throw new Error(this.localized($r('app.string.settings_plugin_status_unavailable_try_again_409')));
         if (!this.active || !this.visible || target !== this.targetId || generation !== this.generation) return;
         // A newer service event owns the state if it arrived during this read.
         if (before === this.state(id)) this.states = this.states.filter((value: CuratedPluginState): boolean => value.id !== id).concat([state]);
@@ -99,7 +108,7 @@ export struct CuratedPluginsPanel {
       } catch (error) {
         if (this.active && this.visible && target === this.targetId && generation === this.generation && before === this.state(id))
           this.readFailures = this.readFailures.filter((value: PluginReadFailure): boolean => value.id !== id)
-            .concat([{ id, message: (error as Error).message || '读取失败，请重试' }]);
+            .concat([{ id, message: (error as Error).message || this.localized($r('app.string.settings_could_not_read_try_again_247')) }]);
       }
     }));
     if (!this.active || !this.visible || target !== this.targetId || generation !== this.generation) return;
@@ -114,7 +123,7 @@ export struct CuratedPluginsPanel {
     try { await ApplicationIntegrations.installPlugin(id, target, state.revision); }
     catch (error) {
       if (this.active && target === this.targetId) this.actionFailures = this.actionFailures.concat([
-        { id, message: (error as Error).message || '安装失败，请重试', action: 'install', enabled: false }]);
+        { id, message: (error as Error).message || this.localized($r('app.string.settings_installation_failed_try_again_410')), action: 'install', enabled: false }]);
     }
     finally { if (this.active) { this.working = ''; this.onBusyChanged(false); if (target === this.targetId) await this.refresh(); } }
   }
@@ -125,29 +134,29 @@ export struct CuratedPluginsPanel {
     try { await ApplicationIntegrations.configurePlugin(id, target, { enabled, noSandbox }, state.revision); }
     catch (error) {
       if (this.active && target === this.targetId) this.actionFailures = this.actionFailures.concat([
-        { id, message: (error as Error).message || '保存失败，请重试', action: 'configure', enabled, noSandbox }]);
+        { id, message: (error as Error).message || this.localized($r('app.string.settings_could_not_save_try_again_139')), action: 'configure', enabled, noSandbox }]);
     }
     finally { if (this.active) { this.working = ''; this.onBusyChanged(false); if (target === this.targetId) await this.refresh(); } }
   }
   private label(id: string): string {
     const state = this.state(id);
-    if (this.readFailure(id)) return this.loading ? '正在读取' : '读取失败';
-    if (this.actionFailure(id)) return '操作失败';
-    if (!state) return this.loading ? '正在读取' : this.targetId ? '待读取' : '未选择机器';
-    if (state.state === 'waiting') return '等待任务';
-    if (state.state === 'downloading') return '正在下载';
-    if (state.state === 'verifying') return '正在校验';
-    if (this.pending(state)) return '正在安装';
-    if (state.state === 'interrupted') return '安装被中断';
-    if (state.message) return '需要检查';
-    if (!state.installed) return '未安装';
-    return state.enabled ? '已启用' : '已停用';
+    if (this.readFailure(id)) return this.loading ? this.localized($r('app.string.settings_reading_233')) : this.localized($r('app.string.settings_could_not_read_232'));
+    if (this.actionFailure(id)) return this.localized($r('app.string.settings_action_failed_411'));
+    if (!state) return this.loading ? this.localized($r('app.string.settings_reading_233')) : this.targetId ? this.localized($r('app.string.settings_waiting_to_read_412')) : this.localized($r('app.string.settings_no_machine_selected_413'));
+    if (state.state === 'waiting') return this.localized($r('app.string.settings_waiting_for_tasks_414'));
+    if (state.state === 'downloading') return this.localized($r('app.string.settings_downloading_415'));
+    if (state.state === 'verifying') return this.localized($r('app.string.settings_verifying_416'));
+    if (this.pending(state)) return this.localized($r('app.string.settings_installing_417'));
+    if (state.state === 'interrupted') return this.localized($r('app.string.settings_installation_interrupted_418'));
+    if (state.message) return this.localized($r('app.string.settings_needs_attention_234'));
+    if (!state.installed) return this.localized($r('app.string.settings_not_installed_419'));
+    return state.enabled ? this.localized($r('app.string.settings_enabled_235')) : this.localized($r('app.string.settings_disabled_420'));
   }
   private action(id: string): string {
-    if (this.readFailure(id) || this.actionFailure(id)) return '重试';
+    if (this.readFailure(id) || this.actionFailure(id)) return this.localized($r('app.string.settings_retry_186'));
     const state = this.state(id); if (!state || this.pending(state)) return '';
-    if (state.message || state.state === 'interrupted') return '重试';
-    if (!state.installed) return '安装并启用';
+    if (state.message || state.state === 'interrupted') return this.localized($r('app.string.settings_retry_186'));
+    if (!state.installed) return this.localized($r('app.string.settings_install_and_enable_421'));
     return '';
   }
   private blockers(id: string): CuratedPluginBlocker[] { return this.state(id)?.blockingSessions ?? []; }
@@ -161,12 +170,12 @@ export struct CuratedPluginsPanel {
   @Builder private detail(id: string) {
     Column({ space: ComponentMetrics.spaceSm }) {
       BuiltinPluginDetail({ detailId: 'curated-detail-' + id, title: id === 'web-access' ? 'Web Access' : 'Browser Use',
-        description: id === 'web-access' ? '搜索网页并提取正文。' : '在远程浏览器中操作网页。',
-        details: (id === 'web-access' ? '提供方：Nico Bailon。' : '提供方：Browser Use，按会话保留登录状态。') +
-          '运行在所选 SSH 机器，手机助手也可调用。更新随 AgentGo 自动完成。',
-        status: this.label(id), progress: this.pending(this.state(id)) ? this.state(id)?.message ?? '' : '',
+        description: id === 'web-access' ? this.localized($r('app.string.settings_search_the_web_and_extract_article_text_422')) : this.localized($r('app.string.settings_interact_with_web_pages_in_a_remote_browser_423')),
+        details: (id === 'web-access' ? this.localized($r('app.string.settings_provided_by_nico_bailon_424')) : this.localized($r('app.string.settings_provided_by_browser_use_login_state_is_preserved_per_session_425'))) +
+          this.localized($r('app.string.settings_runs_on_the_selected_ssh_machine_and_is_also_available_to_the_pho_426')),
+        status: this.label(id), progress: this.pending(this.state(id)) ? remoteAuthoredMessage(this.state(id)?.message ?? '') : '',
         showSwitch: this.state(id)?.installed ?? false, switchOn: this.state(id)?.enabled ?? false,
-        canToggle: this.canConfigure(id), toggleId: 'curated-toggle-' + id, toggleLabel: '在所选机器启用 ' + id,
+        canToggle: this.canConfigure(id), toggleId: 'curated-toggle-' + id, toggleLabel: this.localized($r('app.string.settings_enable_plugin_on_machine'), id),
         onToggle: (value: boolean): void => { this.configure(id, value); },
         actionId: 'curated-install-' + id, actionLabel: this.action(id),
         canAct: this.canRunAction(id),
@@ -176,19 +185,19 @@ export struct CuratedPluginsPanel {
           Row({ space: ComponentMetrics.spaceSm }) {
             Text(this.blockerTitle(blocker)).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
               .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text('查看任务').fontSize(ComponentMetrics.typeCaption).fontColor(this.accent)
+            Text(this.localized($r('app.string.settings_view_task_428'))).fontSize(ComponentMetrics.typeCaption).fontColor(this.accent)
           }.width('100%')
         }.id('curated-blocker-' + id + '-' + blocker.sessionId).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-          .backgroundColor(Color.Transparent).accessibilityText('查看占用 ' + id + ' 的任务：' + this.blockerTitle(blocker))
+          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.settings_view_plugin_blocker'), id, this.blockerTitle(blocker)))
           .onClick((): void => { this.openBlocker(blocker.sessionId); })
       }, (blocker: CuratedPluginBlocker): string => blocker.sessionId)
       if (id === 'browser-use' && this.state(id)?.rootUser) {
         Row({ space: ComponentMetrics.spaceSm }) {
           Checkbox({ name: 'no-sandbox' }).id('curated-browser-no-sandbox').select(this.state(id)?.noSandbox ?? false)
             .width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).enabled(this.canConfigure(id))
-            .accessibilityText('允许 root 用户在没有 Chrome 沙箱的情况下运行浏览器')
+            .accessibilityText(this.localized($r('app.string.settings_allow_root_to_run_the_browser_without_the_chrome_sandbox_431')))
             .onChange((value: boolean): void => { this.configure(id, this.state(id)?.enabled ?? false, value); })
-          Text('此连接使用 root，需允许无沙箱运行。建议改用普通用户。')
+          Text(this.localized($r('app.string.settings_this_connection_uses_root_and_requires_permission_to_run_without__432')))
             .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
         }.width('100%')
       }
@@ -196,7 +205,7 @@ export struct CuratedPluginsPanel {
   }
   @Builder private row(id: string) {
     SettingsRow({ rowId: 'curated-plugin-' + id, pluginId: id, title: id === 'web-access' ? 'Web Access' : 'Browser Use',
-      description: id === 'web-access' ? '搜索网页与读取正文' : '在浏览器中操作网页', status: this.label(id),
+      description: id === 'web-access' ? this.localized($r('app.string.settings_search_the_web_and_read_articles_433')) : this.localized($r('app.string.settings_interact_with_pages_in_a_browser_434')), status: this.label(id),
       tone: this.errorMessage(id) ? 'warning' : 'neutral', available: !this.working, onOpen: (): void => this.onOpen(id) })
   }
   build() {

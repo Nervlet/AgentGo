@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentAccountInfo, agentProviderLabel, agentProviderModels, agentAccountModels } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 
@@ -14,7 +15,7 @@ export function modelDisplayName(name: string): string {
     .replace(/^qwen/i, 'Qwen').replace(/^glm-/i, 'GLM ')
     .replace(/-/g, ' ').replace(/\bv(\d)/g, 'V$1')
     .replace(/\bflash\b/gi, 'Flash').replace(/\bpro\b/gi, 'Pro')
-    .replace(/\bvision\b/gi, 'Vision').replace(/\bexp\b/gi, '实验版');
+    .replace(/\bvision\b/gi, 'Vision').replace(/\bexp\b/gi, localized($r('app.string.chat_experimental')));
 }
 
 export function modelPickerGroups(accounts: AgentAccountInfo[], query: string): ModelPickerGroup[] {

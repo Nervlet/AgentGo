@@ -1,11 +1,12 @@
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { TaskSurfaceItem, TaskSurfaceFormData, emptyTaskSurface, taskSurfaceFormData } from '../../../core/application/TaskSurfaceModels';
+import { TaskSurfaceItem, TaskSurfaceFormData } from '../../../core/application/TaskSurfaceModels';
 
 /** The desktop shortcuts use the same vertical task rows and ordering as the main sidebar. */
 @Component
 export struct TaskCardContent {
-  @Prop data: TaskSurfaceFormData = taskSurfaceFormData(emptyTaskSurface());
+
+  @Prop data: TaskSurfaceFormData = { items: [], primary: { taskId: '', title: '', project: '', location: '', scope: '', state: 'idle', label: '', detail: '', updatedAt: 0, hasReply: false }, mode: 'recent', countLabel: '', updatedLabel: '', totalCount: 0, refreshLabel: '', moreCount: 0, dimension: 2, formId: '' };
   onOpenTask: (taskId: string) => void = (_taskId: string): void => {};
   onRefresh: () => void = (): void => {};
   private statusColor(state: string): ResourceColor {
@@ -28,18 +29,18 @@ export struct TaskCardContent {
     if (state === 'stopped' || state === 'paused') return 'stop';
     return 'agent';
   }
-  private statusLabel(item: TaskSurfaceItem): string {
-    if (item.state === 'finished') return '本轮结束';
-    if (item.state === 'attention') return '待你处理';
-    if (item.state === 'syncing') return '待同步';
+  private statusLabel(item: TaskSurfaceItem): ResourceStr {
+    if (item.state === 'finished') return $r('app.string.workspace_turn_finished');
+    if (item.state === 'attention') return $r('app.string.workspace_needs_your_attention');
+    if (item.state === 'syncing') return $r('app.string.workspace_sync_pending');
     return item.label;
   }
   private updateLabel(): string {
     if (this.data.refreshLabel) return this.data.refreshLabel;
-    return this.data.updatedLabel.startsWith('更新于 ') ? this.data.updatedLabel.slice(4) + ' 更新' : this.data.updatedLabel;
+    return this.data.updatedLabel;
   }
   private taskContext(item: TaskSurfaceItem): string {
-    return item.scope === 'global' ? '本机' : item.location + ' · ' + item.project;
+    return item.scope === 'global' ? item.location : item.location + ' · ' + item.project;
   }
   @Builder private header() {
     Row() {
@@ -53,13 +54,13 @@ export struct TaskCardContent {
               .fontWeight(FontWeight.Bold).fontColor($r('app.color.task_card_accent'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
           }.width('100%')
-          Text(this.data.totalCount + ' 项 · ' + this.updateLabel()).fontSize(9)
+          Text($r('app.string.workspace_card_count_updated', this.data.totalCount, this.updateLabel())).fontSize(9)
             .fontColor($r('app.color.text_secondary')).width('100%')
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.width('100%').alignItems(HorizontalAlign.Start)
       }.id('task-card-open-list').layoutWeight(1).height(ComponentMetrics.touchSize).padding(0)
         .borderRadius(0).backgroundColor(Color.Transparent)
-        .accessibilityText('打开' + this.data.countLabel + '列表，共 ' + this.data.totalCount + ' 个任务')
+        .accessibilityText($r('app.string.workspace_open_card_list', this.data.countLabel, this.data.totalCount))
         .onClick((): void => this.onOpenTask(''))
       Button({ type: ButtonType.Normal }) {
         Row() {
@@ -69,7 +70,7 @@ export struct TaskCardContent {
           .backgroundColor($r('app.color.task_card_accent_surface'))
       }.id('task-card-refresh').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
         .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-        .accessibilityText('刷新任务状态').onClick((): void => this.onRefresh())
+        .accessibilityText($r('app.string.workspace_refresh_task_status')).onClick((): void => this.onRefresh())
     }.width('100%').height(ComponentMetrics.touchSize)
   }
   @Builder private taskRow(item: TaskSurfaceItem) {
@@ -94,7 +95,7 @@ export struct TaskCardContent {
       }.width('100%').height('100%').alignItems(VerticalAlign.Center)
     }.id('task-card-open-' + item.taskId).width('100%').height(ComponentMetrics.touchSize).padding(0)
       .borderRadius(0).backgroundColor(Color.Transparent)
-      .accessibilityText(item.title + '，' + this.taskContext(item) + '，' + item.label + '，' + this.data.updatedLabel + '，点击打开任务')
+      .accessibilityText($r('app.string.workspace_card_task_accessibility', item.title, this.taskContext(item), item.label, this.data.updatedLabel))
       .onClick((): void => this.onOpenTask(item.taskId))
   }
   @Builder private emptyContent() {
@@ -103,7 +104,7 @@ export struct TaskCardContent {
         .textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Center)
     }.id('task-card-open-empty').width('100%').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
       .padding(0).borderRadius(0).backgroundColor(Color.Transparent)
-      .accessibilityText(this.data.primary.title + '，' + this.data.primary.detail + '，点击打开任务列表')
+      .accessibilityText($r('app.string.workspace_card_primary_accessibility', this.data.primary.title, this.data.primary.detail))
       .onClick((): void => this.onOpenTask(''))
   }
   build() {
@@ -117,10 +118,10 @@ export struct TaskCardContent {
           }, (item: TaskSurfaceItem) => item.taskId)
           if (this.data.moreCount > 0) {
             ListItem() {
-              Button('查看其余 ' + this.data.moreCount + ' 项', { type: ButtonType.Normal })
+              Button($r('app.string.workspace_card_more', this.data.moreCount), { type: ButtonType.Normal })
                 .width('100%').height(ComponentMetrics.touchSize).padding(0).fontSize(11)
                 .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
-                .accessibilityText('打开列表查看其余 ' + this.data.moreCount + ' 项任务')
+                .accessibilityText($r('app.string.workspace_card_more_accessibility', this.data.moreCount))
                 .onClick((): void => this.onOpenTask(''))
             }
           }

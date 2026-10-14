@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import {
   CredentialKind, CredentialInfo, CredentialSecret, CredentialRecord, CredentialStorage, CredentialCipher, VaultAccess, SavedCredentialProvider, CredentialReadInterruptedError
 } from './Credential';
@@ -52,24 +53,24 @@ export class CredentialVault implements SavedCredentialProvider {
     if (this.unlocking) return this.unlocking;
     const epoch = this.epoch;
     this.unlocking = this.access.authenticate().then((): void => {
-      if (epoch !== this.epoch) throw new Error('解锁已取消，请重试');
+      if (epoch !== this.epoch) throw new Error(localized($r('app.string.settings_core_unlock_canceled_try_again_16')));
       this.unlockedUntil = this.clock() + UNLOCK_MS;
     });
     try { await this.unlocking; } finally { this.unlocking = undefined; }
   }
   private requireUnlocked(): void {
-    if (!this.isUnlocked()) throw new Error('凭据库已锁定，请解锁后继续');
+    if (!this.isUnlocked()) throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_unlock_to_continue_17')));
   }
   private async records(): Promise<CredentialRecord[]> {
     const records = await this.storage.read();
     const ids: Set<string> = new Set<string>();
-    if (!Array.isArray(records) || records.length > 1000) throw new Error('凭据库数据损坏');
+    if (!Array.isArray(records) || records.length > 1000) throw new Error(localized($r('app.string.settings_core_credential_store_data_is_corrupted_18')));
     records.forEach((record: CredentialRecord) => {
       const info = record?.info;
       if (!info || !/^[a-zA-Z0-9-]{1,100}$/.test(info.id) || ids.has(info.id) ||
         typeof info.name !== 'string' || (info.kind !== 'privateKey' && info.kind !== 'password' && info.kind !== 'apiKey' && info.kind !== 'pluginToken') ||
         typeof info.publicKey !== 'string' || typeof info.fingerprint !== 'string' ||
-        typeof record.nonce !== 'string' || typeof record.ciphertext !== 'string') throw new Error('凭据库数据损坏');
+        typeof record.nonce !== 'string' || typeof record.ciphertext !== 'string') throw new Error(localized($r('app.string.settings_core_credential_store_data_is_corrupted_18')));
       ids.add(info.id);
     });
     return records;
@@ -86,7 +87,7 @@ export class CredentialVault implements SavedCredentialProvider {
   }
   /** Using a saved credential in the foreground does not unlock credential management. */
   async readForConnection(id: string, kind: string): Promise<CredentialSecret> {
-    if (kind !== 'password' && kind !== 'privateKey' && kind !== 'apiKey') throw new Error('不支持的连接凭据类型');
+    if (kind !== 'password' && kind !== 'privateKey' && kind !== 'apiKey') throw new Error(localized($r('app.string.settings_core_unsupported_connection_credential_type_19')));
     return this.readSecret(id, kind, false);
   }
   private requireReadAccess(management: boolean): void {
@@ -97,7 +98,7 @@ export class CredentialVault implements SavedCredentialProvider {
     this.requireReadAccess(management);
     if (epoch !== this.epoch || (!management && connectionEpoch !== this.connectionEpoch)) {
       if (!management) throw new CredentialReadInterruptedError('INTERRUPTED');
-      throw new Error('凭据读取已取消，请重试');
+      throw new Error(localized($r('app.string.settings_core_credential_reading_canceled_try_again_14')));
     }
   }
   /** OAuth uses its own sealed records but follows the same foreground-only connection boundary. */
@@ -113,8 +114,8 @@ export class CredentialVault implements SavedCredentialProvider {
     const records = await this.records();
     this.requireReadContext(management, epoch, connectionEpoch);
     const record = records.find((item: CredentialRecord) => item.info.id === id);
-    if (!record) throw new Error('保存的凭据已删除，请重新选择');
-    if (record.info.kind !== kind) throw new Error('凭据类型与连接认证方式不匹配');
+    if (!record) throw new Error(localized($r('app.string.settings_core_saved_credentials_were_deleted_select_again_20')));
+    if (record.info.kind !== kind) throw new Error(localized($r('app.string.settings_core_credential_type_does_not_match_the_connection_authentication_21')));
     this.requireReadContext(management, epoch, connectionEpoch);
     let decoded: string;
     try { decoded = await this.cipher.open(record); }
@@ -123,7 +124,7 @@ export class CredentialVault implements SavedCredentialProvider {
     try {
       this.requireReadContext(management, epoch, connectionEpoch);
       if (value.kind !== kind || typeof value.secret !== 'string' ||
-        !value.secret || typeof value.passphrase !== 'string') throw new Error('凭据不可用，请重新导入');
+        !value.secret || typeof value.passphrase !== 'string') throw new Error(localized($r('app.string.settings_core_credentials_unavailable_import_them_again_22')));
       return value;
     } catch (error) {
       value.secret = ''; value.passphrase = '';
@@ -140,31 +141,31 @@ export class CredentialVault implements SavedCredentialProvider {
     if (!info.name.trim() || info.name.length > 80 || !/^[a-zA-Z0-9-]{1,100}$/.test(info.id) ||
       (info.kind !== 'privateKey' && info.kind !== 'password' && info.kind !== 'apiKey' && info.kind !== 'pluginToken') ||
       value.kind !== info.kind || !value.secret || value.secret.length > 65536 || value.passphrase.length > 4096)
-      throw new Error('请检查凭据名称和内容');
+      throw new Error(localized($r('app.string.settings_core_check_the_credential_name_and_content_23')));
     return this.change(async (): Promise<void> => {
       this.requireUnlocked(); const epoch = this.epoch;
       const records = await this.records();
       if (expectedName !== undefined && !records.some((record: CredentialRecord) => record.info.id === info.id && record.info.name === expectedName))
-        throw new Error('凭据已变化，请重新读取后保存');
+        throw new Error(localized($r('app.string.settings_core_credentials_changed_reload_before_saving_24')));
       const sealed = await this.cipher.seal(info.id, JSON.stringify(value));
-      this.requireUnlocked(); if (epoch !== this.epoch) throw new Error('凭据库已锁定');
+      this.requireUnlocked(); if (epoch !== this.epoch) throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_25')));
       const next: CredentialRecord = { info: publicInfo(info), nonce: sealed.nonce, ciphertext: sealed.ciphertext };
       if (records.some((item: CredentialRecord) => item.info.id === info.id)) {
         await this.storage.write(records.map((item: CredentialRecord) => item.info.id === info.id ? next : item));
       } else {
-        if (records.length >= 1000) throw new Error('凭据数量已达上限');
+        if (records.length >= 1000) throw new Error(localized($r('app.string.settings_core_credential_limit_reached_26')));
         await this.storage.write(records.concat([next]));
       }
     });
   }
   async rename(id: string, name: string, expectedName?: string): Promise<void> {
     await this.unlock();
-    if (!name.trim() || name.length > 80) throw new Error('请输入 1–80 字的名称');
+    if (!name.trim() || name.length > 80) throw new Error(localized($r('app.string.settings_core_enter_a_name_with_1_80_characters_27')));
     return this.change(async (): Promise<void> => {
       this.requireUnlocked(); const records = await this.records();
       const record = records.find((item: CredentialRecord) => item.info.id === id);
-      if (!record) throw new Error('凭据已删除');
-      if (expectedName !== undefined && record.info.name !== expectedName) throw new Error('凭据名称已变化，请重新读取后保存');
+      if (!record) throw new Error(localized($r('app.string.settings_core_credentials_deleted_28')));
+      if (expectedName !== undefined && record.info.name !== expectedName) throw new Error(localized($r('app.string.settings_core_credential_name_changed_reload_before_saving_29')));
       record.info.name = name.trim(); await this.storage.write(records);
     });
   }
@@ -175,7 +176,7 @@ export class CredentialVault implements SavedCredentialProvider {
       const records = await this.records();
       const record = records.find((item: CredentialRecord) => item.info.id === id);
       if (expectedName !== undefined && (!record || record.info.name !== expectedName))
-        throw new Error('凭据已变化，请重新读取后删除');
+        throw new Error(localized($r('app.string.settings_core_credentials_changed_reload_before_deleting_30')));
       await this.storage.write(records.filter((item: CredentialRecord) => item.info.id !== id));
     });
   }

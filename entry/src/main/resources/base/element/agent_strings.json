@@ -1,0 +1,1956 @@
+{
+  "string": [
+    {
+      "name": "agent_unknown_provider_0",
+      "value": "Unknown provider"
+    },
+    {
+      "name": "agent_select_a_valid_model_provider_1",
+      "value": "Select a valid model provider"
+    },
+    {
+      "name": "agent_invalid_provider_2",
+      "value": "Invalid provider"
+    },
+    {
+      "name": "agent_signed_in_auto_renewal_3",
+      "value": "Signed In · Auto-renewal"
+    },
+    {
+      "name": "agent_signed_in_refresh_pending_4",
+      "value": "Signed In · Refresh Pending"
+    },
+    {
+      "name": "agent_model_list_verified_5",
+      "value": "Model list verified"
+    },
+    {
+      "name": "agent_verification_failed_6",
+      "value": "Verification failed"
+    },
+    {
+      "name": "agent_saved_not_verified_7",
+      "value": "Saved · Not Verified"
+    },
+    {
+      "name": "agent_enter_a_complete_service_url_without_credentials_api_keys_8",
+      "value": "Enter a complete service URL without credentials, API keys, query parameters, or fragments"
+    },
+    {
+      "name": "agent_invalid_service_port_9",
+      "value": "Invalid service port"
+    },
+    {
+      "name": "agent_use_https_for_model_services_http_is_only_supported_10",
+      "value": "Use HTTPS for model services. HTTP is only supported for loopback addresses on the remote machine."
+    },
+    {
+      "name": "agent_invalid_model_service_configuration_11",
+      "value": "Invalid model service configuration"
+    },
+    {
+      "name": "agent_this_provider_does_not_support_the_supplied_configuration_fields_12",
+      "value": "This provider does not support the supplied configuration fields"
+    },
+    {
+      "name": "agent_enter_the_model_service_resource_endpoint_15",
+      "value": "Enter the model service resource endpoint"
+    },
+    {
+      "name": "agent_off_16",
+      "value": "Off"
+    },
+    {
+      "name": "agent_minimal_17",
+      "value": "Minimal"
+    },
+    {
+      "name": "agent_low_18",
+      "value": "Low"
+    },
+    {
+      "name": "agent_medium_19",
+      "value": "Medium"
+    },
+    {
+      "name": "agent_high_20",
+      "value": "High"
+    },
+    {
+      "name": "agent_very_high_21",
+      "value": "Very High"
+    },
+    {
+      "name": "agent_maximum_22",
+      "value": "Maximum"
+    },
+    {
+      "name": "agent_default_23",
+      "value": "Default"
+    },
+    {
+      "name": "agent_model_service_storage_is_not_initialized_24",
+      "value": "Model service storage is not initialized"
+    },
+    {
+      "name": "agent_sign_in_service_is_not_initialized_25",
+      "value": "Sign-in service is not initialized"
+    },
+    {
+      "name": "agent_sign_in_storage_is_not_initialized_26",
+      "value": "Sign-in storage is not initialized"
+    },
+    {
+      "name": "agent_model_configuration_is_damaged_the_original_file_is_preserved_27",
+      "value": "Model configuration is damaged. The original file is preserved."
+    },
+    {
+      "name": "agent_model_configuration_is_damaged_or_includes_unsupported_providers_the_28",
+      "value": "Model configuration is damaged or includes unsupported providers. The original file is preserved."
+    },
+    {
+      "name": "agent_duplicate_configurations_for_the_same_provider_the_original_file_29",
+      "value": "Duplicate configurations for the same provider. The original file is preserved."
+    },
+    {
+      "name": "agent_check_the_provider_and_api_key_30",
+      "value": "Check the provider and API key"
+    },
+    {
+      "name": "agent_select_an_existing_api_key_credential_or_enter_a_31",
+      "value": "Select an existing API key credential or enter a new API key"
+    },
+    {
+      "name": "agent_model_configuration_changed_reload_before_saving_32",
+      "value": "Model configuration changed. Reload before saving."
+    },
+    {
+      "name": "agent_the_provider_cannot_be_changed_open_the_corresponding_provider_33",
+      "value": "The provider cannot be changed. Open the corresponding provider configuration."
+    },
+    {
+      "name": "agent_this_provider_is_already_configured_reopen_it_to_edit_34",
+      "value": "This provider is already configured. Reopen it to edit."
+    },
+    {
+      "name": "agent_enter_an_api_key_35",
+      "value": "Enter an API key"
+    },
+    {
+      "name": "agent_re_enter_the_api_key_when_changing_the_service_36",
+      "value": "Re-enter the API key when changing the service address, provider, or cloud configuration"
+    },
+    {
+      "name": "agent_could_not_save_the_configuration_37",
+      "value": "Could not save the configuration"
+    },
+    {
+      "name": "agent_model_configuration_changed_reload_before_deleting_38",
+      "value": "Model configuration changed. Reload before deleting."
+    },
+    {
+      "name": "agent_model_configuration_was_deleted_select_it_again_39",
+      "value": "Model configuration was deleted. Select it again."
+    },
+    {
+      "name": "agent_this_account_uses_sign_in_authorization_read_it_through_40",
+      "value": "This account uses sign-in authorization. Read it through the connection credential interface."
+    },
+    {
+      "name": "agent_sign_in_canceled_41",
+      "value": "Sign-in canceled"
+    },
+    {
+      "name": "agent_invalid_signed_in_account_configuration_42",
+      "value": "Invalid signed-in account configuration"
+    },
+    {
+      "name": "agent_sign_in_incomplete_43",
+      "value": "Sign-in incomplete"
+    },
+    {
+      "name": "agent_invalid_authorized_machine_44",
+      "value": "Invalid authorized machine"
+    },
+    {
+      "name": "agent_the_signed_in_account_was_deleted_select_it_again_45",
+      "value": "The signed-in account was deleted. Select it again."
+    },
+    {
+      "name": "agent_model_configuration_changed_reload_before_saving_authorization_46",
+      "value": "Model configuration changed. Reload before saving authorization."
+    },
+    {
+      "name": "agent_could_not_save_authorization_scope_47",
+      "value": "Could not save authorization scope"
+    },
+    {
+      "name": "agent_this_machine_is_not_authorized_for_chatgpt_select_allowed_48",
+      "value": "This machine is not authorized for ChatGPT. Select allowed machines in Model Services."
+    },
+    {
+      "name": "agent_this_account_was_signed_out_sign_in_again_49",
+      "value": "This account was signed out. Sign in again."
+    },
+    {
+      "name": "agent_sign_in_state_changed_try_again_50",
+      "value": "Sign-in state changed. Try again."
+    },
+    {
+      "name": "agent_chatgpt_sign_in_expired_sign_in_again_51",
+      "value": "ChatGPT sign-in expired. Sign in again."
+    },
+    {
+      "name": "agent_the_signed_in_account_changed_sign_in_again_52",
+      "value": "The signed-in account changed. Sign in again."
+    },
+    {
+      "name": "agent_sign_in_state_changed_sign_in_again_53",
+      "value": "Sign-in state changed. Sign in again."
+    },
+    {
+      "name": "agent_could_not_save_refreshed_authorization_try_again_54",
+      "value": "Could not save refreshed authorization. Try again."
+    },
+    {
+      "name": "agent_invalid_configuration_verification_state_55",
+      "value": "Invalid configuration verification state"
+    },
+    {
+      "name": "agent_use_a_meta_model_api_key_56",
+      "value": "Use a Meta Model API key."
+    },
+    {
+      "name": "agent_optionally_enter_a_complete_https_url_for_a_proxy_57",
+      "value": "Optionally enter a complete HTTPS URL for a proxy or compatible service."
+    },
+    {
+      "name": "agent_sign_in_with_a_chatgpt_account_short_lived_access_58",
+      "value": "Sign in with a ChatGPT account. Short-lived access tokens are managed on your phone; API keys are not supported."
+    },
+    {
+      "name": "agent_uses_the_official_openai_codex_service_custom_endpoints_are_59",
+      "value": "Uses the official OpenAI Codex service. Custom endpoints are not supported."
+    },
+    {
+      "name": "agent_use_a_deepseek_api_key_60",
+      "value": "Use a DeepSeek API key."
+    },
+    {
+      "name": "agent_kimi_platform_china_61",
+      "value": "Kimi Platform · China"
+    },
+    {
+      "name": "agent_use_a_moonshot_china_platform_api_key_kimi_code_62",
+      "value": "Use a Moonshot China platform API key. Kimi Code subscription keys are not supported."
+    },
+    {
+      "name": "agent_use_the_coding_key_from_the_kimi_code_subscription_63",
+      "value": "Use the coding key from the Kimi Code subscription console. Platform API keys are not interchangeable."
+    },
+    {
+      "name": "agent_minimax_china_64",
+      "value": "MiniMax · China"
+    },
+    {
+      "name": "agent_use_a_minimax_china_api_key_or_token_plan_65",
+      "value": "Use a MiniMax China API key or Token Plan key. Usage is billed to the resources associated with that key."
+    },
+    {
+      "name": "agent_zhipu_glm_coding_china_66",
+      "value": "Zhipu GLM Coding · China"
+    },
+    {
+      "name": "agent_use_a_zhipu_china_glm_coding_plan_key_ensure_67",
+      "value": "Use a Zhipu China GLM Coding Plan key. Ensure your plan includes the selected model."
+    },
+    {
+      "name": "agent_alibaba_bailian_token_plan_china_68",
+      "value": "Alibaba Bailian Token Plan · China"
+    },
+    {
+      "name": "agent_use_a_beijing_region_token_plan_key_standard_dashscope_69",
+      "value": "Use a Beijing-region Token Plan key. Standard DashScope pay-as-you-go or Coding Plan keys are not supported."
+    },
+    {
+      "name": "agent_xiaomi_mimo_70",
+      "value": "Xiaomi MiMo"
+    },
+    {
+      "name": "agent_use_a_xiaomi_mimo_platform_pay_as_you_go_71",
+      "value": "Use a Xiaomi MiMo platform pay-as-you-go API key. For Token Plan, select its dedicated entry."
+    },
+    {
+      "name": "agent_xiaomi_mimo_token_plan_china_72",
+      "value": "Xiaomi MiMo Token Plan · China"
+    },
+    {
+      "name": "agent_use_a_xiaomi_china_cluster_token_plan_key_starting_73",
+      "value": "Use a Xiaomi China-cluster Token Plan key (starting with tp-). Manage it separately from pay-as-you-go keys."
+    },
+    {
+      "name": "agent_ant_bailing_74",
+      "value": "Ant Bailing"
+    },
+    {
+      "name": "agent_use_an_ant_bailing_platform_api_token_75",
+      "value": "Use an Ant Bailing platform API token."
+    },
+    {
+      "name": "agent_enter_an_amazon_bedrock_api_key_bearer_token_this_76",
+      "value": "Enter an Amazon Bedrock API key (bearer token). This entry does not read IAM access keys, AWS profiles, or role credentials."
+    },
+    {
+      "name": "agent_leave_empty_to_use_each_model_s_native_pi_77",
+      "value": "Leave empty to use each model's native Pi endpoint. Enter a complete HTTPS URL only when using a proxy."
+    },
+    {
+      "name": "agent_use_an_anthropic_api_key_account_permissions_and_quotas_78",
+      "value": "Use an Anthropic API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_an_azure_openai_api_key_account_permissions_and_79",
+      "value": "Use an Azure OpenAI API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_enter_an_azure_resource_endpoint_such_as_https_your_80",
+      "value": "Enter an Azure resource endpoint, such as https://your-resource.openai.azure.com. Custom deployment names are supported."
+    },
+    {
+      "name": "agent_deployment_name_81",
+      "value": "Deployment Name"
+    },
+    {
+      "name": "agent_leave_empty_to_use_the_current_model_id_82",
+      "value": "Leave empty to use the current model ID"
+    },
+    {
+      "name": "agent_api_version_83",
+      "value": "API Version"
+    },
+    {
+      "name": "agent_use_a_baseten_api_key_account_permissions_and_quotas_84",
+      "value": "Use a Baseten API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_cerebras_api_key_account_permissions_and_quotas_85",
+      "value": "Use a Cerebras API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_cloudflare_api_token_with_ai_gateway_permissions_86",
+      "value": "Use a Cloudflare API token with AI Gateway permissions. Configure upstream model credentials in the gateway; the app sends cf-aig-authorization."
+    },
+    {
+      "name": "agent_32_character_account_id_87",
+      "value": "32-character account ID"
+    },
+    {
+      "name": "agent_gateway_name_88",
+      "value": "Gateway Name"
+    },
+    {
+      "name": "agent_use_a_cloudflare_api_token_with_workers_ai_permissions_89",
+      "value": "Use a Cloudflare API token with Workers AI permissions and enter the Account ID."
+    },
+    {
+      "name": "agent_use_a_fireworks_api_key_account_permissions_and_quotas_90",
+      "value": "Use a Fireworks API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_enter_an_access_token_that_can_call_the_copilot_91",
+      "value": "Enter an access token that can call the Copilot API directly. A standard GitHub PAT cannot replace a Copilot session token. OAuth sign-in is not provided here."
+    },
+    {
+      "name": "agent_use_a_google_api_key_account_permissions_and_quotas_92",
+      "value": "Use a Google API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_enter_a_google_cloud_vertex_ai_express_api_key_93",
+      "value": "Enter a Google Cloud Vertex AI Express API key. ADC, service account files, and project/region configuration are not required."
+    },
+    {
+      "name": "agent_use_a_groq_api_key_account_permissions_and_quotas_94",
+      "value": "Use a Groq API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_hugging_face_api_key_account_permissions_and_95",
+      "value": "Use a Hugging Face API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_minimax_api_key_account_permissions_and_quotas_96",
+      "value": "Use a MiniMax API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_mistral_api_key_account_permissions_and_quotas_97",
+      "value": "Use a Mistral API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_moonshot_ai_api_key_account_permissions_and_98",
+      "value": "Use a Moonshot AI API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_an_nvidia_api_key_account_permissions_and_quotas_99",
+      "value": "Use an NVIDIA API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_an_openai_api_key_account_permissions_and_quotas_100",
+      "value": "Use an OpenAI API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_an_opencode_go_api_key_account_permissions_and_101",
+      "value": "Use an OpenCode Go API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_an_opencode_zen_api_key_account_permissions_and_102",
+      "value": "Use an OpenCode Zen API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_an_openrouter_api_key_account_permissions_and_quotas_103",
+      "value": "Use an OpenRouter API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_qwen_token_plan_api_key_account_permissions_104",
+      "value": "Use a Qwen Token Plan API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_qwen_token_plan_individual_api_key_account_105",
+      "value": "Use a Qwen Token Plan Individual API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_radius_api_key_available_models_are_read_106",
+      "value": "Use a Radius API key. Available models are read from the configured gateway on connection; the first available model is selected automatically."
+    },
+    {
+      "name": "agent_automatically_select_an_available_model_107",
+      "value": "Automatically select an available model"
+    },
+    {
+      "name": "agent_use_a_together_api_key_account_permissions_and_quotas_108",
+      "value": "Use a Together API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_vercel_ai_gateway_api_key_account_permissions_109",
+      "value": "Use a Vercel AI Gateway API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_an_xai_api_key_account_permissions_and_quotas_110",
+      "value": "Use an xAI API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_xiaomi_token_plan_ams_api_key_account_111",
+      "value": "Use a Xiaomi Token Plan AMS API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_xiaomi_token_plan_sgp_api_key_account_112",
+      "value": "Use a Xiaomi Token Plan SGP API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_use_a_z_ai_api_key_account_permissions_and_113",
+      "value": "Use a Z.AI API key. Account permissions and quotas apply."
+    },
+    {
+      "name": "agent_remote_connection_closed_114",
+      "value": "Remote connection closed"
+    },
+    {
+      "name": "agent_invalid_remote_request_parameters_115",
+      "value": "Invalid remote request parameters"
+    },
+    {
+      "name": "agent_could_not_encode_the_remote_request_116",
+      "value": "Could not encode the remote request"
+    },
+    {
+      "name": "agent_remote_request_exceeds_the_limit_117",
+      "value": "Remote request exceeds the limit"
+    },
+    {
+      "name": "agent_remote_response_timed_out_reconnect_to_sync_state_and_118",
+      "value": "Remote response timed out. Reconnect to sync state and try again."
+    },
+    {
+      "name": "agent_send_failed_reconnect_to_sync_state_119",
+      "value": "Send failed. Reconnect to sync state."
+    },
+    {
+      "name": "agent_remote_message_exceeds_the_limit_120",
+      "value": "Remote message exceeds the limit"
+    },
+    {
+      "name": "agent_invalid_remote_protocol_format_121",
+      "value": "Invalid remote protocol format"
+    },
+    {
+      "name": "agent_incompatible_remote_protocol_version_122",
+      "value": "Incompatible remote protocol version"
+    },
+    {
+      "name": "agent_invalid_remote_event_123",
+      "value": "Invalid remote event"
+    },
+    {
+      "name": "agent_could_not_process_the_remote_event_reconnect_to_sync_124",
+      "value": "Could not process the remote event. Reconnect to sync state."
+    },
+    {
+      "name": "agent_remote_response_is_missing_a_request_id_125",
+      "value": "Remote response is missing a request ID"
+    },
+    {
+      "name": "agent_invalid_remote_error_response_format_126",
+      "value": "Invalid remote error response format"
+    },
+    {
+      "name": "agent_invalid_remote_response_result_127",
+      "value": "Invalid remote response result"
+    },
+    {
+      "name": "agent_remote_request_failed_128",
+      "value": "Remote request failed"
+    },
+    {
+      "name": "agent_remote_response_is_missing_a_result_129",
+      "value": "Remote response is missing a result"
+    },
+    {
+      "name": "agent_disconnected_remote_tasks_continue_running_reconnect_to_sync_progress_130",
+      "value": "Disconnected. Remote tasks continue running; reconnect to sync progress."
+    },
+    {
+      "name": "agent_agent_not_connected_131",
+      "value": "Agent not connected"
+    },
+    {
+      "name": "agent_not_connected_132",
+      "value": "Not connected"
+    },
+    {
+      "name": "agent_setup_paused_it_will_continue_when_you_return_to_133",
+      "value": "Setup paused. It will continue when you return to the app."
+    },
+    {
+      "name": "agent_agent_is_not_initialized_134",
+      "value": "Agent is not initialized"
+    },
+    {
+      "name": "agent_send_result_is_unconfirmed_reconnect_to_sync_135",
+      "value": "Send result is unconfirmed. Reconnect to sync."
+    },
+    {
+      "name": "agent_connect_a_remote_agent_that_supports_automatic_naming_first_136",
+      "value": "Connect a remote Agent that supports automatic naming first"
+    },
+    {
+      "name": "agent_wait_for_the_current_response_before_generating_a_title_137",
+      "value": "Wait for the current response before generating a title"
+    },
+    {
+      "name": "agent_select_a_model_service_first_138",
+      "value": "Select a model service first"
+    },
+    {
+      "name": "agent_a_task_is_running_wait_for_it_to_finish_139",
+      "value": "A task is running. Wait for it to finish before switching models."
+    },
+    {
+      "name": "agent_this_provider_configuration_was_removed_configure_it_again_or_140",
+      "value": "This provider configuration was removed. Configure it again or select another model."
+    },
+    {
+      "name": "agent_this_model_provider_is_not_supported_yet_select_a_141",
+      "value": "This model provider is not supported yet. Select a China-region provider in Settings."
+    },
+    {
+      "name": "agent_this_provider_does_not_support_the_selected_model_select_142",
+      "value": "This provider does not support the selected model. Select another model."
+    },
+    {
+      "name": "agent_this_model_does_not_support_the_selected_reasoning_level_143",
+      "value": "This model does not support the selected reasoning level"
+    },
+    {
+      "name": "agent_confirm_or_cancel_pending_operations_before_switching_models_144",
+      "value": "Confirm or cancel pending operations before switching models"
+    },
+    {
+      "name": "agent_reconnect_to_check_whether_the_last_message_was_accepted_145",
+      "value": "Reconnect to check whether the last message was accepted"
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_the_last_send_146",
+      "value": "The remote Agent could not confirm the last send result"
+    },
+    {
+      "name": "agent_a_message_is_running_remotely_wait_for_it_to_147",
+      "value": "A message is running remotely. Wait for it to finish before switching models."
+    },
+    {
+      "name": "agent_disconnected_148",
+      "value": "Disconnected"
+    },
+    {
+      "name": "agent_remote_tasks_continue_after_your_phone_disconnects_reconnect_to_149",
+      "value": "Remote tasks continue after your phone disconnects. Reconnect to sync progress."
+    },
+    {
+      "name": "agent_agent_connection_is_no_longer_valid_150",
+      "value": "Agent connection is no longer valid"
+    },
+    {
+      "name": "agent_incompatible_remote_protocol_151",
+      "value": "Incompatible remote protocol"
+    },
+    {
+      "name": "agent_connection_canceled_152",
+      "value": "Connection canceled"
+    },
+    {
+      "name": "agent_this_session_is_being_deleted_153",
+      "value": "This session is being deleted"
+    },
+    {
+      "name": "agent_select_an_available_ssh_connection_154",
+      "value": "Select an available SSH connection"
+    },
+    {
+      "name": "agent_return_to_the_app_to_connect_155",
+      "value": "Return to the app to connect"
+    },
+    {
+      "name": "agent_the_pending_request_belongs_to_the_previous_connection_restore_156",
+      "value": "The pending request belongs to the previous connection. Restore and sync that connection, or use this connection in a new session."
+    },
+    {
+      "name": "agent_remote_components_are_missing_preparing_them_again_157",
+      "value": "Remote components are missing. Preparing them again."
+    },
+    {
+      "name": "agent_restoring_agent_connection_159",
+      "value": "Restoring Agent connection"
+    },
+    {
+      "name": "agent_connecting_to_agent_160",
+      "value": "Connecting to Agent"
+    },
+    {
+      "name": "agent_remote_session_snapshot_is_missing_161",
+      "value": "Remote session snapshot is missing"
+    },
+    {
+      "name": "agent_agent_is_not_connected_162",
+      "value": "Agent is not connected"
+    },
+    {
+      "name": "agent_remote_upgrade_is_incomplete_finish_the_task_and_try_163",
+      "value": "Remote upgrade is incomplete. Finish the task and try again."
+    },
+    {
+      "name": "agent_the_remote_agent_lacks_sessions_resume_support_update_the_164",
+      "value": "The remote Agent lacks sessions.resume support. Update the remote components and try again."
+    },
+    {
+      "name": "agent_invalid_remote_session_data_165",
+      "value": "Invalid remote session data"
+    },
+    {
+      "name": "agent_connect_to_the_session_first_166",
+      "value": "Connect to the session first"
+    },
+    {
+      "name": "agent_syncing_session_try_again_later_167",
+      "value": "Syncing session. Try again later."
+    },
+    {
+      "name": "agent_invalid_conversation_position_168",
+      "value": "Invalid conversation position"
+    },
+    {
+      "name": "agent_the_session_connection_changed_try_again_169",
+      "value": "The session connection changed. Try again."
+    },
+    {
+      "name": "agent_invalid_remote_history_page_170",
+      "value": "Invalid remote history page"
+    },
+    {
+      "name": "agent_invalid_remote_history_page_reconnect_the_session_171",
+      "value": "Invalid remote history page. Reconnect the session."
+    },
+    {
+      "name": "agent_invalid_conversation_index_response_172",
+      "value": "Invalid conversation index response"
+    },
+    {
+      "name": "agent_invalid_conversation_index_position_173",
+      "value": "Invalid conversation index position"
+    },
+    {
+      "name": "agent_the_session_is_changing_try_again_later_174",
+      "value": "The session is changing. Try again later."
+    },
+    {
+      "name": "agent_invalid_content_response_175",
+      "value": "Invalid content response"
+    },
+    {
+      "name": "agent_invalid_turn_diff_response_176",
+      "value": "Invalid turn diff response"
+    },
+    {
+      "name": "agent_invalid_changed_files_page_177",
+      "value": "Invalid changed-files page"
+    },
+    {
+      "name": "agent_running_remotely_178",
+      "value": "Running remotely"
+    },
+    {
+      "name": "agent_execution_failed_179",
+      "value": "Execution failed"
+    },
+    {
+      "name": "agent_execution_interrupted_180",
+      "value": "Execution interrupted"
+    },
+    {
+      "name": "agent_agent_ready_181",
+      "value": "Agent ready"
+    },
+    {
+      "name": "agent_too_much_incremental_data_during_recovery_reconnect_to_sync_182",
+      "value": "Too much incremental data during recovery. Reconnect to sync."
+    },
+    {
+      "name": "agent_tool_184",
+      "value": "Tool"
+    },
+    {
+      "name": "agent_the_target_session_is_running_wait_for_completion_the_187",
+      "value": "The target session is running. Wait for completion; the original task was not interrupted."
+    },
+    {
+      "name": "agent_delegation_result_is_unconfirmed_query_it_using_jobid_188",
+      "value": "Delegation result is unconfirmed. Query it using jobId."
+    },
+    {
+      "name": "agent_no_interrupted_task_is_available_to_continue_189",
+      "value": "No interrupted task is available to continue"
+    },
+    {
+      "name": "agent_preparing_connection_please_wait_190",
+      "value": "Preparing connection. Please wait."
+    },
+    {
+      "name": "agent_the_target_session_has_a_running_or_unconfirmed_operation_191",
+      "value": "The target session has a running or unconfirmed operation. Resolve it first."
+    },
+    {
+      "name": "agent_reconnect_to_confirm_or_cancel_pending_operations_before_sending_192",
+      "value": "Reconnect to confirm or cancel pending operations before sending a new message"
+    },
+    {
+      "name": "agent_restoring_branch_context_reconnect_before_sending_193",
+      "value": "Restoring branch context. Reconnect before sending."
+    },
+    {
+      "name": "agent_configure_a_model_provider_in_settings_first_194",
+      "value": "Configure a model provider in Settings first"
+    },
+    {
+      "name": "agent_this_model_provider_is_not_supported_yet_select_another_195",
+      "value": "This model provider is not supported yet. Select another provider."
+    },
+    {
+      "name": "agent_the_selected_model_is_not_in_the_supported_catalog_196",
+      "value": "The selected model is not in the supported catalog. Select another model in chat."
+    },
+    {
+      "name": "agent_the_pending_message_s_model_configuration_changed_restore_the_197",
+      "value": "The pending message's model configuration changed. Restore the original configuration before retrying."
+    },
+    {
+      "name": "agent_this_model_does_not_support_images_select_an_image_198",
+      "value": "This model does not support images. Select an image-capable model before sending."
+    },
+    {
+      "name": "agent_disconnected_reconnect_before_sending_again_199",
+      "value": "Disconnected. Reconnect before sending again."
+    },
+    {
+      "name": "agent_the_remote_agent_has_not_accepted_the_message_200",
+      "value": "The remote Agent has not accepted the message"
+    },
+    {
+      "name": "agent_remote_machine_is_not_determined_reconnect_201",
+      "value": "Remote machine is not determined. Reconnect."
+    },
+    {
+      "name": "agent_connection_changed_reload_the_commands_202",
+      "value": "Connection changed. Reload the commands."
+    },
+    {
+      "name": "agent_invalid_remote_command_list_update_the_remote_components_203",
+      "value": "Invalid remote command list. Update the remote components."
+    },
+    {
+      "name": "agent_reconnect_to_confirm_remote_task_state_204",
+      "value": "Reconnect to confirm remote task state"
+    },
+    {
+      "name": "agent_the_remote_agent_does_not_support_this_capability_yet_205",
+      "value": "The remote Agent does not support this capability yet. Update the remote components and try again."
+    },
+    {
+      "name": "agent_reconnect_to_confirm_pending_operations_206",
+      "value": "Reconnect to confirm pending operations"
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_the_pending_operation_207",
+      "value": "The remote Agent could not confirm the pending operation"
+    },
+    {
+      "name": "agent_connection_changed_reconnect_first_208",
+      "value": "Connection changed. Reconnect first."
+    },
+    {
+      "name": "agent_processing_the_previous_operation_please_wait_209",
+      "value": "Processing the previous operation. Please wait."
+    },
+    {
+      "name": "agent_select_steer_or_follow_up_210",
+      "value": "Select Steer or Follow Up"
+    },
+    {
+      "name": "agent_confirm_the_previous_pending_operation_first_211",
+      "value": "Confirm the previous pending operation first"
+    },
+    {
+      "name": "agent_the_task_has_ended_send_a_message_directly_212",
+      "value": "The task has ended. Send a message directly."
+    },
+    {
+      "name": "agent_the_pending_message_belongs_to_a_previous_task_cancel_213",
+      "value": "The pending message belongs to a previous task. Cancel it before sending again."
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_whether_the_message_214",
+      "value": "The remote Agent could not confirm whether the message was queued"
+    },
+    {
+      "name": "agent_this_message_was_already_processed_refresh_to_view_it_215",
+      "value": "This message was already processed. Refresh to view it."
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_cancellation_reconnect_to_216",
+      "value": "The remote Agent could not confirm cancellation. Reconnect to sync."
+    },
+    {
+      "name": "agent_invalid_workspace_operation_217",
+      "value": "Invalid workspace operation"
+    },
+    {
+      "name": "agent_wait_for_the_current_task_to_finish_218",
+      "value": "Wait for the current task to finish"
+    },
+    {
+      "name": "agent_connection_changed_reconnect_to_confirm_workspace_state_219",
+      "value": "Connection changed. Reconnect to confirm workspace state."
+    },
+    {
+      "name": "agent_compact_context_after_the_current_task_finishes_220",
+      "value": "Compact context after the current task finishes"
+    },
+    {
+      "name": "agent_configure_a_model_provider_first_221",
+      "value": "Configure a model provider first"
+    },
+    {
+      "name": "agent_the_selected_model_is_unavailable_select_another_model_222",
+      "value": "The selected model is unavailable. Select another model."
+    },
+    {
+      "name": "agent_the_remote_agent_could_not_confirm_whether_the_operation_223",
+      "value": "The remote Agent could not confirm whether the operation started. Reconnect to sync."
+    },
+    {
+      "name": "agent_the_remote_agent_does_not_support_branch_recovery_yet_224",
+      "value": "The remote Agent does not support branch recovery yet. Update the remote components."
+    },
+    {
+      "name": "agent_remote_branch_context_is_incomplete_reconnect_to_recover_it_225",
+      "value": "Remote branch context is incomplete. Reconnect to recover it."
+    },
+    {
+      "name": "agent_create_a_branch_after_the_current_task_finishes_226",
+      "value": "Create a branch after the current task finishes"
+    },
+    {
+      "name": "agent_a_session_branch_must_keep_the_current_project_and_227",
+      "value": "A session branch must keep the current project and working directory"
+    },
+    {
+      "name": "agent_this_user_message_no_longer_exists_refresh_and_try_228",
+      "value": "This user message no longer exists. Refresh and try again."
+    },
+    {
+      "name": "agent_the_target_session_already_exists_restore_the_existing_branch_229",
+      "value": "The target session already exists. Restore the existing branch."
+    },
+    {
+      "name": "agent_this_model_provider_is_not_supported_yet_select_another_230",
+      "value": "This model provider is not supported yet. Select another provider in Settings."
+    },
+    {
+      "name": "agent_this_service_does_not_support_model_list_verification_after_231",
+      "value": "This service does not support model list verification. After saving, use it in tasks directly; no generation request is sent automatically."
+    },
+    {
+      "name": "agent_open_a_project_session_and_connect_its_remote_agent_232",
+      "value": "Open a project session and connect its remote Agent before verifying the account"
+    },
+    {
+      "name": "agent_connect_the_current_project_s_remote_agent_before_verifying_233",
+      "value": "Connect the current project's remote Agent before verifying the account"
+    },
+    {
+      "name": "agent_disconnected_234",
+      "value": "Disconnected"
+    },
+    {
+      "name": "agent_remote_tasks_continue_running_reconnect_to_sync_results_235",
+      "value": "Remote tasks continue running. Reconnect to sync results."
+    },
+    {
+      "name": "agent_this_session_has_running_or_unconfirmed_operations_restore_it_236",
+      "value": "This session has running or unconfirmed operations. Restore it and resolve them first."
+    },
+    {
+      "name": "agent_remote_deletion_was_not_confirmed_phone_records_are_preserved_237",
+      "value": "Remote deletion was not confirmed. Phone records are preserved. Try again."
+    },
+    {
+      "name": "agent_restore_and_reconnect_this_session_to_confirm_remote_task_238",
+      "value": "Restore and reconnect this session to confirm remote task state before clearing history"
+    },
+    {
+      "name": "agent_this_session_has_running_or_unconfirmed_tasks_resolve_them_239",
+      "value": "This session has running or unconfirmed tasks. Resolve them before clearing history."
+    },
+    {
+      "name": "agent_this_session_has_running_or_unconfirmed_operations_resolve_them_240",
+      "value": "This session has running or unconfirmed operations. Resolve them first."
+    },
+    {
+      "name": "agent_local_agent_records_are_too_large_241",
+      "value": "Local Agent records are too large"
+    },
+    {
+      "name": "agent_local_agent_records_are_damaged_the_original_file_is_242",
+      "value": "Local Agent records are damaged. The original file is preserved."
+    },
+    {
+      "name": "agent_local_agent_records_are_damaged_or_contain_unsupported_model_243",
+      "value": "Local Agent records are damaged or contain unsupported model providers. The original file is preserved."
+    },
+    {
+      "name": "agent_invalid_local_agent_send_record_244",
+      "value": "Invalid local Agent send record"
+    },
+    {
+      "name": "agent_invalid_local_agent_session_id_245",
+      "value": "Invalid local Agent session ID"
+    },
+    {
+      "name": "agent_maximum_number_of_local_agent_sessions_reached_246",
+      "value": "Maximum number of local Agent sessions reached"
+    },
+    {
+      "name": "agent_local_agent_storage_is_full_247",
+      "value": "Local Agent storage is full"
+    },
+    {
+      "name": "agent_agent_send_record_was_not_saved_248",
+      "value": "Agent send record was not saved"
+    },
+    {
+      "name": "agent_conflicting_remote_history_message_ids_sync_again_249",
+      "value": "Conflicting remote history message IDs. Sync again."
+    },
+    {
+      "name": "agent_a_gap_was_detected_in_remote_events_sync_again_250",
+      "value": "A gap was detected in remote events. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_event_content_sync_again_251",
+      "value": "Invalid remote event content. Sync again."
+    },
+    {
+      "name": "agent_remote_run_ids_do_not_match_sync_again_252",
+      "value": "Remote run IDs do not match. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_title_253",
+      "value": "Invalid remote title"
+    },
+    {
+      "name": "agent_invalid_remote_workspace_data_254",
+      "value": "Invalid remote workspace data"
+    },
+    {
+      "name": "agent_invalid_remote_task_content_sync_again_255",
+      "value": "Invalid remote task content. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_history_page_sync_again_256",
+      "value": "Invalid remote history page. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_message_queue_sync_again_257",
+      "value": "Invalid remote message queue. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_usage_data_sync_again_258",
+      "value": "Invalid remote usage data. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_task_state_sync_again_259",
+      "value": "Invalid remote task state. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_follow_up_message_sync_again_260",
+      "value": "Invalid remote follow-up message. Sync again."
+    },
+    {
+      "name": "agent_conflicting_remote_follow_up_message_ids_sync_again_261",
+      "value": "Conflicting remote follow-up message IDs. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_context_id_sync_again_262",
+      "value": "Invalid remote context ID. Sync again."
+    },
+    {
+      "name": "agent_conflicting_remote_context_ids_sync_again_263",
+      "value": "Conflicting remote context IDs. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_message_content_sync_again_264",
+      "value": "Invalid remote message content. Sync again."
+    },
+    {
+      "name": "agent_conflicting_remote_message_ids_sync_again_265",
+      "value": "Conflicting remote message IDs. Sync again."
+    },
+    {
+      "name": "agent_conflicting_remote_message_block_ids_sync_again_266",
+      "value": "Conflicting remote message block IDs. Sync again."
+    },
+    {
+      "name": "agent_invalid_remote_tool_content_sync_again_267",
+      "value": "Invalid remote tool content. Sync again."
+    },
+    {
+      "name": "agent_conflicting_remote_tool_ids_sync_again_268",
+      "value": "Conflicting remote tool IDs. Sync again."
+    },
+    {
+      "name": "agent_remote_execution_interrupted_269",
+      "value": "Remote execution interrupted"
+    },
+    {
+      "name": "agent_remote_event_type_is_no_longer_supported_sync_again_270",
+      "value": "Remote event type is no longer supported. Sync again."
+    },
+    {
+      "name": "agent_editing_271",
+      "value": "Editing"
+    },
+    {
+      "name": "agent_verifying_272",
+      "value": "Verifying"
+    },
+    {
+      "name": "agent_waiting_to_merge_273",
+      "value": "Waiting to Merge"
+    },
+    {
+      "name": "agent_merging_274",
+      "value": "Merging"
+    },
+    {
+      "name": "agent_repairing_275",
+      "value": "Repairing"
+    },
+    {
+      "name": "agent_reverted_276",
+      "value": "Reverted"
+    },
+    {
+      "name": "agent_merged_277",
+      "value": "Merged"
+    },
+    {
+      "name": "agent_awaiting_review_278",
+      "value": "Awaiting Review"
+    },
+    {
+      "name": "agent_needs_attention_279",
+      "value": "Needs Attention"
+    },
+    {
+      "name": "agent_isolated_workspace_280",
+      "value": "Isolated Workspace"
+    },
+    {
+      "name": "agent_model_service_file_is_too_large_281",
+      "value": "Model service file is too large"
+    },
+    {
+      "name": "agent_model_service_storage_is_full_282",
+      "value": "Model service storage is full"
+    },
+    {
+      "name": "agent_could_not_write_account_configuration_283",
+      "value": "Could not write account configuration"
+    },
+    {
+      "name": "agent_invalid_remote_path_284",
+      "value": "Invalid remote path"
+    },
+    {
+      "name": "agent_could_not_identify_the_remote_system_286",
+      "value": "Could not identify the remote system"
+    },
+    {
+      "name": "agent_invalid_remote_home_directory_287",
+      "value": "Invalid remote home directory"
+    },
+    {
+      "name": "agent_invalid_remote_release_manifest_288",
+      "value": "Invalid remote release manifest"
+    },
+    {
+      "name": "agent_invalid_remote_component_checksum_information_289",
+      "value": "Invalid remote component checksum information"
+    },
+    {
+      "name": "agent_invalid_remote_component_download_source_290",
+      "value": "Invalid remote component download source"
+    },
+    {
+      "name": "agent_could_not_confirm_the_remote_resume_offset_298",
+      "value": "Could not confirm the remote resume offset"
+    },
+    {
+      "name": "agent_unexpected_remote_resume_file_size_299",
+      "value": "Unexpected remote resume file size"
+    },
+    {
+      "name": "agent_resuming_transfer_304",
+      "value": "Resuming transfer"
+    },
+    {
+      "name": "agent_calculating_transfer_speed_305",
+      "value": "Calculating transfer speed"
+    },
+    {
+      "name": "agent_this_package_is_missing_the_remote_runtime_manifest_use_306",
+      "value": "This package is missing the remote runtime manifest. Use a full build."
+    },
+    {
+      "name": "agent_connection_paused_it_will_continue_when_you_return_to_307",
+      "value": "Connection paused. It will continue when you return to the app."
+    },
+    {
+      "name": "agent_remote_setup_timed_out_it_will_continue_after_reconnecting_308",
+      "value": "Remote setup timed out. It will continue after reconnecting."
+    },
+    {
+      "name": "agent_the_phone_runtime_cache_is_incomplete_try_again_311",
+      "value": "The phone runtime cache is incomplete. Try again."
+    },
+    {
+      "name": "agent_server_download_failed_preparing_transfer_through_the_phone_cache_312",
+      "value": "Server download failed. Preparing transfer through the phone cache."
+    },
+    {
+      "name": "agent_resuming_component_transfer_313",
+      "value": "Resuming component transfer"
+    },
+    {
+      "name": "agent_connecting_component_transfer_channel_314",
+      "value": "Connecting component transfer channel"
+    },
+    {
+      "name": "agent_component_upload_failed_it_will_resume_after_reconnecting_315",
+      "value": "Component upload failed. It will resume after reconnecting."
+    },
+    {
+      "name": "agent_checking_remote_environment_316",
+      "value": "Checking remote environment"
+    },
+    {
+      "name": "agent_downloading_remote_components_on_the_server_317",
+      "value": "Downloading remote components on the server"
+    },
+    {
+      "name": "agent_could_not_confirm_server_download_results_reconnect_318",
+      "value": "Could not confirm server download results. Reconnect."
+    },
+    {
+      "name": "agent_verifying_and_installing_components_319",
+      "value": "Verifying and installing components"
+    },
+    {
+      "name": "agent_starting_agent_320",
+      "value": "Starting Agent"
+    },
+    {
+      "name": "agent_cache_write_incomplete_321",
+      "value": "Cache write incomplete"
+    },
+    {
+      "name": "agent_invalid_runtime_download_url_322",
+      "value": "Invalid runtime download URL"
+    },
+    {
+      "name": "agent_invalid_runtime_resume_response_323",
+      "value": "Invalid runtime resume response"
+    },
+    {
+      "name": "agent_runtime_cache_path_is_not_a_directory_check_phone_324",
+      "value": "Runtime cache path is not a directory. Check phone storage."
+    },
+    {
+      "name": "agent_verifying_phone_cache_325",
+      "value": "Verifying phone cache"
+    },
+    {
+      "name": "agent_runtime_download_or_verification_failed_check_the_phone_network_326",
+      "value": "Runtime download or verification failed. Check the phone network, proxy, and available storage, then try again."
+    },
+    {
+      "name": "agent_reusing_phone_runtime_cache_327",
+      "value": "Reusing phone runtime cache"
+    },
+    {
+      "name": "agent_runtime_package_exceeds_the_manifest_size_328",
+      "value": "Runtime package exceeds the manifest size"
+    },
+    {
+      "name": "agent_could_not_write_runtime_cache_329",
+      "value": "Could not write runtime cache"
+    },
+    {
+      "name": "agent_too_many_runtime_download_redirects_331",
+      "value": "Too many runtime download redirects"
+    },
+    {
+      "name": "agent_invalid_runtime_download_redirect_332",
+      "value": "Invalid runtime download redirect"
+    },
+    {
+      "name": "agent_the_runtime_package_must_be_downloaded_again_333",
+      "value": "The runtime package must be downloaded again"
+    },
+    {
+      "name": "agent_runtime_download_incomplete_334",
+      "value": "Runtime download incomplete"
+    },
+    {
+      "name": "agent_invalid_transfer_record_id_335",
+      "value": "Invalid transfer record ID"
+    },
+    {
+      "name": "agent_transfer_recovery_record_is_too_large_336",
+      "value": "Transfer recovery record is too large"
+    },
+    {
+      "name": "agent_could_not_write_transfer_record_337",
+      "value": "Could not write transfer record"
+    },
+    {
+      "name": "agent_codex_authorization_is_no_longer_valid_sign_in_again_341",
+      "value": "Codex authorization is no longer valid. Sign in again."
+    },
+    {
+      "name": "agent_chatgpt_authorization_is_no_longer_valid_sign_in_again_342",
+      "value": "ChatGPT authorization is no longer valid. Sign in again."
+    },
+    {
+      "name": "agent_invalid_chatgpt_request_343",
+      "value": "Invalid ChatGPT request"
+    },
+    {
+      "name": "agent_this_chatgpt_account_cannot_use_the_selected_model_344",
+      "value": "This ChatGPT account cannot use the selected model"
+    },
+    {
+      "name": "agent_model_request_does_not_match_the_service_configuration_345",
+      "value": "Model request does not match the service configuration"
+    },
+    {
+      "name": "agent_invalid_model_request_headers_346",
+      "value": "Invalid model request headers"
+    },
+    {
+      "name": "agent_invalid_session_credential_reference_in_codex_request_347",
+      "value": "Invalid session credential reference in Codex request"
+    },
+    {
+      "name": "agent_the_account_for_this_codex_request_changed_send_again_348",
+      "value": "The account for this Codex request changed. Send again."
+    },
+    {
+      "name": "agent_codex_credential_references_can_only_be_used_in_authorization_349",
+      "value": "Codex credential references can only be used in authorization headers"
+    },
+    {
+      "name": "agent_model_request_is_missing_a_credential_reference_350",
+      "value": "Model request is missing a credential reference"
+    },
+    {
+      "name": "agent_model_response_exceeds_the_size_limit_351",
+      "value": "Model response exceeds the size limit"
+    },
+    {
+      "name": "agent_cannot_connect_to_the_model_service_from_this_phone_352",
+      "value": "Cannot connect to the model service from this phone. Check the network, proxy, and service URL."
+    },
+    {
+      "name": "agent_local_proxy_setup_failed_check_network_proxy_configuration_in_353",
+      "value": "Local proxy setup failed. Check network proxy configuration in Settings."
+    },
+    {
+      "name": "agent_could_not_save_background_progress_354",
+      "value": "Could not save background progress"
+    },
+    {
+      "name": "agent_select_a_model_service_again_before_restoring_the_task_355",
+      "value": "Select a model service again before restoring the task"
+    },
+    {
+      "name": "agent_on_device_agent_is_not_initialized_356",
+      "value": "On-device Agent is not initialized"
+    },
+    {
+      "name": "agent_on_device_engine_disconnected_try_again_357",
+      "value": "On-device engine disconnected. Try again."
+    },
+    {
+      "name": "agent_this_is_not_a_global_session_358",
+      "value": "This is not a global session"
+    },
+    {
+      "name": "agent_global_session_context_is_missing_existing_chat_history_is_359",
+      "value": "Global session context is missing. Existing chat history is preserved. Create a new session."
+    },
+    {
+      "name": "agent_loading_session_360",
+      "value": "Loading session"
+    },
+    {
+      "name": "agent_stopping_361",
+      "value": "Stopping"
+    },
+    {
+      "name": "agent_saving_background_progress_362",
+      "value": "Saving background progress"
+    },
+    {
+      "name": "agent_recovery_blocked_check_the_reason_363",
+      "value": "Recovery blocked. Check the reason."
+    },
+    {
+      "name": "agent_restoring_task_364",
+      "value": "Restoring task"
+    },
+    {
+      "name": "agent_paused_return_to_the_app_to_continue_365",
+      "value": "Paused. Return to the app to continue."
+    },
+    {
+      "name": "agent_running_on_device_366",
+      "value": "Running on device"
+    },
+    {
+      "name": "agent_running_in_background_367",
+      "value": "Running in background"
+    },
+    {
+      "name": "agent_on_device_agent_ready_368",
+      "value": "On-device Agent ready"
+    },
+    {
+      "name": "agent_preparing_on_device_agent_369",
+      "value": "Preparing on-device Agent"
+    },
+    {
+      "name": "agent_on_device_agent_is_not_ready_try_again_later_370",
+      "value": "On-device Agent is not ready. Try again later."
+    },
+    {
+      "name": "agent_global_session_is_not_open_371",
+      "value": "Global session is not open"
+    },
+    {
+      "name": "agent_the_previous_task_did_not_finish_check_execution_history_372",
+      "value": "The previous task did not finish. Check execution history."
+    },
+    {
+      "name": "agent_on_device_engine_changed_try_again_373",
+      "value": "On-device engine changed. Try again."
+    },
+    {
+      "name": "agent_session_storage_is_busy_try_again_later_374",
+      "value": "Session storage is busy. Try again later."
+    },
+    {
+      "name": "agent_loading_session_timed_out_try_again_375",
+      "value": "Loading session timed out. Try again."
+    },
+    {
+      "name": "agent_could_not_load_session_376",
+      "value": "Could not load session"
+    },
+    {
+      "name": "agent_session_display_records_are_too_large_377",
+      "value": "Session display records are too large"
+    },
+    {
+      "name": "agent_invalid_session_display_records_378",
+      "value": "Invalid session display records"
+    },
+    {
+      "name": "agent_session_navigation_changed_try_again_379",
+      "value": "Session navigation changed. Try again."
+    },
+    {
+      "name": "agent_invalid_image_location_380",
+      "value": "Invalid image location"
+    },
+    {
+      "name": "agent_invalid_image_content_response_381",
+      "value": "Invalid image content response"
+    },
+    {
+      "name": "agent_open_agentgo_in_the_foreground_before_generating_a_title_382",
+      "value": "Open AgentGo in the foreground before generating a title"
+    },
+    {
+      "name": "agent_generating_title_383",
+      "value": "Generating title"
+    },
+    {
+      "name": "agent_select_an_available_on_device_model_first_384",
+      "value": "Select an available on-device model first"
+    },
+    {
+      "name": "agent_naming_canceled_385",
+      "value": "Naming canceled"
+    },
+    {
+      "name": "agent_model_configuration_updated_386",
+      "value": "Model configuration updated"
+    },
+    {
+      "name": "agent_title_request_incomplete_387",
+      "value": "Title request incomplete"
+    },
+    {
+      "name": "agent_this_model_service_does_not_support_on_device_execution_388",
+      "value": "This model service does not support on-device execution yet"
+    },
+    {
+      "name": "agent_this_provider_does_not_support_the_selected_model_389",
+      "value": "This provider does not support the selected model"
+    },
+    {
+      "name": "agent_the_session_is_running_wait_for_it_to_finish_390",
+      "value": "The session is running. Wait for it to finish."
+    },
+    {
+      "name": "agent_the_session_is_paused_resume_or_stop_it_first_391",
+      "value": "The session is paused. Resume or stop it first."
+    },
+    {
+      "name": "agent_the_previous_task_has_not_ended_stop_it_first_392",
+      "value": "The previous task has not ended. Stop it first."
+    },
+    {
+      "name": "agent_open_an_unarchived_global_session_in_the_foreground_393",
+      "value": "Open an unarchived global session in the foreground"
+    },
+    {
+      "name": "agent_message_is_too_long_split_it_into_smaller_messages_394",
+      "value": "Message is too long. Split it into smaller messages."
+    },
+    {
+      "name": "agent_on_device_agent_is_not_ready_395",
+      "value": "On-device Agent is not ready"
+    },
+    {
+      "name": "agent_select_a_model_service_for_this_session_first_396",
+      "value": "Select a model service for this session first"
+    },
+    {
+      "name": "agent_configure_and_select_a_model_service_supported_on_this_397",
+      "value": "Configure and select a model service supported on this phone"
+    },
+    {
+      "name": "agent_sending_paused_return_to_the_app_and_try_again_398",
+      "value": "Sending paused. Return to the app and try again."
+    },
+    {
+      "name": "agent_select_a_model_again_399",
+      "value": "Select a model again"
+    },
+    {
+      "name": "agent_could_not_save_stop_state_check_available_storage_400",
+      "value": "Could not save stop state. Check available storage."
+    },
+    {
+      "name": "agent_on_device_execution_stopped_401",
+      "value": "On-device execution stopped"
+    },
+    {
+      "name": "agent_on_device_execution_stopped_query_results_for_any_unconfirmed_402",
+      "value": "On-device execution stopped. Query results for any unconfirmed operations first."
+    },
+    {
+      "name": "agent_execution_stopped_but_history_could_not_be_saved_check_403",
+      "value": "Execution stopped, but history could not be saved. Check available storage."
+    },
+    {
+      "name": "agent_invalid_message_edit_confirmation_404",
+      "value": "Invalid message edit confirmation"
+    },
+    {
+      "name": "agent_invalid_edited_history_405",
+      "value": "Invalid edited history"
+    },
+    {
+      "name": "agent_invalid_operation_receipt_id_406",
+      "value": "Invalid operation receipt ID"
+    },
+    {
+      "name": "agent_invalid_mcp_receipt_407",
+      "value": "Invalid MCP receipt"
+    },
+    {
+      "name": "agent_execution_stopped_408",
+      "value": "Execution stopped"
+    },
+    {
+      "name": "agent_an_execution_receipt_already_exists_for_this_mcp_tool_409",
+      "value": "An execution receipt already exists for this MCP tool. Query its result; do not execute it again."
+    },
+    {
+      "name": "agent_invalid_mcp_result_410",
+      "value": "Invalid MCP result"
+    },
+    {
+      "name": "agent_invalid_app_tool_request_411",
+      "value": "Invalid app tool request"
+    },
+    {
+      "name": "agent_the_result_of_this_operation_is_unconfirmed_query_it_412",
+      "value": "The result of this operation is unconfirmed. Query it first; do not execute it again."
+    },
+    {
+      "name": "agent_tool_execution_failed_413",
+      "value": "Tool execution failed"
+    },
+    {
+      "name": "agent_tool_result_is_too_large_narrow_the_query_and_414",
+      "value": "Tool result is too large. Narrow the query and try again."
+    },
+    {
+      "name": "agent_model_configuration_changed_send_again_415",
+      "value": "Model configuration changed. Send again."
+    },
+    {
+      "name": "agent_on_device_agent_operation_failed_416",
+      "value": "On-device Agent operation failed"
+    },
+    {
+      "name": "agent_invalid_global_session_id_417",
+      "value": "Invalid global session ID"
+    },
+    {
+      "name": "agent_global_session_records_are_too_large_the_original_file_418",
+      "value": "Global session records are too large. The original file is preserved."
+    },
+    {
+      "name": "agent_could_not_read_global_session_records_the_original_file_419",
+      "value": "Could not read global session records. The original file is preserved."
+    },
+    {
+      "name": "agent_global_session_context_is_too_large_create_a_new_420",
+      "value": "Global session context is too large. Create a new session."
+    },
+    {
+      "name": "agent_global_session_records_were_not_saved_421",
+      "value": "Global session records were not saved"
+    },
+    {
+      "name": "agent_invalid_database_session_id_422",
+      "value": "Invalid database session ID"
+    },
+    {
+      "name": "agent_session_storage_is_still_in_use_423",
+      "value": "Session storage is still in use"
+    },
+    {
+      "name": "agent_invalid_database_parameters_424",
+      "value": "Invalid database parameters"
+    },
+    {
+      "name": "agent_on_device_agent_requires_harmonyos_api_14_or_later_425",
+      "value": "On-device Agent requires HarmonyOS API 14 or later"
+    },
+    {
+      "name": "agent_session_storage_is_still_held_by_the_previous_execution_426",
+      "value": "Session storage is still held by the previous execution engine"
+    },
+    {
+      "name": "agent_database_query_failed_existing_records_are_preserved_427",
+      "value": "Database query failed. Existing records are preserved."
+    },
+    {
+      "name": "agent_session_execution_database_is_missing_existing_records_are_preserved_428",
+      "value": "Session execution database is missing. Existing records are preserved. Create a new session."
+    },
+    {
+      "name": "agent_database_execution_engine_is_no_longer_valid_429",
+      "value": "Database execution engine is no longer valid"
+    },
+    {
+      "name": "agent_database_transaction_already_exists_or_has_an_invalid_id_430",
+      "value": "Database transaction already exists or has an invalid ID"
+    },
+    {
+      "name": "agent_database_transaction_is_no_longer_valid_431",
+      "value": "Database transaction is no longer valid"
+    },
+    {
+      "name": "agent_database_transaction_has_not_started_432",
+      "value": "Database transaction has not started"
+    },
+    {
+      "name": "agent_invalid_database_request_433",
+      "value": "Invalid database request"
+    },
+    {
+      "name": "agent_unsupported_database_operation_434",
+      "value": "Unsupported database operation"
+    },
+    {
+      "name": "agent_unsupported_database_column_type_435",
+      "value": "Unsupported database column type"
+    },
+    {
+      "name": "agent_image_is_too_large_436",
+      "value": "Image is too large"
+    },
+    {
+      "name": "agent_invalid_image_dimensions_437",
+      "value": "Invalid image dimensions"
+    },
+    {
+      "name": "agent_thumbnail_is_too_large_438",
+      "value": "Thumbnail is too large"
+    },
+    {
+      "name": "agent_chatgpt_identity_verification_failed_sign_in_again_439",
+      "value": "ChatGPT identity verification failed. Sign in again."
+    },
+    {
+      "name": "agent_invalid_openai_public_key_440",
+      "value": "Invalid OpenAI public key"
+    },
+    {
+      "name": "agent_invalid_sign_in_callback_url_441",
+      "value": "Invalid sign-in callback URL"
+    },
+    {
+      "name": "agent_duplicate_sign_in_callback_parameters_442",
+      "value": "Duplicate sign-in callback parameters"
+    },
+    {
+      "name": "agent_the_callback_does_not_belong_to_this_authorization_try_443",
+      "value": "The callback does not belong to this authorization. Try again."
+    },
+    {
+      "name": "agent_preparing_secure_sign_in_444",
+      "value": "Preparing secure sign-in"
+    },
+    {
+      "name": "agent_complete_authorization_in_the_system_browser_then_return_to_445",
+      "value": "Complete authorization in the system browser, then return to AgentGo"
+    },
+    {
+      "name": "agent_chatgpt_plan_authorization_was_not_granted_you_can_sign_446",
+      "value": "ChatGPT plan authorization was not granted. You can sign in again."
+    },
+    {
+      "name": "agent_chatgpt_sign_in_incomplete_try_again_447",
+      "value": "ChatGPT sign-in incomplete. Try again."
+    },
+    {
+      "name": "agent_chatgpt_registration_is_incomplete_or_does_not_match_sign_448",
+      "value": "ChatGPT registration is incomplete or does not match. Sign in again."
+    },
+    {
+      "name": "agent_verifying_identity_and_available_models_449",
+      "value": "Verifying identity and available models"
+    },
+    {
+      "name": "agent_chatgpt_authorization_exchange_failed_sign_in_again_450",
+      "value": "ChatGPT authorization exchange failed. Sign in again."
+    },
+    {
+      "name": "agent_chatgpt_did_not_return_an_identity_token_451",
+      "value": "ChatGPT did not return an identity token"
+    },
+    {
+      "name": "agent_the_returned_account_does_not_match_the_selected_account_452",
+      "value": "The returned account does not match the selected account. Existing authorization is preserved."
+    },
+    {
+      "name": "agent_connected_to_chatgpt_453",
+      "value": "Connected to ChatGPT"
+    },
+    {
+      "name": "agent_chatgpt_sign_in_failed_454",
+      "value": "ChatGPT sign-in failed"
+    },
+    {
+      "name": "agent_chatgpt_returned_an_invalid_authorization_response_455",
+      "value": "ChatGPT returned an invalid authorization response"
+    },
+    {
+      "name": "agent_chatgpt_plan_access_was_not_granted_authorize_again_456",
+      "value": "ChatGPT plan access was not granted. Authorize again."
+    },
+    {
+      "name": "agent_chatgpt_returned_invalid_credentials_or_expiry_information_457",
+      "value": "ChatGPT returned invalid credentials or expiry information"
+    },
+    {
+      "name": "agent_could_not_read_available_chatgpt_models_check_subscription_permissions_458",
+      "value": "Could not read available ChatGPT models. Check subscription permissions and try again."
+    },
+    {
+      "name": "agent_invalid_chatgpt_model_list_459",
+      "value": "Invalid ChatGPT model list"
+    },
+    {
+      "name": "agent_no_available_models_were_provided_for_this_chatgpt_account_460",
+      "value": "No available models were provided for this ChatGPT account"
+    },
+    {
+      "name": "agent_chatgpt_authorization_does_not_belong_to_this_device_sign_461",
+      "value": "ChatGPT authorization does not belong to this device. Sign in again."
+    },
+    {
+      "name": "agent_chatgpt_authorization_refresh_failed_sign_in_again_462",
+      "value": "ChatGPT authorization refresh failed. Sign in again."
+    },
+    {
+      "name": "agent_chatgpt_account_does_not_match_sign_in_again_463",
+      "value": "ChatGPT account does not match. Sign in again."
+    },
+    {
+      "name": "agent_getting_sign_in_code_464",
+      "value": "Getting sign-in code…"
+    },
+    {
+      "name": "agent_invalid_sign_in_code_response_467",
+      "value": "Invalid sign-in code response"
+    },
+    {
+      "name": "agent_sign_in_and_enter_the_device_code_in_your_468",
+      "value": "Sign in and enter the device code in your browser, then return to AgentGo"
+    },
+    {
+      "name": "agent_could_not_get_a_codex_sign_in_code_check_469",
+      "value": "Could not get a Codex sign-in code. Check the network and proxy, and confirm that your account allows device-code sign-in."
+    },
+    {
+      "name": "agent_sign_in_confirmed_saving_securely_470",
+      "value": "Sign-in confirmed. Saving securely…"
+    },
+    {
+      "name": "agent_signed_in_to_codex_access_is_limited_to_this_471",
+      "value": "Signed in to Codex. Access is limited to this device by default."
+    },
+    {
+      "name": "agent_sign_in_code_expired_request_a_new_one_472",
+      "value": "Sign-in code expired. Request a new one."
+    },
+    {
+      "name": "agent_codex_sign_in_incomplete_try_again_if_authorization_was_473",
+      "value": "Codex sign-in incomplete. Try again; if authorization was denied, start sign-in again."
+    },
+    {
+      "name": "agent_codex_authorization_expired_or_could_not_be_refreshed_sign_474",
+      "value": "Codex authorization expired or could not be refreshed. Sign in again."
+    },
+    {
+      "name": "agent_invalid_codex_sign_in_response_sign_in_again_475",
+      "value": "Invalid Codex sign-in response. Sign in again."
+    },
+    {
+      "name": "agent_could_not_refresh_codex_authorization_check_the_network_or_476",
+      "value": "Could not refresh Codex authorization. Check the network or sign in again."
+    },
+    {
+      "name": "agent_invalid_sign_in_credential_reference_477",
+      "value": "Invalid sign-in credential reference"
+    },
+    {
+      "name": "agent_sign_in_credentials_are_no_longer_valid_sign_in_478",
+      "value": "Sign-in credentials are no longer valid. Sign in again."
+    },
+    {
+      "name": "agent_invalid_sign_in_credential_file_479",
+      "value": "Invalid sign-in credential file"
+    },
+    {
+      "name": "agent_could_not_read_sign_in_credentials_sign_in_again_480",
+      "value": "Could not read sign-in credentials. Sign in again."
+    },
+    {
+      "name": "agent_sign_in_credential_reference_already_exists_481",
+      "value": "Sign-in credential reference already exists"
+    },
+    {
+      "name": "agent_model_sign_in_482",
+      "value": "Model Sign-in"
+    },
+    {
+      "name": "agent_could_not_save_sign_in_credentials_483",
+      "value": "Could not save sign-in credentials"
+    },
+    {
+      "name": "agent_could_not_save_sign_in_credentials_try_again_484",
+      "value": "Could not save sign-in credentials. Try again."
+    },
+    {
+      "name": "agent_invalid_chatgpt_identity_token_485",
+      "value": "Invalid ChatGPT identity token"
+    },
+    {
+      "name": "agent_invalid_chatgpt_device_id_check_app_data_486",
+      "value": "Invalid ChatGPT device ID. Check app data."
+    },
+    {
+      "name": "agent_chatgpt_identity_signature_verification_failed_check_the_network_and_487",
+      "value": "ChatGPT identity signature verification failed. Check the network and device time, then try again."
+    },
+    {
+      "name": "agent_sign_in_callback_closed_try_again_488",
+      "value": "Sign-in callback closed. Try again."
+    },
+    {
+      "name": "agent_could_not_start_the_local_sign_in_callback_try_489",
+      "value": "Could not start the local sign-in callback. Try again."
+    },
+    {
+      "name": "agent_invalid_sign_in_request_490",
+      "value": "Invalid sign-in request"
+    },
+    {
+      "name": "agent_invalid_sign_in_credentials_sign_in_again_494",
+      "value": "Invalid sign-in credentials. Sign in again."
+    },
+    {
+      "name": "agent_invalid_chatgpt_registration_sign_in_again_495",
+      "value": "Invalid ChatGPT registration. Sign in again."
+    },
+    {
+      "name": "agent_enter_field",
+      "value": "Enter %1$s"
+    },
+    {
+      "name": "agent_invalid_field_format",
+      "value": "%1$s has an invalid format"
+    },
+    {
+      "name": "agent_channel_closed_code",
+      "value": "Remote Agent channel closed (exit code %1$d)"
+    },
+    {
+      "name": "agent_running_tool",
+      "value": "Running %1$s"
+    },
+    {
+      "name": "agent_tool_failed",
+      "value": "Failed: %1$s"
+    },
+    {
+      "name": "agent_tool_completed",
+      "value": "Completed: %1$s"
+    },
+    {
+      "name": "agent_unsupported_platform",
+      "value": "This release supports Apple silicon Macs and Linux x64. Current system: %1$s %2$s"
+    },
+    {
+      "name": "agent_missing_platform_runtime",
+      "value": "This app package does not contain the %1$s runtime components"
+    },
+    {
+      "name": "agent_minutes_seconds",
+      "value": "%1$dm %2$ds"
+    },
+    {
+      "name": "agent_seconds",
+      "value": "%1$ds"
+    },
+    {
+      "name": "agent_upload_progress",
+      "value": "Transferring remote components %1$d%% · %2$s\n%3$s"
+    },
+    {
+      "name": "agent_speed_eta",
+      "value": "%1$s · Time remaining: %2$s"
+    },
+    {
+      "name": "agent_setup_failed_detail",
+      "value": "Remote environment setup failed: %1$s"
+    },
+    {
+      "name": "agent_exit_code",
+      "value": "Exit code %1$d"
+    },
+    {
+      "name": "agent_download_progress",
+      "value": "Downloading runtime to phone %1$d%% · %2$s / %3$s MB"
+    },
+    {
+      "name": "agent_http_error_detail",
+      "value": "Model service returned HTTP %1$d: %2$s"
+    },
+    {
+      "name": "agent_http_error_chatgpt",
+      "value": "Model service returned HTTP %1$d. Check ChatGPT sign-in, available quota, and network."
+    },
+    {
+      "name": "agent_http_error_api_key",
+      "value": "Model service returned HTTP %1$d. Check the API key, quota, and service URL."
+    },
+    {
+      "name": "agent_codex_http_error",
+      "value": "Codex sign-in service returned HTTP %1$d. Check the proxy server and try again."
+    },
+    {
+      "name": "agent_network_error_code",
+      "value": " (network error %1$d)"
+    },
+    {
+      "name": "agent_oauth_connection_failed",
+      "value": "Cannot connect to the OpenAI sign-in service%1$s. Check the network and proxy."
+    }
+  ]
+}

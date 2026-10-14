@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { PluginIcon } from '../../../shared/components/PluginIcon';
@@ -5,12 +6,18 @@ import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 
 @Component
 export struct SettingsHeader {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop title: string = '';
   @Prop provider: string = '';
   @Prop pluginId: string = '';
   @Prop description: string = '';
   @Prop backVisible: boolean = false;
-  @Prop backLabel: string = '设置';
+  @Prop backLabel: string = '';
   @Prop actionLabel: string = '';
   @Prop actionId: string = '';
   @Prop actionEnabled: boolean = true;
@@ -25,11 +32,11 @@ export struct SettingsHeader {
         Button({ type: ButtonType.Normal }) {
           Row({ space: M.spaceXs }) {
             WorkbenchIcon({ name: 'chevron-left', iconSize: M.iconInline, color: $r('app.color.text_secondary') })
-            Text(this.backLabel).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
+            Text((this.backLabel || this.localized($r('app.string.settings_settings_184')))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
           }
         }.constraintSize({ minHeight: M.touchSize, maxWidth: '100%' }).padding({ right: M.spaceMd })
           .backgroundColor(Color.Transparent).borderRadius(M.controlRadius)
-          .accessibilityText('返回' + this.backLabel).enabled(this.actionEnabled).onClick(this.onBack)
+          .accessibilityText(this.localized($r('app.string.settings_back_to_label'), (this.backLabel || this.localized($r('app.string.settings_settings_184'))))).enabled(this.actionEnabled).onClick(this.onBack)
       }
       Row({ space: M.spaceMd }) {
       if (this.provider || this.pluginId) {
@@ -50,7 +57,7 @@ export struct SettingsHeader {
             WorkbenchIcon({ name: 'plus', iconSize: M.iconInline, color: this.accent })
             Text(this.actionLabel).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor(this.accent)
           }
-        }.id(this.actionId).height(44).padding({ left: 12, right: 12 }).borderRadius(10)
+        }.id(this.actionId).constraintSize({ minHeight: 44, maxWidth: '42%' }).padding({ left: 12, right: 12, top: 8, bottom: 8 }).borderRadius(10)
           .backgroundColor(Color.Transparent).enabled(this.actionEnabled).accessibilityText(this.actionLabel).onClick(this.onAction)
       }
       this.accessory()

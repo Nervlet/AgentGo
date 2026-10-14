@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { TaskAttachment, validAttachment, copyAttachment, MAX_ATTACHMENTS } from '../workspace/TaskAttachment';
 import { cleanSetup } from '../workspace/Onboarding';
 import { common } from '@kit.AbilityKit';
@@ -17,7 +18,7 @@ const CHUNK_SIZE: number = 2000;
 /** Consolidate existing project archive groups into their sessions when saving the unified state. */
 interface SavedProjectArchiveGroup extends ProjectProfile { archived?: boolean; }
 class UnsupportedWorkbenchVersion extends Error {
-  constructor() { super('工作台数据版本已不再支持，原有记录已保留，未进行迁移或覆盖。'); }
+  constructor() { super(localized($r('app.string.app_this_workbench_data_version_is_no_longer_supported_existing_142'))); }
 }
 
 interface ChunkManifest {
@@ -55,18 +56,18 @@ function splitSnapshot(value: string): string[] {
 
 async function readSnapshot(storage: preferences.Preferences): Promise<string> {
   const value: preferences.ValueType = await storage.get(STATE_KEY, '');
-  if (typeof value !== 'string') throw new Error('工作台存储格式无效');
+  if (typeof value !== 'string') throw new Error(localized($r('app.string.app_invalid_workbench_storage_format_143')));
   if (value.length === 0) return '';
   const manifest: ChunkManifest = JSON.parse(value) as ChunkManifest;
   if (!manifest || manifest.format !== 'chunks-v1') throw new UnsupportedWorkbenchVersion();
   if (!validManifest(manifest)) {
-    throw new Error('工作台存储索引不完整');
+    throw new Error(localized($r('app.string.app_incomplete_workbench_storage_index_144')));
   }
   const chunks: string[] = [];
   for (let index: number = 0; index < manifest.count; index += 1) {
     const chunk: preferences.ValueType = await storage.get(chunkKey(manifest, index), '');
     if (typeof chunk !== 'string' || chunk.length === 0 || chunk.length > CHUNK_SIZE) {
-      throw new Error('工作台历史数据不完整');
+      throw new Error(localized($r('app.string.app_incomplete_workbench_history_145')));
     }
     chunks.push(chunk);
   }
@@ -333,22 +334,22 @@ export class WorkbenchStore {
       }
       const state: PersistedWorkbench = JSON.parse(value) as PersistedWorkbench;
       if (state?.version !== CURRENT_WORKBENCH_VERSION) throw new UnsupportedWorkbenchVersion();
-      if (!validState(state)) throw new Error('工作台历史关联无效');
+      if (!validState(state)) throw new Error(localized($r('app.string.app_invalid_workbench_history_references_146')));
       const restored = persistedCopy(state, true);
-      if (!validState(restored)) throw new Error('工作台历史数据无效');
+      if (!validState(restored)) throw new Error(localized($r('app.string.app_invalid_workbench_history_147')));
       this.loadFailed = false;
       return restored;
     } catch (error) {
       this.loadFailed = true;
       if (error instanceof UnsupportedWorkbenchVersion) throw error;
-      throw new Error('工作台数据暂时无法读取，原有记录已保留。请重新打开 App 后重试。');
+      throw new Error(localized($r('app.string.app_could_not_read_workbench_data_existing_records_are_preserved_148')));
     }
   }
 
   async save(state: PersistedWorkbench): Promise<void> {
-    if (this.loadFailed) throw new Error('工作台尚未成功加载，已阻止覆盖原有记录');
+    if (this.loadFailed) throw new Error(localized($r('app.string.app_the_workbench_has_not_loaded_successfully_existing_records_will_149')));
     if (!validState(state)) {
-      throw new Error('工作台数据不完整，未保存');
+      throw new Error(localized($r('app.string.app_workbench_data_is_incomplete_and_was_not_saved_150')));
     }
     // Snapshot before queuing: fast draft updates must not save later mutations out of order.
     const serialized: string = JSON.stringify(persistedCopy(state));
@@ -357,7 +358,7 @@ export class WorkbenchStore {
       this.saveRevision += 1;
       const chunks: string[] = splitSnapshot(serialized);
       if (chunks.length > 10000) {
-        throw new Error('工作台历史过大，暂时无法保存');
+        throw new Error(localized($r('app.string.app_workbench_history_is_too_large_to_save_151')));
       }
       const manifest: ChunkManifest = {
         format: 'chunks-v1', generation: `${Date.now()}-${this.saveRevision}`, count: chunks.length

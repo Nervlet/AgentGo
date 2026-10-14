@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
@@ -24,11 +25,11 @@ export class KnownHostsStore implements HostTrustStore {
     if (raw === '') return '';
     const host = JSON.parse(raw as string) as KnownHost;
     if (!host || host.endpoint !== endpoint || typeof host.fingerprint !== 'string' ||
-      !/^SHA256:[A-Za-z0-9+/]{43}$/.test(host.fingerprint)) throw new Error('主机指纹记录损坏，请检查应用存储');
+      !/^SHA256:[A-Za-z0-9+/]{43}$/.test(host.fingerprint)) throw new Error(localized($r('app.string.workspace_host_fingerprint_records_are_corrupted_check_app_storage')));
     return host.fingerprint;
   }
   async put(endpoint: string, fingerprint: string): Promise<void> {
-    if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint)) throw new Error('无效的主机指纹');
+    if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint)) throw new Error(localized($r('app.string.workspace_invalid_host_fingerprint')));
     this.pending = this.pending.catch(() => {}).then(async (): Promise<void> => {
       const storage = await preferences.getPreferences(this.context, { name: 'nervlet_known_hosts' });
       const host: KnownHost = { endpoint, fingerprint };

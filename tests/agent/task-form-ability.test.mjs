@@ -30,6 +30,7 @@ test('native form requests deliver each size to the card without resetting it on
       formProvider: { updateForm: async (id, data) => updates.push({ id, data }) }
     },
     '@kit.PerformanceAnalysisKit': { hilog: { warn() {} } },
+    '../app/LanguageRuntime': { LanguageRuntime: { configureForm() {} } },
     '../core/application/TaskSurfaceStore': { TaskSurfaceStore: Store },
     '../core/application/TaskSurfaceModels': surface
   });

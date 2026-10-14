@@ -2,7 +2,7 @@ import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { models, harness as runtimeHarness, enabled } from '../helpers/network-proxy-harness.mjs';
@@ -34,7 +34,7 @@ function harness(initial={}) {
  });
  service.initialize({filesDir:'/private'});service.setHosts([{id:'ssh-1',name:'Server',hostname:'host',port:22,username:'me'}]);
  const result={exports:{}};
- runInNewContext(compiled,{exports:result.exports,Scroller:PageScroller,setTimeout:schedule,clearTimeout:cancel,require(name){if(name==='../../../core/network/NetworkProxyRuntime')return{NetworkProxyRuntime:runtime.runtime};if(name==='../../../core/storage/SettingsDrafts')return{SettingsDrafts:drafts};if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service,PluginOperationError};}});
+ runEts(compiled,{exports:result.exports,Scroller:PageScroller,setTimeout:schedule,clearTimeout:cancel,require(name){if(name==='../../../core/network/NetworkProxyRuntime')return{NetworkProxyRuntime:runtime.runtime};if(name==='../../../core/storage/SettingsDrafts')return{SettingsDrafts:drafts};if(name==='../../../shared/model/EditorStatus')return loadEts('entry/src/main/ets/shared/model/EditorStatus.ets');assert.equal(name,'../../../core/application/PluginService');return{PluginService:service,PluginOperationError};}});
  const page=new result.exports.BuiltinPluginsPage();page.hosts=[{id:'ssh-1',name:'Server'}];
  return {page,service,runtime,drafts};
 }

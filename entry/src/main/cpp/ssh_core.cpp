@@ -90,7 +90,7 @@ napi_value CreateTextFile(napi_env env, napi_callback_info info) { return Create
 napi_value PollData(napi_env env, napi_callback_info info) {
     size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     auto session = argc ? find(intArg(env, args[0])) : nullptr;
-    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "已断开", "", "", "", "", -1, 0};
+    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "[AGENTGO_NATIVE:workspace_native_disconnected]", "", "", "", "", -1, 0};
     napi_value out, transferred; napi_create_object(env, &out);
     property(env, out, "phase", state.phase); property(env, out, "message", state.message);
     property(env, out, "fingerprint", state.fingerprint); property(env, out, "keyType", state.keyType);
@@ -120,7 +120,7 @@ napi_value FinishInput(napi_env env, napi_callback_info info) {
 napi_value Poll(napi_env env, napi_callback_info info) {
     size_t argc = 1; napi_value args[1]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     auto session = argc ? find(intArg(env, args[0])) : nullptr;
-    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "已断开", "", "", "", "", -1, 0};
+    auto state = session ? session->drain() : nervlet::ssh::Snapshot{"closed", "[AGENTGO_NATIVE:workspace_native_disconnected]", "", "", "", "", -1, 0};
     napi_value out; napi_create_object(env, &out);
     property(env, out, "phase", state.phase); property(env, out, "message", state.message);
     property(env, out, "fingerprint", state.fingerprint); property(env, out, "keyType", state.keyType);

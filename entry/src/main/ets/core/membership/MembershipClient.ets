@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { MembershipConfig, MembershipStorage, MembershipPlatform, MembershipVerifier, MembershipCache,
   MembershipEntitlement, MembershipView, MembershipListener, MembershipPlan, MembershipFailure, MembershipPurchase,
   membershipPurchaseConfigured } from './MembershipModels';
@@ -40,16 +41,16 @@ export class MembershipClient {
         if (!Number.isSafeInteger(saved.trialStartedAt) || saved.trialStartedAt < 0 ||
           !Number.isSafeInteger(saved.observedAt) || saved.observedAt < saved.trialStartedAt ||
           !Number.isSafeInteger(saved.checkedAt) || saved.checkedAt < 0 || typeof saved.accountId !== 'string' ||
-          typeof saved.finishPending !== 'boolean') throw new Error('缓存无效');
+          typeof saved.finishPending !== 'boolean') throw new Error(localized($r('app.string.settings_core_invalid_cache_191')));
         // Local trial belongs to this installation. Paid grants are isolated by app, products and environment.
         if (saved.scope === this.scope()) {
           const paid = saved.paid;
           if (paid && (!Number.isSafeInteger(paid.validUntil) || !Number.isSafeInteger(paid.expiresAt) ||
-            paid.validUntil > paid.expiresAt || paid.validUntil > saved.checkedAt + 3 * DAY || paid.source !== 'paid' || !saved.accountId)) throw new Error('缓存无效');
+            paid.validUntil > paid.expiresAt || paid.validUntil > saved.checkedAt + 3 * DAY || paid.source !== 'paid' || !saved.accountId)) throw new Error(localized($r('app.string.settings_core_invalid_cache_191')));
           this.cache = saved;
         } else { this.cache.trialStartedAt = saved.trialStartedAt; this.cache.observedAt = saved.observedAt; }
       }
-    } catch (_) { this.storageFailed = true; this.state.error = '本机会员记录无法读取，请检查存储后重试'; }
+    } catch (_) { this.storageFailed = true; this.state.error = localized($r('app.string.settings_core_cannot_read_local_membership_records_check_storage_and_retry_192')); }
     this.publish();
   }
   private entitlement(): MembershipEntitlement {
@@ -68,7 +69,7 @@ export class MembershipClient {
   dispose(): void { this.closed = true; this.listeners.clear(); }
   private publish(): void { if (!this.closed) this.listeners.forEach((listener: MembershipListener): void => listener(this.view())); }
   private async persist(): Promise<void> {
-    if (this.closed) throw new MembershipFailure('CANCELLED', '已取消');
+    if (this.closed) throw new MembershipFailure('CANCELLED', localized($r('app.string.settings_core_canceled_193')));
     this.cache.observedAt = Math.max(this.cache.observedAt, this.clock());
     const value = JSON.parse(JSON.stringify(this.cache)) as MembershipCache;
     const pending = this.writes.then(async (): Promise<void> => { await this.storage.save(value); });
@@ -76,8 +77,8 @@ export class MembershipClient {
     await pending;
   }
   private checkClock(): void {
-    if (this.clock() < this.cache.observedAt - 1000) throw new Error('系统时间已回拨，请恢复正确时间后重试');
-    if (this.storageFailed) throw new Error('本机会员记录无法读取或保存，请检查存储并重新打开应用');
+    if (this.clock() < this.cache.observedAt - 1000) throw new Error(localized($r('app.string.settings_core_system_clock_moved_backward_restore_the_correct_time_and_ret_194')));
+    if (this.storageFailed) throw new Error(localized($r('app.string.settings_core_cannot_read_or_save_local_membership_records_check_storage_a_195')));
   }
   private async run(action: string, operation: () => Promise<void>): Promise<void> {
     await this.initialized;
@@ -89,7 +90,7 @@ export class MembershipClient {
         this.cache.accountId = ''; this.cache.paid = undefined; this.cache.checkedAt = 0; this.cache.finishPending = false;
         await this.persist().catch(() => {});
       }
-      if ((error as MembershipFailure).code !== 'CANCELLED') this.state.error = (error as Error).message || '操作未完成，请重试';
+      if ((error as MembershipFailure).code !== 'CANCELLED') this.state.error = (error as Error).message || localized($r('app.string.settings_core_action_incomplete_try_again_196'));
     }
     finally { this.state.busy = false; this.state.action = ''; this.publish(); }
   }
@@ -102,7 +103,7 @@ export class MembershipClient {
       }
       throw error as Error;
     }
-    if (!account) throw new Error('无法确认当前华为账号');
+    if (!account) throw new Error(localized($r('app.string.settings_core_cannot_confirm_the_current_huawei_account_197')));
     if (account !== this.cache.accountId) {
       this.cache.accountId = account; this.cache.paid = undefined; this.cache.checkedAt = 0; this.cache.finishPending = false;
       this.nextAttempt = 0; await this.persist(); this.publish();
@@ -118,7 +119,7 @@ export class MembershipClient {
       if (!old || value.signedTime > old.signedTime || (value.signedTime === old.signedTime && !value.active)) purchases.set(value.key, value);
     });
     // Never bind a response across a Huawei account switch while a paginated query is in flight.
-    if (await this.account() !== account) throw new Error('华为账号已切换，请重新恢复购买');
+    if (await this.account() !== account) throw new Error(localized($r('app.string.settings_core_huawei_account_changed_restore_purchases_again_198')));
     if (this.closed) return;
     const now = this.clock(); let best: MembershipPurchase | undefined;
     purchases.forEach((value: MembershipPurchase): void => { if (value.active && value.expiresAt > now && (!best || value.expiresAt > best.expiresAt)) best = value; });
@@ -138,42 +139,42 @@ export class MembershipClient {
     this.nextAttempt = 0;
   }
   async open(force: boolean = false): Promise<void> {
-    await this.run('正在更新', async (): Promise<void> => {
+    await this.run(localized($r('app.string.settings_core_updating_199')), async (): Promise<void> => {
       this.state.plans = await this.platform.products(membershipPlans(this.config));
       await this.account();
       if (force || this.needsRefresh()) await this.sync();
     });
   }
   async trial(): Promise<void> {
-    await this.run('正在领取', async (): Promise<void> => {
-      if (this.cache.trialStartedAt) throw new Error('本机已领取过免费试用');
-      if (this.entitlement().active) throw new Error('当前会员仍有效');
+    await this.run(localized($r('app.string.settings_core_claiming_200')), async (): Promise<void> => {
+      if (this.cache.trialStartedAt) throw new Error(localized($r('app.string.settings_core_free_trial_already_claimed_on_this_device_201')));
+      if (this.entitlement().active) throw new Error(localized($r('app.string.settings_core_current_membership_is_still_active_202')));
       this.cache.trialStartedAt = this.clock(); await this.persist();
-      this.state.notice = '本机 7 天试用已开启，到期不会扣费';
+      this.state.notice = localized($r('app.string.settings_core_your_7_day_device_trial_has_started_you_will_not_be_charged__203'));
     });
   }
   async purchase(id: string): Promise<void> {
-    await this.run('正在处理购买', async (): Promise<void> => {
-      if (!this.state.purchaseConfigured) throw new Error('商品或会员协议尚未配置完整，暂不能购买');
+    await this.run(localized($r('app.string.settings_core_processing_purchase_204')), async (): Promise<void> => {
+      if (!this.state.purchaseConfigured) throw new Error(localized($r('app.string.settings_core_product_or_membership_agreement_configuration_incomplete_pur_205')));
       await this.sync();
-      if (this.cache.paid?.active && this.clock() < this.cache.paid.expiresAt) throw new Error('当前会员仍有效；连续订阅请在“管理订阅”中调整套餐');
+      if (this.cache.paid?.active && this.clock() < this.cache.paid.expiresAt) throw new Error(localized($r('app.string.settings_core_current_membership_is_still_active_change_subscription_plans_206')));
       const plan = this.state.plans.find((item: MembershipPlan): boolean => item.id === id);
-      if (!plan?.available) throw new Error('此套餐暂不可购买，请刷新后重试');
+      if (!plan?.available) throw new Error(localized($r('app.string.settings_core_this_plan_is_unavailable_refresh_and_retry_207')));
       const account = this.cache.accountId;
       const receipt = await this.platform.purchase(plan);
       // Validate the payment response but reconcile the current account before granting anything.
       await verifyMembershipReceipt(receipt, this.config, this.verifier, this.clock());
-      if (await this.account() !== account) throw new Error('华为账号已切换，请在购买账号下恢复购买');
+      if (await this.account() !== account) throw new Error(localized($r('app.string.settings_core_huawei_account_changed_restore_purchases_using_the_account_t_208')));
       await this.sync();
-      if (!this.cache.paid?.active) throw new Error('付款结果尚未同步，请稍后恢复购买');
-      this.state.notice = '会员已开通';
+      if (!this.cache.paid?.active) throw new Error(localized($r('app.string.settings_core_payment_result_not_synced_yet_restore_purchases_later_209')));
+      this.state.notice = localized($r('app.string.settings_core_membership_activated_210'));
     });
   }
   async restore(): Promise<void> {
-    await this.run('正在恢复购买', async (): Promise<void> => { await this.sync(); this.state.notice = '当前华为账号的购买记录已同步'; });
+    await this.run(localized($r('app.string.settings_core_restoring_purchases_211')), async (): Promise<void> => { await this.sync(); this.state.notice = localized($r('app.string.settings_core_purchase_records_synced_for_the_current_huawei_account_212')); });
   }
   async manage(): Promise<void> {
-    await this.run('管理订阅', async (): Promise<void> => { await this.platform.manage(this.config.groupId); await this.sync(); });
+    await this.run(localized($r('app.string.settings_core_manage_subscription_213')), async (): Promise<void> => { await this.platform.manage(this.config.groupId); await this.sync(); });
   }
   async refresh(): Promise<void> { await this.restore(); }
   private needsRefresh(): boolean { return this.cache.finishPending || !this.cache.checkedAt || this.clock() >= this.cache.checkedAt + DAY ||
@@ -181,7 +182,7 @@ export class MembershipClient {
   async resume(): Promise<void> {
     await this.initialized;
     if (this.closed || !this.config.enabled || this.state.busy) return;
-    await this.run('正在核验会员', async (): Promise<void> => {
+    await this.run(localized($r('app.string.settings_core_verifying_membership_214')), async (): Promise<void> => {
       // Identity checks are silent and happen on every foreground, including within the offline lease.
       await this.account();
       if (this.needsRefresh() && this.clock() >= this.nextAttempt) {
@@ -193,8 +194,8 @@ export class MembershipClient {
   assertAccess(): void {
     if (!this.config.enabled) return;
     this.checkClock();
-    if (!this.entitlement().active) throw new Error('会员已到期或需要核验，请在设置 → 账号与会员中领取本机试用或恢复购买');
+    if (!this.entitlement().active) throw new Error(localized($r('app.string.settings_core_membership_expired_or_needs_verification_claim_the_device_tr_215')));
     this.cache.observedAt = Math.max(this.cache.observedAt, this.clock());
-    this.persist().catch((): void => { this.state.error = '会员记录保存失败，请检查存储后重试'; this.publish(); });
+    this.persist().catch((): void => { this.state.error = localized($r('app.string.settings_core_could_not_save_membership_records_check_storage_and_retry_216')); this.publish(); });
   }
 }

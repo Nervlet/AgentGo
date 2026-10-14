@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { WorkspaceService, GitBranchChoices } from './WorkspaceService';
 import { AgentTurnChanges, AgentFileChange } from '../../../core/agent/AgentProtocol';
 import { ApplicationWorkspaceController } from '../../../core/application/ApplicationWorkspace';
@@ -70,7 +71,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   hasFileEdits(): boolean { return this.view.edit.loading || this.view.edit.saving || this.view.edit.text !== this.view.edit.original; }
   retainsEditor(): boolean { return this.view.edit.open; }
   private leaveFile(action: () => void): boolean {
-    if (this.view.edit.saving) { this.view.edit.error = '正在保存或核对，请等待结果；草稿仍保留'; this.publish(); return false; }
+    if (this.view.edit.saving) { this.view.edit.error = localized($r('app.string.workspace_saving_or_verifying_please_wait_your_draft_is')); this.publish(); return false; }
     if (this.view.edit.open && this.view.edit.text !== this.view.edit.original) {
       this.editLeave = action; this.view.edit.discardPending = true; this.publish(); return false;
     }
@@ -96,7 +97,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   }
   async beginEditing(): Promise<void> {
     if (!this.editor || !this.view.filePath || this.view.fileLoading || this.view.edit.open || this.branchChanging) return;
-    if (!this.canEdit()) { this.view.edit.error = '已打开 8 个编辑页，请先完成其他文件的编辑'; this.publish(); return; }
+    if (!this.canEdit()) { this.view.edit.error = localized($r('app.string.workspace_eight_editors_are_open_finish_editing_another_file')); this.publish(); return; }
     const path = this.view.filePath, request = ++this.editRequest;
     this.fileRequest++; this.view.edit = emptyFileEdit(); this.view.edit.identity = ++WorkspaceController.nextEditorIdentity;
     this.view.edit.open = true; this.view.edit.loading = true; this.publish();
@@ -130,14 +131,14 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     try {
       const file = await this.editor.save(path, revision, text);
       if (request !== this.editRequest || path !== this.view.filePath) return;
-      this.savedPreview(file); this.view.edit.message = this.view.edit.text === file.text ? '已保存到远端' : '已保存提交的内容，后续改动尚未保存';
+      this.savedPreview(file); this.view.edit.message = this.view.edit.text === file.text ? localized($r('app.string.workspace_saved_remotely')) : localized($r('app.string.workspace_submitted_content_saved_subsequent_changes_are_still_unsaved'));
       if (this.view.changesLoaded) this.status();
     } catch (error) {
       if (request === this.editRequest) failure = (error as Error).message;
     } finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
     if (!failure || request !== this.editRequest || path !== this.view.filePath || !this.view.edit.open) return;
-    this.view.edit.error = '保存未确认，草稿已保留。' + failure + '；正在核对文件…'; this.publish();
-    await this.reconcileRemote(path, request, '保存未确认，草稿已保留。' + failure);
+    this.view.edit.error = localized($r('app.string.workspace_save_unconfirmed_verifying'), failure); this.publish();
+    await this.reconcileRemote(path, request, localized($r('app.string.workspace_save_unconfirmed_details'), failure));
   }
   /** Classifies the remote text against the draft and the last baseline after a failed save or an explicit check. */
   private async reconcileRemote(path: string, request: number, prefix: string): Promise<void> {
@@ -148,16 +149,16 @@ export class WorkspaceController implements ApplicationWorkspaceController {
       const edit = this.view.edit;
       if (file.text === edit.text) {
         this.savedPreview(file); edit.conflict = false; edit.remoteText = ''; edit.error = '';
-        edit.message = '保存回执未确认，但文件内容与草稿一致，已核对';
+        edit.message = localized($r('app.string.workspace_save_receipt_was_not_confirmed_but_the_file'));
       } else if (file.text === edit.original) {
         edit.conflict = false; edit.remoteText = ''; edit.error = '';
-        edit.message = prefix + '；文件仍是编辑前的版本，可重试保存';
+        edit.message = localized($r('app.string.workspace_verify_original_version'), prefix);
       } else {
         edit.conflict = true; edit.remoteText = file.text;
-        edit.error = prefix + '；远端已有其他改动，请选择覆盖、比较或放弃草稿。';
+        edit.error = localized($r('app.string.workspace_verify_remote_changed'), prefix);
       }
     } catch (error) {
-      if (request === this.editRequest) this.view.edit.error = prefix + '；核对文件失败：' + (error as Error).message + '。可稍后重新核对，勿盲目重试。';
+      if (request === this.editRequest) this.view.edit.error = localized($r('app.string.workspace_verification_failed_details'), prefix, (error as Error).message);
     } finally { if (request === this.editRequest) this.publish(); }
   }
   /** Overwrites the changed remote file with the draft after re-reading its current revision. */
@@ -171,16 +172,16 @@ export class WorkspaceController implements ApplicationWorkspaceController {
       if (request !== this.editRequest || path !== this.view.filePath) return;
       if (remote.text === this.view.edit.text) {
         this.savedPreview(remote); this.view.edit.conflict = false; this.view.edit.remoteText = '';
-        this.view.edit.message = '文件内容与草稿一致，已核对';
+        this.view.edit.message = localized($r('app.string.workspace_the_file_matches_your_draft_and_has_been'));
         return;
       }
       const file = await this.editor.save(path, remote.revision, this.view.edit.text);
       if (request !== this.editRequest || path !== this.view.filePath) return;
       this.savedPreview(file); this.view.edit.conflict = false; this.view.edit.remoteText = '';
-      this.view.edit.message = this.view.edit.text === file.text ? '已覆盖远端' : '已覆盖远端，后续改动尚未保存';
+      this.view.edit.message = this.view.edit.text === file.text ? localized($r('app.string.workspace_remote_file_overwritten')) : localized($r('app.string.workspace_remote_file_overwritten_subsequent_changes_are_still_unsaved'));
       if (this.view.changesLoaded) this.status();
     } catch (error) {
-      if (request === this.editRequest) this.view.edit.error = '覆盖未确认，草稿已保留。' + (error as Error).message + '；可稍后重试。';
+      if (request === this.editRequest) this.view.edit.error = localized($r('app.string.workspace_overwrite_unconfirmed_details'), (error as Error).message);
     } finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
   }
   /** Discards the conflicting draft and reloads the remote file behind the usual discard confirmation. */
@@ -197,11 +198,11 @@ export class WorkspaceController implements ApplicationWorkspaceController {
       const file = await this.editor.read(path);
       if (request !== this.editRequest || path !== this.view.filePath) return;
       if (file.text === this.view.edit.text || file.text === this.view.edit.original) {
-        this.savedPreview(file); this.view.edit.message = file.text === this.view.edit.text ? '文件内容与草稿一致，已核对' : '文件内容仍是编辑前的版本，可重试保存';
+        this.savedPreview(file); this.view.edit.message = file.text === this.view.edit.text ? localized($r('app.string.workspace_the_file_matches_your_draft_and_has_been')) : localized($r('app.string.workspace_the_file_still_matches_its_original_version_you_2'));
         this.view.edit.conflict = false; this.view.edit.remoteText = '';
       } else {
         this.view.edit.conflict = true; this.view.edit.remoteText = file.text;
-        this.view.edit.error = '文件已有其他改动，草稿仍保留。请选择覆盖、比较或放弃草稿。';
+        this.view.edit.error = localized($r('app.string.workspace_the_file_has_other_changes_your_draft_is'));
       }
     } catch (error) { if (request === this.editRequest) this.view.edit.error = (error as Error).message; }
     finally { if (request === this.editRequest) { this.view.edit.saving = false; this.publish(); } }
@@ -213,7 +214,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     this.view.edit.loading = false; this.view.edit.saving = false; this.view.edit.discardPending = false;
     this.view.edit.standardSaveAccepted = false;
     this.view.edit.conflict = false; this.view.edit.remoteText = '';
-    this.view.edit.blocked = true; this.view.edit.error = '连接配置已变化，已禁止向新地址保存旧草稿。请复制草稿，或放弃后重新读取。'; this.publish();
+    this.view.edit.blocked = true; this.view.edit.error = localized($r('app.string.workspace_connection_settings_changed_saving_the_old_draft_to')); this.publish();
   }
   inheritEditor(previous: WorkspaceController): void {
     this.view.edit = copyFileEdit(previous.view.edit); this.view.filePath = previous.view.filePath;
@@ -285,9 +286,9 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   closeFile(): void { if (!this.leaveFile(() => this.closeFile())) return; this.fileRequest++; this.view.filePath = ''; this.view.file = undefined; this.view.fileLoading = false; this.view.fileError = ''; this.publish(); }
   branches(): Promise<GitBranchChoices> { return this.service.branches(); }
   async switchBranch(ref: string, currentRef: string, head: string): Promise<void> {
-    if (this.hasFileEdits()) throw new Error('文件仍有未保存改动或编辑操作，请先保存或放弃');
+    if (this.hasFileEdits()) throw new Error(localized($r('app.string.workspace_the_file_has_unsaved_changes_or_an_edit')));
     if (this.view.edit.open) { this.editRequest++; this.view.edit = emptyFileEdit(); this.publish(); }
-    if (this.branchChanging) throw new Error('正在切换分支，请稍后');
+    if (this.branchChanging) throw new Error(localized($r('app.string.workspace_switching_branches_please_wait')));
     this.branchChanging = true;
     try {
       await this.service.switchBranch(ref, currentRef, head);
@@ -350,11 +351,11 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     try {
       let status: GitStatus;
       if (this.view.diffScope === 'current_turn') {
-        if (!this.readTurn) throw new Error('请先选择会话');
+        if (!this.readTurn) throw new Error(localized($r('app.string.workspace_select_a_session_first')));
         const turn = await this.readTurn(this.view.turnId || undefined);
         if (request !== this.changesRequest) return;
         this.view.turnId = turn.turnId;
-        if (turn.state !== 'completed') throw new Error(turn.error || '本轮仍在执行，结束后可查看完整差异');
+        if (turn.state !== 'completed') throw new Error(turn.error || localized($r('app.string.workspace_this_turn_is_still_running_the_full_diff')));
         status = { root: turn.root, branch: this.view.branch, changes: turn.files.map((file: AgentFileChange): GitChange =>
           ({ id: 'current_turn:' + file.path, path: file.path, previousPath: file.previousPath, status: file.status, scope: 'current_turn',
             added: file.added, removed: file.removed, binary: file.binary })) };
@@ -384,10 +385,10 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     try {
       let text: string;
       if (change.scope === 'current_turn') {
-        if (!this.readTurn) throw new Error('请先选择会话');
+        if (!this.readTurn) throw new Error(localized($r('app.string.workspace_select_a_session_first')));
         const result = await this.readTurn(this.view.turnId, change.path);
-        if (result.state !== 'completed') throw new Error(result.error || '本轮差异尚未保存');
-        text = (result.patch ?? '') + (result.truncated ? '\n\n[差异较大，仅预览前 4,000 行 / 256 KB]' : '');
+        if (result.state !== 'completed') throw new Error(result.error || localized($r('app.string.workspace_the_diff_for_this_turn_has_not_been')));
+        text = (result.patch ?? '') + (result.truncated ? localized($r('app.string.workspace_n_n_large_diff_previewing_only_the_first')) : '');
       } else text = await this.service.diff(change);
       if (request === this.diffRequest) this.view.diff = parseDiff(text);
     }

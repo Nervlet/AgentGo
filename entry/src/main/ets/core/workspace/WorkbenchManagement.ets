@@ -1,11 +1,12 @@
+import { localized } from '../../shared/i18n/Localization';
 import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectWorkspace, workspaceKey, copyTaskForkDraft, copyTaskForkOrigin, copyTaskDeletion, isTaskDraft, isGlobalTask } from './WorkbenchModels';
 
 import { copyAgentWorkspace } from '../agent/AgentWorkspace';
 
 function checkedName(value: string, label: string): string {
   const name = value.trim();
-  if (!name || /[\r\n\0]/.test(name)) throw new Error('请输入有效的' + label);
-  if (name.length > 80) throw new Error(label + '不能超过 80 个字符');
+  if (!name || /[\r\n\0]/.test(name)) throw new Error(localized($r('app.string.workspace_enter_a_valid_1_s'), label));
+  if (name.length > 80) throw new Error(localized($r('app.string.workspace_1_s_cannot_exceed_80_characters'), label));
   return name;
 }
 
@@ -58,8 +59,8 @@ function updatedState(state: PersistedWorkbench, tasks: TaskSession[], projects:
 export function renameTask(state: PersistedWorkbench, taskId: string, title: string): PersistedWorkbench {
   const target = state.tasks.find((task: TaskSession) => task.id === taskId);
   if (!target) return state;
-  if (target.deletion) throw new Error('此会话删除未完成，请继续清理');
-  const name = checkedName(title, '会话名称');
+  if (target.deletion) throw new Error(localized($r('app.string.workspace_session_deletion_is_incomplete_continue_cleanup')));
+  const name = checkedName(title, localized($r('app.string.workspace_session_name')));
   if (name === target.title && target.titleSource === 'manual') return state;
   const next = copyTaskSession(target); next.title = name; next.titleSource = 'manual'; next.titleRevision = (target.titleRevision ?? 0) + 1;
   const tasks = state.tasks.map((task: TaskSession) => task.id === taskId ? next : task);
@@ -71,14 +72,14 @@ export function renameTask(state: PersistedWorkbench, taskId: string, title: str
 export function setTaskArchived(state: PersistedWorkbench, taskId: string, archived: boolean): PersistedWorkbench {
   const target = state.tasks.find((task: TaskSession) => task.id === taskId);
   if (!target) return state;
-  if (target.deletion) throw new Error('此会话删除未完成，请继续清理');
+  if (target.deletion) throw new Error(localized($r('app.string.workspace_session_deletion_is_incomplete_continue_cleanup')));
   if (!archived && !isGlobalTask(target) && (!state.hosts.some((host) => host.id === target.hostId && !host.removed) ||
     !state.projects.some((project: ProjectProfile) => project.id === target.projectId && project.locations.some((location) =>
       location.id === target.locationId && location.hostId === target.hostId && location.directory === target.directory && !location.retired))))
-    throw new Error('原 SSH 连接已移除，只能清理本机记录');
+    throw new Error(localized($r('app.string.workspace_the_original_ssh_connection_was_removed_only_local')));
   if (archived && (target.status === 'running' || target.attachments?.some((file) => file.status === 'uploading') ||
     target.forkDraft?.targetTaskId || (target.forkOrigin && !target.forkOrigin.contextReady)))
-    throw new Error('此会话仍在执行或有待确认操作，请先处理完成');
+    throw new Error(localized($r('app.string.workspace_this_session_is_running_or_has_pending_actions')));
   if ((target.archived === true) === archived) return state;
   const next = copyTaskSession(target); next.archived = archived;
   if (archived) next.pinned = false;
@@ -91,9 +92,9 @@ export function setTaskArchived(state: PersistedWorkbench, taskId: string, archi
 export function setTaskPinned(state: PersistedWorkbench, taskId: string, pinned: boolean): PersistedWorkbench {
   const target = state.tasks.find((task: TaskSession) => task.id === taskId);
   if (!target) return state;
-  if (target.deletion) throw new Error('此会话删除未完成，请继续清理');
+  if (target.deletion) throw new Error(localized($r('app.string.workspace_session_deletion_is_incomplete_continue_cleanup')));
   if (pinned && (!taskVisible(target, state.projects) || isTaskDraft(target)))
-    throw new Error('只能置顶未归档且已开始的会话');
+    throw new Error(localized($r('app.string.workspace_only_started_unarchived_sessions_can_be_pinned')));
   if ((target.pinned === true) === pinned) return state;
   const next = copyTaskSession(target); next.pinned = pinned;
   // Pinning is organization only and never switches the selected conversation.
@@ -106,7 +107,7 @@ export function setTaskPinned(state: PersistedWorkbench, taskId: string, pinned:
 export function renameProject(state: PersistedWorkbench, projectId: string, name: string): PersistedWorkbench {
   const target = state.projects.find((project: ProjectProfile) => project.id === projectId);
   if (!target) return state;
-  const title = checkedName(name, '项目名称');
+  const title = checkedName(name, localized($r('app.string.workspace_project_name')));
   if (title === target.name) return state;
   const next = copyProjectProfile(target); next.name = title;
   const tasks = state.tasks.map((task: TaskSession): TaskSession => {
@@ -127,7 +128,7 @@ export function projectArchiveTargets(state: PersistedWorkbench, projectId: stri
 export function setTasksArchived(state: PersistedWorkbench, ids: string[], archived: boolean): PersistedWorkbench {
   let next = state;
   for (const id of ids) {
-    if (!state.tasks.some((task: TaskSession) => task.id === id)) throw new Error('所选会话已不存在，请刷新后重试');
+    if (!state.tasks.some((task: TaskSession) => task.id === id)) throw new Error(localized($r('app.string.workspace_the_selected_session_no_longer_exists_refresh_and')));
     next = setTaskArchived(next, id, archived);
   }
   return next;
@@ -143,7 +144,7 @@ function withoutUnusedWorkspaces(state: PersistedWorkbench, remaining: TaskSessi
 export function deleteArchivedTask(state: PersistedWorkbench, taskId: string): PersistedWorkbench {
   const target = state.tasks.find((task: TaskSession) => task.id === taskId);
   if (!target) return state;
-  if (target.archived !== true) throw new Error('请先归档会话，再清理历史');
+  if (target.archived !== true) throw new Error(localized($r('app.string.workspace_archive_the_session_before_clearing_its_history')));
   const tasks = state.tasks.filter((task: TaskSession) => task.id !== taskId);
   // Only the project affected by this explicit deletion is pruned. A newly created empty project remains.
   const projects = state.projects.filter((project: ProjectProfile) => project.id !== target.projectId ||

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker, fileUri } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -28,17 +29,17 @@ export class LocalWorkspaceStore {
     let current = this.root;
     if (!fileIo.accessSync(current)) fileIo.mkdirSync(current);
     const rootStat = fileIo.lstatSync(current);
-    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('手机工作区不可用');
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error(localized($r('app.string.workspace_phone_workspace_is_unavailable')));
     for (let i = 0; i < parts.length; i++) {
       // listFile detects dangling symlinks too; access() alone would treat those as absent.
       if (!fileIo.listFileSync(current).includes(parts[i])) {
         if (allowMissing && i === parts.length - 1) return current + '/' + parts[i];
-        throw new Error('文件或目录不存在：' + path);
+        throw new Error(localized($r('app.string.workspace_file_or_folder_does_not_exist_1_s'), path));
       }
       current += '/' + parts[i];
       const stat = fileIo.lstatSync(current);
-      if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) throw new Error('不支持符号链接或特殊文件');
-      if (i < parts.length - 1 && !stat.isDirectory()) throw new Error('父路径不是目录');
+      if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) throw new Error(localized($r('app.string.workspace_symbolic_links_and_special_files_are_not_supported')));
+      if (i < parts.length - 1 && !stat.isDirectory()) throw new Error(localized($r('app.string.workspace_parent_path_is_not_a_folder')));
     }
     return current;
   }
@@ -52,15 +53,15 @@ export class LocalWorkspaceStore {
     const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
     try {
       const stat = fileIo.statSync(file.fd);
-      if (!stat.isFile()) throw new Error('请选择普通文件');
-      if (stat.size > LOCAL_TEXT_LIMIT) throw new Error('文本编辑上限为 256 KiB；仍可导出原文件');
+      if (!stat.isFile()) throw new Error(localized($r('app.string.workspace_select_a_regular_file')));
+      if (stat.size > LOCAL_TEXT_LIMIT) throw new Error(localized($r('app.string.workspace_text_editing_is_limited_to_256_kib_you')));
       const bytes = new Uint8Array(stat.size + 1); let offset = 0;
       while (offset < bytes.length) {
         const chunk = new Uint8Array(bytes.length - offset);
         const count = fileIo.readSync(file.fd, chunk.buffer as ArrayBuffer);
         if (!count) break; bytes.set(chunk.subarray(0, count), offset); offset += count;
       }
-      if (offset !== stat.size) throw new Error('读取期间文件发生变化，请重试');
+      if (offset !== stat.size) throw new Error(localized($r('app.string.workspace_the_file_changed_while_being_read_try_again')));
       return bytes.slice(0, offset);
     } finally { fileIo.closeSync(file); }
   }
@@ -72,8 +73,8 @@ export class LocalWorkspaceStore {
     const body = bom ? bytes.slice(3) : bytes;
     // Preserve the marker explicitly; native decoder BOM behavior varies by SDK.
     try { content = (bom ? '\uFEFF' : '') + (body.length ? util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(body) : ''); }
-    catch (_) { throw new Error('此文件不是 UTF-8 文本，可导出后使用其他应用打开'); }
-    if (content.includes('\u0000')) throw new Error('此文件包含二进制内容，可导出原文件');
+    catch (_) { throw new Error(localized($r('app.string.workspace_this_file_is_not_utf_8_text_export'))); }
+    if (content.includes('\u0000')) throw new Error(localized($r('app.string.workspace_this_file_contains_binary_content_you_can_export')));
     return { path, content, revision: await this.digest(bytes), exists: true };
   }
   read(path: string): Promise<LocalFileDocument> { return this.serial((): Promise<LocalFileDocument> => this.readNow(path)); }
@@ -82,7 +83,7 @@ export class LocalWorkspaceStore {
       const file = fileIo.openSync(this.native(path), fileIo.OpenMode.READ_ONLY);
       try {
         const stat = fileIo.statSync(file.fd);
-        if (!stat.isFile()) throw new Error('请选择普通文件');
+        if (!stat.isFile()) throw new Error(localized($r('app.string.workspace_select_a_regular_file')));
         const bytes = new Uint8Array(Math.min(stat.size, 65536));
         let offset = 0;
         while (offset < bytes.length) {
@@ -101,7 +102,7 @@ export class LocalWorkspaceStore {
   }
   private listNow(input: string, offset: number = 0, limit: number = 100): LocalDirectory {
     const path = localWorkspacePath(input), native = this.native(path);
-    if (!fileIo.lstatSync(native).isDirectory()) throw new Error('此路径不是目录');
+    if (!fileIo.lstatSync(native).isDirectory()) throw new Error(localized($r('app.string.workspace_this_path_is_not_a_folder')));
     const entries: LocalFileEntry[] = [];
     fileIo.listFileSync(native).filter((name: string): boolean => !name.startsWith('.agentgo-stage-')).forEach((name: string): void => {
       const stat = fileIo.lstatSync(native + '/' + name);
@@ -123,7 +124,7 @@ export class LocalWorkspaceStore {
         let offset = 0;
         while (offset < bytes.length) {
           const count = fileIo.writeSync(file.fd, bytes.slice(offset).buffer as ArrayBuffer);
-          if (count <= 0) throw new Error('文件写入不完整'); offset += count;
+          if (count <= 0) throw new Error(localized($r('app.string.workspace_file_write_is_incomplete'))); offset += count;
         }
         fileIo.fsyncSync(file.fd);
       } finally { fileIo.closeSync(file); }
@@ -133,10 +134,10 @@ export class LocalWorkspaceStore {
   private async writeNow(input: string, content: string, expectedRevision: string): Promise<LocalFileDocument> {
     const path = localWorkspacePath(input);
     const bytes = content.length ? new util.TextEncoder().encodeInto(content) : new Uint8Array(0);
-    if (content.includes('\u0000') || bytes.length > LOCAL_TEXT_LIMIT) throw new Error('仅支持不超过 256 KiB 的 UTF-8 文本');
+    if (content.includes('\u0000') || bytes.length > LOCAL_TEXT_LIMIT) throw new Error(localized($r('app.string.workspace_only_utf_8_text_up_to_256_kib')));
     const revision = await this.digest(bytes);
     const current = await this.readNow(path);
-    if (current.revision !== expectedRevision) throw new Error('文件已被修改，请重新读取后合并；当前草稿已保留');
+    if (current.revision !== expectedRevision) throw new Error(localized($r('app.string.workspace_the_file_has_changed_reload_and_merge_changes')));
     this.writeBytes(this.native(path, true), bytes);
     const result: LocalFileDocument = { path, content, revision, exists: true };
     this.changed(); return result;
@@ -147,21 +148,21 @@ export class LocalWorkspaceStore {
   edit(path: string, oldText: string, newText: string, revision: string): Promise<LocalFileDocument> {
     return this.serial(async (): Promise<LocalFileDocument> => {
       const current = await this.readNow(path);
-      if (!current.exists) throw new Error('文件不存在');
-      if (current.revision !== revision) throw new Error('文件已被修改，请重新读取后合并');
+      if (!current.exists) throw new Error(localized($r('app.string.workspace_file_does_not_exist')));
+      if (current.revision !== revision) throw new Error(localized($r('app.string.workspace_the_file_has_changed_reload_and_merge_changes_2')));
       return this.writeNow(path, replaceLocalText(current.content, oldText, newText), revision);
     });
   }
   mkdir(input: string): Promise<string> {
     return this.serial(async (): Promise<string> => {
       const path = localWorkspacePath(input), native = this.native(path, true);
-      if (fileIo.accessSync(native)) throw new Error('同名文件或目录已存在');
+      if (fileIo.accessSync(native)) throw new Error(localized($r('app.string.workspace_a_file_or_folder_with_this_name_already')));
       fileIo.mkdirSync(native); this.changed(); return path;
     });
   }
   search(input: string, query: string, content: boolean = false): Promise<LocalFileSearch> {
     return this.serial(async (): Promise<LocalFileSearch> => {
-      if (!query.trim()) throw new Error('请输入搜索文字');
+      if (!query.trim()) throw new Error(localized($r('app.string.workspace_enter_search_text')));
       const matches: LocalFileMatch[] = [], queue: string[] = [localWorkspacePath(input)];
       let scanned = 0, skipped = 0, totalBytes = 0, truncated = false;
       while (queue.length && scanned < 1000 && matches.length < 100 && totalBytes < 8 * 1024 * 1024) {
@@ -204,11 +205,11 @@ export class LocalWorkspaceStore {
         const source = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY), temp = this.stage(parent);
         try {
           const stat = fileIo.statSync(source.fd);
-          if (!stat.isFile() || stat.size > LOCAL_IMPORT_LIMIT) throw new Error(name + '：仅支持不超过 50 MiB 的普通文件');
+          if (!stat.isFile() || stat.size > LOCAL_IMPORT_LIMIT) throw new Error(localized($r('app.string.workspace_1_s_only_regular_files_up_to_50'), name));
           await fileIo.copyFile(source.fd, temp);
-          if (fileIo.statSync(temp).size !== stat.size) throw new Error(name + '：导入不完整');
+          if (fileIo.statSync(temp).size !== stat.size) throw new Error(localized($r('app.string.workspace_1_s_import_incomplete'), name));
           fileIo.renameSync(temp, this.native(destination, true)); imported.push(destination); this.changed();
-        } catch (error) { throw new Error('已导入 ' + imported.length + ' 个文件。' + (error as Error).message); }
+        } catch (error) { throw new Error(localized($r('app.string.workspace_files_imported_1_d_2_s'), imported.length, (error as Error).message)); }
         finally { fileIo.closeSync(source); if (fileIo.accessSync(temp)) fileIo.unlinkSync(temp); }
       }
       return imported;
@@ -223,13 +224,13 @@ export class LocalWorkspaceStore {
       let output: fileIo.File | undefined;
       try {
         const stat = fileIo.statSync(source.fd);
-        if (!stat.isFile()) throw new Error('仅支持导出文件');
+        if (!stat.isFile()) throw new Error(localized($r('app.string.workspace_only_files_can_be_exported')));
         output = fileIo.openSync(uris[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
         await fileIo.copyFile(source.fd, output.fd);
-        if (fileIo.statSync(output.fd).size !== stat.size) throw new Error('导出不完整');
+        if (fileIo.statSync(output.fd).size !== stat.size) throw new Error(localized($r('app.string.workspace_export_incomplete')));
         fileIo.fsyncSync(output.fd);
         const saved = output; output = undefined; fileIo.closeSync(saved); return true;
-      } catch (_) { throw new Error('导出未完成，请重试；目标位置可能保留不完整文件'); }
+      } catch (_) { throw new Error(localized($r('app.string.workspace_export_did_not_finish_try_again_the_destination'))); }
       finally { try { if (output) fileIo.closeSync(output); } finally { fileIo.closeSync(source); } }
     });
   }
@@ -240,6 +241,6 @@ export class LocalWorkspaceStore {
     if (name === 'edit_file') { const doc = await this.edit(args.path!, args.oldText!, args.newText!, args.expectedRevision!); return JSON.stringify({ path: doc.path, revision: doc.revision, saved: true }); }
     if (name === 'create_directory') return JSON.stringify({ path: await this.mkdir(args.path!), created: true });
     if (name === 'search_files') return JSON.stringify(await this.search(args.path ?? LOCAL_WORKSPACE_ROOT, args.query!, args.searchContent));
-    throw new Error('未知的手机文件工具');
+    throw new Error(localized($r('app.string.workspace_unknown_phone_file_tool')));
   }
 }

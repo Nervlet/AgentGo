@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 export const DIAGNOSTIC_DAY_MS: number = 24 * 60 * 60 * 1000;
 export const DIAGNOSTIC_CODES: string[] = ['APP_UNHANDLED_REJECTION', 'APP_CRASH', 'APP_FREEZE',
   'APP_WINDOW_FAILED', 'APP_PAGE_LOAD_FAILED', 'PLUGIN_NETWORK_FAILED', 'PLUGIN_DOWNLOAD_FAILED', 'PLUGIN_INTEGRITY_FAILED',
@@ -70,7 +71,7 @@ function groupKey(fault: DiagnosticFault): string { return [fault.module, fault.
 export class DailyDiagnostics {
   state: DailyDiagnosticState;
   constructor(saved?: DailyDiagnosticState) {
-    if (saved !== undefined && !validDailyDiagnostics(saved)) throw new Error('自动诊断记录无法读取，原文件已保留');
+    if (saved !== undefined && !validDailyDiagnostics(saved)) throw new Error(localized($r('app.string.settings_cannot_read_automatic_diagnostics_the_original_file_has_been_pres_8')));
     this.state = saved ? JSON.parse(JSON.stringify(saved)) as DailyDiagnosticState : emptyDailyDiagnostics();
   }
   setEnabled(enabled: boolean, now: number): void {

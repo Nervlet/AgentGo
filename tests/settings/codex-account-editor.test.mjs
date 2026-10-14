@@ -2,7 +2,7 @@ import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const model = loadEts('entry/src/main/ets/features/settings/model/CodexAccountEditor.ets');
@@ -46,7 +46,7 @@ function harness(accounts = []) {
       getSystemPasteboard: () => ({ setData: async data => calls.clipboard.push(data) }) } }
   };
   const result = { exports: {} };
-  runInNewContext(compiled, { exports: result.exports, Scroller: class {}, setInterval: () => 1, clearInterval: () => {}, require(name) {
+  runEts(compiled, { exports: result.exports, Scroller: class {}, setInterval: () => 1, clearInterval: () => {}, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   panel = new result.exports.CodexAccountPanel(); panel.accounts = structuredClone(accounts);

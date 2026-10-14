@@ -130,7 +130,16 @@ export function turnChangesExtension(config, getManager, onChanged) {
     } catch { record.state = 'unavailable'; record.error = '本轮文件快照未完整保存，无法查看完整差异'; }
     persist(record); onChanged?.();
   }
-  return {finish, extension:{name:'agentgo-turn-changes', factory(pi) {
+  function resume() {
+    const branch = getManager().getBranch();
+    const user = branch.findLast(entry => entry.type === 'message' && entry.message?.role === 'user');
+    if (!user) return;
+    const previous = branch.findLast(entry => entry.type === 'custom' && entry.customType === TURN_CHANGES_TYPE && entry.data?.turnId === user.id)?.data;
+    // Continue the original file diff instead of replacing it with only the retry's changes.
+    active = { turnId:user.id, root:previous?.root ?? config.cwd, before:previous?.before, state:'running', files:[] };
+    persist(active);
+  }
+  return {finish, resume, extension:{name:'agentgo-turn-changes', factory(pi) {
     pi.on('message_start', async event => {
       if (event.message.role === 'user') {
         await finish();

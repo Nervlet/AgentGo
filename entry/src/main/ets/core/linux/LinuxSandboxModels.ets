@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 export type LinuxJobStatus = 'preparing' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export interface LinuxJob {
   id: string; operationId: string; sessionId: string; command: string; cwd: string; timeoutSeconds: number;
@@ -25,11 +26,11 @@ export function copyLinuxJob(job: LinuxJob): LinuxJob {
     message: job.message, exitCode: job.exitCode };
 }
 export function linuxQuote(value: string): string {
-  if (value.includes('\u0000')) throw new Error('命令参数包含无效字符');
+  if (value.includes('\u0000')) throw new Error(localized($r('app.string.workspace_command_arguments_contain_invalid_characters')));
   return "'" + value.replace(/'/g, "'\"'\"'") + "'";
 }
 export function linuxDirectory(value: string = '/workspace'): string {
-  if (!value.startsWith('/') || value.length > 1024 || /[\r\n\u0000]/.test(value)) throw new Error('请使用 Linux 内的绝对目录');
+  if (!value.startsWith('/') || value.length > 1024 || /[\r\n\u0000]/.test(value)) throw new Error(localized($r('app.string.workspace_use_an_absolute_directory_inside_linux')));
   return value;
 }
 

@@ -1,3 +1,4 @@
+import { localized } from '../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { MembershipClient } from '../core/membership/MembershipClient';
@@ -20,7 +21,7 @@ export class MembershipRuntime {
       new HuaweiJwsVerifier(context.resourceManager.getRawFileContentSync('huawei-iap-root.cer')));
   }
   static manager(): MembershipClient {
-    if (!MembershipRuntime.client) throw new Error('会员服务尚未初始化'); return MembershipRuntime.client;
+    if (!MembershipRuntime.client) throw new Error(localized($r('app.string.app_the_membership_service_is_not_initialized_21'))); return MembershipRuntime.client;
   }
   static settings(): MembershipConfig { return MembershipRuntime.config; }
   static foreground(active: boolean): void {

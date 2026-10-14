@@ -1,3 +1,4 @@
+import { validateLocalization } from './check-localization.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,7 @@ import { createRequire } from 'node:module';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+validateLocalization();
 const toolchain = resolveToolchain();
 const { node, hvigor } = toolchain;
 const { product, target, compileOnly, buildMode } = parseBuildArguments(process.argv.slice(2));

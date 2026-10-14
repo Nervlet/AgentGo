@@ -2,7 +2,7 @@ import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { frameModel } from '../helpers/conversation-list-model.mjs';
 
 const source = readFileSync(new URL('../../entry/src/main/ets/features/workbench/components/WorkbenchSplitter.ets', import.meta.url), 'utf8');
@@ -10,7 +10,7 @@ const compiled = compileArkUIController(source, 'WorkbenchSplitter');
 function harness() {
   const exports = {}, frames = [], moves = [], endings = [];
   let cancelled = 0;
-  runInNewContext(compiled, { exports, require(name) {
+  runEts(compiled, { exports, require(name) {
     assert.equal(name, '../../../shared/model/FrameUpdate'); return frameModel;
   } });
   const splitter = new exports.WorkbenchSplitter();

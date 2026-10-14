@@ -1,3 +1,4 @@
+import { localized } from '../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { ApplicationForks } from '../core/application/ApplicationForks';
 import { ApplicationHosts } from '../core/application/ApplicationHosts';
@@ -192,18 +193,18 @@ export class ApplicationRuntime {
       deleteSessions: (ids, single) => single ? WorkbenchHistory.deleteSession(state, ids[0], (id) => attachments.remove(id)) :
         WorkbenchHistory.deleteSessions(state, ids, (id) => attachments.remove(id)) });
     const sessions = new ApplicationSessions({ snapshot: () => state.snapshot(), ready: () => ApplicationRuntime.state === state && state.isReady(),
-      beforeInput: (id): void | Promise<void> => { if (forks.busy(id)) throw new Error('分支正在处理，请稍后重试'); const task = state.snapshot().tasks.find((task) => task.id === id); if (task) return workspace.assertInputAvailable(task); },
+      beforeInput: (id): void | Promise<void> => { if (forks.busy(id)) throw new Error(localized($r('app.string.app_a_branch_operation_is_in_progress_try_again_later_9'))); const task = state.snapshot().tasks.find((task) => task.id === id); if (task) return workspace.assertInputAvailable(task); },
       send: (task, operation, guard) => management.sendAndRemember(task, operation, true, guard) });
     const workspace = new ApplicationWorkspace({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
       files: (task, host) => new WorkspaceFilesAdapter(WorkspaceRuntime.open(context, host, workspaceKey(task.hostId, task.directory), host ? task.directory : '/workspace'), task.hostId),
       workspace: (task, host) => {
         const handle = WorkspaceRuntime.open(context, host, workspaceKey(task.hostId, task.directory), host ? task.directory : '/workspace');
         if (host && handle.connection.state.phase !== 'ready' && (!AgentRuntime.manager().view(task.id).connected || !host.credentialId || handle.connection.state.requiresInteraction))
-          throw new Error('请先连接当前机器，再读取分支');
+          throw new Error(localized($r('app.string.app_connect_to_this_machine_before_loading_branches_10')));
         return handle;
       },
       releaseTerminal: (id): void => TerminalViewStateStore.remove(id),
-      beforeInput: (id): void => { if (forks.busy(id)) throw new Error('分支正在处理，请稍后重试'); } });
+      beforeInput: (id): void => { if (forks.busy(id)) throw new Error(localized($r('app.string.app_a_branch_operation_is_in_progress_try_again_later_9'))); } });
     ApplicationConfiguration.configure({ vault: CredentialRuntime.vault(), accounts: AgentAccountRuntime.store(), hosts: () => state.snapshot().hosts,
       detachCredential: (id) => hosts.detachCredential(id), newCredentialId: () => CredentialRuntime.newId(),
       logoutAccount: (id, revision) => AgentAccountRuntime.logout(id, revision),
@@ -215,11 +216,11 @@ export class ApplicationRuntime {
       requestInteraction: (request) => {
         AppStorage.setOrCreate('applicationConfigurationRequest', JSON.stringify(request));
         return { status: 'needs_user_interaction', page: request.kind.startsWith('credential') ? 'credentials' : 'accounts',
-          message: '已请求打开原生配置页；请在手机完成配置，然后继续任务。未保存凭据或完成登录。' };
+          message: localized($r('app.string.app_the_configuration_page_was_requested_complete_setup_on_your_11')) };
       },
       verifyAccount: async (account, hostId) => {
         const task = state.snapshot().tasks.find((task) => !isGlobalTask(task) && !task.archived && task.hostId === hostId && AgentRuntime.manager().view(task.id).connected);
-        if (!task) throw new Error('请先连接指定机器的项目会话，再验证模型服务');
+        if (!task) throw new Error(localized($r('app.string.app_connect_a_project_session_on_the_selected_machine_before_12')));
         return AgentRuntime.manager().verify(account, task);
       } });
     const forks = new ApplicationForks({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
@@ -241,7 +242,7 @@ export class ApplicationRuntime {
       prepareFeedback: (message, taskId): string => {
         const draft = FeedbackRuntime.prepare(message, taskId, true);
         return JSON.stringify({ saved: true, sent: false, hasDiagnostics: !!draft.diagnostics,
-          message: '反馈草稿已保存，已请求打开反馈页；也可在设置 → 反馈与投诉中查看，核对后使用邮件发送。' });
+          message: localized($r('app.string.app_the_feedback_draft_was_saved_and_the_feedback_page_13')) });
       },
       localFiles: (name, args) => LocalFilesRuntime.store().execute(name, args), snapshot: () => state.snapshot(),
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
@@ -258,13 +259,13 @@ export class ApplicationRuntime {
     LocalAgentRuntime.manager().setTools((name, args, sourceId, operationId) => ApplicationRuntime.service().execute(name, args, sourceId, operationId));
     ApplicationRuntime.foreground(ApplicationRuntime.foregroundActive);
   }
-  static forks(): ApplicationForks { if (!ApplicationRuntime.forkOperations) throw new Error('分叉服务尚未就绪'); return ApplicationRuntime.forkOperations; }
-  static hosts(): ApplicationHosts { if (!ApplicationRuntime.hostOperations) throw new Error('连接服务尚未就绪'); return ApplicationRuntime.hostOperations; }
-  static management(): ApplicationManagement { if (!ApplicationRuntime.managementOperations) throw new Error('记录服务尚未就绪'); return ApplicationRuntime.managementOperations; }
-  static sessions(): ApplicationSessions { if (!ApplicationRuntime.sessionOperations) throw new Error('会话服务尚未就绪'); return ApplicationRuntime.sessionOperations; }
-  static workspace(): ApplicationWorkspace { if (!ApplicationRuntime.workspaceOperations) throw new Error('工作区服务尚未就绪'); return ApplicationRuntime.workspaceOperations; }
+  static forks(): ApplicationForks { if (!ApplicationRuntime.forkOperations) throw new Error(localized($r('app.string.app_the_fork_service_is_not_ready_14'))); return ApplicationRuntime.forkOperations; }
+  static hosts(): ApplicationHosts { if (!ApplicationRuntime.hostOperations) throw new Error(localized($r('app.string.app_the_connection_service_is_not_ready_15'))); return ApplicationRuntime.hostOperations; }
+  static management(): ApplicationManagement { if (!ApplicationRuntime.managementOperations) throw new Error(localized($r('app.string.app_the_history_service_is_not_ready_16'))); return ApplicationRuntime.managementOperations; }
+  static sessions(): ApplicationSessions { if (!ApplicationRuntime.sessionOperations) throw new Error(localized($r('app.string.app_the_session_service_is_not_ready_17'))); return ApplicationRuntime.sessionOperations; }
+  static workspace(): ApplicationWorkspace { if (!ApplicationRuntime.workspaceOperations) throw new Error(localized($r('app.string.app_the_workspace_service_is_not_ready_18'))); return ApplicationRuntime.workspaceOperations; }
   static sessionNaming(): SessionNamingCoordinator {
-    if (!ApplicationRuntime.naming) throw new Error('自动命名尚未就绪'); return ApplicationRuntime.naming;
+    if (!ApplicationRuntime.naming) throw new Error(localized($r('app.string.app_automatic_naming_is_not_ready_19'))); return ApplicationRuntime.naming;
   }
   static dispose(): void {
     SettingsDrafts.flush();
@@ -285,15 +286,15 @@ export class ApplicationRuntime {
     ApplicationRuntime.managementOperations = undefined; ApplicationRuntime.sessionOperations = undefined; ApplicationRuntime.workspaceOperations = undefined;
   }
   static workbench(): ApplicationWorkbench {
-    if (!ApplicationRuntime.state) throw new Error('应用尚未初始化');
+    if (!ApplicationRuntime.state) throw new Error(localized($r('app.string.app_the_app_is_not_initialized_20')));
     return ApplicationRuntime.state;
   }
   static service(): ApplicationService {
-    if (!ApplicationRuntime.operations) throw new Error('应用尚未初始化');
+    if (!ApplicationRuntime.operations) throw new Error(localized($r('app.string.app_the_app_is_not_initialized_20')));
     return ApplicationRuntime.operations;
   }
   static settings(): ApplicationSettings {
-    if (!ApplicationRuntime.preferences) throw new Error('应用尚未初始化');
+    if (!ApplicationRuntime.preferences) throw new Error(localized($r('app.string.app_the_app_is_not_initialized_20')));
     return ApplicationRuntime.preferences;
   }
 }

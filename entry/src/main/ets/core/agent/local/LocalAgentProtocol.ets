@@ -22,7 +22,7 @@ export interface LocalAgentPacket extends LocalStorageRequest {
   url?: string; method?: string; headers?: Record<string, string>; body?: string;
 }
 export interface LocalToolReceipt { id: string; state: 'started' | 'completed'; result?: string; error?: boolean; }
-export interface LocalResume { replaceEntryId?: string; preserveDraft?: boolean; originRunId: string; prompt: string; paused: boolean; }
+export interface LocalResume { recovery?: 'continue' | 'retry'; recoveryRevision?: string; replaceEntryId?: string; preserveDraft?: boolean; originRunId: string; prompt: string; paused: boolean; }
 export interface LocalAgentRecord {
   taskId: string; receipts: LocalToolReceipt[]; resume?: LocalResume; abortPending?: boolean; durableReady?: boolean;
 }
@@ -38,6 +38,7 @@ export interface LocalViewQuery {
   detailRef?: string; field?: string; limit?: number;
 }
 export interface LocalAgentCommand extends LocalViewQuery {
+  recovery?: 'continue' | 'retry'; recoveryRevision?: string;
   replaceEntryId?: string;
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
   mcpServers?: McpServerInfo[]; title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean;

@@ -1,11 +1,10 @@
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
-import { loadEts } from '../helpers/ets-loader.mjs';
+import { loadEts, runEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
-import { conversationListModel, frameModel, conversationPresentation, presentationModel as presentation } from '../helpers/conversation-list-model.mjs';
+import { conversationListModel, localizedConversationModels, frameModel, conversationPresentation, presentationModel as presentation } from '../helpers/conversation-list-model.mjs';
 
 const navigation = loadEts('entry/src/main/ets/features/chat/model/ConversationNavigation.ets',
   { '../../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') });
@@ -31,7 +30,8 @@ function task(id = 'first', rounds = 5) {
   ]).flat() };
 }
 
-function harness() {
+function harness(localeState) {
+  const localModels = localeState ? localizedConversationModels(localeState) : undefined;
   const calls = { scroll: [], dismiss: 0, dispose: 0, begin: 0, cancel: 0, jump: [], selecting: false };
   const timers = new Map();
   let nextTimer = 0;
@@ -90,13 +90,13 @@ function harness() {
     '../../workspace/service/WorkspaceRuntime': { WorkspaceRuntime: branchRuntime },
     '../../../core/agent/AgentAccount': agentAccountModel,
     '../model/ConversationResources': loadEts('entry/src/main/ets/features/chat/model/ConversationResources.ets'),
-    '../model/ConversationNavigation': navigation,
-    '../model/ConversationPresentation': conversationPresentation,
+    '../model/ConversationNavigation': localModels?.navigation ?? navigation,
+    '../model/ConversationPresentation': localModels?.conversation ?? conversationPresentation,
     '../model/ConversationSessionPresentation': loadEts('entry/src/main/ets/features/chat/model/ConversationSessionPresentation.ets'),
     '../model/ModelPickerPresentation': pickerPresentation,
     '../model/VoiceInputWaveform': loadEts('entry/src/main/ets/features/chat/model/VoiceInputWaveform.ets'),
-    '../model/MarkdownPresentation': presentation,
-    '../model/ConversationListData': conversationListModel(),
+    '../model/MarkdownPresentation': localModels?.messages ?? presentation,
+    '../model/ConversationListData': localModels?.list ?? conversationListModel(),
     '../../../shared/model/FrameUpdate': frameModel,
     '@kit.ArkUI': { LengthMetrics: { vp: value => value } },
     '../service/ChatTextSelection': {
@@ -112,7 +112,7 @@ function harness() {
   };
   function load(code, name) {
     const exports = {};
-    runInNewContext(code, { ...globals, exports, require(name) {
+    runEts(code, { ...globals, __testLocaleState: localeState, exports, require(name) {
       if (!(name in dependencies)) throw Error('Unexpected runtime dependency: ' + name);
       return dependencies[name];
     } });
@@ -1670,4 +1670,72 @@ test('latest-input editing and continuation follow the current tail and executio
  pane.task.forkDraft = { editing: true, messageId: last.id, entryId: '3' };
  assert.equal(pane.showContinue(), false); assert.match(pane.placeholder(), /重新发送/); pane.task.forkDraft = undefined;
  pane.history.after = '4'; assert.equal(pane.canEdit(last), false);
+});
+
+test('language changes relabel cached process rows without replacing scroll anchors, disclosures, drafts, or active state', () => {
+  const locale = { language: 'zh-CN' }, h = harness(locale);
+  const source = narrationTask('localized-live');
+  source.draft = '用户草稿 stays exactly as written';
+  source.attachments = [{ id: 'attachment-one', name: '设计.png', status: 'ready' }];
+  const process = expandDiff(h, source);
+  const tool = process.items.find(block => block.type === 'toolCall');
+  process.filesExpanded = true;
+  const originalMessages = source.messages, originalAttachments = source.attachments;
+  const originalRows = mainRows(h), originalBlocks = process.items.slice();
+  const rowIndex = originalRows.findIndex(row => row.kind === 'toolDiff');
+  assert.ok(rowIndex >= 0);
+  h.scroller.offset = h.scroller.top(rowIndex) + 12;
+  h.pane.userWillScroll(ScrollSource.DRAG); h.pane.scrollStopped(); h.flush();
+  const readingId = h.pane.readingAnchorId, readingOffset = h.pane.readingAnchorOffset;
+  const paneOffset = h.scroller.offset, oldSummary = process.summary;
+  h.pane.modelPickerOpen = true; h.pane.queueModeOpen = true; h.pane.composerFocused = true;
+  h.pane.queue = [{ requestId: 'queued-one', prompt: '下一个步骤', status: 'queued', mode: 'followUp' }];
+  h.pane.voiceInput = { taskId: source.id, busy: true, status: 'listening', seconds: 7, permissionRequired: false, levels: [0.4], levelAvailable: true };
+  const queue = h.pane.queue, recording = h.pane.voiceInput;
+  const beforeCalls = { dispose: h.calls.dispose, cancel: h.calls.cancel, dismiss: h.calls.dismiss };
+  assert.match(oldSummary, /正在处理|执行过程/);
+
+  locale.language = 'en'; h.pane.appLanguageRevision++; h.pane.onLanguageChanged(); h.flush();
+  assert.equal(h.pane.task, source);
+  assert.equal(source.messages, originalMessages);
+  assert.equal(source.attachments, originalAttachments);
+  assert.equal(source.draft, '用户草稿 stays exactly as written');
+  assert.equal(source.status, 'running');
+  assert.equal(h.pane.queue, queue);
+  assert.equal(h.pane.voiceInput, recording);
+  assert.equal(recording.status, 'listening');
+  assert.equal(h.pane.displayedMessages.find(item => item.id === process.id), process);
+  assert.equal(process.items[0], originalBlocks[0]);
+  assert.equal(process.items.find(item => item.id === tool.id), tool);
+  assert.equal(tool.expanded, true);
+  assert.equal(process.filesExpanded, true);
+  assert.match(process.summary, /Working|Execution/);
+  assert.notEqual(process.summary, oldSummary);
+  const translatedRows = mainRows(h);
+  assert.deepEqual(translatedRows.map(row => row.id), originalRows.map(row => row.id));
+  originalRows.forEach((row, index) => assert.equal(translatedRows[index], row));
+  assert.equal(h.pane.readingAnchorId, readingId);
+  assert.equal(h.pane.readingAnchorOffset, readingOffset);
+  assert.equal(h.scroller.offset, paneOffset);
+  assert.equal(h.pane.followLatest, false);
+  assert.equal(h.pane.modelPickerOpen, true); assert.equal(h.pane.queueModeOpen, true);
+  assert.equal(h.pane.composerFocused, true);
+  assert.deepEqual({ dispose: h.calls.dispose, cancel: h.calls.cancel, dismiss: h.calls.dismiss }, beforeCalls);
+
+  locale.language = 'zh-CN'; h.pane.appLanguageRevision++; h.pane.onLanguageChanged(); h.flush();
+  assert.equal(process.summary, oldSummary);
+  assert.equal(h.pane.readingAnchorId, readingId); assert.equal(h.scroller.offset, paneOffset);
+});
+
+test('language changes invalidate localized fallback navigation labels while keeping native anchor identities', () => {
+  const locale = { language: 'zh-CN' }, h = harness(locale);
+  const source = { id: 'empty-label', status: 'idle', draft: 'keep', messages: [{ id: 'empty-user', role: 'user', text: '', time: '10:00' }] };
+  h.open(source); h.flush();
+  const before = plain(h.pane.anchors);
+  assert.equal(before[0].label, '新消息');
+  locale.language = 'en'; h.pane.appLanguageRevision++; h.pane.onLanguageChanged(); h.flush();
+  assert.equal(h.pane.anchors[0].label, 'New message');
+  assert.equal(h.pane.anchors[0].id, before[0].id);
+  assert.equal(h.pane.anchors[0].messageId, before[0].messageId);
+  assert.equal(source.draft, 'keep');
 });

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { CredentialVault } from './CredentialVault';
@@ -16,7 +17,7 @@ export class CredentialRuntime {
     CredentialRuntime.instance.foreground(CredentialRuntime.active);
   }
   static vault(): CredentialVault {
-    if (!CredentialRuntime.instance) throw new Error('凭据库未初始化');
+    if (!CredentialRuntime.instance) throw new Error(localized($r('app.string.settings_core_credential_store_is_not_initialized_15')));
     return CredentialRuntime.instance;
   }
   static newId(): string { return 'credential-' + util.generateRandomUUID(true); }

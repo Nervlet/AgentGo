@@ -24,6 +24,7 @@ export interface AgentModelConfig {
 export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
+  recoverySeq?: number;
   workspaceMode?: 'worktree'; autoMerge?: boolean; ignoreText?: string; files?: string[];
   turnId?: string; path?: string;
   mcpDraft?: DeviceMcpDraft; mcpServerId?: string;

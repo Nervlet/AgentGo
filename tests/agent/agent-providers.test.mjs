@@ -1,3 +1,4 @@
+import { loadEts } from '../helpers/ets-loader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AGENT_PROVIDERS, piProviderModels, piModelThinkingLevels } from '../../packages/remote/src/provider-catalog.mjs';
@@ -15,7 +16,7 @@ test('40 API Key providers and OAuth Codex expose matching native and remote cap
   assert.equal(AGENT_PROVIDERS.length, 41);
   assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 41);
   for (const provider of AGENT_PROVIDERS) {
-    const native = agentProviderCatalog.AGENT_PROVIDER_PROFILES.find(item => item.id === provider.id);
+    const native = agentProviderCatalog.agentProviderProfiles().find(item => item.id === provider.id);
     const models = await piProviderModels(provider.id);
     assert.equal(native.baseUrl, provider.baseUrl);
     assert.equal(native.authType, provider.authType ?? 'apiKey');
@@ -43,7 +44,7 @@ test('40 API Key providers and OAuth Codex expose matching native and remote cap
 test('fabricated and unknown provider aliases are not offered as model services', () => {
   for (const provider of ['openai-compatible', 'legacy-provider', 'unknown']) {
     assert.equal(agentAccountModel.validAgentProvider(provider), false);
-    assert.equal(agentProviderCatalog.AGENT_PROVIDER_PROFILES.some(item => item.id === provider), false);
+    assert.equal(agentProviderCatalog.agentProviderProfiles().some(item => item.id === provider), false);
     assert.throws(() => normalizeModel({ provider, modelId: 'fixture' }), { code: 'INVALID_MODEL' });
   }
 });
@@ -66,4 +67,18 @@ test('every native reasoning option and fallback exactly matches the pinned Pi m
    }
   }
  }
+});
+
+test('provider catalogs are reused within a locale and refresh labels without changing provider/model IDs', () => {
+  const state = { language: 'zh-CN' };
+  const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets', {}, { __testLocaleState: state });
+  const chinese = catalog.agentProviderProfiles();
+  assert.equal(catalog.agentProviderProfiles(), chinese);
+  const identities = profiles => profiles.map(profile => [profile.id, profile.models.map(model => model.id)]);
+  state.language = 'en';
+  const english = catalog.agentProviderProfiles();
+  assert.notEqual(english, chinese);
+  assert.equal(catalog.agentProviderProfiles(), english);
+  assert.equal(JSON.stringify(identities(english)), JSON.stringify(identities(chinese)));
+  assert.notEqual(english.find(profile => profile.id === 'meta').keyHint, chinese.find(profile => profile.id === 'meta').keyHint);
 });

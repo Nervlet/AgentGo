@@ -1,10 +1,11 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { Harness, createRegistry, defineExtension, defineTool, defineTask, defineDoc, watchEvents } from '@earendil-works/pi-durable';
+import { Harness, GenerationTask, LiveDoc, createRegistry, defineExtension, defineTool, defineTask, defineDoc, watchEvents } from '@earendil-works/pi-durable';
 import { createCodemode, codemodeDefinition } from './codemode.mjs';
 import manifest from '../../application/capabilities.json' with { type: 'json' };
 import { activeConversation, replaceLatestInput } from './durable-branch.mjs';
 import { createDurableReader } from './durable-view.mjs';
 import { imageRefs } from './durable-projection.mjs';
+import { recoveryRequestId } from './durable-requests.mjs';
 
 const policies = new Map(manifest.capabilities.map(tool => [tool.name, tool]));
 const ScriptState = defineDoc({ kind: 'agentgo.codemode', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf', initial: () => ({ values: {} }) });
@@ -122,8 +123,41 @@ export async function openDurableSession({ storage, models, selection, instructi
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       async submit(requestId, prompt, admitted = async () => {}) {
         const submitted = await root.submit({ type: 'input', requestId, content: prompt }, context);
+        await reader.track(requestId);
         await admitted();
         const settled = await submitted.wait(context);
+        await reader.track(requestId);
+        state.messages = [...(await root.context(context)).messages];
+        await publication;
+        return settled;
+      },
+      async recover(requestId, mode, revision, admitted = async () => {}) {
+        if (!['continue', 'retry'].includes(mode) || !requestId) throw Error('The recovery request is missing a valid chat position.');
+        const previous = await reader.execution();
+        let id;
+        await root.commit(async tx => {
+          const existing = await tx.submissionByRequest(root.id, recoveryRequestId(requestId));
+          if (existing) {
+            const entry = await tx.entry(existing.entry);
+            if (entry?.kind !== 'agentgo.recovery' || entry.data.mode !== mode || entry.data.revision !== revision) throw Error('此请求标识已用于不同内容');
+            id = existing.id; return;
+          }
+          if (await tx.submissionByRequest(root.id, requestId)) throw Error('此请求标识已用于不同内容');
+          if (!['failed', 'interrupted'].includes(previous.status)) throw Error('This chat has no unfinished model request to recover.');
+          const live = await tx.doc(LiveDoc, root.id);
+          if (live.run) throw Error('请先结束当前任务');
+          const latest = (await tx.scanEntries({ conversationId: root.id }, 1)).items[0];
+          if (!latest || String(latest.id) !== revision) throw Error('The chat has changed. Refresh it and try again.');
+          // A submission tracks delivery/settlement only. Its entry carries no model message.
+          const entry = await tx.appendEntry(root.id, { kind: 'agentgo.recovery', data: { mode, revision } });
+          const submission = await tx.createSubmission({ conversationId: root.id, requestId: recoveryRequestId(requestId), type: 'input', status: 'placed', entry: entry.id });
+          id = submission.id;
+          live.run = { taskId: await tx.createTask(GenerationTask, {}, { ownership: { kind: 'conversation' }, conversationId: root.id }), inputs: [id] };
+        }, context);
+        await reader.track(requestId);
+        await admitted();
+        const settled = await (await harness.submission(id, context)).wait(context);
+        await reader.track(requestId);
         state.messages = [...(await root.context(context)).messages];
         await publication;
         return settled;

@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
         bool rejected = false;
         while (Clock::now() < deadline) {
             auto state = session->drain();
-            if (state.phase == "auth" && state.message.find("认证失败") != std::string::npos) { rejected = true; break; }
+            if (state.phase == "auth" && state.message == "[AGENTGO_NATIVE:workspace_native_authentication_failed_check_the_username_credentials_and_authentication]") { rejected = true; break; }
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
         expect(rejected, "wrong password was not rejected");

@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 /** This value never crosses ArkWeb, the remote protocol, or public account state. */
 export interface OAuthCredential {
   access: string;
@@ -20,7 +21,7 @@ export function copyOAuthCredential(value: OAuthCredential): OAuthCredential {
     /[\u0000-\u0020\u007f]/.test(value.access + value.refresh) ||
     !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= 0 ||
     typeof value.accountId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(value.accountId)) {
-    throw new Error('登录凭据无效，请重新登录');
+    throw new Error(localized($r('app.string.agent_invalid_sign_in_credentials_sign_in_again_494')));
   }
   let registration: ChatGptRegistration | undefined;
   if (value.chatgpt) {
@@ -32,7 +33,7 @@ export function copyOAuthCredential(value: OAuthCredential): OAuthCredential {
       !Array.isArray(item.scopes) || item.scopes.length > 30 || !item.scopes.includes('chatgpt.tokens.use.direct') ||
       item.scopes.some((scope: string) => typeof scope !== 'string' || !/^[A-Za-z0-9._:-]{1,100}$/.test(scope)) ||
       !Array.isArray(item.modelIds) || !item.modelIds.length || item.modelIds.length > 200 ||
-      item.modelIds.some((id: string) => typeof id !== 'string' || !/^[A-Za-z0-9._:/-]{1,200}$/.test(id))) throw new Error('ChatGPT 注册信息无效，请重新登录');
+      item.modelIds.some((id: string) => typeof id !== 'string' || !/^[A-Za-z0-9._:/-]{1,200}$/.test(id))) throw new Error(localized($r('app.string.agent_invalid_chatgpt_registration_sign_in_again_495')));
     registration = { clientId: item.clientId, hostId: item.hostId, subject: item.subject, idToken: item.idToken, scopes: item.scopes.slice(), modelIds: item.modelIds.slice() };
   }
   return { access: value.access, refresh: value.refresh, expiresAt: value.expiresAt, accountId: value.accountId, chatgpt: registration };

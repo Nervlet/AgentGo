@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 export type CredentialKind = 'privateKey' | 'password' | 'apiKey' | 'pluginToken';
 export interface CredentialInfo {
   id: string;
@@ -30,7 +31,7 @@ export type CredentialReadInterruption = 'BACKGROUND' | 'INTERRUPTED';
 export class CredentialReadInterruptedError extends Error {
   code: CredentialReadInterruption;
   constructor(code: CredentialReadInterruption) {
-    super(code === 'BACKGROUND' ? '请返回 App 后连接' : '凭据读取已取消，请重试');
+    super(code === 'BACKGROUND' ? localized($r('app.string.settings_core_return_to_the_app_before_connecting_13')) : localized($r('app.string.settings_core_credential_reading_canceled_try_again_14')));
     this.name = 'CredentialReadInterruptedError'; this.code = code;
   }
 }

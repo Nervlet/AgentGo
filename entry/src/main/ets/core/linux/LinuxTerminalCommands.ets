@@ -1,15 +1,16 @@
+import { localized } from '../../shared/i18n/Localization';
 import { linuxQuote, linuxDirectory, LINUX_WORKSPACE_ENV } from './LinuxSandboxModels';
 
 export function terminalRecord(token: string): string {
-  if (!/^[a-zA-Z0-9-]{1,80}$/.test(token)) throw new Error('无效的终端标识');
+  if (!/^[a-zA-Z0-9-]{1,80}$/.test(token)) throw new Error(localized($r('app.string.workspace_invalid_terminal_identifier')));
   return '/run/agentgo-terminals/' + token;
 }
 function terminalDevice(slot: number): string {
-  if (!Number.isInteger(slot) || slot < 0 || slot >= 8) throw new Error('无效的终端编号');
+  if (!Number.isInteger(slot) || slot < 0 || slot >= 8) throw new Error(localized($r('app.string.workspace_invalid_terminal_number')));
   return '/dev/hvc' + slot;
 }
 export function terminalResizeCommand(slot: number, columns: number, rows: number): string {
-  if (!Number.isInteger(columns) || columns < 2 || columns > 1000 || !Number.isInteger(rows) || rows < 1 || rows > 1000) throw new Error('无效的终端尺寸');
+  if (!Number.isInteger(columns) || columns < 2 || columns > 1000 || !Number.isInteger(rows) || rows < 1 || rows > 1000) throw new Error(localized($r('app.string.workspace_invalid_terminal_dimensions')));
   return 'stty cols ' + columns + ' rows ' + rows + ' <' + terminalDevice(slot);
 }
 export function terminalStartCommand(token: string, slot: number, directory: string, columns: number, rows: number): string {

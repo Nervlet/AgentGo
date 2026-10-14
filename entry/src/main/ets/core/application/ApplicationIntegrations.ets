@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { DeviceMcpRuntime } from '../mcp/DeviceMcpRuntime';
 import { DeviceMcpDraft, DeviceMcpServer } from '../mcp/DeviceMcpModels';
 import { NetworkProxyMode } from '../network/NetworkProxyModels';
@@ -43,7 +44,7 @@ export class ApplicationIntegrations {
     if (name === 'configure_mcp_server') {
       const server = await ApplicationIntegrations.saveMcp(args.targetId!, { transport: args.transport!, command: args.command, argumentsJson: args.argumentsJson, id: args.serverId, name: args.name!, url: args.url!,
         enabled: args.enabled!, clearToken: args.clearToken, revision: args.expectedRevision });
-      return JSON.stringify({ saved: true, server: ApplicationIntegrations.publicMcp(server), message: '已保存；配置从所选设备的下一轮任务生效。' });
+      return JSON.stringify({ saved: true, server: ApplicationIntegrations.publicMcp(server), message: localized($r('app.string.application_saved_the_configuration_applies_from_the_next_task_on_the_selecte')) });
     }
     if (name === 'remove_mcp_server') {
       await ApplicationIntegrations.removeMcp(args.targetId!, args.serverId!, args.expectedRevision!);
@@ -53,11 +54,11 @@ export class ApplicationIntegrations {
       const plugins = await PluginService.list();
       if (args.targetId) {
         const available = plugins.filter((plugin) => plugin.targets.some((target) => target.targetId === args.targetId));
-        if (!available.length) throw new Error('找不到指定配置位置');
+        if (!available.length) throw new Error(localized($r('app.string.application_configuration_location_was_not_found')));
         return JSON.stringify(await Promise.all(available.map((plugin) => PluginService.get(plugin.id, args.targetId!))));
       }
       const targets: IntegrationTarget[] = plugins[0].targets.map((target): IntegrationTarget =>
-        ({ id: target.targetId, name: target.targetId === 'local' ? '此手机' : target.name }));
+        ({ id: target.targetId, name: target.targetId === 'local' ? localized($r('app.string.application_this_phone')) : target.name }));
       return JSON.stringify({ targets, plugins });
     }
     if (name === 'get_plugin_config') return JSON.stringify(await PluginService.get(args.pluginId!, args.targetId!));

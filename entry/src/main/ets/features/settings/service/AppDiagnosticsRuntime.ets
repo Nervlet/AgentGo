@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common, errorManager } from '@kit.AbilityKit';
 import { hiAppEvent } from '@kit.PerformanceAnalysisKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -41,7 +42,7 @@ export class AppDiagnosticsRuntime {
     AppDiagnosticsRuntime.publish(); AppDiagnosticsRuntime.observe();
   }
   static setEnabled(enabled: boolean): void {
-    if (!AppDiagnosticsRuntime.path || !AppDiagnosticsRuntime.readable) throw new Error('自动诊断记录无法读取，原文件已保留；暂未启用发送');
+    if (!AppDiagnosticsRuntime.path || !AppDiagnosticsRuntime.readable) throw new Error(localized($r('app.string.settings_cannot_read_automatic_diagnostics_the_original_file_is_preserved__67')));
     AppDiagnosticsRuntime.generation++;
     AppDiagnosticsRuntime.reporter.dispose(); AppDiagnosticsRuntime.reporter = new FeedbackReporter();
     AppDiagnosticsRuntime.stopObservers();
@@ -51,16 +52,20 @@ export class AppDiagnosticsRuntime {
     catch (_) {
       if (enabled) AppDiagnosticsRuntime.model = new DailyDiagnostics(JSON.parse(previous) as DailyDiagnosticState);
       AppDiagnosticsRuntime.publish(); AppDiagnosticsRuntime.observe();
-      throw new Error(enabled ? '自动诊断设置尚未保存，未启用发送' : '本次运行已停止自动诊断，但关闭设置未保存，请恢复存储后重试');
+      throw new Error(enabled ? localized($r('app.string.settings_automatic_diagnostics_settings_have_not_been_saved_sending_is_dis_68')) : localized($r('app.string.settings_automatic_diagnostics_stopped_for_this_run_but_the_setting_was_no_69')));
     }
     AppDiagnosticsRuntime.publish(); AppDiagnosticsRuntime.observe(); AppDiagnosticsRuntime.schedule();
   }
   private static publish(): void {
     const state = AppDiagnosticsRuntime.model.state;
     AppStorage.setOrCreate('appDailyDiagnosticsEnabled', state.enabled);
-    AppStorage.setOrCreate('appDailyDiagnosticsStatus', AppDiagnosticsRuntime.storageError ? '诊断记录暂时无法保存，不会自动发送' :
-      !state.enabled ? '已关闭，不采集或发送自动诊断' : state.outcome === 'sent' ? state.lastSlotDay >= diagnosticDay(Date.now()) ? '上一份日报已提交；当天不会创建第二份' : '上一份日报已提交；有新错误时按日发送' :
-      state.outcome === 'failed' ? state.pending ? '日报暂未送达，将限次重试；不影响正常使用' : '日报未能送达，已停止本份重试；不影响正常使用' : '仅在有错误时收集；次日前台联网后发送，每天最多一份');
+    AppStorage.setOrCreate('appDailyDiagnosticsStatus', AppDiagnosticsRuntime.statusText());
+  }
+  static statusText(): string {
+    const state = AppDiagnosticsRuntime.model.state;
+    return AppDiagnosticsRuntime.storageError ? localized($r('app.string.settings_diagnostics_cannot_be_saved_right_now_and_will_not_be_sent_automa_70')) :
+      !state.enabled ? localized($r('app.string.settings_off_automatic_diagnostics_are_neither_collected_nor_sent_71')) : state.outcome === 'sent' ? state.lastSlotDay >= diagnosticDay(Date.now()) ? localized($r('app.string.settings_the_previous_daily_report_was_submitted_no_second_report_will_be__72')) : localized($r('app.string.settings_the_previous_daily_report_was_submitted_new_errors_will_be_sent_i_73')) :
+      state.outcome === 'failed' ? state.pending ? localized($r('app.string.settings_the_daily_report_has_not_arrived_limited_retries_will_run_without_74')) : localized($r('app.string.settings_the_daily_report_could_not_be_delivered_retries_for_this_report_h_75')) : localized($r('app.string.settings_collected_only_when_errors_occur_sent_when_online_in_the_foregrou_76'));
   }
   private static flush(): void {
     if (AppDiagnosticsRuntime.saveTimer !== -1) clearTimeout(AppDiagnosticsRuntime.saveTimer);

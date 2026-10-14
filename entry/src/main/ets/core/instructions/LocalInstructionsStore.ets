@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -23,13 +24,13 @@ export class LocalInstructionsStore {
     let content: string;
     try {
       const stat = fileIo.statSync(file.fd);
-      if (!stat.isFile()) throw new MachineInstructionsError('NOT_A_FILE', '本机 AGENTS.md 不是普通文件');
-      if (stat.size > MAX_MACHINE_INSTRUCTIONS_BYTES) throw new MachineInstructionsError('TOO_LARGE', 'AGENTS.md 不能超过 128 KiB');
+      if (!stat.isFile()) throw new MachineInstructionsError('NOT_A_FILE', localized($r('app.string.settings_core_local_agents_md_is_not_a_regular_file_138')));
+      if (stat.size > MAX_MACHINE_INSTRUCTIONS_BYTES) throw new MachineInstructionsError('TOO_LARGE', localized($r('app.string.settings_core_agents_md_must_not_exceed_128_kib_139')));
       const bytes = new Uint8Array(stat.size + 1);
       const count = fileIo.readSync(file.fd, bytes.buffer);
-      if (count !== stat.size) throw new MachineInstructionsError('READ_CHANGED', '文件在读取期间发生变化，请重新读取');
+      if (count !== stat.size) throw new MachineInstructionsError('READ_CHANGED', localized($r('app.string.settings_core_file_changed_while_reading_reload_it_140')));
       try { content = new util.TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decodeToString(bytes.subarray(0, count)); }
-      catch (_) { throw new MachineInstructionsError('INVALID_CONTENT', 'AGENTS.md 不是有效的 UTF-8 文本'); }
+      catch (_) { throw new MachineInstructionsError('INVALID_CONTENT', localized($r('app.string.settings_core_agents_md_is_not_valid_utf_8_text_141'))); }
       instructionsContentBytes(content);
     } finally { fileIo.closeSync(file); }
     return { path: this.path, content, revision: await this.revision(content), exists: true };
@@ -38,7 +39,7 @@ export class LocalInstructionsStore {
     instructionsContentBytes(content); validateInstructionsRevision(expectedRevision);
     const revision = await this.revision(content);
     const current = await this.read();
-    if (current.revision !== expectedRevision) throw new MachineInstructionsError('CONFLICT', 'AGENTS.md 已在其他位置修改，请重新读取后合并；当前草稿已保留');
+    if (current.revision !== expectedRevision) throw new MachineInstructionsError('CONFLICT', localized($r('app.string.settings_core_agents_md_was_edited_elsewhere_reload_and_merge_your_draft_i_142')));
     writeSettingsFile(this.path, content);
     return { path: this.path, content, revision, exists: true };
   }

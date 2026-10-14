@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { SshExecChannel } from '../ssh/SshExecChannel';
@@ -37,11 +38,11 @@ export class NetworkProxyRemote {
     this.trust = new KnownHostsStore(context); this.progress = progress;
   }
   private channel(connection: ProxyConnection, onData: (data: string) => void): SshExecChannel {
-    if (this.closed) throw new Error('App 已关闭');
+    if (this.closed) throw new Error(localized($r('app.string.settings_core_app_closed_86')));
     const channel = new SshExecChannel(nativeSshDataTransport(), this.trust, CredentialRuntime.connections(),
       (state: SshConnectionState): void => {
         if (state.requiresInteraction && (state.phase === 'verify' || state.phase === 'auth')) {
-          connection.interactionMessage = '请先在工作台连接此机器，确认指纹并保存 SSH 凭据';
+          connection.interactionMessage = localized($r('app.string.settings_core_connect_this_machine_in_the_workbench_first_confirm_its_fing_87'));
           this.progress(connection.host.id, connection.interactionMessage);
           channel.close();
         } else if (state.phase === 'error' || state.phase === 'closed') {
@@ -70,17 +71,17 @@ export class NetworkProxyRemote {
     const ended = channel.done.then((result): AgentResult => {
       if (result.exitCode === REMOTE_INSTALLATION_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_INSTALLATION_MISSING_SENTINEL)
         throw new Error('PROXY_RUNTIME_MISSING');
-      throw new Error('远端管理通道已关闭');
+      throw new Error(localized($r('app.string.settings_core_remote_management_channel_closed_88')));
     });
     const hello = await Promise.race<AgentResult>([rpc.request('hello', { protocolVersion: 3 }), ended]);
-    if (hello.protocolVersion !== 3) throw new Error('远端协议不兼容');
+    if (hello.protocolVersion !== 3) throw new Error(localized($r('app.string.settings_core_remote_protocol_is_incompatible_89')));
     if (hello.version !== installation.version || hello.runtimeSha256 !== installation.sha256) {
-      if (!upgrade) throw new Error('远端组件升级未完成，请稍后重试');
+      if (!upgrade) throw new Error(localized($r('app.string.settings_core_remote_component_upgrade_incomplete_try_again_later_90')));
       await rpc.request('server.shutdownIfIdle', {}); this.closeConnection(connection);
       await new Promise<void>((resolve) => setTimeout(resolve, 300));
       return await this.attach(connection, installation, false);
     }
-    if (!hello.capabilities?.includes(this.capability)) throw new Error('远端组件不支持此操作，请更新后重试');
+    if (!hello.capabilities?.includes(this.capability)) throw new Error(localized($r('app.string.settings_core_the_remote_component_does_not_support_this_action_update_it__91')));
     connection.ready = true;
     const disconnected = (): void => { if (connection.channel === channel) this.closeConnection(connection); };
     channel.done.then(disconnected, disconnected);
@@ -94,8 +95,8 @@ export class NetworkProxyRemote {
     }
   }
   private async perform(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult> {
-    if (host.removed || this.closed) throw new Error('请选择可用的 SSH 机器');
-    if (!host.credentialId) throw new Error('请先为此机器保存 SSH 登录凭据');
+    if (host.removed || this.closed) throw new Error(localized($r('app.string.settings_core_select_an_available_ssh_machine_92')));
+    if (!host.credentialId) throw new Error(localized($r('app.string.settings_core_save_ssh_login_credentials_for_this_machine_first_93')));
     let connection = this.connections.get(host.id);
     if (connection && (connection.host.hostname !== host.hostname || connection.host.port !== host.port ||
       connection.host.username !== host.username || connection.host.credentialId !== host.credentialId)) {
@@ -128,7 +129,7 @@ export class NetworkProxyRemote {
       operation.finally(()=>{if(current.connecting===operation)current.connecting=undefined;}).catch(()=>{});
     }
     if(current.connecting)await current.connecting;
-    if (!current.rpc || !current.ready) throw new Error('远端管理尚未连接');
+    if (!current.rpc || !current.ready) throw new Error(localized($r('app.string.settings_core_remote_management_is_not_connected_94')));
     return await current.rpc.request(method, params, 90000);
   }
   dispose(): void {

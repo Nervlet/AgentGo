@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import native, { LinuxTerminalSnapshot } from 'libagentgo_linux.so';
 import { SshConnectionState } from '../ssh/SshConnectionState';
@@ -6,7 +7,7 @@ import { LinuxSandboxRuntime } from './LinuxSandboxRuntime';
 import { terminalStartCommand, terminalResizeCommand, terminalStopCommand, terminalStatusCommand, terminalRecord } from './LinuxTerminalCommands';
 
 class LinuxTerminal {
-  state: SshConnectionState = { phase: 'idle', message: '尚未启动', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  state: SshConnectionState = { phase: 'idle', message: localized($r('app.string.workspace_not_started_2')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   listeners: Set<TerminalListener> = new Set<TerminalListener>();
   history: string[] = [];
   size: number = 0;
@@ -58,7 +59,7 @@ export class LinuxTerminalManager {
     }
     value.state.generation++; const generation = value.state.generation;
     value.history = []; value.size = 0;
-    this.publish(value, 'connecting', '正在准备本机 Linux');
+    this.publish(value, 'connecting', localized($r('app.string.workspace_preparing_local_linux')));
     const launch = this.start(id, value, generation, directory);
     value.launch = launch;
     try { await launch; }
@@ -71,11 +72,11 @@ export class LinuxTerminalManager {
       await LinuxSandboxRuntime.service().prepare();
       if (value.state.generation !== generation) return;
       const slot = [0, 1, 2, 3, 4, 5, 6, 7].find((index: number): boolean => !this.slots.has(index));
-      if (slot === undefined) throw new Error('最多同时运行 8 个本机终端，请先关闭一个');
+      if (slot === undefined) throw new Error(localized($r('app.string.workspace_up_to_eight_local_terminals_can_run_at')));
       this.slots.add(slot); value.slot = slot; value.token = util.generateRandomUUID(false);
       value.handle = native.terminalOpen(LinuxSandboxRuntime.vm().terminalPath(slot));
       const result = await LinuxSandboxRuntime.vm().shell(terminalStartCommand(value.token, slot, directory, value.columns, value.rows));
-      if (result.exitCode !== 0) throw new Error('本机终端未能启动');
+      if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_local_terminal_could_not_start')));
       let accepted = false;
       for (let i = 0; i < 30 && value.state.generation === generation; i++) {
         const check = await LinuxSandboxRuntime.vm().shell('test -s ' + terminalRecord(value.token) + '/pid');
@@ -83,8 +84,8 @@ export class LinuxTerminalManager {
         await new Promise<void>((resolve): void => { setTimeout(resolve, 100); });
       }
       if (value.state.generation !== generation) return;
-      if (!accepted) throw new Error('本机终端启动未确认，请关闭后重试');
-      this.publish(value, 'ready', '本机 Linux');
+      if (!accepted) throw new Error(localized($r('app.string.workspace_local_terminal_startup_not_confirmed_close_it_and')));
+      this.publish(value, 'ready', localized($r('app.string.workspace_local_linux')));
       this.resize(id, value.columns, value.rows);
       if (this.timer === -1) this.timer = setInterval((): void => this.tick(), 40);
     } catch (error) {
@@ -97,7 +98,7 @@ export class LinuxTerminalManager {
     const available = LinuxSandboxRuntime.service().available();
     this.terminals.forEach((value: LinuxTerminal, id: string): void => {
       if (!value.handle || value.stopping || value.launch) return;
-      if (!available) { if (value.state.phase !== 'paused') this.publish(value, 'paused', '本机 Linux 已暂停'); return; }
+      if (!available) { if (value.state.phase !== 'paused') this.publish(value, 'paused', localized($r('app.string.workspace_local_linux_paused'))); return; }
       try {
         if (value.resizePending && value.resizeTimer === -1) this.resize(id, value.columns, value.rows);
         const frame: LinuxTerminalSnapshot = native.terminalPoll(value.handle);
@@ -106,8 +107,8 @@ export class LinuxTerminalManager {
           const output = new util.Base64Helper().encodeToStringSync(bytes);
           value.history.push(output); value.size += output.length;
           while (value.size > 1400000 && value.history.length > 1) value.size -= value.history.shift()!.length;
-          this.publish(value, 'ready', '本机 Linux', output);
-        } else if (value.state.phase === 'paused') this.publish(value, 'ready', '本机 Linux');
+          this.publish(value, 'ready', localized($r('app.string.workspace_local_linux')), output);
+        } else if (value.state.phase === 'paused') this.publish(value, 'ready', localized($r('app.string.workspace_local_linux')));
         if (frame.closed) this.disconnect(id);
       } catch (error) { this.disconnect(id); this.publish(value, 'error', (error as Error).message); }
     });
@@ -151,7 +152,7 @@ export class LinuxTerminalManager {
     if (value.token) {
       // Do not reuse a console if stopping its previous shell was not confirmed.
       const result = await LinuxSandboxRuntime.vm().shell(terminalStopCommand(value.token));
-      if (result.exitCode !== 0) throw new Error('终端停止未确认，请恢复本机 Linux 后重试');
+      if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_terminal_stop_not_confirmed_resume_local_linux_and')));
       value.token = '';
     }
     if (value.handle) { native.terminalClose(value.handle); value.handle = 0; }
@@ -159,11 +160,11 @@ export class LinuxTerminalManager {
   }
   disconnect(id: string): void {
     const value = this.terminals.get(id); if (!value || value.stopping) return;
-    value.state.generation++; this.publish(value, 'closing', '正在关闭本机终端');
+    value.state.generation++; this.publish(value, 'closing', localized($r('app.string.workspace_closing_local_terminal')));
     const stop = (async (): Promise<void> => {
       try {
         if (value.launch && (value.handle || value.token)) await value.launch;
-        await this.release(value); this.publish(value, 'closed', '终端已结束');
+        await this.release(value); this.publish(value, 'closed', localized($r('app.string.workspace_terminal_ended')));
         LinuxSandboxRuntime.retain('terminal-' + id, false);
       } catch (error) { this.publish(value, 'error', (error as Error).message); }
     })();
@@ -173,7 +174,7 @@ export class LinuxTerminalManager {
   async close(id: string): Promise<void> {
     const value = this.terminals.get(id); if (!value) return;
     this.disconnect(id); if (value.stopping) await value.stopping;
-    if (value.handle || value.token) throw new Error('终端仍未关闭，请启用本机 Linux 后重试');
+    if (value.handle || value.token) throw new Error(localized($r('app.string.workspace_the_terminal_is_still_open_enable_local_linux')));
     this.terminals.delete(id);
   }
 }

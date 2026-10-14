@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ToolDiffView } from './ToolDiffView';
 import { presentToolDiff, ToolDiffChunk } from '../model/ToolDiffPresentation';
@@ -8,8 +9,14 @@ import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
 /** Detail pages are disposable UI state. The complete value stays in Pi's session file. */
 @Component
 export struct ConversationDetail {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @ObjectLink block: ChatContentBlockState;
-  onRead: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  onRead: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
   onBeforeResize: () => void = () => {};
   onContentChanged: () => void = () => {};
   @State private field: string = 'output';
@@ -71,19 +78,19 @@ export struct ConversationDetail {
     Column({ space: ComponentMetrics.spaceSm }) {
       if (this.block.type === 'toolCall') {
         Row() {
-          this.fieldButton('输入', 'input')
-          this.fieldButton('输出', 'output')
-          if (this.block.diff) this.fieldButton('文件差异', 'diff')
+          this.fieldButton(this.localized($r('app.string.chat_input')), 'input')
+          this.fieldButton(this.localized($r('app.string.chat_output')), 'output')
+          if (this.block.diff) this.fieldButton(this.localized($r('app.string.chat_file_diff')), 'diff')
         }.width('100%')
       }
       if (this.busy) LoadingProgress().width(ComponentMetrics.iconAction).height(ComponentMetrics.iconAction)
       if (this.error) {
         Text(this.error).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color'))
-        Button('重新加载', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
+        Button(this.localized($r('app.string.chat_reload')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
           .fontColor($r('app.color.text_secondary')).onClick(() => this.load(this.requestedOffset, this.requestedDirection))
       } else if (this.imageSource) {
         Image(this.imageSource).width('100%').constraintSize({ maxHeight: 360 }).objectFit(ImageFit.Contain)
-          .accessibilityText('会话中的图片')
+          .accessibilityText(this.localized($r('app.string.chat_image_in_chat')))
       } else if (this.diffChunks.length > 0) {
         Text(this.diffPath).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
         ForEach(this.diffChunks, (chunk: ToolDiffChunk) => { ToolDiffView({ chunk }) }, (chunk: ToolDiffChunk) => chunk.id)
@@ -92,12 +99,12 @@ export struct ConversationDetail {
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
           .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
-      } else if (!this.busy) Text('没有文本内容').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+      } else if (!this.busy) Text($r('app.string.chat_no_text_content')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       if (this.pageOffset > 0 || this.hasMore) {
         Row() {
-          Button('上一段', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1).backgroundColor(Color.Transparent)
+          Button(this.localized($r('app.string.chat_previous_section')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_secondary')).enabled(!this.busy && this.pageOffset > 0).onClick(() => this.previous())
-          Button('下一段', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1).backgroundColor(Color.Transparent)
+          Button(this.localized($r('app.string.chat_next_section')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_secondary')).enabled(!this.busy && this.hasMore).onClick(() => this.next())
         }.width('100%')
       }

@@ -1,3 +1,4 @@
+import { localized, localizationLocale } from '../../../shared/i18n/Localization';
 import { ToolDiffChunk, ToolDiffPresentation, presentToolDiff, toolDiffNotice } from './ToolDiffPresentation';
 import { parseMarkdown } from '../../../vendor/chat-markdown/index';
 import { ChatMessageState, ChatContentBlockState, MarkdownBlockState, updateMarkdownBlocks, assistantReplyText } from './MarkdownPresentation';
@@ -22,6 +23,7 @@ export class ConversationListRow {
 }
 
 class ParsedToolDiff {
+  language: string = '';
   source: string = '';
   truncated: boolean = false;
   presentation: ToolDiffPresentation = { chunks: [], truncated: false, parsed: false };
@@ -85,8 +87,9 @@ export class ConversationListData implements IDataSource {
   private diff(content: ChatContentBlockState): ToolDiffPresentation {
     let parsed = this.diffs.get(content.id);
     if (!parsed) { parsed = new ParsedToolDiff(); this.diffs.set(content.id, parsed); }
-    if (content.diff && (parsed.source !== content.diff.patch || parsed.truncated !== content.diff.truncated)) {
+    if (content.diff && (parsed.source !== content.diff.patch || parsed.truncated !== content.diff.truncated || parsed.language !== localizationLocale())) {
       parsed.source = content.diff.patch; parsed.truncated = content.diff.truncated;
+      parsed.language = localizationLocale();
       parsed.presentation = presentToolDiff(content.diff, content.id + ':');
     }
     return parsed.presentation;
@@ -130,22 +133,22 @@ export class ConversationListData implements IDataSource {
         if (content.expanded && content.type === 'toolCall') {
           if (content.diff) {
             const diff = this.diff(content);
-            add(content.id + ':diff-path', 'toolNote', message, content, undefined, inset, (diff.truncated ? (content.diff.patch.trim() ? '部分差异 · ' : '差异预览不可用 · ') : '') + content.diff.path);
+            add(content.id + ':diff-path', 'toolNote', message, content, undefined, inset, (diff.truncated ? (content.diff.patch.trim() ? localized($r('app.string.chat_partial_diff')) : localized($r('app.string.chat_diff_preview_unavailable'))) : '') + content.diff.path);
             diff.chunks.forEach((chunk: ToolDiffChunk) => {
               add(content.id + ':diff:' + chunk.id, 'toolDiff', message, content, undefined, inset, '', chunk);
             });
             const notice = toolDiffNotice(content.diff, content.status, diff.truncated);
             if (notice) add(content.id + ':diff-notice', 'toolNote', message, content, undefined, inset, notice);
             if (content.status === 'failed' && content.output)
-              add(content.id + ':output', 'toolText', message, content, undefined, inset, '执行错误\n' + content.output);
+              add(content.id + ':output', 'toolText', message, content, undefined, inset, localized($r('app.string.chat_execution_error_n')) + content.output);
           } else {
             if (content.toolName === 'write' || content.toolName === 'edit') {
               const notice = toolDiffNotice(undefined, content.status);
               if (notice) add(content.id + ':diff-notice', 'toolNote', message, content, undefined, inset, notice);
             }
-            if (content.input) add(content.id + ':input', 'toolText', message, content, undefined, inset, '输入\n' + content.input);
-            if (content.output) add(content.id + ':output', 'toolText', message, content, undefined, inset, '输出预览\n' + content.output);
-            else if (content.status !== 'running') add(content.id + ':empty', 'toolText', message, content, undefined, inset, '没有文本输出');
+            if (content.input) add(content.id + ':input', 'toolText', message, content, undefined, inset, localized($r('app.string.chat_input_n')) + content.input);
+            if (content.output) add(content.id + ':output', 'toolText', message, content, undefined, inset, localized($r('app.string.chat_output_preview_n')) + content.output);
+            else if (content.status !== 'running') add(content.id + ':empty', 'toolText', message, content, undefined, inset, localized($r('app.string.chat_no_text_output')));
           }
         }
       }
@@ -173,7 +176,7 @@ export class ConversationListData implements IDataSource {
         message.blocks.forEach((content: ChatContentBlockState) => addContent(message, content, false));
         if (message.error) add(message.id + ':error', 'error', message, undefined, undefined, false, message.error);
         else if (message.status === 'interrupted' && message.id !== recoveryMessageId)
-          add(message.id + ':interrupted', 'notice', message, undefined, undefined, false, '本轮已中断');
+          add(message.id + ':interrupted', 'notice', message, undefined, undefined, false, localized($r('app.string.chat_this_turn_was_interrupted')));
         if (assistantReplyText(message).trim()) add(message.id + ':reply-actions', 'replyActions', message);
       }
       // A stop before the first reply, or during tool use, still belongs to this turn's tail.

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { authentication } from '@kit.AccountKit';
 import { iap } from '@kit.IAPKit';
@@ -28,7 +29,7 @@ export class MembershipSecureStorage implements MembershipStorage {
   async save(session: MembershipCache): Promise<void> {
     const sealed = await this.cipher.seal('membership-session', JSON.stringify(session));
     await this.storage.write([{ nonce: sealed.nonce, ciphertext: sealed.ciphertext,
-      info: { id: 'membership-session', name: '本机会员记录', kind: 'pluginToken', algorithm: '', fingerprint: '', publicKey: '', encryptedKey: false, createdAt: Date.now() } }]);
+      info: { id: 'membership-session', name: localized($r('app.string.settings_core_local_membership_records_217')), kind: 'pluginToken', algorithm: '', fingerprint: '', publicKey: '', encryptedKey: false, createdAt: Date.now() } }]);
   }
 }
 
@@ -38,38 +39,38 @@ export class HuaweiMembershipPlatform implements MembershipPlatform {
   constructor(context: common.UIAbilityContext, sandboxOnly: boolean = false) { this.context = context; this.sandboxOnly = sandboxOnly; }
   private async checkSandbox(): Promise<void> {
     if (this.sandboxOnly && deviceInfo.sdkApiVersion < 23) {
-      throw new MembershipFailure('SANDBOX_UNSUPPORTED', '此沙盒联调版本需要 HarmonyOS 6.1（API 23）及以上版本');
+      throw new MembershipFailure('SANDBOX_UNSUPPORTED', localized($r('app.string.settings_core_this_sandbox_build_requires_harmonyos_6_1_api_23_or_later_218')));
     }
     if (deviceInfo.sdkApiVersion >= 23) {
       const sandbox = await iap.isSandboxActivated(this.context);
       if (this.sandboxOnly && !sandbox) {
-        throw new MembershipFailure('SANDBOX_REQUIRED', '此版本仅用于沙盒测试，请先将当前华为账号添加到 AGC 沙盒测试账号');
+        throw new MembershipFailure('SANDBOX_REQUIRED', localized($r('app.string.settings_core_this_build_is_for_sandbox_testing_only_add_the_current_huawe_219')));
       }
       if (!this.sandboxOnly && sandbox) {
-        throw new MembershipFailure('PRODUCTION_REQUIRED', '当前支付环境为沙盒，请使用 AgentGo Dev 测试；正式支付需使用正式签名与生产环境');
+        throw new MembershipFailure('PRODUCTION_REQUIRED', localized($r('app.string.settings_core_the_payment_environment_is_sandbox_use_agentgo_dev_for_testi_220')));
       }
     }
   }
   private failure(error: BusinessError): Error {
     if (error instanceof MembershipFailure) return error;
-    if (error.code === 1001502001 || error.code === 1001860050) return new MembershipFailure('NO_ACCOUNT', '请先在系统设置中登录华为账号，再恢复购买');
-    if (error.code === 1001860058) return new Error('当前华为账号尚未加入 AGC 沙盒测试账号，请配置后重试');
-    if (error.code === 1001860057) return new Error('沙盒测试需要使用调试签名的安装包');
-    if (error.code === 1001502012 || error.code === iap.IAPErrorCode.USER_CANCELED) return new MembershipFailure('CANCELLED', '已取消');
-    if (error.code === iap.IAPErrorCode.ACCOUNT_TERRITORY_NOT_SUPPORTED) return new MembershipFailure('UNSUPPORTED_REGION', '当前华为账号所在地区暂不支持购买');
-    if (error.code === iap.IAPErrorCode.PURCHASE_NOT_PAID) return new Error('订单尚未完成付款，可稍后点击“恢复购买”');
-    if (error.code === 1001502003) return new Error('华为登录配置校验失败（1001502003），请核对应用 Client ID、签名 Profile 和登录参数');
-    if (error.code === iap.IAPErrorCode.APP_NOT_AUTHORIZED) return new Error('应用内购买未获华为授权（1001860002），请检查 AGC 数字商品服务与签名配置');
-    if (error.code === 1001502002) return new Error('应用尚未获得华为账号登录授权（1001502002）');
-    if (error.code === 1001500001) return new Error('华为登录签名校验失败（1001500001），请检查 AGC 证书指纹配置');
-    return new Error('华为服务暂未完成操作（' + error.code.toString() + '），请稍后重试或恢复购买');
+    if (error.code === 1001502001 || error.code === 1001860050) return new MembershipFailure('NO_ACCOUNT', localized($r('app.string.settings_core_sign_in_to_your_huawei_account_in_system_settings_before_res_221')));
+    if (error.code === 1001860058) return new Error(localized($r('app.string.settings_core_the_current_huawei_account_is_not_an_agc_sandbox_test_accoun_222')));
+    if (error.code === 1001860057) return new Error(localized($r('app.string.settings_core_sandbox_testing_requires_a_debug_signed_package_223')));
+    if (error.code === 1001502012 || error.code === iap.IAPErrorCode.USER_CANCELED) return new MembershipFailure('CANCELLED', localized($r('app.string.settings_core_canceled_193')));
+    if (error.code === iap.IAPErrorCode.ACCOUNT_TERRITORY_NOT_SUPPORTED) return new MembershipFailure('UNSUPPORTED_REGION', localized($r('app.string.settings_core_purchases_are_unavailable_in_the_current_huawei_account_regi_224')));
+    if (error.code === iap.IAPErrorCode.PURCHASE_NOT_PAID) return new Error(localized($r('app.string.settings_core_payment_is_incomplete_select_restore_purchases_later_225')));
+    if (error.code === 1001502003) return new Error(localized($r('app.string.settings_core_huawei_sign_in_configuration_verification_failed_1001502003__226')));
+    if (error.code === iap.IAPErrorCode.APP_NOT_AUTHORIZED) return new Error(localized($r('app.string.settings_core_in_app_purchases_are_not_authorized_by_huawei_1001860002_che_227')));
+    if (error.code === 1001502002) return new Error(localized($r('app.string.settings_core_the_app_is_not_authorized_for_huawei_account_sign_in_1001502_228')));
+    if (error.code === 1001500001) return new Error(localized($r('app.string.settings_core_huawei_sign_in_signature_verification_failed_1001500001_chec_229')));
+    return new Error(localized($r('app.string.settings_huawei_service_error'), error.code.toString()));
   }
   async account(): Promise<string> {
     const request = new authentication.HuaweiIDProvider().createLoginWithHuaweiIDRequest();
     request.forceLogin = false; request.state = util.generateRandomUUID();
     try {
       const response = await new authentication.AuthenticationController(this.context).executeRequest(request) as authentication.LoginWithHuaweiIDResponse;
-      if (response.state !== request.state || !response.data?.openID) throw new MembershipFailure('INVALID_LOGIN', '登录结果无效，请重试');
+      if (response.state !== request.state || !response.data?.openID) throw new MembershipFailure('INVALID_LOGIN', localized($r('app.string.settings_core_invalid_sign_in_result_try_again_232')));
       return response.data.openID;
     } catch (error) { if (error instanceof MembershipFailure) throw error; throw this.failure(error as BusinessError); }
   }
@@ -86,7 +87,7 @@ export class HuaweiMembershipPlatform implements MembershipPlatform {
       return plans.map((plan: MembershipPlan): MembershipPlan => {
         const product = products.find((item: iap.Product): boolean => item.id === plan.productId && item.type === plan.type);
         return { id: plan.id, productId: plan.productId, type: plan.type, name: plan.name, price: product?.price ?? plan.price,
-          period: plan.period, renewal: plan.type === 3 ? '到期不自动续费' : plan.period + '自动续费 ' + (product?.price ?? plan.price) + '，可随时取消',
+          period: plan.period, renewal: plan.type === 3 ? localized($r('app.string.settings_core_does_not_renew_automatically_233')) : localized($r('app.string.settings_renewal_price'), plan.period, product?.price ?? plan.price),
           available: !!product && (product.status === undefined || product.status === iap.ProductStatus.VALID) };
       });
     } catch (error) { throw this.failure(error as BusinessError); }
@@ -112,7 +113,7 @@ export class HuaweiMembershipPlatform implements MembershipPlatform {
         // Native IAP can omit the receipt list when this page has no purchases.
         for (const receipt of result.purchaseDataList ?? []) await onReceipt(receipt);
         if (!result.continuationToken) break;
-        if (seen.has(result.continuationToken) || page === 99) throw new Error('购买记录尚未同步完成，请稍后重试');
+        if (seen.has(result.continuationToken) || page === 99) throw new Error(localized($r('app.string.settings_core_purchase_records_have_not_finished_syncing_try_again_later_236')));
         cursor = result.continuationToken; seen.add(cursor);
       }
     }

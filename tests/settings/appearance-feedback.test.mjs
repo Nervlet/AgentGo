@@ -2,7 +2,7 @@ import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -151,7 +151,7 @@ function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
     async mailAttachments(images) { return behavior.attachments(images); }
   }
   const result = { exports: {} };
-  runInNewContext(compiled, { exports: result.exports, Date, AppStorage: { get: key => storage.get(key) }, setTimeout: callback => { const id = ++nextTimer; timers.set(id, callback); return id; },
+  runEts(compiled, { exports: result.exports, Date, AppStorage: { get: key => storage.get(key) }, setTimeout: callback => { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout: id => timers.delete(id), require(name) {
       if (name === '../model/FeedbackDraft') return feedback;
       if (name === '../model/FeedbackContact') return contact;
@@ -182,7 +182,13 @@ test('automatic diagnostic consent is separate from mail drafts and failed setti
   assert.equal(h.page.automaticDiagnostics, true); assert.equal(h.page.automaticError, 'settings unavailable');
   h.behavior.automaticFailure = false; h.page.setAutomaticDiagnostics(false); assert.equal(h.page.automaticDiagnostics, false);
   h.page.aboutToDisappear(); assert.equal(h.saved().message, 'my draft');
-  assert.match(source, /feedback-automatic-diagnostics/); assert.match(source, /PostHog 欧洲区/);
+  assert.match(source, /feedback-automatic-diagnostics/);
+  const privacyResource = 'settings_off_by_default_when_enabled_error_codes_stages_counts_versions_an_453';
+  assert.ok(source.includes(privacyResource), 'the consent explanation must be shown with the toggle');
+  for (const [locale, expected] of [['zh_CN', /PostHog 欧洲区/], ['en_US', /PostHog in Europe/]]) {
+    const resources = JSON.parse(readFileSync(new URL(`../../entry/src/main/resources/${locale}/element/settings_strings.json`, import.meta.url), 'utf8'));
+    assert.match(resources.string.find(item => item.name === privacyResource).value, expected);
+  }
 });
 
 test('feedback edits debounce to one write, and leaving flushes the latest local draft', () => {

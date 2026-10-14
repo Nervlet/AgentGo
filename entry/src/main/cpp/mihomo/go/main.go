@@ -56,16 +56,16 @@ type startConfig struct {
 func installSystemRoots(directory string) error {
 	if directory == "" {
 		if platformTarget == "ohos" {
-			return errors.New("无法获取系统 CA 证书目录")
+			return errors.New("AGENTGO_PROXY_CA_PATH_UNAVAILABLE")
 		}
 		return nil // Host integration tests use the host system certificate store.
 	}
 	if !filepath.IsAbs(directory) || strings.ContainsRune(directory, '\x00') {
-		return errors.New("系统 CA 证书目录无效")
+		return errors.New("AGENTGO_PROXY_CA_PATH_INVALID")
 	}
 	entries, err := os.ReadDir(directory)
 	if err != nil || len(entries) > 4096 {
-		return errors.New("无法读取系统 CA 证书目录")
+		return errors.New("AGENTGO_PROXY_CA_READ_FAILED")
 	}
 	certificates := make([][]byte, 0, len(entries))
 	pool := x509.NewCertPool()
@@ -90,14 +90,14 @@ func installSystemRoots(directory string) error {
 		}
 	}
 	if len(certificates) == 0 {
-		return errors.New("系统 CA 证书目录没有可用证书")
+		return errors.New("AGENTGO_PROXY_CA_EMPTY")
 	}
 	ca.DisableSystemCa = true
 	ca.DisableEmbedCa = true
 	ca.ResetCertificate()
 	for _, certificate := range certificates {
 		if ca.AddCertificate(string(certificate)) != nil {
-			return errors.New("无法加载系统 CA 证书")
+			return errors.New("AGENTGO_PROXY_CA_LOAD_FAILED")
 		}
 	}
 	return nil
@@ -182,13 +182,13 @@ func validateFields(value any, depth int) bool {
 }
 func parseNodes(content string) (*nodeSet, error) {
 	if len(content) == 0 || len(content) > maxSubscription {
-		return nil, errors.New("请填写配置内容，大小不超过 512 KiB")
+		return nil, errors.New("AGENTGO_PROXY_CONFIG_CONTENT")
 	}
 	var document struct {
 		Proxies []map[string]any `yaml:"proxies"`
 	}
 	if yaml.Unmarshal([]byte(content), &document) != nil || len(document.Proxies) == 0 || len(document.Proxies) > 1000 {
-		return nil, errors.New("配置需要包含 1 至 1000 条可用线路")
+		return nil, errors.New("AGENTGO_PROXY_NODE_COUNT")
 	}
 	set := &nodeSet{nodes: make(map[string]MC.Proxy), info: []nodeInfo{}}
 	failed := true
@@ -204,20 +204,20 @@ func parseNodes(content string) (*nodeSet, error) {
 		host, _ := node["server"].(string)
 		port, portOK := node["port"].(int)
 		if !textSafe(name) || name == "DIRECT" || name == "REJECT" || name == "GLOBAL" || name == "AgentGo" || set.nodes[name] != nil {
-			return nil, errors.New("订阅存在无效、重复或保留的线路名称")
+			return nil, errors.New("AGENTGO_PROXY_NODE_NAME")
 		}
 		if !allowed[kind] {
-			return nil, errors.New("本机订阅包含暂不支持的线路类型")
+			return nil, errors.New("AGENTGO_PROXY_NODE_TYPE")
 		}
 		if host == "" || len(host) > 253 || strings.ContainsAny(host, " /\\\t\r\n\x00") || !portOK || port < 1 || port > 65535 {
-			return nil, errors.New("订阅线路服务器或端口无效")
+			return nil, errors.New("AGENTGO_PROXY_NODE_ADDRESS")
 		}
 		if !validateFields(node, 0) {
-			return nil, errors.New("订阅线路含有不支持的本地插件或文件配置")
+			return nil, errors.New("AGENTGO_PROXY_NODE_EXTENSION")
 		}
 		proxy, err := adapter.ParseProxy(node)
 		if err != nil {
-			return nil, errors.New("订阅线路参数无效，请检查订阅格式")
+			return nil, errors.New("AGENTGO_PROXY_NODE_PARAMETERS")
 		}
 		set.nodes[name] = proxy
 		set.info = append(set.info, nodeInfo{name, kind, -1})
@@ -228,7 +228,7 @@ func parseNodes(content string) (*nodeSet, error) {
 func token() (string, error) {
 	data := make([]byte, 24)
 	if _, err := rand.Read(data); err != nil {
-		return "", errors.New("无法生成代理认证信息")
+		return "", errors.New("AGENTGO_PROXY_AUTH_GENERATION")
 	}
 	return hex.EncodeToString(data), nil
 }
@@ -250,7 +250,7 @@ func (m *manager) start(raw string) (snapshot, error) {
 	defer m.control.Unlock()
 	var cfg startConfig
 	if len(raw) > 6*maxSubscription+16384 || json.Unmarshal([]byte(raw), &cfg) != nil || (cfg.Mode != "rule" && cfg.Mode != "global") {
-		return snapshot{}, errors.New("代理配置无效")
+		return snapshot{}, errors.New("AGENTGO_PROXY_CONFIG_INVALID")
 	}
 	if err := installSystemRoots(cfg.CADirectory); err != nil {
 		return snapshot{}, err
@@ -281,7 +281,7 @@ func (m *manager) start(raw string) (snapshot, error) {
 		if e != nil {
 			m.mu.Unlock()
 			set.close()
-			return snapshot{}, errors.New("无法启动本机代理监听")
+			return snapshot{}, errors.New("AGENTGO_PROXY_LISTENER_FAILED")
 		}
 		m.username = username
 		m.password = password
@@ -333,7 +333,7 @@ func (m *manager) selectNode(name string) (snapshot, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.set == nil || m.set.nodes[name] == nil {
-		return snapshot{}, errors.New("所选线路不在当前订阅中")
+		return snapshot{}, errors.New("AGENTGO_PROXY_NODE_MISSING")
 	}
 	m.selected = name
 	return m.snapshotLocked(false), nil
@@ -499,13 +499,13 @@ func (m *manager) serveHTTP(writer http.ResponseWriter, request *http.Request) {
 func (m *manager) test(name, target string) (any, error) {
 	parsed, err := url.Parse(target)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
-		return nil, errors.New("测试地址必须是 HTTPS")
+		return nil, errors.New("AGENTGO_PROXY_TEST_URL")
 	}
 	m.mu.Lock()
 	set := m.set
 	if set == nil || set.nodes[name] == nil {
 		m.mu.Unlock()
-		return nil, errors.New("所选线路不在当前订阅中")
+		return nil, errors.New("AGENTGO_PROXY_NODE_MISSING")
 	}
 	proxy := set.nodes[name]
 	set.refs.Add(1)
@@ -543,7 +543,7 @@ func (m *manager) test(name, target string) (any, error) {
 func dispatch(operation, first, second string) (result string) {
 	defer func() {
 		if recover() != nil {
-			result = "__ERROR__:代理内核无法处理当前配置"
+			result = "__ERROR__:AGENTGO_PROXY_CORE_CONFIG"
 		}
 	}()
 	ML.SetLevel(ML.SILENT)
@@ -561,14 +561,14 @@ func dispatch(operation, first, second string) (result string) {
 	case "test":
 		value, err = runtimeProxy.test(first, second)
 	default:
-		err = errors.New("未知代理操作")
+		err = errors.New("AGENTGO_PROXY_UNKNOWN_ACTION")
 	}
 	if err != nil {
 		return "__ERROR__:" + err.Error()
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return "__ERROR__:代理状态序列化失败"
+		return "__ERROR__:AGENTGO_PROXY_STATUS_ENCODING"
 	}
 	return string(encoded)
 }

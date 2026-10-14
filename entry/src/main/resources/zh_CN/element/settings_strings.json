@@ -1,0 +1,3808 @@
+{
+  "string": [
+    {
+      "name": "settings_getting_verification_code_0",
+      "value": "正在获取验证码"
+    },
+    {
+      "name": "settings_waiting_for_browser_authorization_1",
+      "value": "等待浏览器授权"
+    },
+    {
+      "name": "settings_saving_authorization_2",
+      "value": "正在保存授权"
+    },
+    {
+      "name": "settings_signed_in_to_chatgpt_3",
+      "value": "已登录 ChatGPT"
+    },
+    {
+      "name": "settings_verification_code_expired_4",
+      "value": "验证码已过期"
+    },
+    {
+      "name": "settings_sign_in_canceled_5",
+      "value": "登录已取消"
+    },
+    {
+      "name": "settings_sign_in_incomplete_6",
+      "value": "登录未完成"
+    },
+    {
+      "name": "settings_sign_in_to_your_chatgpt_account_7",
+      "value": "登录你的 ChatGPT 账号"
+    },
+    {
+      "name": "settings_cannot_read_automatic_diagnostics_the_original_file_has_been_pres_8",
+      "value": "自动诊断记录无法读取，原文件已保留"
+    },
+    {
+      "name": "settings_report_a_complaint_9",
+      "value": "投诉举报"
+    },
+    {
+      "name": "settings_personal_information_request_10",
+      "value": "个人信息请求"
+    },
+    {
+      "name": "settings_security_issue_11",
+      "value": "安全问题"
+    },
+    {
+      "name": "settings_feature_suggestion_12",
+      "value": "功能建议"
+    },
+    {
+      "name": "settings_user_experience_13",
+      "value": "使用体验"
+    },
+    {
+      "name": "settings_report_an_issue_14",
+      "value": "问题反馈"
+    },
+    {
+      "name": "settings_describe_the_issue_or_complaint_15",
+      "value": "请填写需要反馈或投诉的具体事项"
+    },
+    {
+      "name": "settings_type_16",
+      "value": "类型："
+    },
+    {
+      "name": "settings_app_version_17",
+      "value": "应用版本："
+    },
+    {
+      "name": "settings_reply_via_18",
+      "value": "回复方式："
+    },
+    {
+      "name": "settings_please_reply_to_this_email_19",
+      "value": "请回复本邮件"
+    },
+    {
+      "name": "settings_selected_screenshots_20",
+      "value": "所选截图："
+    },
+    {
+      "name": "settings_diagnostic_summary_attached_by_the_user_21",
+      "value": "诊断摘要（用户已选择附带）："
+    },
+    {
+      "name": "settings_to_22",
+      "value": "收件人："
+    },
+    {
+      "name": "settings_subject_23",
+      "value": "\r\n主题："
+    },
+    {
+      "name": "settings_on_device_agent_24",
+      "value": "手机 Agent"
+    },
+    {
+      "name": "settings_remote_agent_25",
+      "value": "远程 Agent"
+    },
+    {
+      "name": "settings_chat_history_26",
+      "value": "聊天记录"
+    },
+    {
+      "name": "settings_detailed_service_response_omitted_27",
+      "value": "服务返回的详细内容已省略"
+    },
+    {
+      "name": "settings_credentials_hidden_28",
+      "value": "[凭据已隐藏]"
+    },
+    {
+      "name": "settings_request_content_omitted_29",
+      "value": "[请求内容已省略]"
+    },
+    {
+      "name": "settings_bearer_credentials_hidden_30",
+      "value": "Bearer [凭据已隐藏]"
+    },
+    {
+      "name": "settings_address_hidden_31",
+      "value": "[地址已隐藏]"
+    },
+    {
+      "name": "settings_email_hidden_32",
+      "value": "[邮箱已隐藏]"
+    },
+    {
+      "name": "settings_path_hidden_33",
+      "value": "[路径已隐藏]"
+    },
+    {
+      "name": "settings_identifier_hidden_34",
+      "value": "[标识已隐藏]"
+    },
+    {
+      "name": "settings_execution_failed_no_displayable_error_details_were_provided_35",
+      "value": "执行失败，未提供可显示的错误详情"
+    },
+    {
+      "name": "settings_authentication_or_permissions_36",
+      "value": "认证或权限"
+    },
+    {
+      "name": "settings_quota_or_rate_limit_37",
+      "value": "配额或限流"
+    },
+    {
+      "name": "settings_request_timeout_38",
+      "value": "请求超时"
+    },
+    {
+      "name": "settings_network_or_connection_39",
+      "value": "网络或连接"
+    },
+    {
+      "name": "settings_context_length_40",
+      "value": "上下文长度"
+    },
+    {
+      "name": "settings_storage_or_read_access_41",
+      "value": "存储或读取"
+    },
+    {
+      "name": "settings_execution_failed_42",
+      "value": "执行失败"
+    },
+    {
+      "name": "settings_no_public_error_code_provided_43",
+      "value": "未提供可公开错误码"
+    },
+    {
+      "name": "settings_personal_44",
+      "value": "个人"
+    },
+    {
+      "name": "settings_account_membership_45",
+      "value": "账号与会员"
+    },
+    {
+      "name": "settings_huawei_account_free_trial_and_subscription_46",
+      "value": "华为账号、免费试用与订阅"
+    },
+    {
+      "name": "settings_connections_47",
+      "value": "连接"
+    },
+    {
+      "name": "settings_ssh_connections_48",
+      "value": "SSH 连接"
+    },
+    {
+      "name": "settings_remote_machines_and_connection_methods_49",
+      "value": "远程机器与连接方式"
+    },
+    {
+      "name": "settings_keys_passwords_50",
+      "value": "密钥与密码"
+    },
+    {
+      "name": "settings_securely_save_and_reuse_ssh_credentials_51",
+      "value": "安全保存和复用 SSH 登录凭据"
+    },
+    {
+      "name": "settings_model_services_52",
+      "value": "模型服务"
+    },
+    {
+      "name": "settings_api_keys_and_chatgpt_authorization_53",
+      "value": "API Key 与 ChatGPT 账号授权"
+    },
+    {
+      "name": "settings_manage_general_instructions_for_this_device_and_ssh_machines_54",
+      "value": "管理本机和 SSH 机器的通用指令"
+    },
+    {
+      "name": "settings_mcp_services_55",
+      "value": "MCP 服务"
+    },
+    {
+      "name": "settings_connect_external_tools_for_on_demand_discovery_and_use_56",
+      "value": "连接外部工具，按需发现和调用"
+    },
+    {
+      "name": "settings_plugins_57",
+      "value": "插件"
+    },
+    {
+      "name": "settings_network_acceleration_and_optional_extensions_58",
+      "value": "网络加速与可选扩展"
+    },
+    {
+      "name": "settings_application_group",
+      "value": "应用"
+    },
+    {
+      "name": "settings_app_appearance_60",
+      "value": "外观"
+    },
+    {
+      "name": "settings_theme_interface_scale_and_terminal_fonts_61",
+      "value": "主题、界面缩放与终端字体"
+    },
+    {
+      "name": "settings_task_cards_62",
+      "value": "任务卡片"
+    },
+    {
+      "name": "settings_view_session_progress_on_your_home_screen_63",
+      "value": "在桌面查看会话进展"
+    },
+    {
+      "name": "settings_help_support_64",
+      "value": "帮助与支持"
+    },
+    {
+      "name": "settings_feedback_complaints_65",
+      "value": "反馈与投诉"
+    },
+    {
+      "name": "settings_issues_complaints_and_personal_information_requests_66",
+      "value": "问题反馈、投诉举报与个人信息请求"
+    },
+    {
+      "name": "settings_cannot_read_automatic_diagnostics_the_original_file_is_preserved__67",
+      "value": "自动诊断记录无法读取，原文件已保留；暂未启用发送"
+    },
+    {
+      "name": "settings_automatic_diagnostics_settings_have_not_been_saved_sending_is_dis_68",
+      "value": "自动诊断设置尚未保存，未启用发送"
+    },
+    {
+      "name": "settings_automatic_diagnostics_stopped_for_this_run_but_the_setting_was_no_69",
+      "value": "本次运行已停止自动诊断，但关闭设置未保存，请恢复存储后重试"
+    },
+    {
+      "name": "settings_diagnostics_cannot_be_saved_right_now_and_will_not_be_sent_automa_70",
+      "value": "诊断记录暂时无法保存，不会自动发送"
+    },
+    {
+      "name": "settings_off_automatic_diagnostics_are_neither_collected_nor_sent_71",
+      "value": "已关闭，不采集或发送自动诊断"
+    },
+    {
+      "name": "settings_the_previous_daily_report_was_submitted_no_second_report_will_be__72",
+      "value": "上一份日报已提交；当天不会创建第二份"
+    },
+    {
+      "name": "settings_the_previous_daily_report_was_submitted_new_errors_will_be_sent_i_73",
+      "value": "上一份日报已提交；有新错误时按日发送"
+    },
+    {
+      "name": "settings_the_daily_report_has_not_arrived_limited_retries_will_run_without_74",
+      "value": "日报暂未送达，将限次重试；不影响正常使用"
+    },
+    {
+      "name": "settings_the_daily_report_could_not_be_delivered_retries_for_this_report_h_75",
+      "value": "日报未能送达，已停止本份重试；不影响正常使用"
+    },
+    {
+      "name": "settings_collected_only_when_errors_occur_sent_when_online_in_the_foregrou_76",
+      "value": "仅在有错误时收集；次日前台联网后发送，每天最多一份"
+    },
+    {
+      "name": "settings_cannot_read_the_feedback_draft_the_original_file_is_preserved_77",
+      "value": "反馈草稿无法读取，原文件已保留"
+    },
+    {
+      "name": "settings_invalid_draft_format_check_the_text_and_screenshots_78",
+      "value": "草稿格式无效，请检查文字和截图"
+    },
+    {
+      "name": "settings_invalid_screenshot_identifier_79",
+      "value": "截图标识无效"
+    },
+    {
+      "name": "settings_add_up_to_3_screenshots_80",
+      "value": "最多添加 3 张截图"
+    },
+    {
+      "name": "settings_the_screenshot_has_changed_81",
+      "value": "截图已变化"
+    },
+    {
+      "name": "settings_cannot_read_the_screenshot_remove_it_and_add_it_again_82",
+      "value": "截图无法读取，请移除后重新添加"
+    },
+    {
+      "name": "settings_images_png_jpg_jpeg_webp_83",
+      "value": "图片|.png,.jpg,.jpeg,.webp"
+    },
+    {
+      "name": "settings_each_screenshot_must_be_5_mb_or_smaller_84",
+      "value": "每张截图需小于或等于 5 MB"
+    },
+    {
+      "name": "settings_choose_a_png_jpg_or_webp_image_85",
+      "value": "请选择 PNG、JPG 或 WebP 图片"
+    },
+    {
+      "name": "settings_screenshot_copy_incomplete_try_again_86",
+      "value": "截图复制不完整，请重试"
+    },
+    {
+      "name": "settings_feedback_service_is_not_ready_87",
+      "value": "反馈服务尚未就绪"
+    },
+    {
+      "name": "settings_sending_feedback_please_wait_88",
+      "value": "正在反馈，请稍候"
+    },
+    {
+      "name": "settings_quick_feedback_is_unavailable_send_feedback_by_email_in_settings_89",
+      "value": "一键反馈暂不可用，请在设置中通过邮件反馈"
+    },
+    {
+      "name": "settings_this_issue_has_already_been_reported_90",
+      "value": "这条问题已反馈"
+    },
+    {
+      "name": "settings_invalid_automatic_diagnostic_record_91",
+      "value": "自动诊断记录无效"
+    },
+    {
+      "name": "settings_automatic_diagnostic_sending_is_unavailable_92",
+      "value": "自动诊断发送暂不可用"
+    },
+    {
+      "name": "settings_automatic_diagnostic_record_is_too_large_93",
+      "value": "自动诊断记录过大"
+    },
+    {
+      "name": "settings_diagnostics_submitted_thank_you_for_your_feedback_94",
+      "value": "诊断信息已提交，谢谢反馈"
+    },
+    {
+      "name": "settings_feedback_could_not_be_sent_try_again_or_send_feedback_by_email_in_95",
+      "value": "反馈未能发送，请重试；也可在设置中通过邮件反馈"
+    },
+    {
+      "name": "settings_no_errors_available_to_report_96",
+      "value": "暂时没有可反馈的错误"
+    },
+    {
+      "name": "settings_the_session_for_this_report_has_changed_reopen_the_error_details_97",
+      "value": "反馈所属会话已变化，请重新打开错误详情"
+    },
+    {
+      "name": "settings_diagnostics_submitted_but_the_local_feedback_status_was_not_saved_98",
+      "value": "诊断信息已提交，但本机反馈状态未保存"
+    },
+    {
+      "name": "settings_collected_at_99",
+      "value": "采集时间："
+    },
+    {
+      "name": "settings_on_device_pi_100",
+      "value": "手机 Pi："
+    },
+    {
+      "name": "settings_expected_remote_runtime_101",
+      "value": "预期远端运行包："
+    },
+    {
+      "name": "settings_system_102",
+      "value": "系统："
+    },
+    {
+      "name": "settings_device_type_103",
+      "value": "设备类型："
+    },
+    {
+      "name": "settings_recent_errors_recorded_during_this_app_run_104",
+      "value": "本次应用运行期间记录的最近错误："
+    },
+    {
+      "name": "settings_no_records_please_add_the_steps_you_took_105",
+      "value": "暂无记录；请补充操作步骤。"
+    },
+    {
+      "name": "settings_recorded_at_106",
+      "value": "记录时间："
+    },
+    {
+      "name": "settings_error_code_107",
+      "value": "错误码："
+    },
+    {
+      "name": "settings_error_summary_108",
+      "value": "错误摘要："
+    },
+    {
+      "name": "settings_engine_service_connection_109",
+      "value": "引擎/服务连接："
+    },
+    {
+      "name": "settings_connected_110",
+      "value": "已连接"
+    },
+    {
+      "name": "settings_disconnected_111",
+      "value": "未连接"
+    },
+    {
+      "name": "settings_model_112",
+      "value": "模型："
+    },
+    {
+      "name": "settings_feedback_is_already_open_continue_editing_there_the_existing_draf_113",
+      "value": "反馈页已打开，请在页面中继续编辑，现有草稿未改动"
+    },
+    {
+      "name": "settings_i_encountered_an_issue_while_using_the_app_please_help_investigat_114",
+      "value": "使用过程中遇到问题，请协助排查。"
+    },
+    {
+      "name": "settings_the_feedback_draft_is_near_the_length_limit_edit_it_in_feedback_a_115",
+      "value": "现有反馈草稿已接近字数上限，请在反馈页整理后重试"
+    },
+    {
+      "name": "settings_on_device_116",
+      "value": "手机端"
+    },
+    {
+      "name": "settings_remote_runtime_117",
+      "value": "远程运行包"
+    },
+    {
+      "name": "settings_runtime_bundled_with_this_app_checked_and_deployed_when_connectin_118",
+      "value": "此 App 内置的运行包版本。连接机器时检查并部署，有运行中的任务时，需等空闲后重连更新。"
+    },
+    {
+      "name": "settings_about_agentgo_119",
+      "value": "关于 AgentGo"
+    },
+    {
+      "name": "settings_version_120",
+      "value": "版本 "
+    },
+    {
+      "name": "settings_build_121",
+      "value": " · 构建 "
+    },
+    {
+      "name": "settings_connect_an_ssh_machine_before_verifying_model_settings_122",
+      "value": "请先连接一台 SSH 机器，再验证模型配置"
+    },
+    {
+      "name": "settings_model_settings_changed_select_the_provider_again_123",
+      "value": "模型配置已变化，请重新选择供应商"
+    },
+    {
+      "name": "settings_select_a_provider_that_supports_chatgpt_sign_in_124",
+      "value": "请选择支持 ChatGPT 登录的供应商"
+    },
+    {
+      "name": "settings_select_an_api_key_provider_125",
+      "value": "请选择 API Key 供应商"
+    },
+    {
+      "name": "settings_saved_credentials_will_be_used_confirm_the_service_url_then_save_126",
+      "value": "将使用已保存的凭据；确认服务地址后保存。"
+    },
+    {
+      "name": "settings_invalid_configuration_request_select_again_127",
+      "value": "配置请求无效，请重新选择"
+    },
+    {
+      "name": "settings_verification_failed_128",
+      "value": "验证未通过"
+    },
+    {
+      "name": "settings_configured_129",
+      "value": "已配置"
+    },
+    {
+      "name": "settings_not_configured_130",
+      "value": "未配置"
+    },
+    {
+      "name": "settings_cannot_read_model_settings_right_now_try_again_131",
+      "value": "模型配置暂时无法读取，请重试"
+    },
+    {
+      "name": "settings_cannot_read_account_status_right_now_try_again_132",
+      "value": "账号状态暂时无法读取，请重试。"
+    },
+    {
+      "name": "settings_openai_codex_chatgpt_sign_in_authorization_133",
+      "value": "openai codex chatgpt 登录授权"
+    },
+    {
+      "name": "settings_not_signed_in_134",
+      "value": "未登录"
+    },
+    {
+      "name": "settings_select_the_api_key_account_again_135",
+      "value": "请重新选择 API Key 账号"
+    },
+    {
+      "name": "settings_configuration_changed_reload_it_136",
+      "value": "配置已变化，请重新读取"
+    },
+    {
+      "name": "settings_configuration_was_updated_elsewhere_your_draft_is_preserved_disca_137",
+      "value": "配置已在其他位置更新，草稿已保留。放弃草稿可载入最新配置。"
+    },
+    {
+      "name": "settings_configuration_saved_138",
+      "value": "配置已保存"
+    },
+    {
+      "name": "settings_could_not_save_try_again_139",
+      "value": "保存失败，请重试"
+    },
+    {
+      "name": "settings_provider_model_list_loaded_actual_model_access_and_quota_depend_o_140",
+      "value": "已读取供应商模型列表。模型调用权限与额度以实际运行结果为准。"
+    },
+    {
+      "name": "settings_verification_failed_check_the_api_key_service_url_and_model_permi_141",
+      "value": "验证未通过，请检查 API Key、服务地址与模型权限。"
+    },
+    {
+      "name": "settings_configuration_cleared_you_can_configure_it_again_142",
+      "value": "配置已清除，可以重新配置。"
+    },
+    {
+      "name": "settings_chatgpt_account_143",
+      "value": "ChatGPT 账号"
+    },
+    {
+      "name": "settings_search_by_name_such_as_deepseek_or_openai_144",
+      "value": "搜索名称，例如 DeepSeek、OpenAI"
+    },
+    {
+      "name": "settings_chatgpt_sign_in_and_145",
+      "value": "支持 ChatGPT 登录与 "
+    },
+    {
+      "name": "settings_api_key_providers_supported_146",
+      "value": " 家 API Key 服务"
+    },
+    {
+      "name": "settings_configured_147",
+      "value": "已配置 · "
+    },
+    {
+      "name": "settings_reload_148",
+      "value": "重新读取"
+    },
+    {
+      "name": "settings_no_matching_model_services_149",
+      "value": "没有找到匹配的模型服务"
+    },
+    {
+      "name": "settings_add_your_first_model_service_150",
+      "value": "添加你的第一个模型服务"
+    },
+    {
+      "name": "settings_try_another_name_or_provider_identifier_151",
+      "value": "试试其他名称或供应商标识。"
+    },
+    {
+      "name": "settings_configure_an_api_key_or_sign_in_to_chatgpt_to_select_its_models_i_152",
+      "value": "配置 API Key 或登录 ChatGPT 后，即可在会话中选择对应模型。"
+    },
+    {
+      "name": "settings_add_service_153",
+      "value": "添加服务"
+    },
+    {
+      "name": "settings_enter_a_new_key_to_replace_the_saved_key_154",
+      "value": "输入新 Key 以替换"
+    },
+    {
+      "name": "settings_enter_an_api_key_or_token_155",
+      "value": "输入 API Key 或 Token"
+    },
+    {
+      "name": "settings_leave_blank_to_keep_the_saved_key_156",
+      "value": "留空即可保留已保存的 Key"
+    },
+    {
+      "name": "settings_connection_settings_changed_enter_the_key_again_157",
+      "value": "连接配置已改变，请重新填写 Key"
+    },
+    {
+      "name": "settings_credentials_verification_158",
+      "value": "凭据与验证说明"
+    },
+    {
+      "name": "settings_keys_are_encrypted_on_your_phone_enter_the_key_again_when_changin_159",
+      "value": "Key 加密保存在手机。更换服务地址或连接配置时，需要重新填写 Key。"
+    },
+    {
+      "name": "settings_during_verification_the_key_is_sent_over_ssh_to_the_current_remot_160",
+      "value": "验证时，Key 经 SSH 交给当前远端，仅用于读取模型列表。实际调用权限与额度以运行结果为准。"
+    },
+    {
+      "name": "settings_this_service_does_not_support_model_list_verification_save_it_the_161",
+      "value": "此服务不提供模型列表验证，保存后可在会话中选择模型使用。"
+    },
+    {
+      "name": "settings_sign_in_with_chatgpt_162",
+      "value": "使用 ChatGPT 登录"
+    },
+    {
+      "name": "settings_service_url_required_163",
+      "value": "服务地址 · 必填"
+    },
+    {
+      "name": "settings_service_url_164",
+      "value": "服务地址"
+    },
+    {
+      "name": "settings_enter_the_service_resource_endpoint_165",
+      "value": "填写服务资源端点"
+    },
+    {
+      "name": "settings_leave_blank_to_use_the_provider_default_166",
+      "value": "留空使用供应商默认地址"
+    },
+    {
+      "name": "settings_restore_default_url_167",
+      "value": "恢复默认地址"
+    },
+    {
+      "name": "settings_required_168",
+      "value": " · 必填"
+    },
+    {
+      "name": "settings_saving_169",
+      "value": "正在保存"
+    },
+    {
+      "name": "settings_save_170",
+      "value": "保存"
+    },
+    {
+      "name": "settings_verifying_171",
+      "value": "正在验证"
+    },
+    {
+      "name": "settings_verify_connection_172",
+      "value": "验证连接"
+    },
+    {
+      "name": "settings_draft_preserved_automatically_takes_effect_after_saving_173",
+      "value": "草稿自动保留，保存后生效"
+    },
+    {
+      "name": "settings_discard_draft_174",
+      "value": "放弃草稿"
+    },
+    {
+      "name": "settings_verification_target_175",
+      "value": "验证目标："
+    },
+    {
+      "name": "settings_save_changes_first_176",
+      "value": " · 请先保存修改"
+    },
+    {
+      "name": "settings_connect_an_ssh_machine_to_verify_the_model_list_177",
+      "value": "连接 SSH 机器后可验证模型列表"
+    },
+    {
+      "name": "settings_clear_local_configuration_178",
+      "value": "清除本机配置"
+    },
+    {
+      "name": "settings_remove_credentials_saved_on_your_phone_running_remote_tasks_are_u_179",
+      "value": "清除手机上保存的凭据。正在远端运行的任务不受影响，之后可重新添加此服务。"
+    },
+    {
+      "name": "settings_cancel_180",
+      "value": "取消"
+    },
+    {
+      "name": "settings_clearing_181",
+      "value": "正在清除"
+    },
+    {
+      "name": "settings_confirm_clear_182",
+      "value": "确认清除"
+    },
+    {
+      "name": "settings_add_model_service_183",
+      "value": "添加模型服务"
+    },
+    {
+      "name": "settings_settings_184",
+      "value": "设置"
+    },
+    {
+      "name": "settings_add_185",
+      "value": "添加"
+    },
+    {
+      "name": "settings_retry_186",
+      "value": "重试"
+    },
+    {
+      "name": "settings_this_device_187",
+      "value": "本机"
+    },
+    {
+      "name": "settings_reading_canceled_your_draft_is_preserved_188",
+      "value": "已取消读取，当前草稿已保留。"
+    },
+    {
+      "name": "settings_agents_md_was_updated_elsewhere_your_draft_is_preserved_reload_to_189",
+      "value": "AGENTS.md 已在其他位置更新，你的草稿已保留。重新读取可对照合并。"
+    },
+    {
+      "name": "settings_synced_agents_md_saved_elsewhere_190",
+      "value": "已同步其他位置保存的 AGENTS.md。"
+    },
+    {
+      "name": "settings_saved_content_is_unchanged_your_draft_is_preserved_191",
+      "value": "已保存内容未改变，当前草稿已保留。"
+    },
+    {
+      "name": "settings_compare_and_merge_the_latest_content_then_select_merge_complete_192",
+      "value": "请对照最新内容合并草稿，然后点击“合并完成”。"
+    },
+    {
+      "name": "settings_could_not_read_check_the_ssh_connection_and_retry_193",
+      "value": "读取失败，请检查 SSH 连接后重试"
+    },
+    {
+      "name": "settings_saved_takes_effect_on_the_next_task_turn_194",
+      "value": "已保存，下一轮任务生效。"
+    },
+    {
+      "name": "settings_save_incomplete_your_draft_is_preserved_195",
+      "value": "保存未完成，草稿已保留"
+    },
+    {
+      "name": "settings_latest_content_applied_196",
+      "value": "已采用最新内容。"
+    },
+    {
+      "name": "settings_save_baseline_updated_review_the_merged_draft_then_save_197",
+      "value": "已更新保存基准，确认合并后的草稿后点击保存。"
+    },
+    {
+      "name": "settings_saving_agents_md_198",
+      "value": "正在保存 AGENTS.md…"
+    },
+    {
+      "name": "settings_reading_agents_md_199",
+      "value": "正在读取 AGENTS.md…"
+    },
+    {
+      "name": "settings_cancel_reading_200",
+      "value": "取消读取"
+    },
+    {
+      "name": "settings_the_file_changed_reload_to_merge_your_draft_will_be_preserved_201",
+      "value": "文件已变化。重新读取后可合并，当前草稿会保留。"
+    },
+    {
+      "name": "settings_latest_content_read_only_202",
+      "value": "最新内容 · 只读"
+    },
+    {
+      "name": "settings_file_deleted_203",
+      "value": "文件已删除"
+    },
+    {
+      "name": "settings_empty_file_204",
+      "value": "（空文件）"
+    },
+    {
+      "name": "settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205",
+      "value": "在下面的草稿中合并需要保留的改动，再确认完成。"
+    },
+    {
+      "name": "settings_use_latest_content_206",
+      "value": "采用最新内容"
+    },
+    {
+      "name": "settings_merge_complete_207",
+      "value": "合并完成"
+    },
+    {
+      "name": "settings_select_device_208",
+      "value": "选择设备"
+    },
+    {
+      "name": "settings_local_app_storage_agents_md_209",
+      "value": "本机应用存储 / AGENTS.md"
+    },
+    {
+      "name": "settings_applies_to_all_global_sessions_on_this_device_210",
+      "value": "应用于本机的全部全局会话"
+    },
+    {
+      "name": "settings_applies_to_all_project_sessions_for_the_current_ssh_user_211",
+      "value": "应用于当前 SSH 用户的全部项目会话"
+    },
+    {
+      "name": "settings_collapse_212",
+      "value": "收起"
+    },
+    {
+      "name": "settings_view_213",
+      "value": "查看"
+    },
+    {
+      "name": "settings_file_location_and_scope_214",
+      "value": "文件位置和作用范围"
+    },
+    {
+      "name": "settings_takes_effect_on_the_next_task_turn_after_saving_agents_md_in_proj_215",
+      "value": "保存后从下一轮任务生效。项目目录中的 AGENTS.md 会自动读取，无需在此配置。"
+    },
+    {
+      "name": "settings_content_216",
+      "value": "内容"
+    },
+    {
+      "name": "settings_reload_agents_md_and_preserve_the_current_draft_217",
+      "value": "重新读取 AGENTS.md，保留当前草稿"
+    },
+    {
+      "name": "settings_retry_reading_agents_md_218",
+      "value": "重试读取 AGENTS.md"
+    },
+    {
+      "name": "settings_write_code_style_common_commands_and_collaboration_requirements_219",
+      "value": "写下代码风格、常用命令和协作要求…"
+    },
+    {
+      "name": "settings_agents_md_content_220",
+      "value": "AGENTS.md 内容"
+    },
+    {
+      "name": "settings_drafts_on_221",
+      "value": "另有 "
+    },
+    {
+      "name": "settings_other_devices_222",
+      "value": " 台设备的草稿"
+    },
+    {
+      "name": "settings_save_changes_223",
+      "value": "保存修改"
+    },
+    {
+      "name": "settings_create_file_224",
+      "value": "创建文件"
+    },
+    {
+      "name": "settings_saved_225",
+      "value": "已保存"
+    },
+    {
+      "name": "settings_agents_md_will_be_created_when_saved_226",
+      "value": "保存后创建 AGENTS.md"
+    },
+    {
+      "name": "settings_enable_227",
+      "value": "启用 "
+    },
+    {
+      "name": "settings_status_228",
+      "value": "状态"
+    },
+    {
+      "name": "settings_plugin_information_229",
+      "value": "插件信息"
+    },
+    {
+      "name": "settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230",
+      "value": "当前 SSH 连接已移除，草稿已保留。请返回插件页选择其他设备。"
+    },
+    {
+      "name": "settings_connection_removed_231",
+      "value": "连接已移除"
+    },
+    {
+      "name": "settings_could_not_read_232",
+      "value": "读取失败"
+    },
+    {
+      "name": "settings_reading_233",
+      "value": "正在读取"
+    },
+    {
+      "name": "settings_needs_attention_234",
+      "value": "需要检查"
+    },
+    {
+      "name": "settings_enabled_235",
+      "value": "已启用"
+    },
+    {
+      "name": "settings_off_236",
+      "value": "已关闭"
+    },
+    {
+      "name": "settings_needs_setup_237",
+      "value": "待配置"
+    },
+    {
+      "name": "settings_only_for_agentgo_network_requests_on_this_device_238",
+      "value": "仅用于本机 AgentGo 的网络请求"
+    },
+    {
+      "name": "settings_only_for_agent_requests_on_the_selected_device_239",
+      "value": "仅用于所选设备上的 Agent 请求"
+    },
+    {
+      "name": "settings_automatic_naming_settings_are_unavailable_240",
+      "value": "自动命名设置暂时不可用"
+    },
+    {
+      "name": "settings_device_connection_changed_241",
+      "value": "设备连接已变更"
+    },
+    {
+      "name": "settings_configuration_changed_reload_it_242",
+      "value": "配置已变更，请重新读取"
+    },
+    {
+      "name": "settings_subscription_url_243",
+      "value": "订阅地址"
+    },
+    {
+      "name": "settings_reading_configuration_244",
+      "value": "正在读取配置…"
+    },
+    {
+      "name": "settings_checking_local_status_245",
+      "value": "正在检查本机状态…"
+    },
+    {
+      "name": "settings_checking_remote_status_246",
+      "value": "正在检查远端状态…"
+    },
+    {
+      "name": "settings_could_not_read_try_again_247",
+      "value": "读取失败，请重试"
+    },
+    {
+      "name": "settings_saving_subscription_and_configuration_248",
+      "value": "正在保存订阅与配置…"
+    },
+    {
+      "name": "settings_updating_subscription_249",
+      "value": "正在更新订阅…"
+    },
+    {
+      "name": "settings_switching_connection_250",
+      "value": "正在切换线路…"
+    },
+    {
+      "name": "settings_testing_connection_251",
+      "value": "正在测试连接…"
+    },
+    {
+      "name": "settings_applying_configuration_252",
+      "value": "正在应用配置…"
+    },
+    {
+      "name": "settings_action_incomplete_try_again_253",
+      "value": "操作未完成，请重试"
+    },
+    {
+      "name": "settings_refreshing_connection_status_254",
+      "value": "正在刷新连接状态…"
+    },
+    {
+      "name": "settings_status_is_unavailable_try_again_255",
+      "value": "状态暂时不可用，请重试"
+    },
+    {
+      "name": "settings_add_and_save_a_subscription_before_enabling_256",
+      "value": "请先添加订阅，保存后即可启用。"
+    },
+    {
+      "name": "settings_save_or_cancel_subscription_changes_first_257",
+      "value": "请先保存或取消订阅修改。"
+    },
+    {
+      "name": "settings_reload_the_latest_configuration_first_258",
+      "value": "请先重新读取最新配置。"
+    },
+    {
+      "name": "settings_processing_259",
+      "value": "处理中"
+    },
+    {
+      "name": "settings_no_subscription_configured_260",
+      "value": "未配置订阅"
+    },
+    {
+      "name": "settings_waiting_for_connection_261",
+      "value": "等待连接"
+    },
+    {
+      "name": "settings_enable_to_select_a_connection_262",
+      "value": "启用后选择线路"
+    },
+    {
+      "name": "settings_network_acceleration_263",
+      "value": "网络加速"
+    },
+    {
+      "name": "settings_on_device_linux_264",
+      "value": "本机 Linux"
+    },
+    {
+      "name": "settings_all_sessions_265",
+      "value": "所有会话"
+    },
+    {
+      "name": "settings_plugins_266",
+      "value": "上的插件"
+    },
+    {
+      "name": "settings_this_connection_was_removed_select_another_device_your_unsaved_dr_267",
+      "value": "此连接已移除。请选择其他设备，未保存的草稿仍保留。"
+    },
+    {
+      "name": "settings_automatic_naming_268",
+      "value": "自动命名"
+    },
+    {
+      "name": "settings_keep_manually_set_titles_269",
+      "value": "保留手动设置的标题"
+    },
+    {
+      "name": "settings_automatically_name_sessions_on_all_devices_270",
+      "value": "为所有设备的会话自动命名"
+    },
+    {
+      "name": "settings_model_requests_and_resource_downloads_271",
+      "value": "模型请求与资源下载"
+    },
+    {
+      "name": "settings_agent_requests_on_the_selected_device_272",
+      "value": "所选设备上的 Agent 请求"
+    },
+    {
+      "name": "settings_subscription_link_273",
+      "value": "订阅链接"
+    },
+    {
+      "name": "settings_configuration_text_274",
+      "value": "配置文本"
+    },
+    {
+      "name": "settings_cancel_subscription_change_275",
+      "value": "取消更换订阅"
+    },
+    {
+      "name": "settings_copy_local_subscription_and_enable_276",
+      "value": "复制本机订阅并启用"
+    },
+    {
+      "name": "settings_paste_subscription_link_277",
+      "value": "粘贴订阅链接"
+    },
+    {
+      "name": "settings_paste_configuration_text_278",
+      "value": "粘贴配置文本"
+    },
+    {
+      "name": "settings_save_changes_279",
+      "value": "保存更改"
+    },
+    {
+      "name": "settings_save_and_enable_280",
+      "value": "保存并启用"
+    },
+    {
+      "name": "settings_subscription_not_saved_281",
+      "value": "订阅尚未保存"
+    },
+    {
+      "name": "settings_enter_a_subscription_then_save_282",
+      "value": "填写订阅后保存"
+    },
+    {
+      "name": "settings_enable_network_acceleration_283",
+      "value": "启用网络加速，"
+    },
+    {
+      "name": "settings_current_connection_284",
+      "value": "当前线路"
+    },
+    {
+      "name": "settings_available_connections_285",
+      "value": " 条可用线路"
+    },
+    {
+      "name": "settings_test_connection_286",
+      "value": "测试连接"
+    },
+    {
+      "name": "settings_refresh_connection_status_287",
+      "value": "刷新连接状态"
+    },
+    {
+      "name": "settings_connection_configuration_288",
+      "value": "连接配置"
+    },
+    {
+      "name": "settings_subscription_link_saved_289",
+      "value": "订阅链接已保存"
+    },
+    {
+      "name": "settings_using_configuration_text_290",
+      "value": "使用配置文本"
+    },
+    {
+      "name": "settings_update_subscription_291",
+      "value": "更新订阅"
+    },
+    {
+      "name": "settings_change_292",
+      "value": "更换"
+    },
+    {
+      "name": "settings_connection_policy_293",
+      "value": "连接策略"
+    },
+    {
+      "name": "settings_connect_by_rules_294",
+      "value": "按规则连接"
+    },
+    {
+      "name": "settings_always_use_selected_connection_295",
+      "value": "统一使用所选线路"
+    },
+    {
+      "name": "settings_use_direct_or_selected_connection_according_to_rules_296",
+      "value": "按规则选择直连或所选线路"
+    },
+    {
+      "name": "settings_use_the_selected_connection_for_applicable_requests_local_network_297",
+      "value": "适用请求均使用所选线路，内网地址保持直连"
+    },
+    {
+      "name": "settings_configuration_was_updated_elsewhere_your_subscription_draft_is_pr_298",
+      "value": "配置已在其他位置更新，当前订阅草稿已保留。重新读取后再保存。"
+    },
+    {
+      "name": "settings_discard_draft_and_reload_299",
+      "value": "放弃草稿并重新读取"
+    },
+    {
+      "name": "settings_code_expires_in_about_300",
+      "value": "验证码约 "
+    },
+    {
+      "name": "settings_minutes_301",
+      "value": " 分钟后过期"
+    },
+    {
+      "name": "settings_verification_code_expired_sign_in_again_302",
+      "value": "验证码已过期，请重新登录"
+    },
+    {
+      "name": "settings_cannot_start_sign_in_check_the_network_and_retry_303",
+      "value": "暂时无法开始登录，请检查网络后重试。"
+    },
+    {
+      "name": "settings_verification_code_copied_304",
+      "value": "验证码已复制"
+    },
+    {
+      "name": "settings_could_not_copy_try_again_or_enter_the_verification_code_manually_305",
+      "value": "复制失败，请重试或手动输入验证码。"
+    },
+    {
+      "name": "settings_invalid_authorization_url_cancel_and_sign_in_again_306",
+      "value": "授权页面地址无效，请取消后重新登录。"
+    },
+    {
+      "name": "settings_could_not_open_the_system_browser_try_again_307",
+      "value": "无法打开系统浏览器，请重试。"
+    },
+    {
+      "name": "settings_saved_available_in_sessions_on_the_selected_machines_308",
+      "value": "已保存，可在所选机器的会话中使用。"
+    },
+    {
+      "name": "settings_saved_available_only_in_global_sessions_on_your_phone_309",
+      "value": "已保存，仅手机全局会话可用。"
+    },
+    {
+      "name": "settings_could_not_save_machine_authorization_try_again_existing_authoriza_310",
+      "value": "机器授权未能保存，请重试。原有授权保持不变。"
+    },
+    {
+      "name": "settings_signed_out_of_chatgpt_311",
+      "value": "已退出 ChatGPT"
+    },
+    {
+      "name": "settings_sign_out_incomplete_try_again_312",
+      "value": "退出登录未完成，请重试。"
+    },
+    {
+      "name": "settings_use_models_included_in_your_chatgpt_plan_through_official_openai__313",
+      "value": "通过 OpenAI 官方授权使用 ChatGPT 计划中的可用模型。"
+    },
+    {
+      "name": "settings_return_to_authorization_page_314",
+      "value": "返回授权页面"
+    },
+    {
+      "name": "settings_cancel_sign_in_315",
+      "value": "取消登录"
+    },
+    {
+      "name": "settings_after_sign_in_this_openai_service_will_use_chatgpt_authorization_316",
+      "value": "登录成功后，此 OpenAI 服务会改用 ChatGPT 授权。"
+    },
+    {
+      "name": "settings_enter_the_code_on_the_official_page_this_screen_will_update_autom_317",
+      "value": "在官方页面输入验证码，完成后这里会自动更新。"
+    },
+    {
+      "name": "settings_copy_code_318",
+      "value": "复制验证码"
+    },
+    {
+      "name": "settings_open_official_authorization_page_319",
+      "value": "打开官方授权页"
+    },
+    {
+      "name": "settings_authorization_confirmed_saving_your_account_securely_320",
+      "value": "授权已确认，正在安全保存账号。"
+    },
+    {
+      "name": "settings_connecting_to_openai_please_wait_321",
+      "value": "正在连接 OpenAI，请稍候。"
+    },
+    {
+      "name": "settings_sign_in_with_your_chatgpt_account_no_api_key_required_322",
+      "value": "使用 ChatGPT 账号登录，无需 API Key。"
+    },
+    {
+      "name": "settings_sign_in_to_chatgpt_323",
+      "value": "登录 ChatGPT"
+    },
+    {
+      "name": "settings_sign_in_again_324",
+      "value": "重新登录"
+    },
+    {
+      "name": "settings_selected_325",
+      "value": "，已选择"
+    },
+    {
+      "name": "settings_not_selected_326",
+      "value": "，未选择"
+    },
+    {
+      "name": "settings_usage_scope_327",
+      "value": "使用范围"
+    },
+    {
+      "name": "settings_select_remote_machines_allowed_to_use_this_account_then_save_328",
+      "value": "勾选允许使用此账号的远程机器，修改后保存。"
+    },
+    {
+      "name": "settings_global_sessions_on_phone_329",
+      "value": "手机全局会话"
+    },
+    {
+      "name": "settings_available_330",
+      "value": "已可用"
+    },
+    {
+      "name": "settings_add_machines_in_ssh_connections_to_authorize_them_here_331",
+      "value": "在「SSH 连接」中添加机器后，可在此授权。"
+    },
+    {
+      "name": "settings_authorization_changed_elsewhere_your_selection_is_preserved_reloa_332",
+      "value": "授权已在其他位置更改。当前选择已保留，请重新载入后再修改。"
+    },
+    {
+      "name": "settings_reload_authorization_333",
+      "value": "重新载入授权"
+    },
+    {
+      "name": "settings_save_usage_scope_334",
+      "value": "保存使用范围"
+    },
+    {
+      "name": "settings_account_authorization_335",
+      "value": "账号授权说明"
+    },
+    {
+      "name": "settings_available_models_and_quota_depend_on_your_chatgpt_account_credent_336",
+      "value": "可用模型与额度由 ChatGPT 账号决定。凭据加密保存在手机，使用远端会话时经 SSH 交给获准机器。新增机器默认不授权。"
+    },
+    {
+      "name": "settings_sign_out_of_chatgpt_337",
+      "value": "退出 ChatGPT 登录"
+    },
+    {
+      "name": "settings_remove_this_authorization_from_agentgo_remote_tasks_already_start_338",
+      "value": "从 AgentGo 移除此授权；已启动的远端任务可能继续运行。"
+    },
+    {
+      "name": "settings_signing_out_339",
+      "value": "正在退出"
+    },
+    {
+      "name": "settings_confirm_sign_out_340",
+      "value": "确认退出"
+    },
+    {
+      "name": "settings_authorize_again_341",
+      "value": "重新授权"
+    },
+    {
+      "name": "settings_credentials_changed_select_them_again_342",
+      "value": "凭据已变化，请重新选择"
+    },
+    {
+      "name": "settings_credential_type_does_not_match_the_configuration_request_343",
+      "value": "凭据类型与配置请求不一致"
+    },
+    {
+      "name": "settings_select_unlock_then_return_to_the_session_to_continue_344",
+      "value": "请点击解锁，完成后返回会话继续任务。"
+    },
+    {
+      "name": "settings_cannot_read_the_credential_store_check_app_storage_345",
+      "value": "凭据库暂时无法读取，请检查应用存储"
+    },
+    {
+      "name": "settings_generate_ssh_key_346",
+      "value": "生成 SSH 密钥"
+    },
+    {
+      "name": "settings_import_ssh_key_347",
+      "value": "导入 SSH 密钥"
+    },
+    {
+      "name": "settings_add_login_password_348",
+      "value": "添加登录密码"
+    },
+    {
+      "name": "settings_key_details_349",
+      "value": "密钥详情"
+    },
+    {
+      "name": "settings_password_details_350",
+      "value": "密码详情"
+    },
+    {
+      "name": "settings_credentials_removed_select_again_351",
+      "value": "凭据已移除，请重新选择"
+    },
+    {
+      "name": "settings_give_this_credential_a_name_352",
+      "value": "请给这份凭据起个名称"
+    },
+    {
+      "name": "settings_enter_the_credential_content_353",
+      "value": "请填写凭据内容"
+    },
+    {
+      "name": "settings_key_generated_and_saved_securely_add_the_public_key_below_to_your_354",
+      "value": "密钥已生成并安全保存。将下面的公钥添加到远程机器后即可使用。"
+    },
+    {
+      "name": "settings_credentials_saved_securely_select_them_in_ssh_connections_355",
+      "value": "凭据已安全保存，可在 SSH 连接中选择。"
+    },
+    {
+      "name": "settings_enter_a_credential_name_356",
+      "value": "请输入凭据名称"
+    },
+    {
+      "name": "settings_enter_a_new_password_357",
+      "value": "请输入新密码"
+    },
+    {
+      "name": "settings_public_key_copied_358",
+      "value": "公钥已复制"
+    },
+    {
+      "name": "settings_could_not_copy_public_key_359",
+      "value": "公钥复制失败"
+    },
+    {
+      "name": "settings_name_360",
+      "value": "名称"
+    },
+    {
+      "name": "settings_for_example_development_machine_key_361",
+      "value": "例如开发机密钥"
+    },
+    {
+      "name": "settings_linked_connections_362",
+      "value": " 个关联连接"
+    },
+    {
+      "name": "settings_no_linked_connections_363",
+      "value": "尚未绑定连接"
+    },
+    {
+      "name": "settings_password_364",
+      "value": "密码"
+    },
+    {
+      "name": "settings_ssh_key_365",
+      "value": "SSH 密钥"
+    },
+    {
+      "name": "settings_credential_management_unlocked_366",
+      "value": "管理已解锁"
+    },
+    {
+      "name": "settings_credential_management_locked_367",
+      "value": "凭据管理已锁定"
+    },
+    {
+      "name": "settings_lock_now_368",
+      "value": "立即锁定"
+    },
+    {
+      "name": "settings_unlock_369",
+      "value": "解锁"
+    },
+    {
+      "name": "settings_lock_credential_management_now_370",
+      "value": "立即锁定凭据管理"
+    },
+    {
+      "name": "settings_unlock_credential_management_371",
+      "value": "解锁凭据管理"
+    },
+    {
+      "name": "settings_generate_key_372",
+      "value": "生成密钥"
+    },
+    {
+      "name": "settings_import_private_key_373",
+      "value": "导入私钥"
+    },
+    {
+      "name": "settings_add_password_374",
+      "value": "添加密码"
+    },
+    {
+      "name": "settings_saved_credentials_375",
+      "value": "已保存的凭据"
+    },
+    {
+      "name": "settings_items_376",
+      "value": " 项"
+    },
+    {
+      "name": "settings_save_once_reuse_for_connections_377",
+      "value": "保存一次，连接时直接使用"
+    },
+    {
+      "name": "settings_keys_and_passwords_are_encrypted_on_this_device_and_used_automati_378",
+      "value": "密钥和密码在这台设备上加密保存，连接时自动使用；管理凭据时验证身份。"
+    },
+    {
+      "name": "settings_locking_does_not_affect_existing_connections_after_leaving_the_ap_379",
+      "value": "锁定不影响现有连接。离开 App 超过 30 秒后，管理凭据需重新验证。"
+    },
+    {
+      "name": "settings_generate_a_new_ssh_key_on_your_phone_the_private_key_is_encrypted_380",
+      "value": "在手机上生成新的 SSH 密钥。私钥加密保存在本机，生成后可复制公钥。"
+    },
+    {
+      "name": "settings_choose_private_key_file_381",
+      "value": "选择私钥文件"
+    },
+    {
+      "name": "settings_or_paste_the_complete_openssh_pem_private_key_382",
+      "value": "也可以粘贴完整的 OpenSSH / PEM 私钥"
+    },
+    {
+      "name": "settings_private_key_passphrase_if_any_383",
+      "value": "私钥口令（如有）"
+    },
+    {
+      "name": "settings_supports_ed25519_and_rsa_passphrases_for_encrypted_openssh_keys_a_384",
+      "value": "支持 Ed25519、RSA。加密 OpenSSH 私钥的口令将在 SSH 连接时验证。"
+    },
+    {
+      "name": "settings_ssh_login_password_385",
+      "value": "SSH 登录密码"
+    },
+    {
+      "name": "settings_generate_and_save_386",
+      "value": "生成并保存"
+    },
+    {
+      "name": "settings_save_credentials_387",
+      "value": "保存凭据"
+    },
+    {
+      "name": "settings_credentials_are_encrypted_on_this_device_388",
+      "value": "凭据加密保存在本机"
+    },
+    {
+      "name": "settings_private_key_389",
+      "value": "私钥"
+    },
+    {
+      "name": "settings_private_key_passphrase_390",
+      "value": "私钥口令"
+    },
+    {
+      "name": "settings_public_key_391",
+      "value": "公钥"
+    },
+    {
+      "name": "settings_copy_public_key_392",
+      "value": "复制公钥"
+    },
+    {
+      "name": "settings_add_the_public_key_to_ssh_authorized_keys_on_the_remote_account_t_393",
+      "value": "将公钥添加到远程账户的 ~/.ssh/authorized_keys，然后在 SSH 连接中选择这把密钥。"
+    },
+    {
+      "name": "settings_update_saved_password_394",
+      "value": "更新保存的密码"
+    },
+    {
+      "name": "settings_update_private_key_passphrase_395",
+      "value": "更新私钥口令"
+    },
+    {
+      "name": "settings_enter_the_new_password_or_passphrase_396",
+      "value": "输入新的密码或口令"
+    },
+    {
+      "name": "settings_unsaved_changes_397",
+      "value": "有未保存的更改"
+    },
+    {
+      "name": "settings_use_this_credential_398",
+      "value": "使用此凭据"
+    },
+    {
+      "name": "settings_save_changes_before_using_this_credential_399",
+      "value": "先保存修改，再使用此凭据。"
+    },
+    {
+      "name": "settings_linked_connections_400",
+      "value": "关联连接 · "
+    },
+    {
+      "name": "settings_not_linked_yet_select_it_in_the_authentication_settings_of_an_ssh_401",
+      "value": "尚未绑定，可在 SSH 连接的认证设置中选择。"
+    },
+    {
+      "name": "settings_delete_local_credentials_402",
+      "value": "删除本机凭据"
+    },
+    {
+      "name": "settings_delete_the_locally_saved_credential_and_unlink_403",
+      "value": "将删除本机保存的凭据，并解除 "
+    },
+    {
+      "name": "settings_connections_public_keys_on_remote_machines_and_connected_terminal_404",
+      "value": " 个连接的绑定。远程机器上的公钥和已连接的终端保持不变。"
+    },
+    {
+      "name": "settings_confirm_delete_405",
+      "value": "确认删除"
+    },
+    {
+      "name": "settings_credential_information_406",
+      "value": "凭据信息"
+    },
+    {
+      "name": "settings_generate_new_key_407",
+      "value": "生成新密钥"
+    },
+    {
+      "name": "settings_login_credentials_408",
+      "value": "登录凭据"
+    },
+    {
+      "name": "settings_plugin_status_unavailable_try_again_409",
+      "value": "插件状态暂时不可用，请重试"
+    },
+    {
+      "name": "settings_installation_failed_try_again_410",
+      "value": "安装失败，请重试"
+    },
+    {
+      "name": "settings_action_failed_411",
+      "value": "操作失败"
+    },
+    {
+      "name": "settings_waiting_to_read_412",
+      "value": "待读取"
+    },
+    {
+      "name": "settings_no_machine_selected_413",
+      "value": "未选择机器"
+    },
+    {
+      "name": "settings_waiting_for_tasks_414",
+      "value": "等待任务"
+    },
+    {
+      "name": "settings_downloading_415",
+      "value": "正在下载"
+    },
+    {
+      "name": "settings_verifying_416",
+      "value": "正在校验"
+    },
+    {
+      "name": "settings_installing_417",
+      "value": "正在安装"
+    },
+    {
+      "name": "settings_installation_interrupted_418",
+      "value": "安装被中断"
+    },
+    {
+      "name": "settings_not_installed_419",
+      "value": "未安装"
+    },
+    {
+      "name": "settings_disabled_420",
+      "value": "已停用"
+    },
+    {
+      "name": "settings_install_and_enable_421",
+      "value": "安装并启用"
+    },
+    {
+      "name": "settings_search_the_web_and_extract_article_text_422",
+      "value": "搜索网页并提取正文。"
+    },
+    {
+      "name": "settings_interact_with_web_pages_in_a_remote_browser_423",
+      "value": "在远程浏览器中操作网页。"
+    },
+    {
+      "name": "settings_provided_by_nico_bailon_424",
+      "value": "提供方：Nico Bailon。"
+    },
+    {
+      "name": "settings_provided_by_browser_use_login_state_is_preserved_per_session_425",
+      "value": "提供方：Browser Use，按会话保留登录状态。"
+    },
+    {
+      "name": "settings_runs_on_the_selected_ssh_machine_and_is_also_available_to_the_pho_426",
+      "value": "运行在所选 SSH 机器，手机助手也可调用。更新随 AgentGo 自动完成。"
+    },
+    {
+      "name": "settings_enable_on_selected_machine_427",
+      "value": "在所选机器启用 "
+    },
+    {
+      "name": "settings_view_task_428",
+      "value": "查看任务"
+    },
+    {
+      "name": "settings_view_task_using_429",
+      "value": "查看占用 "
+    },
+    {
+      "name": "settings__430",
+      "value": " 的任务："
+    },
+    {
+      "name": "settings_allow_root_to_run_the_browser_without_the_chrome_sandbox_431",
+      "value": "允许 root 用户在没有 Chrome 沙箱的情况下运行浏览器"
+    },
+    {
+      "name": "settings_this_connection_uses_root_and_requires_permission_to_run_without__432",
+      "value": "此连接使用 root，需允许无沙箱运行。建议改用普通用户。"
+    },
+    {
+      "name": "settings_search_the_web_and_read_articles_433",
+      "value": "搜索网页与读取正文"
+    },
+    {
+      "name": "settings_interact_with_pages_in_a_browser_434",
+      "value": "在浏览器中操作网页"
+    },
+    {
+      "name": "settings_reported_435",
+      "value": "已反馈"
+    },
+    {
+      "name": "settings_sending_436",
+      "value": "反馈中…"
+    },
+    {
+      "name": "settings_send_feedback_437",
+      "value": "一键反馈"
+    },
+    {
+      "name": "settings_diagnostics_for_this_error_have_been_submitted_438",
+      "value": "这条错误的诊断信息已提交"
+    },
+    {
+      "name": "settings_upload_redacted_errors_and_runtime_information_to_help_investigat_439",
+      "value": "上传脱敏错误和运行信息以协助排查"
+    },
+    {
+      "name": "settings_cannot_read_the_draft_right_now_the_original_file_is_preserved_tr_440",
+      "value": "草稿暂时无法读取，原文件已保留，请重试"
+    },
+    {
+      "name": "settings_draft_not_saved_check_available_storage_space_and_retry_441",
+      "value": "草稿尚未保存，请检查可用空间后重试"
+    },
+    {
+      "name": "settings_could_not_add_screenshot_try_again_442",
+      "value": "未能添加截图，请重试"
+    },
+    {
+      "name": "settings_could_not_remove_screenshot_try_again_443",
+      "value": "未能移除截图，请重试"
+    },
+    {
+      "name": "settings_could_not_open_the_email_app_copy_the_content_and_email_address_t_444",
+      "value": "未能打开邮件应用。可复制内容和邮箱后发送，截图需手动添加。"
+    },
+    {
+      "name": "settings_review_and_send_in_your_email_app_your_draft_is_preserved_check_d_445",
+      "value": "请在邮件应用中核对内容并发送。草稿仍保留，是否送达以邮件状态和回复为准。"
+    },
+    {
+      "name": "settings_could_not_prepare_the_email_check_screenshots_or_copy_the_content_446",
+      "value": "未能准备邮件。请检查截图，或复制内容和邮箱后发送。"
+    },
+    {
+      "name": "settings_email_address_copied_447",
+      "value": "邮箱已复制"
+    },
+    {
+      "name": "settings_text_copied_but_not_sent_add_screenshots_manually_in_your_email_a_448",
+      "value": "文字已复制，尚未发送。截图需在邮件中手动添加。"
+    },
+    {
+      "name": "settings_enter_the_details_first_449",
+      "value": "请先填写具体事项"
+    },
+    {
+      "name": "settings_could_not_copy_try_again_450",
+      "value": "复制失败，请重试"
+    },
+    {
+      "name": "settings_cannot_open_the_handling_guide_contact_us_at_the_email_address_be_451",
+      "value": "暂时无法打开处理说明，可通过下方邮箱联系我们"
+    },
+    {
+      "name": "settings_allow_automatic_daily_error_reports_452",
+      "value": "允许自动发送错误日报"
+    },
+    {
+      "name": "settings_off_by_default_when_enabled_error_codes_stages_counts_versions_an_453",
+      "value": "默认关闭。允许后将 App 技术故障和插件管理失败的错误码、阶段、次数、版本及系统 API 信息发送至 PostHog 欧洲区。不发送聊天、命令、日志原文、截图、主机信息或设备唯一标识。"
+    },
+    {
+      "name": "settings_at_most_one_automatic_report_per_installation_per_utc_day_with_at_454",
+      "value": "每个安装实例每天最多一份自动日报，按 UTC 日且新日报至少间隔 24 小时；有错误才收集，次日前台联网后发送。关闭后停止采集并清理待发记录，手动反馈不受此配额影响。"
+    },
+    {
+      "name": "settings_send_feedback_by_email_to_the_operator_for_a_reply_drafts_are_sav_455",
+      "value": "通过邮件反馈，由运营方接收并回复。草稿自动保存在本机。"
+    },
+    {
+      "name": "settings_feedback_type_456",
+      "value": "反馈类型"
+    },
+    {
+      "name": "settings_issue_457",
+      "value": "问题"
+    },
+    {
+      "name": "settings_personal_information_458",
+      "value": "个人信息"
+    },
+    {
+      "name": "settings_description_459",
+      "value": "详细描述"
+    },
+    {
+      "name": "settings_what_happened_what_would_you_like_improved_for_issues_include_the_460",
+      "value": "发生了什么？你希望怎样改进？\n如果是问题，请写下操作步骤和预期结果。"
+    },
+    {
+      "name": "settings_include_steps_and_expected_results_do_not_include_passwords_priva_461",
+      "value": "可补充操作步骤和预期结果。不要填写密码、私钥、API Key 或无关个人信息。"
+    },
+    {
+      "name": "settings_diagnostics_462",
+      "value": "诊断信息"
+    },
+    {
+      "name": "settings_redacted_error_summaries_error_codes_and_runtime_information_are__463",
+      "value": "已附带脱敏错误摘要、错误码和运行信息，可展开核对。"
+    },
+    {
+      "name": "settings_collect_versions_system_information_and_redacted_error_summaries__464",
+      "value": "自动整理版本、系统信息和本次运行的脱敏错误摘要。"
+    },
+    {
+      "name": "settings_collapse_diagnostics_465",
+      "value": "收起诊断"
+    },
+    {
+      "name": "settings_view_diagnostics_466",
+      "value": "查看诊断"
+    },
+    {
+      "name": "settings_remove_diagnostics_467",
+      "value": "移除诊断"
+    },
+    {
+      "name": "settings_collect_again_468",
+      "value": "重新收集"
+    },
+    {
+      "name": "settings_collect_diagnostics_469",
+      "value": "收集诊断信息"
+    },
+    {
+      "name": "settings_screenshots_470",
+      "value": "截图"
+    },
+    {
+      "name": "settings_optional_up_to_3_5_mb_each_471",
+      "value": "选填 · 最多 3 张 · 每张 5 MB"
+    },
+    {
+      "name": "settings_remove_screenshot_472",
+      "value": "移除截图 "
+    },
+    {
+      "name": "settings_adding_473",
+      "value": "正在添加…"
+    },
+    {
+      "name": "settings_add_screenshot_474",
+      "value": "添加截图"
+    },
+    {
+      "name": "settings_contact_details_optional_475",
+      "value": "联系方式 · 选填"
+    },
+    {
+      "name": "settings_email_or_other_contact_details_476",
+      "value": "邮箱或其他联系方式"
+    },
+    {
+      "name": "settings_cannot_read_the_draft_right_now_477",
+      "value": "草稿暂时无法读取"
+    },
+    {
+      "name": "settings_draft_not_saved_478",
+      "value": "草稿尚未保存"
+    },
+    {
+      "name": "settings_saving_draft_479",
+      "value": "正在保存草稿…"
+    },
+    {
+      "name": "settings_draft_saved_automatically_on_this_device_480",
+      "value": "草稿已自动保存在本机"
+    },
+    {
+      "name": "settings_your_draft_is_saved_automatically_as_you_type_481",
+      "value": "填写后自动保存草稿"
+    },
+    {
+      "name": "settings_retry_save_482",
+      "value": "重试保存"
+    },
+    {
+      "name": "settings_recipient_email_483",
+      "value": "接收邮箱"
+    },
+    {
+      "name": "settings_opening_email_passes_your_description_retained_diagnostic_summary_484",
+      "value": "打开邮件会将描述、保留的诊断摘要和所选截图交给邮件应用，由你核对后发送。错误摘要会隐藏凭据和地址，不读取聊天记录或命令输出。"
+    },
+    {
+      "name": "settings_preparing_email_485",
+      "value": "正在准备邮件…"
+    },
+    {
+      "name": "settings_open_email_and_compose_486",
+      "value": "打开邮件并填写"
+    },
+    {
+      "name": "settings_copy_content_487",
+      "value": "复制内容"
+    },
+    {
+      "name": "settings_copy_email_address_488",
+      "value": "复制邮箱"
+    },
+    {
+      "name": "settings_handling_process_489",
+      "value": "处理流程"
+    },
+    {
+      "name": "settings_manage_credentials_490",
+      "value": "管理凭据"
+    },
+    {
+      "name": "settings_enter_on_each_connection_491",
+      "value": "每次连接时输入"
+    },
+    {
+      "name": "settings_manage_keys_passwords_492",
+      "value": "管理密钥与密码"
+    },
+    {
+      "name": "settings_delete_493",
+      "value": "删除「"
+    },
+    {
+      "name": "settings_deleted_local_records_cannot_be_recovered_keys_passwords_remote_p_494",
+      "value": "本机记录删除后无法恢复。密钥、密码、远程 Pi 会话和项目文件保留，远端任务继续执行。"
+    },
+    {
+      "name": "settings_deleting_495",
+      "value": "正在删除…"
+    },
+    {
+      "name": "settings_for_example_mac_mini_496",
+      "value": "例如 Mac mini"
+    },
+    {
+      "name": "settings_host_address_497",
+      "value": "主机地址"
+    },
+    {
+      "name": "settings_ip_address_or_domain_name_498",
+      "value": "IP 地址或域名"
+    },
+    {
+      "name": "settings_port_499",
+      "value": "端口"
+    },
+    {
+      "name": "settings_username_500",
+      "value": "用户名"
+    },
+    {
+      "name": "settings_for_example_dev_501",
+      "value": "例如 dev"
+    },
+    {
+      "name": "settings_credentials_unavailable_select_again_502",
+      "value": "凭据不可用，请重新选择"
+    },
+    {
+      "name": "settings_authentication_503",
+      "value": "认证"
+    },
+    {
+      "name": "settings_connect_and_open_terminal_504",
+      "value": "连接并打开终端"
+    },
+    {
+      "name": "settings_paused_505",
+      "value": "已暂停"
+    },
+    {
+      "name": "settings_preparing_506",
+      "value": "正在准备"
+    },
+    {
+      "name": "settings_preparation_failed_507",
+      "value": "准备失败"
+    },
+    {
+      "name": "settings_commands_running_508",
+      "value": "命令运行中"
+    },
+    {
+      "name": "settings_ready_509",
+      "value": "运行就绪"
+    },
+    {
+      "name": "settings_environment_installed_510",
+      "value": "环境已安装"
+    },
+    {
+      "name": "settings_awaiting_download_511",
+      "value": "待下载"
+    },
+    {
+      "name": "settings_commands_files_and_development_tools_512",
+      "value": "命令、文件与开发工具"
+    },
+    {
+      "name": "settings_run_commands_and_development_tools_on_your_phone_513",
+      "value": "在手机运行命令和开发工具。"
+    },
+    {
+      "name": "settings_the_base_environment_is_about_62_mb_git_python_and_node_are_insta_514",
+      "value": "基础环境约 62 MB。Git、Python 和 Node 按需安装。所有手机会话共享 /workspace，归档会话不删除文件。"
+    },
+    {
+      "name": "settings_enable_on_device_linux_515",
+      "value": "启用本机 Linux"
+    },
+    {
+      "name": "settings_start_environment_516",
+      "value": "启动环境"
+    },
+    {
+      "name": "settings_prepare_environment_517",
+      "value": "准备环境"
+    },
+    {
+      "name": "settings_reading_device_configuration_518",
+      "value": "正在读取设备配置…"
+    },
+    {
+      "name": "settings_removed_device_519",
+      "value": "已移除的设备"
+    },
+    {
+      "name": "settings_device_connection_changed_or_was_removed_your_draft_is_preserved__520",
+      "value": "设备连接已变更或移除，草稿已保留。请重新选择设备。"
+    },
+    {
+      "name": "settings_add_mcp_service_521",
+      "value": "添加 MCP 服务"
+    },
+    {
+      "name": "settings_edit_mcp_service_522",
+      "value": "编辑 MCP 服务"
+    },
+    {
+      "name": "settings_letters_numbers_underscores_or_hyphens_523",
+      "value": "字母、数字、下划线或短横线。"
+    },
+    {
+      "name": "settings_connection_method_524",
+      "value": "连接方式"
+    },
+    {
+      "name": "settings_stdio_launch_command_525",
+      "value": "stdio · 启动命令"
+    },
+    {
+      "name": "settings_mcp_connection_method_526",
+      "value": "MCP 连接方式"
+    },
+    {
+      "name": "settings_streamable_http_url_enter_the_token_separately_527",
+      "value": "Streamable HTTP 地址；令牌单独填写。"
+    },
+    {
+      "name": "settings_access_token_optional_528",
+      "value": "访问令牌（可选）"
+    },
+    {
+      "name": "settings_saved_leave_blank_to_keep_the_current_token_529",
+      "value": "已保存；留空保留当前令牌。"
+    },
+    {
+      "name": "settings_leave_blank_for_public_services_for_services_requiring_oauth_use__530",
+      "value": "公开服务可留空。需要 OAuth 的服务暂请使用其访问令牌。"
+    },
+    {
+      "name": "settings_access_token_531",
+      "value": "访问令牌"
+    },
+    {
+      "name": "settings_clear_saved_token_532",
+      "value": "清除已保存的令牌"
+    },
+    {
+      "name": "settings_launch_command_533",
+      "value": "启动命令"
+    },
+    {
+      "name": "settings_runs_on_the_selected_ssh_device_534",
+      "value": "在所选 SSH 设备上运行。"
+    },
+    {
+      "name": "settings_arguments_535",
+      "value": "参数"
+    },
+    {
+      "name": "settings_json_array_of_strings_536",
+      "value": "JSON 字符串数组。"
+    },
+    {
+      "name": "settings_environment_variables_537",
+      "value": "环境变量"
+    },
+    {
+      "name": "settings_saved_leave_blank_to_keep_them_or_enter_a_json_object_to_replace__538",
+      "value": "已保存；留空保留。填写 JSON 对象可替换。"
+    },
+    {
+      "name": "settings_optional_json_object_such_as_api_key_539",
+      "value": "可选的 JSON 对象，如 {\"API_KEY\":\"…\"}。"
+    },
+    {
+      "name": "settings_clear_saved_environment_variables_540",
+      "value": "清除已保存的环境变量"
+    },
+    {
+      "name": "settings_enable_541",
+      "value": "启用"
+    },
+    {
+      "name": "settings_applies_only_to_the_selected_device_starting_with_the_next_task_t_542",
+      "value": "仅在所选设备生效，从下一轮任务开始使用。"
+    },
+    {
+      "name": "settings_delete_service_543",
+      "value": "删除服务"
+    },
+    {
+      "name": "settings_remove_the_mcp_configuration_from_this_device_the_mcp_service_and_544",
+      "value": "移除此设备上的 MCP 配置，MCP 服务本身与数据保留。"
+    },
+    {
+      "name": "settings_connect_your_tools_545",
+      "value": "连接你的工具"
+    },
+    {
+      "name": "settings_add_an_mcp_service_for_this_device_546",
+      "value": "为这台设备添加 MCP 服务。"
+    },
+    {
+      "name": "settings_this_service_uses_configuration_that_this_form_cannot_edit_modify_547",
+      "value": "此服务使用了当前表单无法编辑的配置，请在远程文件中修改。"
+    },
+    {
+      "name": "settings_one_month_membership_548",
+      "value": "单月会员"
+    },
+    {
+      "name": "settings_1_month_549",
+      "value": "1 个月"
+    },
+    {
+      "name": "settings_does_not_renew_automatically_550",
+      "value": "到期不自动续费"
+    },
+    {
+      "name": "settings_monthly_subscription_551",
+      "value": "连续包月"
+    },
+    {
+      "name": "settings_monthly_552",
+      "value": "每月"
+    },
+    {
+      "name": "settings_renews_monthly_cancel_anytime_553",
+      "value": "每月自动续费，可随时取消"
+    },
+    {
+      "name": "settings_annual_subscription_554",
+      "value": "连续包年"
+    },
+    {
+      "name": "settings_yearly_555",
+      "value": "每年"
+    },
+    {
+      "name": "settings_equivalent_to_5_month_renews_annually_cancel_anytime_556",
+      "value": "相当于 ¥5/月，每年自动续费，可随时取消"
+    },
+    {
+      "name": "settings_free_during_beta_557",
+      "value": "内测免费使用"
+    },
+    {
+      "name": "settings_free_trial_active_558",
+      "value": "正在免费试用"
+    },
+    {
+      "name": "settings_agentgo_membership_559",
+      "value": "AgentGo 会员"
+    },
+    {
+      "name": "settings_claim_your_7_day_trial_on_this_device_560",
+      "value": "本机 7 天免费试用待领取"
+    },
+    {
+      "name": "settings_verifying_membership_561",
+      "value": "正在核验会员状态"
+    },
+    {
+      "name": "settings_membership_status_not_synced_562",
+      "value": "会员状态暂未同步"
+    },
+    {
+      "name": "settings_membership_expired_563",
+      "value": "会员已到期"
+    },
+    {
+      "name": "settings_refresh_membership_status_564",
+      "value": "会员状态待刷新"
+    },
+    {
+      "name": "settings_this_version_has_no_usage_time_limit_565",
+      "value": "当前版本不限制使用期限"
+    },
+    {
+      "name": "settings_no_automatic_charge_when_the_device_trial_ends_566",
+      "value": "本机试用到期不会自动扣费"
+    },
+    {
+      "name": "settings__567",
+      "value": " 年 "
+    },
+    {
+      "name": "settings__568",
+      "value": " 月 "
+    },
+    {
+      "name": "settings_expiration_569",
+      "value": " 日到期"
+    },
+    {
+      "name": "settings_auto_renewal_enabled_570",
+      "value": " · 已开启自动续费"
+    },
+    {
+      "name": "settings_cannot_open_the_link_right_now_571",
+      "value": "暂时无法打开链接"
+    },
+    {
+      "name": "settings_sandbox_build_test_purchases_only_572",
+      "value": "沙盒联调版本 · 仅允许测试购买"
+    },
+    {
+      "name": "settings_test_the_on_device_trial_test_purchases_open_when_sandbox_product_573",
+      "value": "可验证本机试用；沙盒商品配置完成后开放测试购买。"
+    },
+    {
+      "name": "settings_membership_purchases_are_not_open_yet_574",
+      "value": "会员购买尚未开放。"
+    },
+    {
+      "name": "settings_trial_records_are_stored_on_this_device_and_do_not_sync_with_your_575",
+      "value": "试用记录保存在本机，不随华为账号同步。卸载或清除数据可能重新获得试用。"
+    },
+    {
+      "name": "settings_start_7_day_free_trial_576",
+      "value": "开始 7 天免费试用"
+    },
+    {
+      "name": "settings_selected_577",
+      "value": "，已选中"
+    },
+    {
+      "name": "settings_agree_to_the_privacy_policy_and_membership_agreement_578",
+      "value": "同意隐私政策与会员服务协议"
+    },
+    {
+      "name": "settings_i_have_read_and_agree_to_the_privacy_policy_and_membership_agreem_579",
+      "value": "已阅读并同意隐私政策与会员服务协议"
+    },
+    {
+      "name": "settings_privacy_policy_580",
+      "value": "隐私政策"
+    },
+    {
+      "name": "settings_membership_agreement_581",
+      "value": "会员服务协议"
+    },
+    {
+      "name": "settings_restore_purchases_582",
+      "value": "恢复购买"
+    },
+    {
+      "name": "settings_manage_subscription_583",
+      "value": "管理订阅"
+    },
+    {
+      "name": "settings_refresh_status_584",
+      "value": "刷新状态"
+    },
+    {
+      "name": "settings_purchases_and_restores_use_the_current_system_huawei_account_to_c_585",
+      "value": "购买和恢复使用系统当前的华为账号。取消或调整套餐，请进入“管理订阅”。"
+    },
+    {
+      "name": "settings_membership_plans_586",
+      "value": "会员套餐"
+    },
+    {
+      "name": "settings_all_plans_include_the_same_agentgo_features_model_api_usage_is_bi_587",
+      "value": "各套餐享有相同的 AgentGo 功能。模型 API 用量由你配置的服务商单独计费。"
+    },
+    {
+      "name": "settings_sandbox_tests_do_not_charge_real_money_test_subscriptions_renew_a_588",
+      "value": "沙盒测试不会产生真实扣费，测试订阅会加速续期。"
+    },
+    {
+      "name": "settings_takes_effect_immediately_after_purchase_remaining_trial_days_are__589",
+      "value": "购买后立即生效，剩余试用天数不叠加。"
+    },
+    {
+      "name": "settings_purchase_setup_incomplete_590",
+      "value": "购买配置尚未完成"
+    },
+    {
+      "name": "settings_test_591",
+      "value": "测试"
+    },
+    {
+      "name": "settings_subscribe_592",
+      "value": "开通"
+    },
+    {
+      "name": "settings_no_saved_content_available_to_view_593",
+      "value": "没有可查看的已保存内容"
+    },
+    {
+      "name": "settings_could_not_view_verify_your_identity_or_reload_the_latest_configur_594",
+      "value": "未能查看。请完成身份验证，或重新读取最新配置后重试。"
+    },
+    {
+      "name": "settings_reading_595",
+      "value": "正在读取…"
+    },
+    {
+      "name": "settings_hide_saved_596",
+      "value": "隐藏已保存的"
+    },
+    {
+      "name": "settings_view_saved_597",
+      "value": "查看已保存的"
+    },
+    {
+      "name": "settings_large_content_only_the_first_65_536_characters_are_shown_saved_co_598",
+      "value": "内容较大，仅预览前 65,536 个字符；不会改动已保存内容。"
+    },
+    {
+      "name": "settings_read_only_does_not_change_configuration_hidden_automatically_when_599",
+      "value": "只读查看，不会修改配置；离开页面、切后台或锁定后自动隐藏。"
+    },
+    {
+      "name": "settings_configure_device_600",
+      "value": "配置设备，"
+    },
+    {
+      "name": "settings_back_601",
+      "value": "返回"
+    },
+    {
+      "name": "settings_back_to_workbench_602",
+      "value": "返回工作台"
+    },
+    {
+      "name": "settings_model_verification_is_not_connected_603",
+      "value": "模型验证未连接"
+    },
+    {
+      "name": "settings_edit_connection_604",
+      "value": "编辑连接"
+    },
+    {
+      "name": "settings_add_connection_605",
+      "value": "添加连接"
+    },
+    {
+      "name": "settings_about_agentgo_view_version_information_606",
+      "value": "关于 AgentGo，查看版本信息"
+    },
+    {
+      "name": "settings_my_devices_607",
+      "value": "我的设备"
+    },
+    {
+      "name": "settings_devices_608",
+      "value": " 台"
+    },
+    {
+      "name": "settings_add_your_first_device_609",
+      "value": "添加你的第一台设备"
+    },
+    {
+      "name": "settings_save_an_ssh_connection_to_start_remote_tasks_610",
+      "value": "保存 SSH 连接，开始远程任务。"
+    },
+    {
+      "name": "settings_workspace_611",
+      "value": "工作区"
+    },
+    {
+      "name": "settings_delete_this_connection_612",
+      "value": "删除此连接"
+    },
+    {
+      "name": "settings_saving_613",
+      "value": "保存中…"
+    },
+    {
+      "name": "settings_exit_settings_and_return_to_workspace_614",
+      "value": "退出设置，返回工作区"
+    },
+    {
+      "name": "settings_enter_a_password_or_private_key_when_connecting_615",
+      "value": "连接时输入密码或私钥"
+    },
+    {
+      "name": "settings_start_remote_work_616",
+      "value": "开始远程工作"
+    },
+    {
+      "name": "settings_connect_verify_617",
+      "value": "连接与验证"
+    },
+    {
+      "name": "settings_link_project_optional_618",
+      "value": "绑定项目（可选）"
+    },
+    {
+      "name": "settings_connected_machine_619",
+      "value": "已连接的机器"
+    },
+    {
+      "name": "settings_connection_information_620",
+      "value": "连接信息"
+    },
+    {
+      "name": "settings_no_machine_entered_621",
+      "value": "尚未填写机器"
+    },
+    {
+      "name": "settings_connect_over_ssh_to_use_the_terminal_projects_organize_machines_a_622",
+      "value": "先连接 SSH，就能使用终端。项目用于整理机器与工作目录，可以稍后设置。"
+    },
+    {
+      "name": "settings_ssh_connection_remote_agent_623",
+      "value": "SSH 连接与远程 Agent"
+    },
+    {
+      "name": "settings_which_machine_will_you_work_on_624",
+      "value": "准备在哪台机器上工作？"
+    },
+    {
+      "name": "settings_enter_the_address_and_login_username_next_verify_the_host_fingerp_625",
+      "value": "填写地址和登录用户名，接下来验证主机指纹并登录。"
+    },
+    {
+      "name": "settings_add_machine_626",
+      "value": "添加机器"
+    },
+    {
+      "name": "settings_for_example_192_168_1_10_or_dev_example_com_627",
+      "value": "例如 192.168.1.10 或 dev.example.com"
+    },
+    {
+      "name": "settings_login_username_628",
+      "value": "登录用户名"
+    },
+    {
+      "name": "settings_login_credentials_optional_629",
+      "value": "登录凭据（可选）"
+    },
+    {
+      "name": "settings_no_project_required_first_after_connecting_use_a_temporary_termin_630",
+      "value": "无需先创建项目。连接成功后可直接使用临时终端，或再绑定工作目录。"
+    },
+    {
+      "name": "settings_link_a_project_after_connecting_631",
+      "value": "连接成功后，绑定项目"
+    },
+    {
+      "name": "settings_ssh_verified_632",
+      "value": " · SSH 已验证"
+    },
+    {
+      "name": "settings_choose_remote_folder_633",
+      "value": "选择远端文件夹"
+    },
+    {
+      "name": "settings_a_project_is_linked_to_one_working_directory_used_by_new_sessions_634",
+      "value": "项目绑定一个工作目录，之后的新会话和新终端都使用这里。更换目录请新建项目。"
+    },
+    {
+      "name": "settings_project_name_comes_from_the_directory_635",
+      "value": "项目名将取自目录"
+    },
+    {
+      "name": "settings_save_as_a_project_to_return_to_this_directory_easily_you_can_rena_636",
+      "value": "保存为项目，方便下次回到这个目录。项目名称可稍后修改。"
+    },
+    {
+      "name": "settings_you_can_also_return_to_the_connected_temporary_terminal_without_c_637",
+      "value": "暂时不需要项目，也可以返回已连接的临时终端继续使用。"
+    },
+    {
+      "name": "settings_back_to_link_project_638",
+      "value": "返回绑定项目"
+    },
+    {
+      "name": "settings_back_to_temporary_terminal_639",
+      "value": "返回临时终端"
+    },
+    {
+      "name": "settings_back_to_workspace_640",
+      "value": "返回工作区"
+    },
+    {
+      "name": "settings_choose_working_directory_641",
+      "value": "选择工作目录"
+    },
+    {
+      "name": "settings_link_project_642",
+      "value": "绑定项目"
+    },
+    {
+      "name": "settings_connect_my_machine_643",
+      "value": "连接我的机器"
+    },
+    {
+      "name": "settings_link_later_644",
+      "value": "稍后绑定"
+    },
+    {
+      "name": "settings_continue_later_645",
+      "value": "稍后继续"
+    },
+    {
+      "name": "settings_use_this_directory_646",
+      "value": "使用此目录"
+    },
+    {
+      "name": "settings_project_optional_647",
+      "value": "项目（可选）"
+    },
+    {
+      "name": "settings_connect_and_verify_648",
+      "value": "连接并验证"
+    },
+    {
+      "name": "settings_enter_workspace_649",
+      "value": "进入工作区"
+    },
+    {
+      "name": "settings_version_build",
+      "value": "版本 %1$s · 构建 %2$s"
+    },
+    {
+      "name": "settings_verification_expiry",
+      "value": "验证码约 %1$d 分钟后过期"
+    },
+    {
+      "name": "settings_device_count",
+      "value": "设备：%1$d 台"
+    },
+    {
+      "name": "settings_delete_connection_named",
+      "value": "删除「%1$s」？"
+    },
+    {
+      "name": "settings_plugins_on_device",
+      "value": "%1$s 上的插件"
+    },
+    {
+      "name": "settings_available_connection_count",
+      "value": "可用线路：%1$d 条"
+    },
+    {
+      "name": "settings_enable_network_status",
+      "value": "启用网络加速，%1$s"
+    },
+    {
+      "name": "settings_other_device_drafts",
+      "value": "另有 %1$d 台设备的草稿"
+    },
+    {
+      "name": "settings_collapse_instruction_location",
+      "value": "收起文件位置和作用范围"
+    },
+    {
+      "name": "settings_view_instruction_location",
+      "value": "查看文件位置和作用范围"
+    },
+    {
+      "name": "settings_configure_device_named",
+      "value": "配置设备，%1$s"
+    },
+    {
+      "name": "settings_back_to_label",
+      "value": "返回%1$s"
+    },
+    {
+      "name": "settings_enable_plugin_named",
+      "value": "启用 %1$s"
+    },
+    {
+      "name": "settings_hide_saved_named",
+      "value": "隐藏已保存的%1$s"
+    },
+    {
+      "name": "settings_view_saved_named",
+      "value": "查看已保存的%1$s"
+    },
+    {
+      "name": "settings_enable_plugin_on_machine",
+      "value": "在所选机器启用 %1$s"
+    },
+    {
+      "name": "settings_view_plugin_blocker",
+      "value": "查看占用 %1$s 的任务：%2$s"
+    },
+    {
+      "name": "settings_remove_screenshot_named",
+      "value": "移除截图 %1$s"
+    },
+    {
+      "name": "settings_linked_connection_count",
+      "value": "关联连接：%1$d 个"
+    },
+    {
+      "name": "settings_credential_count",
+      "value": "凭据：%1$d 项"
+    },
+    {
+      "name": "settings_references_count",
+      "value": "关联连接 · %1$d"
+    },
+    {
+      "name": "settings_delete_credential_explanation",
+      "value": "将删除本机保存的凭据，并解除 %1$d 个连接的绑定。远程机器上的公钥和已连接的终端保持不变。"
+    },
+    {
+      "name": "settings_provider_count",
+      "value": "支持 ChatGPT 登录与 %1$d 家 API Key 服务"
+    },
+    {
+      "name": "settings_configured_count",
+      "value": "已配置 · %1$d"
+    },
+    {
+      "name": "settings_verified_host",
+      "value": "%1$s · SSH 已验证"
+    },
+    {
+      "name": "settings_membership_expiry",
+      "value": "%1$s 到期%2$s"
+    },
+    {
+      "name": "settings_language",
+      "value": "语言"
+    },
+    {
+      "name": "settings_follow_system",
+      "value": "跟随系统"
+    },
+    {
+      "name": "settings_language_save_failed",
+      "value": "切换语言失败，请重试。"
+    },
+    {
+      "name": "settings_core_invalid_app_appearance_settings_the_original_file_is_preserv_0",
+      "value": "App 外观配置无效，原文件已保留"
+    },
+    {
+      "name": "settings_core_choose_a_supported_appearance_and_an_interface_font_size_fro_1",
+      "value": "请选择支持的外观与 12–20 号界面字号"
+    },
+    {
+      "name": "settings_core_the_current_system_display_size_does_not_support_this_scale__2",
+      "value": "当前系统显示大小不支持此缩放比例，请使用更接近 100% 的比例"
+    },
+    {
+      "name": "settings_core_clear_and_readable_nerd_font_mono_3",
+      "value": "清晰易读 · Nerd Font Mono"
+    },
+    {
+      "name": "settings_core_rounded_and_compact_nerd_font_mono_4",
+      "value": "圆润紧凑 · Nerd Font Mono"
+    },
+    {
+      "name": "settings_core_classic_monospace_nerd_font_mono_5",
+      "value": "经典等宽 · Nerd Font Mono"
+    },
+    {
+      "name": "settings_core_system_monospace_6",
+      "value": "系统等宽"
+    },
+    {
+      "name": "settings_core_system_font_no_nerd_icons_7",
+      "value": "使用系统字体 · 不含 Nerd 图标"
+    },
+    {
+      "name": "settings_core_terminal_appearance_settings_are_too_large_the_original_file_8",
+      "value": "终端外观配置过大，原文件已保留"
+    },
+    {
+      "name": "settings_core_cannot_read_terminal_appearance_settings_select_the_font_aga_9",
+      "value": "终端外观配置无法读取，请重新选择字体"
+    },
+    {
+      "name": "settings_core_invalid_terminal_appearance_settings_select_the_font_again_10",
+      "value": "终端外观配置无效，请重新选择字体"
+    },
+    {
+      "name": "settings_core_choose_a_supported_font_and_a_size_from_8_to_22_11",
+      "value": "请选择支持的字体和 8–22 号字号"
+    },
+    {
+      "name": "settings_core_terminal_appearance_has_not_been_saved_try_again_12",
+      "value": "终端外观尚未保存，请重试"
+    },
+    {
+      "name": "settings_core_return_to_the_app_before_connecting_13",
+      "value": "请返回 App 后连接"
+    },
+    {
+      "name": "settings_core_credential_reading_canceled_try_again_14",
+      "value": "凭据读取已取消，请重试"
+    },
+    {
+      "name": "settings_core_credential_store_is_not_initialized_15",
+      "value": "凭据库未初始化"
+    },
+    {
+      "name": "settings_core_unlock_canceled_try_again_16",
+      "value": "解锁已取消，请重试"
+    },
+    {
+      "name": "settings_core_credential_store_is_locked_unlock_to_continue_17",
+      "value": "凭据库已锁定，请解锁后继续"
+    },
+    {
+      "name": "settings_core_credential_store_data_is_corrupted_18",
+      "value": "凭据库数据损坏"
+    },
+    {
+      "name": "settings_core_unsupported_connection_credential_type_19",
+      "value": "不支持的连接凭据类型"
+    },
+    {
+      "name": "settings_core_saved_credentials_were_deleted_select_again_20",
+      "value": "保存的凭据已删除，请重新选择"
+    },
+    {
+      "name": "settings_core_credential_type_does_not_match_the_connection_authentication_21",
+      "value": "凭据类型与连接认证方式不匹配"
+    },
+    {
+      "name": "settings_core_credentials_unavailable_import_them_again_22",
+      "value": "凭据不可用，请重新导入"
+    },
+    {
+      "name": "settings_core_check_the_credential_name_and_content_23",
+      "value": "请检查凭据名称和内容"
+    },
+    {
+      "name": "settings_core_credentials_changed_reload_before_saving_24",
+      "value": "凭据已变化，请重新读取后保存"
+    },
+    {
+      "name": "settings_core_credential_store_is_locked_25",
+      "value": "凭据库已锁定"
+    },
+    {
+      "name": "settings_core_credential_limit_reached_26",
+      "value": "凭据数量已达上限"
+    },
+    {
+      "name": "settings_core_enter_a_name_with_1_80_characters_27",
+      "value": "请输入 1–80 字的名称"
+    },
+    {
+      "name": "settings_core_credentials_deleted_28",
+      "value": "凭据已删除"
+    },
+    {
+      "name": "settings_core_credential_name_changed_reload_before_saving_29",
+      "value": "凭据名称已变化，请重新读取后保存"
+    },
+    {
+      "name": "settings_core_credentials_changed_reload_before_deleting_30",
+      "value": "凭据已变化，请重新读取后删除"
+    },
+    {
+      "name": "settings_core_credential_store_file_is_too_large_31",
+      "value": "凭据库文件过大"
+    },
+    {
+      "name": "settings_core_credential_store_is_full_delete_unused_credentials_first_32",
+      "value": "凭据库空间已满，请先删除不用的凭据"
+    },
+    {
+      "name": "settings_core_credentials_could_not_be_written_33",
+      "value": "凭据未能写入"
+    },
+    {
+      "name": "settings_core_enable_a_lock_screen_password_or_biometrics_in_system_settin_34",
+      "value": "请先在系统设置中启用锁屏密码或生物识别"
+    },
+    {
+      "name": "settings_core_unlock_agentgo_keys_passwords_35",
+      "value": "解锁 AgentGo 密钥与密码"
+    },
+    {
+      "name": "settings_core_identity_verification_incomplete_the_credential_store_remain_36",
+      "value": "未完成身份验证，凭据库仍然锁定"
+    },
+    {
+      "name": "settings_core_device_encryption_key_unavailable_import_credentials_again_37",
+      "value": "设备加密密钥不可用，请重新导入凭据"
+    },
+    {
+      "name": "settings_core_device_encryption_service_returned_no_data_38",
+      "value": "设备加密服务未返回数据"
+    },
+    {
+      "name": "settings_core_credential_encryption_failed_nothing_was_saved_39",
+      "value": "凭据加密失败，未保存"
+    },
+    {
+      "name": "settings_core_credential_decryption_failed_import_again_40",
+      "value": "凭据解密失败，请重新导入"
+    },
+    {
+      "name": "settings_core_invalid_encrypted_credential_format_41",
+      "value": "凭据密文格式无效"
+    },
+    {
+      "name": "settings_core_choose_a_private_key_file_no_larger_than_64_kb_42",
+      "value": "请选择不超过 64 KB 的私钥文件"
+    },
+    {
+      "name": "settings_core_private_key_file_was_not_read_completely_43",
+      "value": "私钥文件未能完整读取"
+    },
+    {
+      "name": "settings_core_mcp_service_is_not_ready_44",
+      "value": "MCP 服务尚未就绪"
+    },
+    {
+      "name": "settings_core_select_a_saved_ssh_device_45",
+      "value": "请选择已保存的 SSH 设备"
+    },
+    {
+      "name": "settings_core_device_connection_changed_reload_46",
+      "value": "设备连接已变更，请重新读取"
+    },
+    {
+      "name": "settings_core_the_remote_machine_returned_no_mcp_configuration_47",
+      "value": "远程未返回 MCP 配置"
+    },
+    {
+      "name": "settings_core_complete_identity_verification_first_48",
+      "value": "请先完成身份验证"
+    },
+    {
+      "name": "settings_core_device_connection_changed_49",
+      "value": "设备连接已变更"
+    },
+    {
+      "name": "settings_core_the_remote_machine_returned_no_valid_saved_configuration_50",
+      "value": "远程未返回有效的已保存配置"
+    },
+    {
+      "name": "settings_core_on_device_mcp_currently_supports_http_services_51",
+      "value": "本机 MCP 目前支持 HTTP 服务"
+    },
+    {
+      "name": "settings_core_the_action_completed_on_the_original_device_but_the_connecti_52",
+      "value": "原设备上的操作已完成，但连接已变更，请重新读取"
+    },
+    {
+      "name": "settings_core_save_result_unconfirmed_reload_to_check_53",
+      "value": "保存结果未确认，请重新读取后核对"
+    },
+    {
+      "name": "settings_core_deletion_result_unconfirmed_reload_to_check_54",
+      "value": "删除结果未确认，请重新读取后核对"
+    },
+    {
+      "name": "settings_core_invalid_mcp_request_55",
+      "value": "MCP 请求无效"
+    },
+    {
+      "name": "settings_core_mcp_configuration_changed_or_the_request_url_does_not_match__56",
+      "value": "MCP 配置已变更或请求地址不匹配，请重新发起任务"
+    },
+    {
+      "name": "settings_core_mcp_response_exceeds_2_mb_narrow_the_query_57",
+      "value": "MCP 响应超过 2 MB，请缩小查询范围"
+    },
+    {
+      "name": "settings_core_mcp_authorization_failed_check_the_access_token_in_mcp_setti_58",
+      "value": "MCP 授权失败，请在 MCP 设置中检查访问令牌"
+    },
+    {
+      "name": "settings_core_mcp_service_returned_http_59",
+      "value": "MCP 服务返回 HTTP "
+    },
+    {
+      "name": "settings_core_mcp_connection_failed_check_the_service_url_and_network_60",
+      "value": "MCP 连接失败，请检查服务地址和网络"
+    },
+    {
+      "name": "settings_core_enter_a_complete_mcp_http_url_without_a_username_token_query_61",
+      "value": "请输入完整的 MCP HTTP 地址，不包含用户名、令牌、查询参数或片段"
+    },
+    {
+      "name": "settings_core_cannot_read_mcp_configuration_62",
+      "value": "MCP 配置无法读取"
+    },
+    {
+      "name": "settings_core_invalid_mcp_configuration_63",
+      "value": "MCP 配置无效"
+    },
+    {
+      "name": "settings_core_configuration_changed_reopen_it_64",
+      "value": "配置已变更，请重新打开"
+    },
+    {
+      "name": "settings_core_mcp_service_disabled_or_removed_65",
+      "value": "MCP 服务已关闭或移除"
+    },
+    {
+      "name": "settings_core_name_must_contain_1_60_characters_66",
+      "value": "名称须为 1–60 个字符"
+    },
+    {
+      "name": "settings_core_invalid_access_token_format_67",
+      "value": "访问令牌格式无效"
+    },
+    {
+      "name": "settings_core_configuration_changed_reopen_before_editing_68",
+      "value": "配置已变更，请重新打开后修改"
+    },
+    {
+      "name": "settings_core_enter_or_clear_the_access_token_when_changing_the_url_69",
+      "value": "更换地址时，请重新填写或清除访问令牌"
+    },
+    {
+      "name": "settings_core_save_up_to_16_mcp_services_70",
+      "value": "最多保存 16 个 MCP 服务"
+    },
+    {
+      "name": "settings_core_invalid_network_acceleration_configuration_change_71",
+      "value": "代理配置修改无效"
+    },
+    {
+      "name": "settings_core_network_acceleration_configuration_contains_unsupported_fiel_72",
+      "value": "代理配置包含不支持的字段"
+    },
+    {
+      "name": "settings_core_invalid_subscription_reuse_parameters_73",
+      "value": "复用订阅参数无效"
+    },
+    {
+      "name": "settings_core_do_not_enter_another_subscription_when_reusing_the_on_device_74",
+      "value": "复用本机订阅时不能同时填写其他订阅"
+    },
+    {
+      "name": "settings_core_no_subscription_link_saved_on_this_device_configure_one_firs_75",
+      "value": "本机尚未保存订阅链接，请先配置本机订阅"
+    },
+    {
+      "name": "settings_core_invalid_device_for_network_acceleration_configuration_76",
+      "value": "代理配置所属设备无效"
+    },
+    {
+      "name": "settings_core_network_acceleration_configuration_contains_invalid_unicode__77",
+      "value": "代理配置包含无效的 Unicode 字符"
+    },
+    {
+      "name": "settings_core_subscription_url_must_be_a_valid_https_url_without_login_cre_78",
+      "value": "订阅地址必须为有效的 HTTPS 地址，不能包含登录凭据或片段"
+    },
+    {
+      "name": "settings_core_invalid_network_acceleration_configuration_format_79",
+      "value": "代理配置格式无效"
+    },
+    {
+      "name": "settings_core_subscription_content_exceeds_512_kib_80",
+      "value": "订阅内容超过 512 KiB"
+    },
+    {
+      "name": "settings_core_enter_a_subscription_url_or_import_configuration_text_81",
+      "value": "请填写订阅地址或导入配置内容"
+    },
+    {
+      "name": "settings_core_on_device_network_acceleration_requires_harmonyos_api_18_or__82",
+      "value": "本机代理需要 HarmonyOS API 18 或更新版本，SSH 端代理仍可单独使用"
+    },
+    {
+      "name": "settings_core_on_device_network_acceleration_could_not_start_83",
+      "value": "本机代理未能启动"
+    },
+    {
+      "name": "settings_core_connection_test_failed_for_the_selected_connection_84",
+      "value": "所选线路连接测试失败"
+    },
+    {
+      "name": "settings_core_connected_85",
+      "value": "连接成功 · "
+    },
+    {
+      "name": "settings_core_app_closed_86",
+      "value": "App 已关闭"
+    },
+    {
+      "name": "settings_core_connect_this_machine_in_the_workbench_first_confirm_its_fing_87",
+      "value": "请先在工作台连接此机器，确认指纹并保存 SSH 凭据"
+    },
+    {
+      "name": "settings_core_remote_management_channel_closed_88",
+      "value": "远端管理通道已关闭"
+    },
+    {
+      "name": "settings_core_remote_protocol_is_incompatible_89",
+      "value": "远端协议不兼容"
+    },
+    {
+      "name": "settings_core_remote_component_upgrade_incomplete_try_again_later_90",
+      "value": "远端组件升级未完成，请稍后重试"
+    },
+    {
+      "name": "settings_core_the_remote_component_does_not_support_this_action_update_it__91",
+      "value": "远端组件不支持此操作，请更新后重试"
+    },
+    {
+      "name": "settings_core_select_an_available_ssh_machine_92",
+      "value": "请选择可用的 SSH 机器"
+    },
+    {
+      "name": "settings_core_save_ssh_login_credentials_for_this_machine_first_93",
+      "value": "请先为此机器保存 SSH 登录凭据"
+    },
+    {
+      "name": "settings_core_remote_management_is_not_connected_94",
+      "value": "远端管理尚未连接"
+    },
+    {
+      "name": "settings_core_network_service_is_not_initialized_95",
+      "value": "网络服务未初始化"
+    },
+    {
+      "name": "settings_core_select_an_ssh_machine_to_reuse_the_subscription_96",
+      "value": "请选择需要复用订阅的 SSH 机器"
+    },
+    {
+      "name": "settings_core_save_and_enable_the_subscription_link_first_97",
+      "value": "请先保存并启用订阅链接"
+    },
+    {
+      "name": "settings_core_enable_network_acceleration_first_98",
+      "value": "请先启用代理"
+    },
+    {
+      "name": "settings_core_network_service_closed_99",
+      "value": "网络服务已关闭"
+    },
+    {
+      "name": "settings_core_address_hidden_100",
+      "value": "[地址已隐藏]"
+    },
+    {
+      "name": "settings_core_network_acceleration_action_failed_101",
+      "value": "代理操作失败"
+    },
+    {
+      "name": "settings_core_invalid_configuration_version_102",
+      "value": "配置版本无效"
+    },
+    {
+      "name": "settings_core_configuration_updated_elsewhere_reload_before_continuing_103",
+      "value": "配置已在其他位置更新，请重新读取后再操作"
+    },
+    {
+      "name": "settings_core_the_on_device_agent_is_making_a_model_request_wait_for_this__104",
+      "value": "本机 Agent 正在请求模型，请等本轮完成后修改代理"
+    },
+    {
+      "name": "settings_core_cached_subscription_missing_update_the_subscription_in_setti_105",
+      "value": "代理缺少缓存的订阅，请在设置中更新订阅"
+    },
+    {
+      "name": "settings_core_downloading_subscription_106",
+      "value": "正在下载订阅…"
+    },
+    {
+      "name": "settings_core_network_acceleration_could_not_start_107",
+      "value": "代理未能启动"
+    },
+    {
+      "name": "settings_core_could_not_save_configuration_or_fully_restore_the_previous_c_108",
+      "value": "配置保存失败，恢复旧配置也未完成，请重新检查代理状态"
+    },
+    {
+      "name": "settings_core_could_not_save_configuration_previous_network_acceleration_c_109",
+      "value": "配置保存失败，已恢复原代理配置"
+    },
+    {
+      "name": "settings_core_subscription_updated_110",
+      "value": "订阅已更新"
+    },
+    {
+      "name": "settings_core_configuration_saved_network_acceleration_enabled_111",
+      "value": "配置已保存，网络加速已启用"
+    },
+    {
+      "name": "settings_core_configuration_saved_network_acceleration_disabled_112",
+      "value": "配置已保存，网络加速已关闭"
+    },
+    {
+      "name": "settings_core_select_a_valid_connection_113",
+      "value": "请选择有效线路"
+    },
+    {
+      "name": "settings_core_could_not_save_connection_selection_try_again_114",
+      "value": "线路选择保存失败，请重试"
+    },
+    {
+      "name": "settings_core_connection_changed_applies_to_subsequent_connections_115",
+      "value": "线路已切换，后续连接生效"
+    },
+    {
+      "name": "settings_core_network_acceleration_configuration_file_is_too_large_116",
+      "value": "代理配置文件过大"
+    },
+    {
+      "name": "settings_core_network_acceleration_configuration_is_corrupted_the_original_117",
+      "value": "代理配置已损坏，未覆盖原文件"
+    },
+    {
+      "name": "settings_core_network_acceleration_configuration_belongs_to_another_device_118",
+      "value": "代理配置所属设备不匹配"
+    },
+    {
+      "name": "settings_core_invalid_encrypted_network_acceleration_configuration_format_119",
+      "value": "代理配置密文格式无效"
+    },
+    {
+      "name": "settings_core_network_acceleration_120",
+      "value": "网络加速"
+    },
+    {
+      "name": "settings_core_network_acceleration_configuration_was_not_fully_saved_121",
+      "value": "代理配置未能完整保存"
+    },
+    {
+      "name": "settings_core_subscription_exceeds_512_kib_122",
+      "value": "订阅超过 512 KiB"
+    },
+    {
+      "name": "settings_core_subscription_url_redirects_enter_the_final_https_url_123",
+      "value": "订阅地址发生跳转，请填写最终 HTTPS 地址"
+    },
+    {
+      "name": "settings_core_subscription_service_returned_http_124",
+      "value": "订阅服务返回 HTTP "
+    },
+    {
+      "name": "settings_core_subscription_content_is_empty_125",
+      "value": "订阅内容为空"
+    },
+    {
+      "name": "settings_core_subscription_126",
+      "value": "订阅"
+    },
+    {
+      "name": "settings_core_network_error_127",
+      "value": "（网络错误 "
+    },
+    {
+      "name": "settings_core_cannot_download_subscription_128",
+      "value": "无法下载订阅"
+    },
+    {
+      "name": "settings_core_check_the_network_or_import_offline_129",
+      "value": "，请检查网络或使用离线导入"
+    },
+    {
+      "name": "settings_core_plugin_service_is_not_initialized_130",
+      "value": "插件服务未初始化"
+    },
+    {
+      "name": "settings_core_select_a_saved_ssh_machine_the_phone_uses_plugins_through_th_131",
+      "value": "请选择已保存的 SSH 机器；手机通过这台机器使用插件"
+    },
+    {
+      "name": "settings_core_curated_plugin_not_found_132",
+      "value": "找不到这个精选插件"
+    },
+    {
+      "name": "settings_core_the_remote_machine_returned_no_plugin_status_133",
+      "value": "远端未返回插件状态"
+    },
+    {
+      "name": "settings_core_reload_the_plugin_installation_status_134",
+      "value": "请重新读取插件安装状态"
+    },
+    {
+      "name": "settings_core_reload_plugin_configuration_135",
+      "value": "请重新读取插件配置"
+    },
+    {
+      "name": "settings_core_action_result_unconfirmed_read_the_original_task_first_136",
+      "value": "操作结果未确认，请先读取原任务"
+    },
+    {
+      "name": "settings_core_plugin_task_not_found_137",
+      "value": "没有找到插件任务"
+    },
+    {
+      "name": "settings_core_local_agents_md_is_not_a_regular_file_138",
+      "value": "本机 AGENTS.md 不是普通文件"
+    },
+    {
+      "name": "settings_core_agents_md_must_not_exceed_128_kib_139",
+      "value": "AGENTS.md 不能超过 128 KiB"
+    },
+    {
+      "name": "settings_core_file_changed_while_reading_reload_it_140",
+      "value": "文件在读取期间发生变化，请重新读取"
+    },
+    {
+      "name": "settings_core_agents_md_is_not_valid_utf_8_text_141",
+      "value": "AGENTS.md 不是有效的 UTF-8 文本"
+    },
+    {
+      "name": "settings_core_agents_md_was_edited_elsewhere_reload_and_merge_your_draft_i_142",
+      "value": "AGENTS.md 已在其他位置修改，请重新读取后合并；当前草稿已保留"
+    },
+    {
+      "name": "settings_core_agents_md_must_not_contain_null_characters_143",
+      "value": "AGENTS.md 不能包含空字符"
+    },
+    {
+      "name": "settings_core_agents_md_contains_invalid_unicode_characters_144",
+      "value": "AGENTS.md 包含无效的 Unicode 字符"
+    },
+    {
+      "name": "settings_core_this_device_agentgo_145",
+      "value": "本机 · AgentGo"
+    },
+    {
+      "name": "settings_core_select_a_valid_ssh_machine_146",
+      "value": "请选择有效的 SSH 机器"
+    },
+    {
+      "name": "settings_core_ssh_machine_no_longer_exists_or_is_unavailable_select_again_147",
+      "value": "SSH 机器已不存在或不可用，请重新选择"
+    },
+    {
+      "name": "settings_core_read_the_current_agents_md_before_saving_changes_148",
+      "value": "请先读取当前 AGENTS.md，再保存修改"
+    },
+    {
+      "name": "settings_core_machine_instructions_reading_canceled_149",
+      "value": "已取消读取机器指令"
+    },
+    {
+      "name": "settings_core_invalid_machine_instructions_environment_174",
+      "value": "机器指令环境无效"
+    },
+    {
+      "name": "settings_core_incomplete_remote_response_reload_agents_md_175",
+      "value": "远端返回不完整，请重新读取 AGENTS.md"
+    },
+    {
+      "name": "settings_core_cannot_parse_remote_response_reload_agents_md_176",
+      "value": "远端返回无法解析，请重新读取 AGENTS.md"
+    },
+    {
+      "name": "settings_core_invalid_remote_instructions_response_177",
+      "value": "远端指令文件返回无效"
+    },
+    {
+      "name": "settings_core_inconsistent_remote_file_state_reload_178",
+      "value": "远端文件状态不一致，请重新读取"
+    },
+    {
+      "name": "settings_core_machine_instructions_service_is_not_initialized_179",
+      "value": "机器指令服务未初始化"
+    },
+    {
+      "name": "settings_core_machine_instructions_reading_canceled_try_again_180",
+      "value": "机器指令读取已取消，请重试"
+    },
+    {
+      "name": "settings_core_save_login_credentials_for_this_machine_in_ssh_connections_f_181",
+      "value": "请先在 SSH 连接中为此机器保存登录凭据"
+    },
+    {
+      "name": "settings_core_connect_this_machine_in_the_workbench_first_confirm_its_fing_182",
+      "value": "请先在工作台连接此机器，确认指纹并解锁或保存 SSH 凭据"
+    },
+    {
+      "name": "settings_core_save_response_timed_out_reload_to_check_whether_it_was_saved_183",
+      "value": "保存响应超时，请重新读取确认是否已保存；当前草稿已保留"
+    },
+    {
+      "name": "settings_core_read_timed_out_check_the_ssh_connection_and_retry_184",
+      "value": "读取超时，请检查 SSH 连接后重试"
+    },
+    {
+      "name": "settings_core_python_3_was_not_found_remotely_install_python_3_on_that_mac_185",
+      "value": "远端未找到 Python 3；请在该机器安装 Python 3 后重试"
+    },
+    {
+      "name": "settings_core_remote_file_action_incomplete_check_the_ssh_connection_and_f_186",
+      "value": "远端文件操作未完成，请检查 SSH 连接和文件权限后重试"
+    },
+    {
+      "name": "settings_core_ssh_connection_interrupted_while_saving_reload_to_check_stat_187",
+      "value": "SSH 保存连接中断，请重新读取确认状态；当前草稿已保留"
+    },
+    {
+      "name": "settings_core_ssh_read_failed_check_the_connection_and_retry_188",
+      "value": "SSH 读取失败，请检查连接后重试"
+    },
+    {
+      "name": "settings_core_invalid_es256_signature_length_189",
+      "value": "ES256 签名长度无效"
+    },
+    {
+      "name": "settings_core_huawei_order_signature_verification_failed_restore_purchases_190",
+      "value": "华为订单签名校验失败，请稍后恢复购买"
+    },
+    {
+      "name": "settings_core_invalid_cache_191",
+      "value": "缓存无效"
+    },
+    {
+      "name": "settings_core_cannot_read_local_membership_records_check_storage_and_retry_192",
+      "value": "本机会员记录无法读取，请检查存储后重试"
+    },
+    {
+      "name": "settings_core_canceled_193",
+      "value": "已取消"
+    },
+    {
+      "name": "settings_core_system_clock_moved_backward_restore_the_correct_time_and_ret_194",
+      "value": "系统时间已回拨，请恢复正确时间后重试"
+    },
+    {
+      "name": "settings_core_cannot_read_or_save_local_membership_records_check_storage_a_195",
+      "value": "本机会员记录无法读取或保存，请检查存储并重新打开应用"
+    },
+    {
+      "name": "settings_core_action_incomplete_try_again_196",
+      "value": "操作未完成，请重试"
+    },
+    {
+      "name": "settings_core_cannot_confirm_the_current_huawei_account_197",
+      "value": "无法确认当前华为账号"
+    },
+    {
+      "name": "settings_core_huawei_account_changed_restore_purchases_again_198",
+      "value": "华为账号已切换，请重新恢复购买"
+    },
+    {
+      "name": "settings_core_updating_199",
+      "value": "正在更新"
+    },
+    {
+      "name": "settings_core_claiming_200",
+      "value": "正在领取"
+    },
+    {
+      "name": "settings_core_free_trial_already_claimed_on_this_device_201",
+      "value": "本机已领取过免费试用"
+    },
+    {
+      "name": "settings_core_current_membership_is_still_active_202",
+      "value": "当前会员仍有效"
+    },
+    {
+      "name": "settings_core_your_7_day_device_trial_has_started_you_will_not_be_charged__203",
+      "value": "本机 7 天试用已开启，到期不会扣费"
+    },
+    {
+      "name": "settings_core_processing_purchase_204",
+      "value": "正在处理购买"
+    },
+    {
+      "name": "settings_core_product_or_membership_agreement_configuration_incomplete_pur_205",
+      "value": "商品或会员协议尚未配置完整，暂不能购买"
+    },
+    {
+      "name": "settings_core_current_membership_is_still_active_change_subscription_plans_206",
+      "value": "当前会员仍有效；连续订阅请在“管理订阅”中调整套餐"
+    },
+    {
+      "name": "settings_core_this_plan_is_unavailable_refresh_and_retry_207",
+      "value": "此套餐暂不可购买，请刷新后重试"
+    },
+    {
+      "name": "settings_core_huawei_account_changed_restore_purchases_using_the_account_t_208",
+      "value": "华为账号已切换，请在购买账号下恢复购买"
+    },
+    {
+      "name": "settings_core_payment_result_not_synced_yet_restore_purchases_later_209",
+      "value": "付款结果尚未同步，请稍后恢复购买"
+    },
+    {
+      "name": "settings_core_membership_activated_210",
+      "value": "会员已开通"
+    },
+    {
+      "name": "settings_core_restoring_purchases_211",
+      "value": "正在恢复购买"
+    },
+    {
+      "name": "settings_core_purchase_records_synced_for_the_current_huawei_account_212",
+      "value": "当前华为账号的购买记录已同步"
+    },
+    {
+      "name": "settings_core_manage_subscription_213",
+      "value": "管理订阅"
+    },
+    {
+      "name": "settings_core_verifying_membership_214",
+      "value": "正在核验会员"
+    },
+    {
+      "name": "settings_core_membership_expired_or_needs_verification_claim_the_device_tr_215",
+      "value": "会员已到期或需要核验，请在设置 → 账号与会员中领取本机试用或恢复购买"
+    },
+    {
+      "name": "settings_core_could_not_save_membership_records_check_storage_and_retry_216",
+      "value": "会员记录保存失败，请检查存储后重试"
+    },
+    {
+      "name": "settings_core_local_membership_records_217",
+      "value": "本机会员记录"
+    },
+    {
+      "name": "settings_core_this_sandbox_build_requires_harmonyos_6_1_api_23_or_later_218",
+      "value": "此沙盒联调版本需要 HarmonyOS 6.1（API 23）及以上版本"
+    },
+    {
+      "name": "settings_core_this_build_is_for_sandbox_testing_only_add_the_current_huawe_219",
+      "value": "此版本仅用于沙盒测试，请先将当前华为账号添加到 AGC 沙盒测试账号"
+    },
+    {
+      "name": "settings_core_the_payment_environment_is_sandbox_use_agentgo_dev_for_testi_220",
+      "value": "当前支付环境为沙盒，请使用 AgentGo Dev 测试；正式支付需使用正式签名与生产环境"
+    },
+    {
+      "name": "settings_core_sign_in_to_your_huawei_account_in_system_settings_before_res_221",
+      "value": "请先在系统设置中登录华为账号，再恢复购买"
+    },
+    {
+      "name": "settings_core_the_current_huawei_account_is_not_an_agc_sandbox_test_accoun_222",
+      "value": "当前华为账号尚未加入 AGC 沙盒测试账号，请配置后重试"
+    },
+    {
+      "name": "settings_core_sandbox_testing_requires_a_debug_signed_package_223",
+      "value": "沙盒测试需要使用调试签名的安装包"
+    },
+    {
+      "name": "settings_core_purchases_are_unavailable_in_the_current_huawei_account_regi_224",
+      "value": "当前华为账号所在地区暂不支持购买"
+    },
+    {
+      "name": "settings_core_payment_is_incomplete_select_restore_purchases_later_225",
+      "value": "订单尚未完成付款，可稍后点击“恢复购买”"
+    },
+    {
+      "name": "settings_core_huawei_sign_in_configuration_verification_failed_1001502003__226",
+      "value": "华为登录配置校验失败（1001502003），请核对应用 Client ID、签名 Profile 和登录参数"
+    },
+    {
+      "name": "settings_core_in_app_purchases_are_not_authorized_by_huawei_1001860002_che_227",
+      "value": "应用内购买未获华为授权（1001860002），请检查 AGC 数字商品服务与签名配置"
+    },
+    {
+      "name": "settings_core_the_app_is_not_authorized_for_huawei_account_sign_in_1001502_228",
+      "value": "应用尚未获得华为账号登录授权（1001502002）"
+    },
+    {
+      "name": "settings_core_huawei_sign_in_signature_verification_failed_1001500001_chec_229",
+      "value": "华为登录签名校验失败（1001500001），请检查 AGC 证书指纹配置"
+    },
+    {
+      "name": "settings_core_huawei_service_has_not_completed_the_action_230",
+      "value": "华为服务暂未完成操作（"
+    },
+    {
+      "name": "settings_core_try_again_or_restore_purchases_later_231",
+      "value": "），请稍后重试或恢复购买"
+    },
+    {
+      "name": "settings_core_invalid_sign_in_result_try_again_232",
+      "value": "登录结果无效，请重试"
+    },
+    {
+      "name": "settings_core_does_not_renew_automatically_233",
+      "value": "到期不自动续费"
+    },
+    {
+      "name": "settings_core_auto_renews_234",
+      "value": "自动续费 "
+    },
+    {
+      "name": "settings_core_cancel_anytime_235",
+      "value": "，可随时取消"
+    },
+    {
+      "name": "settings_core_purchase_records_have_not_finished_syncing_try_again_later_236",
+      "value": "购买记录尚未同步完成，请稍后重试"
+    },
+    {
+      "name": "settings_core_huawei_purchase_record_verification_failed_restore_purchases_237",
+      "value": "华为购买记录校验失败，请稍后恢复购买"
+    },
+    {
+      "name": "settings_core_one_month_membership_238",
+      "value": "单月会员"
+    },
+    {
+      "name": "settings_core_awaiting_price_239",
+      "value": "待查询"
+    },
+    {
+      "name": "settings_core_1_month_240",
+      "value": "1 个月"
+    },
+    {
+      "name": "settings_core_monthly_subscription_241",
+      "value": "连续包月"
+    },
+    {
+      "name": "settings_core_monthly_242",
+      "value": "每月"
+    },
+    {
+      "name": "settings_core_renews_monthly_cancel_anytime_243",
+      "value": "每月自动续费，可随时取消"
+    },
+    {
+      "name": "settings_core_annual_subscription_244",
+      "value": "连续包年"
+    },
+    {
+      "name": "settings_core_yearly_245",
+      "value": "每年"
+    },
+    {
+      "name": "settings_core_renews_annually_cancel_anytime_246",
+      "value": "每年自动续费，可随时取消"
+    },
+    {
+      "name": "settings_mcp_http_status",
+      "value": "MCP 服务返回 HTTP %1$d"
+    },
+    {
+      "name": "settings_subscription_http_status",
+      "value": "订阅服务返回 HTTP %1$d"
+    },
+    {
+      "name": "settings_subscription_network_code",
+      "value": "（网络错误 %1$d）"
+    },
+    {
+      "name": "settings_subscription_download_failed",
+      "value": "无法下载订阅%1$s，请检查网络或使用离线导入"
+    },
+    {
+      "name": "settings_connection_latency",
+      "value": "连接成功 · %1$d ms"
+    },
+    {
+      "name": "settings_huawei_service_error",
+      "value": "华为服务暂未完成操作（%1$s），请稍后重试或恢复购买"
+    },
+    {
+      "name": "settings_renewal_price",
+      "value": "%1$s自动续费 %2$s，可随时取消"
+    },
+    {
+      "name": "settings_instructions_symlink",
+      "value": "AGENTS.md 是符号链接，请直接编辑链接目标"
+    },
+    {
+      "name": "settings_instructions_not_regular",
+      "value": "AGENTS.md 不是普通文件"
+    },
+    {
+      "name": "settings_instructions_too_large",
+      "value": "指令请求或 AGENTS.md 过大，AGENTS.md 不能超过 128 KiB"
+    },
+    {
+      "name": "settings_instructions_read_changed",
+      "value": "文件在读取期间发生变化，请重新读取"
+    },
+    {
+      "name": "settings_instructions_invalid_content",
+      "value": "AGENTS.md 必须为有效的 UTF-8 文本，且不能包含空字符"
+    },
+    {
+      "name": "settings_instructions_invalid_target",
+      "value": "SSH 主目录或机器指令路径无效，请检查远端环境"
+    },
+    {
+      "name": "settings_instructions_invalid_request",
+      "value": "指令文件请求或内容格式无效"
+    },
+    {
+      "name": "settings_instructions_invalid_revision",
+      "value": "请先读取当前 AGENTS.md，再保存修改"
+    },
+    {
+      "name": "settings_instructions_lock_failed",
+      "value": "无法安全创建指令文件锁"
+    },
+    {
+      "name": "settings_instructions_busy",
+      "value": "另一处正在保存 AGENTS.md，请稍后重试"
+    },
+    {
+      "name": "settings_instructions_conflict",
+      "value": "AGENTS.md 已在其他位置修改，请重新读取后合并；当前草稿已保留"
+    },
+    {
+      "name": "settings_instructions_write_failed",
+      "value": "AGENTS.md 未能完整写入"
+    },
+    {
+      "name": "settings_instructions_denied",
+      "value": "没有权限访问机器指令目录或 AGENTS.md"
+    },
+    {
+      "name": "settings_instructions_io_failed",
+      "value": "远端指令文件操作未完成，请重新读取确认状态"
+    },
+    {
+      "name": "settings_instructions_size_invalid",
+      "value": "超过限制或含无效字符"
+    },
+    {
+      "name": "settings_native_proxy_core_response",
+      "value": "代理内核返回异常"
+    },
+    {
+      "name": "settings_native_proxy_task_incomplete",
+      "value": "代理任务未完成"
+    },
+    {
+      "name": "settings_native_proxy_invalid_argument",
+      "value": "代理参数无效或超过大小限制"
+    },
+    {
+      "name": "settings_native_proxy_task_start_failed",
+      "value": "无法启动代理任务"
+    },
+    {
+      "name": "settings_native_proxy_ca_path_unavailable",
+      "value": "无法获取系统 CA 证书目录"
+    },
+    {
+      "name": "settings_native_proxy_ca_path_invalid",
+      "value": "系统 CA 证书目录无效"
+    },
+    {
+      "name": "settings_native_proxy_ca_read_failed",
+      "value": "无法读取系统 CA 证书目录"
+    },
+    {
+      "name": "settings_native_proxy_ca_empty",
+      "value": "系统 CA 证书目录没有可用证书"
+    },
+    {
+      "name": "settings_native_proxy_ca_load_failed",
+      "value": "无法加载系统 CA 证书"
+    },
+    {
+      "name": "settings_native_proxy_config_content",
+      "value": "请填写配置内容，大小不超过 512 KiB"
+    },
+    {
+      "name": "settings_native_proxy_node_count",
+      "value": "配置需要包含 1 至 1000 条可用线路"
+    },
+    {
+      "name": "settings_native_proxy_node_name",
+      "value": "订阅存在无效、重复或保留的线路名称"
+    },
+    {
+      "name": "settings_native_proxy_node_type",
+      "value": "本机订阅包含暂不支持的线路类型"
+    },
+    {
+      "name": "settings_native_proxy_node_address",
+      "value": "订阅线路服务器或端口无效"
+    },
+    {
+      "name": "settings_native_proxy_node_extension",
+      "value": "订阅线路含有不支持的本地插件或文件配置"
+    },
+    {
+      "name": "settings_native_proxy_node_parameters",
+      "value": "订阅线路参数无效，请检查订阅格式"
+    },
+    {
+      "name": "settings_native_proxy_auth_generation",
+      "value": "无法生成代理认证信息"
+    },
+    {
+      "name": "settings_native_proxy_config_invalid",
+      "value": "代理配置无效"
+    },
+    {
+      "name": "settings_native_proxy_listener_failed",
+      "value": "无法启动本机代理监听"
+    },
+    {
+      "name": "settings_native_proxy_node_missing",
+      "value": "所选线路不在当前订阅中"
+    },
+    {
+      "name": "settings_native_proxy_test_url",
+      "value": "测试地址必须是 HTTPS"
+    },
+    {
+      "name": "settings_native_proxy_core_config",
+      "value": "代理内核无法处理当前配置"
+    },
+    {
+      "name": "settings_native_proxy_unknown_action",
+      "value": "未知代理操作"
+    },
+    {
+      "name": "settings_native_proxy_status_encoding",
+      "value": "代理状态序列化失败"
+    },
+    {
+      "name": "settings_general_preferences",
+      "value": "通用设置"
+    },
+    {
+      "name": "settings_general_preferences_description",
+      "value": "语言与应用偏好"
+    },
+    {
+      "name": "settings_api_key_or_token",
+      "value": "API 密钥 / 令牌"
+    }
+  ]
+}

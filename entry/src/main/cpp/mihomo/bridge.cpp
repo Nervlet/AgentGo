@@ -31,7 +31,7 @@ bool readString(napi_env env, napi_value value, size_t limit, std::string& out) 
 void execute(napi_env, void* data) {
     auto job = static_cast<Job*>(data);
     char* value = AgentGoProxyCall(job->operation.data(), job->first.data(), job->second.data());
-    job->result = value ? value : "__ERROR__:代理内核返回异常";
+    job->result = value ? value : "__ERROR__:AGENTGO_PROXY_CORE_RESPONSE";
     if (value) AgentGoProxyFree(value);
 }
 void complete(napi_env env, napi_status status, void* data) {
@@ -40,7 +40,7 @@ void complete(napi_env env, napi_status status, void* data) {
     constexpr const char* marker = "__ERROR__:";
     const bool failed = status != napi_ok || job->result.rfind(marker, 0) == 0;
     if (failed) {
-        const char* message = status != napi_ok ? "代理任务未完成" : job->result.c_str() + std::strlen(marker);
+        const char* message = status != napi_ok ? "AGENTGO_PROXY_TASK_INCOMPLETE" : job->result.c_str() + std::strlen(marker);
         napi_value text; napi_create_string_utf8(env, message, NAPI_AUTO_LENGTH, &text);
         napi_create_error(env, nullptr, text, &value);
         napi_reject_deferred(env, job->deferred, value);
@@ -57,12 +57,12 @@ napi_value invoke(napi_env env, napi_callback_info info) {
     size_t expected = job->operation == "start" || job->operation == "select" ? 1 : job->operation == "test" ? 2 : 0;
     if (argc != expected || (argc > 0 && !readString(env, args[0], expected == 1 && job->operation == "start" ? kSubscriptionLimit : 4096, job->first)) ||
         (argc > 1 && !readString(env, args[1], 4096, job->second))) {
-        napi_throw_type_error(env, nullptr, "代理参数无效或超过大小限制"); return nullptr;
+        napi_throw_type_error(env, nullptr, "AGENTGO_PROXY_INVALID_ARGUMENT"); return nullptr;
     }
     napi_value promise, resource; napi_create_promise(env, &job->deferred, &promise);
     napi_create_string_utf8(env, "AgentGoProxy", NAPI_AUTO_LENGTH, &resource);
     if (napi_create_async_work(env, nullptr, resource, execute, complete, job.get(), &job->work) != napi_ok || napi_queue_async_work(env, job->work) != napi_ok) {
-        napi_value message, error; napi_create_string_utf8(env, "无法启动代理任务", NAPI_AUTO_LENGTH, &message);
+        napi_value message, error; napi_create_string_utf8(env, "AGENTGO_PROXY_TASK_START_FAILED", NAPI_AUTO_LENGTH, &message);
         napi_create_error(env, nullptr, message, &error); napi_reject_deferred(env, job->deferred, error);
         if (job->work) napi_delete_async_work(env, job->work);
     } else job.release();

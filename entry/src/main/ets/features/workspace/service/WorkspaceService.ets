@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
 import { WorkspaceFileSource } from './WorkspaceBackend';
@@ -8,11 +9,11 @@ import { RemoteDirectorySource, RemoteDirectory, RemoteEntry, RemoteFile, GitSta
 export { GitBranchChoice, GitBranchChoices } from '../../../core/workspace/WorkspaceBranches';
 export const FILE_PREVIEW_BYTES: number = 65536;
 export function shellQuote(value: string): string {
-  if (value.includes('\0')) throw new Error('路径包含无效字符');
+  if (value.includes('\0')) throw new Error(localized($r('app.string.workspace_path_contains_invalid_characters')));
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 export function relativePath(path: string): string {
-  if (path.startsWith('/') || path.split('/').some((part: string) => part === '..') || path.includes('\0')) throw new Error('无效的相对路径');
+  if (path.startsWith('/') || path.split('/').some((part: string) => part === '..') || path.includes('\0')) throw new Error(localized($r('app.string.workspace_invalid_relative_path')));
   return path;
 }
 export function directoryPrelude(directory: string, git: boolean = false): string {
@@ -25,7 +26,7 @@ export function directoryPrelude(directory: string, git: boolean = false): strin
 const GIT: string = 'git --no-pager -c color.ui=false -c core.quotepath=false -c core.fsmonitor=false ';
 export function directoryCommand(directory: string, path: string, limit: number, directoriesOnly: boolean = false): string {
   return directoryPrelude(directory) + 'cd ' + shellQuote('./' + relativePath(path)) + ' || exit 1\n' +
-    '[ -r . ] && [ -x . ] || { printf "无权读取此目录"; exit 1; }\n' +
+    '[ -r . ] && [ -x . ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_permission_denied_when_reading_this_folder'))) + '; exit 1; }\n' +
     'printf "%s\\000" "$PWD"\ncount=0\n' +
     'for entry in .[!.]* ..?* *; do\n' +
     ' [ -e "$entry" ] || [ -L "$entry" ] || continue\n' +
@@ -36,8 +37,8 @@ export function directoryCommand(directory: string, path: string, limit: number,
 }
 export function fileCommand(directory: string, path: string): string {
   return directoryPrelude(directory) + 'file=' + shellQuote('./' + relativePath(path)) + '\n' +
-    '[ -f "$file" ] || { printf "仅支持预览普通文件；此文件可能已删除或属于特殊设备"; exit 1; }\n' +
-    '[ -r "$file" ] || { printf "无权读取此文件"; exit 1; }\n' +
+    '[ -f "$file" ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_only_regular_files_can_be_previewed_this_file'))) + '; exit 1; }\n' +
+    '[ -r "$file" ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_permission_denied_when_reading_this_file'))) + '; exit 1; }\n' +
     'size=$(wc -c < "$file") || exit 1\nprintf "%s\\000" "$size"\n' +
     'head -c ' + FILE_PREVIEW_BYTES + ' "$file" | base64\n';
 }
@@ -58,16 +59,16 @@ export function branchesCommand(directory: string): string {
 /** Check the observed checkout again on the remote host; never stash, reset or force. */
 export function switchBranchCommand(directory: string, ref: string, currentRef: string, head: string): string {
   const remote = ref.startsWith('refs/remotes/');
-  if ((!ref.startsWith('refs/heads/') && !remote) || ref.includes('\0') || ref.endsWith('/HEAD')) throw new Error('无效的分支');
+  if ((!ref.startsWith('refs/heads/') && !remote) || ref.includes('\0') || ref.endsWith('/HEAD')) throw new Error(localized($r('app.string.workspace_invalid_branch')));
   const target = remote ? ref : ref.slice('refs/heads/'.length);
   return directoryPrelude(directory, true) +
     'git check-ref-format ' + shellQuote(ref) + ' || exit 1\n' +
-    'git show-ref --verify --quiet ' + shellQuote(ref) + ' || { printf "分支已不存在，请刷新后重试"; exit 1; }\n' +
+    'git show-ref --verify --quiet ' + shellQuote(ref) + ' || { printf %s ' + shellQuote(localized($r('app.string.workspace_this_branch_no_longer_exists_refresh_and_try'))) + '; exit 1; }\n' +
     'current=$(git symbolic-ref -q HEAD 2>/dev/null || :)\nhead=$(git rev-parse --verify -q HEAD 2>/dev/null || :)\n' +
     '[ "$current" = ' + shellQuote(currentRef) + ' ] && [ "$head" = ' + shellQuote(head) +
-    ' ] || { printf "工作目录的分支或提交已变化，请刷新后重试"; exit 1; }\n' +
+    ' ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_the_working_directory_branch_or_commit_changed_refresh'))) + '; exit 1; }\n' +
     'dirty=$(' + GIT + 'status --porcelain=v1 --untracked-files=normal --ignore-submodules=none) || exit 1\n' +
-    '[ -z "$dirty" ] || { printf "工作目录有未提交的修改，请先提交或自行处理后再切换分支"; exit 1; }\n' +
+    '[ -z "$dirty" ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_the_working_directory_has_uncommitted_changes_commit_or'))) + '; exit 1; }\n' +
     GIT + 'switch --no-overwrite-ignore --no-recurse-submodules --no-guess ' + (remote ? '--track ' : '') + '-- ' + shellQuote(target) + '\n';
 }
 export function statusCommand(directory: string, scope?: DiffScope): string {
@@ -79,7 +80,7 @@ export function statusCommand(directory: string, scope?: DiffScope): string {
       GIT + 'ls-files --others --exclude-standard -z\n' : GIT + 'status --porcelain=v1 -z --untracked-files=all\n');
 }
 function commitId(hash: string): string {
-  if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new Error('无效的提交 ID'); return hash;
+  if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new Error(localized($r('app.string.workspace_invalid_commit_id'))); return hash;
 }
 function changePaths(change: GitChange): string {
   return (change.previousPath ? shellQuote(relativePath(change.previousPath)) + ' ' : '') + shellQuote(relativePath(change.path));
@@ -89,7 +90,7 @@ export function diffCommand(directory: string, change: GitChange, commit?: GitCo
   const options = '--no-ext-diff --no-textconv --no-color --find-renames ';
   if (change.scope === 'untracked') {
     script += 'file=' + shellQuote('./' + relativePath(change.path)) + '\n' +
-      '[ -f "$file" ] || [ -L "$file" ] || { printf "此文件已删除或无法预览"; exit 1; }\n' +
+      '[ -f "$file" ] || [ -L "$file" ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_this_file_was_deleted_or_cannot_be_previewed'))) + '; exit 1; }\n' +
       GIT + 'diff --no-index ' + options + '-- /dev/null "$file"\ncode=$?\n[ "$code" -le 1 ]\n';
   } else if (commit) {
     script += commit.parents.length > 0 ? GIT + 'diff ' + options + commitId(commit.parents[0]) + ' ' + commitId(commit.hash) + ' -- ' + changePaths(change) :
@@ -136,8 +137,8 @@ export class WorkspaceService implements RemoteDirectorySource {
   private async read(command: string): Promise<string> {
     const result = await this.runner.run(command);
     if (result.exitCode !== 0) {
-      if (result.stderr.includes('NERVLET_NOT_REPO')) throw new Error('当前目录不属于 Git 仓库');
-      throw new Error(result.stderr.trim().slice(0, 500) || '工作区读取失败，请重试');
+      if (result.stderr.includes('NERVLET_NOT_REPO')) throw new Error(localized($r('app.string.workspace_the_current_folder_is_not_a_git_repository')));
+      throw new Error(result.stderr.trim().slice(0, 500) || localized($r('app.string.workspace_could_not_read_the_workspace_try_again')));
     }
     return result.stdout;
   }
@@ -146,7 +147,7 @@ export class WorkspaceService implements RemoteDirectorySource {
     return parseDirectoryListing(await this.read(directoryCommand(this.directory, path, limit)), path);
   }
   async directories(directory: string, limit: number): Promise<RemoteDirectory> {
-    if (!directory.startsWith('/') && directory !== '~' && !directory.startsWith('~/')) throw new Error('无效的远端目录');
+    if (!directory.startsWith('/') && directory !== '~' && !directory.startsWith('~/')) throw new Error(localized($r('app.string.workspace_invalid_remote_directory')));
     const result = parseDirectoryListing(await this.read(directoryCommand(directory, '', limit, true)), '');
     return { path: result.path, more: result.more, entries: result.entries.map((entry: RemoteEntry): RemoteEntry => ({
       name: entry.name, kind: entry.kind, path: (result.path === '/' ? '' : result.path) + '/' + entry.name
@@ -167,7 +168,7 @@ export class WorkspaceService implements RemoteDirectorySource {
   }
   async branches(): Promise<GitBranchChoices> {
     const fields = (await this.read(branchesCommand(this.gitDirectory))).split('\0');
-    if (fields.length < 3) throw new Error('分支列表读取不完整，请重试');
+    if (fields.length < 3) throw new Error(localized($r('app.string.workspace_branch_list_is_incomplete_try_again')));
     const branches: GitBranchChoice[] = [];
     for (let i = 2; i + 1 < fields.length; i += 2) {
       const ref = fields[i].trim();
@@ -182,7 +183,7 @@ export class WorkspaceService implements RemoteDirectorySource {
   }
   async context(): Promise<WorkspaceContext> {
     const fields = (await this.read(branchCommand(this.gitDirectory))).split('\0');
-    if (fields.length < 3 || !fields[0].startsWith('/') || fields[1] && !fields[1].startsWith('/')) throw new Error('工作目录解析失败');
+    if (fields.length < 3 || !fields[0].startsWith('/') || fields[1] && !fields[1].startsWith('/')) throw new Error(localized($r('app.string.workspace_could_not_resolve_the_working_directory')));
     return { directory: this.files ? this.directory : fields[0], repositoryRoot: fields[1], branch: fields[2].trim() };
   }
   async status(scope?: DiffScope): Promise<GitStatus> {
@@ -203,18 +204,18 @@ export class WorkspaceService implements RemoteDirectorySource {
     const text = await this.read(diffCommand(this.gitDirectory, change, commit));
     const lines = text.split('\n');
     if (text.length > 256000 || lines.length > 4000) {
-      return lines.slice(0, 4000).join('\n').slice(0, 256000) + '\n\n[Diff 较大，仅显示前 4,000 行 / 256 KB；完整改动保留在工作区]';
+      return lines.slice(0, 4000).join('\n').slice(0, 256000) + localized($r('app.string.workspace_n_n_large_diff_showing_only_the_first'));
     }
     return text;
   }
   async history(limit: number, ref: string, offset: number = 0): Promise<GitHistory> {
-    if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error('无效的分支');
+    if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error(localized($r('app.string.workspace_invalid_branch')));
     const count = Math.max(1, Math.min(400, Math.floor(limit)));
     for (let attempt = 0; attempt < 2; attempt++) {
       const raw = await this.read(historyCommand(this.gitDirectory, count, ref, offset));
       const first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
       const third = raw.indexOf('\0', second + 1), last = raw.lastIndexOf('\0');
-      if (first < 0 || second < 0 || third < 0 || last <= third) throw new Error('Git 历史读取不完整，请重试');
+      if (first < 0 || second < 0 || third < 0 || last <= third) throw new Error(localized($r('app.string.workspace_git_history_is_incomplete_try_again')));
       const snapshot = raw.slice(second + 1, third);
       // A checkout, fetch or rebase during this read must not publish a mixed page.
       if (snapshot !== raw.slice(last + 1)) continue;
@@ -222,7 +223,7 @@ export class WorkspaceService implements RemoteDirectorySource {
       return { root: raw.slice(0, first), refs: raw.slice(first + 1, second).trim().split('\n').filter((s: string) => s.length > 0),
         commits: commits.slice(0, count), more: commits.length > count, snapshot };
     }
-    throw new Error('Git 提交正在变化，请稍后刷新重试');
+    throw new Error(localized($r('app.string.workspace_git_commits_are_changing_refresh_and_try_again')));
   }
   async commitFiles(commit: GitCommit): Promise<GitChange[]> { return parseCommitFiles(await this.read(commitFilesCommand(this.gitDirectory, commit))); }
 }

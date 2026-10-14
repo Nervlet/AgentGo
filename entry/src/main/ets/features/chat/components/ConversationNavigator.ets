@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ConversationAnchor, navigationIndexAt, navigationTicks, navigationTickRange } from '../model/ConversationNavigation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -5,6 +6,12 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 /** A touch-sized target with a visually quiet rail; previews never move the conversation. */
 @Component
 export struct ConversationNavigator {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop anchors: ConversationAnchor[] = [];
   @Prop activeIndex: number = 0;
   @Prop visibleEndIndex: number = -1;
@@ -79,9 +86,9 @@ export struct ConversationNavigator {
   }
 
   private positionDescription(): string {
-    const range = this.visibleEndIndex >= this.activeIndex ? '，当前可见第 ' + (this.activeIndex + 1) + ' 至 ' + (this.visibleEndIndex + 1) + ' 段' : '';
-    return (this.complete ? '对话定位' : '已加载范围定位') + range + '，共 ' + this.anchors.length + ' 段' +
-      (this.previewIndex >= 0 ? '，正在预览第 ' + (this.previewIndex + 1) + ' 段' : '');
+    const range = this.visibleEndIndex >= this.activeIndex ? this.localized($r('app.string.chat_visible_sections'), this.activeIndex + 1, this.visibleEndIndex + 1) : '';
+    return (this.complete ? this.localized($r('app.string.chat_chat_navigation')) : this.localized($r('app.string.chat_loaded_message_navigation'))) + range + this.localized($r('app.string.chat_section_total'), this.anchors.length) +
+      (this.previewIndex >= 0 ? this.localized($r('app.string.chat_preview_section'), this.previewIndex + 1) : '');
   }
 
   private jumpToFirst(): void {
@@ -132,13 +139,13 @@ export struct ConversationNavigator {
   @Builder private preview() {
     Column({ space: 6 }) {
       Row({ space: ComponentMetrics.spaceSm }) {
-        Text((this.complete ? '第 ' : '已加载 ') + (this.selectedIndex() + 1) + ' / ' + this.anchors.length + ' 段').fontSize(ComponentMetrics.typeCaption)
+        Text(this.complete ? this.localized($r('app.string.chat_section_position'), this.selectedIndex() + 1, this.anchors.length) : this.localized($r('app.string.chat_loaded_position'), this.selectedIndex() + 1, this.anchors.length)).fontSize(ComponentMetrics.typeCaption)
           .fontColor($r('app.color.text_muted')).layoutWeight(1).maxLines(2)
         Text(this.previewAnchor()?.time ?? '').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
       }.width('100%')
       Text(this.previewAnchor()?.label ?? '').fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text('松手跳转').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+      Text($r('app.string.chat_release_to_jump')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
     }.id('conversation-nav-preview').width(this.previewWidth())
       .constraintSize({ maxHeight: this.trackHeight }).padding(ComponentMetrics.spaceMd)
       .alignItems(HorizontalAlign.Start).borderRadius(12)
@@ -151,9 +158,9 @@ export struct ConversationNavigator {
 
   @Builder private navigationMenu() {
     Menu() {
-      MenuItem({ content: this.complete ? '跳到对话开头' : '跳到已加载范围开头' })
+      MenuItem({ content: this.complete ? this.localized($r('app.string.chat_jump_to_chat_start')) : this.localized($r('app.string.chat_jump_to_loaded_messages_start')) })
         .enabled(!this.busy && !this.loading && this.anchors.length > 0).onClick(() => this.jumpToFirst())
-      MenuItem({ content: '回到最新' }).enabled(!this.busy)
+      MenuItem({ content: this.localized($r('app.string.chat_jump_to_latest')) }).enabled(!this.busy)
         .onClick(() => { this.cancelPreview(); this.onLatest(); })
     }
   }
@@ -180,7 +187,7 @@ export struct ConversationNavigator {
         })
         .onTouch((event: TouchEvent) => this.touch(event))
         .accessibilityText(this.positionDescription())
-        .accessibilityDescription('上下拖动预览对话，松手跳转')
+        .accessibilityDescription(this.localized($r('app.string.chat_drag_up_or_down_to_preview_then_release_to_jump')))
       Button({ type: ButtonType.Normal }) {
         Stack({ alignContent: Alignment.TopEnd }) {
           WorkbenchIcon({ name: 'chevron-down', iconSize: 15,
@@ -189,8 +196,8 @@ export struct ConversationNavigator {
         }
       }.id('conversation-nav-latest').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
         .backgroundColor(this.unseen ? $r('app.color.raised_background') : Color.Transparent).enabled(!this.busy)
-        .accessibilityText(this.unseen ? '有新回复，回到最新' : '回到最新')
-        .accessibilityDescription('长按打开会话定位菜单')
+        .accessibilityText(this.unseen ? this.localized($r('app.string.chat_new_reply_available_jump_to_latest')) : this.localized($r('app.string.chat_jump_to_latest')))
+        .accessibilityDescription(this.localized($r('app.string.chat_long_press_to_open_chat_navigation')))
         .onClick(() => { this.cancelPreview(); this.onLatest(); })
         .bindContextMenu(this.navigationMenu, ResponseType.LongPress)
     }.id('conversation-navigator').width(ComponentMetrics.touchSize).height('100%').padding({ top: ComponentMetrics.spaceSm }).clip(false)

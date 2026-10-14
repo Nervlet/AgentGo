@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AppBrand } from '../../../shared/components/AppBrand';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { BuildVersions } from '../model/BuildVersions';
@@ -5,6 +6,12 @@ import { SettingsHeader } from './SettingsHeader';
 
 @Component
 export struct AboutPage {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop rootBackVisible: boolean = true;
   onClose: () => void = (): void => {};
 
@@ -18,7 +25,7 @@ export struct AboutPage {
 
   @Builder private phoneVersions() {
     Column() {
-      Text('手机端').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_on_device_116'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted'))
         .width('100%').padding({ top: 4, bottom: 8 })
       this.versionRow('Pi Durable', BuildVersions.mobilePiDurable)
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
@@ -28,26 +35,26 @@ export struct AboutPage {
 
   @Builder private remoteVersions() {
     Column() {
-      Text('远程运行包').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_remote_runtime_117'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted'))
         .width('100%').padding({ top: 4, bottom: 8 })
       this.versionRow('Pi Coding Agent', BuildVersions.remotePi)
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       this.versionRow('AgentGo Remote', BuildVersions.remoteRuntime)
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       this.versionRow('Node.js', BuildVersions.remoteNode)
-      Text('此 App 内置的运行包版本。连接机器时检查并部署，有运行中的任务时，需等空闲后重连更新。')
+      Text(this.localized($r('app.string.settings_runtime_bundled_with_this_app_checked_and_deployed_when_connectin_118')))
         .fontSize(12).lineHeight(19).fontColor($r('app.color.text_muted')).width('100%').padding({ top: 10 })
     }.width('100%').padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
   }
 
   build() {
     Column() {
-      SettingsHeader({ title: '关于 AgentGo', backVisible: this.rootBackVisible, onBack: this.onClose })
+      SettingsHeader({ title: this.localized($r('app.string.settings_about_agentgo_119')), backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         Column({ space: 14 }) {
           Column({ space: 10 }) {
             AppBrand({ iconSize: 48, textSize: 24 })
-            Text('版本 ' + BuildVersions.appVersion + ' · 构建 ' + BuildVersions.appBuild)
+            Text(this.localized($r('app.string.settings_version_build'), BuildVersions.appVersion, BuildVersions.appBuild))
               .fontSize(12).fontColor($r('app.color.text_secondary'))
           }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 8, bottom: 12 })
           this.phoneVersions()

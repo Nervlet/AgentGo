@@ -1,0 +1,1208 @@
+{
+  "string": [
+    {
+      "name": "remote_this_chat_does_not_have_an_isolated_worktree_1",
+      "value": "此会话没有独立 Worktree"
+    },
+    {
+      "name": "remote_this_operation_does_not_support_editing_messages_2",
+      "value": "此操作不支持编辑消息"
+    },
+    {
+      "name": "remote_invalid_message_queue_mode_3",
+      "value": "队列方式无效"
+    },
+    {
+      "name": "remote_invalid_plugin_session_id_4",
+      "value": "插件会话标识无效"
+    },
+    {
+      "name": "remote_invalid_plugin_configuration_5",
+      "value": "插件配置无效"
+    },
+    {
+      "name": "remote_invalid_installation_request_id_6",
+      "value": "安装操作标识无效"
+    },
+    {
+      "name": "remote_invalid_tool_request_id_7",
+      "value": "工具操作标识无效"
+    },
+    {
+      "name": "remote_invalid_tool_job_id_8",
+      "value": "工具任务标识无效"
+    },
+    {
+      "name": "remote_use_an_absolute_working_directory_9",
+      "value": "请使用绝对工作目录"
+    },
+    {
+      "name": "remote_invalid_task_id_10",
+      "value": "任务 ID 无效"
+    },
+    {
+      "name": "remote_the_command_contains_invalid_characters_11",
+      "value": "命令包含无效字符"
+    },
+    {
+      "name": "remote_command_timeout_must_be_between_1_and_3600_seconds_12",
+      "value": "命令超时范围为 1 至 3600 秒"
+    },
+    {
+      "name": "remote_invalid_output_position_or_length_13",
+      "value": "输出游标或长度无效"
+    },
+    {
+      "name": "remote_invalid_title_version_14",
+      "value": "标题版本无效"
+    },
+    {
+      "name": "remote_content_id_is_missing_15",
+      "value": "缺少内容标识"
+    },
+    {
+      "name": "remote_invalid_content_id_16",
+      "value": "内容标识无效"
+    },
+    {
+      "name": "remote_invalid_tool_content_field_17",
+      "value": "工具内容字段无效"
+    },
+    {
+      "name": "remote_invalid_image_id_18",
+      "value": "图片标识无效"
+    },
+    {
+      "name": "remote_this_content_is_not_a_previewable_image_19",
+      "value": "此内容不是可预览的图片"
+    },
+    {
+      "name": "remote_invalid_event_position_20",
+      "value": "事件游标无效"
+    },
+    {
+      "name": "remote_invalid_automatic_merge_setting_21",
+      "value": "自动合入设置无效"
+    },
+    {
+      "name": "remote_select_an_isolated_worktree_22",
+      "value": "请选择独立 Worktree"
+    },
+    {
+      "name": "remote_invalid_parameters_23",
+      "value": "参数无效"
+    },
+    {
+      "name": "remote_a_fork_requires_a_separate_chat_directory_24",
+      "value": "分支必须使用独立的会话目录"
+    },
+    {
+      "name": "remote_select_project_files_from_the_preview_25",
+      "value": "请选择预览中的项目文件"
+    },
+    {
+      "name": "remote_the_ignore_rules_are_too_long_26",
+      "value": "忽略规则过长"
+    },
+    {
+      "name": "remote_remote_pi_dependencies_are_incomplete_set_up_the_remote_components_again_27",
+      "value": "远端 Pi 运行依赖尚未安装完整，请重新准备远端组件"
+    },
+    {
+      "name": "remote_a_task_is_still_running_in_this_chat_28",
+      "value": "当前会话仍有运行任务"
+    },
+    {
+      "name": "remote_this_chat_s_execution_process_has_not_exited_yet_29",
+      "value": "此会话的执行进程尚未退出"
+    },
+    {
+      "name": "remote_this_chat_is_running_or_being_forked_wait_for_it_to_finish_before_deleti_30",
+      "value": "此会话仍在执行或创建分支，请结束后再删除"
+    },
+    {
+      "name": "remote_wait_for_the_current_task_to_finish_before_forking_31",
+      "value": "请等当前任务结束后再创建分支"
+    },
+    {
+      "name": "remote_wait_for_the_current_reply_to_finish_before_generating_a_title_32",
+      "value": "请等当前回复完成后生成标题"
+    },
+    {
+      "name": "remote_finish_the_current_task_first_33",
+      "value": "请先结束当前任务"
+    },
+    {
+      "name": "remote_the_directory_is_in_use_enable_git_later_34",
+      "value": "目录正在使用，请稍后启用 Git"
+    },
+    {
+      "name": "remote_wait_for_the_task_to_finish_before_changing_the_workspace_35",
+      "value": "请等待任务结束后再修改工作区"
+    },
+    {
+      "name": "remote_the_workspace_is_still_being_processed_36",
+      "value": "工作区仍在处理中"
+    },
+    {
+      "name": "remote_the_chat_is_still_being_processed_37",
+      "value": "会话仍在处理中"
+    },
+    {
+      "name": "remote_the_remote_task_limit_has_been_reached_try_again_later_38",
+      "value": "远端并发任务已满，请稍后重试"
+    },
+    {
+      "name": "remote_the_remote_command_limit_has_been_reached_wait_and_try_again_39",
+      "value": "远端命令并发已满，请等待后再试"
+    },
+    {
+      "name": "remote_title_generation_is_busy_try_again_later_40",
+      "value": "标题生成繁忙，请稍后重试"
+    },
+    {
+      "name": "remote_only_the_last_user_message_can_be_edited_refresh_and_try_again_41",
+      "value": "只能编辑最后一条用户消息，请刷新后重试"
+    },
+    {
+      "name": "remote_the_last_message_has_changed_refresh_and_try_again_42",
+      "value": "最后一条消息已变化，请刷新后重试"
+    },
+    {
+      "name": "remote_the_remote_delegation_request_was_not_found_do_not_resend_it_automatical_43",
+      "value": "远端未找到该委派请求；不要自动重复发送"
+    },
+    {
+      "name": "remote_the_run_does_not_exist_44",
+      "value": "运行任务不存在"
+    },
+    {
+      "name": "remote_invalid_file_list_page_position_45",
+      "value": "文件列表分页位置无效"
+    },
+    {
+      "name": "remote_the_output_position_exceeds_the_recorded_length_46",
+      "value": "输出游标超过记录长度"
+    },
+    {
+      "name": "remote_invalid_chat_directory_page_position_47",
+      "value": "会话目录分页位置无效"
+    },
+    {
+      "name": "remote_specify_only_one_history_position_at_a_time_48",
+      "value": "不能同时指定多个历史位置"
+    },
+    {
+      "name": "remote_invalid_history_page_size_49",
+      "value": "历史分页数量无效"
+    },
+    {
+      "name": "remote_the_history_position_has_changed_reload_it_50",
+      "value": "历史位置已变化，请重新加载"
+    },
+    {
+      "name": "remote_thumbnails_do_not_support_pagination_51",
+      "value": "缩略图不支持分页"
+    },
+    {
+      "name": "remote_invalid_content_page_position_52",
+      "value": "内容分页位置无效"
+    },
+    {
+      "name": "remote_the_task_is_compacting_or_merging_new_messages_cannot_be_added_yet_53",
+      "value": "任务正在整理或合入，暂时不能加入新消息"
+    },
+    {
+      "name": "remote_the_run_has_changed_refresh_its_state_54",
+      "value": "运行任务已改变，请刷新"
+    },
+    {
+      "name": "remote_the_message_queue_is_full_wait_or_cancel_some_queued_messages_55",
+      "value": "待执行消息已满，请等待或取消部分消息"
+    },
+    {
+      "name": "remote_the_queued_message_does_not_exist_56",
+      "value": "队列消息不存在"
+    },
+    {
+      "name": "remote_fork_worktree_history_into_a_new_chat_so_that_two_chats_do_not_share_the_57",
+      "value": "独立工作区的历史分支请在新会话中创建，避免两个会话共用同一 Worktree"
+    },
+    {
+      "name": "remote_the_destination_chat_already_exists_58",
+      "value": "目标会话已存在"
+    },
+    {
+      "name": "remote_this_chat_is_bound_to_another_directory_59",
+      "value": "此会话已绑定其他目录"
+    },
+    {
+      "name": "remote_the_chat_s_project_or_directory_does_not_match_it_was_not_deleted_60",
+      "value": "会话所属项目或目录不匹配，未删除"
+    },
+    {
+      "name": "remote_the_workspace_creation_record_does_not_match_the_current_directory_61",
+      "value": "工作区创建记录与当前目录不一致"
+    },
+    {
+      "name": "remote_forking_requires_an_existing_user_message_62",
+      "value": "只能从已有的用户消息创建分支"
+    },
+    {
+      "name": "remote_this_file_has_no_changes_in_the_selected_turn_63",
+      "value": "此文件在所选轮次没有改动"
+    },
+    {
+      "name": "remote_this_curated_plugin_could_not_be_found_64",
+      "value": "找不到这个精选插件"
+    },
+    {
+      "name": "remote_this_plugin_does_not_support_the_operation_65",
+      "value": "此插件不支持该操作"
+    },
+    {
+      "name": "remote_the_configuration_has_changed_load_it_again_66",
+      "value": "配置已更新，请重新读取"
+    },
+    {
+      "name": "remote_wait_for_installation_to_finish_before_changing_settings_67",
+      "value": "安装完成后再修改设置"
+    },
+    {
+      "name": "remote_wait_for_tasks_using_this_plugin_to_finish_before_changing_settings_68",
+      "value": "正在使用此插件的任务结束后再修改设置"
+    },
+    {
+      "name": "remote_an_installation_is_already_in_progress_wait_for_it_to_finish_69",
+      "value": "已有安装操作，请等待结束"
+    },
+    {
+      "name": "remote_a_plugin_call_is_still_running_in_this_chat_70",
+      "value": "此会话的插件调用仍在执行"
+    },
+    {
+      "name": "remote_install_the_plugin_first_71",
+      "value": "请先安装插件"
+    },
+    {
+      "name": "remote_chrome_cannot_use_its_sandbox_as_root_use_a_regular_ssh_user_or_explicit_72",
+      "value": "root 无法启用 Chrome 沙箱；请使用普通 SSH 用户，或明确允许无沙箱运行"
+    },
+    {
+      "name": "remote_install_and_enable_the_plugin_first_73",
+      "value": "请先安装并启用插件"
+    },
+    {
+      "name": "remote_the_plugin_is_being_switched_check_again_shortly_74",
+      "value": "插件正在切换，请稍后查询"
+    },
+    {
+      "name": "remote_the_plugin_session_has_started_a_new_task_reload_its_state_75",
+      "value": "插件会话已进入新的任务，请重新读取"
+    },
+    {
+      "name": "remote_the_plugin_version_used_by_this_task_has_been_released_start_the_task_ag_76",
+      "value": "此任务绑定的插件版本已释放，请重新开始任务"
+    },
+    {
+      "name": "remote_the_browser_session_limit_has_been_reached_wait_for_a_session_to_become_77",
+      "value": "浏览器会话已满，请等待空闲会话释放"
+    },
+    {
+      "name": "remote_the_plugin_does_not_support_this_tool_78",
+      "value": "插件不支持此工具"
+    },
+    {
+      "name": "remote_the_result_is_too_large_narrow_the_query_or_screenshot_area_do_not_repea_79",
+      "value": "返回过大，请缩小查询或截图范围；不要重复修改"
+    },
+    {
+      "name": "remote_this_operation_id_has_already_been_used_for_another_request_80",
+      "value": "操作标识已用于其他请求"
+    },
+    {
+      "name": "remote_this_request_id_has_already_been_used_for_different_content_81",
+      "value": "此请求标识已用于不同内容"
+    },
+    {
+      "name": "remote_browser_results_from_another_chat_cannot_be_read_82",
+      "value": "不能读取其他会话的浏览器结果"
+    },
+    {
+      "name": "remote_the_execution_process_record_is_corrupt_check_the_remote_processes_befor_83",
+      "value": "执行进程记录损坏，请核对远端进程后恢复"
+    },
+    {
+      "name": "remote_the_run_state_is_not_a_regular_file_84",
+      "value": "运行状态不是普通文件"
+    },
+    {
+      "name": "remote_the_run_state_is_corrupt_the_task_was_not_retried_automatically_85",
+      "value": "运行状态损坏，未自动重试任务"
+    },
+    {
+      "name": "remote_add_up_to_10_images_86",
+      "value": "最多添加 10 张图片"
+    },
+    {
+      "name": "remote_invalid_image_path_or_format_supported_formats_are_png_jpeg_webp_and_gif_87",
+      "value": "图片路径或格式无效，仅支持 PNG、JPEG、WebP 和 GIF"
+    },
+    {
+      "name": "remote_images_must_be_regular_files_each_no_larger_than_20_mib_88",
+      "value": "图片必须是普通文件，且每张不超过 20 MiB"
+    },
+    {
+      "name": "remote_the_total_image_size_cannot_exceed_32_mib_89",
+      "value": "图片总大小不能超过 32 MiB"
+    },
+    {
+      "name": "remote_the_image_content_does_not_match_its_declared_format_add_it_again_90",
+      "value": "图片内容与声明格式不一致，请重新添加"
+    },
+    {
+      "name": "remote_the_image_could_not_be_fully_read_upload_it_again_91",
+      "value": "图片读取不完整，请重新上传"
+    },
+    {
+      "name": "remote_the_image_changed_while_being_read_upload_it_again_92",
+      "value": "图片在读取时发生变化，请重新上传"
+    },
+    {
+      "name": "remote_the_image_could_not_be_read_upload_it_again_before_sending_93",
+      "value": "无法读取图片，请重新上传后发送"
+    },
+    {
+      "name": "remote_this_model_does_not_support_images_switch_to_a_model_with_vision_support_94",
+      "value": "当前模型不支持图片识别，请切换支持视觉的模型"
+    },
+    {
+      "name": "remote_the_remote_working_directory_does_not_exist_or_cannot_be_accessed_95",
+      "value": "远端工作目录不存在或无法访问"
+    },
+    {
+      "name": "remote_there_is_no_remote_record_of_this_task_do_not_run_it_again_automatically_96",
+      "value": "远端尚无此任务记录；不要自动重新执行"
+    },
+    {
+      "name": "remote_requests_with_the_same_task_id_contain_different_content_97",
+      "value": "同一任务 ID 的请求内容不同"
+    },
+    {
+      "name": "remote_the_pi_component_versions_do_not_match_set_up_the_remote_components_agai_98",
+      "value": "Pi 组件版本不匹配，请重新准备远端组件"
+    },
+    {
+      "name": "remote_the_pi_component_versions_are_incompatible_reinstall_the_remote_componen_99",
+      "value": "Pi 组件版本不兼容，请重新安装远端组件"
+    },
+    {
+      "name": "remote_the_pi_coding_tools_did_not_fully_load_the_task_was_not_run_100",
+      "value": "Pi 编码工具未完整加载，任务未运行"
+    },
+    {
+      "name": "remote_the_pi_components_do_not_support_chat_forks_set_up_the_remote_components_101",
+      "value": "Pi 组件不支持会话分支，请重新准备远端组件"
+    },
+    {
+      "name": "remote_built_in_credential_protection_was_not_attached_the_task_was_not_run_102",
+      "value": "内置凭据保护未挂载，任务未运行"
+    },
+    {
+      "name": "remote_built_in_credential_protection_did_not_load_correctly_the_task_was_not_r_103",
+      "value": "内置凭据保护组件未正确加载，任务未运行"
+    },
+    {
+      "name": "remote_a_built_in_component_failed_the_task_has_stopped_104",
+      "value": "内置组件执行失败，任务已停止"
+    },
+    {
+      "name": "remote_the_model_request_failed_check_the_credentials_model_name_and_remote_net_105",
+      "value": "模型请求失败，请检查凭据、模型名称或远端网络"
+    },
+    {
+      "name": "remote_the_task_was_interrupted_106",
+      "value": "任务已中断"
+    },
+    {
+      "name": "remote_the_remote_run_state_format_is_not_supported_107",
+      "value": "远端运行状态格式不支持"
+    },
+    {
+      "name": "remote_this_chat_has_been_permanently_deleted_108",
+      "value": "此会话已彻底删除"
+    },
+    {
+      "name": "remote_this_chat_has_been_permanently_deleted_create_a_new_chat_109",
+      "value": "此会话已彻底删除，请新建会话"
+    },
+    {
+      "name": "remote_the_chat_does_not_exist_110",
+      "value": "会话不存在"
+    },
+    {
+      "name": "remote_unsupported_chat_event_111",
+      "value": "不支持的会话事件"
+    },
+    {
+      "name": "remote_the_message_is_missing_a_valid_content_block_id_112",
+      "value": "消息缺少有效的内容块标识"
+    },
+    {
+      "name": "remote_the_message_is_missing_content_blocks_or_completion_status_113",
+      "value": "消息缺少内容块或完成状态"
+    },
+    {
+      "name": "remote_invalid_tool_event_114",
+      "value": "工具事件无效"
+    },
+    {
+      "name": "remote_unsupported_chat_event_the_original_record_was_not_changed_115",
+      "value": "不支持的会话事件，原始记录未修改"
+    },
+    {
+      "name": "remote_the_pi_session_file_permissions_are_incorrect_116",
+      "value": "Pi 会话文件权限不正确"
+    },
+    {
+      "name": "remote_the_remote_data_directory_permissions_are_incorrect_117",
+      "value": "远端数据目录权限不正确"
+    },
+    {
+      "name": "remote_the_pi_session_record_is_corrupt_the_original_file_was_not_changed_118",
+      "value": "Pi 会话记录损坏，原始文件未修改"
+    },
+    {
+      "name": "remote_the_pi_session_directory_or_format_does_not_match_119",
+      "value": "Pi 会话目录或格式不匹配"
+    },
+    {
+      "name": "remote_the_pi_session_fork_record_is_incomplete_120",
+      "value": "Pi 会话分支记录不完整"
+    },
+    {
+      "name": "remote_the_chat_directory_has_changed_reload_it_121",
+      "value": "会话目录已变化，请重新加载"
+    },
+    {
+      "name": "remote_the_pi_session_has_changed_reload_it_122",
+      "value": "Pi 会话已变化，请重新加载"
+    },
+    {
+      "name": "remote_the_chat_has_changed_reload_it_123",
+      "value": "会话已变化，请重新加载"
+    },
+    {
+      "name": "remote_this_turn_is_not_in_the_current_chat_branch_124",
+      "value": "此轮消息不在当前会话分支中"
+    },
+    {
+      "name": "remote_this_message_is_not_in_the_native_session_125",
+      "value": "原生会话中没有这条消息"
+    },
+    {
+      "name": "remote_the_thumbnail_could_not_be_generated_try_again_126",
+      "value": "缩略图生成失败，请重试"
+    },
+    {
+      "name": "remote_enter_an_mcp_http_address_without_credentials_query_parameters_or_a_frag_127",
+      "value": "请输入不含凭据、查询参数或片段的 MCP HTTP 地址"
+    },
+    {
+      "name": "remote_the_mcp_configuration_directory_must_be_a_regular_directory_128",
+      "value": "MCP 配置目录须为普通目录"
+    },
+    {
+      "name": "remote_mcp_configuration_cannot_be_edited_through_a_symbolic_link_129",
+      "value": "不能通过符号链接编辑 MCP 配置"
+    },
+    {
+      "name": "remote_mcp_configuration_must_be_a_standalone_regular_file_no_larger_than_256_k_130",
+      "value": "MCP 配置须为不超过 256 KiB 的独立普通文件"
+    },
+    {
+      "name": "remote_mcp_configuration_exceeds_256_kib_131",
+      "value": "MCP 配置超过 256 KiB"
+    },
+    {
+      "name": "remote_the_remote_mcp_json_format_is_invalid_fix_the_file_first_132",
+      "value": "远程 mcp.json 格式有误，请先修复文件"
+    },
+    {
+      "name": "remote_the_remote_mcp_json_requires_an_mcpservers_object_133",
+      "value": "远程 mcp.json 需要 mcpServers 对象"
+    },
+    {
+      "name": "remote_the_number_of_mcp_services_exceeds_64_134",
+      "value": "MCP 服务数量超过 64 个"
+    },
+    {
+      "name": "remote_the_saved_configuration_is_too_large_to_preview_135",
+      "value": "已保存配置过大，无法预览"
+    },
+    {
+      "name": "remote_invalid_mcp_configuration_136",
+      "value": "MCP 配置无效"
+    },
+    {
+      "name": "remote_select_an_mcp_connection_type_137",
+      "value": "请选择 MCP 连接方式"
+    },
+    {
+      "name": "remote_fix_this_service_s_configuration_on_the_remote_machine_first_138",
+      "value": "请先在远程修复此服务的配置"
+    },
+    {
+      "name": "remote_an_existing_service_s_connection_type_cannot_be_changed_create_a_new_ser_139",
+      "value": "已有服务不能切换连接方式，请新建服务"
+    },
+    {
+      "name": "remote_enter_only_the_executable_in_the_startup_command_enter_arguments_separat_140",
+      "value": "启动命令只填写可执行文件，参数单独填写"
+    },
+    {
+      "name": "remote_invalid_mcp_configuration_check_the_fields_141",
+      "value": "MCP 配置无效，请检查字段"
+    },
+    {
+      "name": "remote_mcp_configuration_has_changed_load_it_again_142",
+      "value": "MCP 配置已变更，请重新读取"
+    },
+    {
+      "name": "remote_mcp_configuration_has_changed_load_it_again_before_editing_143",
+      "value": "MCP 配置已变更，请重新读取后修改"
+    },
+    {
+      "name": "remote_remote_service_names_support_only_letters_numbers_underscores_and_hyphen_144",
+      "value": "远程服务名称仅支持字母、数字、下划线和短横线"
+    },
+    {
+      "name": "remote_an_mcp_service_with_this_name_already_exists_145",
+      "value": "已存在同名 MCP 服务"
+    },
+    {
+      "name": "remote_configure_up_to_64_mcp_services_146",
+      "value": "最多配置 64 个 MCP 服务"
+    },
+    {
+      "name": "remote_invalid_access_token_format_147",
+      "value": "访问令牌格式无效"
+    },
+    {
+      "name": "remote_this_service_uses_custom_authentication_remove_that_authentication_confi_148",
+      "value": "此服务包含自定义认证，更换地址前请在远程清理相关认证配置"
+    },
+    {
+      "name": "remote_re_enter_or_clear_the_access_token_when_changing_the_address_149",
+      "value": "更换地址时，请重新填写或清除访问令牌"
+    },
+    {
+      "name": "remote_re_enter_or_clear_environment_variables_when_changing_the_command_or_arg_150",
+      "value": "更换命令或参数时，请重新填写或清除环境变量"
+    },
+    {
+      "name": "remote_invalid_remote_component_build_information_151",
+      "value": "远端组件构建信息无效"
+    },
+    {
+      "name": "remote_select_an_absolute_remote_directory_152",
+      "value": "请选择远端绝对目录"
+    },
+    {
+      "name": "remote_the_remote_directory_does_not_exist_or_cannot_be_accessed_153",
+      "value": "远端目录不存在或无法访问"
+    },
+    {
+      "name": "remote_the_task_completion_information_is_incomplete_changes_have_been_preserve_154",
+      "value": "任务完成信息不完整，改动已保留"
+    },
+    {
+      "name": "remote_changes_from_another_chat_are_being_merged_into_this_directory_send_your_155",
+      "value": "此目录正在合入其他会话的改动，请稍后发送"
+    },
+    {
+      "name": "remote_the_workspace_is_being_set_up_156",
+      "value": "工作区正在设置"
+    },
+    {
+      "name": "remote_the_workspace_is_being_merged_157",
+      "value": "工作区正在合入"
+    },
+    {
+      "name": "remote_a_chat_s_directory_is_fixed_after_it_has_messages_enable_a_worktree_in_a_158",
+      "value": "已有消息的会话目录已固定，请在新会话中启用 Worktree"
+    },
+    {
+      "name": "remote_enable_git_before_using_a_worktree_159",
+      "value": "使用 Worktree 需要先启用 Git"
+    },
+    {
+      "name": "remote_create_an_initial_commit_as_the_starting_point_for_the_worktree_160",
+      "value": "请先建立首次提交，作为 Worktree 的起点"
+    },
+    {
+      "name": "remote_select_a_target_branch_before_creating_a_worktree_161",
+      "value": "请先选择一个目标分支，再创建 Worktree"
+    },
+    {
+      "name": "remote_another_branch_is_using_the_workspace_directory_162",
+      "value": "工作区目录已被其他分支占用"
+    },
+    {
+      "name": "remote_the_working_directory_or_target_branch_has_changed_changes_remain_in_the_163",
+      "value": "工作目录或目标分支已变化，改动保留在 Worktree"
+    },
+    {
+      "name": "remote_the_workspace_no_longer_belongs_to_its_original_repository_164",
+      "value": "工作区已不属于原来的仓库"
+    },
+    {
+      "name": "remote_new_changes_were_made_in_the_target_directory_this_merge_was_not_applied_165",
+      "value": "目标目录开始了新的修改，本次未合入"
+    },
+    {
+      "name": "remote_changes_have_started_in_the_target_directory_this_merge_was_not_applied_166",
+      "value": "目标目录已开始修改，本次未合入"
+    },
+    {
+      "name": "remote_directory_files_or_ignore_rules_have_changed_refresh_before_confirming_167",
+      "value": "目录文件或忽略规则已变化，请刷新后确认"
+    },
+    {
+      "name": "remote_the_directory_already_belongs_to_a_git_repository_refresh_its_state_168",
+      "value": "目录已经属于 Git 仓库，请刷新"
+    },
+    {
+      "name": "remote_this_version_cannot_automatically_merge_repositories_with_submodules_cha_169",
+      "value": "此版本暂不自动合入包含子模块的仓库，改动已保留"
+    },
+    {
+      "name": "remote_there_are_unresolved_conflicts_170",
+      "value": "尚有未解决的冲突"
+    },
+    {
+      "name": "remote_automatic_repair_did_not_pass_changes_have_been_preserved_add_instructio_171",
+      "value": "自动修复未通过，改动已保留；可继续说明需求后重试"
+    },
+    {
+      "name": "remote_the_target_directory_has_remained_busy_changes_have_been_preserved_conti_172",
+      "value": "目标目录长时间忙碌，改动已保留；空闲后可继续合入"
+    },
+    {
+      "name": "remote_the_target_directory_is_unavailable_changes_have_been_preserved_resolve_173",
+      "value": "目标目录暂不可用，改动已保留；处理后可继续合入"
+    },
+    {
+      "name": "remote_there_is_no_merge_to_revert_174",
+      "value": "没有可以撤销的合入"
+    },
+    {
+      "name": "remote_the_worktree_has_new_changes_handle_them_before_reverting_175",
+      "value": "Worktree 中还有新改动，请先处理后再撤销"
+    },
+    {
+      "name": "remote_the_worktree_has_unmerged_changes_handle_them_before_reverting_176",
+      "value": "Worktree 还有未合入的成果，请先处理后再撤销"
+    },
+    {
+      "name": "remote_the_worktree_has_unsaved_changes_merge_them_or_keep_the_chat_177",
+      "value": "Worktree 还有未保存的改动，请先合入或保留会话"
+    },
+    {
+      "name": "remote_the_worktree_has_unmerged_changes_handle_them_before_deleting_it_178",
+      "value": "Worktree 还有未合入的成果，请先处理后再删除"
+    },
+    {
+      "name": "remote_a_repeatable_verification_command_is_missing_179",
+      "value": "缺少可重复执行的验证命令"
+    },
+    {
+      "name": "remote_verification_changed_files_awaiting_merge_handle_the_generated_files_and_180",
+      "value": "验证命令修改了待合入文件，请整理生成文件并重新验证"
+    },
+    {
+      "name": "remote_the_target_branch_keeps_changing_your_changes_have_been_preserved_contin_181",
+      "value": "目标分支持续更新，改动已保留，请稍后继续合入"
+    },
+    {
+      "name": "remote_the_radius_model_catalog_response_is_too_large_182",
+      "value": "Radius 模型目录响应过大"
+    },
+    {
+      "name": "remote_the_radius_model_catalog_could_not_be_loaded_check_the_key_gateway_addre_183",
+      "value": "无法读取 Radius 模型目录，请检查 Key、网关地址和远端网络"
+    },
+    {
+      "name": "remote_the_codex_login_authorization_does_not_match_184",
+      "value": "Codex 登录授权不匹配"
+    },
+    {
+      "name": "remote_chatgpt_authorization_cannot_be_sent_to_a_different_address_185",
+      "value": "ChatGPT 授权不能发送到其他地址"
+    },
+    {
+      "name": "remote_enter_an_api_key_186",
+      "value": "请填写 API Key"
+    },
+    {
+      "name": "remote_an_api_key_cannot_contain_line_breaks_187",
+      "value": "API Key 不能包含换行"
+    },
+    {
+      "name": "remote_invalid_credential_format_reconnect_the_model_service_188",
+      "value": "凭据格式无效，请重新连接模型服务"
+    },
+    {
+      "name": "remote_openai_chatgpt_authorization_is_invalid_or_expired_sign_in_again_on_your_189",
+      "value": "OpenAI ChatGPT 授权无效或已过期，请在手机重新登录"
+    },
+    {
+      "name": "remote_invalid_openai_chatgpt_credentials_190",
+      "value": "OpenAI ChatGPT 凭据无效"
+    },
+    {
+      "name": "remote_this_service_requires_an_api_key_191",
+      "value": "此服务需要 API Key 凭据"
+    },
+    {
+      "name": "remote_codex_requires_valid_login_authorization_sign_in_again_192",
+      "value": "Codex 需要有效的登录授权，请重新登录"
+    },
+    {
+      "name": "remote_codex_login_information_is_incomplete_sign_in_again_193",
+      "value": "Codex 登录信息不完整，请重新登录"
+    },
+    {
+      "name": "remote_invalid_codex_login_authorization_format_sign_in_again_194",
+      "value": "Codex 登录授权格式无效，请重新登录"
+    },
+    {
+      "name": "remote_the_codex_account_or_authorization_validity_does_not_match_sign_in_again_195",
+      "value": "Codex 登录账号或有效期不匹配，请重新登录"
+    },
+    {
+      "name": "remote_codex_login_authorization_is_not_active_yet_try_again_later_196",
+      "value": "Codex 登录授权尚未生效，请稍后重试"
+    },
+    {
+      "name": "remote_this_model_does_not_support_the_selected_reasoning_effort_choose_another_197",
+      "value": "当前模型不支持此推理强度，请重新选择"
+    },
+    {
+      "name": "remote_chatgpt_login_supports_only_the_responses_api_198",
+      "value": "ChatGPT 登录只支持 Responses API"
+    },
+    {
+      "name": "remote_invalid_model_service_address_199",
+      "value": "模型服务地址无效"
+    },
+    {
+      "name": "remote_the_service_address_cannot_contain_credentials_query_parameters_or_a_fra_200",
+      "value": "服务地址不能包含凭据、查询参数或片段"
+    },
+    {
+      "name": "remote_use_https_http_is_allowed_only_for_local_services_201",
+      "value": "请使用 HTTPS；仅本机服务允许 HTTP"
+    },
+    {
+      "name": "remote_invalid_model_service_configuration_202",
+      "value": "模型服务配置无效"
+    },
+    {
+      "name": "remote_this_provider_does_not_support_the_entered_configuration_fields_203",
+      "value": "此供应商不支持所填配置字段"
+    },
+    {
+      "name": "remote_select_a_supported_model_service_204",
+      "value": "请选择受支持的模型服务"
+    },
+    {
+      "name": "remote_codex_login_authorization_supports_only_the_official_service_address_205",
+      "value": "Codex 登录授权仅支持官方服务地址"
+    },
+    {
+      "name": "remote_invalid_reasoning_effort_206",
+      "value": "推理强度无效"
+    },
+    {
+      "name": "remote_merging_has_stopped_207",
+      "value": "合入已停止"
+    },
+    {
+      "name": "remote_the_remote_service_is_updating_reconnect_208",
+      "value": "远端服务正在更新，请重新连接"
+    },
+    {
+      "name": "remote_the_app_and_remote_protocol_versions_do_not_match_209",
+      "value": "App 与远端协议版本不一致"
+    },
+    {
+      "name": "remote_complete_the_protocol_handshake_first_210",
+      "value": "请先进行协议握手"
+    },
+    {
+      "name": "remote_remote_tasks_or_plugin_installations_are_running_update_when_they_have_f_211",
+      "value": "远端有运行中的任务或插件安装，空闲后再更新"
+    },
+    {
+      "name": "remote_the_remote_service_does_not_support_this_operation_212",
+      "value": "远端不支持此操作"
+    },
+    {
+      "name": "remote_the_plugin_does_not_support_this_operation_213",
+      "value": "插件不支持此操作"
+    },
+    {
+      "name": "remote_the_source_chat_s_pi_history_is_not_available_yet_214",
+      "value": "原会话的 Pi 历史尚不可用"
+    },
+    {
+      "name": "remote_the_source_chat_history_is_incomplete_a_fork_cannot_be_created_safely_215",
+      "value": "原会话历史不完整，无法安全创建分支"
+    },
+    {
+      "name": "remote_the_source_chat_history_version_is_incompatible_a_fork_cannot_be_created_216",
+      "value": "原会话历史版本不兼容，无法创建分支"
+    },
+    {
+      "name": "remote_this_message_is_not_in_the_current_pi_session_history_a_fork_cannot_be_c_217",
+      "value": "这条消息不在当前 Pi 会话历史中，无法创建分支"
+    },
+    {
+      "name": "remote_the_destination_chat_already_contains_pi_history_218",
+      "value": "目标会话已包含 Pi 历史"
+    },
+    {
+      "name": "remote_codex_login_has_expired_refresh_authorization_on_your_phone_and_try_agai_219",
+      "value": "Codex 登录已过期，请在手机刷新授权后重试"
+    },
+    {
+      "name": "remote_the_model_service_cannot_be_reached_check_its_address_and_the_remote_net_220",
+      "value": "无法访问模型服务，请检查地址和远端网络"
+    },
+    {
+      "name": "remote_the_model_service_rejected_these_credentials_check_the_key_and_account_p_221",
+      "value": "模型服务拒绝了此凭据，请检查 Key 与账号权限"
+    },
+    {
+      "name": "remote_this_service_has_no_available_model_list_endpoint_credentials_have_not_b_222",
+      "value": "此服务没有可用的模型列表接口，尚未验证凭据"
+    },
+    {
+      "name": "remote_the_model_list_response_is_too_large_223",
+      "value": "模型列表响应过大"
+    },
+    {
+      "name": "remote_the_model_service_returned_an_unrecognized_model_list_224",
+      "value": "模型服务返回了无法识别的模型列表"
+    },
+    {
+      "name": "remote_the_model_service_did_not_return_a_standard_model_list_225",
+      "value": "模型服务没有返回标准模型列表"
+    },
+    {
+      "name": "remote_the_ignore_rules_must_be_a_regular_file_226",
+      "value": "忽略规则必须是普通文件"
+    },
+    {
+      "name": "remote_more_than_1000_files_would_be_included_add_ignore_rules_first_227",
+      "value": "待纳入文件超过 1000 个，请先补充忽略规则"
+    },
+    {
+      "name": "remote_exclude_nested_repository_directories_first_228",
+      "value": "请先排除嵌套仓库目录"
+    },
+    {
+      "name": "remote_the_protocol_message_is_not_valid_json_229",
+      "value": "协议消息不是有效 JSON"
+    },
+    {
+      "name": "remote_the_protocol_message_exceeds_the_size_limit_230",
+      "value": "协议消息超过大小限制"
+    },
+    {
+      "name": "remote_pi_runtime_components_are_incomplete_or_incompatible_set_up_the_remote_c_231",
+      "value": "Pi 运行组件未完整安装或版本不兼容，请重新准备远端组件"
+    },
+    {
+      "name": "remote_arguments_must_be_a_json_array_of_strings_232",
+      "value": "参数须为 JSON 字符串数组"
+    },
+    {
+      "name": "remote_environment_variables_must_be_a_json_object_with_string_values_233",
+      "value": "环境变量须为 JSON 字符串对象"
+    },
+    {
+      "name": "remote_radius_returned_no_available_models_check_your_account_permissions_234",
+      "value": "Radius 没有返回可用模型，请检查账号权限"
+    },
+    {
+      "name": "remote_this_model_is_not_in_the_built_in_pi_catalog_select_a_recommended_model_235",
+      "value": "当前 Pi 内置目录中没有此模型，请选择推荐模型或检查模型名称"
+    },
+    {
+      "name": "remote_the_directory_is_already_managed_by_git_236",
+      "value": "目录已经由 Git 管理"
+    },
+    {
+      "name": "remote_create_an_initial_commit_in_the_existing_repository_first_237",
+      "value": "请先在现有仓库中建立首次提交"
+    },
+    {
+      "name": "remote_the_codex_credentials_for_this_remote_task_have_expired_start_it_again_f_238",
+      "value": "本次远端任务使用的 Codex 凭据已过期，请从手机重新发起，App 会尝试自动续期"
+    },
+    {
+      "name": "remote_codex_login_credentials_were_rejected_http_401_sign_in_again_on_your_pho_239",
+      "value": "Codex 登录凭据被拒绝（HTTP 401），请在手机重新登录后再试"
+    },
+    {
+      "name": "remote_codex_denied_access_http_403_check_account_permissions_region_and_proxy_240",
+      "value": "Codex 拒绝访问（HTTP 403），请检查账号权限、地区与代理节点"
+    },
+    {
+      "name": "remote_codex_reached_a_rate_or_account_usage_limit_try_again_later_or_check_cha_241",
+      "value": "Codex 触发限流或账号用量上限，请稍后重试或检查 ChatGPT 用量"
+    },
+    {
+      "name": "remote_the_codex_context_limit_was_exceeded_compact_the_context_or_start_a_new_242",
+      "value": "Codex 上下文超过限制，请压缩上下文或新建会话后继续"
+    },
+    {
+      "name": "remote_the_codex_connection_was_interrupted_or_timed_out_check_the_remote_proxy_243",
+      "value": "Codex 网络连接中断或超时，请检查远端代理后重试"
+    },
+    {
+      "name": "remote_the_codex_request_failed_for_an_unconfirmed_reason_try_again_later_244",
+      "value": "Codex 请求失败，原因未能确认；请稍后重试"
+    },
+    {
+      "name": "remote_the_agent_request_failed_check_model_settings_and_the_remote_network_245",
+      "value": "Agent 请求失败，请检查模型配置与远端网络"
+    },
+    {
+      "name": "remote_compacting_context_246",
+      "value": "正在整理上下文"
+    },
+    {
+      "name": "remote_automatically_compacting_context_247",
+      "value": "正在自动整理上下文"
+    },
+    {
+      "name": "remote_context_compaction_failed_248",
+      "value": "上下文整理失败"
+    },
+    {
+      "name": "remote_context_compaction_was_cancelled_249",
+      "value": "已取消上下文整理"
+    },
+    {
+      "name": "remote_context_compacted_250",
+      "value": "上下文已整理"
+    },
+    {
+      "name": "remote_the_model_request_has_not_succeeded_yet_retrying_251",
+      "value": "模型请求暂未成功，正在重试"
+    },
+    {
+      "name": "remote_responses_have_resumed_252",
+      "value": "已恢复响应"
+    },
+    {
+      "name": "remote_retrying_has_ended_253",
+      "value": "重试已结束"
+    },
+    {
+      "name": "remote_the_isolated_workspace_is_ready_254",
+      "value": "独立工作区已就绪"
+    },
+    {
+      "name": "remote_the_run_was_interrupted_changes_remain_in_the_worktree_continue_working_255",
+      "value": "运行已中断，改动保留在 Worktree，继续处理后再合入"
+    },
+    {
+      "name": "remote_repairing_conflicts_or_verification_issues_256",
+      "value": "正在修复冲突或验证问题"
+    },
+    {
+      "name": "remote_workspace_changes_have_been_merged_257",
+      "value": "工作区成果已合入"
+    },
+    {
+      "name": "remote_task_completion_has_not_been_confirmed_changes_have_been_preserved_258",
+      "value": "任务尚未确认完成，改动已保留"
+    },
+    {
+      "name": "remote_changes_are_complete_and_awaiting_review_before_merging_259",
+      "value": "改动已完成，等待审核后合入"
+    },
+    {
+      "name": "remote_the_target_directory_has_uncommitted_changes_merging_will_resume_automat_260",
+      "value": "目标目录有未提交修改，保存后将自动继续"
+    },
+    {
+      "name": "remote_waiting_for_tasks_in_the_target_directory_to_finish_261",
+      "value": "等待目标目录的任务结束"
+    },
+    {
+      "name": "remote_verifying_the_merge_result_262",
+      "value": "正在验证合入结果"
+    },
+    {
+      "name": "remote_verifying_again_263",
+      "value": "正在重新验证"
+    },
+    {
+      "name": "remote_the_previous_merge_has_been_reverted_264",
+      "value": "已撤销上次合入"
+    },
+    {
+      "name": "remote_merging_has_stopped_changes_remain_in_the_worktree_265",
+      "value": "已停止合入，改动保留在 Worktree"
+    },
+    {
+      "name": "remote_merging_is_incomplete_changes_remain_in_the_worktree_continue_working_on_266",
+      "value": "合入未完成，改动保留在 Worktree，请继续处理"
+    },
+    {
+      "name": "remote_preparing_the_plugin_267",
+      "value": "正在准备插件"
+    },
+    {
+      "name": "remote_installing_dependencies_268",
+      "value": "正在安装依赖"
+    },
+    {
+      "name": "remote_checking_startup_269",
+      "value": "正在检查启动"
+    },
+    {
+      "name": "remote_enabling_the_plugin_270",
+      "value": "正在启用插件"
+    },
+    {
+      "name": "remote_the_previous_operation_was_interrupted_check_its_state_before_retrying_271",
+      "value": "上次操作被中断，请核对后重试"
+    },
+    {
+      "name": "remote_waiting_for_browser_tasks_to_finish_272",
+      "value": "等待浏览器任务结束"
+    },
+    {
+      "name": "remote_the_execution_result_is_unconfirmed_check_the_browser_state_before_repea_273",
+      "value": "执行结果未确认，请先核对浏览器状态，不要重复修改"
+    },
+    {
+      "name": "remote_the_previous_execution_result_is_unconfirmed_check_its_state_first_274",
+      "value": "上次执行结果未确认，先核对状态"
+    },
+    {
+      "name": "remote_invalid_command_275",
+      "value": "命令 无效"
+    },
+    {
+      "name": "remote_invalid_source_chat_276",
+      "value": "来源会话 无效"
+    },
+    {
+      "name": "remote_invalid_request_id_277",
+      "value": "请求标识 无效"
+    },
+    {
+      "name": "remote_invalid_method_278",
+      "value": "方法 无效"
+    },
+    {
+      "name": "remote_invalid_model_name_279",
+      "value": "模型名称 无效"
+    },
+    {
+      "name": "remote_invalid_api_key_280",
+      "value": "API Key 无效"
+    },
+    {
+      "name": "remote_invalid_directory_281",
+      "value": "目录 无效"
+    },
+    {
+      "name": "remote_invalid_chat_name_282",
+      "value": "会话名称 无效"
+    },
+    {
+      "name": "remote_invalid_project_id_283",
+      "value": "项目标识 无效"
+    },
+    {
+      "name": "remote_invalid_mcp_address_284",
+      "value": "MCP 地址 无效"
+    },
+    {
+      "name": "remote_invalid_name_285",
+      "value": "名称 无效"
+    },
+    {
+      "name": "remote_invalid_startup_command_286",
+      "value": "启动命令 无效"
+    },
+    {
+      "name": "remote_invalid_compaction_instructions_287",
+      "value": "整理要求 无效"
+    },
+    {
+      "name": "remote_invalid_message_edit_position_288",
+      "value": "编辑消息位置 无效"
+    },
+    {
+      "name": "remote_invalid_message_289",
+      "value": "消息 无效"
+    },
+    {
+      "name": "remote_invalid_run_id_290",
+      "value": "运行标识 无效"
+    },
+    {
+      "name": "remote_invalid_message_id_291",
+      "value": "消息标识 无效"
+    },
+    {
+      "name": "remote_invalid_session_id_292",
+      "value": "sessionId 无效"
+    },
+    {
+      "name": "remote_invalid_pi_message_id_293",
+      "value": "Pi message id 无效"
+    },
+    {
+      "name": "remote_invalid_pi_turn_id_294",
+      "value": "Pi turn id 无效"
+    },
+    {
+      "name": "remote_http_validation",
+      "value": "模型服务暂时无法验证凭据（HTTP %1$s）"
+    },
+    {
+      "name": "remote_http_unavailable",
+      "value": "Codex 服务暂时不可用（HTTP %1$s），请稍后重试"
+    },
+    {
+      "name": "remote_http_failed",
+      "value": "Codex 请求失败（HTTP %1$s），原因未能确认；请稍后重试"
+    },
+    {
+      "name": "remote_branch_merged",
+      "value": "已合入 %1$s"
+    },
+    {
+      "name": "remote_branch_waiting",
+      "value": "等待合入 %1$s"
+    },
+    {
+      "name": "remote_branch_merging",
+      "value": "正在合入 %1$s"
+    },
+    {
+      "name": "remote_branch_same",
+      "value": "工作区与 %1$s 一致，没有需要合入的新改动"
+    }
+  ]
+}

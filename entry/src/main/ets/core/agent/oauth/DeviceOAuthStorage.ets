@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -16,13 +17,13 @@ export class DeviceOAuthStorage implements OAuthSecretStorage {
     if (!fileIo.accessSync(this.directory)) fileIo.mkdirSync(this.directory);
   }
   private path(id: string): string {
-    if (!/^agent-oauth-[a-zA-Z0-9-]{1,80}$/.test(id)) throw new Error('登录凭据引用无效');
+    if (!/^agent-oauth-[a-zA-Z0-9-]{1,80}$/.test(id)) throw new Error(localized($r('app.string.agent_invalid_sign_in_credential_reference_477')));
     return this.directory + '/' + id + '.json';
   }
   async read(id: string): Promise<OAuthCredential> {
     const path = this.path(id);
-    if (!fileIo.accessSync(path)) throw new Error('登录凭据已失效，请重新登录');
-    if (fileIo.statSync(path).size > 160000) throw new Error('登录凭据文件无效');
+    if (!fileIo.accessSync(path)) throw new Error(localized($r('app.string.agent_sign_in_credentials_are_no_longer_valid_sign_in_478')));
+    if (fileIo.statSync(path).size > 160000) throw new Error(localized($r('app.string.agent_invalid_sign_in_credential_file_479')));
     try {
       const record = JSON.parse(fileIo.readTextSync(path)) as CredentialRecord;
       if (!record?.info || record.info.id !== id || record.info.kind !== 'pluginToken' ||
@@ -30,15 +31,15 @@ export class DeviceOAuthStorage implements OAuthSecretStorage {
       let text = await this.cipher.open(record);
       try { return copyOAuthCredential(JSON.parse(text) as OAuthCredential); }
       finally { text = ''; }
-    } catch (_) { throw new Error('登录凭据无法读取，请重新登录'); }
+    } catch (_) { throw new Error(localized($r('app.string.agent_could_not_read_sign_in_credentials_sign_in_again_480'))); }
   }
   async write(id: string, value: OAuthCredential): Promise<void> {
     const path = this.path(id); const snapshot = copyOAuthCredential(value);
     const pending = path + '.pending';
     try {
-      if (fileIo.accessSync(path)) throw new Error('登录凭据引用已存在');
+      if (fileIo.accessSync(path)) throw new Error(localized($r('app.string.agent_sign_in_credential_reference_already_exists_481')));
       const sealed = await this.cipher.seal(id, JSON.stringify(snapshot));
-      const record: CredentialRecord = { info: { id, name: '模型登录', kind: 'pluginToken', algorithm: '',
+      const record: CredentialRecord = { info: { id, name: localized($r('app.string.agent_model_sign_in_482')), kind: 'pluginToken', algorithm: '',
         fingerprint: '', publicKey: '', encryptedKey: false, createdAt: Date.now() },
         nonce: sealed.nonce, ciphertext: sealed.ciphertext };
       const bytes = new util.TextEncoder().encodeInto(JSON.stringify(record));
@@ -47,13 +48,13 @@ export class DeviceOAuthStorage implements OAuthSecretStorage {
         let offset = 0;
         while (offset < bytes.length) {
           const written = fileIo.writeSync(file.fd, bytes.slice(offset).buffer);
-          if (!Number.isInteger(written) || written <= 0 || written > bytes.length - offset) throw new Error('登录凭据保存失败');
+          if (!Number.isInteger(written) || written <= 0 || written > bytes.length - offset) throw new Error(localized($r('app.string.agent_could_not_save_sign_in_credentials_483')));
           offset += written;
         }
         fileIo.fsyncSync(file.fd);
       } finally { bytes.fill(0); fileIo.closeSync(file); }
       fileIo.renameSync(pending, path);
-    } catch (_) { throw new Error('登录凭据保存失败，请重试'); }
+    } catch (_) { throw new Error(localized($r('app.string.agent_could_not_save_sign_in_credentials_try_again_484'))); }
     finally {
       clearOAuthCredential(snapshot);
       try { if (fileIo.accessSync(pending)) fileIo.unlinkSync(pending); } catch (_) {}

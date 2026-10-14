@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { HostProfile } from './HostProfile';
 import { SshExecResult } from './SshExecChannel';
@@ -50,7 +51,7 @@ export class SshCommandSession implements SshCommandRunner {
   private base64: util.Base64Helper = new util.Base64Helper();
   private encoder: util.TextEncoder = new util.TextEncoder();
   private decoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
-  state: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  state: SshConnectionState = { phase: 'idle', message: localized($r('app.string.workspace_not_connected')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
 
   constructor(host: HostProfile, factory: SshCommandChannelFactory) { this.host = host; this.factory = factory; }
   subscribe(listener: (state: SshConnectionState) => void): () => void {
@@ -65,15 +66,15 @@ export class SshCommandSession implements SshCommandRunner {
     const channel = this.factory((state: SshConnectionState) => {
       if (epoch !== this.epoch) return;
       this.publish(state);
-      if (state.phase === 'error' || state.phase === 'closed') this.invalidate(state.message || '远端数据连接已断开');
+      if (state.phase === 'error' || state.phase === 'closed') this.invalidate(state.message || localized($r('app.string.workspace_remote_data_connection_disconnected')));
     }, (data: string) => { if (epoch === this.epoch) this.receive(data); });
     this.channel = channel;
     const opening = (async (): Promise<void> => {
       await channel.open(this.host, SSH_COMMAND_SERVER);
-      channel.done.then(() => { if (epoch === this.epoch) this.invalidate('远端数据连接已断开'); },
+      channel.done.then(() => { if (epoch === this.epoch) this.invalidate(localized($r('app.string.workspace_remote_data_connection_disconnected'))); },
         (error: Error) => { if (epoch === this.epoch) this.invalidate(error.message); });
       await channel.ready;
-      if (epoch !== this.epoch) throw new Error('远端数据连接已取消');
+      if (epoch !== this.epoch) throw new Error(localized($r('app.string.workspace_remote_data_connection_cancelled')));
     })();
     this.opening = opening;
     try { await opening; }
@@ -84,13 +85,13 @@ export class SshCommandSession implements SshCommandRunner {
     const cancellation = this.cancellation;
     const operation = this.queue.then(async (): Promise<SshExecResult> => {
       // A queued read must not reopen a connection after an explicit cancel/background.
-      if (cancellation !== this.cancellation) throw new Error('远端读取已取消，请重试');
+      if (cancellation !== this.cancellation) throw new Error(localized($r('app.string.workspace_remote_read_cancelled_try_again')));
       await this.connect();
       const channel = this.channel;
-      if (!channel) throw new Error('远端数据连接不可用');
+      if (!channel) throw new Error(localized($r('app.string.workspace_remote_data_connection_unavailable')));
       const id = ++this.serial;
       return new Promise<SshExecResult>((resolve, reject) => {
-        const timer = setTimeout(() => this.invalidate('远端读取超时，请重试'), 30000);
+        const timer = setTimeout(() => this.invalidate(localized($r('app.string.workspace_remote_read_timed_out_try_again'))), 30000);
         this.pending.set(id, { resolve, reject, timer });
         channel.send(id + ' ' + this.base64.encodeToStringSync(this.encoder.encodeInto(command)) + '\n')
           .catch((error: Error) => { if (this.channel === channel) this.invalidate(error.message); });
@@ -101,7 +102,7 @@ export class SshCommandSession implements SshCommandRunner {
   }
   private receive(data: string): void {
     this.buffer += data;
-    if (this.buffer.length > 2 * 1024 * 1024) { this.invalidate('结果过大，请缩小查看范围'); return; }
+    if (this.buffer.length > 2 * 1024 * 1024) { this.invalidate(localized($r('app.string.workspace_results_are_too_large_narrow_the_scope'))); return; }
     let newline = this.buffer.indexOf('\n');
     while (newline >= 0) {
       const line = this.buffer.slice(0, newline).trim(); this.buffer = this.buffer.slice(newline + 1);
@@ -112,11 +113,11 @@ export class SshCommandSession implements SshCommandRunner {
           const decoded = this.decoder.decodeToString(this.base64.decodeSync(line.slice(separator + 1)));
           const statusAt = decoded.lastIndexOf('\0', decoded.length - 2);
           const status = decoded.slice(statusAt + 1, -1);
-          if (!decoded.endsWith('\0') || statusAt < 0 || !/^\d+$/.test(status)) throw new Error('远端响应不完整');
+          if (!decoded.endsWith('\0') || statusAt < 0 || !/^\d+$/.test(status)) throw new Error(localized($r('app.string.workspace_incomplete_remote_response')));
           const output = decoded.slice(0, statusAt), exitCode = Number(status);
           clearTimeout(pending.timer); this.pending.delete(id);
           pending.resolve({ stdout: exitCode === 0 ? output : '', stderr: exitCode === 0 ? '' : output, exitCode });
-        } catch (_) { this.invalidate('远端数据格式错误，请重新加载'); return; }
+        } catch (_) { this.invalidate(localized($r('app.string.workspace_invalid_remote_data_format_reload'))); return; }
       }
       newline = this.buffer.indexOf('\n');
     }
@@ -129,7 +130,7 @@ export class SshCommandSession implements SshCommandRunner {
       previousFingerprint: this.state.previousFingerprint, keyType: this.state.keyType, generation: this.epoch, requiresInteraction: false });
     channel?.close();
   }
-  close(): void { this.invalidate('远端数据连接已暂停'); }
+  close(): void { this.invalidate(localized($r('app.string.workspace_remote_data_connection_paused'))); }
   trust(): Promise<void> { return this.channel?.trust() ?? Promise.resolve(); }
   authenticate(kind: string, secret: string, passphrase: string): void { this.channel?.authenticate(kind, secret, passphrase); }
   selectCredential(id: string, kind: string): void { this.channel?.selectCredential(id, kind); }

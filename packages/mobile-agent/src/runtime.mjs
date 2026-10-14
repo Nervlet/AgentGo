@@ -230,7 +230,9 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
       });
       if (execution.stopped) { await agent.stop(); await request(scope, 'abort.completed', {}); }
       else if (!execution.paused) {
-        const settled = await agent.submit(command.requestId || runId, command.prompt, reconcile);
+        const settled = command.recovery
+          ? await agent.recover(command.requestId || runId, command.recovery, command.recoveryRevision, reconcile)
+          : await agent.submit(command.requestId || runId, command.prompt, reconcile);
         await agent.stopWatching();
         await reconcile();
         const executionState = await agent.reader.execution(command.requestId || runId);

@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { MACHINE_INSTRUCTIONS_PATH } from '../../../shared/model/RuntimeEnvironment';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
@@ -23,6 +24,12 @@ class InstructionsDraft {
 
 @Component
 export struct AgentsInstructionsPage {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('contextChanged') hosts: HostProfile[] = [];
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
@@ -109,7 +116,7 @@ export struct AgentsInstructionsPage {
     }
     this.openTarget(selected ?? targets[0]);
   }
-  private targetOptions(): SelectOption[] { return this.targets().map((target: MachineInstructionsTarget): SelectOption => ({ value: target.host ? target.targetName + ' · SSH' : '本机' })); }
+  private targetOptions(): SelectOption[] { return this.targets().map((target: MachineInstructionsTarget): SelectOption => ({ value: target.host ? target.targetName + ' · SSH' : this.localized($r('app.string.settings_this_device_187')) })); }
   private saving(): boolean { return this.busy && this.action === 'save'; }
   private dirty(): boolean { return this.loaded && this.content !== this.original.content; }
   private editorStatus(): EditorStatus {
@@ -165,15 +172,15 @@ export struct AgentsInstructionsPage {
   }
   private stopReading(): void {
     this.cancelRead(); this.receiveNotification();
-    this.notice = '已取消读取，当前草稿已保留。'; this.contextChanged();
+    this.notice = this.localized($r('app.string.settings_reading_canceled_your_draft_is_preserved_188')); this.contextChanged();
   }
   private currentRequest(request: number, key: string): boolean { return this.active && this.request === request && this.targetKey === key; }
   private receiveNotification(): void {
     const document = this.notifications.get(this.targetKey); if (!document || !this.loaded) return;
     this.notifications.delete(this.targetKey);
     if (document.revision === this.original.revision) return;
-    if (this.dirty()) { this.changedOutside = true; this.notice = 'AGENTS.md 已在其他位置更新，你的草稿已保留。重新读取可对照合并。'; }
-    else { this.applyDocument(document); this.notice = '已同步其他位置保存的 AGENTS.md。'; }
+    if (this.dirty()) { this.changedOutside = true; this.notice = this.localized($r('app.string.settings_agents_md_was_updated_elsewhere_your_draft_is_preserved_reload_to_189')); }
+    else { this.applyDocument(document); this.notice = this.localized($r('app.string.settings_synced_agents_md_saved_elsewhere_190')); }
   }
   private async read(): Promise<void> {
     if (this.busy || !this.targetId) return;
@@ -186,17 +193,17 @@ export struct AgentsInstructionsPage {
       const document = await MachineInstructionsRuntime.read(target, cancellation);
       if (!this.currentRequest(request, key)) return;
       if (this.dirty()) {
-        if (document.revision === this.original.revision) { this.changedOutside = false; this.comparisonReady = false; this.notice = '已保存内容未改变，当前草稿已保留。'; }
-        else { this.comparison = copyInstructionsDocument(document); this.comparisonReady = true; this.changedOutside = true; this.notice = '请对照最新内容合并草稿，然后点击“合并完成”。'; }
+        if (document.revision === this.original.revision) { this.changedOutside = false; this.comparisonReady = false; this.notice = this.localized($r('app.string.settings_saved_content_is_unchanged_your_draft_is_preserved_191')); }
+        else { this.comparison = copyInstructionsDocument(document); this.comparisonReady = true; this.changedOutside = true; this.notice = this.localized($r('app.string.settings_compare_and_merge_the_latest_content_then_select_merge_complete_192')); }
       } else this.applyDocument(document);
       this.keepDraft();
-    } catch (error) { if (this.currentRequest(request, key)) this.error = (error as Error).message || '读取失败，请检查 SSH 连接后重试'; }
+    } catch (error) { if (this.currentRequest(request, key)) this.error = (error as Error).message || this.localized($r('app.string.settings_could_not_read_check_the_ssh_connection_and_retry_193')); }
     finally {
       if (this.currentRequest(request, key)) { this.readCancellation = undefined; this.busy = false; this.action = ''; this.receiveNotification(); this.reportEditorState(); this.contextChanged(); }
     }
   }
   private validationMessage(): string { try { instructionsContentBytes(this.content); return ''; } catch (error) { return (error as Error).message; } }
-  private bytesLabel(): string { try { return Math.ceil(instructionsContentBytes(this.content) / 1024) + ' / 128 KiB'; } catch (_) { return '超过限制或含无效字符'; } }
+  private bytesLabel(): string { try { return Math.ceil(instructionsContentBytes(this.content) / 1024) + ' / 128 KiB'; } catch (_) { return this.localized($r('app.string.settings_instructions_size_invalid')); } }
   private canSave(): boolean { return this.loaded && !this.changedOutside && !this.comparisonReady && !this.validationMessage() && (this.dirty() || !this.original.exists); }
   private async save(): Promise<void> {
     if (this.busy || !this.canSave()) return;
@@ -208,21 +215,21 @@ export struct AgentsInstructionsPage {
     try {
       const document = await MachineInstructionsRuntime.write(target, content, revision);
       if (!this.currentRequest(request, key)) return;
-      this.applyDocument(document); this.notice = '已保存，下一轮任务生效。'; this.keepDraft(); await SettingsDrafts.flush();
+      this.applyDocument(document); this.notice = this.localized($r('app.string.settings_saved_takes_effect_on_the_next_task_turn_194')); this.keepDraft(); await SettingsDrafts.flush();
     } catch (error) {
       if (this.currentRequest(request, key)) {
-        this.notice = ''; this.error = (error as Error).message || '保存未完成，草稿已保留';
+        this.notice = ''; this.error = (error as Error).message || this.localized($r('app.string.settings_save_incomplete_your_draft_is_preserved_195'));
         if ((error as MachineInstructionsError).code === 'CONFLICT') this.changedOutside = true;
       }
     } finally {
       if (this.currentRequest(request, key)) { this.busy = false; this.action = ''; this.receiveNotification(); this.reportEditorState(); this.contextChanged(); }
     }
   }
-  private acceptRemote(): void { if (!this.comparisonReady || this.busy) return; this.applyDocument(this.comparison); this.notice = '已采用最新内容。'; this.keepDraft(); }
+  private acceptRemote(): void { if (!this.comparisonReady || this.busy) return; this.applyDocument(this.comparison); this.notice = this.localized($r('app.string.settings_latest_content_applied_196')); this.keepDraft(); }
   private mergeCompleted(): void {
     if (!this.comparisonReady || this.busy) return;
     this.original = copyInstructionsDocument(this.comparison); this.comparisonReady = false; this.changedOutside = false;
-    this.error = ''; this.notice = '已更新保存基准，确认合并后的草稿后点击保存。'; this.keepDraft(); this.reportEditorState();
+    this.error = ''; this.notice = this.localized($r('app.string.settings_save_baseline_updated_review_the_merged_draft_then_save_197')); this.keepDraft(); this.reportEditorState();
   }
   private dismissKeyboard(): void {
     try { this.getUIContext().getFocusController().clearFocus(); inputMethod.getController().stopInputSession().catch(() => {}); } catch (_) {}
@@ -238,14 +245,14 @@ export struct AgentsInstructionsPage {
   @Builder private noticeArea() {
     if (this.busy) {
       Row({ space: 8 }) { LoadingProgress().width(18).height(18).color(this.accent)
-        Text(this.action === 'save' ? '正在保存 AGENTS.md…' : '正在读取 AGENTS.md…').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        if (this.action === 'read') Button('取消读取', { type: ButtonType.Normal }).id('instructions-cancel-read')
+        Text(this.action === 'save' ? this.localized($r('app.string.settings_saving_agents_md_198')) : this.localized($r('app.string.settings_reading_agents_md_199'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        if (this.action === 'read') Button(this.localized($r('app.string.settings_cancel_reading_200')), { type: ButtonType.Normal }).id('instructions-cancel-read')
           .height(44).padding({ left: 10, right: 10 }).fontSize(12).borderRadius(8)
           .backgroundColor(Color.Transparent).fontColor(this.accent).onClick(() => this.stopReading())
       }.width('100%')
     }
     if (this.error) Text(this.error).id('instructions-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color')).width('100%')
-    if (this.changedOutside && !this.comparisonReady && !this.notice && !this.error) Text('文件已变化。重新读取后可合并，当前草稿会保留。')
+    if (this.changedOutside && !this.comparisonReady && !this.notice && !this.error) Text(this.localized($r('app.string.settings_the_file_changed_reload_to_merge_your_draft_will_be_preserved_201')))
       .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color')).width('100%')
     if (this.notice) Text(this.notice).id('instructions-notice').fontSize(12).lineHeight(19).fontColor(this.changedOutside ? $r('app.color.warning_color') : $r('app.color.text_secondary')).width('100%')
   }
@@ -253,16 +260,16 @@ export struct AgentsInstructionsPage {
     Column({ space: 8 }) {
       Row({ space: 6 }) {
         WorkbenchIcon({ name: 'diff', iconSize: 16, color: this.accent })
-        Text(this.comparison.exists ? '最新内容 · 只读' : '文件已删除').fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(this.comparison.exists ? this.localized($r('app.string.settings_latest_content_read_only_202')) : this.localized($r('app.string.settings_file_deleted_203'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       }.width('100%')
-      Scroll() { Text(this.comparison.content || '（空文件）').fontSize(12).lineHeight(19).fontFamily('monospace')
+      Scroll() { Text(this.comparison.content || this.localized($r('app.string.settings_empty_file_204'))).fontSize(12).lineHeight(19).fontFamily('monospace')
         .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice).width('100%')
       }.height(150).width('100%').align(Alignment.TopStart).padding(10).borderRadius(8).backgroundColor($r('app.color.raised_background'))
-      Text('在下面的草稿中合并需要保留的改动，再确认完成。').fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205'))).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
       Row({ space: 8 }) {
-        Button('采用最新内容', { type: ButtonType.Normal }).id('instructions-use-remote').height(44).layoutWeight(1).fontSize(12).borderRadius(8)
+        Button(this.localized($r('app.string.settings_use_latest_content_206')), { type: ButtonType.Normal }).id('instructions-use-remote').height(44).layoutWeight(1).fontSize(12).borderRadius(8)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.acceptRemote())
-        Button('合并完成', { type: ButtonType.Normal }).id('instructions-merge-done').height(44).layoutWeight(1).fontSize(12).borderRadius(8)
+        Button(this.localized($r('app.string.settings_merge_complete_207')), { type: ButtonType.Normal }).id('instructions-merge-done').height(44).layoutWeight(1).fontSize(12).borderRadius(8)
           .backgroundColor(this.accentBackground).fontColor(this.accent).onClick(() => this.mergeCompleted())
       }.width('100%')
     }.width('100%').padding(12).borderRadius(10).border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
@@ -270,9 +277,9 @@ export struct AgentsInstructionsPage {
   private selectedTargetIndex(): number {
     return this.targets().findIndex((target: MachineInstructionsTarget): boolean => target.targetId === this.targetId);
   }
-  private targetLabel(): string { return this.targetOptions()[this.selectedTargetIndex()]?.value as string ?? '选择设备'; }
+  private targetLabel(): string { return this.targetOptions()[this.selectedTargetIndex()]?.value as string ?? this.localized($r('app.string.settings_select_device_208')); }
   private documentPath(): string {
-    return this.loaded ? this.original.path : this.targetId === 'local' ? '本机应用存储 / AGENTS.md' : MACHINE_INSTRUCTIONS_PATH;
+    return this.loaded ? this.original.path : this.targetId === 'local' ? this.localized($r('app.string.settings_local_app_storage_agents_md_209')) : MACHINE_INSTRUCTIONS_PATH;
   }
   private editorHeight(): number { return Math.max(220, this.editorViewportHeight - this.editorContextHeight - M.spaceSm); }
   @Builder private targetPicker() {
@@ -282,19 +289,19 @@ export struct AgentsInstructionsPage {
   }
   @Builder private fileInfo() {
     Row({ space: M.spaceSm }) {
-      Text(this.targetId === 'local' ? '应用于本机的全部全局会话' : '应用于当前 SSH 用户的全部项目会话')
+      Text(this.targetId === 'local' ? this.localized($r('app.string.settings_applies_to_all_global_sessions_on_this_device_210')) : this.localized($r('app.string.settings_applies_to_all_project_sessions_for_the_current_ssh_user_211')))
         .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
       Button({ type: ButtonType.Normal }) {
         WorkbenchIcon({ name: this.fileInfoExpanded ? 'chevron-up' : 'file', iconSize: M.iconInline })
       }.id('instructions-file-info').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-        .backgroundColor(Color.Transparent).accessibilityText((this.fileInfoExpanded ? '收起' : '查看') + '文件位置和作用范围')
+        .backgroundColor(Color.Transparent).accessibilityText(this.fileInfoExpanded ? this.localized($r('app.string.settings_collapse_instruction_location')) : this.localized($r('app.string.settings_view_instruction_location')))
         .onClick((): void => { this.fileInfoExpanded = !this.fileInfoExpanded; })
     }.width('100%')
     if (this.fileInfoExpanded) {
       Column({ space: M.spaceSm }) {
         Text(this.documentPath()).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontFamily('monospace')
           .fontColor($r('app.color.text_secondary')).width('100%').copyOption(CopyOptions.LocalDevice)
-        Text('保存后从下一轮任务生效。项目目录中的 AGENTS.md 会自动读取，无需在此配置。')
+        Text(this.localized($r('app.string.settings_takes_effect_on_the_next_task_turn_after_saving_agents_md_in_proj_215')))
           .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_muted')).width('100%')
       }.width('100%').padding({ bottom: M.spaceMd }).alignItems(HorizontalAlign.Start)
     }
@@ -305,13 +312,13 @@ export struct AgentsInstructionsPage {
       this.noticeArea()
       if (this.comparisonReady) this.comparisonView()
       Row({ space: M.spaceSm }) {
-        Text('内容').fontSize(M.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        Text(this.localized($r('app.string.settings_content_216'))).fontSize(M.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
         if (this.loaded) Text(this.bytesLabel()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
         Button({ type: ButtonType.Normal }) {
           WorkbenchIcon({ name: 'refresh', iconSize: M.iconInline })
         }.id('instructions-reload').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
           .backgroundColor(Color.Transparent).enabled(!this.busy)
-          .accessibilityText(this.loaded ? '重新读取 AGENTS.md，保留当前草稿' : '重试读取 AGENTS.md').onClick((): void => { this.read(); })
+          .accessibilityText(this.loaded ? this.localized($r('app.string.settings_reload_agents_md_and_preserve_the_current_draft_217')) : this.localized($r('app.string.settings_retry_reading_agents_md_218'))).onClick((): void => { this.read(); })
       }.width('100%')
     }.width('100%').alignItems(HorizontalAlign.Start)
       .onAreaChange((_old: Area, area: Area): void => { this.editorContextHeight = Number(area.height); })
@@ -320,11 +327,11 @@ export struct AgentsInstructionsPage {
     Column({ space: 0 }) {
       this.editorContext()
       if (this.loaded) {
-        TextArea({ text: this.content, placeholder: '写下代码风格、常用命令和协作要求…' }).id('instructions-content')
+        TextArea({ text: this.content, placeholder: this.localized($r('app.string.settings_write_code_style_common_commands_and_collaboration_requirements_219')) }).id('instructions-content')
           .height(this.editorHeight()).width('100%').fontSize(M.typeBody).fontFamily('monospace')
           .maxLength(131072).borderRadius(M.controlRadius).padding(M.spaceLg)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
-          .accessibilityText('AGENTS.md 内容').enabled(!this.saving())
+          .accessibilityText(this.localized($r('app.string.settings_agents_md_content_220'))).enabled(!this.saving())
           .onChange((value: string): void => { this.content = value; this.notice = ''; })
         if (this.validationMessage()) Text(this.validationMessage()).fontSize(M.typeCaption).lineHeight(M.lineCaption)
           .fontColor($r('app.color.error_color')).width('100%')
@@ -343,10 +350,10 @@ export struct AgentsInstructionsPage {
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
         .onAreaChange((_old: Area, area: Area): void => { this.editorViewportHeight = Number(area.height); })
       Column() {
-        if (this.otherDraftCount > 0) Text('另有 ' + this.otherDraftCount + ' 台设备的草稿')
+        if (this.otherDraftCount > 0) Text(this.localized($r('app.string.settings_other_device_drafts'), this.otherDraftCount))
           .fontSize(M.typeCaption).fontColor(this.accent).width('100%')
-        SettingsSaveBar({ actionId: 'instructions-save', label: this.original.exists ? '保存修改' : '创建文件',
-          status: this.dirty() ? '草稿自动保留，保存后生效' : this.loaded ? (this.original.exists ? '已保存' : '保存后创建 AGENTS.md') : '',
+        SettingsSaveBar({ actionId: 'instructions-save', label: this.original.exists ? this.localized($r('app.string.settings_save_changes_223')) : this.localized($r('app.string.settings_create_file_224')),
+          status: this.dirty() ? this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173')) : this.loaded ? (this.original.exists ? this.localized($r('app.string.settings_saved_225')) : this.localized($r('app.string.settings_agents_md_will_be_created_when_saved_226'))) : '',
           actionEnabled: !this.busy && this.canSave(), busy: this.saving(), onSave: (): void => { this.save(); } })
       }.width('100%').padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceLg }).alignItems(HorizontalAlign.Start)
     }.id('agents-instructions-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { loadEts, compileEts } from '../helpers/ets-loader.mjs';
 
 const hostRemoval = loadEts('entry/src/main/ets/core/ssh/HostRemoval.ets');
@@ -47,13 +47,13 @@ function harness() {
     }
   };
   const modelModule = { exports: {} };
-  runInNewContext(modelCode, { exports: modelModule.exports });
+  runEts(modelCode, { exports: modelModule.exports });
   const model = modelModule.exports;
   const fixtureModule = { exports: {} };
-  runInNewContext(fixtureCode, { exports: fixtureModule.exports, require() { return model; } });
+  runEts(fixtureCode, { exports: fixtureModule.exports, require() { return model; } });
   Object.assign(model, fixtureModule.exports);
   const onboardingModule = { exports: {} };
-  runInNewContext(onboardingCode, { exports: onboardingModule.exports,
+  runEts(onboardingCode, { exports: onboardingModule.exports,
     require(specifier) {
       if (specifier === './WorkbenchModels') return model;
       throw new Error(specifier);
@@ -61,7 +61,7 @@ function harness() {
   });
   const onboarding = onboardingModule.exports;
   const storeModule = { exports: {} };
-  runInNewContext(storeCode, {
+  runEts(storeCode, {
     exports: storeModule.exports,
     require(specifier) {
       if (specifier === '@kit.ArkData') {
@@ -567,7 +567,7 @@ test('terminal selection is scoped to its workspace and cannot point at a differ
 
 // Exercise the same overlay routes used by Index, including nested form returns.
 const overlayModule = { exports: {} };
-runInNewContext(compile('entry/src/main/ets/app/navigation/OverlayNavigation.ets'), { exports: overlayModule.exports });
+runEts(compile('entry/src/main/ets/app/navigation/OverlayNavigation.ets'), { exports: overlayModule.exports });
 const overlay = overlayModule.exports;
 const overlayHome = () => ({ active: '', parents: [] });
 
@@ -631,7 +631,7 @@ test('reopening the active form does not duplicate its drawer parent', () => {
 
 
 const settingsPageModule = { exports: {} };
-runInNewContext(compile('entry/src/main/ets/features/settings/model/SettingsNavigation.ets'), { exports: settingsPageModule.exports });
+runEts(compile('entry/src/main/ets/features/settings/model/SettingsNavigation.ets'), { exports: settingsPageModule.exports });
 const settingsNav = settingsPageModule.exports;
 
 test('settings pages return through connection list and overview before leaving settings', () => {

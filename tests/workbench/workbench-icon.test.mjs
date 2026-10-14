@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { zoomHarness } from '../helpers/app-zoom-harness.mjs';
@@ -10,7 +10,7 @@ const compiled = compileArkUIController(source, 'WorkbenchIcon');
 
 function iconHarness(density) {
   const exports = {}, listeners = new Set();
-  runInNewContext(compiled, { exports, $r: value => value });
+  runEts(compiled, { exports, $r: value => value });
   const icon = new exports.WorkbenchIcon();
   icon.getUIContext = () => ({
     vp2px: value => value * density(),

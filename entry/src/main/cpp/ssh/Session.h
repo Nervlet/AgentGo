@@ -64,7 +64,7 @@ private:
     std::mutex mutex_, socketMutex_;
     std::condition_variable changed_;
     std::atomic<bool> stopped_{false};
-    Snapshot snapshot_{"connecting", "正在建立 SSH 连接", "", "", "", "", -1, 0};
+    Snapshot snapshot_{"connecting", "[AGENTGO_NATIVE:workspace_native_establishing_ssh_connection]", "", "", "", "", -1, 0};
     bool trusted_ = false, credentialsReady_ = false, inputEofRequested_ = false;
     std::string username_, kind_, secret_, passphrase_, input_, keyboardSecret_;
     int columns_ = 80, rows_ = 24, socket_ = -1;

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { readSettingsFile, writeSettingsFile } from '../storage/SettingsFile';
@@ -27,11 +28,11 @@ export class LinuxSandboxRuntime {
       try { LinuxSandboxRuntime.machine = new LinuxVirtualMachine(context);
         LinuxSandboxRuntime.current = new LinuxSandboxService(LinuxSandboxRuntime.machine,
         new LinuxSandboxStore(context), (): string => util.generateRandomUUID(false), (): void => LinuxSandboxRuntime.changed()); }
-      catch (_) { LinuxSandboxRuntime.failure = '本机 Linux 状态读取失败，原文件已保留'; }
+      catch (_) { LinuxSandboxRuntime.failure = localized($r('app.string.workspace_could_not_read_local_linux_state_the_original')); }
     }
   }
-  static service(): LinuxSandboxService { if (!LinuxSandboxRuntime.current) throw new Error('本机 Linux 尚未就绪'); return LinuxSandboxRuntime.current; }
-  static vm(): LinuxVirtualMachine { if (!LinuxSandboxRuntime.machine) throw new Error('本机 Linux 尚未就绪'); return LinuxSandboxRuntime.machine; }
+  static service(): LinuxSandboxService { if (!LinuxSandboxRuntime.current) throw new Error(localized($r('app.string.workspace_local_linux_is_not_ready'))); return LinuxSandboxRuntime.current; }
+  static vm(): LinuxVirtualMachine { if (!LinuxSandboxRuntime.machine) throw new Error(localized($r('app.string.workspace_local_linux_is_not_ready'))); return LinuxSandboxRuntime.machine; }
   static retain(id: string, active: boolean): void {
     if (active) LinuxSandboxRuntime.clients.add(id); else LinuxSandboxRuntime.clients.delete(id);
     LinuxSandboxRuntime.changed();
@@ -59,7 +60,7 @@ export class LinuxSandboxRuntime {
   }
   static forget(sessionId: string): void { LinuxSandboxRuntime.current?.forget(sessionId); }
   static assertIdle(sessionId: string): void {
-    if (LinuxSandboxRuntime.current?.list(sessionId).some(linuxJobActive)) throw new Error('此会话还有本机命令，请先等待完成或停止');
+    if (LinuxSandboxRuntime.current?.list(sessionId).some(linuxJobActive)) throw new Error(localized($r('app.string.workspace_local_commands_are_still_running_in_this_session')));
   }
   static async cancelSession(sessionId: string): Promise<void> {
     const service = LinuxSandboxRuntime.current; if (!service) return;
@@ -71,6 +72,6 @@ export class LinuxSandboxRuntime {
     if (name === 'list_local_jobs') return JSON.stringify(service.list(sessionId));
     if (name === 'read_local_job') return JSON.stringify(await service.read(sessionId, args.jobId!, args.offset, args.limit));
     if (name === 'cancel_local_job') return JSON.stringify(await service.cancel(sessionId, args.jobId!));
-    throw new Error('未知的本机 Linux 工具');
+    throw new Error(localized($r('app.string.workspace_unknown_local_linux_tool')));
   }
 }

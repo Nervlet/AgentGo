@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -128,7 +129,7 @@ export class RemoteInstallationCache {
       let offset = 0;
       while (offset < bytes.length) {
         const count = fileIo.writeSync(fd, bytes.slice(offset).buffer as ArrayBuffer);
-        if (!Number.isInteger(count) || count <= 0 || count > bytes.length - offset) throw new Error('缓存写入未完成');
+        if (!Number.isInteger(count) || count <= 0 || count > bytes.length - offset) throw new Error(localized($r('app.string.agent_cache_write_incomplete_321')));
         offset += count;
       }
       fileIo.fsyncSync(fd);

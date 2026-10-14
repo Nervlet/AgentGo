@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { util } from '@kit.ArkTS';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -56,15 +57,15 @@ export class FeedbackReporter {
   private disposed: boolean = false;
 
   submit(identity: string, incident: FeedbackIncident, diagnostics: string): Promise<string> {
-    if (this.disposed) return Promise.reject(new Error('反馈服务尚未就绪'));
-    if (this.pending) return identity === this.pendingIdentity ? this.pending : Promise.reject(new Error('正在反馈，请稍候'));
+    if (this.disposed) return Promise.reject(new Error(localized($r('app.string.settings_feedback_service_is_not_ready_87'))));
+    if (this.pending) return identity === this.pendingIdentity ? this.pending : Promise.reject(new Error(localized($r('app.string.settings_sending_feedback_please_wait_88'))));
     if (!/^phc_[A-Za-z0-9_-]+$/.test(FeedbackConfig.posthogProjectToken) ||
       FeedbackConfig.posthogHost !== 'https://eu.i.posthog.com') {
-      return Promise.reject(new Error('一键反馈暂不可用，请在设置中通过邮件反馈'));
+      return Promise.reject(new Error(localized($r('app.string.settings_quick_feedback_is_unavailable_send_feedback_by_email_in_settings_89'))));
     }
     this.deliveries = this.deliveries.filter((item: FeedbackDelivery): boolean => Date.now() - item.createdAt < 10 * 60 * 1000);
     let delivery = this.deliveries.find((item: FeedbackDelivery): boolean => item.identity === identity);
-    if (delivery?.sent) return Promise.resolve('这条问题已反馈');
+    if (delivery?.sent) return Promise.resolve(localized($r('app.string.settings_this_issue_has_already_been_reported_90')));
     if (!delivery) {
       const id = util.generateRandomUUID();
       const event: FeedbackEvent = {
@@ -93,9 +94,9 @@ export class FeedbackReporter {
 
   /** One custom analytics event, not a batch of exceptions or a fabricated exception chain. */
   submitDaily(report: DiagnosticReport): Promise<string> {
-    if (this.disposed || !validDiagnosticReport(report)) return Promise.reject(new Error('自动诊断记录无效'));
+    if (this.disposed || !validDiagnosticReport(report)) return Promise.reject(new Error(localized($r('app.string.settings_invalid_automatic_diagnostic_record_91'))));
     if (!/^phc_[A-Za-z0-9_-]+$/.test(FeedbackConfig.posthogProjectToken) || FeedbackConfig.posthogHost !== 'https://eu.i.posthog.com')
-      return Promise.reject(new Error('自动诊断发送暂不可用'));
+      return Promise.reject(new Error(localized($r('app.string.settings_automatic_diagnostic_sending_is_unavailable_92'))));
     const event: DailyEvent = { api_key: FeedbackConfig.posthogProjectToken, uuid: report.id, distinct_id: report.id,
       event: 'agentgo_daily_diagnostics', timestamp: new Date(report.createdAt).toISOString(), properties: {
         $process_person_profile: false, $geoip_disable: true, $ip: '0.0.0.0',
@@ -106,7 +107,7 @@ export class FeedbackReporter {
           platform: group.platform, source_build: group.build, count: group.count, first_seen: group.firstSeen, last_seen: group.lastSeen }))
       } };
     const body = JSON.stringify(event);
-    if (body.length > 32768) return Promise.reject(new Error('自动诊断记录过大'));
+    if (body.length > 32768) return Promise.reject(new Error(localized($r('app.string.settings_automatic_diagnostic_record_is_too_large_93'))));
     return this.send({ identity: report.id, createdAt: report.createdAt, body, sent: false });
   }
 
@@ -131,9 +132,9 @@ export class FeedbackReporter {
         throw new Error('feedback not accepted');
       }
       delivery.sent = true;
-      return '诊断信息已提交，谢谢反馈';
+      return localized($r('app.string.settings_diagnostics_submitted_thank_you_for_your_feedback_94'));
     } catch (_) {
-      throw new Error('反馈未能发送，请重试；也可在设置中通过邮件反馈');
+      throw new Error(localized($r('app.string.settings_feedback_could_not_be_sent_try_again_or_send_feedback_by_email_in_95')));
     } finally { bytes.fill(0); session.close(); if (this.session === session) this.session = undefined; }
   }
 

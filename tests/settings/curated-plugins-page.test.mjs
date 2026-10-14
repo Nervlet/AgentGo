@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/CuratedPluginsPanel.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'CuratedPluginsPanel');
@@ -10,7 +10,7 @@ function fixture() {
   const result = { exports: {} }, runtime = { subscribe: callback => { listener = callback; return () => { listener = undefined; }; },
     status: async (id, target) => { if (target === 'old') await new Promise(resolve => release = resolve); return { id, revision: '1', installed: false, message: '', state: 'not-installed', target }; },
     install: async (...args) => calls.push(args) };
-  runInNewContext(compiled, { exports: result.exports, setTimeout, clearTimeout,
+  runEts(compiled, { exports: result.exports, setTimeout, clearTimeout,
     require(name) {
       if (name === '../../../core/application/ApplicationIntegrations') return { ApplicationIntegrations: {
         installPlugin: (...args) => runtime.install(...args), configurePlugin: (...args) => runtime.save(...args) } };

@@ -1,3 +1,4 @@
+import { localized } from '../shared/i18n/Localization';
 import { ApplicationWorkbench } from '../core/application/ApplicationWorkbench';
 import { AgentRuntime } from '../core/agent/AgentRuntime';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
@@ -46,11 +47,11 @@ export class WorkbenchHistory {
   }
 
   static async edit(store: ApplicationWorkbench, before: PersistedWorkbench, edit: HistoryEdit): Promise<void> {
-    if (edit.action !== 'save') throw new Error('请使用统一的会话归档与删除入口');
+    if (edit.action !== 'save') throw new Error(localized($r('app.string.app_use_the_session_archive_and_deletion_controls_28')));
     const name = edit.kind === 'project' ? before.projects.find((item) => item.id === edit.id)?.name :
       before.tasks.find((item) => item.id === edit.id)?.title;
     if (edit.action === 'save' && name !== edit.baselineName)
-      throw new Error('名称已在其他位置修改，当前输入已保留；请重新打开后合并');
+      throw new Error(localized($r('app.string.app_the_name_was_changed_elsewhere_your_input_is_preserved_29')));
     const next = edit.kind === 'project' ? renameProject(before, edit.id, edit.name) : renameTask(before, edit.id, edit.name);
     await store.commit(before, next);
   }
@@ -70,7 +71,7 @@ export class WorkbenchHistory {
         if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id);
         else if (store.snapshot().hosts.some((host: HostProfile) => host.id === task.hostId && !host.removed))
           AgentRuntime.manager().assertCanArchive(task.id);
-        if (task.attachments?.some((file: TaskAttachment) => file.status === 'uploading')) throw new Error('请先完成附件上传');
+        if (task.attachments?.some((file: TaskAttachment) => file.status === 'uploading')) throw new Error(localized($r('app.string.app_finish_uploading_attachments_first_30')));
       },
       eraseLocal: async (task: TaskSession): Promise<void> => {
         if (isGlobalTask(task)) await LocalAgentRuntime.manager().forget(task.id);

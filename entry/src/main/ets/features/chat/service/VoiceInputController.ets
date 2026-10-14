@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { VoiceInputService } from './VoiceInputService';
 import { appendVoiceLevel, emptyVoiceLevels } from '../model/VoiceInputWaveform';
@@ -42,23 +43,23 @@ export class VoiceInputController {
     this.cancel();
     const generation = ++this.generation;
     this.baseDraft = draft; this.lastDraft = draft;
-    this.state = { taskId, busy: true, status: '正在准备', seconds: 0, permissionRequired: false,
+    this.state = { taskId, busy: true, status: 'preparing', seconds: 0, permissionRequired: false,
       levels: emptyVoiceLevels(), levelAvailable: false };
     this.onState(this.state);
     try {
       await this.voice.start((text: string) => this.applyTranscript(generation, text), (status: string) => {
         if (generation !== this.generation) return;
-        if (status === '结束' || status === '已取消') { this.clearTimer(); this.state = emptyVoiceInputState(); this.onState(this.state); return; }
-        const failed = status.startsWith('识别失败：');
-        if (status !== '正在聆听') this.clearTimer();
-        this.publish(failed ? status.slice('识别失败：'.length) : status, !failed, this.voice.requiresPermissionSettings());
-        if (status === '正在聆听' && this.timer === -1) {
+        if (status === 'finished' || status === 'cancelled') { this.clearTimer(); this.state = emptyVoiceInputState(); this.onState(this.state); return; }
+        const failed = status.startsWith('error:');
+        if (status !== 'listening') this.clearTimer();
+        this.publish(failed ? status.slice('error:'.length) : status, !failed, this.voice.requiresPermissionSettings());
+        if (status === 'listening' && this.timer === -1) {
           this.timer = setInterval((): void => {
             if (generation === this.generation) this.publish(this.state.status, this.state.busy, false, this.state.seconds + 1);
           }, 1000);
         }
       }, requestSettings, (text: string) => this.applyTranscript(generation, text), (amplitude: number | undefined) => {
-        if (generation !== this.generation || !this.state.busy || this.state.status !== '正在聆听') return;
+        if (generation !== this.generation || !this.state.busy || this.state.status !== 'listening') return;
         this.state = { taskId: this.state.taskId, busy: true, status: this.state.status, seconds: this.state.seconds,
           permissionRequired: false, levels: amplitude === undefined ? emptyVoiceLevels() : appendVoiceLevel(this.state.levels, amplitude),
           levelAvailable: amplitude !== undefined };
@@ -67,16 +68,16 @@ export class VoiceInputController {
     } catch (error) {
       if (generation !== this.generation) return;
       this.clearTimer();
-      this.publish((error as Error).message || '语音输入暂时不可用，请重试', false, this.voice.requiresPermissionSettings());
+      this.publish((error as Error).message || localized($r('app.string.chat_voice_input_is_unavailable_try_again')), false, this.voice.requiresPermissionSettings());
     }
   }
 
   async finish(): Promise<void> {
-    if (!this.state.busy || this.state.status !== '正在聆听') return;
+    if (!this.state.busy || this.state.status !== 'listening') return;
     const generation = this.generation;
     try { await this.voice.finish(); } catch (error) {
       if (generation === this.generation) {
-        this.clearTimer(); this.publish((error as Error).message || '识别失败，请重试', false, this.voice.requiresPermissionSettings());
+        this.clearTimer(); this.publish((error as Error).message || localized($r('app.string.chat_recognition_failed_try_again')), false, this.voice.requiresPermissionSettings());
       }
     }
   }
@@ -103,8 +104,8 @@ export class VoiceInputController {
 
   private publish(status: string, busy: boolean, permissionRequired: boolean, seconds: number = this.state.seconds): void {
     this.state = { taskId: this.state.taskId, busy, status, seconds, permissionRequired,
-      levels: status === '正在聆听' ? this.state.levels : emptyVoiceLevels(),
-      levelAvailable: status === '正在聆听' && this.state.levelAvailable };
+      levels: status === 'listening' ? this.state.levels : emptyVoiceLevels(),
+      levelAvailable: status === 'listening' && this.state.levelAvailable };
     this.onState(this.state);
   }
 

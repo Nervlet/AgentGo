@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ChatMessageState } from '../model/MarkdownPresentation';
 import { toolDisplayName, toolInputPreview } from '../model/ConversationPresentation';
@@ -6,14 +7,21 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 /** Process contents use the main virtualized list, not a height-limited nested viewport. */
 @Component
 export struct ConversationProcess {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @ObjectLink message: ChatMessageState;
   onToggle: () => void = (): void => {};
 
   private activity(): string {
+    this.appLanguageRevision;
     const latest = this.message.items[this.message.items.length - 1];
     if (!latest) return '';
     if (latest.type === 'toolCall') return toolDisplayName(latest.toolName) + ' ' + toolInputPreview(latest.input);
-    if (latest.type === 'thinking') return '正在思考…';
+    if (latest.type === 'thinking') return this.localized($r('app.string.chat_thinking_102'));
     return latest.text.replace(/\s+/g, ' ').slice(0, 140);
   }
 
@@ -33,7 +41,7 @@ export struct ConversationProcess {
           .backgroundColor($r('app.color.component_surface'))
           .border({ width: 0.5, color: $r('app.color.component_border') })
       }.id('conversation-process-' + this.message.id).height(ComponentMetrics.touchSize).width('100%').padding(0)
-        .backgroundColor(Color.Transparent).accessibilityText(this.message.summary + '，' + (this.message.expanded ? '收起' : '展开'))
+        .backgroundColor(Color.Transparent).accessibilityText(this.message.summary + ', ' + (this.message.expanded ? this.localized($r('app.string.chat_collapse')) : this.localized($r('app.string.chat_expand'))))
         .onClick(() => this.onToggle())
       if (this.message.running && !this.message.expanded) {
         Text(this.activity()).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(1)

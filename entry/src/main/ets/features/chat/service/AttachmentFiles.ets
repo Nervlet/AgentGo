@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -17,17 +18,17 @@ export class AttachmentFiles {
   constructor(context: common.UIAbilityContext) { this.context = context; }
 
   private path(id: string): string {
-    if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('附件标识无效');
+    if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error(localized($r('app.string.chat_invalid_attachment_id')));
     return this.context.filesDir + '/chat-attachments/' + id;
   }
 
   async select(remaining: number): Promise<string[]> {
-    if (remaining <= 0) throw new Error('每条消息最多添加 10 个文件');
+    if (remaining <= 0) throw new Error(localized($r('app.string.chat_you_can_attach_up_to_10_files_per_message')));
     return new picker.DocumentViewPicker(this.context).select({ maxSelectNumber: Math.min(remaining, MAX_ATTACHMENTS) });
   }
 
   async selectImages(remaining: number): Promise<string[]> {
-    if (remaining <= 0) throw new Error('每条消息最多添加 10 个文件');
+    if (remaining <= 0) throw new Error(localized($r('app.string.chat_you_can_attach_up_to_10_files_per_message')));
     const result = await new photoAccessHelper.PhotoViewPicker().select({
       MIMEType: photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE, maxSelectNumber: Math.min(remaining, MAX_ATTACHMENTS) });
     return result.photoUris;
@@ -35,24 +36,24 @@ export class AttachmentFiles {
 
   async prepare(uri: string, target: string, imageOnly: boolean = false): Promise<TaskAttachment> {
     const id = util.generateRandomUUID();
-    const name = new fileUri.FileUri(uri).name.replace(/[\x00-\x1f/\\]/g, '_').slice(0, 180) || '附件';
+    const name = new fileUri.FileUri(uri).name.replace(/[\x00-\x1f/\\]/g, '_').slice(0, 180) || localized($r('app.string.chat_attachment'));
     const source = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
     try {
       const stat = await fileIo.stat(source.fd);
-      if (!stat.isFile()) throw new Error('请选择文件');
-      if (stat.size > MAX_ATTACHMENT_SIZE) throw new Error(name + ' 超过 50 MB，请选择较小的文件');
+      if (!stat.isFile()) throw new Error(localized($r('app.string.chat_choose_a_file')));
+      if (stat.size > MAX_ATTACHMENT_SIZE) throw new Error(localized($r('app.string.chat_file_too_large'), name));
       const directory = this.context.filesDir + '/chat-attachments';
       if (!(await fileIo.access(directory))) await fileIo.mkdir(directory);
       await fileIo.copyFile(source.fd, this.path(id));
-      if ((await fileIo.stat(this.path(id))).size !== stat.size) throw new Error('文件复制不完整，请重新添加');
+      if ((await fileIo.stat(this.path(id))).size !== stat.size) throw new Error(localized($r('app.string.chat_file_copy_is_incomplete_add_it_again')));
       const header = new Uint8Array(Math.min(stat.size, 32));
       const copied = await fileIo.open(this.path(id), fileIo.OpenMode.READ_ONLY);
       let headerSize = 0;
       try { headerSize = header.length ? await fileIo.read(copied.fd, header.buffer, { offset: 0, length: header.length }) : 0; }
       finally { await fileIo.close(copied); }
       const mimeType = attachmentImageMimeType(header.slice(0, headerSize));
-      if (imageOnly && !mimeType) throw new Error('这张图片暂不支持识别，请导出为 PNG、JPEG、WebP 或 GIF 后添加（暂不支持 HEIC）');
-      if (mimeType && stat.size > MAX_IMAGE_SIZE) throw new Error(name + ' 超过 20 MB，请缩小图片后重新添加');
+      if (imageOnly && !mimeType) throw new Error(localized($r('app.string.chat_this_image_format_is_unsupported_export_it_as_png_jpeg_webp_or_gi')));
+      if (mimeType && stat.size > MAX_IMAGE_SIZE) throw new Error(localized($r('app.string.chat_image_too_large'), name));
       return { id, name, size: stat.size, status: 'uploading', transferred: 0, remotePath: '', target, error: '',
         mimeType: mimeType || undefined, localPath: mimeType ? this.path(id) : undefined };
     } catch (error) { await this.remove(id); throw error as Error; }
@@ -69,9 +70,9 @@ export class AttachmentFiles {
     cancelled: () => boolean): Promise<string> {
     let source: fileIo.File;
     try { source = await fileIo.open(this.path(file.id), fileIo.OpenMode.READ_ONLY); }
-    catch (_) { throw new Error('本地附件已不可用，请移除后重新添加'); }
+    catch (_) { throw new Error(localized($r('app.string.chat_local_attachment_is_unavailable_remove_it_and_add_it_again'))); }
     try {
-      if ((await fileIo.stat(source.fd)).size !== file.size) throw new Error('本地附件已发生变化，请重新添加');
+      if ((await fileIo.stat(source.fd)).size !== file.size) throw new Error(localized($r('app.string.chat_local_attachment_has_changed_add_it_again')));
       return await transferAttachment(connection, file, async (offset: number, length: number): Promise<Uint8Array> => {
         const bytes = new Uint8Array(length);
         const count = await fileIo.read(source.fd, bytes.buffer, { offset, length });

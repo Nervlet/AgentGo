@@ -1,18 +1,25 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 
 @Component
 export struct FeedbackAction {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop reportId: string = '';
   @Prop sendingId: string = '';
   @Prop sentIds: string[] = [];
   onSubmit: () => void = (): void => {};
   private sent(): boolean { return this.sentIds.includes(this.reportId); }
   build() {
-    Button(this.sent() ? '已反馈' : this.sendingId === this.reportId ? '反馈中…' : '一键反馈', { type: ButtonType.Normal })
+    Button(this.sent() ? this.localized($r('app.string.settings_reported_435')) : this.sendingId === this.reportId ? this.localized($r('app.string.settings_sending_436')) : this.localized($r('app.string.settings_send_feedback_437')), { type: ButtonType.Normal })
       .id('feedback-action-' + this.reportId).constraintSize({ minHeight: M.touchSize, minWidth: M.touchSize })
       .fontSize(M.typeCaption).backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
       .enabled(!!this.reportId && !this.sendingId && !this.sent())
-      .accessibilityDescription(this.sent() ? '这条错误的诊断信息已提交' : '上传脱敏错误和运行信息以协助排查')
+      .accessibilityDescription(this.sent() ? this.localized($r('app.string.settings_diagnostics_for_this_error_have_been_submitted_438')) : this.localized($r('app.string.settings_upload_redacted_errors_and_runtime_information_to_help_investigat_439')))
       .onClick(this.onSubmit)
   }
 }

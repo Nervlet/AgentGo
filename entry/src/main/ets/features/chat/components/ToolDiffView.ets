@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ToolDiffChunk, ToolDiffLine } from '../model/ToolDiffPresentation';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
@@ -38,7 +39,7 @@ export struct ToolDiffView {
         Text(this.chunk.header).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         if (this.contentWidth() > this.availableWidth + 1) {
-          Text('左右滑动').fontSize(12).fontColor($r('app.color.text_muted'))
+          Text($r('app.string.chat_swipe_horizontally')).fontSize(12).fontColor($r('app.color.text_muted'))
         }
       }.width('100%').padding({ left: 10, right: 10, top: 6, bottom: 6 })
         .backgroundColor($r('app.color.component_surface'))

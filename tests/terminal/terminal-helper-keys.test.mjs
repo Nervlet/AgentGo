@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { altInput, controlInput, terminalKeySequence } from '../../packages/web-terminal/src/terminal-keys.js';
 import { createWebTerminal } from '../helpers/web-terminal-harness.mjs';
 import { terminalPaneHarness } from '../helpers/terminal-pane-harness.mjs';
@@ -11,7 +11,7 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const barSource = readFileSync(new URL('../../entry/src/main/ets/features/terminal/components/TerminalKeyBar.ets', import.meta.url), 'utf8');
 function keyBar(fontScale = 1) {
   const module = { exports: {} };
-  runInNewContext(compileArkUIController(barSource, 'TerminalKeyBar'), {
+  runEts(compileArkUIController(barSource, 'TerminalKeyBar'), {
     exports: module.exports,
     require(name) {
       assert.equal(name, '../../../shared/model/ComponentMetrics');

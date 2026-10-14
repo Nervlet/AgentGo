@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadEts} from '../helpers/ets-loader.mjs';
-const tree=loadEts('entry/src/main/ets/features/archives/model/ArchiveTree.ets');
 const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
+const tree=loadEts('entry/src/main/ets/features/archives/model/ArchiveTree.ets', {'../../../core/workspace/WorkbenchModels': model});
 const plain=x=>JSON.parse(JSON.stringify(x));
 test('archives derive nonempty machine/project/directory groups solely from session flags',()=>{
  const hosts=[{id:'a',name:'Mac'},{id:'b',name:'Cloud',removed:true}];

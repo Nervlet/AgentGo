@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { AgentView } from '../agent/AgentRuntime';
 import { TaskSession } from './WorkbenchModels';
 
@@ -34,17 +35,17 @@ export function taskActivity(task: TaskSession, entries: SessionActivityEntry[])
 }
 export function activityInProgress(state: SessionActivityState): boolean { return state !== 'idle' && state !== 'failed'; }
 export function activityLabel(state: SessionActivityState, unread: boolean = false): string {
-  if (state === 'running') return '运行中';
-  if (state === 'attention') return '待处理';
-  if (state === 'syncing') return '待同步';
-  if (state === 'preparing') return '准备中';
-  if (state === 'paused') return '已暂停';
-  if (state === 'failed') return '失败';
-  return unread ? '新回复' : '';
+  if (state === 'running') return localized($r('app.string.workspace_running'));
+  if (state === 'attention') return localized($r('app.string.workspace_needs_attention'));
+  if (state === 'syncing') return localized($r('app.string.workspace_sync_pending'));
+  if (state === 'preparing') return localized($r('app.string.workspace_preparing'));
+  if (state === 'paused') return localized($r('app.string.workspace_paused'));
+  if (state === 'failed') return localized($r('app.string.workspace_failed'));
+  return unread ? localized($r('app.string.workspace_new_reply')) : '';
 }
 export function activityDescription(state: SessionActivityState, unread: boolean = false): string {
-  const status = state === 'syncing' ? '状态待同步，尚不能确认远端任务是否结束' : activityLabel(state);
-  return status + (unread ? (status ? '，' : '') + '有新回复未读' : '');
+  const status = state === 'syncing' ? localized($r('app.string.workspace_status_sync_pending_the_remote_task_may_still')) : activityLabel(state);
+  return status + (unread ? (status ? '，' : '') + localized($r('app.string.workspace_new_unread_reply')) : '');
 }
 
 /** Repeated stream/usage events do not invalidate the sidebar's transient state. */

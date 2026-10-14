@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { LinuxJob, LinuxJobOutput, LinuxSandboxBackend, LinuxSandboxDisk, LinuxSandboxPersistence,
   LinuxSandboxSnapshot, LinuxJobStatus, copyLinuxJob, linuxDirectory, linuxJobActive } from './LinuxSandboxModels';
 
@@ -21,11 +22,11 @@ export class LinuxSandboxService {
     const saved = persistence.load();
     if (saved) {
       if (typeof saved.enabled !== 'boolean' || !Number.isSafeInteger(saved.revision) || saved.revision < 0 || !Array.isArray(saved.jobs))
-        throw new Error('本机 Linux 状态无法读取，原文件已保留');
+        throw new Error(localized($r('app.string.workspace_could_not_read_local_linux_state_the_original_2')));
       this.disk = saved;
       // A new app process cannot resume an old guest process. Never resubmit an accepted command.
       this.disk.jobs.forEach((job: LinuxJob): void => {
-        if (linuxJobActive(job)) { job.status = 'interrupted'; job.message = 'App 已重启，原命令不会自动重跑；请检查文件和已产生的结果'; }
+        if (linuxJobActive(job)) { job.status = 'interrupted'; job.message = localized($r('app.string.workspace_the_app_restarted_the_original_command_will_not')); }
       });
       this.persistence.save(this.disk);
     }
@@ -34,7 +35,7 @@ export class LinuxSandboxService {
     const stopped = this.state === 'ready' && !this.backend.running();
     return { enabled: this.disk.enabled, revision: this.disk.revision, installed: this.backend.installed(),
       state: !this.disk.enabled ? 'disabled' : !this.allowed ? 'paused' : stopped ? 'error' : this.state,
-      message: stopped ? 'Linux 已停止，请重启 App；工作文件保留' : this.message, activeJobs: this.disk.jobs.filter(linuxJobActive).length };
+      message: stopped ? localized($r('app.string.workspace_linux_stopped_restart_the_app_workspace_files_are')) : this.message, activeJobs: this.disk.jobs.filter(linuxJobActive).length };
   }
   private commit(next: LinuxSandboxDisk): void { this.persistence.save(next); this.disk = next; this.changed(); }
   private update(id: string, status: LinuxJobStatus, message: string = '', exitCode?: number): void {
@@ -50,7 +51,7 @@ export class LinuxSandboxService {
   }
   async setEnabled(enabled: boolean, revision?: number): Promise<LinuxSandboxSnapshot> {
     return this.serial(async (): Promise<LinuxSandboxSnapshot> => {
-      if (revision !== undefined && revision !== this.disk.revision) throw new Error('配置已更新，请重新读取');
+      if (revision !== undefined && revision !== this.disk.revision) throw new Error(localized($r('app.string.workspace_configuration_updated_read_it_again')));
       if (enabled === this.disk.enabled) return this.snapshot();
       await this.backend.pause(!enabled || !this.allowed);
       try { this.commit({ enabled, revision: this.disk.revision + 1, jobs: this.disk.jobs }); }
@@ -72,8 +73,8 @@ export class LinuxSandboxService {
   async prepare(): Promise<void> { this.assertEnabled(); await this.ensure(); this.assertEnabled(); }
   available(): boolean { return this.disk.enabled && this.allowed; }
   private assertEnabled(): void {
-    if (!this.disk.enabled) throw new Error('本机 Linux 插件已关闭，请在插件设置中开启');
-    if (!this.allowed) throw new Error('本机执行已暂停，请返回 App 后继续');
+    if (!this.disk.enabled) throw new Error(localized($r('app.string.workspace_the_local_linux_plugin_is_disabled_enable_it')));
+    if (!this.allowed) throw new Error(localized($r('app.string.workspace_local_execution_is_paused_return_to_the_app')));
   }
   private ensure(): Promise<void> {
     if (this.state === 'ready' && this.backend.running()) return Promise.resolve();
@@ -88,17 +89,17 @@ export class LinuxSandboxService {
   submit(sessionId: string, operationId: string, command: string, cwd: string = '/workspace', timeoutSeconds: number = 300): LinuxJob {
     const previous = this.disk.jobs.find((job: LinuxJob): boolean => !!operationId && job.operationId === operationId && job.sessionId === sessionId);
     if (previous) {
-      if (previous.command !== command || previous.cwd !== cwd || previous.timeoutSeconds !== timeoutSeconds) throw new Error('同一操作 ID 的命令参数不一致');
+      if (previous.command !== command || previous.cwd !== cwd || previous.timeoutSeconds !== timeoutSeconds) throw new Error(localized($r('app.string.workspace_command_arguments_differ_for_the_same_operation_id')));
       return copyLinuxJob(previous);
     }
     this.assertEnabled();
-    if (!sessionId || !command.trim() || command.length > 16000 || command.includes('\u0000')) throw new Error('本机命令无效');
+    if (!sessionId || !command.trim() || command.length > 16000 || command.includes('\u0000')) throw new Error(localized($r('app.string.workspace_invalid_local_command')));
     linuxDirectory(cwd);
-    if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 3600) throw new Error('命令限时应为 1 至 3600 秒');
-    if (this.disk.jobs.filter(linuxJobActive).length >= 4) throw new Error('最多同时运行 4 个本机命令，请先查询或停止已有任务');
-    if (this.disk.jobs.length >= 1000) throw new Error('本机命令记录已达到上限，请清理不再需要的会话');
+    if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 3600) throw new Error(localized($r('app.string.workspace_command_time_limit_must_be_from_1_to')));
+    if (this.disk.jobs.filter(linuxJobActive).length >= 4) throw new Error(localized($r('app.string.workspace_up_to_four_local_commands_can_run_at')));
+    if (this.disk.jobs.length >= 1000) throw new Error(localized($r('app.string.workspace_the_local_command_history_limit_has_been_reached')));
     const job: LinuxJob = { id: this.newId(), operationId, sessionId, command, cwd, timeoutSeconds, status: 'preparing',
-      createdAt: Date.now(), updatedAt: Date.now(), message: '正在准备本机 Linux；请使用 read_local_job 查询' };
+      createdAt: Date.now(), updatedAt: Date.now(), message: localized($r('app.string.workspace_preparing_local_linux_check_progress_with_read_local')) };
     this.commit({ enabled: this.disk.enabled, revision: this.disk.revision, jobs: this.disk.jobs.concat([job]) }); this.wake(); return copyLinuxJob(job);
   }
   private wake(): void {
@@ -116,7 +117,7 @@ export class LinuxSandboxService {
         this.update(job.id, 'running');
         const starting = this.backend.start(job); this.starts.set(job.id, starting);
         try { await starting; }
-        catch (error) { this.update(job.id, 'interrupted', (error as Error).message + '；请查询原任务，不要重复提交'); }
+        catch (error) { this.update(job.id, 'interrupted', localized($r('app.string.workspace_1_s_check_the_original_task_do_not'), (error as Error).message)); }
         finally { this.starts.delete(job.id); }
       }
     } catch (error) {
@@ -132,7 +133,7 @@ export class LinuxSandboxService {
       catch (_) {
         const failures = (this.readFailures.get(job.id) ?? 0) + 1; this.readFailures.set(job.id, failures);
         if (failures >= 3 || !this.backend.running()) {
-          this.update(job.id, 'interrupted', '无法确认 Linux 命令状态，请查询原任务；必要时重启 App，不要重复提交');
+          this.update(job.id, 'interrupted', localized($r('app.string.workspace_could_not_confirm_linux_command_state_check_the')));
           this.readFailures.delete(job.id);
         }
       }
@@ -140,11 +141,11 @@ export class LinuxSandboxService {
   }
   private job(sessionId: string, id: string): LinuxJob {
     const job = this.disk.jobs.find((value: LinuxJob): boolean => value.id === id && value.sessionId === sessionId);
-    if (!job) throw new Error('找不到当前会话的本机任务'); return job;
+    if (!job) throw new Error(localized($r('app.string.workspace_local_task_not_found_in_the_current_session'))); return job;
   }
   async read(sessionId: string, id: string, offset: number = 0, limit: number = 16000): Promise<LinuxJobOutput> {
     this.job(sessionId, id);
-    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 32000) throw new Error('输出分页参数无效');
+    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 32000) throw new Error(localized($r('app.string.workspace_invalid_output_pagination_parameters')));
     const starting = this.starts.get(id); if (starting) await starting.catch((): void => {});
     const job = this.job(sessionId, id);
     if (job.status === 'preparing' || !this.allowed || !this.disk.enabled) return { status: job.status, output: job.message, nextOffset: offset, size: 0 };
@@ -152,7 +153,7 @@ export class LinuxSandboxService {
     const result = await this.backend.read(job, offset, limit);
     const current = this.job(sessionId, id);
     if (['running', 'interrupted'].includes(current.status) && result.status !== current.status)
-      this.update(id, result.status, result.status === 'interrupted' ? 'Linux 进程已中断，原命令不会自动重跑' : '', result.exitCode);
+      this.update(id, result.status, result.status === 'interrupted' ? localized($r('app.string.workspace_the_linux_process_was_interrupted_the_original_command')) : '', result.exitCode);
     if (['cancelled', 'failed'].includes(current.status)) result.status = current.status;
     return result;
   }
@@ -162,10 +163,10 @@ export class LinuxSandboxService {
     const job = this.job(sessionId, id);
     if (!linuxJobActive(job) && job.status !== 'interrupted') return copyLinuxJob(job);
     if (job.status === 'running' || job.status === 'interrupted') { this.assertEnabled(); await this.backend.cancel(job); }
-    this.update(id, 'cancelled', '命令已停止，已产生的文件保留'); return copyLinuxJob(this.job(sessionId, id));
+    this.update(id, 'cancelled', localized($r('app.string.workspace_command_stopped_created_files_are_preserved'))); return copyLinuxJob(this.job(sessionId, id));
   }
   forget(sessionId: string): void {
-    if (this.disk.jobs.some((job: LinuxJob): boolean => job.sessionId === sessionId && linuxJobActive(job))) throw new Error('请先停止本机会话命令');
+    if (this.disk.jobs.some((job: LinuxJob): boolean => job.sessionId === sessionId && linuxJobActive(job))) throw new Error(localized($r('app.string.workspace_stop_commands_in_this_local_session_first')));
     this.commit({ enabled: this.disk.enabled, revision: this.disk.revision, jobs: this.disk.jobs.filter((job: LinuxJob): boolean => job.sessionId !== sessionId) });
   }
 }

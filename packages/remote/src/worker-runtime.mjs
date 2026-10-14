@@ -9,7 +9,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun,integrate}=
   const secret = config.credential.apiKey;
   let agent, stopping=false, messageId='', number=0, timer, lastMessageError;
   let streams = new Map(), pending = [], previewRemaining=64000;
-  let inputs=[],initialUserSeen=false,finished=false,rebuilding=false,integrating=false;
+  let inputs=[],initialUserSeen=['continue','retry'].includes(config.operation),finished=false,rebuilding=false,integrating=false;
   async function dispatch(item){item.phase='submitting';const expanded=await agent.enqueue(item.mode,item.prompt,item.images);item.expanded=typeof expanded==='string'?expanded:item.prompt;item.phase='submitted';}
   function reconcileQueue(event){
     if(rebuilding)return;
@@ -130,6 +130,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun,integrate}=
         if (stopping) { await agent.abort();return; }
         for(const item of inputs.filter(item=>item.status==='queued'))await dispatch(item);
         if(config.operation==='compact')await agent.compact();
+        else if(['continue','retry'].includes(config.operation))await agent.recover();
         else if(!['integrate','revert'].includes(config.operation))await agent.prompt();
         if(config.workspace&&config.operation!=='compact'&&!stopping&&!lastMessageError&&integrate){
           integrating=true;await integrate(redact(agent.completion?.(),secret));

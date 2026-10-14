@@ -1,3 +1,4 @@
+import { localized } from '../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { formBindingData, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -50,13 +51,23 @@ export class TaskSurfaceRuntime {
     return freshTaskSurface(AppStorage.get<TaskSurfaceSnapshot>('taskSurfaceSnapshot') ?? emptyTaskSurface());
   }
   static refresh(): void { TaskSurfaceRuntime.current?.publish(); }
+  /** Rebuild presentation from live state; locale changes never reconnect or submit tasks. */
+  static languageChanged(): void {
+    const current = TaskSurfaceRuntime.current;
+    if (!current || current.closed) return;
+    current.semantic = ''; current.lastFormAt = 0;
+    if (current.formTimer !== -1) clearTimeout(current.formTimer);
+    current.formTimer = -1;
+    current.publish();
+  }
+
   static cards(): TaskCardSettings[] {
     const current = TaskSurfaceRuntime.current;
     return current ? current.store.forms().map(id => current.store.formSettings(id)).filter(card => !card.temporary) : [];
   }
   static setList(formId: string, list: TaskCardList): void {
     const current = TaskSurfaceRuntime.current;
-    if (!current || !current.workbench.isReady()) throw new Error('工作台尚未就绪');
+    if (!current || !current.workbench.isReady()) throw new Error(localized($r('app.string.app_the_workbench_is_not_ready_22')));
     current.store.saveFormList(formId, list);
     current.semantic = ''; current.lastFormAt = 0; current.publish();
   }
@@ -76,10 +87,10 @@ export class TaskSurfaceRuntime {
     try {
       const current = TaskSurfaceRuntime.current;
       if (!current || !current.workbench.isReady()) {
-        await update('打开 App 同步');
+        await update(localized($r('app.string.app_open_the_app_to_sync_23')));
         hilog.info(0x0000, 'AgentGoTaskSurface', 'Manual card refresh needs app synchronization'); return;
       }
-      await update('正在刷新…');
+      await update(localized($r('app.string.app_refreshing_24')));
       current.publish();
       const value = TaskSurfaceRuntime.snapshot();
       const ids = card.list === 'pinned' ? value.pinnedTaskIds : value.recentTaskIds;
@@ -92,13 +103,13 @@ export class TaskSurfaceRuntime {
         if (!view.snapshot) return;
         current.listener(view); synchronized += 1;
       }));
-      if (current.closed) { await update('打开 App 同步'); return; }
+      if (current.closed) { await update(localized($r('app.string.app_open_the_app_to_sync_23'))); return; }
       current.semantic = ''; current.publish();
       await current.formQueue;
-      await update(synchronized === ids.length ? '已刷新' : '部分状态待同步');
+      await update(synchronized === ids.length ? localized($r('app.string.app_updated_25')) : localized($r('app.string.app_some_statuses_need_syncing_26')));
       hilog.info(0x0000, 'AgentGoTaskSurface', 'Manual card refresh synchronized %{public}d/%{public}d sessions', synchronized, ids.length);
     } catch (_) {
-      try { await update('暂未同步，请打开 App'); } catch (_) { hilog.warn(0x0000, 'AgentGoTaskSurface', 'Manual card refresh failed'); }
+      try { await update(localized($r('app.string.app_not_synced_open_the_app_27'))); } catch (_) { hilog.warn(0x0000, 'AgentGoTaskSurface', 'Manual card refresh failed'); }
     } finally { TaskSurfaceRuntime.refreshing.delete(formId); }
   }
   private schedule(): void {

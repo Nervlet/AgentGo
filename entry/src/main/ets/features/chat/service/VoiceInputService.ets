@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { abilityAccessCtrl, common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { speechRecognizer } from '@kit.CoreSpeechKit';
@@ -6,7 +7,7 @@ import { VoiceInputLevelMonitor } from './VoiceInputLevelMonitor';
 /**
  * Foreground, user-initiated voice input using the system's offline Chinese model.
  * onText delivers the final utterance once; onPreview replaces the current transcript.
- * Terminal statuses are 结束, 已取消, and 识别失败：<reason>.
+ * Terminal statuses are finished, cancelled, and error:<reason>.
  * API configuration: https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/speechrecognizer-guide
  */
 export class VoiceInputService {
@@ -33,15 +34,15 @@ export class VoiceInputService {
 
   requiresPermissionSettings(): boolean { return this.permissionDenied; }
 
-  /** Settings authorization is requested only after the user explicitly chooses 去授权. */
+  /** Settings authorization is requested only after the user explicitly chooses Authorize. */
   async start(onText: (text: string) => void, onStatus: (status: string) => void,
     requestSettings: boolean = false, onPreview?: (text: string) => void,
     onLevel?: (amplitude: number | undefined) => void): Promise<void> {
     if (this.phase !== 'idle') {
-      throw new Error('语音输入正在进行，请先完成或取消。');
+      throw new Error(localized($r('app.string.chat_voice_input_is_active_finish_or_cancel_it_first')));
     }
     if (!canIUse('SystemCapability.AI.SpeechRecognizer')) {
-      throw new Error('当前设备不支持系统语音识别，请使用键盘输入。');
+      throw new Error(localized($r('app.string.chat_system_speech_recognition_is_unavailable_on_this_device_use_the_k')));
     }
     const token = ++this.generation;
     this.phase = 'preparing';
@@ -52,7 +53,7 @@ export class VoiceInputService {
     this.previewCallback = onPreview;
     this.levelCallback = onLevel;
     this.statusCallback = onStatus;
-    this.emitStatus('正在请求麦克风权限');
+    this.emitStatus('requesting-permission');
 
     try {
       const manager = abilityAccessCtrl.createAtManager();
@@ -64,7 +65,7 @@ export class VoiceInputService {
       if (grants.length !== 1 || grants[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
         this.permissionDenied = true;
         if (requestSettings) {
-          this.emitStatus('正在打开麦克风授权');
+          this.emitStatus('opening-permission');
           grants = await manager.requestPermissionOnSetting(this.context, ['ohos.permission.MICROPHONE']);
           if (!this.isCurrent(token)) return;
         }
@@ -73,7 +74,7 @@ export class VoiceInputService {
         }
       }
       this.permissionDenied = false;
-      this.emitStatus('正在准备');
+      this.emitStatus('preparing');
       const params: speechRecognizer.CreateEngineParams = {
         language: 'zh-CN',
         // CreateEngineParams.online is an enum-like number: 0 = online, 1 = offline.
@@ -100,7 +101,7 @@ export class VoiceInputService {
         }
       };
       this.phase = 'starting';
-      this.armTimeout(token, 70000, '语音输入超时，请重试。');
+      this.armTimeout(token, 70000, localized($r('app.string.chat_voice_input_timed_out_try_again')));
       engine.startListening(listening);
     } catch (error) {
       if (!this.isCurrent(token)) {
@@ -119,7 +120,7 @@ export class VoiceInputService {
       return;
     }
     if (this.phase === 'preparing' || this.phase === 'starting' || !this.engine) {
-      throw new Error('语音输入尚未就绪，请稍等或取消。');
+      throw new Error(localized($r('app.string.chat_voice_input_is_not_ready_wait_or_cancel')));
     }
     if (!this.finishPromise) {
       this.finishPromise = new Promise<void>((resolve, reject) => {
@@ -132,8 +133,8 @@ export class VoiceInputService {
       this.phase = 'finishing';
       this.levelMonitor.stop();
       const token = this.generation;
-      this.emitStatus('正在识别');
-      this.armTimeout(token, 8000, '识别结果等待超时，请重试。');
+      this.emitStatus('recognizing');
+      this.armTimeout(token, 8000, localized($r('app.string.chat_timed_out_waiting_for_recognition_try_again')));
       try {
         this.engine.finish(this.sessionId);
       } catch (error) {
@@ -152,7 +153,7 @@ export class VoiceInputService {
     const resolve = this.finishResolve;
     this.release(true);
     if (status) {
-      status('已取消');
+      status('cancelled');
     }
     if (resolve) {
       resolve();
@@ -164,7 +165,7 @@ export class VoiceInputService {
       onStart: (sessionId: string, _eventMessage: string): void => {
         if (this.accepts(token, sessionId) && this.phase === 'starting') {
           this.phase = 'listening';
-          this.emitStatus('正在聆听');
+          this.emitStatus('listening');
           if (this.levelCallback) this.levelMonitor.start((amplitude: number | undefined): void => {
             if (this.accepts(token, sessionId) && this.phase === 'listening') this.levelCallback?.(amplitude);
           });
@@ -176,8 +177,8 @@ export class VoiceInputService {
           // and callbacks alive until final results/onComplete, with a bounded wait.
           this.phase = 'finishing';
           this.levelMonitor.stop();
-          this.emitStatus('正在识别');
-          this.armTimeout(token, 8000, '识别结果等待超时，请重试。');
+          this.emitStatus('recognizing');
+          this.armTimeout(token, 8000, localized($r('app.string.chat_timed_out_waiting_for_recognition_try_again')));
         }
       },
       onResult: (sessionId: string, result: speechRecognizer.SpeechRecognitionResult): void => {
@@ -245,7 +246,7 @@ export class VoiceInputService {
       onText(text);
     }
     if (onStatus) {
-      onStatus('结束');
+      onStatus('finished');
     }
     if (resolve) {
       resolve();
@@ -260,7 +261,7 @@ export class VoiceInputService {
     const reject = this.finishReject;
     this.release(true);
     if (onStatus) {
-      onStatus(`识别失败：${message}`);
+      onStatus('error:' + message);
     }
     if (reject) {
       reject(new Error(message));
@@ -312,25 +313,25 @@ export class VoiceInputService {
     if (typeof error.code === 'number') {
       return this.codeMessage(error.code);
     }
-    return error.message || '无法启动语音输入，请稍后重试。';
+    return error.message || localized($r('app.string.chat_could_not_start_voice_input_try_again_later'));
   }
 
   private codeMessage(code: number): string {
     if (code === 201) {
-      return '未获得麦克风权限，请点击“去授权”允许 AgentGo 使用麦克风。';
+      return localized($r('app.string.chat_microphone_access_is_required_tap_authorize_to_allow_agentgo_to_u'));
     }
     if (this.permissionDenied && code >= 12100000 && code < 12200000) {
-      return '麦克风授权窗口暂时无法打开，请再次点击“去授权”，或在系统设置中允许 AgentGo 使用麦克风。';
+      return localized($r('app.string.chat_could_not_open_microphone_permissions_tap_authorize_again_or_allo'));
     }
     if (code === 801 || code === 1002200001) {
-      return '当前设备的离线语音识别不可用，请使用键盘输入。';
+      return localized($r('app.string.chat_offline_speech_recognition_is_unavailable_use_the_keyboard_instea'));
     }
     if (code === 1002200006) {
-      return '系统语音识别正被占用，请稍后重试。';
+      return localized($r('app.string.chat_system_speech_recognition_is_busy_try_again_later'));
     }
     if (code === 1002200003) {
-      return '语音时长已达到上限，请分段输入。';
+      return localized($r('app.string.chat_the_recording_limit_was_reached_record_in_shorter_sections'));
     }
-    return `语音识别暂时不可用，请重试（${code}）。`;
+    return localized($r('app.string.chat_speech_recognition_is_unavailable_try_again_1_s'), code);
   }
 }

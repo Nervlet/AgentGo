@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { MarkdownTableColumn, markdownTableColumns, markdownTableWidths } from '../model/MarkdownTableLayout';
 import { common } from '@kit.AbilityKit';
@@ -19,6 +20,12 @@ interface MarkdownInlineContent {
 
 @Component
 export struct MarkdownBlockView {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @ObjectLink block: MarkdownBlockState;
   private codeScroller: Scroller = new Scroller();
   private tableScroller: Scroller = new Scroller();
@@ -51,7 +58,7 @@ export struct MarkdownBlockView {
       this.copied = true;
       if (this.copiedTimer !== -1) clearTimeout(this.copiedTimer);
       this.copiedTimer = setTimeout((): void => { this.copied = false; this.copiedTimer = -1; }, 1800);
-    } catch (_) { this.notify('复制失败，请重试'); }
+    } catch (_) { this.notify(this.localized($r('app.string.chat_could_not_copy_try_again'))); }
   }
   private syntaxColor(kind: string): ResourceColor {
     if (kind === 'keyword') return $r('app.color.syntax_keyword');
@@ -111,12 +118,12 @@ export struct MarkdownBlockView {
     Column({ space: 0 }) {
       Row({ space: 7 }) {
         WorkbenchIcon({ name: 'terminal', iconSize: 15, color: $r('app.color.text_muted') })
-        Text(this.block.language || '代码').fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
+        Text(this.block.language || this.localized($r('app.string.chat_code'))).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.copied ? '已复制' : '复制', icon: this.copied ? 'check' : 'copy', textSize: 12, iconSize: 14 })
+          ActionLabel({ label: this.copied ? this.localized($r('app.string.chat_copied')) : this.localized($r('app.string.chat_copy')), icon: this.copied ? 'check' : 'copy', textSize: 12, iconSize: 14 })
         }.id('markdown-copy-' + this.block.id).height(44).constraintSize({ minWidth: 44 }).padding({ left: 8, right: 8 })
-          .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent).accessibilityText('复制代码')
+          .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_copy_code')))
           .onClick(() => this.copyCode())
       }.width('100%').height(44).padding({ left: 10, right: 2 })
         .backgroundColor($r('app.color.component_surface'))

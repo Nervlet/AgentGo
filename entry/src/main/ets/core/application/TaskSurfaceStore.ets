@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { TaskSurfaceSnapshot, TaskCardSettings, TaskCardList, decodeTaskSurface, emptyTaskSurface } from './TaskSurfaceModels';
@@ -12,11 +13,11 @@ export class TaskSurfaceStore {
     try {
       const path = this.directory + '/summary.json';
       if (!fileIo.accessSync(path)) return emptyTaskSurface();
-      if (fileIo.statSync(path).size > 65536) throw new Error('任务状态记录过大');
+      if (fileIo.statSync(path).size > 65536) throw new Error(localized($r('app.string.application_task_status_record_is_too_large')));
       return decodeTaskSurface(fileIo.readTextSync(path));
     } catch (_) {
-      const value = emptyTaskSurface(); value.primary.title = '状态待同步'; value.primary.label = '状态待同步';
-      value.primary.detail = '打开 App 同步任务状态'; return value;
+      const value = emptyTaskSurface(); value.primary.title = localized($r('app.string.application_awaiting_sync')); value.primary.label = localized($r('app.string.application_awaiting_sync'));
+      value.primary.detail = localized($r('app.string.application_open_the_app_to_sync_task_status')); return value;
     }
   }
   write(value: TaskSurfaceSnapshot): void {
@@ -28,7 +29,7 @@ export class TaskSurfaceStore {
       let offset = 0;
       while (offset < bytes.length) {
         const written = fileIo.writeSync(file.fd, bytes.slice(offset).buffer);
-        if (written <= 0) throw new Error('任务状态未保存');
+        if (written <= 0) throw new Error(localized($r('app.string.application_task_status_was_not_saved')));
         offset += written;
       }
       fileIo.fsyncSync(file.fd);
@@ -36,7 +37,7 @@ export class TaskSurfaceStore {
     fileIo.renameSync(path + '.tmp', path);
   }
   private formPath(id: string): string {
-    if (!/^[0-9]{1,32}$/.test(id)) throw new Error('卡片 ID 无效');
+    if (!/^[0-9]{1,32}$/.test(id)) throw new Error(localized($r('app.string.application_invalid_card_id')));
     return this.directory + '/forms/form-' + id;
   }
   registerForm(id: string, dimension?: number, temporary?: boolean, list?: TaskCardList): void {
@@ -68,7 +69,7 @@ export class TaskSurfaceStore {
       let offset = 0;
       while (offset < bytes.length) {
         const written = fileIo.writeSync(file.fd, bytes.slice(offset).buffer);
-        if (written <= 0) throw new Error('卡片设置未保存');
+        if (written <= 0) throw new Error(localized($r('app.string.application_card_settings_were_not_saved')));
         offset += written;
       }
       fileIo.fsyncSync(file.fd);
@@ -88,8 +89,8 @@ export class TaskSurfaceStore {
   }
   saveFormList(id: string, list: TaskCardList): void {
     const path = this.formPath(id);
-    if (!fileIo.accessSync(path)) throw new Error('此卡片已移除');
-    if (list !== 'pinned' && list !== 'recent') throw new Error('列表类型无效');
+    if (!fileIo.accessSync(path)) throw new Error(localized($r('app.string.application_this_card_was_removed')));
+    if (list !== 'pinned' && list !== 'recent') throw new Error(localized($r('app.string.application_invalid_list_type')));
     const value: TaskCardConfiguration = { list, temporary: this.formSettings(id).temporary };
     this.writeCardFile(path + '.config.json', JSON.stringify(value));
   }

@@ -11,6 +11,7 @@ function harness() {
     '@kit.ArkWeb': { webview: {} }, '@kit.PerformanceAnalysisKit': { hilog: { info: noop, warn: noop } },
     BuildProfile: { default: { DEBUG: false } },
     '../app/TaskSurfaceRuntime': { TaskSurfaceRuntime: { refreshCard: async (...args) => calls.push(args) } },
+    '../app/LanguageRuntime': { LanguageRuntime: { configure: noop, refresh: noop, attach: noop } },
     '../app/AppAppearanceRuntime': { AppAppearanceRuntime: { configure: noop } },
     '../app/AppZoomRuntime': { AppZoomRuntime: { configure: noop } },
     '../app/MembershipRuntime': { MembershipRuntime: { configure: noop } },

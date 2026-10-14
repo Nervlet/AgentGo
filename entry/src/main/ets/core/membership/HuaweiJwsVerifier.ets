@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { cert } from '@kit.DeviceCertificateKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { util } from '@kit.ArkTS';
@@ -6,7 +7,7 @@ import { MembershipVerifier, MembershipFailure } from './MembershipModels';
 interface JwsHeader { alg: string; typ: string; x5c: string[]; crit?: string[]; }
 /** ES256 uses fixed-width JOSE r||s; CryptoFramework expects ASN.1 DER. */
 export function joseToDer(signature: Uint8Array): Uint8Array {
-  if (signature.length !== 64) throw new Error('ES256 签名长度无效');
+  if (signature.length !== 64) throw new Error(localized($r('app.string.settings_core_invalid_es256_signature_length_189')));
   const integers: number[][] = [];
   for (let offset = 0; offset < 64; offset += 32) {
     let first = offset;
@@ -53,6 +54,6 @@ export class HuaweiJwsVerifier implements MembershipVerifier {
       if (!await verify.verify({ data: new util.TextEncoder().encodeInto(parts[0] + '.' + parts[1]) },
         { data: joseToDer(this.decode(parts[2])) })) throw new Error('Bad signature');
       return new util.TextDecoder().decodeToString(this.decode(parts[1]));
-    } catch (_) { throw new MembershipFailure('INVALID_SIGNATURE', '华为订单签名校验失败，请稍后恢复购买'); }
+    } catch (_) { throw new MembershipFailure('INVALID_SIGNATURE', localized($r('app.string.settings_core_huawei_order_signature_verification_failed_restore_purchases_190'))); }
   }
 }

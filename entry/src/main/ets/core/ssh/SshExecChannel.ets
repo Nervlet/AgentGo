@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { SshTextWriter } from './SshTextWriter';
 import { util } from '@kit.ArkTS';
 import { HostProfile } from './HostProfile';
@@ -48,7 +49,7 @@ export class SshExecChannel implements SshTextWriter {
   private doneResolve?: (value: SshExecResult) => void;
   private doneReject?: (error: Error) => void;
   private closed: boolean = false;
-  state: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0, requiresInteraction: false };
+  state: SshConnectionState = { phase: 'idle', message: localized($r('app.string.workspace_not_connected')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0, requiresInteraction: false };
   bytesTransferred: number = 0;
   totalBytes: number = -1;
   ready: Promise<void> = Promise.resolve();
@@ -65,15 +66,15 @@ export class SshExecChannel implements SshTextWriter {
     return this.open(host, directory);
   }
   openDownload(host: HostProfile, path: string): Promise<void> {
-    if (!this.onBytes) return Promise.reject(new Error('缺少下载文件接收器'));
+    if (!this.onBytes) return Promise.reject(new Error(localized($r('app.string.workspace_missing_download_file_receiver'))));
     this.downloading = true;
     return this.open(host, path);
   }
   async open(host: HostProfile, command: string, uploadPath: string = '', resumeOffset: number = 0): Promise<void> {
-    if (!Number.isSafeInteger(resumeOffset) || resumeOffset < 0 || (!uploadPath && resumeOffset !== 0)) throw new Error('续传位置无效');
-    if (this.opened || this.closed) throw new Error('数据通道不能重复使用');
+    if (!Number.isSafeInteger(resumeOffset) || resumeOffset < 0 || (!uploadPath && resumeOffset !== 0)) throw new Error(localized($r('app.string.workspace_invalid_resume_offset')));
+    if (this.opened || this.closed) throw new Error(localized($r('app.string.workspace_data_channels_cannot_be_reused')));
     this.opened = true;
-    if (host.removed) throw new Error('请选择可用的真实 SSH 连接');
+    if (host.removed) throw new Error(localized($r('app.string.workspace_select_an_available_ssh_connection')));
     this.host = host; this.epoch += 1;
     this.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
     this.credentialId = host.credentialId ?? ''; this.credentialKind = host.authentication;
@@ -81,13 +82,13 @@ export class SshExecChannel implements SshTextWriter {
     this.done = new Promise<SshExecResult>((resolve, reject) => { this.doneResolve = resolve; this.doneReject = reject; });
     // Consumers may wait for authentication before awaiting completion.
     this.ready.catch(() => {}); this.done.catch(() => {});
-    this.publish('connecting', '正在连接远端工作环境');
+    this.publish('connecting', localized($r('app.string.workspace_connecting_to_the_remote_workspace')));
     try {
       this.known = await this.trustStore.get(this.endpoint);
       if (this.closed) return;
       this.handle = this.textFile ? (this.transport.createTextFile?.(host.hostname.trim(), host.port, command) ?? 0) : this.downloading ? (this.transport.createDownload?.(host.hostname.trim(), host.port, command) ?? 0) : uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset) :
         this.transport.createExec(host.hostname.trim(), host.port, command);
-      if (!this.handle) throw new Error('无法创建 SSH 数据通道，请关闭不使用的连接后重试');
+      if (!this.handle) throw new Error(localized($r('app.string.workspace_could_not_create_an_ssh_data_channel_close')));
       this.timer = setInterval(() => this.tick(), 30);
     } catch (error) { this.fail((error as Error).message); }
   }
@@ -99,8 +100,8 @@ export class SshExecChannel implements SshTextWriter {
     return false;
   }
   private publish(phase: string, message: string, fingerprint: string = this.state.fingerprint,
-    keyType: string = this.state.keyType, requiresInteraction: boolean = this.interactionRequired(phase)): void {
-    this.state = { phase, message, fingerprint, keyType, previousFingerprint: this.known, generation: this.epoch,
+    keyType: string = this.state.keyType, requiresInteraction: boolean = this.interactionRequired(phase), nativeMessage?: string): void {
+    this.state = { phase, message, nativeMessage, fingerprint, keyType, previousFingerprint: this.known, generation: this.epoch,
       hostId: this.host?.id, credentialId: this.credentialId, credentialKind: this.credentialKind, credentialBusy: this.busy,
       requiresInteraction };
     this.listener(this.state);
@@ -121,12 +122,12 @@ export class SshExecChannel implements SshTextWriter {
         this.outputWork = (async (): Promise<void> => {
           await this.onBytes!(bytes);
           if (!this.closed) this.consume(result);
-        })().catch((): void => { this.fail('本地文件写入失败，请检查剩余空间和保存权限'); })
+        })().catch((): void => { this.fail(localized($r('app.string.workspace_local_file_write_failed_check_available_storage_and'))); })
           .finally((): void => { this.receiving = false; });
         return;
       }
       this.consume(result);
-    } catch (_) { this.fail('SSH 数据读取失败，请重新连接'); }
+    } catch (_) { this.fail(localized($r('app.string.workspace_could_not_read_ssh_data_reconnect'))); }
   }
   private consume(result: SshDataSnapshot): void {
       if (result.phase === 'verify' && !this.trusted && this.known.length > 0 && this.known === result.fingerprint)
@@ -140,11 +141,11 @@ export class SshExecChannel implements SshTextWriter {
         this.stderr = (this.stderr + this.stderrDecoder.decodeToString(this.base64.decodeSync(result.stderrBase64), { stream: true })).slice(-32768);
       if (result.phase !== this.lastPhase || result.message !== this.lastMessage) {
         this.lastPhase = result.phase; this.lastMessage = result.message;
-        this.publish(result.phase, result.message, result.fingerprint, result.keyType);
+        this.publish(result.phase, result.message, result.fingerprint, result.keyType, this.interactionRequired(result.phase), result.nativeMessage);
       }
       if (result.phase === 'auth' && this.credentialId && !this.attempted && !this.busy) this.useSaved(true);
       if (result.phase === 'ready') { this.readyResolve?.(); this.readyResolve = undefined; this.readyReject = undefined; }
-      if (result.phase === 'error') { this.fail(result.message || 'SSH 数据通道异常'); return; }
+      if (result.phase === 'error') { this.fail(result.message || localized($r('app.string.workspace_ssh_data_channel_error'))); return; }
       if (result.phase === 'closed') {
         const tail = this.stdoutDecoder.decodeToString(new Uint8Array(0)); this.stdout += tail; if (tail) this.onData(tail);
         this.stderr += this.stderrDecoder.decodeToString(new Uint8Array(0));
@@ -163,14 +164,14 @@ export class SshExecChannel implements SshTextWriter {
       await this.trustStore.put(this.endpoint, fingerprint);
       if (handle !== this.handle || this.closed) return;
       this.trusted = this.transport.trust(handle, fingerprint);
-      if (this.trusted) { this.known = fingerprint; this.publish('verify', '主机指纹已确认'); }
-      else this.publish('verify', '主机指纹确认未提交，请重试');
-    } catch (_) { this.publish('verify', '主机指纹保存失败，请重试'); }
+      if (this.trusted) { this.known = fingerprint; this.publish('verify', localized($r('app.string.workspace_host_fingerprint_confirmed'))); }
+      else this.publish('verify', localized($r('app.string.workspace_host_fingerprint_confirmation_not_submitted_try_again')));
+    } catch (_) { this.publish('verify', localized($r('app.string.workspace_could_not_save_host_fingerprint_try_again'))); }
   }
   selectCredential(id: string, kind: string): void {
     if (this.busy || this.state.phase !== 'auth' || !id || (kind !== 'password' && kind !== 'privateKey')) return;
     this.authRequest += 1; this.credentialId = id; this.credentialKind = kind; this.attempted = true;
-    this.publish('auth', '正在使用所选凭据', this.state.fingerprint, this.state.keyType, false);
+    this.publish('auth', localized($r('app.string.workspace_using_selected_credentials')), this.state.fingerprint, this.state.keyType, false);
     this.useSaved(true);
   }
   authenticate(kind: string, secret: string, passphrase: string): void {
@@ -180,13 +181,13 @@ export class SshExecChannel implements SshTextWriter {
     this.attempted = true;
     if (!this.host || !this.handle || !this.trusted || this.state.phase !== 'auth') return;
     if (this.transport.authenticate(this.handle, this.host.username, kind, secret, passphrase))
-      this.publish('authenticating', '正在验证 SSH 身份');
-    else this.publish('auth', '身份认证未提交，请重试', this.state.fingerprint, this.state.keyType, true);
+      this.publish('authenticating', localized($r('app.string.workspace_verifying_ssh_identity')));
+    else this.publish('auth', localized($r('app.string.workspace_authentication_not_submitted_try_again')), this.state.fingerprint, this.state.keyType, true);
   }
   async useSaved(unlock: boolean = true): Promise<void> {
     if (!this.handle || !this.trusted || this.state.phase !== 'auth' || this.busy || !this.credentialId) return;
     this.attempted = true; this.busy = true; const handle = this.handle; const request = ++this.authRequest;
-    this.publish('auth', '正在读取 SSH 凭据');
+    this.publish('auth', localized($r('app.string.workspace_reading_ssh_credentials')));
     let value: CredentialSecret | undefined;
     try {
       value = await this.credentials.read(this.credentialId, this.credentialKind, unlock);
@@ -207,19 +208,19 @@ export class SshExecChannel implements SshTextWriter {
   send(text: string): Promise<void> { return this.sendBytes(text.length ? new util.TextEncoder().encodeInto(text) : new Uint8Array(0)); }
   sendBytes(bytes: Uint8Array, startOffset: number = 0): Promise<void> {
     if (!Number.isSafeInteger(startOffset) || startOffset < 0 || startOffset > bytes.length)
-      return Promise.reject(new Error('续传位置无效'));
-    if (this.inputEnding || this.closed) return Promise.reject(new Error('SSH 输入已结束'));
+      return Promise.reject(new Error(localized($r('app.string.workspace_invalid_resume_offset'))));
+    if (this.inputEnding || this.closed) return Promise.reject(new Error(localized($r('app.string.workspace_ssh_input_ended'))));
     const pending = bytes.slice(startOffset);
     const operation = this.writes.then(async (): Promise<void> => {
       await this.ready;
       let offset = 0; let blockedAt = Date.now();
       while (offset < pending.length) {
-        if (this.closed || !this.handle) throw new Error('SSH 数据通道已断开');
+        if (this.closed || !this.handle) throw new Error(localized($r('app.string.workspace_ssh_data_channel_disconnected')));
         const end = Math.min(pending.length, offset + 32768);
         const chunk = pending.slice(offset, end);
         if (this.transport.writeBytes(this.handle, chunk.buffer as ArrayBuffer)) { offset = end; blockedAt = Date.now(); }
         else {
-          if (Date.now() - blockedAt > 30000) throw new Error('远端写入超时');
+          if (Date.now() - blockedAt > 30000) throw new Error(localized($r('app.string.workspace_remote_write_timed_out')));
           await new Promise<void>((resolve) => setTimeout(resolve, 20));
         }
       }
@@ -235,7 +236,7 @@ export class SshExecChannel implements SshTextWriter {
     const operation = this.writes.then(async (): Promise<void> => {
       await this.ready;
       if (this.completed) return;
-      if (!this.handle || this.closed || !this.transport.finishInput(this.handle)) throw new Error('无法结束远端输入');
+      if (!this.handle || this.closed || !this.transport.finishInput(this.handle)) throw new Error(localized($r('app.string.workspace_could_not_finish_remote_input')));
     });
     this.inputFinish = operation; this.writes = operation;
     operation.catch((error: Error) => this.fail(error.message));
@@ -247,9 +248,9 @@ export class SshExecChannel implements SshTextWriter {
   }
   private fail(message: string): void {
     if (this.closed) return;
-    this.publish('error', message); this.finish();
+    this.publish('error', message, this.state.fingerprint, this.state.keyType, false, message === this.state.message ? this.state.nativeMessage : undefined); this.finish();
     this.readyReject?.(new Error(message)); this.doneReject?.(new Error(message));
     this.readyReject = undefined; this.doneReject = undefined;
   }
-  close(): void { this.fail('连接已断开，远端任务可在重连后恢复'); }
+  close(): void { this.fail(localized($r('app.string.workspace_disconnected_remote_tasks_can_resume_after_reconnecting'))); }
 }

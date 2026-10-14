@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { PersistedWorkbench, ProjectProfile, ProjectLocation, TaskSession, ProjectWorkspace, emptyWorkbench } from '../workspace/WorkbenchModels';
 import { HostProfile } from '../ssh/HostProfile';
 
@@ -24,7 +25,7 @@ function mergeRecord(base: Object, next: Object, current: Object, rollback: bool
     if (equalValue(before[key], after[key])) return;
     if (!equalValue(live[key], before[key]) && !equalValue(live[key], after[key])) {
       if (rollback) return;
-      throw new Error('此项已被其他操作更新，请刷新后重试');
+      throw new Error(localized($r('app.string.application_this_item_changed_elsewhere_refresh_and_retry')));
     }
     result[key] = after[key];
   });
@@ -41,14 +42,14 @@ function mergeItems<T extends Identified>(base: T[], next: T[], current: T[], ro
       if (!live) return;
       if (!equalValue(live, before)) {
         if (rollback) return;
-        throw new Error('此项已被其他操作更新，请刷新后重试');
+        throw new Error(localized($r('app.string.application_this_item_changed_elsewhere_refresh_and_retry')));
       }
       result = result.filter((item: T) => item.id !== before.id); return;
     }
     if (equalValue(before, after)) return;
     if (!live) {
       if (rollback) return;
-      throw new Error('此项已被移除，请刷新后重试');
+      throw new Error(localized($r('app.string.application_this_item_was_removed_refresh_and_retry')));
     }
     const merged = mergeRecord(before, after, live, rollback) as T;
     result = result.map((item: T) => item.id === before.id ? merged : item);
@@ -57,7 +58,7 @@ function mergeItems<T extends Identified>(base: T[], next: T[], current: T[], ro
   const additions: T[] = [];
   added.forEach((item: T) => {
     if (result.some((live: T) => live.id === item.id)) {
-      if (!rollback) throw new Error('此项已存在，请刷新后重试');
+      if (!rollback) throw new Error(localized($r('app.string.application_this_item_already_exists_refresh_and_retry')));
     } else additions.push(item);
   });
   return additions.concat(result);
@@ -149,7 +150,7 @@ export class ApplicationWorkbench {
     this.listeners.slice().forEach((listener: ApplicationStateListener) => { try { listener(this.snapshot(), source); } catch (_) {} });
   }
   stage(state: PersistedWorkbench): void {
-    if (!this.loaded) throw new Error('工作台尚未就绪');
+    if (!this.loaded) throw new Error(localized($r('app.string.application_workbench_is_not_ready')));
     this.publish(state, 'ui');
   }
   private enqueue(action: () => Promise<void>): Promise<void> {
@@ -163,7 +164,7 @@ export class ApplicationWorkbench {
   }
   commit(base: PersistedWorkbench, next: PersistedWorkbench): Promise<void> {
     return this.enqueue(async (): Promise<void> => {
-      if (!this.loaded) throw new Error('工作台尚未就绪');
+      if (!this.loaded) throw new Error(localized($r('app.string.application_workbench_is_not_ready')));
       const before = this.snapshot(); const candidate = mergeWorkbench(base, next, before);
       this.publish(candidate, 'command');
       try { await this.persistence.save(candidate); this.persisted(candidate); }

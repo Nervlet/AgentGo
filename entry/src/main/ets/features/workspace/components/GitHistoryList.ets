@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { GitCommit, GitGraphRow } from '../model/WorkspaceModels';
 import { GitRefLabel, gitRefLabels, gitCommitDate, gitHistoryRowHeight } from '../model/GitHistoryPresentation';
 import { gitGraphWidth } from '../model/GitGraphLayout';
@@ -9,6 +10,12 @@ import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppA
 interface HistoryDisplayRow { graph: GitGraphRow; labels: GitRefLabel[]; height: number; date: string; }
 @Component
 export struct GitHistoryList {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('prepare') graph: GitGraphRow[] = [];
   @Prop selectedHash: string = '';
   @Prop @Watch('resetFilter') ref: string = '';
@@ -42,11 +49,11 @@ export struct GitHistoryList {
   private contentWidth(): number { return Math.max(this.availableWidth, this.graphWidth + 210 * this.appearance.fontSize / 14 + 16); }
   private labelWidth(count: number): number { return Math.max(60, Math.min(180, (this.contentWidth() - this.graphWidth - 44) / Math.min(2, count))); }
   private labelText(label: GitRefLabel): string {
-    return (label.current && label.name !== 'HEAD' ? 'HEAD · ' : label.kind === 'tag' ? '标签 · ' : '') + label.name;
+    return (label.current && label.name !== 'HEAD' ? 'HEAD · ' : label.kind === 'tag' ? this.localized($r('app.string.workspace_tag')) : '') + label.name;
   }
   @Builder private branchMenu() {
     Menu() {
-      MenuItem({ content: '所有分支' }).onClick(() => this.onFilter(''))
+      MenuItem({ content: this.localized($r('app.string.workspace_all_branches')) }).onClick(() => this.onFilter(''))
       ForEach(this.refs, (ref: string) => {
         MenuItem({ content: ref.replace(/^refs\/(heads|remotes)\//, '') }).onClick(() => this.onFilter(ref))
       }, (ref: string) => ref)
@@ -57,13 +64,13 @@ export struct GitHistoryList {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 6 }) {
           WorkbenchIcon({ name: 'git', iconSize: 15 })
-          Text(this.ref.replace(/^refs\/(heads|remotes)\//, '') || '所有分支').fontSize(12)
+          Text(this.ref.replace(/^refs\/(heads|remotes)\//, '') || this.localized($r('app.string.workspace_all_branches'))).fontSize(12)
             .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           WorkbenchIcon({ name: 'chevron-down', iconSize: 13 })
         }.width('100%')
       }.id('remote-branch-filter').height(44).layoutWeight(1).padding({ left: 10, right: 8 })
-        .backgroundColor(Color.Transparent).bindMenu(this.branchMenu).accessibilityText('筛选提交分支')
-      if (this.graph.length > 0) Text(this.graph.length + ' 条').fontSize(10).fontColor($r('app.color.text_muted')).margin({ right: 10 })
+        .backgroundColor(Color.Transparent).bindMenu(this.branchMenu).accessibilityText($r('app.string.workspace_filter_commit_branches'))
+      if (this.graph.length > 0) Text(this.localized($r('app.string.workspace_commit_count'), this.graph.length)).fontSize(10).fontColor($r('app.color.text_muted')).margin({ right: 10 })
     }.width('100%').height(44).border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
   }
   @Builder private commitRow(row: HistoryDisplayRow) {
@@ -83,7 +90,7 @@ export struct GitHistoryList {
               if (row.labels.length > 2) Text('+' + (row.labels.length - 2)).fontSize(10).fontColor($r('app.color.text_muted'))
             }.width('100%').height(20 * this.appearance.fontSize / 14)
           }
-          Text(row.graph.commit.subject || '（无提交说明）').fontSize(12).fontWeight(FontWeight.Medium).lineHeight(19)
+          Text(row.graph.commit.subject || this.localized($r('app.string.workspace_no_commit_message'))).fontSize(12).fontWeight(FontWeight.Medium).lineHeight(19)
             .fontColor(this.selectedHash === row.graph.commit.hash ? this.accent : $r('app.color.text_primary'))
             .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           Row({ space: 6 }) {
@@ -103,16 +110,16 @@ export struct GitHistoryList {
     if (this.loading && this.graph.length === 0) {
       Row({ space: 8 }) {
         LoadingProgress().width(18).height(18)
-        Text('正在读取提交…').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.workspace_reading_commits')).fontSize(12).fontColor($r('app.color.text_secondary'))
       }.width('100%').height(64).justifyContent(FlexAlign.Center)
     } else if (this.error) {
       Column({ space: 4 }) {
         Text(this.error).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-        Button('重新加载', { type: ButtonType.Normal }).height(44).fontSize(12).fontColor(this.accent)
+        Button($r('app.string.workspace_reload'), { type: ButtonType.Normal }).height(44).fontSize(12).fontColor(this.accent)
           .backgroundColor(Color.Transparent).onClick(this.onRetry)
       }.width('100%').padding(12)
     } else if (this.graph.length === 0) {
-      Text('此仓库还没有提交').fontSize(12).fontColor($r('app.color.text_muted')).width('100%').height(80).textAlign(TextAlign.Center)
+      Text($r('app.string.workspace_this_repository_has_no_commits_yet')).fontSize(12).fontColor($r('app.color.text_muted')).width('100%').height(80).textAlign(TextAlign.Center)
     }
   }
   build() {
@@ -126,7 +133,7 @@ export struct GitHistoryList {
           if (this.error || this.graph.length === 0) ListItem() { this.feedback() }
           if (this.more && this.graph.length > 0 && !this.error) {
             ListItem() {
-              Button(this.loading ? '正在读取…' : '加载更早的提交', { type: ButtonType.Normal }).id('remote-history-more')
+              Button(this.loading ? this.localized($r('app.string.workspace_loading')) : this.localized($r('app.string.workspace_load_earlier_commits')), { type: ButtonType.Normal }).id('remote-history-more')
                 .height(44).width('100%').fontSize(12).fontColor(this.accent).backgroundColor(Color.Transparent)
                 .enabled(!this.loading).onClick(this.onMore)
             }

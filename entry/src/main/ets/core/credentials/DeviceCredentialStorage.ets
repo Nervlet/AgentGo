@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -9,19 +10,19 @@ export class DeviceCredentialStorage implements CredentialStorage {
   constructor(context: common.UIAbilityContext) { this.path = context.filesDir + '/credentials-v1.json'; }
   async read(): Promise<CredentialRecord[]> {
     if (!fileIo.accessSync(this.path)) return [];
-    if (fileIo.statSync(this.path).size > 16000000) throw new Error('凭据库文件过大');
+    if (fileIo.statSync(this.path).size > 16000000) throw new Error(localized($r('app.string.settings_core_credential_store_file_is_too_large_31')));
     return JSON.parse(fileIo.readTextSync(this.path)) as CredentialRecord[];
   }
   async write(records: CredentialRecord[]): Promise<void> {
     const bytes = new util.TextEncoder().encodeInto(JSON.stringify(records));
-    if (bytes.length > 16000000) throw new Error('凭据库空间已满，请先删除不用的凭据');
+    if (bytes.length > 16000000) throw new Error(localized($r('app.string.settings_core_credential_store_is_full_delete_unused_credentials_first_32')));
     const file = fileIo.openSync(this.path + '.tmp', fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
     try {
       let offset: number = 0;
       while (offset < bytes.length) {
         const part = bytes.slice(offset);
         const written = fileIo.writeSync(file.fd, part.buffer);
-        if (written <= 0) throw new Error('凭据未能写入');
+        if (written <= 0) throw new Error(localized($r('app.string.settings_core_credentials_could_not_be_written_33')));
         offset += written;
       }
       fileIo.fsyncSync(file.fd);

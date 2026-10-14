@@ -1,3 +1,4 @@
+import { localized, localizedQuantity } from '../shared/i18n/Localization';
 import { ConfigurationInteraction } from '../core/application/ApplicationConfiguration';
 import { AgentTurnChanges } from '../core/agent/AgentProtocol';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
@@ -84,6 +85,23 @@ import {
 @Entry
 @Component
 struct Index {
+  @StorageProp('appLanguageRevision') @Watch('onLanguageChanged') private appLanguageRevision: number = 0;
+  private onLanguageChanged(): void {
+    if (!this.ready || !this.selectedTaskId) return;
+    const task = this.tasks.find((item: TaskSession): boolean => item.id === this.selectedTaskId);
+    if (!task) return;
+    // Read presentation state only: do not reopen a session or replay accepted prompts.
+    this.agentView = isGlobalTask(task) ? LocalAgentRuntime.manager().view(task.id) : AgentRuntime.manager().view(task.id);
+  }
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+  private localizedQuantity(resource: Resource, quantity: number, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localizedQuantity(resource, quantity, ...args);
+  }
+
   @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
   @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged')
@@ -117,7 +135,7 @@ struct Index {
   @State private contextSwitchWorkspaceIds: string[] = [];
   @State private projectInitialHostId: string = '';
   private projectNavigationScroller: ListScroller = new ListScroller();
-  @State private projectDraft: ProjectProfile = newProject('新项目');
+  @State private projectDraft: ProjectProfile = newProject(this.localized($r('app.string.app_new_project_31')));
   private createAfterProject: boolean = false;
   @State @Watch('updateKeyboardAvoidMode') private workspaces: ProjectWorkspace[] = [];
   @State @Watch('onSelectedTaskChanged') private selectedTaskId: string = '';
@@ -211,8 +229,8 @@ struct Index {
   @State private settingsScrollRequest: number = 0;
   private saveErrorShown: boolean = false;
   @State private agentAccounts: AgentAccountInfo[] = [];
-  @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: '尚未连接 Agent', error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [], capabilities: [], queue: [],
-    sshState: { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
+  @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: this.localized($r('app.string.app_agent_not_connected_32')), error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [], capabilities: [], queue: [],
+    sshState: { phase: 'idle', message: this.localized($r('app.string.app_not_connected_33')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
   private unsubscribeApplication?: () => void;
   private agentListener: (view: AgentView) => void = (view: AgentView): void => this.onAgentView(view);
   private previousRealTaskId: string = '';
@@ -323,7 +341,7 @@ struct Index {
     ApplicationRuntime.service().setArchiveInputGuard((id: string): void => {
       if ((this.voiceInput.busy && this.voiceInput.taskId === id) || (this.selectedTaskId === id &&
         (this.attachmentBusy || this.attachmentPicking || this.forkBusy)))
-        throw new Error('请先完成当前会话的上传、分叉或语音输入');
+        throw new Error(this.localized($r('app.string.app_finish_uploading_forking_or_voice_input_in_this_session_34')));
     });
     this.feedbackSentIds = FeedbackRuntime.sentKeys();
     this.store = ApplicationRuntime.workbench();
@@ -353,8 +371,8 @@ struct Index {
       if (savedSetup) { this.setupDraft = savedSetup; this.setupPending = true; }
     } catch (error) {
       if (generation !== this.restoreGeneration) return;
-      const reason = (error as Error).message || '本地数据暂时无法读取';
-      this.loadError = reason + '。原记录没有被覆盖，请检查后重试。'; return;
+      const reason = (error as Error).message || this.localized($r('app.string.app_could_not_read_local_data_35'));
+      this.loadError = this.localized($r('app.string.app_read_failed_records_preserved'), reason); return;
     }
     this.projectNavExpanded = true;
     this.ready = true;
@@ -373,7 +391,7 @@ struct Index {
 
   private restoreTerminalPreferences(): void {
     try { ApplicationRuntime.settings().previewTerminal(ApplicationRuntime.settings().terminal()); }
-    catch (_) { this.toast('终端外观暂时无法读取，已使用默认字体'); }
+    catch (_) { this.toast(this.localized($r('app.string.app_could_not_read_terminal_appearance_settings_using_the_default_37'))); }
   }
 
   private syncApplicationState(next: PersistedWorkbench): void {
@@ -395,7 +413,7 @@ struct Index {
     // Backgrounding during restore must never overwrite an existing snapshot with the initial empty arrays.
     if (!this.ready) return;
     this.store?.save(this.snapshot()).catch(() => {
-      if (!this.saveErrorShown) { this.saveErrorShown = true; this.toast('未能保存到本机，请检查可用存储空间'); }
+      if (!this.saveErrorShown) { this.saveErrorShown = true; this.toast(this.localized($r('app.string.app_could_not_save_to_this_device_check_available_storage_38'))); }
     });
   }
 
@@ -513,7 +531,7 @@ struct Index {
 
   private navigateSafely(action: () => void): void {
     if (this.hostEditor.saving || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy || this.settingsEditors.pluginsEditorState.busy || this.settingsEditors.mcpEditorState.busy) {
-      this.toast('正在保存，请稍候'); return;
+      this.toast(this.localized($r('app.string.app_saving_please_wait_39'))); return;
     }
     this.creationNavigationRequest += 1;
     this.dismissKeyboard();
@@ -739,15 +757,15 @@ struct Index {
         this.applyState(this.store.snapshot()); this.startDirectConnection(saved.host, true);
       } else {
         if (!this.connectionReady || SshRuntime.manager().state(this.connectionSessionId).phase !== 'ready')
-          throw new Error('终端已断开，请返回终端重新连接后再绑定项目');
+          throw new Error(this.localized($r('app.string.app_the_terminal_is_disconnected_reconnect_it_before_linking_a_42')));
         await ApplicationRuntime.management().completeSetup(draft, this.connectionSessionId);
         this.applyState(this.store.snapshot()); this.connectionSessionId = ''; this.connectionReady = false; this.connectionOriginSetup = false;
         this.connectionOpen = false; this.setupOpen = false;
         this.toolsOpen = true; this.dismissOverlays();
-        this.toast('项目已绑定，当前终端保持原位置');
+        this.toast(this.localized($r('app.string.app_project_linked_the_current_terminal_stays_in_place_43')));
       }
       this.dismissKeyboard();
-    } catch (error) { this.setupError = (error as Error).message || '保存失败，请重试'; }
+    } catch (error) { this.setupError = (error as Error).message || this.localized($r('app.string.app_could_not_save_try_again_44')); }
     this.setupSaving = false;
   }
 
@@ -774,7 +792,7 @@ struct Index {
     const payload = this.applicationConfigurationRequest;
     try {
       const request = JSON.parse(payload) as ConfigurationInteraction;
-      if (!['credentialImport', 'credentialPassword', 'credentialUnlock', 'modelAccount', 'modelLogin'].includes(request.kind)) throw new Error('配置交互类型无效');
+      if (!['credentialImport', 'credentialPassword', 'credentialUnlock', 'modelAccount', 'modelLogin'].includes(request.kind)) throw new Error(this.localized($r('app.string.app_invalid_configuration_interaction_type_45')));
       this.configurationNavigationRequest = payload;
       this.navigateSafely(() => {
         this.configurationNavigationRequest = '';
@@ -784,7 +802,7 @@ struct Index {
         this.settingsEditors.credentialSelectionMode = false; this.settingsEditors.credentialSelectionKind = '';
         this.nativeConfigurationRequest = payload;
         AppStorage.setOrCreate('applicationConfigurationRequest', '');
-        this.toast(request.kind === 'credentialUnlock' ? '请在凭据页解锁，然后继续任务' : '请在此页完成配置，然后继续任务');
+        this.toast(request.kind === 'credentialUnlock' ? this.localized($r('app.string.app_unlock_credentials_on_this_page_then_continue_the_task_46')) : this.localized($r('app.string.app_complete_setup_on_this_page_then_continue_the_task_47')));
       });
     } catch (_) { this.configurationNavigationRequest = ''; AppStorage.setOrCreate('applicationConfigurationRequest', ''); }
   }
@@ -813,15 +831,15 @@ struct Index {
       const localOnly = selected.every((task: TaskSession) => !isGlobalTask(task) &&
         !this.hosts.some((host: HostProfile) => host.id === task.hostId && !host.removed));
       await ApplicationRuntime.management().deleteSessions(ids, ids.length === 1);
-      this.toast(localOnly ? '本机归档已清理，远程内容保留' : '所选会话已彻底删除');
-    } catch (error) { this.archiveError = (error as Error).message || '删除未完成，请继续清理'; }
+      this.toast(localOnly ? this.localized($r('app.string.app_local_archives_removed_remote_content_is_preserved_48')) : this.localized($r('app.string.app_selected_sessions_permanently_deleted_49')));
+    } catch (error) { this.archiveError = (error as Error).message || this.localized($r('app.string.app_deletion_is_incomplete_continue_cleanup_50')); }
     finally { this.sessionActionBusy = false; }
   }
   private async cleanRemovedHost(id: string): Promise<void> {
     if (this.sessionActionBusy || !this.store || this.hosts.some((host: HostProfile) => host.id === id && !host.removed)) return;
     this.sessionActionBusy = true; this.archiveError = ''; this.dismissKeyboard();
     try { await this.removeHostFromPhone(id); }
-    catch (error) { this.archiveError = (error as Error).message || '本机记录清理未完成，请重试'; }
+    catch (error) { this.archiveError = (error as Error).message || this.localized($r('app.string.app_local_cleanup_is_incomplete_try_again_51')); }
     finally { this.sessionActionBusy = false; }
   }
   private openSettings(): void {
@@ -868,7 +886,7 @@ struct Index {
 
   private async refreshCredentials(): Promise<void> {
     try { this.credentials = await CredentialRuntime.vault().list(); }
-    catch (_) { this.toast('凭据库暂时无法读取'); }
+    catch (_) { this.toast(this.localized($r('app.string.app_could_not_read_the_credential_vault_52'))); }
   }
 
   private credentialDeleted(id: string): void {
@@ -902,7 +920,7 @@ struct Index {
   private openCredentialsForTerminal(sessionId: string, generation: number): void {
     if (!SshRuntime.manager().hasSession(sessionId)) return;
     const state = SshRuntime.manager().state(sessionId);
-    if (state.generation !== generation || state.phase !== 'auth') { this.toast('连接状态已变化，请返回终端重试'); return; }
+    if (state.generation !== generation || state.phase !== 'auth') { this.toast(this.localized($r('app.string.app_connection_state_changed_return_to_the_terminal_and_try_53'))); return; }
     this.credentialReturnSettings = this.settingsPages.slice();
     this.credentialReturnSession = sessionId; this.credentialReturnGeneration = generation;
     this.credentialReturnHost = state.hostId ?? ''; this.credentialReturnToConnection = this.connectionOpen;
@@ -913,13 +931,13 @@ struct Index {
   private selectCredentialFromManager(credential: CredentialInfo): void {
     if (this.credentialReturnSession) {
       const manager = SshRuntime.manager();
-      if (!manager.hasSession(this.credentialReturnSession)) { this.toast('原终端已关闭，请重新选择连接'); return; }
+      if (!manager.hasSession(this.credentialReturnSession)) { this.toast(this.localized($r('app.string.app_the_original_terminal_was_closed_select_a_connection_again_54'))); return; }
       const state = manager.state(this.credentialReturnSession);
       if (state.generation !== this.credentialReturnGeneration || state.hostId !== this.credentialReturnHost ||
         !manager.selectCredential(this.credentialReturnSession, credential.id, credential.kind)) {
-        this.toast('原连接已变化，请返回终端重新连接'); return;
+        this.toast(this.localized($r('app.string.app_the_connection_changed_return_to_the_terminal_and_reconnect_55'))); return;
       }
-      this.settingsPages = []; this.finishCredentialReturn(); this.toast('已选择凭据，请在终端确认使用');
+      this.settingsPages = []; this.finishCredentialReturn(); this.toast(this.localized($r('app.string.app_credential_selected_confirm_its_use_in_the_terminal_56')));
     } else {
       this.hostEditor.credentialId = credential.id; this.hostEditor.keepDraft(); this.settingsEditors.credentialSelectionMode = false; this.popSettingsPage();
     }
@@ -931,9 +949,9 @@ struct Index {
 
   private settingsBackLabel(): string {
     const parent = this.settingsPages[this.settingsPages.length - 2];
-    if (parent === 'connections') return '返回 SSH 连接';
-    if (parent === 'overview') return '返回设置';
-    return this.settingsReturnToProjectNavigation ? '返回会话' : '返回工作台';
+    if (parent === 'connections') return this.localized($r('app.string.app_back_to_ssh_connections_57'));
+    if (parent === 'overview') return this.localized($r('app.string.app_back_to_settings_58'));
+    return this.settingsReturnToProjectNavigation ? this.localized($r('app.string.app_back_to_sessions_59')) : this.localized($r('app.string.app_back_to_workbench_60'));
   }
 
   private configuredHosts(): HostProfile[] {
@@ -988,7 +1006,7 @@ struct Index {
     if (!task) return;
     if (action === 'archive' && ((this.voiceInput.busy && this.voiceInput.taskId === id) || (this.selectedTaskId === id &&
       (this.attachmentBusy || this.attachmentPicking || this.forkBusy)))) {
-      this.toast('请先完成当前会话的上传、分叉或语音输入'); return;
+      this.toast(this.localized($r('app.string.app_finish_uploading_forking_or_voice_input_in_this_session_34'))); return;
     }
     this.sessionActionBusy = true; this.archiveError = '';
     try {
@@ -998,7 +1016,7 @@ struct Index {
         await ApplicationRuntime.service().execute('archive_session', { sessionId: id, archived: action === 'archive' }, '');
       this.toast(result);
     } catch (error) {
-      const message = (error as Error).message || '操作失败，请重试';
+      const message = (error as Error).message || this.localized($r('app.string.app_the_operation_failed_try_again_61'));
       if (action === 'restore') this.archiveError = message;
       else this.toast(message);
     } finally { this.sessionActionBusy = false; }
@@ -1010,8 +1028,8 @@ struct Index {
     try {
       this.store.stage(this.snapshot());
       await ApplicationRuntime.service().archiveSessions(ids, false);
-      this.toast('已恢复 ' + ids.length + ' 个会话');
-    } catch (error) { this.archiveError = (error as Error).message || '恢复失败，请重试'; }
+      this.toast(this.localizedQuantity($r('app.plural.app_sessions_restored'), ids.length, ids.length));
+    } catch (error) { this.archiveError = (error as Error).message || this.localized($r('app.string.app_could_not_restore_try_again_64')); }
     finally { this.sessionActionBusy = false; }
   }
 
@@ -1050,7 +1068,7 @@ struct Index {
       this.projectReturnSession = this.newTaskPageOpen;
       this.projectInDialog = !project || project.locations.length === 0 || this.newTaskPageOpen || createTaskAfter;
       this.projectInitialHostId = initialHostId || this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)?.hostId || '';
-      this.projectDraft = project ?? newProject('新项目'); this.projectError = '';
+      this.projectDraft = project ?? newProject(this.localized($r('app.string.app_new_project_31'))); this.projectError = '';
       this.projectSaveRequest = 0; this.projectExitPending = false;
       this.createAfterProject = createTaskAfter; this.projectPageOpen = true;
       this.newTaskPageOpen = false; this.managedKind = '';
@@ -1065,12 +1083,12 @@ struct Index {
     if (this.projectSaving || !this.store) return;
     this.projectSaving = true; this.projectError = '';
     try { await ApplicationRuntime.management().saveProject(project); } catch (_) {
-      this.projectSaving = false; this.projectError = '保存未完成，请检查存储空间后重试'; return;
+      this.projectSaving = false; this.projectError = this.localized($r('app.string.app_could_not_finish_saving_check_available_storage_and_try_65')); return;
     }
     this.syncApplicationState(this.store.snapshot()); this.projectSaving = false;
     this.revealProject(project.id);
     this.dismissKeyboard(); await this.finishProjectEditor(project);
-    this.toast('项目已保存');
+    this.toast(this.localized($r('app.string.app_project_saved_66')));
   }
 
   private closeProjectPage(): void {
@@ -1133,7 +1151,7 @@ struct Index {
   private workspace(): ProjectWorkspace {
     const task = this.task();
     const workspace = this.workspaces.find((item: ProjectWorkspace) => item.id === workspaceKey(task.hostId, task.directory));
-    if (!workspace) throw new Error('当前任务的工作区尚未初始化');
+    if (!workspace) throw new Error(this.localized($r('app.string.app_the_task_workspace_is_not_initialized_67')));
     return workspace;
   }
   private updateTask(task: TaskSession): void {
@@ -1181,7 +1199,7 @@ struct Index {
           }
           if (file.mimeType && (current.attachments ?? []).filter((item: TaskAttachment) => !!item.mimeType)
             .reduce((sum: number, item: TaskAttachment) => sum + item.size, file.size) > MAX_IMAGE_TOTAL_SIZE) {
-            await files.remove(file.id); throw new Error('每条消息的图片合计不能超过 32 MB');
+            await files.remove(file.id); throw new Error(this.localized($r('app.string.app_images_in_one_message_cannot_exceed_32_mb_in_68')));
           }
           const next = copyTaskSession(current); next.attachments = (next.attachments ?? []).concat([file]);
           this.updateTask(next); prepared.push(file);
@@ -1194,8 +1212,8 @@ struct Index {
 
   private async loadResources(): Promise<AgentResource[]> {
     const task = this.task(); const host = this.host();
-    if (!task || !host || host.removed) throw new Error('请先选择可用项目');
-    if (task.forkOrigin && !task.forkOrigin.contextReady) throw new Error('分支上下文正在恢复，请稍后重试');
+    if (!task || !host || host.removed) throw new Error(this.localized($r('app.string.app_select_an_available_project_first_69')));
+    if (task.forkOrigin && !task.forkOrigin.contextReady) throw new Error(this.localized($r('app.string.app_restoring_branch_context_try_again_later_70')));
     await AgentRuntime.manager().connect(task, host);
     return AgentRuntime.manager().resources(task.id);
   }
@@ -1207,7 +1225,7 @@ struct Index {
     const original = this.task(); if (!original || this.forkBusy) return;
     const restored = this.imageAttachments(entry.images, original).filter((file: TaskAttachment) =>
       !original.attachments?.some((current: TaskAttachment) => current.remotePath === file.remotePath));
-    if ((original.attachments?.length ?? 0) + restored.length > MAX_ATTACHMENTS) { this.toast('附件超过 10 个，请先移除部分附件'); return; }
+    if ((original.attachments?.length ?? 0) + restored.length > MAX_ATTACHMENTS) { this.toast(this.localized($r('app.string.app_more_than_10_attachments_remove_some_before_continuing_71'))); return; }
     const next = copyTaskSession(original);
     const prompt = attachmentDraftFromPrompt(entry.prompt, entry.images);
     next.draft = next.draft.trim() ? next.draft + '\n\n' + prompt : prompt;
@@ -1253,7 +1271,7 @@ struct Index {
           if (cancelled()) continue;
           file.status = 'ready'; this.updateAttachment(original.id, file);
         } catch (error) {
-          file.status = 'error'; file.error = (error as Error).message || '上传失败，点击重试';
+          file.status = 'error'; file.error = (error as Error).message || this.localized($r('app.string.app_upload_failed_tap_to_retry_72'));
           if (!cancelled()) this.toast(file.name + '：' + file.error);
           this.updateAttachment(original.id, file);
         }
@@ -1298,10 +1316,10 @@ struct Index {
 
   @Builder private attachmentAuthentication() {
     Column() {
-      Text('上传文件 · ' + this.attachmentHost.name).fontSize(16).fontColor($r('app.color.text_primary')).padding(12)
+      Text(this.localized($r('app.string.app_upload_files_for_host'), this.attachmentHost.name)).fontSize(16).fontColor($r('app.color.text_primary')).padding(12)
       SshConnectionPane({ host: this.attachmentHost, state: this.attachmentState, credentials: this.credentials,
         selectedCredentialId: this.attachmentState.credentialId ?? '', credentialBusy: this.attachmentState.credentialBusy ?? false,
-        allowCredentialManagement: false, authActionLabel: '认证并上传文件',
+        allowCredentialManagement: false, authActionLabel: this.localized($r('app.string.app_authenticate_and_upload_74')),
         onSelectCredential: (credential: CredentialInfo) => this.attachmentConnection?.selectCredential(credential.id, credential.kind),
         onCancel: () => this.cancelAttachmentUploads(), onTrust: () => { this.attachmentConnection?.trust(); },
         onAuthenticate: (kind: string, secret: string, passphrase: string) => this.attachmentConnection?.authenticate(kind, secret, passphrase),
@@ -1363,7 +1381,7 @@ struct Index {
     const source = this.task(); if (!source?.forkDraft || this.forkBusy) return;
     if (this.attachmentBusy || this.attachmentPicking) this.cancelAttachmentUploads();
     this.forkBusy = true;
-    try { if (await ApplicationRuntime.forks().cancelPreview(source.id)) this.toast('已返回原会话，待确认的分支草稿已保留'); }
+    try { if (await ApplicationRuntime.forks().cancelPreview(source.id)) this.toast(this.localized($r('app.string.app_returned_to_the_original_session_the_pending_branch_draft_75'))); }
     catch (error) { this.toast((error as Error).message); }
     finally { this.forkBusy = false; }
   }
@@ -1519,7 +1537,7 @@ struct Index {
   @Builder private agentAuthentication() {
     SshConnectionPane({ host: this.host(), state: this.agentView.sshState, credentials: this.credentials,
       selectedCredentialId: this.agentView.sshState.credentialId ?? '',
-      credentialBusy: this.agentView.sshState.credentialBusy ?? false, authActionLabel: '认证并连接 Agent',
+      credentialBusy: this.agentView.sshState.credentialBusy ?? false, authActionLabel: this.localized($r('app.string.app_authenticate_and_connect_agent_76')),
       onSelectCredential: (credential: CredentialInfo) => AgentRuntime.manager().connection(this.task().id)?.selectCredential(credential.id, credential.kind),
       onManageCredentials: () => this.navigateSafely(() => this.openSettingsPage('credentials')),
       onConnect: () => this.connectAgent(), onCancel: () => AgentRuntime.manager().disconnect(this.task().id),
@@ -1529,7 +1547,7 @@ struct Index {
       onUseSaved: () => { AgentRuntime.manager().connection(this.task().id)?.useSaved(true); } }).width('100%').layoutWeight(1)
     Row({ space: 8 }) {
       Button({ type: ButtonType.Normal }) {
-        Row({ space: 6 }) { WorkbenchIcon({ name: 'terminal', iconSize: 18 }); Text(this.toolsOpen ? '收起工具' : '打开工具').fontSize(12) }
+        Row({ space: 6 }) { WorkbenchIcon({ name: 'terminal', iconSize: 18 }); Text(this.toolsOpen ? this.localized($r('app.string.app_collapse_tools_77')) : this.localized($r('app.string.app_open_tools_78'))).fontSize(12) }
       }.id('agent-auth-tools').height(44).padding({ left: 8, right: 8 }).borderRadius(6)
         .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
         .onClick(() => this.toggleWorkspace())
@@ -1590,14 +1608,14 @@ struct Index {
     AppStorage.setOrCreate('taskSurfaceOpenTaskId', '');
     const task = this.tasks.find((item: TaskSession) => item.id === id && !item.archived);
     if (!task || (!isGlobalTask(task) && !this.projects.some((project: ProjectProfile) => project.id === task.projectId))) {
-      this.toast('该任务已归档或移除'); return;
+      this.toast(this.localized($r('app.string.app_this_task_was_archived_or_removed_79'))); return;
     }
     this.selectTask(task, '', true);
   }
 
   private openPluginTask(target: string, sessionId: string): void {
     const task = this.tasks.find((item: TaskSession): boolean => item.id === sessionId && (isGlobalTask(item) || item.hostId === target));
-    if (!task || task.archived) { this.toast('该会话未保存在此设备，或已归档，请在原设备查看'); return; }
+    if (!task || task.archived) { this.toast(this.localized($r('app.string.app_this_session_is_not_saved_on_this_device_or_80'))); return; }
     this.selectTask(task, '', true);
   }
 
@@ -1618,7 +1636,7 @@ struct Index {
     if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenEditorId) return;
     const id = this.taskSurfaceOpenEditorId;
     AppStorage.setOrCreate('taskSurfaceOpenEditorId', '');
-    if (!TaskSurfaceRuntime.cards().some(card => card.formId === id)) { this.toast('此卡片已移除'); return; }
+    if (!TaskSurfaceRuntime.cards().some(card => card.formId === id)) { this.toast(this.localized($r('app.string.app_this_card_was_removed_81'))); return; }
     this.navigateSafely(() => {
       AppStorage.setOrCreate('taskSurfaceEditingFormId', id);
       this.openSettingsPage('task-cards');
@@ -1737,8 +1755,8 @@ struct Index {
       editor.clearDraft(); await SettingsDrafts.flush(); this.newHostId = result.host.id; editor.revision = result.revision; editor.baseline = editor.signature();
       this.dismissKeyboard(); this.popSettingsPage();
       if (this.selectedTaskId && this.task()?.hostId === result.host.id) this.onSelectedTaskChanged();
-      this.toast('连接配置已保存，可在项目终端中连接');
-    } catch (error) { this.hostEditor.error = (error as Error).message || '连接保存失败，请重试'; }
+      this.toast(this.localized($r('app.string.app_connection_saved_connect_from_the_project_terminal_82')));
+    } catch (error) { this.hostEditor.error = (error as Error).message || this.localized($r('app.string.app_could_not_save_the_connection_try_again_83')); }
     finally { this.hostEditor.saving = false; }
   }
 
@@ -1748,20 +1766,19 @@ struct Index {
 
   private hostRemovalDescription(): string {
     const impact = ApplicationRuntime.hosts().impact(this.hostEditor.id);
-    return '将删除此 SSH 连接，以及关联的 ' + impact.taskCount + ' 个本机会话（含归档）、草稿、缓存和终端标签，清理 ' +
-      impact.locationCount + ' 个项目绑定。' +
-      (impact.projectNames.length > 0 ? '\n涉及项目：' + impact.projectNames.join('、') : '');
+    return this.localized($r('app.string.app_remove_host_impact'), impact.taskCount, impact.locationCount) +
+      (impact.projectNames.length > 0 ? this.localized($r('app.string.app_affected_projects'), impact.projectNames.join(', ')) : '');
   }
 
   private async removeHostFromPhone(hostId: string): Promise<void> {
-    if (!this.store) throw new Error('本机存储尚未就绪');
+    if (!this.store) throw new Error(this.localized($r('app.string.app_local_storage_is_not_ready_88')));
     if (this.saveTimer !== -1) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     const result = await ApplicationRuntime.hosts().remove(hostId, hostId === this.hostEditor.id ? this.hostEditor.revision : undefined);
     this.syncApplicationState(this.store.snapshot()); this.ensureTaskWorkspace();
     if (this.newHostId === hostId) this.newHostId = '';
     if (!this.tasks.some((task: TaskSession) => task.id === this.previousRealTaskId)) this.previousRealTaskId = '';
-    this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject('新项目');
-    this.toast(result.cleanupPending ? '连接及本机记录已删除，部分附件缓存清理失败' : '连接及关联本机记录已删除，远程内容保留');
+    this.projectDraft = this.projects.find((project: ProjectProfile) => project.id === this.projectDraft.id) ?? newProject(this.localized($r('app.string.app_new_project_31')));
+    this.toast(result.cleanupPending ? this.localized($r('app.string.app_connection_and_local_records_deleted_some_cached_attachments_could_89')) : this.localized($r('app.string.app_connection_and_local_records_deleted_remote_content_is_preserved_90')));
   }
 
   private async deleteSavedHost(): Promise<void> {
@@ -1823,7 +1840,7 @@ struct Index {
   }
   private loadContextBranches(taskId: string): Promise<GitBranchChoices> { return ApplicationRuntime.workspace().branches(taskId); }
   private async switchContextBranch(taskId: string, ref: string, currentRef: string, head: string): Promise<void> {
-    if (taskId !== this.selectedTaskId || !this.canChooseSessionContext()) throw new Error('当前会话暂时不能切换分支');
+    if (taskId !== this.selectedTaskId || !this.canChooseSessionContext()) throw new Error(this.localized($r('app.string.app_cannot_switch_branches_in_this_session_right_now_91')));
     const task = this.task();
 
     const key = workspaceKey(task.hostId, task.directory);
@@ -1903,10 +1920,10 @@ struct Index {
     return this.managedKind === 'project' ? this.managedProject()?.locations[0]?.directory ?? '' : this.managedTask()?.directory ?? '';
   }
   private managedHostLabel(): string {
-    if (this.managedKind !== 'project' && isGlobalTask(this.managedTask())) return '全局会话 · 手机执行';
+    if (this.managedKind !== 'project' && isGlobalTask(this.managedTask())) return this.localized($r('app.string.app_global_session_on_device_92'));
     const hostId = this.managedKind === 'project' ? this.managedProject()?.locations[0]?.hostId : this.managedTask()?.hostId;
     const host = this.hosts.find((item: HostProfile) => item.id === hostId);
-    return host ? host.name + (host.removed ? ' · 已移除' : '') : (this.managedKind === 'project' ? '未配置连接' : '连接不可用');
+    return host ? host.name + (host.removed ? this.localized($r('app.string.app_removed_93')) : '') : (this.managedKind === 'project' ? this.localized($r('app.string.app_no_connection_configured_94')) : this.localized($r('app.string.app_connection_unavailable_95')));
   }
   private insertManagedDirectory(): void {
     this.navigateSafely(() => {
@@ -1956,8 +1973,8 @@ struct Index {
         const archived = this.managedKind === 'project' ? action === 'archive' : !this.managedArchived();
         await ApplicationRuntime.service().archiveSessions(this.managedArchiveTargets(archived).filter((task: TaskSession) => archived || !task.deletion).map((task: TaskSession) => task.id), archived);
       } else await ApplicationRuntime.management().rename(this.managedKind === 'project' ? 'project' : 'task', this.managedId, this.managedName, this.managedBaselineName);
-      this.applyState(this.store.snapshot()); this.finishManagement(); this.toast(action === 'delete' ? '所选归档会话已删除' : action === 'save' ? '已保存' : '会话列表已更新');
-    } catch (error) { this.managementError = (error as Error).message || '保存失败，请重试'; }
+      this.applyState(this.store.snapshot()); this.finishManagement(); this.toast(action === 'delete' ? this.localized($r('app.string.app_selected_archived_sessions_deleted_96')) : action === 'save' ? this.localized($r('app.string.app_saved_97')) : this.localized($r('app.string.app_session_list_updated_98')));
+    } catch (error) { this.managementError = (error as Error).message || this.localized($r('app.string.app_could_not_save_try_again_44')); }
     this.managementBusy = false;
   }
 
@@ -1973,10 +1990,10 @@ struct Index {
     Column() {
       if (!isGlobalTask(this.task()) && this.host().removed && !this.toolFullscreen()) {
         Row({ space: 8 }) {
-          Text('连接已移除 · 历史保留').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Text(this.localized($r('app.string.app_connection_removed_history_kept_99'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: '新建项目', icon: 'plus', color: $r('app.color.text_primary'), textSize: 12 })
-          }.accessibilityText('在其他机器上新建项目').height(44).fontSize(12).backgroundColor(Color.Transparent)
+            ActionLabel({ label: this.localized($r('app.string.app_new_project_100')), icon: 'plus', color: $r('app.color.text_primary'), textSize: 12 })
+          }.accessibilityText(this.localized($r('app.string.app_new_project_on_another_machine_101'))).height(44).fontSize(12).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_primary')).onClick(() => this.openProject(undefined, true))
         }.width('100%').padding({ left: 12, right: 8 })
       }
@@ -2071,25 +2088,25 @@ struct Index {
   @Builder
   private emptyWorkspace() {
     Column({ space: 8 }) {
-      AppBrand({ iconSize: 48, textSize: 21, subtitle: '全局助手与项目 Agent' })
+      AppBrand({ iconSize: 48, textSize: 21, subtitle: this.localized($r('app.string.app_global_assistant_project_agent_102')) })
         .id('empty-workspace-brand').padding({ bottom: 12 })
-      Text(this.configuredHosts().length === 0 ? '直接开始全局会话，或连接机器处理项目。' : '开始全局会话，或打开项目继续工作。')
+      Text(this.configuredHosts().length === 0 ? this.localized($r('app.string.app_start_a_global_session_or_connect_a_machine_to_103')) : this.localized($r('app.string.app_start_a_global_session_or_open_a_project_to_104')))
         .fontSize(13).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: '新会话', icon: 'compose', color: $r('app.color.text_primary'), textSize: 13 })
-      }.accessibilityText('新会话')
+        ActionLabel({ label: this.localized($r('app.string.app_new_session_105')), icon: 'compose', color: $r('app.color.text_primary'), textSize: 13 })
+      }.accessibilityText(this.localized($r('app.string.app_new_session_105')))
         .id('empty-workspace-action').height(44).fontSize(13).padding({ left: 14, right: 14 }).borderRadius(8)
         .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
         .onClick(() => this.openNewConversation())
       Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.configuredHosts().length === 0 ? '添加 SSH 连接' : '添加项目', icon: 'folder-plus', textSize: 13 })
+        ActionLabel({ label: this.configuredHosts().length === 0 ? this.localized($r('app.string.app_add_ssh_connection_106')) : this.localized($r('app.string.app_add_project_107')), icon: 'folder-plus', textSize: 13 })
       }.id('empty-workspace-project').height(44).padding({ left: 14, right: 14 }).borderRadius(8)
         .backgroundColor(Color.Transparent)
         .onClick(() => { if (this.configuredHosts().length === 0) this.addConnectionFromWorkspace(); else this.openProject(); })
       if (this.setupPending) {
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '继续配置', icon: 'edit', color: $r('app.color.text_secondary'), textSize: 12 })
-        }.accessibilityText('继续未完成的连接配置').id('empty-workspace-resume').height(44).fontSize(12)
+          ActionLabel({ label: this.localized($r('app.string.app_continue_setup_108')), icon: 'edit', color: $r('app.color.text_secondary'), textSize: 12 })
+        }.accessibilityText(this.localized($r('app.string.app_continue_unfinished_connection_setup_109'))).id('empty-workspace-resume').height(44).fontSize(12)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).onClick(() => this.beginSetup())
       }
     }.id('empty-workspace').width('100%').height('100%').padding(16).alignItems(HorizontalAlign.Start)
@@ -2109,10 +2126,10 @@ struct Index {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Row({ space: 8 }) {
             WorkbenchIcon({ name: 'compose', iconSize: 14, strokeWidth: 1.4 })
-            Text('新会话').fontSize(13).fontColor($r('app.color.text_secondary'))
+            Text(this.localized($r('app.string.app_new_session_105'))).fontSize(13).fontColor($r('app.color.text_secondary'))
           }.width('100%')
         }.id('sidebar-primary-action').height(44).width('100%').padding({ left: 18, right: 18 })
-          .backgroundColor(Color.Transparent).accessibilityText('新会话，沿用当前环境').onClick(() => this.openNewConversation())
+          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110'))).onClick(() => this.openNewConversation())
         ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
           actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
@@ -2152,14 +2169,14 @@ struct Index {
   private projectPage() {
     Column() {
       Row() {
-        this.iconButton('chevron-left', '返回项目管理', () => this.closeProjectPage())
-        Text('项目设置').fontSize(16).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        this.iconButton('chevron-left', this.localized($r('app.string.app_back_to_project_management_111')), () => this.closeProjectPage())
+        Text(this.localized($r('app.string.app_project_settings_112'))).fontSize(16).fontColor($r('app.color.text_primary')).layoutWeight(1)
       }.width('100%').height(44)
       if (this.projectError) Text(this.projectError).fontSize(13).fontColor($r('app.color.error_color')).padding(12)
       if (this.configuredHosts().length === 0) {
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '添加连接', icon: 'plus', color: this.appAccentContent, textSize: 13 })
-        }.accessibilityText('先添加 SSH 连接').height(44).onClick(() => this.openSettings())
+          ActionLabel({ label: this.localized($r('app.string.app_add_connection_113')), icon: 'plus', color: this.appAccentContent, textSize: 13 })
+        }.accessibilityText(this.localized($r('app.string.app_add_an_ssh_connection_first_114'))).height(44).onClick(() => this.openSettings())
       }
       Scroll(this.projectScroller) {
         ProjectEditor({ project: this.projectDraft, initialHostId: this.projectInitialHostId, compact: true, hosts: this.configuredHosts(), saving: this.projectSaving,
@@ -2177,7 +2194,7 @@ struct Index {
         Column({ space: 0 }) {
           if (this.projectError && !this.projectDirectoryOpen) Text(this.projectError).fontSize(13).fontColor($r('app.color.error_color')).padding(16)
           if (this.configuredHosts().length === 0) {
-            Button('添加 SSH 连接', { type: ButtonType.Normal }).id('creation-add-connection').height(44)
+            Button(this.localized($r('app.string.app_add_ssh_connection_106')), { type: ButtonType.Normal }).id('creation-add-connection').height(44)
               .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
               .onClick(() => this.addConnectionFromWorkspace())
           }
@@ -2204,16 +2221,16 @@ struct Index {
   @Builder
   private creationFooter() {
     Row({ space: 10 }) {
-      Button(this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession ? '返回' : '取消', { type: ButtonType.Normal })
+      Button(this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession ? this.localized($r('app.string.app_back_115')) : this.localized($r('app.string.app_cancel_116')), { type: ButtonType.Normal })
         .id('creation-dialog-cancel').height(44).width(88).borderRadius(8).fontSize(14)
         .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
         .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => this.closeCreationDialog())
       if (this.projectDirectoryOpen) {
-        Button('使用此目录', { type: ButtonType.Normal }).id('creation-directory-use').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
+        Button(this.localized($r('app.string.app_use_this_directory_117')), { type: ButtonType.Normal }).id('creation-directory-use').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
           .backgroundColor(this.appAccent).fontColor(this.appAccentContent).enabled(this.projectDirectoryReady)
           .onClick(() => { this.projectDirectoryUseRequest++; })
       } else if (this.projectPageOpen) {
-        Button(this.projectSaving ? '正在保存…' : '保存项目', { type: ButtonType.Normal })
+        Button(this.projectSaving ? this.localized($r('app.string.app_saving_118')) : this.localized($r('app.string.app_save_project_119')), { type: ButtonType.Normal })
           .id('creation-project-save').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
           .backgroundColor(this.appAccent).fontColor(this.appAccentContent)
           .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => { this.projectSaveRequest += 1; })
@@ -2223,7 +2240,7 @@ struct Index {
 
   @Builder
   private creationModal() {
-    CreationDialog({ title: this.projectDirectoryOpen ? '选择工作目录' : this.projectPageOpen ? (this.projects.some((project: ProjectProfile) => project.id === this.projectDraft.id) ? '项目设置' : '新建项目') : '选择会话环境',
+    CreationDialog({ title: this.projectDirectoryOpen ? this.localized($r('app.string.app_choose_working_directory_120')) : this.projectPageOpen ? (this.projects.some((project: ProjectProfile) => project.id === this.projectDraft.id) ? this.localized($r('app.string.app_project_settings_112')) : this.localized($r('app.string.app_new_project_100'))) : this.localized($r('app.string.app_choose_session_environment_121')),
       dialogWidth: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).width,
       dialogHeight: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).height,
       back: this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession, busy: this.projectSaving || this.projectExitPending,
@@ -2254,13 +2271,13 @@ struct Index {
   private directConnectionPage() {
     Column() {
       Row() {
-        this.iconButton('chevron-left', '断开并返回', () => this.closeConnectionPage())
-        Text((this.connectionOriginSetup ? '临时终端 · ' : '连接测试 · ') + this.connectionHost.name)
+        this.iconButton('chevron-left', this.localized($r('app.string.app_disconnect_and_go_back_122')), () => this.closeConnectionPage())
+        Text(this.localized(this.connectionOriginSetup ? $r('app.string.app_temporary_terminal') : $r('app.string.app_connection_test'), this.connectionHost.name))
           .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
         if (this.connectionOriginSetup && this.connectionReady) {
           Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: '绑定项目', icon: 'link', color: $r('app.color.text_primary'), textSize: 13 })
-          }.accessibilityText('绑定项目').height(44).fontSize(13).backgroundColor(Color.Transparent)
+            ActionLabel({ label: this.localized($r('app.string.app_link_project_125')), icon: 'link', color: $r('app.color.text_primary'), textSize: 13 })
+          }.accessibilityText(this.localized($r('app.string.app_link_project_125'))).height(44).fontSize(13).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_primary')).onClick(() => {
               this.connectionOpen = false; this.setupOpen = true; this.setupError = '';
             })
@@ -2268,10 +2285,10 @@ struct Index {
       }.width('100%').height(44)
       if (this.connectionCloseConfirm) {
         Column({ space: 4 }) {
-          Text('离开将断开此临时终端。远程程序是否继续运行取决于程序本身。').fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.app_leaving_disconnects_this_temporary_terminal_whether_remote_programs_continue_126'))).fontSize(13).fontColor($r('app.color.text_secondary'))
           Row({ space: 8 }) {
-            Button('留在终端', { type: ButtonType.Normal }).height(44).onClick(() => { this.connectionCloseConfirm = false; })
-            Button('断开并返回', { type: ButtonType.Normal }).height(44).onClick(() => this.closeConnectionPage())
+            Button(this.localized($r('app.string.app_stay_in_terminal_127')), { type: ButtonType.Normal }).height(44).onClick(() => { this.connectionCloseConfirm = false; })
+            Button(this.localized($r('app.string.app_disconnect_and_go_back_122')), { type: ButtonType.Normal }).height(44).onClick(() => this.closeConnectionPage())
           }
         }.width('100%').padding(12)
       }
@@ -2332,11 +2349,11 @@ struct Index {
               if (this.loadError) {
                 Text(this.loadError).fontSize(14).fontColor($r('app.color.text_secondary'))
                 Button({ type: ButtonType.Normal }) {
-                  ActionLabel({ label: '重新读取', icon: 'refresh', color: this.appAccentContent, textSize: 13 })
-                }.accessibilityText('重试读取').height(44).onClick(() => this.restore())
+                  ActionLabel({ label: this.localized($r('app.string.app_reload_128')), icon: 'refresh', color: this.appAccentContent, textSize: 13 })
+                }.accessibilityText(this.localized($r('app.string.app_retry_loading_129'))).height(44).onClick(() => this.restore())
               } else {
                 LoadingProgress().width(32).height(32)
-                Text('正在打开工作台').fontSize(13).fontColor($r('app.color.text_secondary'))
+                Text(this.localized($r('app.string.app_opening_workbench_130'))).fontSize(13).fontColor($r('app.color.text_secondary'))
               }
             }.padding(24)
           } else if (this.selectedTaskId && this.tasks.length > 0) this.workbench()

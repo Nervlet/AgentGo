@@ -1,8 +1,15 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 /** A small edge affordance with a full touch target, shared by docked and drawer layouts. */
 @Component
 export struct ProjectSidebarHandle {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop expanded: boolean = false;
   onToggle: () => void = () => {};
 
@@ -18,7 +25,7 @@ export struct ProjectSidebarHandle {
       }.width(44).height(56)
     }.id('project-sidebar-handle').width(44).height(56).padding(0)
       .hoverEffect(HoverEffect.None)
-      .backgroundColor(Color.Transparent).accessibilityText(this.expanded ? '收起项目列表' : '展开项目列表')
+      .backgroundColor(Color.Transparent).accessibilityText(this.expanded ? this.localized($r('app.string.chat_collapse_projects')) : this.localized($r('app.string.chat_expand_projects')))
       .onClick(this.onToggle)
   }
 }

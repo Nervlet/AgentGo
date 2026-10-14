@@ -21,6 +21,10 @@ local.properties
 
 # Local device signing configuration
 /build-profile.json5
+/.signing/
+
+# Private application, compliance, and submission materials
+/.release-materials/
 
 # Public CI release staging (never cache or upload signing configuration).
 /release-assets/

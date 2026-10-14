@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { WORKBENCH_DIVIDER_WIDTH } from '../../../app/navigation/WorkbenchLayout';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
@@ -10,6 +11,12 @@ const TOUCH_HEIGHT: number = 72;
 
 @Component
 export struct WorkbenchSplitter {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop collapseProgress: number = 0;
   @Prop resizeEnabled: boolean = true;
   onResizeEnd: (offsetX: number) => void = () => {};
@@ -63,7 +70,7 @@ export struct WorkbenchSplitter {
     }
       .id('workbench-splitter')
       .width(WORKBENCH_DIVIDER_WIDTH).height('100%').clip(false).zIndex(2)
-      .accessibilityText(this.collapseProgress > 0.5 ? '松手收起工具区' : '拖动调整宽度，继续向右拖可收起工具区')
+      .accessibilityText(this.collapseProgress > 0.5 ? this.localized($r('app.string.workspace_release_to_collapse_the_tools_pane')) : this.localized($r('app.string.workspace_drag_to_resize_continue_dragging_right_to_collapse')))
       .onAreaChange((_oldArea: Area, newArea: Area) => { this.paneHeight = Number(newArea.height); })
       // The line consumes one vp; only the central handle expands its touch target into the panes.
       .responseRegion({ x: (WORKBENCH_DIVIDER_WIDTH - TOUCH_WIDTH) / 2,

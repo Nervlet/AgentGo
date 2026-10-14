@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { HostProfile } from '../ssh/HostProfile';
 import { PersistedWorkbench, TaskSession, ProjectWorkspace, TaskDeletion, isGlobalTask } from './WorkbenchModels';
 import { deleteArchivedTask, copyTaskSession } from './WorkbenchManagement';
@@ -23,11 +24,11 @@ async function saveProgress(id: string, progress: TaskDeletion | undefined, effe
 }
 /** Durable intent precedes the RPC. A lost reply repeats the same idempotent remote deletion. */
 export async function deleteSessionEverywhere(id: string, effects: SessionDeletionEffects): Promise<void> {
-  if (deleting.has(id)) throw new Error('此会话正在删除，请稍候');
+  if (deleting.has(id)) throw new Error(localized($r('app.string.workspace_this_session_is_being_deleted_please_wait')));
   deleting.add(id);
   try {
     const base = effects.snapshot(); const task = base.tasks.find((t: TaskSession) => t.id === id);
-    if (!task) throw new Error('此会话已不存在');
+    if (!task) throw new Error(localized($r('app.string.workspace_this_session_no_longer_exists')));
     deleteArchivedTask(base, id); // Validate without removing the saved record yet.
     const host = isGlobalTask(task) ? undefined : base.hosts.find((h: HostProfile) => h.id === task.hostId && !h.removed);
     if (!task.deletion) {
@@ -36,11 +37,11 @@ export async function deleteSessionEverywhere(id: string, effects: SessionDeleti
         { stage: 'local_pending' }, effects);
     }
     const progress = effects.snapshot().tasks.find((t: TaskSession) => t.id === id)?.deletion;
-    if (!progress) throw new Error('删除进度未保存，请重试');
+    if (!progress) throw new Error(localized($r('app.string.workspace_deletion_progress_was_not_saved_try_again')));
     if (progress.stage === 'remote_pending') {
       if (host) {
         if (host.hostname !== progress.hostname || host.port !== progress.port || host.username !== progress.username)
-          throw new Error('原 SSH 地址已修改，请还原地址后继续清理');
+          throw new Error(localized($r('app.string.workspace_the_original_ssh_address_changed_restore_it_before')));
         try { await effects.eraseRemote(task, host); }
         catch (error) {
           // A definite server rejection performed no deletion and must allow recovery to stop the run.
@@ -66,7 +67,7 @@ export async function deleteArchivedSessions(ids: string[], effects: SessionDele
     const task = effects.snapshot().tasks.find((t: TaskSession) => t.id === id);
     if (!task) continue;
     try { await deleteSessionEverywhere(id, effects); completed += 1; }
-    catch (error) { failures.push('「' + task.title + '」：' + ((error as Error).message || '删除未完成')); }
+    catch (error) { failures.push('「' + task.title + '」：' + ((error as Error).message || localized($r('app.string.workspace_deletion_incomplete')))); }
   }
-  if (failures.length) throw new Error('已删除 ' + completed + ' 个，' + failures.length + ' 个未完成。\n' + failures.join('\n'));
+  if (failures.length) throw new Error(localized($r('app.string.workspace_deleted_1_d_incomplete_2_d_3_s'), completed, failures.length, failures.join('\n')));
 }

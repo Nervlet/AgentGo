@@ -1,3 +1,4 @@
+import { localized } from '../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -22,10 +23,10 @@ export class AppZoomRuntime {
       const text = readSettingsFile(AppZoomRuntime.path, 256);
       if (text !== undefined) {
         const percent = JSON.parse(text) as number;
-        if (!validAppZoom(percent)) throw new Error('缩放配置无效');
+        if (!validAppZoom(percent)) throw new Error(localized($r('app.string.app_invalid_interface_zoom_3')));
         AppZoomRuntime.current = percent; AppZoomRuntime.saved = percent;
       }
-    } catch (_) { AppStorage.setOrCreate('appZoomError', '界面缩放配置暂时无法读取，已使用 100%'); }
+    } catch (_) { AppStorage.setOrCreate('appZoomError', localized($r('app.string.app_could_not_read_interface_zoom_using_100_4'))); }
     AppStorage.setOrCreate('appZoomPercent', AppZoomRuntime.current);
     AppStorage.setOrCreate('appZoomAvailable', false);
   }
@@ -44,11 +45,11 @@ export class AppZoomRuntime {
       try { AppZoomRuntime.apply(AppZoomRuntime.current); }
       catch (_) {
         AppZoomRuntime.apply(100);
-        AppStorage.setOrCreate('appZoomError', '当前屏幕不支持原缩放比例，已恢复 100%');
+        AppStorage.setOrCreate('appZoomError', localized($r('app.string.app_the_previous_zoom_is_not_supported_on_this_display_5')));
       }
       AppStorage.setOrCreate('appZoomAvailable', true);
     } catch (_) {
-      AppStorage.setOrCreate('appZoomError', '界面缩放暂时不可用，请重新打开应用后重试');
+      AppStorage.setOrCreate('appZoomError', localized($r('app.string.app_interface_zoom_is_unavailable_reopen_the_app_and_try_6')));
       AppZoomRuntime.detach();
     }
   }
@@ -65,7 +66,7 @@ export class AppZoomRuntime {
     if (!AppZoomRuntime.mainWindow) return;
     try {
       AppZoomRuntime.refreshDensity(display.getDisplayByIdSync(AppZoomRuntime.mainWindow.getWindowProperties().displayId).densityPixels);
-    } catch (_) { AppStorage.setOrCreate('appZoomError', '显示大小暂时无法读取，请稍后重试'); }
+    } catch (_) { AppStorage.setOrCreate('appZoomError', localized($r('app.string.app_could_not_read_display_size_try_again_later_7'))); }
   }
   private static refreshDensity(density: number): void {
     if (!AppZoomRuntime.stage || density === AppZoomRuntime.systemDensity || !Number.isFinite(density) || density <= 0) return;
@@ -73,11 +74,11 @@ export class AppZoomRuntime {
     try { AppZoomRuntime.apply(AppZoomRuntime.current); }
     catch (_) {
       try { AppZoomRuntime.apply(100); } catch (_) {}
-      AppStorage.setOrCreate('appZoomError', '当前屏幕不支持原缩放比例，已恢复 100%');
+      AppStorage.setOrCreate('appZoomError', localized($r('app.string.app_the_previous_zoom_is_not_supported_on_this_display_5')));
     }
   }
   private static apply(percent: number): void {
-    if (!AppZoomRuntime.stage) throw new Error('界面缩放尚未就绪');
+    if (!AppZoomRuntime.stage) throw new Error(localized($r('app.string.app_interface_zoom_is_not_ready_8')));
     const density = appZoomDensity(AppZoomRuntime.systemDensity, percent);
     // 100% follows the system again; never multiply by an already customized window density.
     const customDensity = percent === 100 ? -1 : density;
@@ -91,7 +92,7 @@ export class AppZoomRuntime {
     if (percent !== AppZoomRuntime.current) AppZoomRuntime.apply(percent);
   }
   static save(percent: number): void {
-    if (!AppZoomRuntime.path) throw new Error('界面缩放尚未就绪');
+    if (!AppZoomRuntime.path) throw new Error(localized($r('app.string.app_interface_zoom_is_not_ready_8')));
     AppZoomRuntime.preview(percent);
     if (percent === AppZoomRuntime.saved) return;
     writeSettingsFile(AppZoomRuntime.path, JSON.stringify(percent));

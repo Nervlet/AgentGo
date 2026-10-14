@@ -1,25 +1,32 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 /** Settings and archive recovery are peer destinations. */
 @Component
 export struct ProjectSidebarFooter {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   onArchives: () => void = (): void => {};
   onSettings: () => void = (): void => {};
 
-  @Builder private action(id: string, label: string, icon: string, description: string, action: () => void) {
+  @Builder private action(id: string, label: Resource, icon: string, description: Resource, action: () => void) {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: 6 }) {
         WorkbenchIcon({ name: icon, iconSize: 14, strokeWidth: 1.4 })
-        Text(label).fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text(this.localized(label)).fontSize(12).fontColor($r('app.color.text_secondary'))
       }.width('100%').padding({ left: 10 })
     }.id(id).layoutWeight(1).height(44).padding(0).borderRadius(9)
-      .backgroundColor(Color.Transparent).accessibilityText(description).onClick(action)
+      .backgroundColor(Color.Transparent).accessibilityText(this.localized(description)).onClick(action)
   }
 
   build() {
     Row() {
-      this.action('drawer-settings', '设置', 'settings', '设置', this.onSettings)
-      this.action('drawer-archives', '归档', 'archive', '会话归档', this.onArchives)
+      this.action('drawer-settings', $r('app.string.chat_settings'), 'settings', $r('app.string.chat_settings'), this.onSettings)
+      this.action('drawer-archives', $r('app.string.chat_archive'), 'archive', $r('app.string.chat_archived_chats_483'), this.onArchives)
     }.id('project-sidebar-footer').width('100%').padding({ left: 8, right: 8, top: 4, bottom: 4 })
       .border({ width: { top: 0.5 }, color: $r('app.color.subtle_border') })
   }

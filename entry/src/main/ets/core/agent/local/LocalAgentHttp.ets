@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { util } from '@kit.ArkTS';
 import { AgentAccountInfo } from '../AgentAccount';
@@ -31,48 +32,48 @@ export class LocalAgentHttp {
       .replace(/(?:sk-|sk_)[A-Za-z0-9_-]{8,}/g, '[redacted]')
       .replace(/https?:\/\/[^\s<>"']+/gi, '[URL]')
       .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
-    return '模型服务返回 HTTP ' + status + (detail ? '：' + detail : codex ?
-      '，请检查 ChatGPT 登录状态、可用额度和网络' : '，请检查 API Key、额度和服务地址');
+    return detail ? localized($r('app.string.agent_http_error_detail'), status, detail) :
+      localized(codex ? $r('app.string.agent_http_error_chatgpt') : $r('app.string.agent_http_error_api_key'), status);
   }
   async request(packet: LocalAgentPacket, account: AgentAccountInfo, credential: AgentCredential, send: (value: LocalAgentCommand) => void): Promise<void> {
     const taskId = packet.taskId ?? ''; const runId = packet.runId ?? ''; const id = packet.id ?? '';
     let key = credential.apiKey;
     const codex = account.provider === 'openai-codex';
     if (codex && (credential.authType !== 'oauth' || !credential.accountId || credential.accountId !== account.oauth?.accountId ||
-      !credential.expiresAt || credential.expiresAt <= Date.now())) throw new Error('Codex 登录已失效，请重新登录');
+      !credential.expiresAt || credential.expiresAt <= Date.now())) throw new Error(localized($r('app.string.agent_codex_authorization_is_no_longer_valid_sign_in_again_341')));
     const token = localCredentialReference(runId, codex ? credential.accountId : undefined);
     let body = packet.body;
     if (account.provider === 'openai' && account.authType === 'oauth') {
       if (credential.authType !== 'oauth' || credential.accountId !== account.oauth?.accountId || !credential.expiresAt || credential.expiresAt <= Date.now() || packet.method !== 'POST')
-        throw new Error('ChatGPT 登录已失效，请重新登录');
+        throw new Error(localized($r('app.string.agent_chatgpt_authorization_is_no_longer_valid_sign_in_again_342')));
       let payload: ChatGptInferenceBody;
-      try { payload = JSON.parse(body ?? '') as ChatGptInferenceBody; } catch (_) { throw new Error('ChatGPT 请求无效'); }
-      if (!payload || !payload.model || !account.oauth?.models?.includes(payload.model)) throw new Error('当前 ChatGPT 账号不可使用此模型');
+      try { payload = JSON.parse(body ?? '') as ChatGptInferenceBody; } catch (_) { throw new Error(localized($r('app.string.agent_invalid_chatgpt_request_343'))); }
+      if (!payload || !payload.model || !account.oauth?.models?.includes(payload.model)) throw new Error(localized($r('app.string.agent_this_chatgpt_account_cannot_use_the_selected_model_344')));
       payload.store = false; payload.stream = true; body = JSON.stringify(payload);
     }
     let address = packet.url ?? ''; const headers: Record<string, string> = {};
     if (!id || this.transfers.has(id) || this.transfers.size >= 12 || !modelRequestAllowed(address, account) ||
-      !['POST', 'GET'].includes(packet.method ?? '') || (packet.body?.length ?? 0) > 8 * 1024 * 1024) throw new Error('模型请求不符合当前服务配置');
+      !['POST', 'GET'].includes(packet.method ?? '') || (packet.body?.length ?? 0) > 8 * 1024 * 1024) throw new Error(localized($r('app.string.agent_model_request_does_not_match_the_service_configuration_345')));
     let credentialPresent = !codex && address.includes(token);
     const requestHeaders: Record<string, string> = packet.headers ?? {};
     Object.keys(requestHeaders).forEach((name: string) => {
       const value = requestHeaders[name];
-      if (typeof value !== 'string' || /[\r\n]/.test(name + value)) throw new Error('模型请求头无效');
+      if (typeof value !== 'string' || /[\r\n]/.test(name + value)) throw new Error(localized($r('app.string.agent_invalid_model_request_headers_346')));
       if (codex) {
         if (name.toLowerCase() === 'authorization') {
-          if (value !== 'Bearer ' + token) throw new Error('Codex 请求的会话凭据引用无效');
+          if (value !== 'Bearer ' + token) throw new Error(localized($r('app.string.agent_invalid_session_credential_reference_in_codex_request_347')));
           credentialPresent = true; headers['Authorization'] = 'Bearer ' + key; return;
         }
         if (name.toLowerCase() === 'chatgpt-account-id') {
-          if (value !== credential.accountId) throw new Error('Codex 请求的账号已改变，请重新发送');
+          if (value !== credential.accountId) throw new Error(localized($r('app.string.agent_the_account_for_this_codex_request_changed_send_again_348')));
           return;
         }
-        if (value.includes(token)) throw new Error('Codex 凭据引用只能用于授权请求头');
+        if (value.includes(token)) throw new Error(localized($r('app.string.agent_codex_credential_references_can_only_be_used_in_authorization_349')));
       }
       if (value.includes(token)) credentialPresent = true;
       if (!['host', 'cookie', 'content-length', 'connection', 'origin', 'referer'].includes(name.toLowerCase())) headers[name] = value.split(token).join(key);
     });
-    if (!credentialPresent) throw new Error('模型请求缺少凭据引用');
+    if (!credentialPresent) throw new Error(localized($r('app.string.agent_model_request_is_missing_a_credential_reference_350')));
     if (codex) headers['chatgpt-account-id'] = credential.accountId!;
     else address = address.split(token).join(encodeURIComponent(key));
     const session = rcp.createSession(); const transfer = new NativeTransfer(session, taskId, runId); this.transfers.set(id, transfer);
@@ -110,7 +111,7 @@ export class LocalAgentHttp {
           received += chunk.byteLength;
           const sample = new Uint8Array(chunk).subarray(0, errorBody.length - errorBytes);
           errorBody.set(sample, errorBytes); errorBytes += sample.length;
-          if (received > 16 * 1024 * 1024) { this.cancel(id); send({ kind: 'http.error', taskId, runId, id, error: '模型响应超过大小限制' }); return; }
+          if (received > 16 * 1024 * 1024) { this.cancel(id); send({ kind: 'http.error', taskId, runId, id, error: localized($r('app.string.agent_model_response_exceeds_the_size_limit_351')) }); return; }
           if (status >= 300) return;
           const data = base64.encodeToStringSync(new Uint8Array(chunk));
           start(); if (sentHeaders) send({ kind: 'http.chunk', taskId, runId, id, data }); else buffered.push(data);
@@ -129,7 +130,7 @@ export class LocalAgentHttp {
       send({ kind: 'http.end', taskId, runId, id });
     } catch (_) {
       if (active()) send({ kind: 'http.error', taskId, runId, id, error: proxyReady ?
-        '手机无法连接模型服务，请检查网络、代理和服务地址' : '本机代理准备失败，请在设置中检查网络代理配置' });
+        localized($r('app.string.agent_cannot_connect_to_the_model_service_from_this_phone_352')) : localized($r('app.string.agent_local_proxy_setup_failed_check_network_proxy_configuration_in_353')) });
     } finally { lease?.release(); key = ''; if (active()) { this.transfers.delete(id); session.close(); } }
   }
 }

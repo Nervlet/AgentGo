@@ -1,0 +1,1168 @@
+{
+  "string": [
+    {
+      "name": "application_application_settings_are_not_ready",
+      "value": "Application settings are not ready"
+    },
+    {
+      "name": "application_ssh_credential_was_deleted_select_another",
+      "value": "SSH credential was deleted. Select another"
+    },
+    {
+      "name": "application_credential_name",
+      "value": "Credential name"
+    },
+    {
+      "name": "application_credential_changed_read_it_again_before_deleting",
+      "value": "Credential changed. Read it again before deleting"
+    },
+    {
+      "name": "application_invalid_credential_type",
+      "value": "Invalid credential type"
+    },
+    {
+      "name": "application_enter_credential_content",
+      "value": "Enter credential content"
+    },
+    {
+      "name": "application_enter_a_new_password",
+      "value": "Enter a new password"
+    },
+    {
+      "name": "application_authorized_host_does_not_exist_or_was_removed",
+      "value": "Authorized host does not exist or was removed"
+    },
+    {
+      "name": "application_model_configuration_was_deleted_select_another",
+      "value": "Model configuration was deleted. Select another"
+    },
+    {
+      "name": "application_this_provider_does_not_support_model_list_validation_yet",
+      "value": "This provider does not support model list validation yet"
+    },
+    {
+      "name": "application_validation_is_incomplete_check_the_remote_connection_and_retry",
+      "value": "Validation is incomplete. Check the remote connection and retry"
+    },
+    {
+      "name": "application_model_configuration_changed_validate_again",
+      "value": "Model configuration changed. Validate again"
+    },
+    {
+      "name": "application_invalid_appearance_settings",
+      "value": "Invalid appearance settings"
+    },
+    {
+      "name": "application_invalid_terminal_appearance_settings",
+      "value": "Invalid terminal appearance settings"
+    },
+    {
+      "name": "application_interface_zoom_must_be_80_140_in_5_increments",
+      "value": "Interface zoom must be 80–140% in 5% increments"
+    },
+    {
+      "name": "application_some_settings_could_not_be_saved",
+      "value": "Some settings could not be saved"
+    },
+    {
+      "name": "application_invalid_configuration_interaction_type",
+      "value": "Invalid configuration interaction type"
+    },
+    {
+      "name": "application_invalid_model_provider",
+      "value": "Invalid model provider"
+    },
+    {
+      "name": "application_choose_an_api_key_provider_use_the_native_sign_in_flow_for_chatgp",
+      "value": "Choose an API key provider. Use the native sign-in flow for ChatGPT"
+    },
+    {
+      "name": "application_only_public_model_provider_configuration_fields_are_allowed",
+      "value": "Only public model provider configuration fields are allowed"
+    },
+    {
+      "name": "application_interaction_type",
+      "value": "Interaction type"
+    },
+    {
+      "name": "application_credential_id",
+      "value": "Credential ID"
+    },
+    {
+      "name": "application_model_configuration_id",
+      "value": "Model configuration ID"
+    },
+    {
+      "name": "application_application_configuration_capability_was_not_found",
+      "value": "Application configuration capability was not found"
+    },
+    {
+      "name": "application_invalid_configuration",
+      "value": "Invalid configuration"
+    },
+    {
+      "name": "application_automatic_naming_settings_are_not_ready",
+      "value": "Automatic naming settings are not ready"
+    },
+    {
+      "name": "application_configuration_changed_read_it_again",
+      "value": "Configuration changed. Read it again"
+    },
+    {
+      "name": "application_no_running_tasks",
+      "value": "No running tasks"
+    },
+    {
+      "name": "application_tasks_needing_attention_and_new_replies_appear_here",
+      "value": "Tasks needing attention and new replies appear here"
+    },
+    {
+      "name": "application_awaiting_sync",
+      "value": "Awaiting sync"
+    },
+    {
+      "name": "application_open_the_app_to_check_progress",
+      "value": "Open the app to check progress"
+    },
+    {
+      "name": "application_run_command",
+      "value": "Run command"
+    },
+    {
+      "name": "application_read_file",
+      "value": "Read file"
+    },
+    {
+      "name": "application_write_file",
+      "value": "Write file"
+    },
+    {
+      "name": "application_edit_file",
+      "value": "Edit file"
+    },
+    {
+      "name": "application_find_files",
+      "value": "Find files"
+    },
+    {
+      "name": "application_delegate_remote_task",
+      "value": "Delegate remote task"
+    },
+    {
+      "name": "application_working_on_task",
+      "value": "Working on task"
+    },
+    {
+      "name": "application_phone_assistant",
+      "value": "Phone assistant"
+    },
+    {
+      "name": "application_this_device",
+      "value": "This device"
+    },
+    {
+      "name": "application_remote_host",
+      "value": "Remote host"
+    },
+    {
+      "name": "application_waiting_to_start",
+      "value": "Waiting to start"
+    },
+    {
+      "name": "application_open_task_to_continue",
+      "value": "Open task to continue"
+    },
+    {
+      "name": "application_needs_your_attention",
+      "value": "Needs your attention"
+    },
+    {
+      "name": "application_verify_host_identity",
+      "value": "Verify host identity"
+    },
+    {
+      "name": "application_complete_connection_authentication",
+      "value": "Complete connection authentication"
+    },
+    {
+      "name": "application_open_task_to_take_action",
+      "value": "Open task to take action"
+    },
+    {
+      "name": "application_paused",
+      "value": "Paused"
+    },
+    {
+      "name": "application_return_to_the_app_to_continue",
+      "value": "Return to the app to continue"
+    },
+    {
+      "name": "application_execution_interrupted",
+      "value": "Execution interrupted"
+    },
+    {
+      "name": "application_execution_failed",
+      "value": "Execution failed"
+    },
+    {
+      "name": "application_open_task_to_see_details",
+      "value": "Open task to see details"
+    },
+    {
+      "name": "application_preparing",
+      "value": "Preparing"
+    },
+    {
+      "name": "application_connecting_or_submitting_task",
+      "value": "Connecting or submitting task"
+    },
+    {
+      "name": "application_thinking",
+      "value": "Thinking"
+    },
+    {
+      "name": "application_executing",
+      "value": "Executing"
+    },
+    {
+      "name": "application_compact_context",
+      "value": "Compact context"
+    },
+    {
+      "name": "application_compacting_chat",
+      "value": "Compacting chat"
+    },
+    {
+      "name": "application_retrying",
+      "value": "Retrying"
+    },
+    {
+      "name": "application_retrying_request",
+      "value": "Retrying request"
+    },
+    {
+      "name": "application_responding",
+      "value": "Responding"
+    },
+    {
+      "name": "application_generating_reply",
+      "value": "Generating reply"
+    },
+    {
+      "name": "application_new_reply",
+      "value": "New reply"
+    },
+    {
+      "name": "application_tap_to_view_reply",
+      "value": "Tap to view reply"
+    },
+    {
+      "name": "application_stopped",
+      "value": "Stopped"
+    },
+    {
+      "name": "application_tap_to_view_chat",
+      "value": "Tap to view chat"
+    },
+    {
+      "name": "application_turn_finished",
+      "value": "Turn finished"
+    },
+    {
+      "name": "application_waiting_to_sync",
+      "value": "Waiting to sync"
+    },
+    {
+      "name": "application_pinned",
+      "value": "Pinned"
+    },
+    {
+      "name": "application_recent_chats",
+      "value": "Recent chats"
+    },
+    {
+      "name": "application_no_pinned_tasks_yet",
+      "value": "No pinned tasks yet"
+    },
+    {
+      "name": "application_no_recent_chats_yet",
+      "value": "No recent chats yet"
+    },
+    {
+      "name": "application_pin_a_chat_in_the_task_list",
+      "value": "Pin a chat in the task list"
+    },
+    {
+      "name": "application_chats_appear_here_after_you_open_them",
+      "value": "Chats appear here after you open them"
+    },
+    {
+      "name": "application_task_status_is_unavailable",
+      "value": "Task status is unavailable"
+    },
+    {
+      "name": "application_workbench_is_not_ready",
+      "value": "Workbench is not ready"
+    },
+    {
+      "name": "application_chat_does_not_exist_or_is_archived",
+      "value": "Chat does not exist or is archived"
+    },
+    {
+      "name": "application_chat_deletion_is_incomplete_continue_cleanup",
+      "value": "Chat deletion is incomplete. Continue cleanup"
+    },
+    {
+      "name": "application_chat_connection_no_longer_exists",
+      "value": "Chat connection no longer exists"
+    },
+    {
+      "name": "application_the_assistant_cannot_modify_its_own_running_chat",
+      "value": "The assistant cannot modify its own running chat"
+    },
+    {
+      "name": "application_fork_operation_is_in_progress_try_again_later",
+      "value": "Fork operation is in progress. Try again later"
+    },
+    {
+      "name": "application_this_message_cannot_be_forked_or_edited_right_now",
+      "value": "This message cannot be forked or edited right now"
+    },
+    {
+      "name": "application_global_phone_chats_do_not_support_forking_yet",
+      "value": "Global phone chats do not support forking yet"
+    },
+    {
+      "name": "application_load_the_latest_history_and_finish_the_task_before_editing_the_la",
+      "value": "Load the latest history and finish the task before editing the latest user message"
+    },
+    {
+      "name": "application_edit_draft_changed_reopen_it_and_retry",
+      "value": "Edit draft changed. Reopen it and retry"
+    },
+    {
+      "name": "application_fork_draft_changed_reopen_it_and_retry",
+      "value": "Fork draft changed. Reopen it and retry"
+    },
+    {
+      "name": "application_project_execution_location_changed_reopen_it_and_retry",
+      "value": "Project execution location changed. Reopen it and retry"
+    },
+    {
+      "name": "application_the_fork_or_edit_draft_was_saved_review_it_in_the_native_chat_and",
+      "value": "The fork or edit draft was saved. Review it in the native chat and tap Send. No remote fork or message execution has started."
+    },
+    {
+      "name": "application_unknown_fork_operation",
+      "value": "Unknown fork operation"
+    },
+    {
+      "name": "application_unsupported_app_tool",
+      "value": "Unsupported app tool"
+    },
+    {
+      "name": "application_tool_arguments_must_be_an_object",
+      "value": "Tool arguments must be an object"
+    },
+    {
+      "name": "application_chat_id",
+      "value": "Chat ID"
+    },
+    {
+      "name": "application_this_chat_is_being_deleted_try_again_later",
+      "value": "This chat is being deleted. Try again later"
+    },
+    {
+      "name": "application_chat_does_not_exist_list_chats_first",
+      "value": "Chat does not exist. List chats first"
+    },
+    {
+      "name": "application_the_selected_chat_is_running_finish_it_before_making_changes",
+      "value": "The selected chat is running. Finish it before making changes"
+    },
+    {
+      "name": "application_use_the_composer_s_stop_button_to_stop_the_current_global_chat",
+      "value": "Use the composer's Stop button to stop the current global chat"
+    },
+    {
+      "name": "application_model_provider_id",
+      "value": "Model provider ID"
+    },
+    {
+      "name": "application_model_id",
+      "value": "Model ID"
+    },
+    {
+      "name": "application_the_selected_chat_no_longer_exists_refresh_and_retry",
+      "value": "The selected chat no longer exists. Refresh and retry"
+    },
+    {
+      "name": "application_run_local_linux_commands_in_a_phone_chat",
+      "value": "Run local Linux commands in a phone chat"
+    },
+    {
+      "name": "application_connection_does_not_exist",
+      "value": "Connection does not exist"
+    },
+    {
+      "name": "application_read_the_connection_and_deletion_impact_first",
+      "value": "Read the connection and deletion impact first"
+    },
+    {
+      "name": "application_read_the_revision_before_modifying_the_connection",
+      "value": "Read the revision before modifying the connection"
+    },
+    {
+      "name": "application_this_chat_no_longer_exists",
+      "value": "This chat no longer exists"
+    },
+    {
+      "name": "application_cannot_delete_the_currently_running_chat",
+      "value": "Cannot delete the currently running chat"
+    },
+    {
+      "name": "application_feedback_description",
+      "value": "Feedback description"
+    },
+    {
+      "name": "application_records_synced_to_the_phone",
+      "value": "Records synced to the phone"
+    },
+    {
+      "name": "application_working_directory",
+      "value": "Working directory"
+    },
+    {
+      "name": "application_use_an_absolute_path",
+      "value": "Use an absolute path"
+    },
+    {
+      "name": "application_host_id",
+      "value": "Host ID"
+    },
+    {
+      "name": "application_project_name",
+      "value": "Project name"
+    },
+    {
+      "name": "application_chat_name",
+      "value": "Chat name"
+    },
+    {
+      "name": "application_chat_renamed",
+      "value": "Chat renamed"
+    },
+    {
+      "name": "application_chat_archived_history_preserved",
+      "value": "Chat archived. History preserved"
+    },
+    {
+      "name": "application_chat_restored",
+      "value": "Chat restored"
+    },
+    {
+      "name": "application_chat_pinned",
+      "value": "Chat pinned"
+    },
+    {
+      "name": "application_chat_unpinned",
+      "value": "Chat unpinned"
+    },
+    {
+      "name": "application_stop_requested",
+      "value": "Stop requested"
+    },
+    {
+      "name": "application_the_selected_chat_s_model_was_updated",
+      "value": "The selected chat's model was updated"
+    },
+    {
+      "name": "application_job_record_is_too_large_the_original_file_was_preserved",
+      "value": "Job record is too large. The original file was preserved"
+    },
+    {
+      "name": "application_could_not_read_job_record_the_original_file_was_preserved",
+      "value": "Could not read job record. The original file was preserved"
+    },
+    {
+      "name": "application_invalid_job_id",
+      "value": "Invalid job ID"
+    },
+    {
+      "name": "application_job_was_not_saved",
+      "value": "Job was not saved"
+    },
+    {
+      "name": "application_task_status_record_is_too_large",
+      "value": "Task status record is too large"
+    },
+    {
+      "name": "application_open_the_app_to_sync_task_status",
+      "value": "Open the app to sync task status"
+    },
+    {
+      "name": "application_task_status_was_not_saved",
+      "value": "Task status was not saved"
+    },
+    {
+      "name": "application_invalid_card_id",
+      "value": "Invalid card ID"
+    },
+    {
+      "name": "application_card_settings_were_not_saved",
+      "value": "Card settings were not saved"
+    },
+    {
+      "name": "application_this_card_was_removed",
+      "value": "This card was removed"
+    },
+    {
+      "name": "application_invalid_list_type",
+      "value": "Invalid list type"
+    },
+    {
+      "name": "application_invalid_chat_id",
+      "value": "Invalid chat ID"
+    },
+    {
+      "name": "application_the_chat_to_restore_changed_check_it_again",
+      "value": "The chat to restore changed. Check it again"
+    },
+    {
+      "name": "application_project_connection_is_unavailable_check_the_ssh_connection",
+      "value": "Project connection is unavailable. Check the SSH connection"
+    },
+    {
+      "name": "application_new_chat",
+      "value": "New chat"
+    },
+    {
+      "name": "application_enter_a_valid_chat_name",
+      "value": "Enter a valid chat name"
+    },
+    {
+      "name": "application_enter_a_valid_project_name",
+      "value": "Enter a valid project name"
+    },
+    {
+      "name": "application_create_a_new_project_to_change_the_host_or_directory",
+      "value": "Create a new project to change the host or directory"
+    },
+    {
+      "name": "application_choose_a_valid_ssh_connection_and_project_location",
+      "value": "Choose a valid SSH connection and project location"
+    },
+    {
+      "name": "application_record_no_longer_exists_read_it_again",
+      "value": "Record no longer exists. Read it again"
+    },
+    {
+      "name": "application_the_name_changed_elsewhere_your_input_is_preserved_read_it_again_",
+      "value": "The name changed elsewhere. Your input is preserved. Read it again and merge changes"
+    },
+    {
+      "name": "application_specify_chats_to_delete",
+      "value": "Specify chats to delete"
+    },
+    {
+      "name": "application_this_item_changed_elsewhere_refresh_and_retry",
+      "value": "This item changed elsewhere. Refresh and retry"
+    },
+    {
+      "name": "application_this_item_was_removed_refresh_and_retry",
+      "value": "This item was removed. Refresh and retry"
+    },
+    {
+      "name": "application_this_item_already_exists_refresh_and_retry",
+      "value": "This item already exists. Refresh and retry"
+    },
+    {
+      "name": "application_complete_ssh_trust_verification_or_authentication_in_the_native_w",
+      "value": "Complete SSH trust verification or authentication in the native workspace, then retry"
+    },
+    {
+      "name": "application_this_workspace_is_switching_branches_or_saving_files_wait_before_",
+      "value": "This workspace is switching branches or saving files. Wait before continuing"
+    },
+    {
+      "name": "application_this_workspace_is_switching_branches_or_saving_files_please_wait",
+      "value": "This workspace is switching branches or saving files. Please wait"
+    },
+    {
+      "name": "application_a_chat_is_running_in_this_workspace_finish_it_before_making_chang",
+      "value": "A chat is running in this workspace. Finish it before making changes"
+    },
+    {
+      "name": "application_specify_a_chat_id",
+      "value": "Specify a chat ID"
+    },
+    {
+      "name": "application_chat_does_not_exist",
+      "value": "Chat does not exist"
+    },
+    {
+      "name": "application_ssh_host_is_unavailable",
+      "value": "SSH host is unavailable"
+    },
+    {
+      "name": "application_specify_a_terminal_id",
+      "value": "Specify a terminal ID"
+    },
+    {
+      "name": "application_terminal_does_not_exist_list_terminals_first",
+      "value": "Terminal does not exist. List terminals first"
+    },
+    {
+      "name": "application_specify_a_port_mapping_id",
+      "value": "Specify a port mapping ID"
+    },
+    {
+      "name": "application_port_mapping_does_not_exist",
+      "value": "Port mapping does not exist"
+    },
+    {
+      "name": "application_port_mapping_changed_read_the_configuration_again",
+      "value": "Port mapping changed. Read the configuration again"
+    },
+    {
+      "name": "application_local_workspaces_do_not_support_port_mapping_yet",
+      "value": "Local workspaces do not support port mapping yet"
+    },
+    {
+      "name": "application_restore_the_archived_chat_first",
+      "value": "Restore the archived chat first"
+    },
+    {
+      "name": "application_terminal_was_not_created",
+      "value": "Terminal was not created"
+    },
+    {
+      "name": "application_workspace_tab_no_longer_exists",
+      "value": "Workspace tab no longer exists"
+    },
+    {
+      "name": "application_invalid_terminal_input",
+      "value": "Invalid terminal input"
+    },
+    {
+      "name": "application_this_workspace_is_switching_branches_or_saving_files_wait_before__172",
+      "value": "This workspace is switching branches or saving files. Wait before entering input"
+    },
+    {
+      "name": "application_port_mapping_was_removed_read_the_configuration_again",
+      "value": "Port mapping was removed. Read the configuration again"
+    },
+    {
+      "name": "application_this_chat_cannot_switch_branches_right_now",
+      "value": "This chat cannot switch branches right now"
+    },
+    {
+      "name": "application_invalid_relative_file_path",
+      "value": "Invalid relative file path"
+    },
+    {
+      "name": "application_invalid_commit_id",
+      "value": "Invalid commit ID"
+    },
+    {
+      "name": "application_invalid_directory_count_limit",
+      "value": "Invalid directory count limit"
+    },
+    {
+      "name": "application_invalid_file_revision_read_the_full_text_again_with_editable_true",
+      "value": "Invalid file revision. Read the full text again with editable=true"
+    },
+    {
+      "name": "application_enter_the_full_file_content",
+      "value": "Enter the full file content"
+    },
+    {
+      "name": "application_restore_the_chat_and_complete_or_cancel_the_fork_draft_first",
+      "value": "Restore the chat and complete or cancel the fork draft first"
+    },
+    {
+      "name": "application_explicitly_accept_standard_file_save_limits_content_permissions_a",
+      "value": "Explicitly accept standard file-save limits: content, permissions, and owner are preserved; ACLs and extended attributes are not preserved, and hard links are not synchronized. After confirmation, retry with standardSaveAccepted=true."
+    },
+    {
+      "name": "application_the_native_editor_has_unsaved_changes_or_edits_in_progress_save_o",
+      "value": "The native editor has unsaved changes or edits in progress. Save or discard them first"
+    },
+    {
+      "name": "application_invalid_git_history_range",
+      "value": "Invalid Git history range"
+    },
+    {
+      "name": "application_invalid_branch",
+      "value": "Invalid branch"
+    },
+    {
+      "name": "application_git_history_changed_read_again_from_the_first_page",
+      "value": "Git history changed. Read again from the first page"
+    },
+    {
+      "name": "application_invalid_git_changes_scope",
+      "value": "Invalid Git changes scope"
+    },
+    {
+      "name": "application_commit_ids_are_only_used_with_commit_changes",
+      "value": "Commit IDs are only used with commit changes"
+    },
+    {
+      "name": "application_terminal_is_not_ready_start_it_or_reconnect_in_the_workspace",
+      "value": "Terminal is not ready. Start it or reconnect in the workspace"
+    },
+    {
+      "name": "application_connection_changed_elsewhere_read_it_again_and_merge_changes",
+      "value": "Connection changed elsewhere. Read it again and merge changes"
+    },
+    {
+      "name": "application_invalid_authentication_method",
+      "value": "Invalid authentication method"
+    },
+    {
+      "name": "application_credential_does_not_exist_or_does_not_match_the_authentication_me",
+      "value": "Credential does not exist or does not match the authentication method"
+    },
+    {
+      "name": "application_this_host_has_unsaved_files_or_saves_in_progress_save_or_discard_",
+      "value": "This host has unsaved files or saves in progress. Save or discard them first"
+    },
+    {
+      "name": "application_connection_no_longer_exists_read_it_again",
+      "value": "Connection no longer exists. Read it again"
+    },
+    {
+      "name": "application_hosts_using_this_credential_have_unsaved_files_save_or_discard_th",
+      "value": "Hosts using this credential have unsaved files. Save or discard them first"
+    },
+    {
+      "name": "application_operation_incomplete",
+      "value": "Operation incomplete"
+    },
+    {
+      "name": "application_confirming_remote_result_the_request_will_not_be_resubmitted",
+      "value": "Confirming remote result. The request will not be resubmitted"
+    },
+    {
+      "name": "application_task_preserved_submission_resumes_when_the_app_returns_to_the_for",
+      "value": "Task preserved. Submission resumes when the app returns to the foreground"
+    },
+    {
+      "name": "application_task_was_not_sent_the_app_was_interrupted_and_did_not_retry_autom",
+      "value": "Task was not sent. The app was interrupted and did not retry automatically"
+    },
+    {
+      "name": "application_the_target_chat_is_running_message_queued",
+      "value": "The target chat is running. Message queued"
+    },
+    {
+      "name": "application_waiting_for_the_app_to_return_to_the_foreground",
+      "value": "Waiting for the app to return to the foreground"
+    },
+    {
+      "name": "application_host_does_not_exist_or_has_no_ssh_credentials_configure_the_conne",
+      "value": "Host does not exist or has no SSH credentials. Configure the connection first"
+    },
+    {
+      "name": "application_the_host_address_changed_restore_the_original_address_before_quer",
+      "value": "The host address changed. Restore the original address before querying the job"
+    },
+    {
+      "name": "application_the_target_chat_is_being_deleted",
+      "value": "The target chat is being deleted"
+    },
+    {
+      "name": "application_choose_an_unarchived_remote_project_chat",
+      "value": "Choose an unarchived remote project chat"
+    },
+    {
+      "name": "application_the_target_chat_has_an_unfinished_fork_resolve_it_first",
+      "value": "The target chat has an unfinished fork. Resolve it first"
+    },
+    {
+      "name": "application_job_record_does_not_exist_or_cannot_be_read_query_jobs_with_find_",
+      "value": "Job record does not exist or cannot be read. Query jobs with find_targets first; do not resubmit automatically"
+    },
+    {
+      "name": "application_message_queued_but_not_sent_query_it_with_read_job_or_wait_jobs",
+      "value": "Message queued but not sent. Query it with read_job or wait_jobs"
+    },
+    {
+      "name": "application_preparing_remote_environment_wait_with_wait_jobs",
+      "value": "Preparing remote environment. Wait with wait_jobs"
+    },
+    {
+      "name": "application_application_job_service_is_closed",
+      "value": "Application job service is closed"
+    },
+    {
+      "name": "application_unsupported_job_operation",
+      "value": "Unsupported job operation"
+    },
+    {
+      "name": "application_missing_idempotency_key",
+      "value": "Missing idempotency key"
+    },
+    {
+      "name": "application_command_cannot_be_empty",
+      "value": "Command cannot be empty"
+    },
+    {
+      "name": "application_delegated_task_content_cannot_be_empty",
+      "value": "Delegated task content cannot be empty"
+    },
+    {
+      "name": "application_chat_name_cannot_be_empty",
+      "value": "Chat name cannot be empty"
+    },
+    {
+      "name": "application_use_an_absolute_working_directory",
+      "value": "Use an absolute working directory"
+    },
+    {
+      "name": "application_for_existing_chats_provide_only_sessionid_and_prompt",
+      "value": "For existing chats, provide only sessionId and prompt"
+    },
+    {
+      "name": "application_do_not_combine_projectid_with_hostid_or_directory",
+      "value": "Do not combine projectId with hostId or directory"
+    },
+    {
+      "name": "application_new_chats_require_projectid_or_hostid_and_directory",
+      "value": "New chats require projectId or hostId and directory"
+    },
+    {
+      "name": "application_remote_command_status_was_not_returned",
+      "value": "Remote command status was not returned"
+    },
+    {
+      "name": "application_project",
+      "value": "Project"
+    },
+    {
+      "name": "application_project_is_unavailable",
+      "value": "Project is unavailable"
+    },
+    {
+      "name": "application_project_location_changed_during_validation_select_it_again",
+      "value": "Project location changed during validation. Select it again"
+    },
+    {
+      "name": "application_chat_environment_changed_delegation_was_not_sent",
+      "value": "Chat environment changed. Delegation was not sent"
+    },
+    {
+      "name": "application_task_paused_or_cancelled",
+      "value": "Task paused or cancelled"
+    },
+    {
+      "name": "application_invalid_remote_job_status_or_id",
+      "value": "Invalid remote job status or ID"
+    },
+    {
+      "name": "application_invalid_remote_job_status",
+      "value": "Invalid remote job status"
+    },
+    {
+      "name": "application_cancellation_result_was_not_confirmed",
+      "value": "Cancellation result was not confirmed"
+    },
+    {
+      "name": "application_delegation_is_unconfirmed_cancellation_request_was_preserved",
+      "value": "Delegation is unconfirmed. Cancellation request was preserved"
+    },
+    {
+      "name": "application_job_service_is_closed",
+      "value": "Job service is closed"
+    },
+    {
+      "name": "application_ssh_host_changed_during_validation_select_it_again",
+      "value": "SSH host changed during validation. Select it again"
+    },
+    {
+      "name": "application_could_not_verify_the_actual_working_directory",
+      "value": "Could not verify the actual working directory"
+    },
+    {
+      "name": "application_connect_to_the_chat_and_wait_for_the_reply_to_finish",
+      "value": "Connect to the chat and wait for the reply to finish"
+    },
+    {
+      "name": "application_title_generation_is_in_progress_try_again_later",
+      "value": "Title generation is in progress. Try again later"
+    },
+    {
+      "name": "application_not_enough_chat_content_to_generate_a_title_yet",
+      "value": "Not enough chat content to generate a title yet"
+    },
+    {
+      "name": "application_no_suitable_title_was_generated_the_original_name_was_preserved",
+      "value": "No suitable title was generated. The original name was preserved"
+    },
+    {
+      "name": "application_chat_or_title_changed_the_latest_name_was_preserved",
+      "value": "Chat or title changed. The latest name was preserved"
+    },
+    {
+      "name": "application_saved_the_configuration_applies_from_the_next_task_on_the_selecte",
+      "value": "Saved. The configuration applies from the next task on the selected device."
+    },
+    {
+      "name": "application_configuration_location_was_not_found",
+      "value": "Configuration location was not found"
+    },
+    {
+      "name": "application_this_phone",
+      "value": "This phone"
+    },
+    {
+      "name": "application_complete_ssh_trust_verification_or_authentication_in_the_native_c",
+      "value": "Complete SSH trust verification or authentication in the native chat, then retry"
+    },
+    {
+      "name": "application_global_phone_chats_do_not_support_this_operation_specify_a_projec",
+      "value": "Global phone chats do not support this operation. Specify a project chat"
+    },
+    {
+      "name": "application_project_or_connection_is_unavailable",
+      "value": "Project or connection is unavailable"
+    },
+    {
+      "name": "application_complete_or_cancel_the_fork_draft_first",
+      "value": "Complete or cancel the fork draft first"
+    },
+    {
+      "name": "application_specify_a_history_message_location",
+      "value": "Specify a history message location"
+    },
+    {
+      "name": "application_no_file_snapshot_was_recorded_for_this_turn_in_the_phone_chat",
+      "value": "No file snapshot was recorded for this turn in the phone chat"
+    },
+    {
+      "name": "application_chat_environment_changed_refresh_and_retry",
+      "value": "Chat environment changed. Refresh and retry"
+    },
+    {
+      "name": "application_this_chat_is_running_wait_for_it_to_finish_or_use_the_message_que",
+      "value": "This chat is running. Wait for it to finish or use the message queue"
+    },
+    {
+      "name": "application_load_the_latest_history_and_finish_the_task_before_retrying_the_m",
+      "value": "Load the latest history and finish the task before retrying the message"
+    },
+    {
+      "name": "application_the_latest_user_message_cannot_be_retried_yet_sync_history_first",
+      "value": "The latest user message cannot be retried yet. Sync history first"
+    },
+    {
+      "name": "application_read_the_latest_history_before_paginating_loaded_records",
+      "value": "Read the latest history before paginating loaded records"
+    },
+    {
+      "name": "application_chat_history_changed_read_the_navigation_again",
+      "value": "Chat history changed. Read the navigation again"
+    },
+    {
+      "name": "application_enter_task_content",
+      "value": "Enter task content"
+    },
+    {
+      "name": "application_unknown_chat_operation",
+      "value": "Unknown chat operation"
+    },
+    {
+      "name": "application_finish_the_agent_reply_and_save_task_progress",
+      "value": "Finish the agent reply and save task progress"
+    },
+    {
+      "name": "application_this_device_agentgo",
+      "value": "This device · AgentGo"
+    },
+    {
+      "name": "application_network_acceleration",
+      "value": "Network acceleration"
+    },
+    {
+      "name": "application_configure_network_routes_for_model_requests_and_resource_download",
+      "value": "Configure network routes for model requests and resource downloads"
+    },
+    {
+      "name": "application_address_hidden",
+      "value": "[address hidden]"
+    },
+    {
+      "name": "application_plugin_operation_failed",
+      "value": "Plugin operation failed"
+    },
+    {
+      "name": "application_automatic_chat_naming",
+      "value": "Automatic chat naming"
+    },
+    {
+      "name": "application_enabled_by_default_generates_short_titles_after_the_first_reply_f",
+      "value": "Enabled by default. Generates short titles after the first reply for global and project chats"
+    },
+    {
+      "name": "application_all_chats_app_wide_setting",
+      "value": "All chats · App-wide setting"
+    },
+    {
+      "name": "application_local_linux",
+      "value": "Local Linux"
+    },
+    {
+      "name": "application_enabled_by_default_downloads_linux_as_needed_to_run_commands_and_",
+      "value": "Enabled by default. Downloads Linux as needed to run commands and manage the phone workspace"
+    },
+    {
+      "name": "application_this_device_phone_workspace",
+      "value": "This device · Phone workspace"
+    },
+    {
+      "name": "application_curated_third_party_plugin_web_search_text_extraction_and_paginat",
+      "value": "Curated third-party plugin: web search, text extraction, and paginated results"
+    },
+    {
+      "name": "application_curated_third_party_plugin_local_headless_browser_with_login_stat",
+      "value": "Curated third-party plugin: local headless browser with login state saved per chat"
+    },
+    {
+      "name": "application_local_linux_only_supports_enabling_or_disabling",
+      "value": "Local Linux only supports enabling or disabling"
+    },
+    {
+      "name": "application_local_linux_enabled",
+      "value": "Local Linux enabled"
+    },
+    {
+      "name": "application_local_linux_paused_software_and_workspace_files_are_preserved",
+      "value": "Local Linux paused. Software and workspace files are preserved"
+    },
+    {
+      "name": "application_automatic_naming_only_supports_enabling_or_disabling",
+      "value": "Automatic naming only supports enabling or disabling"
+    },
+    {
+      "name": "application_specify_whether_to_enable_automatic_naming",
+      "value": "Specify whether to enable automatic naming"
+    },
+    {
+      "name": "application_automatic_naming_enabled",
+      "value": "Automatic naming enabled"
+    },
+    {
+      "name": "application_automatic_naming_disabled",
+      "value": "Automatic naming disabled"
+    },
+    {
+      "name": "application_network_acceleration_configuration_contains_fields_for_other_plug",
+      "value": "Network acceleration configuration contains fields for other plugins"
+    },
+    {
+      "name": "application_ssh_host",
+      "value": "SSH host"
+    },
+    {
+      "name": "application_preparing_local_linux_check_plugin_status",
+      "value": "Preparing local Linux. Check plugin status"
+    },
+    {
+      "name": "application_this_plugin_does_not_support_installation",
+      "value": "This plugin does not support installation"
+    },
+    {
+      "name": "application_installation_submitted_check_plugin_status",
+      "value": "Installation submitted. Check plugin status"
+    },
+    {
+      "name": "application_curated_plugins_support_enabling_and_disabling_browser_use_also_s",
+      "value": "Curated plugins support enabling and disabling. Browser Use also supports browser sandbox settings"
+    },
+    {
+      "name": "application_plugin_enabled",
+      "value": "Plugin enabled"
+    },
+    {
+      "name": "application_plugin_disabled",
+      "value": "Plugin disabled"
+    },
+    {
+      "name": "application_automatic_naming_is_an_app_wide_setting_use_local_it_applies_to_p",
+      "value": "Automatic naming is an app-wide setting. Use local; it applies to phone and SSH chats"
+    },
+    {
+      "name": "application_use_the_local_target_for_local_linux",
+      "value": "Use the local target for local Linux"
+    },
+    {
+      "name": "application_all_chats",
+      "value": "All chats"
+    },
+    {
+      "name": "application_names_chats_after_the_first_reply_manual_names_take_priority",
+      "value": "Names chats after the first reply. Manual names take priority"
+    },
+    {
+      "name": "application_invalid_configuration_revision",
+      "value": "Invalid configuration revision"
+    },
+    {
+      "name": "application_built_in_plugin_was_not_found",
+      "value": "Built-in plugin was not found"
+    },
+    {
+      "name": "application_ssh_host_was_not_found",
+      "value": "SSH host was not found"
+    },
+    {
+      "name": "application_operation_completed",
+      "value": "Operation completed"
+    },
+    {
+      "name": "application_invalid_field",
+      "value": "Invalid %1$s"
+    },
+    {
+      "name": "application_missing_parameter",
+      "value": "Missing argument: %1$s"
+    },
+    {
+      "name": "application_unsupported_parameter",
+      "value": "Unsupported argument: %1$s"
+    },
+    {
+      "name": "application_invalid_parameter",
+      "value": "Invalid argument: %1$s"
+    },
+    {
+      "name": "application_unsupported_parameter_type",
+      "value": "Unsupported argument type: %1$s"
+    },
+    {
+      "name": "application_fork_title",
+      "value": "%1$s · Fork"
+    },
+    {
+      "name": "application_attention_count",
+      "value": "Needs attention: %1$d"
+    },
+    {
+      "name": "application_running_count",
+      "value": "In progress: %1$d"
+    },
+    {
+      "name": "application_syncing_count",
+      "value": "Awaiting sync: %1$d"
+    },
+    {
+      "name": "application_reply_count",
+      "value": "With new replies: %1$d"
+    },
+    {
+      "name": "application_updated_time",
+      "value": "Updated at %1$s"
+    }
+  ]
+}

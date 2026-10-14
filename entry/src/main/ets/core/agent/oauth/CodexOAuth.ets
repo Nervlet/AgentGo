@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { OAuthCredential, copyOAuthCredential, clearOAuthCredential } from './OAuthCredential';
 
 // Protocol matches the pinned Pi 0.85.1 OpenAI device-code implementation.
@@ -21,7 +22,7 @@ export class OAuthCancellation {
   }
   cancel(): void { if (this.cancelled) return; this.cancelled = true;
     this.listeners.forEach((listener: () => void): void => { try { listener(); } catch (_) {} }); this.listeners.clear(); }
-  check(): void { if (this.cancelled) throw new Error('登录已取消'); }
+  check(): void { if (this.cancelled) throw new Error(localized($r('app.string.agent_sign_in_canceled_41'))); }
 }
 export class OAuthTransportError extends Error {}
 export interface OAuthResponse { status: number; body: string; }
@@ -33,7 +34,7 @@ export class CodexOAuthTimer implements OAuthTimer {
     return new Promise<void>((resolve, reject): void => {
       let unsubscribe: () => void = (): void => {};
       const timer = setTimeout((): void => { unsubscribe(); resolve(); }, milliseconds);
-      unsubscribe = cancellation.subscribe((): void => { clearTimeout(timer); reject(new Error('登录已取消')); });
+      unsubscribe = cancellation.subscribe((): void => { clearTimeout(timer); reject(new Error(localized($r('app.string.agent_sign_in_canceled_41')))); });
     });
   }
 }
@@ -75,26 +76,26 @@ export class CodexOAuth {
   cancel(): void {
     this.cancellation?.cancel(); this.cancellation = undefined;
     if (['starting', 'pending', 'completing'].includes(this.state.status))
-      this.publish({ status: 'cancelled', verificationUri: '', userCode: '', expiresAt: 0, message: '登录已取消', accountId: '' });
+      this.publish({ status: 'cancelled', verificationUri: '', userCode: '', expiresAt: 0, message: localized($r('app.string.agent_sign_in_canceled_41')), accountId: '' });
   }
   async begin(): Promise<CodexLoginState> {
     if (['starting', 'pending', 'completing'].includes(this.state.status)) return this.status();
     const cancellation = new OAuthCancellation(); this.cancellation = cancellation;
-    this.publish({ status: 'starting', verificationUri: '', userCode: '', expiresAt: 0, message: '正在获取登录码…', accountId: '' });
+    this.publish({ status: 'starting', verificationUri: '', userCode: '', expiresAt: 0, message: localized($r('app.string.agent_getting_sign_in_code_464')), accountId: '' });
     try {
       const response = await this.transport.post(CODEX_USER_CODE_URL, JSON.stringify({ client_id: CLIENT_ID }), false, cancellation);
       if (!this.active(cancellation)) return this.status();
-      if (response.status !== 200) throw new OAuthTransportError('Codex 登录服务返回 HTTP ' + response.status + '，请检查代理节点后重试');
+      if (response.status !== 200) throw new OAuthTransportError(localized($r('app.string.agent_codex_http_error'), response.status));
       const value = JSON.parse(response.body) as DeviceResponse;
       const interval = value.interval === undefined ? 5 : typeof value.interval === 'string' ? Number(value.interval.trim()) : value.interval;
       if (!protocolString(value.device_auth_id, 4096) || !protocolString(value.user_code, 32) ||
-        !Number.isFinite(interval) || interval < 0 || interval > 900) throw new Error('登录码响应无效');
+        !Number.isFinite(interval) || interval < 0 || interval > 900) throw new Error(localized($r('app.string.agent_invalid_sign_in_code_response_467')));
       this.publish({ status: 'pending', verificationUri: CODEX_DEVICE_URI, userCode: value.user_code!,
-        expiresAt: this.clock() + 900000, message: '请在浏览器登录并输入设备码，完成后返回 AgentGo', accountId: '' });
+        expiresAt: this.clock() + 900000, message: localized($r('app.string.agent_sign_in_and_enter_the_device_code_in_your_468')), accountId: '' });
       this.poll(value.device_auth_id!, value.user_code!, Math.max(1000, interval * 1000), cancellation).catch(() => {});
     } catch (error) {
       if (this.active(cancellation)) this.publish({ status: 'error', verificationUri: '', userCode: '', expiresAt: 0,
-        message: error instanceof OAuthTransportError ? error.message : '无法获取 Codex 登录码，请检查网络与代理，并确认账号允许设备码登录', accountId: '' });
+        message: error instanceof OAuthTransportError ? error.message : localized($r('app.string.agent_could_not_get_a_codex_sign_in_code_check_469')), accountId: '' });
     }
     return this.status();
   }
@@ -115,7 +116,7 @@ export class CodexOAuth {
         if (response.status === 200) {
           if (!protocolString(value.authorization_code, 16384) || !protocolString(value.code_verifier, 4096)) throw new Error('invalid');
           this.publish({ status: 'completing', verificationUri: CODEX_DEVICE_URI, userCode: '', expiresAt: deadline,
-            message: '登录已确认，正在安全保存…', accountId: '' });
+            message: localized($r('app.string.agent_sign_in_confirmed_saving_securely_470')), accountId: '' });
           const exchangeFields: Record<string, string> = { 'grant_type': 'authorization_code', 'client_id': CLIENT_ID,
             'code': value.authorization_code!, 'code_verifier': value.code_verifier!, 'redirect_uri': CODEX_AUTH_ORIGIN + '/deviceauth/callback' };
           const tokens = await this.exchange(exchangeFields, cancellation);
@@ -123,7 +124,7 @@ export class CodexOAuth {
             if (!this.active(cancellation)) return;
             const id = await this.commit(tokens, (): boolean => this.active(cancellation));
             if (this.active(cancellation)) this.publish({ status: 'success', verificationUri: '', userCode: '', expiresAt: 0,
-              message: 'Codex 已登录，默认仅在本机使用', accountId: id });
+              message: localized($r('app.string.agent_signed_in_to_codex_access_is_limited_to_this_471')), accountId: id });
           } finally { clearOAuthCredential(tokens); }
           return;
         }
@@ -136,16 +137,16 @@ export class CodexOAuth {
         throw new Error('login failed');
       }
       if (this.active(cancellation)) this.publish({ status: 'expired', verificationUri: '', userCode: '', expiresAt: 0,
-        message: '登录码已过期，请重新获取', accountId: '' });
+        message: localized($r('app.string.agent_sign_in_code_expired_request_a_new_one_472')), accountId: '' });
     } catch (_) {
       if (this.active(cancellation)) this.publish({ status: 'error', verificationUri: '', userCode: '', expiresAt: 0,
-        message: 'Codex 登录未完成，请重试；若已拒绝授权，请重新发起登录', accountId: '' });
+        message: localized($r('app.string.agent_codex_sign_in_incomplete_try_again_if_authorization_was_473')), accountId: '' });
     } finally { deviceId = ''; code = ''; }
   }
   private async exchange(fields: Record<string, string>, cancellation: OAuthCancellation): Promise<OAuthCredential> {
     const response = await this.transport.post(CODEX_TOKEN_URL, formBody(fields), true, cancellation);
     cancellation.check();
-    if (response.status !== 200) throw new Error('Codex 登录已失效或刷新失败，请重新登录');
+    if (response.status !== 200) throw new Error(localized($r('app.string.agent_codex_authorization_expired_or_could_not_be_refreshed_sign_474')));
     try {
       const value = JSON.parse(response.body) as TokenResponse;
       if (!protocolString(value.access_token, 16384) || !protocolString(value.refresh_token, 16384) ||
@@ -160,7 +161,7 @@ export class CodexOAuth {
       return copyOAuthCredential({ access: value.access_token!, refresh: value.refresh_token!,
         expiresAt: Math.floor(Math.min(claims.exp * 1000, this.clock() + value.expires_in * 1000)),
         accountId: accountClaims['https://api.openai.com/auth']?.chatgpt_account_id ?? '' });
-    } catch (_) { throw new Error('Codex 登录响应无效，请重新登录'); }
+    } catch (_) { throw new Error(localized($r('app.string.agent_invalid_codex_sign_in_response_sign_in_again_475'))); }
   }
   async refresh(value: OAuthCredential): Promise<OAuthCredential> {
     try {
@@ -168,6 +169,6 @@ export class CodexOAuth {
       const next = await this.exchange(fields, new OAuthCancellation());
       if (next.accountId !== value.accountId) { clearOAuthCredential(next); throw new Error('account changed'); }
       return next;
-    } catch (_) { throw new Error('Codex 登录刷新失败，请检查网络或重新登录'); }
+    } catch (_) { throw new Error(localized($r('app.string.agent_could_not_refresh_codex_authorization_check_the_network_or_476'))); }
   }
 }

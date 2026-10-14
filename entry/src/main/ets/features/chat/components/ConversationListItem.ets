@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ConversationDetail } from './ConversationDetail';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ToolDiffView } from './ToolDiffView';
@@ -15,6 +16,12 @@ import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 
 @Component
 export struct ConversationListItem {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @ObjectLink row: ConversationListRow;
   @Prop forkEnabled: boolean = false;
   @Prop editVisible: boolean = false;
@@ -30,7 +37,7 @@ export struct ConversationListItem {
   @Prop taskId: string = '';
   @Prop feedbackSendingId: string = '';
   @Prop feedbackSentIds: string[] = [];
-  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
   onToggleFiles: () => void = () => {};

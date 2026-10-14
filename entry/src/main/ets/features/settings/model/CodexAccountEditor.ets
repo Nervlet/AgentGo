@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { CodexLoginState } from '../../../core/agent/oauth/CodexOAuth';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 
@@ -5,14 +6,14 @@ export function codexLoginPending(state: CodexLoginState): boolean {
   return state.status === 'starting' || state.status === 'pending' || state.status === 'completing';
 }
 export function codexLoginLabel(state: CodexLoginState): string {
-  if (state.status === 'starting') return '正在获取验证码';
-  if (state.status === 'pending') return '等待浏览器授权';
-  if (state.status === 'completing') return '正在保存授权';
-  if (state.status === 'success') return '已登录 ChatGPT';
-  if (state.status === 'expired') return '验证码已过期';
-  if (state.status === 'cancelled') return '登录已取消';
-  if (state.status === 'error') return '登录未完成';
-  return '登录你的 ChatGPT 账号';
+  if (state.status === 'starting') return localized($r('app.string.settings_getting_verification_code_0'));
+  if (state.status === 'pending') return localized($r('app.string.settings_waiting_for_browser_authorization_1'));
+  if (state.status === 'completing') return localized($r('app.string.settings_saving_authorization_2'));
+  if (state.status === 'success') return localized($r('app.string.settings_signed_in_to_chatgpt_3'));
+  if (state.status === 'expired') return localized($r('app.string.settings_verification_code_expired_4'));
+  if (state.status === 'cancelled') return localized($r('app.string.settings_sign_in_canceled_5'));
+  if (state.status === 'error') return localized($r('app.string.settings_sign_in_incomplete_6'));
+  return localized($r('app.string.settings_sign_in_to_your_chatgpt_account_7'));
 }
 export function sameCodexHosts(first: string[], second: string[]): boolean {
   const a = Array.from(new Set<string>(first)).sort();

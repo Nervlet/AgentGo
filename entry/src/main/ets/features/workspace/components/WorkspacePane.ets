@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { HostProfile } from '../../../core/ssh/HostProfile';
@@ -24,8 +25,14 @@ import { FormAction } from '../../../shared/components/FormAction';
 
 @Component
 export struct WorkspacePane {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('syncTurnContext') taskId: string = '';
-  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error('请先连接会话'); };
+  onReadChanges: (taskId: string, turnId?: string, path?: string) => Promise<AgentTurnChanges> = async () => { throw new Error(this.localized($r('app.string.workspace_connect_to_a_session_first'))); };
   @Prop @Watch('attach') workspaceId: string = '';
   @Prop @Watch('attach') directory: string = '';
   @Prop @Watch('attach') host: HostProfile | undefined = undefined;
@@ -115,10 +122,10 @@ export struct WorkspacePane {
   }
   private changeLabel(change: GitChange): string {
     const notes: string[] = [];
-    if (change.status === 'U') notes.push('冲突');
-    if (change.scope === 'untracked') notes.push('未跟踪');
-    if (change.previousPath) notes.push('原 ' + displayPath(change.previousPath));
-    if (change.binary) notes.push('二进制');
+    if (change.status === 'U') notes.push(this.localized($r('app.string.workspace_conflict')));
+    if (change.scope === 'untracked') notes.push(this.localized($r('app.string.workspace_untracked')));
+    if (change.previousPath) notes.push(this.localized($r('app.string.workspace_previous_path'), displayPath(change.previousPath)));
+    if (change.binary) notes.push(this.localized($r('app.string.workspace_binary')));
     else if (change.added !== undefined && change.removed !== undefined) notes.push('+' + change.added + ' −' + change.removed);
     return notes.join(' · ');
   }
@@ -134,20 +141,20 @@ export struct WorkspacePane {
   @Builder private changesHeader() {
     Column() {
       Row({ space: 4 }) {
-        if (this.view.change) this.icon('chevron-left', '返回文件列表', 'remote-back', () => this.handle?.controller.closeChange())
-        Select([{ value: '本轮修改' }, { value: '全部未提交' }, { value: '未暂存' }, { value: '已暂存' }])
+        if (this.view.change) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_files')), 'remote-back', () => this.handle?.controller.closeChange())
+        Select([{ value: this.localized($r('app.string.workspace_current_turn')) }, { value: this.localized($r('app.string.workspace_all_uncommitted')) }, { value: this.localized($r('app.string.workspace_unstaged')) }, { value: this.localized($r('app.string.workspace_staged')) }])
           .id('diff-scope-selector').selected(['current_turn', 'uncommitted', 'unstaged', 'staged'].indexOf(this.view.diffScope))
           .value(diffScopeLabel(this.view.diffScope)).font({ size: 12 }).fontColor($r('app.color.text_primary'))
-          .backgroundColor(Color.Transparent).height(44).layoutWeight(1).accessibilityText('Diff 查看范围')
+          .backgroundColor(Color.Transparent).height(44).layoutWeight(1).accessibilityText($r('app.string.workspace_diff_scope'))
           .onSelect((index: number) => {
             const scopes: DiffScope[] = ['current_turn', 'uncommitted', 'unstaged', 'staged'];
             this.handle?.controller.selectDiffScope(scopes[index]);
           })
         if (this.view.changesLoading) LoadingProgress().width(18).height(18)
         else if (this.widthValue - this.topReserved >= 320) {
-          Text(String(this.view.changes.length) + ' 个文件').fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
+          Text(this.localized($r('app.string.workspace_file_count'), this.view.changes.length)).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
         }
-        this.icon('refresh', '刷新差异', 'remote-refresh', () => this.refresh())
+        this.icon('refresh', this.localized($r('app.string.workspace_refresh_diff')), 'remote-refresh', () => this.refresh())
       }.width('100%').constraintSize({ minHeight: 44 }).padding({ right: this.topReserved })
       if (this.view.change && !this.wide()) {
         Text(displayPath(this.view.change.path)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
@@ -158,7 +165,7 @@ export struct WorkspacePane {
   }
   private async localFileAction(action: string): Promise<void> {
     if (this.localBusy) return;
-    if (action === 'export' && this.handle?.controller.hasFileEdits()) { this.localError = '请先保存或放弃草稿，再导出文件'; return; }
+    if (action === 'export' && this.handle?.controller.hasFileEdits()) { this.localError = this.localized($r('app.string.workspace_save_or_discard_the_draft_before_exporting_the')); return; }
     this.localBusy = true; this.localError = '';
     try {
       const store = LocalFilesRuntime.store(), directory = this.directory + (this.view.path ? '/' + this.view.path : '');
@@ -176,20 +183,20 @@ export struct WorkspacePane {
   @Builder private localActions() {
     Column({ space: ComponentMetrics.spaceXs }) {
       Row() {
-        FormAction({ label: '导入', actionId: 'workspace-import', available: !this.localBusy,
+        FormAction({ label: this.localized($r('app.string.workspace_import')), actionId: 'workspace-import', available: !this.localBusy,
           onAction: (): void => { this.localFileAction('import'); } })
-        this.icon('compose', '新建文件', 'workspace-new-file', (): void => { this.localAction = 'file'; this.localError = ''; })
-        this.icon('folder-plus', '新建文件夹', 'workspace-new-directory', (): void => { this.localAction = 'directory'; this.localError = ''; })
+        this.icon('compose', this.localized($r('app.string.workspace_new_file')), 'workspace-new-file', (): void => { this.localAction = 'file'; this.localError = ''; })
+        this.icon('folder-plus', this.localized($r('app.string.workspace_new_folder')), 'workspace-new-directory', (): void => { this.localAction = 'directory'; this.localError = ''; })
       }.width('100%')
       if (this.localAction) {
-        Text(this.localAction === 'directory' ? '文件夹名称' : '文件名称').fontSize(ComponentMetrics.typeCaption).width('100%')
+        Text(this.localAction === 'directory' ? this.localized($r('app.string.workspace_folder_name')) : this.localized($r('app.string.workspace_file_name'))).fontSize(ComponentMetrics.typeCaption).width('100%')
           .fontColor($r('app.color.text_primary'))
         TextInput({ text: this.localName }).id('workspace-new-name').height(44).fontSize(ComponentMetrics.typeBody)
           .onChange((value: string): void => { this.localName = value; })
         Row() {
-          FormAction({ label: '创建', primary: true, actionId: 'workspace-create', available: !this.localBusy,
+          FormAction({ label: this.localized($r('app.string.workspace_create')), primary: true, actionId: 'workspace-create', available: !this.localBusy,
             onAction: (): void => { this.localFileAction(this.localAction); } })
-          FormAction({ label: '取消', available: !this.localBusy, onAction: (): void => { this.localAction = ''; this.localName = ''; } })
+          FormAction({ label: this.localized($r('app.string.workspace_cancel')), available: !this.localBusy, onAction: (): void => { this.localAction = ''; this.localName = ''; } })
         }
       }
       if (this.localError) Text(this.localError).id('workspace-local-error').fontSize(ComponentMetrics.typeCaption)
@@ -200,16 +207,16 @@ export struct WorkspacePane {
     Column() {
       if (!this.host) this.localActions()
       Row({ space: 2 }) {
-        TextInput({ text: this.query, placeholder: '筛选当前目录' }).height(36).fontSize(12).layoutWeight(1)
+        TextInput({ text: this.query, placeholder: this.localized($r('app.string.workspace_filter_this_folder')) }).height(36).fontSize(12).layoutWeight(1)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(6)
           .onChange((value: string) => { this.query = value; })
-        Button(this.hidden ? '全部' : '常规', { type: ButtonType.Normal }).width(48).height(44).fontSize(11)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? '隐藏点文件' : '显示隐藏文件')
+        Button(this.hidden ? this.localized($r('app.string.workspace_all')) : this.localized($r('app.string.workspace_regular')), { type: ButtonType.Normal }).constraintSize({ minWidth: 48 }).padding({ left: 8, right: 8 }).height(44).fontSize(11)
+          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? this.localized($r('app.string.workspace_hide_dotfiles')) : this.localized($r('app.string.workspace_show_hidden_files')))
           .onClick(() => { this.hidden = !this.hidden; })
       }.width('100%').height(44).padding({ left: 6 })
       List({ scroller: this.fileScroller, space: 0 }) {
         if (this.view.directoryError || this.view.entries.length === 0) {
-          ListItem() { RemoteReadState({ loading: this.view.directoryLoading, error: this.view.directoryError, empty: '此目录为空',
+          ListItem() { RemoteReadState({ loading: this.view.directoryLoading, error: this.view.directoryError, empty: this.localized($r('app.string.workspace_this_folder_is_empty')),
             onRetry: () => this.handle?.controller.list() }) }
         }
           ForEach(this.filteredEntries(), (entry: RemoteEntry) => {
@@ -223,7 +230,7 @@ export struct WorkspacePane {
                 }.width('100%')
               }.id('remote-entry-' + entry.path).width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10, right: 8, top: 4, bottom: 4 })
                 .borderRadius(0).backgroundColor(this.view.filePath === entry.path ? $r('app.color.selected_background') : Color.Transparent)
-                .accessibilityText((entry.kind === 'directory' ? '目录 ' : '文件 ') + entry.name)
+                .accessibilityText(this.localized($r('app.string.workspace_entry_accessibility'), entry.kind === 'directory' ? this.localized($r('app.string.workspace_folder_2')) : this.localized($r('app.string.workspace_files_2')), entry.name))
                 .onClick(() => {
                   ChatTextSelection.dismiss();
                   if (entry.kind === 'directory') this.navigateDirectory(entry.path);
@@ -231,10 +238,10 @@ export struct WorkspacePane {
                 })
             }
           }, (entry: RemoteEntry) => entry.path + ':' + entry.kind)
-          if (this.filteredEntries().length === 0 && this.view.entries.length > 0) ListItem() { this.note('没有符合筛选条件的文件') }
+          if (this.filteredEntries().length === 0 && this.view.entries.length > 0) ListItem() { this.note(this.localized($r('app.string.workspace_no_files_match_this_filter'))) }
           if (this.view.directoryMore) {
             ListItem() {
-              Button(this.view.entries.length >= 10000 ? '条目过多，请进入子目录查看' : '加载更多文件', { type: ButtonType.Normal }).height(44).width('100%').fontSize(12)
+              Button(this.view.entries.length >= 10000 ? this.localized($r('app.string.workspace_too_many_entries_open_a_subfolder_to_continue')) : this.localized($r('app.string.workspace_load_more_files')), { type: ButtonType.Normal }).height(44).width('100%').fontSize(12)
                 .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).enabled(!this.view.directoryLoading && this.view.entries.length < 10000)
                 .onClick(() => this.handle?.controller.list(this.view.path, true))
             }
@@ -262,11 +269,11 @@ export struct WorkspacePane {
           }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.host && this.downloadState.busy && this.downloadState.phase === 'receiving') {
-          Button('取消', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
-            .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText('取消文件下载')
+          Button($r('app.string.workspace_cancel'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
+            .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_cancel_file_download'))
             .id('remote-download-cancel').onClick(() => this.handle?.download?.cancel())
         } else if (!this.downloadState.busy) {
-          this.icon('close', '关闭下载提示', 'remote-download-dismiss', () => this.handle?.download?.clear())
+          this.icon('close', this.localized($r('app.string.workspace_dismiss_download_notification')), 'remote-download-dismiss', () => this.handle?.download?.clear())
         }
       }.width('100%').padding(ComponentMetrics.spaceSm)
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
@@ -274,13 +281,9 @@ export struct WorkspacePane {
   }
   private showSaveLimits(): void {
     this.getUIContext().showAlertDialog({
-      title: '保存限制',
-      message: '远端编辑器用「临时文件 + 整体替换」保存，避免断网或失败写坏原文件：\n\n' +
-        '· 内容、权限位和属主保留；ACL 与扩展属性（如 macOS 下载来源标记）不保留。\n' +
-        '· 文件存在多个硬链接时，其他名字仍指向旧内容。\n' +
-        '· 含特殊权限位（setuid/setgid/sticky）或服务器上报扩展属性的文件会被拒绝编辑。\n' +
-        '· 保存前会核对远端改动；发现冲突时可选择覆盖、比较或放弃草稿。',
-      primaryButton: { value: '知道了', action: (): void => {} }
+      title: this.localized($r('app.string.workspace_save_limitations')),
+      message: this.localized($r('app.string.workspace_save_limits_message')),
+      primaryButton: { value: this.localized($r('app.string.workspace_got_it')), action: (): void => {} }
     });
   }
   private requestSave(): void {
@@ -288,12 +291,10 @@ export struct WorkspacePane {
     if (!this.foreground || edit.loading || edit.saving || edit.blocked || edit.conflict || !edit.revision || edit.text === edit.original) return;
     if (edit.standardSaveAccepted) { this.handle?.controller.saveEditing(); return; }
     this.getUIContext().showAlertDialog({
-      title: '按普通文件方式保存？',
-      message: '为防止保存失败或断网写坏原文件，App 会先写临时文件再整体替换。\n\n' +
-        '· 内容、权限和属主保留；ACL、扩展属性不保留，硬链接不会同步。\n' +
-        '· 确认后不再重复询问，可随时在 ⋯ 菜单查看保存限制。',
-      primaryButton: { value: '确认并保存', action: (): void => { this.handle?.controller.confirmStandardSave(edit.identity); this.handle?.controller.saveEditing(); } },
-      secondaryButton: { value: '取消', action: (): void => {} }
+      title: this.localized($r('app.string.workspace_save_as_a_regular_file')),
+      message: this.localized($r('app.string.workspace_standard_save_message')),
+      primaryButton: { value: this.localized($r('app.string.workspace_confirm_and_save')), action: (): void => { this.handle?.controller.confirmStandardSave(edit.identity); this.handle?.controller.saveEditing(); } },
+      secondaryButton: { value: this.localized($r('app.string.workspace_cancel')), action: (): void => {} }
     });
   }
   private openCompare(): void {
@@ -305,19 +306,19 @@ export struct WorkspacePane {
   @Builder private compareSheet() {
     Column({ space: ComponentMetrics.spaceSm }) {
       Row({ space: ComponentMetrics.spaceSm }) {
-        Text('文件 ↔ 草稿').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        this.icon('close', '关闭差异比较', 'remote-compare-close', () => { this.compareOpen = false; })
+        Text($r('app.string.workspace_file_draft')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        this.icon('close', this.localized($r('app.string.workspace_close_comparison')), 'remote-compare-close', () => { this.compareOpen = false; })
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       RemoteDiffPreview({ lines: this.compareLines, identity: 'remote-editor-compare' }).layoutWeight(1)
     }.width('100%').height('100%').padding(ComponentMetrics.spaceSm)
   }
   @Builder private editorMenu() {
     Menu() {
-      MenuItem({ content: '核对文件' }).enabled(this.foreground && !this.view.edit.loading && !this.view.edit.saving && !this.view.edit.blocked)
+      MenuItem({ content: this.localized($r('app.string.workspace_verify_file')) }).enabled(this.foreground && !this.view.edit.loading && !this.view.edit.saving && !this.view.edit.blocked)
         .id('remote-editor-check').onClick(() => this.handle?.controller.checkEditedFile())
-      MenuItem({ content: '重新读取' }).enabled(this.foreground && !this.view.edit.saving)
+      MenuItem({ content: this.localized($r('app.string.workspace_reload_file')) }).enabled(this.foreground && !this.view.edit.saving)
         .id('remote-editor-reload').onClick(() => this.handle?.controller.reloadEditor())
-      MenuItem({ content: '查看保存限制' }).enabled(!this.view.edit.saving)
+      MenuItem({ content: this.localized($r('app.string.workspace_view_save_limitations')) }).enabled(!this.view.edit.saving)
         .id('remote-editor-limits-menu').onClick(() => this.showSaveLimits())
     }
   }
@@ -326,7 +327,7 @@ export struct WorkspacePane {
       if (this.view.edit.loading || this.view.edit.saving) {
         Row({ space: ComponentMetrics.spaceSm }) {
           LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline)
-          Text(this.view.edit.loading ? '正在读取完整文本' : '正在保存或核对文件').fontSize(ComponentMetrics.typeCaption)
+          Text(this.view.edit.loading ? this.localized($r('app.string.workspace_reading_the_full_text')) : this.localized($r('app.string.workspace_saving_or_verifying_file'))).fontSize(ComponentMetrics.typeCaption)
             .fontColor($r('app.color.text_secondary'))
         }.width('100%')
       }
@@ -338,12 +339,12 @@ export struct WorkspacePane {
       }
       if (this.view.edit.discardPending) {
         Column({ space: ComponentMetrics.spaceXs }) {
-          Text('此文件有未保存改动，放弃后无法恢复。').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).width('100%')
+          Text($r('app.string.workspace_this_file_has_unsaved_changes_discarded_changes_cannot')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).width('100%')
           Row({ space: ComponentMetrics.spaceSm }) {
-            Button('继续编辑', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+            Button($r('app.string.workspace_keep_editing'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
               .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
               .id('remote-editor-keep').onClick(() => this.handle?.controller.keepEditing())
-            Button('放弃并继续', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+            Button($r('app.string.workspace_discard_and_continue'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
               .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).backgroundColor($r('app.color.raised_background'))
               .id('remote-editor-discard').onClick(() => this.handle?.controller.discardAndContinue())
           }.width('100%')
@@ -351,37 +352,37 @@ export struct WorkspacePane {
       }
       if (this.view.edit.conflict) {
         Column({ space: ComponentMetrics.spaceXs }) {
-          Text('文件内容已变化，草稿仍保留。请选择处理方式。').fontSize(ComponentMetrics.typeBody)
+          Text($r('app.string.workspace_the_file_has_changed_your_draft_is_preserved')).fontSize(ComponentMetrics.typeBody)
             .fontColor($r('app.color.error_color')).width('100%')
           Row({ space: ComponentMetrics.spaceSm }) {
-            Button('覆盖文件', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+            Button($r('app.string.workspace_overwrite_file'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
               .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).backgroundColor($r('app.color.raised_background'))
               .enabled(!this.view.edit.saving).id('remote-editor-overwrite').onClick(() => this.handle?.controller.overwriteRemote())
-            Button('比较', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+            Button($r('app.string.workspace_compare'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
               .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
               .enabled(!this.view.edit.saving).id('remote-editor-compare').onClick(() => this.openCompare())
-            Button('放弃草稿', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+            Button($r('app.string.workspace_discard_draft'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
               .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
               .enabled(!this.view.edit.saving).id('remote-editor-discard-conflict').onClick(() => this.handle?.controller.discardConflict())
           }.width('100%')
         }.width('100%').padding({ top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
       } else if (this.host && !this.view.edit.standardSaveAccepted && !this.view.edit.blocked && !!this.view.edit.revision) {
         Row({ space: ComponentMetrics.spaceSm }) {
-          Text('以普通文件方式保存').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-          Button('查看限制', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
+          Text($r('app.string.workspace_save_as_a_regular_file_2')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Button($r('app.string.workspace_view_limitations'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
             .backgroundColor(Color.Transparent).fontColor($r('app.color.accent_color'))
-            .id('remote-editor-limits').accessibilityText('查看保存限制详情').onClick(() => this.showSaveLimits())
+            .id('remote-editor-limits').accessibilityText($r('app.string.workspace_view_save_limitation_details')).onClick(() => this.showSaveLimits())
         }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       }
       ForEach([this.view.edit.identity], (identity: number) => {
-        TextArea({ text: this.view.edit.text, placeholder: '文件内容' }).id('remote-file-editor').width('100%').layoutWeight(1)
+        TextArea({ text: this.view.edit.text, placeholder: this.localized($r('app.string.workspace_file_content')) }).id('remote-file-editor').width('100%').layoutWeight(1)
           .fontFamily('monospace').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
           .backgroundColor($r('app.color.app_background')).borderRadius(ComponentMetrics.controlRadius)
           .padding(ComponentMetrics.spaceSm).maxLength(this.host ? 65536 : 262144).copyOption(CopyOptions.LocalDevice)
-          .enabled(!this.view.edit.loading && !!this.view.edit.revision).accessibilityText('编辑文件内容')
+          .enabled(!this.view.edit.loading && !!this.view.edit.revision).accessibilityText($r('app.string.workspace_edit_file_content'))
           .onChange((text: string) => this.handle?.controller.updateFileDraft(text, identity))
       }, (identity: number) => String(identity))
-      Text((this.view.edit.text !== this.view.edit.original ? '未保存 · ' : '') + '草稿仅保留本次运行；退出前请保存。')
+      Text((this.view.edit.text !== this.view.edit.original ? this.localized($r('app.string.workspace_unsaved')) : '') + this.localized($r('app.string.workspace_drafts_are_kept_only_for_this_app_session')))
         .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
     }.width('100%').height('100%').padding(ComponentMetrics.spaceSm)
       .bindSheet(this.compareOpen, this.compareSheet, { height: SheetSize.LARGE, showClose: false, dragBar: true,
@@ -391,34 +392,34 @@ export struct WorkspacePane {
     Column() {
       if (this.view.filePath) {
         Row() {
-          Text(this.view.edit.open ? '文件内容 · UTF-8' : this.wide() ? displayPath((this.view.rootPath === '/' ? '' : this.view.rootPath) + '/' + this.view.filePath) : '完整文件')
+          Text(this.view.edit.open ? this.localized($r('app.string.workspace_file_content_utf_8')) : this.wide() ? displayPath((this.view.rootPath === '/' ? '' : this.view.rootPath) + '/' + this.view.filePath) : this.localized($r('app.string.workspace_full_file')))
             .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           if (this.view.edit.open) {
-            Button('完成', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
+            Button($r('app.string.workspace_done'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
               .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.edit.saving)
               .id('remote-editor-finish').onClick(() => this.handle?.controller.finishEditing())
-            FormAction({ label: '保存', primary: true, actionId: 'remote-editor-save',
+            FormAction({ label: this.localized($r('app.string.workspace_save')), primary: true, actionId: 'remote-editor-save',
               available: this.foreground && !this.view.edit.loading && !this.view.edit.saving && !!this.view.edit.revision && !this.view.edit.blocked && !this.view.edit.conflict && this.view.edit.text !== this.view.edit.original,
               onAction: () => { this.requestSave(); } })
             Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'more', iconSize: ComponentMetrics.iconAction }) }
               .width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
-              .accessibilityText('文件编辑更多操作').bindMenu(this.editorMenu)
+              .accessibilityText($r('app.string.workspace_more_file_editing_actions')).bindMenu(this.editorMenu)
           } else {
-            Button('编辑', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
+            Button($r('app.string.workspace_edit'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
               .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
               .enabled(this.foreground && !this.view.fileLoading && !!this.view.file && !this.view.file.binary && (this.host ? !this.view.file.truncated : this.view.file.size <= 262144))
               .id('remote-edit-file').onClick(() => this.handle?.controller.beginEditing())
           Button({ type: ButtonType.Normal }) {
             Row({ space: ComponentMetrics.spaceXs }) {
               WorkbenchIcon({ name: 'download', iconSize: ComponentMetrics.iconInline })
-              Text(this.host ? '下载' : '导出').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
+              Text(this.host ? this.localized($r('app.string.workspace_download')) : this.localized($r('app.string.workspace_export'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
             }
           }.height(ComponentMetrics.touchSize).padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
             .backgroundColor(Color.Transparent).enabled(this.foreground && !this.downloadState.busy && !!this.view.rootPath)
-            .accessibilityText(this.host ? '下载完整文件到手机' : '导出完整文件').id('remote-download-file').onClick(() => this.startDownload())
+            .accessibilityText(this.host ? this.localized($r('app.string.workspace_download_the_full_file_to_phone')) : this.localized($r('app.string.workspace_export_the_full_file'))).id('remote-download-file').onClick(() => this.startDownload())
           }
-          if (this.wide()) this.icon('close', '关闭文件预览', 'remote-close-file', () => this.handle?.controller.closeFile())
+          if (this.wide()) this.icon('close', this.localized($r('app.string.workspace_close_file_preview')), 'remote-close-file', () => this.handle?.controller.closeFile())
         }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: ComponentMetrics.spaceSm })
         if (!this.host && this.localError && !this.wide()) this.note(this.localError)
         if (this.view.edit.open) { Column() { this.textEditor() }.layoutWeight(1).width('100%') }
@@ -426,31 +427,31 @@ export struct WorkspacePane {
           onRetry: () => this.handle?.controller.openFile(this.view.filePath) })
         else if (this.view.file) {
           if (this.view.edit.error) this.note(this.view.edit.error)
-          if (this.view.file.binary) this.note('二进制文件，无法作为文本预览 · ' + this.view.file.size + ' 字节')
-          else if (this.view.file.text.length === 0) this.note('空文件')
+          if (this.view.file.binary) this.note(this.localized($r('app.string.workspace_binary_file_size'), this.view.file.size))
+          else if (this.view.file.text.length === 0) this.note(this.localized($r('app.string.workspace_empty_file')))
           else {
-            if (this.view.file.truncated) this.note('大文件：仅预览前 64 KiB / 4,000 行，完整文件保留在工作区')
+            if (this.view.file.truncated) this.note(this.localized($r('app.string.workspace_large_file_previewing_only_the_first_64_kib')))
             RemoteCodeView({ text: this.view.file.text, language: fileLanguage(this.view.filePath), identity: this.view.filePath }).layoutWeight(1)
           }
         }
-      } else this.note('选择文件查看内容')
+      } else this.note(this.localized($r('app.string.workspace_select_a_file_to_view_its_content')))
     }.width('100%').height('100%')
   }
   @Builder private files() {
     Column() {
       Row() {
         if (this.view.path || this.view.filePath && !this.wide()) {
-          this.icon('chevron-left', this.view.filePath && !this.wide() ? '返回文件列表' : '返回上级目录', 'remote-back', () => {
+          this.icon('chevron-left', this.view.filePath && !this.wide() ? this.localized($r('app.string.workspace_back_to_files')) : this.localized($r('app.string.workspace_parent_folder')), 'remote-back', () => {
             this.query = '';
             if (this.wide()) this.navigateDirectory(parentPath(this.view.path));
             else this.handle?.controller.up();
           })
         }
-        WorkspaceBreadcrumbs({ directory: this.view.rootPath || (this.directory.startsWith('/') ? this.directory : '工作目录'), path: this.view.path,
+        WorkspaceBreadcrumbs({ directory: this.view.rootPath || (this.directory.startsWith('/') ? this.directory : this.localized($r('app.string.workspace_working_directory'))), path: this.view.path,
           filePath: !this.wide() ? this.view.filePath : '',
           onNavigate: (path: string) => this.navigateDirectory(path) }).layoutWeight(1)
         if (this.view.directoryLoading) LoadingProgress().width(18).height(18).margin({ right: 5 })
-        this.icon('refresh', '刷新当前工具', 'remote-refresh', () => this.refresh())
+        this.icon('refresh', this.localized($r('app.string.workspace_refresh_current_tool')), 'remote-refresh', () => this.refresh())
       }.id('remote-file-path-bar').width('100%').height(44).padding({ right: this.topReserved })
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
       Row() {
@@ -482,11 +483,11 @@ export struct WorkspacePane {
         Column() {
           List({ scroller: this.changesScroller }) {
             if (this.view.repository) ListItem() {
-              Text('仓库 · ' + displayPath(this.view.repository)).fontSize(10).fontColor($r('app.color.text_muted'))
+              Text(this.localized($r('app.string.workspace_repository_path'), displayPath(this.view.repository))).fontSize(10).fontColor($r('app.color.text_muted'))
                 .maxLines(2).padding({ left: 10, right: 8, top: 6, bottom: 6 }).width('100%')
             }
             if (this.view.changesError || this.view.changes.length === 0) {
-              ListItem() { RemoteReadState({ loading: this.view.changesLoading, error: this.view.changesError, empty: '此范围内没有改动',
+              ListItem() { RemoteReadState({ loading: this.view.changesLoading, error: this.view.changesError, empty: this.localized($r('app.string.workspace_no_changes_in_this_scope')),
                 onRetry: () => this.handle?.controller.status() }) }
             }
               ForEach(this.view.changes, (change: GitChange) => {
@@ -498,9 +499,9 @@ export struct WorkspacePane {
           if (this.view.change) {
             if (this.wide()) this.note(displayPath(this.view.change.path) + (this.changeLabel(this.view.change) ? ' · ' + this.changeLabel(this.view.change) : ''))
             RemoteDiffPreview({ lines: this.view.diff, loading: this.view.diffLoading, error: this.view.diffError, identity: this.view.change.id,
-              empty: this.view.change.status ? '没有可显示的文本差异' : '此文件在所选范围内没有改动',
+              empty: this.view.change.status ? this.localized($r('app.string.workspace_no_text_diff_to_display')) : this.localized($r('app.string.workspace_this_file_has_no_changes_in_the_selected')),
               onRetry: () => { if (this.view.changesError) this.handle?.controller.status(); else if (this.view.change) this.handle?.controller.openChange(this.view.change); } }).layoutWeight(1)
-          } else this.note('选择改动文件查看 Diff')
+          } else this.note(this.localized($r('app.string.workspace_select_a_changed_file_to_view_its_diff')))
         }.width(this.detailWidth(!!this.view.change)).height('100%').visibility(this.wide() || !!this.view.change ? Visibility.Visible : Visibility.None)
           .border({ width: { left: this.wide() ? 0.5 : 0 }, color: $r('app.color.divider_color') }).clip(true)
       }.width('100%').layoutWeight(1)
@@ -515,7 +516,7 @@ export struct WorkspacePane {
   }
   @Builder private commitDetail() {
     Column() {
-      if (!this.view.commit) this.note('选择提交查看详情和文件改动')
+      if (!this.view.commit) this.note(this.localized($r('app.string.workspace_select_a_commit_to_view_details_and_file')))
       else if (this.view.commitChange) {
         Row() {
           Text(displayPath(this.view.commitChange.path)).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
@@ -531,11 +532,11 @@ export struct WorkspacePane {
               Text(this.view.commit.author + ' · ' + this.time(this.view.commit.timestamp)).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
               Text(this.view.commit.hash).fontSize(10).fontFamily('monospace').fontColor($r('app.color.text_muted')).width('100%').wordBreak(WordBreak.BREAK_ALL)
               if (this.view.commit.refs) Text(this.view.commit.refs).fontSize(11).fontColor($r('app.color.syntax_property')).width('100%')
-              if (this.view.commit.parents.length > 1) Text('合并提交 · 改动相对于第一个父提交').fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
+              if (this.view.commit.parents.length > 1) Text($r('app.string.workspace_merge_commit_changes_relative_to_the_first_parent')).fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
             }.padding(10).width('100%')
           }
           if (this.view.commitLoading || this.view.commitError || this.view.commitFiles.length === 0) {
-            ListItem() { RemoteReadState({ loading: this.view.commitLoading, error: this.view.commitError, empty: '此提交没有文件改动',
+            ListItem() { RemoteReadState({ loading: this.view.commitLoading, error: this.view.commitError, empty: this.localized($r('app.string.workspace_this_commit_has_no_file_changes')),
               onRetry: () => { if (this.view.commit) this.handle?.controller.openCommit(this.view.commit); } }) }
           }
           ForEach(this.view.commitFiles, (change: GitChange) => {
@@ -548,14 +549,14 @@ export struct WorkspacePane {
   @Builder private history() {
     Column() {
       Row() {
-        if (this.view.commit) this.icon('chevron-left', this.view.commitChange ? '返回提交详情' : '返回提交历史', 'remote-back', () => {
+        if (this.view.commit) this.icon('chevron-left', this.view.commitChange ? this.localized($r('app.string.workspace_back_to_commit_details')) : this.localized($r('app.string.workspace_back_to_commit_history')), 'remote-back', () => {
           if (this.view.commitChange) this.handle?.controller.closeCommitDiff();
           else this.handle?.controller.closeCommit();
         })
-        Text(this.view.commit && !this.wide() ? this.view.commitChange ? '文件改动' : '提交详情' : '提交历史')
+        Text(this.view.commit && !this.wide() ? this.view.commitChange ? this.localized($r('app.string.workspace_file_changes')) : this.localized($r('app.string.workspace_commit_details')) : this.localized($r('app.string.workspace_commit_history')))
           .fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1).padding({ left: this.view.commit ? 0 : 10 })
         if (this.view.historyLoading) LoadingProgress().width(18).height(18).margin({ right: 5 })
-        this.icon('refresh', '刷新提交历史', 'remote-refresh', () => this.refresh())
+        this.icon('refresh', this.localized($r('app.string.workspace_refresh_commit_history')), 'remote-refresh', () => this.refresh())
       }.width('100%').height(44).padding({ right: this.topReserved })
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
       Stack({ alignContent: Alignment.TopStart }) {
@@ -574,7 +575,7 @@ export struct WorkspacePane {
       else if (this.host && this.editConnection.requiresInteraction) {
         SshConnectionPane({ host: this.host, state: this.editConnection, credentials: this.credentials,
           selectedCredentialId: this.editConnection.credentialId || '', credentialBusy: this.editConnection.credentialBusy || false,
-          authActionLabel: '认证并编辑文件', onConnect: () => {}, onCancel: () => this.handle?.editor.cancel(),
+          authActionLabel: this.localized($r('app.string.workspace_authenticate_and_edit_file')), onConnect: () => {}, onCancel: () => this.handle?.editor.cancel(),
           onTrust: () => { this.handle?.editor.trust?.(); },
           onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.editor.authenticate?.(kind, secret, passphrase),
           onSelectCredential: (credential: CredentialInfo) => this.handle?.editor.selectCredential?.(credential.id, credential.kind),
@@ -583,7 +584,7 @@ export struct WorkspacePane {
       else if (this.host && this.downloadState.busy && this.downloadState.phase === 'receiving' && this.downloadState.connection.requiresInteraction) {
         SshConnectionPane({ host: this.host, state: this.downloadState.connection, credentials: this.credentials,
           selectedCredentialId: this.downloadState.connection.credentialId || '', credentialBusy: this.downloadState.connection.credentialBusy || false,
-          authActionLabel: '认证并下载文件', onConnect: () => {}, onCancel: () => this.handle?.download?.cancel(),
+          authActionLabel: this.localized($r('app.string.workspace_authenticate_and_download_file')), onConnect: () => {}, onCancel: () => this.handle?.download?.cancel(),
           onTrust: () => { this.handle?.download?.trust(); },
           onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.download?.authenticate(kind, secret, passphrase),
           onSelectCredential: (credential: CredentialInfo) => this.handle?.download?.selectCredential(credential.id, credential.kind),
@@ -592,7 +593,7 @@ export struct WorkspacePane {
       else if (this.host && this.connection.requiresInteraction) {
         SshConnectionPane({ host: this.host, state: this.connection, credentials: this.credentials,
           selectedCredentialId: this.connection.credentialId || '', credentialBusy: this.connection.credentialBusy || false,
-          authActionLabel: '认证并读取工作区', onConnect: () => this.refresh(), onCancel: () => this.handle?.connection.close(),
+          authActionLabel: this.localized($r('app.string.workspace_authenticate_and_read_workspace')), onConnect: () => this.refresh(), onCancel: () => this.handle?.connection.close(),
           onTrust: () => { this.handle?.connection.trust?.(); },
           onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.connection.authenticate?.(kind, secret, passphrase),
           onSelectCredential: (credential: CredentialInfo) => this.handle?.connection.selectCredential?.(credential.id, credential.kind),

@@ -1,6 +1,7 @@
+import { localized } from '../../shared/i18n/Localization';
 import { LinuxJob, linuxQuote, LINUX_WORKSPACE_ENV } from './LinuxSandboxModels';
 export function linuxJobDirectory(id: string): string {
-  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('本机任务 ID 无效');
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(localized($r('app.string.workspace_invalid_local_task_id')));
   return '/var/lib/agentgo/jobs/' + id;
 }
 /** An atomic guest directory is a second deduplication guard. The output consumer drains after its cap. */

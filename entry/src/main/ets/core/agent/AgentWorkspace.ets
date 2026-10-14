@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { AgentWorkspace } from './AgentProtocol';
 
 export function validAgentWorkspace(value?: AgentWorkspace): boolean {
@@ -21,13 +22,13 @@ export function copyAgentWorkspace(value?: AgentWorkspace): AgentWorkspace | und
 
 export function workspacePhase(value?: AgentWorkspace): string {
   if (!value) return '';
-  if (value.state === 'working') return '正在修改';
-  if (value.state === 'verifying') return '正在验证';
-  if (value.state === 'queued') return '等待合入';
-  if (value.state === 'merging') return '正在合入';
-  if (value.state === 'repairing') return '正在修复';
-  if (value.state === 'merged') return value.lastAction === 'revert' ? '已撤销' : '已合入';
-  if (value.state === 'review') return '待审核';
-  if (value.state === 'attention') return '待处理';
-  return '独立工作区';
+  if (value.state === 'working') return localized($r('app.string.agent_editing_271'));
+  if (value.state === 'verifying') return localized($r('app.string.agent_verifying_272'));
+  if (value.state === 'queued') return localized($r('app.string.agent_waiting_to_merge_273'));
+  if (value.state === 'merging') return localized($r('app.string.agent_merging_274'));
+  if (value.state === 'repairing') return localized($r('app.string.agent_repairing_275'));
+  if (value.state === 'merged') return value.lastAction === 'revert' ? localized($r('app.string.agent_reverted_276')) : localized($r('app.string.agent_merged_277'));
+  if (value.state === 'review') return localized($r('app.string.agent_awaiting_review_278'));
+  if (value.state === 'attention') return localized($r('app.string.agent_needs_attention_279'));
+  return localized($r('app.string.agent_isolated_workspace_280'));
 }

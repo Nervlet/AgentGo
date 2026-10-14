@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { ChatMessageState, ChatContentBlockState, assistantReplyText } from '../model/MarkdownPresentation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -13,6 +14,12 @@ import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 
 @Component
 export struct ConversationMessage {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @ObjectLink message: ChatMessageState;
   @Prop forkEnabled: boolean = false;
   @Prop editVisible: boolean = false;
@@ -25,7 +32,7 @@ export struct ConversationMessage {
   @Prop feedbackSendingId: string = '';
   @Prop feedbackSentIds: string[] = [];
   onBeforeResize: () => void = (): void => {};
-  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
   private copiedTimer: number = -1;
   private alive: boolean = true;
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
@@ -45,13 +52,13 @@ export struct ConversationMessage {
       this.copiedTimer = setTimeout((): void => { this.copied = false; this.copiedTimer = -1; }, 1800);
     } catch (_) {
       if (!this.alive) return;
-      try { this.getUIContext().getPromptAction().showToast({ message: '复制失败，请重试', duration: 2000 }); } catch (_) {}
+      try { this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.chat_could_not_copy_try_again')), duration: 2000 }); } catch (_) {}
     }
   }
   private async showFile(file: ConversationAttachment): Promise<void> {
     try {
       await this.getUIContext().getPromptAction().showDialog({ title: file.name, message: file.path,
-        buttons: [{ text: '关闭', color: $r('app.color.text_primary') }] });
+        buttons: [{ text: this.localized($r('app.string.chat_close')), color: $r('app.color.text_primary') }] });
     } catch (_) {}
   }
   @Builder private attachments() {
@@ -68,7 +75,7 @@ export struct ConversationMessage {
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: 180 })
             }.padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
           }.height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
-            .backgroundColor($r('app.color.component_inset')).accessibilityText('查看附件 ' + file.name)
+            .backgroundColor($r('app.color.component_inset')).accessibilityText(this.localized($r('app.string.chat_view_attachment_named'), file.name))
             .margin({ right: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm }).onClick(() => this.showFile(file))
         }
       }, (file: ConversationAttachment) => file.id + ':' + file.detailRef)
@@ -93,30 +100,30 @@ export struct ConversationMessage {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
                 WorkbenchIcon({ name: this.copied ? 'check' : 'copy', iconSize: 13, color: $r('app.color.text_muted') })
-                Text(this.copied ? '已复制' : '复制').fontSize(12).fontColor($r('app.color.text_muted'))
+                Text(this.copied ? this.localized($r('app.string.chat_copied')) : this.localized($r('app.string.chat_copy'))).fontSize(12).fontColor($r('app.color.text_muted'))
               }
             }.id('message-copy-' + this.message.id).height(32).constraintSize({ minWidth: 44 })
               .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
               .responseRegion({ x: 0, y: -6, width: '100%', height: 44 })
-              .accessibilityText(this.copied ? '消息已复制' : '复制这条消息').onClick(() => this.copyMessage())
+              .accessibilityText(this.copied ? this.localized($r('app.string.chat_message_copied')) : this.localized($r('app.string.chat_copy_this_message'))).onClick(() => this.copyMessage())
             if (this.editVisible) {
               Button({ type: ButtonType.Normal, stateEffect: false }) {
                 WorkbenchIcon({ name: 'edit', iconSize: 14, color: $r('app.color.text_secondary') })
               }.id('message-edit-' + this.message.id).width(ComponentMetrics.touchSize).height(32).padding(0).backgroundColor(Color.Transparent)
                 .responseRegion({ x: 0, y: -6, width: '100%', height: 44 }).enabled(this.editEnabled).opacity(this.editEnabled ? 1 : 0.38)
-                .accessibilityText(this.editEnabled ? '编辑最后一条消息并重新发送' : '编辑最后一条消息，请先结束当前任务')
+                .accessibilityText(this.editEnabled ? this.localized($r('app.string.chat_edit_the_last_message_and_resend')) : this.localized($r('app.string.chat_finish_the_current_task_before_editing_the_last_message')))
                 .onClick(() => { if (this.editEnabled) this.onEdit(); })
             }
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
                 WorkbenchIcon({ name: 'fork', iconSize: 14, color: $r('app.color.text_secondary') })
-                Text('分叉继续').fontSize(12).fontColor($r('app.color.text_secondary'))
+                Text($r('app.string.chat_fork_chat')).fontSize(12).fontColor($r('app.color.text_secondary'))
               }
             }.id('message-fork-' + this.message.id).height(32).constraintSize({ minWidth: 44 })
               .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
               .responseRegion({ x: 0, y: -6, width: '100%', height: 44 })
               .enabled(this.forkEnabled).opacity(this.forkEnabled ? 1 : 0.38)
-              .accessibilityText(this.forkEnabled ? '从这条消息分叉继续' : '分叉继续，当前不可用')
+              .accessibilityText(this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')))
               .onClick(() => { if (this.forkEnabled) this.onFork(); })
           }.width('100%').height(32).padding({ left: 4 })
         }.width('96%').alignItems(HorizontalAlign.Start).padding({ bottom: 6 })
@@ -141,7 +148,7 @@ export struct ConversationMessage {
           ConversationError({ message: this.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
             sentIds: this.feedbackSentIds, onFeedback: this.onFeedback, onBeforeResize: this.onBeforeResize })
         } else if (this.message.status === 'interrupted')
-          Text('本轮已中断').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.chat_this_turn_was_interrupted')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
         if (assistantReplyText(this.message).trim().length > 0) {
           ConversationReplyActions({ message: this.message })
         }

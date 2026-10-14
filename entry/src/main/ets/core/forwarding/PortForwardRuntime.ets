@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { nativeSshForwardTransport } from '../ssh/SshCore';
 import { SshDataTransport, SshDataSnapshot, SshForwardTransport } from '../ssh/SshDataTransport';
@@ -42,7 +43,7 @@ export class PortForwardRuntime {
         new SshExecChannel(new ForwardTransport(rule), trust, CredentialRuntime.connections(), listener), requireAccess);
   }
   static manager(): PortForwarding {
-    if (!PortForwardRuntime.instance) throw new Error('端口映射尚未就绪');
+    if (!PortForwardRuntime.instance) throw new Error(localized($r('app.string.workspace_port_forwarding_is_not_ready')));
     return PortForwardRuntime.instance;
   }
   static foreground(active: boolean): void { PortForwardRuntime.instance?.foreground(active); }

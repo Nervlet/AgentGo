@@ -2,7 +2,7 @@ import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { mcpServiceHarness } from '../helpers/mcp-service-harness.mjs';
@@ -14,7 +14,7 @@ function fixture() {
   const { ApplicationIntegrations } = loadEts('entry/src/main/ets/core/application/ApplicationIntegrations.ets', {
     '../mcp/DeviceMcpRuntime': { DeviceMcpRuntime: h.device }, './PluginService': { PluginService: {} }
   });
-  runInNewContext(compiled, { exports: result.exports, Scroller: class { scrollTo() {} }, require(name) {
+  runEts(compiled, { exports: result.exports, Scroller: class { scrollTo() {} }, require(name) {
     if (name === '../../../core/storage/SettingsDrafts') return { SettingsDrafts: drafts };
     if (name === '../../../core/application/ApplicationIntegrations') return { ApplicationIntegrations };
     assert.equal(name, '../../../core/mcp/DeviceMcpRuntime'); return { DeviceMcpRuntime: h.device };

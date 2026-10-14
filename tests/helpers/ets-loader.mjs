@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { localizationHarness } from './localization.mjs';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const candidates = [process.env.NERVLET_TYPESCRIPT,
@@ -22,11 +23,24 @@ export function compileEts(source, fileName = 'module.ts') {
   compiled.set(fileName, { source, outputText: result.outputText });
   return result.outputText;
 }
+/** Shared native-resource boundary for model and ArkUI controller tests. */
+export function runEts(code, globals = {}) {
+  const state = globals.__testLocaleState ?? { language: globals.__testLocale ?? 'zh-CN' };
+  const native = localizationHarness(state);
+  return runInNewContext(code, { $r: native.resource, ...globals, require(name) {
+    if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
+    if (/(?:^|\/)Localization$/.test(name)) return native.localization;
+    if (/(?:^|\/)RemoteAgentMessages$/.test(name)) return loadEts('entry/src/main/ets/core/agent/RemoteAgentMessages.ets', {}, { __testLocaleState: state });
+    if (name === '@kit.LocalizationKit') return native.kit;
+    if (!globals.require) throw new Error('Unexpected dependency: ' + name);
+    return globals.require(name);
+  } });
+}
 export function loadEts(relative, dependencies = {}, globals = {}) {
   const source = readFileSync(new URL('../../' + relative, import.meta.url), 'utf8');
   const code = compileEts(source, relative.replace(/\.ets$/, '.ts'));
   const result = { exports: {} };
-  runInNewContext(code, { ...globals, exports: result.exports, require(name) {
+  runEts(code, { ...globals, exports: result.exports, require(name) {
     if (!(name in dependencies) && (name === './AgentWorkspace' || name === '../agent/AgentWorkspace'))
       return loadEts('entry/src/main/ets/core/agent/AgentWorkspace.ets');
     if (!(name in dependencies)) throw new Error('Unexpected dependency: ' + name);

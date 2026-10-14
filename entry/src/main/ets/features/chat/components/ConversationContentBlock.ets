@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { ConversationDetail } from './ConversationDetail';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -12,13 +13,20 @@ import { ChatImageAttachment } from './ChatImageAttachment';
 
 @Component
 export struct ConversationContentBlock {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @ObjectLink block: ChatContentBlockState;
   @Prop detailsInline: boolean = true;
   @Prop previewVisible: boolean = false;
-  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error('请先连接会话'); };
+  onReadDetail: (ref: string, field: string, offset: number) => Promise<AgentDetail> = async () => { throw new Error(this.localized($r('app.string.chat_connect_to_the_chat_first'))); };
   onBeforeResize: () => void = (): void => {};
   onContentChanged: () => void = (): void => {};
   private cachedDiffSource: string = '';
+  private cachedDiffLanguage: number = -1;
   private cachedDiffTruncated: boolean = false;
   private cachedDiff?: ToolDiffPresentation;
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
@@ -30,12 +38,14 @@ export struct ConversationContentBlock {
   }
 
   private statusLabel(): string {
-    if (this.block.status === 'running') return '运行中';
-    if (this.block.status === 'failed') return '失败';
-    if (this.block.status === 'interrupted') return '已中断';
-    if (this.block.status === 'completed') return '完成';
-    return '等待执行';
+    if (this.block.status === 'running') return this.localized($r('app.string.chat_running'));
+    if (this.block.status === 'failed') return this.localized($r('app.string.chat_failed'));
+    if (this.block.status === 'interrupted') return this.localized($r('app.string.chat_interrupted'));
+    if (this.block.status === 'completed') return this.localized($r('app.string.chat_completed'));
+    return this.localized($r('app.string.chat_waiting_to_run'));
   }
+
+  private toolLabel(): string { this.appLanguageRevision; return toolDisplayName(this.block.toolName); }
 
   private toolIcon(): string {
     if (this.block.diff || this.block.toolName === 'edit' || this.block.toolName === 'write') return 'diff';
@@ -51,20 +61,22 @@ export struct ConversationContentBlock {
   private diffPresentation(): ToolDiffPresentation {
     const diff = this.block.diff;
     if (!diff) return { chunks: [], truncated: false, parsed: false };
-    if (!this.cachedDiff || this.cachedDiffSource !== diff.patch || this.cachedDiffTruncated !== diff.truncated) {
+    if (!this.cachedDiff || this.cachedDiffSource !== diff.patch || this.cachedDiffTruncated !== diff.truncated || this.cachedDiffLanguage !== this.appLanguageRevision) {
       this.cachedDiff = presentToolDiff(diff, this.block.id + ':');
+      this.cachedDiffLanguage = this.appLanguageRevision;
       this.cachedDiffSource = diff.patch; this.cachedDiffTruncated = diff.truncated;
     }
     return this.cachedDiff;
   }
   private diffChunks(): ToolDiffChunk[] { return this.diffPresentation().chunks; }
   private diffNotice(): string {
+    this.appLanguageRevision;
     return toolDiffNotice(this.block.diff, this.block.status, this.diffPresentation().truncated);
   }
   private accessibilityLabel(): string {
     const diff = this.block.diff;
-    return toolDisplayName(this.block.toolName) + '，' + (diff ? diff.path + '，新增 ' + diff.added + ' 行，删除 ' + diff.removed + ' 行，' : '') +
-      this.statusLabel() + '，' + (this.block.time ? this.block.time + '，' : '') + (this.block.expanded ? '收起详情' : '展开详情');
+    return toolDisplayName(this.block.toolName) + ', ' + (diff ? diff.path + this.localized($r('app.string.chat_added')) + diff.added + this.localized($r('app.string.chat_lines_removed')) + diff.removed + this.localized($r('app.string.chat_lines')) : '') +
+      this.statusLabel() + ', ' + (this.block.time ? this.block.time + ', ' : '') + (this.block.expanded ? this.localized($r('app.string.chat_collapse_details')) : this.localized($r('app.string.chat_expand_details')));
   }
 
   /** The step stamp belongs to the row text; native history without stamps simply renders nothing. */
@@ -88,7 +100,7 @@ export struct ConversationContentBlock {
             else WorkbenchIcon({ name: this.toolIcon(), iconSize: 14, color: $r('app.color.text_secondary') })
           }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
             .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
-          Text(toolDisplayName(this.block.toolName)).fontSize(13).fontColor($r('app.color.text_secondary')).maxLines(1)
+          Text(this.toolLabel()).fontSize(13).fontColor($r('app.color.text_secondary')).maxLines(1)
             .constraintSize({ maxWidth: '32%' }).textOverflow({ overflow: TextOverflow.Ellipsis })
           Row() {
             Text(this.toolTarget()).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
@@ -117,21 +129,21 @@ export struct ConversationContentBlock {
       } else if (this.block.expanded && this.detailsInline) {
         Column({ space: 6 }) {
           if (this.block.diff) {
-            Text((this.diffPresentation().truncated ? (this.block.diff.patch.trim() ? '部分差异 · ' : '差异预览不可用 · ') : '') + this.block.diff.path).fontSize(11).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
+            Text((this.diffPresentation().truncated ? (this.block.diff.patch.trim() ? this.localized($r('app.string.chat_partial_diff')) : this.localized($r('app.string.chat_diff_preview_unavailable'))) : '') + this.block.diff.path).fontSize(11).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
             ForEach(this.diffChunks(), (chunk: ToolDiffChunk) => { ToolDiffView({ chunk }) }, (chunk: ToolDiffChunk) => chunk.id)
             if (this.diffNotice()) Text(this.diffNotice()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
           } else if ((this.block.toolName === 'write' || this.block.toolName === 'edit') && this.diffNotice()) {
             Text(this.diffNotice()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
           }
           if (this.block.input && !this.block.diff) {
-            Text('输入').fontSize(11).fontColor($r('app.color.text_muted'))
+            Text($r('app.string.chat_input')).fontSize(11).fontColor($r('app.color.text_muted'))
             this.selectableText(this.block.input, 'input')
           }
           if (this.block.output && (!this.block.diff || this.block.status === 'failed')) {
-            Text('输出预览').fontSize(11).fontColor($r('app.color.text_muted'))
+            Text($r('app.string.chat_output_preview')).fontSize(11).fontColor($r('app.color.text_muted'))
             this.selectableText(this.block.output, 'output')
           } else if (this.block.status !== 'running' && !this.block.diff) {
-            Text('没有文本输出').fontSize(12).fontColor($r('app.color.text_muted'))
+            Text($r('app.string.chat_no_text_output')).fontSize(12).fontColor($r('app.color.text_muted'))
           }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, bottom: 10 })
       }
@@ -147,14 +159,14 @@ export struct ConversationContentBlock {
             Image($r('app.media.agentgo_brand')).width(14).height(14).objectFit(ImageFit.Contain).borderRadius(3).clip(true).draggable(false).accessibilityLevel('no')
           }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
             .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
-          Text('思考').fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.chat_thinking')).fontSize(13).fontColor($r('app.color.text_secondary'))
           Text(this.block.text.trim().split('\n')[0]).fontSize(12).fontColor($r('app.color.text_muted'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-thinking-' + this.block.id).width('100%').height(44).padding(0)
-        .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? '收起思考内容' : '展开思考内容')
+        .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? this.localized($r('app.string.chat_collapse_reasoning')) : this.localized($r('app.string.chat_expand_reasoning')))
         .onClick(() => this.toggle())
       if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
       else if (this.block.expanded && this.detailsInline) MarkdownMessage({ source: this.block.text })
@@ -169,7 +181,7 @@ export struct ConversationContentBlock {
             WorkbenchIcon({ name: this.block.status === 'failed' ? 'close' : 'history', iconSize: 14 })
           }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
             .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
-          Text(this.previewVisible ? (this.block.expanded ? '收起完整内容' : '查看完整内容') :
+          Text(this.previewVisible ? (this.block.expanded ? this.localized($r('app.string.chat_collapse_full_content')) : this.localized($r('app.string.chat_view_full_content'))) :
             this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
             .fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
@@ -177,8 +189,8 @@ export struct ConversationContentBlock {
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
       }.id('conversation-process-note-' + this.block.id).width('100%').height(44).padding(0)
-        .backgroundColor(Color.Transparent).accessibilityText(this.previewVisible ? (this.block.expanded ? '收起完整内容' : '查看完整内容') :
-          this.block.expanded ? '收起过程说明' : '展开过程说明')
+        .backgroundColor(Color.Transparent).accessibilityText(this.previewVisible ? (this.block.expanded ? this.localized($r('app.string.chat_collapse_full_content')) : this.localized($r('app.string.chat_view_full_content'))) :
+          this.block.expanded ? this.localized($r('app.string.chat_collapse_progress_details')) : this.localized($r('app.string.chat_expand_progress_details')))
         .onClick(() => this.toggle())
       if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
       else if (this.block.expanded && !this.block.detailRef) MarkdownMessage({ source: this.block.text })
@@ -190,7 +202,7 @@ export struct ConversationContentBlock {
     else if (this.block.type === 'thinking') this.thinking()
     else if (this.block.detailRef && this.block.type === 'text') this.processNote()
     else if (this.block.type === 'image') {
-      ChatImageAttachment({ imageId: this.block.id, name: '会话图片', source: this.block.imageSource,
+      ChatImageAttachment({ imageId: this.block.id, name: this.localized($r('app.string.chat_chat_image')), source: this.block.imageSource,
         detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: 160, imageFit: ImageFit.Contain })
     } else if (this.block.text) {
       if (this.block.status === 'failed') {

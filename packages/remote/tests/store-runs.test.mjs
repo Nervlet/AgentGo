@@ -173,3 +173,17 @@ test('latest-message replacement is validated before admission and deduplicated 
  assert.equal(restarted.children.length,0);
  children[1].emit('exit',0);
 });
+
+test('recovery is a deduplicated control run with a stale-state guard and no user message', t => {
+ const {root,store}=fixture(t),{runs,children}=service(store);const first=start(runs);
+ children[0].emit('message',{type:'end',error:{code:'PROVIDER_ERROR',message:'failed'}});children[0].emit('exit',0);
+ const recoverySeq=store.snapshot('s1').latestSeq, before=store.snapshot('s1').messages;
+ const params={sessionId:'s1',requestId:'recover-1',recoverySeq,model,credential:{apiKey:'fixture-key'}};
+ assert.throws(()=>runs.start({...params,recoverySeq:0},'retry'),{code:'RECOVERY_CONFLICT'});
+ const accepted=runs.start(params,'retry');assert.equal(children[1].sent[0].prompt,'');
+ assert.equal(children[1].sent[0].replaceEntryId,undefined);assert.deepEqual(store.snapshot('s1').messages,before);
+ assert.equal(runs.start(params,'retry').runId,accepted.runId);assert.equal(children.length,2);
+ children[1].emit('message',{type:'end'});children[1].emit('exit',0);
+ const reopened=service(new EventStore(root));assert.equal(reopened.runs.start(params,'retry').duplicate,true);assert.equal(reopened.children.length,0);
+ assert.throws(()=>reopened.runs.start({...params,requestId:'new'},'continue'),{code:'RECOVERY_CONFLICT'});
+});

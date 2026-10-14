@@ -1,8 +1,15 @@
+import { localized } from '../i18n/Localization';
 import { WorkbenchIcon } from './WorkbenchIcon';
 
 /** One modal surface for creation and its nested project/location editor. */
 @Component
 export struct CreationDialog {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop title: string = '';
   @Prop dialogWidth: number = 440;
   @Prop dialogHeight: number = 520;
@@ -18,14 +25,14 @@ export struct CreationDialog {
         if (this.back) {
           Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
             .id('creation-dialog-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-            .enabled(!this.busy).accessibilityText('返回上一步').onClick(this.onDismiss)
+            .enabled(!this.busy).accessibilityText(this.localized($r('app.string.app_go_back_one_step_131'))).onClick(this.onDismiss)
         }
         Text(this.title).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (!this.back) {
           Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 20 }) }
             .id('creation-dialog-close').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-            .enabled(!this.busy).accessibilityText('关闭' + this.title).onClick(this.onDismiss)
+            .enabled(!this.busy).accessibilityText(this.localized($r('app.string.app_close_132')) + this.title).onClick(this.onDismiss)
         }
       }.width('100%').height(52).padding({ left: this.back ? 4 : 16, right: 4 })
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })

@@ -10,7 +10,7 @@ const runtimeHash = 'a'.repeat(64);
 const target = JSON.stringify([host.id,host.hostname,host.port,host.username,task.directory]);
 class AgentRemoteError extends Error { constructor(code,message){super(message);this.code=code;} }
 const normalize = value => JSON.parse(JSON.stringify(value));
-function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
+function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
   savedAccounts=[account], checkResult={valid:true,modelAvailable:true}, cachedInstallation=false, bridgeExit, bridgeError,
   capabilities=['sessions.resume'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest}={}) {
   const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[];
@@ -86,7 +86,7 @@ function harness({pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=f
     '@kit.PerformanceAnalysisKit':{hilog:{info:(_domain,_tag,_format,...values)=>timings.push(values)}},
     './AgentRpcClient':{AgentRpcClient:Rpc,AgentRemoteError},
     './AgentSessionCache':{AgentSessionCache:cacheImplementation ?? Cache}
-  },{setTimeout,clearTimeout,Date:Clock,Math});
+  },{setTimeout,clearTimeout,Date:Clock,Math,__testLocaleState:locale});
   if(foregroundBeforeConfigure!==undefined)AgentRuntime.foreground(foregroundBeforeConfigure);
   AgentRuntime.configure({});const runtime=AgentRuntime.manager();
   runtime.subscribe(view=>views.push(normalize(view)));
@@ -825,7 +825,7 @@ test('a model key returning after background or replacement cannot submit on the
 });
 
 test('all catalog models can be selected locally and sessions keep independent provider/model choices', async () => {
-  const providers = agentProviderCatalog.AGENT_PROVIDER_PROFILES.map(profile => profile.id);
+  const providers = agentProviderCatalog.agentProviderProfiles().map(profile => profile.id);
   assert.equal(providers.length, 41);
   const savedAccounts = providers.map(provider => ({ ...account, id: 'account-' + provider, provider, model: undefined }));
   const h = harness({ savedAccounts });
@@ -1533,9 +1533,9 @@ test('edited input keeps its Pi target in the outbox and restores edit acceptanc
 });
 
 test('remote continuation keeps the draft and rejects an already completed task', async () => {
- const h=harness({snapshotPatch:{status:'interrupted'}});
+ const h=harness({capabilities:['sessions.resume','runs.recover'],snapshotPatch:{status:'interrupted'}});
  await h.runtime.continueTask(task,host);
- assert.equal(h.calls.filter(call=>call.method==='run.start').length,1);
+ assert.equal(h.calls.filter(call=>call.method==='run.continue').length,1);
  assert.ok(h.views.every(view=>!view.acceptedPrompt));
  h.patchSnapshot({status:'idle'});h.runtime.disconnect(task.id);
  await assert.rejects(h.runtime.continueTask(task,host),/没有可继续/);h.runtime.detachAll();
@@ -1552,4 +1552,23 @@ test('workspace configuration updates the snapshot without changing transport id
   const opens=h.calls.filter(call=>call.method==='session.resume').length;
   await h.runtime.connect(projected,host);
   assert.equal(h.calls.filter(call=>call.method==='session.resume').length,opens);
+});
+
+test('cached authored remote errors and disconnect notices follow locale changes without replacing diagnostics', async () => {
+ const locale={language:'zh-CN'}, h=harness({locale});
+ await h.runtime.connect(task,host); h.runtime.disconnect(task.id);
+ assert.match(h.runtime.view(task.id).connectionError,/远端/);
+ locale.language='en'; assert.match(h.runtime.view(task.id).connectionError,/Remote tasks/);
+ await h.runtime.connect(task,host);
+ h.closed('Upstream 原始诊断');
+ assert.equal(h.runtime.view(task.id).connectionError,'Upstream 原始诊断');
+ locale.language='zh-CN'; assert.equal(h.runtime.view(task.id).connectionError,'Upstream 原始诊断');
+ await h.runtime.connect(task,host);
+ h.emit({sessionId:task.id,runId:'run',seq:1,type:'run.started',time:'2026-09-28',data:{prompt:'Work'}});
+ h.emit({sessionId:task.id,runId:'run',seq:2,type:'run.failed',time:'2026-09-28',data:{code:'NETWORK_ERROR',message:'无法访问模型服务，请检查地址和远端网络'}});
+ const snapshot=h.runtime.view(task.id).snapshot;
+ locale.language='en'; assert.match(h.runtime.view(task.id).error,/cannot be reached/);
+ assert.equal(h.runtime.view(task.id).snapshot,snapshot);
+ assert.equal(snapshot.lastError.message,'无法访问模型服务，请检查地址和远端网络');
+ h.runtime.detachAll();
 });

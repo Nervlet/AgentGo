@@ -92,7 +92,7 @@ int Session::openSocket() {
     addrinfo hints{}, *addresses = nullptr;
     hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(hostname_.c_str(), std::to_string(port_).c_str(), &hints, &addresses) != 0)
-        throw std::runtime_error("无法解析主机地址");
+        throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_could_not_resolve_host_address]");
     std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> owned(addresses, freeaddrinfo);
     const auto deadline = Clock::now() + std::chrono::seconds(12);
     for (auto address = addresses; address && !stopped_; address = address->ai_next) {
@@ -115,17 +115,17 @@ int Session::openSocket() {
         { std::lock_guard<std::mutex> lock(socketMutex_); close(fd); socket_ = -1; }
         if (Clock::now() >= deadline) break;
     }
-    throw std::runtime_error(stopped_ ? "连接已取消" : "连接失败或超时，请检查地址、端口和网络");
+    throw std::runtime_error(stopped_ ? "[AGENTGO_NATIVE:workspace_native_connection_cancelled]" : "[AGENTGO_NATIVE:workspace_native_connection_failed_or_timed_out_check_the_address]");
 }
 void Session::waitSocket(Clock::time_point deadline) {
-    if (stopped_) throw std::runtime_error("连接已取消");
-    if (Clock::now() >= deadline) throw std::runtime_error("SSH 操作超时，请重试");
+    if (stopped_) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_connection_cancelled]");
+    if (Clock::now() >= deadline) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_ssh_operation_timed_out_try_again]");
     int directions = libssh2_session_block_directions(session_);
     short events = ((directions & LIBSSH2_SESSION_BLOCK_INBOUND) ? POLLIN : 0) |
         ((directions & LIBSSH2_SESSION_BLOCK_OUTBOUND) ? POLLOUT : 0);
     pollfd fd{socket_, static_cast<short>(events ? events : POLLIN), 0};
-    if (poll(&fd, 1, 50) < 0 && errno != EINTR) throw std::runtime_error("网络连接已中断");
-    if (fd.revents & (POLLERR | POLLNVAL)) throw std::runtime_error("网络连接已中断");
+    if (poll(&fd, 1, 50) < 0 && errno != EINTR) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_network_connection_interrupted]");
+    if (fd.revents & (POLLERR | POLLNVAL)) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_network_connection_interrupted]");
 }
 void Session::retry(const std::function<int()>& operation, const char* failure, int seconds) {
     const auto deadline = Clock::now() + std::chrono::seconds(seconds);
@@ -163,7 +163,7 @@ void Session::requireAuthenticationConnection(int code) {
             OH_LOG_Print(LOG_APP, LOG_WARN, 0, "NervletSSH",
                 "SSH authentication transport failed: code=%{public}d", code);
 #endif
-            throw std::runtime_error("认证时连接中断或超时，请重新连接");
+            throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_connection_interrupted_or_timed_out_during_authentication_reconnect]");
         default: break;
     }
     if (code == 0) return;
@@ -172,40 +172,40 @@ void Session::requireAuthenticationConnection(int code) {
     char pending;
     const auto count = recv(socket_, &pending, 1, MSG_PEEK);
     if (count == 0 || (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
-        throw std::runtime_error("认证时连接中断，请重新连接");
+        throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_connection_interrupted_during_authentication_reconnect]");
 }
 void Session::run() {
     try {
         static std::once_flag initialized;
-        std::call_once(initialized, [] { if (libssh2_init(0)) throw std::runtime_error("SSH 初始化失败"); });
+        std::call_once(initialized, [] { if (libssh2_init(0)) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_ssh_initialization_failed]"); });
         openSocket();
         session_ = libssh2_session_init_ex(nullptr, nullptr, nullptr, this);
-        if (!session_) throw std::runtime_error("SSH 会话创建失败");
+        if (!session_) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_could_not_create_ssh_session]");
         libssh2_session_set_blocking(session_, 0);
-        retry([&] { return libssh2_session_handshake(session_, socket_); }, "SSH 握手失败，服务器可能不兼容");
+        retry([&] { return libssh2_session_handshake(session_, socket_); }, "[AGENTGO_NATIVE:workspace_native_ssh_handshake_failed_the_server_may_be_incompatible]");
         size_t keyLength = 0; int keyType = 0;
-        if (!libssh2_session_hostkey(session_, &keyLength, &keyType)) throw std::runtime_error("服务器未提供主机密钥");
+        if (!libssh2_session_hostkey(session_, &keyLength, &keyType)) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_the_server_did_not_provide_a_host_key]");
         const char* hash = libssh2_hostkey_hash(session_, LIBSSH2_HOSTKEY_HASH_SHA256);
-        if (!hash) throw std::runtime_error("无法计算主机指纹");
+        if (!hash) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_could_not_calculate_host_fingerprint]");
         {
             std::unique_lock<std::mutex> lock(mutex_);
             snapshot_.fingerprint = "SHA256:" + base64(std::string(hash, 32));
             while (snapshot_.fingerprint.back() == '=') snapshot_.fingerprint.pop_back();
             snapshot_.keyType = keyType == LIBSSH2_HOSTKEY_TYPE_ED25519 ? "Ed25519" :
                 keyType == LIBSSH2_HOSTKEY_TYPE_RSA ? "RSA" : "ECDSA";
-            snapshot_.phase = "verify"; snapshot_.message = "请确认远程机器的主机指纹";
+            snapshot_.phase = "verify"; snapshot_.message = "[AGENTGO_NATIVE:workspace_native_confirm_the_remote_host_s_fingerprint]";
             changed_.wait(lock, [&] { return stopped_ || trusted_; });
-            if (stopped_) throw std::runtime_error("连接已取消");
-            snapshot_.phase = "auth"; snapshot_.message = "等待身份认证";
+            if (stopped_) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_connection_cancelled]");
+            snapshot_.phase = "auth"; snapshot_.message = "[AGENTGO_NATIVE:workspace_native_awaiting_authentication]";
         }
         while (!stopped_) {
             std::string username, kind, secret, passphrase;
             {
                 std::unique_lock<std::mutex> lock(mutex_);
                 changed_.wait(lock, [&] { return stopped_ || credentialsReady_; });
-                if (stopped_) throw std::runtime_error("连接已取消");
+                if (stopped_) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_connection_cancelled]");
                 username = username_; kind = kind_; secret.swap(secret_); passphrase.swap(passphrase_);
-                credentialsReady_ = false; snapshot_.phase = "authenticating"; snapshot_.message = "正在认证";
+                credentialsReady_ = false; snapshot_.phase = "authenticating"; snapshot_.message = "[AGENTGO_NATIVE:workspace_native_authenticating]";
             }
             int rc = -1;
             try {
@@ -234,34 +234,34 @@ void Session::run() {
             #endif
             eraseSecret(secret); eraseSecret(passphrase); eraseSecret(keyboardSecret_);
             if (rc == 0) break;
-            phase("auth", "认证失败，请检查用户名、凭据或服务器允许的认证方式");
+            phase("auth", "[AGENTGO_NATIVE:workspace_native_authentication_failed_check_the_username_credentials_and_authentication]");
         }
-        if (stopped_) throw std::runtime_error("连接已取消");
+        if (stopped_) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_connection_cancelled]");
         if (mode_ == Mode::Forward) runForward();
         else if (mode_ == Mode::Upload) runUpload();
         else if (mode_ == Mode::Download) runDownload();
         else if (mode_ == Mode::TextFile) runTextFile();
         else { openChannel(); if (mode_ == Mode::Exec) runExec(); else runTerminal(); }
-        if (stopped_) phase("closed", "已断开");
+        if (stopped_) phase("closed", "[AGENTGO_NATIVE:workspace_native_disconnected]");
     } catch (const std::exception& error) {
-        phase(stopped_ ? "closed" : "error", stopped_ ? "已断开" : error.what());
+        phase(stopped_ ? "closed" : "error", stopped_ ? "[AGENTGO_NATIVE:workspace_native_disconnected]" : error.what());
     }
     cleanup();
 }
 void Session::openChannel() {
     auto deadline = Clock::now() + std::chrono::seconds(15);
     while (!(channel_ = libssh2_channel_open_session(session_))) {
-        if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("服务器无法打开 SSH 通道");
+        if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_the_server_could_not_open_an_ssh_channel]");
         waitSocket(deadline);
     }
 }
 void Session::runTerminal() {
     int columns, rows;
     { std::lock_guard<std::mutex> lock(mutex_); columns = columns_; rows = rows_; }
-    retry([&] { return libssh2_channel_request_pty_ex(channel_, "xterm-256color", 14, nullptr, 0, columns, rows, 0, 0); }, "服务器拒绝分配 PTY");
-    retry([&] { return libssh2_channel_shell(channel_); }, "服务器拒绝打开 Shell");
+    retry([&] { return libssh2_channel_request_pty_ex(channel_, "xterm-256color", 14, nullptr, 0, columns, rows, 0, 0); }, "[AGENTGO_NATIVE:workspace_native_the_server_refused_to_allocate_a_pty]");
+    retry([&] { return libssh2_channel_shell(channel_); }, "[AGENTGO_NATIVE:workspace_native_the_server_refused_to_open_a_shell]");
     libssh2_keepalive_config(session_, 1, 20);
-    phase("ready", "已连接");
+    phase("ready", "[AGENTGO_NATIVE:workspace_native_connected]");
     std::string pending;
     if (!target_.empty()) {
         std::string path = target_.rfind("~/", 0) == 0 ? "\"$HOME\"/" + quote(target_.substr(2)) : quote(target_);
@@ -280,12 +280,12 @@ void Session::runTerminal() {
         if (offset < pending.size()) {
             ssize_t count = libssh2_channel_write(channel_, pending.data() + offset, pending.size() - offset);
             if (count > 0) offset += count;
-            else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("终端写入失败，连接可能已断开");
+            else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_terminal_write_failed_the_connection_may_have_closed]");
             if (offset == pending.size()) { eraseSecret(pending); offset = 0; }
         }
         if (desiredColumns != columns || desiredRows != rows) {
             // A bounded retry retains the same arguments throughout EAGAIN.
-            retry([&] { return libssh2_channel_request_pty_size(channel_, desiredColumns, desiredRows); }, "终端尺寸更新失败", 5);
+            retry([&] { return libssh2_channel_request_pty_size(channel_, desiredColumns, desiredRows); }, "[AGENTGO_NATIVE:workspace_native_could_not_update_terminal_dimensions]", 5);
             columns = desiredColumns; rows = desiredRows;
         }
         bool readAny = false;
@@ -294,13 +294,13 @@ void Session::runTerminal() {
             for (int stream = 0; stream <= 1; ++stream) {
                 ssize_t count = libssh2_channel_read_ex(channel_, stream, buffer, sizeof(buffer));
                 if (count > 0) { readAny = true; std::lock_guard<std::mutex> lock(mutex_); snapshot_.output.append(buffer, count); }
-                else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("终端连接已中断");
+                else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_terminal_connection_interrupted]");
             }
         }
-        if (room && !readAny && libssh2_channel_eof(channel_)) { phase("closed", "远程 Shell 已退出"); break; }
+        if (room && !readAny && libssh2_channel_eof(channel_)) { phase("closed", "[AGENTGO_NATIVE:workspace_native_remote_shell_exited]"); break; }
         if (Clock::now() - alive > std::chrono::seconds(20)) {
             int seconds = 0;
-            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "远程机器未响应，请重新连接", 10);
+            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "[AGENTGO_NATIVE:workspace_native_the_remote_host_is_not_responding_reconnect]", 10);
             alive = Clock::now();
         }
         std::unique_lock<std::mutex> lock(mutex_);
@@ -311,9 +311,9 @@ void Session::runTerminal() {
 // A bridge uses an exec channel without PTY. EOF only closes stdin: stdout and
 // stderr remain readable until the remote command has exited and closed its side.
 void Session::runExec() {
-    retry([&] { return libssh2_channel_exec(channel_, target_.c_str()); }, "远端拒绝执行数据通道命令");
+    retry([&] { return libssh2_channel_exec(channel_, target_.c_str()); }, "[AGENTGO_NATIVE:workspace_native_the_remote_host_refused_the_data_channel_command]");
     libssh2_keepalive_config(session_, 1, 20);
-    phase("ready", "数据通道已连接");
+    phase("ready", "[AGENTGO_NATIVE:workspace_native_data_channel_connected]");
     struct Pending { std::string data; ~Pending() { eraseSecret(data); } } pending;
     size_t offset = 0;
     bool eofSent = false;
@@ -336,12 +336,12 @@ void Session::runExec() {
             if (count > 0) {
                 offset += count; writeDeadline = Clock::now() + std::chrono::seconds(30);
                 std::lock_guard<std::mutex> lock(mutex_); snapshot_.bytesTransferred += count;
-            } else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("数据通道写入失败");
-            else if (Clock::now() >= writeDeadline) throw std::runtime_error("数据通道写入超时");
+            } else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_data_channel_write_failed]");
+            else if (Clock::now() >= writeDeadline) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_data_channel_write_timed_out]");
             if (offset == pending.data.size()) { eraseSecret(pending.data); offset = 0; }
         }
         if (finish && !eofSent) {
-            retry([&] { return libssh2_channel_send_eof(channel_); }, "无法完成数据通道输入");
+            retry([&] { return libssh2_channel_send_eof(channel_); }, "[AGENTGO_NATIVE:workspace_native_could_not_finish_data_channel_input]");
             eofSent = true;
         }
         bool readAny = false;
@@ -353,20 +353,20 @@ void Session::runExec() {
                     readAny = true;
                     std::lock_guard<std::mutex> lock(mutex_);
                     (stream == 0 ? snapshot_.output : snapshot_.stderrOutput).append(buffer, count);
-                } else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("数据通道读取失败");
+                } else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_data_channel_read_failed]");
             }
         }
         if (room && !readAny && libssh2_channel_eof(channel_)) {
-            retry([&] { return libssh2_channel_close(channel_); }, "远端命令关闭超时");
-            retry([&] { return libssh2_channel_wait_closed(channel_); }, "远端命令退出状态不可用");
+            retry([&] { return libssh2_channel_close(channel_); }, "[AGENTGO_NATIVE:workspace_native_remote_command_close_timed_out]");
+            retry([&] { return libssh2_channel_wait_closed(channel_); }, "[AGENTGO_NATIVE:workspace_native_remote_command_exit_status_unavailable]");
             std::lock_guard<std::mutex> lock(mutex_);
             snapshot_.exitCode = libssh2_channel_has_exit_status(channel_) ? libssh2_channel_get_exit_status(channel_) : -1;
-            snapshot_.phase = "closed"; snapshot_.message = "远端命令已退出";
+            snapshot_.phase = "closed"; snapshot_.message = "[AGENTGO_NATIVE:workspace_native_remote_command_exited]";
             return;
         }
         if (Clock::now() - alive > std::chrono::seconds(20)) {
             int seconds = 0;
-            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "远端数据通道未响应", 10);
+            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "[AGENTGO_NATIVE:workspace_native_remote_data_channel_is_not_responding]", 10);
             alive = Clock::now();
         }
         std::unique_lock<std::mutex> lock(mutex_);
@@ -377,22 +377,22 @@ static void requireResumeFile(const LIBSSH2_SFTP_ATTRIBUTES& attributes, uint64_
     const auto required = LIBSSH2_SFTP_ATTR_SIZE | LIBSSH2_SFTP_ATTR_PERMISSIONS;
     if ((attributes.flags & required) != required || !LIBSSH2_SFTP_S_ISREG(attributes.permissions) ||
         (attributes.permissions & 07777) != static_cast<unsigned long>(permissions))
-        throw std::runtime_error("续传文件类型或权限已变化，请重新准备运行包");
+        throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_resume_file_type_or_permissions_changed_prepare_the]");
     if (attributes.filesize != offset)
-        throw std::runtime_error("续传文件大小已变化，请重新检查上传进度");
+        throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_resume_file_size_changed_check_upload_progress_again]");
 }
 void Session::runUpload() {
     if (target_.empty() || target_[0] != '/' || target_.find('\0') != std::string::npos ||
-        (permissions_ != 0600 && permissions_ != 0700)) throw std::runtime_error("上传路径或权限无效");
+        (permissions_ != 0600 && permissions_ != 0700)) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_invalid_upload_path_or_permissions]");
     auto deadline = Clock::now() + std::chrono::seconds(15);
     while (!(sftp_ = libssh2_sftp_init(session_))) {
-        if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("服务器未提供 SFTP 文件传输");
+        if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_the_server_does_not_provide_sftp_file_transfer]");
         waitSocket(deadline);
     }
     if (resumeOffset_ > 0) {
         LIBSSH2_SFTP_ATTRIBUTES attributes{};
         retry([&] { return libssh2_sftp_lstat(sftp_, target_.c_str(), &attributes); },
-            "无法检查续传文件，请重新准备运行包");
+            "[AGENTGO_NATIVE:workspace_native_could_not_check_the_resume_file_prepare_the]");
         requireResumeFile(attributes, resumeOffset_, permissions_);
     }
     deadline = Clock::now() + std::chrono::seconds(15);
@@ -402,20 +402,20 @@ void Session::runUpload() {
     while (!(upload_ = libssh2_sftp_open_ex(sftp_, target_.c_str(), target_.size(),
         flags, permissions_, LIBSSH2_SFTP_OPENFILE))) {
         if (libssh2_session_last_errno(session_) != LIBSSH2_ERROR_EAGAIN)
-            throw std::runtime_error("无法打开上传临时文件：请检查目录、权限及文件状态");
+            throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_could_not_open_the_temporary_upload_file_check]");
         waitSocket(deadline);
     }
     if (resumeOffset_ > 0) {
         // Check the opened handle again: the file may have changed since the probe/LSTAT.
         LIBSSH2_SFTP_ATTRIBUTES attributes{};
-        retry([&] { return libssh2_sftp_fstat(upload_, &attributes); }, "无法确认续传文件状态");
+        retry([&] { return libssh2_sftp_fstat(upload_, &attributes); }, "[AGENTGO_NATIVE:workspace_native_could_not_confirm_resume_file_state]");
         requireResumeFile(attributes, resumeOffset_, permissions_);
         libssh2_sftp_seek64(upload_, resumeOffset_);
         std::lock_guard<std::mutex> lock(mutex_);
         snapshot_.bytesTransferred = resumeOffset_;
     }
     libssh2_keepalive_config(session_, 1, 20);
-    phase("ready", "正在上传运行包");
+    phase("ready", "[AGENTGO_NATIVE:workspace_native_uploading_runtime_package]");
     struct Pending { std::string data; ~Pending() { eraseSecret(data); } } pending;
     size_t offset = 0;
     auto alive = Clock::now();
@@ -435,8 +435,8 @@ void Session::runUpload() {
             if (count > 0) {
                 offset += count; writeDeadline = Clock::now() + std::chrono::seconds(30);
                 std::lock_guard<std::mutex> lock(mutex_); snapshot_.bytesTransferred += count;
-            } else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("运行包上传失败，可能是空间不足或连接中断");
-            else if (Clock::now() >= writeDeadline) throw std::runtime_error("运行包上传超时");
+            } else if (count < 0 && count != LIBSSH2_ERROR_EAGAIN) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_runtime_package_upload_failed_storage_may_be_full]");
+            else if (Clock::now() >= writeDeadline) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_runtime_package_upload_timed_out]");
             if (offset == pending.data.size()) { eraseSecret(pending.data); offset = 0; }
         }
         if (finish) {
@@ -445,19 +445,19 @@ void Session::runUpload() {
                 int rc = libssh2_sftp_close_handle(upload_);
                 if (rc != LIBSSH2_ERROR_EAGAIN) upload_ = nullptr;
                 return rc;
-            }, "无法完成上传文件写入");
+            }, "[AGENTGO_NATIVE:workspace_native_could_not_finish_writing_the_uploaded_file]");
             retry([&] {
                 int rc = libssh2_sftp_shutdown(sftp_);
                 if (rc != LIBSSH2_ERROR_EAGAIN) sftp_ = nullptr;
                 return rc;
-            }, "无法完成文件传输");
+            }, "[AGENTGO_NATIVE:workspace_native_could_not_finish_file_transfer]");
             std::lock_guard<std::mutex> lock(mutex_);
-            snapshot_.exitCode = 0; snapshot_.phase = "closed"; snapshot_.message = "运行包已上传";
+            snapshot_.exitCode = 0; snapshot_.phase = "closed"; snapshot_.message = "[AGENTGO_NATIVE:workspace_native_runtime_package_uploaded]";
             return;
         }
         if (Clock::now() - alive > std::chrono::seconds(20)) {
             int seconds = 0;
-            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "文件传输连接未响应", 10);
+            retry([&] { return libssh2_keepalive_send(session_, &seconds); }, "[AGENTGO_NATIVE:workspace_native_file_transfer_connection_is_not_responding]", 10);
             alive = Clock::now();
         }
         std::unique_lock<std::mutex> lock(mutex_);

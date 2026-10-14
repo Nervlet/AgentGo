@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentResource } from '../../../core/agent/AgentProtocol';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -5,6 +6,12 @@ import { resourceItems } from '../model/ConversationResources';
 
 @Component
 export struct ComposerActions {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('onTaskChanged') taskId: string = '';
   @Prop actionsEnabled: boolean = true;
   @Prop availableWidth: number = 340;
@@ -45,7 +52,7 @@ export struct ComposerActions {
       const resources = await this.onResources();
       if (this.alive && taskId === this.taskId && generation === this.generation) this.resources = resources;
     } catch (error) {
-      if (this.alive && taskId === this.taskId && generation === this.generation) this.error = (error as Error).message || '命令加载失败，请重试';
+      if (this.alive && taskId === this.taskId && generation === this.generation) this.error = (error as Error).message || this.localized($r('app.string.chat_could_not_load_commands_try_again'));
     } finally { if (this.alive && taskId === this.taskId && generation === this.generation) this.loading = false; }
   }
   private openResources(): void { if (!this.actionsEnabled || !this.alive) return; this.menuOpen = false; this.pickerOpen = true; this.reload(); }
@@ -69,10 +76,10 @@ export struct ComposerActions {
   }
   @Builder private menu() {
     Column({ space: 2 }) {
-      this.menuItem('image', '照片与图片', '交给视觉模型识别', () => this.onAddImages())
-      this.menuItem('file', '上传文件', '文档、代码与其他文件', () => this.onAddFiles())
+      this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')), this.localized($r('app.string.chat_analyze_with_a_vision_model')), () => this.onAddImages())
+      this.menuItem('file', this.localized($r('app.string.chat_upload_file')), this.localized($r('app.string.chat_documents_code_and_other_files')), () => this.onAddFiles())
       Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ left: 8, right: 8, top: 3, bottom: 3 })
-      this.menuItem('command', 'Skills 与快捷命令', '来自当前机器与项目', () => this.openResources())
+      this.menuItem('command', this.localized($r('app.string.chat_skills_and_commands')), this.localized($r('app.string.chat_from_the_current_host_and_project')), () => this.openResources())
     }.width('100%').padding(5).borderRadius(ComponentMetrics.popupRadius).backgroundColor($r('app.color.component_surface'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
       .shadow({ radius: 20, color: $r('app.color.component_shadow'), offsetY: 6 })
@@ -102,38 +109,38 @@ export struct ComposerActions {
         WorkbenchIcon({ name: 'plus', iconSize: 16, color: $r('app.color.text_muted') })
       }.width('100%').padding({ top: 10, bottom: 10, left: 6, right: 6 }).alignItems(VerticalAlign.Top)
     }.width('100%').constraintSize({ minHeight: 76 }).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-      .enabled(this.actionsEnabled).accessibilityText(item.name + '，' + item.description + '，填入 ' + item.command)
+      .enabled(this.actionsEnabled).accessibilityText(this.localized($r('app.string.chat_insert_command_label'), item.name, item.description, item.command))
       .onClick(() => this.choose(item))
   }
   @Builder private picker() {
     Column({ space: 8 }) {
       Row() {
-        Text('Skills 与快捷命令').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text($r('app.string.chat_skills_and_commands')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'close', iconSize: 18 }) }
           .width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-          .accessibilityText('关闭命令选择').onClick(() => this.pickerOpen = false)
+          .accessibilityText(this.localized($r('app.string.chat_close_command_picker'))).onClick(() => this.pickerOpen = false)
       }.width('100%')
       List({ scroller: this.scroller, space: 8 }) {
         ListItem() {
           Column({ space: 8 }) {
-            Text('选择命令填入草稿，编辑后发送。').fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+            Text($r('app.string.chat_choose_a_command_to_insert_into_your_draft_then_edit_and_send_it')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
             Row({ space: 6 }) {
               WorkbenchIcon({ name: 'search', iconSize: 17, color: $r('app.color.text_muted') })
-              TextInput({ text: this.query, placeholder: '搜索名称或用途' }).layoutWeight(1).height(44).fontSize(13)
+              TextInput({ text: this.query, placeholder: this.localized($r('app.string.chat_search_name_or_purpose')) }).layoutWeight(1).height(44).fontSize(13)
                 .padding({ left: 0, right: 4 }).fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_muted'))
                 .backgroundColor(Color.Transparent).onChange((value: string) => this.query = value)
             }.width('100%').padding({ left: 10, right: 4 }).borderRadius(ComponentMetrics.controlRadius)
               .border({ width: 0.5, color: $r('app.color.component_border') }).backgroundColor($r('app.color.component_inset'))
             Scroll() {
-              Row({ space: 2 }) { this.filter('all', '全部'); this.filter('skill', 'Skills'); this.filter('prompt', '快捷命令') }
+              Row({ space: 2 }) { this.filter('all', this.localized($r('app.string.chat_all'))); this.filter('skill', 'Skills'); this.filter('prompt', this.localized($r('app.string.chat_commands'))) }
                 .padding(2).backgroundColor($r('app.color.component_inset')).borderRadius(ComponentMetrics.controlRadius + 2)
             }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
           }.width('100%')
         }
         if (this.loading) {
           ListItem() {
-            Row({ space: 8 }) { LoadingProgress().width(18).height(18); Text('读取当前项目资源…').fontSize(12).fontColor($r('app.color.text_secondary')) }
+            Row({ space: 8 }) { LoadingProgress().width(18).height(18); Text($r('app.string.chat_loading_project_resources')).fontSize(12).fontColor($r('app.color.text_secondary')) }
               .width('100%').height(112).justifyContent(FlexAlign.Center)
           }
         } else if (this.error) {
@@ -141,7 +148,7 @@ export struct ComposerActions {
             Column({ space: 12 }) {
               Text(this.error).fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
                 .maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
-              Button('重新加载', { type: ButtonType.Normal, stateEffect: false }).height(44).padding({ left: 18, right: 18 })
+              Button(this.localized($r('app.string.chat_reload')), { type: ButtonType.Normal, stateEffect: false }).height(44).padding({ left: 18, right: 18 })
                 .fontSize(12).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.component_highlight')).borderRadius(ComponentMetrics.controlRadius).onClick(() => this.reload())
             }.width('100%').padding({ top: 16, bottom: 16 })
           }
@@ -149,9 +156,9 @@ export struct ComposerActions {
           ListItem() {
             Column({ space: 8 }) {
               WorkbenchIcon({ name: 'command', iconSize: 28, color: $r('app.color.text_muted') })
-              Text(this.resources.length ? '没有匹配的命令' : '当前机器与项目还没有可用资源').fontSize(13).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+              Text(this.resources.length ? this.localized($r('app.string.chat_no_matching_commands')) : this.localized($r('app.string.chat_no_resources_available_for_this_host_and_project_yet'))).fontSize(13).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
               if (!this.resources.length) {
-                Text('支持项目 .pi/skills 与 .pi/prompts，以及 Pi 的个人资源目录。').fontSize(12).lineHeight(18)
+                Text($r('app.string.chat_supports_project_pi_skills_and_pi_prompts_and_pi_s_personal_resou')).fontSize(12).lineHeight(18)
                   .fontColor($r('app.color.text_muted')).textAlign(TextAlign.Center)
               }
             }.width('100%').padding({ top: 22, bottom: 22 })
@@ -161,10 +168,10 @@ export struct ComposerActions {
         }
         ListItem() {
           Row() {
-            Text('来自当前机器与项目').fontSize(12).fontColor($r('app.color.text_muted')).layoutWeight(1)
+            Text($r('app.string.chat_from_the_current_host_and_project')).fontSize(12).fontColor($r('app.color.text_muted')).layoutWeight(1)
             Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'refresh', iconSize: 16, color: $r('app.color.text_secondary') }) }
               .width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius).enabled(!this.loading)
-              .accessibilityText('刷新资源列表').onClick(() => this.reload())
+              .accessibilityText(this.localized($r('app.string.chat_refresh_resources'))).onClick(() => this.reload())
           }.width('100%')
         }
       }.width('100%').constraintSize({ maxHeight: this.bodyHeight() }).scrollBar(BarState.Auto)
@@ -178,7 +185,7 @@ export struct ComposerActions {
         .backgroundColor(this.menuOpen ? $r('app.color.component_highlight') : $r('app.color.component_chip'))
         .border({ width: 0.5, color: $r('app.color.component_border') })
     }.id('composer-add-attachment').width(44).height(44).padding(0).borderRadius(ComponentMetrics.controlRadius)
-      .backgroundColor(Color.Transparent).enabled(this.actionsEnabled).accessibilityText('添加图片、文件或快捷命令')
+      .backgroundColor(Color.Transparent).enabled(this.actionsEnabled).accessibilityText(this.localized($r('app.string.chat_add_images_files_or_commands')))
       .onClick(() => { this.onBeforeOpen(); this.menuOpen = !this.menuOpen; })
       .bindPopup(this.menuOpen, { builder: this.menu, placement: Placement.Top, width: this.menuWidth(), popupColor: Color.Transparent,
         enableArrow: false, radius: ComponentMetrics.popupRadius, targetSpace: 8, autoCancel: true, focusable: true,

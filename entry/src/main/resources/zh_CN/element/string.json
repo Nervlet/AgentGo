@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "task_card_name",
+      "value": "任务状态"
+    },
+    {
+      "name": "task_card_description",
+      "value": "查看 AgentGo 最近同步的任务状态，点击打开任务"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "将你主动输入的语音转为任务草稿"
+    },
+    {
+      "name": "module_desc",
+      "value": "AgentGo SSH and remote agent workbench"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "AgentGo main ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "AgentGo"
+    },
+    {
+      "name": "task_card_recent_name",
+      "value": "最近会话"
+    },
+    {
+      "name": "task_card_pinned_name",
+      "value": "已置顶"
+    },
+    {
+      "name": "agent_recovery_invalid_request",
+      "value": "恢复请求缺少有效的会话位置。"
+    },
+    {
+      "name": "agent_recovery_state_changed",
+      "value": "会话状态已变化，请刷新后重试。"
+    },
+    {
+      "name": "agent_recovery_context_missing",
+      "value": "无法定位中断的回复，请刷新会话。"
+    },
+    {
+      "name": "agent_recovery_unavailable",
+      "value": "当前会话没有可恢复的模型请求。"
+    }
+  ]
+}

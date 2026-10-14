@@ -397,3 +397,21 @@ test('phone bridge replaces a turn before publishing its new input and never res
  assert.equal(contexts.length,2);assert.ok(!JSON.stringify(contexts.at(-1)).includes('old request'));assert.ok(!JSON.stringify(contexts.at(-1)).includes('answer-1'));
  await run('edit','new request',{replaceEntryId:entryId});assert.equal(contexts.length,2);
 });
+
+test('manual recovery survives a background pause with one user input and one recovery operation', {timeout:10000}, async()=>{
+ let runtime, finish, started, attempt=0;const packets=[];const began=new Promise(resolve=>started=resolve);
+ runtime=createPhoneRuntime(packet=>{packets.push(packet);if(packet.type?.startsWith('run.'))finish(packet);}, {models:{getModel:()=>model,streamSimple:(_m,ctx,options)=>{
+  attempt++;assert.equal(ctx.messages.filter(m=>m.role==='user').length,1);
+  if(attempt===1)return stream(answer([{type:'text',text:'Failed partial'}],'error'));
+  if(attempt>2)return stream(answer([{type:'text',text:'Recovered answer'}]));
+  const s=new AssistantMessageEventStream();options.signal.addEventListener('abort',()=>{const m=answer([],'aborted');s.push({type:'error',reason:'aborted',error:m});s.end(m);},{once:true});started();return s;
+ }}});
+ const first=new Promise(resolve=>finish=resolve);runtime.receive({...scope,kind:'start',requestId:'original',prompt:'Only user input',selection:{provider:'test',modelId:'fake'}});
+ assert.equal((await first).type,'run.failed');await tick();
+ const revision=JSON.parse(packets.filter(p=>p.kind==='projection').at(-1).context).history.revision;
+ const recovery={...scope,runId:'recovery-run',kind:'start',requestId:'recover',recovery:'retry',recoveryRevision:revision,prompt:'',selection:{provider:'test',modelId:'fake'}};
+ const paused=new Promise(resolve=>finish=resolve);runtime.receive(recovery);await began;runtime.receive({...recovery,kind:'pause'});assert.equal((await paused).type,'run.paused');await tick();
+ const done=new Promise(resolve=>finish=resolve);runtime.receive({...recovery,runId:'resumed',resume:true});assert.equal((await done).type,'run.completed');await tick();
+ assert.equal(attempt,3);assert.equal(projected(packets).filter(m=>m.role==='user').length,1);
+ const duplicated=new Promise(resolve=>finish=resolve);runtime.receive({...recovery,runId:'duplicate'});assert.equal((await duplicated).type,'run.completed');assert.equal(attempt,3);
+});

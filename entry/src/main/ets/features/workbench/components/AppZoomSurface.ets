@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { scaledAppZoom } from '../../../core/settings/AppZoom';
 import { AppZoomRuntime } from '../../../app/AppZoomRuntime';
 import { PinchTouchTracker } from '../../../shared/model/PinchTracker';
@@ -7,6 +8,12 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 /** A stable wrapper: changing window scale must not recreate navigation, drafts or SSH panes. */
 @Component
 export struct AppZoomSurface {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @BuilderParam content: () => void;
   onViewportChanged: (width: number, height: number) => void = (_width: number, _height: number): void => {};
   @Prop @Watch('onEnabledChanged') scalingEnabled: boolean = true;
@@ -88,7 +95,7 @@ export struct AppZoomSurface {
     try {
       AppZoomRuntime.preview(this.previewPercent);
       this.pending = true; return true;
-    } catch (_) { this.error = '界面缩放暂时无法调整，请在外观设置中重试。'; return false; }
+    } catch (_) { this.error = this.localized($r('app.string.workspace_interface_scaling_is_temporarily_unavailable_try_again_in')); return false; }
     finally { this.applying = false; }
   }
   private finishPinch(): void {
@@ -102,14 +109,14 @@ export struct AppZoomSurface {
     try {
       AppZoomRuntime.commitPreview();
       this.pending = false; this.error = '';
-    } catch (_) { this.error = '界面缩放未能保存，当前预览已保留。'; }
+    } catch (_) { this.error = this.localized($r('app.string.workspace_could_not_save_interface_scaling_your_preview_is')); }
   }
 
   build() {
     Stack({ alignContent: Alignment.Top }) {
       this.content()
       if (this.pinching) {
-        Text('界面缩放 ' + this.previewPercent + '%').fontSize('13vp').fontColor($r('app.color.text_primary'))
+        Text(this.localized($r('app.string.workspace_interface_scale_percent'), this.previewPercent)).fontSize('13vp').fontColor($r('app.color.text_primary'))
           .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd,
             top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
           .backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius)
@@ -119,7 +126,7 @@ export struct AppZoomSurface {
         Column({ space: ComponentMetrics.spaceXs }) {
           Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
           if (this.pending) {
-            Button('重试保存').id('app-zoom-save-retry').height(ComponentMetrics.touchSize)
+            Button($r('app.string.workspace_retry_save')).id('app-zoom-save-retry').height(ComponentMetrics.touchSize)
               .onClick(() => this.savePreview())
           }
         }.padding(ComponentMetrics.spaceMd).constraintSize({ maxWidth: '90%' })

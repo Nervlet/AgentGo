@@ -1,9 +1,16 @@
+import { localized } from '../i18n/Localization';
 import { ComponentMetrics } from '../model/ComponentMetrics';
 import { WorkbenchIcon } from './WorkbenchIcon';
 
 /** One input surface owns both the editable text and its trailing action. */
 @Component
 export struct FormField {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop fieldId: string = '';
   @Prop @Watch('resetVisibility') identity: string = '';
   @Prop label: string = '';
@@ -49,7 +56,7 @@ export struct FormField {
             WorkbenchIcon({ name: this.revealed ? 'eye-off' : 'eye', iconSize: ComponentMetrics.iconAction })
           }.id(this.fieldId + '-visibility').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
             .padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-            .accessibilityText(this.revealed ? '隐藏 ' + this.label : '显示 ' + this.label)
+            .accessibilityText(this.revealed ? this.localized($r('app.string.app_hide_field'), this.label) : this.localized($r('app.string.app_show_field'), this.label))
             .enabled(this.editable).onClick(() => { this.revealed = !this.revealed; })
         }
       }.width('100%').padding(1).borderRadius(ComponentMetrics.controlRadius)

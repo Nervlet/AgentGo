@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
@@ -19,6 +20,13 @@ interface CodexHostsDraft { selectedHosts: string[]; savedHosts: string[]; }
 
 @Component
 export struct CodexAccountPanel {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private loginLabel(): string { this.appLanguageRevision; return codexLoginLabel(this.login); }
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('flowChanged') publicApi: boolean = false;
   @Prop @Watch('accountsChanged') accounts: AgentAccountInfo[] = [];
   @Prop hosts: HostProfile[] = [];
@@ -105,14 +113,14 @@ export struct CodexAccountPanel {
   }
   private timeRemaining(): string {
     const minutes = Math.max(0, Math.ceil((this.login.expiresAt - this.now) / 60000));
-    return minutes > 0 ? '验证码约 ' + minutes + ' 分钟后过期' : '验证码已过期，请重新登录';
+    return minutes > 0 ? this.localized($r('app.string.settings_verification_expiry'), minutes) : this.localized($r('app.string.settings_verification_code_expired_sign_in_again_302'));
   }
   private async beginLogin(): Promise<void> {
     if (this.busy || codexLoginPending(this.login)) return;
     this.error = ''; this.notice = ''; this.loggingOut = false;
     try { this.observeLogin(this.publicApi ? await AgentAccountRuntime.beginChatGptLogin() : await AgentAccountRuntime.beginCodexLogin());
       if (this.publicApi && this.login.status === 'pending') await this.openBrowser(); }
-    catch (_) { if (this.active) this.error = '暂时无法开始登录，请检查网络后重试。'; }
+    catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_cannot_start_sign_in_check_the_network_and_retry_303')); }
   }
   private cancelLogin(): void {
     if (this.publicApi) AgentAccountRuntime.cancelChatGptLogin(); else AgentAccountRuntime.cancelCodexLogin();
@@ -122,15 +130,15 @@ export struct CodexAccountPanel {
     if (!this.codeAvailable()) return;
     try {
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.login.userCode));
-      if (this.active) { this.notice = '验证码已复制'; this.error = ''; }
-    } catch (_) { if (this.active) this.error = '复制失败，请重试或手动输入验证码。'; }
+      if (this.active) { this.notice = this.localized($r('app.string.settings_verification_code_copied_304')); this.error = ''; }
+    } catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_could_not_copy_try_again_or_enter_the_verification_code_manually_305')); }
   }
   private async openBrowser(): Promise<void> {
     if ((this.publicApi ? this.login.status !== 'pending' : !this.codeAvailable())) return;
     const uri = this.publicApi && this.login.verificationUri.startsWith('https://auth.openai.com/api/accounts/authorize?') ? this.login.verificationUri : officialCodexVerificationUri(this.login.verificationUri);
-    if (!uri) { this.error = '授权页面地址无效，请取消后重新登录。'; return; }
+    if (!uri) { this.error = this.localized($r('app.string.settings_invalid_authorization_url_cancel_and_sign_in_again_306')); return; }
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(uri); }
-    catch (_) { if (this.active) this.error = '无法打开系统浏览器，请重试。'; }
+    catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_could_not_open_the_system_browser_try_again_307')); }
   }
   private toggleHost(host: HostProfile): void {
     if (this.busy || !this.account() || host.removed) return;
@@ -147,9 +155,9 @@ export struct CodexAccountPanel {
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
       if (!this.active) return;
       this.savedHosts = (saved.oauth?.allowedHostIds ?? []).slice(); this.selectedHosts = this.savedHosts.slice();
-      this.externalChanged = false; this.notice = this.savedHosts.length ? '已保存，可在所选机器的会话中使用。' : '已保存，仅手机全局会话可用。';
+      this.externalChanged = false; this.notice = this.savedHosts.length ? this.localized($r('app.string.settings_saved_available_in_sessions_on_the_selected_machines_308')) : this.localized($r('app.string.settings_saved_available_only_in_global_sessions_on_your_phone_309'));
       this.onChanged();
-    } catch (_) { if (this.active) this.error = '机器授权未能保存，请重试。原有授权保持不变。'; }
+    } catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_could_not_save_machine_authorization_try_again_existing_authoriza_310')); }
     finally { this.busy = false; this.reportEditorState(); }
   }
   private async logout(): Promise<void> {
@@ -161,8 +169,8 @@ export struct CodexAccountPanel {
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
       if (!this.active) return;
       this.savedHosts = []; this.selectedHosts = []; this.externalChanged = false; this.loggingOut = false;
-      this.notice = '已退出 ChatGPT'; this.onDeleted(account.id); this.onChanged();
-    } catch (_) { if (this.active) this.error = '退出登录未完成，请重试。'; }
+      this.notice = this.localized($r('app.string.settings_signed_out_of_chatgpt_311')); this.onDeleted(account.id); this.onChanged();
+    } catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_sign_out_incomplete_try_again_312')); }
     finally { this.busy = false; this.reportEditorState(); }
   }
   @Builder private action(label: string, icon: string, id: string, action: () => void, primary: boolean = false) {
@@ -170,16 +178,16 @@ export struct CodexAccountPanel {
   }
   @Builder private chatGptLogin() {
     Column({ space: ComponentMetrics.spaceMd }) {
-      Text(this.login.message || '通过 OpenAI 官方授权使用 ChatGPT 计划中的可用模型。')
+      Text(this.login.message || this.localized($r('app.string.settings_use_models_included_in_your_chatgpt_plan_through_official_openai__313')))
         .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
         .fontColor(this.login.status === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
       if (codexLoginPending(this.login)) {
-        if (this.login.status === 'pending') this.action('返回授权页面', 'link', 'chatgpt-open-browser', () => { this.openBrowser(); }, true)
+        if (this.login.status === 'pending') this.action(this.localized($r('app.string.settings_return_to_authorization_page_314')), 'link', 'chatgpt-open-browser', () => { this.openBrowser(); }, true)
         else LoadingProgress().width(ComponentMetrics.iconAction).height(ComponentMetrics.iconAction)
-        this.action('取消登录', '', 'chatgpt-cancel-login', () => this.cancelLogin())
+        this.action(this.localized($r('app.string.settings_cancel_sign_in_315')), '', 'chatgpt-cancel-login', () => this.cancelLogin())
       } else {
         if (this.accounts.some((item: AgentAccountInfo) => item.provider === 'openai' && item.authType !== 'oauth'))
-          Text('登录成功后，此 OpenAI 服务会改用 ChatGPT 授权。')
+          Text(this.localized($r('app.string.settings_after_sign_in_this_openai_service_will_use_chatgpt_authorization_316')))
             .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
         this.action('Continue with ChatGPT', 'link', 'chatgpt-begin-login', () => { this.beginLogin(); }, true)
       }
@@ -190,37 +198,37 @@ export struct CodexAccountPanel {
       if (codexLoginPending(this.login)) {
         Row({ space: ComponentMetrics.spaceSm }) {
           LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline)
-          Text(codexLoginLabel(this.login)).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text(this.loginLabel()).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         }
         if (this.login.status === 'pending') {
-          Text('在官方页面输入验证码，完成后这里会自动更新。')
+          Text(this.localized($r('app.string.settings_enter_the_code_on_the_official_page_this_screen_will_update_autom_317')))
             .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
           Row({ space: ComponentMetrics.spaceSm }) {
             Text(this.login.userCode).id('codex-user-code').fontFamily('monospace').fontSize(26).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
             Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: ComponentMetrics.iconAction }) }
               .id('codex-copy-code').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-              .accessibilityText('复制验证码').enabled(this.codeAvailable()).onClick(() => this.copyCode())
+              .accessibilityText(this.localized($r('app.string.settings_copy_code_318'))).enabled(this.codeAvailable()).onClick(() => this.copyCode())
           }.padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceXs, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
             .borderRadius(ComponentMetrics.controlRadius).width('100%').backgroundColor($r('app.color.component_inset'))
           Text(this.timeRemaining()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
           Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
-            FormAction({ label: '打开官方授权页', icon: 'link', actionId: 'codex-open-browser', primary: true,
+            FormAction({ label: this.localized($r('app.string.settings_open_official_authorization_page_319')), icon: 'link', actionId: 'codex-open-browser', primary: true,
               available: this.codeAvailable(), onAction: (): void => { this.openBrowser(); } })
-            this.action('取消登录', '', 'codex-cancel-login', () => this.cancelLogin())
+            this.action(this.localized($r('app.string.settings_cancel_sign_in_315')), '', 'codex-cancel-login', () => this.cancelLogin())
           }
         } else {
-          Text(this.login.status === 'completing' ? '授权已确认，正在安全保存账号。' : '正在连接 OpenAI，请稍候。')
+          Text(this.login.status === 'completing' ? this.localized($r('app.string.settings_authorization_confirmed_saving_your_account_securely_320')) : this.localized($r('app.string.settings_connecting_to_openai_please_wait_321')))
             .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
-          this.action('取消登录', '', 'codex-cancel-login', () => this.cancelLogin())
+          this.action(this.localized($r('app.string.settings_cancel_sign_in_315')), '', 'codex-cancel-login', () => this.cancelLogin())
         }
       } else {
-        Text('使用 ChatGPT 账号登录，无需 API Key。')
+        Text(this.localized($r('app.string.settings_sign_in_with_your_chatgpt_account_no_api_key_required_322')))
           .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
         if (this.login.status !== 'idle' && this.login.status !== 'success') {
           FormFeedback({ error: true, message: this.login.message || codexLoginLabel(this.login) })
         }
-        this.action(this.login.status === 'idle' || this.login.status === 'success' ? '登录 ChatGPT' : '重新登录', 'link', 'codex-begin-login', () => this.beginLogin(), true)
+        this.action(this.login.status === 'idle' || this.login.status === 'success' ? this.localized($r('app.string.settings_sign_in_to_chatgpt_323')) : this.localized($r('app.string.settings_sign_in_again_324')), 'link', 'codex-begin-login', () => this.beginLogin(), true)
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -239,59 +247,59 @@ export struct CodexAccountPanel {
           .backgroundColor(this.selectedHosts.includes(host.id) ? this.accent : Color.Transparent)
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight }).padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
     }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-      .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? '，已选择' : '，未选择'))
+      .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? this.localized($r('app.string.settings_selected_325')) : this.localized($r('app.string.settings_not_selected_326'))))
       .enabled(!this.busy).onClick(() => this.toggleHost(host))
     Divider().strokeWidth(0.5).color($r('app.color.component_border'))
   }
   @Builder private accountCard() {
-    FormFeedback({ message: '已登录 ChatGPT' })
+    FormFeedback({ message: this.localized($r('app.string.settings_signed_in_to_chatgpt_3')) })
     Column({ space: ComponentMetrics.spaceSm }) {
-      Text('使用范围').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text('勾选允许使用此账号的远程机器，修改后保存。')
+      Text(this.localized($r('app.string.settings_usage_scope_327'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text(this.localized($r('app.string.settings_select_remote_machines_allowed_to_use_this_account_then_save_328')))
         .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
       Column() {
         Row({ space: ComponentMetrics.spaceMd }) {
           WorkbenchIcon({ name: 'phone', iconSize: ComponentMetrics.iconAction })
-          Text('手机全局会话').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          Text('已可用').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.settings_global_sessions_on_phone_329'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text(this.localized($r('app.string.settings_available_330'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
         }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight })
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         ForEach(this.availableHosts(), (host: HostProfile) => { this.hostRow(host) }, (host: HostProfile) => host.id)
       }.width('100%')
       if (this.availableHosts().length === 0) {
-        Text('在「SSH 连接」中添加机器后，可在此授权。')
+        Text(this.localized($r('app.string.settings_add_machines_in_ssh_connections_to_authorize_them_here_331')))
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
     if (this.externalChanged) {
-      FormFeedback({ error: true, message: '授权已在其他位置更改。当前选择已保留，请重新载入后再修改。' })
-      this.action('重新载入授权', 'refresh', 'codex-reload-hosts', () => this.discardChanges())
+      FormFeedback({ error: true, message: this.localized($r('app.string.settings_authorization_changed_elsewhere_your_selection_is_preserved_reloa_332')) })
+      this.action(this.localized($r('app.string.settings_reload_authorization_333')), 'refresh', 'codex-reload-hosts', () => this.discardChanges())
     } else {
-      FormAction({ actionId: 'codex-save-hosts', label: this.busy && !this.loggingOut ? '正在保存' : '保存使用范围', primary: true,
+      FormAction({ actionId: 'codex-save-hosts', label: this.busy && !this.loggingOut ? this.localized($r('app.string.settings_saving_169')) : this.localized($r('app.string.settings_save_usage_scope_334')), primary: true,
         available: this.dirty() && !this.externalChanged && !this.busy,
         busy: this.busy && !this.loggingOut, onAction: (): void => { this.saveHosts(); } })
     }
   }
   @Builder private help() {
     Column({ space: ComponentMetrics.spaceSm }) {
-      FormAction({ label: '账号授权说明', quiet: true, icon: this.helpExpanded ? 'chevron-down' : 'chevron-right',
+      FormAction({ label: this.localized($r('app.string.settings_account_authorization_335')), quiet: true, icon: this.helpExpanded ? 'chevron-down' : 'chevron-right',
         actionId: 'codex-account-help', onAction: (): void => { this.helpExpanded = !this.helpExpanded; } })
       if (this.helpExpanded) {
-        Text('可用模型与额度由 ChatGPT 账号决定。凭据加密保存在手机，使用远端会话时经 SSH 交给获准机器。新增机器默认不授权。')
+        Text(this.localized($r('app.string.settings_available_models_and_quota_depend_on_your_chatgpt_account_credent_336')))
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private logoutActions() {
-    FormAction({ label: '退出 ChatGPT 登录', actionId: 'codex-logout', quiet: true, destructive: true,
+    FormAction({ label: this.localized($r('app.string.settings_sign_out_of_chatgpt_337')), actionId: 'codex-logout', quiet: true, destructive: true,
       available: !this.busy, onAction: (): void => { this.loggingOut = !this.loggingOut; } })
     if (this.loggingOut) {
       Column({ space: ComponentMetrics.spaceSm }) {
-        Text('从 AgentGo 移除此授权；已启动的远端任务可能继续运行。')
+        Text(this.localized($r('app.string.settings_remove_this_authorization_from_agentgo_remote_tasks_already_start_338')))
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
-          this.action('取消', '', 'codex-keep-account', () => { this.loggingOut = false; })
-          FormAction({ label: this.busy ? '正在退出' : '确认退出', actionId: 'codex-confirm-logout', destructive: true,
+          this.action(this.localized($r('app.string.settings_cancel_180')), '', 'codex-keep-account', () => { this.loggingOut = false; })
+          FormAction({ label: this.busy ? this.localized($r('app.string.settings_signing_out_339')) : this.localized($r('app.string.settings_confirm_sign_out_340')), actionId: 'codex-confirm-logout', destructive: true,
             available: !this.busy, busy: this.busy, onAction: (): void => { this.logout(); } })
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
@@ -303,7 +311,7 @@ export struct CodexAccountPanel {
         if (this.publicApi && (!this.account() || codexLoginPending(this.login) || this.login.status === 'error')) this.chatGptLogin()
         else if (this.account()) this.accountCard()
         else this.loginCard()
-        if (this.publicApi && this.account() && !codexLoginPending(this.login) && this.login.status !== 'error') this.action('重新授权', 'refresh', 'chatgpt-reauthorize', () => { this.beginLogin(); })
+        if (this.publicApi && this.account() && !codexLoginPending(this.login) && this.login.status !== 'error') this.action(this.localized($r('app.string.settings_authorize_again_341')), 'refresh', 'chatgpt-reauthorize', () => { this.beginLogin(); })
         if (this.error) FormFeedback({ message: this.error, error: true }).id('codex-error')
         if (this.notice) FormFeedback({ message: this.notice }).id('codex-notice')
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))

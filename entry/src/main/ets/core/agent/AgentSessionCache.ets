@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -6,7 +7,7 @@ import { AgentProvider, defaultAgentBaseUrl, normalizeAgentAccountBaseUrl, norma
   validAgentProvider, validAgentThinkingLevel } from './AgentAccount';
 export interface PendingAgentRun { replaceEntryId?: string; preserveDraft?: boolean; requestId: string; prompt: string; accountId: string; model: AgentModel; target: string; images?: AgentImageInput[]; }
 export interface PendingAgentControl {
-  requestId: string; kind: 'queue' | 'compact' | 'integrate' | 'revert'; target: string; runId?: string; prompt: string; mode?: AgentQueueMode; images?: AgentImageInput[];
+  requestId: string; kind: 'queue' | 'compact' | 'integrate' | 'revert' | 'continue' | 'retry'; recoverySeq?: number; target: string; runId?: string; prompt: string; mode?: AgentQueueMode; images?: AgentImageInput[];
 }
 export interface PendingAgentFork { sourceSessionId: string; messageId: string; target: string; }
 export interface AgentLocalSession { taskId: string; accountId: string; modelId?: string; thinkingLevel?: string; enabled: boolean; pending?: PendingAgentRun; control?: PendingAgentControl; fork?: PendingAgentFork; forkDraft?: string; }
@@ -44,9 +45,10 @@ export class AgentSessionCache {
     if (record.thinkingLevel !== undefined && !validAgentThinkingLevel(record.thinkingLevel)) return false;
     if (record.forkDraft !== undefined && (typeof record.forkDraft !== 'string' || record.forkDraft.length > 128000)) return false;
     const control = record.control;
-    if (control !== undefined && (!control || !['queue', 'compact', 'integrate', 'revert'].includes(control.kind) ||
+    if (control !== undefined && (!control || !['queue', 'compact', 'integrate', 'revert', 'continue', 'retry'].includes(control.kind) ||
       typeof control.requestId !== 'string' || !control.requestId || control.requestId.length > 160 ||
       /[\u0000-\u0020\u007f]/.test(control.requestId) || !this.validTarget(control.target) ||
+      (['continue', 'retry'].includes(control.kind) && (!Number.isSafeInteger(control.recoverySeq) || (control.recoverySeq ?? -1) < 0)) ||
       typeof control.prompt !== 'string' || control.prompt.length > 128000 || !this.validImages(control.images) ||
       (control.kind !== 'queue' && !!control.images?.length) ||
       (control.kind === 'queue' && (!control.prompt.trim() || !['steer', 'followUp'].includes(control.mode ?? '') ||
@@ -78,12 +80,12 @@ export class AgentSessionCache {
   load(): void {
     if (this.loaded) return;
     if (fileIo.accessSync(this.path)) {
-      if (fileIo.statSync(this.path).size > 4 * 1024 * 1024) throw new Error('Agent 本地记录过大');
+      if (fileIo.statSync(this.path).size > 4 * 1024 * 1024) throw new Error(localized($r('app.string.agent_local_agent_records_are_too_large_241')));
       const records = JSON.parse(fileIo.readTextSync(this.path)) as AgentLocalSession[];
       const ids: Set<string> = new Set<string>();
-      if (!Array.isArray(records) || records.length > 2000) throw new Error('Agent 本地记录损坏，原文件已保留');
+      if (!Array.isArray(records) || records.length > 2000) throw new Error(localized($r('app.string.agent_local_agent_records_are_damaged_the_original_file_is_242')));
       for (const record of records) {
-        if (!this.valid(record) || ids.has(record.taskId)) throw new Error('Agent 本地记录损坏或含不支持的模型供应商，原文件已保留');
+        if (!this.valid(record) || ids.has(record.taskId)) throw new Error(localized($r('app.string.agent_local_agent_records_are_damaged_or_contain_unsupported_model_243')));
         ids.add(record.taskId);
       }
       // Only public routing/outbox fields may enter memory or be written back.
@@ -103,7 +105,7 @@ export class AgentSessionCache {
         modelId: record.pending.model.modelId, thinkingLevel: record.pending.model.thinkingLevel, baseUrl: record.pending.model.baseUrl,
         config: normalizeAgentProviderConfig(record.pending.model.provider as AgentProvider, record.pending.model.config) } };
     const control: PendingAgentControl | undefined = record.control ? { requestId: record.control.requestId, kind: record.control.kind,
-      target: record.control.target, runId: record.control.runId, prompt: record.control.prompt, mode: record.control.mode, images: this.copyImages(record.control.images) } : undefined;
+      recoverySeq: record.control.recoverySeq, target: record.control.target, runId: record.control.runId, prompt: record.control.prompt, mode: record.control.mode, images: this.copyImages(record.control.images) } : undefined;
     const fork: PendingAgentFork | undefined = record.fork ? { sourceSessionId: record.fork.sourceSessionId,
       messageId: record.fork.messageId, target: record.fork.target } : undefined;
     return { taskId: record.taskId, accountId: record.accountId, modelId: record.modelId, thinkingLevel: record.thinkingLevel,
@@ -111,29 +113,29 @@ export class AgentSessionCache {
   }
   put(record: AgentLocalSession): void {
     this.load();
-    if (!this.valid(record)) throw new Error('Agent 本地发送记录无效');
+    if (!this.valid(record)) throw new Error(localized($r('app.string.agent_invalid_local_agent_send_record_244')));
     const next = this.records.filter((item: AgentLocalSession) => item.taskId !== record.taskId)
       .map((item: AgentLocalSession) => this.copy(item)).concat([this.copy(record)]);
     this.write(next);
   }
   remove(taskId: string): void {
     this.load();
-    if (typeof taskId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(taskId)) throw new Error('Agent 本地会话标识无效');
+    if (typeof taskId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(taskId)) throw new Error(localized($r('app.string.agent_invalid_local_agent_session_id_245')));
     const next = this.records.filter((item: AgentLocalSession) => item.taskId !== taskId)
       .map((item: AgentLocalSession) => this.copy(item));
     if (next.length === this.records.length) return;
     this.write(next);
   }
   private write(next: AgentLocalSession[]): void {
-    if (next.length > 2000) throw new Error('Agent 本地会话数量已达上限');
+    if (next.length > 2000) throw new Error(localized($r('app.string.agent_maximum_number_of_local_agent_sessions_reached_246')));
     const bytes = new util.TextEncoder().encodeInto(JSON.stringify(next));
-    if (bytes.length > 4 * 1024 * 1024) throw new Error('Agent 本地记录空间已满');
+    if (bytes.length > 4 * 1024 * 1024) throw new Error(localized($r('app.string.agent_local_agent_storage_is_full_247')));
     const file = fileIo.openSync(this.path + '.tmp', fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
     try {
       let offset = 0;
       while (offset < bytes.length) {
         const count = fileIo.writeSync(file.fd, bytes.slice(offset).buffer);
-        if (count <= 0) throw new Error('Agent 发送记录未保存'); offset += count;
+        if (count <= 0) throw new Error(localized($r('app.string.agent_agent_send_record_was_not_saved_248'))); offset += count;
       }
       fileIo.fsyncSync(file.fd);
     } finally { fileIo.closeSync(file); }

@@ -1,5 +1,6 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { projectEntries, plain } from './durable-projection.mjs';
+import { findSubmission, isRecoveryRequest, publicRequestId } from './durable-requests.mjs';
 
 export const HISTORY_PAGE_SIZE = 40;
 const visible = entry => (entry.model ?? []).some(message => ['user', 'assistant'].includes(message.role));
@@ -34,7 +35,7 @@ export function createDurableHistory(root, storage, cache = {}) {
       try { cache.turns = await cache.turnsLoading; } finally { cache.turnsLoading = undefined; }
     }
     if (requestId) {
-      const latest = await storage.submissionByRequest(root.id, requestId, context);
+      const latest = await findSubmission(storage, root.id, requestId, context);
       if (latest?.entry) {
         let lo = 0, hi = cache.turns.length;
         while (lo < hi) { const mid = (lo + hi) >>> 1; if (cache.turns[mid].entry < latest.entry) lo = mid + 1; else hi = mid; }
@@ -50,7 +51,7 @@ export function createDurableHistory(root, storage, cache = {}) {
       let lo = 0, hi = turns.length;
       while (lo < hi) { const mid = (lo + hi) >>> 1; if (turns[mid].entry <= id) lo = mid + 1; else hi = mid; }
       const turn = turns[lo - 1];
-      message.runId = turn?.requestId || 'durable-run-' + (turn?.entry ?? id);
+      message.runId = publicRequestId(turn?.requestId) || 'durable-run-' + (turn?.entry ?? id);
       for (const block of message.content ?? []) {
         const slot = live?.tools?.find(tool => tool.callId === block.toolCallId);
         if (block.type === 'toolCall' && slot && slot.status !== 'done') {
@@ -130,7 +131,7 @@ export function createDurableHistory(root, storage, cache = {}) {
     if (!Number.isSafeInteger(offset) || offset < 0) throw Error('会话导航位置无效');
     await loadTurns(requestId);
     const latest = revision === undefined ? await end() : numeric(revision);
-    const anchors = [], ids = cache.turns.flatMap(turn => [turn.entry, turn.answer].filter(id => id && id <= latest));
+    const anchors = [], ids = cache.turns.flatMap(turn => [...(isRecoveryRequest(turn.requestId) ? [] : [turn.entry]), turn.answer].filter(id => id && id <= latest));
     for (const id of ids.slice(offset, offset + 400)) {
       if (!anchorsById.has(id)) {
         const stored = await storage.entry(root.id, id, context);
@@ -155,5 +156,5 @@ export function createDurableHistory(root, storage, cache = {}) {
     const nextOffset=Math.min(block.data.length,offset+limit);
     return {detailRef,field,text:block.data.slice(offset,nextOffset),mimeType:block.mimeType,nextOffset,hasMore:nextOffset<block.data.length};
   }
-  return { page, delta, navigation, detail, async latestSubmission() { await loadTurns(); const last = cache.turns.at(-1); return last ? storage.submission(last.id, context) : undefined; } };
+  return { page, delta, navigation, detail, track: loadTurns, async latestSubmission() { await loadTurns(); const last = cache.turns.at(-1); return last ? storage.submission(last.id, context) : undefined; } };
 }

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { util, url } from '@kit.ArkTS';
 import { HuksCredentialCipher } from '../credentials/HuksCredentialCipher';
@@ -15,7 +16,7 @@ export function validateMcpUrl(value: string): string {
     if (text.length > 2048 || !['https:', 'http:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash || /[\u0000-\u0020\\]/.test(text))
       throw new Error('invalid');
     return parsed.toString();
-  } catch (_) { throw new Error('请输入完整的 MCP HTTP 地址，不包含用户名、令牌、查询参数或片段'); }
+  } catch (_) { throw new Error(localized($r('app.string.settings_core_enter_a_complete_mcp_http_url_without_a_username_token_query_61'))); }
 
 }
 export function publicMcpServer(value: McpServerSecret): McpServerInfo {
@@ -33,16 +34,16 @@ export class McpService {
     this.cipher = new HuksCredentialCipher(new DeviceCredentialStorage(context));
   }
   static configure(context: common.UIAbilityContext): void { if (!McpService.current) McpService.current = new McpService(context); }
-  static manager(): McpService { if (!McpService.current) throw new Error('MCP 服务尚未就绪'); return McpService.current; }
+  static manager(): McpService { if (!McpService.current) throw new Error(localized($r('app.string.settings_core_mcp_service_is_not_ready_44'))); return McpService.current; }
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return (): void => { this.listeners.delete(listener); }; }
   private async read(): Promise<McpServerSecret[]> {
     const raw = readSettingsFile(this.path, 1024000); if (!raw) return [];
     const record = JSON.parse(raw) as CredentialRecord;
-    if (record.info?.id !== 'mcp-servers') throw new Error('MCP 配置无法读取');
+    if (record.info?.id !== 'mcp-servers') throw new Error(localized($r('app.string.settings_core_cannot_read_mcp_configuration_62')));
     const result = JSON.parse(await this.cipher.open(record)) as McpServerSecret[];
-    if (!Array.isArray(result) || result.length > 16) throw new Error('MCP 配置无效');
+    if (!Array.isArray(result) || result.length > 16) throw new Error(localized($r('app.string.settings_core_invalid_mcp_configuration_63')));
     result.forEach((server: McpServerSecret) => {
-      if (!/^mcp-[a-f0-9-]{8,40}$/.test(server.id) || !server.name || typeof server.token !== 'string' || typeof server.enabled !== 'boolean' || !server.revision) throw new Error('MCP 配置无效');
+      if (!/^mcp-[a-f0-9-]{8,40}$/.test(server.id) || !server.name || typeof server.token !== 'string' || typeof server.enabled !== 'boolean' || !server.revision) throw new Error(localized($r('app.string.settings_core_invalid_mcp_configuration_63')));
       validateMcpUrl(server.url);
     });
     return result;
@@ -52,13 +53,13 @@ export class McpService {
   async savedToken(id: string, revision: string): Promise<string> {
     await this.queue.catch(() => {});
     const server = (await this.read()).find((item: McpServerSecret): boolean => item.id === id);
-    if (!server || server.revision !== revision) throw new Error('配置已变更，请重新打开');
+    if (!server || server.revision !== revision) throw new Error(localized($r('app.string.settings_core_configuration_changed_reopen_it_64')));
     return server.token;
   }
   async connection(id: string): Promise<McpServerSecret> {
     await this.queue.catch(() => {});
     const server = (await this.read()).find((item: McpServerSecret) => item.id === id && item.enabled);
-    if (!server) throw new Error('MCP 服务已关闭或移除'); return server;
+    if (!server) throw new Error(localized($r('app.string.settings_core_mcp_service_disabled_or_removed_65'))); return server;
   }
   private change(operation: (servers: McpServerSecret[]) => McpServerSecret[]): Promise<McpServerInfo[]> {
     const running = this.queue.catch(() => {}).then(async (): Promise<McpServerInfo[]> => {
@@ -73,14 +74,14 @@ export class McpService {
   }
   save(draft: McpServerDraft): Promise<McpServerInfo> {
     const name = draft.name.trim(); const url = validateMcpUrl(draft.url);
-    if (!name || name.length > 60 || /[\r\n\u0000]/.test(name)) throw new Error('名称须为 1–60 个字符');
-    if (draft.token !== undefined && (draft.token.length > 16000 || /[\r\n\u0000]/.test(draft.token))) throw new Error('访问令牌格式无效');
+    if (!name || name.length > 60 || /[\r\n\u0000]/.test(name)) throw new Error(localized($r('app.string.settings_core_name_must_contain_1_60_characters_66')));
+    if (draft.token !== undefined && (draft.token.length > 16000 || /[\r\n\u0000]/.test(draft.token))) throw new Error(localized($r('app.string.settings_core_invalid_access_token_format_67')));
     const id = draft.id ?? 'mcp-' + util.generateRandomUUID();
     return this.change((servers: McpServerSecret[]): McpServerSecret[] => {
       const existing = draft.id ? servers.find((item: McpServerSecret) => item.id === draft.id) : undefined;
-      if (draft.id && (!existing || existing.revision !== draft.revision)) throw new Error('配置已变更，请重新打开后修改');
-      if (existing?.token && existing.url !== url && !draft.token && !draft.clearToken) throw new Error('更换地址时，请重新填写或清除访问令牌');
-      if (!existing && servers.length >= 16) throw new Error('最多保存 16 个 MCP 服务');
+      if (draft.id && (!existing || existing.revision !== draft.revision)) throw new Error(localized($r('app.string.settings_core_configuration_changed_reopen_before_editing_68')));
+      if (existing?.token && existing.url !== url && !draft.token && !draft.clearToken) throw new Error(localized($r('app.string.settings_core_enter_or_clear_the_access_token_when_changing_the_url_69')));
+      if (!existing && servers.length >= 16) throw new Error(localized($r('app.string.settings_core_save_up_to_16_mcp_services_70')));
       const server: McpServerSecret = { id, name, url, enabled: draft.enabled,
         token: draft.clearToken ? '' : draft.token?.trim() || existing?.token || '', revision: util.generateRandomUUID() };
       return existing ? servers.map((item: McpServerSecret) => item.id === existing.id ? server : item) : servers.concat([server]);
@@ -89,7 +90,7 @@ export class McpService {
   remove(id: string, revision: string): Promise<void> {
     return this.change((servers: McpServerSecret[]): McpServerSecret[] => {
       const found = servers.find((server: McpServerSecret) => server.id === id);
-      if (!found || found.revision !== revision) throw new Error('配置已变更，请重新打开');
+      if (!found || found.revision !== revision) throw new Error(localized($r('app.string.settings_core_configuration_changed_reopen_it_64')));
       return servers.filter((server: McpServerSecret) => server.id !== id);
     }).then((): void => {});
   }

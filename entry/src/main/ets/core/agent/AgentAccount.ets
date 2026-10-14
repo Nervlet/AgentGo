@@ -1,4 +1,5 @@
-import { AGENT_PROVIDER_PROFILES, AgentProviderModel, AgentProviderConfigKey } from './AgentProviderCatalog';
+import { localized } from '../../shared/i18n/Localization';
+import { agentProviderProfiles, AgentProviderModel, AgentProviderConfigKey } from './AgentProviderCatalog';
 import { AgentModelConfig, AgentCredential } from './AgentProtocol';
 
 export type AgentProvider = "deepseek" | "moonshotai-cn" | "kimi-coding" | "minimax-cn" | "zai-coding-cn" | "qwen-token-plan-cn" | "xiaomi" | "xiaomi-token-plan-cn" | "ant-ling" | "amazon-bedrock" | "anthropic" | "azure" | "baseten" | "cerebras" | "cloudflare-ai-gateway" | "cloudflare-workers-ai" | "fireworks" | "github-copilot" | "google" | "google-vertex" | "groq" | "huggingface" | "minimax" | "mistral" | "moonshotai" | "nvidia" | "openai" | "openai-codex" | "opencode-go" | "opencode" | "openrouter" | "qwen-token-plan" | "qwen-token-plan-individual" | "radius" | "together" | "vercel-ai-gateway" | "xai" | "xiaomi-token-plan-ams" | "xiaomi-token-plan-sgp" | "zai";
@@ -36,19 +37,19 @@ export interface AgentAccountStorage {
 }
 
 export function agentProviderLabel(provider: AgentProvider): string {
-  return AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.label ?? '未知供应商';
+  return agentProviderProfiles().find((item) => item.id === provider)?.label ?? localized($r('app.string.agent_unknown_provider_0'));
 }
 
 export function defaultAgentBaseUrl(provider: AgentProvider): string {
-  return AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.baseUrl ?? '';
+  return agentProviderProfiles().find((item) => item.id === provider)?.baseUrl ?? '';
 }
 
 export function defaultAgentModel(provider: AgentProvider): string {
-  return AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.defaultModel ?? '';
+  return agentProviderProfiles().find((item) => item.id === provider)?.defaultModel ?? '';
 }
 
 export function agentProviderModels(provider: AgentProvider): AgentProviderModel[] {
-  return AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.models ?? [];
+  return agentProviderProfiles().find((item) => item.id === provider)?.models ?? [];
 }
 
 export function agentAccountModels(account: AgentAccountInfo): AgentProviderModel[] {
@@ -58,23 +59,23 @@ export function agentAccountModels(account: AgentAccountInfo): AgentProviderMode
 }
 
 export function agentProviderHint(provider: AgentProvider): string {
-  return AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.keyHint ?? '请选择有效的模型供应商';
+  return agentProviderProfiles().find((item) => item.id === provider)?.keyHint ?? localized($r('app.string.agent_select_a_valid_model_provider_1'));
 }
 
 export function agentSupportsValidation(provider: AgentProvider): boolean {
-  return AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.validationSupported ?? false;
+  return agentProviderProfiles().find((item) => item.id === provider)?.validationSupported ?? false;
 }
 
 export function agentValidationLabel(account: AgentAccountInfo): string {
-  if (!validAgentProvider(account.provider)) return '供应商无效';
-  if (account.authType === 'oauth') return account.oauth && account.oauth.expiresAt > Date.now() ? '已登录 · 自动续期' : '已登录 · 待刷新';
-  if (account.validation === 'verified') return '模型列表验证通过';
-  if (account.validation === 'failed') return '验证未通过';
-  return '已保存 · 未验证';
+  if (!validAgentProvider(account.provider)) return localized($r('app.string.agent_invalid_provider_2'));
+  if (account.authType === 'oauth') return account.oauth && account.oauth.expiresAt > Date.now() ? localized($r('app.string.agent_signed_in_auto_renewal_3')) : localized($r('app.string.agent_signed_in_refresh_pending_4'));
+  if (account.validation === 'verified') return localized($r('app.string.agent_model_list_verified_5'));
+  if (account.validation === 'failed') return localized($r('app.string.agent_verification_failed_6'));
+  return localized($r('app.string.agent_saved_not_verified_7'));
 }
 
 export function validAgentProvider(provider: string): boolean {
-  return AGENT_PROVIDER_PROFILES.some((item) => item.id === provider);
+  return agentProviderProfiles().some((item) => item.id === provider);
 }
 
 /** Reject credentials in URLs. Plain HTTP is reserved for loopback services on the SSH host. */
@@ -82,12 +83,12 @@ export function normalizeAgentBaseUrl(value: string): string {
   const normalized = value.trim().replace(/\/+$/, '');
   const match = /^(https?):\/\/(\[[a-fA-F0-9:]+\]|[a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?(\/[^\s?#]*)?$/.exec(normalized);
   if (!match || normalized.length > 2048 || /[\\\u0000-\u0020\u007f]/.test(normalized)) {
-    throw new Error('服务地址需为完整 URL，且不能包含账号、Key、查询参数或片段');
+    throw new Error(localized($r('app.string.agent_enter_a_complete_service_url_without_credentials_api_keys_8')));
   }
   const host = match[2].toLowerCase();
-  if (match[3] && (Number(match[3]) < 1 || Number(match[3]) > 65535)) throw new Error('服务地址的端口无效');
+  if (match[3] && (Number(match[3]) < 1 || Number(match[3]) > 65535)) throw new Error(localized($r('app.string.agent_invalid_service_port_9')));
   if (match[1] !== 'https' && host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]') {
-    throw new Error('模型服务请使用 HTTPS；HTTP 仅支持远端机器的本地回环地址');
+    throw new Error(localized($r('app.string.agent_use_https_for_model_services_http_is_only_supported_10')));
   }
   return normalized;
 }
@@ -114,35 +115,35 @@ export function withAgentConfigValue(config: AgentProviderConfig | undefined, ke
 }
 export function defaultAgentProviderConfig(provider: AgentProvider): AgentProviderConfig {
   let config: AgentProviderConfig = {};
-  const profile = AGENT_PROVIDER_PROFILES.find((item) => item.id === provider);
+  const profile = agentProviderProfiles().find((item) => item.id === provider);
   for (const field of profile?.configFields ?? []) if (field.defaultValue) config = withAgentConfigValue(config, field.key, field.defaultValue);
   return config;
 }
 export function normalizeAgentProviderConfig(provider: AgentProvider, config: AgentProviderConfig | undefined): AgentProviderConfig | undefined {
-  const profile = AGENT_PROVIDER_PROFILES.find((item) => item.id === provider);
-  if (!profile) throw new Error('请选择有效的模型供应商');
-  if (config !== undefined && (!config || typeof config !== 'object' || Array.isArray(config))) throw new Error('模型服务配置无效');
+  const profile = agentProviderProfiles().find((item) => item.id === provider);
+  if (!profile) throw new Error(localized($r('app.string.agent_select_a_valid_model_provider_1')));
+  if (config !== undefined && (!config || typeof config !== 'object' || Array.isArray(config))) throw new Error(localized($r('app.string.agent_invalid_model_service_configuration_11')));
   const keys: AgentProviderConfigKey[] = ['region', 'azureDeployment', 'azureApiVersion', 'cloudflareAccountId', 'cloudflareGatewayId'];
   let normalized: AgentProviderConfig = {};
   let populated: boolean = false;
   for (const key of keys) {
     const raw = agentConfigValue(config, key);
-    if (typeof raw !== 'string') throw new Error('模型服务配置无效');
+    if (typeof raw !== 'string') throw new Error(localized($r('app.string.agent_invalid_model_service_configuration_11')));
     const field = profile.configFields.find((item) => item.key === key);
-    if (!field) { if (raw) throw new Error('此供应商不支持所填配置字段'); continue; }
+    if (!field) { if (raw) throw new Error(localized($r('app.string.agent_this_provider_does_not_support_the_supplied_configuration_fields_12'))); continue; }
     const value = raw.trim() || field.defaultValue;
-    if (!value && field.required) throw new Error('请填写' + field.label);
+    if (!value && field.required) throw new Error(localized($r('app.string.agent_enter_field'), field.label));
     if (!value) continue;
     const valid = key === 'cloudflareAccountId' ? /^[a-fA-F0-9]{32}$/.test(value) :
       key === 'region' ? /^[a-z]{2}(?:-[a-z0-9]+)+-\d+$/.test(value) : /^[a-zA-Z0-9._-]{1,200}$/.test(value);
-    if (!valid) throw new Error(field.label + '格式无效');
+    if (!valid) throw new Error(localized($r('app.string.agent_invalid_field_format'), field.label));
     normalized = withAgentConfigValue(normalized, key, value); populated = true;
   }
   return populated ? normalized : undefined;
 }
 export function normalizeAgentAccountBaseUrl(provider: AgentProvider, value: string): string {
   if (value.trim()) return normalizeAgentBaseUrl(value);
-  if (AGENT_PROVIDER_PROFILES.find((item) => item.id === provider)?.baseUrlRequired) throw new Error('请填写模型服务资源端点');
+  if (agentProviderProfiles().find((item) => item.id === provider)?.baseUrlRequired) throw new Error(localized($r('app.string.agent_enter_the_model_service_resource_endpoint_15')));
   return '';
 }
 export function agentCanKeepKey(input: AgentAccountInput, saved: AgentAccountInfo | undefined): boolean {
@@ -200,14 +201,14 @@ export function agentSessionModelId(account: AgentAccountInfo, selected: string 
 export const AGENT_THINKING_LEVELS: string[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export function validAgentThinkingLevel(level: string): boolean { return AGENT_THINKING_LEVELS.includes(level); }
 export function agentThinkingLabel(level: string): string {
-  if (level === 'off') return '关闭';
-  if (level === 'minimal') return '极低';
-  if (level === 'low') return '低';
-  if (level === 'medium') return '中';
-  if (level === 'high') return '高';
-  if (level === 'xhigh') return '极高';
-  if (level === 'max') return '最高';
-  return '默认';
+  if (level === 'off') return localized($r('app.string.agent_off_16'));
+  if (level === 'minimal') return localized($r('app.string.agent_minimal_17'));
+  if (level === 'low') return localized($r('app.string.agent_low_18'));
+  if (level === 'medium') return localized($r('app.string.agent_medium_19'));
+  if (level === 'high') return localized($r('app.string.agent_high_20'));
+  if (level === 'xhigh') return localized($r('app.string.agent_very_high_21'));
+  if (level === 'max') return localized($r('app.string.agent_maximum_22'));
+  return localized($r('app.string.agent_default_23'));
 }
 export function agentThinkingLevels(provider: AgentProvider, modelId: string): string[] {
   return agentProviderModels(provider).find((model: AgentProviderModel) => model.id === modelId)?.thinkingLevels ?? [];

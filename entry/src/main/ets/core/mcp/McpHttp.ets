@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { util } from '@kit.ArkTS';
 import { LocalAgentPacket, LocalAgentCommand } from '../agent/local/LocalAgentProtocol';
@@ -11,7 +12,7 @@ export class McpHttp {
   cancelRun(runId: string): void { Array.from(this.transfers.keys()).forEach((id: string) => { if (id.startsWith(runId + '-http-mcp-')) this.cancel(id); }); }
   async request(packet: LocalAgentPacket, send: (command: LocalAgentCommand) => void, allowed: () => boolean): Promise<void> {
     const id = packet.id ?? ''; const runId = packet.runId ?? ''; const taskId = packet.taskId ?? '';
-    if (!id.startsWith(runId + '-http-mcp-') || this.transfers.has(id) || this.transfers.size >= 12 || !packet.serverId) throw new Error('MCP 请求无效');
+    if (!id.startsWith(runId + '-http-mcp-') || this.transfers.has(id) || this.transfers.size >= 12 || !packet.serverId) throw new Error(localized($r('app.string.settings_core_invalid_mcp_request_55')));
     const session = rcp.createSession(); this.transfers.set(id, session);
     const active = (): boolean => this.transfers.get(id) === session && allowed();
     let lease: NetworkProxyLease | undefined;
@@ -19,7 +20,7 @@ export class McpHttp {
       const server = await McpService.manager().connection(packet.serverId);
       if (!active()) return;
       if (packet.url !== server.url || packet.expectedRevision !== server.revision || !['POST', 'GET', 'DELETE'].includes(packet.method ?? '') || (packet.body?.length ?? 0) > 1024 * 1024)
-        throw new Error('MCP 配置已变更或请求地址不匹配，请重新发起任务');
+        throw new Error(localized($r('app.string.settings_core_mcp_configuration_changed_or_the_request_url_does_not_match__56')));
       const headers: Record<string, string> = {};
       const supplied = packet.headers ?? {};
       Object.keys(supplied).forEach((name: string) => {
@@ -50,7 +51,7 @@ export class McpHttp {
           },
           onDataReceive: (data: ArrayBuffer): void => {
             if (!active()) return; total += data.byteLength;
-            if (total > 2 * 1024 * 1024) { this.cancel(id); send({ kind: 'http.error', taskId, runId, id, error: 'MCP 响应超过 2 MB，请缩小查询范围' }); return; }
+            if (total > 2 * 1024 * 1024) { this.cancel(id); send({ kind: 'http.error', taskId, runId, id, error: localized($r('app.string.settings_core_mcp_response_exceeds_2_mb_narrow_the_query_57')) }); return; }
             // Do not expose redirects or authentication error bodies, which may echo credentials.
             if (status >= 300) return;
             const encoded = base64.encodeToStringSync(new Uint8Array(data));
@@ -61,10 +62,10 @@ export class McpHttp {
       }));
       if (!active()) return;
       status = response.statusCode;
-      if (status >= 300 && status !== 405) throw new Error(status === 401 || status === 403 ? 'MCP 授权失败，请在 MCP 设置中检查访问令牌' : 'MCP 服务返回 HTTP ' + status);
+      if (status >= 300 && status !== 405) throw new Error(status === 401 || status === 403 ? localized($r('app.string.settings_core_mcp_authorization_failed_check_the_access_token_in_mcp_setti_58')) : localized($r('app.string.settings_mcp_http_status'), status));
       start(true); send({ kind: 'http.end', taskId, runId, id });
     } catch (error) {
-      if (active()) send({ kind: 'http.error', taskId, runId, id, error: (error as Error).message.startsWith('MCP') ? (error as Error).message : 'MCP 连接失败，请检查服务地址和网络' });
+      if (active()) send({ kind: 'http.error', taskId, runId, id, error: (error as Error).message.startsWith('MCP') ? (error as Error).message : localized($r('app.string.settings_core_mcp_connection_failed_check_the_service_url_and_network_60')) });
     } finally { lease?.release(); if (this.transfers.get(id) === session) { this.transfers.delete(id); session.close(); } }
   }
 }

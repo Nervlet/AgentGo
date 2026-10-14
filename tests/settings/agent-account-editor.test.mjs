@@ -2,7 +2,7 @@ import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
@@ -52,7 +52,7 @@ function harness(initial = []) {
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, codexLoginStatus: () => ({ status: 'idle', verificationUri: '', userCode: '', expiresAt: 0, message: '', accountId: '' }), subscribe: () => () => {}, subscribeCodexLogin: () => () => {}, store: () => store, newId: () => 'new-' + ++nextId } }
   };
   const result = { exports: {} };
-  runInNewContext(compiled, { exports: result.exports, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
+  runEts(compiled, { exports: result.exports, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const page = new result.exports.AgentAccountsPage();
@@ -104,7 +104,7 @@ test('native OAuth requests select the matching login form and defer until foreg
 
 
 test('all providers open clean default forms without a name or a separate account creation step', () => {
-  for (const profile of catalog.AGENT_PROVIDER_PROFILES.filter(item => item.id !== 'openai-codex')) {
+  for (const profile of catalog.agentProviderProfiles().filter(item => item.id !== 'openai-codex')) {
     const { page } = harness(); page.open(profile.id);
     assert.equal(page.provider, profile.id);
     assert.equal(page.baseUrl, profile.baseUrl); assert.equal('model' in page.input(), false);
@@ -195,7 +195,7 @@ test('existing configuration editing preserves its ID and keeps the encrypted ke
 });
 
 test('unsupported and dirty forms cannot invoke a verification request', async () => {
-  for (const profile of catalog.AGENT_PROVIDER_PROFILES.filter(item => item.id !== 'openai-codex')) {
+  for (const profile of catalog.agentProviderProfiles().filter(item => item.id !== 'openai-codex')) {
     const saved = account(profile.id), { page, calls } = harness([saved]); page.open(saved.provider);
     page.baseUrl += '/unsaved'; await page.verify(); assert.equal(calls.verifies.length, 0);
     page.discardDraft(); await page.verify();
@@ -298,7 +298,7 @@ test('configured landing and searchable add catalog preserve drafts without a th
   const { page, calls } = harness([account('deepseek'), account('openai')]);
   assert.deepEqual(new Set(Array.from(page.displayedProfiles(), item => item.id)), new Set(['deepseek', 'openai']));
   page.openCatalog(); assert.equal(page.page, 'catalog'); assert.equal(page.editorStatus().dirty, false);
-  assert.equal(page.displayedProfiles().length, catalog.AGENT_PROVIDER_PROFILES.filter(item => item.id !== 'openai-codex').length);
+  assert.equal(page.displayedProfiles().length, catalog.agentProviderProfiles().filter(item => item.id !== 'openai-codex').length);
   page.search = 'moonshot';
   assert.ok(page.displayedProfiles().length > 0); assert.ok(page.displayedProfiles().every(item => item.id.includes('moonshot')));
   page.tryLeave(31, ''); assert.deepEqual(calls.leaveAllowed, [31]);

@@ -118,3 +118,56 @@ test('manual card refresh reports connected, disconnected and stopped-app states
   removed = true; const updateCount = updates.length; release(); await pending; assert.equal(updates.length, updateCount);
   TaskSurfaceRuntime.dispose();
 });
+
+test('language refresh republishes existing task cards without changing live work or user titles', async () => {
+  const locale = { language: 'zh-CN' }, globals = { __testLocaleState: locale };
+  const localizedModel = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets', {}, globals);
+  const localizedSurfaces = loadEts('entry/src/main/ets/core/application/TaskSurfaceModels.ets', {
+    '../workspace/WorkbenchModels': localizedModel,
+    '../workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets', {}, globals)
+  }, globals);
+  const manual = { ...localizedModel.newGlobalTask(), id: 'manual', title: '新会话', titleSource: 'manual', pinned: true,
+    draft: 'Keep this exact 草稿', status: 'running', messages: [{ id: 'u', role: 'user', text: 'Actual user content', time: '' }] };
+  const placeholder = { ...localizedModel.newGlobalTask(), id: 'placeholder', messages: [{ id: 'u2', role: 'user', text: 'Next task', time: '' }] };
+  const state = { ...localizedModel.emptyWorkbench(), tasks: [manual, placeholder],
+    selectedTaskId: manual.id, projectNavigation: { recentTaskIds: [manual.id, placeholder.id] } };
+  const originalState = plain(state), storage = new Map(), timers = new Map(), remote = new Set(), local = new Set(), updates = [];
+  let sequence = 0, saved = localizedSurfaces.emptyTaskSurface(), subscriptions = 0;
+  class Store {
+    read() { return saved; } write(value) { saved = value; } forms() { return ['11', '22']; }
+    formSettings(id) { return { formId: id, dimension: 3, list: id === '11' ? 'recent' : 'pinned', temporary: false }; }
+  }
+  const manager = listeners => ({ subscribe(fn) { subscriptions++; listeners.add(fn); }, unsubscribe(fn) { listeners.delete(fn); },
+    refreshStatus() { assert.fail('locale refresh must not read or reconnect remote sessions'); },
+    send() { assert.fail('locale refresh must not send tasks'); } });
+  const { TaskSurfaceRuntime } = loadEts('entry/src/main/ets/app/TaskSurfaceRuntime.ets', {
+    '@kit.FormKit': { formBindingData: { createFormBindingData: value => plain(value) },
+      formProvider: { updateForm: async (id, value) => updates.push([id, value.card]) } },
+    '@kit.PerformanceAnalysisKit': { hilog: { warn() {}, info() {} } },
+    '../core/agent/AgentRuntime': { AgentRuntime: { manager: () => manager(remote) } },
+    '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { manager: () => manager(local) } },
+    '../core/application/TaskSurfaceStore': { TaskSurfaceStore: Store }, '../core/application/TaskSurfaceModels': localizedSurfaces
+  }, { ...globals, AppStorage: { setOrCreate: (key, value) => storage.set(key, value), get: key => storage.get(key) },
+    setTimeout: fn => { timers.set(++sequence, fn); return sequence; }, clearTimeout: id => timers.delete(id),
+    setInterval: () => ++sequence, clearInterval() {} });
+  const flush = async () => {
+    for (const [id, fn] of [...timers]) if (timers.delete(id)) fn();
+    for (let count = 0; count < 10; count++) await Promise.resolve();
+  };
+  TaskSurfaceRuntime.configure({ filesDir: '/unused' }, { isReady: () => true, snapshot: () => state, subscribe: () => () => {} });
+  const view = { taskId: manual.id, connected: true, busy: false, sshState: { phase: 'ready' }, error: '',
+    snapshot: { status: 'running', activeRunId: 'run', messages: [{ role: 'assistant', runId: 'run', content: [{ type: 'thinking', text: 'Internal reasoning' }] }] } };
+  [...local][0](view); await flush(); await flush();
+  assert.equal(saved.primary.label, '思考中');
+  const listeners = [...local];
+  locale.language = 'en'; TaskSurfaceRuntime.languageChanged(); await flush();
+  assert.equal(saved.primary.state, 'thinking'); assert.equal(saved.primary.label, 'Thinking');
+  assert.equal(saved.primary.title, '新会话', 'manual title equal to a default remains user content');
+  assert.equal(saved.items.find(item => item.taskId === placeholder.id).title, 'New session');
+  assert.equal(updates.at(-2)[1].primary.label, 'Thinking');
+  assert.equal(updates.at(-1)[1].primary.title, '新会话');
+  assert.deepEqual(plain(state), originalState);
+  assert.equal(subscriptions, 2); assert.deepEqual([...local], listeners);
+  assert.equal(remote.size, 1); assert.equal(local.size, 1);
+  TaskSurfaceRuntime.dispose();
+});

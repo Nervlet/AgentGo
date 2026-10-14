@@ -25,7 +25,7 @@ test('wide overview opens connections once; folding preserves the chosen categor
   const root = ['overview']; assert.equal(nav.adaptSettingsPages(root, 390), root);
   const wide = nav.adaptSettingsPages(root, 940); assert.deepEqual(plain(wide), ['overview', 'connections']);
   assert.equal(nav.adaptSettingsPages(wide, 390), wide);
-  for (const route of [['overview', 'connections', 'host'], ['overview', 'credentials'], ['overview', 'agents'], ['overview', 'task-cards'], ['overview', 'connections', 'host', 'credentials']]) {
+  for (const route of [['overview', 'general'], ['overview', 'connections', 'host'], ['overview', 'credentials'], ['overview', 'agents'], ['overview', 'task-cards'], ['overview', 'connections', 'host', 'credentials']]) {
     assert.equal(nav.adaptSettingsPages(route, 390), route);
     assert.equal(nav.adaptSettingsPages(route, 940), route);
   }
@@ -35,7 +35,7 @@ test('primary navigation replaces the category stack and selecting the current c
   const editor = ['overview', 'connections', 'host'];
   assert.equal(nav.settingsCategory(editor), 'connections');
   assert.equal(nav.selectSettingsCategory(editor, 'connections'), editor);
-  for (const category of ['credentials', 'terminal', 'about', 'feedback', 'agents', 'task-cards']) {
+  for (const category of ['general', 'credentials', 'terminal', 'about', 'feedback', 'agents', 'task-cards']) {
     const next = nav.selectSettingsCategory(editor, category);
     assert.deepEqual(plain(next), ['overview', category]);
     assert.equal(nav.settingsCategory(next), category);
@@ -56,7 +56,7 @@ test('back returns from details, exits wide root settings, and preserves compact
 });
 
 test('archives are a workspace destination rather than a settings category', () => {
-  assert.equal(nav.SETTINGS_GROUPS.flatMap(g => g.items).some(i => i.category === 'archives'), false);
+  assert.equal(nav.settingsGroups().flatMap(g => g.items).some(i => i.category === 'archives'), false);
 });
 
 const observed = { Observed: value => value };
@@ -106,4 +106,19 @@ test('network plugin detail keeps its category and returns to the catalog across
   assert.equal(nav.selectSettingsCategory(pages,'plugins'),pages);
   assert.deepEqual(plain(nav.backSettingsPage(pages,width)),['overview','plugins']);
  }
+});
+
+
+test('settings navigation translates at read time while keeping category and route identities', () => {
+  const locale = { language: 'zh-CN' };
+  const localizedNav = loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets', {}, { __testLocaleState: locale });
+  const chinese = plain(localizedNav.settingsGroups());
+  const route = ['overview', 'connections', 'host'];
+  locale.language = 'en';
+  const english = plain(localizedNav.settingsGroups());
+  assert.equal(chinese.find(group => group.items.some(item => item.category === 'accounts')).items.find(item => item.category === 'accounts').title, '模型服务');
+  assert.equal(english.find(group => group.items.some(item => item.category === 'accounts')).items.find(item => item.category === 'accounts').title, 'Model Services');
+  assert.deepEqual(english.flatMap(group => group.items.map(item => item.category)), chinese.flatMap(group => group.items.map(item => item.category)));
+  assert.equal(localizedNav.adaptSettingsPages(route, 390), route);
+  assert.equal(localizedNav.selectSettingsCategory(route, 'connections'), route);
 });

@@ -82,7 +82,8 @@ int main(int argc, char** argv) {
             auto disconnected = make(Session::Mode::Exec, "nervlet-test:wait", 0600, 0,
                 kind == "password" ? "disconnect-password" : "disconnect-key", kind);
             auto failed = collect(disconnected, true);
-            expect(failed.phase == "error" && failed.message.find("连接中断") != std::string::npos,
+            expect(failed.phase == "error" && (failed.message == "[AGENTGO_NATIVE:workspace_native_connection_interrupted_during_authentication_reconnect]" ||
+                failed.message == "[AGENTGO_NATIVE:workspace_native_connection_interrupted_or_timed_out_during_authentication_reconnect]"),
                 "authentication disconnect did not terminate the connection");
             expect(Clock::now() - started < std::chrono::seconds(5), "authentication disconnect waited for timeout");
         }

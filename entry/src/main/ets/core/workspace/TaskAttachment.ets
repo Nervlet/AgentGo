@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { HostProfile } from '../ssh/HostProfile';
 import { AgentImageInput } from '../agent/AgentProtocol';
 export interface TaskAttachment {
@@ -32,14 +33,14 @@ export function attachmentImageMimeType(bytes: Uint8Array): string {
   return '';
 }
 export function attachmentImageInputs(files: TaskAttachment[] = [], target: string = ''): AgentImageInput[] {
-  if (files.length > MAX_ATTACHMENTS) throw new Error('每条消息最多添加 10 个文件');
-  if (target && files.some((file: TaskAttachment) => file.target !== target)) throw new Error('附件所属机器已变更，请点击附件重新上传');
-  if (files.some((file: TaskAttachment) => file.status !== 'ready')) throw new Error('请等待文件上传完成，或移除上传失败的文件');
+  if (files.length > MAX_ATTACHMENTS) throw new Error(localized($r('app.string.workspace_up_to_10_files_can_be_attached_to')));
+  if (target && files.some((file: TaskAttachment) => file.target !== target)) throw new Error(localized($r('app.string.workspace_the_attachment_host_changed_tap_the_attachment_to')));
+  if (files.some((file: TaskAttachment) => file.status !== 'ready')) throw new Error(localized($r('app.string.workspace_wait_for_uploads_to_finish_or_remove_failed')));
   const images = files.filter((file: TaskAttachment) => !!file.mimeType);
   if (images.some((file: TaskAttachment) => !supportedImageMimeType(file.mimeType ?? '') || file.size > MAX_IMAGE_SIZE))
-    throw new Error('图片识别支持 PNG、JPEG、WebP、GIF，每张不超过 20 MB');
+    throw new Error(localized($r('app.string.workspace_image_recognition_supports_png_jpeg_webp_and_gif')));
   if (images.reduce((total: number, file: TaskAttachment) => total + file.size, 0) > MAX_IMAGE_TOTAL_SIZE)
-    throw new Error('每条消息的图片合计不能超过 32 MB，请减少图片后发送');
+    throw new Error(localized($r('app.string.workspace_images_in_one_message_cannot_exceed_32_mb')));
   return images.map((file: TaskAttachment): AgentImageInput => ({ path: file.remotePath, mimeType: file.mimeType ?? '' }));
 }
 export const ATTACHMENT_MARKER: string = '\n\nUploaded files (absolute paths on the current machine):\n';
@@ -63,7 +64,7 @@ export function copyAttachment(file: TaskAttachment, restore: boolean = false): 
   const interrupted = restore && file.status === 'uploading';
   return { id: file.id, name: file.name, size: file.size, transferred: file.transferred,
     target: file.target, status: interrupted ? 'error' : file.status, remotePath: file.remotePath,
-    error: interrupted ? '上传已中断，点击重试' : file.error, mimeType: file.mimeType, localPath: file.localPath };
+    error: interrupted ? localized($r('app.string.workspace_upload_interrupted_tap_to_retry')) : file.error, mimeType: file.mimeType, localPath: file.localPath };
 }
 
 function attachmentReference(file: TaskAttachment): string {
@@ -80,13 +81,13 @@ export function attachmentsFromHistoryImages(images: AgentImageInput[] | undefin
   if (!host || !images?.length) return [];
   const target = attachmentTarget(host, directory);
   return images.map((image: AgentImageInput): TaskAttachment => ({ id: newId(),
-    name: image.path.slice(image.path.lastIndexOf('/') + 1).slice(0, 255) || '图片', size: 0, transferred: 0,
+    name: image.path.slice(image.path.lastIndexOf('/') + 1).slice(0, 255) || localized($r('app.string.workspace_image')), size: 0, transferred: 0,
     remotePath: image.path, mimeType: image.mimeType, target, status: 'ready', error: '' }));
 }
 
 export function attachmentPrompt(draft: string, files: TaskAttachment[] = [], target: string = ''): string {
-  if (target && files.some((file: TaskAttachment) => file.target !== target)) throw new Error('附件所属机器已变更，请点击附件重新上传');
-  if (files.some((file: TaskAttachment) => file.status !== 'ready')) throw new Error('请等待文件上传完成，或移除上传失败的文件');
+  if (target && files.some((file: TaskAttachment) => file.target !== target)) throw new Error(localized($r('app.string.workspace_the_attachment_host_changed_tap_the_attachment_to')));
+  if (files.some((file: TaskAttachment) => file.status !== 'ready')) throw new Error(localized($r('app.string.workspace_wait_for_uploads_to_finish_or_remove_failed')));
   if (!files.length) return draft.trim();
   return (draft.trim() || (files.every((file: TaskAttachment) => !!file.mimeType) ? IMAGE_ONLY_PROMPT : FILE_ONLY_PROMPT)) + ATTACHMENT_MARKER + files.map(attachmentReference).join('\n');
 }

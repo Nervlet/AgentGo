@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { webview } from '@kit.ArkWeb';
 import { inputMethod } from '@kit.IMEKit';
@@ -30,6 +31,12 @@ interface TerminalAppearanceResult {
 
 @Component
 export struct TerminalPane {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('onHostChanged') host: HostProfile | undefined = undefined;
   @Prop sessionId: string = '';
   @Prop directory: string = '';
@@ -51,7 +58,7 @@ export struct TerminalPane {
   @StorageLink('terminalHelperKeysVisible') @Watch('onHelperKeysVisibilityChanged') private helperKeysVisible: boolean = true;
   @State private controlActive: boolean = false;
   @State private altActive: boolean = false;
-  @State private state: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  @State private state: SshConnectionState = { phase: 'idle', message: this.localized($r('app.string.workspace_not_connected')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   @State private credentials: CredentialInfo[] = [];
   @State private historyAvailable: boolean = false;
   @State private link: string = '';
@@ -115,7 +122,7 @@ export struct TerminalPane {
       if (!this.active) return;
       try {
         const result = JSON.parse(value) as TerminalAppearanceResult;
-        if (result.applied) this.appearanceNotice = result.status === 'fallback' ? '字体加载失败，暂时使用系统等宽字体。可在设置中重新选择。' : '';
+        if (result.applied) this.appearanceNotice = result.status === 'fallback' ? this.localized($r('app.string.workspace_could_not_load_the_font_using_the_system')) : '';
       } catch (_) {}
     });
     this.bridge.setRenderedHandler((generation: number) => {
@@ -148,7 +155,7 @@ export struct TerminalPane {
     try {
       const list = await CredentialRuntime.vault().list();
       if (this.active) this.credentials = list;
-    } catch (_) { if (this.active) this.notice = '凭据列表暂时无法读取，可以重试或本次输入'; }
+    } catch (_) { if (this.active) this.notice = this.localized($r('app.string.workspace_credentials_are_temporarily_unavailable_retry_or_enter_them')); }
   }
 
   private ensureConnection(): void {
@@ -330,13 +337,13 @@ export struct TerminalPane {
       this.fontPreviewSize = 0; this.fontSaveError = '';
     } catch (_) {
       // Keep the visible size available for retry instead of silently losing the adjustment.
-      this.fontSaveError = '字号未能保存，当前预览已保留。';
+      this.fontSaveError = this.localized($r('app.string.workspace_could_not_save_the_font_size_your_preview'));
     }
   }
   private write(base64: string): void { this.javascript('window.terminalApi?.writeBase64(' + JSON.stringify(base64) + ')'); }
   private showLink(value: string): void {
     const link = validateTerminalLink(value);
-    if (!link) { this.notice = '仅支持有效的 HTTP 或 HTTPS 链接'; return; }
+    if (!link) { this.notice = this.localized($r('app.string.workspace_only_valid_http_or_https_links_are_supported')); return; }
     this.clearInputModifiers(); this.dismissKeyboard(); this.link = link; this.notice = '';
   }
   private async openLink(): Promise<void> {
@@ -347,12 +354,12 @@ export struct TerminalPane {
     finally { if (this.active) this.linkBusy = false; }
   }
   private async copyLink(value: string): Promise<void> {
-    try { await copyTerminalLink(value); if (this.active) this.notice = '链接已复制'; }
+    try { await copyTerminalLink(value); if (this.active) this.notice = this.localized($r('app.string.workspace_link_copied')); }
     catch (error) { if (this.active) this.notice = (error as Error).message; }
   }
 
   @Builder private terminalMenu() {
-    TerminalActionsMenu(this.sessionId, this.host?.name ?? '本机 Linux', this.directory, this.host)
+    TerminalActionsMenu(this.sessionId, this.host?.name ?? this.localized($r('app.string.workspace_local_linux')), this.directory, this.host)
   }
 
   @Builder private linkActions() {
@@ -361,18 +368,18 @@ export struct TerminalPane {
         .textOverflow({ overflow: TextOverflow.Ellipsis }).padding({ left: 8, right: 8, top: 6 })
       Row({ space: 4 }) {
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '打开链接', icon: 'link', textSize: 12 })
+          ActionLabel({ label: this.localized($r('app.string.workspace_open_link')), icon: 'link', textSize: 12 })
         }.id('terminal-link-open').height(44).layoutWeight(1)
           .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
           .enabled(!this.linkBusy).onClick(() => { this.openLink(); })
         Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: '复制链接', icon: 'copy', textSize: 12 })
+          ActionLabel({ label: this.localized($r('app.string.workspace_copy_link')), icon: 'copy', textSize: 12 })
         }.id('terminal-link-copy').height(44).layoutWeight(1)
           .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
           .onClick(() => { this.copyLink(this.link); })
         Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
           .id('terminal-link-dismiss').height(44).width(44).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText('收起链接操作').onClick(() => { this.link = ''; this.notice = ''; })
+          .accessibilityText($r('app.string.workspace_collapse_link_actions')).onClick(() => { this.link = ''; this.notice = ''; })
       }.width('100%')
     }.width('100%').backgroundColor($r('app.color.raised_background'))
   }
@@ -383,9 +390,9 @@ export struct TerminalPane {
         $r('app.color.terminal_background') : $r('app.color.panel_background') })
       Column() {
         if (!this.host?.removed && this.state.phase === 'ready' && this.showStatusBar) {
-          Text('已连接 · ' + this.host?.name).id('ssh-connected').fontSize(11).fontColor($r('app.color.success_color'))
+          Text(this.localized($r('app.string.workspace_connected_host'), this.host?.name ?? '')).id('ssh-connected').fontSize(11).fontColor($r('app.color.success_color'))
             .width('100%').height(24).padding({ left: 8 }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            .accessibilityText('已连接，长按打开终端快捷键')
+            .accessibilityText($r('app.string.workspace_connected_touch_and_hold_for_terminal_shortcuts'))
             .bindContextMenu(this.terminalMenu, ResponseType.LongPress)
         }
         Stack({ alignContent: Alignment.BottomEnd }) {
@@ -403,7 +410,7 @@ export struct TerminalPane {
             })
             .visibility((this.state.phase === 'ready' && !this.host?.removed) || (this.host?.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
           if (this.fontPinching) {
-            Text('字号 ' + this.fontPreviewSize).fontSize(13).fontColor($r('app.color.terminal_foreground'))
+            Text(this.localized($r('app.string.workspace_font_size_value'), this.fontPreviewSize)).fontSize(13).fontColor($r('app.color.terminal_foreground'))
               .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd,
                 top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
               .backgroundColor($r('app.color.terminal_control_background')).borderRadius(ComponentMetrics.controlRadius)
@@ -412,8 +419,8 @@ export struct TerminalPane {
           }
           if (this.host?.removed && !this.historyAvailable) {
             Column({ space: 8 }) {
-              Text('连接已移除').fontSize(15).fontColor($r('app.color.text_primary'))
-              Text('当前没有可回看的终端输出。会话和草稿仍保留。').fontSize(12)
+              Text($r('app.string.workspace_connection_removed')).fontSize(15).fontColor($r('app.color.text_primary'))
+              Text($r('app.string.workspace_no_terminal_output_is_available_to_review_your')).fontSize(12)
                 .fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
             }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
               .backgroundColor($r('app.color.panel_background'))
@@ -439,7 +446,7 @@ export struct TerminalPane {
               Text(this.state.message).id('local-terminal-status').fontSize(ComponentMetrics.typeBody)
                 .fontColor($r('app.color.terminal_foreground')).textAlign(TextAlign.Center)
               if (this.state.phase === 'error' || this.state.phase === 'closed' || this.state.phase === 'idle') {
-                Button('启动终端', { type: ButtonType.Normal }).id('local-terminal-connect').height(44)
+                Button($r('app.string.workspace_start_terminal'), { type: ButtonType.Normal }).id('local-terminal-connect').height(44)
                   .onClick(() => { TerminalRuntime.connect(this.sessionId, undefined, this.directory); })
               }
             }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
@@ -458,12 +465,12 @@ export struct TerminalPane {
             }.id('terminal-helper-show').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
               .padding(0).backgroundColor($r('app.color.terminal_helper_key_background')).borderRadius(ComponentMetrics.controlRadius)
               .margin(ComponentMetrics.spaceXs).focusable(false).focusOnTouch(false)
-              .accessibilityText('显示终端辅助按键').onClick(() => this.setHelperKeysVisible(true))
+              .accessibilityText($r('app.string.workspace_show_terminal_helper_keys')).onClick(() => this.setHelperKeysVisible(true))
               .onTouch((event: TouchEvent) => event.stopPropagation())
           }
         }.width('100%').layoutWeight(1).backgroundColor($r('app.color.terminal_background'))
         if (this.host?.removed && this.historyAvailable) {
-          Text('连接已移除 · 仅查看本次打开期间保留的终端记录').id('terminal-read-only').fontSize(11)
+          Text($r('app.string.workspace_connection_removed_showing_only_terminal_history_retained_during')).id('terminal-read-only').fontSize(11)
             .fontColor($r('app.color.text_secondary')).width('100%').padding(6)
         }
         if (this.link.length > 0) this.linkActions()
@@ -471,9 +478,9 @@ export struct TerminalPane {
           Column() {
             Text(this.fontSaveError).fontSize(12).fontColor($r('app.color.error_color')).width('100%')
             Row({ space: ComponentMetrics.spaceSm }) {
-              Button('重试保存').id('terminal-font-save-retry').height(ComponentMetrics.touchSize).layoutWeight(1)
+              Button($r('app.string.workspace_retry_save')).id('terminal-font-save-retry').height(ComponentMetrics.touchSize).layoutWeight(1)
                 .onClick(() => this.saveFontPreview())
-              Button('恢复已保存字号').id('terminal-font-save-reset').height(ComponentMetrics.touchSize).layoutWeight(1)
+              Button($r('app.string.workspace_restore_saved_font_size')).id('terminal-font-save-reset').height(ComponentMetrics.touchSize).layoutWeight(1)
                 .onClick(() => this.syncAppearance())
             }.width('100%')
           }.width('100%').padding(ComponentMetrics.spaceSm)

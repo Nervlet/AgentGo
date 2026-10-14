@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 export const VOICE_WAVEFORM_BARS: number = 18;
 
 export function emptyVoiceLevels(): number[] {
@@ -17,4 +18,16 @@ export function appendVoiceLevel(previous: number[], amplitude: number): number[
 
 export function voiceElapsedLabel(seconds: number): string {
   return Math.floor(seconds / 60).toString() + ':' + (seconds % 60).toString().padStart(2, '0');
+}
+
+/** Localize status codes at render time so language changes do not affect recording. */
+export function voiceInputStatusLabel(status: string): string {
+  if (status === 'preparing') return localized($r('app.string.chat_preparing'));
+  if (status === 'finished') return localized($r('app.string.chat_finished'));
+  if (status === 'cancelled') return localized($r('app.string.chat_cancelled'));
+  if (status === 'listening') return localized($r('app.string.chat_listening'));
+  if (status === 'recognizing') return localized($r('app.string.chat_recognizing'));
+  if (status === 'requesting-permission') return localized($r('app.string.chat_requesting_microphone_access'));
+  if (status === 'opening-permission') return localized($r('app.string.chat_opening_microphone_permissions'));
+  return status;
 }

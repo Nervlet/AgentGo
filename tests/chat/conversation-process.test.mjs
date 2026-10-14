@@ -94,7 +94,7 @@ test('ordinary text remains visible when a native checkpoint adds a full-text de
   assert.equal(rows(data).find(row => row.id === preview.id), preview);
   assert.equal(rows(data).filter(row => row.kind === 'detail').length, 1);
   const sourceText = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationContentBlock.ets', import.meta.url), 'utf8');
-  assert.match(sourceText, /this.previewVisible \? \(this.block.expanded \? '收起完整内容' : '查看完整内容'\)/);
+  assert.match(sourceText, /this.previewVisible \? \(this.block.expanded \? this.localized\(\$r\('app.string.chat_collapse_full_content'\)\) : this.localized\(\$r\('app.string.chat_view_full_content'\)\)\)/);
 });
 
 test('plain streaming chat does not manufacture an execution-process card and text IDs stay stable when tools arrive', () => {

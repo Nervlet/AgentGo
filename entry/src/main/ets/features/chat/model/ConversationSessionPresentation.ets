@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentActivity, AgentQueuedMessage, AgentUsage } from '../../../core/agent/AgentProtocol';
 
 export function tokenLabel(value: number | null | undefined): string {
@@ -37,21 +38,21 @@ export function visibleQueue(queue: AgentQueuedMessage[]): AgentQueuedMessage[] 
 }
 export function queueSummary(queue: AgentQueuedMessage[]): string {
   const rows = visibleQueue(queue);
-  if (!rows.length) return '没有待发消息';
+  if (!rows.length) return localized($r('app.string.chat_no_queued_messages'));
   const unsettled = rows.some((item: AgentQueuedMessage) => item.status !== 'queued');
-  const label = unsettled ? '待处理' : rows.every((item: AgentQueuedMessage) => item.mode === 'followUp') ? '稍后执行' :
-    rows.every((item: AgentQueuedMessage) => item.mode === 'steer') ? '补充指导' : '待发';
-  return label + ' ' + rows.length + ' 条';
+  const label = unsettled ? localized($r('app.string.chat_pending')) : rows.every((item: AgentQueuedMessage) => item.mode === 'followUp') ? localized($r('app.string.chat_queue')) :
+    rows.every((item: AgentQueuedMessage) => item.mode === 'steer') ? localized($r('app.string.chat_steer')) : localized($r('app.string.chat_queued'));
+  return localized($r('app.string.chat_queue_count'), label, rows.length);
 }
 export function queuePreview(queue: AgentQueuedMessage[]): string {
   return (visibleQueue(queue)[0]?.prompt ?? '').replace(/\s+/g, ' ').trim();
 }
 export function queueStatusLabel(item: AgentQueuedMessage): string {
-  if (item.status === 'sending') return '正在提交';
-  if (item.status === 'unknown') return '等待连接后确认';
-  if (item.status === 'failed') return '未发送';
-  if (item.status === 'interrupted') return '任务中断 · 结果待核对';
-  return item.mode === 'steer' ? '补充指导 · 等待本轮响应结束' : '稍后执行 · 等待当前任务结束';
+  if (item.status === 'sending') return localized($r('app.string.chat_submitting'));
+  if (item.status === 'unknown') return localized($r('app.string.chat_waiting_to_reconnect_and_confirm'));
+  if (item.status === 'failed') return localized($r('app.string.chat_not_sent'));
+  if (item.status === 'interrupted') return localized($r('app.string.chat_task_interrupted_check_results'));
+  return item.mode === 'steer' ? localized($r('app.string.chat_steering_waiting_for_this_response')) : localized($r('app.string.chat_queued_waiting_for_the_current_task'));
 }
 export function queueCanCancel(item: AgentQueuedMessage): boolean {
   return item.status === 'queued' || item.status === 'unknown';
@@ -60,7 +61,7 @@ export function queueCanRestore(item: AgentQueuedMessage): boolean {
   return item.status === 'failed' || item.status === 'interrupted';
 }
 export function activityLabel(activity?: AgentActivity): string {
-  if (activity?.type === 'compacting') return '正在压缩上下文…';
-  if (activity?.type === 'retrying') return '正在重试' + (activity.attempt ? ' ' + activity.attempt + '/' + (activity.maxAttempts ?? activity.attempt) : '') + '…';
+  if (activity?.type === 'compacting') return localized($r('app.string.chat_compacting_context'));
+  if (activity?.type === 'retrying') return localized($r('app.string.chat_retrying')) + (activity.attempt ? ' ' + activity.attempt + '/' + (activity.maxAttempts ?? activity.attempt) : '') + '…';
   return '';
 }

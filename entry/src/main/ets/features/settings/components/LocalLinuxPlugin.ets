@@ -1,9 +1,16 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { BuiltinPluginDetail } from './BuiltinPluginDetail';
 import { SettingsRow } from './SettingsRow';
 import { PluginService, PluginSnapshot } from '../../../core/application/PluginService';
 
 @Component
 export struct LocalLinuxPlugin {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop detailVisible: boolean = false;
   onOpen: () => void = (): void => {};
   onBusyChanged: (busy: boolean) => void = (_busy: boolean): void => {};
@@ -39,29 +46,29 @@ export struct LocalLinuxPlugin {
     finally { if (this.active) { this.busy = false; this.onBusyChanged(false); } }
   }
   private status(): string {
-    if (this.error) return this.snapshot ? '操作失败' : '读取失败';
-    if (!this.snapshot) return '正在读取';
-    if (!this.snapshot.config.enabled) return '已关闭';
-    if (this.snapshot.linux?.state === 'paused') return '已暂停';
-    if (this.snapshot.linux?.state === 'preparing') return '正在准备';
-    if (this.snapshot.linux?.state === 'error') return '准备失败';
-    if ((this.snapshot.linux?.activeJobs ?? 0) > 0) return '命令运行中';
-    if (this.snapshot.linux?.state === 'ready') return '运行就绪';
-    return this.snapshot.linux?.installed ? '环境已安装' : '待下载';
+    if (this.error) return this.snapshot ? this.localized($r('app.string.settings_action_failed_411')) : this.localized($r('app.string.settings_could_not_read_232'));
+    if (!this.snapshot) return this.localized($r('app.string.settings_reading_233'));
+    if (!this.snapshot.config.enabled) return this.localized($r('app.string.settings_off_236'));
+    if (this.snapshot.linux?.state === 'paused') return this.localized($r('app.string.settings_paused_505'));
+    if (this.snapshot.linux?.state === 'preparing') return this.localized($r('app.string.settings_preparing_506'));
+    if (this.snapshot.linux?.state === 'error') return this.localized($r('app.string.settings_preparation_failed_507'));
+    if ((this.snapshot.linux?.activeJobs ?? 0) > 0) return this.localized($r('app.string.settings_commands_running_508'));
+    if (this.snapshot.linux?.state === 'ready') return this.localized($r('app.string.settings_ready_509'));
+    return this.snapshot.linux?.installed ? this.localized($r('app.string.settings_environment_installed_510')) : this.localized($r('app.string.settings_awaiting_download_511'));
   }
   build() {
     Column() {
-    if (!this.detailVisible) SettingsRow({ rowId: 'builtin-plugin-local-linux', pluginId: 'local-linux', title: '本机 Linux',
-      description: '命令、文件与开发工具', status: this.status(), tone: this.error ? 'warning' : 'neutral', onOpen: this.onOpen })
-    else BuiltinPluginDetail({ detailId: 'local-linux-detail', title: '本机 Linux',
-      description: '在手机运行命令和开发工具。',
-      details: '基础环境约 62 MB。Git、Python 和 Node 按需安装。所有手机会话共享 /workspace，归档会话不删除文件。',
+    if (!this.detailVisible) SettingsRow({ rowId: 'builtin-plugin-local-linux', pluginId: 'local-linux', title: this.localized($r('app.string.settings_on_device_linux_264')),
+      description: this.localized($r('app.string.settings_commands_files_and_development_tools_512')), status: this.status(), tone: this.error ? 'warning' : 'neutral', onOpen: this.onOpen })
+    else BuiltinPluginDetail({ detailId: 'local-linux-detail', title: this.localized($r('app.string.settings_on_device_linux_264')),
+      description: this.localized($r('app.string.settings_run_commands_and_development_tools_on_your_phone_513')),
+      details: this.localized($r('app.string.settings_the_base_environment_is_about_62_mb_git_python_and_node_are_insta_514')),
       showSwitch: true, switchOn: this.snapshot?.config.enabled ?? true, canToggle: !!this.snapshot && !this.busy,
-      toggleId: 'local-linux-enabled', toggleLabel: '启用本机 Linux', onToggle: (enabled: boolean): void => { this.toggle(enabled); },
+      toggleId: 'local-linux-enabled', toggleLabel: this.localized($r('app.string.settings_enable_on_device_linux_515')), onToggle: (enabled: boolean): void => { this.toggle(enabled); },
       status: this.status(),
       error: this.error || (this.snapshot?.linux?.state === 'error' ? this.snapshot.linux.message : ''),
-      actionId: 'local-linux-prepare', actionLabel: !this.snapshot && this.error ? '重试' : this.snapshot?.linux?.state === 'preparing' ||
-        this.snapshot?.linux?.state === 'ready' ? '' : this.snapshot?.linux?.installed ? '启动环境' : '准备环境',
+      actionId: 'local-linux-prepare', actionLabel: !this.snapshot && this.error ? this.localized($r('app.string.settings_retry_186')) : this.snapshot?.linux?.state === 'preparing' ||
+        this.snapshot?.linux?.state === 'ready' ? '' : this.snapshot?.linux?.installed ? this.localized($r('app.string.settings_start_environment_516')) : this.localized($r('app.string.settings_prepare_environment_517')),
       progress: this.snapshot?.linux?.state === 'preparing' ? this.snapshot.linux.message : '',
       canAct: !this.busy && (this.snapshot ? this.snapshot.config.enabled && this.snapshot.linux?.state !== 'preparing' : !!this.error),
       onAction: (): void => { this.prepare(); } })

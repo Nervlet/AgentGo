@@ -2,12 +2,13 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { AgentDoc, LiveDoc, Harness, configure, createRegistry, defineDoc } from '@earendil-works/pi-durable';
 import { Account, activeConversation } from './durable-branch.mjs';
 import { createDurableHistory } from './durable-history.mjs';
+import { findSubmission } from './durable-requests.mjs';
 
 export function createDurableReader(harness, root, storage, cache) {
   const history = createDurableHistory(root, storage, cache);
   async function execution(requestId) {
     const inspection = await harness.inspect(context);
-    const submission = requestId ? await storage.submissionByRequest(root.id, requestId, context) :
+    const submission = requestId ? await findSubmission(storage, root.id, requestId, context) :
       inspection.submissions.at(-1) ?? await history.latestSubmission();
     // Pi's background maintenance (for example compaction) does not keep the user request running.
     const busy = inspection.tasks.some(task => !task.record.background) || inspection.submissions.length > 0;
@@ -42,7 +43,7 @@ export function createDurableReader(harness, root, storage, cache) {
     return { accountId: account?.accountId ?? '', provider: agent?.model?.provider ?? '', modelId: agent?.model?.modelId ?? '', thinkingLevel: agent?.thinkingLevel ?? '',
       ...page, execution: await execution(requestId), retiredReceipts: await retired(receiptIds) };
   }
-  return { read, execution, async delta(requestId) { return { ...await history.delta(requestId, await harness.snapshot(LiveDoc, root.id, context)), execution: await execution(requestId) }; } };
+  return { read, execution, track: history.track, async delta(requestId) { return { ...await history.delta(requestId, await harness.snapshot(LiveDoc, root.id, context)), execution: await execution(requestId) }; } };
 }
 
 /** Opening/configuring a viewer never enables scheduling. Only an explicit abort does. */

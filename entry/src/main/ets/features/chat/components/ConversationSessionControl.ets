@@ -1,3 +1,5 @@
+import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentActivity, AgentUsage } from '../../../core/agent/AgentProtocol';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
@@ -6,6 +8,15 @@ import { activityLabel, contextLabel, contextPercent, contextProgress, costLabel
 
 @Component
 export struct ConversationSessionControl {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
+  private activityMessage(): string { this.appLanguageRevision; return remoteAuthoredMessage(this.activity?.message ?? ''); }
+  private activityText(): string { this.appLanguageRevision; return activityLabel(this.activity); }
+
   @Prop taskId: string = '';
   @Prop usage: AgentUsage | undefined = undefined;
   @Prop activity: AgentActivity | undefined = undefined;
@@ -29,10 +40,10 @@ export struct ConversationSessionControl {
   }
   private available(): boolean { return contextPercent(this.usage) !== undefined; }
   private usageHint(): string {
-    if (this.available()) return '来自模型最近一次返回的上下文估算';
-    if (!this.connected) return '连接后同步上下文用量';
-    if (!this.supported) return '当前 Agent 暂不提供用量统计';
-    return '发送消息后，将在这里显示上下文用量';
+    if (this.available()) return this.localized($r('app.string.chat_context_estimate_from_the_model_s_latest_response'));
+    if (!this.connected) return this.localized($r('app.string.chat_connect_to_sync_context_usage'));
+    if (!this.supported) return this.localized($r('app.string.chat_this_agent_does_not_provide_usage_statistics_yet'));
+    return this.localized($r('app.string.chat_context_usage_will_appear_here_after_sending_a_message'));
   }
   private stackedUsage(): boolean { return sessionPanelWidth(this.availableWidth) < 340 * this.appearance.fontSize / 14; }
   private compactEnabled(): boolean {
@@ -51,17 +62,17 @@ export struct ConversationSessionControl {
         Row().width(30).height(3).borderRadius(2).backgroundColor($r('app.color.divider_color')).margin({ top: 9, bottom: 2 })
       }
       Row() {
-        Text('上下文').fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1).fontColor($r('app.color.text_primary'))
+        Text($r('app.string.chat_context')).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1).fontColor($r('app.color.text_primary'))
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           WorkbenchIcon({ name: 'close', iconSize: 18 })
         }.width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-          .accessibilityText('关闭上下文详情').onClick(() => this.opened = false)
+          .accessibilityText(this.localized($r('app.string.chat_close_context_details'))).onClick(() => this.opened = false)
       }.width('100%').margin({ top: this.narrow() ? 0 : 4, bottom: 8 })
       Scroll(this.detailScroller) {
         Column({ space: 0 }) {
           Row({ space: 4 }) {
             Text(this.percent()).fontSize(36).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text(this.available() ? '% 已用' : '等待统计').fontSize(12).fontColor($r('app.color.text_secondary'))
+            Text(this.available() ? this.localized($r('app.string.chat_used')) : this.localized($r('app.string.chat_waiting_for_usage'))).fontSize(12).fontColor($r('app.color.text_secondary'))
               .margin({ top: 15 })
             if (!this.stackedUsage()) {
               Blank()
@@ -80,42 +91,42 @@ export struct ConversationSessionControl {
             .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%')
           Column({ space: 19 }) {
             Row({ space: 20 }) {
-              this.stat('累计输入', tokenLabel(this.usage?.tokens.input))
-              this.stat('累计输出', tokenLabel(this.usage?.tokens.output))
+              this.stat(this.localized($r('app.string.chat_total_input')), tokenLabel(this.usage?.tokens.input))
+              this.stat(this.localized($r('app.string.chat_total_output')), tokenLabel(this.usage?.tokens.output))
             }.width('100%')
             Row({ space: 20 }) {
-              this.stat('缓存命中', tokenLabel(this.usage?.tokens.cacheRead))
-              this.stat('估算费用', costLabel(this.usage))
+              this.stat(this.localized($r('app.string.chat_cache_hits')), tokenLabel(this.usage?.tokens.cacheRead))
+              this.stat(this.localized($r('app.string.chat_estimated_cost')), costLabel(this.usage))
             }.width('100%')
           }.width('100%').margin({ top: 20, bottom: 16 })
           if ((this.usage?.tokens.cacheWrite ?? 0) > 0) {
-            Text('缓存写入 ' + tokenLabel(this.usage?.tokens.cacheWrite)).fontSize(11)
+            Text(this.localized($r('app.string.chat_cache_write_count'), tokenLabel(this.usage?.tokens.cacheWrite))).fontSize(11)
               .fontColor($r('app.color.text_muted')).width('100%').margin({ bottom: 8 })
           }
-          if (activityLabel(this.activity)) {
+          if (this.activityText()) {
             Row({ space: 6 }) {
               LoadingProgress().width(14).height(14).color(this.accent)
-              Text(activityLabel(this.activity)).fontSize(12).fontColor(this.accent).layoutWeight(1)
+              Text(this.activityText()).fontSize(12).fontColor(this.accent).layoutWeight(1)
             }.width('100%').margin({ bottom: 12 })
           }
           if (this.activity?.message) {
-            Text(this.activity?.message ?? '').fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary'))
+            Text(this.activityMessage()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary'))
               .width('100%').margin({ bottom: 12 }).copyOption(CopyOptions.InApp)
           }
-          Text('Token 与费用为本会话累计值；费用以服务商账单为准。').fontSize(11).lineHeight(17)
+          Text($r('app.string.chat_tokens_and_costs_are_totals_for_this_chat_your_provider_s_bill_is')).fontSize(11).lineHeight(17)
             .fontColor($r('app.color.text_muted')).width('100%')
           if (this.canCompact) {
             Divider().color($r('app.color.divider_color')).margin({ top: 16, bottom: 16 })
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 7 }) {
                 WorkbenchIcon({ name: 'collapse', iconSize: 15, color: $r('app.color.text_primary') })
-                Text('整理上下文').fontSize(13).fontColor($r('app.color.text_primary'))
+                Text($r('app.string.chat_compact_context')).fontSize(13).fontColor($r('app.color.text_primary'))
               }.justifyContent(FlexAlign.Center)
             }.id('session-compact').width('100%').height(44).padding(0).borderRadius(10)
               .border({ width: 1, color: $r('app.color.divider_color') }).backgroundColor(Color.Transparent)
               .enabled(this.compactEnabled()).opacity(this.compactEnabled() ? 1 : 0.45)
               .onClick(() => { this.opened = false; this.onCompact(); })
-            Text(this.running ? '当前任务结束后可整理上下文' : '保留摘要与近期消息 · 会调用当前模型')
+            Text(this.running ? this.localized($r('app.string.chat_available_after_the_current_task_finishes')) : this.localized($r('app.string.chat_keeps_a_summary_and_recent_messages_uses_the_current_model')))
               .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ top: 8 })
           }
         }.width('100%').alignItems(HorizontalAlign.Start)
@@ -133,7 +144,7 @@ export struct ConversationSessionControl {
           .fontColor(this.available() ? $r('app.color.text_secondary') : $r('app.color.text_muted')).maxLines(1)
       }.width(28).height(28)
     }.id('session-status').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-      .accessibilityText(this.available() ? '上下文已用 ' + contextLabel(this.usage) + '，查看用量' : this.usageHint() + '，查看详情')
+      .accessibilityText(this.available() ? this.localized($r('app.string.chat_context_usage_label'), contextLabel(this.usage)) : this.localized($r('app.string.chat_context_details_label'), this.usageHint()))
       .onClick(() => this.opened = !this.opened)
       .bindSheet(this.opened, this.details, {
         preferType: this.narrow() ? SheetType.BOTTOM : SheetType.POPUP,

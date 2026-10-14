@@ -1,3 +1,5 @@
+import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentContentBlock, AgentImageInput, AgentTurnChanges, AgentFileChange } from '../../../core/agent/AgentProtocol';
 import { ChatMessage } from '../../../core/workspace/WorkbenchModels';
 import { ATTACHMENT_MARKER } from '../../../core/workspace/TaskAttachment';
@@ -64,7 +66,7 @@ export function userAttachmentDisplay(message: ChatMessage, content: AgentConten
     const block = images[index];
     const input = message.images?.[index];
     const reference = pictureRefs.length === imageCount ? pictureRefs[index] : undefined;
-    attached.push({ id: message.id + ':image:' + index, name: reference?.name || '图片 ' + (index + 1),
+    attached.push({ id: message.id + ':image:' + index, name: reference?.name || localized($r('app.string.chat_image_number'), index + 1),
       path: input?.path || reference?.path || '', mimeType: block?.mimeType || input?.mimeType || '',
       detailRef: block?.detailRef || '', source: block?.data ? 'data:' + block.mimeType + ';base64,' + block.data : '' });
   }
@@ -118,7 +120,7 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
         message.id + ':' + blockIndex, block, time: message.time });
     });
     if (message !== last && message.error) {
-      items.push({ id: message.id + ':error', block: { type: 'text', text: message.error, status: 'failed' }, time: message.time });
+      items.push({ id: message.id + ':error', block: { type: 'text', text: remoteAuthoredMessage(message.error), status: 'failed' }, time: message.time });
     }
   });
   // A trailing text block is only a candidate answer until the whole run settles.
@@ -190,13 +192,13 @@ export function conversationDisplayMessages(messages: ChatMessage[], running: bo
 interface ToolPreviewInput { path?: string; file_path?: string; command?: string; pattern?: string; url?: string; }
 
 export function toolDisplayName(name: string): string {
-  if (name === 'read') return '读取文件';
-  if (name === 'write') return '写入文件';
-  if (name === 'edit') return '编辑文件';
-  if (name === 'bash') return '运行命令';
-  if (name === 'grep' || name === 'find') return '搜索';
-  if (name === 'ls') return '列出目录';
-  return name || '工具调用';
+  if (name === 'read') return localized($r('app.string.chat_read_file'));
+  if (name === 'write') return localized($r('app.string.chat_write_file'));
+  if (name === 'edit') return localized($r('app.string.chat_edit_file'));
+  if (name === 'bash') return localized($r('app.string.chat_run_command'));
+  if (name === 'grep' || name === 'find') return localized($r('app.string.chat_search'));
+  if (name === 'ls') return localized($r('app.string.chat_list_directory'));
+  return name || localized($r('app.string.chat_tool_call'));
 }
 
 export function toolInputPreview(input: string): string {
@@ -221,9 +223,9 @@ export function processSummary(items: ConversationProcessItem[], running: boolea
   const tools = items.filter((item: ConversationProcessItem) => item.block.type === 'toolCall');
   const failed = tools.some((item: ConversationProcessItem) => item.block.status === 'failed');
   const interrupted = tools.some((item: ConversationProcessItem) => item.block.status === 'interrupted');
-  const prefix = running ? '正在处理' : '执行过程';
-  const outcome = !running && status === 'failed' ? ' · 已失败' + (interrupted ? ' · 有中断' : '') :
-    !running && status === 'interrupted' ? ' · 已中断' : failed ? ' · 有失败' : interrupted ? ' · 已中断' : '';
-  return prefix + outcome + (tools.length > 0 ? ' · ' + tools.length + ' 次调用' :
-    items.some((item: ConversationProcessItem): boolean => item.block.type === 'thinking') ? ' · 思考与分析' : ' · 阶段进展');
+  const prefix = running ? localized($r('app.string.chat_working')) : localized($r('app.string.chat_execution'));
+  const outcome = !running && status === 'failed' ? localized($r('app.string.chat_failed_303')) + (interrupted ? localized($r('app.string.chat_includes_interruptions')) : '') :
+    !running && status === 'interrupted' ? localized($r('app.string.chat_interrupted_305')) : failed ? localized($r('app.string.chat_includes_failures')) : interrupted ? localized($r('app.string.chat_interrupted_305')) : '';
+  return prefix + outcome + (tools.length > 0 ? localized($r('app.string.chat_tool_call_count'), tools.length) :
+    items.some((item: ConversationProcessItem): boolean => item.block.type === 'thinking') ? localized($r('app.string.chat_reasoning')) : localized($r('app.string.chat_progress')));
 }

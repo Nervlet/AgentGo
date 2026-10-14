@@ -1,0 +1,3172 @@
+{
+  "string": [
+    {
+      "name": "workspace_1_s_cannot_exceed_80_characters",
+      "value": "%1$s cannot exceed 80 characters"
+    },
+    {
+      "name": "workspace_1_s_check_the_original_task_do_not",
+      "value": "%1$s. Check the original task; do not submit it again."
+    },
+    {
+      "name": "workspace_1_s_import_incomplete",
+      "value": "%1$s: import incomplete"
+    },
+    {
+      "name": "workspace_1_s_only_regular_files_up_to_50",
+      "value": "%1$s: only regular files up to 50 MiB are supported"
+    },
+    {
+      "name": "workspace_1_s_the_original_configuration_is_preserved",
+      "value": "%1$s. The original configuration is preserved."
+    },
+    {
+      "name": "workspace_a_file_editing_operation_is_still_in_progress",
+      "value": "A file editing operation is still in progress. Please wait."
+    },
+    {
+      "name": "workspace_a_file_or_folder_with_this_name_already",
+      "value": "A file or folder with this name already exists"
+    },
+    {
+      "name": "workspace_a_project_can_use_only_one_directory_on",
+      "value": "A project can use only one directory on one host. Create a new project."
+    },
+    {
+      "name": "workspace_accent_color",
+      "value": "Accent color"
+    },
+    {
+      "name": "workspace_actions",
+      "value": "Actions"
+    },
+    {
+      "name": "workspace_add_new_card",
+      "value": "Add new card"
+    },
+    {
+      "name": "workspace_add_task_status_card_to_home_screen",
+      "value": "Add task status card to home screen"
+    },
+    {
+      "name": "workspace_add_to_home_screen",
+      "value": "Add to home screen"
+    },
+    {
+      "name": "workspace_adjust_text_size_without_changing_control_sizes",
+      "value": "Adjust text size without changing control sizes."
+    },
+    {
+      "name": "workspace_advanced_collapsed",
+      "value": "Advanced options, collapsed"
+    },
+    {
+      "name": "workspace_advanced_expanded",
+      "value": "Advanced options, expanded"
+    },
+    {
+      "name": "workspace_advanced_options",
+      "value": "Advanced options"
+    },
+    {
+      "name": "workspace_all",
+      "value": "All"
+    },
+    {
+      "name": "workspace_all_branches",
+      "value": "All branches"
+    },
+    {
+      "name": "workspace_all_uncommitted",
+      "value": "All uncommitted"
+    },
+    {
+      "name": "workspace_allow_external_access",
+      "value": "Allow external access"
+    },
+    {
+      "name": "workspace_allow_external_access_to_the_forwarded_port",
+      "value": "Allow external access to the forwarded port"
+    },
+    {
+      "name": "workspace_another_forwarding_rule_is_using_this_listening_port",
+      "value": "Another forwarding rule is using this listening port. Stop it or change the port."
+    },
+    {
+      "name": "workspace_app_appearance",
+      "value": "Appearance"
+    },
+    {
+      "name": "workspace_archive_the_session_before_clearing_its_history",
+      "value": "Archive the session before clearing its history"
+    },
+    {
+      "name": "workspace_authenticate_and_download_file",
+      "value": "Authenticate and download file"
+    },
+    {
+      "name": "workspace_authenticate_and_edit_file",
+      "value": "Authenticate and edit file"
+    },
+    {
+      "name": "workspace_authenticate_and_open_terminal",
+      "value": "Authenticate and open terminal"
+    },
+    {
+      "name": "workspace_authenticate_and_read_workspace",
+      "value": "Authenticate and read workspace"
+    },
+    {
+      "name": "workspace_authenticate_and_start_forwarding",
+      "value": "Authenticate and start forwarding"
+    },
+    {
+      "name": "workspace_authentication_not_submitted_try_again",
+      "value": "Authentication not submitted. Try again."
+    },
+    {
+      "name": "workspace_authentication_state_changed_reconnect",
+      "value": "Authentication state changed. Reconnect."
+    },
+    {
+      "name": "workspace_awaiting_authentication",
+      "value": "Awaiting authentication"
+    },
+    {
+      "name": "workspace_back_to_commit_details",
+      "value": "Back to commit details"
+    },
+    {
+      "name": "workspace_back_to_commit_history",
+      "value": "Back to commit history"
+    },
+    {
+      "name": "workspace_back_to_files",
+      "value": "Back to files"
+    },
+    {
+      "name": "workspace_back_to_ports",
+      "value": "Back to ports"
+    },
+    {
+      "name": "workspace_binary",
+      "value": "Binary"
+    },
+    {
+      "name": "workspace_binary_file_size",
+      "value": "Binary file; text preview unavailable · %1$d bytes"
+    },
+    {
+      "name": "workspace_blue",
+      "value": "Blue"
+    },
+    {
+      "name": "workspace_branch_list_is_incomplete_try_again",
+      "value": "Branch list is incomplete. Try again."
+    },
+    {
+      "name": "workspace_bundled_mono_version_with_common_terminal_icons_chinese",
+      "value": "Bundled Mono version with common terminal icons. Chinese characters use system fallback fonts."
+    },
+    {
+      "name": "workspace_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "workspace_cancel_connection",
+      "value": "Cancel connection"
+    },
+    {
+      "name": "workspace_cancel_file_download",
+      "value": "Cancel file download"
+    },
+    {
+      "name": "workspace_cancel_input_esc",
+      "value": "Cancel input Esc"
+    },
+    {
+      "name": "workspace_cancelling_download",
+      "value": "Cancelling download"
+    },
+    {
+      "name": "workspace_card_content_saved",
+      "value": "Card content saved"
+    },
+    {
+      "name": "workspace_card_count_updated",
+      "value": "%1$d · %2$s"
+    },
+    {
+      "name": "workspace_card_help_accessibility",
+      "value": "%1$s card update instructions"
+    },
+    {
+      "name": "workspace_card_more",
+      "value": "View remaining (%1$d)"
+    },
+    {
+      "name": "workspace_card_more_accessibility",
+      "value": "Open list to view remaining tasks (%1$d)"
+    },
+    {
+      "name": "workspace_card_not_added_retry_or_touch_and_hold",
+      "value": "Card not added. Retry or touch and hold the app icon on your home screen to add a card."
+    },
+    {
+      "name": "workspace_card_option",
+      "value": "%1$s %2$d · %3$s"
+    },
+    {
+      "name": "workspace_card_primary_accessibility",
+      "value": "%1$s, %2$s. Tap to open task list"
+    },
+    {
+      "name": "workspace_card_size",
+      "value": "Card size"
+    },
+    {
+      "name": "workspace_card_size_accessibility",
+      "value": "%1$s, %2$s"
+    },
+    {
+      "name": "workspace_card_task_accessibility",
+      "value": "%1$s, %2$s, %3$s, %4$s. Tap to open task"
+    },
+    {
+      "name": "workspace_changes",
+      "value": "Changes"
+    },
+    {
+      "name": "workspace_check_the_port_number",
+      "value": "Check the port number"
+    },
+    {
+      "name": "workspace_close_comparison",
+      "value": "Close comparison"
+    },
+    {
+      "name": "workspace_close_file_preview",
+      "value": "Close file preview"
+    },
+    {
+      "name": "workspace_close_tab",
+      "value": "Close %1$s"
+    },
+    {
+      "name": "workspace_close_terminal_question",
+      "value": "Close %1$s?"
+    },
+    {
+      "name": "workspace_closing_local_terminal",
+      "value": "Closing local terminal"
+    },
+    {
+      "name": "workspace_collapse",
+      "value": "Collapse"
+    },
+    {
+      "name": "workspace_collapse_link_actions",
+      "value": "Collapse link actions"
+    },
+    {
+      "name": "workspace_collapse_tools_and_return_to_conversation",
+      "value": "Collapse tools and return to conversation"
+    },
+    {
+      "name": "workspace_color_scheme",
+      "value": "Color scheme"
+    },
+    {
+      "name": "workspace_command_arguments_contain_invalid_characters",
+      "value": "Command arguments contain invalid characters"
+    },
+    {
+      "name": "workspace_command_arguments_differ_for_the_same_operation_id",
+      "value": "Command arguments differ for the same operation ID"
+    },
+    {
+      "name": "workspace_command_stopped_created_files_are_preserved",
+      "value": "Command stopped. Created files are preserved."
+    },
+    {
+      "name": "workspace_command_time_limit_must_be_from_1_to",
+      "value": "Command time limit must be from 1 to 3600 seconds"
+    },
+    {
+      "name": "workspace_commit_count",
+      "value": "Commits: %1$d"
+    },
+    {
+      "name": "workspace_commit_details",
+      "value": "Commit details"
+    },
+    {
+      "name": "workspace_commit_history",
+      "value": "Commit history"
+    },
+    {
+      "name": "workspace_compare",
+      "value": "Compare"
+    },
+    {
+      "name": "workspace_complete_ssh_authentication",
+      "value": "Complete SSH authentication"
+    },
+    {
+      "name": "workspace_complete_tab",
+      "value": "Complete Tab"
+    },
+    {
+      "name": "workspace_configuration_updated_read_it_again",
+      "value": "Configuration updated. Read it again."
+    },
+    {
+      "name": "workspace_configure_card",
+      "value": "Configure card"
+    },
+    {
+      "name": "workspace_confirm_and_save",
+      "value": "Confirm and save"
+    },
+    {
+      "name": "workspace_conflict",
+      "value": "Conflict"
+    },
+    {
+      "name": "workspace_connect_ssh",
+      "value": "Connect SSH"
+    },
+    {
+      "name": "workspace_connect_to_a_host_and_start_your_next",
+      "value": "Connect to a host and start your next task."
+    },
+    {
+      "name": "workspace_connect_to_a_session_first",
+      "value": "Connect to a session first"
+    },
+    {
+      "name": "workspace_connected_2",
+      "value": "Connected"
+    },
+    {
+      "name": "workspace_connected_host",
+      "value": "Connected · %1$s"
+    },
+    {
+      "name": "workspace_connected_touch_and_hold_for_terminal_shortcuts",
+      "value": "Connected. Touch and hold for terminal shortcuts."
+    },
+    {
+      "name": "workspace_connecting",
+      "value": "Connecting"
+    },
+    {
+      "name": "workspace_connecting_2",
+      "value": "Connecting"
+    },
+    {
+      "name": "workspace_connecting_to_the_remote_workspace",
+      "value": "Connecting to the remote workspace"
+    },
+    {
+      "name": "workspace_connection_deleted_create_a_project_on_an_available",
+      "value": "Connection deleted. Create a project on an available connection."
+    },
+    {
+      "name": "workspace_connection_deleted_select_an_available_connection",
+      "value": "Connection deleted. Select an available connection."
+    },
+    {
+      "name": "workspace_connection_error",
+      "value": "Connection error"
+    },
+    {
+      "name": "workspace_connection_failed",
+      "value": "Connection failed"
+    },
+    {
+      "name": "workspace_connection_removed",
+      "value": "Connection removed"
+    },
+    {
+      "name": "workspace_connection_removed_history_is_preserved_create_a_new",
+      "value": "Connection removed. History is preserved. Create a new project to use another host."
+    },
+    {
+      "name": "workspace_connection_removed_showing_only_terminal_history_retained_during",
+      "value": "Connection removed · Showing only terminal history retained during this app session"
+    },
+    {
+      "name": "workspace_connection_settings_changed_saving_the_old_draft_to",
+      "value": "Connection settings changed. Saving the old draft to the new address is blocked. Copy your draft, or discard it and reload."
+    },
+    {
+      "name": "workspace_content",
+      "value": "Content"
+    },
+    {
+      "name": "workspace_copy_failed",
+      "value": "Copy failed"
+    },
+    {
+      "name": "workspace_copy_forwarding_address",
+      "value": "Copy forwarding address"
+    },
+    {
+      "name": "workspace_copy_link",
+      "value": "Copy link"
+    },
+    {
+      "name": "workspace_copy_preview",
+      "value": "Copy preview"
+    },
+    {
+      "name": "workspace_could_not_confirm_linux_command_state_check_the",
+      "value": "Could not confirm Linux command state. Check the original task. Restart the app if needed; do not submit it again."
+    },
+    {
+      "name": "workspace_could_not_copy_try_again",
+      "value": "Could not copy. Try again."
+    },
+    {
+      "name": "workspace_could_not_create_a_temporary_download_file_check",
+      "value": "Could not create a temporary download file. Check available phone storage."
+    },
+    {
+      "name": "workspace_could_not_create_an_ssh_data_channel_close",
+      "value": "Could not create an SSH data channel. Close unused connections and try again."
+    },
+    {
+      "name": "workspace_could_not_create_an_ssh_session_up_to",
+      "value": "Could not create an SSH session. Up to 16 connections can be open at once."
+    },
+    {
+      "name": "workspace_could_not_finish_remote_input",
+      "value": "Could not finish remote input"
+    },
+    {
+      "name": "workspace_could_not_load_the_font_using_the_system",
+      "value": "Could not load the font. Using the system monospace font for now. Select a font again in Settings."
+    },
+    {
+      "name": "workspace_could_not_open_card_management_retry_or_touch",
+      "value": "Could not open card management. Retry or touch and hold the app icon on your home screen to add a card."
+    },
+    {
+      "name": "workspace_could_not_open_the_browser_copy_the_address",
+      "value": "Could not open the browser. Copy the address and open it manually."
+    },
+    {
+      "name": "workspace_could_not_open_the_link_copy_it_and",
+      "value": "Could not open the link. Copy it and open it in a browser."
+    },
+    {
+      "name": "workspace_could_not_read_local_command_output",
+      "value": "Could not read local command output"
+    },
+    {
+      "name": "workspace_could_not_read_local_linux_state_the_original",
+      "value": "Could not read local Linux state. The original file is preserved."
+    },
+    {
+      "name": "workspace_could_not_read_local_linux_state_the_original_2",
+      "value": "Could not read local Linux state. The original file is preserved."
+    },
+    {
+      "name": "workspace_could_not_read_remote_editor_settings",
+      "value": "Could not read remote editor settings"
+    },
+    {
+      "name": "workspace_could_not_read_ssh_data_reconnect",
+      "value": "Could not read SSH data. Reconnect."
+    },
+    {
+      "name": "workspace_could_not_read_the_workspace_try_again",
+      "value": "Could not read the workspace. Try again."
+    },
+    {
+      "name": "workspace_could_not_resolve_the_working_directory",
+      "value": "Could not resolve the working directory"
+    },
+    {
+      "name": "workspace_could_not_save_app_appearance_try_again",
+      "value": "Could not save app appearance. Try again."
+    },
+    {
+      "name": "workspace_could_not_save_appearance_settings_try_again",
+      "value": "Could not save appearance settings. Try again."
+    },
+    {
+      "name": "workspace_could_not_save_fingerprint_try_again",
+      "value": "Could not save fingerprint. Try again."
+    },
+    {
+      "name": "workspace_could_not_save_host_fingerprint_try_again",
+      "value": "Could not save host fingerprint. Try again."
+    },
+    {
+      "name": "workspace_could_not_save_interface_scaling_your_preview_is",
+      "value": "Could not save interface scaling. Your preview is preserved."
+    },
+    {
+      "name": "workspace_could_not_save_the_confirmation_of_save_limitations",
+      "value": "Could not save the confirmation of save limitations"
+    },
+    {
+      "name": "workspace_could_not_save_the_font_size_your_preview",
+      "value": "Could not save the font size. Your preview is preserved."
+    },
+    {
+      "name": "workspace_could_not_save_the_interface_font_size_try",
+      "value": "Could not save the interface font size. Try again."
+    },
+    {
+      "name": "workspace_create",
+      "value": "Create"
+    },
+    {
+      "name": "workspace_credentials_are_temporarily_unavailable_retry_or_enter_them",
+      "value": "Credentials are temporarily unavailable. Retry or enter them for this connection."
+    },
+    {
+      "name": "workspace_credentials_are_used_only_for_this_connection_and",
+      "value": "Credentials are used only for this connection and are not saved locally."
+    },
+    {
+      "name": "workspace_current_file_2",
+      "value": "Current file"
+    },
+    {
+      "name": "workspace_current_turn",
+      "value": "Current turn"
+    },
+    {
+      "name": "workspace_dark",
+      "value": "Dark"
+    },
+    {
+      "name": "workspace_data_channels_cannot_be_reused",
+      "value": "Data channels cannot be reused"
+    },
+    {
+      "name": "workspace_delete_2",
+      "value": "Delete"
+    },
+    {
+      "name": "workspace_delete_forwarding",
+      "value": "Delete forwarding"
+    },
+    {
+      "name": "workspace_delete_rule_question",
+      "value": "Delete “%1$s”?"
+    },
+    {
+      "name": "workspace_deleted_1_d_incomplete_2_d_3_s",
+      "value": "Deleted: %1$d; incomplete: %2$d.\n%3$s"
+    },
+    {
+      "name": "workspace_deletion_incomplete",
+      "value": "Deletion incomplete"
+    },
+    {
+      "name": "workspace_deletion_progress_was_not_saved_try_again",
+      "value": "Deletion progress was not saved. Try again."
+    },
+    {
+      "name": "workspace_diff_scope",
+      "value": "Diff scope"
+    },
+    {
+      "name": "workspace_direction",
+      "value": "Direction"
+    },
+    {
+      "name": "workspace_disabled",
+      "value": "disabled"
+    },
+    {
+      "name": "workspace_discard_and_continue",
+      "value": "Discard and continue"
+    },
+    {
+      "name": "workspace_discard_changes",
+      "value": "Discard changes"
+    },
+    {
+      "name": "workspace_discard_draft",
+      "value": "Discard draft"
+    },
+    {
+      "name": "workspace_discard_unsaved_forwarding_changes",
+      "value": "Discard unsaved forwarding changes?"
+    },
+    {
+      "name": "workspace_disconnect",
+      "value": "Disconnect"
+    },
+    {
+      "name": "workspace_disconnect_and_close",
+      "value": "Disconnect and close"
+    },
+    {
+      "name": "workspace_disconnected",
+      "value": "Disconnected"
+    },
+    {
+      "name": "workspace_disconnected_remote_tasks_can_resume_after_reconnecting",
+      "value": "Disconnected. Remote tasks can resume after reconnecting."
+    },
+    {
+      "name": "workspace_dismiss_download_notification",
+      "value": "Dismiss download notification"
+    },
+    {
+      "name": "workspace_do_not_include_ssh_in_the_address_the",
+      "value": "Do not include ssh:// in the address. The address and username cannot contain spaces."
+    },
+    {
+      "name": "workspace_do_not_include_ssh_in_the_address_the_2",
+      "value": "Do not include ssh:// in the address. The host address and username cannot contain spaces."
+    },
+    {
+      "name": "workspace_done",
+      "value": "Done"
+    },
+    {
+      "name": "workspace_down_arrow_key",
+      "value": "Down arrow key"
+    },
+    {
+      "name": "workspace_download",
+      "value": "Download"
+    },
+    {
+      "name": "workspace_download_cancelled",
+      "value": "Download cancelled"
+    },
+    {
+      "name": "workspace_download_cancelled_temporary_files_removed",
+      "value": "Download cancelled. Temporary files removed."
+    },
+    {
+      "name": "workspace_download_complete_choose_where_to_save_it",
+      "value": "Download complete. Choose where to save it."
+    },
+    {
+      "name": "workspace_download_failed_try_again",
+      "value": "Download failed. Try again."
+    },
+    {
+      "name": "workspace_download_the_full_file_to_phone",
+      "value": "Download the full file to phone"
+    },
+    {
+      "name": "workspace_downloading_the_linux_base_environment",
+      "value": "Downloading the Linux base environment"
+    },
+    {
+      "name": "workspace_downloading_the_linux_kernel",
+      "value": "Downloading the Linux kernel"
+    },
+    {
+      "name": "workspace_drafts_are_kept_only_for_this_app_session",
+      "value": "Drafts are kept only for this app session. Save before exiting."
+    },
+    {
+      "name": "workspace_drag_to_resize_continue_dragging_right_to_collapse",
+      "value": "Drag to resize. Continue dragging right to collapse the tools pane."
+    },
+    {
+      "name": "workspace_duplicate_port_forwarding_id",
+      "value": "Duplicate port forwarding ID"
+    },
+    {
+      "name": "workspace_e_g_3000",
+      "value": "e.g. 3000"
+    },
+    {
+      "name": "workspace_e_g_development_server",
+      "value": "e.g. Development server"
+    },
+    {
+      "name": "workspace_edit",
+      "value": "Edit"
+    },
+    {
+      "name": "workspace_edit_file_content",
+      "value": "Edit file content"
+    },
+    {
+      "name": "workspace_edit_forwarding",
+      "value": "Edit forwarding"
+    },
+    {
+      "name": "workspace_eight_editors_are_open_finish_editing_another_file",
+      "value": "Eight editors are open. Finish editing another file first."
+    },
+    {
+      "name": "workspace_empty_file",
+      "value": "Empty file"
+    },
+    {
+      "name": "workspace_enabled_for_the_next_input",
+      "value": "enabled for the next input"
+    },
+    {
+      "name": "workspace_enter_a_file_name_without_path_separators",
+      "value": "Enter a file name without path separators"
+    },
+    {
+      "name": "workspace_enter_a_name_from_1_to_80_characters",
+      "value": "Enter a name from 1 to 80 characters"
+    },
+    {
+      "name": "workspace_enter_a_name_host_address_and_username",
+      "value": "Enter a name, host address and username"
+    },
+    {
+      "name": "workspace_enter_a_target_hostname_or_ip_address_without",
+      "value": "Enter a target hostname or IP address without a protocol or path"
+    },
+    {
+      "name": "workspace_enter_a_valid_1_s",
+      "value": "Enter a valid %1$s"
+    },
+    {
+      "name": "workspace_enter_a_whole_number_from_1_to_65535",
+      "value": "Enter a whole number from 1 to 65535"
+    },
+    {
+      "name": "workspace_enter_a_whole_number_port_from_1_to",
+      "value": "Enter a whole-number port from 1 to 65535"
+    },
+    {
+      "name": "workspace_enter_for_this_connection",
+      "value": "Enter for this connection"
+    },
+    {
+      "name": "workspace_enter_search_text",
+      "value": "Enter search text"
+    },
+    {
+      "name": "workspace_enter_the_host_address_and_login_username",
+      "value": "Enter the host address and login username"
+    },
+    {
+      "name": "workspace_entry_accessibility",
+      "value": "%1$s: %2$s"
+    },
+    {
+      "name": "workspace_escape_key",
+      "value": "Escape key"
+    },
+    {
+      "name": "workspace_establishing_ssh_connection",
+      "value": "Establishing SSH connection"
+    },
+    {
+      "name": "workspace_exit_full_screen",
+      "value": "Exit full screen"
+    },
+    {
+      "name": "workspace_expand",
+      "value": "Expand"
+    },
+    {
+      "name": "workspace_expand_tool_tab_bar",
+      "value": "Expand tool tab bar"
+    },
+    {
+      "name": "workspace_export",
+      "value": "Export"
+    },
+    {
+      "name": "workspace_export_did_not_finish_try_again_the_destination",
+      "value": "Export did not finish. Try again; the destination may contain an incomplete file."
+    },
+    {
+      "name": "workspace_export_incomplete",
+      "value": "Export incomplete"
+    },
+    {
+      "name": "workspace_export_the_full_file",
+      "value": "Export the full file"
+    },
+    {
+      "name": "workspace_failed",
+      "value": "Failed"
+    },
+    {
+      "name": "workspace_file_browser",
+      "value": "File browser"
+    },
+    {
+      "name": "workspace_file_changes",
+      "value": "File changes"
+    },
+    {
+      "name": "workspace_file_content",
+      "value": "File content"
+    },
+    {
+      "name": "workspace_file_content_utf_8",
+      "value": "File content · UTF-8"
+    },
+    {
+      "name": "workspace_file_count",
+      "value": "Files: %1$d"
+    },
+    {
+      "name": "workspace_file_does_not_exist",
+      "value": "File does not exist"
+    },
+    {
+      "name": "workspace_file_download_did_not_finish_successfully_try_again",
+      "value": "File download did not finish successfully. Try again."
+    },
+    {
+      "name": "workspace_file_draft",
+      "value": "File ↔ Draft"
+    },
+    {
+      "name": "workspace_file_editing_cancelled",
+      "value": "File editing cancelled"
+    },
+    {
+      "name": "workspace_file_editing_cancelled_verify_the_remote_file",
+      "value": "File editing cancelled. Verify the remote file."
+    },
+    {
+      "name": "workspace_file_editing_connection_cancelled",
+      "value": "File editing connection cancelled"
+    },
+    {
+      "name": "workspace_file_name",
+      "value": "File name"
+    },
+    {
+      "name": "workspace_file_or_folder_does_not_exist_1_s",
+      "value": "File or folder does not exist: %1$s"
+    },
+    {
+      "name": "workspace_file_tree",
+      "value": "File tree"
+    },
+    {
+      "name": "workspace_file_verification_failed",
+      "value": " File verification failed: "
+    },
+    {
+      "name": "workspace_file_write_is_incomplete",
+      "value": "File write is incomplete"
+    },
+    {
+      "name": "workspace_files_2",
+      "value": "Files"
+    },
+    {
+      "name": "workspace_files_imported_1_d_2_s",
+      "value": "Files imported: %1$d. %2$s"
+    },
+    {
+      "name": "workspace_filter_commit_branches",
+      "value": "Filter commit branches"
+    },
+    {
+      "name": "workspace_filter_this_folder",
+      "value": "Filter this folder"
+    },
+    {
+      "name": "workspace_first_connection_verify_this_host_s_fingerprint",
+      "value": "First connection. Verify this host's fingerprint."
+    },
+    {
+      "name": "workspace_folder_2",
+      "value": "Folder"
+    },
+    {
+      "name": "workspace_folder_name",
+      "value": "Folder name"
+    },
+    {
+      "name": "workspace_follow_system",
+      "value": "Follow system"
+    },
+    {
+      "name": "workspace_font",
+      "value": "Font"
+    },
+    {
+      "name": "workspace_font_size_value",
+      "value": "Font size %1$d"
+    },
+    {
+      "name": "workspace_forwarded_ports",
+      "value": "Forwarded ports"
+    },
+    {
+      "name": "workspace_forwarding_address",
+      "value": "Forwarding address"
+    },
+    {
+      "name": "workspace_forwarding_address_copied",
+      "value": "Forwarding address copied"
+    },
+    {
+      "name": "workspace_forwarding_is_shared_by_sessions_on_this_host",
+      "value": "Forwarding is shared by sessions on this host. Switching sessions does not stop it. Restart it manually after a disconnection or app restart."
+    },
+    {
+      "name": "workspace_forwarding_rule_does_not_exist",
+      "value": "Forwarding rule does not exist"
+    },
+    {
+      "name": "workspace_forwarding_started",
+      "value": "Forwarding started"
+    },
+    {
+      "name": "workspace_full_file",
+      "value": "Full file"
+    },
+    {
+      "name": "workspace_git_commits_are_changing_refresh_and_try_again",
+      "value": "Git commits are changing. Refresh and try again shortly."
+    },
+    {
+      "name": "workspace_git_graph",
+      "value": "Git graph"
+    },
+    {
+      "name": "workspace_git_history_is_incomplete_try_again",
+      "value": "Git history is incomplete. Try again."
+    },
+    {
+      "name": "workspace_got_it",
+      "value": "Got it"
+    },
+    {
+      "name": "workspace_green",
+      "value": "Green"
+    },
+    {
+      "name": "workspace_hide_dotfiles",
+      "value": "Hide dotfiles"
+    },
+    {
+      "name": "workspace_hide_f1_f12_function_keys",
+      "value": "Hide F1–F12 function keys"
+    },
+    {
+      "name": "workspace_hide_terminal_helper_keys",
+      "value": "Hide terminal helper keys"
+    },
+    {
+      "name": "workspace_hide_tool_tab_bar",
+      "value": "Hide tool tab bar"
+    },
+    {
+      "name": "workspace_home_screen_card_added",
+      "value": "Home screen card added"
+    },
+    {
+      "name": "workspace_home_screen_preview",
+      "value": "Home screen preview"
+    },
+    {
+      "name": "workspace_host_connection_settings_changed_start_again",
+      "value": "Host connection settings changed. Start again."
+    },
+    {
+      "name": "workspace_host_fingerprint_confirmation_not_submitted_try_again",
+      "value": "Host fingerprint confirmation not submitted. Try again."
+    },
+    {
+      "name": "workspace_host_fingerprint_confirmed",
+      "value": "Host fingerprint confirmed"
+    },
+    {
+      "name": "workspace_host_fingerprint_records_are_corrupted_check_app_storage",
+      "value": "Host fingerprint records are corrupted. Check app storage."
+    },
+    {
+      "name": "workspace_how_cards_update",
+      "value": "How cards update"
+    },
+    {
+      "name": "workspace_image",
+      "value": "Image"
+    },
+    {
+      "name": "workspace_image_recognition_supports_png_jpeg_webp_and_gif",
+      "value": "Image recognition supports PNG, JPEG, WebP and GIF, up to 20 MB per image"
+    },
+    {
+      "name": "workspace_images_in_one_message_cannot_exceed_32_mb",
+      "value": "Images in one message cannot exceed 32 MB in total. Remove some images before sending."
+    },
+    {
+      "name": "workspace_import",
+      "value": "Import"
+    },
+    {
+      "name": "workspace_import_generate_or_manage_credentials",
+      "value": "Import, generate or manage credentials"
+    },
+    {
+      "name": "workspace_inactive_terminal_label",
+      "value": "%1$s. Tap to switch; touch and hold for shortcuts."
+    },
+    {
+      "name": "workspace_incomplete_remote_response",
+      "value": "Incomplete remote response"
+    },
+    {
+      "name": "workspace_interface_font_range",
+      "value": "Interface text size, %1$d to %2$d"
+    },
+    {
+      "name": "workspace_interface_scale",
+      "value": "Interface scale"
+    },
+    {
+      "name": "workspace_interface_scale_percent",
+      "value": "Interface scale %1$d%%"
+    },
+    {
+      "name": "workspace_interface_scaling_is_not_currently_supported_by_this",
+      "value": "Interface scaling is not currently supported by this system or window."
+    },
+    {
+      "name": "workspace_interface_scaling_is_temporarily_unavailable_try_again_in",
+      "value": "Interface scaling is temporarily unavailable. Try again in appearance settings."
+    },
+    {
+      "name": "workspace_interface_text_size",
+      "value": "Interface text size"
+    },
+    {
+      "name": "workspace_interrupt_ctrl_c",
+      "value": "Interrupt Ctrl+C"
+    },
+    {
+      "name": "workspace_invalid_branch",
+      "value": "Invalid branch"
+    },
+    {
+      "name": "workspace_invalid_commit_id",
+      "value": "Invalid commit ID"
+    },
+    {
+      "name": "workspace_invalid_connection_draft_enter_the_details_again",
+      "value": "Invalid connection draft. Enter the details again."
+    },
+    {
+      "name": "workspace_invalid_download_path_refresh_the_folder_and_try",
+      "value": "Invalid download path. Refresh the folder and try again."
+    },
+    {
+      "name": "workspace_invalid_file_path",
+      "value": "Invalid file path"
+    },
+    {
+      "name": "workspace_invalid_file_revision_reload_the_file",
+      "value": "Invalid file revision. Reload the file."
+    },
+    {
+      "name": "workspace_invalid_host_fingerprint",
+      "value": "Invalid host fingerprint"
+    },
+    {
+      "name": "workspace_invalid_listening_address",
+      "value": "Invalid listening address"
+    },
+    {
+      "name": "workspace_invalid_local_command",
+      "value": "Invalid local command"
+    },
+    {
+      "name": "workspace_invalid_local_command_state",
+      "value": "Invalid local command state"
+    },
+    {
+      "name": "workspace_invalid_local_task_id",
+      "value": "Invalid local task ID"
+    },
+    {
+      "name": "workspace_invalid_local_terminal",
+      "value": "Invalid local terminal"
+    },
+    {
+      "name": "workspace_invalid_output_pagination_parameters",
+      "value": "Invalid output pagination parameters"
+    },
+    {
+      "name": "workspace_invalid_port_forwarding_configuration_format",
+      "value": "Invalid port forwarding configuration format"
+    },
+    {
+      "name": "workspace_invalid_relative_file_path",
+      "value": "Invalid relative file path"
+    },
+    {
+      "name": "workspace_invalid_relative_path",
+      "value": "Invalid relative path"
+    },
+    {
+      "name": "workspace_invalid_remote_data_format_reload",
+      "value": "Invalid remote data format. Reload."
+    },
+    {
+      "name": "workspace_invalid_remote_directory",
+      "value": "Invalid remote directory"
+    },
+    {
+      "name": "workspace_invalid_resume_offset",
+      "value": "Invalid resume offset"
+    },
+    {
+      "name": "workspace_invalid_sftp_editing_response_verify_the_remote_file",
+      "value": "Invalid SFTP editing response. Verify the remote file."
+    },
+    {
+      "name": "workspace_invalid_terminal_dimensions",
+      "value": "Invalid terminal dimensions"
+    },
+    {
+      "name": "workspace_invalid_terminal_identifier",
+      "value": "Invalid terminal identifier"
+    },
+    {
+      "name": "workspace_invalid_terminal_identifier_2",
+      "value": "Invalid terminal identifier"
+    },
+    {
+      "name": "workspace_invalid_terminal_number",
+      "value": "Invalid terminal number"
+    },
+    {
+      "name": "workspace_keep_editing",
+      "value": "Keep editing"
+    },
+    {
+      "name": "workspace_keep_terminal",
+      "value": "Keep terminal"
+    },
+    {
+      "name": "workspace_key_accessibility",
+      "value": "%1$s key"
+    },
+    {
+      "name": "workspace_large_file_previewing_only_the_first_64_kib",
+      "value": "Large file: previewing only the first 64 KiB / 4,000 lines. The full file remains in the workspace."
+    },
+    {
+      "name": "workspace_left_arrow_key",
+      "value": "Left arrow key"
+    },
+    {
+      "name": "workspace_light",
+      "value": "Light"
+    },
+    {
+      "name": "workspace_link_copied",
+      "value": "Link copied"
+    },
+    {
+      "name": "workspace_linux_control_command_did_not_respond_in_time",
+      "value": "Linux control command did not respond in time. Check the original task."
+    },
+    {
+      "name": "workspace_linux_control_output_exceeds_the_limit",
+      "value": "Linux control output exceeds the limit"
+    },
+    {
+      "name": "workspace_linux_control_request_failed",
+      "value": "Linux control request failed"
+    },
+    {
+      "name": "workspace_linux_did_not_accept_the_command",
+      "value": "Linux did not accept the command"
+    },
+    {
+      "name": "workspace_linux_did_not_return_a_command_process",
+      "value": "Linux did not return a command process"
+    },
+    {
+      "name": "workspace_linux_failed_to_start_restart_the_app_and",
+      "value": "Linux failed to start. Restart the app and check the local Linux startup log."
+    },
+    {
+      "name": "workspace_linux_has_no_record_of_this_command_the",
+      "value": "Linux has no record of this command. The original command will not run again automatically."
+    },
+    {
+      "name": "workspace_linux_stopped_restart_agentgo_and_try_again_workspace",
+      "value": "Linux stopped. Restart AgentGo and try again; workspace files are preserved."
+    },
+    {
+      "name": "workspace_linux_stopped_restart_the_app_workspace_files_are",
+      "value": "Linux stopped. Restart the app; workspace files are preserved."
+    },
+    {
+      "name": "workspace_linux_workspace_mount_failed_phone_files_are_unchanged",
+      "value": "Linux workspace mount failed. Phone files are unchanged."
+    },
+    {
+      "name": "workspace_list_order_matches_the_app_tap_a_card",
+      "value": "List order matches the app. Tap a card to open a session; use the top-right button to refresh. If disconnected or the app has closed, open the session to resume syncing."
+    },
+    {
+      "name": "workspace_listen_on_0_0_0_0_to_allow",
+      "value": "Listen on 0.0.0.0 to allow other devices to connect."
+    },
+    {
+      "name": "workspace_live_preview",
+      "value": "Live preview"
+    },
+    {
+      "name": "workspace_load_earlier_commits",
+      "value": "Load earlier commits"
+    },
+    {
+      "name": "workspace_load_more_files",
+      "value": "Load more files"
+    },
+    {
+      "name": "workspace_loading",
+      "value": "Loading…"
+    },
+    {
+      "name": "workspace_local_access_remote_from_phone",
+      "value": "Local · Access remote from phone"
+    },
+    {
+      "name": "workspace_local_commands_are_still_running_in_this_session",
+      "value": "Local commands are still running in this session. Wait for them or stop them first."
+    },
+    {
+      "name": "workspace_local_execution_is_paused_return_to_the_app",
+      "value": "Local execution is paused. Return to the app to continue."
+    },
+    {
+      "name": "workspace_local_file_write_failed_check_available_storage_and",
+      "value": "Local file write failed. Check available storage and save permissions."
+    },
+    {
+      "name": "workspace_local_file_write_is_incomplete",
+      "value": "Local file write is incomplete"
+    },
+    {
+      "name": "workspace_local_linux",
+      "value": "Local Linux"
+    },
+    {
+      "name": "workspace_local_linux_is_not_ready",
+      "value": "Local Linux is not ready"
+    },
+    {
+      "name": "workspace_local_linux_is_paused_return_to_the_app",
+      "value": "Local Linux is paused. Return to the app and enable the plugin to continue."
+    },
+    {
+      "name": "workspace_local_linux_paused",
+      "value": "Local Linux paused"
+    },
+    {
+      "name": "workspace_local_linux_startup_did_not_finish_try_again",
+      "value": "Local Linux startup did not finish. Try again; the downloaded environment is preserved."
+    },
+    {
+      "name": "workspace_local_task_not_found_in_the_current_session",
+      "value": "Local task not found in the current session"
+    },
+    {
+      "name": "workspace_local_terminal_could_not_start",
+      "value": "Local terminal could not start"
+    },
+    {
+      "name": "workspace_local_terminal_startup_not_confirmed_close_it_and",
+      "value": "Local terminal startup not confirmed. Close it and try again."
+    },
+    {
+      "name": "workspace_manage_credentials",
+      "value": "Manage credentials"
+    },
+    {
+      "name": "workspace_merge_commit_changes_relative_to_the_first_parent",
+      "value": "Merge commit · Changes relative to the first parent"
+    },
+    {
+      "name": "workspace_missing_download_file_receiver",
+      "value": "Missing download file receiver"
+    },
+    {
+      "name": "workspace_missing_file_revision_reload_the_file",
+      "value": "Missing file revision. Reload the file."
+    },
+    {
+      "name": "workspace_modifier_key_accessibility",
+      "value": "%1$s modifier, %2$s"
+    },
+    {
+      "name": "workspace_more_file_editing_actions",
+      "value": "More file editing actions"
+    },
+    {
+      "name": "workspace_multiple_matches_found_provide_more_context",
+      "value": "Multiple matches found. Provide more context."
+    },
+    {
+      "name": "workspace_n_n_large_diff_previewing_only_the_first",
+      "value": "\n\n[Large diff: previewing only the first 4,000 lines / 256 KB]"
+    },
+    {
+      "name": "workspace_n_n_large_diff_showing_only_the_first",
+      "value": "\n\n[Large diff: showing only the first 4,000 lines / 256 KB. Full changes remain in the workspace.]"
+    },
+    {
+      "name": "workspace_name_optional",
+      "value": "Name (optional)"
+    },
+    {
+      "name": "workspace_native_atomic_replacement_not_confirmed_posix_rename_openssh_com",
+      "value": "Atomic replacement not confirmed: posix-rename@openssh.com is required. Truncating writes will not be used as a fallback."
+    },
+    {
+      "name": "workspace_native_authenticating",
+      "value": "Authenticating"
+    },
+    {
+      "name": "workspace_native_authentication_failed_check_the_username_credentials_and_authentication",
+      "value": "Authentication failed. Check the username, credentials and authentication methods allowed by the server."
+    },
+    {
+      "name": "workspace_native_awaiting_authentication",
+      "value": "Awaiting authentication"
+    },
+    {
+      "name": "workspace_native_binary_files_and_files_containing_control_characters_cannot",
+      "value": "Binary files and files containing control characters cannot be edited"
+    },
+    {
+      "name": "workspace_native_confirm_the_remote_host_s_fingerprint",
+      "value": "Confirm the remote host's fingerprint"
+    },
+    {
+      "name": "workspace_native_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "workspace_native_connection_cancelled",
+      "value": "Connection cancelled"
+    },
+    {
+      "name": "workspace_native_connection_failed_or_timed_out_check_the_address",
+      "value": "Connection failed or timed out. Check the address, port and network."
+    },
+    {
+      "name": "workspace_native_connection_interrupted_during_authentication_reconnect",
+      "value": "Connection interrupted during authentication. Reconnect."
+    },
+    {
+      "name": "workspace_native_connection_interrupted_or_timed_out_during_authentication_reconnect",
+      "value": "Connection interrupted or timed out during authentication. Reconnect."
+    },
+    {
+      "name": "workspace_native_could_not_calculate_host_fingerprint",
+      "value": "Could not calculate host fingerprint"
+    },
+    {
+      "name": "workspace_native_could_not_calculate_the_file_checksum",
+      "value": "Could not calculate the file checksum"
+    },
+    {
+      "name": "workspace_native_could_not_check_the_resume_file_prepare_the",
+      "value": "Could not check the resume file. Prepare the runtime package again."
+    },
+    {
+      "name": "workspace_native_could_not_confirm_download_file_state",
+      "value": "Could not confirm download file state"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_resume_file_state",
+      "value": "Could not confirm resume file state"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_temporary_file_attributes",
+      "value": "Could not confirm temporary file attributes"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_the_file_was_closed",
+      "value": "Could not confirm the file was closed"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_the_temporary_write",
+      "value": "Could not confirm the temporary write"
+    },
+    {
+      "name": "workspace_native_could_not_create_a_secure_temporary_file_name",
+      "value": "Could not create a secure temporary file name"
+    },
+    {
+      "name": "workspace_native_could_not_create_listening_port",
+      "value": "Could not create listening port"
+    },
+    {
+      "name": "workspace_native_could_not_create_ssh_session",
+      "value": "Could not create SSH session"
+    },
+    {
+      "name": "workspace_native_could_not_finish_data_channel_input",
+      "value": "Could not finish data channel input"
+    },
+    {
+      "name": "workspace_native_could_not_finish_file_download",
+      "value": "Could not finish file download"
+    },
+    {
+      "name": "workspace_native_could_not_finish_file_transfer",
+      "value": "Could not finish file transfer"
+    },
+    {
+      "name": "workspace_native_could_not_finish_writing_the_uploaded_file",
+      "value": "Could not finish writing the uploaded file"
+    },
+    {
+      "name": "workspace_native_could_not_listen_on_this_port_check_the",
+      "value": "Could not listen on this port. Check the port and permissions."
+    },
+    {
+      "name": "workspace_native_could_not_open_the_download_file_check_read",
+      "value": "Could not open the download file. Check read permissions."
+    },
+    {
+      "name": "workspace_native_could_not_open_the_sftp_file_check_permissions",
+      "value": "Could not open the SFTP file. Check permissions."
+    },
+    {
+      "name": "workspace_native_could_not_open_the_temporary_upload_file_check",
+      "value": "Could not open the temporary upload file. Check the folder, permissions and file state."
+    },
+    {
+      "name": "workspace_native_could_not_preserve_original_regular_permissions_or_group",
+      "value": "Could not preserve original regular permissions or group ownership"
+    },
+    {
+      "name": "workspace_native_could_not_preserve_ownership_or_private_temporary_permissions",
+      "value": "Could not preserve ownership or private temporary permissions. Save rejected."
+    },
+    {
+      "name": "workspace_native_could_not_read_file_attributes_check_the_path",
+      "value": "Could not read file attributes. Check the path and permissions."
+    },
+    {
+      "name": "workspace_native_could_not_read_the_download_file_check_the",
+      "value": "Could not read the download file. Check the path and permissions."
+    },
+    {
+      "name": "workspace_native_could_not_resolve_host_address",
+      "value": "Could not resolve host address"
+    },
+    {
+      "name": "workspace_native_could_not_resolve_sftp_path",
+      "value": "Could not resolve SFTP path"
+    },
+    {
+      "name": "workspace_native_could_not_resolve_the_phone_side_target_address",
+      "value": "Could not resolve the phone-side target address"
+    },
+    {
+      "name": "workspace_native_could_not_update_terminal_dimensions",
+      "value": "Could not update terminal dimensions"
+    },
+    {
+      "name": "workspace_native_could_not_verify_download_file_state",
+      "value": "Could not verify download file state"
+    },
+    {
+      "name": "workspace_native_could_not_verify_file_attributes",
+      "value": "Could not verify file attributes"
+    },
+    {
+      "name": "workspace_native_could_not_verify_file_state",
+      "value": "Could not verify file state"
+    },
+    {
+      "name": "workspace_native_cr_only_line_endings_are_not_supported",
+      "value": "CR-only line endings are not supported"
+    },
+    {
+      "name": "workspace_native_data_channel_connected",
+      "value": "Data channel connected"
+    },
+    {
+      "name": "workspace_native_data_channel_read_failed",
+      "value": "Data channel read failed"
+    },
+    {
+      "name": "workspace_native_data_channel_write_failed",
+      "value": "Data channel write failed"
+    },
+    {
+      "name": "workspace_native_data_channel_write_timed_out",
+      "value": "Data channel write timed out"
+    },
+    {
+      "name": "workspace_native_disconnected",
+      "value": "Disconnected"
+    },
+    {
+      "name": "workspace_native_downloading_file",
+      "value": "Downloading file"
+    },
+    {
+      "name": "workspace_native_ed25519_and_rsa_private_keys_are_supported",
+      "value": "Ed25519 and RSA private keys are supported"
+    },
+    {
+      "name": "workspace_native_edit_request_is_too_large",
+      "value": "Edit request is too large"
+    },
+    {
+      "name": "workspace_native_edit_request_timed_out",
+      "value": "Edit request timed out"
+    },
+    {
+      "name": "workspace_native_edited_content_must_be_utf_8_lf_text",
+      "value": "Edited content must be UTF-8 / LF text without a BOM"
+    },
+    {
+      "name": "workspace_native_editing_cancelled",
+      "value": "Editing cancelled"
+    },
+    {
+      "name": "workspace_native_establishing_ssh_connection",
+      "value": "Establishing SSH connection"
+    },
+    {
+      "name": "workspace_native_file_download_failed_the_connection_may_have_been",
+      "value": "File download failed. The connection may have been interrupted."
+    },
+    {
+      "name": "workspace_native_file_exceeds_64_kib",
+      "value": "File exceeds 64 KiB"
+    },
+    {
+      "name": "workspace_native_file_path_is_too_long",
+      "value": "File path is too long"
+    },
+    {
+      "name": "workspace_native_file_read",
+      "value": "File read"
+    },
+    {
+      "name": "workspace_native_file_read_interrupted",
+      "value": "File read interrupted"
+    },
+    {
+      "name": "workspace_native_file_received",
+      "value": "File received"
+    },
+    {
+      "name": "workspace_native_file_saved_and_verified",
+      "value": "File saved and verified"
+    },
+    {
+      "name": "workspace_native_file_size_changed_during_download_try_again",
+      "value": "File size changed during download. Try again."
+    },
+    {
+      "name": "workspace_native_file_transfer_connection_is_not_responding",
+      "value": "File transfer connection is not responding"
+    },
+    {
+      "name": "workspace_native_folder_attributes_changed_read_the_file_again",
+      "value": "Folder attributes changed. Read the file again."
+    },
+    {
+      "name": "workspace_native_forwarding_connection_write_interrupted_restart_forwarding",
+      "value": "Forwarding connection write interrupted. Restart forwarding."
+    },
+    {
+      "name": "workspace_native_forwarding_started",
+      "value": "Forwarding started"
+    },
+    {
+      "name": "workspace_native_incomplete_edit_path",
+      "value": "Incomplete edit path"
+    },
+    {
+      "name": "workspace_native_incomplete_edit_request",
+      "value": "Incomplete edit request"
+    },
+    {
+      "name": "workspace_native_invalid_download_path",
+      "value": "Invalid download path"
+    },
+    {
+      "name": "workspace_native_invalid_edit_path_or_content",
+      "value": "Invalid edit path or content"
+    },
+    {
+      "name": "workspace_native_invalid_edit_revision_or_path",
+      "value": "Invalid edit revision or path"
+    },
+    {
+      "name": "workspace_native_invalid_port_forwarding_parameters",
+      "value": "Invalid port forwarding parameters"
+    },
+    {
+      "name": "workspace_native_invalid_private_key_format_or_incorrect_passphrase",
+      "value": "Invalid private key format or incorrect passphrase"
+    },
+    {
+      "name": "workspace_native_invalid_relative_file_path",
+      "value": "Invalid relative file path"
+    },
+    {
+      "name": "workspace_native_invalid_upload_path_or_permissions",
+      "value": "Invalid upload path or permissions"
+    },
+    {
+      "name": "workspace_native_invalid_working_directory_for_editing",
+      "value": "Invalid working directory for editing"
+    },
+    {
+      "name": "workspace_native_key_generation_failed",
+      "value": "Key generation failed"
+    },
+    {
+      "name": "workspace_native_mixed_lf_crlf_line_endings_are_not_supported",
+      "value": "Mixed LF / CRLF line endings are not supported"
+    },
+    {
+      "name": "workspace_native_network_connection_interrupted",
+      "value": "Network connection interrupted"
+    },
+    {
+      "name": "workspace_native_only_complete_text_files_up_to_4_000",
+      "value": "Only complete text files up to 4,000 lines are supported"
+    },
+    {
+      "name": "workspace_native_only_complete_text_files_up_to_64_kib",
+      "value": "Only complete text files up to 64 KiB are supported"
+    },
+    {
+      "name": "workspace_native_only_regular_files_can_be_downloaded_folders_and",
+      "value": "Only regular files can be downloaded. Folders and special devices are not supported."
+    },
+    {
+      "name": "workspace_native_only_regular_files_with_complete_attributes_can_be",
+      "value": "Only regular files with complete attributes can be edited. Symbolic links, folders and devices are not supported."
+    },
+    {
+      "name": "workspace_native_only_valid_utf_8_text_is_supported",
+      "value": "Only valid UTF-8 text is supported"
+    },
+    {
+      "name": "workspace_native_phone_side_target_connection_failed_check_the_address",
+      "value": "Phone-side target connection failed. Check the address and service."
+    },
+    {
+      "name": "workspace_native_preparing_sftp_file_editing",
+      "value": "Preparing SFTP file editing"
+    },
+    {
+      "name": "workspace_native_remote_changes_detected_before_saving_verify_the_file",
+      "value": "Remote changes detected before saving. Verify the file; the original was not replaced."
+    },
+    {
+      "name": "workspace_native_remote_command_close_timed_out",
+      "value": "Remote command close timed out"
+    },
+    {
+      "name": "workspace_native_remote_command_exit_status_unavailable",
+      "value": "Remote command exit status unavailable"
+    },
+    {
+      "name": "workspace_native_remote_command_exited",
+      "value": "Remote command exited"
+    },
+    {
+      "name": "workspace_native_remote_content_differs_after_saving_verify_the_file",
+      "value": "Remote content differs after saving. Verify the file; do not retry without checking."
+    },
+    {
+      "name": "workspace_native_remote_content_or_regular_attributes_changed_verify_and",
+      "value": "Remote content or regular attributes changed. Verify and read again."
+    },
+    {
+      "name": "workspace_native_remote_data_channel_is_not_responding",
+      "value": "Remote data channel is not responding"
+    },
+    {
+      "name": "workspace_native_remote_listener_failed_the_port_is_in_use",
+      "value": "Remote listener failed: the port is in use or the server does not allow TCP forwarding."
+    },
+    {
+      "name": "workspace_native_remote_shell_exited",
+      "value": "Remote shell exited"
+    },
+    {
+      "name": "workspace_native_resume_file_size_changed_check_upload_progress_again",
+      "value": "Resume file size changed. Check upload progress again."
+    },
+    {
+      "name": "workspace_native_resume_file_type_or_permissions_changed_prepare_the",
+      "value": "Resume file type or permissions changed. Prepare the runtime package again."
+    },
+    {
+      "name": "workspace_native_runtime_package_upload_failed_storage_may_be_full",
+      "value": "Runtime package upload failed. Storage may be full or the connection interrupted."
+    },
+    {
+      "name": "workspace_native_runtime_package_upload_timed_out",
+      "value": "Runtime package upload timed out"
+    },
+    {
+      "name": "workspace_native_runtime_package_uploaded",
+      "value": "Runtime package uploaded"
+    },
+    {
+      "name": "workspace_native_ssh_forwarding_connection_interrupted_restart_forwarding",
+      "value": "SSH forwarding connection interrupted. Restart forwarding."
+    },
+    {
+      "name": "workspace_native_ssh_forwarding_connection_is_not_responding",
+      "value": "SSH forwarding connection is not responding"
+    },
+    {
+      "name": "workspace_native_ssh_forwarding_disconnected_restart_forwarding",
+      "value": "SSH forwarding disconnected. Restart forwarding."
+    },
+    {
+      "name": "workspace_native_ssh_handshake_failed_the_server_may_be_incompatible",
+      "value": "SSH handshake failed. The server may be incompatible."
+    },
+    {
+      "name": "workspace_native_ssh_initialization_failed",
+      "value": "SSH initialization failed"
+    },
+    {
+      "name": "workspace_native_ssh_operation_timed_out_try_again",
+      "value": "SSH operation timed out. Try again."
+    },
+    {
+      "name": "workspace_native_target_connection_failed_check_the_target_service_or",
+      "value": "Target connection failed. Check the target service or server forwarding permissions."
+    },
+    {
+      "name": "workspace_native_temporary_agentgo_edit_files_may_remain",
+      "value": " Temporary .agentgo-edit-* files may remain."
+    },
+    {
+      "name": "workspace_native_temporary_file_cleanup_failed",
+      "value": "Temporary file cleanup failed"
+    },
+    {
+      "name": "workspace_native_temporary_file_content_verification_failed_the_original_file",
+      "value": "Temporary file content verification failed. The original file was not replaced."
+    },
+    {
+      "name": "workspace_native_temporary_file_size_or_regular_attributes_do_not",
+      "value": "Temporary file size or regular attributes do not match"
+    },
+    {
+      "name": "workspace_native_temporary_file_write_failed",
+      "value": "Temporary file write failed"
+    },
+    {
+      "name": "workspace_native_terminal_connection_interrupted",
+      "value": "Terminal connection interrupted"
+    },
+    {
+      "name": "workspace_native_terminal_write_failed_the_connection_may_have_closed",
+      "value": "Terminal write failed. The connection may have closed."
+    },
+    {
+      "name": "workspace_native_text_exceeds_64_kib",
+      "value": "Text exceeds 64 KiB"
+    },
+    {
+      "name": "workspace_native_the_file_changed_during_download_or_the_read",
+      "value": "The file changed during download or the read is incomplete. Try again."
+    },
+    {
+      "name": "workspace_native_the_file_changed_read_it_again",
+      "value": "The file changed. Read it again."
+    },
+    {
+      "name": "workspace_native_the_file_changed_while_being_read_read_it",
+      "value": "The file changed while being read. Read it again."
+    },
+    {
+      "name": "workspace_native_the_file_has_special_permissions_or_extended_attributes",
+      "value": "The file has special permissions or extended attributes and remains read-only"
+    },
+    {
+      "name": "workspace_native_the_file_is_read_only_and_was_not",
+      "value": "The file is read-only and was not saved"
+    },
+    {
+      "name": "workspace_native_the_file_is_too_large_to_handle_safely",
+      "value": "The file is too large to handle safely"
+    },
+    {
+      "name": "workspace_native_the_file_path_contains_symbolic_links_and_remains",
+      "value": "The file path contains symbolic links and remains read-only"
+    },
+    {
+      "name": "workspace_native_the_folder_contains_symbolic_links_or_has_changed",
+      "value": "The folder contains symbolic links or has changed. Writing is blocked."
+    },
+    {
+      "name": "workspace_native_the_listening_port_is_in_use_choose_another",
+      "value": "The listening port is in use. Choose another port."
+    },
+    {
+      "name": "workspace_native_the_remote_host_is_not_responding_reconnect",
+      "value": "The remote host is not responding. Reconnect."
+    },
+    {
+      "name": "workspace_native_the_remote_host_refused_the_data_channel_command",
+      "value": "The remote host refused the data channel command"
+    },
+    {
+      "name": "workspace_native_the_server_could_not_open_an_ssh_channel",
+      "value": "The server could not open an SSH channel"
+    },
+    {
+      "name": "workspace_native_the_server_did_not_provide_a_host_key",
+      "value": "The server did not provide a host key"
+    },
+    {
+      "name": "workspace_native_the_server_does_not_provide_sftp",
+      "value": "The server does not provide SFTP"
+    },
+    {
+      "name": "workspace_native_the_server_does_not_provide_sftp_file_transfer",
+      "value": "The server does not provide SFTP file transfer"
+    },
+    {
+      "name": "workspace_native_the_server_does_not_support_fsync_or_the",
+      "value": "The server does not support fsync or the temporary write is incomplete. The original file was not replaced."
+    },
+    {
+      "name": "workspace_native_the_server_refused_to_allocate_a_pty",
+      "value": "The server refused to allocate a PTY"
+    },
+    {
+      "name": "workspace_native_the_server_refused_to_open_a_shell",
+      "value": "The server refused to open a shell"
+    },
+    {
+      "name": "workspace_native_the_server_returned_an_invalid_path",
+      "value": "The server returned an invalid path"
+    },
+    {
+      "name": "workspace_native_this_openssh_private_key_encryption_method_is_not",
+      "value": "This OpenSSH private key encryption method is not supported"
+    },
+    {
+      "name": "workspace_native_uploading_runtime_package",
+      "value": "Uploading runtime package"
+    },
+    {
+      "name": "workspace_needs_attention",
+      "value": "Needs attention"
+    },
+    {
+      "name": "workspace_needs_your_attention",
+      "value": "Needs your attention"
+    },
+    {
+      "name": "workspace_new_file",
+      "value": "New file"
+    },
+    {
+      "name": "workspace_new_folder",
+      "value": "New folder"
+    },
+    {
+      "name": "workspace_new_project",
+      "value": "New project"
+    },
+    {
+      "name": "workspace_new_reply",
+      "value": "New reply"
+    },
+    {
+      "name": "workspace_new_session",
+      "value": "New session"
+    },
+    {
+      "name": "workspace_new_task",
+      "value": "New task"
+    },
+    {
+      "name": "workspace_new_terminal",
+      "value": "New terminal"
+    },
+    {
+      "name": "workspace_new_unread_reply",
+      "value": "New unread reply"
+    },
+    {
+      "name": "workspace_next_command",
+      "value": "Next command ↓"
+    },
+    {
+      "name": "workspace_no_changes_in_this_scope",
+      "value": "No changes in this scope"
+    },
+    {
+      "name": "workspace_no_commit_message",
+      "value": "(No commit message)"
+    },
+    {
+      "name": "workspace_no_files_match_this_filter",
+      "value": "No files match this filter"
+    },
+    {
+      "name": "workspace_no_forwarded_ports_yet",
+      "value": "No forwarded ports yet"
+    },
+    {
+      "name": "workspace_no_saved_keys_or_passwords_yet_add_one",
+      "value": "No saved keys or passwords yet. Add one or enter it for this connection."
+    },
+    {
+      "name": "workspace_no_terminal_output_is_available_to_review_your",
+      "value": "No terminal output is available to review. Your session and draft are preserved."
+    },
+    {
+      "name": "workspace_no_terminals_open",
+      "value": "No terminals open"
+    },
+    {
+      "name": "workspace_no_text_diff_to_display",
+      "value": "No text diff to display"
+    },
+    {
+      "name": "workspace_not_connected",
+      "value": "Not connected"
+    },
+    {
+      "name": "workspace_not_connected_2",
+      "value": "Not connected"
+    },
+    {
+      "name": "workspace_not_started",
+      "value": "Not started"
+    },
+    {
+      "name": "workspace_not_started_2",
+      "value": "Not started"
+    },
+    {
+      "name": "workspace_only_accessible_on_the_device_hosting_the_listener",
+      "value": "Only accessible on the device hosting the listener."
+    },
+    {
+      "name": "workspace_only_complete_text_up_to_64_kib_4",
+      "value": "Only complete text up to 64 KiB / 4,000 lines is supported"
+    },
+    {
+      "name": "workspace_only_files_can_be_exported",
+      "value": "Only files can be exported"
+    },
+    {
+      "name": "workspace_only_regular_files_can_be_previewed_this_file",
+      "value": "Only regular files can be previewed. This file may have been deleted or may be a special device."
+    },
+    {
+      "name": "workspace_only_started_unarchived_sessions_can_be_pinned",
+      "value": "Only started, unarchived sessions can be pinned"
+    },
+    {
+      "name": "workspace_only_utf_8_text_up_to_256_kib",
+      "value": "Only UTF-8 text up to 256 KiB is supported"
+    },
+    {
+      "name": "workspace_only_valid_http_or_https_links_are_supported",
+      "value": "Only valid HTTP or HTTPS links are supported"
+    },
+    {
+      "name": "workspace_open_card_list",
+      "value": "Open %1$s list. Task count: %2$d"
+    },
+    {
+      "name": "workspace_open_folder_2",
+      "value": "Open folder"
+    },
+    {
+      "name": "workspace_open_in_browser_http",
+      "value": "Open in browser (HTTP)"
+    },
+    {
+      "name": "workspace_open_link",
+      "value": "Open link"
+    },
+    {
+      "name": "workspace_overwrite_file",
+      "value": "Overwrite file"
+    },
+    {
+      "name": "workspace_overwrite_not_confirmed_your_draft_is_preserved",
+      "value": "Overwrite not confirmed. Your draft is preserved."
+    },
+    {
+      "name": "workspace_page_down_key",
+      "value": "Page Down key"
+    },
+    {
+      "name": "workspace_page_up_key",
+      "value": "Page Up key"
+    },
+    {
+      "name": "workspace_parent_folder",
+      "value": "Parent folder"
+    },
+    {
+      "name": "workspace_parent_path_is_not_a_folder",
+      "value": "Parent path is not a folder"
+    },
+    {
+      "name": "workspace_password",
+      "value": "Password"
+    },
+    {
+      "name": "workspace_paste_the_complete_openssh_pem_private_key",
+      "value": "Paste the complete OpenSSH / PEM private key"
+    },
+    {
+      "name": "workspace_path_contains_invalid_characters",
+      "value": "Path contains invalid characters"
+    },
+    {
+      "name": "workspace_path_must_be_inside_workspace_and_cannot_contain",
+      "value": "Path must be inside /workspace and cannot contain . or .."
+    },
+    {
+      "name": "workspace_paused",
+      "value": "Paused"
+    },
+    {
+      "name": "workspace_permission_denied_when_reading_this_file",
+      "value": "Permission denied when reading this file"
+    },
+    {
+      "name": "workspace_permission_denied_when_reading_this_folder",
+      "value": "Permission denied when reading this folder"
+    },
+    {
+      "name": "workspace_phone_listening_port",
+      "value": "Phone listening port"
+    },
+    {
+      "name": "workspace_phone_remote",
+      "value": "Phone → Remote"
+    },
+    {
+      "name": "workspace_phone_target_address",
+      "value": "Phone target address"
+    },
+    {
+      "name": "workspace_phone_target_port",
+      "value": "Phone target port"
+    },
+    {
+      "name": "workspace_phone_workspace_is_not_ready",
+      "value": "Phone workspace is not ready"
+    },
+    {
+      "name": "workspace_phone_workspace_is_unavailable",
+      "value": "Phone workspace is unavailable"
+    },
+    {
+      "name": "workspace_pinch_on_the_main_interface_to_scale_it",
+      "value": "Pinch on the main interface to scale it. Inside a terminal, pinching only changes terminal font size."
+    },
+    {
+      "name": "workspace_pinned",
+      "value": "Pinned"
+    },
+    {
+      "name": "workspace_port_forwarding_is_not_ready",
+      "value": "Port forwarding is not ready"
+    },
+    {
+      "name": "workspace_port_name",
+      "value": "Port / Name"
+    },
+    {
+      "name": "workspace_port_name_2",
+      "value": "Port %1$s"
+    },
+    {
+      "name": "workspace_ports",
+      "value": "Ports"
+    },
+    {
+      "name": "workspace_preparing",
+      "value": "Preparing"
+    },
+    {
+      "name": "workspace_preparing_download",
+      "value": "Preparing download"
+    },
+    {
+      "name": "workspace_preparing_local_linux",
+      "value": "Preparing local Linux"
+    },
+    {
+      "name": "workspace_preparing_local_linux_check_progress_with_read_local",
+      "value": "Preparing local Linux. Check progress with read_local_job."
+    },
+    {
+      "name": "workspace_preview",
+      "value": "Preview"
+    },
+    {
+      "name": "workspace_preview_copied",
+      "value": "Preview copied"
+    },
+    {
+      "name": "workspace_previous_command",
+      "value": "Previous command ↑"
+    },
+    {
+      "name": "workspace_previous_fingerprint_2",
+      "value": "Previous fingerprint: %1$s"
+    },
+    {
+      "name": "workspace_previous_path",
+      "value": "Previously %1$s"
+    },
+    {
+      "name": "workspace_private_key",
+      "value": "Private key"
+    },
+    {
+      "name": "workspace_private_key_passphrase_if_any",
+      "value": "Private key passphrase (if any)"
+    },
+    {
+      "name": "workspace_project_connection_unavailable_check_the_ssh_connection",
+      "value": "Project connection unavailable. Check the SSH connection."
+    },
+    {
+      "name": "workspace_project_name",
+      "value": "Project name"
+    },
+    {
+      "name": "workspace_purple",
+      "value": "Purple"
+    },
+    {
+      "name": "workspace_reading_commits",
+      "value": "Reading commits…"
+    },
+    {
+      "name": "workspace_reading_remote_data",
+      "value": "Reading remote data…"
+    },
+    {
+      "name": "workspace_reading_selected_credentials",
+      "value": "Reading selected credentials…"
+    },
+    {
+      "name": "workspace_reading_ssh_credentials",
+      "value": "Reading SSH credentials"
+    },
+    {
+      "name": "workspace_reading_the_full_text",
+      "value": "Reading the full text"
+    },
+    {
+      "name": "workspace_receiving_the_full_file",
+      "value": "Receiving the full file"
+    },
+    {
+      "name": "workspace_recent_sessions",
+      "value": "Recent sessions"
+    },
+    {
+      "name": "workspace_reconnect",
+      "value": "Reconnect"
+    },
+    {
+      "name": "workspace_reconnect_ssh",
+      "value": "Reconnect SSH"
+    },
+    {
+      "name": "workspace_refresh_commit_history",
+      "value": "Refresh commit history"
+    },
+    {
+      "name": "workspace_refresh_current_tool",
+      "value": "Refresh current tool"
+    },
+    {
+      "name": "workspace_refresh_diff",
+      "value": "Refresh diff"
+    },
+    {
+      "name": "workspace_refresh_task_status",
+      "value": "Refresh task status"
+    },
+    {
+      "name": "workspace_regular",
+      "value": "Regular"
+    },
+    {
+      "name": "workspace_release_to_collapse_the_tools_pane",
+      "value": "Release to collapse the tools pane"
+    },
+    {
+      "name": "workspace_reload",
+      "value": "Reload"
+    },
+    {
+      "name": "workspace_reload_file",
+      "value": "Reload file"
+    },
+    {
+      "name": "workspace_remote_access_phone_from_remote",
+      "value": "Remote · Access phone from remote"
+    },
+    {
+      "name": "workspace_remote_content_differs_from_the_submitted_content_verify",
+      "value": "Remote content differs from the submitted content. Verify the file; your draft is preserved."
+    },
+    {
+      "name": "workspace_remote_data_connection_cancelled",
+      "value": "Remote data connection cancelled"
+    },
+    {
+      "name": "workspace_remote_data_connection_disconnected",
+      "value": "Remote data connection disconnected"
+    },
+    {
+      "name": "workspace_remote_data_connection_paused",
+      "value": "Remote data connection paused"
+    },
+    {
+      "name": "workspace_remote_data_connection_unavailable",
+      "value": "Remote data connection unavailable"
+    },
+    {
+      "name": "workspace_remote_editor_settings_are_too_large_the_original",
+      "value": "Remote editor settings are too large. The original file is preserved."
+    },
+    {
+      "name": "workspace_remote_external_access_requires_gatewayports_on_the_server",
+      "value": "Remote external access requires GatewayPorts on the server and the corresponding firewall port to be open."
+    },
+    {
+      "name": "workspace_remote_file_overwritten",
+      "value": "Remote file overwritten"
+    },
+    {
+      "name": "workspace_remote_file_overwritten_subsequent_changes_are_still_unsaved",
+      "value": "Remote file overwritten. Subsequent changes are still unsaved."
+    },
+    {
+      "name": "workspace_remote_listening_port",
+      "value": "Remote listening port"
+    },
+    {
+      "name": "workspace_remote_phone",
+      "value": "Remote → Phone"
+    },
+    {
+      "name": "workspace_remote_project",
+      "value": "Remote project"
+    },
+    {
+      "name": "workspace_remote_read_cancelled_try_again",
+      "value": "Remote read cancelled. Try again."
+    },
+    {
+      "name": "workspace_remote_read_timed_out_try_again",
+      "value": "Remote read timed out. Try again."
+    },
+    {
+      "name": "workspace_remote_target_address",
+      "value": "Remote target address"
+    },
+    {
+      "name": "workspace_remote_target_port",
+      "value": "Remote target port"
+    },
+    {
+      "name": "workspace_remote_text_exceeds_64_kib",
+      "value": "Remote text exceeds 64 KiB"
+    },
+    {
+      "name": "workspace_remote_write_timed_out",
+      "value": "Remote write timed out"
+    },
+    {
+      "name": "workspace_repository_path",
+      "value": "Repository · %1$s"
+    },
+    {
+      "name": "workspace_reset_font_size",
+      "value": "Reset font size"
+    },
+    {
+      "name": "workspace_reset_to_100",
+      "value": "Reset to 100%"
+    },
+    {
+      "name": "workspace_reset_to_default",
+      "value": "Reset to default"
+    },
+    {
+      "name": "workspace_restore_saved_font_size",
+      "value": "Restore saved font size"
+    },
+    {
+      "name": "workspace_results_are_too_large_narrow_the_scope",
+      "value": "Results are too large. Narrow the scope."
+    },
+    {
+      "name": "workspace_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "workspace_retry_save",
+      "value": "Retry save"
+    },
+    {
+      "name": "workspace_retry_selected_credentials",
+      "value": "Retry selected credentials"
+    },
+    {
+      "name": "workspace_retry_ssh_connection_with_selected_credentials",
+      "value": "Retry SSH connection with selected credentials"
+    },
+    {
+      "name": "workspace_right_arrow_key",
+      "value": "Right arrow key"
+    },
+    {
+      "name": "workspace_rule_more_actions",
+      "value": "More actions for %1$s"
+    },
+    {
+      "name": "workspace_run_apk_add_git_in_the_terminal_then",
+      "value": "Run apk add git in the terminal, then refresh the Git panel."
+    },
+    {
+      "name": "workspace_running",
+      "value": "Running"
+    },
+    {
+      "name": "workspace_same_as_target_port_if_left_blank",
+      "value": "Same as target port if left blank"
+    },
+    {
+      "name": "workspace_save",
+      "value": "Save"
+    },
+    {
+      "name": "workspace_save_and_start",
+      "value": "Save and start"
+    },
+    {
+      "name": "workspace_save_as_a_regular_file",
+      "value": "Save as a regular file?"
+    },
+    {
+      "name": "workspace_save_as_a_regular_file_2",
+      "value": "Save as a regular file"
+    },
+    {
+      "name": "workspace_save_cancelled",
+      "value": "Save cancelled"
+    },
+    {
+      "name": "workspace_save_cancelled_2",
+      "value": "Save cancelled"
+    },
+    {
+      "name": "workspace_save_changes",
+      "value": "Save changes"
+    },
+    {
+      "name": "workspace_save_did_not_finish_check_storage_and_permissions",
+      "value": "Save did not finish. Check storage and permissions; the destination may contain an incomplete file."
+    },
+    {
+      "name": "workspace_save_incomplete",
+      "value": "Save incomplete"
+    },
+    {
+      "name": "workspace_save_limitations",
+      "value": "Save limitations"
+    },
+    {
+      "name": "workspace_save_limits_message",
+      "value": "The remote editor writes a temporary file and replaces the original to prevent corruption if a connection or save fails:\n\n· Content, permission bits and ownership are preserved. ACLs and extended attributes (such as macOS download source tags) are not.\n· If a file has multiple hard links, the other names still reference the old content.\n· Files with special permission bits (setuid/setgid/sticky) or server-reported extended attributes cannot be edited.\n· Remote changes are checked before saving. If there is a conflict, you can overwrite, compare or discard the draft."
+    },
+    {
+      "name": "workspace_save_not_confirmed_your_draft_is_preserved",
+      "value": "Save not confirmed. Your draft is preserved."
+    },
+    {
+      "name": "workspace_save_or_discard_the_draft_before_exporting_the",
+      "value": "Save or discard the draft before exporting the file"
+    },
+    {
+      "name": "workspace_save_receipt_was_not_confirmed_but_the_file",
+      "value": "Save receipt was not confirmed, but the file matches your draft and has been verified."
+    },
+    {
+      "name": "workspace_saved_credentials",
+      "value": "Saved credentials"
+    },
+    {
+      "name": "workspace_saved_remotely",
+      "value": "Saved remotely"
+    },
+    {
+      "name": "workspace_saved_rules_and_active_forwarding_are_not_affected",
+      "value": "Saved rules and active forwarding are not affected."
+    },
+    {
+      "name": "workspace_saved_to_the_selected_location",
+      "value": "Saved to the selected location"
+    },
+    {
+      "name": "workspace_saving_or_verifying_file",
+      "value": "Saving or verifying file"
+    },
+    {
+      "name": "workspace_saving_or_verifying_please_wait_your_draft_is",
+      "value": "Saving or verifying. Please wait; your draft is preserved."
+    },
+    {
+      "name": "workspace_saving_to_the_selected_location",
+      "value": "Saving to the selected location"
+    },
+    {
+      "name": "workspace_scale_save_error",
+      "value": "%1$s. You can retry saving the current scale."
+    },
+    {
+      "name": "workspace_select_a_changed_file_to_view_its_diff",
+      "value": "Select a changed file to view its diff"
+    },
+    {
+      "name": "workspace_select_a_commit_to_view_details_and_file",
+      "value": "Select a commit to view details and file changes"
+    },
+    {
+      "name": "workspace_select_a_file_to_view_its_content",
+      "value": "Select a file to view its content"
+    },
+    {
+      "name": "workspace_select_a_forwarding_direction",
+      "value": "Select a forwarding direction"
+    },
+    {
+      "name": "workspace_select_a_home_screen_card_to_configure",
+      "value": "Select a home screen card to configure"
+    },
+    {
+      "name": "workspace_select_a_regular_file",
+      "value": "Select a regular file"
+    },
+    {
+      "name": "workspace_select_a_remote_working_directory",
+      "value": "Select a remote working directory"
+    },
+    {
+      "name": "workspace_select_a_saved_host_first",
+      "value": "Select a saved host first"
+    },
+    {
+      "name": "workspace_select_a_session_first",
+      "value": "Select a session first"
+    },
+    {
+      "name": "workspace_select_a_session_to_use_first",
+      "value": "Select a session to use first"
+    },
+    {
+      "name": "workspace_select_a_valid_authentication_method",
+      "value": "Select a valid authentication method"
+    },
+    {
+      "name": "workspace_select_an_available_ssh_connection",
+      "value": "Select an available SSH connection"
+    },
+    {
+      "name": "workspace_select_an_ssh_host",
+      "value": "Select an SSH host"
+    },
+    {
+      "name": "workspace_select_saved_credentials",
+      "value": "Select saved credentials"
+    },
+    {
+      "name": "workspace_select_valid_login_credentials",
+      "value": "Select valid login credentials"
+    },
+    {
+      "name": "workspace_selected_card_size",
+      "value": "%1$s, %2$s, selected"
+    },
+    {
+      "name": "workspace_selected_label",
+      "value": "%1$s, selected"
+    },
+    {
+      "name": "workspace_selected_terminal_label",
+      "value": "%1$s, selected, %2$s"
+    },
+    {
+      "name": "workspace_session_deletion_is_incomplete_continue_cleanup",
+      "value": "Session deletion is incomplete. Continue cleanup."
+    },
+    {
+      "name": "workspace_session_name",
+      "value": "Session name"
+    },
+    {
+      "name": "workspace_settings_not_saved_try_again",
+      "value": "Settings not saved. Try again."
+    },
+    {
+      "name": "workspace_sftp_editing_cancelled_the_save_result_is_unconfirmed",
+      "value": "SFTP editing cancelled; the save result is unconfirmed. Verify the remote file. Temporary .agentgo-edit-* files may remain."
+    },
+    {
+      "name": "workspace_sftp_file_read_cancelled",
+      "value": "SFTP file read cancelled"
+    },
+    {
+      "name": "workspace_sftp_operation_not_confirmed_verify_the_remote_file",
+      "value": "SFTP operation not confirmed. Verify the remote file."
+    },
+    {
+      "name": "workspace_show_current_tool_full_screen",
+      "value": "Show current tool full screen"
+    },
+    {
+      "name": "workspace_show_f1_f12_function_keys",
+      "value": "Show F1–F12 function keys"
+    },
+    {
+      "name": "workspace_show_hidden_files",
+      "value": "Show hidden files"
+    },
+    {
+      "name": "workspace_show_terminal_helper_keys",
+      "value": "Show terminal helper keys"
+    },
+    {
+      "name": "workspace_small",
+      "value": "Small"
+    },
+    {
+      "name": "workspace_small_card_2",
+      "value": "Small card"
+    },
+    {
+      "name": "workspace_ssh_channel_error_reconnect",
+      "value": "SSH channel error. Reconnect."
+    },
+    {
+      "name": "workspace_ssh_connection_removed",
+      "value": "SSH connection removed"
+    },
+    {
+      "name": "workspace_ssh_data_channel_disconnected",
+      "value": "SSH data channel disconnected"
+    },
+    {
+      "name": "workspace_ssh_data_channel_error",
+      "value": "SSH data channel error"
+    },
+    {
+      "name": "workspace_ssh_host_removed",
+      "value": "SSH host removed"
+    },
+    {
+      "name": "workspace_ssh_host_unavailable",
+      "value": "SSH host unavailable"
+    },
+    {
+      "name": "workspace_ssh_input_ended",
+      "value": "SSH input ended"
+    },
+    {
+      "name": "workspace_ssh_login_password",
+      "value": "SSH login password"
+    },
+    {
+      "name": "workspace_ssh_terminal",
+      "value": "SSH terminal"
+    },
+    {
+      "name": "workspace_staged",
+      "value": "Staged"
+    },
+    {
+      "name": "workspace_standard_save_message",
+      "value": "To prevent corruption if a save or connection fails, the app writes a temporary file and replaces the original.\n\n· Content, permissions and ownership are preserved. ACLs and extended attributes are not. Hard links are not updated.\n· You will not be asked again after confirming. Save limitations are always available in the ⋯ menu."
+    },
+    {
+      "name": "workspace_start_forwarding",
+      "value": "Start forwarding"
+    },
+    {
+      "name": "workspace_start_terminal",
+      "value": "Start terminal"
+    },
+    {
+      "name": "workspace_starting_local_linux_this_may_take_a_few",
+      "value": "Starting local Linux. This may take a few minutes."
+    },
+    {
+      "name": "workspace_status",
+      "value": "Status"
+    },
+    {
+      "name": "workspace_status_sync_pending_the_remote_task_may_still",
+      "value": "Status sync pending. The remote task may still be running."
+    },
+    {
+      "name": "workspace_stop_commands_in_this_local_session_first",
+      "value": "Stop commands in this local session first"
+    },
+    {
+      "name": "workspace_stop_forwarding",
+      "value": "Stop forwarding"
+    },
+    {
+      "name": "workspace_stop_forwarding_before_editing_the_rule",
+      "value": "Stop forwarding before editing the rule"
+    },
+    {
+      "name": "workspace_stop_not_confirmed_check_the_local_task_again",
+      "value": "Stop not confirmed. Check the local task again."
+    },
+    {
+      "name": "workspace_stop_this_forwarding_and_delete_its_rule_remote",
+      "value": "Stop this forwarding and delete its rule. Remote services and project files are not deleted."
+    },
+    {
+      "name": "workspace_stopped",
+      "value": "Stopped"
+    },
+    {
+      "name": "workspace_submitted_content_saved_subsequent_changes_are_still_unsaved",
+      "value": "Submitted content saved. Subsequent changes are still unsaved."
+    },
+    {
+      "name": "workspace_switching_branches_please_wait",
+      "value": "Switching branches. Please wait."
+    },
+    {
+      "name": "workspace_symbolic_links_and_special_files_are_not_supported",
+      "value": "Symbolic links and special files are not supported"
+    },
+    {
+      "name": "workspace_sync_pending",
+      "value": "Sync pending"
+    },
+    {
+      "name": "workspace_tab_completion_key",
+      "value": "Tab completion key"
+    },
+    {
+      "name": "workspace_tag",
+      "value": "Tag · "
+    },
+    {
+      "name": "workspace_tap_at_the_top_right_to_forward_a",
+      "value": "Tap + at the top right to forward a remote service to your phone, or forward a phone service to the remote host."
+    },
+    {
+      "name": "workspace_target",
+      "value": "Target"
+    },
+    {
+      "name": "workspace_task_cards",
+      "value": "Task cards"
+    },
+    {
+      "name": "workspace_temporary_file_cleanup_failed_clear_the_app_cache",
+      "value": " Temporary file cleanup failed. Clear the app cache."
+    },
+    {
+      "name": "workspace_terminal",
+      "value": "Terminal · Hello"
+    },
+    {
+      "name": "workspace_terminal_2",
+      "value": "Terminal"
+    },
+    {
+      "name": "workspace_terminal_appearance_preview_is_temporarily_unavailable_try_again",
+      "value": "Terminal appearance preview is temporarily unavailable. Try again."
+    },
+    {
+      "name": "workspace_terminal_ended",
+      "value": "Terminal ended"
+    },
+    {
+      "name": "workspace_terminal_font",
+      "value": "Terminal font"
+    },
+    {
+      "name": "workspace_terminal_font_range",
+      "value": "Terminal text size, %1$d to %2$d"
+    },
+    {
+      "name": "workspace_terminal_number",
+      "value": "Terminal %1$d"
+    },
+    {
+      "name": "workspace_terminal_stop_not_confirmed_resume_local_linux_and",
+      "value": "Terminal stop not confirmed. Resume local Linux and try again."
+    },
+    {
+      "name": "workspace_terminal_text_size",
+      "value": "Terminal text size"
+    },
+    {
+      "name": "workspace_text_editing_is_limited_to_256_kib_you",
+      "value": "Text editing is limited to 256 KiB. You can still export the original file."
+    },
+    {
+      "name": "workspace_text_to_replace_cannot_be_empty",
+      "value": "Text to replace cannot be empty"
+    },
+    {
+      "name": "workspace_text_to_replace_was_not_found_read_the",
+      "value": "Text to replace was not found. Read the file again."
+    },
+    {
+      "name": "workspace_the_app_restarted_the_original_command_will_not",
+      "value": "The app restarted. The original command will not run again automatically. Check files and existing results."
+    },
+    {
+      "name": "workspace_the_attachment_host_changed_tap_the_attachment_to",
+      "value": "The attachment host changed. Tap the attachment to upload it again."
+    },
+    {
+      "name": "workspace_the_current_folder_is_not_a_git_repository",
+      "value": "The current folder is not a Git repository"
+    },
+    {
+      "name": "workspace_the_current_session_s_workspace_does_not_exist",
+      "value": "The current session's workspace does not exist"
+    },
+    {
+      "name": "workspace_the_diff_for_this_turn_has_not_been",
+      "value": "The diff for this turn has not been saved yet"
+    },
+    {
+      "name": "workspace_the_file_changed_while_being_read_try_again",
+      "value": "The file changed while being read. Try again."
+    },
+    {
+      "name": "workspace_the_file_has_changed_reload_and_merge_changes",
+      "value": "The file has changed. Reload and merge changes; your current draft is preserved."
+    },
+    {
+      "name": "workspace_the_file_has_changed_reload_and_merge_changes_2",
+      "value": "The file has changed. Reload and merge changes."
+    },
+    {
+      "name": "workspace_the_file_has_changed_reload_and_merge_the",
+      "value": "The file has changed. Reload and merge the changes; your draft is preserved."
+    },
+    {
+      "name": "workspace_the_file_has_changed_your_draft_is_preserved",
+      "value": "The file has changed. Your draft is preserved. Choose how to proceed."
+    },
+    {
+      "name": "workspace_the_file_has_other_changes_your_draft_is",
+      "value": "The file has other changes. Your draft is preserved. Choose overwrite, compare or discard draft."
+    },
+    {
+      "name": "workspace_the_file_has_unsaved_changes_or_an_edit",
+      "value": "The file has unsaved changes or an edit in progress. Save or discard first."
+    },
+    {
+      "name": "workspace_the_file_matches_your_draft_and_has_been",
+      "value": "The file matches your draft and has been verified."
+    },
+    {
+      "name": "workspace_the_file_no_longer_exists_refresh_the_folder",
+      "value": "The file no longer exists. Refresh the folder."
+    },
+    {
+      "name": "workspace_the_file_still_matches_its_original_version_you",
+      "value": " The file still matches its original version. You can retry saving."
+    },
+    {
+      "name": "workspace_the_file_still_matches_its_original_version_you_2",
+      "value": "The file still matches its original version. You can retry saving."
+    },
+    {
+      "name": "workspace_the_host_key_has_changed_verify_the_new",
+      "value": "The host key has changed. Verify the new fingerprint with your administrator first."
+    },
+    {
+      "name": "workspace_the_linux_process_was_interrupted_the_original_command",
+      "value": "The Linux process was interrupted. The original command will not run again automatically."
+    },
+    {
+      "name": "workspace_the_local_command_history_limit_has_been_reached",
+      "value": "The local command history limit has been reached. Remove sessions you no longer need."
+    },
+    {
+      "name": "workspace_the_local_linux_plugin_is_disabled_enable_it",
+      "value": "The local Linux plugin is disabled. Enable it in plugin settings."
+    },
+    {
+      "name": "workspace_the_original_credential_is_unavailable_select_another",
+      "value": "The original credential is unavailable. Select another."
+    },
+    {
+      "name": "workspace_the_original_ssh_address_changed_restore_it_before",
+      "value": "The original SSH address changed. Restore it before continuing cleanup."
+    },
+    {
+      "name": "workspace_the_original_ssh_connection_was_removed_only_local",
+      "value": "The original SSH connection was removed. Only local records can be cleaned up."
+    },
+    {
+      "name": "workspace_the_phone_workspace_cannot_be_a_symbolic_link",
+      "value": "The phone workspace cannot be a symbolic link"
+    },
+    {
+      "name": "workspace_the_preview_font_is_not_loaded_yet_using",
+      "value": "The preview font is not loaded yet. Using the system monospace font."
+    },
+    {
+      "name": "workspace_the_received_file_is_incomplete_and_was_not",
+      "value": "The received file is incomplete and was not saved to the destination"
+    },
+    {
+      "name": "workspace_the_remote_file_has_other_changes_choose_overwrite",
+      "value": " The remote file has other changes. Choose overwrite, compare or discard draft."
+    },
+    {
+      "name": "workspace_the_remote_file_is_not_complete_editable_utf",
+      "value": "The remote file is not complete, editable UTF-8 text"
+    },
+    {
+      "name": "workspace_the_selected_session_no_longer_exists_refresh_and",
+      "value": "The selected session no longer exists. Refresh and try again."
+    },
+    {
+      "name": "workspace_the_session_host_or_directory_does_not_match",
+      "value": "The session host or directory does not match the project"
+    },
+    {
+      "name": "workspace_the_ssh_connection_will_close_commands_running_remotely",
+      "value": "The SSH connection will close. Commands running remotely may be interrupted."
+    },
+    {
+      "name": "workspace_the_system_monospace_font_does_not_include_nerd",
+      "value": "The system monospace font does not include Nerd icons. Some terminal icons may appear as squares."
+    },
+    {
+      "name": "workspace_the_temporary_download_file_is_closed",
+      "value": "The temporary download file is closed"
+    },
+    {
+      "name": "workspace_the_terminal_identifier_conflicts_with_another_tool",
+      "value": "The terminal identifier conflicts with another tool"
+    },
+    {
+      "name": "workspace_the_terminal_is_still_open_enable_local_linux",
+      "value": "The terminal is still open. Enable local Linux and try again."
+    },
+    {
+      "name": "workspace_the_terminal_just_reconnected_confirm_again_to_disconnect",
+      "value": "The terminal just reconnected. Confirm again to disconnect and close it."
+    },
+    {
+      "name": "workspace_the_terminal_uses_its_own_dark_color_scheme",
+      "value": "The terminal uses its own dark color scheme, independent of the app theme."
+    },
+    {
+      "name": "workspace_the_working_directory_branch_or_commit_changed_refresh",
+      "value": "The working directory branch or commit changed. Refresh and try again."
+    },
+    {
+      "name": "workspace_the_working_directory_has_uncommitted_changes_commit_or",
+      "value": "The working directory has uncommitted changes. Commit or handle them before switching branches."
+    },
+    {
+      "name": "workspace_this_branch_no_longer_exists_refresh_and_try",
+      "value": "This branch no longer exists. Refresh and try again."
+    },
+    {
+      "name": "workspace_this_card_was_removed_select_another",
+      "value": "This card was removed. Select another."
+    },
+    {
+      "name": "workspace_this_commit_has_no_file_changes",
+      "value": "This commit has no file changes"
+    },
+    {
+      "name": "workspace_this_connection_is_unavailable_select_another_host",
+      "value": "This connection is unavailable. Select another host."
+    },
+    {
+      "name": "workspace_this_connection_was_deleted_select_a_valid_connection",
+      "value": "This connection was deleted. Select a valid connection in the project."
+    },
+    {
+      "name": "workspace_this_file_contains_binary_content_you_can_export",
+      "value": "This file contains binary content. You can export the original file."
+    },
+    {
+      "name": "workspace_this_file_has_no_changes_in_the_selected",
+      "value": "This file has no changes in the selected scope"
+    },
+    {
+      "name": "workspace_this_file_has_unsaved_changes_discarded_changes_cannot",
+      "value": "This file has unsaved changes. Discarded changes cannot be recovered."
+    },
+    {
+      "name": "workspace_this_file_is_not_utf_8_text_export",
+      "value": "This file is not UTF-8 text. Export it to open in another app."
+    },
+    {
+      "name": "workspace_this_file_was_deleted_or_cannot_be_previewed",
+      "value": "This file was deleted or cannot be previewed"
+    },
+    {
+      "name": "workspace_this_folder_is_empty",
+      "value": "This folder is empty"
+    },
+    {
+      "name": "workspace_this_path_is_not_a_folder",
+      "value": "This path is not a folder"
+    },
+    {
+      "name": "workspace_this_repository_has_no_commits_yet",
+      "value": "This repository has no commits yet"
+    },
+    {
+      "name": "workspace_this_session_is_being_deleted_please_wait",
+      "value": "This session is being deleted. Please wait."
+    },
+    {
+      "name": "workspace_this_session_is_running_or_has_pending_actions",
+      "value": "This session is running or has pending actions. Finish them first."
+    },
+    {
+      "name": "workspace_this_session_no_longer_exists",
+      "value": "This session no longer exists"
+    },
+    {
+      "name": "workspace_this_terminal_already_belongs_to_another_workspace",
+      "value": "This terminal already belongs to another workspace"
+    },
+    {
+      "name": "workspace_this_terminal_and_its_running_commands_will_stop",
+      "value": "This terminal and its running commands will stop. Workspace files will be kept."
+    },
+    {
+      "name": "workspace_this_text_updates_as_you_adjust_the_interface",
+      "value": "This text updates as you adjust the interface font size."
+    },
+    {
+      "name": "workspace_this_turn_is_still_running_the_full_diff",
+      "value": "This turn is still running. The full diff will be available when it finishes."
+    },
+    {
+      "name": "workspace_too_many_entries_open_a_subfolder_to_continue",
+      "value": "Too many entries. Open a subfolder to continue."
+    },
+    {
+      "name": "workspace_trust_fingerprint_and_continue",
+      "value": "Trust fingerprint and continue"
+    },
+    {
+      "name": "workspace_try_again_later",
+      "value": " Try again later."
+    },
+    {
+      "name": "workspace_turn_finished",
+      "value": "Turn finished"
+    },
+    {
+      "name": "workspace_unknown_local_linux_tool",
+      "value": "Unknown local Linux tool"
+    },
+    {
+      "name": "workspace_unknown_phone_file_tool",
+      "value": "Unknown phone file tool"
+    },
+    {
+      "name": "workspace_unknown_size",
+      "value": "Unknown size"
+    },
+    {
+      "name": "workspace_unsaved",
+      "value": "Unsaved · "
+    },
+    {
+      "name": "workspace_unstaged",
+      "value": "Unstaged"
+    },
+    {
+      "name": "workspace_untracked",
+      "value": "Untracked"
+    },
+    {
+      "name": "workspace_up_arrow_key",
+      "value": "Up arrow key"
+    },
+    {
+      "name": "workspace_up_to_100_forwarding_rules_can_be_saved",
+      "value": "Up to 100 forwarding rules can be saved"
+    },
+    {
+      "name": "workspace_up_to_10_files_can_be_attached_to",
+      "value": "Up to 10 files can be attached to each message"
+    },
+    {
+      "name": "workspace_up_to_eight_local_terminals_can_run_at",
+      "value": "Up to eight local terminals can run at once. Close one first."
+    },
+    {
+      "name": "workspace_up_to_four_local_commands_can_run_at",
+      "value": "Up to four local commands can run at once. Check or stop existing tasks first."
+    },
+    {
+      "name": "workspace_upload_interrupted_tap_to_retry",
+      "value": "Upload interrupted. Tap to retry."
+    },
+    {
+      "name": "workspace_use_an_absolute_directory_inside_linux",
+      "value": "Use an absolute directory inside Linux"
+    },
+    {
+      "name": "workspace_use_an_absolute_directory_path_or_one_starting",
+      "value": "Use an absolute directory path or one starting with ~/"
+    },
+    {
+      "name": "workspace_used_only_for_this_connection_the_default_credentials",
+      "value": "Used only for this connection. The default credentials will not change."
+    },
+    {
+      "name": "workspace_using_selected_credentials",
+      "value": "Using selected credentials"
+    },
+    {
+      "name": "workspace_verify_again_later_do_not_retry_saving_without",
+      "value": ". Verify again later. Do not retry saving without checking."
+    },
+    {
+      "name": "workspace_verify_file",
+      "value": "Verify file"
+    },
+    {
+      "name": "workspace_verifying_file",
+      "value": " Verifying file…"
+    },
+    {
+      "name": "workspace_verifying_received_data",
+      "value": "Verifying received data"
+    },
+    {
+      "name": "workspace_verifying_ssh_identity",
+      "value": "Verifying SSH identity"
+    },
+    {
+      "name": "workspace_view_limitations",
+      "value": "View limitations"
+    },
+    {
+      "name": "workspace_view_recent_or_pinned_sessions_on_your_home",
+      "value": "View recent or pinned sessions on your home screen."
+    },
+    {
+      "name": "workspace_view_save_limitation_details",
+      "value": "View save limitation details"
+    },
+    {
+      "name": "workspace_view_save_limitations",
+      "value": "View save limitations"
+    },
+    {
+      "name": "workspace_wait_for_uploads_to_finish_or_remove_failed",
+      "value": "Wait for uploads to finish or remove failed uploads"
+    },
+    {
+      "name": "workspace_wide",
+      "value": "Wide"
+    },
+    {
+      "name": "workspace_wide_card_2",
+      "value": "Wide card"
+    },
+    {
+      "name": "workspace_working_directory",
+      "value": "Working directory"
+    },
+    {
+      "name": "workspace_workspace_operations_are_not_ready_yet",
+      "value": "Workspace operations are not ready yet"
+    },
+    {
+      "name": "workspace_you_can_also_pinch_in_the_terminal_to",
+      "value": "You can also pinch in the terminal to adjust the font size. It saves automatically when you release."
+    },
+    {
+      "name": "workspace_zoom_in_interface",
+      "value": "Zoom in interface"
+    },
+    {
+      "name": "workspace_zoom_out_interface",
+      "value": "Zoom out interface"
+    },
+    {
+      "name": "workspace_native_key_processing_failed",
+      "value": "Key processing failed"
+    },
+    {
+      "name": "workspace_native_could_not_start_key_processing",
+      "value": "Could not start key processing"
+    },
+    {
+      "name": "workspace_save_unconfirmed_verifying",
+      "value": "Save not confirmed. Your draft is preserved. %1$s. Verifying file…"
+    },
+    {
+      "name": "workspace_save_unconfirmed_details",
+      "value": "Save not confirmed. Your draft is preserved. %1$s"
+    },
+    {
+      "name": "workspace_verify_original_version",
+      "value": "%1$s. The file still matches its original version. You can retry saving."
+    },
+    {
+      "name": "workspace_verify_remote_changed",
+      "value": "%1$s. The remote file has other changes. Choose overwrite, compare or discard draft."
+    },
+    {
+      "name": "workspace_verification_failed_details",
+      "value": "%1$s. File verification failed: %2$s. Verify again later. Do not retry saving without checking."
+    },
+    {
+      "name": "workspace_overwrite_unconfirmed_details",
+      "value": "Overwrite not confirmed. Your draft is preserved. %1$s. Try again later."
+    }
+  ]
+}

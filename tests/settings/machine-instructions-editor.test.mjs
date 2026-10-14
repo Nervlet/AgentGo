@@ -2,7 +2,7 @@ import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const source=readFileSync(new URL('../../entry/src/main/ets/features/settings/components/AgentsInstructionsPage.ets',import.meta.url),'utf8');
@@ -19,7 +19,7 @@ function harness(options = {}){
  const runtime={configure(){},subscribe(cb){listeners.add(cb);return()=>listeners.delete(cb);},async read(t,cancellation){calls.push(['read',t.targetId]);if(options.read) return options.read(t,cancellation,()=>plain(docs.get(key(t))??initial(t)));return plain(docs.get(key(t))??initial(t));},async write(t,content,expected){calls.push(['write',t.targetId]);if(options.beforeWrite) await options.beforeWrite();const current=docs.get(key(t))??initial(t);assert.equal(expected,current.revision);const doc={...current,content,revision:'sha256:'+(++revision).toString(16).padStart(64,'0'),exists:true};publish(t,doc);return doc;}};
  const result={exports:{}};
  const imports={'../../../core/storage/SettingsDrafts':{SettingsDrafts:drafts},'../../../shared/model/RuntimeEnvironment':{MACHINE_INSTRUCTIONS_PATH:'~/.pi/agent/AGENTS.md'},'../../../shared/model/ComponentMetrics':loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets'),'../../../core/instructions/MachineInstructionsModels':model,'../../../core/instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:runtime},'../../../shared/model/EditorStatus':loadEts('entry/src/main/ets/shared/model/EditorStatus.ets'),'@kit.IMEKit':{inputMethod:{getController:()=>({stopInputSession:async()=>{}})}}};
- runInNewContext(compiled,{exports:result.exports,Scroller:class{},require(name){if(!imports[name])throw Error('unexpected dependency '+name);return imports[name];}});
+ runEts(compiled,{exports:result.exports,Scroller:class{},require(name){if(!imports[name])throw Error('unexpected dependency '+name);return imports[name];}});
  const page=new result.exports.AgentsInstructionsPage();page.hosts=[host];page.getUIContext=()=>({getHostContext:()=>({}),getFocusController:()=>({clearFocus(){}})});
  return{page,host,docs,calls,publish,drafts};
 }

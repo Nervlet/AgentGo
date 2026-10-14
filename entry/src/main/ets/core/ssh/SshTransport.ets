@@ -1,4 +1,6 @@
 export interface SshSnapshot {
+  /** Original native-authored message token, retained for locale changes. */
+  nativeMessage?: string;
   phase: string;
   message: string;
   fingerprint: string;

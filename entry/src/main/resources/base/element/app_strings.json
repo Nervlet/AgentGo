@@ -1,0 +1,592 @@
+{
+  "string": [
+    {
+      "name": "app_could_not_read_appearance_settings_using_the_default_appearance_0",
+      "value": "Could not read appearance settings. Using the default appearance."
+    },
+    {
+      "name": "app_invalid_appearance_settings_1",
+      "value": "Invalid appearance settings"
+    },
+    {
+      "name": "app_appearance_settings_are_not_ready_2",
+      "value": "Appearance settings are not ready"
+    },
+    {
+      "name": "app_invalid_interface_zoom_3",
+      "value": "Invalid interface zoom"
+    },
+    {
+      "name": "app_could_not_read_interface_zoom_using_100_4",
+      "value": "Could not read interface zoom. Using 100%."
+    },
+    {
+      "name": "app_the_previous_zoom_is_not_supported_on_this_display_5",
+      "value": "The previous zoom is not supported on this display. Restored to 100%."
+    },
+    {
+      "name": "app_interface_zoom_is_unavailable_reopen_the_app_and_try_6",
+      "value": "Interface zoom is unavailable. Reopen the app and try again."
+    },
+    {
+      "name": "app_could_not_read_display_size_try_again_later_7",
+      "value": "Could not read display size. Try again later."
+    },
+    {
+      "name": "app_interface_zoom_is_not_ready_8",
+      "value": "Interface zoom is not ready"
+    },
+    {
+      "name": "app_a_branch_operation_is_in_progress_try_again_later_9",
+      "value": "A branch operation is in progress. Try again later."
+    },
+    {
+      "name": "app_connect_to_this_machine_before_loading_branches_10",
+      "value": "Connect to this machine before loading branches"
+    },
+    {
+      "name": "app_the_configuration_page_was_requested_complete_setup_on_your_11",
+      "value": "The configuration page was requested. Complete setup on your phone, then continue the task. No credentials have been saved and sign-in has not been completed."
+    },
+    {
+      "name": "app_connect_a_project_session_on_the_selected_machine_before_12",
+      "value": "Connect a project session on the selected machine before verifying model services"
+    },
+    {
+      "name": "app_the_feedback_draft_was_saved_and_the_feedback_page_13",
+      "value": "The feedback draft was saved and the feedback page was requested. You can also open Settings → Feedback & Complaints, review the draft, and send it by email."
+    },
+    {
+      "name": "app_the_fork_service_is_not_ready_14",
+      "value": "The fork service is not ready"
+    },
+    {
+      "name": "app_the_connection_service_is_not_ready_15",
+      "value": "The connection service is not ready"
+    },
+    {
+      "name": "app_the_history_service_is_not_ready_16",
+      "value": "The history service is not ready"
+    },
+    {
+      "name": "app_the_session_service_is_not_ready_17",
+      "value": "The session service is not ready"
+    },
+    {
+      "name": "app_the_workspace_service_is_not_ready_18",
+      "value": "The workspace service is not ready"
+    },
+    {
+      "name": "app_automatic_naming_is_not_ready_19",
+      "value": "Automatic naming is not ready"
+    },
+    {
+      "name": "app_the_app_is_not_initialized_20",
+      "value": "The app is not initialized"
+    },
+    {
+      "name": "app_the_membership_service_is_not_initialized_21",
+      "value": "The membership service is not initialized"
+    },
+    {
+      "name": "app_the_workbench_is_not_ready_22",
+      "value": "The workbench is not ready"
+    },
+    {
+      "name": "app_open_the_app_to_sync_23",
+      "value": "Open the app to sync"
+    },
+    {
+      "name": "app_refreshing_24",
+      "value": "Refreshing…"
+    },
+    {
+      "name": "app_updated_25",
+      "value": "Updated"
+    },
+    {
+      "name": "app_some_statuses_need_syncing_26",
+      "value": "Some statuses need syncing"
+    },
+    {
+      "name": "app_not_synced_open_the_app_27",
+      "value": "Not synced. Open the app."
+    },
+    {
+      "name": "app_use_the_session_archive_and_deletion_controls_28",
+      "value": "Use the session archive and deletion controls"
+    },
+    {
+      "name": "app_the_name_was_changed_elsewhere_your_input_is_preserved_29",
+      "value": "The name was changed elsewhere. Your input is preserved. Reopen to merge changes."
+    },
+    {
+      "name": "app_finish_uploading_attachments_first_30",
+      "value": "Finish uploading attachments first"
+    },
+    {
+      "name": "app_new_project_31",
+      "value": "New Project"
+    },
+    {
+      "name": "app_agent_not_connected_32",
+      "value": "Agent not connected"
+    },
+    {
+      "name": "app_not_connected_33",
+      "value": "Not connected"
+    },
+    {
+      "name": "app_finish_uploading_forking_or_voice_input_in_this_session_34",
+      "value": "Finish uploading, forking, or voice input in this session first"
+    },
+    {
+      "name": "app_could_not_read_local_data_35",
+      "value": "Could not read local data"
+    },
+    {
+      "name": "app_could_not_read_terminal_appearance_settings_using_the_default_37",
+      "value": "Could not read terminal appearance settings. Using the default font."
+    },
+    {
+      "name": "app_could_not_save_to_this_device_check_available_storage_38",
+      "value": "Could not save to this device. Check available storage."
+    },
+    {
+      "name": "app_saving_please_wait_39",
+      "value": "Saving. Please wait."
+    },
+    {
+      "name": "app_the_terminal_is_disconnected_reconnect_it_before_linking_a_42",
+      "value": "The terminal is disconnected. Reconnect it before linking a project."
+    },
+    {
+      "name": "app_project_linked_the_current_terminal_stays_in_place_43",
+      "value": "Project linked. The current terminal stays in place."
+    },
+    {
+      "name": "app_could_not_save_try_again_44",
+      "value": "Could not save. Try again."
+    },
+    {
+      "name": "app_invalid_configuration_interaction_type_45",
+      "value": "Invalid configuration interaction type"
+    },
+    {
+      "name": "app_unlock_credentials_on_this_page_then_continue_the_task_46",
+      "value": "Unlock credentials on this page, then continue the task"
+    },
+    {
+      "name": "app_complete_setup_on_this_page_then_continue_the_task_47",
+      "value": "Complete setup on this page, then continue the task"
+    },
+    {
+      "name": "app_local_archives_removed_remote_content_is_preserved_48",
+      "value": "Local archives removed. Remote content is preserved."
+    },
+    {
+      "name": "app_selected_sessions_permanently_deleted_49",
+      "value": "Selected sessions permanently deleted"
+    },
+    {
+      "name": "app_deletion_is_incomplete_continue_cleanup_50",
+      "value": "Deletion is incomplete. Continue cleanup."
+    },
+    {
+      "name": "app_local_cleanup_is_incomplete_try_again_51",
+      "value": "Local cleanup is incomplete. Try again."
+    },
+    {
+      "name": "app_could_not_read_the_credential_vault_52",
+      "value": "Could not read the credential vault"
+    },
+    {
+      "name": "app_connection_state_changed_return_to_the_terminal_and_try_53",
+      "value": "Connection state changed. Return to the terminal and try again."
+    },
+    {
+      "name": "app_the_original_terminal_was_closed_select_a_connection_again_54",
+      "value": "The original terminal was closed. Select a connection again."
+    },
+    {
+      "name": "app_the_connection_changed_return_to_the_terminal_and_reconnect_55",
+      "value": "The connection changed. Return to the terminal and reconnect."
+    },
+    {
+      "name": "app_credential_selected_confirm_its_use_in_the_terminal_56",
+      "value": "Credential selected. Confirm its use in the terminal."
+    },
+    {
+      "name": "app_back_to_ssh_connections_57",
+      "value": "Back to SSH Connections"
+    },
+    {
+      "name": "app_back_to_settings_58",
+      "value": "Back to Settings"
+    },
+    {
+      "name": "app_back_to_sessions_59",
+      "value": "Back to Sessions"
+    },
+    {
+      "name": "app_back_to_workbench_60",
+      "value": "Back to Workbench"
+    },
+    {
+      "name": "app_the_operation_failed_try_again_61",
+      "value": "The operation failed. Try again."
+    },
+    {
+      "name": "app_could_not_restore_try_again_64",
+      "value": "Could not restore. Try again."
+    },
+    {
+      "name": "app_could_not_finish_saving_check_available_storage_and_try_65",
+      "value": "Could not finish saving. Check available storage and try again."
+    },
+    {
+      "name": "app_project_saved_66",
+      "value": "Project saved"
+    },
+    {
+      "name": "app_the_task_workspace_is_not_initialized_67",
+      "value": "The task workspace is not initialized"
+    },
+    {
+      "name": "app_images_in_one_message_cannot_exceed_32_mb_in_68",
+      "value": "Images in one message cannot exceed 32 MB in total"
+    },
+    {
+      "name": "app_select_an_available_project_first_69",
+      "value": "Select an available project first"
+    },
+    {
+      "name": "app_restoring_branch_context_try_again_later_70",
+      "value": "Restoring branch context. Try again later."
+    },
+    {
+      "name": "app_more_than_10_attachments_remove_some_before_continuing_71",
+      "value": "More than 10 attachments. Remove some before continuing."
+    },
+    {
+      "name": "app_upload_failed_tap_to_retry_72",
+      "value": "Upload failed. Tap to retry."
+    },
+    {
+      "name": "app_authenticate_and_upload_74",
+      "value": "Authenticate and Upload"
+    },
+    {
+      "name": "app_returned_to_the_original_session_the_pending_branch_draft_75",
+      "value": "Returned to the original session. The pending branch draft is preserved."
+    },
+    {
+      "name": "app_authenticate_and_connect_agent_76",
+      "value": "Authenticate and Connect Agent"
+    },
+    {
+      "name": "app_collapse_tools_77",
+      "value": "Collapse Tools"
+    },
+    {
+      "name": "app_open_tools_78",
+      "value": "Open Tools"
+    },
+    {
+      "name": "app_this_task_was_archived_or_removed_79",
+      "value": "This task was archived or removed"
+    },
+    {
+      "name": "app_this_session_is_not_saved_on_this_device_or_80",
+      "value": "This session is not saved on this device or is archived. View it on the original device."
+    },
+    {
+      "name": "app_this_card_was_removed_81",
+      "value": "This card was removed"
+    },
+    {
+      "name": "app_connection_saved_connect_from_the_project_terminal_82",
+      "value": "Connection saved. Connect from the project terminal."
+    },
+    {
+      "name": "app_could_not_save_the_connection_try_again_83",
+      "value": "Could not save the connection. Try again."
+    },
+    {
+      "name": "app_local_storage_is_not_ready_88",
+      "value": "Local storage is not ready"
+    },
+    {
+      "name": "app_connection_and_local_records_deleted_some_cached_attachments_could_89",
+      "value": "Connection and local records deleted. Some cached attachments could not be removed."
+    },
+    {
+      "name": "app_connection_and_local_records_deleted_remote_content_is_preserved_90",
+      "value": "Connection and local records deleted. Remote content is preserved."
+    },
+    {
+      "name": "app_cannot_switch_branches_in_this_session_right_now_91",
+      "value": "Cannot switch branches in this session right now"
+    },
+    {
+      "name": "app_global_session_on_device_92",
+      "value": "Global Session · On Device"
+    },
+    {
+      "name": "app_removed_93",
+      "value": " · Removed"
+    },
+    {
+      "name": "app_no_connection_configured_94",
+      "value": "No connection configured"
+    },
+    {
+      "name": "app_connection_unavailable_95",
+      "value": "Connection unavailable"
+    },
+    {
+      "name": "app_selected_archived_sessions_deleted_96",
+      "value": "Selected archived sessions deleted"
+    },
+    {
+      "name": "app_saved_97",
+      "value": "Saved"
+    },
+    {
+      "name": "app_session_list_updated_98",
+      "value": "Session list updated"
+    },
+    {
+      "name": "app_connection_removed_history_kept_99",
+      "value": "Connection Removed · History Kept"
+    },
+    {
+      "name": "app_new_project_100",
+      "value": "New Project"
+    },
+    {
+      "name": "app_new_project_on_another_machine_101",
+      "value": "New Project on Another Machine"
+    },
+    {
+      "name": "app_global_assistant_project_agent_102",
+      "value": "Global Assistant & Project Agent"
+    },
+    {
+      "name": "app_start_a_global_session_or_connect_a_machine_to_103",
+      "value": "Start a global session, or connect a machine to work on a project."
+    },
+    {
+      "name": "app_start_a_global_session_or_open_a_project_to_104",
+      "value": "Start a global session, or open a project to continue."
+    },
+    {
+      "name": "app_new_session_105",
+      "value": "New Session"
+    },
+    {
+      "name": "app_add_ssh_connection_106",
+      "value": "Add SSH Connection"
+    },
+    {
+      "name": "app_add_project_107",
+      "value": "Add Project"
+    },
+    {
+      "name": "app_continue_setup_108",
+      "value": "Continue Setup"
+    },
+    {
+      "name": "app_continue_unfinished_connection_setup_109",
+      "value": "Continue unfinished connection setup"
+    },
+    {
+      "name": "app_new_session_in_the_current_environment_110",
+      "value": "New session in the current environment"
+    },
+    {
+      "name": "app_back_to_project_management_111",
+      "value": "Back to Project Management"
+    },
+    {
+      "name": "app_project_settings_112",
+      "value": "Project Settings"
+    },
+    {
+      "name": "app_add_connection_113",
+      "value": "Add Connection"
+    },
+    {
+      "name": "app_add_an_ssh_connection_first_114",
+      "value": "Add an SSH connection first"
+    },
+    {
+      "name": "app_back_115",
+      "value": "Back"
+    },
+    {
+      "name": "app_cancel_116",
+      "value": "Cancel"
+    },
+    {
+      "name": "app_use_this_directory_117",
+      "value": "Use This Directory"
+    },
+    {
+      "name": "app_saving_118",
+      "value": "Saving…"
+    },
+    {
+      "name": "app_save_project_119",
+      "value": "Save Project"
+    },
+    {
+      "name": "app_choose_working_directory_120",
+      "value": "Choose Working Directory"
+    },
+    {
+      "name": "app_choose_session_environment_121",
+      "value": "Choose Session Environment"
+    },
+    {
+      "name": "app_disconnect_and_go_back_122",
+      "value": "Disconnect and Go Back"
+    },
+    {
+      "name": "app_link_project_125",
+      "value": "Link Project"
+    },
+    {
+      "name": "app_leaving_disconnects_this_temporary_terminal_whether_remote_programs_continue_126",
+      "value": "Leaving disconnects this temporary terminal. Whether remote programs continue depends on the programs themselves."
+    },
+    {
+      "name": "app_stay_in_terminal_127",
+      "value": "Stay in Terminal"
+    },
+    {
+      "name": "app_reload_128",
+      "value": "Reload"
+    },
+    {
+      "name": "app_retry_loading_129",
+      "value": "Retry Loading"
+    },
+    {
+      "name": "app_opening_workbench_130",
+      "value": "Opening workbench"
+    },
+    {
+      "name": "app_go_back_one_step_131",
+      "value": "Go back one step"
+    },
+    {
+      "name": "app_close_132",
+      "value": "Close"
+    },
+    {
+      "name": "app_discard_unsaved_changes_and_leave_135",
+      "value": "Discard unsaved changes and leave?"
+    },
+    {
+      "name": "app_keep_editing_136",
+      "value": "Keep Editing"
+    },
+    {
+      "name": "app_discard_changes_137",
+      "value": "Discard Changes"
+    },
+    {
+      "name": "app_could_not_read_the_saved_draft_the_original_file_138",
+      "value": "Could not read the saved draft. The original file is preserved. Current edits are in memory; keep the app open."
+    },
+    {
+      "name": "app_could_not_save_the_draft_to_this_device_your_139",
+      "value": "Could not save the draft to this device. Your input is preserved. Check available storage and try again."
+    },
+    {
+      "name": "app_could_not_finish_saving_check_available_storage_and_try_140",
+      "value": "Could not finish saving. Check available storage and try again."
+    },
+    {
+      "name": "app_the_configuration_file_is_too_large_the_original_file_141",
+      "value": "The configuration file is too large. The original file is preserved."
+    },
+    {
+      "name": "app_this_workbench_data_version_is_no_longer_supported_existing_142",
+      "value": "This workbench data version is no longer supported. Existing records are preserved without migration or overwriting."
+    },
+    {
+      "name": "app_invalid_workbench_storage_format_143",
+      "value": "Invalid workbench storage format"
+    },
+    {
+      "name": "app_incomplete_workbench_storage_index_144",
+      "value": "Incomplete workbench storage index"
+    },
+    {
+      "name": "app_incomplete_workbench_history_145",
+      "value": "Incomplete workbench history"
+    },
+    {
+      "name": "app_invalid_workbench_history_references_146",
+      "value": "Invalid workbench history references"
+    },
+    {
+      "name": "app_invalid_workbench_history_147",
+      "value": "Invalid workbench history"
+    },
+    {
+      "name": "app_could_not_read_workbench_data_existing_records_are_preserved_148",
+      "value": "Could not read workbench data. Existing records are preserved. Reopen the app and try again."
+    },
+    {
+      "name": "app_the_workbench_has_not_loaded_successfully_existing_records_will_149",
+      "value": "The workbench has not loaded successfully. Existing records will not be overwritten."
+    },
+    {
+      "name": "app_workbench_data_is_incomplete_and_was_not_saved_150",
+      "value": "Workbench data is incomplete and was not saved"
+    },
+    {
+      "name": "app_workbench_history_is_too_large_to_save_151",
+      "value": "Workbench history is too large to save"
+    },
+    {
+      "name": "language_load_failed",
+      "value": "Could not read language settings. Following the system language; the original file is preserved."
+    },
+    {
+      "name": "app_read_failed_records_preserved",
+      "value": "Could not load: %1$s. Existing records have not been overwritten. Check and try again."
+    },
+    {
+      "name": "app_upload_files_for_host",
+      "value": "Upload Files · %1$s"
+    },
+    {
+      "name": "app_remove_host_impact",
+      "value": "This will delete this SSH connection and its local sessions (%1$d, including archives), drafts, caches, and terminal tabs, and remove project links (%2$d)."
+    },
+    {
+      "name": "app_affected_projects",
+      "value": "\nProjects: %1$s"
+    },
+    {
+      "name": "app_temporary_terminal",
+      "value": "Temporary Terminal · %1$s"
+    },
+    {
+      "name": "app_connection_test",
+      "value": "Connection Test · %1$s"
+    },
+    {
+      "name": "app_hide_field",
+      "value": "Hide %1$s"
+    },
+    {
+      "name": "app_show_field",
+      "value": "Show %1$s"
+    }
+  ]
+}

@@ -3,6 +3,8 @@
  * pollData drains both streams; callers must retain decoded bytes across polls.
  */
 export interface SshDataSnapshot {
+  /** Original native-authored message token, retained for locale changes. */
+  nativeMessage?: string;
   phase: string;
   message: string;
   fingerprint: string;

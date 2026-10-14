@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from './ets-loader.mjs';
 import { compileArkUIController } from './arkui-controller.mjs';
 import { loadEts } from './ets-loader.mjs';
 
@@ -44,7 +44,7 @@ export function terminalPaneHarness() {
     '../../../core/ssh/SshRuntime': { SshRuntime: { manager: () => ({ setViewVisible() {}, ensureConnected() {} }) } }
   };
   const module = { exports: {} };
-  runInNewContext(compiled, { exports: module.exports, TouchType: { Down: 'down', Move: 'move', Up: 'up', Cancel: 'cancel' },
+  runEts(compiled, { exports: module.exports, TouchType: { Down: 'down', Move: 'move', Up: 'up', Cancel: 'cancel' },
     require(name) { assert.ok(name in dependencies, name); return dependencies[name]; },
     setTimeout(fn) { timers.set(++sequence, fn); return sequence; }, clearTimeout(id) { timers.delete(id); } });
   pane = new module.exports.TerminalPane(); pane.host = { removed: false }; pane.active = true; pane.state = { phase: 'ready' };

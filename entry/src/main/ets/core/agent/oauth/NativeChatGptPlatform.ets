@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { socket } from '@kit.NetworkKit';
@@ -8,7 +9,7 @@ import { OAuthCancellation } from './CodexOAuth';
 import { OpenAIClaims, OpenAIJwtHeader, OpenAIJwk, validateChatGptClaims, rsaSpki } from './ChatGptIdentity';
 interface OpenAIKeySet { keys: OpenAIJwk[]; }
 function decode(value: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('ChatGPT 身份凭证无效');
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error(localized($r('app.string.agent_invalid_chatgpt_identity_token_485')));
   let base64 = value.replace(/-/g, '+').replace(/_/g, '/'); while (base64.length % 4) base64 += '=';
   return new util.Base64Helper().decodeSync(base64);
 }
@@ -23,7 +24,7 @@ export class NativeChatGptPlatform implements ChatGptPlatform {
     const path = this.context.filesDir + '/chatgpt-host-id';
     const saved = readSettingsFile(path, 100);
     if (saved && /^urn:uuid:[a-f0-9-]{36}$/.test(saved)) return saved;
-    if (saved) throw new Error('ChatGPT 设备标识无效，请检查应用数据');
+    if (saved) throw new Error(localized($r('app.string.agent_invalid_chatgpt_device_id_check_app_data_486')));
     const id = 'urn:uuid:' + util.generateRandomUUID(); writeSettingsFile(path, id); return id;
   }
   random(): string { return base64url(cryptoFramework.createRandom().generateRandomSync(32).data); }
@@ -51,7 +52,7 @@ export class NativeChatGptPlatform implements ChatGptPlatform {
       const claims = JSON.parse(decodeText(parts[1])) as OpenAIClaims;
       validateChatGptClaims(claims, clientId, nonce, Date.now()); cancellation.check();
       return { subject: claims.sub, accountId: 'siwc-' + await this.challenge(claims.iss + '\n' + claims.sub) };
-    } catch (_) { cancellation.check(); throw new Error('ChatGPT 身份签名校验失败，请检查网络和设备时间后重试'); }
+    } catch (_) { cancellation.check(); throw new Error(localized($r('app.string.agent_chatgpt_identity_signature_verification_failed_check_the_network_and_487'))); }
   }
   async listen(state: string, cancellation: OAuthCancellation): Promise<ChatGptCallback> {
     cancellation.check();
@@ -64,7 +65,7 @@ export class NativeChatGptPlatform implements ChatGptPlatform {
     result.catch(() => {});
     let unsubscribe: () => void = (): void => {};
     const close = (): void => {
-      if (!settled) { settled = true; rejectCallback(new Error('登录回调已关闭，请重试')); }
+      if (!settled) { settled = true; rejectCallback(new Error(localized($r('app.string.agent_sign_in_callback_closed_try_again_488')))); }
       if (timer !== -1) clearTimeout(timer); unsubscribe();
       clients.forEach((client: socket.TCPSocketConnection) => { client.close().catch(() => {}); }); clients.clear();
       server.close().catch(() => {});
@@ -101,6 +102,6 @@ export class NativeChatGptPlatform implements ChatGptPlatform {
       timer = setTimeout(() => { close(); }, 300000);
       unsubscribe = cancellation.subscribe(close);
       return { redirectUri, result, close };
-    } catch (_) { close(); cancellation.check(); throw new Error('无法启动本机登录回调，请重试'); }
+    } catch (_) { close(); cancellation.check(); throw new Error(localized($r('app.string.agent_could_not_start_the_local_sign_in_callback_try_489'))); }
   }
 }

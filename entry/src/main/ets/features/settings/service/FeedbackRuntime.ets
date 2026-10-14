@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { AgentRuntime, AgentView, AgentViewListener } from '../../../core/agent/AgentRuntime';
@@ -59,42 +60,42 @@ export class FeedbackRuntime {
     return current.id;
   }
   static async reportError(taskId: string, source: FeedbackSource, message: string, connected: boolean, code: string, modelId: string, reportId: string): Promise<string> {
-    if (!FeedbackRuntime.context || !message.trim()) return Promise.reject(new Error('暂时没有可反馈的错误'));
-    if (!reportId.startsWith(taskId + ':')) throw new Error('反馈所属会话已变化，请重新打开错误详情');
-    if (FeedbackRuntime.receipts?.has(reportId)) return '这条问题已反馈';
+    if (!FeedbackRuntime.context || !message.trim()) return Promise.reject(new Error(localized($r('app.string.settings_no_errors_available_to_report_96'))));
+    if (!reportId.startsWith(taskId + ':')) throw new Error(localized($r('app.string.settings_the_session_for_this_report_has_changed_reopen_the_error_details_97')));
+    if (FeedbackRuntime.receipts?.has(reportId)) return localized($r('app.string.settings_this_issue_has_already_been_reported_90'));
     FeedbackRuntime.history.observe(taskId, source, message, code, connected, Date.now(), modelId);
     const incidents = FeedbackRuntime.history.recent(taskId).filter((item: FeedbackIncident): boolean => item.source === source);
     const incident = incidents[incidents.length - 1];
-    if (!incident) return Promise.reject(new Error('暂时没有可反馈的错误'));
+    if (!incident) return Promise.reject(new Error(localized($r('app.string.settings_no_errors_available_to_report_96'))));
     const result = await FeedbackRuntime.reporter.submit(reportId, incident, FeedbackRuntime.diagnostics(taskId));
     const saved = FeedbackRuntime.receipts?.remember(reportId);
-    return saved ? result : '诊断信息已提交，但本机反馈状态未保存';
+    return saved ? result : localized($r('app.string.settings_diagnostics_submitted_but_the_local_feedback_status_was_not_saved_98'));
   }
   static diagnostics(taskId: string = ''): string {
-    const lines: string[] = ['采集时间：' + new Date().toISOString(),
+    const lines: string[] = [localized($r('app.string.settings_collected_at_99')) + new Date().toISOString(),
       'AgentGo：' + BuildVersions.appVersion + ' (' + BuildVersions.appBuild + ')',
-      '手机 Pi：' + BuildVersions.mobilePiDurable, '预期远端运行包：' + BuildVersions.remoteRuntime,
-      '系统：' + deviceInfo.osFullName, 'API：' + deviceInfo.sdkApiVersion, '设备类型：' + deviceInfo.deviceType];
+      localized($r('app.string.settings_on_device_pi_100')) + BuildVersions.mobilePiDurable, localized($r('app.string.settings_expected_remote_runtime_101')) + BuildVersions.remoteRuntime,
+      localized($r('app.string.settings_system_102')) + deviceInfo.osFullName, 'API：' + deviceInfo.sdkApiVersion, localized($r('app.string.settings_device_type_103')) + deviceInfo.deviceType];
     const incidents = FeedbackRuntime.history.recent(taskId);
-    lines.push('', '本次应用运行期间记录的最近错误：');
-    if (incidents.length === 0) lines.push('暂无记录；请补充操作步骤。');
+    lines.push('', localized($r('app.string.settings_recent_errors_recorded_during_this_app_run_104')));
+    if (incidents.length === 0) lines.push(localized($r('app.string.settings_no_records_please_add_the_steps_you_took_105')));
     incidents.forEach((item: FeedbackIncident): void => {
-      lines.push('记录时间：' + new Date(item.occurredAt).toISOString() + ' · ' + item.source + ' · ' + item.category,
-        '错误码：' + item.code, '错误摘要：' + item.summary,
-        '引擎/服务连接：' + (item.connected ? '已连接' : '未连接'));
-      if (item.modelId) lines.push('模型：' + item.modelId);
+      lines.push(localized($r('app.string.settings_recorded_at_106')) + new Date(item.occurredAt).toISOString() + ' · ' + (item.source === '手机 Agent' ? localized($r('app.string.settings_on_device_agent_24')) : item.source === '远程 Agent' ? localized($r('app.string.settings_remote_agent_25')) : localized($r('app.string.settings_chat_history_26'))) + ' · ' + item.category,
+        localized($r('app.string.settings_error_code_107')) + item.code, localized($r('app.string.settings_error_summary_108')) + item.summary,
+        localized($r('app.string.settings_engine_service_connection_109')) + (item.connected ? localized($r('app.string.settings_connected_110')) : localized($r('app.string.settings_disconnected_111'))));
+      if (item.modelId) lines.push(localized($r('app.string.settings_model_112')) + item.modelId);
     });
     return lines.join('\n').slice(0, 6000);
   }
   static prepare(message: string, taskId: string = '', open: boolean = false): FeedbackDraft {
-    if (!FeedbackRuntime.context) throw new Error('反馈服务尚未就绪');
-    if (FeedbackRuntime.editing) throw new Error('反馈页已打开，请在页面中继续编辑，现有草稿未改动');
+    if (!FeedbackRuntime.context) throw new Error(localized($r('app.string.settings_feedback_service_is_not_ready_87')));
+    if (FeedbackRuntime.editing) throw new Error(localized($r('app.string.settings_feedback_is_already_open_continue_editing_there_the_existing_draf_113')));
     const store = new FeedbackDraftStore(FeedbackRuntime.context), draft = store.load();
     const text = message.trim();
-    if (!draft.message.trim()) draft.message = text || '使用过程中遇到问题，请协助排查。';
+    if (!draft.message.trim()) draft.message = text || localized($r('app.string.settings_i_encountered_an_issue_while_using_the_app_please_help_investigat_114'));
     else if (text && !draft.message.split('\n\n').includes(text)) {
       if (draft.message.length + text.length + 2 <= 2000) draft.message += '\n\n' + text;
-      else throw new Error('现有反馈草稿已接近字数上限，请在反馈页整理后重试');
+      else throw new Error(localized($r('app.string.settings_the_feedback_draft_is_near_the_length_limit_edit_it_in_feedback_a_115')));
     }
     draft.diagnostics = FeedbackRuntime.diagnostics(taskId);
     draft.updatedAt = Date.now(); store.save(draft);

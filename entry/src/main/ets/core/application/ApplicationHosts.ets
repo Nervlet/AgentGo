@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { HostProfile, HostDraft, parseHostProfile } from '../ssh/HostProfile';
 import { hostRemovalImpact, removeSavedHost, HostRemovalImpact } from '../ssh/HostRemoval';
 import { PersistedWorkbench } from '../workspace/WorkbenchModels';
@@ -29,25 +30,25 @@ export class ApplicationHosts {
   private change<T>(action: () => Promise<T>): Promise<T> {
     const result = this.queue.then(action); this.queue = result.then((): void => {}, (): void => {}); return result;
   }
-  private requireReady(): void { if (!this.context.ready()) throw new Error('工作台尚未就绪'); }
+  private requireReady(): void { if (!this.context.ready()) throw new Error(localized($r('app.string.application_workbench_is_not_ready'))); }
   private check(host: HostProfile | undefined, expectedRevision?: string): void {
     if (expectedRevision !== undefined && expectedRevision !== (host ? hostRevision(host) : 'missing'))
-      throw new Error('连接已在其他位置修改，请重新读取后合并');
+      throw new Error(localized($r('app.string.application_connection_changed_elsewhere_read_it_again_and_merge_changes')));
   }
   impact(id: string): HostRemovalImpact { this.requireReady(); return hostRemovalImpact(this.context.snapshot(), id); }
   private async publish(before: PersistedWorkbench, previous: HostProfile | undefined, host: HostProfile,
     setupDraft?: SetupDraft): Promise<HostSaveResult> {
-    if (host.authentication !== 'password' && host.authentication !== 'privateKey') throw new Error('认证方式无效');
+    if (host.authentication !== 'password' && host.authentication !== 'privateKey') throw new Error(localized($r('app.string.application_invalid_authentication_method')));
     if (host.credentialId) {
       const credential = (await this.context.credentials()).find((value: CredentialInfo) => value.id === host.credentialId);
-      if (!credential || credential.kind !== host.authentication) throw new Error('凭据不存在或与认证方式不匹配');
+      if (!credential || credential.kind !== host.authentication) throw new Error(localized($r('app.string.application_credential_does_not_exist_or_does_not_match_the_authentication_me')));
     }
     const addressChanged = previous && (previous.hostname !== host.hostname || previous.port !== host.port ||
       previous.username !== host.username || previous.authentication !== host.authentication || previous.credentialId !== host.credentialId);
-    if (addressChanged && this.context.hasFileEdits(host.id)) throw new Error('此机器仍有未保存文件或保存操作，请先保存或放弃');
+    if (addressChanged && this.context.hasFileEdits(host.id)) throw new Error(localized($r('app.string.application_this_host_has_unsaved_files_or_saves_in_progress_save_or_discard_')));
     const next = this.context.snapshot();
     const latest = next.hosts.find((value: HostProfile) => value.id === host.id);
-    if (previous && (!latest || hostRevision(latest) !== hostRevision(previous))) throw new Error('连接已在其他位置修改，请重新读取后合并');
+    if (previous && (!latest || hostRevision(latest) !== hostRevision(previous))) throw new Error(localized($r('app.string.application_connection_changed_elsewhere_read_it_again_and_merge_changes')));
     next.hosts = previous ? next.hosts.map((value: HostProfile) => value.id === host.id ? host : value) : next.hosts.concat([host]);
     if (setupDraft) next.setupDraft = setupDraft;
     await this.context.commit(this.context.snapshot(), next);
@@ -67,7 +68,7 @@ export class ApplicationHosts {
       this.requireReady();
       const before = this.context.snapshot();
       const previous = id ? before.hosts.find((host: HostProfile) => host.id === id) : undefined;
-      if (id && (!previous || previous.removed)) throw new Error('连接已不存在，请重新读取');
+      if (id && (!previous || previous.removed)) throw new Error(localized($r('app.string.application_connection_no_longer_exists_read_it_again')));
       this.check(previous, expectedRevision);
       const host = parseHostProfile(draft, id ?? this.context.newId());
       return this.publish(before, previous, host);
@@ -77,7 +78,7 @@ export class ApplicationHosts {
     return this.change(async (): Promise<HostRemovalResult> => {
       this.requireReady(); const before = this.context.snapshot();
       this.check(before.hosts.find((host: HostProfile) => host.id === id), expectedRevision);
-      if (this.context.hasFileEdits(id)) throw new Error('此机器仍有未保存文件或保存操作，请先保存或放弃');
+      if (this.context.hasFileEdits(id)) throw new Error(localized($r('app.string.application_this_host_has_unsaved_files_or_saves_in_progress_save_or_discard_')));
       const next = removeSavedHost(before, id);
       if (next === before) return { removed: false, cleanupPending: false };
       await this.context.commit(before, next);
@@ -90,7 +91,7 @@ export class ApplicationHosts {
     return this.change(async (): Promise<void> => {
       this.requireReady(); const before = this.context.snapshot(); const next = this.context.snapshot();
       const changed = before.hosts.filter((host: HostProfile) => host.credentialId === id);
-      if (changed.some((host: HostProfile) => this.context.hasFileEdits(host.id))) throw new Error('此凭据关联的机器仍有未保存文件，请先保存或放弃');
+      if (changed.some((host: HostProfile) => this.context.hasFileEdits(host.id))) throw new Error(localized($r('app.string.application_hosts_using_this_credential_have_unsaved_files_save_or_discard_th')));
       next.hosts = before.hosts.map((host: HostProfile) => host.credentialId === id ?
         { id: host.id, name: host.name, hostname: host.hostname, username: host.username, port: host.port,
           authentication: host.authentication, removed: host.removed, credentialId: undefined } : host);

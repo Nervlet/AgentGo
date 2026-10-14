@@ -1,3 +1,5 @@
+import { remoteErrorMessage, remoteAuthoredMessage } from './RemoteAgentMessages';
+import { localized } from '../../shared/i18n/Localization';
 import { validAgentWorkspace } from './AgentWorkspace';
 import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
 import { AgentTurnChanges, AgentFileChange } from './AgentProtocol';
@@ -50,13 +52,16 @@ class ManagedAgent {
   forkDraft?: string;
   connected: boolean = false;
   busy: boolean = false;
-  status: string = '尚未连接 Agent';
+  statusResource?: Resource = $r('app.string.agent_agent_not_connected_131');
+  status: string = '';
   error: string = '';
+  errorResource?: Resource;
+  errorCode: string = '';
   accountId: string = '';
   modelId: string = '';
   thinkingLevel: string = '';
   snapshot?: AgentSnapshot;
-  sshState: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  sshState: SshConnectionState = { phase: 'idle', message: localized($r('app.string.agent_not_connected_132')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   tools: string[] = [];
   capabilities: string[] = [];
   channel?: SshExecChannel;
@@ -114,13 +119,13 @@ export class AgentRuntime {
     session.connecting = undefined; session.resuming = undefined; session.synchronizing = false;
     session.restoring = false; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
     this.releaseChannel(session); session.busy = false;
-    session.status = '已暂停准备，返回 App 后自动继续'; session.error = '';
+    this.setStatus(session, $r('app.string.agent_setup_paused_it_will_continue_when_you_return_to_133')); this.setError(session, '');
     session.sshState = { phase: 'closed', message: session.status, fingerprint: '', previousFingerprint: '',
       keyType: '', generation: session.generation, requiresInteraction: false };
     this.timing(generation, 'background-pause', 0); this.publish(session);
   }
   static manager(): AgentRuntime {
-    if (!AgentRuntime.current) throw new Error('Agent 尚未初始化'); return AgentRuntime.current;
+    if (!AgentRuntime.current) throw new Error(localized($r('app.string.agent_agent_is_not_initialized_134'))); return AgentRuntime.current;
   }
   private session(taskId: string): ManagedAgent {
     let session = this.sessions.get(taskId);
@@ -132,15 +137,15 @@ export class AgentRuntime {
         session.accountId = saved.pending?.accountId ?? saved.accountId;
         session.modelId = saved.pending?.model.modelId ?? saved.modelId ?? '';
         session.thinkingLevel = saved.pending ? (saved.pending.model.thinkingLevel ?? '') : (saved.thinkingLevel ?? '');
-      } catch (error) { session.error = (error as Error).message; }
+      } catch (error) { this.setError(session, error as Error); }
       this.sessions.set(taskId, session);
     }
     return session;
   }
   view(taskId: string): AgentView {
     const session = this.session(taskId);
-    return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.status,
-      error: session.error || session.snapshot?.lastError?.message || '', connectionError: session.error,
+    return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.statusResource ? localized(session.statusResource) : session.status,
+      error: this.errorMessage(session) || remoteErrorMessage(session.snapshot?.lastError?.code ?? '', session.snapshot?.lastError?.message ?? ''), connectionError: this.errorMessage(session),
       accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
       synchronizing: session.restoring || session.synchronizing || session.stateUncertain,
@@ -156,7 +161,7 @@ export class AgentRuntime {
       const pending = this.cache.get(session.taskId).control;
       if (pending?.kind === 'queue' && !queue.some((entry: AgentQueuedMessage) => entry.requestId === pending.requestId))
         queue.push({ requestId: pending.requestId, runId: pending.runId ?? '', mode: pending.mode ?? 'followUp',
-          prompt: pending.prompt, images: pending.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })), status: session.sending ? 'sending' : 'unknown', error: session.sending ? undefined : '发送结果待确认，请重连同步' });
+          prompt: pending.prompt, images: pending.images?.map((image: AgentImageInput): AgentImageInput => ({ path: image.path, mimeType: image.mimeType })), status: session.sending ? 'sending' : 'unknown', error: session.sending ? undefined : localized($r('app.string.agent_send_result_is_unconfirmed_reconnect_to_sync_135')) });
     } catch (_) {}
     return queue;
   }
@@ -178,11 +183,11 @@ export class AgentRuntime {
   }
   async generateTitle(task: TaskSession): Promise<string | null> {
     const session = this.sessions.get(task.id);
-    if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title')) throw new Error('请先连接支持自动命名的远程 Agent');
-    if (session.busy || session.sending || session.snapshot?.activeRunId || sessionDeletionPending(task.id)) throw new Error('请等当前回复完成后生成标题');
+    if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title')) throw new Error(localized($r('app.string.agent_connect_a_remote_agent_that_supports_automatic_naming_first_136')));
+    if (session.busy || session.sending || session.snapshot?.activeRunId || sessionDeletionPending(task.id)) throw new Error(localized($r('app.string.agent_wait_for_the_current_response_before_generating_a_title_137')));
     const generation = session.generation; const rpc = session.rpc;
     const account = (await AgentAccountRuntime.store().list()).find((item: AgentAccountInfo) => item.id === session.accountId);
-    if (!account) throw new Error('请先选择模型服务');
+    if (!account) throw new Error(localized($r('app.string.agent_select_a_model_service_first_138')));
     let credential: AgentCredential | undefined;
     try {
       credential = await this.connectionCredential(session, account);
@@ -194,27 +199,27 @@ export class AgentRuntime {
   }
   async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string): Promise<void> {
     const session = this.session(taskId);
-    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('当前任务执行中，请结束后再切换模型');
+    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_a_task_is_running_wait_for_it_to_finish_139')));
     session.busy = true; this.publish(session);
     try {
       const account = (await AgentAccountRuntime.store().list()).find((item: AgentAccountInfo) => item.id === accountId);
-      if (!account) throw new Error('该供应商配置已移除，请重新配置或选择其他模型');
-      if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请在设置中选择国内供应商');
-      if (!agentAccountModels(account).some((item) => item.id === modelId)) throw new Error('该供应商不支持此模型，请重新选择');
+      if (!account) throw new Error(localized($r('app.string.agent_this_provider_configuration_was_removed_configure_it_again_or_140')));
+      if (!validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_this_model_provider_is_not_supported_yet_select_a_141')));
+      if (!agentAccountModels(account).some((item) => item.id === modelId)) throw new Error(localized($r('app.string.agent_this_provider_does_not_support_the_selected_model_select_142')));
       if (thinkingLevel !== undefined && !agentThinkingLevels(account.provider, modelId).includes(thinkingLevel))
-        throw new Error('此模型不支持所选推理强度');
+        throw new Error(localized($r('app.string.agent_this_model_does_not_support_the_selected_reasoning_level_143')));
       const level = agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? session.thinkingLevel);
       const record = this.cache.get(taskId);
-      if (record.control) throw new Error('请先确认或取消待处理操作，再切换模型');
+      if (record.control) throw new Error(localized($r('app.string.agent_confirm_or_cancel_pending_operations_before_switching_models_144')));
       if (record.pending) {
-        if (!session.connected || !session.rpc) throw new Error('请先重连，确认上次消息是否已被接受');
+        if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_reconnect_to_check_whether_the_last_message_was_accepted_145')));
         const result = await session.rpc.request('run.lookup', { sessionId: taskId, requestId: record.pending.requestId });
         if (result.accepted === true) { session.acceptedEditEntryId = record.pending.replaceEntryId; session.acceptedPrompt = record.pending.preserveDraft ? '' : record.pending.prompt; }
-        else if (result.accepted !== false) throw new Error('远端未能确认上次发送结果');
+        else if (result.accepted !== false) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_the_last_send_146')));
         record.pending = undefined; this.cache.put(record);
         if (result.accepted === true) await this.synchronize(session);
       }
-      if (session.snapshot?.activeRunId) throw new Error('消息正在远端执行，请结束后再切换模型');
+      if (session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_a_message_is_running_remotely_wait_for_it_to_147')));
       const updated = this.cache.get(taskId);
       updated.accountId = accountId; updated.modelId = modelId; updated.thinkingLevel = level; this.cache.put(updated);
       session.accountId = accountId; session.modelId = modelId; session.thinkingLevel = level;
@@ -226,7 +231,7 @@ export class AgentRuntime {
       if (session.generation !== generation || session.channel !== channel) return;
       session.sshState = state;
       if (session.connected && (state.phase === 'error' || state.phase === 'closed')) {
-        session.connected = false; session.status = '连接已断开'; session.error = '远端任务不会因手机断线而停止，重连后同步进度';
+        session.connected = false; this.setStatus(session, $r('app.string.agent_disconnected_148')); this.setError(session, '', $r('app.string.agent_remote_tasks_continue_after_your_phone_disconnects_reconnect_to_149'));
         session.rpc?.close();
       }
       this.publish(session);
@@ -270,14 +275,14 @@ export class AgentRuntime {
     // Keep the conversation visible while confirming it, then reconnect only once if it is stale.
     const operation = Promise.resolve().then(async (): Promise<void> => {
       try {
-        if (!rpc) throw new Error('Agent 连接已失效');
+        if (!rpc) throw new Error(localized($r('app.string.agent_agent_connection_is_no_longer_valid_150')));
         const hello = await rpc.request('hello', { protocolVersion: 3 }, 5000);
-        if (hello.protocolVersion !== 3) throw new Error('远端协议不兼容');
-        if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+        if (hello.protocolVersion !== 3) throw new Error(localized($r('app.string.agent_incompatible_remote_protocol_151')));
+        if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         // A live socket does not settle an earlier event gap. Retry that read on explicit entry/foreground only.
         if (session.stateUncertain) await this.synchronize(session);
       } catch (error) {
-        if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
+        if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         session.connected = false;
         await this.connect(task, host);
       }
@@ -301,18 +306,18 @@ export class AgentRuntime {
     });
   }
   connect(task: TaskSession, host: HostProfile): Promise<void> {
-    if (sessionDeletionPending(task.id, task)) return Promise.reject(new Error('此会话正在删除'));
+    if (sessionDeletionPending(task.id, task)) return Promise.reject(new Error(localized($r('app.string.agent_this_session_is_being_deleted_153'))));
     const session = this.session(task.id); session.sourceTask = task; session.hostId = host.id;
-    if (host.removed) { this.disconnect(task.id); return Promise.reject(new Error('请选择可用的真实 SSH 连接')); }
-    if (!this.foregroundActive) return Promise.reject(new Error('请返回 App 后连接'));
+    if (host.removed) { this.disconnect(task.id); return Promise.reject(new Error(localized($r('app.string.agent_select_an_available_ssh_connection_154')))); }
+    if (!this.foregroundActive) return Promise.reject(new Error(localized($r('app.string.agent_return_to_the_app_to_connect_155'))));
     const target = this.target(task, host);
     this.prepareAutomaticTarget(session, this.automaticTarget(task, host));
     try {
       const record = this.cache.get(task.id);
       const pending = record.pending ?? record.control ?? record.fork;
-      if (pending && pending.target !== target) throw new Error('待确认请求属于原连接，请恢复原连接并同步，或在新的会话中使用此连接');
+      if (pending && pending.target !== target) throw new Error(localized($r('app.string.agent_the_pending_request_belongs_to_the_previous_connection_restore_156')));
     } catch (error) {
-      this.connectionFailed(session); session.error = (error as Error).message; this.publish(session);
+      this.connectionFailed(session); this.setError(session, error as Error); this.publish(session);
       return Promise.reject(new Error(session.error));
     }
     if (session.target && session.target !== target) {
@@ -329,7 +334,7 @@ export class AgentRuntime {
     // Install the shared promise before any status publish can re-enter ensureConnected.
     session.generation += 1; const generation = session.generation;
     let cancel: () => void = (): void => {};
-    const cancellation = new Promise<void>((_resolve, reject) => { cancel = (): void => reject(new Error('连接已取消')); });
+    const cancellation = new Promise<void>((_resolve, reject) => { cancel = (): void => reject(new Error(localized($r('app.string.agent_connection_canceled_152')))); });
     session.cancelConnecting = cancel;
     const operation = Promise.race<void>([
       Promise.resolve().then(() => this.connectOnce(session, task, connectionHost, generation)), cancellation
@@ -351,12 +356,12 @@ export class AgentRuntime {
     // A missing executable can close between native polls. Do not wait 45 seconds for a hello that cannot arrive.
     const ended = channel.done.then((result): AgentResult => {
       if (result.exitCode === REMOTE_INSTALLATION_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_INSTALLATION_MISSING_SENTINEL)
-        throw new RemoteInstallationMissingError('远端组件缺失，正在重新准备');
-      throw new Error('远端 Agent 通道已关闭（退出码 ' + result.exitCode + '）');
+        throw new RemoteInstallationMissingError(localized($r('app.string.agent_remote_components_are_missing_preparing_them_again_157')));
+      throw new Error(localized($r('app.string.agent_channel_closed_code'), result.exitCode));
     });
     if (session.sshState.phase === 'closed' || session.sshState.phase === 'error') return await ended;
     const result = await Promise.race<AgentResult>([rpc.request(method, params), ended]);
-    if (session.channel !== channel || session.rpc !== rpc) throw new Error('连接已取消');
+    if (session.channel !== channel || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
     // Native polling delivers stdout before its closed/error state. The reply can resolve first
     // even though EOF is in the same poll; never mark that dead channel as connected.
     if (session.sshState.phase === 'closed' || session.sshState.phase === 'error') return await ended;
@@ -369,76 +374,76 @@ export class AgentRuntime {
     rpc?.close(); channel?.close();
   }
   private async connectOnce(session: ManagedAgent, task: TaskSession, host: HostProfile, generation: number): Promise<void> {
-    if (session.generation !== generation) throw new Error('连接已取消');
-    session.busy = true; session.error = '';
-    session.status = session.snapshot ? '正在恢复 Agent 连接' : '正在连接 Agent';
+    if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+    session.busy = true; this.setError(session, '');
+    this.setStatus(session, session.snapshot ? $r('app.string.agent_restoring_agent_connection_159') : $r('app.string.agent_connecting_to_agent_160'));
     this.releaseChannel(session);
     session.restoring = true; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
     const startedAt = Date.now(); let complete = false; this.publish(session);
     try {
-      if (host.removed) throw new Error('请选择可用的真实 SSH 连接');
+      if (host.removed) throw new Error(localized($r('app.string.agent_select_an_available_ssh_connection_154')));
       const local = this.cache.get(task.id); local.enabled = true; this.cache.put(local);
       const bootstrap = new RemoteBootstrap(this.context, (onData: (data: string) => void): SshExecChannel => {
-        if (session.generation !== generation) throw new Error('连接已取消'); return this.channel(session, onData);
-      }, (message: string) => { if (session.generation === generation) { session.status = message; this.publish(session); } },
+        if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152'))); return this.channel(session, onData);
+      }, (message: string) => { if (session.generation === generation) { session.statusResource = undefined; session.status = message; this.publish(session); } },
       this.installations, (stage: string, elapsed: number) => this.timing(generation, stage, elapsed),
       (): boolean => session.generation !== generation || !this.foregroundActive, task.id);
       let installation = await bootstrap.cached(host);
-      if (session.generation !== generation) throw new Error('连接已取消');
+      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       if (installation) {
-        session.status = '正在恢复 Agent 连接'; this.publish(session);
+        this.setStatus(session, $r('app.string.agent_restoring_agent_connection_159')); this.publish(session);
         try {
           await this.attach(session, host, installation, true, generation);
         } catch (error) {
-          if (session.generation !== generation) throw new Error('连接已取消');
+          if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
           // Only an authenticated, explicit missing-installation result can invalidate this hint.
           // Network failures, denied credentials, host trust and user cancellation never trigger a second handshake here.
           if (!(error instanceof RemoteInstallationMissingError)) throw new Error((error as Error).message);
           bootstrap.invalidate(host); this.timing(generation, 'cache-miss-remote', Date.now() - startedAt);
           this.releaseChannel(session);
           installation = await bootstrap.prepare(host);
-          if (session.generation !== generation) throw new Error('连接已取消');
+          if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
           await this.attach(session, host, installation, true, generation);
         }
       } else {
         installation = await bootstrap.prepare(host);
-        if (session.generation !== generation) throw new Error('连接已取消');
+        if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         await this.attach(session, host, installation, true, generation);
       }
-      if (session.generation !== generation) throw new Error('连接已取消');
+      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       bootstrap.remember(host, installation);
       const params: AgentParams = { sessionId: task.id, cwd: task.directory, projectId: task.projectId, title: task.title };
       const syncStarted = Date.now();
       await this.restoreFork(session, task);
       const result = await this.attachedRequest(session, 'session.resume', params);
-      if (session.generation !== generation) throw new Error('连接已取消');
-      if (!result.snapshot) throw new Error('远端缺少会话快照');
+      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (!result.snapshot) throw new Error(localized($r('app.string.agent_remote_session_snapshot_is_missing_161')));
       this.acceptSnapshot(session, result.snapshot, true);
       if (session.restorationError) throw new Error(session.restorationError);
       session.restoring = false;
       const events = session.restorationEvents; session.restorationEvents = []; session.restorationBytes = 0;
       for (const event of events) {
-        if (session.generation !== generation) throw new Error('连接已取消');
+        if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         this.onEvent(session, event);
       }
       this.timing(generation, 'session-sync', Date.now() - syncStarted);
-      if (session.generation !== generation) throw new Error('连接已取消');
+      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       const pending = this.cache.get(task.id);
       if (pending.pending) {
         const lookupStarted = Date.now();
         const lookup = await this.attachedRequest(session, 'run.lookup', { sessionId: task.id, requestId: pending.pending.requestId });
         this.timing(generation, 'pending-lookup', Date.now() - lookupStarted);
-        if (session.generation !== generation) throw new Error('连接已取消');
+        if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         if (lookup.accepted) { session.acceptedEditEntryId = pending.pending.replaceEntryId; session.acceptedPrompt = pending.pending.preserveDraft ? '' : pending.pending.prompt; pending.pending = undefined; this.cache.put(pending); }
       }
       await this.reconcileControl(session);
-      if (session.generation !== generation) throw new Error('连接已取消');
-      session.connected = true; complete = true; session.status = this.statusLabel(session.snapshot!);
+      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      session.connected = true; complete = true; this.setStatus(session, this.statusResource(session.snapshot!));
       session.automaticFailures = 0; session.automaticRetryAt = 0;
       this.publish(session);
     } catch (error) {
       if (session.generation === generation) {
-        session.connected = false; session.error = (error as Error).message; session.status = 'Agent 未连接';
+        session.connected = false; this.setError(session, error as Error); this.setStatus(session, $r('app.string.agent_agent_is_not_connected_162'));
         this.connectionFailed(session);
         this.releaseChannel(session);
       }
@@ -452,37 +457,37 @@ export class AgentRuntime {
     }
   }
   private async attach(session: ManagedAgent, host: HostProfile, installation: RemoteInstallation, allowUpgrade: boolean, generation: number): Promise<void> {
-    if (session.generation !== generation) throw new Error('连接已取消');
+    if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
     const channel = this.channel(session, (data: string) => session.rpc?.receive(data));
     const rpc = new AgentRpcClient(channel, (event: AgentEvent) => {
       if (session.generation === generation && session.channel === channel) this.onEvent(session, event);
     }, (reason: string) => {
       if (session.generation !== generation || session.rpc !== rpc) return;
-      session.connected = false; session.status = '连接已断开'; session.error = reason;
+      session.connected = false; this.setStatus(session, $r('app.string.agent_disconnected_148')); this.setError(session, reason);
       channel.close(); this.publish(session);
     });
     session.rpc = rpc;
     const sshStarted = Date.now();
     await channel.open(host, installation.command);
-    if (session.generation !== generation) throw new Error('连接已取消');
+    if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
     await channel.ready;
-    if (session.generation !== generation) throw new Error('连接已取消');
+    if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
     this.timing(generation, 'ssh-ready', Date.now() - sshStarted);
     const helloStarted = Date.now();
     const hello = await this.attachedRequest(session, 'hello', { protocolVersion: 3 });
     this.timing(generation, 'agent-hello', Date.now() - helloStarted);
-    if (session.generation !== generation) throw new Error('连接已取消');
-    if (hello.protocolVersion !== 3) throw new Error('远端协议不兼容');
+    if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+    if (hello.protocolVersion !== 3) throw new Error(localized($r('app.string.agent_incompatible_remote_protocol_151')));
     if (hello.version !== installation.version || hello.runtimeSha256 !== installation.sha256) {
-      if (!allowUpgrade) throw new Error('远端升级未完成，请结束任务后重试');
+      if (!allowUpgrade) throw new Error(localized($r('app.string.agent_remote_upgrade_is_incomplete_finish_the_task_and_try_163')));
       await rpc.request('server.shutdownIfIdle', {});
-      if (session.generation !== generation) throw new Error('连接已取消');
+      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       session.rpc = undefined; rpc.close(); channel.close();
       await new Promise<void>((resolve) => setTimeout(resolve, 300));
       return await this.attach(session, host, installation, false, generation);
     }
     if (!Array.isArray(hello.capabilities) || !hello.capabilities.includes('sessions.resume'))
-      throw new Error('远端 Agent 缺少 sessions.resume 能力，请更新远端组件后重试');
+      throw new Error(localized($r('app.string.agent_the_remote_agent_lacks_sessions_resume_support_update_the_164')));
     session.capabilities = hello.capabilities.filter((value: string) => typeof value === 'string' && value.length <= 100).slice(0, 100);
   }
   private validSnapshot(snapshot: AgentSnapshot): boolean {
@@ -503,18 +508,18 @@ export class AgentRuntime {
     });
   }
   private acceptSnapshot(session: ManagedAgent, snapshot: AgentSnapshot, replace: boolean = false): void {
-    if (!this.validSnapshot(snapshot) || snapshot.sessionId !== session.taskId) throw new Error('远端会话数据无效');
+    if (!this.validSnapshot(snapshot) || snapshot.sessionId !== session.taskId) throw new Error(localized($r('app.string.agent_invalid_remote_session_data_165')));
     if (!replace && session.snapshot && snapshot.latestSeq < session.snapshot.latestSeq) return;
     session.snapshot = session.snapshot ? mergeAgentHistory(session.snapshot, snapshot, 'refresh') : snapshot;
     session.stateUncertain = false;
-    session.status = this.statusLabel(snapshot); session.error = '';
+    this.setStatus(session, this.statusResource(snapshot)); this.setError(session, '');
   }
   async loadHistory(taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string): Promise<void> {
     const session = this.session(taskId);
-    if (!session.connected || !session.rpc || !session.snapshot) throw new Error('请先连接会话');
-    if (session.restoring || session.synchronizing) throw new Error('正在同步会话，请稍后重试');
+    if (!session.connected || !session.rpc || !session.snapshot) throw new Error(localized($r('app.string.agent_connect_to_the_session_first_166')));
+    if (session.restoring || session.synchronizing) throw new Error(localized($r('app.string.agent_syncing_session_try_again_later_167')));
     const cursor = direction === 'before' ? session.snapshot.history?.before : direction === 'after' ? session.snapshot.history?.after : undefined;
-    if (direction === 'around' && (!entryId || !/^[A-Za-z0-9_-]{1,100}$/.test(entryId))) throw new Error('对话位置无效');
+    if (direction === 'around' && (!entryId || !/^[A-Za-z0-9_-]{1,100}$/.test(entryId))) throw new Error(localized($r('app.string.agent_invalid_conversation_position_168')));
     if (direction !== 'latest' && direction !== 'around' && !cursor) return;
     const generation = session.generation, rpc = session.rpc;
     session.restoring = true; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
@@ -522,13 +527,13 @@ export class AgentRuntime {
       const params: AgentParams = { sessionId: taskId, before: direction === 'before' ? cursor : undefined,
         after: direction === 'after' ? cursor : undefined, around: direction === 'around' ? entryId : undefined };
       const result = await rpc.request('session.history', params);
-      if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
-      if (!result.snapshot || session.restorationError) throw new Error(session.restorationError || '远端历史页面无效');
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_the_session_connection_changed_try_again_169')));
+      if (!result.snapshot || session.restorationError) throw new Error(session.restorationError || localized($r('app.string.agent_invalid_remote_history_page_170')));
       if (!this.validSnapshot(result.snapshot) || result.snapshot.sessionId !== taskId || result.snapshot.latestSeq < session.snapshot!.latestSeq)
-        throw new Error('远端历史页面无效，请重新连接会话');
+        throw new Error(localized($r('app.string.agent_invalid_remote_history_page_reconnect_the_session_171')));
       const merged = mergeAgentHistory(session.snapshot!, result.snapshot, direction);
       session.snapshot = merged; session.stateUncertain = false;
-      session.status = this.statusLabel(merged); session.error = '';
+      this.setStatus(session, this.statusResource(merged)); this.setError(session, '');
     } finally {
       if (session.generation === generation && session.rpc === rpc) {
         session.restoring = false;
@@ -540,7 +545,7 @@ export class AgentRuntime {
   }
   async readNavigation(taskId: string): Promise<AgentNavigation> {
     const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
-    if (!session.connected || !rpc) throw new Error('请先连接会话');
+    if (!session.connected || !rpc) throw new Error(localized($r('app.string.agent_connect_to_the_session_first_166')));
     // Native history can grow between directory pages. Restart a changed revision without mixing its entries.
     for (let attempt = 0; attempt < 3; attempt++) {
       const entries: AgentNavigationEntry[] = [], ids = new Set<string>();
@@ -548,14 +553,14 @@ export class AgentRuntime {
       try {
         while (true) {
           const result: AgentResult = await rpc.request('session.navigation', { sessionId: taskId, offset, limit: 400, revision: revision || undefined });
-          if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
+          if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_the_session_connection_changed_try_again_169')));
           const response: AgentNavigation | undefined = result.navigation;
           if (!validAgentNavigation(response, offset) || (revision.length > 0 && (response!.revision !== revision || response!.total !== total)))
-            throw new Error('对话目录响应无效');
+            throw new Error(localized($r('app.string.agent_invalid_conversation_index_response_172')));
           const page: AgentNavigation = response as AgentNavigation;
           revision = page.revision; total = page.total;
           for (const entry of page.anchors) {
-            if (ids.has(entry.piEntryId) || entry.messageIndex <= lastIndex) throw new Error('对话目录位置无效');
+            if (ids.has(entry.piEntryId) || entry.messageIndex <= lastIndex) throw new Error(localized($r('app.string.agent_invalid_conversation_index_position_173')));
             ids.add(entry.piEntryId); lastIndex = entry.messageIndex; entries.push(entry);
           }
           offset = page.nextOffset;
@@ -566,45 +571,58 @@ export class AgentRuntime {
         if (!(failure instanceof AgentRemoteError) || failure.code !== 'HISTORY_CHANGED' || attempt === 2) throw failure;
       }
     }
-    throw new Error('会话正在变化，请稍后重试');
+    throw new Error(localized($r('app.string.agent_the_session_is_changing_try_again_later_174')));
   }
   async readDetail(taskId: string, detailRef: string, field: string, offset: number): Promise<AgentDetail> {
     const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
-    if (!session.connected || !rpc) throw new Error('请先连接会话');
+    if (!session.connected || !rpc) throw new Error(localized($r('app.string.agent_connect_to_the_session_first_166')));
     const result = await rpc.request('session.detail', { sessionId: taskId, detailRef, field, offset });
-    if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
+    if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_the_session_connection_changed_try_again_169')));
     if (!result.detail || result.detail.detailRef !== detailRef || result.detail.field !== field ||
       typeof result.detail.text !== 'string' || !Number.isSafeInteger(result.detail.nextOffset) ||
       result.detail.nextOffset !== offset + result.detail.text.length || typeof result.detail.hasMore !== 'boolean' ||
       (result.detail.hasMore && result.detail.nextOffset === offset) || !validAgentToolDiff(result.detail.diff) ||
-      (result.detail.mimeType !== undefined && !/^image\/(png|jpeg|gif|webp)$/.test(result.detail.mimeType))) throw new Error('内容响应无效');
+      (result.detail.mimeType !== undefined && !/^image\/(png|jpeg|gif|webp)$/.test(result.detail.mimeType))) throw new Error(localized($r('app.string.agent_invalid_content_response_175')));
     return result.detail;
   }
   async readChanges(taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> {
     const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
-    if (!session.connected || !rpc) throw new Error('请先连接会话');
+    if (!session.connected || !rpc) throw new Error(localized($r('app.string.agent_connect_to_the_session_first_166')));
     const files: AgentFileChange[] = [];
     let selected = turnId;
     while (true) {
       const result = await rpc.request('session.changes', { sessionId: taskId, turnId: selected, path, offset: files.length, limit: 400 });
-      if (session.generation !== generation || session.rpc !== rpc) throw new Error('会话连接已变化，请重试');
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_the_session_connection_changed_try_again_169')));
       const changes = result.changes;
       if (!changes || !validAgentTurnChanges(changes) || selected && changes.turnId !== selected ||
-        path && changes.state === 'completed' && changes.path !== path) throw new Error('本轮差异响应无效');
+        path && changes.state === 'completed' && changes.path !== path) throw new Error(localized($r('app.string.agent_invalid_turn_diff_response_176')));
       if (path || changes.state !== 'completed') return changes;
       selected = changes.turnId;
       if (changes.nextOffset !== files.length + changes.files.length || changes.hasMore !== (changes.nextOffset < changes.fileCount) ||
-        changes.hasMore && changes.files.length === 0) throw new Error('本轮文件列表分页无效');
+        changes.hasMore && changes.files.length === 0) throw new Error(localized($r('app.string.agent_invalid_changed_files_page_177')));
       files.push(...changes.files);
       if (!changes.hasMore) return { turnId: changes.turnId, root: changes.root, state: changes.state, fileCount: changes.fileCount,
         files, nextOffset: files.length, hasMore: false };
     }
   }
-  private statusLabel(snapshot: AgentSnapshot): string {
-    if (snapshot.status === 'running') return '正在远端执行';
-    if (snapshot.status === 'failed') return '执行失败';
-    if (snapshot.status === 'interrupted') return '执行已中断';
-    return 'Agent 已就绪';
+  private setError(session: ManagedAgent, error: string | Error, resource?: Resource): void {
+    session.errorResource = resource;
+    session.errorCode = error instanceof AgentRemoteError ? error.code : '';
+    session.error = error instanceof AgentRemoteError ? (error.originalMessage ?? error.message) : typeof error === 'string' ? error : error.message;
+  }
+  private errorMessage(session: ManagedAgent): string {
+    if (session.errorResource) return localized(session.errorResource);
+    return session.errorCode ? remoteErrorMessage(session.errorCode, session.error) : remoteAuthoredMessage(session.error);
+  }
+  private setStatus(session: ManagedAgent, resource: Resource): void {
+    session.statusResource = resource;
+    session.status = localized(resource);
+  }
+  private statusResource(snapshot: AgentSnapshot): Resource {
+    if (snapshot.status === 'running') return $r('app.string.agent_running_remotely_178');
+    if (snapshot.status === 'failed') return $r('app.string.agent_execution_failed_179');
+    if (snapshot.status === 'interrupted') return $r('app.string.agent_execution_interrupted_180');
+    return $r('app.string.agent_agent_ready_181');
   }
   private onEvent(session: ManagedAgent, event: AgentEvent): void {
     if (event.sessionId !== session.taskId) return;
@@ -614,7 +632,7 @@ export class AgentRuntime {
       if (session.restorationError) return;
       session.restorationBytes += JSON.stringify(event).length;
       if (session.restorationEvents.length >= 4096 || session.restorationBytes > 4 * 1024 * 1024) {
-        session.restorationError = '恢复期间的增量数据超过限制，请重连同步';
+        session.restorationError = localized($r('app.string.agent_too_much_incremental_data_during_recovery_reconnect_to_sync_182'));
         session.rpc?.close(session.restorationError); return;
       }
       session.restorationEvents.push(event); return;
@@ -638,11 +656,11 @@ export class AgentRuntime {
           local.control = undefined; this.cache.put(local);
         }
       }
-      session.status = this.statusLabel(session.snapshot);
-      session.error = '';
-      if (event.type === 'tool.started') session.tools = session.tools.concat(['正在执行 ' + (event.data.toolName ?? '工具')]).slice(-12);
-      if (event.type === 'tool.completed') session.tools = session.tools.concat([(event.data.isError ? '失败：' : '完成：') +
-        (event.data.toolName ?? '工具') + '\n' + (event.data.text ?? '').slice(-3000)]).slice(-12);
+      this.setStatus(session, this.statusResource(session.snapshot));
+      this.setError(session, '');
+      if (event.type === 'tool.started') session.tools = session.tools.concat([localized($r('app.string.agent_running_tool'), event.data.toolName ?? localized($r('app.string.agent_tool_184')))]).slice(-12);
+      if (event.type === 'tool.completed') session.tools = session.tools.concat([localized(event.data.isError ? $r('app.string.agent_tool_failed') : $r('app.string.agent_tool_completed'),
+        event.data.toolName ?? localized($r('app.string.agent_tool_184'))) + '\n' + (event.data.text ?? '').slice(-3000)]).slice(-12);
       this.publish(session);
     } catch (_) { this.synchronize(session); }
   }
@@ -669,7 +687,7 @@ export class AgentRuntime {
       if (session.generation !== generation || session.rpc !== rpc) return;
       const result = await rpc.request('session.subscribe', { sessionId: session.taskId });
       if (session.generation === generation && result.snapshot) this.acceptSnapshot(session, result.snapshot);
-    } catch (error) { if (session.generation === generation) session.error = (error as Error).message; }
+    } catch (error) { if (session.generation === generation) this.setError(session, error as Error); }
     finally { if (session.generation === generation) { session.synchronizing = false; this.publish(session); } }
   }
   /** Stable request ID allows a coordinator to recover an uncertain send without duplicating the prompt. */
@@ -678,43 +696,43 @@ export class AgentRuntime {
     const session=this.session(task.id);
     const lookup=await session.rpc!.request('run.lookup',{sessionId:task.id,requestId});
     if(lookup.accepted&&lookup.runId){onSubmit();return lookup.runId;}
-    if(session.snapshot?.activeRunId)throw new AgentRemoteError('RUN_ACTIVE','目标会话正在运行，请等待完成；未中断原任务');
+    if(session.snapshot?.activeRunId)throw new AgentRemoteError('RUN_ACTIVE',localized($r('app.string.agent_the_target_session_is_running_wait_for_completion_the_187')));
     await this.send(task,host,true,requestId,onSubmit);
     const accepted=await session.rpc!.request('run.lookup',{sessionId:task.id,requestId});
-    if(!accepted.accepted||!accepted.runId)throw new Error('委派结果未确认，请通过 jobId 查询');
+    if(!accepted.accepted||!accepted.runId)throw new Error(localized($r('app.string.agent_delegation_result_is_unconfirmed_query_it_using_jobid_188')));
     return accepted.runId;
   }
-  async continueTask(task: TaskSession, host: HostProfile): Promise<void> {
+  async continueTask(task: TaskSession, host: HostProfile, mode: 'continue' | 'retry' = 'continue'): Promise<void> {
     await this.connect(task, host); const session = this.session(task.id);
-    if (!session.snapshot || !['failed', 'interrupted'].includes(session.snapshot.status)) throw new Error('当前没有可继续的中断任务');
-    await this.send(task, host, true);
+    if (!session.snapshot || !['failed', 'interrupted'].includes(session.snapshot.status)) throw new Error(localized($r('app.string.agent_no_interrupted_task_is_available_to_continue_189')));
+    await this.controlRun(task.id, mode);
   }
   async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false, delegatedRequestId?: string, onSubmit?: () => void, replaceEntryId?: string): Promise<void> {
     const session = this.session(task.id);
-    if (session.busy || session.sending) throw new Error('正在准备连接，请稍候');
+    if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_preparing_connection_please_wait_190')));
     if (preserveDraft) {
       const record = this.cache.get(task.id);
-      if (record.pending || record.control || record.fork || session.snapshot?.activeRunId) throw new Error('目标会话有运行中或待确认操作，请先处理');
+      if (record.pending || record.control || record.fork || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_the_target_session_has_a_running_or_unconfirmed_operation_191')));
     }
-    session.sending = true; session.error = ''; this.publish(session);
+    session.sending = true; this.setError(session, ''); this.publish(session);
     let credential: AgentCredential | undefined = undefined; let requestSent = false; let pendingCreated = false; let operationGeneration = session.generation;
     const foregroundEpoch = this.foregroundEpoch;
     try {
       const before = this.cache.get(task.id);
-      if (before.control) throw new Error('请先重连确认或取消待处理操作，再发送新消息');
-      if (before.fork) throw new Error('正在恢复分支上下文，请先重连后发送');
+      if (before.control) throw new Error(localized($r('app.string.agent_reconnect_to_confirm_or_cancel_pending_operations_before_sending_192')));
+      if (before.fork) throw new Error(localized($r('app.string.agent_restoring_branch_context_reconnect_before_sending_193')));
       const prompt = before.pending ? before.pending.prompt : attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory));
       const images = before.pending ? before.pending.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory));
       if (!prompt) return;
       if (!before.pending) this.requireMembership();
       if (!before.pending && !(await AgentAccountRuntime.store().list()).some((account: AgentAccountInfo) => validAgentProvider(account.provider)))
-        throw new Error('请先在设置中配置模型供应商');
+        throw new Error(localized($r('app.string.agent_configure_a_model_provider_in_settings_first_194')));
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
-        throw new Error('连接已取消');
+        throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       const connection = this.connect(task, host); operationGeneration = session.generation;
       await connection;
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
-        throw new Error('连接已取消');
+        throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       const local = this.cache.get(task.id);
       // Reconnection may have confirmed a previously accepted request without needing credentials.
       if (before.pending && !local.pending) return;
@@ -723,27 +741,27 @@ export class AgentRuntime {
         if (lookup.accepted === true) {
           session.acceptedEditEntryId = local.pending.replaceEntryId; session.acceptedPrompt = local.pending.preserveDraft ? '' : local.pending.prompt; local.pending = undefined; this.cache.put(local); return;
         }
-        if (lookup.accepted !== false) throw new Error('远端未能确认上次发送结果');
+        if (lookup.accepted !== false) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_the_last_send_146')));
       }
       const accounts = await AgentAccountRuntime.store().list();
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
-        throw new Error('连接已取消');
+        throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       const selectedId = local.pending?.accountId || session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
       const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);
-      if (!account) throw new Error('请先在设置中配置模型供应商');
-      if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请重新选择');
+      if (!account) throw new Error(localized($r('app.string.agent_configure_a_model_provider_in_settings_first_194')));
+      if (!validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_this_model_provider_is_not_supported_yet_select_another_195')));
       const configuredModel: AgentModel = { provider: account.provider,
         modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl, config: account.config,
         thinkingLevel: agentModelThinkingLevel(account.provider, agentSessionModelId(account, session.modelId), session.thinkingLevel) };
       const model: AgentModel = local.pending?.model ?? configuredModel;
       if (!local.pending && !agentAccountModels(account).some((item) => item.id === model.modelId))
-        throw new Error('所选模型不在当前支持目录中，请在聊天中重新选择');
+        throw new Error(localized($r('app.string.agent_the_selected_model_is_not_in_the_supported_catalog_196')));
       if (local.pending && (local.pending.model.provider !== account.provider || local.pending.model.baseUrl !== account.baseUrl ||
-        JSON.stringify(local.pending.model.config) !== JSON.stringify(account.config))) throw new Error('待确认消息的模型配置已变更，请先恢复原配置后重试');
+        JSON.stringify(local.pending.model.config) !== JSON.stringify(account.config))) throw new Error(localized($r('app.string.agent_the_pending_message_s_model_configuration_changed_restore_the_197')));
       if (images?.length) {
         this.requireCapability(session, 'input.images');
         if (agentProviderModels(model.provider as AgentProvider).find((item) => item.id === model.modelId)?.supportsImages === false)
-          throw new Error('当前模型不支持图片识别，请选择支持图片的模型后发送');
+          throw new Error(localized($r('app.string.agent_this_model_does_not_support_images_select_an_image_198')));
       }
       if (replaceEntryId) this.requireCapability(session, 'session.edit');
       pendingCreated = local.pending === undefined;
@@ -753,12 +771,12 @@ export class AgentRuntime {
       session.accountId = account.id; session.modelId = model.modelId; session.thinkingLevel = model.thinkingLevel ?? '';
       credential = await this.connectionCredential(session, account);
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
-        throw new Error('连接已取消');
-      if (!session.connected || !session.rpc) throw new Error('连接已断开，请重连后重试发送');
+        throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_disconnected_reconnect_before_sending_again_199')));
       onSubmit?.(); requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
         replaceEntryId: pending.replaceEntryId, prompt: pending.prompt, images: pending.images, model: pending.model, credential });
-      if (!result.accepted) throw new Error('远端尚未接受消息');
+      if (!result.accepted) throw new Error(localized($r('app.string.agent_the_remote_agent_has_not_accepted_the_message_200')));
       local.pending = undefined; this.cache.put(local);
       session.acceptedEditEntryId = pending.replaceEntryId; session.acceptedPrompt = pending.preserveDraft ? '' : pending.prompt;
     } catch (error) {
@@ -776,12 +794,12 @@ export class AgentRuntime {
       }
       const message = (error as Error).message;
       if (session.generation === operationGeneration && foregroundEpoch === this.foregroundEpoch && !session.backgroundPaused)
-        session.error = message;
+        this.setError(session, error as Error);
       throw error as Error;
     } finally { if (credential) credential.apiKey = '';  session.sending = false; this.publish(session); }
   }
   private async connectionCredential(session: ManagedAgent, account: AgentAccountInfo): Promise<AgentCredential> {
-    if (!session.hostId) throw new Error('远端机器尚未确定，请重新连接');
+    if (!session.hostId) throw new Error(localized($r('app.string.agent_remote_machine_is_not_determined_reconnect_201')));
     if (account.authType === 'oauth') this.requireCapability(session, 'credentials.oauth.' + account.provider);
     return AgentAccountRuntime.credentialForConnection(account.id, session.hostId);
   }
@@ -789,24 +807,24 @@ export class AgentRuntime {
     const session = this.session(taskId); this.requireCapability(session, 'session.resources');
     const rpc = session.rpc; const generation = session.generation;
     const result = await rpc!.request('session.resources', { sessionId: taskId });
-    if (session.rpc !== rpc || session.generation !== generation || !session.connected) throw new Error('连接已改变，请重新加载命令');
-    if (!validAgentResources(result.resources)) throw new Error('远端命令列表格式无效，请更新远端组件');
+    if (session.rpc !== rpc || session.generation !== generation || !session.connected) throw new Error(localized($r('app.string.agent_connection_changed_reload_the_commands_202')));
+    if (!validAgentResources(result.resources)) throw new Error(localized($r('app.string.agent_invalid_remote_command_list_update_the_remote_components_203')));
     return result.resources!.map((item: AgentResource): AgentResource => ({ id: item.id, kind: item.kind,
       name: item.name, description: item.description, path: item.path, command: item.command }));
   }
 
   private requireCapability(session: ManagedAgent, capability: string): void {
-    if (!session.connected || !session.rpc) throw new Error('请先重连以确认远端任务状态');
-    if (!session.capabilities.includes(capability)) throw new Error('远端暂不支持此能力，请更新远端组件后重试');
+    if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_reconnect_to_confirm_remote_task_state_204')));
+    if (!session.capabilities.includes(capability)) throw new Error(localized($r('app.string.agent_the_remote_agent_does_not_support_this_capability_yet_205')));
   }
   private async reconcileControl(session: ManagedAgent): Promise<boolean> {
     const pending = this.cache.get(session.taskId).control;
     if (!pending) return false;
     const generation = session.generation; const rpc = session.rpc;
-    if (!rpc) throw new Error('请先重连确认待处理操作');
+    if (!rpc) throw new Error(localized($r('app.string.agent_reconnect_to_confirm_pending_operations_206')));
     const result = await rpc.request('run.lookup', { sessionId: session.taskId, requestId: pending.requestId });
-    if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
-    if (result.accepted !== true && result.accepted !== false) throw new Error('远端未能确认待处理操作');
+    if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+    if (result.accepted !== true && result.accepted !== false) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_the_pending_operation_207')));
     if (!result.accepted) return false;
     const record = this.cache.get(session.taskId);
     if (record.control?.requestId === pending.requestId) {
@@ -822,21 +840,21 @@ export class AgentRuntime {
   private rejectedControl(error: Error): boolean {
     return error instanceof AgentRemoteError && ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'CREDENTIAL_EXPIRED', 'SDK_MISSING',
       'SESSION_NOT_FOUND', 'RUN_ACTIVE', 'RUN_NOT_ACTIVE', 'RUN_NOT_FOUND', 'RUN_MISMATCH', 'CAPACITY_EXCEEDED',
-      'QUEUE_FULL', 'QUEUE_LIMIT', 'RUN_CONFLICT', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
+      'QUEUE_FULL', 'QUEUE_LIMIT', 'RUN_CONFLICT', 'RECOVERY_CONFLICT', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
   }
   async enqueue(task: TaskSession, host: HostProfile, mode: AgentQueueMode): Promise<void> {
     const session = this.session(task.id);
     this.requireCapability(session, 'runs.queue');
-    if (session.target !== this.target(task, host)) throw new Error('当前连接已变更，请先重连');
-    if (session.busy || session.sending) throw new Error('正在处理上一项操作，请稍候');
-    if (mode !== 'steer' && mode !== 'followUp') throw new Error('请选择补充指导或后续执行');
-    session.sending = true; session.error = ''; this.publish(session);
+    if (session.target !== this.target(task, host)) throw new Error(localized($r('app.string.agent_connection_changed_reconnect_first_208')));
+    if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_processing_the_previous_operation_please_wait_209')));
+    if (mode !== 'steer' && mode !== 'followUp') throw new Error(localized($r('app.string.agent_select_steer_or_follow_up_210')));
+    session.sending = true; this.setError(session, ''); this.publish(session);
     const generation = session.generation; const rpc = session.rpc!;
     let requestId = ''; let sent = false; let created = false;
     try {
       let record = this.cache.get(task.id);
       if (record.pending || record.fork || (record.control && record.control.kind !== 'queue'))
-        throw new Error('请先确认上一项待处理操作');
+        throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
       if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
       record = this.cache.get(task.id);
       const prompt = record.control?.prompt ?? attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory));
@@ -845,19 +863,19 @@ export class AgentRuntime {
       if (!prompt.trim()) return;
       if (!record.control) this.requireMembership();
       const runId = session.snapshot?.activeRunId;
-      if (!runId) throw new Error('当前任务已结束，请直接发送消息');
+      if (!runId) throw new Error(localized($r('app.string.agent_the_task_has_ended_send_a_message_directly_212')));
       if (record.control && (record.control.target !== session.target || record.control.runId !== runId))
-        throw new Error('待确认消息属于之前的任务，请先取消后重新发送');
+        throw new Error(localized($r('app.string.agent_the_pending_message_belongs_to_a_previous_task_cancel_213')));
       created = !record.control;
       const pending: PendingAgentControl = record.control ?? { requestId: 'queue-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
         kind: 'queue', target: session.target, runId, prompt, mode, images: images?.length ? images : undefined };
       requestId = pending.requestId; record.control = pending; this.cache.put(record); this.publish(session);
-      if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error('连接已取消');
+      if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       sent = true;
       const result = await rpc.request('run.enqueue', { sessionId: task.id, runId: pending.runId, requestId,
         prompt: pending.prompt, mode: pending.mode, images: pending.images });
-      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
-      if (result.accepted !== true) throw new Error('远端未能确认消息是否已加入队列');
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (result.accepted !== true) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_whether_the_message_214')));
       const stillPending = this.cache.get(task.id).control?.requestId === requestId;
       this.clearControl(task.id, requestId);
       if (stillPending) session.acceptedPrompt = pending.prompt;
@@ -867,17 +885,17 @@ export class AgentRuntime {
       if (sent && requestId && session.generation === generation &&
         this.cache.get(task.id).control?.requestId !== requestId) return;
       if (requestId && ((created && !sent) || this.rejectedControl(error as Error))) this.clearControl(task.id, requestId);
-      if (session.generation === generation) session.error = (error as Error).message;
+      if (session.generation === generation) this.setError(session, error as Error);
       throw new Error((error as Error).message);
     } finally { session.sending = false; this.publish(session); }
   }
   async cancelQueued(taskId: string, requestId: string): Promise<void> {
     const session = this.session(taskId); this.requireCapability(session, 'runs.queue');
-    if (session.busy || session.sending) throw new Error('正在处理上一项操作，请稍候');
+    if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_processing_the_previous_operation_please_wait_209')));
     const record = this.cache.get(taskId); const pending = record.control;
     const entry = session.snapshot?.queue?.find((item: AgentQueuedMessage) => item.requestId === requestId);
     if ((!pending || pending.kind !== 'queue' || pending.requestId !== requestId) && (!entry || entry.status !== 'queued'))
-      throw new Error('该消息已处理，请刷新后查看');
+      throw new Error(localized($r('app.string.agent_this_message_was_already_processed_refresh_to_view_it_215')));
     const generation = session.generation; const rpc = session.rpc!;
     session.sending = true; this.publish(session);
     try {
@@ -886,79 +904,80 @@ export class AgentRuntime {
         if (!accepted) { this.clearControl(taskId, requestId); return; }
       }
       const result = await rpc.request('run.queueCancel', { sessionId: taskId, runId: entry?.runId ?? pending?.runId, requestId });
-      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
-      if (result.requested !== true) throw new Error('远端未能确认取消结果，请重连同步');
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (result.requested !== true) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_cancellation_reconnect_to_216')));
       await this.synchronize(session);
     } finally { session.sending = false; this.publish(session); }
   }
   async workspaceRequest(taskId: string, method: string, params: AgentParams = {}): Promise<AgentResult> {
     if (!['workspace.inspect', 'workspace.previewGit', 'workspace.initializeGit', 'workspace.configure'].includes(method))
-      throw new Error('工作区操作无效');
+      throw new Error(localized($r('app.string.agent_invalid_workspace_operation_217')));
     const session = this.session(taskId); this.requireCapability(session, 'workspace.worktree');
-    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('请等待当前任务结束');
+    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_wait_for_the_current_task_to_finish_218')));
     const generation = session.generation, rpc = session.rpc!;
     session.busy = true; this.publish(session);
     try {
       params.sessionId = taskId;
       const result = await rpc.request(method, params);
-      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已变化，请重连确认工作区状态');
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_changed_reconnect_to_confirm_workspace_state_219')));
       if (result.snapshot) this.acceptSnapshot(session, result.snapshot);
       return result;
     } finally { if (session.generation === generation) { session.busy = false; this.publish(session); } }
   }
   async compact(taskId: string): Promise<void> { return this.controlRun(taskId, 'compact'); }
   async workspaceAction(taskId: string, kind: 'integrate' | 'revert'): Promise<void> { return this.controlRun(taskId, kind); }
-  private async controlRun(taskId: string, kind: 'compact' | 'integrate' | 'revert'): Promise<void> {
-    const session = this.session(taskId); this.requireCapability(session, kind === 'compact' ? 'session.compact' : 'workspace.worktree');
-    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error('请在当前任务结束后整理上下文');
-    session.busy = true; session.error = ''; this.publish(session);
+  private async controlRun(taskId: string, kind: 'compact' | 'integrate' | 'revert' | 'continue' | 'retry'): Promise<void> {
+    const recovery = kind === 'continue' || kind === 'retry';
+    const session = this.session(taskId); this.requireCapability(session, recovery ? 'runs.recover' : kind === 'compact' ? 'session.compact' : 'workspace.worktree');
+    if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_compact_context_after_the_current_task_finishes_220')));
+    session.busy = true; this.setError(session, ''); this.publish(session);
     const generation = session.generation; const rpc = session.rpc!;
     let credential: AgentCredential | undefined = undefined; let sent = false; let requestId = ''; let created = false;
     try {
       let record = this.cache.get(taskId);
       if (record.pending || record.fork || (record.control && record.control.kind !== kind))
-        throw new Error('请先确认上一项待处理操作');
+        throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
       if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
       record = this.cache.get(taskId);
       if (!record.control) this.requireMembership();
       const accounts = await AgentAccountRuntime.store().list();
       const selectedId = session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
       const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);
-      if (!account || !validAgentProvider(account.provider)) throw new Error('请先配置模型供应商');
+      if (!account || !validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_configure_a_model_provider_first_221')));
       const modelId = agentSessionModelId(account, session.modelId);
       if (!agentAccountModels(account).some((item) => item.id === modelId))
-        throw new Error('所选模型已不可用，请重新选择');
+        throw new Error(localized($r('app.string.agent_the_selected_model_is_unavailable_select_another_model_222')));
       const model: AgentModel = { provider: account.provider, modelId, baseUrl: account.baseUrl, config: account.config,
         thinkingLevel: agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel) };
       credential = await this.connectionCredential(session, account);
-      if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error('连接已取消');
+      if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       created = !record.control;
       const pending: PendingAgentControl = record.control ?? { requestId: kind + '-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
-        kind, target: session.target, prompt: '' };
+        kind, target: session.target, prompt: '', recoverySeq: recovery ? session.snapshot?.latestSeq : undefined };
       requestId = pending.requestId; record.control = pending; this.cache.put(record);
       sent = true;
-      const result = await rpc.request(kind === 'compact' ? 'session.compact' : 'workspace.' + kind, { sessionId: taskId, requestId, model, credential });
-      if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
-      if (result.accepted !== true) throw new Error('远端未能确认操作是否开始，请重连同步');
+      const result = await rpc.request(recovery ? 'run.' + kind : kind === 'compact' ? 'session.compact' : 'workspace.' + kind, { sessionId: taskId, requestId, model, credential, recoverySeq: pending.recoverySeq });
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (result.accepted !== true) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_whether_the_operation_223')));
       this.clearControl(taskId, requestId); await this.synchronize(session);
     } catch (error) {
       // run.started is authoritative even when its acceptance reply was lost.
       if (sent && requestId && session.generation === generation &&
         this.cache.get(taskId).control?.requestId !== requestId) return;
       if (requestId && ((created && !sent) || this.rejectedControl(error as Error))) this.clearControl(taskId, requestId);
-      if (session.generation === generation) session.error = (error as Error).message;
+      if (session.generation === generation) this.setError(session, error as Error);
       throw new Error((error as Error).message);
     } finally { if (credential) credential.apiKey = '';  if (session.generation === generation) { session.busy = false; this.publish(session); } }
   }
   private async restoreFork(session: ManagedAgent, task: TaskSession): Promise<void> {
     const record = this.cache.get(task.id); const fork = record.fork;
     if (!fork) return;
-    if (!session.capabilities.includes('session.fork')) throw new Error('远端暂不支持恢复分支，请更新远端组件');
+    if (!session.capabilities.includes('session.fork')) throw new Error(localized($r('app.string.agent_the_remote_agent_does_not_support_branch_recovery_yet_224')));
     const generation = session.generation; const rpc = session.rpc!;
     const result = await rpc.request('session.fork', { sourceSessionId: fork.sourceSessionId, targetSessionId: task.id,
       messageId: fork.messageId, projectId: task.projectId, title: task.title });
-    if (session.generation !== generation || session.rpc !== rpc) throw new Error('连接已取消');
-    if (!result.snapshot || typeof result.draft !== 'string') throw new Error('远端分支上下文不完整，请重连恢复');
+    if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+    if (!result.snapshot || typeof result.draft !== 'string') throw new Error(localized($r('app.string.agent_remote_branch_context_is_incomplete_reconnect_to_recover_it_225')));
     this.acceptSnapshot(session, result.snapshot, true);
     record.fork = undefined; record.forkDraft = result.draft; this.cache.put(record); session.forkDraft = result.draft;
   }
@@ -969,18 +988,18 @@ export class AgentRuntime {
   }
   async fork(sourceTask: TaskSession, host: HostProfile, messageId: string, targetTask: TaskSession): Promise<string> {
     const source = this.session(sourceTask.id); this.requireCapability(source, 'session.fork');
-    if (source.busy || source.sending || source.snapshot?.activeRunId) throw new Error('请在当前任务结束后创建分支');
+    if (source.busy || source.sending || source.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_create_a_branch_after_the_current_task_finishes_226')));
     if (sourceTask.id === targetTask.id || sourceTask.projectId !== targetTask.projectId ||
       sourceTask.directory !== targetTask.directory || source.target !== this.target(sourceTask, host))
-      throw new Error('会话分支必须保留当前项目和工作目录');
+      throw new Error(localized($r('app.string.agent_a_session_branch_must_keep_the_current_project_and_227')));
     const message = source.snapshot?.messages.find((item) => item.id === messageId && item.role === 'user');
-    if (!message) throw new Error('该用户消息已不存在，请刷新后重试');
+    if (!message) throw new Error(localized($r('app.string.agent_this_user_message_no_longer_exists_refresh_and_try_228')));
     const canonicalMessageId = message.piEntryId ? 'pi-' + message.piEntryId : messageId;
     const sourceRecord = this.cache.get(sourceTask.id);
-    if (sourceRecord.pending || sourceRecord.control || sourceRecord.fork) throw new Error('请先确认上一项待处理操作');
+    if (sourceRecord.pending || sourceRecord.control || sourceRecord.fork) throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
     const target = this.session(targetTask.id); const record = this.cache.get(targetTask.id);
     if (record.enabled && (!record.fork || record.fork.sourceSessionId !== sourceTask.id || record.fork.messageId !== canonicalMessageId))
-      throw new Error('目标会话已存在，请恢复已有分支');
+      throw new Error(localized($r('app.string.agent_the_target_session_already_exists_restore_the_existing_branch_229')));
     record.enabled = true; record.accountId = source.accountId; record.modelId = source.modelId || undefined;
     record.thinkingLevel = source.thinkingLevel || undefined;
     record.fork = { sourceSessionId: sourceTask.id, messageId: canonicalMessageId, target: this.target(targetTask, host) };
@@ -992,19 +1011,19 @@ export class AgentRuntime {
     try {
       const result = await rpc.request('session.fork', { sourceSessionId: sourceTask.id, targetSessionId: targetTask.id,
         messageId: canonicalMessageId, projectId: targetTask.projectId, title: targetTask.title });
-      if (source.generation !== generation || source.rpc !== rpc) throw new Error('连接已取消');
-      if (!result.snapshot || typeof result.draft !== 'string') throw new Error('远端分支上下文不完整，请重连恢复');
+      if (source.generation !== generation || source.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (!result.snapshot || typeof result.draft !== 'string') throw new Error(localized($r('app.string.agent_remote_branch_context_is_incomplete_reconnect_to_recover_it_225')));
       this.acceptSnapshot(target, result.snapshot);
       record.fork = undefined; record.forkDraft = result.draft; this.cache.put(record); target.forkDraft = result.draft; this.publish(target);
       return result.draft;
     } finally { if (source.generation === generation) { source.busy = false; this.publish(source); } }
   }
   async verify(account: AgentAccountInfo, task: TaskSession | undefined): Promise<AgentAccountValidation> {
-    if (!validAgentProvider(account.provider)) throw new Error('此模型供应商暂不支持，请在设置中重新选择');
-    if (!agentSupportsValidation(account.provider)) throw new Error('此服务暂不提供模型列表验证；保存后可直接用于任务，不会自动发送生成请求');
-    if (!task) throw new Error('请先进入一个项目会话并连接远端 Agent，再验证账号');
+    if (!validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_this_model_provider_is_not_supported_yet_select_another_230')));
+    if (!agentSupportsValidation(account.provider)) throw new Error(localized($r('app.string.agent_this_service_does_not_support_model_list_verification_after_231')));
+    if (!task) throw new Error(localized($r('app.string.agent_open_a_project_session_and_connect_its_remote_agent_232')));
     const session = this.session(task.id);
-    if (!session.connected || !session.rpc) throw new Error('请先连接当前项目的远端 Agent，再验证账号');
+    if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_connect_the_current_project_s_remote_agent_before_verifying_233')));
     let credential: AgentCredential | undefined = undefined;
     try {
       credential = await this.connectionCredential(session, account);
@@ -1017,7 +1036,7 @@ export class AgentRuntime {
   }
   async stop(taskId: string): Promise<void> {
     const session = this.session(taskId); const runId = session.snapshot?.activeRunId;
-    if (!session.connected || !session.rpc || !runId) throw new Error('请先重连以确认远端任务状态');
+    if (!session.connected || !session.rpc || !runId) throw new Error(localized($r('app.string.agent_reconnect_to_confirm_remote_task_state_204')));
     await session.rpc.request('run.stop', { sessionId: taskId, runId });
   }
   connection(taskId: string): SshExecChannel | undefined { return this.session(taskId).channel; }
@@ -1027,31 +1046,31 @@ export class AgentRuntime {
     session.cancelConnecting?.(); session.cancelConnecting = undefined; session.connecting = undefined; session.resuming = undefined; session.synchronizing = false;
     session.restoring = false; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
     session.rpc?.close(); session.channel?.close(); session.rpc = undefined; session.channel = undefined; session.busy = false;
-    session.status = '已断开连接'; session.error = '远端任务继续执行，重新连接可同步结果'; this.publish(session);
+    this.setStatus(session, $r('app.string.agent_disconnected_234')); this.setError(session, '', $r('app.string.agent_remote_tasks_continue_running_reconnect_to_sync_results_235')); this.publish(session);
   }
   async deleteRemoteSession(task: TaskSession, host: HostProfile): Promise<void> {
     const record = this.cache.get(task.id); const session = this.sessions.get(task.id);
     if (session?.busy || session?.sending || session?.snapshot?.activeRunId || record.pending || record.control || record.fork)
-      throw new Error('此会话仍在执行或有待确认操作，请先恢复会话并处理完成');
+      throw new Error(localized($r('app.string.agent_this_session_has_running_or_unconfirmed_operations_restore_it_236')));
     this.disconnect(task.id);
     const remote = new NetworkProxyRemote(this.context, (): void => {}, 'session.delete', 'session-delete');
     try {
       const result = await remote.request(host, 'session.delete', {sessionId: task.id, projectId: task.projectId, cwd: task.directory});
-      if (result.deleted !== true || result.sessionId !== task.id) throw new Error('远程未确认删除，手机记录已保留，请重试');
+      if (result.deleted !== true || result.sessionId !== task.id) throw new Error(localized($r('app.string.agent_remote_deletion_was_not_confirmed_phone_records_are_preserved_237')));
     } finally { remote.dispose(); }
   }
   assertCanForget(taskId: string): void {
     const record = this.cache.get(taskId);
     if (!record.enabled) return;
     const session = this.session(taskId);
-    if (!session.connected || !session.snapshot) throw new Error('请先恢复并重连此会话，确认远端任务状态后再清理历史');
+    if (!session.connected || !session.snapshot) throw new Error(localized($r('app.string.agent_restore_and_reconnect_this_session_to_confirm_remote_task_238')));
     if (session.busy || session.sending || session.snapshot.activeRunId || record.pending || record.control || record.fork)
-      throw new Error('此会话仍有执行中或待确认的任务，请先处理完成再清理历史');
+      throw new Error(localized($r('app.string.agent_this_session_has_running_or_unconfirmed_tasks_resolve_them_239')));
   }
   assertCanArchive(taskId: string): void {
     const record = this.cache.get(taskId); const session = this.sessions.get(taskId);
     if (session?.busy || session?.sending || session?.connecting || session?.snapshot?.activeRunId || record.pending || record.control || record.fork)
-      throw new Error('此会话仍在执行或有待确认操作，请先处理完成');
+      throw new Error(localized($r('app.string.agent_this_session_has_running_or_unconfirmed_operations_resolve_them_240')));
   }
   eraseLocalHistory(taskId: string): void {
     this.disconnect(taskId); this.cache.remove(taskId); this.sessions.delete(taskId);

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { ApplicationIntegrations } from './ApplicationIntegrations';
 import { ApplicationHosts, hostRevision } from './ApplicationHosts';
 import { ApplicationManagement } from './ApplicationManagement';
@@ -47,30 +48,30 @@ export class ApplicationService {
   constructor(context: ApplicationContext) { this.context = context; }
   setArchiveInputGuard(guard: (id: string) => void): void { this.archiveInputGuard = guard; }
   private text(value: string | undefined, label: string, max: number = 100): string {
-    if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000]/.test(value)) throw new Error(label + '无效');
+    if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000]/.test(value)) throw new Error(localized($r('app.string.application_invalid_field'), label));
     return value.trim();
   }
   private task(args: AppToolArgs): TaskSession {
-    const id = this.text(args.sessionId, '会话 ID');
-    if (sessionDeletionPending(id)) throw new Error('此会话正在删除，请稍后重试');
+    const id = this.text(args.sessionId, localized($r('app.string.application_chat_id')));
+    if (sessionDeletionPending(id)) throw new Error(localized($r('app.string.application_this_chat_is_being_deleted_try_again_later')));
     const task = this.context.snapshot().tasks.find((value: TaskSession) => value.id === id);
-    if (!task) throw new Error('指定会话不存在，请先列出会话');
-    if (task.deletion) throw new Error('此会话删除未完成，请继续清理');
+    if (!task) throw new Error(localized($r('app.string.application_chat_does_not_exist_list_chats_first')));
+    if (task.deletion) throw new Error(localized($r('app.string.application_chat_deletion_is_incomplete_continue_cleanup')));
     return task;
   }
-  private writable(): void { if (!this.context.ready()) throw new Error('工作台尚未就绪'); }
+  private writable(): void { if (!this.context.ready()) throw new Error(localized($r('app.string.application_workbench_is_not_ready'))); }
   private idle(task: TaskSession): void {
     const view = isGlobalTask(task) ? LocalAgentRuntime.manager().view(task.id) : AgentRuntime.manager().view(task.id);
-    if (task.status === 'running' || view.busy || view.snapshot?.activeRunId) throw new Error('指定会话正在运行，请结束后再修改');
+    if (task.status === 'running' || view.busy || view.snapshot?.activeRunId) throw new Error(localized($r('app.string.application_the_selected_chat_is_running_finish_it_before_making_changes')));
   }
   async stopSession(id: string, sourceId: string = ''): Promise<void> {
     const task = this.task({ sessionId: id });
-    if (task.id === sourceId) throw new Error('停止当前全局会话请使用输入框的停止按钮');
+    if (task.id === sourceId) throw new Error(localized($r('app.string.application_use_the_composer_s_stop_button_to_stop_the_current_global_chat')));
     if (isGlobalTask(task)) LocalAgentRuntime.manager().stop(task.id); else await AgentRuntime.manager().stop(task.id);
   }
   async selectSessionModel(id: string, accountId: string, modelId: string, thinkingLevel?: string): Promise<void> {
     const task = this.task({ sessionId: id }); this.idle(task);
-    accountId = this.text(accountId, '模型服务 ID'); modelId = this.text(modelId, '模型 ID', 200);
+    accountId = this.text(accountId, localized($r('app.string.application_model_provider_id'))); modelId = this.text(modelId, localized($r('app.string.application_model_id')), 200);
     if (isGlobalTask(task)) { LocalAgentRuntime.manager().open(task); await LocalAgentRuntime.manager().selectModel(task.id, accountId, modelId, thinkingLevel); }
     else await AgentRuntime.manager().selectModel(task.id, accountId, modelId, thinkingLevel);
   }
@@ -79,8 +80,8 @@ export class ApplicationService {
     const state = this.context.snapshot();
     for (const id of ids) {
       const task = state.tasks.find((value: TaskSession) => value.id === id);
-      if (!task) throw new Error('所选会话已不存在，请刷新后重试');
-      if (sessionDeletionPending(id, task)) throw new Error('此会话删除未完成，请继续清理');
+      if (!task) throw new Error(localized($r('app.string.application_the_selected_chat_no_longer_exists_refresh_and_retry')));
+      if (sessionDeletionPending(id, task)) throw new Error(localized($r('app.string.application_chat_deletion_is_incomplete_continue_cleanup')));
       if (archived) {
         LinuxSandboxRuntime.assertIdle(id);
         this.archiveInputGuard(id);
@@ -96,7 +97,7 @@ export class ApplicationService {
     this.writable();
     if (['local_exec', 'list_local_jobs', 'read_local_job', 'cancel_local_job'].includes(name)) {
       const source = this.context.snapshot().tasks.find((task: TaskSession): boolean => task.id === sourceId);
-      if (!source || !isGlobalTask(source)) throw new Error('本机 Linux 命令请在手机会话中执行');
+      if (!source || !isGlobalTask(source)) throw new Error(localized($r('app.string.application_run_local_linux_commands_in_a_phone_chat')));
       return LinuxSandboxRuntime.execute(name, args, sourceId, operationId);
     }
     const integration = await ApplicationIntegrations.execute(name, args, operationId);
@@ -105,27 +106,27 @@ export class ApplicationService {
     if (extension !== undefined) return extension;
     if (['get_host', 'save_host', 'remove_host'].includes(name)) {
       const host = this.context.snapshot().hosts.find((value: HostProfile) => value.id === args.hostId && !value.removed);
-      if (name === 'get_host') { if (!host) throw new Error('指定连接不存在'); return JSON.stringify({ host, revision: hostRevision(host), impact: this.context.hosts.impact(host.id) }); }
+      if (name === 'get_host') { if (!host) throw new Error(localized($r('app.string.application_connection_does_not_exist'))); return JSON.stringify({ host, revision: hostRevision(host), impact: this.context.hosts.impact(host.id) }); }
       if (name === 'remove_host') {
         if (args.confirmed !== true) return JSON.stringify({ needsConfirmation: true, impact: this.context.hosts.impact(args.hostId!), revision: host ? hostRevision(host) : 'missing' });
-        if (!args.expectedRevision) throw new Error('请先查询连接及删除影响');
+        if (!args.expectedRevision) throw new Error(localized($r('app.string.application_read_the_connection_and_deletion_impact_first')));
         return JSON.stringify(await this.context.hosts.remove(args.hostId!, args.expectedRevision));
       }
-      if (args.hostId && !args.expectedRevision) throw new Error('修改连接前请读取 revision');
+      if (args.hostId && !args.expectedRevision) throw new Error(localized($r('app.string.application_read_the_revision_before_modifying_the_connection')));
       return JSON.stringify(await this.context.hosts.save({ name: args.name!, hostname: args.hostname!, username: args.username!, port: (args.port ?? 22).toString(),
         authentication: args.authentication as 'password' | 'privateKey', credentialId: args.credentialId }, args.hostId, args.expectedRevision));
     }
     if (name === 'rename_project' || name === 'delete_session') {
       if (name === 'rename_project') { await this.context.management.rename('project', args.projectId!, args.title!, args.baselineName); return JSON.stringify({ renamed: true, projectId: args.projectId }); }
       const task = this.context.snapshot().tasks.find((value: TaskSession) => value.id === args.sessionId);
-      if (!task) throw new Error('此会话已不存在');
-      if (task.id === sourceId) throw new Error('不能删除当前正在执行的会话');
+      if (!task) throw new Error(localized($r('app.string.application_this_chat_no_longer_exists')));
+      if (task.id === sourceId) throw new Error(localized($r('app.string.application_cannot_delete_the_currently_running_chat')));
       if (args.confirmed !== true) return JSON.stringify({ needsConfirmation: true, sessionId: task.id, title: task.title, remote: !isGlobalTask(task) });
       await this.context.management.deleteSessions([task.id], true); return JSON.stringify({ deleted: true, sessionId: task.id });
     }
     if (name === 'prepare_feedback') {
       const taskId = args.sessionId ? this.task(args).id : sourceId;
-      return this.context.prepareFeedback(this.text(args.content, '反馈描述', 1800), taskId);
+      return this.context.prepareFeedback(this.text(args.content, localized($r('app.string.application_feedback_description')), 1800), taskId);
     }
     if (['list_directory', 'read_file', 'write_file', 'edit_file', 'create_directory', 'search_files'].includes(name)) {
       return this.context.localFiles(name, args);
@@ -162,7 +163,7 @@ export class ApplicationService {
     if (name === 'read_session') {
       const task = this.task(args); const view = isGlobalTask(task) ? LocalAgentRuntime.manager().open(task) : AgentRuntime.manager().view(task.id);
       return JSON.stringify({ sessionId: task.id, title: task.title, status: view.snapshot?.status ?? task.status, connected: view.connected,
-        source: '已同步到手机的记录', updatedAt: view.snapshot?.updatedAt ?? '',
+        source: localized($r('app.string.application_records_synced_to_the_phone')), updatedAt: view.snapshot?.updatedAt ?? '',
         messages: task.messages.slice(-(args.limit ?? 12)).map((m: ChatMessage): MessageSummary => ({ role: m.role, text: m.text.slice(-8000), status: m.status,
           tools: m.content?.filter(b => b.type === 'toolCall').map((b: AgentContentBlock): ToolSummary => ({ name: b.toolName, status: b.status, output: b.output?.slice(-2000) })) })) });
     }
@@ -187,8 +188,8 @@ export class ApplicationService {
     }
     this.writable();
     if (name === 'create_project') {
-      const directory=this.text(args.directory,'工作目录',4096);if(!directory.startsWith('/'))throw new Error('请使用绝对路径');
-      return this.context.jobs.verifyProject(this.text(args.hostId,'机器 ID'),directory,this.text(args.title,'项目名称',80));
+      const directory=this.text(args.directory,localized($r('app.string.application_working_directory')),4096);if(!directory.startsWith('/'))throw new Error(localized($r('app.string.application_use_an_absolute_path')));
+      return this.context.jobs.verifyProject(this.text(args.hostId,localized($r('app.string.application_host_id'))),directory,this.text(args.title,localized($r('app.string.application_project_name')),80));
     }
     if (name === 'create_session') {
       const task = await this.context.management.createSession(args.projectId, args.title);
@@ -197,20 +198,20 @@ export class ApplicationService {
     }
     if (name === 'rename_session') {
       const task = this.task(args);
-      await this.context.management.rename('task', task.id, this.text(args.title, '会话名称', 80), args.baselineName);
-      return '会话已重命名';
+      await this.context.management.rename('task', task.id, this.text(args.title, localized($r('app.string.application_chat_name')), 80), args.baselineName);
+      return localized($r('app.string.application_chat_renamed'));
     }
     if (name === 'archive_session') {
       const task = this.task(args);
       // Recovery only makes history visible; an old running snapshot must not block it.
-      await this.archiveSessions([task.id], args.archived!); return args.archived ? '会话已归档，历史保留' : '会话已恢复';
+      await this.archiveSessions([task.id], args.archived!); return args.archived ? localized($r('app.string.application_chat_archived_history_preserved')) : localized($r('app.string.application_chat_restored'));
     }
     if (name === 'pin_session') {
       const task = this.task(args);
-      await this.context.commit(base, setTaskPinned(state, task.id, args.pinned!)); return args.pinned ? '会话已置顶' : '已取消置顶';
+      await this.context.commit(base, setTaskPinned(state, task.id, args.pinned!)); return args.pinned ? localized($r('app.string.application_chat_pinned')) : localized($r('app.string.application_chat_unpinned'));
     }
-    if (name === 'stop_session') { await this.stopSession(args.sessionId!, sourceId); return '已请求停止'; }
-    if (name === 'set_session_model') { await this.selectSessionModel(args.sessionId!, args.accountId!, args.modelId!, args.thinkingLevel); return '指定会话的模型已更新'; }
-    throw new Error('不支持的 App 工具');
+    if (name === 'stop_session') { await this.stopSession(args.sessionId!, sourceId); return localized($r('app.string.application_stop_requested')); }
+    if (name === 'set_session_model') { await this.selectSessionModel(args.sessionId!, args.accountId!, args.modelId!, args.thinkingLevel); return localized($r('app.string.application_the_selected_chat_s_model_was_updated')); }
+    throw new Error(localized($r('app.string.application_unsupported_app_tool')));
   }
 }

@@ -6,7 +6,7 @@ import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
@@ -249,7 +249,7 @@ function harness(connectedForSends = false) {
   });
   const storage = new Map();
   const module = { exports: {} };
-  runInNewContext(compiled, {
+  runEts(compiled, {
     exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => {
       storage.set(key, plain(value)); if (key === 'applicationConfigurationRequest') index.applicationConfigurationRequest = value;
     } }, Edge: { Top: 'top', Bottom: 'bottom' },
@@ -1766,7 +1766,7 @@ test('inline voice previews update and save the originating draft while sending 
 
 test('folding preserves live inline voice, while backgrounding keeps the transcript and stops capture', () => {
   const h = harness(); h.open(); h.index.startVoice();
-  const capture = h.voice.calls.starts[0]; capture.onStatus('正在聆听'); capture.onPreview('折叠中保留');
+  const capture = h.voice.calls.starts[0]; capture.onStatus('listening'); capture.onPreview('折叠中保留');
   for (const width of [390, 940, 390]) {
     h.index.updateViewportWidth(width);
     for (const timer of h.voice.timers.values()) timer();
@@ -2622,10 +2622,10 @@ test('editing the latest user prompt stays in the same task, restores the previo
 test('continue submits a dedicated continuation without overwriting an unsent draft or creating another task', async () => {
  const h = harness(); h.open(); const task = h.index.task(), count = h.index.tasks.length;
  task.draft = 'unrelated draft'; task.status = 'idle';
- h.index.agentView = { ...agentViewFixture(task.id), busy: false };
+ h.index.agentView = { ...agentViewFixture(task.id), busy: false, capabilities: ['runs.recover'] };
  h.agentManager.view = () => h.index.agentView;
  const continued = []; h.agentManager.continueTask = async (request, host) => continued.push([plain(request), host.id]);
  await h.index.continueAgent();
- assert.equal(continued.length, 1); assert.equal(continued[0][0].id, task.id); assert.match(continued[0][0].draft, /Continue the unfinished task from the previous turn/);
+ assert.equal(continued.length, 1); assert.equal(continued[0][0].id, task.id); assert.equal(continued[0][0].draft, 'unrelated draft');
  assert.equal(h.index.task().draft, 'unrelated draft'); assert.equal(h.index.tasks.length, count);
 });

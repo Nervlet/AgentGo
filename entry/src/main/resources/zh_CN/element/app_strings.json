@@ -1,0 +1,592 @@
+{
+  "string": [
+    {
+      "name": "app_could_not_read_appearance_settings_using_the_default_appearance_0",
+      "value": "外观配置暂时无法读取，已使用默认外观"
+    },
+    {
+      "name": "app_invalid_appearance_settings_1",
+      "value": "外观设置无效"
+    },
+    {
+      "name": "app_appearance_settings_are_not_ready_2",
+      "value": "外观设置尚未就绪"
+    },
+    {
+      "name": "app_invalid_interface_zoom_3",
+      "value": "缩放配置无效"
+    },
+    {
+      "name": "app_could_not_read_interface_zoom_using_100_4",
+      "value": "界面缩放配置暂时无法读取，已使用 100%"
+    },
+    {
+      "name": "app_the_previous_zoom_is_not_supported_on_this_display_5",
+      "value": "当前屏幕不支持原缩放比例，已恢复 100%"
+    },
+    {
+      "name": "app_interface_zoom_is_unavailable_reopen_the_app_and_try_6",
+      "value": "界面缩放暂时不可用，请重新打开应用后重试"
+    },
+    {
+      "name": "app_could_not_read_display_size_try_again_later_7",
+      "value": "显示大小暂时无法读取，请稍后重试"
+    },
+    {
+      "name": "app_interface_zoom_is_not_ready_8",
+      "value": "界面缩放尚未就绪"
+    },
+    {
+      "name": "app_a_branch_operation_is_in_progress_try_again_later_9",
+      "value": "分支正在处理，请稍后重试"
+    },
+    {
+      "name": "app_connect_to_this_machine_before_loading_branches_10",
+      "value": "请先连接当前机器，再读取分支"
+    },
+    {
+      "name": "app_the_configuration_page_was_requested_complete_setup_on_your_11",
+      "value": "已请求打开原生配置页；请在手机完成配置，然后继续任务。未保存凭据或完成登录。"
+    },
+    {
+      "name": "app_connect_a_project_session_on_the_selected_machine_before_12",
+      "value": "请先连接指定机器的项目会话，再验证模型服务"
+    },
+    {
+      "name": "app_the_feedback_draft_was_saved_and_the_feedback_page_13",
+      "value": "反馈草稿已保存，已请求打开反馈页；也可在设置 → 反馈与投诉中查看，核对后使用邮件发送。"
+    },
+    {
+      "name": "app_the_fork_service_is_not_ready_14",
+      "value": "分叉服务尚未就绪"
+    },
+    {
+      "name": "app_the_connection_service_is_not_ready_15",
+      "value": "连接服务尚未就绪"
+    },
+    {
+      "name": "app_the_history_service_is_not_ready_16",
+      "value": "记录服务尚未就绪"
+    },
+    {
+      "name": "app_the_session_service_is_not_ready_17",
+      "value": "会话服务尚未就绪"
+    },
+    {
+      "name": "app_the_workspace_service_is_not_ready_18",
+      "value": "工作区服务尚未就绪"
+    },
+    {
+      "name": "app_automatic_naming_is_not_ready_19",
+      "value": "自动命名尚未就绪"
+    },
+    {
+      "name": "app_the_app_is_not_initialized_20",
+      "value": "应用尚未初始化"
+    },
+    {
+      "name": "app_the_membership_service_is_not_initialized_21",
+      "value": "会员服务尚未初始化"
+    },
+    {
+      "name": "app_the_workbench_is_not_ready_22",
+      "value": "工作台尚未就绪"
+    },
+    {
+      "name": "app_open_the_app_to_sync_23",
+      "value": "打开 App 同步"
+    },
+    {
+      "name": "app_refreshing_24",
+      "value": "正在刷新…"
+    },
+    {
+      "name": "app_updated_25",
+      "value": "已刷新"
+    },
+    {
+      "name": "app_some_statuses_need_syncing_26",
+      "value": "部分状态待同步"
+    },
+    {
+      "name": "app_not_synced_open_the_app_27",
+      "value": "暂未同步，请打开 App"
+    },
+    {
+      "name": "app_use_the_session_archive_and_deletion_controls_28",
+      "value": "请使用统一的会话归档与删除入口"
+    },
+    {
+      "name": "app_the_name_was_changed_elsewhere_your_input_is_preserved_29",
+      "value": "名称已在其他位置修改，当前输入已保留；请重新打开后合并"
+    },
+    {
+      "name": "app_finish_uploading_attachments_first_30",
+      "value": "请先完成附件上传"
+    },
+    {
+      "name": "app_new_project_31",
+      "value": "新项目"
+    },
+    {
+      "name": "app_agent_not_connected_32",
+      "value": "尚未连接 Agent"
+    },
+    {
+      "name": "app_not_connected_33",
+      "value": "尚未连接"
+    },
+    {
+      "name": "app_finish_uploading_forking_or_voice_input_in_this_session_34",
+      "value": "请先完成当前会话的上传、分叉或语音输入"
+    },
+    {
+      "name": "app_could_not_read_local_data_35",
+      "value": "本地数据暂时无法读取"
+    },
+    {
+      "name": "app_could_not_read_terminal_appearance_settings_using_the_default_37",
+      "value": "终端外观暂时无法读取，已使用默认字体"
+    },
+    {
+      "name": "app_could_not_save_to_this_device_check_available_storage_38",
+      "value": "未能保存到本机，请检查可用存储空间"
+    },
+    {
+      "name": "app_saving_please_wait_39",
+      "value": "正在保存，请稍候"
+    },
+    {
+      "name": "app_the_terminal_is_disconnected_reconnect_it_before_linking_a_42",
+      "value": "终端已断开，请返回终端重新连接后再绑定项目"
+    },
+    {
+      "name": "app_project_linked_the_current_terminal_stays_in_place_43",
+      "value": "项目已绑定，当前终端保持原位置"
+    },
+    {
+      "name": "app_could_not_save_try_again_44",
+      "value": "保存失败，请重试"
+    },
+    {
+      "name": "app_invalid_configuration_interaction_type_45",
+      "value": "配置交互类型无效"
+    },
+    {
+      "name": "app_unlock_credentials_on_this_page_then_continue_the_task_46",
+      "value": "请在凭据页解锁，然后继续任务"
+    },
+    {
+      "name": "app_complete_setup_on_this_page_then_continue_the_task_47",
+      "value": "请在此页完成配置，然后继续任务"
+    },
+    {
+      "name": "app_local_archives_removed_remote_content_is_preserved_48",
+      "value": "本机归档已清理，远程内容保留"
+    },
+    {
+      "name": "app_selected_sessions_permanently_deleted_49",
+      "value": "所选会话已彻底删除"
+    },
+    {
+      "name": "app_deletion_is_incomplete_continue_cleanup_50",
+      "value": "删除未完成，请继续清理"
+    },
+    {
+      "name": "app_local_cleanup_is_incomplete_try_again_51",
+      "value": "本机记录清理未完成，请重试"
+    },
+    {
+      "name": "app_could_not_read_the_credential_vault_52",
+      "value": "凭据库暂时无法读取"
+    },
+    {
+      "name": "app_connection_state_changed_return_to_the_terminal_and_try_53",
+      "value": "连接状态已变化，请返回终端重试"
+    },
+    {
+      "name": "app_the_original_terminal_was_closed_select_a_connection_again_54",
+      "value": "原终端已关闭，请重新选择连接"
+    },
+    {
+      "name": "app_the_connection_changed_return_to_the_terminal_and_reconnect_55",
+      "value": "原连接已变化，请返回终端重新连接"
+    },
+    {
+      "name": "app_credential_selected_confirm_its_use_in_the_terminal_56",
+      "value": "已选择凭据，请在终端确认使用"
+    },
+    {
+      "name": "app_back_to_ssh_connections_57",
+      "value": "返回 SSH 连接"
+    },
+    {
+      "name": "app_back_to_settings_58",
+      "value": "返回设置"
+    },
+    {
+      "name": "app_back_to_sessions_59",
+      "value": "返回会话"
+    },
+    {
+      "name": "app_back_to_workbench_60",
+      "value": "返回工作台"
+    },
+    {
+      "name": "app_the_operation_failed_try_again_61",
+      "value": "操作失败，请重试"
+    },
+    {
+      "name": "app_could_not_restore_try_again_64",
+      "value": "恢复失败，请重试"
+    },
+    {
+      "name": "app_could_not_finish_saving_check_available_storage_and_try_65",
+      "value": "保存未完成，请检查存储空间后重试"
+    },
+    {
+      "name": "app_project_saved_66",
+      "value": "项目已保存"
+    },
+    {
+      "name": "app_the_task_workspace_is_not_initialized_67",
+      "value": "当前任务的工作区尚未初始化"
+    },
+    {
+      "name": "app_images_in_one_message_cannot_exceed_32_mb_in_68",
+      "value": "每条消息的图片合计不能超过 32 MB"
+    },
+    {
+      "name": "app_select_an_available_project_first_69",
+      "value": "请先选择可用项目"
+    },
+    {
+      "name": "app_restoring_branch_context_try_again_later_70",
+      "value": "分支上下文正在恢复，请稍后重试"
+    },
+    {
+      "name": "app_more_than_10_attachments_remove_some_before_continuing_71",
+      "value": "附件超过 10 个，请先移除部分附件"
+    },
+    {
+      "name": "app_upload_failed_tap_to_retry_72",
+      "value": "上传失败，点击重试"
+    },
+    {
+      "name": "app_authenticate_and_upload_74",
+      "value": "认证并上传文件"
+    },
+    {
+      "name": "app_returned_to_the_original_session_the_pending_branch_draft_75",
+      "value": "已返回原会话，待确认的分支草稿已保留"
+    },
+    {
+      "name": "app_authenticate_and_connect_agent_76",
+      "value": "认证并连接 Agent"
+    },
+    {
+      "name": "app_collapse_tools_77",
+      "value": "收起工具"
+    },
+    {
+      "name": "app_open_tools_78",
+      "value": "打开工具"
+    },
+    {
+      "name": "app_this_task_was_archived_or_removed_79",
+      "value": "该任务已归档或移除"
+    },
+    {
+      "name": "app_this_session_is_not_saved_on_this_device_or_80",
+      "value": "该会话未保存在此设备，或已归档，请在原设备查看"
+    },
+    {
+      "name": "app_this_card_was_removed_81",
+      "value": "此卡片已移除"
+    },
+    {
+      "name": "app_connection_saved_connect_from_the_project_terminal_82",
+      "value": "连接配置已保存，可在项目终端中连接"
+    },
+    {
+      "name": "app_could_not_save_the_connection_try_again_83",
+      "value": "连接保存失败，请重试"
+    },
+    {
+      "name": "app_local_storage_is_not_ready_88",
+      "value": "本机存储尚未就绪"
+    },
+    {
+      "name": "app_connection_and_local_records_deleted_some_cached_attachments_could_89",
+      "value": "连接及本机记录已删除，部分附件缓存清理失败"
+    },
+    {
+      "name": "app_connection_and_local_records_deleted_remote_content_is_preserved_90",
+      "value": "连接及关联本机记录已删除，远程内容保留"
+    },
+    {
+      "name": "app_cannot_switch_branches_in_this_session_right_now_91",
+      "value": "当前会话暂时不能切换分支"
+    },
+    {
+      "name": "app_global_session_on_device_92",
+      "value": "全局会话 · 手机执行"
+    },
+    {
+      "name": "app_removed_93",
+      "value": " · 已移除"
+    },
+    {
+      "name": "app_no_connection_configured_94",
+      "value": "未配置连接"
+    },
+    {
+      "name": "app_connection_unavailable_95",
+      "value": "连接不可用"
+    },
+    {
+      "name": "app_selected_archived_sessions_deleted_96",
+      "value": "所选归档会话已删除"
+    },
+    {
+      "name": "app_saved_97",
+      "value": "已保存"
+    },
+    {
+      "name": "app_session_list_updated_98",
+      "value": "会话列表已更新"
+    },
+    {
+      "name": "app_connection_removed_history_kept_99",
+      "value": "连接已移除 · 历史保留"
+    },
+    {
+      "name": "app_new_project_100",
+      "value": "新建项目"
+    },
+    {
+      "name": "app_new_project_on_another_machine_101",
+      "value": "在其他机器上新建项目"
+    },
+    {
+      "name": "app_global_assistant_project_agent_102",
+      "value": "全局助手与项目 Agent"
+    },
+    {
+      "name": "app_start_a_global_session_or_connect_a_machine_to_103",
+      "value": "直接开始全局会话，或连接机器处理项目。"
+    },
+    {
+      "name": "app_start_a_global_session_or_open_a_project_to_104",
+      "value": "开始全局会话，或打开项目继续工作。"
+    },
+    {
+      "name": "app_new_session_105",
+      "value": "新会话"
+    },
+    {
+      "name": "app_add_ssh_connection_106",
+      "value": "添加 SSH 连接"
+    },
+    {
+      "name": "app_add_project_107",
+      "value": "添加项目"
+    },
+    {
+      "name": "app_continue_setup_108",
+      "value": "继续配置"
+    },
+    {
+      "name": "app_continue_unfinished_connection_setup_109",
+      "value": "继续未完成的连接配置"
+    },
+    {
+      "name": "app_new_session_in_the_current_environment_110",
+      "value": "新会话，沿用当前环境"
+    },
+    {
+      "name": "app_back_to_project_management_111",
+      "value": "返回项目管理"
+    },
+    {
+      "name": "app_project_settings_112",
+      "value": "项目设置"
+    },
+    {
+      "name": "app_add_connection_113",
+      "value": "添加连接"
+    },
+    {
+      "name": "app_add_an_ssh_connection_first_114",
+      "value": "先添加 SSH 连接"
+    },
+    {
+      "name": "app_back_115",
+      "value": "返回"
+    },
+    {
+      "name": "app_cancel_116",
+      "value": "取消"
+    },
+    {
+      "name": "app_use_this_directory_117",
+      "value": "使用此目录"
+    },
+    {
+      "name": "app_saving_118",
+      "value": "正在保存…"
+    },
+    {
+      "name": "app_save_project_119",
+      "value": "保存项目"
+    },
+    {
+      "name": "app_choose_working_directory_120",
+      "value": "选择工作目录"
+    },
+    {
+      "name": "app_choose_session_environment_121",
+      "value": "选择会话环境"
+    },
+    {
+      "name": "app_disconnect_and_go_back_122",
+      "value": "断开并返回"
+    },
+    {
+      "name": "app_link_project_125",
+      "value": "绑定项目"
+    },
+    {
+      "name": "app_leaving_disconnects_this_temporary_terminal_whether_remote_programs_continue_126",
+      "value": "离开将断开此临时终端。远程程序是否继续运行取决于程序本身。"
+    },
+    {
+      "name": "app_stay_in_terminal_127",
+      "value": "留在终端"
+    },
+    {
+      "name": "app_reload_128",
+      "value": "重新读取"
+    },
+    {
+      "name": "app_retry_loading_129",
+      "value": "重试读取"
+    },
+    {
+      "name": "app_opening_workbench_130",
+      "value": "正在打开工作台"
+    },
+    {
+      "name": "app_go_back_one_step_131",
+      "value": "返回上一步"
+    },
+    {
+      "name": "app_close_132",
+      "value": "关闭"
+    },
+    {
+      "name": "app_discard_unsaved_changes_and_leave_135",
+      "value": "还有未保存的修改，是否放弃后离开？"
+    },
+    {
+      "name": "app_keep_editing_136",
+      "value": "继续编辑"
+    },
+    {
+      "name": "app_discard_changes_137",
+      "value": "放弃修改"
+    },
+    {
+      "name": "app_could_not_read_the_saved_draft_the_original_file_138",
+      "value": "无法读取已存草稿，原文件已保留。当前编辑暂存于内存，请保持应用开启。"
+    },
+    {
+      "name": "app_could_not_save_the_draft_to_this_device_your_139",
+      "value": "草稿未能写入设备，当前输入仍保留。请检查存储空间后重试。"
+    },
+    {
+      "name": "app_could_not_finish_saving_check_available_storage_and_try_140",
+      "value": "保存未完成，请检查可用存储空间后重试"
+    },
+    {
+      "name": "app_the_configuration_file_is_too_large_the_original_file_141",
+      "value": "配置文件过大，原文件已保留"
+    },
+    {
+      "name": "app_this_workbench_data_version_is_no_longer_supported_existing_142",
+      "value": "工作台数据版本已不再支持，原有记录已保留，未进行迁移或覆盖。"
+    },
+    {
+      "name": "app_invalid_workbench_storage_format_143",
+      "value": "工作台存储格式无效"
+    },
+    {
+      "name": "app_incomplete_workbench_storage_index_144",
+      "value": "工作台存储索引不完整"
+    },
+    {
+      "name": "app_incomplete_workbench_history_145",
+      "value": "工作台历史数据不完整"
+    },
+    {
+      "name": "app_invalid_workbench_history_references_146",
+      "value": "工作台历史关联无效"
+    },
+    {
+      "name": "app_invalid_workbench_history_147",
+      "value": "工作台历史数据无效"
+    },
+    {
+      "name": "app_could_not_read_workbench_data_existing_records_are_preserved_148",
+      "value": "工作台数据暂时无法读取，原有记录已保留。请重新打开 App 后重试。"
+    },
+    {
+      "name": "app_the_workbench_has_not_loaded_successfully_existing_records_will_149",
+      "value": "工作台尚未成功加载，已阻止覆盖原有记录"
+    },
+    {
+      "name": "app_workbench_data_is_incomplete_and_was_not_saved_150",
+      "value": "工作台数据不完整，未保存"
+    },
+    {
+      "name": "app_workbench_history_is_too_large_to_save_151",
+      "value": "工作台历史过大，暂时无法保存"
+    },
+    {
+      "name": "language_load_failed",
+      "value": "无法读取语言设置，已跟随系统语言；原文件已保留"
+    },
+    {
+      "name": "app_read_failed_records_preserved",
+      "value": "无法读取：%1$s。原记录没有被覆盖，请检查后重试。"
+    },
+    {
+      "name": "app_upload_files_for_host",
+      "value": "上传文件 · %1$s"
+    },
+    {
+      "name": "app_remove_host_impact",
+      "value": "将删除此 SSH 连接，以及关联的 %1$d 个本机会话（含归档）、草稿、缓存和终端标签，清理 %2$d 个项目绑定。"
+    },
+    {
+      "name": "app_affected_projects",
+      "value": "\n涉及项目：%1$s"
+    },
+    {
+      "name": "app_temporary_terminal",
+      "value": "临时终端 · %1$s"
+    },
+    {
+      "name": "app_connection_test",
+      "value": "连接测试 · %1$s"
+    },
+    {
+      "name": "app_hide_field",
+      "value": "隐藏 %1$s"
+    },
+    {
+      "name": "app_show_field",
+      "value": "显示 %1$s"
+    }
+  ]
+}

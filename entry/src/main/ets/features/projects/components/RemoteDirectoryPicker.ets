@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
@@ -12,6 +13,12 @@ import { DirectoryPickerState, DirectoryPickerSnapshot, emptyDirectoryPicker, se
 
 @Component
 export struct RemoteDirectoryPicker {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('attach') host: HostProfile;
   @Prop initialDirectory: string = '~';
   @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
@@ -71,22 +78,22 @@ export struct RemoteDirectoryPicker {
     Column() {
       Row() {
         Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 18 }) }
-          .id('directory-parent').width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText('上一级目录')
+          .id('directory-parent').width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_parent_directory')))
           .enabled(directoryParent(this.path()) !== this.path()).onClick(() => this.open(directoryParent(this.path())))
         Text(displayPath(this.path())).id('directory-current-path').fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_ALL)
         Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'refresh', iconSize: 16 }) }
-          .id('directory-refresh').width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText('刷新目录')
+          .id('directory-refresh').width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_refresh_directory')))
           .enabled(!this.view.loading).onClick(() => this.controller?.open())
       }.width('100%').height(44)
-      Row() { this.shortcut('主目录', 'home', '~'); this.shortcut('根目录', 'folder', '/') }
+      Row() { this.shortcut(this.localized($r('app.string.chat_home_directory')), 'home', '~'); this.shortcut(this.localized($r('app.string.chat_root_directory')), 'folder', '/') }
         .width('100%').visibility(this.wide() ? Visibility.None : Visibility.Visible)
       Row({ space: 4 }) {
-        TextInput({ text: this.query, placeholder: '筛选文件夹' }).id('directory-filter').height(36).fontSize(12).layoutWeight(1)
+        TextInput({ text: this.query, placeholder: this.localized($r('app.string.chat_filter_folders')) }).id('directory-filter').height(36).fontSize(12).layoutWeight(1)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(6)
           .onChange((value: string) => { this.query = value; })
-        Button(this.hidden ? '全部' : '常规', { type: ButtonType.Normal }).id('directory-hidden').width(48).height(44).fontSize(11)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? '隐藏点目录' : '显示隐藏目录')
+        Button(this.hidden ? this.localized($r('app.string.chat_all')) : this.localized($r('app.string.chat_general')), { type: ButtonType.Normal }).id('directory-hidden').width(48).height(44).fontSize(11)
+          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? this.localized($r('app.string.chat_hide_dot_folders')) : this.localized($r('app.string.chat_show_hidden_folders')))
           .onClick(() => { this.hidden = !this.hidden; })
       }.width('100%').height(44).padding({ left: 6 })
       List({ scroller: this.scroller, space: 0 }) {
@@ -94,9 +101,9 @@ export struct RemoteDirectoryPicker {
           ListItem() {
             Column({ space: 6 }) {
               if (this.view.loading) LoadingProgress().width(24).height(24)
-              Text(this.view.loading ? '正在读取远端目录…' : this.view.error || (this.view.entries.length ? '没有符合条件的文件夹' : '没有子文件夹，可使用当前目录'))
+              Text(this.view.loading ? this.localized($r('app.string.chat_loading_remote_directory')) : this.view.error || (this.view.entries.length ? this.localized($r('app.string.chat_no_matching_folders')) : this.localized($r('app.string.chat_no_subfolders_you_can_use_this_directory'))))
                 .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
-              if (this.view.error) Button('重新加载', { type: ButtonType.Normal }).height(44).fontSize(12)
+              if (this.view.error) Button(this.localized($r('app.string.chat_reload')), { type: ButtonType.Normal }).height(44).fontSize(12)
                 .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.controller?.open())
             }.width('100%').padding(12)
           }
@@ -116,7 +123,7 @@ export struct RemoteDirectoryPicker {
             }
           }, (entry: RemoteEntry) => entry.path)
           if (this.view.more) ListItem() {
-            Button(this.view.entries.length >= 10000 ? '目录过多，请进入子目录查看' : '加载更多文件夹', { type: ButtonType.Normal }).height(44).width('100%').fontSize(12)
+            Button(this.view.entries.length >= 10000 ? this.localized($r('app.string.chat_too_many_folders_open_a_subfolder_to_continue')) : this.localized($r('app.string.chat_load_more_folders')), { type: ButtonType.Normal }).height(44).width('100%').fontSize(12)
               .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).enabled(this.view.entries.length < 10000)
               .onClick(() => this.controller?.open(this.view.requestedPath, true))
           }
@@ -130,7 +137,7 @@ export struct RemoteDirectoryPicker {
       else if (this.connection.requiresInteraction) {
         SshConnectionPane({ host: this.host, state: this.connection, credentials: this.credentials, allowCredentialManagement: false,
           selectedCredentialId: this.connection.credentialId || '', credentialBusy: this.connection.credentialBusy || false,
-          authActionLabel: '认证并浏览目录', onConnect: () => this.controller?.open(), onCancel: () => this.handle?.connection.close(),
+          authActionLabel: this.localized($r('app.string.chat_authenticate_and_browse')), onConnect: () => this.controller?.open(), onCancel: () => this.handle?.connection.close(),
           onTrust: () => { this.handle?.connection.trust?.(); },
           onAuthenticate: (kind: string, secret: string, passphrase: string) => this.handle?.connection.authenticate?.(kind, secret, passphrase),
           onSelectCredential: (credential: CredentialInfo) => this.handle?.connection.selectCredential?.(credential.id, credential.kind),
@@ -140,8 +147,8 @@ export struct RemoteDirectoryPicker {
           Column({ space: 2 }) {
             Text(this.host.name).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').padding({ left: 10, top: 12, bottom: 8 })
               .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-            this.shortcut('主目录', 'home', '~')
-            this.shortcut('根目录', 'folder', '/')
+            this.shortcut(this.localized($r('app.string.chat_home_directory')), 'home', '~')
+            this.shortcut(this.localized($r('app.string.chat_root_directory')), 'folder', '/')
           }.width(this.wide() ? 132 : 0).height('100%').alignItems(HorizontalAlign.Start)
             .visibility(this.wide() ? Visibility.Visible : Visibility.None).clip(true)
             .border({ width: { right: 0.5 }, color: $r('app.color.divider_color') })

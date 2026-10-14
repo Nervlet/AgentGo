@@ -1,3 +1,4 @@
+import { localized, localizationLocale } from '../../../shared/i18n/Localization';
 import { AgentToolDiff } from '../../../core/agent/AgentProtocol';
 
 export interface ToolDiffLine {
@@ -46,7 +47,7 @@ export function presentToolDiff(diff: AgentToolDiff, idPrefix: string = ''): Too
   let chunkIndex = 0; let consumed = 0; let inHunk = false;
   const flush = (): void => {
     if (lines.length === 0) return;
-    result.chunks.push(new ToolDiffChunk(idPrefix + 'chunk-' + chunkIndex++, header || '差异内容', lines));
+    result.chunks.push(new ToolDiffChunk(idPrefix + 'chunk-' + chunkIndex++, header || localized($r('app.string.chat_diff')), lines));
     lines = [];
   };
   for (let index = 0; index < source.length; index++) {
@@ -78,13 +79,13 @@ export function presentToolDiff(diff: AgentToolDiff, idPrefix: string = ''): Too
 export function toolDiffNotice(diff: AgentToolDiff | undefined, status: string, localTruncated: boolean = false): string {
   if (!diff) {
     if (status === 'running') return '';
-    if (status === 'failed') return '本次工具执行失败，没有可确认的文件差异。';
-    if (status === 'interrupted') return '本次工具已中断，未记录可确认的文件差异。';
-    return '此工具调用未记录文件差异。';
+    if (status === 'failed') return localized($r('app.string.chat_this_tool_failed_no_confirmed_file_diff_is_available'));
+    if (status === 'interrupted') return localized($r('app.string.chat_this_tool_was_interrupted_no_confirmed_file_diff_was_recorded'));
+    return localized($r('app.string.chat_no_file_diff_was_recorded_for_this_tool_call'));
   }
-  if (!diff.patch.trim() && diff.truncated) return '本次修改无法生成文本预览，可能是二进制文件或内容较大。';
-  if (localTruncated || diff.truncated) return '差异预览已截断，仅展示本次修改的部分内容。';
-  if (!diff.patch.trim()) return diff.added === 0 && diff.removed === 0 ? '本次操作未产生文本差异。' : '本次修改没有可展示的文本差异。';
+  if (!diff.patch.trim() && diff.truncated) return localized($r('app.string.chat_a_text_preview_is_unavailable_the_file_may_be_binary_or_too_large'));
+  if (localTruncated || diff.truncated) return localized($r('app.string.chat_the_diff_preview_is_truncated_and_shows_only_part_of_this_change'));
+  if (!diff.patch.trim()) return diff.added === 0 && diff.removed === 0 ? localized($r('app.string.chat_this_operation_produced_no_text_changes')) : localized($r('app.string.chat_no_text_diff_is_available_for_this_change'));
   return '';
 }
 
@@ -93,7 +94,11 @@ export function toolDiffFileName(path: string): string {
 }
 
 export function toolDiffCount(count: number): string {
-  if (count < 10000) return String(count);
-  const divisor = count < 100000000 ? 10000 : 100000000;
-  return (count / divisor).toFixed(1).replace(/\.0$/, '') + (divisor === 10000 ? '万' : '亿');
+  const chinese = localizationLocale().startsWith('zh');
+  if (count < (chinese ? 10000 : 1000)) return String(count);
+  const large = count >= (chinese ? 100000000 : 1000000);
+  const divisor = chinese ? (large ? 100000000 : 10000) : (large ? 1000000 : 1000);
+  const value = (count / divisor).toFixed(1).replace(/\.0$/, '');
+  return localized(large ? $r('app.string.chat_compact_count_large') :
+    $r('app.string.chat_compact_count_small'), value);
 }

@@ -2,7 +2,7 @@ import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/CredentialsPage.ets', import.meta.url), 'utf8');
@@ -23,7 +23,7 @@ function harness(items = []) {
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } }
   };
   const result = { exports: {} };
-  runInNewContext(compiled, { exports: result.exports, require(name) {
+  runEts(compiled, { exports: result.exports, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const page = new result.exports.CredentialsPage();

@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { WorkspaceListData } from '../model/WorkspaceListData';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { highlightCode, MarkdownHighlight } from '../../../vendor/chat-markdown/index';
@@ -7,6 +8,12 @@ import { ChatTextSelectionOwner } from '../../chat/service/ChatTextSelection';
 interface CodeRow { number: string; runs: MarkdownHighlight[]; }
 @Component
 export struct RemoteCodeView {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('prepare') text: string = '';
   @Prop @Watch('prepare') language: string = '';
   @Prop @Watch('resetPosition') identity: string = '';
@@ -61,8 +68,8 @@ export struct RemoteCodeView {
     try {
       const text = this.diffMode ? this.lines.map((line: DiffLine) => line.text).join('\n') : this.text;
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
-      this.getUIContext().getPromptAction().showToast({ message: '已复制当前预览' });
-    } catch (_) { this.getUIContext().getPromptAction().showToast({ message: '复制失败' }); }
+      this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.workspace_preview_copied')) });
+    } catch (_) { this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.workspace_copy_failed')) }); }
   }
   build() {
     Stack({ alignContent: Alignment.TopEnd }) {
@@ -100,7 +107,7 @@ export struct RemoteCodeView {
       }.scrollable(ScrollDirection.Horizontal).width('100%').height('100%').scrollBar(BarState.Auto).scrollBarWidth(2)
       Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: 15 }) }
         .width(44).height(44).padding(0).borderRadius(6).backgroundColor($r('app.color.panel_background'))
-        .opacity(0.85).accessibilityText('复制当前预览').onClick(() => this.copy())
+        .opacity(0.85).accessibilityText($r('app.string.workspace_copy_preview')).onClick(() => this.copy())
     }.width('100%').height('100%').clip(true).backgroundColor($r('app.color.app_background'))
       .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.viewportWidth = Number(size.width) || 300; })
   }

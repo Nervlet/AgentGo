@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { conversationListModel, conversationPresentation, presentationModel } from '../helpers/conversation-list-model.mjs';
 
@@ -21,7 +21,7 @@ function fixture(value = message('Answer'), write = async () => {}) {
     } }
   };
   const out = {};
-  runInNewContext(code, { exports: out, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; },
+  runEts(code, { exports: out, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; },
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; }, clearTimeout(id) { timers.delete(id); } });
   const component = new out.ConversationReplyActions(); component.message = value;
   component.getUIContext = () => ({ getPromptAction: () => ({ showToast: ({ message }) => notices.push(message) }) });

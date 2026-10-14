@@ -1,3 +1,4 @@
+import { LanguageRuntime } from '../app/LanguageRuntime';
 import { Want } from '@kit.AbilityKit';
 import { FormExtensionAbility, formBindingData, formInfo, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -7,6 +8,7 @@ import { taskSurfaceFormData, TaskSurfaceFormBinding } from '../core/application
 /** The form process reads cached display data. It never initializes SSH, credentials or model accounts. */
 export default class TaskFormAbility extends FormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
+    LanguageRuntime.configureForm(this.context);
     const store = new TaskSurfaceStore(this.context.filesDir);
     const id = want.parameters?.[formInfo.FormParam.IDENTITY_KEY];
     const requestedDimension = Number(want.parameters?.[formInfo.FormParam.DIMENSION_KEY]);
@@ -28,6 +30,7 @@ export default class TaskFormAbility extends FormExtensionAbility {
     catch (_) { hilog.warn(0x0000, 'AgentGoTaskSurface', 'Could not register persistent task card'); }
   }
   onUpdateForm(formId: string): void {
+    LanguageRuntime.configureForm(this.context);
     const store = new TaskSurfaceStore(this.context.filesDir);
     const card = store.formSettings(formId);
     const data: TaskSurfaceFormBinding = { card: taskSurfaceFormData(store.read(), Date.now(), card.dimension, card.list, formId) };

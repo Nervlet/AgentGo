@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
@@ -15,6 +16,12 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 @Component
 export struct PortForwardingPane {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('hostChanged') host: HostProfile;
   @Prop credentials: CredentialInfo[] = [];
   @ObjectLink drafts: PortForwardPanelState;
@@ -54,21 +61,21 @@ export struct PortForwardingPane {
   private cancelEdit(): void {
     const hostId = this.host.id;
     if (!this.drafts.dirty(hostId)) { this.drafts.discard(hostId); return; }
-    this.getUIContext().showAlertDialog({ title: '放弃未保存的映射？', message: '已保存的规则和正在运行的映射不受影响。',
-      primaryButton: { value: '继续编辑', action: (): void => {} },
-      secondaryButton: { value: '放弃修改', action: (): void => { this.drafts.discard(hostId); this.error = ''; } } });
+    this.getUIContext().showAlertDialog({ title: this.localized($r('app.string.workspace_discard_unsaved_forwarding_changes')), message: this.localized($r('app.string.workspace_saved_rules_and_active_forwarding_are_not_affected')),
+      primaryButton: { value: this.localized($r('app.string.workspace_keep_editing')), action: (): void => {} },
+      secondaryButton: { value: this.localized($r('app.string.workspace_discard_changes')), action: (): void => { this.drafts.discard(hostId); this.error = ''; } } });
   }
   private portError(value: string, optional: boolean = false): string {
     if (optional && !value.trim()) return '';
-    return /^\d+$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= 65535 ? '' : '请输入 1–65535 之间的整数';
+    return /^\d+$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= 65535 ? '' : this.localized($r('app.string.workspace_enter_a_whole_number_from_1_to_65535'));
   }
   private operations(): ApplicationWorkspace {
-    if (!this.actions) throw new Error('工作区操作尚未就绪');
+    if (!this.actions) throw new Error(this.localized($r('app.string.workspace_workspace_operations_are_not_ready_yet')));
     return this.actions;
   }
   private async save(): Promise<void> {
     const draft = this.draft(); if (!draft) return;
-    if (this.portError(draft.targetPort) || this.portError(draft.listenPort, true)) { this.error = '请检查端口'; return; }
+    if (this.portError(draft.targetPort) || this.portError(draft.listenPort, true)) { this.error = this.localized($r('app.string.workspace_check_the_port_number')); return; }
     try {
       const rule = draftForwardRule(draft);
       await this.operations().saveForward(rule, draft.expectedRevision); this.drafts.discard(draft.hostId); this.error = '';
@@ -90,8 +97,8 @@ export struct PortForwardingPane {
     else this.start(view.rule.id);
   }
   private remove(rule: PortForwardRule): void {
-    this.getUIContext().showAlertDialog({ title: '删除“' + rule.name + '”？', message: '停止此映射并删除规则，不删除远程服务或项目文件。',
-      primaryButton: { value: '取消', action: (): void => {} }, secondaryButton: { value: '删除', action: (): void => {
+    this.getUIContext().showAlertDialog({ title: this.localized($r('app.string.workspace_delete_rule_question'), rule.name), message: this.localized($r('app.string.workspace_stop_this_forwarding_and_delete_its_rule_remote')),
+      primaryButton: { value: this.localized($r('app.string.workspace_cancel')), action: (): void => {} }, secondaryButton: { value: this.localized($r('app.string.workspace_delete_2')), action: (): void => {
         try { this.operations().removeForward(rule.id, JSON.stringify(rule)); } catch (error) { this.error = (error as Error).message; }
       } } });
   }
@@ -101,13 +108,13 @@ export struct PortForwardingPane {
   private async copy(rule: PortForwardRule): Promise<void> {
     try {
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.address(rule)));
-      this.getUIContext().getPromptAction().showToast({ message: '转发地址已复制' });
-    } catch (_) { this.error = '复制失败，请重试'; }
+      this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.workspace_forwarding_address_copied')) });
+    } catch (_) { this.error = this.localized($r('app.string.workspace_could_not_copy_try_again')); }
   }
   private async openBrowser(rule: PortForwardRule): Promise<void> {
     const url = forwardBrowserUrl(rule); if (!url) return;
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(url); }
-    catch (_) { this.error = '无法打开浏览器，可复制地址后手动打开'; }
+    catch (_) { this.error = this.localized($r('app.string.workspace_could_not_open_the_browser_copy_the_address')); }
   }
   @Builder private icon(name: string, label: string, id: string, action: () => void) {
     Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name, iconSize: M.iconInline }) }
@@ -116,30 +123,30 @@ export struct PortForwardingPane {
   }
   @Builder private panelToolbar() {
     Row({ space: M.spaceXs }) {
-      if (this.draft()) this.icon('chevron-left', '返回端口列表', 'ports-editor-back', (): void => this.cancelEdit())
-      else if (this.authId) this.icon('chevron-left', '返回端口列表', 'ports-auth-back', (): void => { this.authId = ''; })
+      if (this.draft()) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_ports')), 'ports-editor-back', (): void => this.cancelEdit())
+      else if (this.authId) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_ports')), 'ports-auth-back', (): void => { this.authId = ''; })
       else WorkbenchIcon({ name: 'server', iconSize: M.iconInline, color: $r('app.color.text_secondary') })
       Column({ space: M.spaceXs }) {
         Text(this.host.name).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (this.draft()) Text(this.draft()!.existing ? '编辑映射' : '转发端口').fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
+        if (this.draft()) Text(this.draft()!.existing ? this.localized($r('app.string.workspace_edit_forwarding')) : this.localized($r('app.string.workspace_forwarded_ports'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       if (!this.draft() && !this.authId) {
         Text(this.visibleRules().length.toString()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
         Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'plus', iconSize: M.iconAction }) }
           .id('ports-add').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-          .backgroundColor(Color.Transparent).accessibilityText('转发端口').enabled(!this.host.removed).onClick((): void => this.edit())
+          .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_forwarded_ports')).enabled(!this.host.removed).onClick((): void => this.edit())
       }
     }.width('100%').constraintSize({ minHeight: M.touchSize }).padding({ left: M.spaceMd, right: M.spaceXs })
       .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
   }
   @Builder private tableHeader() {
     Row({ space: M.spaceSm }) {
-      Text('端口 / 名称').layoutWeight(1).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-      Text('转发地址').layoutWeight(1.5).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-      Text('目标').layoutWeight(1.3).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-      Text('状态').width(M.touchSize + M.spaceLg).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-      Text('操作').width(M.touchSize * 3).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+      Text($r('app.string.workspace_port_name')).layoutWeight(1).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+      Text($r('app.string.workspace_forwarding_address')).layoutWeight(1.5).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+      Text($r('app.string.workspace_target')).layoutWeight(1.3).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+      Text($r('app.string.workspace_status')).width(M.touchSize + M.spaceLg).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+      Text($r('app.string.workspace_actions')).width(M.touchSize * 3).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
     }.width('100%').padding({ left: M.spaceMd, right: M.spaceXs, top: M.spaceSm, bottom: M.spaceSm })
       .backgroundColor($r('app.color.component_inset'))
   }
@@ -149,7 +156,7 @@ export struct PortForwardingPane {
       if (this.authView()?.state.requiresInteraction) {
         SshConnectionPane({ host: this.host, state: this.authView()!.state, credentials: this.credentials, allowCredentialManagement: false,
           selectedCredentialId: this.authView()!.state.credentialId ?? '', credentialBusy: this.authView()!.state.credentialBusy ?? false,
-          authActionLabel: '认证并启动映射', onTrust: (): void => { PortForwardRuntime.manager().connection(this.authId)?.trust(); },
+          authActionLabel: this.localized($r('app.string.workspace_authenticate_and_start_forwarding')), onTrust: (): void => { PortForwardRuntime.manager().connection(this.authId)?.trust(); },
           onAuthenticate: (kind: string, secret: string, passphrase: string): void => { PortForwardRuntime.manager().connection(this.authId)?.authenticate(kind, secret, passphrase); },
           onSelectCredential: (credential: CredentialInfo): void => { PortForwardRuntime.manager().connection(this.authId)?.selectCredential(credential.id, credential.kind); },
           onUseSaved: (): void => { PortForwardRuntime.manager().connection(this.authId)?.useSaved(true); },
@@ -167,8 +174,8 @@ export struct PortForwardingPane {
         List() {
           if (!this.visibleRules().length) ListItem() {
             Column({ space: M.spaceSm }) {
-              Text(this.host.removed ? 'SSH 机器已移除' : '还没有转发的端口').fontSize(M.typeBody).fontColor($r('app.color.text_primary'))
-              Text('点击右上角 +，将远程服务转发到手机，或反向转发手机侧服务。')
+              Text(this.host.removed ? this.localized($r('app.string.workspace_ssh_host_removed')) : this.localized($r('app.string.workspace_no_forwarded_ports_yet'))).fontSize(M.typeBody).fontColor($r('app.color.text_primary'))
+              Text($r('app.string.workspace_tap_at_the_top_right_to_forward_a'))
                 .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
             }.width('100%').padding(M.spaceXl).alignItems(HorizontalAlign.Start)
           }
@@ -178,7 +185,7 @@ export struct PortForwardingPane {
             onEdit: (): void => this.edit(view.rule), onRemove: (): void => this.remove(view.rule),
             onOperate: (): void => this.operate(view) }) } }, (view: PortForwardView) => JSON.stringify(view))
         }.layoutWeight(1).width('100%').scrollBar(BarState.Auto)
-        Text('映射由当前机器共享；切换会话不停止，断网或重启 App 后需手动启动。')
+        Text($r('app.string.workspace_forwarding_is_shared_by_sessions_on_this_host'))
           .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_muted')).padding(M.spaceMd).width('100%')
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.panel_background'))

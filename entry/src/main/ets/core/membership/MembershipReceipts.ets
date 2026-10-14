@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { MembershipConfig, MembershipVerifier, MembershipPurchase, MembershipDelivery, MembershipPlan, MembershipFailure } from './MembershipModels';
 
 interface PurchaseWrapper { jwsPurchaseOrder?: string; jwsSubscriptionStatus?: string; }
@@ -17,7 +18,7 @@ interface SubscriptionGroup {
   lastSubscriptionStatus?: SubscriptionStatus;
 }
 function requireReceipt(valid: boolean): void {
-  if (!valid) throw new MembershipFailure('INVALID_RECEIPT', '华为购买记录校验失败，请稍后恢复购买');
+  if (!valid) throw new MembershipFailure('INVALID_RECEIPT', localized($r('app.string.settings_core_huawei_purchase_record_verification_failed_restore_purchases_237')));
 }
 function validateOrder(order: PurchaseOrder, config: MembershipConfig, now: number): void {
   requireReceipt(!!order && order.applicationId === config.appId && order.environment === (config.sandboxOnly ? 'SANDBOX' : 'NORMAL'));
@@ -41,9 +42,9 @@ export function monthExpiry(start: number): number {
 }
 export function membershipPlans(config: MembershipConfig): MembershipPlan[] {
   return [
-    { id: 'month', productId: config.monthProductId, type: 3, name: '单月会员', price: '待查询', period: '1 个月', renewal: '到期不自动续费', available: false },
-    { id: 'monthly', productId: config.monthlyProductId, type: 2, name: '连续包月', price: '待查询', period: '每月', renewal: '每月自动续费，可随时取消', available: false },
-    { id: 'annual', productId: config.annualProductId, type: 2, name: '连续包年', price: '待查询', period: '每年', renewal: '每年自动续费，可随时取消', available: false }
+    { id: 'month', productId: config.monthProductId, type: 3, name: localized($r('app.string.settings_core_one_month_membership_238')), price: localized($r('app.string.settings_core_awaiting_price_239')), period: localized($r('app.string.settings_core_1_month_240')), renewal: localized($r('app.string.settings_core_does_not_renew_automatically_233')), available: false },
+    { id: 'monthly', productId: config.monthlyProductId, type: 2, name: localized($r('app.string.settings_core_monthly_subscription_241')), price: localized($r('app.string.settings_core_awaiting_price_239')), period: localized($r('app.string.settings_core_monthly_242')), renewal: localized($r('app.string.settings_core_renews_monthly_cancel_anytime_243')), available: false },
+    { id: 'annual', productId: config.annualProductId, type: 2, name: localized($r('app.string.settings_core_annual_subscription_244')), price: localized($r('app.string.settings_core_awaiting_price_239')), period: localized($r('app.string.settings_core_yearly_245')), renewal: localized($r('app.string.settings_core_renews_annually_cancel_anytime_246')), available: false }
   ];
 }
 /** Only signed fields determine grants. Callers supply fresh native IAP query results. */
@@ -51,7 +52,7 @@ export async function verifyMembershipReceipt(text: string, config: MembershipCo
   try { return await decodeMembershipReceipt(text, config, verifier, now); }
   catch (error) {
     if (error instanceof MembershipFailure) throw error;
-    throw new MembershipFailure('INVALID_RECEIPT', '华为购买记录校验失败，请稍后恢复购买');
+    throw new MembershipFailure('INVALID_RECEIPT', localized($r('app.string.settings_core_huawei_purchase_record_verification_failed_restore_purchases_237')));
   }
 }
 async function decodeMembershipReceipt(text: string, config: MembershipConfig, verifier: MembershipVerifier, now: number): Promise<MembershipPurchase> {

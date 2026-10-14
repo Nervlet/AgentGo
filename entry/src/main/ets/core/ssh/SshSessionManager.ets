@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { HostProfile } from './HostProfile';
 import { SshTransport, SshSnapshot, HostTrustStore } from './SshTransport';
 import { SavedCredentialProvider, CredentialSecret } from '../credentials/Credential';
@@ -23,7 +24,7 @@ class ManagedTerminal {
   rows: number = 24;
   history: string[] = [];
   historySize: number = 0;
-  state: SshConnectionState = { phase: 'idle', message: '尚未连接', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  state: SshConnectionState = { phase: 'idle', message: localized($r('app.string.workspace_not_connected')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   listeners: Set<TerminalListener> = new Set<TerminalListener>();
 }
 /** Owns live terminals; views subscribe without owning their network lifetimes. */
@@ -45,15 +46,15 @@ export class SshSessionManager {
   }
   // Read-only queries must not revive a terminal after its last view has closed.
   state(id: string): SshConnectionState {
-    return this.terminals.get(id)?.state ?? { phase: 'idle', message: '尚未连接', fingerprint: '',
+    return this.terminals.get(id)?.state ?? { phase: 'idle', message: localized($r('app.string.workspace_not_connected')), fingerprint: '',
       previousFingerprint: '', keyType: '', generation: 0 };
   }
   hasSession(id: string): boolean { return this.terminals.has(id); }
   history(id: string): string[] { return this.terminals.get(id)?.history.slice() ?? []; }
   subscribe(id: string, listener: TerminalListener): void { this.terminal(id).listeners.add(listener); }
   unsubscribe(id: string, listener: TerminalListener): void { this.terminals.get(id)?.listeners.delete(listener); }
-  private publish(terminal: ManagedTerminal, phase: string, message: string, fingerprint: string = '', keyType: string = '', output: string = ''): void {
-    terminal.state = { phase, message, fingerprint, previousFingerprint: terminal.knownFingerprint,
+  private publish(terminal: ManagedTerminal, phase: string, message: string, fingerprint: string = '', keyType: string = '', output: string = '', nativeMessage?: string): void {
+    terminal.state = { phase, message, nativeMessage, fingerprint, previousFingerprint: terminal.knownFingerprint,
       keyType, generation: terminal.epoch, hostId: terminal.hostId, credentialId: terminal.credentialId,
       credentialKind: terminal.credentialKind, credentialBusy: terminal.credentialBusy };
     terminal.listeners.forEach((listener: TerminalListener) => listener(terminal.state, output));
@@ -96,7 +97,7 @@ export class SshSessionManager {
     terminal.hostId = host.id; terminal.directory = directory;
     if (host.removed) {
       terminal.trusted = false; terminal.credentialId = ''; terminal.credentialBusy = false;
-      this.publish(terminal, 'removed', '连接已移除。历史记录仍保留，使用其他机器请新建项目。'); return;
+      this.publish(terminal, 'removed', localized($r('app.string.workspace_connection_removed_history_is_preserved_create_a_new'))); return;
     }
     terminal.trusted = false; terminal.knownFingerprint = ''; terminal.username = host.username;
     terminal.credentialId = host.credentialId ?? ''; terminal.credentialKind = host.authentication;
@@ -104,13 +105,13 @@ export class SshSessionManager {
     terminal.authRequest += 1;
     terminal.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
     terminal.history = []; terminal.historySize = 0;
-    this.publish(terminal, 'connecting', '正在建立 SSH 连接');
+    this.publish(terminal, 'connecting', localized($r('app.string.workspace_establishing_ssh_connection')));
     try {
       const known = await this.trustStore.get(terminal.endpoint);
       if (terminal.epoch !== epoch || this.terminals.get(id) !== terminal) return;
       terminal.knownFingerprint = known;
       terminal.handle = this.transport.create(host.hostname.trim(), host.port, directory);
-      if (!terminal.handle) throw new Error('无法创建 SSH 会话，最多同时打开 16 个连接');
+      if (!terminal.handle) throw new Error(localized($r('app.string.workspace_could_not_create_an_ssh_session_up_to')));
       this.transport.resize(terminal.handle, terminal.columns, terminal.rows);
       if (this.timer === -1) this.timer = setInterval(() => this.tick(), 40);
     } catch (error) { if (terminal.epoch === epoch) this.publish(terminal, 'error', (error as Error).message); }
@@ -130,7 +131,7 @@ export class SshSessionManager {
         const message = snapshot.phase === 'auth' && terminal.credentialError ? terminal.credentialError : snapshot.message;
         if (snapshot.phase !== terminal.state.phase || message !== terminal.state.message || snapshot.output ||
           snapshot.fingerprint !== terminal.state.fingerprint) {
-          this.publish(terminal, snapshot.phase, message, snapshot.fingerprint, snapshot.keyType, snapshot.output);
+          this.publish(terminal, snapshot.phase, message, snapshot.fingerprint, snapshot.keyType, snapshot.output, message === snapshot.message ? snapshot.nativeMessage : undefined);
         }
         if (snapshot.phase === 'auth' && terminal.credentialId && !terminal.credentialAttempted && this.credentials) this.useSaved(id, true);
         if (snapshot.phase === 'closed' || snapshot.phase === 'error') {
@@ -138,7 +139,7 @@ export class SshSessionManager {
         }
       } catch (_) {
         this.transport.close(terminal.handle); terminal.handle = 0;
-        this.publish(terminal, 'error', 'SSH 通道异常，请重新连接');
+        this.publish(terminal, 'error', localized($r('app.string.workspace_ssh_channel_error_reconnect')));
       }
     });
     let running: boolean = false;
@@ -159,7 +160,7 @@ export class SshSessionManager {
       if (terminal.trusted) terminal.knownFingerprint = fingerprint;
     } catch (_) {
       if (terminal.epoch === epoch && terminal.handle === handle)
-        this.publish(terminal, 'verify', '指纹未能保存，请重试', fingerprint, terminal.state.keyType);
+        this.publish(terminal, 'verify', localized($r('app.string.workspace_could_not_save_fingerprint_try_again')), fingerprint, terminal.state.keyType);
     }
   }
   authenticate(id: string, kind: string, secret: string, passphrase: string): boolean {
@@ -168,7 +169,7 @@ export class SshSessionManager {
     terminal.authRequest += 1;
     const submitted = terminal.handle !== 0 && terminal.trusted && terminal.state.phase === 'auth' &&
       this.transport.authenticate(terminal.handle, terminal.username, kind, secret, passphrase);
-    if (submitted) this.publish(terminal, 'authenticating', '正在验证 SSH 身份', terminal.state.fingerprint, terminal.state.keyType);
+    if (submitted) this.publish(terminal, 'authenticating', localized($r('app.string.workspace_verifying_ssh_identity')), terminal.state.fingerprint, terminal.state.keyType);
     return submitted;
   }
   selectCredential(id: string, credentialId: string, kind: string): boolean {
@@ -177,7 +178,7 @@ export class SshSessionManager {
       !credentialId || (kind !== 'password' && kind !== 'privateKey')) return false;
     terminal.authRequest += 1; terminal.credentialId = credentialId; terminal.credentialKind = kind;
     terminal.credentialAttempted = true; terminal.credentialError = '';
-    this.publish(terminal, 'auth', '正在使用所选凭据', terminal.state.fingerprint, terminal.state.keyType);
+    this.publish(terminal, 'auth', localized($r('app.string.workspace_using_selected_credentials')), terminal.state.fingerprint, terminal.state.keyType);
     this.useSaved(id, true);
     return true;
   }
@@ -186,13 +187,13 @@ export class SshSessionManager {
     const epoch = terminal.epoch; const handle = terminal.handle;
     if (!this.credentials || !terminal.credentialId || terminal.credentialBusy || !terminal.trusted || terminal.state.phase !== 'auth') return;
     terminal.credentialAttempted = true; terminal.credentialBusy = true; terminal.credentialError = '';
-    this.publish(terminal, 'auth', '正在读取所选凭据…', terminal.state.fingerprint, terminal.state.keyType);
+    this.publish(terminal, 'auth', localized($r('app.string.workspace_reading_selected_credentials')), terminal.state.fingerprint, terminal.state.keyType);
     const request = ++terminal.authRequest;
     let value: CredentialSecret | undefined;
     try {
       value = await this.credentials.read(terminal.credentialId, terminal.credentialKind, unlock);
       if (terminal.epoch !== epoch || terminal.handle !== handle || terminal.authRequest !== request || this.terminals.get(id) !== terminal) return;
-      if (!this.authenticate(id, value.kind, value.secret, value.passphrase)) terminal.credentialError = '认证状态已变化，请重新连接';
+      if (!this.authenticate(id, value.kind, value.secret, value.passphrase)) terminal.credentialError = localized($r('app.string.workspace_authentication_state_changed_reconnect'));
     } catch (error) {
       if (terminal.epoch === epoch && terminal.handle === handle && terminal.authRequest === request) terminal.credentialError = (error as Error).message;
     } finally {
@@ -218,7 +219,7 @@ export class SshSessionManager {
     terminal.epoch += 1;
     if (terminal.handle) this.transport.close(terminal.handle);
     terminal.handle = 0; terminal.trusted = false;
-    this.publish(terminal, 'closed', '已断开', terminal.state.fingerprint, terminal.state.keyType);
+    this.publish(terminal, 'closed', localized($r('app.string.workspace_disconnected')), terminal.state.fingerprint, terminal.state.keyType);
   }
   close(id: string): void { this.disconnect(id); this.terminals.delete(id); }
   dispose(): void {

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from './ets-loader.mjs';
 import * as terminalFonts from '../../packages/web-terminal/src/terminal-fonts.js';
 import * as terminalKeys from '../../packages/web-terminal/src/terminal-keys.js';
 
@@ -61,9 +61,9 @@ export function createWebTerminal({ systemDark = false, appearance, font, deferr
         altModifierChanged: active => altModifiers.push(active)
       } }
   };
-  runInNewContext(source + '\nglobalThis.testTerminal = terminal; globalThis.testFit = fitAndNotify;', context);
+  const runtime = runEts(source + '\n({ terminal, fit: fitAndNotify });', context);
   const flushParsed = () => { while (parsed.length) parsed.shift()(); };
-  return { ...font, api: context.window.terminalApi, terminal: context.testTerminal, fit: context.testFit,
+  return { ...font, api: context.window.terminalApi, terminal: runtime.terminal, fit: runtime.fit,
     ready, whenReady, rendered, resizes, nativeResizes, statuses, writes, reports, input, modifiers, altModifiers,
     openCount: () => openCount, resetCount: () => resetCount, setFit: action => { fitAction = action; },
     setNativeVisible: value => { nativeVisible = value; },

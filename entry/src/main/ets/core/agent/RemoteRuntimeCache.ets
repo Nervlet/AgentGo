@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
@@ -16,13 +17,13 @@ export function runtimeDownloadAddress(value: string): string {
   const host = parsed.hostname.toLowerCase();
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port || parsed.hash ||
     value.length > 8192 || !(['github.com', 'cnb.cool'].includes(host) || host.endsWith('.githubusercontent.com') ||
-      host.endsWith('.cnb.cool') || host.endsWith('.myqcloud.com'))) throw new Error('运行包下载地址无效');
+      host.endsWith('.cnb.cool') || host.endsWith('.myqcloud.com'))) throw new Error(localized($r('app.string.agent_invalid_runtime_download_url_322')));
   return parsed.toString();
 }
 export function runtimeContentRange(value: string, offset: number, total: number): void {
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(value);
   if (!match || Number(match[1]) !== offset || Number(match[3]) !== total ||
-    Number(match[2]) !== total - 1) throw new Error('运行包续传响应无效');
+    Number(match[2]) !== total - 1) throw new Error(localized($r('app.string.agent_invalid_runtime_resume_response_323')));
 }
 function headerValue(headers: rcp.ResponseHeaders, name: string): string {
   const key = Object.keys(headers).find((key: string): boolean => key.toLowerCase() === name);
@@ -46,7 +47,7 @@ export class RemoteRuntimeCache {
     cacheName: 'remote-runtime' | 'linux-runtime' = 'remote-runtime') {
     this.directory = context.cacheDir + '/' + cacheName; this.cancelled = cancelled; this.progress = progress;
   }
-  private check(): void { if (this.cancelled()) throw new Error('连接已暂停，返回 App 后自动继续'); }
+  private check(): void { if (this.cancelled()) throw new Error(localized($r('app.string.agent_connection_paused_it_will_continue_when_you_return_to_307'))); }
   private prepareDirectory(): void {
     if (!fs.accessSync(this.directory)) {
       try { fs.mkdirSync(this.directory, true); }
@@ -56,7 +57,7 @@ export class RemoteRuntimeCache {
           !fs.statSync(this.directory).isDirectory()) throw error as Error;
       }
     }
-    if (!fs.statSync(this.directory).isDirectory()) throw new Error('运行包缓存位置不是目录，请检查手机存储');
+    if (!fs.statSync(this.directory).isDirectory()) throw new Error(localized($r('app.string.agent_runtime_cache_path_is_not_a_directory_check_phone_324')));
   }
   private remove(path: string): void { if (fs.accessSync(path)) fs.unlinkSync(path); }
   private async valid(path: string, target: RemoteTarget): Promise<boolean> {
@@ -109,7 +110,7 @@ export class RemoteRuntimeCache {
               this.check();
               try {
                 await this.download(address, partial, target, lease.proxy);
-                this.progress('正在校验手机缓存');
+                this.progress(localized($r('app.string.agent_verifying_phone_cache_325')));
                 ready = await this.valid(partial, target);
                 if (ready) break;
                 this.remove(partial);
@@ -117,9 +118,9 @@ export class RemoteRuntimeCache {
             }
           } finally { lease.release(); }
         }
-        if (!ready) throw new Error('运行包下载或校验失败，请检查手机网络、代理和剩余空间后重试');
+        if (!ready) throw new Error(localized($r('app.string.agent_runtime_download_or_verification_failed_check_the_phone_network_326')));
         fs.renameSync(partial, path);
-      } else this.progress('正在复用手机运行包缓存');
+      } else this.progress(localized($r('app.string.agent_reusing_phone_runtime_cache_327')));
       this.check();
       this.trim(path);
       RemoteRuntimeCache.pins.set(path, (RemoteRuntimeCache.pins.get(path) ?? 0) + 1);
@@ -159,18 +160,18 @@ export class RemoteRuntimeCache {
                     else { fs.truncateSync(file.fd, 0); position = 0; }
                     started = true;
                   }
-                  if (position + data.byteLength > target.size) throw new Error('运行包超过清单大小');
+                  if (position + data.byteLength > target.size) throw new Error(localized($r('app.string.agent_runtime_package_exceeds_the_manifest_size_328')));
                   let written = 0;
                   while (written < data.byteLength) {
                     const chunk = data.slice(written);
                     const count = fs.writeSync(file.fd, chunk, { offset: position, length: chunk.byteLength });
-                    if (count <= 0) throw new Error('运行包缓存写入失败');
+                    if (count <= 0) throw new Error(localized($r('app.string.agent_could_not_write_runtime_cache_329')));
                     written += count; position += count;
                   }
                   if (Date.now() - lastProgress >= 500) {
                     lastProgress = Date.now();
-                    this.progress('手机下载运行包 ' + Math.floor(position * 100 / target.size) + '% · ' +
-                      (position / 1048576).toFixed(1) + ' / ' + (target.size / 1048576).toFixed(1) + ' MB');
+                    this.progress(localized($r('app.string.agent_download_progress'), Math.floor(position * 100 / target.size),
+                      (position / 1048576).toFixed(1), (target.size / 1048576).toFixed(1)));
                   }
                 } catch (error) { failure = error as Error; session.cancel(); }
               }
@@ -178,14 +179,14 @@ export class RemoteRuntimeCache {
         const response = await session.fetch(request);
         this.check(); if (failure) throw failure;
         if (response.statusCode >= 300 && response.statusCode < 400) {
-          if (redirects === 5) throw new Error('运行包下载跳转过多');
+          if (redirects === 5) throw new Error(localized($r('app.string.agent_too_many_runtime_download_redirects_331')));
           const location = headerValue(response.headers, 'location');
-          if (!location) throw new Error('运行包下载跳转无效');
+          if (!location) throw new Error(localized($r('app.string.agent_invalid_runtime_download_redirect_332')));
           address = runtimeDownloadAddress(new url.URL(location, address).toString());
           continue;
         }
-        if (response.statusCode === 416) { this.remove(path); throw new Error('运行包需要重新下载'); }
-        if (![200, 206].includes(response.statusCode) || !started || position !== target.size) throw new Error('运行包下载未完成');
+        if (response.statusCode === 416) { this.remove(path); throw new Error(localized($r('app.string.agent_the_runtime_package_must_be_downloaded_again_333'))); }
+        if (![200, 206].includes(response.statusCode) || !started || position !== target.size) throw new Error(localized($r('app.string.agent_runtime_download_incomplete_334')));
         fs.fsyncSync(file.fd); return;
       } finally { clearInterval(timer); session.close(); fs.closeSync(file); }
     }

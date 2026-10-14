@@ -1,0 +1,17 @@
+{
+  "plural": [
+    {
+      "name": "app_sessions_restored",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "Restored %1$d session"
+        },
+        {
+          "quantity": "other",
+          "value": "Restored %1$d sessions"
+        }
+      ]
+    }
+  ]
+}

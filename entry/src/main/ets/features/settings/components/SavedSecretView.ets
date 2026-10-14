@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -5,6 +6,12 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 /** Native, authenticated read-only preview. Never bind plaintext to an editor, draft, log or model result. */
 @Component
 export struct SavedSecretView {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop viewId: string = '';
   @Prop label: string = '';
   @Prop @Watch('hide') identity: string = '';
@@ -50,11 +57,11 @@ export struct SavedSecretView {
       let value = await this.load();
       try {
         if (!this.current(request, identity) || !CredentialRuntime.vault().isUnlocked()) return;
-        if (typeof value !== 'string' || !value) { this.error = '没有可查看的已保存内容'; return; }
+        if (typeof value !== 'string' || !value) { this.error = this.localized($r('app.string.settings_no_saved_content_available_to_view_593')); return; }
         this.content = value.slice(0, 65536); this.truncated = value.length > 65536;
       } finally { value = ''; }
     } catch (_) {
-      if (this.current(request, identity)) this.error = '未能查看。请完成身份验证，或重新读取最新配置后重试。';
+      if (this.current(request, identity)) this.error = this.localized($r('app.string.settings_could_not_view_verify_your_identity_or_reload_the_latest_configur_594'));
     } finally {
       if (this.authenticating === request) this.authenticating = -1;
       if (request === this.request) this.reading = false;
@@ -65,18 +72,18 @@ export struct SavedSecretView {
       Button({ type: ButtonType.Normal }) {
         Row({ space: M.spaceSm }) {
           WorkbenchIcon({ name: this.content ? 'eye-off' : 'eye', iconSize: M.iconAction, color: this.accent })
-          Text(this.reading ? '正在读取…' : (this.content ? '隐藏已保存的' : '查看已保存的') + this.label)
+          Text(this.reading ? this.localized($r('app.string.settings_reading_595')) : (this.content ? this.localized($r('app.string.settings_hide_saved_named'), this.label) : this.localized($r('app.string.settings_view_saved_named'), this.label)))
             .fontSize(M.typeBody).fontColor(this.accent).layoutWeight(1)
         }.width('100%')
       }.id(this.viewId).constraintSize({ minHeight: M.touchSize }).width('100%').padding(M.spaceSm)
-        .backgroundColor(Color.Transparent).accessibilityText((this.content ? '隐藏已保存的' : '查看已保存的') + this.label)
+        .backgroundColor(Color.Transparent).accessibilityText((this.content ? this.localized($r('app.string.settings_hide_saved_named'), this.label) : this.localized($r('app.string.settings_view_saved_named'), this.label)))
         .enabled(this.available && !this.reading).onClick((): void => { this.toggle(); })
       if (this.content) {
         Scroll() {
           Text(this.content).id(this.viewId + '-content').width('100%').fontSize(M.typeBody).lineHeight(M.lineBody)
             .fontColor($r('app.color.text_primary')).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).copyOption(CopyOptions.None)
         }.constraintSize({ maxHeight: 240 }).width('100%').padding(M.spaceMd).backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
-        Text(this.truncated ? '内容较大，仅预览前 65,536 个字符；不会改动已保存内容。' : '只读查看，不会修改配置；离开页面、切后台或锁定后自动隐藏。')
+        Text(this.truncated ? this.localized($r('app.string.settings_large_content_only_the_first_65_536_characters_are_shown_saved_co_598')) : this.localized($r('app.string.settings_read_only_does_not_change_configuration_hidden_automatically_when_599')))
           .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
       }
       if (this.error) Text(this.error).id(this.viewId + '-error').fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.error_color'))

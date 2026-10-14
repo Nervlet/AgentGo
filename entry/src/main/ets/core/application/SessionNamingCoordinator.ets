@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { ApplicationWorkbench } from './ApplicationWorkbench';
 import { SessionNamingPreferences } from './SessionNamingPreferences';
 import { AgentRuntime, AgentView } from '../agent/AgentRuntime';
@@ -85,19 +86,19 @@ export class SessionNamingCoordinator {
   async regenerate(id: string): Promise<string> { this.requireMembership(); return this.generate(id, true); }
   private async generate(id: string, manual: boolean): Promise<string> {
     const initial = this.state.snapshot().tasks.find((task: TaskSession) => task.id === id); const view = this.views.get(id);
-    if (!initial || !this.available(initial, view)) throw new Error('请先连接会话，并等待回复完成');
-    if (this.active.has(id)) throw new Error('标题正在生成，请稍后重试');
+    if (!initial || !this.available(initial, view)) throw new Error(localized($r('app.string.application_connect_to_the_chat_and_wait_for_the_reply_to_finish')));
+    if (this.active.has(id)) throw new Error(localized($r('app.string.application_title_generation_is_in_progress_try_again_later')));
     const revision = initial.titleRevision ?? 0; const turn = this.turnKey(view!); const config = SessionNamingPreferences.view();
-    if (!turn) throw new Error('会话内容不足，暂时无法生成标题');
+    if (!turn) throw new Error(localized($r('app.string.application_not_enough_chat_content_to_generate_a_title_yet')));
     this.active.add(id); if (manual) this.manualRequests.add(id);
     try {
       const title = isGlobalTask(initial) ? await LocalAgentRuntime.manager().generateTitle(initial) : await AgentRuntime.manager().generateTitle(initial);
-      if (!title || !title.trim() || title.length > 80 || /[\r\n\u0000-\u001f]/.test(title)) throw new Error('暂时没有生成合适标题，原名称已保留');
+      if (!title || !title.trim() || title.length > 80 || /[\r\n\u0000-\u001f]/.test(title)) throw new Error(localized($r('app.string.application_no_suitable_title_was_generated_the_original_name_was_preserved')));
       const base = this.state.snapshot(); const current = base.tasks.find((task: TaskSession) => task.id === id); const latest = this.views.get(id);
       if (this.disposed || !current || !this.available(current, latest) || (current.titleRevision ?? 0) !== revision ||
         current.title !== initial.title || current.titleSource !== initial.titleSource || this.turnKey(latest!) !== turn ||
         (!manual && (!SessionNamingPreferences.view().enabled || SessionNamingPreferences.view().revision !== config.revision)))
-        throw new Error('会话或标题已变化，已保留最新名称');
+        throw new Error(localized($r('app.string.application_chat_or_title_changed_the_latest_name_was_preserved')));
       const next = copyTaskSession(current); next.title = title; next.titleSource = manual ? 'manual' : 'auto'; next.titleRevision = revision + 1;
       const changed: PersistedWorkbench = { version: base.version, hosts: base.hosts, projects: base.projects,
         tasks: base.tasks.map((task: TaskSession) => task.id === id ? next : task), workspaces: base.workspaces,

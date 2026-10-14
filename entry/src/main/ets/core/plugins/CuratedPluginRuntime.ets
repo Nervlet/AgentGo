@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { HostProfile } from '../ssh/HostProfile';
@@ -24,7 +25,7 @@ export class CuratedPluginRuntime {
     if (!CuratedPluginRuntime.instance) CuratedPluginRuntime.instance = new CuratedPluginRuntime(context);
   }
   private static current(): CuratedPluginRuntime {
-    if (!CuratedPluginRuntime.instance) throw new Error('插件服务未初始化');
+    if (!CuratedPluginRuntime.instance) throw new Error(localized($r('app.string.settings_core_plugin_service_is_not_initialized_130')));
     return CuratedPluginRuntime.instance;
   }
   static setHosts(hosts: HostProfile[]): void { CuratedPluginRuntime.current().hosts = hosts.filter((host: HostProfile): boolean => !host.removed); }
@@ -34,7 +35,7 @@ export class CuratedPluginRuntime {
   }
   private host(target: string): HostProfile {
     const host = this.hosts.find((host: HostProfile): boolean => host.id === target && !host.removed);
-    if (!host) throw new Error('请选择已保存的 SSH 机器；手机通过这台机器使用插件');
+    if (!host) throw new Error(localized($r('app.string.settings_core_select_a_saved_ssh_machine_the_phone_uses_plugins_through_th_131')));
     return host;
   }
   private async request(target: string, method: string, params: AgentParams): Promise<AgentResult> {
@@ -46,19 +47,19 @@ export class CuratedPluginRuntime {
     return result;
   }
   static async status(id: string, target: string): Promise<CuratedPluginState> {
-    if (!isCuratedPlugin(id)) throw new Error('找不到这个精选插件');
+    if (!isCuratedPlugin(id)) throw new Error(localized($r('app.string.settings_core_curated_plugin_not_found_132')));
     const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.status', { pluginId: id });
-    if (!result.curatedPlugin) throw new Error('远端未返回插件状态');
+    if (!result.curatedPlugin) throw new Error(localized($r('app.string.settings_core_the_remote_machine_returned_no_plugin_status_133')));
     return result.curatedPlugin;
   }
   static async install(id: string, target: string, revision: string, operationId: string = ''): Promise<CuratedPluginState> {
     const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.install', { pluginId: id, revision, requestId: operationId || util.generateRandomUUID(true) });
-    if (!result.curatedPlugin) throw new Error('请重新读取插件安装状态');
+    if (!result.curatedPlugin) throw new Error(localized($r('app.string.settings_core_reload_the_plugin_installation_status_134')));
     return result.curatedPlugin;
   }
   static async save(id: string, target: string, config: CuratedPluginConfig, revision: string): Promise<CuratedPluginState> {
     const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.configure', { pluginId: id, curatedConfig: config, revision });
-    if (!result.curatedPlugin) throw new Error('请重新读取插件配置');
+    if (!result.curatedPlugin) throw new Error(localized($r('app.string.settings_core_reload_plugin_configuration_135')));
     return result.curatedPlugin;
   }
   static async tools(id: string, target: string, session: string): Promise<CuratedToolDefinition[]> {
@@ -70,13 +71,13 @@ export class CuratedPluginRuntime {
     await CuratedPluginRuntime.current().touch(target, session);
     const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.call',
       { pluginId: id, sessionId: session, toolName: tool, argumentsJson, requestId: operationId });
-    if (!result.pluginJob) throw new Error('操作结果未确认，请先读取原任务');
+    if (!result.pluginJob) throw new Error(localized($r('app.string.settings_core_action_result_unconfirmed_read_the_original_task_first_136')));
     return result.pluginJob;
   }
   static async read(target: string, session: string, jobId: string): Promise<CuratedToolJob> {
     await CuratedPluginRuntime.current().touch(target, session);
     const result = await CuratedPluginRuntime.current().request(target, 'plugins.curated.read', { sessionId: session, jobId });
-    if (!result.pluginJob) throw new Error('没有找到插件任务');
+    if (!result.pluginJob) throw new Error(localized($r('app.string.settings_core_plugin_task_not_found_137')));
     return result.pluginJob;
   }
   static beginSession(session: string): void { CuratedPluginRuntime.instance?.activeSessions.add(session); }

@@ -1,0 +1,3172 @@
+{
+  "string": [
+    {
+      "name": "workspace_1_s_cannot_exceed_80_characters",
+      "value": "%1$s不能超过 80 个字符"
+    },
+    {
+      "name": "workspace_1_s_check_the_original_task_do_not",
+      "value": "%1$s；请查询原任务，不要重复提交"
+    },
+    {
+      "name": "workspace_1_s_import_incomplete",
+      "value": "%1$s：导入不完整"
+    },
+    {
+      "name": "workspace_1_s_only_regular_files_up_to_50",
+      "value": "%1$s：仅支持不超过 50 MiB 的普通文件"
+    },
+    {
+      "name": "workspace_1_s_the_original_configuration_is_preserved",
+      "value": "%1$s，原配置已保留"
+    },
+    {
+      "name": "workspace_a_file_editing_operation_is_still_in_progress",
+      "value": "文件编辑操作仍在进行，请稍候"
+    },
+    {
+      "name": "workspace_a_file_or_folder_with_this_name_already",
+      "value": "同名文件或目录已存在"
+    },
+    {
+      "name": "workspace_a_project_can_use_only_one_directory_on",
+      "value": "一个项目只能绑定一台机器的一个目录，请新建项目"
+    },
+    {
+      "name": "workspace_accent_color",
+      "value": "强调色"
+    },
+    {
+      "name": "workspace_actions",
+      "value": "操作"
+    },
+    {
+      "name": "workspace_add_new_card",
+      "value": "添加新卡片"
+    },
+    {
+      "name": "workspace_add_task_status_card_to_home_screen",
+      "value": "添加任务状态卡片到桌面"
+    },
+    {
+      "name": "workspace_add_to_home_screen",
+      "value": "添加到桌面"
+    },
+    {
+      "name": "workspace_adjust_text_size_without_changing_control_sizes",
+      "value": "单独调整文字，不改变控件大小。"
+    },
+    {
+      "name": "workspace_advanced_collapsed",
+      "value": "高级选项，已折叠"
+    },
+    {
+      "name": "workspace_advanced_expanded",
+      "value": "高级选项，已展开"
+    },
+    {
+      "name": "workspace_advanced_options",
+      "value": "高级选项"
+    },
+    {
+      "name": "workspace_all",
+      "value": "全部"
+    },
+    {
+      "name": "workspace_all_branches",
+      "value": "所有分支"
+    },
+    {
+      "name": "workspace_all_uncommitted",
+      "value": "全部未提交"
+    },
+    {
+      "name": "workspace_allow_external_access",
+      "value": "允许外部访问"
+    },
+    {
+      "name": "workspace_allow_external_access_to_the_forwarded_port",
+      "value": "允许外部访问映射端口"
+    },
+    {
+      "name": "workspace_another_forwarding_rule_is_using_this_listening_port",
+      "value": "已有映射使用此监听端口，请先停止或更换端口"
+    },
+    {
+      "name": "workspace_app_appearance",
+      "value": "外观"
+    },
+    {
+      "name": "workspace_archive_the_session_before_clearing_its_history",
+      "value": "请先归档会话，再清理历史"
+    },
+    {
+      "name": "workspace_authenticate_and_download_file",
+      "value": "认证并下载文件"
+    },
+    {
+      "name": "workspace_authenticate_and_edit_file",
+      "value": "认证并编辑文件"
+    },
+    {
+      "name": "workspace_authenticate_and_open_terminal",
+      "value": "认证并打开终端"
+    },
+    {
+      "name": "workspace_authenticate_and_read_workspace",
+      "value": "认证并读取工作区"
+    },
+    {
+      "name": "workspace_authenticate_and_start_forwarding",
+      "value": "认证并启动映射"
+    },
+    {
+      "name": "workspace_authentication_not_submitted_try_again",
+      "value": "身份认证未提交，请重试"
+    },
+    {
+      "name": "workspace_authentication_state_changed_reconnect",
+      "value": "认证状态已变化，请重新连接"
+    },
+    {
+      "name": "workspace_awaiting_authentication",
+      "value": "等待认证"
+    },
+    {
+      "name": "workspace_back_to_commit_details",
+      "value": "返回提交详情"
+    },
+    {
+      "name": "workspace_back_to_commit_history",
+      "value": "返回提交历史"
+    },
+    {
+      "name": "workspace_back_to_files",
+      "value": "返回文件列表"
+    },
+    {
+      "name": "workspace_back_to_ports",
+      "value": "返回端口列表"
+    },
+    {
+      "name": "workspace_binary",
+      "value": "二进制"
+    },
+    {
+      "name": "workspace_binary_file_size",
+      "value": "二进制文件，无法作为文本预览 · %1$d 字节"
+    },
+    {
+      "name": "workspace_blue",
+      "value": "蓝色"
+    },
+    {
+      "name": "workspace_branch_list_is_incomplete_try_again",
+      "value": "分支列表读取不完整，请重试"
+    },
+    {
+      "name": "workspace_bundled_mono_version_with_common_terminal_icons_chinese",
+      "value": "内置 Mono 版本，包含终端常用图标。中文使用系统字体补充。"
+    },
+    {
+      "name": "workspace_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "workspace_cancel_connection",
+      "value": "取消连接"
+    },
+    {
+      "name": "workspace_cancel_file_download",
+      "value": "取消文件下载"
+    },
+    {
+      "name": "workspace_cancel_input_esc",
+      "value": "退出输入 Esc"
+    },
+    {
+      "name": "workspace_cancelling_download",
+      "value": "正在取消下载"
+    },
+    {
+      "name": "workspace_card_content_saved",
+      "value": "卡片显示内容已保存"
+    },
+    {
+      "name": "workspace_card_count_updated",
+      "value": "%1$d 项 · %2$s"
+    },
+    {
+      "name": "workspace_card_help_accessibility",
+      "value": "%1$s卡片更新说明"
+    },
+    {
+      "name": "workspace_card_more",
+      "value": "查看其余 %1$d 项"
+    },
+    {
+      "name": "workspace_card_more_accessibility",
+      "value": "打开列表查看其余 %1$d 项任务"
+    },
+    {
+      "name": "workspace_card_not_added_retry_or_touch_and_hold",
+      "value": "卡片未添加，可以重试或长按桌面应用图标添加"
+    },
+    {
+      "name": "workspace_card_option",
+      "value": "%1$s %2$d · %3$s"
+    },
+    {
+      "name": "workspace_card_primary_accessibility",
+      "value": "%1$s，%2$s，点击打开任务列表"
+    },
+    {
+      "name": "workspace_card_size",
+      "value": "卡片尺寸"
+    },
+    {
+      "name": "workspace_card_size_accessibility",
+      "value": "%1$s，%2$s"
+    },
+    {
+      "name": "workspace_card_task_accessibility",
+      "value": "%1$s，%2$s，%3$s，%4$s，点击打开任务"
+    },
+    {
+      "name": "workspace_changes",
+      "value": "改动"
+    },
+    {
+      "name": "workspace_check_the_port_number",
+      "value": "请检查端口"
+    },
+    {
+      "name": "workspace_close_comparison",
+      "value": "关闭差异比较"
+    },
+    {
+      "name": "workspace_close_file_preview",
+      "value": "关闭文件预览"
+    },
+    {
+      "name": "workspace_close_tab",
+      "value": "关闭 %1$s"
+    },
+    {
+      "name": "workspace_close_terminal_question",
+      "value": "关闭 %1$s？"
+    },
+    {
+      "name": "workspace_closing_local_terminal",
+      "value": "正在关闭本机终端"
+    },
+    {
+      "name": "workspace_collapse",
+      "value": "收起"
+    },
+    {
+      "name": "workspace_collapse_link_actions",
+      "value": "收起链接操作"
+    },
+    {
+      "name": "workspace_collapse_tools_and_return_to_conversation",
+      "value": "收起工具，回到对话"
+    },
+    {
+      "name": "workspace_color_scheme",
+      "value": "配色"
+    },
+    {
+      "name": "workspace_command_arguments_contain_invalid_characters",
+      "value": "命令参数包含无效字符"
+    },
+    {
+      "name": "workspace_command_arguments_differ_for_the_same_operation_id",
+      "value": "同一操作 ID 的命令参数不一致"
+    },
+    {
+      "name": "workspace_command_stopped_created_files_are_preserved",
+      "value": "命令已停止，已产生的文件保留"
+    },
+    {
+      "name": "workspace_command_time_limit_must_be_from_1_to",
+      "value": "命令限时应为 1 至 3600 秒"
+    },
+    {
+      "name": "workspace_commit_count",
+      "value": "提交数：%1$d"
+    },
+    {
+      "name": "workspace_commit_details",
+      "value": "提交详情"
+    },
+    {
+      "name": "workspace_commit_history",
+      "value": "提交历史"
+    },
+    {
+      "name": "workspace_compare",
+      "value": "比较"
+    },
+    {
+      "name": "workspace_complete_ssh_authentication",
+      "value": "完成 SSH 认证"
+    },
+    {
+      "name": "workspace_complete_tab",
+      "value": "补全 Tab"
+    },
+    {
+      "name": "workspace_configuration_updated_read_it_again",
+      "value": "配置已更新，请重新读取"
+    },
+    {
+      "name": "workspace_configure_card",
+      "value": "配置卡片"
+    },
+    {
+      "name": "workspace_confirm_and_save",
+      "value": "确认并保存"
+    },
+    {
+      "name": "workspace_conflict",
+      "value": "冲突"
+    },
+    {
+      "name": "workspace_connect_ssh",
+      "value": "连接 SSH"
+    },
+    {
+      "name": "workspace_connect_to_a_host_and_start_your_next",
+      "value": "连接机器，开始你的下一项任务。"
+    },
+    {
+      "name": "workspace_connect_to_a_session_first",
+      "value": "请先连接会话"
+    },
+    {
+      "name": "workspace_connected_2",
+      "value": "已连接"
+    },
+    {
+      "name": "workspace_connected_host",
+      "value": "已连接 · %1$s"
+    },
+    {
+      "name": "workspace_connected_touch_and_hold_for_terminal_shortcuts",
+      "value": "已连接，长按打开终端快捷键"
+    },
+    {
+      "name": "workspace_connecting",
+      "value": "连接中"
+    },
+    {
+      "name": "workspace_connecting_2",
+      "value": "正在连接"
+    },
+    {
+      "name": "workspace_connecting_to_the_remote_workspace",
+      "value": "正在连接远端工作环境"
+    },
+    {
+      "name": "workspace_connection_deleted_create_a_project_on_an_available",
+      "value": "连接已删除，请在可用连接上新建项目"
+    },
+    {
+      "name": "workspace_connection_deleted_select_an_available_connection",
+      "value": "连接已删除，请选择可用连接"
+    },
+    {
+      "name": "workspace_connection_error",
+      "value": "连接异常"
+    },
+    {
+      "name": "workspace_connection_failed",
+      "value": "连接失败"
+    },
+    {
+      "name": "workspace_connection_removed",
+      "value": "连接已移除"
+    },
+    {
+      "name": "workspace_connection_removed_history_is_preserved_create_a_new",
+      "value": "连接已移除。历史记录仍保留，使用其他机器请新建项目。"
+    },
+    {
+      "name": "workspace_connection_removed_showing_only_terminal_history_retained_during",
+      "value": "连接已移除 · 仅查看本次打开期间保留的终端记录"
+    },
+    {
+      "name": "workspace_connection_settings_changed_saving_the_old_draft_to",
+      "value": "连接配置已变化，已禁止向新地址保存旧草稿。请复制草稿，或放弃后重新读取。"
+    },
+    {
+      "name": "workspace_content",
+      "value": "显示内容"
+    },
+    {
+      "name": "workspace_copy_failed",
+      "value": "复制失败"
+    },
+    {
+      "name": "workspace_copy_forwarding_address",
+      "value": "复制转发地址"
+    },
+    {
+      "name": "workspace_copy_link",
+      "value": "复制链接"
+    },
+    {
+      "name": "workspace_copy_preview",
+      "value": "复制当前预览"
+    },
+    {
+      "name": "workspace_could_not_confirm_linux_command_state_check_the",
+      "value": "无法确认 Linux 命令状态，请查询原任务；必要时重启 App，不要重复提交"
+    },
+    {
+      "name": "workspace_could_not_copy_try_again",
+      "value": "复制失败，请重试"
+    },
+    {
+      "name": "workspace_could_not_create_a_temporary_download_file_check",
+      "value": "无法创建下载临时文件，请检查手机剩余空间"
+    },
+    {
+      "name": "workspace_could_not_create_an_ssh_data_channel_close",
+      "value": "无法创建 SSH 数据通道，请关闭不使用的连接后重试"
+    },
+    {
+      "name": "workspace_could_not_create_an_ssh_session_up_to",
+      "value": "无法创建 SSH 会话，最多同时打开 16 个连接"
+    },
+    {
+      "name": "workspace_could_not_finish_remote_input",
+      "value": "无法结束远端输入"
+    },
+    {
+      "name": "workspace_could_not_load_the_font_using_the_system",
+      "value": "字体加载失败，暂时使用系统等宽字体。可在设置中重新选择。"
+    },
+    {
+      "name": "workspace_could_not_open_card_management_retry_or_touch",
+      "value": "暂时无法打开卡片管理，可以重试或长按桌面应用图标添加"
+    },
+    {
+      "name": "workspace_could_not_open_the_browser_copy_the_address",
+      "value": "无法打开浏览器，可复制地址后手动打开"
+    },
+    {
+      "name": "workspace_could_not_open_the_link_copy_it_and",
+      "value": "无法打开链接，可以复制后在浏览器中打开"
+    },
+    {
+      "name": "workspace_could_not_read_local_command_output",
+      "value": "本机命令输出读取失败"
+    },
+    {
+      "name": "workspace_could_not_read_local_linux_state_the_original",
+      "value": "本机 Linux 状态读取失败，原文件已保留"
+    },
+    {
+      "name": "workspace_could_not_read_local_linux_state_the_original_2",
+      "value": "本机 Linux 状态无法读取，原文件已保留"
+    },
+    {
+      "name": "workspace_could_not_read_remote_editor_settings",
+      "value": "远端编辑器配置无法读取"
+    },
+    {
+      "name": "workspace_could_not_read_ssh_data_reconnect",
+      "value": "SSH 数据读取失败，请重新连接"
+    },
+    {
+      "name": "workspace_could_not_read_the_workspace_try_again",
+      "value": "工作区读取失败，请重试"
+    },
+    {
+      "name": "workspace_could_not_resolve_the_working_directory",
+      "value": "工作目录解析失败"
+    },
+    {
+      "name": "workspace_could_not_save_app_appearance_try_again",
+      "value": "App 外观未能保存，请重试"
+    },
+    {
+      "name": "workspace_could_not_save_appearance_settings_try_again",
+      "value": "外观设置未能保存，请重试"
+    },
+    {
+      "name": "workspace_could_not_save_fingerprint_try_again",
+      "value": "指纹未能保存，请重试"
+    },
+    {
+      "name": "workspace_could_not_save_host_fingerprint_try_again",
+      "value": "主机指纹保存失败，请重试"
+    },
+    {
+      "name": "workspace_could_not_save_interface_scaling_your_preview_is",
+      "value": "界面缩放未能保存，当前预览已保留。"
+    },
+    {
+      "name": "workspace_could_not_save_the_confirmation_of_save_limitations",
+      "value": "保存限制确认未能写入"
+    },
+    {
+      "name": "workspace_could_not_save_the_font_size_your_preview",
+      "value": "字号未能保存，当前预览已保留。"
+    },
+    {
+      "name": "workspace_could_not_save_the_interface_font_size_try",
+      "value": "界面字号未能保存，请重试"
+    },
+    {
+      "name": "workspace_create",
+      "value": "创建"
+    },
+    {
+      "name": "workspace_credentials_are_temporarily_unavailable_retry_or_enter_them",
+      "value": "凭据列表暂时无法读取，可以重试或本次输入"
+    },
+    {
+      "name": "workspace_credentials_are_used_only_for_this_connection_and",
+      "value": "凭据仅用于本次连接，不写入本机配置。"
+    },
+    {
+      "name": "workspace_current_file_2",
+      "value": "当前文件"
+    },
+    {
+      "name": "workspace_current_turn",
+      "value": "本轮修改"
+    },
+    {
+      "name": "workspace_dark",
+      "value": "深色"
+    },
+    {
+      "name": "workspace_data_channels_cannot_be_reused",
+      "value": "数据通道不能重复使用"
+    },
+    {
+      "name": "workspace_delete_2",
+      "value": "删除"
+    },
+    {
+      "name": "workspace_delete_forwarding",
+      "value": "删除映射"
+    },
+    {
+      "name": "workspace_delete_rule_question",
+      "value": "删除“%1$s”？"
+    },
+    {
+      "name": "workspace_deleted_1_d_incomplete_2_d_3_s",
+      "value": "已删除 %1$d 个，%2$d 个未完成。\n%3$s"
+    },
+    {
+      "name": "workspace_deletion_incomplete",
+      "value": "删除未完成"
+    },
+    {
+      "name": "workspace_deletion_progress_was_not_saved_try_again",
+      "value": "删除进度未保存，请重试"
+    },
+    {
+      "name": "workspace_diff_scope",
+      "value": "Diff 查看范围"
+    },
+    {
+      "name": "workspace_direction",
+      "value": "映射方向"
+    },
+    {
+      "name": "workspace_disabled",
+      "value": "未开启"
+    },
+    {
+      "name": "workspace_discard_and_continue",
+      "value": "放弃并继续"
+    },
+    {
+      "name": "workspace_discard_changes",
+      "value": "放弃修改"
+    },
+    {
+      "name": "workspace_discard_draft",
+      "value": "放弃草稿"
+    },
+    {
+      "name": "workspace_discard_unsaved_forwarding_changes",
+      "value": "放弃未保存的映射？"
+    },
+    {
+      "name": "workspace_disconnect",
+      "value": "断开连接"
+    },
+    {
+      "name": "workspace_disconnect_and_close",
+      "value": "断开并关闭"
+    },
+    {
+      "name": "workspace_disconnected",
+      "value": "已断开"
+    },
+    {
+      "name": "workspace_disconnected_remote_tasks_can_resume_after_reconnecting",
+      "value": "连接已断开，远端任务可在重连后恢复"
+    },
+    {
+      "name": "workspace_dismiss_download_notification",
+      "value": "关闭下载提示"
+    },
+    {
+      "name": "workspace_do_not_include_ssh_in_the_address_the",
+      "value": "地址无需 ssh:// 前缀，地址和用户名不能包含空格"
+    },
+    {
+      "name": "workspace_do_not_include_ssh_in_the_address_the_2",
+      "value": "地址无需 ssh:// 前缀，主机地址和用户名不能包含空格"
+    },
+    {
+      "name": "workspace_done",
+      "value": "完成"
+    },
+    {
+      "name": "workspace_down_arrow_key",
+      "value": "向下方向键"
+    },
+    {
+      "name": "workspace_download",
+      "value": "下载"
+    },
+    {
+      "name": "workspace_download_cancelled",
+      "value": "下载已取消"
+    },
+    {
+      "name": "workspace_download_cancelled_temporary_files_removed",
+      "value": "下载已取消，临时文件已清理"
+    },
+    {
+      "name": "workspace_download_complete_choose_where_to_save_it",
+      "value": "接收完成，请选择保存位置"
+    },
+    {
+      "name": "workspace_download_failed_try_again",
+      "value": "下载失败，请重试"
+    },
+    {
+      "name": "workspace_download_the_full_file_to_phone",
+      "value": "下载完整文件到手机"
+    },
+    {
+      "name": "workspace_downloading_the_linux_base_environment",
+      "value": "正在下载 Linux 基础环境"
+    },
+    {
+      "name": "workspace_downloading_the_linux_kernel",
+      "value": "正在下载 Linux 内核"
+    },
+    {
+      "name": "workspace_drafts_are_kept_only_for_this_app_session",
+      "value": "草稿仅保留本次运行；退出前请保存。"
+    },
+    {
+      "name": "workspace_drag_to_resize_continue_dragging_right_to_collapse",
+      "value": "拖动调整宽度，继续向右拖可收起工具区"
+    },
+    {
+      "name": "workspace_duplicate_port_forwarding_id",
+      "value": "端口映射 ID 重复"
+    },
+    {
+      "name": "workspace_e_g_3000",
+      "value": "例如：3000"
+    },
+    {
+      "name": "workspace_e_g_development_server",
+      "value": "例如：开发服务"
+    },
+    {
+      "name": "workspace_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "workspace_edit_file_content",
+      "value": "编辑文件内容"
+    },
+    {
+      "name": "workspace_edit_forwarding",
+      "value": "编辑映射"
+    },
+    {
+      "name": "workspace_eight_editors_are_open_finish_editing_another_file",
+      "value": "已打开 8 个编辑页，请先完成其他文件的编辑"
+    },
+    {
+      "name": "workspace_empty_file",
+      "value": "空文件"
+    },
+    {
+      "name": "workspace_enabled_for_the_next_input",
+      "value": "已开启，作用于下一次输入"
+    },
+    {
+      "name": "workspace_enter_a_file_name_without_path_separators",
+      "value": "请输入不含路径分隔符的文件名"
+    },
+    {
+      "name": "workspace_enter_a_name_from_1_to_80_characters",
+      "value": "名称请输入 1–80 个字符"
+    },
+    {
+      "name": "workspace_enter_a_name_host_address_and_username",
+      "value": "请填写名称、主机地址和用户名"
+    },
+    {
+      "name": "workspace_enter_a_target_hostname_or_ip_address_without",
+      "value": "目标地址请输入主机名或 IP，不含协议和路径"
+    },
+    {
+      "name": "workspace_enter_a_valid_1_s",
+      "value": "请输入有效的%1$s"
+    },
+    {
+      "name": "workspace_enter_a_whole_number_from_1_to_65535",
+      "value": "请输入 1–65535 之间的整数"
+    },
+    {
+      "name": "workspace_enter_a_whole_number_port_from_1_to",
+      "value": "端口请输入 1–65535 之间的整数"
+    },
+    {
+      "name": "workspace_enter_for_this_connection",
+      "value": "本次输入"
+    },
+    {
+      "name": "workspace_enter_search_text",
+      "value": "请输入搜索文字"
+    },
+    {
+      "name": "workspace_enter_the_host_address_and_login_username",
+      "value": "请填写主机地址和登录用户名"
+    },
+    {
+      "name": "workspace_entry_accessibility",
+      "value": "%1$s：%2$s"
+    },
+    {
+      "name": "workspace_escape_key",
+      "value": "Escape 键"
+    },
+    {
+      "name": "workspace_establishing_ssh_connection",
+      "value": "正在建立 SSH 连接"
+    },
+    {
+      "name": "workspace_exit_full_screen",
+      "value": "退出全屏"
+    },
+    {
+      "name": "workspace_expand",
+      "value": "展开"
+    },
+    {
+      "name": "workspace_expand_tool_tab_bar",
+      "value": "展开工具标签栏"
+    },
+    {
+      "name": "workspace_export",
+      "value": "导出"
+    },
+    {
+      "name": "workspace_export_did_not_finish_try_again_the_destination",
+      "value": "导出未完成，请重试；目标位置可能保留不完整文件"
+    },
+    {
+      "name": "workspace_export_incomplete",
+      "value": "导出不完整"
+    },
+    {
+      "name": "workspace_export_the_full_file",
+      "value": "导出完整文件"
+    },
+    {
+      "name": "workspace_failed",
+      "value": "失败"
+    },
+    {
+      "name": "workspace_file_browser",
+      "value": "文件浏览"
+    },
+    {
+      "name": "workspace_file_changes",
+      "value": "文件改动"
+    },
+    {
+      "name": "workspace_file_content",
+      "value": "文件内容"
+    },
+    {
+      "name": "workspace_file_content_utf_8",
+      "value": "文件内容 · UTF-8"
+    },
+    {
+      "name": "workspace_file_count",
+      "value": "文件数：%1$d"
+    },
+    {
+      "name": "workspace_file_does_not_exist",
+      "value": "文件不存在"
+    },
+    {
+      "name": "workspace_file_download_did_not_finish_successfully_try_again",
+      "value": "文件下载未正常完成，请重试"
+    },
+    {
+      "name": "workspace_file_draft",
+      "value": "文件 ↔ 草稿"
+    },
+    {
+      "name": "workspace_file_editing_cancelled",
+      "value": "文件编辑已取消"
+    },
+    {
+      "name": "workspace_file_editing_cancelled_verify_the_remote_file",
+      "value": "文件编辑已取消，请核对远端"
+    },
+    {
+      "name": "workspace_file_editing_connection_cancelled",
+      "value": "文件编辑连接已取消"
+    },
+    {
+      "name": "workspace_file_name",
+      "value": "文件名称"
+    },
+    {
+      "name": "workspace_file_or_folder_does_not_exist_1_s",
+      "value": "文件或目录不存在：%1$s"
+    },
+    {
+      "name": "workspace_file_tree",
+      "value": "文件树"
+    },
+    {
+      "name": "workspace_file_verification_failed",
+      "value": "；核对文件失败："
+    },
+    {
+      "name": "workspace_file_write_is_incomplete",
+      "value": "文件写入不完整"
+    },
+    {
+      "name": "workspace_files_2",
+      "value": "文件"
+    },
+    {
+      "name": "workspace_files_imported_1_d_2_s",
+      "value": "已导入 %1$d 个文件。%2$s"
+    },
+    {
+      "name": "workspace_filter_commit_branches",
+      "value": "筛选提交分支"
+    },
+    {
+      "name": "workspace_filter_this_folder",
+      "value": "筛选当前目录"
+    },
+    {
+      "name": "workspace_first_connection_verify_this_host_s_fingerprint",
+      "value": "首次连接，请核对这台机器的主机指纹。"
+    },
+    {
+      "name": "workspace_folder_2",
+      "value": "目录"
+    },
+    {
+      "name": "workspace_folder_name",
+      "value": "文件夹名称"
+    },
+    {
+      "name": "workspace_follow_system",
+      "value": "跟随系统"
+    },
+    {
+      "name": "workspace_font",
+      "value": "字体"
+    },
+    {
+      "name": "workspace_font_size_value",
+      "value": "字号 %1$d"
+    },
+    {
+      "name": "workspace_forwarded_ports",
+      "value": "转发端口"
+    },
+    {
+      "name": "workspace_forwarding_address",
+      "value": "转发地址"
+    },
+    {
+      "name": "workspace_forwarding_address_copied",
+      "value": "转发地址已复制"
+    },
+    {
+      "name": "workspace_forwarding_is_shared_by_sessions_on_this_host",
+      "value": "映射由当前机器共享；切换会话不停止，断网或重启 App 后需手动启动。"
+    },
+    {
+      "name": "workspace_forwarding_rule_does_not_exist",
+      "value": "映射不存在"
+    },
+    {
+      "name": "workspace_forwarding_started",
+      "value": "映射已启动"
+    },
+    {
+      "name": "workspace_full_file",
+      "value": "完整文件"
+    },
+    {
+      "name": "workspace_git_commits_are_changing_refresh_and_try_again",
+      "value": "Git 提交正在变化，请稍后刷新重试"
+    },
+    {
+      "name": "workspace_git_graph",
+      "value": "Git 图"
+    },
+    {
+      "name": "workspace_git_history_is_incomplete_try_again",
+      "value": "Git 历史读取不完整，请重试"
+    },
+    {
+      "name": "workspace_got_it",
+      "value": "知道了"
+    },
+    {
+      "name": "workspace_green",
+      "value": "绿色"
+    },
+    {
+      "name": "workspace_hide_dotfiles",
+      "value": "隐藏点文件"
+    },
+    {
+      "name": "workspace_hide_f1_f12_function_keys",
+      "value": "收起 F1 到 F12 功能键"
+    },
+    {
+      "name": "workspace_hide_terminal_helper_keys",
+      "value": "隐藏终端辅助按键"
+    },
+    {
+      "name": "workspace_hide_tool_tab_bar",
+      "value": "隐藏工具标签栏"
+    },
+    {
+      "name": "workspace_home_screen_card_added",
+      "value": "桌面卡片已添加"
+    },
+    {
+      "name": "workspace_home_screen_preview",
+      "value": "桌面预览"
+    },
+    {
+      "name": "workspace_host_connection_settings_changed_start_again",
+      "value": "机器连接信息已变化，请重新启动"
+    },
+    {
+      "name": "workspace_host_fingerprint_confirmation_not_submitted_try_again",
+      "value": "主机指纹确认未提交，请重试"
+    },
+    {
+      "name": "workspace_host_fingerprint_confirmed",
+      "value": "主机指纹已确认"
+    },
+    {
+      "name": "workspace_host_fingerprint_records_are_corrupted_check_app_storage",
+      "value": "主机指纹记录损坏，请检查应用存储"
+    },
+    {
+      "name": "workspace_how_cards_update",
+      "value": "卡片如何更新"
+    },
+    {
+      "name": "workspace_image",
+      "value": "图片"
+    },
+    {
+      "name": "workspace_image_recognition_supports_png_jpeg_webp_and_gif",
+      "value": "图片识别支持 PNG、JPEG、WebP、GIF，每张不超过 20 MB"
+    },
+    {
+      "name": "workspace_images_in_one_message_cannot_exceed_32_mb",
+      "value": "每条消息的图片合计不能超过 32 MB，请减少图片后发送"
+    },
+    {
+      "name": "workspace_import",
+      "value": "导入"
+    },
+    {
+      "name": "workspace_import_generate_or_manage_credentials",
+      "value": "导入、生成或管理凭据"
+    },
+    {
+      "name": "workspace_inactive_terminal_label",
+      "value": "%1$s，点击切换，长按打开快捷键"
+    },
+    {
+      "name": "workspace_incomplete_remote_response",
+      "value": "远端响应不完整"
+    },
+    {
+      "name": "workspace_interface_font_range",
+      "value": "界面文字大小，%1$d 到 %2$d"
+    },
+    {
+      "name": "workspace_interface_scale",
+      "value": "界面缩放"
+    },
+    {
+      "name": "workspace_interface_scale_percent",
+      "value": "界面缩放 %1$d%%"
+    },
+    {
+      "name": "workspace_interface_scaling_is_not_currently_supported_by_this",
+      "value": "当前系统或窗口暂不支持整体缩放。"
+    },
+    {
+      "name": "workspace_interface_scaling_is_temporarily_unavailable_try_again_in",
+      "value": "界面缩放暂时无法调整，请在外观设置中重试。"
+    },
+    {
+      "name": "workspace_interface_text_size",
+      "value": "界面文字大小"
+    },
+    {
+      "name": "workspace_interrupt_ctrl_c",
+      "value": "中断 Ctrl+C"
+    },
+    {
+      "name": "workspace_invalid_branch",
+      "value": "无效的分支"
+    },
+    {
+      "name": "workspace_invalid_commit_id",
+      "value": "无效的提交 ID"
+    },
+    {
+      "name": "workspace_invalid_connection_draft_enter_the_details_again",
+      "value": "连接草稿无效，请重新填写"
+    },
+    {
+      "name": "workspace_invalid_download_path_refresh_the_folder_and_try",
+      "value": "下载路径无效，请刷新目录后重试"
+    },
+    {
+      "name": "workspace_invalid_file_path",
+      "value": "文件路径无效"
+    },
+    {
+      "name": "workspace_invalid_file_revision_reload_the_file",
+      "value": "文件版本无效，请重新读取"
+    },
+    {
+      "name": "workspace_invalid_host_fingerprint",
+      "value": "无效的主机指纹"
+    },
+    {
+      "name": "workspace_invalid_listening_address",
+      "value": "监听地址无效"
+    },
+    {
+      "name": "workspace_invalid_local_command",
+      "value": "本机命令无效"
+    },
+    {
+      "name": "workspace_invalid_local_command_state",
+      "value": "本机命令状态无效"
+    },
+    {
+      "name": "workspace_invalid_local_task_id",
+      "value": "本机任务 ID 无效"
+    },
+    {
+      "name": "workspace_invalid_local_terminal",
+      "value": "无效的本机终端"
+    },
+    {
+      "name": "workspace_invalid_output_pagination_parameters",
+      "value": "输出分页参数无效"
+    },
+    {
+      "name": "workspace_invalid_port_forwarding_configuration_format",
+      "value": "端口映射配置格式无效"
+    },
+    {
+      "name": "workspace_invalid_relative_file_path",
+      "value": "无效的相对文件路径"
+    },
+    {
+      "name": "workspace_invalid_relative_path",
+      "value": "无效的相对路径"
+    },
+    {
+      "name": "workspace_invalid_remote_data_format_reload",
+      "value": "远端数据格式错误，请重新加载"
+    },
+    {
+      "name": "workspace_invalid_remote_directory",
+      "value": "无效的远端目录"
+    },
+    {
+      "name": "workspace_invalid_resume_offset",
+      "value": "续传位置无效"
+    },
+    {
+      "name": "workspace_invalid_sftp_editing_response_verify_the_remote_file",
+      "value": "SFTP 编辑响应无效，请核对远端"
+    },
+    {
+      "name": "workspace_invalid_terminal_dimensions",
+      "value": "无效的终端尺寸"
+    },
+    {
+      "name": "workspace_invalid_terminal_identifier",
+      "value": "无效的终端标识"
+    },
+    {
+      "name": "workspace_invalid_terminal_identifier_2",
+      "value": "终端标识无效"
+    },
+    {
+      "name": "workspace_invalid_terminal_number",
+      "value": "无效的终端编号"
+    },
+    {
+      "name": "workspace_keep_editing",
+      "value": "继续编辑"
+    },
+    {
+      "name": "workspace_keep_terminal",
+      "value": "保留终端"
+    },
+    {
+      "name": "workspace_key_accessibility",
+      "value": "%1$s 键"
+    },
+    {
+      "name": "workspace_large_file_previewing_only_the_first_64_kib",
+      "value": "大文件：仅预览前 64 KiB / 4,000 行，完整文件保留在工作区"
+    },
+    {
+      "name": "workspace_left_arrow_key",
+      "value": "向左方向键"
+    },
+    {
+      "name": "workspace_light",
+      "value": "浅色"
+    },
+    {
+      "name": "workspace_link_copied",
+      "value": "链接已复制"
+    },
+    {
+      "name": "workspace_linux_control_command_did_not_respond_in_time",
+      "value": "Linux 控制命令未及时返回，请查询原任务"
+    },
+    {
+      "name": "workspace_linux_control_output_exceeds_the_limit",
+      "value": "Linux 控制输出超过限制"
+    },
+    {
+      "name": "workspace_linux_control_request_failed",
+      "value": "Linux 控制请求失败"
+    },
+    {
+      "name": "workspace_linux_did_not_accept_the_command",
+      "value": "Linux 未接受命令"
+    },
+    {
+      "name": "workspace_linux_did_not_return_a_command_process",
+      "value": "Linux 未返回命令进程"
+    },
+    {
+      "name": "workspace_linux_failed_to_start_restart_the_app_and",
+      "value": "Linux 启动失败，请重启 App 并检查本机 Linux 启动日志"
+    },
+    {
+      "name": "workspace_linux_has_no_record_of_this_command_the",
+      "value": "Linux 中没有此命令记录；原命令不会自动重跑"
+    },
+    {
+      "name": "workspace_linux_stopped_restart_agentgo_and_try_again_workspace",
+      "value": "Linux 已停止，请重启 AgentGo 后重试；工作文件保留"
+    },
+    {
+      "name": "workspace_linux_stopped_restart_the_app_workspace_files_are",
+      "value": "Linux 已停止，请重启 App；工作文件保留"
+    },
+    {
+      "name": "workspace_linux_workspace_mount_failed_phone_files_are_unchanged",
+      "value": "Linux 工作区挂载失败，手机文件保持不变"
+    },
+    {
+      "name": "workspace_list_order_matches_the_app_tap_a_card",
+      "value": "列表顺序与 App 一致。点击卡片可打开会话，右上角可刷新状态；连接中断或 App 结束后，打开会话继续同步。"
+    },
+    {
+      "name": "workspace_listen_on_0_0_0_0_to_allow",
+      "value": "监听 0.0.0.0，其他设备可以访问。"
+    },
+    {
+      "name": "workspace_live_preview",
+      "value": "实时预览"
+    },
+    {
+      "name": "workspace_load_earlier_commits",
+      "value": "加载更早的提交"
+    },
+    {
+      "name": "workspace_load_more_files",
+      "value": "加载更多文件"
+    },
+    {
+      "name": "workspace_loading",
+      "value": "正在读取…"
+    },
+    {
+      "name": "workspace_local_access_remote_from_phone",
+      "value": "本地 · 手机访问远程"
+    },
+    {
+      "name": "workspace_local_commands_are_still_running_in_this_session",
+      "value": "此会话还有本机命令，请先等待完成或停止"
+    },
+    {
+      "name": "workspace_local_execution_is_paused_return_to_the_app",
+      "value": "本机执行已暂停，请返回 App 后继续"
+    },
+    {
+      "name": "workspace_local_file_write_failed_check_available_storage_and",
+      "value": "本地文件写入失败，请检查剩余空间和保存权限"
+    },
+    {
+      "name": "workspace_local_file_write_is_incomplete",
+      "value": "本地文件写入不完整"
+    },
+    {
+      "name": "workspace_local_linux",
+      "value": "本机 Linux"
+    },
+    {
+      "name": "workspace_local_linux_is_not_ready",
+      "value": "本机 Linux 尚未就绪"
+    },
+    {
+      "name": "workspace_local_linux_is_paused_return_to_the_app",
+      "value": "本机 Linux 已暂停，请返回 App 并启用插件后继续"
+    },
+    {
+      "name": "workspace_local_linux_paused",
+      "value": "本机 Linux 已暂停"
+    },
+    {
+      "name": "workspace_local_linux_startup_did_not_finish_try_again",
+      "value": "本机 Linux 启动未完成，请重试；已下载的环境保留"
+    },
+    {
+      "name": "workspace_local_task_not_found_in_the_current_session",
+      "value": "找不到当前会话的本机任务"
+    },
+    {
+      "name": "workspace_local_terminal_could_not_start",
+      "value": "本机终端未能启动"
+    },
+    {
+      "name": "workspace_local_terminal_startup_not_confirmed_close_it_and",
+      "value": "本机终端启动未确认，请关闭后重试"
+    },
+    {
+      "name": "workspace_manage_credentials",
+      "value": "管理凭据"
+    },
+    {
+      "name": "workspace_merge_commit_changes_relative_to_the_first_parent",
+      "value": "合并提交 · 改动相对于第一个父提交"
+    },
+    {
+      "name": "workspace_missing_download_file_receiver",
+      "value": "缺少下载文件接收器"
+    },
+    {
+      "name": "workspace_missing_file_revision_reload_the_file",
+      "value": "缺少文件版本，请重新读取"
+    },
+    {
+      "name": "workspace_modifier_key_accessibility",
+      "value": "%1$s 组合键，%2$s"
+    },
+    {
+      "name": "workspace_more_file_editing_actions",
+      "value": "文件编辑更多操作"
+    },
+    {
+      "name": "workspace_multiple_matches_found_provide_more_context",
+      "value": "匹配不唯一，请提供更多上下文"
+    },
+    {
+      "name": "workspace_n_n_large_diff_previewing_only_the_first",
+      "value": "\n\n[差异较大，仅预览前 4,000 行 / 256 KB]"
+    },
+    {
+      "name": "workspace_n_n_large_diff_showing_only_the_first",
+      "value": "\n\n[Diff 较大，仅显示前 4,000 行 / 256 KB；完整改动保留在工作区]"
+    },
+    {
+      "name": "workspace_name_optional",
+      "value": "名称（可选）"
+    },
+    {
+      "name": "workspace_native_atomic_replacement_not_confirmed_posix_rename_openssh_com",
+      "value": "原子替换未确认：需要 posix-rename@openssh.com；不会退回截断写入"
+    },
+    {
+      "name": "workspace_native_authenticating",
+      "value": "正在认证"
+    },
+    {
+      "name": "workspace_native_authentication_failed_check_the_username_credentials_and_authentication",
+      "value": "认证失败，请检查用户名、凭据或服务器允许的认证方式"
+    },
+    {
+      "name": "workspace_native_awaiting_authentication",
+      "value": "等待身份认证"
+    },
+    {
+      "name": "workspace_native_binary_files_and_files_containing_control_characters_cannot",
+      "value": "不能编辑二进制或含控制字符的文件"
+    },
+    {
+      "name": "workspace_native_confirm_the_remote_host_s_fingerprint",
+      "value": "请确认远程机器的主机指纹"
+    },
+    {
+      "name": "workspace_native_connected",
+      "value": "已连接"
+    },
+    {
+      "name": "workspace_native_connection_cancelled",
+      "value": "连接已取消"
+    },
+    {
+      "name": "workspace_native_connection_failed_or_timed_out_check_the_address",
+      "value": "连接失败或超时，请检查地址、端口和网络"
+    },
+    {
+      "name": "workspace_native_connection_interrupted_during_authentication_reconnect",
+      "value": "认证时连接中断，请重新连接"
+    },
+    {
+      "name": "workspace_native_connection_interrupted_or_timed_out_during_authentication_reconnect",
+      "value": "认证时连接中断或超时，请重新连接"
+    },
+    {
+      "name": "workspace_native_could_not_calculate_host_fingerprint",
+      "value": "无法计算主机指纹"
+    },
+    {
+      "name": "workspace_native_could_not_calculate_the_file_checksum",
+      "value": "无法计算文件校验值"
+    },
+    {
+      "name": "workspace_native_could_not_check_the_resume_file_prepare_the",
+      "value": "无法检查续传文件，请重新准备运行包"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_download_file_state",
+      "value": "无法确认下载文件状态"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_resume_file_state",
+      "value": "无法确认续传文件状态"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_temporary_file_attributes",
+      "value": "无法确认临时文件属性"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_the_file_was_closed",
+      "value": "无法确认文件关闭"
+    },
+    {
+      "name": "workspace_native_could_not_confirm_the_temporary_write",
+      "value": "无法确认临时写入"
+    },
+    {
+      "name": "workspace_native_could_not_create_a_secure_temporary_file_name",
+      "value": "无法创建安全临时文件名"
+    },
+    {
+      "name": "workspace_native_could_not_create_listening_port",
+      "value": "无法创建监听端口"
+    },
+    {
+      "name": "workspace_native_could_not_create_ssh_session",
+      "value": "SSH 会话创建失败"
+    },
+    {
+      "name": "workspace_native_could_not_finish_data_channel_input",
+      "value": "无法完成数据通道输入"
+    },
+    {
+      "name": "workspace_native_could_not_finish_file_download",
+      "value": "无法完成文件下载"
+    },
+    {
+      "name": "workspace_native_could_not_finish_file_transfer",
+      "value": "无法完成文件传输"
+    },
+    {
+      "name": "workspace_native_could_not_finish_writing_the_uploaded_file",
+      "value": "无法完成上传文件写入"
+    },
+    {
+      "name": "workspace_native_could_not_listen_on_this_port_check_the",
+      "value": "无法监听此端口，请检查端口和权限"
+    },
+    {
+      "name": "workspace_native_could_not_open_the_download_file_check_read",
+      "value": "无法打开下载文件：请检查读取权限"
+    },
+    {
+      "name": "workspace_native_could_not_open_the_sftp_file_check_permissions",
+      "value": "无法打开 SFTP 文件，请检查权限"
+    },
+    {
+      "name": "workspace_native_could_not_open_the_temporary_upload_file_check",
+      "value": "无法打开上传临时文件：请检查目录、权限及文件状态"
+    },
+    {
+      "name": "workspace_native_could_not_preserve_original_regular_permissions_or_group",
+      "value": "无法保持原有普通权限或所属组"
+    },
+    {
+      "name": "workspace_native_could_not_preserve_ownership_or_private_temporary_permissions",
+      "value": "无法保持文件所有者或私有临时权限，拒绝保存"
+    },
+    {
+      "name": "workspace_native_could_not_read_file_attributes_check_the_path",
+      "value": "无法读取文件属性，请检查路径和权限"
+    },
+    {
+      "name": "workspace_native_could_not_read_the_download_file_check_the",
+      "value": "无法读取下载文件：请检查路径和权限"
+    },
+    {
+      "name": "workspace_native_could_not_resolve_host_address",
+      "value": "无法解析主机地址"
+    },
+    {
+      "name": "workspace_native_could_not_resolve_sftp_path",
+      "value": "无法解析 SFTP 路径"
+    },
+    {
+      "name": "workspace_native_could_not_resolve_the_phone_side_target_address",
+      "value": "无法解析手机侧目标地址"
+    },
+    {
+      "name": "workspace_native_could_not_update_terminal_dimensions",
+      "value": "终端尺寸更新失败"
+    },
+    {
+      "name": "workspace_native_could_not_verify_download_file_state",
+      "value": "无法验证下载文件状态"
+    },
+    {
+      "name": "workspace_native_could_not_verify_file_attributes",
+      "value": "无法核对文件属性"
+    },
+    {
+      "name": "workspace_native_could_not_verify_file_state",
+      "value": "无法核对文件状态"
+    },
+    {
+      "name": "workspace_native_cr_only_line_endings_are_not_supported",
+      "value": "不支持单独 CR 换行"
+    },
+    {
+      "name": "workspace_native_data_channel_connected",
+      "value": "数据通道已连接"
+    },
+    {
+      "name": "workspace_native_data_channel_read_failed",
+      "value": "数据通道读取失败"
+    },
+    {
+      "name": "workspace_native_data_channel_write_failed",
+      "value": "数据通道写入失败"
+    },
+    {
+      "name": "workspace_native_data_channel_write_timed_out",
+      "value": "数据通道写入超时"
+    },
+    {
+      "name": "workspace_native_disconnected",
+      "value": "已断开"
+    },
+    {
+      "name": "workspace_native_downloading_file",
+      "value": "正在下载文件"
+    },
+    {
+      "name": "workspace_native_ed25519_and_rsa_private_keys_are_supported",
+      "value": "第一版支持 Ed25519 和 RSA 私钥"
+    },
+    {
+      "name": "workspace_native_edit_request_is_too_large",
+      "value": "编辑请求过大"
+    },
+    {
+      "name": "workspace_native_edit_request_timed_out",
+      "value": "编辑请求超时"
+    },
+    {
+      "name": "workspace_native_edited_content_must_be_utf_8_lf_text",
+      "value": "编辑内容必须是无 BOM 的 UTF-8 / LF 文本"
+    },
+    {
+      "name": "workspace_native_editing_cancelled",
+      "value": "编辑已取消"
+    },
+    {
+      "name": "workspace_native_establishing_ssh_connection",
+      "value": "正在建立 SSH 连接"
+    },
+    {
+      "name": "workspace_native_file_download_failed_the_connection_may_have_been",
+      "value": "文件下载失败，连接可能已中断"
+    },
+    {
+      "name": "workspace_native_file_exceeds_64_kib",
+      "value": "文件超过 64 KiB"
+    },
+    {
+      "name": "workspace_native_file_path_is_too_long",
+      "value": "文件路径过长"
+    },
+    {
+      "name": "workspace_native_file_read",
+      "value": "文件已读取"
+    },
+    {
+      "name": "workspace_native_file_read_interrupted",
+      "value": "文件读取中断"
+    },
+    {
+      "name": "workspace_native_file_received",
+      "value": "文件接收完成"
+    },
+    {
+      "name": "workspace_native_file_saved_and_verified",
+      "value": "文件已保存并核对"
+    },
+    {
+      "name": "workspace_native_file_size_changed_during_download_try_again",
+      "value": "下载期间文件大小已变化，请重试"
+    },
+    {
+      "name": "workspace_native_file_transfer_connection_is_not_responding",
+      "value": "文件传输连接未响应"
+    },
+    {
+      "name": "workspace_native_folder_attributes_changed_read_the_file_again",
+      "value": "目录属性已变化，请重新读取"
+    },
+    {
+      "name": "workspace_native_forwarding_connection_write_interrupted_restart_forwarding",
+      "value": "转发连接写入中断，请重新启动映射"
+    },
+    {
+      "name": "workspace_native_forwarding_started",
+      "value": "映射已启动"
+    },
+    {
+      "name": "workspace_native_incomplete_edit_path",
+      "value": "编辑路径不完整"
+    },
+    {
+      "name": "workspace_native_incomplete_edit_request",
+      "value": "编辑请求不完整"
+    },
+    {
+      "name": "workspace_native_invalid_download_path",
+      "value": "下载路径无效"
+    },
+    {
+      "name": "workspace_native_invalid_edit_path_or_content",
+      "value": "编辑路径或内容无效"
+    },
+    {
+      "name": "workspace_native_invalid_edit_revision_or_path",
+      "value": "编辑版本或路径无效"
+    },
+    {
+      "name": "workspace_native_invalid_port_forwarding_parameters",
+      "value": "端口映射参数无效"
+    },
+    {
+      "name": "workspace_native_invalid_private_key_format_or_incorrect_passphrase",
+      "value": "私钥格式无效或口令不正确"
+    },
+    {
+      "name": "workspace_native_invalid_relative_file_path",
+      "value": "无效的相对文件路径"
+    },
+    {
+      "name": "workspace_native_invalid_upload_path_or_permissions",
+      "value": "上传路径或权限无效"
+    },
+    {
+      "name": "workspace_native_invalid_working_directory_for_editing",
+      "value": "编辑工作目录无效"
+    },
+    {
+      "name": "workspace_native_key_generation_failed",
+      "value": "密钥生成失败"
+    },
+    {
+      "name": "workspace_native_mixed_lf_crlf_line_endings_are_not_supported",
+      "value": "不支持混合 LF / CRLF 换行"
+    },
+    {
+      "name": "workspace_native_network_connection_interrupted",
+      "value": "网络连接已中断"
+    },
+    {
+      "name": "workspace_native_only_complete_text_files_up_to_4_000",
+      "value": "仅支持不超过 4,000 行的完整文本文件"
+    },
+    {
+      "name": "workspace_native_only_complete_text_files_up_to_64_kib",
+      "value": "仅支持不超过 64 KiB 的完整文本文件"
+    },
+    {
+      "name": "workspace_native_only_regular_files_can_be_downloaded_folders_and",
+      "value": "仅支持下载普通文件，不支持目录或特殊设备"
+    },
+    {
+      "name": "workspace_native_only_regular_files_with_complete_attributes_can_be",
+      "value": "仅支持提供完整普通属性的文件，不编辑符号链接、目录或设备"
+    },
+    {
+      "name": "workspace_native_only_valid_utf_8_text_is_supported",
+      "value": "仅支持有效 UTF-8 文本"
+    },
+    {
+      "name": "workspace_native_phone_side_target_connection_failed_check_the_address",
+      "value": "手机侧目标连接失败，请检查目标地址和服务"
+    },
+    {
+      "name": "workspace_native_preparing_sftp_file_editing",
+      "value": "正在准备 SFTP 文件编辑"
+    },
+    {
+      "name": "workspace_native_remote_changes_detected_before_saving_verify_the_file",
+      "value": "保存前检测到远端改动，请核对；未替换原文件"
+    },
+    {
+      "name": "workspace_native_remote_command_close_timed_out",
+      "value": "远端命令关闭超时"
+    },
+    {
+      "name": "workspace_native_remote_command_exit_status_unavailable",
+      "value": "远端命令退出状态不可用"
+    },
+    {
+      "name": "workspace_native_remote_command_exited",
+      "value": "远端命令已退出"
+    },
+    {
+      "name": "workspace_native_remote_content_differs_after_saving_verify_the_file",
+      "value": "保存后远端内容不同，请核对；不要盲目重试"
+    },
+    {
+      "name": "workspace_native_remote_content_or_regular_attributes_changed_verify_and",
+      "value": "远端内容或普通属性已变化，请核对后重新读取"
+    },
+    {
+      "name": "workspace_native_remote_data_channel_is_not_responding",
+      "value": "远端数据通道未响应"
+    },
+    {
+      "name": "workspace_native_remote_listener_failed_the_port_is_in_use",
+      "value": "远程监听失败：端口被占用，或服务器未允许 TCP 转发"
+    },
+    {
+      "name": "workspace_native_remote_shell_exited",
+      "value": "远程 Shell 已退出"
+    },
+    {
+      "name": "workspace_native_resume_file_size_changed_check_upload_progress_again",
+      "value": "续传文件大小已变化，请重新检查上传进度"
+    },
+    {
+      "name": "workspace_native_resume_file_type_or_permissions_changed_prepare_the",
+      "value": "续传文件类型或权限已变化，请重新准备运行包"
+    },
+    {
+      "name": "workspace_native_runtime_package_upload_failed_storage_may_be_full",
+      "value": "运行包上传失败，可能是空间不足或连接中断"
+    },
+    {
+      "name": "workspace_native_runtime_package_upload_timed_out",
+      "value": "运行包上传超时"
+    },
+    {
+      "name": "workspace_native_runtime_package_uploaded",
+      "value": "运行包已上传"
+    },
+    {
+      "name": "workspace_native_ssh_forwarding_connection_interrupted_restart_forwarding",
+      "value": "SSH 转发连接已中断，请重新启动映射"
+    },
+    {
+      "name": "workspace_native_ssh_forwarding_connection_is_not_responding",
+      "value": "SSH 转发连接未响应"
+    },
+    {
+      "name": "workspace_native_ssh_forwarding_disconnected_restart_forwarding",
+      "value": "SSH 转发连接已断开，请重新启动映射"
+    },
+    {
+      "name": "workspace_native_ssh_handshake_failed_the_server_may_be_incompatible",
+      "value": "SSH 握手失败，服务器可能不兼容"
+    },
+    {
+      "name": "workspace_native_ssh_initialization_failed",
+      "value": "SSH 初始化失败"
+    },
+    {
+      "name": "workspace_native_ssh_operation_timed_out_try_again",
+      "value": "SSH 操作超时，请重试"
+    },
+    {
+      "name": "workspace_native_target_connection_failed_check_the_target_service_or",
+      "value": "目标连接失败，请检查目标服务或服务器转发权限"
+    },
+    {
+      "name": "workspace_native_temporary_agentgo_edit_files_may_remain",
+      "value": "；可能残留 .agentgo-edit-* 临时文件"
+    },
+    {
+      "name": "workspace_native_temporary_file_cleanup_failed",
+      "value": "临时清理失败"
+    },
+    {
+      "name": "workspace_native_temporary_file_content_verification_failed_the_original_file",
+      "value": "临时文件内容校验失败，未替换原文件"
+    },
+    {
+      "name": "workspace_native_temporary_file_size_or_regular_attributes_do_not",
+      "value": "临时文件大小或普通属性不匹配"
+    },
+    {
+      "name": "workspace_native_temporary_file_write_failed",
+      "value": "临时文件写入失败"
+    },
+    {
+      "name": "workspace_native_terminal_connection_interrupted",
+      "value": "终端连接已中断"
+    },
+    {
+      "name": "workspace_native_terminal_write_failed_the_connection_may_have_closed",
+      "value": "终端写入失败，连接可能已断开"
+    },
+    {
+      "name": "workspace_native_text_exceeds_64_kib",
+      "value": "文本超过 64 KiB"
+    },
+    {
+      "name": "workspace_native_the_file_changed_during_download_or_the_read",
+      "value": "下载期间文件已变化或读取不完整，请重试"
+    },
+    {
+      "name": "workspace_native_the_file_changed_read_it_again",
+      "value": "文件已变化，请重新读取"
+    },
+    {
+      "name": "workspace_native_the_file_changed_while_being_read_read_it",
+      "value": "读取期间文件已变化，请重新读取"
+    },
+    {
+      "name": "workspace_native_the_file_has_special_permissions_or_extended_attributes",
+      "value": "文件包含特殊权限或扩展属性，保持只读"
+    },
+    {
+      "name": "workspace_native_the_file_is_read_only_and_was_not",
+      "value": "文件为只读，未保存"
+    },
+    {
+      "name": "workspace_native_the_file_is_too_large_to_handle_safely",
+      "value": "文件过大，无法安全处理"
+    },
+    {
+      "name": "workspace_native_the_file_path_contains_symbolic_links_and_remains",
+      "value": "文件路径包含符号链接，保持只读"
+    },
+    {
+      "name": "workspace_native_the_folder_contains_symbolic_links_or_has_changed",
+      "value": "目录包含符号链接或已经变化，拒绝写入"
+    },
+    {
+      "name": "workspace_native_the_listening_port_is_in_use_choose_another",
+      "value": "监听端口已被占用，请更换端口"
+    },
+    {
+      "name": "workspace_native_the_remote_host_is_not_responding_reconnect",
+      "value": "远程机器未响应，请重新连接"
+    },
+    {
+      "name": "workspace_native_the_remote_host_refused_the_data_channel_command",
+      "value": "远端拒绝执行数据通道命令"
+    },
+    {
+      "name": "workspace_native_the_server_could_not_open_an_ssh_channel",
+      "value": "服务器无法打开 SSH 通道"
+    },
+    {
+      "name": "workspace_native_the_server_did_not_provide_a_host_key",
+      "value": "服务器未提供主机密钥"
+    },
+    {
+      "name": "workspace_native_the_server_does_not_provide_sftp",
+      "value": "服务器未提供 SFTP"
+    },
+    {
+      "name": "workspace_native_the_server_does_not_provide_sftp_file_transfer",
+      "value": "服务器未提供 SFTP 文件传输"
+    },
+    {
+      "name": "workspace_native_the_server_does_not_support_fsync_or_the",
+      "value": "服务器不支持 fsync 或临时写入未完成，未替换原文件"
+    },
+    {
+      "name": "workspace_native_the_server_refused_to_allocate_a_pty",
+      "value": "服务器拒绝分配 PTY"
+    },
+    {
+      "name": "workspace_native_the_server_refused_to_open_a_shell",
+      "value": "服务器拒绝打开 Shell"
+    },
+    {
+      "name": "workspace_native_the_server_returned_an_invalid_path",
+      "value": "服务器返回了无效路径"
+    },
+    {
+      "name": "workspace_native_this_openssh_private_key_encryption_method_is_not",
+      "value": "不支持此 OpenSSH 私钥加密方式"
+    },
+    {
+      "name": "workspace_native_uploading_runtime_package",
+      "value": "正在上传运行包"
+    },
+    {
+      "name": "workspace_needs_attention",
+      "value": "待处理"
+    },
+    {
+      "name": "workspace_needs_your_attention",
+      "value": "待你处理"
+    },
+    {
+      "name": "workspace_new_file",
+      "value": "新建文件"
+    },
+    {
+      "name": "workspace_new_folder",
+      "value": "新建文件夹"
+    },
+    {
+      "name": "workspace_new_project",
+      "value": "新项目"
+    },
+    {
+      "name": "workspace_new_reply",
+      "value": "新回复"
+    },
+    {
+      "name": "workspace_new_session",
+      "value": "新会话"
+    },
+    {
+      "name": "workspace_new_task",
+      "value": "新任务"
+    },
+    {
+      "name": "workspace_new_terminal",
+      "value": "新建终端"
+    },
+    {
+      "name": "workspace_new_unread_reply",
+      "value": "有新回复未读"
+    },
+    {
+      "name": "workspace_next_command",
+      "value": "下一条命令 ↓"
+    },
+    {
+      "name": "workspace_no_changes_in_this_scope",
+      "value": "此范围内没有改动"
+    },
+    {
+      "name": "workspace_no_commit_message",
+      "value": "（无提交说明）"
+    },
+    {
+      "name": "workspace_no_files_match_this_filter",
+      "value": "没有符合筛选条件的文件"
+    },
+    {
+      "name": "workspace_no_forwarded_ports_yet",
+      "value": "还没有转发的端口"
+    },
+    {
+      "name": "workspace_no_saved_keys_or_passwords_yet_add_one",
+      "value": "还没有已保存的密钥或密码。可以先添加，也可以仅在本次输入。"
+    },
+    {
+      "name": "workspace_no_terminal_output_is_available_to_review_your",
+      "value": "当前没有可回看的终端输出。会话和草稿仍保留。"
+    },
+    {
+      "name": "workspace_no_terminals_open",
+      "value": "还没有打开的终端"
+    },
+    {
+      "name": "workspace_no_text_diff_to_display",
+      "value": "没有可显示的文本差异"
+    },
+    {
+      "name": "workspace_not_connected",
+      "value": "尚未连接"
+    },
+    {
+      "name": "workspace_not_connected_2",
+      "value": "未连接"
+    },
+    {
+      "name": "workspace_not_started",
+      "value": "未启动"
+    },
+    {
+      "name": "workspace_not_started_2",
+      "value": "尚未启动"
+    },
+    {
+      "name": "workspace_only_accessible_on_the_device_hosting_the_listener",
+      "value": "仅限监听端所在设备访问。"
+    },
+    {
+      "name": "workspace_only_complete_text_up_to_64_kib_4",
+      "value": "仅支持不超过 64 KiB / 4,000 行的完整文本"
+    },
+    {
+      "name": "workspace_only_files_can_be_exported",
+      "value": "仅支持导出文件"
+    },
+    {
+      "name": "workspace_only_regular_files_can_be_previewed_this_file",
+      "value": "仅支持预览普通文件；此文件可能已删除或属于特殊设备"
+    },
+    {
+      "name": "workspace_only_started_unarchived_sessions_can_be_pinned",
+      "value": "只能置顶未归档且已开始的会话"
+    },
+    {
+      "name": "workspace_only_utf_8_text_up_to_256_kib",
+      "value": "仅支持不超过 256 KiB 的 UTF-8 文本"
+    },
+    {
+      "name": "workspace_only_valid_http_or_https_links_are_supported",
+      "value": "仅支持有效的 HTTP 或 HTTPS 链接"
+    },
+    {
+      "name": "workspace_open_card_list",
+      "value": "打开%1$s列表，共 %2$d 个任务"
+    },
+    {
+      "name": "workspace_open_folder_2",
+      "value": "打开目录"
+    },
+    {
+      "name": "workspace_open_in_browser_http",
+      "value": "在浏览器中打开（HTTP）"
+    },
+    {
+      "name": "workspace_open_link",
+      "value": "打开链接"
+    },
+    {
+      "name": "workspace_overwrite_file",
+      "value": "覆盖文件"
+    },
+    {
+      "name": "workspace_overwrite_not_confirmed_your_draft_is_preserved",
+      "value": "覆盖未确认，草稿已保留。"
+    },
+    {
+      "name": "workspace_page_down_key",
+      "value": "Page Down 向下翻页"
+    },
+    {
+      "name": "workspace_page_up_key",
+      "value": "Page Up 向上翻页"
+    },
+    {
+      "name": "workspace_parent_folder",
+      "value": "返回上级目录"
+    },
+    {
+      "name": "workspace_parent_path_is_not_a_folder",
+      "value": "父路径不是目录"
+    },
+    {
+      "name": "workspace_password",
+      "value": "密码"
+    },
+    {
+      "name": "workspace_paste_the_complete_openssh_pem_private_key",
+      "value": "粘贴完整的 OpenSSH / PEM 私钥"
+    },
+    {
+      "name": "workspace_path_contains_invalid_characters",
+      "value": "路径包含无效字符"
+    },
+    {
+      "name": "workspace_path_must_be_inside_workspace_and_cannot_contain",
+      "value": "路径必须位于 /workspace 内，不能包含 . 或 .."
+    },
+    {
+      "name": "workspace_paused",
+      "value": "已暂停"
+    },
+    {
+      "name": "workspace_permission_denied_when_reading_this_file",
+      "value": "无权读取此文件"
+    },
+    {
+      "name": "workspace_permission_denied_when_reading_this_folder",
+      "value": "无权读取此目录"
+    },
+    {
+      "name": "workspace_phone_listening_port",
+      "value": "手机监听端口"
+    },
+    {
+      "name": "workspace_phone_remote",
+      "value": "手机 → 远程"
+    },
+    {
+      "name": "workspace_phone_target_address",
+      "value": "手机侧目标地址"
+    },
+    {
+      "name": "workspace_phone_target_port",
+      "value": "手机目标端口"
+    },
+    {
+      "name": "workspace_phone_workspace_is_not_ready",
+      "value": "手机工作区尚未就绪"
+    },
+    {
+      "name": "workspace_phone_workspace_is_unavailable",
+      "value": "手机工作区不可用"
+    },
+    {
+      "name": "workspace_pinch_on_the_main_interface_to_scale_it",
+      "value": "主界面可用双指缩放；终端内手势仅调整终端字号。"
+    },
+    {
+      "name": "workspace_pinned",
+      "value": "已置顶"
+    },
+    {
+      "name": "workspace_port_forwarding_is_not_ready",
+      "value": "端口映射尚未就绪"
+    },
+    {
+      "name": "workspace_port_name",
+      "value": "端口 / 名称"
+    },
+    {
+      "name": "workspace_port_name_2",
+      "value": "端口 %1$s"
+    },
+    {
+      "name": "workspace_ports",
+      "value": "端口"
+    },
+    {
+      "name": "workspace_preparing",
+      "value": "准备中"
+    },
+    {
+      "name": "workspace_preparing_download",
+      "value": "正在准备下载"
+    },
+    {
+      "name": "workspace_preparing_local_linux",
+      "value": "正在准备本机 Linux"
+    },
+    {
+      "name": "workspace_preparing_local_linux_check_progress_with_read_local",
+      "value": "正在准备本机 Linux；请使用 read_local_job 查询"
+    },
+    {
+      "name": "workspace_preview",
+      "value": "预览"
+    },
+    {
+      "name": "workspace_preview_copied",
+      "value": "已复制当前预览"
+    },
+    {
+      "name": "workspace_previous_command",
+      "value": "上一条命令 ↑"
+    },
+    {
+      "name": "workspace_previous_fingerprint_2",
+      "value": "原指纹：%1$s"
+    },
+    {
+      "name": "workspace_previous_path",
+      "value": "原 %1$s"
+    },
+    {
+      "name": "workspace_private_key",
+      "value": "私钥"
+    },
+    {
+      "name": "workspace_private_key_passphrase_if_any",
+      "value": "私钥口令（如有）"
+    },
+    {
+      "name": "workspace_project_connection_unavailable_check_the_ssh_connection",
+      "value": "项目连接不可用，请检查 SSH 连接"
+    },
+    {
+      "name": "workspace_project_name",
+      "value": "项目名称"
+    },
+    {
+      "name": "workspace_purple",
+      "value": "紫色"
+    },
+    {
+      "name": "workspace_reading_commits",
+      "value": "正在读取提交…"
+    },
+    {
+      "name": "workspace_reading_remote_data",
+      "value": "正在读取远端…"
+    },
+    {
+      "name": "workspace_reading_selected_credentials",
+      "value": "正在读取所选凭据…"
+    },
+    {
+      "name": "workspace_reading_ssh_credentials",
+      "value": "正在读取 SSH 凭据"
+    },
+    {
+      "name": "workspace_reading_the_full_text",
+      "value": "正在读取完整文本"
+    },
+    {
+      "name": "workspace_receiving_the_full_file",
+      "value": "正在接收完整文件"
+    },
+    {
+      "name": "workspace_recent_sessions",
+      "value": "最近会话"
+    },
+    {
+      "name": "workspace_reconnect",
+      "value": "重新连接"
+    },
+    {
+      "name": "workspace_reconnect_ssh",
+      "value": "重新连接 SSH"
+    },
+    {
+      "name": "workspace_refresh_commit_history",
+      "value": "刷新提交历史"
+    },
+    {
+      "name": "workspace_refresh_current_tool",
+      "value": "刷新当前工具"
+    },
+    {
+      "name": "workspace_refresh_diff",
+      "value": "刷新差异"
+    },
+    {
+      "name": "workspace_refresh_task_status",
+      "value": "刷新任务状态"
+    },
+    {
+      "name": "workspace_regular",
+      "value": "常规"
+    },
+    {
+      "name": "workspace_release_to_collapse_the_tools_pane",
+      "value": "松手收起工具区"
+    },
+    {
+      "name": "workspace_reload",
+      "value": "重新加载"
+    },
+    {
+      "name": "workspace_reload_file",
+      "value": "重新读取"
+    },
+    {
+      "name": "workspace_remote_access_phone_from_remote",
+      "value": "远程 · 远程访问手机"
+    },
+    {
+      "name": "workspace_remote_content_differs_from_the_submitted_content_verify",
+      "value": "远端内容与提交内容不同，请核对；草稿仍保留"
+    },
+    {
+      "name": "workspace_remote_data_connection_cancelled",
+      "value": "远端数据连接已取消"
+    },
+    {
+      "name": "workspace_remote_data_connection_disconnected",
+      "value": "远端数据连接已断开"
+    },
+    {
+      "name": "workspace_remote_data_connection_paused",
+      "value": "远端数据连接已暂停"
+    },
+    {
+      "name": "workspace_remote_data_connection_unavailable",
+      "value": "远端数据连接不可用"
+    },
+    {
+      "name": "workspace_remote_editor_settings_are_too_large_the_original",
+      "value": "远端编辑器配置过大，原文件已保留"
+    },
+    {
+      "name": "workspace_remote_external_access_requires_gatewayports_on_the_server",
+      "value": "远程对外监听需服务器允许 GatewayPorts，并开放对应防火墙端口。"
+    },
+    {
+      "name": "workspace_remote_file_overwritten",
+      "value": "已覆盖远端"
+    },
+    {
+      "name": "workspace_remote_file_overwritten_subsequent_changes_are_still_unsaved",
+      "value": "已覆盖远端，后续改动尚未保存"
+    },
+    {
+      "name": "workspace_remote_listening_port",
+      "value": "远程监听端口"
+    },
+    {
+      "name": "workspace_remote_phone",
+      "value": "远程 → 手机"
+    },
+    {
+      "name": "workspace_remote_project",
+      "value": "远程项目"
+    },
+    {
+      "name": "workspace_remote_read_cancelled_try_again",
+      "value": "远端读取已取消，请重试"
+    },
+    {
+      "name": "workspace_remote_read_timed_out_try_again",
+      "value": "远端读取超时，请重试"
+    },
+    {
+      "name": "workspace_remote_target_address",
+      "value": "远程侧目标地址"
+    },
+    {
+      "name": "workspace_remote_target_port",
+      "value": "远程目标端口"
+    },
+    {
+      "name": "workspace_remote_text_exceeds_64_kib",
+      "value": "远端文本超过 64 KiB"
+    },
+    {
+      "name": "workspace_remote_write_timed_out",
+      "value": "远端写入超时"
+    },
+    {
+      "name": "workspace_repository_path",
+      "value": "仓库 · %1$s"
+    },
+    {
+      "name": "workspace_reset_font_size",
+      "value": "恢复默认字号"
+    },
+    {
+      "name": "workspace_reset_to_100",
+      "value": "恢复 100%"
+    },
+    {
+      "name": "workspace_reset_to_default",
+      "value": "恢复默认"
+    },
+    {
+      "name": "workspace_restore_saved_font_size",
+      "value": "恢复已保存字号"
+    },
+    {
+      "name": "workspace_results_are_too_large_narrow_the_scope",
+      "value": "结果过大，请缩小查看范围"
+    },
+    {
+      "name": "workspace_retry",
+      "value": "重试"
+    },
+    {
+      "name": "workspace_retry_save",
+      "value": "重试保存"
+    },
+    {
+      "name": "workspace_retry_selected_credentials",
+      "value": "重试所选凭据"
+    },
+    {
+      "name": "workspace_retry_ssh_connection_with_selected_credentials",
+      "value": "使用所选凭据重试 SSH 连接"
+    },
+    {
+      "name": "workspace_right_arrow_key",
+      "value": "向右方向键"
+    },
+    {
+      "name": "workspace_rule_more_actions",
+      "value": "%1$s的更多操作"
+    },
+    {
+      "name": "workspace_run_apk_add_git_in_the_terminal_then",
+      "value": "请在终端执行 apk add git，安装后刷新 Git 面板"
+    },
+    {
+      "name": "workspace_running",
+      "value": "运行中"
+    },
+    {
+      "name": "workspace_same_as_target_port_if_left_blank",
+      "value": "留空时与目标端口相同"
+    },
+    {
+      "name": "workspace_save",
+      "value": "保存"
+    },
+    {
+      "name": "workspace_save_and_start",
+      "value": "保存并启动"
+    },
+    {
+      "name": "workspace_save_as_a_regular_file",
+      "value": "按普通文件方式保存？"
+    },
+    {
+      "name": "workspace_save_as_a_regular_file_2",
+      "value": "以普通文件方式保存"
+    },
+    {
+      "name": "workspace_save_cancelled",
+      "value": "保存已取消"
+    },
+    {
+      "name": "workspace_save_cancelled_2",
+      "value": "已取消保存"
+    },
+    {
+      "name": "workspace_save_changes",
+      "value": "保存修改"
+    },
+    {
+      "name": "workspace_save_did_not_finish_check_storage_and_permissions",
+      "value": "保存未完成，请检查空间和权限；目标位置可能保留不完整文件"
+    },
+    {
+      "name": "workspace_save_incomplete",
+      "value": "保存不完整"
+    },
+    {
+      "name": "workspace_save_limitations",
+      "value": "保存限制"
+    },
+    {
+      "name": "workspace_save_limits_message",
+      "value": "远端编辑器用「临时文件 + 整体替换」保存，避免断网或失败写坏原文件：\n\n· 内容、权限位和属主保留；ACL 与扩展属性（如 macOS 下载来源标记）不保留。\n· 文件存在多个硬链接时，其他名字仍指向旧内容。\n· 含特殊权限位（setuid/setgid/sticky）或服务器上报扩展属性的文件会被拒绝编辑。\n· 保存前会核对远端改动；发现冲突时可选择覆盖、比较或放弃草稿。"
+    },
+    {
+      "name": "workspace_save_not_confirmed_your_draft_is_preserved",
+      "value": "保存未确认，草稿已保留。"
+    },
+    {
+      "name": "workspace_save_or_discard_the_draft_before_exporting_the",
+      "value": "请先保存或放弃草稿，再导出文件"
+    },
+    {
+      "name": "workspace_save_receipt_was_not_confirmed_but_the_file",
+      "value": "保存回执未确认，但文件内容与草稿一致，已核对"
+    },
+    {
+      "name": "workspace_saved_credentials",
+      "value": "已保存凭据"
+    },
+    {
+      "name": "workspace_saved_remotely",
+      "value": "已保存到远端"
+    },
+    {
+      "name": "workspace_saved_rules_and_active_forwarding_are_not_affected",
+      "value": "已保存的规则和正在运行的映射不受影响。"
+    },
+    {
+      "name": "workspace_saved_to_the_selected_location",
+      "value": "已保存到所选位置"
+    },
+    {
+      "name": "workspace_saving_or_verifying_file",
+      "value": "正在保存或核对文件"
+    },
+    {
+      "name": "workspace_saving_or_verifying_please_wait_your_draft_is",
+      "value": "正在保存或核对，请等待结果；草稿仍保留"
+    },
+    {
+      "name": "workspace_saving_to_the_selected_location",
+      "value": "正在保存到所选位置"
+    },
+    {
+      "name": "workspace_scale_save_error",
+      "value": "%1$s。可重试保存当前比例。"
+    },
+    {
+      "name": "workspace_select_a_changed_file_to_view_its_diff",
+      "value": "选择改动文件查看 Diff"
+    },
+    {
+      "name": "workspace_select_a_commit_to_view_details_and_file",
+      "value": "选择提交查看详情和文件改动"
+    },
+    {
+      "name": "workspace_select_a_file_to_view_its_content",
+      "value": "选择文件查看内容"
+    },
+    {
+      "name": "workspace_select_a_forwarding_direction",
+      "value": "请选择映射方向"
+    },
+    {
+      "name": "workspace_select_a_home_screen_card_to_configure",
+      "value": "选择要配置的桌面卡片"
+    },
+    {
+      "name": "workspace_select_a_regular_file",
+      "value": "请选择普通文件"
+    },
+    {
+      "name": "workspace_select_a_remote_working_directory",
+      "value": "请选择远端工作目录"
+    },
+    {
+      "name": "workspace_select_a_saved_host_first",
+      "value": "请先选择一台已保存的机器"
+    },
+    {
+      "name": "workspace_select_a_session_first",
+      "value": "请先选择会话"
+    },
+    {
+      "name": "workspace_select_a_session_to_use_first",
+      "value": "请先选择要使用的会话"
+    },
+    {
+      "name": "workspace_select_a_valid_authentication_method",
+      "value": "请选择有效的认证方式"
+    },
+    {
+      "name": "workspace_select_an_available_ssh_connection",
+      "value": "请选择可用的真实 SSH 连接"
+    },
+    {
+      "name": "workspace_select_an_ssh_host",
+      "value": "请选择 SSH 机器"
+    },
+    {
+      "name": "workspace_select_saved_credentials",
+      "value": "选择已保存凭据"
+    },
+    {
+      "name": "workspace_select_valid_login_credentials",
+      "value": "请选择有效的登录凭据"
+    },
+    {
+      "name": "workspace_selected_card_size",
+      "value": "%1$s，%2$s，已选择"
+    },
+    {
+      "name": "workspace_selected_label",
+      "value": "%1$s，已选中"
+    },
+    {
+      "name": "workspace_selected_terminal_label",
+      "value": "%1$s，已选中，%2$s"
+    },
+    {
+      "name": "workspace_session_deletion_is_incomplete_continue_cleanup",
+      "value": "此会话删除未完成，请继续清理"
+    },
+    {
+      "name": "workspace_session_name",
+      "value": "会话名称"
+    },
+    {
+      "name": "workspace_settings_not_saved_try_again",
+      "value": "设置未保存，请重试"
+    },
+    {
+      "name": "workspace_sftp_editing_cancelled_the_save_result_is_unconfirmed",
+      "value": "SFTP 编辑已取消，保存结果未确认；请核对远端，可能残留 .agentgo-edit-* 临时文件"
+    },
+    {
+      "name": "workspace_sftp_file_read_cancelled",
+      "value": "SFTP 文件读取已取消"
+    },
+    {
+      "name": "workspace_sftp_operation_not_confirmed_verify_the_remote_file",
+      "value": "SFTP 操作未确认，请核对远端"
+    },
+    {
+      "name": "workspace_show_current_tool_full_screen",
+      "value": "全屏显示当前工具"
+    },
+    {
+      "name": "workspace_show_f1_f12_function_keys",
+      "value": "显示 F1 到 F12 功能键"
+    },
+    {
+      "name": "workspace_show_hidden_files",
+      "value": "显示隐藏文件"
+    },
+    {
+      "name": "workspace_show_terminal_helper_keys",
+      "value": "显示终端辅助按键"
+    },
+    {
+      "name": "workspace_small",
+      "value": "小"
+    },
+    {
+      "name": "workspace_small_card_2",
+      "value": "小卡片"
+    },
+    {
+      "name": "workspace_ssh_channel_error_reconnect",
+      "value": "SSH 通道异常，请重新连接"
+    },
+    {
+      "name": "workspace_ssh_connection_removed",
+      "value": "SSH 连接已移除"
+    },
+    {
+      "name": "workspace_ssh_data_channel_disconnected",
+      "value": "SSH 数据通道已断开"
+    },
+    {
+      "name": "workspace_ssh_data_channel_error",
+      "value": "SSH 数据通道异常"
+    },
+    {
+      "name": "workspace_ssh_host_removed",
+      "value": "SSH 机器已移除"
+    },
+    {
+      "name": "workspace_ssh_host_unavailable",
+      "value": "SSH 机器不可用"
+    },
+    {
+      "name": "workspace_ssh_input_ended",
+      "value": "SSH 输入已结束"
+    },
+    {
+      "name": "workspace_ssh_login_password",
+      "value": "SSH 登录密码"
+    },
+    {
+      "name": "workspace_ssh_terminal",
+      "value": "SSH 终端"
+    },
+    {
+      "name": "workspace_staged",
+      "value": "已暂存"
+    },
+    {
+      "name": "workspace_standard_save_message",
+      "value": "为防止保存失败或断网写坏原文件，App 会先写临时文件再整体替换。\n\n· 内容、权限和属主保留；ACL、扩展属性不保留，硬链接不会同步。\n· 确认后不再重复询问，可随时在 ⋯ 菜单查看保存限制。"
+    },
+    {
+      "name": "workspace_start_forwarding",
+      "value": "启动映射"
+    },
+    {
+      "name": "workspace_start_terminal",
+      "value": "启动终端"
+    },
+    {
+      "name": "workspace_starting_local_linux_this_may_take_a_few",
+      "value": "正在启动本机 Linux，可能需要数分钟"
+    },
+    {
+      "name": "workspace_status",
+      "value": "状态"
+    },
+    {
+      "name": "workspace_status_sync_pending_the_remote_task_may_still",
+      "value": "状态待同步，尚不能确认远端任务是否结束"
+    },
+    {
+      "name": "workspace_stop_commands_in_this_local_session_first",
+      "value": "请先停止本机会话命令"
+    },
+    {
+      "name": "workspace_stop_forwarding",
+      "value": "停止映射"
+    },
+    {
+      "name": "workspace_stop_forwarding_before_editing_the_rule",
+      "value": "请先停止映射，再修改规则"
+    },
+    {
+      "name": "workspace_stop_not_confirmed_check_the_local_task_again",
+      "value": "停止尚未确认，请再次查询本机任务"
+    },
+    {
+      "name": "workspace_stop_this_forwarding_and_delete_its_rule_remote",
+      "value": "停止此映射并删除规则，不删除远程服务或项目文件。"
+    },
+    {
+      "name": "workspace_stopped",
+      "value": "已停止"
+    },
+    {
+      "name": "workspace_submitted_content_saved_subsequent_changes_are_still_unsaved",
+      "value": "已保存提交的内容，后续改动尚未保存"
+    },
+    {
+      "name": "workspace_switching_branches_please_wait",
+      "value": "正在切换分支，请稍后"
+    },
+    {
+      "name": "workspace_symbolic_links_and_special_files_are_not_supported",
+      "value": "不支持符号链接或特殊文件"
+    },
+    {
+      "name": "workspace_sync_pending",
+      "value": "待同步"
+    },
+    {
+      "name": "workspace_tab_completion_key",
+      "value": "Tab 补全键"
+    },
+    {
+      "name": "workspace_tag",
+      "value": "标签 · "
+    },
+    {
+      "name": "workspace_tap_at_the_top_right_to_forward_a",
+      "value": "点击右上角 +，将远程服务转发到手机，或反向转发手机侧服务。"
+    },
+    {
+      "name": "workspace_target",
+      "value": "目标"
+    },
+    {
+      "name": "workspace_task_cards",
+      "value": "任务卡片"
+    },
+    {
+      "name": "workspace_temporary_file_cleanup_failed_clear_the_app_cache",
+      "value": "；临时文件清理失败，请清理 App 缓存"
+    },
+    {
+      "name": "workspace_terminal",
+      "value": "终端中文 · Terminal"
+    },
+    {
+      "name": "workspace_terminal_2",
+      "value": "终端"
+    },
+    {
+      "name": "workspace_terminal_appearance_preview_is_temporarily_unavailable_try_again",
+      "value": "终端外观暂时无法预览，请重试"
+    },
+    {
+      "name": "workspace_terminal_ended",
+      "value": "终端已结束"
+    },
+    {
+      "name": "workspace_terminal_font",
+      "value": "终端字体"
+    },
+    {
+      "name": "workspace_terminal_font_range",
+      "value": "终端文字大小，%1$d 到 %2$d"
+    },
+    {
+      "name": "workspace_terminal_number",
+      "value": "终端 %1$d"
+    },
+    {
+      "name": "workspace_terminal_stop_not_confirmed_resume_local_linux_and",
+      "value": "终端停止未确认，请恢复本机 Linux 后重试"
+    },
+    {
+      "name": "workspace_terminal_text_size",
+      "value": "终端文字大小"
+    },
+    {
+      "name": "workspace_text_editing_is_limited_to_256_kib_you",
+      "value": "文本编辑上限为 256 KiB；仍可导出原文件"
+    },
+    {
+      "name": "workspace_text_to_replace_cannot_be_empty",
+      "value": "要替换的文字不能为空"
+    },
+    {
+      "name": "workspace_text_to_replace_was_not_found_read_the",
+      "value": "未找到要替换的文字，请重新读取文件"
+    },
+    {
+      "name": "workspace_the_app_restarted_the_original_command_will_not",
+      "value": "App 已重启，原命令不会自动重跑；请检查文件和已产生的结果"
+    },
+    {
+      "name": "workspace_the_attachment_host_changed_tap_the_attachment_to",
+      "value": "附件所属机器已变更，请点击附件重新上传"
+    },
+    {
+      "name": "workspace_the_current_folder_is_not_a_git_repository",
+      "value": "当前目录不属于 Git 仓库"
+    },
+    {
+      "name": "workspace_the_current_session_s_workspace_does_not_exist",
+      "value": "当前会话的工作区不存在"
+    },
+    {
+      "name": "workspace_the_diff_for_this_turn_has_not_been",
+      "value": "本轮差异尚未保存"
+    },
+    {
+      "name": "workspace_the_file_changed_while_being_read_try_again",
+      "value": "读取期间文件发生变化，请重试"
+    },
+    {
+      "name": "workspace_the_file_has_changed_reload_and_merge_changes",
+      "value": "文件已被修改，请重新读取后合并；当前草稿已保留"
+    },
+    {
+      "name": "workspace_the_file_has_changed_reload_and_merge_changes_2",
+      "value": "文件已被修改，请重新读取后合并"
+    },
+    {
+      "name": "workspace_the_file_has_changed_reload_and_merge_the",
+      "value": "文件已被修改，请重新读取后合并；草稿已保留"
+    },
+    {
+      "name": "workspace_the_file_has_changed_your_draft_is_preserved",
+      "value": "文件内容已变化，草稿仍保留。请选择处理方式。"
+    },
+    {
+      "name": "workspace_the_file_has_other_changes_your_draft_is",
+      "value": "文件已有其他改动，草稿仍保留。请选择覆盖、比较或放弃草稿。"
+    },
+    {
+      "name": "workspace_the_file_has_unsaved_changes_or_an_edit",
+      "value": "文件仍有未保存改动或编辑操作，请先保存或放弃"
+    },
+    {
+      "name": "workspace_the_file_matches_your_draft_and_has_been",
+      "value": "文件内容与草稿一致，已核对"
+    },
+    {
+      "name": "workspace_the_file_no_longer_exists_refresh_the_folder",
+      "value": "文件已不存在，请刷新目录"
+    },
+    {
+      "name": "workspace_the_file_still_matches_its_original_version_you",
+      "value": "；文件仍是编辑前的版本，可重试保存"
+    },
+    {
+      "name": "workspace_the_file_still_matches_its_original_version_you_2",
+      "value": "文件内容仍是编辑前的版本，可重试保存"
+    },
+    {
+      "name": "workspace_the_host_key_has_changed_verify_the_new",
+      "value": "主机密钥发生变化。请先向管理员核对新指纹。"
+    },
+    {
+      "name": "workspace_the_linux_process_was_interrupted_the_original_command",
+      "value": "Linux 进程已中断，原命令不会自动重跑"
+    },
+    {
+      "name": "workspace_the_local_command_history_limit_has_been_reached",
+      "value": "本机命令记录已达到上限，请清理不再需要的会话"
+    },
+    {
+      "name": "workspace_the_local_linux_plugin_is_disabled_enable_it",
+      "value": "本机 Linux 插件已关闭，请在插件设置中开启"
+    },
+    {
+      "name": "workspace_the_original_credential_is_unavailable_select_another",
+      "value": "原凭据不可用，请重新选择"
+    },
+    {
+      "name": "workspace_the_original_ssh_address_changed_restore_it_before",
+      "value": "原 SSH 地址已修改，请还原地址后继续清理"
+    },
+    {
+      "name": "workspace_the_original_ssh_connection_was_removed_only_local",
+      "value": "原 SSH 连接已移除，只能清理本机记录"
+    },
+    {
+      "name": "workspace_the_phone_workspace_cannot_be_a_symbolic_link",
+      "value": "手机工作区不能是符号链接"
+    },
+    {
+      "name": "workspace_the_preview_font_is_not_loaded_yet_using",
+      "value": "预览字体暂未加载，当前以系统等宽字体展示。"
+    },
+    {
+      "name": "workspace_the_received_file_is_incomplete_and_was_not",
+      "value": "接收文件不完整，未保存到目标位置"
+    },
+    {
+      "name": "workspace_the_remote_file_has_other_changes_choose_overwrite",
+      "value": "；远端已有其他改动，请选择覆盖、比较或放弃草稿。"
+    },
+    {
+      "name": "workspace_the_remote_file_is_not_complete_editable_utf",
+      "value": "远端不是可编辑的完整 UTF-8 文本"
+    },
+    {
+      "name": "workspace_the_selected_session_no_longer_exists_refresh_and",
+      "value": "所选会话已不存在，请刷新后重试"
+    },
+    {
+      "name": "workspace_the_session_host_or_directory_does_not_match",
+      "value": "会话的机器或目录与项目不一致"
+    },
+    {
+      "name": "workspace_the_ssh_connection_will_close_commands_running_remotely",
+      "value": "SSH 连接会断开，远程运行中的命令可能中断。"
+    },
+    {
+      "name": "workspace_the_system_monospace_font_does_not_include_nerd",
+      "value": "系统等宽字体不包含 Nerd 图标，部分终端图标可能显示为方框。"
+    },
+    {
+      "name": "workspace_the_temporary_download_file_is_closed",
+      "value": "下载临时文件已关闭"
+    },
+    {
+      "name": "workspace_the_terminal_identifier_conflicts_with_another_tool",
+      "value": "终端标识与其他工具冲突"
+    },
+    {
+      "name": "workspace_the_terminal_is_still_open_enable_local_linux",
+      "value": "终端仍未关闭，请启用本机 Linux 后重试"
+    },
+    {
+      "name": "workspace_the_terminal_just_reconnected_confirm_again_to_disconnect",
+      "value": "终端刚刚重新连接，请再确认是否断开并关闭。"
+    },
+    {
+      "name": "workspace_the_terminal_uses_its_own_dark_color_scheme",
+      "value": "终端使用独立深色配色，不随 App 主题切换。"
+    },
+    {
+      "name": "workspace_the_working_directory_branch_or_commit_changed_refresh",
+      "value": "工作目录的分支或提交已变化，请刷新后重试"
+    },
+    {
+      "name": "workspace_the_working_directory_has_uncommitted_changes_commit_or",
+      "value": "工作目录有未提交的修改，请先提交或自行处理后再切换分支"
+    },
+    {
+      "name": "workspace_this_branch_no_longer_exists_refresh_and_try",
+      "value": "分支已不存在，请刷新后重试"
+    },
+    {
+      "name": "workspace_this_card_was_removed_select_another",
+      "value": "此卡片已移除，请重新选择"
+    },
+    {
+      "name": "workspace_this_commit_has_no_file_changes",
+      "value": "此提交没有文件改动"
+    },
+    {
+      "name": "workspace_this_connection_is_unavailable_select_another_host",
+      "value": "这台连接已不可用，请选择其他机器"
+    },
+    {
+      "name": "workspace_this_connection_was_deleted_select_a_valid_connection",
+      "value": "此连接已删除，请在项目中选择有效连接"
+    },
+    {
+      "name": "workspace_this_file_contains_binary_content_you_can_export",
+      "value": "此文件包含二进制内容，可导出原文件"
+    },
+    {
+      "name": "workspace_this_file_has_no_changes_in_the_selected",
+      "value": "此文件在所选范围内没有改动"
+    },
+    {
+      "name": "workspace_this_file_has_unsaved_changes_discarded_changes_cannot",
+      "value": "此文件有未保存改动，放弃后无法恢复。"
+    },
+    {
+      "name": "workspace_this_file_is_not_utf_8_text_export",
+      "value": "此文件不是 UTF-8 文本，可导出后使用其他应用打开"
+    },
+    {
+      "name": "workspace_this_file_was_deleted_or_cannot_be_previewed",
+      "value": "此文件已删除或无法预览"
+    },
+    {
+      "name": "workspace_this_folder_is_empty",
+      "value": "此目录为空"
+    },
+    {
+      "name": "workspace_this_path_is_not_a_folder",
+      "value": "此路径不是目录"
+    },
+    {
+      "name": "workspace_this_repository_has_no_commits_yet",
+      "value": "此仓库还没有提交"
+    },
+    {
+      "name": "workspace_this_session_is_being_deleted_please_wait",
+      "value": "此会话正在删除，请稍候"
+    },
+    {
+      "name": "workspace_this_session_is_running_or_has_pending_actions",
+      "value": "此会话仍在执行或有待确认操作，请先处理完成"
+    },
+    {
+      "name": "workspace_this_session_no_longer_exists",
+      "value": "此会话已不存在"
+    },
+    {
+      "name": "workspace_this_terminal_already_belongs_to_another_workspace",
+      "value": "这个终端已属于其他工作区"
+    },
+    {
+      "name": "workspace_this_terminal_and_its_running_commands_will_stop",
+      "value": "此终端及其中运行的命令会停止，工作文件仍保留。"
+    },
+    {
+      "name": "workspace_this_text_updates_as_you_adjust_the_interface",
+      "value": "这段文字随界面字号实时调整。"
+    },
+    {
+      "name": "workspace_this_turn_is_still_running_the_full_diff",
+      "value": "本轮仍在执行，结束后可查看完整差异"
+    },
+    {
+      "name": "workspace_too_many_entries_open_a_subfolder_to_continue",
+      "value": "条目过多，请进入子目录查看"
+    },
+    {
+      "name": "workspace_trust_fingerprint_and_continue",
+      "value": "信任此指纹并继续"
+    },
+    {
+      "name": "workspace_try_again_later",
+      "value": "；可稍后重试。"
+    },
+    {
+      "name": "workspace_turn_finished",
+      "value": "本轮结束"
+    },
+    {
+      "name": "workspace_unknown_local_linux_tool",
+      "value": "未知的本机 Linux 工具"
+    },
+    {
+      "name": "workspace_unknown_phone_file_tool",
+      "value": "未知的手机文件工具"
+    },
+    {
+      "name": "workspace_unknown_size",
+      "value": "未知大小"
+    },
+    {
+      "name": "workspace_unsaved",
+      "value": "未保存 · "
+    },
+    {
+      "name": "workspace_unstaged",
+      "value": "未暂存"
+    },
+    {
+      "name": "workspace_untracked",
+      "value": "未跟踪"
+    },
+    {
+      "name": "workspace_up_arrow_key",
+      "value": "向上方向键"
+    },
+    {
+      "name": "workspace_up_to_100_forwarding_rules_can_be_saved",
+      "value": "最多保存 100 条映射"
+    },
+    {
+      "name": "workspace_up_to_10_files_can_be_attached_to",
+      "value": "每条消息最多添加 10 个文件"
+    },
+    {
+      "name": "workspace_up_to_eight_local_terminals_can_run_at",
+      "value": "最多同时运行 8 个本机终端，请先关闭一个"
+    },
+    {
+      "name": "workspace_up_to_four_local_commands_can_run_at",
+      "value": "最多同时运行 4 个本机命令，请先查询或停止已有任务"
+    },
+    {
+      "name": "workspace_upload_interrupted_tap_to_retry",
+      "value": "上传已中断，点击重试"
+    },
+    {
+      "name": "workspace_use_an_absolute_directory_inside_linux",
+      "value": "请使用 Linux 内的绝对目录"
+    },
+    {
+      "name": "workspace_use_an_absolute_directory_path_or_one_starting",
+      "value": "目录请使用绝对路径或 ~/ 开头的路径"
+    },
+    {
+      "name": "workspace_used_only_for_this_connection_the_default_credentials",
+      "value": "仅用于本次连接，不修改连接的默认凭据。"
+    },
+    {
+      "name": "workspace_using_selected_credentials",
+      "value": "正在使用所选凭据"
+    },
+    {
+      "name": "workspace_verify_again_later_do_not_retry_saving_without",
+      "value": "。可稍后重新核对，勿盲目重试。"
+    },
+    {
+      "name": "workspace_verify_file",
+      "value": "核对文件"
+    },
+    {
+      "name": "workspace_verifying_file",
+      "value": "；正在核对文件…"
+    },
+    {
+      "name": "workspace_verifying_received_data",
+      "value": "正在校验接收结果"
+    },
+    {
+      "name": "workspace_verifying_ssh_identity",
+      "value": "正在验证 SSH 身份"
+    },
+    {
+      "name": "workspace_view_limitations",
+      "value": "查看限制"
+    },
+    {
+      "name": "workspace_view_recent_or_pinned_sessions_on_your_home",
+      "value": "在桌面查看最近或置顶的会话。"
+    },
+    {
+      "name": "workspace_view_save_limitation_details",
+      "value": "查看保存限制详情"
+    },
+    {
+      "name": "workspace_view_save_limitations",
+      "value": "查看保存限制"
+    },
+    {
+      "name": "workspace_wait_for_uploads_to_finish_or_remove_failed",
+      "value": "请等待文件上传完成，或移除上传失败的文件"
+    },
+    {
+      "name": "workspace_wide",
+      "value": "宽"
+    },
+    {
+      "name": "workspace_wide_card_2",
+      "value": "宽卡片"
+    },
+    {
+      "name": "workspace_working_directory",
+      "value": "工作目录"
+    },
+    {
+      "name": "workspace_workspace_operations_are_not_ready_yet",
+      "value": "工作区操作尚未就绪"
+    },
+    {
+      "name": "workspace_you_can_also_pinch_in_the_terminal_to",
+      "value": "也可在终端内双指捏合或张开调整字号，松手自动保存。"
+    },
+    {
+      "name": "workspace_zoom_in_interface",
+      "value": "放大界面"
+    },
+    {
+      "name": "workspace_zoom_out_interface",
+      "value": "缩小界面"
+    },
+    {
+      "name": "workspace_native_key_processing_failed",
+      "value": "密钥处理失败"
+    },
+    {
+      "name": "workspace_native_could_not_start_key_processing",
+      "value": "密钥处理无法启动"
+    },
+    {
+      "name": "workspace_save_unconfirmed_verifying",
+      "value": "保存未确认，草稿已保留。%1$s；正在核对文件…"
+    },
+    {
+      "name": "workspace_save_unconfirmed_details",
+      "value": "保存未确认，草稿已保留。%1$s"
+    },
+    {
+      "name": "workspace_verify_original_version",
+      "value": "%1$s；文件仍是编辑前的版本，可重试保存"
+    },
+    {
+      "name": "workspace_verify_remote_changed",
+      "value": "%1$s；远端已有其他改动，请选择覆盖、比较或放弃草稿。"
+    },
+    {
+      "name": "workspace_verification_failed_details",
+      "value": "%1$s；核对文件失败：%2$s。可稍后重新核对，勿盲目重试。"
+    },
+    {
+      "name": "workspace_overwrite_unconfirmed_details",
+      "value": "覆盖未确认，草稿已保留。%1$s；可稍后重试。"
+    }
+  ]
+}

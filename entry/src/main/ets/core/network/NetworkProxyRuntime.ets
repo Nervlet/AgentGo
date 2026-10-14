@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { HostProfile } from '../ssh/HostProfile';
@@ -49,7 +50,7 @@ export class NetworkProxyRuntime {
     if (!NetworkProxyRuntime.instance) NetworkProxyRuntime.instance = new NetworkProxyRuntime(context);
   }
   private static current(): NetworkProxyRuntime {
-    if (!NetworkProxyRuntime.instance || NetworkProxyRuntime.instance.closed) throw new Error('网络服务未初始化');
+    if (!NetworkProxyRuntime.instance || NetworkProxyRuntime.instance.closed) throw new Error(localized($r('app.string.settings_core_network_service_is_not_initialized_95')));
     return NetworkProxyRuntime.instance;
   }
   static setHosts(hosts: HostProfile[]): void { NetworkProxyRuntime.current().hosts = hosts.map((host: HostProfile): HostProfile =>
@@ -92,7 +93,7 @@ export class NetworkProxyRuntime {
       const previous = await current.loadConfig(target); current.assertRevision(previous, expectedRevision);
       let local: NetworkProxyConfig | undefined;
       if (captured.reuseLocalSubscription === true) {
-        if (target === 'local') throw new NetworkProxyOperationError('INVALID_ARGUMENT', '请选择需要复用订阅的 SSH 机器');
+        if (target === 'local') throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_select_an_ssh_machine_to_reuse_the_subscription_96')));
         current.host(target);
         local = await current.serial('local', async (): Promise<NetworkProxyConfig> => current.loadConfig('local'));
       }
@@ -108,7 +109,7 @@ export class NetworkProxyRuntime {
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
       const config = await current.loadConfig(target);
       current.assertRevision(config, expectedRevision);
-      if (!config.enabled || !config.subscriptionUrl) throw new Error('请先保存并启用订阅链接');
+      if (!config.enabled || !config.subscriptionUrl) throw new Error(localized($r('app.string.settings_core_save_and_enable_the_subscription_link_first_97')));
       await current.apply(target, config, true); return current.snapshot(target);
     });
   }
@@ -130,18 +131,18 @@ export class NetworkProxyRuntime {
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
       const config = await current.loadConfig(target);
       current.assertRevision(config, expectedRevision);
-      if (!config.enabled) throw new Error('请先启用代理');
+      if (!config.enabled) throw new Error(localized($r('app.string.settings_core_enable_network_acceleration_first_98')));
       let status: NetworkProxyStatus;
       if (target === 'local') {
         await current.ensureLocal(); const state = await current.native.status();
         status = await current.native.test(state.node);
       } else {
         const result = await current.remote.request(current.host(target), 'plugins.test', { pluginId: 'network-proxy' });
-        if (!result.ok || result.delay === undefined || result.delay < 0) throw new Error('所选线路连接测试失败');
+        if (!result.ok || result.delay === undefined || result.delay < 0) throw new Error(localized($r('app.string.settings_core_connection_test_failed_for_the_selected_connection_84')));
         status = current.remoteStatus(await current.remote.request(current.host(target), 'plugins.status', { pluginId: 'network-proxy' }));
         status.nodes = status.nodes.map((value: NetworkProxyNode): NetworkProxyNode =>
           ({ name: value.name, type: value.type, delay: value.name === result.node ? result.delay! : value.delay }));
-        status.message = '连接成功 · ' + Math.round(result.delay) + ' ms';
+        status.message = localized($r('app.string.settings_connection_latency'), Math.round(result.delay));
       }
       current.publish(target, status); return current.snapshot(target);
     });
@@ -150,7 +151,7 @@ export class NetworkProxyRuntime {
     const current = NetworkProxyRuntime.current();
     return current.serial('local', async (): Promise<NetworkProxyLease> => {
       await current.ensureLocal();
-      if (current.closed) throw new Error('网络服务已关闭');
+      if (current.closed) throw new Error(localized($r('app.string.settings_core_network_service_closed_99')));
       current.localLeases += 1;
       return new NetworkProxyLease(current.native.configuration(), (): void => { current.localLeases -= 1; });
     });
@@ -168,16 +169,16 @@ export class NetworkProxyRuntime {
     validateNetworkProxyTarget(target);
     const previous = this.queues.get(target) ?? Promise.resolve();
     const result = previous.then(async (): Promise<T> => {
-      if (this.closed) throw new Error('网络服务已关闭');
+      if (this.closed) throw new Error(localized($r('app.string.settings_core_network_service_closed_99')));
       try { return await operation(); }
       catch (error) {
-        const message = (error as Error).message.replace(/(?:https?|ss|vmess|vless|trojan):\/\/[^\s]+/gi, '[地址已隐藏]').slice(0, 300);
+        const message = (error as Error).message.replace(/(?:https?|ss|vmess|vless|trojan):\/\/[^\s]+/gi, localized($r('app.string.settings_core_address_hidden_100'))).slice(0, 300);
         const code = error instanceof NetworkProxyOperationError ? error.code : 'OPERATION_FAILED';
         if (code !== 'REVISION_CONFLICT' && code !== 'LOCAL_PROXY_BUSY') {
           const before = this.statuses.get(target) ?? new NetworkProxyStatus();
           this.publish(target, { state: 'error', message, node: before.node, version: before.version, updatedAt: before.updatedAt, nodes: before.nodes });
         }
-        throw new NetworkProxyOperationError(code, message || '代理操作失败');
+        throw new NetworkProxyOperationError(code, message || localized($r('app.string.settings_core_network_acceleration_action_failed_101')));
       }
     });
     const tail = result.then((): void => {}, (): void => {});
@@ -201,13 +202,13 @@ export class NetworkProxyRuntime {
   }
   private assertRevision(config: NetworkProxyConfig, expected?: number): void {
     if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0))
-      throw new NetworkProxyOperationError('INVALID_ARGUMENT', '配置版本无效');
+      throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_invalid_configuration_version_102')));
     if (expected !== undefined && expected !== (config.revision ?? 0))
-      throw new NetworkProxyOperationError('REVISION_CONFLICT', '配置已在其他位置更新，请重新读取后再操作');
+      throw new NetworkProxyOperationError('REVISION_CONFLICT', localized($r('app.string.settings_core_configuration_updated_elsewhere_reload_before_continuing_103')));
   }
   private host(target: string): HostProfile {
     const host = this.hosts.find((value: HostProfile) => value.id === target && !value.removed);
-    if (!host) throw new Error('请选择可用的 SSH 机器');
+    if (!host) throw new Error(localized($r('app.string.settings_core_select_an_available_ssh_machine_92')));
     return host;
   }
   private async loadConfig(target: string): Promise<NetworkProxyConfig> {
@@ -230,13 +231,13 @@ export class NetworkProxyRuntime {
     return this.publish(target, this.remoteStatus(await this.remote.request(this.host(target), 'plugins.status', { pluginId: 'network-proxy' })));
   }
   private assertLocalIdle(target: string): void {
-    if (target === 'local' && this.localLeases > 0) throw new NetworkProxyOperationError('LOCAL_PROXY_BUSY', '本机 Agent 正在请求模型，请等本轮完成后修改代理');
+    if (target === 'local' && this.localLeases > 0) throw new NetworkProxyOperationError('LOCAL_PROXY_BUSY', localized($r('app.string.settings_core_the_on_device_agent_is_making_a_model_request_wait_for_this__104')));
   }
   private async ensureLocal(): Promise<void> {
     if (this.localReady) return;
     const config = await this.loadConfig('local');
     if (!config.enabled) { this.localReady = true; return; }
-    if (!config.subscriptionContent) throw new Error('代理缺少缓存的订阅，请在设置中更新订阅');
+    if (!config.subscriptionContent) throw new Error(localized($r('app.string.settings_core_cached_subscription_missing_update_the_subscription_in_setti_105')));
     this.publish('local', await this.native.apply(config)); this.localReady = true;
   }
   private async apply(target: string, incoming: NetworkProxyConfig, refresh: boolean): Promise<NetworkProxyStatus> {
@@ -245,7 +246,7 @@ export class NetworkProxyRuntime {
     if (next.enabled && next.subscriptionUrl) {
       if (!refresh && old.subscriptionUrl === next.subscriptionUrl && old.subscriptionContent) next.subscriptionContent = old.subscriptionContent;
       else {
-        this.publish(target, { state: 'starting', message: '正在下载订阅…', node: '', version: '', updatedAt: 0, nodes: [] });
+        this.publish(target, { state: 'starting', message: localized($r('app.string.settings_core_downloading_subscription_106')), node: '', version: '', updatedAt: 0, nodes: [] });
         if (target === 'local') {
           // Already inside the local queue: do not recursively acquire it.
           await this.ensureLocal();
@@ -261,11 +262,11 @@ export class NetworkProxyRuntime {
     } else if (!next.enabled && next.subscriptionUrl && old.subscriptionUrl === next.subscriptionUrl && !next.subscriptionContent) {
       next.subscriptionContent = old.subscriptionContent;
     }
-    if (this.closed) throw new Error('网络服务已关闭');
+    if (this.closed) throw new Error(localized($r('app.string.settings_core_network_service_closed_99')));
     this.assertLocalIdle(target);
     let status = target === 'local' ? await this.native.apply(next) : this.remoteStatus(await this.remote.request(this.host(target),
       'plugins.configure', { pluginId: 'network-proxy', config: next }));
-    if (next.enabled && status.state !== 'running') throw new Error(status.message || '代理未能启动');
+    if (next.enabled && status.state !== 'running') throw new Error(status.message || localized($r('app.string.settings_core_network_acceleration_could_not_start_107')));
     if (status.node) next.selectedNode = status.node;
     next.revision = (old.revision ?? 0) + 1;
     try { await this.store.save(target, next); }
@@ -273,17 +274,17 @@ export class NetworkProxyRuntime {
       try {
         if (target === 'local') await this.native.apply(old);
         else await this.remote.request(this.host(target), 'plugins.configure', { pluginId: 'network-proxy', config: old });
-      } catch (_) { this.localReady = false; throw new Error('配置保存失败，恢复旧配置也未完成，请重新检查代理状态'); }
-      throw new Error('配置保存失败，已恢复原代理配置');
+      } catch (_) { this.localReady = false; throw new Error(localized($r('app.string.settings_core_could_not_save_configuration_or_fully_restore_the_previous_c_108'))); }
+      throw new Error(localized($r('app.string.settings_core_could_not_save_configuration_previous_network_acceleration_c_109')));
     }
     this.configs.set(target, next); if (target === 'local') this.localReady = true;
-    status.message = next.enabled ? (refresh ? '订阅已更新' : '配置已保存，网络加速已启用') : '配置已保存，网络加速已关闭';
+    status.message = next.enabled ? (refresh ? localized($r('app.string.settings_core_subscription_updated_110')) : localized($r('app.string.settings_core_configuration_saved_network_acceleration_enabled_111'))) : localized($r('app.string.settings_core_configuration_saved_network_acceleration_disabled_112'));
     return this.publish(target, status);
   }
   private async select(target: string, name: string): Promise<NetworkProxyStatus> {
     this.assertLocalIdle(target);
     const old = await this.loadConfig(target);
-    if (!old.enabled || !name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error('请选择有效线路');
+    if (!old.enabled || !name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error(localized($r('app.string.settings_core_select_a_valid_connection_113')));
     if (target === 'local') await this.ensureLocal();
     const previous = target === 'local' ? (await this.native.status()).node :
       (await this.remote.request(this.host(target), 'plugins.status', { pluginId: 'network-proxy' })).selectedNode ?? '';
@@ -296,9 +297,9 @@ export class NetworkProxyRuntime {
         if (target === 'local') await this.native.select(previous);
         else await this.remote.request(this.host(target), 'plugins.select', { pluginId: 'network-proxy', node: previous });
       }
-      throw new Error('线路选择保存失败，请重试');
+      throw new Error(localized($r('app.string.settings_core_could_not_save_connection_selection_try_again_114')));
     }
-    this.configs.set(target, next); status.message = '线路已切换，后续连接生效';
+    this.configs.set(target, next); status.message = localized($r('app.string.settings_core_connection_changed_applies_to_subsequent_connections_115'));
     return this.publish(target, status);
   }
 }

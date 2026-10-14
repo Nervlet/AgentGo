@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { PortForwardRuntime } from '../forwarding/PortForwardRuntime';
 import { PortForwardRule, PortForwardView, ForwardDirection } from '../forwarding/PortForwarding';
 import { TerminalRuntime } from '../workspace/TerminalRuntime';
@@ -58,7 +59,7 @@ export class ApplicationWorkspaceInteractionError extends Error {
   sessionId: string;
   phase: string;
   constructor(sessionId: string, phase: string) {
-    super('请在原生工作区完成 SSH 信任或认证，然后重试此操作');
+    super(localized($r('app.string.application_complete_ssh_trust_verification_or_authentication_in_the_native_w')));
     this.sessionId = sessionId; this.phase = phase;
   }
 }
@@ -75,7 +76,7 @@ export class ApplicationWorkspace {
   }
   assertInputAvailable(task: TaskSession): void | Promise<void> {
     if (this.changingWorkspaces.size) return this.scope(task).then((key: string): void => {
-      if (this.changingWorkspaces.has(key)) throw new Error('此工作区正在切换分支或保存文件，请稍后继续');
+      if (this.changingWorkspaces.has(key)) throw new Error(localized($r('app.string.application_this_workspace_is_switching_branches_or_saving_files_wait_before_')));
     });
   }
   private async scope(task: TaskSession | ProjectWorkspace,
@@ -89,39 +90,39 @@ export class ApplicationWorkspace {
   }
   private async lock(task: TaskSession, port: ApplicationWorkspaceFilesPort): Promise<string> {
     const key = await this.scope(task, port);
-    if (this.changingWorkspaces.has(key)) throw new Error('此工作区正在切换分支或保存文件，请稍后');
+    if (this.changingWorkspaces.has(key)) throw new Error(localized($r('app.string.application_this_workspace_is_switching_branches_or_saving_files_please_wait')));
     this.changingWorkspaces.add(key);
     try {
       for (const item of this.context.snapshot().tasks.filter((item: TaskSession) => item.hostId === task.hostId)) {
         const view = isGlobalTask(item) ? LocalAgentRuntime.manager().view(item.id) : AgentRuntime.manager().view(item.id);
         if ((item.status === 'running' || view.busy || view.pendingOperation || view.snapshot?.activeRunId) &&
-          (item.id === task.id || await this.scope(item) === key)) throw new Error('此工作区有会话正在执行，请结束后再修改');
+          (item.id === task.id || await this.scope(item) === key)) throw new Error(localized($r('app.string.application_a_chat_is_running_in_this_workspace_finish_it_before_making_chang')));
       }
       return key;
     } catch (error) { this.changingWorkspaces.delete(key); throw error as Error; }
   }
-  private ready(): void { if (!this.context.ready()) throw new Error('工作台尚未就绪'); }
+  private ready(): void { if (!this.context.ready()) throw new Error(localized($r('app.string.application_workbench_is_not_ready'))); }
   private task(id: string | undefined): TaskSession {
     this.ready();
-    if (!id) throw new Error('请指定会话 ID');
+    if (!id) throw new Error(localized($r('app.string.application_specify_a_chat_id')));
     const task = this.context.snapshot().tasks.find((item: TaskSession) => item.id === id);
-    if (!task) throw new Error('指定会话不存在');
-    if (sessionDeletionPending(id, task)) throw new Error('此会话删除未完成，请继续清理');
+    if (!task) throw new Error(localized($r('app.string.application_chat_does_not_exist')));
+    if (sessionDeletionPending(id, task)) throw new Error(localized($r('app.string.application_chat_deletion_is_incomplete_continue_cleanup')));
     return task;
   }
   private workspaceHost(id: string, active: boolean = true): HostProfile | undefined { return id ? this.host(id, active) : undefined; }
   private host(id: string, active: boolean = true): HostProfile {
     const host = this.context.snapshot().hosts.find((item: HostProfile) => item.id === id && (!active || !item.removed));
-    if (!host) throw new Error('SSH 机器不可用');
+    if (!host) throw new Error(localized($r('app.string.application_ssh_host_is_unavailable')));
     return host;
   }
   private terminal(id: string | undefined): TerminalLocation {
-    this.ready(); if (!id) throw new Error('请指定终端 ID');
+    this.ready(); if (!id) throw new Error(localized($r('app.string.application_specify_a_terminal_id')));
     for (const workspace of this.context.snapshot().workspaces) {
       const terminal = workspace.tabs.find((item: ToolSession) => item.id === id && item.kind === 'terminal');
       if (terminal) return { workspace, terminal };
     }
-    throw new Error('终端不存在，请先列出终端');
+    throw new Error(localized($r('app.string.application_terminal_does_not_exist_list_terminals_first')));
   }
   private terminalResult(location: TerminalLocation): TerminalSummary {
     const state = TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId, false)).state(location.terminal.id);
@@ -134,14 +135,14 @@ export class ApplicationWorkspace {
       requiresInteraction: !!value.state.requiresInteraction || value.state.phase === 'verify' || value.state.phase === 'auth' };
   }
   private forward(id: string | undefined, revision?: string): PortForwardView {
-    if (!id) throw new Error('请指定端口映射 ID');
+    if (!id) throw new Error(localized($r('app.string.application_specify_a_port_mapping_id')));
     const value = PortForwardRuntime.manager().list().find((item: PortForwardView) => item.rule.id === id);
-    if (!value) throw new Error('端口映射不存在');
-    if (revision !== undefined && revision !== JSON.stringify(value.rule)) throw new Error('端口映射已变化，请重新读取配置');
+    if (!value) throw new Error(localized($r('app.string.application_port_mapping_does_not_exist')));
+    if (revision !== undefined && revision !== JSON.stringify(value.rule)) throw new Error(localized($r('app.string.application_port_mapping_changed_read_the_configuration_again')));
     return value;
   }
   async openTool(sessionId: string, kind: ToolKind, createNew: boolean = false): Promise<ProjectWorkspace> {
-    const task = this.task(sessionId); if (!task.hostId && kind === 'ports') throw new Error('本机工作区暂不支持端口映射'); if (task.archived) throw new Error('请先恢复归档会话'); this.workspaceHost(task.hostId);
+    const task = this.task(sessionId); if (!task.hostId && kind === 'ports') throw new Error(localized($r('app.string.application_local_workspaces_do_not_support_port_mapping_yet'))); if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first'))); this.workspaceHost(task.hostId);
     const base = this.context.snapshot();
     const id = workspaceKey(task.hostId, task.directory);
     const current = base.workspaces.find((item: ProjectWorkspace) => item.id === id) ?? newWorkspace(task.hostId, task.directory);
@@ -157,7 +158,7 @@ export class ApplicationWorkspace {
   async openTerminal(sessionId: string, createNew: boolean = true): Promise<TerminalSummary> {
     const workspace = await this.openTool(sessionId, 'terminal', createNew);
     const terminal = activeWorkspaceTool(workspace);
-    if (!terminal || terminal.kind !== 'terminal') throw new Error('终端未创建');
+    if (!terminal || terminal.kind !== 'terminal') throw new Error(localized($r('app.string.application_terminal_was_not_created')));
     TerminalRuntime.connect(terminal.id, this.workspaceHost(workspace.hostId), workspace.directory).catch((): void => {});
     return this.terminalResult({ workspace, terminal });
   }
@@ -167,7 +168,7 @@ export class ApplicationWorkspace {
   async closeTool(toolId: string): Promise<void> {
     this.ready(); const base = this.context.snapshot(), next = this.context.snapshot();
     const workspace = base.workspaces.find((item: ProjectWorkspace) => item.tabs.some((tab: ToolSession) => tab.id === toolId));
-    if (!workspace) throw new Error('工作区标签已不存在');
+    if (!workspace) throw new Error(localized($r('app.string.application_workspace_tab_no_longer_exists')));
     const terminal = workspace.tabs.find((tab: ToolSession) => tab.id === toolId)?.kind === 'terminal';
     next.workspaces = next.workspaces.map((item: ProjectWorkspace) => item.id === workspace.id ? removeTool(item, toolId) : item);
     if (terminal && !workspace.hostId) await TerminalRuntime.manager().close(toolId);
@@ -176,16 +177,16 @@ export class ApplicationWorkspace {
   }
   async writeTerminal(terminalId: string, input: string): Promise<boolean> {
     const location = this.terminal(terminalId); this.workspaceHost(location.workspace.hostId);
-    if (typeof input !== 'string' || !input || input.length > 64000) throw new Error('终端输入无效');
+    if (typeof input !== 'string' || !input || input.length > 64000) throw new Error(localized($r('app.string.application_invalid_terminal_input')));
     if (this.changingWorkspaces.size && this.changingWorkspaces.has(await this.scope(location.workspace)))
-      throw new Error('此工作区正在切换分支或保存文件，请稍后输入');
+      throw new Error(localized($r('app.string.application_this_workspace_is_switching_branches_or_saving_files_wait_before__172')));
     return TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId)).write(terminalId, input);
   }
   async saveForward(rule: PortForwardRule, expectedRevision?: string): Promise<ForwardResult> {
     this.ready(); this.host(rule.hostId);
     const current = PortForwardRuntime.manager().list().find((item: PortForwardView) => item.rule.id === rule.id);
     if (current && expectedRevision !== undefined) this.forward(rule.id, expectedRevision);
-    if (!current && expectedRevision !== undefined) throw new Error('端口映射已移除，请重新读取配置');
+    if (!current && expectedRevision !== undefined) throw new Error(localized($r('app.string.application_port_mapping_was_removed_read_the_configuration_again')));
     PortForwardRuntime.manager().save(rule);
     return this.forwardResult(this.forward(rule.id));
   }
@@ -199,14 +200,14 @@ export class ApplicationWorkspace {
   }
   async branches(sessionId: string): Promise<GitBranchChoices> {
     const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
-    if (task.archived) throw new Error('请先恢复归档会话');
+    if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
     return this.context.workspace(task, host).controller.branches();
   }
   async switchBranch(sessionId: string, ref: string, currentRef: string, head: string): Promise<void> {
     const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
     this.context.beforeInput(sessionId);
     if (task.workspace || task.archived || !isTaskDraft(task) || task.forkDraft || task.attachments?.some((item) => item.status === 'uploading'))
-      throw new Error('当前会话暂时不能切换分支');
+      throw new Error(localized($r('app.string.application_this_chat_cannot_switch_branches_right_now')));
     const handle = this.context.workspace(task, host);
     const key = await this.lock(task, this.files(sessionId));
     try { await handle.controller.switchBranch(ref, currentRef, head); }
@@ -214,15 +215,15 @@ export class ApplicationWorkspace {
   }
   private files(sessionId: string): ApplicationWorkspaceFilesPort {
     const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
-    if (task.archived) throw new Error('请先恢复归档会话');
+    if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
     return this.context.files(task, host);
   }
   private filePath(path: string, empty: boolean = false): void {
     if (typeof path !== 'string' || !empty && !path || path.startsWith('/') || path.includes('\0') ||
-      path.split('/').some((part: string) => part === '..') || path.length > 4096) throw new Error('无效的相对文件路径');
+      path.split('/').some((part: string) => part === '..') || path.length > 4096) throw new Error(localized($r('app.string.application_invalid_relative_file_path')));
   }
   private commitHash(hash: string, empty: boolean = false): void {
-    if ((!empty || hash) && !/^[0-9a-f]{40,64}$/.test(hash)) throw new Error('无效的提交 ID');
+    if ((!empty || hash) && !/^[0-9a-f]{40,64}$/.test(hash)) throw new Error(localized($r('app.string.application_invalid_commit_id')));
   }
   private async readFiles<T>(sessionId: string, port: ApplicationWorkspaceFilesPort, editable: boolean,
     operation: () => Promise<T>, writing: boolean = false): Promise<T> {
@@ -241,7 +242,7 @@ export class ApplicationWorkspace {
     finally { unsubscribe(); }
   }
   async listFiles(sessionId: string, path: string = '', limit: number = 500): Promise<string> {
-    this.filePath(path, true); if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw new Error('目录数量限制无效');
+    this.filePath(path, true); if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw new Error(localized($r('app.string.application_invalid_directory_count_limit')));
     const port = this.files(sessionId); return this.readFiles(sessionId, port, false, () => port.list(path, limit));
   }
   async readFile(sessionId: string, path: string, editable: boolean = false): Promise<string> {
@@ -249,17 +250,17 @@ export class ApplicationWorkspace {
   }
   async writeFile(sessionId: string, path: string, revision: string, text: string, standardSaveAccepted: boolean = false): Promise<string> {
     this.filePath(path);
-    if (!/^[0-9a-f]{64}$/.test(revision)) throw new Error('文件版本无效，请使用 editable=true 重新读取完整文本');
-    if (typeof text !== 'string') throw new Error('请输入完整文件内容');
+    if (!/^[0-9a-f]{64}$/.test(revision)) throw new Error(localized($r('app.string.application_invalid_file_revision_read_the_full_text_again_with_editable_true')));
+    if (typeof text !== 'string') throw new Error(localized($r('app.string.application_enter_the_full_file_content')));
     const task = this.task(sessionId); this.context.beforeInput(sessionId);
     this.workspaceHost(task.hostId);
-    if (task.archived || task.forkDraft || task.forkOrigin && !task.forkOrigin.contextReady) throw new Error('请先恢复会话并完成或取消分支草稿');
+    if (task.archived || task.forkDraft || task.forkOrigin && !task.forkOrigin.contextReady) throw new Error(localized($r('app.string.application_restore_the_chat_and_complete_or_cancel_the_fork_draft_first')));
     if (task.hostId && !standardSaveAccepted) return JSON.stringify({ sessionId, path, applied: false, requiresInteraction: true, phase: 'standardFileSave',
-      message: '请明确接受普通文件保存限制：内容、权限和属主保留；ACL、扩展属性不保留，硬链接不同步。确认后以 standardSaveAccepted=true 重试。' });
+      message: localized($r('app.string.application_explicitly_accept_standard_file_save_limits_content_permissions_a')) });
     const port = this.files(sessionId);
     const key = await this.lock(task, port);
     try {
-      if (port.hasFileEdits()) throw new Error('原生编辑页仍有未保存改动或编辑操作，请先保存或放弃');
+      if (port.hasFileEdits()) throw new Error(localized($r('app.string.application_the_native_editor_has_unsaved_changes_or_edits_in_progress_save_o')));
       return await this.readFiles(sessionId, port, true, () => port.write(path, revision, text), true);
     } finally { this.changingWorkspaces.delete(key); }
   }
@@ -267,18 +268,18 @@ export class ApplicationWorkspace {
     const port = this.files(sessionId); return this.readFiles(sessionId, port, false, () => port.status());
   }
   async gitHistory(sessionId: string, limit: number = 80, ref: string = '', offset: number = 0, expectedRevision?: string): Promise<string> {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 400 || !Number.isInteger(offset) || offset < 0) throw new Error('Git 历史范围无效');
-    if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error('无效的分支');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 400 || !Number.isInteger(offset) || offset < 0) throw new Error(localized($r('app.string.application_invalid_git_history_range')));
+    if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error(localized($r('app.string.application_invalid_branch')));
     const port = this.files(sessionId), result = await this.readFiles(sessionId, port, false, () => port.history(limit, ref, offset));
     if (expectedRevision !== undefined && (JSON.parse(result) as WorkspaceHistorySnapshot).snapshot !== expectedRevision)
-      throw new Error('Git 历史已变化，请从第一页重新读取');
+      throw new Error(localized($r('app.string.application_git_history_changed_read_again_from_the_first_page')));
     return result;
   }
   async gitDiff(sessionId: string, path: string, scope: string = 'working', previousPath: string = '', commitHash: string = '', parentHash: string = ''): Promise<string> {
     this.filePath(path); if (previousPath) this.filePath(previousPath);
-    if (!['working', 'staged', 'untracked', 'commit'].includes(scope)) throw new Error('Git 改动范围无效');
+    if (!['working', 'staged', 'untracked', 'commit'].includes(scope)) throw new Error(localized($r('app.string.application_invalid_git_changes_scope')));
     if (scope === 'commit') { this.commitHash(commitHash); this.commitHash(parentHash, true); }
-    else if (commitHash || parentHash) throw new Error('提交 ID 仅用于 commit 改动');
+    else if (commitHash || parentHash) throw new Error(localized($r('app.string.application_commit_ids_are_only_used_with_commit_changes')));
     const port = this.files(sessionId); return this.readFiles(sessionId, port, false, () => port.diff(path, scope, previousPath, commitHash, parentHash));
   }
   async commitFiles(sessionId: string, commitHash: string, parentHash: string = ''): Promise<string> {
@@ -320,7 +321,7 @@ export class ApplicationWorkspace {
           nextOffset: offset + limit < output.length ? offset + limit : undefined, total: output.length });
       }
       if (name === 'write_terminal') {
-        if (!await this.writeTerminal(location.terminal.id, args.input!)) throw new Error('终端尚未就绪，请在工作区启动或恢复连接');
+        if (!await this.writeTerminal(location.terminal.id, args.input!)) throw new Error(localized($r('app.string.application_terminal_is_not_ready_start_it_or_reconnect_in_the_workspace')));
       } else if (name === 'reconnect_terminal') await TerminalRuntime.connect(location.terminal.id, this.workspaceHost(location.workspace.hostId), location.workspace.directory);
       else TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId)).disconnect(location.terminal.id);
       return JSON.stringify(this.terminalResult(location));

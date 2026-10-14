@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { SavedSecretView } from './SavedSecretView';
 import { NetworkProxyRuntime } from '../../../core/network/NetworkProxyRuntime';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
@@ -28,6 +29,12 @@ class ProxyEditorDraft {
 /** A stable settings subtree keeps drafts intact while folding or switching targets. */
 @Component
 export struct BuiltinPluginsPage {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('viewportChanged') viewportWidth: number = 680;
   @Prop tasks: TaskSession[] = [];
   onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
@@ -155,7 +162,7 @@ export struct BuiltinPluginsPage {
   }
   private hostsChanged(): void {
     this.loadCatalog();
-    if (!this.targetExists()) this.error = '当前 SSH 连接已移除，草稿已保留。请返回插件页选择其他设备。';
+    if (!this.targetExists()) this.error = this.localized($r('app.string.settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230'));
   }
   private async loadCatalog(): Promise<void> {
     const request = ++this.catalogRequest;
@@ -192,13 +199,13 @@ export struct BuiltinPluginsPage {
     this.catalogStates = next;
   }
   private catalogStatus(): string {
-    if (!this.targetExists()) return '连接已移除';
-    if (this.catalogFailed('network-proxy', this.targetId)) return '读取失败';
+    if (!this.targetExists()) return this.localized($r('app.string.settings_connection_removed_231'));
+    if (this.catalogFailed('network-proxy', this.targetId)) return this.localized($r('app.string.settings_could_not_read_232'));
     const snapshot = this.catalogSnapshot('network-proxy', this.targetId);
-    if (!snapshot) return '正在读取';
-    if (snapshot.status.state === 'error') return '需要检查';
-    if (snapshot.config.enabled) return '已启用';
-    return snapshot.config.hasSubscriptionUrl || snapshot.config.hasSubscriptionContent ? '已关闭' : '待配置';
+    if (!snapshot) return this.localized($r('app.string.settings_reading_233'));
+    if (snapshot.status.state === 'error') return this.localized($r('app.string.settings_needs_attention_234'));
+    if (snapshot.config.enabled) return this.localized($r('app.string.settings_enabled_235'));
+    return snapshot.config.hasSubscriptionUrl || snapshot.config.hasSubscriptionContent ? this.localized($r('app.string.settings_off_236')) : this.localized($r('app.string.settings_needs_setup_237'));
   }
   private catalogTone(): string {
     const snapshot = this.catalogSnapshot('network-proxy', this.targetId);
@@ -210,12 +217,12 @@ export struct BuiltinPluginsPage {
     return this.targetKey === this.deviceKey(this.targetId) && (this.targetId === 'local' || this.availableHosts().some((host: HostProfile): boolean => host.id === this.targetId));
   }
   private targetLabel(): string {
-    return this.targetId === 'local' ? '本机' : this.availableHosts().find((host: HostProfile): boolean => host.id === this.targetId)?.name ?? '连接已移除';
+    return this.targetId === 'local' ? this.localized($r('app.string.settings_this_device_187')) : this.availableHosts().find((host: HostProfile): boolean => host.id === this.targetId)?.name ?? this.localized($r('app.string.settings_connection_removed_231'));
   }
   private targetOptions(): SelectOption[] {
-    const options: SelectOption[] = [{ value: '本机' }];
+    const options: SelectOption[] = [{ value: this.localized($r('app.string.settings_this_device_187')) }];
     this.availableHosts().forEach((host: HostProfile): void => { options.push({ value: host.name + ' · SSH' }); });
-    if (!this.targetExists()) options.push({ value: '连接已移除' });
+    if (!this.targetExists()) options.push({ value: this.localized($r('app.string.settings_connection_removed_231')) });
     return options;
   }
   private targetIndex(): number {
@@ -223,7 +230,7 @@ export struct BuiltinPluginsPage {
     const index = this.availableHosts().findIndex((host: HostProfile): boolean => host.id === this.targetId);
     return index >= 0 ? index + 1 : this.targetOptions().length - 1;
   }
-  private scopeText(): string { return this.targetId === 'local' ? '仅用于本机 AgentGo 的网络请求' : '仅用于所选设备上的 Agent 请求'; }
+  private scopeText(): string { return this.targetId === 'local' ? this.localized($r('app.string.settings_only_for_agentgo_network_requests_on_this_device_238')) : this.localized($r('app.string.settings_only_for_agent_requests_on_the_selected_device_239')); }
   private dirty(): boolean { return this.loaded && (this.subscriptionUrl.length > 0 || this.subscriptionContent.length > 0); }
   private canOperate(): boolean { return this.targetExists() && this.loaded && this.proxyEnabled && !this.dirty() && !this.externalChanged; }
   private deviceKey(id: string): string {
@@ -265,7 +272,7 @@ export struct BuiltinPluginsPage {
   private async loadNaming(): Promise<void> {
     this.namingError = '';
     try { this.observe(await PluginService.get('session-naming', 'local')); }
-    catch (_) { if (this.active) this.namingError = '自动命名设置暂时不可用'; }
+    catch (_) { if (this.active) this.namingError = this.localized($r('app.string.settings_automatic_naming_settings_are_unavailable_240')); }
   }
   private async changeNaming(value: boolean): Promise<void> {
     if (!this.namingLoaded || this.namingBusy || value === this.namingEnabled) return;
@@ -277,7 +284,7 @@ export struct BuiltinPluginsPage {
     } catch (error) {
       if (this.active) {
         if (error instanceof PluginOperationError && error.snapshot) this.observe(error.snapshot);
-        this.namingError = this.safeMessage((error as Error).message || '保存失败，请重试');
+        this.namingError = this.safeMessage((error as Error).message || this.localized($r('app.string.settings_could_not_save_try_again_139')));
       }
     }
     finally { if (this.active) this.namingBusy = false; }
@@ -325,10 +332,10 @@ export struct BuiltinPluginsPage {
   }
   private async readSavedSubscription(): Promise<string> {
     const target = this.targetId, key = this.targetKey, revision = this.revision;
-    if (key !== this.deviceKey(target)) throw new Error('设备连接已变更');
+    if (key !== this.deviceKey(target)) throw new Error(this.localized($r('app.string.settings_device_connection_changed_241')));
     const config = await NetworkProxyRuntime.load(target);
     try {
-      if (key !== this.deviceKey(target) || String(config.revision ?? 0) !== revision) throw new Error('配置已变更，请重新读取');
+      if (key !== this.deviceKey(target) || String(config.revision ?? 0) !== revision) throw new Error(this.localized($r('app.string.settings_configuration_changed_reload_it_242')));
       return this.latestSnapshot?.config.hasSubscriptionUrl ? config.subscriptionUrl : config.subscriptionContent;
     } finally { config.subscriptionUrl = ''; config.subscriptionContent = ''; }
   }
@@ -337,23 +344,23 @@ export struct BuiltinPluginsPage {
   private changeContent(value: string): void { this.subscriptionContent = value; this.notice = ''; this.keepDraft(); }
   private safeMessage(message: string): string {
     let result = message;
-    if (this.subscriptionUrl.length > 0) result = result.split(this.subscriptionUrl).join('订阅地址');
-    return result.replace(/(?:https?|ss|ssr|vmess|vless|trojan|hysteria2|tuic):[/][/][^\s]+/gi, '[地址已隐藏]').slice(0, 500);
+    if (this.subscriptionUrl.length > 0) result = result.split(this.subscriptionUrl).join(this.localized($r('app.string.settings_subscription_url_243')));
+    return result.replace(/(?:https?|ss|ssr|vmess|vless|trojan|hysteria2|tuic):[/][/][^\s]+/gi, this.localized($r('app.string.settings_address_hidden_31'))).slice(0, 500);
   }
   private async loadTarget(): Promise<void> {
     if (!this.targetExists()) return;
     if (this.targetId !== 'local') this.readCatalog('network-proxy', 'local', this.catalogRequest);
     const request = ++this.request; const target = this.targetId;
-    this.busy = true; this.loaded = false; this.error = ''; this.notice = ''; this.progress = '正在读取配置…';
+    this.busy = true; this.loaded = false; this.error = ''; this.notice = ''; this.progress = this.localized($r('app.string.settings_reading_configuration_244'));
     try {
       const snapshot = await PluginService.get('network-proxy', target);
       if (!this.active || this.request !== request) return;
-      this.applySnapshot(snapshot); this.progress = target === 'local' ? '正在检查本机状态…' : '正在检查远端状态…';
+      this.applySnapshot(snapshot); this.progress = target === 'local' ? this.localized($r('app.string.settings_checking_local_status_245')) : this.localized($r('app.string.settings_checking_remote_status_246'));
       const refreshed = await PluginService.get('network-proxy', target, true);
       if (!this.active || this.request !== request) return;
       this.applySnapshot(refreshed); this.keepDraft();
     } catch (error) {
-      if (this.active && this.request === request) this.error = this.safeMessage((error as Error).message || '读取失败，请重试');
+      if (this.active && this.request === request) this.error = this.safeMessage((error as Error).message || this.localized($r('app.string.settings_could_not_read_try_again_247')));
     } finally {
       if (this.active && this.request === request) { this.busy = false; this.progress = ''; }
     }
@@ -366,8 +373,8 @@ export struct BuiltinPluginsPage {
       (['update', 'node', 'test'].includes(action) && (!this.canOperate() || this.editingSubscription))) return false;
     const request = ++this.request; const target = this.targetId; const expected = this.revision;
     this.busy = true; this.error = ''; this.notice = '';
-    this.progress = action === 'save' ? '正在保存订阅与配置…' : action === 'update' ? '正在更新订阅…' :
-      action === 'node' ? '正在切换线路…' : action === 'test' ? '正在测试连接…' : '正在应用配置…';
+    this.progress = action === 'save' ? this.localized($r('app.string.settings_saving_subscription_and_configuration_248')) : action === 'update' ? this.localized($r('app.string.settings_updating_subscription_249')) :
+      action === 'node' ? this.localized($r('app.string.settings_switching_connection_250')) : action === 'test' ? this.localized($r('app.string.settings_testing_connection_251')) : this.localized($r('app.string.settings_applying_configuration_252'));
     try {
       let result: PluginOperationResult;
       if (action === 'save' || action === 'mode') result = await PluginService.configure('network-proxy', target, patch ?? {}, expected);
@@ -387,7 +394,7 @@ export struct BuiltinPluginsPage {
             else this.applySnapshot(error.snapshot);
           }
         }
-        this.error = this.safeMessage((error as Error).message || '操作未完成，请重试'); this.keepDraft();
+        this.error = this.safeMessage((error as Error).message || this.localized($r('app.string.settings_action_incomplete_try_again_253'))); this.keepDraft();
       }
       return false;
     } finally {
@@ -397,7 +404,7 @@ export struct BuiltinPluginsPage {
   private async refreshStatus(): Promise<void> {
     if (this.busy || !this.loaded) return;
     const request = ++this.request; const target = this.targetId;
-    this.busy = true; this.error = ''; this.notice = ''; this.progress = '正在刷新连接状态…';
+    this.busy = true; this.error = ''; this.notice = ''; this.progress = this.localized($r('app.string.settings_refreshing_connection_status_254'));
     try {
       const snapshot = await PluginService.get('network-proxy', target, true);
       if (!this.active || this.request !== request) return;
@@ -406,7 +413,7 @@ export struct BuiltinPluginsPage {
       } else this.applySnapshot(snapshot);
       this.keepDraft();
     } catch (error) {
-      if (this.active && this.request === request) this.error = this.safeMessage((error as Error).message || '状态暂时不可用，请重试');
+      if (this.active && this.request === request) this.error = this.safeMessage((error as Error).message || this.localized($r('app.string.settings_status_is_unavailable_try_again_255')));
     } finally {
       if (this.active && this.request === request) { this.busy = false; this.progress = ''; }
     }
@@ -451,10 +458,10 @@ export struct BuiltinPluginsPage {
       (this.subscriptionConfigured || this.proxyEnabled);
   }
   private connectionHint(): string {
-    if (!this.loaded) return '正在读取配置…';
-    if (!this.subscriptionConfigured) return '请先添加订阅，保存后即可启用。';
-    if (this.editingSubscription) return '请先保存或取消订阅修改。';
-    if (this.externalChanged) return '请先重新读取最新配置。';
+    if (!this.loaded) return this.localized($r('app.string.settings_reading_configuration_244'));
+    if (!this.subscriptionConfigured) return this.localized($r('app.string.settings_add_and_save_a_subscription_before_enabling_256'));
+    if (this.editingSubscription) return this.localized($r('app.string.settings_save_or_cancel_subscription_changes_first_257'));
+    if (this.externalChanged) return this.localized($r('app.string.settings_reload_the_latest_configuration_first_258'));
     return this.scopeText();
   }
   private async changeEnabled(value: boolean): Promise<void> {
@@ -467,14 +474,14 @@ export struct BuiltinPluginsPage {
     await this.perform('mode', '', { mode: value });
   }
   private displayState(): string {
-    if (!this.loaded) return '正在读取';
-    if (this.busy) return '处理中';
-    if (!this.subscriptionConfigured) return '未配置订阅';
-    if (this.currentStatus.state === 'error') return '需要检查';
-    if (!this.proxyEnabled) return '已关闭';
-    return this.currentStatus.state === 'running' ? '已启用' : '等待连接';
+    if (!this.loaded) return this.localized($r('app.string.settings_reading_233'));
+    if (this.busy) return this.localized($r('app.string.settings_processing_259'));
+    if (!this.subscriptionConfigured) return this.localized($r('app.string.settings_no_subscription_configured_260'));
+    if (this.currentStatus.state === 'error') return this.localized($r('app.string.settings_needs_attention_234'));
+    if (!this.proxyEnabled) return this.localized($r('app.string.settings_off_236'));
+    return this.currentStatus.state === 'running' ? this.localized($r('app.string.settings_enabled_235')) : this.localized($r('app.string.settings_waiting_for_connection_261'));
   }
-  private nodeName(): string { return this.currentStatus.node || this.selectedNode || '启用后选择线路'; }
+  private nodeName(): string { return this.currentStatus.node || this.selectedNode || this.localized($r('app.string.settings_enable_to_select_a_connection_262')); }
   private feedbackText(): string {
     if (this.busy) return this.progress;
     return this.error || (this.currentStatus.state === 'error' ? this.safeMessage(this.currentStatus.message) : this.notice);
@@ -496,11 +503,11 @@ export struct BuiltinPluginsPage {
     this.recordPageScroll(); this.pluginDetail = id; this.restorePageScroll();
   }
   private pageTitle(): string {
-    if (this.showNetwork) return '网络加速';
-    if (this.pluginDetail === 'local-linux') return '本机 Linux';
+    if (this.showNetwork) return this.localized($r('app.string.settings_network_acceleration_263'));
+    if (this.pluginDetail === 'local-linux') return this.localized($r('app.string.settings_on_device_linux_264'));
     if (this.pluginDetail === 'web-access') return 'Web Access';
     if (this.pluginDetail === 'browser-use') return 'Browser Use';
-    return '插件';
+    return this.localized($r('app.string.settings_plugins_57'));
   }
   private headerPlugin(): string {
     return this.showNetwork ? 'network-proxy' : this.pluginDetail;
@@ -509,11 +516,11 @@ export struct BuiltinPluginsPage {
     Column() {
       Column({ space: ComponentMetrics.spaceXl }) {
         Column() {
-          this.sectionTitle('所有会话')
+          this.sectionTitle(this.localized($r('app.string.settings_all_sessions_265')))
           this.namingSetting()
         }.id('plugin-global-settings').width('100%')
-        this.sectionTitle(this.targetLabel() + '上的插件')
-        if (!this.targetExists()) Text('此连接已移除。请选择其他设备，未保存的草稿仍保留。')
+        this.sectionTitle(this.localized($r('app.string.settings_plugins_on_device'), this.targetLabel()))
+        if (!this.targetExists()) Text(this.localized($r('app.string.settings_this_connection_was_removed_select_another_device_your_unsaved_dr_267')))
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
       }.width('100%').visibility(this.isCatalog() ? Visibility.Visible : Visibility.None)
       LocalLinuxPlugin({ detailVisible: this.pluginDetail === 'local-linux', onOpen: (): void => this.openPlugin('local-linux'),
@@ -538,67 +545,67 @@ export struct BuiltinPluginsPage {
     Column({ space: ComponentMetrics.spaceSm }) {
       Row({ space: ComponentMetrics.spaceMd }) {
         Column({ space: ComponentMetrics.spaceXs }) {
-          Text('自动命名').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text('保留手动设置的标题').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.settings_automatic_naming_268'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text(this.localized($r('app.string.settings_keep_manually_set_titles_269'))).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.namingBusy || (!this.namingLoaded && !this.namingError)) LoadingProgress().width(20).height(20).color(this.accent)
         Toggle({ type: ToggleType.Switch, isOn: this.namingLoaded && this.namingEnabled })
           .id('session-naming-enabled').width(44).height(28).selectedColor(this.accent)
           .responseRegion({ x: -6, y: -8, width: 56, height: 44 })
-          .enabled(this.namingLoaded && !this.namingBusy).accessibilityText('为所有设备的会话自动命名')
+          .enabled(this.namingLoaded && !this.namingBusy).accessibilityText(this.localized($r('app.string.settings_automatically_name_sessions_on_all_devices_270')))
           .onChange((value: boolean): void => { this.changeNaming(value); })
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.settingsRowHeight })
       if (this.namingError) {
         Row() {
           Text(this.namingError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.warning_color')).layoutWeight(1)
-          this.textAction('naming-reload', '重新读取', () => { this.loadNaming(); }, () => !this.namingBusy)
+          this.textAction('naming-reload', this.localized($r('app.string.settings_reload_148')), () => { this.loadNaming(); }, () => !this.namingBusy)
         }.width('100%')
       }
     }.id('builtin-plugin-session-naming').width('100%').alignItems(HorizontalAlign.Start)
       .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
   @Builder private networkPluginRow() {
-    SettingsRow({ pluginId: 'network-proxy', rowId: 'proxy-open-config', title: '网络加速',
-      description: this.targetId === 'local' ? '模型请求与资源下载' : '所选设备上的 Agent 请求', status: this.catalogStatus(), tone: this.catalogTone(),
+    SettingsRow({ pluginId: 'network-proxy', rowId: 'proxy-open-config', title: this.localized($r('app.string.settings_network_acceleration_263')),
+      description: this.targetId === 'local' ? this.localized($r('app.string.settings_model_requests_and_resource_downloads_271')) : this.localized($r('app.string.settings_agent_requests_on_the_selected_device_272')), status: this.catalogStatus(), tone: this.catalogTone(),
       available: !this.editorStatus().busy, onOpen: () => this.onOpenNetwork() })
   }
   @Builder private targetPicker() {
     if (this.isCatalog()) {
       SettingsDevicePicker({ pickerId: 'plugin-target', options: this.targetOptions(), selectedIndex: this.targetIndex(),
-        value: this.targetOptions()[this.targetIndex()]?.value as string ?? '选择设备', viewportWidth: this.viewportWidth,
+        value: this.targetOptions()[this.targetIndex()]?.value as string ?? this.localized($r('app.string.settings_select_device_208')), viewportWidth: this.viewportWidth,
         available: !this.editorStatus().busy, onSelect: (index: number): void => { this.selectTarget(index); } })
     }
   }
   @Builder private subscriptionEditor() {
     Column({ space: 12 }) {
       Row() {
-        Text(this.source === 'url' ? '订阅链接' : '配置文本').fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
+        Text(this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
-        if (this.subscriptionConfigured) this.iconAction('proxy-cancel-edit', 'close', '取消更换订阅', () => { this.cancelSubscription(); })
+        if (this.subscriptionConfigured) this.iconAction('proxy-cancel-edit', 'close', this.localized($r('app.string.settings_cancel_subscription_change_275')), () => { this.cancelSubscription(); })
       }.width('100%')
       if (this.targetId !== 'local') {
-        this.textAction('proxy-reuse-local', '复制本机订阅并启用', () => { this.reuseLocalSubscription(); }, () => this.canReuseLocalSubscription())
+        this.textAction('proxy-reuse-local', this.localized($r('app.string.settings_copy_local_subscription_and_enable_276')), () => { this.reuseLocalSubscription(); }, () => this.canReuseLocalSubscription())
       }
       if (this.source === 'url') {
-        TextInput({ text: this.subscriptionUrl, placeholder: '粘贴订阅链接' }).id('proxy-subscription-url')
+        TextInput({ text: this.subscriptionUrl, placeholder: this.localized($r('app.string.settings_paste_subscription_link_277')) }).id('proxy-subscription-url')
           .height(48).fontSize(14).type(InputType.Password).maxLength(4096).borderRadius(9)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeUrl(value); })
       } else {
-        TextArea({ text: this.subscriptionContent, placeholder: '粘贴配置文本' }).id('proxy-subscription-content')
+        TextArea({ text: this.subscriptionContent, placeholder: this.localized($r('app.string.settings_paste_configuration_text_278')) }).id('proxy-subscription-content')
           .height(144).fontSize(13).maxLength(524288).borderRadius(9)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeContent(value); })
       }
       Row() {
         Blank().layoutWeight(1)
-        Button(this.source === 'url' ? '配置文本' : '订阅链接', { type: ButtonType.Normal })
+        Button(this.source === 'url' ? this.localized($r('app.string.settings_configuration_text_274')) : this.localized($r('app.string.settings_subscription_link_273')), { type: ButtonType.Normal })
           .id('proxy-change-source').height(44).padding({ left: 10, right: 10 }).borderRadius(8)
           .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).backgroundColor(Color.Transparent)
           .enabled(this.loaded && !this.busy).onClick(() => { this.changeSource(this.source === 'url' ? 'content' : 'url'); })
       }.width('100%').margin({ top: -8, bottom: -4 })
-      SettingsSaveBar({ actionId: 'proxy-save', label: this.subscriptionConfigured ? '保存更改' : '保存并启用',
-        status: this.dirty() ? '订阅尚未保存' : '填写订阅后保存', actionEnabled: this.canSubmitSubscription(), busy: this.busy,
+      SettingsSaveBar({ actionId: 'proxy-save', label: this.subscriptionConfigured ? this.localized($r('app.string.settings_save_changes_279')) : this.localized($r('app.string.settings_save_and_enable_280')),
+        status: this.dirty() ? this.localized($r('app.string.settings_subscription_not_saved_281')) : this.localized($r('app.string.settings_enter_a_subscription_then_save_282')), actionEnabled: this.canSubmitSubscription(), busy: this.busy,
         onSave: () => { this.saveSubscription(); } })
     }.id('proxy-subscription-editor').width('100%').padding({ top: ComponentMetrics.spaceLg, bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
   }
@@ -615,13 +622,13 @@ export struct BuiltinPluginsPage {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Toggle({ type: ToggleType.Switch, isOn: this.loaded && this.proxyEnabled }).id('proxy-enabled').width(44).height(28)
           .responseRegion({ x: -6, y: -8, width: 56, height: 44 }).selectedColor(this.accent)
-          .enabled(this.canChangeEnabled()).accessibilityText('启用网络加速，' + this.connectionHint())
+          .enabled(this.canChangeEnabled()).accessibilityText(this.localized($r('app.string.settings_enable_network_status'), this.connectionHint()))
           .onChange((value: boolean) => { this.changeEnabled(value); })
       }.width('100%').constraintSize({ minHeight: 56 }).padding({ top: 4, bottom: 14 })
       if (this.loaded && this.subscriptionConfigured) {
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         Row({ space: 4 }) {
-          Text('当前线路').fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.settings_current_connection_284'))).fontSize(12).fontColor($r('app.color.text_secondary'))
           if (this.currentStatus.nodes.length > 0) {
             Select(this.nodeOptions()).id('proxy-node').height(44).layoutWeight(1).selected(this.nodeIndex()).value(this.nodeName())
               .font({ size: 13 }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
@@ -635,10 +642,10 @@ export struct BuiltinPluginsPage {
           }
         }.width('100%').constraintSize({ minHeight: 50 }).padding({ top: 4 })
         Row() {
-          Text(this.currentStatus.nodes.length > 0 ? this.currentStatus.nodes.length + ' 条可用线路' : '')
+          Text(this.currentStatus.nodes.length > 0 ? this.localized($r('app.string.settings_available_connection_count'), this.currentStatus.nodes.length) : '')
             .fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
-          this.textAction('proxy-test', '测试连接', () => { this.perform('test'); }, () => this.canOperate() && !this.editingSubscription)
-          this.iconAction('proxy-refresh-status', 'refresh', '刷新连接状态', () => { this.refreshStatus(); })
+          this.textAction('proxy-test', this.localized($r('app.string.settings_test_connection_286')), () => { this.perform('test'); }, () => this.canOperate() && !this.editingSubscription)
+          this.iconAction('proxy-refresh-status', 'refresh', this.localized($r('app.string.settings_refresh_connection_status_287')), () => { this.refreshStatus(); })
         }.width('100%').margin({ bottom: -6 })
       }
     }.id('proxy-connection-card').width('100%').padding({ top: 12, bottom: 20 }).border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') }).alignItems(HorizontalAlign.Start)
@@ -648,33 +655,33 @@ export struct BuiltinPluginsPage {
       Row({ space: 10 }) {
         WorkbenchIcon({ name: 'link', iconSize: 17, color: $r('app.color.text_secondary') })
         Column({ space: 4 }) {
-          Text('连接配置').fontSize(13).fontColor($r('app.color.text_primary'))
-          Text(this.source === 'url' ? '订阅链接已保存' : '使用配置文本').fontSize(11).fontColor($r('app.color.text_muted'))
+          Text(this.localized($r('app.string.settings_connection_configuration_288'))).fontSize(13).fontColor($r('app.color.text_primary'))
+          Text(this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_saved_289')) : this.localized($r('app.string.settings_using_configuration_text_290'))).fontSize(11).fontColor($r('app.color.text_muted'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        if (this.source === 'url') this.iconAction('proxy-update', 'refresh', '更新订阅', () => { this.perform('update'); }, () => this.canOperate())
-        this.textAction('proxy-edit-subscription', '更换', () => { this.editingSubscription = true; this.notice = ''; this.error = ''; })
+        if (this.source === 'url') this.iconAction('proxy-update', 'refresh', this.localized($r('app.string.settings_update_subscription_291')), () => { this.perform('update'); }, () => this.canOperate())
+        this.textAction('proxy-edit-subscription', this.localized($r('app.string.settings_change_292')), () => { this.editingSubscription = true; this.notice = ''; this.error = ''; })
       }.width('100%').constraintSize({ minHeight: 62 })
-      SavedSecretView({ viewId: 'proxy-saved-subscription', label: this.source === 'url' ? '订阅链接' : '配置文本',
+      SavedSecretView({ viewId: 'proxy-saved-subscription', label: this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274')),
         identity: JSON.stringify([this.targetKey, this.revision]), available: !this.busy && !this.externalChanged && this.targetKey === this.deviceKey(this.targetId),
         load: (): Promise<string> => this.readSavedSubscription() })
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       Row({ space: 8 }) {
-        Text('连接策略').fontSize(13).fontColor($r('app.color.text_primary'))
-        Select([{ value: '按规则连接' }, { value: '统一使用所选线路' }]).id('proxy-mode').layoutWeight(1).height(44)
-          .selected(this.mode === 'rule' ? 0 : 1).value(this.mode === 'rule' ? '按规则连接' : '统一使用所选线路')
+        Text(this.localized($r('app.string.settings_connection_policy_293'))).fontSize(13).fontColor($r('app.color.text_primary'))
+        Select([{ value: this.localized($r('app.string.settings_connect_by_rules_294')) }, { value: this.localized($r('app.string.settings_always_use_selected_connection_295')) }]).id('proxy-mode').layoutWeight(1).height(44)
+          .selected(this.mode === 'rule' ? 0 : 1).value(this.mode === 'rule' ? this.localized($r('app.string.settings_connect_by_rules_294')) : this.localized($r('app.string.settings_always_use_selected_connection_295')))
           .font({ size: 13 }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
           .enabled(!this.busy).onSelect((index: number) => { this.changeMode(index); })
       }.width('100%').constraintSize({ minHeight: 56 })
-      Text(this.mode === 'rule' ? '按规则选择直连或所选线路' : '适用请求均使用所选线路，内网地址保持直连')
+      Text(this.mode === 'rule' ? this.localized($r('app.string.settings_use_direct_or_selected_connection_according_to_rules_296')) : this.localized($r('app.string.settings_use_the_selected_connection_for_applicable_requests_local_network_297')))
         .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: 12 })
     }.id('proxy-preferences-card').width('100%').padding({ top: 8, bottom: 8 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private feedback() {
     if (this.externalChanged) {
       Column({ space: 6 }) {
-        Text('配置已在其他位置更新，当前订阅草稿已保留。重新读取后再保存。').id('proxy-external-change')
+        Text(this.localized($r('app.string.settings_configuration_was_updated_elsewhere_your_subscription_draft_is_pr_298'))).id('proxy-external-change')
           .fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
-        this.textAction('proxy-reload-latest', '放弃草稿并重新读取', () => { this.reloadLatest(); })
+        this.textAction('proxy-reload-latest', this.localized($r('app.string.settings_discard_draft_and_reload_299')), () => { this.reloadLatest(); })
       }.width('100%').alignItems(HorizontalAlign.Start)
     }
     if (this.feedbackText().length > 0) {
@@ -692,7 +699,7 @@ export struct BuiltinPluginsPage {
       if (!this.loaded) {
         Column({ space: 12 }) {
           if (this.busy) LoadingProgress().width(24).height(24).color(this.accent)
-          else this.textAction('proxy-retry', '重新读取', () => { this.loadTarget(); })
+          else this.textAction('proxy-retry', this.localized($r('app.string.settings_reload_148')), () => { this.loadTarget(); })
         }.width('100%').padding({ top: 20, bottom: 12 })
       } else {
         if (this.editingSubscription) this.subscriptionEditor()
@@ -705,7 +712,7 @@ export struct BuiltinPluginsPage {
     Column() {
       SettingsHeader({ title: this.pageTitle(), pluginId: this.headerPlugin(),
         description: this.isCatalog() ? '' : this.targetLabel(), backVisible: this.rootBackVisible || !this.isCatalog(),
-        backLabel: this.isCatalog() ? '设置' : '插件', actionEnabled: !this.editorStatus().busy,
+        backLabel: this.isCatalog() ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_plugins_57')), actionEnabled: !this.editorStatus().busy,
         onBack: (): void => this.back(), accessory: () => { this.targetPicker(); } })
 
       Scroll(this.pageScroller) {

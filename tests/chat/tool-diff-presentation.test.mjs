@@ -119,3 +119,14 @@ test('native diff line identity changes when hunk numbers change with identical 
   assert.notEqual(key(old), key({ ...old, oldLine: '200', newLine: '220' }));
   assert.equal(key(old), key({ ...old }));
 });
+
+test('compact diff counts follow language changes without rewriting the source count', () => {
+  const state = { language: 'en' };
+  const model = loadEts('entry/src/main/ets/features/chat/model/ToolDiffPresentation.ets', {},
+    { Observed: value => value, __testLocaleState: state });
+  assert.equal(model.toolDiffCount(12000), '12K');
+  assert.equal(model.toolDiffCount(100000000), '100M');
+  state.language = 'zh-CN';
+  assert.equal(model.toolDiffCount(12000), '1.2万');
+  assert.equal(model.toolDiffCount(100000000), '1亿');
+});

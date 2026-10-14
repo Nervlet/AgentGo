@@ -1,5 +1,6 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ProjectProfile, TaskSession } from '../../../core/workspace/WorkbenchModels';
+import { ProjectProfile, TaskSession, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
 export interface ArchiveLocation { key: string; hostId: string; projectId: string; name: string; directory: string; tasks: TaskSession[]; }
 export interface ArchiveMachine { id: string; name: string; removed: boolean; locations: ArchiveLocation[]; }
 export function isArchivedSession(task: TaskSession, _projects: ProjectProfile[] = []): boolean { return task.archived === true; }
@@ -11,7 +12,7 @@ export function archiveTree(hosts: HostProfile[], projects: ProjectProfile[], ta
     let machine = machines.find((item: ArchiveMachine) => item.id === task.hostId);
     if (!machine) {
       const host = hosts.find((item: HostProfile) => item.id === task.hostId);
-      machine = { id: task.hostId, name: host?.name ?? '已移除的机器', removed: !host || host.removed === true, locations: [] };
+      machine = { id: task.hostId, name: host?.name ?? localized($r('app.string.chat_removed_host')), removed: !host || host.removed === true, locations: [] };
       machines.push(machine);
     }
     const key = archiveLocationKey(task.hostId, task.projectId, task.directory);
@@ -32,7 +33,7 @@ export function reconcileArchiveSelection(key: string, machines: ArchiveMachine[
   return split ? (keys[0] ?? '') : '';
 }
 export function archiveMatches(task: TaskSession, query: string, context: string = ''): boolean {
-  return (task.title + ' ' + task.project + ' ' + task.directory + ' ' + context).toLowerCase().includes(query.trim().toLowerCase());
+  return (taskDisplayTitle(task) + ' ' + task.project + ' ' + task.directory + ' ' + context).toLowerCase().includes(query.trim().toLowerCase());
 }
 export function archiveUseSplit(width: number): boolean { return width >= 650; }
 export function archiveNavigationWidth(width: number): number { return Math.max(196, Math.min(252, width * 0.28)); }

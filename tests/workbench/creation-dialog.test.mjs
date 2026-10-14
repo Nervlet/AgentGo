@@ -2,7 +2,7 @@ import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 const { creationDialogSize } = loadEts('entry/src/main/ets/shared/model/CreationDialogLayout.ets');
@@ -28,7 +28,7 @@ const compiled = compileArkUIController(source, 'ProjectEditor');
 
 function editor() {
   const module = { exports: {} };
-  runInNewContext(compiled, { exports: module.exports, require(name) {
+  runEts(compiled, { exports: module.exports, require(name) {
     if (name === '../../../core/workspace/WorkbenchModels') return model;
     if (name === '../../../core/workspace/Onboarding') return loadEts('entry/src/main/ets/core/workspace/Onboarding.ets', { './WorkbenchModels': model });
     if (name === '../../../shared/model/EditorStatus') return editorStatus;

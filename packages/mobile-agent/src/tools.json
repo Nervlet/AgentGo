@@ -2066,7 +2066,7 @@
   },
   {
     "name": "continue_session",
-    "description": "Continue an unfinished task, checking existing results first and avoiding repetition of completed actions. Use the native continuation request and input guards. Supports phone and remote sessions. Never guess session IDs.",
+    "description": "Resume a failed or interrupted task from its persisted model context without adding a user message. Preserve completed tool results; verify unknown operation outcomes before repeating mutations. Requires recovery support and the latest history. Supports phone and remote sessions. Never guess session IDs.",
     "group": "sessions",
     "parameters": {
       "type": "object",
@@ -2085,7 +2085,7 @@
   },
   {
     "name": "retry_session",
-    "description": "Retry the last user request from the latest complete history using its original Pi context and attachments. Requires an idle session with editing support. This does not undo earlier external actions. Never guess session IDs.",
+    "description": "Retry the unfinished model request in a failed or interrupted session without adding a user message or rewinding the user turn. Preserve completed tool results and existing attachments. Requires recovery support and the latest history. This does not undo external actions. Never guess session IDs.",
     "group": "sessions",
     "parameters": {
       "type": "object",

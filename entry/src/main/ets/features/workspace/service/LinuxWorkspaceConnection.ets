@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { LinuxSandboxRuntime } from '../../../core/linux/LinuxSandboxRuntime';
 import { linuxQuote, LINUX_WORKSPACE_ENV } from '../../../core/linux/LinuxSandboxModels';
@@ -17,7 +18,7 @@ export class LinuxWorkspaceConnection implements WorkspaceConnection {
         await LinuxSandboxRuntime.service().prepare();
         const result = await LinuxSandboxRuntime.vm().shell('timeout 30 /bin/sh -c ' + linuxQuote(
           // Git may be installed later. Report that explicitly rather than showing an ordinary non-repository state.
-          'command -v git >/dev/null || { printf "请在终端执行 apk add git，安装后刷新 Git 面板"; exit 127; }\n' +
+          'command -v git >/dev/null || { printf %s ' + linuxQuote(localized($r('app.string.workspace_run_apk_add_git_in_the_terminal_then'))) + '; exit 127; }\n' +
           LINUX_WORKSPACE_ENV + command) + ' 2>&1');
         const output = util.TextDecoder.create('utf-8').decodeToString(result.bytes);
         return { stdout: output, stderr: result.exitCode ? output : '', exitCode: result.exitCode };

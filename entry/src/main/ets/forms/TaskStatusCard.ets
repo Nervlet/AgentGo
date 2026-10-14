@@ -1,10 +1,10 @@
 import { TaskCardContent } from '../features/task-status/components/TaskCardContent';
-import { TaskSurfaceFormData, emptyTaskSurface, taskSurfaceFormData } from '../core/application/TaskSurfaceModels';
+import { TaskSurfaceFormData } from '../core/application/TaskSurfaceModels';
 
 @Entry(new LocalStorage())
 @Component
 struct TaskStatusCard {
-  @LocalStorageProp('card') private card: TaskSurfaceFormData = taskSurfaceFormData(emptyTaskSurface());
+  @LocalStorageProp('card') private card: TaskSurfaceFormData = { items: [], primary: { taskId: '', title: '', project: '', location: '', scope: '', state: 'idle', label: '', detail: '', updatedAt: 0, hasReply: false }, mode: 'recent', countLabel: '', updatedLabel: '', totalCount: 0, refreshLabel: '', moreCount: 0, dimension: 2, formId: '' };
   private open(taskId: string): void {
     const params: Record<string, Object> = {};
     if (taskId) params['taskSurfaceTaskId'] = taskId;

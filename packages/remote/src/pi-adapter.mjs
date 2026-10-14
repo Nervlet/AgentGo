@@ -47,7 +47,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   const agentDir=privateDirectory(path.join(config.sessionDir,'runtime'));
   const piDir=privateDirectory(path.join(config.sessionDir,'pi'));
   const settingsManager=sdk.SettingsManager.inMemory({
-    compaction:{enabled:true},retry:{enabled:true,maxRetries:1},
+    compaction:{enabled:true},retry:{enabled:!['continue','retry'].includes(config.operation),maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[],
     defaultTools:['read','bash','edit','write','grep','find','ls',...(config.workspace?['agentgo_finish_task']:[]),...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])]
   });
@@ -81,6 +81,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     if (!latest || latest.id !== config.replaceEntryId) fail('EDIT_CONFLICT', '最后一条消息已变化，请刷新后重试');
     if (latest.parentId === null) sessionManager.resetLeaf(); else sessionManager.branch(latest.parentId);
   }
+  if (['continue','retry'].includes(config.operation)) prepareRecovery(sessionManager);
   sessionManager.appendCustomEntry('agentgo.run',{runId:config.runId});
   if (config.replaceEntryId) onEvent?.({type:'nervlet_session_replaced'});
   const {session}=await sdk.createAgentSession({
@@ -113,9 +114,13 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     usage:()=>session.getSessionStats(),
     async enqueue(mode,prompt,refs){const pictures=modelImages(model,refs);await (mode==='steer'?session.steer(prompt,pictures):session.followUp(prompt,pictures));return (mode==='steer'?session.getSteeringMessages():session.getFollowUpMessages()).at(-1)??prompt;},
     replaceQueue(items){session.clearQueue();return Promise.all(items.map(item=>{const pictures=modelImages(model,item.images);return item.mode==='steer'?session.steer(item.prompt,pictures):session.followUp(item.prompt,pictures);}));},
-    async prompt(input=config.prompt){
+    async recover(){ return this.prompt(undefined, true); },
+    async prompt(input=config.prompt, recovery=false){
       receipt=undefined;
-      try { await session.prompt(input,{expandPromptTemplates:true,images:input===config.prompt?images:undefined,source:'rpc'}); }
+      try {
+        if (recovery) { changes.resume(); await session.agent.continue(); }
+        else await session.prompt(input,{expandPromptTemplates:true,images:input===config.prompt?images:undefined,source:'rpc'});
+      }
       finally { await changes.finish(); }
       if(extensionError)fail('PLUGIN_EXECUTION_FAILED','内置组件执行失败，任务已停止');
       const last=[...session.messages].reverse().find(message=>message.role==='assistant');
@@ -130,4 +135,27 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     abort:()=>session.abort(),
     async dispose(){try{unsubscribe();await session.extensionRunner.emit({type:'session_shutdown',reason:'quit'});}finally{session.dispose();releaseFetch();}}
   };
+}
+
+/** Keep failed attempts in the transcript, excluding them only from model context. */
+function prepareRecovery(manager) {
+  let messages = manager.buildSessionContext().messages;
+  while (messages.at(-1)?.role === 'assistant' && ['error','aborted'].includes(messages.at(-1).stopReason)) {
+    const last = messages.at(-1);
+    const entry = manager.getBranch().find(entry => entry.type === 'message' && entry.message === last);
+    if (!entry) fail('RECOVERY_CONFLICT','The interrupted response could not be located. Refresh the chat.');
+    manager.appendContextEdit(entry.id, null);
+    messages = manager.buildSessionContext().messages;
+  }
+  // A process can die between tool calls and their results. Preserve received results;
+  // unresolved calls are explicitly unknown and must never be executed again here.
+  const pending = new Map();
+  for (const message of messages) {
+    if (message.role === 'assistant') for (const block of message.content ?? []) if (block.type === 'toolCall') pending.set(block.id, block.name);
+    if (message.role === 'toolResult') pending.delete(message.toolCallId);
+  }
+  for (const [toolCallId, toolName] of pending) manager.appendMessage({ role:'toolResult', toolCallId, toolName,
+    content:[{type:'text',text:'Execution was interrupted before a result was recorded. The outcome is unknown. Check the original operation or current state before repeating any mutation.'}], isError:true, timestamp:Date.now() });
+  messages = manager.buildSessionContext().messages;
+  if (!messages.some(message => message.role !== 'system') || messages.at(-1)?.role === 'assistant') fail('RECOVERY_CONFLICT','This chat has no unfinished model request to recover.');
 }

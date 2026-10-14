@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 import { AgentParams, AgentResult } from '../agent/AgentProtocol';
@@ -15,7 +16,7 @@ export interface JobContext { saveProject: (project: ProjectProfile) => Promise<
 interface VerifiedProject { projectId: string; }
 interface JobPage { offset: number; value: ApplicationJobOutput; }
 function targetKey(host: HostProfile): string { return JSON.stringify([host.hostname,host.port,host.username]); }
-function message(error: Error): string { return (error.message || '操作未完成').slice(0,1000); }
+function message(error: Error): string { return (error.message || localized($r('app.string.application_operation_incomplete'))).slice(0,1000); }
 
 /** Application-owned coordination: no page state, no terminal reuse, no automatic replay of mutations. */
 export class ApplicationJobService implements ApplicationJobOperations {
@@ -36,7 +37,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
   constructor(context: JobContext, storage: ApplicationJobStore, remote: JobRemote, agent: JobAgent) {
     this.context=context;this.storage=storage;this.remote=remote;this.agent=agent;
     storage.load().forEach((job: ApplicationJob): void => {
-      if(!terminalApplicationJob(job.status)){job.status=job.sent?'unknown':job.args?'queued':'interrupted';job.error=job.sent?'正在确认远端结果；不会重复提交':job.args?'任务已保留，返回前台后继续提交':'任务尚未发送，App 已中断；没有自动重试';}
+      if(!terminalApplicationJob(job.status)){job.status=job.sent?'unknown':job.args?'queued':'interrupted';job.error=job.sent?localized($r('app.string.application_confirming_remote_result_the_request_will_not_be_resubmitted')):job.args?localized($r('app.string.application_task_preserved_submission_resumes_when_the_app_returns_to_the_for')):localized($r('app.string.application_task_was_not_sent_the_app_was_interrupted_and_did_not_retry_autom'));}
       this.jobs.set(job.id,job);
     });
   }
@@ -63,7 +64,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
       const busy=error instanceof AgentRemoteError&&(error as AgentRemoteError).code==='RUN_ACTIVE';
       if(job.cancelRequested&&!job.sent){job.status='cancelled';job.args=undefined;job.error='';}
       else if((busy&&job.args?.delivery==='queue')||(!this.activeExecution&&!job.sent)){
-        job.sent=false;job.status='queued';job.error=busy?'目标会话正在执行，消息已排队':'等待返回前台继续提交';
+        job.sent=false;job.status='queued';job.error=busy?localized($r('app.string.application_the_target_chat_is_running_message_queued')):localized($r('app.string.application_waiting_for_the_app_to_return_to_the_foreground'));
       }else{job.status=job.sent&&!(error instanceof AgentRemoteError)?'unknown':'failed';job.error=message(error);}
       this.save(job);
     }).finally(()=>{
@@ -75,26 +76,26 @@ export class ApplicationJobService implements ApplicationJobOperations {
   private save(job: ApplicationJob): void { job.updatedAt=new Date().toISOString(); this.storage.save(job); }
   private host(hostId: string, job?: ApplicationJob): HostProfile {
     const host=this.context.snapshot().hosts.find((value: HostProfile): boolean => value.id===hostId&&!value.removed);
-    if(!host||!host.credentialId)throw new Error('机器不存在或缺少 SSH 凭据，请先配置连接');
-    if(job&&targetKey(host)!==job.targetKey)throw new Error('该机器的连接地址已改变，请恢复原地址后查询任务');
+    if(!host||!host.credentialId)throw new Error(localized($r('app.string.application_host_does_not_exist_or_has_no_ssh_credentials_configure_the_conne')));
+    if(job&&targetKey(host)!==job.targetKey)throw new Error(localized($r('app.string.application_the_host_address_changed_restore_the_original_address_before_quer')));
     return host;
   }
   private task(sessionId: string): TaskSession {
-    if(sessionDeletionPending(sessionId, this.context.snapshot().tasks.find((task: TaskSession) => task.id === sessionId)))throw new Error('目标会话正在删除');
+    if(sessionDeletionPending(sessionId, this.context.snapshot().tasks.find((task: TaskSession) => task.id === sessionId)))throw new Error(localized($r('app.string.application_the_target_chat_is_being_deleted')));
     const state=this.context.snapshot();
     const task=state.tasks.find((value: TaskSession): boolean => value.id===sessionId);
-    if(!task||isGlobalTask(task)||task.archived||!state.projects.some((p: ProjectProfile): boolean => p.id===task.projectId))throw new Error('请选择未归档的远程项目会话');
-    if(task.forkDraft||(task.forkOrigin&&!task.forkOrigin.contextReady))throw new Error('目标会话有未完成的分叉，请先处理');
+    if(!task||isGlobalTask(task)||task.archived||!state.projects.some((p: ProjectProfile): boolean => p.id===task.projectId))throw new Error(localized($r('app.string.application_choose_an_unarchived_remote_project_chat')));
+    if(task.forkDraft||(task.forkOrigin&&!task.forkOrigin.contextReady))throw new Error(localized($r('app.string.application_the_target_chat_has_an_unfinished_fork_resolve_it_first')));
     return task;
   }
-  private get(id: string): ApplicationJob { const job=this.jobs.get(id);if(!job)throw new Error('任务记录不存在或无法读取，请先用 find_targets 查询 jobs；不要自动重复提交');return job; }
+  private get(id: string): ApplicationJob { const job=this.jobs.get(id);if(!job)throw new Error(localized($r('app.string.application_job_record_does_not_exist_or_cannot_be_read_query_jobs_with_find_')));return job; }
   private summary(job: ApplicationJob): string {
     return JSON.stringify({jobId:job.id,kind:job.kind,hostId:job.hostId,projectId:job.projectId,sessionId:job.sessionId,runId:job.runId,
       status:job.status,sourceSessionId:job.sourceId,createdAt:job.createdAt,updatedAt:job.updatedAt,error:job.error,
-      received:true,accepted:job.accepted===true,cancelRequested:job.cancelRequested,message:job.status==='queued'?'消息已排队，尚未发送；使用 read_job 或 wait_jobs 查询':job.status==='preparing'?'正在准备远端环境，请使用 wait_jobs 等待':undefined});
+      received:true,accepted:job.accepted===true,cancelRequested:job.cancelRequested,message:job.status==='queued'?localized($r('app.string.application_message_queued_but_not_sent_query_it_with_read_job_or_wait_jobs')):job.status==='preparing'?localized($r('app.string.application_preparing_remote_environment_wait_with_wait_jobs')):undefined});
   }
   async execute(name: string,args: AppToolArgs,sourceId: string,operationId: string): Promise<string> {
-    if(this.closed)throw new Error('应用任务服务已关闭');
+    if(this.closed)throw new Error(localized($r('app.string.application_application_job_service_is_closed')));
     if(name==='remote_exec'||name==='delegate_session'||name==='send_message'){
       const submitted=JSON.parse(JSON.stringify(args)) as AppToolArgs;submitted.delivery=args.delivery??(name==='send_message'?'queue':'reject');
       return this.start(name==='send_message'?'delegate_session':name,submitted,sourceId,operationId);
@@ -111,22 +112,22 @@ export class ApplicationJobService implements ApplicationJobOperations {
       } while(Date.now()<deadline);
       return '['+ids.map((id: string): string => this.summary(this.get(id))).join(',')+']';
     }
-    throw new Error('不支持的任务操作');
+    throw new Error(localized($r('app.string.application_unsupported_job_operation')));
   }
   private start(name: string,args: AppToolArgs,sourceId: string,operationId: string): string {
-    if(!operationId)throw new Error('缺少幂等操作标识');
-    if(name==='remote_exec'&&!args.command?.trim())throw new Error('命令不能为空');
-    if(name==='delegate_session'&&!args.prompt?.trim())throw new Error('委派任务内容不能为空');
-    if(args.title!==undefined&&!args.title.trim())throw new Error('会话名称不能为空');
-    if(args.directory!==undefined&&!args.directory.startsWith('/'))throw new Error('请使用绝对工作目录');
+    if(!operationId)throw new Error(localized($r('app.string.application_missing_idempotency_key')));
+    if(name==='remote_exec'&&!args.command?.trim())throw new Error(localized($r('app.string.application_command_cannot_be_empty')));
+    if(name==='delegate_session'&&!args.prompt?.trim())throw new Error(localized($r('app.string.application_delegated_task_content_cannot_be_empty')));
+    if(args.title!==undefined&&!args.title.trim())throw new Error(localized($r('app.string.application_chat_name_cannot_be_empty')));
+    if(args.directory!==undefined&&!args.directory.startsWith('/'))throw new Error(localized($r('app.string.application_use_an_absolute_working_directory')));
     const previous=Array.from(this.jobs.values()).find((job: ApplicationJob): boolean => job.sourceId===sourceId&&job.operationId===operationId);
     if(previous)return this.summary(previous);
     this.context.requireMembership?.();
     let hostId=args.hostId??'';
     if(name==='delegate_session') {
-      if(args.sessionId){if(args.projectId||args.hostId||args.directory||args.title)throw new Error('已有会话只传 sessionId 和 prompt');hostId=this.task(args.sessionId).hostId;}
-      else if(args.projectId){if(args.hostId||args.directory)throw new Error('projectId 不可与 hostId/directory 同时使用');const p=this.context.snapshot().projects.find((p: ProjectProfile): boolean=>p.id===args.projectId);hostId=p?.locations.find(l=>!l.retired)?.hostId??'';}
-      else if(!args.hostId||!args.directory)throw new Error('新会话需要 projectId 或 hostId + directory');
+      if(args.sessionId){if(args.projectId||args.hostId||args.directory||args.title)throw new Error(localized($r('app.string.application_for_existing_chats_provide_only_sessionid_and_prompt')));hostId=this.task(args.sessionId).hostId;}
+      else if(args.projectId){if(args.hostId||args.directory)throw new Error(localized($r('app.string.application_do_not_combine_projectid_with_hostid_or_directory')));const p=this.context.snapshot().projects.find((p: ProjectProfile): boolean=>p.id===args.projectId);hostId=p?.locations.find(l=>!l.retired)?.hostId??'';}
+      else if(!args.hostId||!args.directory)throw new Error(localized($r('app.string.application_new_chats_require_projectid_or_hostid_and_directory')));
     }
     const host=this.host(hostId);const now=new Date().toISOString();
     const job: ApplicationJob={id:'job-'+util.generateRandomUUID(),kind:name==='remote_exec'?'command':'delegate',sourceId,operationId,hostId,
@@ -135,9 +136,9 @@ export class ApplicationJobService implements ApplicationJobOperations {
     return this.summary(job);
   }
   private active(job: ApplicationJob): boolean {
-    if(this.closed)throw new Error('应用任务服务已关闭');
+    if(this.closed)throw new Error(localized($r('app.string.application_application_job_service_is_closed')));
     if(job.cancelRequested){job.status='cancelled';job.args=undefined;this.save(job);return false;}
-    if(!this.activeExecution){job.status='queued';job.error='等待返回前台继续提交';this.save(job);return false;}
+    if(!this.activeExecution){job.status='queued';job.error=localized($r('app.string.application_waiting_for_the_app_to_return_to_the_foreground'));this.save(job);return false;}
     this.host(job.hostId,job);return true;
   }
   private async launch(job: ApplicationJob,args: AppToolArgs): Promise<void> {
@@ -147,29 +148,29 @@ export class ApplicationJobService implements ApplicationJobOperations {
     if(job.kind==='command') {
       job.sent=true;this.save(job);
       const result=await this.remote.request(host,'command.start',{jobId:job.id,cwd:args.directory,command:args.command,timeoutSeconds:args.timeoutSeconds,sourceSessionId:job.sourceId});
-      if(!result.commandJob)throw new Error('远端未返回命令状态');job.accepted=true;job.args=undefined;this.apply(job,result.commandJob);
+      if(!result.commandJob)throw new Error(localized($r('app.string.application_remote_command_status_was_not_returned')));job.accepted=true;job.args=undefined;this.apply(job,result.commandJob);
     } else {
       // Reserve and persist the target ID before creating it. A restart may resume
       // that same missing draft, but never manufacture a second target for this job.
       if(!args.sessionId && (!job.sessionId || !this.context.snapshot().tasks.some((task: TaskSession): boolean => task.id === job.sessionId))) {
-        if(!job.projectId){const project=JSON.parse(await this.verifyProject(job.hostId,args.directory!,args.directory!.split('/').filter((part: string): boolean=>!!part).pop()?.slice(0,80)||'项目')) as VerifiedProject;job.projectId=project.projectId;this.save(job);}
+        if(!job.projectId){const project=JSON.parse(await this.verifyProject(job.hostId,args.directory!,args.directory!.split('/').filter((part: string): boolean=>!!part).pop()?.slice(0,80)||localized($r('app.string.application_project')))) as VerifiedProject;job.projectId=project.projectId;this.save(job);}
         if(!this.active(job))return;
         const state=this.context.snapshot();
         const project=state.projects.find((p: ProjectProfile): boolean=>p.id===job.projectId);
         const location=project?.locations.find(l=>!l.retired&&l.hostId===job.hostId);
-        if(!project||!location)throw new Error('项目不可用');
+        if(!project||!location)throw new Error(localized($r('app.string.application_project_is_unavailable')));
         await this.remote.request(host,'directory.verify',{cwd:location.directory});if(!this.active(job))return;
         const latestProject=this.context.snapshot().projects.find((item: ProjectProfile):boolean=>item.id===project.id);
-        if(!latestProject?.locations.some(item=>!item.retired&&item.id===location.id&&item.hostId===host.id&&item.directory===location.directory))throw new Error('验证期间项目位置已变化，请重新选择');
+        if(!latestProject?.locations.some(item=>!item.retired&&item.id===location.id&&item.hostId===host.id&&item.directory===location.directory))throw new Error(localized($r('app.string.application_project_location_changed_during_validation_select_it_again')));
         if(!job.sessionId){job.sessionId='task-'+util.generateRandomUUID();this.save(job);}
         const created=await this.context.createSession(project.id,args.title,job.sessionId);
         if(created.id!==job.sessionId || created.projectId!==project.id || created.hostId!==job.hostId || created.directory!==location.directory)
-          throw new Error('会话环境已变化，委派未发送');
+          throw new Error(localized($r('app.string.application_chat_environment_changed_delegation_was_not_sent')));
       }
       if(!this.active(job))return;
       const task=copyTaskSession(this.task(job.sessionId!));host=this.host(task.hostId,job);
       task.draft=args.prompt!;task.attachments=[];task.forkDraft=undefined;
-      job.runId=await this.agent.delegate(task,host,job.id,()=>{if(!this.active(job))throw new Error('任务已暂停或取消');job.sent=true;this.save(job);});job.status='running';job.accepted=true;job.args=undefined;job.error='';this.save(job);
+      job.runId=await this.agent.delegate(task,host,job.id,()=>{if(!this.active(job))throw new Error(localized($r('app.string.application_task_paused_or_cancelled')));job.sent=true;this.save(job);});job.status='running';job.accepted=true;job.args=undefined;job.error='';this.save(job);
     }
     if(job.cancelRequested)await this.cancel(job);
   }
@@ -179,7 +180,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
       typeof value.hasMore!=='boolean'||(value.runId!==undefined&&(typeof value.runId!=='string'||!value.runId||value.runId.length>160))||
       (job.kind==='command'&&value.jobId!==undefined&&value.jobId!==job.id)||
       (job.kind==='delegate'&&value.sessionId!==undefined&&value.sessionId!==job.sessionId)||
-      (job.runId&&value.runId&&job.runId!==value.runId))throw new Error('远端任务状态或标识无效');
+      (job.runId&&value.runId&&job.runId!==value.runId))throw new Error(localized($r('app.string.application_invalid_remote_job_status_or_id')));
     const wasTerminal=terminalApplicationJob(job.status);
     job.status=value.status;job.error=value.error??'';if(value.runId)job.runId=value.runId;job.accepted=true;job.args=undefined;
     if(job.cancelRequested&&(job.status==='running'||job.status==='preparing'))job.status='cancel_requested';this.save(job);
@@ -192,7 +193,7 @@ export class ApplicationJobService implements ApplicationJobOperations {
       const result=await this.remote.request(host,job.kind==='command'?'command.read':'run.read',job.kind==='command'?
         {jobId:job.id,offset,limit}:{sessionId:job.sessionId,requestId:job.id,offset,limit});
       const value=job.kind==='command'?result.commandJob:result.delegatedRun;
-      if(!value)throw new Error('远端任务状态无效');this.apply(job,value);this.pages.set(job.id,{offset,value});
+      if(!value)throw new Error(localized($r('app.string.application_invalid_remote_job_status')));this.apply(job,value);this.pages.set(job.id,{offset,value});
       if(job.cancelRequested&&!terminalApplicationJob(job.status))await this.cancel(job);
     } catch(error) {
       if(error instanceof AgentRemoteError&&(error as AgentRemoteError).code==='INVALID_CURSOR')throw error as Error;
@@ -222,19 +223,19 @@ export class ApplicationJobService implements ApplicationJobOperations {
     const host=this.host(job.hostId,job);
     if(job.kind==='command') {
       const value=(await this.remote.request(host,'command.cancel',{jobId:job.id})).commandJob;
-      if(!value)throw new Error('未确认取消结果');this.apply(job,value);
+      if(!value)throw new Error(localized($r('app.string.application_cancellation_result_was_not_confirmed')));this.apply(job,value);
     } else {
-      if(!job.runId){const result=await this.remote.request(host,'run.lookup',{sessionId:job.sessionId,requestId:job.id});if(!result.accepted||!result.runId){job.status='unknown';job.error='委派请求尚未确认，已保留取消请求';this.save(job);return;}job.runId=result.runId;}
+      if(!job.runId){const result=await this.remote.request(host,'run.lookup',{sessionId:job.sessionId,requestId:job.id});if(!result.accepted||!result.runId){job.status='unknown';job.error=localized($r('app.string.application_delegation_is_unconfirmed_cancellation_request_was_preserved'));this.save(job);return;}job.runId=result.runId;}
       await this.remote.request(host,'run.stop',{sessionId:job.sessionId,runId:job.runId});
       job.status='cancel_requested';this.save(job);
     }
   }
   verifyProject(hostId: string,directory: string,title: string): Promise<string> {
     const operation=this.projectQueue.then(async (): Promise<string> => {
-      if(this.closed)throw new Error('任务服务已关闭');
+      if(this.closed)throw new Error(localized($r('app.string.application_job_service_is_closed')));
       const host=this.host(hostId);const identity=targetKey(host);const verified=await this.remote.request(host,'directory.verify',{cwd:directory});
-      if(this.closed||targetKey(this.host(hostId))!==identity)throw new Error('验证期间 SSH 机器已变化，请重新选择');
-      if(!verified.cwd?.startsWith('/'))throw new Error('未能确认真实工作目录');
+      if(this.closed||targetKey(this.host(hostId))!==identity)throw new Error(localized($r('app.string.application_ssh_host_changed_during_validation_select_it_again')));
+      if(!verified.cwd?.startsWith('/'))throw new Error(localized($r('app.string.application_could_not_verify_the_actual_working_directory')));
       const state=this.context.snapshot();
       const existing=state.projects.find((p: ProjectProfile): boolean=>p.locations.some(l=>!l.retired&&l.hostId===hostId&&l.directory===verified.cwd));
       if(existing){return JSON.stringify({projectId:existing.id,name:existing.name,hostId,directory:verified.cwd,directoryVerified:true,reused:true});}

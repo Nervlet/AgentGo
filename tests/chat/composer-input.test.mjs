@@ -1,7 +1,7 @@
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { frameModel } from '../helpers/conversation-list-model.mjs';
 
@@ -12,7 +12,7 @@ function harness() {
   const frames = [], drafts = [], compositions = [];
   let rect = { height: 0 }, reads = 0;
   const exports = {};
-  runInNewContext(compiled, { exports, TextAreaController: class {
+  runEts(compiled, { exports, TextAreaController: class {
     getTextContentRect() { reads++; return rect; }
   }, require(name) {
     assert.equal(name, '../../../shared/model/FrameUpdate'); return frameModel;

@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { SavedSecretView } from './SavedSecretView';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { SettingsRow } from './SettingsRow';
@@ -25,6 +26,12 @@ interface CredentialDraftLocation { page: string; selectedId: string; }
 
 @Component
 export struct CredentialsPage {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop hosts: HostProfile[] = [];
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
@@ -123,17 +130,17 @@ export struct CredentialsPage {
       const request = JSON.parse(payload) as ConfigurationInteraction;
       if (!request.kind.startsWith('credential')) return;
       const item = request.credentialId ? this.items.find((info: CredentialInfo) => info.id === request.credentialId) : undefined;
-      if (request.credentialId && !item) throw new Error('凭据已变化，请重新选择');
+      if (request.credentialId && !item) throw new Error(this.localized($r('app.string.settings_credentials_changed_select_them_again_342')));
       if (item) {
         if (request.kind === 'credentialImport' && item.kind !== 'privateKey' || request.kind === 'credentialPassword' && item.kind !== 'password')
-          throw new Error('凭据类型与配置请求不一致');
+          throw new Error(this.localized($r('app.string.settings_credential_type_does_not_match_the_configuration_request_343')));
         this.detail(item); if (request.kind !== 'credentialUnlock') this.updating = true;
       } else if (request.kind === 'credentialImport' || request.kind === 'credentialPassword') this.open(request.kind === 'credentialImport' ? 'import' : 'password');
       else this.open('list');
       if (request.name !== undefined && request.kind !== 'credentialUnlock') this.name = request.name;
-      if (request.kind === 'credentialUnlock') this.notice = '请点击解锁，完成后返回会话继续任务。';
+      if (request.kind === 'credentialUnlock') this.notice = this.localized($r('app.string.settings_select_unlock_then_return_to_the_session_to_continue_344'));
       this.reportEditorState();
-    } catch (error) { this.error = (error as Error).message || '配置请求无效，请重新选择'; }
+    } catch (error) { this.error = (error as Error).message || this.localized($r('app.string.settings_invalid_configuration_request_select_again_127')); }
     this.appliedConfigurationRequest = payload; this.onConfigurationApplied(payload);
   }
   private clearSecrets(): void { this.secret = ''; this.passphrase = ''; }
@@ -143,7 +150,7 @@ export struct CredentialsPage {
   private async refresh(): Promise<void> {
     const wasLoaded = this.loaded;
     try { this.items = await ApplicationConfiguration.manager().listCredentials(); this.loaded = true; this.unlocked = CredentialRuntime.vault().isUnlocked(); }
-    catch (_) { this.error = '凭据库暂时无法读取，请检查应用存储'; return; }
+    catch (_) { this.error = this.localized($r('app.string.settings_cannot_read_the_credential_store_check_app_storage_345')); return; }
     if (!wasLoaded) this.restoreLocation();
     this.applyConfigurationRequest();
   }
@@ -158,11 +165,11 @@ export struct CredentialsPage {
     this.restoringDraft = false; this.reportEditorState();
   }
   private title(): string {
-    if (this.page === 'generate') return '生成 SSH 密钥';
-    if (this.page === 'import') return '导入 SSH 密钥';
-    if (this.page === 'password') return '添加登录密码';
-    if (this.page === 'detail') return this.selected()?.kind === 'privateKey' ? '密钥详情' : '密码详情';
-    return '密钥与密码';
+    if (this.page === 'generate') return this.localized($r('app.string.settings_generate_ssh_key_346'));
+    if (this.page === 'import') return this.localized($r('app.string.settings_import_ssh_key_347'));
+    if (this.page === 'password') return this.localized($r('app.string.settings_add_login_password_348'));
+    if (this.page === 'detail') return this.selected()?.kind === 'privateKey' ? this.localized($r('app.string.settings_key_details_349')) : this.localized($r('app.string.settings_password_details_350'));
+    return this.localized($r('app.string.settings_keys_passwords_50'));
   }
   private open(page: string): void {
     this.keepDraft(); this.restoringDraft = true; this.original = undefined;
@@ -177,7 +184,7 @@ export struct CredentialsPage {
   }
   private async readSavedCredential(passphrase: boolean = false): Promise<string> {
     const item = this.selected();
-    if (!item) throw new Error('凭据已移除，请重新选择');
+    if (!item) throw new Error(this.localized($r('app.string.settings_credentials_removed_select_again_351')));
     const value = await CredentialRuntime.vault().read(item.id, item.kind, false);
     try { return passphrase ? value.passphrase : value.secret; }
     finally { value.secret = ''; value.passphrase = ''; }
@@ -196,8 +203,8 @@ export struct CredentialsPage {
     } catch (error) { this.error = (error as Error).message; }
   }
   private async saveNew(): Promise<void> {
-    if (!this.name.trim()) { this.error = '请给这份凭据起个名称'; return; }
-    if (this.page !== 'generate' && !this.secret) { this.error = '请填写凭据内容'; return; }
+    if (!this.name.trim()) { this.error = this.localized($r('app.string.settings_give_this_credential_a_name_352')); return; }
+    if (this.page !== 'generate' && !this.secret) { this.error = this.localized($r('app.string.settings_enter_the_credential_content_353')); return; }
     this.keepDraft(); this.busy = true; this.error = '';
     // Capture before the system authentication widget temporarily backgrounds the page.
     const name = this.name.trim(); const mode = this.page;
@@ -210,7 +217,7 @@ export struct CredentialsPage {
       if (!info || !this.active) return;
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
       await this.refresh(); this.onChanged(); this.detail(info);
-      this.notice = mode === 'generate' ? '密钥已生成并安全保存。将下面的公钥添加到远程机器后即可使用。' : '凭据已安全保存，可在 SSH 连接中选择。';
+      this.notice = mode === 'generate' ? this.localized($r('app.string.settings_key_generated_and_saved_securely_add_the_public_key_below_to_your_354')) : this.localized($r('app.string.settings_credentials_saved_securely_select_them_in_ssh_connections_355'));
     } catch (error) {
       if (this.active) {
         this.error = (error as Error).message;
@@ -222,14 +229,14 @@ export struct CredentialsPage {
   private async saveDetail(): Promise<void> {
     const info = this.original; if (!info) return;
     const name = this.name.trim(); let replacement = this.secret; let phrase = this.passphrase;
-    if (!name) { this.error = '请输入凭据名称'; return; }
-    if (this.updating && info.kind === 'password' && !replacement) { this.error = '请输入新密码'; return; }
+    if (!name) { this.error = this.localized($r('app.string.settings_enter_a_credential_name_356')); return; }
+    if (this.updating && info.kind === 'password' && !replacement) { this.error = this.localized($r('app.string.settings_enter_a_new_password_357')); return; }
     this.keepDraft(); this.busy = true; this.error = ''; this.clearSecrets();
     this.dismissKeyboard();
     try {
       await ApplicationConfiguration.manager().updateCredential(info, name, replacement, phrase, this.updating);
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
-      await this.refresh(); this.onChanged(); this.original = this.selected(); this.updating = false; this.notice = '已保存';
+      await this.refresh(); this.onChanged(); this.original = this.selected(); this.updating = false; this.notice = this.localized($r('app.string.settings_saved_225'));
     } catch (error) {
       if (this.active) {
         this.error = (error as Error).message;
@@ -248,8 +255,8 @@ export struct CredentialsPage {
   }
   private async copyPublic(): Promise<void> {
     const key = this.selected()?.publicKey; if (!key) return;
-    try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, key)); this.notice = '公钥已复制'; }
-    catch (_) { this.error = '公钥复制失败'; }
+    try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, key)); this.notice = this.localized($r('app.string.settings_public_key_copied_358')); }
+    catch (_) { this.error = this.localized($r('app.string.settings_could_not_copy_public_key_359')); }
   }
   @Builder private action(id: string, label: string, action: () => void, icon: string = '') {
     Button({ type: ButtonType.Normal }) {
@@ -259,7 +266,7 @@ export struct CredentialsPage {
       .backgroundColor(id.startsWith('credential-delete') ? Color.Transparent : $r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(action)
   }
   @Builder private nameField() {
-    FormField({ fieldId: 'credential-name', label: '名称', value: this.name, placeholder: '例如开发机密钥', limit: 80,
+    FormField({ fieldId: 'credential-name', label: this.localized($r('app.string.settings_name_360')), value: this.name, placeholder: this.localized($r('app.string.settings_for_example_development_machine_key_361')), limit: 80,
       horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, editable: !this.busy,
       onChange: (value: string): void => { this.name = value; } })
   }
@@ -275,40 +282,40 @@ export struct CredentialsPage {
   }
   @Builder private credentialRow(item: CredentialInfo) {
     SettingsRow({ rowId: 'credential-item-' + item.id, icon: item.kind === 'password' ? 'lock' : 'key', title: item.name,
-      description: this.connectionCount(item.id) > 0 ? this.connectionCount(item.id) + ' 个关联连接' : '尚未绑定连接',
-      status: item.kind === 'password' ? '密码' : item.algorithm || 'SSH 密钥', available: !this.busy,
+      description: this.connectionCount(item.id) > 0 ? this.localized($r('app.string.settings_linked_connection_count'), this.connectionCount(item.id)) : this.localized($r('app.string.settings_no_linked_connections_363')),
+      status: item.kind === 'password' ? this.localized($r('app.string.settings_password_364')) : item.algorithm || this.localized($r('app.string.settings_ssh_key_365')), available: !this.busy,
       onOpen: (): void => this.detail(item) })
   }
   @Builder private list() {
     Row({ space: 8 }) {
       WorkbenchIcon({ name: this.unlocked ? 'shield' : 'lock', iconSize: 16, color: $r('app.color.text_secondary') })
-      Text(this.unlocked ? '管理已解锁' : '凭据管理已锁定').fontSize(12)
+      Text(this.unlocked ? this.localized($r('app.string.settings_credential_management_unlocked_366')) : this.localized($r('app.string.settings_credential_management_locked_367'))).fontSize(12)
         .fontColor($r('app.color.text_secondary')).layoutWeight(1)
       Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.unlocked ? '立即锁定' : '解锁', icon: this.unlocked ? 'lock' : 'key', textSize: 13 })
-      }.id('vault-lock-toggle').height(44).accessibilityText(this.unlocked ? '立即锁定凭据管理' : '解锁凭据管理')
+        ActionLabel({ label: this.unlocked ? this.localized($r('app.string.settings_lock_now_368')) : this.localized($r('app.string.settings_unlock_369')), icon: this.unlocked ? 'lock' : 'key', textSize: 13 })
+      }.id('vault-lock-toggle').height(44).accessibilityText(this.unlocked ? this.localized($r('app.string.settings_lock_credential_management_now_370')) : this.localized($r('app.string.settings_unlock_credential_management_371')))
         .padding({ left: 8, right: 8 }).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.busy)
         .onClick(() => { if (CredentialRuntime.vault().isUnlocked()) { CredentialRuntime.vault().lock(); this.unlocked = false; } else this.unlock(); })
     }.width('100%')
     if (this.showCreate) {
     GridRow({ columns: this.createColumns(), gutter: 8 }) {
       if (!this.selectionKind || this.selectionKind === 'privateKey') {
-        GridCol() { this.action('credential-generate', '生成密钥', () => this.open('generate'), 'key') }
-        GridCol() { this.action('credential-import', '导入私钥', () => this.open('import'), 'upload') }
+        GridCol() { this.action('credential-generate', this.localized($r('app.string.settings_generate_key_372')), () => this.open('generate'), 'key') }
+        GridCol() { this.action('credential-import', this.localized($r('app.string.settings_import_private_key_373')), () => this.open('import'), 'upload') }
       }
       if (!this.selectionKind || this.selectionKind === 'password') {
-        GridCol() { this.action('credential-add-password', '添加密码', () => this.open('password'), 'plus') }
+        GridCol() { this.action('credential-add-password', this.localized($r('app.string.settings_add_password_374')), () => this.open('password'), 'plus') }
       }
     }.id('credential-create-actions').width('100%')
     }
     Row() {
-      Text('已保存的凭据').fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Text(this.visibleItems().length + ' 项').fontSize(11).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_saved_credentials_375'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      Text(this.localized($r('app.string.settings_credential_count'), this.visibleItems().length)).fontSize(11).fontColor($r('app.color.text_muted'))
     }.width('100%').padding({ top: 4 })
     if (!this.visibleItems().length) {
       Column({ space: 6 }) {
-        Text('保存一次，连接时直接使用').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text('密钥和密码在这台设备上加密保存，连接时自动使用；管理凭据时验证身份。')
+        Text(this.localized($r('app.string.settings_save_once_reuse_for_connections_377'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(this.localized($r('app.string.settings_keys_and_passwords_are_encrypted_on_this_device_and_used_automati_378')))
           .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
       }.id('credentials-empty').width('100%').padding({ top: 24, bottom: 24 }).alignItems(HorizontalAlign.Start)
     } else {
@@ -318,91 +325,91 @@ export struct CredentialsPage {
         }, (item: CredentialInfo) => item.id)
       }.id('credential-list').width('100%').border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
     }
-    Text('锁定不影响现有连接。离开 App 超过 30 秒后，管理凭据需重新验证。')
+    Text(this.localized($r('app.string.settings_locking_does_not_affect_existing_connections_after_leaving_the_ap_379')))
       .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
   }
   @Builder private editor() {
     this.nameField()
     if (this.page === 'generate') {
       Text('Ed25519').fontSize(14).fontColor($r('app.color.text_primary'))
-      Text('在手机上生成新的 SSH 密钥。私钥加密保存在本机，生成后可复制公钥。').fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
+      Text(this.localized($r('app.string.settings_generate_a_new_ssh_key_on_your_phone_the_private_key_is_encrypted_380'))).fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
     } else if (this.page === 'import') {
-      this.action('credential-choose-file', '选择私钥文件', () => this.chooseFile(), 'upload')
-      TextArea({ text: this.secret, placeholder: '也可以粘贴完整的 OpenSSH / PEM 私钥' }).id('credential-private-key').height(136)
+      this.action('credential-choose-file', this.localized($r('app.string.settings_choose_private_key_file_381')), () => this.chooseFile(), 'upload')
+      TextArea({ text: this.secret, placeholder: this.localized($r('app.string.settings_or_paste_the_complete_openssh_pem_private_key_382')) }).id('credential-private-key').height(136)
         .fontSize(12).fontFamily('monospace').maxLength(65536).backgroundColor($r('app.color.component_inset'))
         .fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
-      TextInput({ text: this.passphrase, placeholder: '私钥口令（如有）' }).id('credential-passphrase').height(44).type(InputType.Password)
+      TextInput({ text: this.passphrase, placeholder: this.localized($r('app.string.settings_private_key_passphrase_if_any_383')) }).id('credential-passphrase').height(44).type(InputType.Password)
         .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.passphrase = value; })
-      Text('支持 Ed25519、RSA。加密 OpenSSH 私钥的口令将在 SSH 连接时验证。').fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_supports_ed25519_and_rsa_passphrases_for_encrypted_openssh_keys_a_384'))).fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
     } else {
-      TextInput({ text: this.secret, placeholder: 'SSH 登录密码' }).id('credential-password').height(44).type(InputType.Password)
+      TextInput({ text: this.secret, placeholder: this.localized($r('app.string.settings_ssh_login_password_385')) }).id('credential-password').height(44).type(InputType.Password)
         .maxLength(4096).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
     }
-    SettingsSaveBar({ actionId: 'credential-save-new', label: this.page === 'generate' ? '生成并保存' : '保存凭据',
-      status: '凭据加密保存在本机', actionEnabled: true, busy: this.busy, onSave: () => this.saveNew() })
+    SettingsSaveBar({ actionId: 'credential-save-new', label: this.page === 'generate' ? this.localized($r('app.string.settings_generate_and_save_386')) : this.localized($r('app.string.settings_save_credentials_387')),
+      status: this.localized($r('app.string.settings_credentials_are_encrypted_on_this_device_388')), actionEnabled: true, busy: this.busy, onSave: () => this.saveNew() })
   }
   @Builder private details() {
     this.nameField()
-    SavedSecretView({ viewId: 'credential-saved-secret', label: this.selected()?.kind === 'privateKey' ? '私钥' : '密码',
+    SavedSecretView({ viewId: 'credential-saved-secret', label: this.selected()?.kind === 'privateKey' ? this.localized($r('app.string.settings_private_key_389')) : this.localized($r('app.string.settings_password_364')),
       identity: JSON.stringify([this.selectedId, this.selected()]), available: !this.busy,
       load: (): Promise<string> => this.readSavedCredential() })
     if (this.selected()?.encryptedKey) {
-      SavedSecretView({ viewId: 'credential-saved-passphrase', label: '私钥口令', identity: JSON.stringify([this.selectedId, this.selected()]),
+      SavedSecretView({ viewId: 'credential-saved-passphrase', label: this.localized($r('app.string.settings_private_key_passphrase_390')), identity: JSON.stringify([this.selectedId, this.selected()]),
         available: !this.busy, load: (): Promise<string> => this.readSavedCredential(true) })
     }
     if (this.selected()?.kind === 'privateKey') {
       Text(this.selected()?.algorithm ?? '').fontSize(13).fontColor($r('app.color.text_primary'))
       Text(this.selected()?.fingerprint ?? '').id('credential-fingerprint').fontSize(12).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary'))
-      Text('公钥').fontSize(12).fontColor($r('app.color.text_secondary'))
+      Text(this.localized($r('app.string.settings_public_key_391'))).fontSize(12).fontColor($r('app.color.text_secondary'))
       Text(this.selected()?.publicKey ?? '').id('credential-public-key').fontSize(11).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
         .padding(12).width('100%').backgroundColor($r('app.color.component_inset')).borderRadius(8).fontColor($r('app.color.text_primary'))
-      this.action('credential-copy-public', '复制公钥', () => this.copyPublic(), 'copy')
-      Text('将公钥添加到远程账户的 ~/.ssh/authorized_keys，然后在 SSH 连接中选择这把密钥。').fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+      this.action('credential-copy-public', this.localized($r('app.string.settings_copy_public_key_392')), () => this.copyPublic(), 'copy')
+      Text(this.localized($r('app.string.settings_add_the_public_key_to_ssh_authorized_keys_on_the_remote_account_t_393'))).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
     }
     if (this.selected()?.kind === 'password' || this.selected()?.encryptedKey) {
-      this.action('credential-update-secret', this.selected()?.kind === 'password' ? '更新保存的密码' : '更新私钥口令', () => { this.updating = !this.updating; this.clearSecrets(); }, 'edit')
+      this.action('credential-update-secret', this.selected()?.kind === 'password' ? this.localized($r('app.string.settings_update_saved_password_394')) : this.localized($r('app.string.settings_update_private_key_passphrase_395')), () => { this.updating = !this.updating; this.clearSecrets(); }, 'edit')
       if (this.updating) {
-        TextInput({ text: this.selected()?.kind === 'password' ? this.secret : this.passphrase, placeholder: '输入新的密码或口令' })
+        TextInput({ text: this.selected()?.kind === 'password' ? this.secret : this.passphrase, placeholder: this.localized($r('app.string.settings_enter_the_new_password_or_passphrase_396')) })
           .id('credential-replacement').height(44).type(InputType.Password).maxLength(4096)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .onChange((value: string) => { if (this.selected()?.kind === 'password') this.secret = value; else this.passphrase = value; })
       }
     }
-    SettingsSaveBar({ actionId: 'credential-save-detail', status: this.editorStatus().dirty ? '有未保存的更改' : '已保存',
+    SettingsSaveBar({ actionId: 'credential-save-detail', status: this.editorStatus().dirty ? this.localized($r('app.string.settings_unsaved_changes_397')) : this.localized($r('app.string.settings_saved_225')),
       actionEnabled: this.editorStatus().dirty, busy: this.busy, onSave: () => this.saveDetail() })
     if (this.selectionMode && (!this.selectionKind || this.selected()?.kind === this.selectionKind)) {
-      Button('使用此凭据', { type: ButtonType.Normal }).id('credential-use-selected').height(44).width('100%').fontSize(14).borderRadius(8)
+      Button(this.localized($r('app.string.settings_use_this_credential_398')), { type: ButtonType.Normal }).id('credential-use-selected').height(44).width('100%').fontSize(14).borderRadius(8)
         .backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
         .enabled(!this.busy && !this.editorStatus().dirty).onClick(() => { const item = this.selected(); if (item) this.onSelected(item); })
-      if (this.editorStatus().dirty) Text('先保存修改，再使用此凭据。').fontSize(12).fontColor($r('app.color.text_secondary'))
+      if (this.editorStatus().dirty) Text(this.localized($r('app.string.settings_save_changes_before_using_this_credential_399'))).fontSize(12).fontColor($r('app.color.text_secondary'))
     }
-    Text('关联连接 · ' + this.references().length).fontSize(12).fontColor($r('app.color.text_secondary'))
+    Text(this.localized($r('app.string.settings_references_count'), this.references().length)).fontSize(12).fontColor($r('app.color.text_secondary'))
     ForEach(this.references(), (host: HostProfile) => {
       Text(host.name + ' · ' + host.username + '@' + host.hostname).fontSize(12).fontColor($r('app.color.text_primary'))
     }, (host: HostProfile) => host.id)
-    if (!this.references().length) Text('尚未绑定，可在 SSH 连接的认证设置中选择。').fontSize(12).fontColor($r('app.color.text_muted'))
-    this.action('credential-delete', '删除本机凭据', () => { this.deleting = !this.deleting; }, 'trash')
+    if (!this.references().length) Text(this.localized($r('app.string.settings_not_linked_yet_select_it_in_the_authentication_settings_of_an_ssh_401'))).fontSize(12).fontColor($r('app.color.text_muted'))
+    this.action('credential-delete', this.localized($r('app.string.settings_delete_local_credentials_402')), () => { this.deleting = !this.deleting; }, 'trash')
     if (this.deleting) {
-      Text('将删除本机保存的凭据，并解除 ' + this.references().length + ' 个连接的绑定。远程机器上的公钥和已连接的终端保持不变。')
+      Text(this.localized($r('app.string.settings_delete_credential_explanation'), this.references().length))
         .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
-      this.action('credential-delete-confirm', '确认删除', () => this.remove())
+      this.action('credential-delete-confirm', this.localized($r('app.string.settings_confirm_delete_405')), () => this.remove())
     }
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.title(), backLabel: this.page === 'list' ? '设置' : '密钥与密码',
+      SettingsHeader({ title: this.title(), backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_keys_passwords_50')),
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.busy,
-        actionLabel: this.page === 'list' ? '添加' : '', actionId: 'credential-add',
+        actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'credential-add',
         onBack: () => this.back(), onAction: () => { this.showCreate = !this.showCreate; } })
 
       Scroll() {
         Column({ space: 12 }) {
           if (this.page === 'list') this.list()
-          else if (this.page === 'detail') SettingsSection({ title: '凭据信息', body: () => { this.details(); } })
-          else SettingsSection({ title: this.page === 'generate' ? '生成新密钥' : '登录凭据', body: () => { this.editor(); } })
+          else if (this.page === 'detail') SettingsSection({ title: this.localized($r('app.string.settings_credential_information_406')), body: () => { this.details(); } })
+          else SettingsSection({ title: this.page === 'generate' ? this.localized($r('app.string.settings_generate_new_key_407')) : this.localized($r('app.string.settings_login_credentials_408')), body: () => { this.editor(); } })
           if (this.editorStatus().dirty) {
-            Text('草稿自动保留，保存后生效').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-            Button('放弃草稿', { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent).onClick((): void => this.discardDraft())
+            Text(this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+            Button(this.localized($r('app.string.settings_discard_draft_174')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent).onClick((): void => this.discardDraft())
           }
           if (this.busy) LoadingProgress().width(24).height(24)
           if (this.error) Text(this.error).id('credential-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))

@@ -1,0 +1,13 @@
+{
+  "plural": [
+    {
+      "name": "app_sessions_restored",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "已恢复 %1$d 个会话"
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { RemoteUploadStore } from './RemoteUploadStore';
 import { REMOTE_ENVIRONMENT, remoteAppDirectory } from '../../shared/model/RuntimeEnvironment';
 import { common } from '@kit.AbilityKit';
@@ -15,7 +16,7 @@ export const REMOTE_INSTALLATION_MISSING_EXIT_CODE: number = 72;
 export interface RemoteProbe { home: string; platform: string; }
 export type RemoteChannelFactory = (onData: (data: string) => void) => SshExecChannel;
 export function remoteShellQuote(value: string): string {
-  if (value.indexOf('\0') >= 0) throw new Error('远端路径无效');
+  if (value.indexOf('\0') >= 0) throw new Error(localized($r('app.string.agent_invalid_remote_path_284')));
   return "'" + value.replace(/'/g, "'\"'\"'") + "'";
 }
 /** The SSH login shell may be fish; bootstrap scripts explicitly use POSIX sh. */
@@ -23,20 +24,20 @@ export function remoteExecCommand(script: string): string { return '/bin/sh -c '
 export function remotePlatform(system: string, architecture: string): string {
   if (system === 'Darwin' && architecture === 'arm64') return 'darwin-arm64';
   if (system === 'Linux' && architecture === 'x86_64') return 'linux-x64';
-  throw new Error('第一版远端环境支持 Apple 芯片 Mac 和 Linux x64；当前系统为 ' + system + ' ' + architecture);
+  throw new Error(localized($r('app.string.agent_unsupported_platform'), system, architecture));
 }
 export function parseRemoteProbe(raw: string): RemoteProbe {
   const marker = 'NERVLET_PROBE_V1\n'; const offset = raw.lastIndexOf(marker);
-  if (offset < 0) throw new Error('无法识别远端系统');
+  if (offset < 0) throw new Error(localized($r('app.string.agent_could_not_identify_the_remote_system_286')));
   const parts = raw.slice(offset + marker.length).trimEnd().split('\n');
   const home = parts[0];
-  if (parts.length !== 3 || !home || home[0] !== '/' || /[\r\n\0]/.test(home)) throw new Error('远端用户目录无效');
+  if (parts.length !== 3 || !home || home[0] !== '/' || /[\r\n\0]/.test(home)) throw new Error(localized($r('app.string.agent_invalid_remote_home_directory_287')));
   return { home, platform: remotePlatform(parts[1].trim(), parts[2].trim()) };
 }
 export function selectRemoteTarget(manifest: RemoteManifest, platform: string): RemoteTarget {
   if (!manifest || manifest.format !== 2 || typeof manifest.version !== 'string' ||
     !/^[0-9A-Za-z._-]{1,80}$/.test(manifest.version) || !/^runtime-[a-f0-9]{64}$/.test(manifest.releaseTag) ||
-    !Array.isArray(manifest.targets)) throw new Error('远端发布清单无效');
+    !Array.isArray(manifest.targets)) throw new Error(localized($r('app.string.agent_invalid_remote_release_manifest_288')));
   const platforms: string[] = [];
   manifest.targets.forEach((item: RemoteTarget) => {
     if (!item || typeof item.platform !== 'string' || platforms.indexOf(item.platform) >= 0 ||
@@ -44,18 +45,18 @@ export function selectRemoteTarget(manifest: RemoteManifest, platform: string): 
       typeof item.asset !== 'string' || !/^remote\/[A-Za-z0-9._-]+\.tar\.gz$/.test(item.asset) ||
       !Number.isSafeInteger(item.size) || item.size <= 0 || item.size > 250 * 1024 * 1024 ||
       !Array.isArray(item.urls) || item.urls.length < 1 || item.urls.length > 2)
-      throw new Error('远端组件校验信息无效');
+      throw new Error(localized($r('app.string.agent_invalid_remote_component_checksum_information_289')));
     const filename = item.asset.slice(7);
     const github = item.urls[item.urls.length - 1];
     const githubMatch = /^https:\/\/github\.com\/Nervlet\/AgentGo-runtime\/releases\/download\/(prerelease|v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\/[A-Za-z0-9._-]+\.tar\.gz$/.exec(github);
     if (!githubMatch || github.slice(github.lastIndexOf('/') + 1) !== filename ||
       (REMOTE_ENVIRONMENT === 'dev' ? githubMatch[1] !== 'prerelease' : githubMatch[1] === 'prerelease') ||
       (item.urls.length === 2 && (item.urls[0] !== 'https://cnb.cool/Nervlet.AgentGo/remote-runtime/-/releases/download/' + githubMatch[1] + '/' + filename)))
-      throw new Error('远端组件下载源无效');
+      throw new Error(localized($r('app.string.agent_invalid_remote_component_download_source_290')));
     platforms.push(item.platform);
   });
   const target = manifest.targets.find((item: RemoteTarget) => item.platform === platform);
-  if (!target) throw new Error('此安装包没有包含 ' + platform + ' 运行组件');
+  if (!target) throw new Error(localized($r('app.string.agent_missing_platform_runtime'), platform));
   return target;
 }
 export function remoteVersionDirectory(base: string, version: string, target: RemoteTarget): string {
@@ -79,12 +80,12 @@ export function remoteInstallScript(destination: string, archive: string, stage:
   const qLock = remoteShellQuote(destination + '.install-lock'), qPrevious = remoteShellQuote(stage + '.previous');
   const cleanup = 'rm -rf ' + qStage + '; rmdir ' + qLock + ' 2>/dev/null || true';
   return 'set -eu; umask 077; ' +
-    'if ! mkdir ' + qLock + ' 2>/dev/null; then echo "另一个客户端正在安装此组件，请稍后重试" >&2; exit 75; fi; ' +
+    'if ! mkdir ' + qLock + " 2>/dev/null; then echo \"Another client is installing this component. Try again later.\" >&2; exit 75; fi; " +
     'trap ' + remoteShellQuote(cleanup) + ' EXIT; trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM; ' +
     'if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum < ' + qArchive + '); ' +
     'elif command -v shasum >/dev/null 2>&1; then actual=$(shasum -a 256 < ' + qArchive + '); ' +
-    'else echo "缺少 SHA256 校验工具" >&2; exit 1; fi; ' +
-    'set -- $actual; if test "$1" != ' + remoteShellQuote(sha256) + '; then rm -f ' + qArchive + '; echo "组件校验失败，下次连接将重新传输" >&2; exit 74; fi; ' +
+    "else echo \"No SHA256 verification tool found\" >&2; exit 1; fi; " +
+    'set -- $actual; if test "$1" != ' + remoteShellQuote(sha256) + '; then rm -f ' + qArchive + "; echo \"Component verification failed. Reconnect to transfer it again.\" >&2; exit 74; fi; " +
     'mkdir ' + qStage + '; tar -xzf ' + qArchive + ' -C ' + qStage + '; ' +
     'test -x ' + remoteShellQuote(stage + '/bin/node') + '; test -f ' + remoteShellQuote(stage + '/packages/remote/src/cli.mjs') + '; ' +
     'actualVersion=$(' + remoteShellQuote(stage + '/bin/node') + ' ' + remoteShellQuote(stage + '/packages/remote/src/cli.mjs') + ' --version); ' +
@@ -103,7 +104,7 @@ export function remoteInstallScript(destination: string, archive: string, stage:
 export function remoteUploadProbe(base: string, archive: string): string {
   const q = remoteShellQuote(archive);
   return 'set -eu; umask 077; mkdir -p ' + remoteShellQuote(base + '/incoming') + ' ' + remoteShellQuote(base + '/versions') + '; ' +
-    'if test -L ' + q + ' || { test -e ' + q + ' && ! test -f ' + q + '; }; then echo "续传文件类型异常" >&2; exit 73; fi; ' +
+    'if test -L ' + q + ' || { test -e ' + q + ' && ! test -f ' + q + "; }; then echo \"Unexpected resume file type\" >&2; exit 73; fi; " +
     'size=0; if test -f ' + q + '; then size=$(wc -c < ' + q + '); if test "$size" -eq 0; then rm -f ' + q + '; fi; fi; ' +
     'printf "\\nNERVLET_UPLOAD_V1\\n%s\\n" "$size"';
 }
@@ -125,7 +126,7 @@ export function remoteDownloadScript(base: string, archive: string, target: Remo
       'if verify; then ready=1; printf "\\nNERVLET_DOWNLOAD_V2\\nready\\n"; exit 0; fi; ';
   }).join('');
   return 'umask 077; mkdir -p ' + remoteShellQuote(base + '/incoming') + ' ' + remoteShellQuote(base + '/versions') + ' || exit 1; ' +
-    'if test -e ' + file + ' || test -L ' + file + '; then echo "下载临时路径已存在" >&2; exit 73; fi; ' +
+    'if test -e ' + file + ' || test -L ' + file + "; then echo \"Temporary download path already exists\" >&2; exit 73; fi; " +
     'ready=0; trap ' + remoteShellQuote('if test "$ready" != 1; then rm -f ' + file + '; fi') + ' EXIT; ' +
     'trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM; verify() { ' + verify + '; }; ' +
     attempts + 'printf "\\nNERVLET_DOWNLOAD_V2\\nunavailable\\n"';
@@ -133,9 +134,9 @@ export function remoteDownloadScript(base: string, archive: string, target: Remo
 export function parseRemoteUploadOffset(raw: string, total: number): number {
   const marker = 'NERVLET_UPLOAD_V1\n'; const index = raw.lastIndexOf(marker);
   const value = index < 0 ? '' : raw.slice(index + marker.length).trim();
-  if (!/^\d+$/.test(value)) throw new Error('无法确认远端续传位置');
+  if (!/^\d+$/.test(value)) throw new Error(localized($r('app.string.agent_could_not_confirm_the_remote_resume_offset_298')));
   const offset = Number(value);
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > total) throw new Error('远端续传文件大小异常');
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > total) throw new Error(localized($r('app.string.agent_unexpected_remote_resume_file_size_299')));
   return offset;
 }
 export function remoteUploadProgress(sent: number, total: number, offset: number, elapsedMs: number): string {
@@ -145,9 +146,9 @@ export function remoteUploadProgress(sent: number, total: number, offset: number
   const amount = (confirmed / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB';
   const rate = speed >= 1048576 ? (speed / 1048576).toFixed(1) + ' MB/s' : Math.round(speed / 1024) + ' KB/s';
   const remaining = speed > 0 ? Math.ceil((total - confirmed) / speed) : 0;
-  const eta = remaining >= 60 ? Math.floor(remaining / 60) + '分' + remaining % 60 + '秒' : remaining + '秒';
-  return '传输远端组件 ' + percent + '% · ' + amount + '\n' +
-    (speed > 0 ? rate + ' · 预计剩余 ' + eta : (offset > 0 ? '正在从断点继续传输' : '正在计算传输速度'));
+  const eta = remaining >= 60 ? localized($r('app.string.agent_minutes_seconds'), Math.floor(remaining / 60), remaining % 60) : localized($r('app.string.agent_seconds'), remaining);
+  return localized($r('app.string.agent_upload_progress'), percent, amount,
+    speed > 0 ? localized($r('app.string.agent_speed_eta'), rate, eta) : (offset > 0 ? localized($r('app.string.agent_resuming_transfer_304')) : localized($r('app.string.agent_calculating_transfer_speed_305'))));
 }
 
 /** The signed HAP pins hashes and sources. Servers download first; the phone relays from disk if needed. */
@@ -180,8 +181,8 @@ export class RemoteBootstrap {
       try {
         manifest = JSON.parse(new util.TextDecoder().decodeToString(
           await this.context.resourceManager.getRawFileContent('remote/manifest.json'))) as RemoteManifest;
-      } catch (_) { throw new Error('此安装包缺少远端运行组件清单，请使用完整构建'); }
-      if (!manifest || !Array.isArray(manifest.targets) || manifest.targets.length === 0) throw new Error('远端发布清单无效');
+      } catch (_) { throw new Error(localized($r('app.string.agent_this_package_is_missing_the_remote_runtime_manifest_use_306'))); }
+      if (!manifest || !Array.isArray(manifest.targets) || manifest.targets.length === 0) throw new Error(localized($r('app.string.agent_invalid_remote_release_manifest_288')));
       selectRemoteTarget(manifest, manifest.targets[0]?.platform ?? '');
       return manifest;
     });
@@ -213,14 +214,14 @@ export class RemoteBootstrap {
     try { this.cache?.remove(host); } catch (_) { /* Explicit bridge verification remains mandatory. */ }
   }
   private assertActive(): void {
-    if (this.cancelled()) throw new Error('连接已暂停，返回 App 后自动继续');
+    if (this.cancelled()) throw new Error(localized($r('app.string.agent_connection_paused_it_will_continue_when_you_return_to_307')));
   }
   private async bounded<T>(operation: () => Promise<T>, milliseconds: number, channel?: SshExecChannel): Promise<T> {
     this.assertActive();
     let timer = -1;
     try {
       const value = await Promise.race<T>([Promise.resolve().then(operation), new Promise<T>((_resolve, reject) => {
-        timer = setTimeout(() => { reject(new Error('准备远端环境超时，将在重连后继续')); channel?.close(); }, milliseconds);
+        timer = setTimeout(() => { reject(new Error(localized($r('app.string.agent_remote_setup_timed_out_it_will_continue_after_reconnecting_308')))); channel?.close(); }, milliseconds);
       })]);
       this.assertActive(); return value;
     } finally { if (timer !== -1) clearTimeout(timer); }
@@ -238,7 +239,7 @@ export class RemoteBootstrap {
   }
   private async checked(host: HostProfile, command: string): Promise<string> {
     const result = await this.exec(host, command);
-    if (result.exitCode !== 0) throw new Error('远端环境准备失败：' + (result.stderr.trim() || '退出码 ' + result.exitCode).slice(0,600));
+    if (result.exitCode !== 0) throw new Error(localized($r('app.string.agent_setup_failed_detail'), (result.stderr.trim() || localized($r('app.string.agent_exit_code'), result.exitCode)).slice(0,600)));
     return result.stdout.trim();
   }
   private async transfer(channel: SshExecChannel, path: string, offset: number, total: number): Promise<SshExecResult> {
@@ -249,14 +250,14 @@ export class RemoteBootstrap {
       while (position < total) {
         this.assertActive();
         const length = fs.readSync(file.fd, buffer, { offset: position, length: Math.min(buffer.byteLength, total - position) });
-        if (length <= 0) throw new Error('手机运行包缓存不完整，请重试');
+        if (length <= 0) throw new Error(localized($r('app.string.agent_the_phone_runtime_cache_is_incomplete_try_again_311')));
         await channel.sendBytes(new Uint8Array(buffer, 0, length)); position += length;
       }
     } finally { fs.closeSync(file); }
     this.assertActive(); await channel.finishInput(); return await channel.done;
   }
   private async relay(host: HostProfile, base: string, archive: string, target: RemoteTarget): Promise<void> {
-    this.progress('服务器下载失败，正在准备手机缓存中转');
+    this.progress(localized($r('app.string.agent_server_download_failed_preparing_transfer_through_the_phone_cache_312')));
     const offsetRaw = await this.timed('directories', (): Promise<string> => this.checked(host, remoteUploadProbe(base, archive)));
     const offset = parseRemoteUploadOffset(offsetRaw, target.size);
     if (offset === target.size) return;
@@ -267,7 +268,7 @@ export class RemoteBootstrap {
       asset = await this.timed('asset', (): Promise<RemoteRuntimeFile> => this.assets.acquire(target));
       this.assertActive();
       const result = await this.timed('upload', (): Promise<SshExecResult> => this.bounded(async (): Promise<SshExecResult> => {
-        this.progress(offset > 0 ? '正在恢复组件传输' : '正在连接组件传输通道');
+        this.progress(offset > 0 ? localized($r('app.string.agent_resuming_component_transfer_313')) : localized($r('app.string.agent_connecting_component_transfer_channel_314')));
         await upload.open(host, '', archive, offset); this.assertActive();
         await upload.ready; this.assertActive();
         const started = Date.now();
@@ -278,7 +279,7 @@ export class RemoteBootstrap {
         report(); progressTimer = setInterval(report, 500);
         return await this.transfer(upload, asset!.path, offset, target.size);
       }, 600000, upload));
-      if (result.exitCode !== 0) throw new Error('上传组件失败，重连后将继续传输');
+      if (result.exitCode !== 0) throw new Error(localized($r('app.string.agent_component_upload_failed_it_will_resume_after_reconnecting_315')));
     } finally {
       if (progressTimer !== -1) clearInterval(progressTimer);
       // Preserve the acknowledged partial archive, but release the phone cache pin.
@@ -288,7 +289,7 @@ export class RemoteBootstrap {
   async prepare(host: HostProfile): Promise<RemoteInstallation> {
     this.assertActive();
     const manifest = await this.manifest(); this.assertActive();
-    this.progress('正在检查远端环境');
+    this.progress(localized($r('app.string.agent_checking_remote_environment_316')));
     const raw = await this.timed('probe', (): Promise<string> => this.checked(host,
       "printf '\\nNERVLET_PROBE_V1\\n%s\\n' \"$HOME\"; uname -s; uname -m"));
     const probe = parseRemoteProbe(raw); const target = selectRemoteTarget(manifest, probe.platform);
@@ -298,7 +299,7 @@ export class RemoteBootstrap {
     const installed = await this.timed('marker', (): Promise<string> => this.checked(host,
       'if ' + remoteInstallationCheck(destination, target.sha256) + '; then printf %s ' + remoteShellQuote(target.sha256) + '; fi'));
     if (installed !== target.sha256) {
-      this.progress('正在由服务器下载远端组件');
+      this.progress(localized($r('app.string.agent_downloading_remote_components_on_the_server_317')));
       const token = this.uploads.token(transferKey);
       let archive = base + '/incoming/' + token + '.tar.gz';
       const directArchive = base + '/incoming/download-' + util.generateRandomUUID(true) + '.tar.gz';
@@ -306,16 +307,16 @@ export class RemoteBootstrap {
         remoteDownloadScript(base, directArchive, target)));
       this.assertActive();
       if (downloaded.endsWith('NERVLET_DOWNLOAD_V2\nready')) archive = directArchive;
-      else if (!downloaded.endsWith('NERVLET_DOWNLOAD_V2\nunavailable')) throw new Error('无法确认服务器运行包下载结果，请重连');
+      else if (!downloaded.endsWith('NERVLET_DOWNLOAD_V2\nunavailable')) throw new Error(localized($r('app.string.agent_could_not_confirm_server_download_results_reconnect_318')));
       const stage = destination + '.staging-' + util.generateRandomUUID(true);
       if (archive !== directArchive) await this.relay(host, base, archive, target);
       this.assertActive();
-      this.progress('正在校验并安装组件');
+      this.progress(localized($r('app.string.agent_verifying_and_installing_components_319')));
       await this.timed('install', (): Promise<string> => this.checked(host,
         remoteInstallScript(destination, archive, stage, target.sha256, manifest.version)));
     }
     this.assertActive(); this.uploads.forget(transferKey);
-    this.progress('正在启动 Agent');
+    this.progress(localized($r('app.string.agent_starting_agent_320')));
     return this.installation(host, probe, manifest, target);
   }
 }

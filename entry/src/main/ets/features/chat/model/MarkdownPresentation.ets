@@ -1,3 +1,5 @@
+import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
+import { localizationLocale } from '../../../shared/i18n/Localization';
 import { MarkdownBlock, MarkdownRun, MarkdownHighlight, MarkdownRow } from '../../../vendor/chat-markdown/index';
 import { AgentContentBlock, AgentToolDiff, AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { localClockTime } from '../../../shared/model/ClockTime';
@@ -56,7 +58,7 @@ export class ChatContentBlockState {
   private revision: string = '';
   constructor(id: string, block: AgentContentBlock, time: string = '') { this.id = id; this.update(block, time); }
   update(block: AgentContentBlock, time: string = ''): void {
-    const revision = JSON.stringify(block) + '|' + time;
+    const revision = JSON.stringify(block) + '|' + time + '|' + localizationLocale();
     if (revision === this.revision) return;
     this.revision = revision;
     this.detailRef = block.detailRef ?? '';
@@ -104,18 +106,22 @@ export class ChatMessageState {
   attachments: ConversationAttachment[] = [];
   items: ChatContentBlockState[] = [];
   private revision: string = '';
+  private language: string = '';
   constructor(message: ConversationDisplayMessage) {
     this.id = message.id; this.role = message.role; this.text = message.text; this.time = message.time;
     this.update(message);
   }
-  matches(message: ConversationDisplayMessage): boolean { return this.revision === JSON.stringify(message); }
+  matches(message: ConversationDisplayMessage): boolean {
+    return this.language === localizationLocale() && this.revision === JSON.stringify(message);
+  }
   update(message: ConversationDisplayMessage): void {
     if (this.matches(message)) return;
     this.revision = JSON.stringify(message);
+    this.language = localizationLocale();
     this.role = message.role; this.text = message.text; this.time = message.time;
     this.attachments = message.attachments ?? [];
     this.piEntryId = message.piEntryId ?? '';
-    this.kind = message.kind ?? 'message'; this.error = message.error ?? ''; this.status = message.status ?? '';
+    this.kind = message.kind ?? 'message'; this.error = remoteAuthoredMessage(message.error ?? ''); this.status = message.status ?? '';
     this.errorCollapsed = message.errorCollapsed ?? false;
     this.running = message.running ?? false;
     const items = message.items ?? [];

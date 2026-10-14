@@ -164,3 +164,72 @@ test('card list and background refresh routes reject malformed or unbounded inpu
   assert.equal(navigation.taskCardRefreshRequest(JSON.stringify({ formId: '1234', prompt: 'ignored' })), '1234');
   for (const value of ['null', '[]', '{bad', '{"formId":"../x"}', ' '.repeat(2049)]) assert.equal(navigation.taskCardRefreshRequest(value), '');
 });
+
+test('form-only refresh reprojects cached app text after a system-language change without starting app runtime', async () => {
+  const state = fixture();
+  state.hosts[0].name = '此手机'; state.projects[0].name = '手机助手';
+  state.tasks[0].status = 'completed'; state.tasks[0].title = '用户命名'; state.tasks[0].titleSource = 'manual';
+  const local = model.newGlobalTask(); local.messages = [{ role: 'user', text: 'private request' }];
+  state.tasks.push(local);
+  const tool = model.newProjectTask(state.projects[0], state.projects[0].locations[0], state.hosts[0], '模型生成标题');
+  tool.titleSource = 'auto'; tool.status = 'running'; tool.messages = [{ role: 'user', text: 'private request' }]; state.tasks.push(tool);
+  state.projectNavigation.recentTaskIds = state.tasks.map(task => task.id);
+  const cached = surface.buildTaskSurface(state, [
+    observation(local, { paused: true, connected: false, snapshot: { status: 'idle', activeRunId: null, messages: [] } }),
+    observation(tool, { snapshot: { status: 'running', activeRunId: 'run', messages: [
+      { role: 'assistant', runId: 'run', content: [{ type: 'toolCall', toolName: 'read', status: 'running', output: 'private output' }] }
+    ] } })
+  ], now);
+  assert.equal(cached.items.find(item => item.taskId === local.id).label, '已暂停');
+  const serialized = JSON.stringify(cached);
+  const locale = { language: 'en' };
+  const englishModel = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets', {}, { __testLocaleState: locale });
+  const formSurface = loadEts('entry/src/main/ets/core/application/TaskSurfaceModels.ets', {
+    '../workspace/WorkbenchModels': englishModel,
+    '../workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets', {}, { __testLocaleState: locale })
+  }, { __testLocaleState: locale });
+  const updated = []; let configured = 0;
+  class FormStore {
+    read() { return formSurface.decodeTaskSurface(serialized); }
+    formSettings() { return { dimension: 3, list: 'recent' }; }
+  }
+  class Clock extends Date { static now() { return now + 1; } }
+  const FormAbility = loadEts('entry/src/main/ets/forms/TaskFormAbility.ets', {
+    '../app/LanguageRuntime': { LanguageRuntime: { configureForm: () => { configured++; } } },
+    '@kit.FormKit': { FormExtensionAbility: class {}, formBindingData: { createFormBindingData: value => value },
+      formProvider: { updateForm: (id, data) => { updated.push(data.card); return Promise.resolve(); } } },
+    '@kit.PerformanceAnalysisKit': { hilog: { warn() {} } },
+    '../core/application/TaskSurfaceStore': { TaskSurfaceStore: FormStore },
+    '../core/application/TaskSurfaceModels': formSurface
+  }, { __testLocaleState: locale, Date: Clock }).default;
+  const ability = new FormAbility(); ability.context = { filesDir: '/cached-form-only' };
+  ability.onUpdateForm('123'); await Promise.resolve();
+  assert.equal(configured, 1); assert.equal(updated.length, 1);
+  const card = updated[0]; const byId = id => card.items.find(item => item.taskId === id);
+  assert.equal(byId(state.tasks[0].id).label, 'Turn finished');
+  assert.equal(byId(state.tasks[0].id).detail, 'Tap to view reply');
+  assert.equal(byId(state.tasks[1].id).label, 'Waiting to start');
+  assert.equal(byId(state.tasks[1].id).detail, 'Open task to continue');
+  assert.equal(byId(local.id).label, 'Paused'); assert.equal(byId(local.id).detail, 'Return to the app to continue');
+  assert.equal(byId(local.id).project, 'Phone assistant'); assert.equal(byId(local.id).location, 'This device');
+  assert.equal(byId(local.id).title, 'New session');
+  assert.equal(byId(tool.id).label, 'Executing'); assert.equal(byId(tool.id).detail, 'Read file');
+  assert.equal(byId(tool.id).title, '模型生成标题'); assert.equal(byId(state.tasks[0].id).title, '用户命名');
+  assert.equal(byId(state.tasks[0].id).location, '此手机'); assert.equal(byId(state.tasks[0].id).project, '手机助手');
+  assert.equal(JSON.stringify(cached), serialized);
+  assert.doesNotMatch(JSON.stringify(card), /private request|private output/);
+});
+
+test('cached presentation keys preserve unmarked custom details and reject unknown resource identifiers', () => {
+  const locale = { language: 'en' };
+  const api = loadEts('entry/src/main/ets/core/application/TaskSurfaceModels.ets', {
+    '../workspace/WorkbenchModels': model, '../workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets')
+  }, { __testLocaleState: locale });
+  const snapshot = surface.buildTaskSurface(fixture(), [], now);
+  snapshot.items[0].detail = '原始用户或工具详情'; delete snapshot.items[0].detailKey;
+  const card = api.taskSurfaceFormData(api.decodeTaskSurface(JSON.stringify(snapshot)), now);
+  assert.equal(card.items[0].detail, '原始用户或工具详情');
+  assert.equal(card.items[0].title, snapshot.items[0].title);
+  snapshot.items[0].detailKey = 'arbitrary_resource_name';
+  assert.throws(() => api.decodeTaskSurface(JSON.stringify(snapshot)), /Task status is unavailable/);
+});

@@ -29,3 +29,13 @@ test('tool pictures are published only after Pi commits them, using references i
  assert.deepEqual(output.at(-1).data.content,[{type:'image',mimeType:'image/png',detailRef:'saved-result:1',toolCallId:'picture'}]);
  assert.ok(JSON.stringify(output).length<2000);assert.ok(!JSON.stringify(output).includes(data));
 });
+
+test('recovery dispatches a context continuation and publishes the first actual queued user normally', async()=>{
+ const output=[];let prompts=0,recovered=0;
+ const worker=createWorkerRun({...config,operation:'continue',prompt:''},m=>output.push(m),{createRun:async(_,hooks)=>({
+  async enqueue(_mode,prompt){return prompt;},async prompt(){prompts++;},async recover(){recovered++;hooks.onEvent({type:'message_start',message:{role:'user',content:'Queued guidance'}});},dispose(){}
+ })});
+ await worker.enqueue({requestId:'queued',messageId:'user-queued',mode:'followUp',prompt:'Queued guidance'});
+ assert.equal(await worker.run(),undefined);assert.equal(prompts,0);assert.equal(recovered,1);
+ assert.equal(output.filter(m=>m.eventType==='message.user').length,1);
+});

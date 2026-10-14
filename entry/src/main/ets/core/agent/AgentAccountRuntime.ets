@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { ChatGptOAuth } from './oauth/ChatGptOAuth';
 import { NativeChatGptPlatform } from './oauth/NativeChatGptPlatform';
 import { common } from '@kit.AbilityKit';
@@ -35,10 +36,10 @@ export class AgentAccountRuntime {
     AgentAccountRuntime.oauth = oauth; AgentAccountRuntime.chatgpt = chatgpt; AgentAccountRuntime.instance = store;
   }
   static store(): AgentAccountStore {
-    if (!AgentAccountRuntime.instance) throw new Error('模型服务存储未初始化');
+    if (!AgentAccountRuntime.instance) throw new Error(localized($r('app.string.agent_model_service_storage_is_not_initialized_24')));
     return AgentAccountRuntime.instance;
   }
-  private static login(): CodexOAuth { if (!AgentAccountRuntime.oauth) throw new Error('登录服务未初始化'); return AgentAccountRuntime.oauth; }
+  private static login(): CodexOAuth { if (!AgentAccountRuntime.oauth) throw new Error(localized($r('app.string.agent_sign_in_service_is_not_initialized_25'))); return AgentAccountRuntime.oauth; }
   static async beginChatGptLogin(): Promise<CodexLoginState> {
     const previous = await AgentAccountRuntime.store().chatGptRegistration();
     try { return await AgentAccountRuntime.chatgpt!.begin(previous); } finally { if (previous) clearOAuthCredential(previous); }

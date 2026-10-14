@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { CredentialInfo, CredentialSecret } from '../credentials/Credential';
 import { CredentialVault } from '../credentials/CredentialVault';
 import { AgentAccountStore } from '../agent/AgentAccountStore';
@@ -66,12 +67,12 @@ export class ApplicationConfiguration {
   constructor(context: ApplicationConfigurationContext) { this.context = context; }
   static configure(context: ApplicationConfigurationContext): void { ApplicationConfiguration.instance = new ApplicationConfiguration(context); }
   static manager(): ApplicationConfiguration {
-    if (!ApplicationConfiguration.instance) throw new Error('应用配置尚未就绪');
+    if (!ApplicationConfiguration.instance) throw new Error(localized($r('app.string.application_application_settings_are_not_ready')));
     return ApplicationConfiguration.instance;
   }
   static dispose(): void { ApplicationConfiguration.instance = undefined; }
   private text(value: string | undefined, label: string, max: number = 100): string {
-    if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000]/.test(value)) throw new Error(label + '无效');
+    if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000]/.test(value)) throw new Error(localized($r('app.string.application_invalid_field'), label));
     return value.trim();
   }
   private change(action: () => Promise<void>): Promise<void> {
@@ -80,26 +81,26 @@ export class ApplicationConfiguration {
   listCredentials(): Promise<CredentialInfo[]> { return this.context.vault.list(); }
   async credential(id: string): Promise<CredentialInfo> {
     const found = (await this.listCredentials()).find((item: CredentialInfo) => item.id === id);
-    if (!found) throw new Error('SSH 凭据已删除，请重新选择'); return found;
+    if (!found) throw new Error(localized($r('app.string.application_ssh_credential_was_deleted_select_another'))); return found;
   }
   renameCredential(id: string, name: string, expectedName?: string): Promise<void> {
     return this.change(async (): Promise<void> => {
-      await this.credential(id); await this.context.vault.rename(id, this.text(name, '凭据名称', 80), expectedName);
+      await this.credential(id); await this.context.vault.rename(id, this.text(name, localized($r('app.string.application_credential_name')), 80), expectedName);
     });
   }
   removeCredential(id: string, expectedName?: string): Promise<void> {
     return this.change(async (): Promise<void> => {
       await this.context.vault.unlock(); const info = await this.credential(id);
-      if (expectedName !== undefined && info.name !== expectedName) throw new Error('凭据已变化，请重新读取后删除');
+      if (expectedName !== undefined && info.name !== expectedName) throw new Error(localized($r('app.string.application_credential_changed_read_it_again_before_deleting')));
       // Commit reference removal first. A failed state save must leave the usable credential intact.
       await this.context.detachCredential(id); await this.context.vault.remove(id, expectedName);
     });
   }
   async saveCredential(mode: string, name: string, secret: string = '', phrase: string = '',
     active: () => boolean = (): boolean => true): Promise<CredentialInfo | undefined> {
-    if (!['generate', 'import', 'password'].includes(mode)) throw new Error('凭据类型无效');
-    name = this.text(name, '凭据名称', 80);
-    if (mode !== 'generate' && !secret) throw new Error('请填写凭据内容');
+    if (!['generate', 'import', 'password'].includes(mode)) throw new Error(localized($r('app.string.application_invalid_credential_type')));
+    name = this.text(name, localized($r('app.string.application_credential_name')), 80);
+    if (mode !== 'generate' && !secret) throw new Error(localized($r('app.string.application_enter_credential_content')));
     try {
       await this.context.vault.unlock(); if (!active()) return undefined;
       const info: CredentialInfo = { id: this.context.newCredentialId(), name, kind: mode === 'password' ? 'password' : 'privateKey',
@@ -116,8 +117,8 @@ export class ApplicationConfiguration {
   }
   async updateCredential(info: CredentialInfo, name: string, replacement: string, phrase: string, updating: boolean): Promise<void> {
     if (!updating) { await this.renameCredential(info.id, name, info.name); return; }
-    await this.credential(info.id); name = this.text(name, '凭据名称', 80);
-    if (info.kind === 'password' && !replacement) throw new Error('请输入新密码');
+    await this.credential(info.id); name = this.text(name, localized($r('app.string.application_credential_name')), 80);
+    if (info.kind === 'password' && !replacement) throw new Error(localized($r('app.string.application_enter_a_new_password')));
     let value: CredentialSecret | undefined = undefined;
     try {
       if (info.kind === 'password') value = { kind: 'password', secret: replacement, passphrase: '' };
@@ -141,31 +142,31 @@ export class ApplicationConfiguration {
   async setAccountHosts(id: string, hostIds: string[], expectedUpdatedAt?: number): Promise<AgentAccountInfo> {
     const hosts = this.context.hosts();
     if (!Array.isArray(hostIds) || hostIds.some((id: string) => !hosts.some((host: HostProfile) => host.id === id && !host.removed)))
-      throw new Error('授权机器不存在或已移除');
+      throw new Error(localized($r('app.string.application_authorized_host_does_not_exist_or_was_removed')));
     return this.context.accounts.setAllowedHosts(id, hostIds, expectedUpdatedAt);
   }
   async verifyAccount(id: string, hostId: string = '', verify?: (account: AgentAccountInfo) => Promise<AgentAccountValidation>): Promise<AgentAccountValidation> {
     const account = (await this.listAccounts()).find((item: AgentAccountInfo) => item.id === id);
-    if (!account) throw new Error('模型配置已删除，请重新选择');
-    if (!agentSupportsValidation(account.provider)) throw new Error('此供应商暂不支持模型列表验证');
+    if (!account) throw new Error(localized($r('app.string.application_model_configuration_was_deleted_select_another')));
+    if (!agentSupportsValidation(account.provider)) throw new Error(localized($r('app.string.application_this_provider_does_not_support_model_list_validation_yet')));
     const result = verify ? await verify(account) : await this.context.verifyAccount(account, hostId);
-    if (result === 'unverified') throw new Error('验证尚未完成，请检查远端连接后重试');
+    if (result === 'unverified') throw new Error(localized($r('app.string.application_validation_is_incomplete_check_the_remote_connection_and_retry')));
     await this.context.accounts.setValidation(account.id, account.updatedAt, result);
     const latest = (await this.listAccounts()).find((item: AgentAccountInfo) => item.id === id);
-    if (!latest || latest.updatedAt !== account.updatedAt) throw new Error('模型配置已变化，本次验证已作废，请重新验证');
+    if (!latest || latest.updatedAt !== account.updatedAt) throw new Error(localized($r('app.string.application_model_configuration_changed_validate_again')));
     return result;
   }
   appearance(): AppAppearance { return this.context.appearance(); }
   setAppearance(value: AppAppearance, preview: boolean = false): void {
-    if (!validAppAppearance(value)) throw new Error('外观设置无效');
+    if (!validAppAppearance(value)) throw new Error(localized($r('app.string.application_invalid_appearance_settings')));
     if (preview) this.context.previewAppearance(value); else this.context.saveAppearance(value);
   }
   commitAppearancePreview(): void { this.context.commitAppearancePreview(); }
   setTerminal(value: TerminalPreferences, preview: boolean = false): void {
-    if (!validTerminalPreferences(value)) throw new Error('终端外观设置无效');
+    if (!validTerminalPreferences(value)) throw new Error(localized($r('app.string.application_invalid_terminal_appearance_settings')));
     if (preview) this.context.previewTerminal(value); else this.context.saveTerminal(value);
   }
-  setZoom(percent: number): void { if (!validAppZoom(percent)) throw new Error('界面缩放需为 80–140% 的 5% 整数步进'); this.context.saveZoom(percent); }
+  setZoom(percent: number): void { if (!validAppZoom(percent)) throw new Error(localized($r('app.string.application_interface_zoom_must_be_80_140_in_5_increments'))); this.context.saveZoom(percent); }
   settings(): ConfigurationSettings { return { appearance: this.appearance(), terminal: this.context.terminal(), zoomPercent: this.context.zoom() }; }
   updateSettings(args: ConfigurationArgs): ConfigurationSettings {
     const current = this.settings();
@@ -175,29 +176,29 @@ export class ApplicationConfiguration {
       fontSize: args.terminalFontSize ?? current.terminal.fontSize };
     // Validate the complete patch before applying any part, including window density changes.
     if (!validAppAppearance(appearance) || !validTerminalPreferences(terminal) ||
-      args.zoomPercent !== undefined && !validAppZoom(args.zoomPercent)) throw new Error('外观设置无效');
+      args.zoomPercent !== undefined && !validAppZoom(args.zoomPercent)) throw new Error(localized($r('app.string.application_invalid_appearance_settings')));
     try {
       if (args.theme !== undefined || args.accent !== undefined || args.fontSize !== undefined) this.setAppearance(appearance);
       if (args.terminalFontSize !== undefined || args.terminalFontId !== undefined) this.setTerminal(terminal);
       if (args.zoomPercent !== undefined) this.setZoom(args.zoomPercent);
-    } catch (error) { throw new ConfigurationApplyError((error as Error).message || '部分设置未能保存'); }
+    } catch (error) { throw new ConfigurationApplyError((error as Error).message || localized($r('app.string.application_some_settings_could_not_be_saved'))); }
     return this.settings();
   }
   request(request: ConfigurationInteraction): ConfigurationInteractionResult {
     if (!['credentialImport', 'credentialPassword', 'credentialUnlock', 'modelAccount', 'modelLogin'].includes(request.kind))
-      throw new Error('配置交互类型无效');
-    if (request.provider && !validAgentProvider(request.provider)) throw new Error('模型供应商无效');
+      throw new Error(localized($r('app.string.application_invalid_configuration_interaction_type')));
+    if (request.provider && !validAgentProvider(request.provider)) throw new Error(localized($r('app.string.application_invalid_model_provider')));
     return this.context.requestInteraction(request);
   }
   private config(args: ConfigurationArgs, existing?: AgentAccountInfo): AgentAccountInput {
     const provider = args.provider ?? existing?.provider;
-    if (!provider || !validAgentProvider(provider) || provider === 'openai-codex') throw new Error('请选择 API Key 供应商；ChatGPT 登录请使用原生登录入口');
+    if (!provider || !validAgentProvider(provider) || provider === 'openai-codex') throw new Error(localized($r('app.string.application_choose_an_api_key_provider_use_the_native_sign_in_flow_for_chatgp')));
     let config: AgentProviderConfig | undefined = existing?.config ?? defaultAgentProviderConfig(provider as AgentProvider);
     if (args.configJson !== undefined) {
       config = JSON.parse(args.configJson) as AgentProviderConfig;
       if (!config || Array.isArray(config) || typeof config !== 'object' || Object.keys(config).some((key: string) =>
         !['region', 'azureDeployment', 'azureApiVersion', 'cloudflareAccountId', 'cloudflareGatewayId'].includes(key)))
-        throw new Error('只允许公开的模型服务配置字段');
+        throw new Error(localized($r('app.string.application_only_public_model_provider_configuration_fields_are_allowed')));
     }
     return { id: args.accountId ?? 'provider-' + provider, provider: provider as AgentProvider,
       baseUrl: normalizeAgentAccountBaseUrl(provider as AgentProvider, args.baseUrl ?? existing?.baseUrl ?? defaultAgentBaseUrl(provider as AgentProvider)),
@@ -222,19 +223,19 @@ export class ApplicationConfiguration {
         const existing = args.accountId ? (await this.listAccounts()).find((item: AgentAccountInfo) => item.id === args.accountId) : undefined;
         input = this.config(args, existing);
       }
-      return JSON.stringify(this.request({ kind: this.text(args.kind, '交互类型'),
+      return JSON.stringify(this.request({ kind: this.text(args.kind, localized($r('app.string.application_interaction_type'))),
         accountId: args.accountId, credentialId: args.credentialId, provider: input?.provider ?? args.provider, name: args.name,
         baseUrl: input?.baseUrl, config: input?.config }));
     }
     if (['rename_credential', 'remove_credential', 'generate_ssh_key'].includes(name)) {
       if (!this.context.vault.isUnlocked()) return JSON.stringify(this.request({ kind: 'credentialUnlock', credentialId: args.credentialId, name: args.name }));
-      if (name === 'generate_ssh_key') return JSON.stringify(await this.saveCredential('generate', this.text(args.name, '凭据名称', 80)));
-      const id = this.text(args.credentialId, '凭据 ID');
-      if (name === 'rename_credential') await this.renameCredential(id, this.text(args.name, '凭据名称', 80), args.expectedName);
+      if (name === 'generate_ssh_key') return JSON.stringify(await this.saveCredential('generate', this.text(args.name, localized($r('app.string.application_credential_name')), 80)));
+      const id = this.text(args.credentialId, localized($r('app.string.application_credential_id')));
+      if (name === 'rename_credential') await this.renameCredential(id, this.text(args.name, localized($r('app.string.application_credential_name')), 80), args.expectedName);
       else await this.removeCredential(id, args.expectedName);
       return JSON.stringify({ saved: true, credentialId: id });
     }
-    const id = this.text(args.accountId ?? (name === 'configure_model_account' && args.provider ? 'provider-' + args.provider : undefined), '模型配置 ID');
+    const id = this.text(args.accountId ?? (name === 'configure_model_account' && args.provider ? 'provider-' + args.provider : undefined), localized($r('app.string.application_model_configuration_id')));
     if (name === 'remove_model_account') { await this.removeAccount(id, args.expectedUpdatedAt); return JSON.stringify({ removed: true, accountId: id }); }
     if (name === 'set_model_account_hosts') return JSON.stringify(await this.setAccountHosts(id, args.hostIds!, args.expectedUpdatedAt));
     if (name === 'verify_model_account') return JSON.stringify({ accountId: id, validation: await this.verifyAccount(id, args.hostId ?? '') });
@@ -246,6 +247,6 @@ export class ApplicationConfiguration {
         accountId: input.id, provider: input.provider, credentialId: args.credentialId, baseUrl: input.baseUrl, config: input.config }));
       return JSON.stringify(await this.saveAccount(input, '', args.credentialId, args.expectedUpdatedAt));
     }
-    throw new Error('未找到应用配置能力');
+    throw new Error(localized($r('app.string.application_application_configuration_capability_was_not_found')));
   }
 }

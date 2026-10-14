@@ -20,3 +20,25 @@ export function conversationListModel(parser = parseMarkdown) {
 export const frameModel = loadEts('entry/src/main/ets/shared/model/FrameUpdate.ets', {
   '@kit.ArkUI': { FrameCallback: class {} }
 });
+
+/** Keep all presentation caches on the same mutable locale during language-switch tests. */
+export function localizedConversationModels(localeState, parser = parseMarkdown) {
+  const globals = { Observed: value => value, __testLocaleState: localeState };
+  const conversation = loadEts('entry/src/main/ets/features/chat/model/ConversationPresentation.ets', {
+    '../../../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets', {}, globals)
+  }, globals);
+  const clock = loadEts('entry/src/main/ets/shared/model/ClockTime.ets', {}, globals);
+  const messages = loadEts('entry/src/main/ets/features/chat/model/MarkdownPresentation.ets', {
+    './ConversationPresentation': conversation, '../../../shared/model/ClockTime': clock
+  }, globals);
+  const diff = loadEts('entry/src/main/ets/features/chat/model/ToolDiffPresentation.ets', {}, globals);
+  const list = loadEts('entry/src/main/ets/features/chat/model/ConversationListData.ets', {
+    './MarkdownPresentation': messages,
+    '../../../shared/model/ComponentMetrics': loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets'),
+    './ToolDiffPresentation': diff, '../../../vendor/chat-markdown/index': { parseMarkdown: parser }
+  }, { ...globals, DataOperationType: dataOperations });
+  const navigation = loadEts('entry/src/main/ets/features/chat/model/ConversationNavigation.ets', {
+    '../../../shared/model/ClockTime': clock
+  }, globals);
+  return { conversation, messages, list, navigation };
+}

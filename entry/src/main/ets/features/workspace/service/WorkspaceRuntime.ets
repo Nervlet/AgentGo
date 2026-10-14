@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { SshCommandSession } from '../../../core/ssh/SshCommandSession';
@@ -44,7 +45,7 @@ export class WorkspaceRuntime {
         }) };
       WorkspaceRuntime.views.set(key, handle); return handle;
     }
-    if (host.removed) throw new Error('此连接已删除，请在项目中选择有效连接');
+    if (host.removed) throw new Error(localized($r('app.string.workspace_this_connection_was_deleted_select_a_valid_connection')));
     CredentialRuntime.configure(context);
     if (!WorkspaceRuntime.editorPreferences) WorkspaceRuntime.editorPreferences = new RemoteEditorPreferences(context);
     const hostKey = WorkspaceRuntime.hostKey(host), key = hostKey + '\0' + workspaceId + '\0' + directory;

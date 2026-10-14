@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 
 export type ConversationImageReader = (ref: string, field: string, offset: number) => Promise<AgentDetail>;
@@ -15,10 +16,10 @@ export async function readConversationImage(read: ConversationImageReader, ref: 
     if (page.detailRef !== ref || page.field !== field || !/^image\/(png|jpeg|gif|webp)$/.test(page.mimeType ?? '') ||
       (mimeType && page.mimeType !== mimeType) || page.nextOffset !== offset + page.text.length ||
       (page.hasMore && page.nextOffset <= offset) || data.length + page.text.length > (thumbnail ? 32768 : 28 * 1024 * 1024))
-      throw new Error('图片响应无效，请重试');
+      throw new Error(localized($r('app.string.chat_invalid_image_response_try_again')));
     mimeType = page.mimeType!; data += page.text; offset = page.nextOffset;
     if (!page.hasMore) {
-      if (!data) throw new Error('图片内容为空');
+      if (!data) throw new Error(localized($r('app.string.chat_image_content_is_empty')));
       return 'data:' + mimeType + ';base64,' + data;
     }
   }

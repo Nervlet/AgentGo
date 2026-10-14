@@ -27,14 +27,18 @@ export class RunService {
   }
   start(params, operation='prompt') {
     const snapshot = this.store.snapshot(params.sessionId);
-    const requestId = text(params.requestId, '请求标识', 160), prompt = operation==='compact' ? (params.customInstructions===undefined?'':text(params.customInstructions,'整理要求',8000)) : ['integrate','revert'].includes(operation) ? operation : text(params.prompt, '消息', 128000), model = normalizeModel(params.model);
+    const recovery = ['continue','retry'].includes(operation);
+    const recoverySeq = recovery ? params.recoverySeq : undefined;
+    if (recovery && (!Number.isSafeInteger(recoverySeq) || recoverySeq < 0)) fail('INVALID_ARGUMENT','The recovery request is missing a valid chat position.');
+    const requestId = text(params.requestId, '请求标识', 160), prompt = recovery ? '' : operation==='compact' ? (params.customInstructions===undefined?'':text(params.customInstructions,'整理要求',8000)) : ['integrate','revert'].includes(operation) ? operation : text(params.prompt, '消息', 128000), model = normalizeModel(params.model);
     if(['integrate','revert'].includes(operation)&&!snapshot.workspace)fail('WORKSPACE_MISSING','此会话没有独立 Worktree');
-    const images=operation==='compact'?[]:imageReferences(params.images);
+    const images=recovery||operation==='compact'?[]:imageReferences(params.images);
     const replaceEntryId = params.replaceEntryId === undefined ? undefined : text(params.replaceEntryId, '编辑消息位置', 160);
     if (replaceEntryId && operation !== 'prompt') fail('INVALID_ARGUMENT', '此操作不支持编辑消息');
-    const hash = this.store.requestHash(prompt, model, operation,images,replaceEntryId);
+    const hash = this.store.requestHash(prompt, model, operation,images,replaceEntryId,recoverySeq);
     const existing = this.store.existingRequest(snapshot.sessionId, requestId, hash);
     if (existing) return {accepted:true,runId:existing.runId,duplicate:true};
+    if (recovery && (snapshot.latestSeq !== recoverySeq || !['failed','interrupted'].includes(snapshot.status))) fail('RECOVERY_CONFLICT','The chat has changed. Refresh it and try again.');
     readImageInputs(images,{metadataOnly:true});
     const credential = normalizeCredential(model, params.credential);
     if (!this.sdkReady()) fail('SDK_MISSING', '远端 Pi 运行依赖尚未安装完整，请重新准备远端组件');
@@ -47,7 +51,7 @@ export class RunService {
       if (!latest || latest.id !== replaceEntryId) fail('EDIT_CONFLICT', '只能编辑最后一条用户消息，请刷新后重试');
     }
     const env = { ...workerEnvironment(), ...this.pluginEnvironment(snapshot.sessionId) };
-    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images, replaceEntryId);
+    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images, replaceEntryId, recoverySeq);
     let child;
     try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
@@ -105,7 +109,7 @@ export class RunService {
     if(existing)return {accepted:true,runId:existing.runId,requestId,duplicate:true};
     readImageInputs(images,{metadataOnly:true});
     const running=this.active.get(snapshot.sessionId);
-    if(!running||running.runId!==runId||running.stopping||running.result||running.integrating||running.operation!=='prompt')fail('RUN_CONFLICT','任务正在整理或合入，暂时不能加入新消息');
+    if(!running||running.runId!==runId||running.stopping||running.result||running.integrating||!['prompt','continue','retry'].includes(running.operation))fail('RUN_CONFLICT','任务正在整理或合入，暂时不能加入新消息');
     const queue=snapshot.queue??[];if(queue.filter(item=>item.status==='queued').length>=20)fail('QUEUE_LIMIT','待执行消息已满，请等待或取消部分消息');
     const item={requestId,runId,mode,prompt,...(images.length?{images}:{}),status:'queued',messageId:'user-'+runId+'-'+createHash('sha256').update(requestId).digest('hex').slice(0,16)};
     this.store.append(snapshot.sessionId,runId,'session.queue',{queue:[...queue.filter(item=>item.status==='queued'),...queue.filter(item=>item.status!=='queued').slice(-30),item],request:{requestId,hash}});

@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { TerminalRuntime } from '../../../core/workspace/TerminalRuntime';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
@@ -12,17 +13,17 @@ function terminalMenuLabel(label: string, icon: string) {
 export function TerminalActionsMenu(sessionId: string, hostName: string, directory: string, host?: HostProfile) {
   Menu() {
     MenuItem({ content: hostName + ' · ' + directory }).enabled(false)
-    MenuItem(terminalMenuLabel('中断 Ctrl+C', 'close')).accessibilityText('中断 Ctrl+C').enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
+    MenuItem(terminalMenuLabel(localized($r('app.string.workspace_interrupt_ctrl_c')), 'close')).accessibilityText($r('app.string.workspace_interrupt_ctrl_c')).enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager(host).write(sessionId, '\x03'); })
-    MenuItem(terminalMenuLabel('补全 Tab', 'chevron-right')).accessibilityText('补全 Tab').enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
+    MenuItem(terminalMenuLabel(localized($r('app.string.workspace_complete_tab')), 'chevron-right')).accessibilityText($r('app.string.workspace_complete_tab')).enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager(host).write(sessionId, '\t'); })
-    MenuItem(terminalMenuLabel('退出输入 Esc', 'exit')).accessibilityText('退出输入 Esc').enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
+    MenuItem(terminalMenuLabel(localized($r('app.string.workspace_cancel_input_esc')), 'exit')).accessibilityText($r('app.string.workspace_cancel_input_esc')).enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager(host).write(sessionId, '\x1b'); })
-    MenuItem(terminalMenuLabel('上一条命令 ↑', 'chevron-up')).accessibilityText('上一条命令 ↑').enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
+    MenuItem(terminalMenuLabel(localized($r('app.string.workspace_previous_command')), 'chevron-up')).accessibilityText($r('app.string.workspace_previous_command')).enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager(host).write(sessionId, '\x1b[A'); })
-    MenuItem(terminalMenuLabel('下一条命令 ↓', 'chevron-down')).accessibilityText('下一条命令 ↓').enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
+    MenuItem(terminalMenuLabel(localized($r('app.string.workspace_next_command')), 'chevron-down')).accessibilityText($r('app.string.workspace_next_command')).enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager(host).write(sessionId, '\x1b[B'); })
-    MenuItem(terminalMenuLabel('断开连接', 'exit')).accessibilityText('断开连接').enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
+    MenuItem(terminalMenuLabel(localized($r('app.string.workspace_disconnect')), 'exit')).accessibilityText($r('app.string.workspace_disconnect')).enabled(TerminalRuntime.manager(host).state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager(host).disconnect(sessionId); })
   }
 }

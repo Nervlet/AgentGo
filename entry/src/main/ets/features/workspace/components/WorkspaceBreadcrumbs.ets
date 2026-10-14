@@ -1,8 +1,15 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { WorkspaceBreadcrumb, workspaceBreadcrumbs } from '../model/WorkspaceModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 @Component
 export struct WorkspaceBreadcrumbs {
+  @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  private localized(resource: Resource, ...args: Array<string | number>): string {
+    this.appLanguageRevision;
+    return localized(resource, ...args);
+  }
+
   @Prop @Watch('revealCurrent') directory: string = '';
   @Prop @Watch('revealCurrent') path: string = '';
   @Prop @Watch('revealCurrent') filePath: string = '';
@@ -34,7 +41,7 @@ export struct WorkspaceBreadcrumbs {
             }.id(crumb.file ? 'remote-breadcrumb-file' : 'remote-breadcrumb-' + crumb.path)
               .height(44).constraintSize({ minWidth: 44, maxWidth: 180 }).padding({ left: 8, right: 8 })
               .borderRadius(6).backgroundColor(Color.Transparent).enabled(!crumb.file)
-              .accessibilityText(crumb.file ? '当前文件 ' + crumb.label : '打开目录 ' + crumb.label)
+              .accessibilityText(this.localized($r('app.string.workspace_entry_accessibility'), crumb.file ? this.localized($r('app.string.workspace_current_file_2')) : this.localized($r('app.string.workspace_open_folder_2')), crumb.label))
               .onClick(() => this.onNavigate(crumb.path))
           }.height(44)
         }

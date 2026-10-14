@@ -1,7 +1,7 @@
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const resources=loadEts('entry/src/main/ets/features/chat/model/ConversationResources.ets');
@@ -30,7 +30,7 @@ function controller() {
  const source=readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ComposerActions.ets',import.meta.url),'utf8');
  const compiled = compileArkUIController(source, 'ComposerActions');
  const module={exports:{}};
- runInNewContext(compiled,{module,exports:module.exports,require(name){if(name==='../model/ConversationResources')return resources;throw Error('Unexpected dependency '+name);},
+ runEts(compiled,{module,exports:module.exports,require(name){if(name==='../model/ConversationResources')return resources;throw Error('Unexpected dependency '+name);},
   Scroller:class {scrollToIndex(){}},console});
  return new module.exports.ComposerActions();
 }

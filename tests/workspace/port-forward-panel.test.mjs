@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 const domain = loadEts('entry/src/main/ets/core/forwarding/PortForwarding.ets');
@@ -39,7 +39,7 @@ function harness() {
   const manager = { list: () => [], subscribe: () => () => { detached = true; },
     save: rule => { saved = rule; }, start: async () => { starts++; }, stop: () => { stops++; }, connection: () => undefined };
   const exports = {};
-  runInNewContext(code, { exports, require: name => {
+  runEts(code, { exports, require: name => {
     if (name === '@kit.ArkTS') return { util: { generateRandomUUID: () => 'new-rule' } };
     if (name === '@kit.BasicServicesKit') return { pasteboard: {} };
     if (name.endsWith('/PortForwardRuntime')) return { PortForwardRuntime: { manager: () => manager } };

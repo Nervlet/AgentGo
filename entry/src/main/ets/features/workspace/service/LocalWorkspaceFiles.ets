@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { LocalFilesRuntime } from '../../../core/files/LocalFilesRuntime';
 import { localWorkspacePath, LocalFileEntry } from '../../../core/files/LocalWorkspaceModels';
@@ -24,12 +25,12 @@ export class LocalWorkspaceFiles implements WorkspaceFileSource, WorkspaceEditor
   }
   async read(path: string): Promise<EditableWorkspaceFile> {
     const value = await LocalFilesRuntime.store().read(this.path(path));
-    if (!value.exists) throw new Error('文件已不存在，请刷新目录');
+    if (!value.exists) throw new Error(localized($r('app.string.workspace_the_file_no_longer_exists_refresh_the_folder')));
     return { text: this.text(value.content), revision: value.revision.slice(7), size: value.content ? new util.TextEncoder().encodeInto(value.content).length : 0 };
   }
   async save(path: string, revision: string, text: string): Promise<EditableWorkspaceFile> {
     const current = await LocalFilesRuntime.store().read(this.path(path));
-    if (current.revision !== 'sha256:' + revision) throw new Error('文件已被修改，请重新读取后合并；草稿已保留');
+    if (current.revision !== 'sha256:' + revision) throw new Error(localized($r('app.string.workspace_the_file_has_changed_reload_and_merge_the')));
     const crlf = current.content.includes('\r\n') && !current.content.replace(/\r\n/g, '').includes('\n');
     const content = (current.content.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? text.replace(/\n/g, '\r\n') : text);
     const value = await LocalFilesRuntime.store().write(this.path(path), content, current.revision);

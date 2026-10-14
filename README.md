@@ -90,6 +90,14 @@
 
 Skill 随远程组件分发，模型默认只看到名称与描述，调用时展开正文，环境准备和设备连接参考按需读取。项目同名 Skill 优先于机器级，机器级优先于内置版本；全局助手当前不加载远程 Skills。
 
+## 界面语言
+
+在「设置 → 通用设置 → 语言」中选择「跟随系统」「简体中文」或「English」。默认跟随系统，未提供对应翻译的语言使用英文资源。切换语言只刷新界面文案，不重建工作台、断开 SSH 或清空输入草稿；返回前台时重新核对系统语言。桌面任务卡在下次刷新时同步应用语言。用户消息、模型回复、手动命名、文件内容和终端输出保留原文；界面语言不改变原有离线中文语音识别能力。
+
+文案使用 `entry/src/main/resources/{base,en_US,zh_CN}/element/` 下的原生资源，按功能分文件；`base` 和 `en_US` 为英文，`zh_CN` 为简体中文。ArkUI 直接显示的文字优先用 `$r()`；需要字符串的服务/模型使用 `shared/i18n/Localization`，在显示时读取，避免模块加载时缓存译文。组件中的字符串格式化需读取 `appLanguageRevision`；业务分支使用稳定状态标识，不比较翻译后的文字。数量变化使用复数资源，动态内容使用完整句子和位置占位符。
+
+`node scripts/check-localization.mjs` 检查资源键、占位符、资源引用和未提取的中文；构建会自动运行该检查。新增语言需补齐资源、语言选项及目录检查，并验证窄屏/宽屏、大字体、运行中任务和未保存编辑场景。
+
 ## 开发与构建
 
 目标 HarmonyOS 26 / API 26，最低 API 12；当前原生构建支持 arm64-v8a。开发环境需要 macOS、支持 API 26 的 DevEco Studio 或 Command Line Tools（26.0.0.x 任一包含 API 26 SDK 的版本，例如 26.0.0.821 / 26.0.0.851）、Node 22.21+、npm 11+、make / Perl / clang，以及 Go 1.26+（首次构建 Mihomo 工具链），cmake / ninja / meson / pkg-config / Python 3（构建本机 Linux TCI）。命令行工具无需安装 IDE，另需 JDK 21；设置 `DEVECO_CLI_CLT_PATH` 为解压根目录、`JAVA_HOME` 为 JDK 目录。脚本也会扫描本机 `~/Library/Caches/AgentGo/toolchains/26.0.0.*/command-line-tools` 并选用最高版本，把选定 SDK 传递给 SSH 与 Mihomo 的 Native 构建。
@@ -130,7 +138,7 @@ node scripts/dev-device.mjs --target 127.0.0.1:13379 start
 node scripts/dev-device.mjs --target 127.0.0.1:13379 logs
 ```
 
-Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile.json5` 中为 `dev` 产品设置独立的 `signingConfig`，配置 `storeFile`、`keyAlias`、`storePassword`、`keyPassword`、`certpath` 和 `profile`。调试证书可以复用，但必须在 AGC 为 `com.nervlet.agentgo.dev` 和测试设备单独创建 Profile；构建前会校验其包名与调试类型。签名文件放在仓库外，目录权限 `0700`、文件权限 `0600`。迁移 DevEco 加密密码配置时，需要一并保留 keystore 旁的 `material` 目录；不要把密钥、密码或该目录提交到 Git。配置好后，`build-hap.mjs --product dev` 会直接生成 `entry-dev-signed.hap`；未配置签名时只生成未签名包，无法真机安装。安装脚本检查包内身份，只接受 Dev 的 entry 调试包。
+Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile.json5` 中为 `dev` 产品设置独立的 `signingConfig`，配置 `storeFile`、`keyAlias`、`storePassword`、`keyPassword`、`certpath` 和 `profile`。调试证书可以复用，但必须在 AGC 为 `com.nervlet.agentgo.dev` 和测试设备单独创建 Profile；构建前会校验其包名与调试类型。本机签名材料统一放在仓库根目录的 `.signing/`（已被 Git 忽略），目录权限 `0700`、文件权限 `0600`。迁移 DevEco 加密密码配置时，需要一并保留 keystore 旁的 `material` 目录；不要把密钥、密码或该目录提交到 Git。配置好后，`build-hap.mjs --product dev` 会直接生成 `entry-dev-signed.hap`；未配置签名时只生成未签名包，无法真机安装。安装脚本检查包内身份，只接受 Dev 的 entry 调试包。
 
 此流程由远程 SDK 编译、手机运行验证。安装期间保持稳定版在前台并避免自动锁屏；锁屏、稳定版被系统结束或 SSH 断开都可能中断调试转发，需要重新启动规则并连接 HDC。暂不保证后台持续运行或安装包断点续传。两版即使本地数据独立，连接同一个远程项目时仍会访问同一份代码，开发任务应使用专用 Git 分支。
 
@@ -161,11 +169,11 @@ Dev 使用华为官方 Hvigor 签名流程：在被 Git 忽略的 `build-profile
 npm ci --prefix scripts/ci --ignore-scripts
 umask 077
 secret_dir="$(mktemp -d)"
-node scripts/ci/signing.mjs pack dev "$secret_dir/dev.json"
+node scripts/ci/signing.mjs pack dev "$secret_dir/dev.json" .signing/build-profile.json5
 gh secret set HARMONY_SIGNING_BUNDLE --env harmony-dev < "$secret_dir/dev.json"
-# 正式版可传入仓库外的独立 Hvigor 配置文件，避免覆盖本地调试签名配置。
+# 两种产品均可使用 .signing/build-profile.json5 中的独立 Hvigor 配置。
 # 其中 default 产品须指向 release 签名配置；相对签名路径以此文件所在目录解析。
-node scripts/ci/signing.mjs pack default "$secret_dir/release.json" /private/path/release-build-profile.json5
+node scripts/ci/signing.mjs pack default "$secret_dir/release.json" .signing/build-profile.json5
 gh secret set HARMONY_SIGNING_BUNDLE --env harmony-release < "$secret_dir/release.json"
 rm -rf "$secret_dir"
 ```

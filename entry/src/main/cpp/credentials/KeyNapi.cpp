@@ -19,12 +19,12 @@ void execute(napi_env, void* data) {
     auto job = static_cast<Job*>(data);
     try { job->result = job->generate ? nervlet::credentials::generateEd25519() : nervlet::credentials::inspectKey(job->input, job->passphrase); }
     catch (const std::exception& error) { job->error = error.what(); }
-    catch (...) { job->error = "密钥处理失败"; }
+    catch (...) { job->error = "[AGENTGO_NATIVE:workspace_native_key_processing_failed]"; }
 }
 void complete(napi_env env, napi_status status, void* data) {
     std::unique_ptr<Job> job(static_cast<Job*>(data)); napi_value out;
     if (status != napi_ok || !job->error.empty()) {
-        napi_value message; napi_create_string_utf8(env, job->error.empty() ? "密钥处理失败" : job->error.c_str(), NAPI_AUTO_LENGTH, &message);
+        napi_value message; napi_create_string_utf8(env, job->error.empty() ? "[AGENTGO_NATIVE:workspace_native_key_processing_failed]" : job->error.c_str(), NAPI_AUTO_LENGTH, &message);
         napi_create_error(env, nullptr, message, &out); napi_reject_deferred(env, job->deferred, out);
     } else {
         napi_create_object(env, &out); set(env, out, "privateKey", job->result.privateKey);
@@ -40,7 +40,7 @@ napi_value start(napi_env env, napi_callback_info info, bool generate) {
     if (!generate && argc == 2) { job->input = arg(env, args[0], 65536); job->passphrase = arg(env, args[1], 4096); }
     napi_value promise, name; napi_create_promise(env, &job->deferred, &promise); napi_create_string_utf8(env, "NervletKey", NAPI_AUTO_LENGTH, &name);
     if (napi_create_async_work(env, nullptr, name, execute, complete, job.get(), &job->work) != napi_ok || napi_queue_async_work(env, job->work) != napi_ok) {
-        napi_value error, message; napi_create_string_utf8(env, "密钥处理无法启动", NAPI_AUTO_LENGTH, &message); napi_create_error(env, nullptr, message, &error);
+        napi_value error, message; napi_create_string_utf8(env, "[AGENTGO_NATIVE:workspace_native_could_not_start_key_processing]", NAPI_AUTO_LENGTH, &message); napi_create_error(env, nullptr, message, &error);
         napi_reject_deferred(env, job->deferred, error); if (job->work) napi_delete_async_work(env, job->work);
     } else job.release();
     return promise;

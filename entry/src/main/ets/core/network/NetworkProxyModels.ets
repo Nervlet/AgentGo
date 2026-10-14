@@ -1,3 +1,4 @@
+import { localized } from '../../shared/i18n/Localization';
 import { url } from '@kit.ArkTS';
 
 export type NetworkProxyMode = 'rule' | 'global';
@@ -77,17 +78,17 @@ export function copyNetworkProxyConfig(value: NetworkProxyConfig): NetworkProxyC
 }
 
 export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: NetworkProxyPatch, local?: NetworkProxyConfig): NetworkProxyConfig {
-  if (!patch || Array.isArray(patch) || typeof patch !== 'object') throw new NetworkProxyOperationError('INVALID_ARGUMENT', '代理配置修改无效');
+  if (!patch || Array.isArray(patch) || typeof patch !== 'object') throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_invalid_network_acceleration_configuration_change_71')));
   const fields = ['enabled', 'mode', 'selectedNode', 'subscriptionUrl', 'subscriptionContent', 'reuseLocalSubscription'];
   if (Object.keys(patch).some((key: string): boolean => !fields.includes(key)))
-    throw new NetworkProxyOperationError('INVALID_ARGUMENT', '代理配置包含不支持的字段');
+    throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_network_acceleration_configuration_contains_unsupported_fiel_72')));
   if (patch.reuseLocalSubscription !== undefined && typeof patch.reuseLocalSubscription !== 'boolean')
-    throw new NetworkProxyOperationError('INVALID_ARGUMENT', '复用订阅参数无效');
+    throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_invalid_subscription_reuse_parameters_73')));
   const next = copyNetworkProxyConfig(previous);
   if (patch.reuseLocalSubscription) {
     if (patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined)
-      throw new NetworkProxyOperationError('INVALID_ARGUMENT', '复用本机订阅时不能同时填写其他订阅');
-    if (!local?.subscriptionUrl) throw new NetworkProxyOperationError('LOCAL_SUBSCRIPTION_MISSING', '本机尚未保存订阅链接，请先配置本机订阅');
+      throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_do_not_enter_another_subscription_when_reusing_the_on_device_74')));
+    if (!local?.subscriptionUrl) throw new NetworkProxyOperationError('LOCAL_SUBSCRIPTION_MISSING', localized($r('app.string.settings_core_no_subscription_link_saved_on_this_device_configure_one_firs_75')));
     next.subscriptionUrl = local.subscriptionUrl;
     next.subscriptionContent = local.subscriptionContent;
     next.selectedNode = local.selectedNode;
@@ -107,7 +108,7 @@ export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: Netw
 }
 
 export function validateNetworkProxyTarget(targetId: string): string {
-  if (typeof targetId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(targetId)) throw new Error('代理配置所属设备无效');
+  if (typeof targetId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(targetId)) throw new Error(localized($r('app.string.settings_core_invalid_device_for_network_acceleration_configuration_76')));
   return targetId;
 }
 
@@ -120,10 +121,10 @@ function utf8Size(value: string): number {
     else if (code <= 0x7ff) bytes += 2;
     else if (code >= 0xd800 && code <= 0xdbff) {
       const low = value.charCodeAt(index + 1);
-      if (!(low >= 0xdc00 && low <= 0xdfff)) throw new Error('代理配置包含无效的 Unicode 字符');
+      if (!(low >= 0xdc00 && low <= 0xdfff)) throw new Error(localized($r('app.string.settings_core_network_acceleration_configuration_contains_invalid_unicode__77')));
       bytes += 4; index += 1;
     } else {
-      if (code >= 0xdc00 && code <= 0xdfff) throw new Error('代理配置包含无效的 Unicode 字符');
+      if (code >= 0xdc00 && code <= 0xdfff) throw new Error(localized($r('app.string.settings_core_network_acceleration_configuration_contains_invalid_unicode__77')));
       bytes += 3;
     }
   }
@@ -140,7 +141,7 @@ function validateSubscriptionUrl(value: string): void {
     if (address.protocol !== 'https:' || !address.hostname || address.username || address.password ||
       address.hash || value.includes('#') || !authority || authority.includes('@') ||
       (address.port && (!/^\d+$/.test(address.port) || Number(address.port) < 1 || Number(address.port) > 65535))) throw new Error('invalid');
-  } catch (_) { throw new Error('订阅地址必须为有效的 HTTPS 地址，不能包含登录凭据或片段'); }
+  } catch (_) { throw new Error(localized($r('app.string.settings_core_subscription_url_must_be_a_valid_https_url_without_login_cre_78'))); }
 }
 
 export function validateNetworkProxyConfig(value: NetworkProxyConfig): NetworkProxyConfig {
@@ -150,13 +151,13 @@ export function validateNetworkProxyConfig(value: NetworkProxyConfig): NetworkPr
     value.subscriptionContent.length > MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES || value.selectedNode.length > MAX_NETWORK_PROXY_NODE_LENGTH ||
     /[\u0000-\u001f\u007f]/.test(value.selectedNode) ||
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.subscriptionContent) ||
-    (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 0))) throw new Error('代理配置格式无效');
+    (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 0))) throw new Error(localized($r('app.string.settings_core_invalid_network_acceleration_configuration_format_79')));
   const result = copyNetworkProxyConfig(value);
   result.subscriptionUrl = result.subscriptionUrl.trim();
   result.subscriptionContent = result.subscriptionContent.trim();
   utf8Size(result.subscriptionUrl); utf8Size(result.selectedNode);
-  if (utf8Size(value.subscriptionContent) > MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES) throw new Error('订阅内容超过 512 KiB');
+  if (utf8Size(value.subscriptionContent) > MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES) throw new Error(localized($r('app.string.settings_core_subscription_content_exceeds_512_kib_80')));
   validateSubscriptionUrl(result.subscriptionUrl);
-  if (result.enabled && !result.subscriptionUrl && !result.subscriptionContent) throw new Error('请填写订阅地址或导入配置内容');
+  if (result.enabled && !result.subscriptionUrl && !result.subscriptionContent) throw new Error(localized($r('app.string.settings_core_enter_a_subscription_url_or_import_configuration_text_81')));
   return result;
 }

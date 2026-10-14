@@ -7,7 +7,7 @@ import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const state=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
 const plain=v=>JSON.parse(JSON.stringify(v));const tick=()=>new Promise(r=>setTimeout(r,0));
-function harness(initial=new Map(), durableViews=new Map()) {
+function harness(initial=new Map(), durableViews=new Map(), locale={language:'zh-CN'}) {
   const records=new Map(initial),commands=[],views=[],http=[];
   const account={id:'a',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'hidden',updatedAt:1};
   let failSave=false; const instructions={content:"",error:undefined};
@@ -26,7 +26,7 @@ function harness(initial=new Map(), durableViews=new Map()) {
     './LocalImagePreview':{localImagePreview:async(ref,read)=>{await read(0);return {detailRef:ref,field:'thumbnail',text:'small-jpeg',mimeType:'image/jpeg',nextOffset:10,hasMore:false};}},
     '../../application/CapabilityDefinitions':loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets'),
     './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key:plain(key)});}}}
-  },{setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
+  },{__testLocaleState:locale,setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout});
   module.LocalAgentRuntime.configure({});const runtime=module.LocalAgentRuntime.manager();runtime.attach(async command=>{
     commands.push(plain(command));
     if(command.kind==='session') {
@@ -43,7 +43,7 @@ function harness(initial=new Map(), durableViews=new Map()) {
       const saved=durableViews.get(command.taskId);
       const id='durable-'+command.requestId;
       if(saved)saved.execution={status:'running',requestStatus:'placed'};
-      if(saved&&!saved.messages.some(m=>m.id===id))saved.messages.push({id,piEntryId:String(saved.messages.length+1),runId:command.requestId,role:'user',text:command.prompt,content:[{type:'text',text:command.prompt}],createdAt:new Date().toISOString(),status:'completed'});
+      if(saved&&!command.recovery&&!saved.messages.some(m=>m.id===id))saved.messages.push({id,piEntryId:String(saved.messages.length+1),runId:command.requestId,role:'user',text:command.prompt,content:[{type:'text',text:command.prompt}],createdAt:new Date().toISOString(),status:'completed'});
     }
   },()=>{});runtime.subscribe(view=>views.push(plain(view)));
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
@@ -305,8 +305,28 @@ test('local continue preserves the composer draft and rejects a completed task',
  await h.runtime.handle(JSON.stringify({ ...start, kind: 'event', type: 'run.stopped', data: {} }));
  h.task.draft = 'continue unfinished work'; await h.runtime.continueTask(h.task);
  const command = h.commands.filter(c => c.kind === 'start').at(-1);
- assert.notEqual(command.requestId, start.requestId); assert.equal(command.prompt, h.task.draft);
+ assert.notEqual(command.requestId, start.requestId); assert.equal(command.prompt, ''); assert.equal(command.recovery, 'continue'); assert.equal(command.replaceEntryId, undefined);
  assert.ok(!h.views.some(view => view.acceptedPrompt === 'continue unfinished work'));
  await h.runtime.handle(JSON.stringify({ ...command, kind: 'event', type: 'run.completed', data: {} }));
  await assert.rejects(h.runtime.continueTask(h.task), /没有可继续/);
+});
+
+
+test('cached app-authored local errors translate at view time without changing the active task or run', async () => {
+  const locale = { language: 'zh-CN' }, h = harness(new Map(), new Map(), locale);
+  const start = await h.start(); h.failSave(); h.runtime.executionChanged(false);
+  const chinese = h.runtime.view(h.task.id);
+  assert.equal(chinese.connectionError, '后台进度保存失败');
+  const before = plain({ snapshot: chinese.snapshot, paused: chinese.paused, busy: chinese.busy, commands: h.commands });
+  locale.language = 'en';
+  const english = h.runtime.view(h.task.id);
+  assert.equal(english.connectionError, 'Could not save background progress');
+  assert.equal(english.error, english.connectionError);
+  assert.equal(english.taskId, h.task.id);
+  assert.equal(english.snapshot.activeRunId, start.runId);
+  assert.deepEqual(plain({ snapshot: english.snapshot, paused: english.paused, busy: english.busy, commands: h.commands }), before);
+  // Arbitrary engine/service failures must replace, rather than inherit, a resource descriptor.
+  h.runtime.setError(h.runtime.sessions.get(h.task.id), 'Upstream error 原始错误');
+  locale.language = 'zh-CN'; assert.equal(h.runtime.view(h.task.id).connectionError, 'Upstream error 原始错误');
+  locale.language = 'en'; assert.equal(h.runtime.view(h.task.id).connectionError, 'Upstream error 原始错误');
 });

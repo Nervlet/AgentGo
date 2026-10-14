@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -26,7 +26,7 @@ function harness() {
     '../../../shared/model/ComponentMetrics': loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets')
   };
   const module = { exports: {} };
-  runInNewContext(compiled, { exports: module.exports, Scroller: class { scrollTo() {} }, require: name => {
+  runEts(compiled, { exports: module.exports, Scroller: class { scrollTo() {} }, require: name => {
     assert.ok(name in dependencies, 'Map native dependency: ' + name); return dependencies[name];
   } });
   const page = new module.exports.TaskCardsPage();

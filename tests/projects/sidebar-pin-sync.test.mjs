@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 const models = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
@@ -14,8 +14,11 @@ const code = compileArkUIController(source, 'ProjectNavigation');
 const tick = () => new Promise(setImmediate);
 function harness() {
   const calls = [], result = { exports: {} };
-  runInNewContext(code, { exports: result.exports, ListScroller: class { closeAllSwipeActions() { calls.push(['closeSwipe']); } },
-    require(name) { assert.equal(name, '../../../core/workspace/SessionActivity'); return activity; } });
+  runEts(code, { exports: result.exports, ListScroller: class { closeAllSwipeActions() { calls.push(['closeSwipe']); } },
+    require(name) {
+      if (name === '../../../core/workspace/WorkbenchModels') return models;
+      assert.equal(name, '../../../core/workspace/SessionActivity'); return activity;
+    } });
   const view = new result.exports.ProjectNavigation();
   const host = { id: 'host', name: 'Machine' };
   const project = models.bindProjectLocation(models.newProject('Project'), host, '/work');

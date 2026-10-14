@@ -1,3 +1,4 @@
+import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { SshExecResult } from '../../../core/ssh/SshExecChannel';
@@ -30,14 +31,14 @@ export function emptyDownloadView(): DownloadView {
 }
 export function downloadPath(root: string, relative: string): string {
   if (!root.startsWith('/') || root.includes('\0') || !relative || relative.startsWith('/') || relative.includes('\0') ||
-    relative.split('/').some((part: string): boolean => part === '..')) throw new Error('下载路径无效，请刷新目录后重试');
+    relative.split('/').some((part: string): boolean => part === '..')) throw new Error(localized($r('app.string.workspace_invalid_download_path_refresh_the_folder_and_try')));
   return (root === '/' ? '' : root.replace(/\/$/, '')) + '/' + relative;
 }
 export function downloadName(path: string): string {
   return (path.split('/').pop() ?? '').replace(/[\x00-\x1f\x7f\\/:*?"<>|]/g, '_').slice(0, 80).replace(/[\ud800-\udbff]$/, '') || 'download';
 }
 export function downloadSize(value: number): string {
-  if (value < 0) return '未知大小';
+  if (value < 0) return localized($r('app.string.workspace_unknown_size'));
   if (value < 1024) return value + ' B';
   if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KiB';
   if (value < 1024 * 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + ' MiB';
@@ -69,22 +70,22 @@ export class RemoteFileDownload {
       try { listener(this.snapshot()); } catch (_) { /* A detached view must not abort a file transfer. */ }
     });
   }
-  private check(): void { if (this.cancelled || this.disposed) throw new Error('下载已取消'); }
+  private check(): void { if (this.cancelled || this.disposed) throw new Error(localized($r('app.string.workspace_download_cancelled'))); }
   async start(root: string, relative: string): Promise<void> {
     if (this.value.busy || this.disposed) return;
     this.cancelled = false; this.value = emptyDownloadView(); this.value.busy = true;
-    this.value.phase = 'receiving'; this.value.name = relative; this.value.message = '正在准备下载'; this.publish();
+    this.value.phase = 'receiving'; this.value.name = relative; this.value.message = localized($r('app.string.workspace_preparing_download')); this.publish();
     let file: DownloadFile | undefined; let channel: DownloadChannel | undefined;
     try {
       const path = downloadPath(root, relative);
-      if (this.host.removed) throw new Error('SSH 连接已移除');
+      if (this.host.removed) throw new Error(localized($r('app.string.workspace_ssh_connection_removed')));
       file = await this.files.create(); this.check();
       const destination = file;
       channel = this.factory((state: SshConnectionState): void => {
         if (this.cancelled || this.disposed) return;
         this.value.connection = state;
         if (this.channel && this.channel.totalBytes >= 0) this.value.total = this.channel.totalBytes;
-        this.value.message = state.phase === 'ready' ? '正在接收完整文件' : state.phase === 'closed' ? '正在校验接收结果' : state.message;
+        this.value.message = state.phase === 'ready' ? localized($r('app.string.workspace_receiving_the_full_file')) : state.phase === 'closed' ? localized($r('app.string.workspace_verifying_received_data')) : state.message;
         this.publish();
       }, async (bytes: Uint8Array): Promise<void> => {
         this.check(); await destination.write(bytes); this.check();
@@ -93,28 +94,28 @@ export class RemoteFileDownload {
       this.channel = channel;
       await channel.openDownload(this.host, path);
       const result = await channel.done; await channel.drainOutput(); this.check();
-      if (result.exitCode !== 0) throw new Error('文件下载未正常完成，请重试');
+      if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_file_download_did_not_finish_successfully_try_again')));
       const size = await file.finish(); this.check(); this.value.total = channel.totalBytes;
       if (channel.totalBytes < 0 || size !== channel.totalBytes || this.value.transferred !== channel.totalBytes)
-        throw new Error('接收文件不完整，未保存到目标位置');
-      this.value.phase = 'choosing'; this.value.message = '接收完成，请选择保存位置'; this.publish();
+        throw new Error(localized($r('app.string.workspace_the_received_file_is_incomplete_and_was_not')));
+      this.value.phase = 'choosing'; this.value.message = localized($r('app.string.workspace_download_complete_choose_where_to_save_it')); this.publish();
       const saved = await file.save(downloadName(relative), (): boolean => this.cancelled || this.disposed, (): void => {
-        this.value.phase = 'saving'; this.value.message = '正在保存到所选位置'; this.publish();
+        this.value.phase = 'saving'; this.value.message = localized($r('app.string.workspace_saving_to_the_selected_location')); this.publish();
       });
-      this.value.phase = saved ? 'complete' : 'cancelled'; this.value.message = saved ? '已保存到所选位置' : '已取消保存';
+      this.value.phase = saved ? 'complete' : 'cancelled'; this.value.message = saved ? localized($r('app.string.workspace_saved_to_the_selected_location')) : localized($r('app.string.workspace_save_cancelled_2'));
     } catch (error) {
       this.value.phase = this.cancelled || this.disposed ? 'cancelled' : 'error';
-      this.value.message = this.cancelled || this.disposed ? '下载已取消，临时文件已清理' : (error as Error).message || '下载失败，请重试';
+      this.value.message = this.cancelled || this.disposed ? localized($r('app.string.workspace_download_cancelled_temporary_files_removed')) : (error as Error).message || localized($r('app.string.workspace_download_failed_try_again'));
     } finally {
       this.channel = undefined; channel?.close(); await channel?.drainOutput();
       try { await file?.dispose(); }
-      catch (_) { this.value.message += '；临时文件清理失败，请清理 App 缓存'; }
+      catch (_) { this.value.message += localized($r('app.string.workspace_temporary_file_cleanup_failed_clear_the_app_cache')); }
       this.value.busy = false; this.publish();
     }
   }
   cancel(): void {
     if (!this.value.busy || this.value.phase !== 'receiving') return;
-    this.cancelled = true; this.value.message = '正在取消下载'; this.publish(); this.channel?.close();
+    this.cancelled = true; this.value.message = localized($r('app.string.workspace_cancelling_download')); this.publish(); this.channel?.close();
   }
   clear(): void { if (!this.value.busy) { this.value = emptyDownloadView(); this.publish(); } }
   dispose(): void { this.disposed = true; this.cancelled = true; this.channel?.close(); this.listeners.clear(); }

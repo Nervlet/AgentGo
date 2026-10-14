@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
+import { localizationHarness } from '../helpers/localization.mjs';
 import { compileEts } from '../helpers/ets-loader.mjs';
 const source = fs.readFileSync(new URL('../../entry/src/main/ets/features/chat/service/VoiceInputService.ets', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
 const compiled = compileEts(source, 'VoiceInputService.ts');
@@ -37,7 +38,9 @@ function harness(options = {}) {
     cancel() { this.cancelled += 1; },
     shutdown() { this.shutdowns += 1; }
   };
+  const native = localizationHarness();
   const sandbox = {
+    localized: native.localization.localized, $r: native.resource,
     exports: {},
     VoiceInputLevelMonitor: class {
       start(callback) { meter.starts++; meter.callback = callback; }
@@ -100,7 +103,7 @@ test('denied microphone permission rejects before creating the recognizer', asyn
   const h = harness({ denied: true });
   await assert.rejects(h.start(), /未获得麦克风权限/);
   assert.equal(h.creations(), 0);
-  assert.match(h.statuses.at(-1), /^识别失败：/);
+  assert.match(h.statuses.at(-1), /^error:/);
   assert.equal(h.settingsRequests(), 0, 'A denial must not immediately open another permission prompt.');
   assert.equal(h.service.requiresPermissionSettings(), true);
 });
@@ -148,7 +151,7 @@ test('closing during settings authorization suppresses capture even if permissio
   await pending;
   assert.equal(h.creations(), 0);
   assert.deepEqual(h.texts, []);
-  assert.equal(h.statuses.at(-1), '已取消');
+  assert.equal(h.statuses.at(-1), 'cancelled');
 });
 
 test('settings window failures keep a useful permission action and release the pending request', async () => {
@@ -185,7 +188,7 @@ test('finish awaits final text, delivers it once, and releases the engine', asyn
   await done;
   h.engine.listener.onComplete(id, '');
   assert.deepEqual(h.texts, ['请检查登录问题']);
-  assert.equal(h.statuses.at(-1), '结束');
+  assert.equal(h.statuses.at(-1), 'finished');
   assert.equal(h.engine.shutdowns, 1);
   assert.equal(h.timers.size, 0);
 });
@@ -210,7 +213,7 @@ test('audio-end event 3 only enters recognition; it neither completes nor discar
   const id = h.engine.params.sessionId;
   h.engine.listener.onStart(id, '');
   h.engine.listener.onEvent(id, 3, 'audio ended');
-  assert.equal(h.statuses.at(-1), '正在识别');
+  assert.equal(h.statuses.at(-1), 'recognizing');
   assert.equal(h.texts.length, 0);
   assert.equal(h.engine.shutdowns, 0);
   const done = h.service.finish();
@@ -252,7 +255,7 @@ test('cancel stops capture and suppresses all subsequent result callbacks', asyn
   assert.equal(h.previews.length, 0);
   assert.equal(h.engine.cancelled, 1);
   assert.equal(h.engine.shutdowns, 1);
-  assert.equal(h.statuses.at(-1), '已取消');
+  assert.equal(h.statuses.at(-1), 'cancelled');
 });
 
 test('cancelling during the permission prompt never starts recognition after permission resolves', async () => {
@@ -299,7 +302,7 @@ test('completion without any final text never inserts a placeholder or sample tr
   h.engine.listener.onResult(id, { isFinal: false, isLast: false, result: '尚未确认的识别结果' });
   h.engine.listener.onComplete(id, '');
   assert.equal(h.texts.length, 0);
-  assert.equal(h.statuses.at(-1), '结束');
+  assert.equal(h.statuses.at(-1), 'finished');
   assert.equal(h.engine.shutdowns, 1);
 });
 
@@ -309,7 +312,7 @@ test('recognizer errors release resources and do not commit buffered sentence fr
   const id = h.engine.params.sessionId;
   h.engine.listener.onResult(id, { isFinal: true, isLast: false, result: '未完成的输入' });
   h.engine.listener.onError(id, 1002200006, 'engine busy');
-  assert.match(h.statuses.at(-1), /^识别失败：/);
+  assert.match(h.statuses.at(-1), /^error:/);
   assert.equal(h.texts.length, 0);
   assert.equal(h.engine.cancelled, 1);
   assert.equal(h.engine.shutdowns, 1);

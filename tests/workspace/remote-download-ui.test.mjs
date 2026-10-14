@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { loadEts } from '../helpers/ets-loader.mjs';
 const source=readFileSync(new URL('../../entry/src/main/ets/features/workspace/components/WorkspacePane.ets',import.meta.url),'utf8');
@@ -20,7 +20,7 @@ function setup(){
   '../../chat/service/ChatTextSelection':{ChatTextSelection:{dismiss(){}}},
   '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{vault:()=>({list:async()=>[]})}}
  };
- const result={exports:{}};runInNewContext(code,{exports:result.exports,Scroller:class{scrollTo(){}},require(name){assert.ok(name in dependencies,name);return dependencies[name];}});
+ const result={exports:{}};runEts(code,{exports:result.exports,Scroller:class{scrollTo(){}},require(name){assert.ok(name in dependencies,name);return dependencies[name];}});
  const pane=new result.exports.WorkspacePane();pane.host={id:'host-a'};pane.workspaceId='project';pane.directory='/real root';pane.getUIContext=()=>({getHostContext:()=>({})});pane.aboutToAppear();
  return{pane,calls,listeners};
 }

@@ -152,3 +152,19 @@ test('forks retain completed turn snapshots independently and unavailable snapsh
     await assert.rejects(history.changes({turnId:second}), {code:'TURN_NOT_FOUND'});
   }
 });
+
+test('manual recovery retains the original turn baseline and includes changes made before and after failure', async t => {
+  const f=fixture(t),pi=path.join(f.sessionDir,'pi');fs.mkdirSync(pi);
+  const manager=SessionManager.create(f.cwd,pi),handlers=new Map();
+  const config={sessionDir:f.sessionDir,cwd:f.cwd};
+  const tracker=turnChangesExtension(config,()=>manager);tracker.extension.factory({on:(type,fn)=>handlers.set(type,fn)});
+  f.write('first.txt','before\n');f.write('second.txt','before\n');
+  const user={role:'user',content:'Change both files',timestamp:Date.now()};
+  await handlers.get('message_start')({message:user});const turn=manager.appendMessage(user);
+  const reply={role:'assistant',content:[{type:'text',text:'Partial work'}],stopReason:'error',timestamp:Date.now()};
+  await handlers.get('message_start')({message:reply});manager.appendMessage(reply);f.write('first.txt','after\n');await tracker.finish();
+  const recovered=turnChangesExtension(config,()=>manager);recovered.resume();f.write('second.txt','after\n');await recovered.finish();
+  const latest=manager.getBranch().findLast(e=>e.customType==='agentgo.turn-changes').data;
+  assert.equal(latest.turnId,turn);assert.deepEqual(latest.files.map(f=>f.path),['first.txt','second.txt']);
+  assert.equal(manager.getBranch().filter(e=>e.message?.role==='user').length,1);
+});
