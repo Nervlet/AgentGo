@@ -1,6 +1,6 @@
 export type WorkbenchPaneMode = 'chat' | 'split' | 'tools';
 export const WORKBENCH_SPLIT_MIN_WIDTH: number = 600;
-export const WORKBENCH_PROJECT_WIDTH: number = 192;
+export const WORKBENCH_PROJECT_WIDTH: number = 232;
 export const WORKBENCH_DIVIDER_WIDTH: number = 1;
 export const WORKBENCH_TOOL_MIN_WIDTH: number = 308;
 export const FULLSCREEN_TOOL_ACTION_HEIGHT: number = 48;

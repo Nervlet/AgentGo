@@ -1445,6 +1445,10 @@
       "value": "Remote hosts"
     },
     {
+      "name": "chat_machines_and_projects",
+      "value": "Machines & projects"
+    },
+    {
       "name": "chat_no_chats_yet",
       "value": "No chats yet"
     },

@@ -204,6 +204,23 @@ test('Worktree toggling keeps existing history, dirty files and settings across 
  await assert.rejects(()=>runs.deleteSession({sessionId:'toggle',projectId:'p',cwd:source}),{code:'WORKSPACE_UNMERGED'});
  assert.ok(fs.existsSync(native.file));assert.ok(fs.existsSync(on.cwd));
 });
+test('a retained worktree reopens for a repository with a submodule while integration stays blocked',async t=>{
+ const {source,store,manager}=await fixture(t);
+ const head=(await git(source,['rev-parse','HEAD'])).trim();
+ await git(source,['update-index','--add','--cacheinfo','160000',head,'vendor/sub']);
+ await git(source,['commit','-m','Add submodule link'],{env:gitIdentity});
+ store.ensure({sessionId:'submodule',cwd:source,projectId:'p'});
+ const on=await manager.configure({sessionId:'submodule',workspaceMode:'worktree'});
+ const off=await manager.configure({sessionId:'submodule',workspaceMode:'current'});
+ assert.equal(off.cwd,fs.realpathSync(source));assert.equal(off.workspace,undefined);
+ const resumed=await manager.configure({sessionId:'submodule',workspaceMode:'worktree'});
+ assert.equal(resumed.cwd,on.cwd);assert.equal(resumed.workspace.targetBranch,'main');
+ assert.match(await git(on.cwd,['ls-files','--stage']),/^160000 /m);
+ await assert.rejects(()=>manager.validateBinding(manager.state('submodule'),undefined),{code:'WORKSPACE_SUBMODULE'});
+ await manager.integrate('submodule','run',receipt,{force:true});
+ assert.equal(manager.state('submodule').state,'attention');
+ assert.match(manager.state('submodule').message,/子模块/);
+});
 test('Worktree history first created inside the checkout survives switching back without rewriting it',async t=>{
  const {source,store,manager,session,root}=await fixture(t);const on=await session();
  const native=nativeHistory(store.directory('s1'),on.cwd);native.user('Worktree conversation');const before=fs.readFileSync(native.file);

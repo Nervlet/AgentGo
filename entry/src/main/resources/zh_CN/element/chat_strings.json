@@ -1445,6 +1445,10 @@
       "value": "远程机器"
     },
     {
+      "name": "chat_machines_and_projects",
+      "value": "机器与项目"
+    },
+    {
       "name": "chat_no_chats_yet",
       "value": "暂无会话"
     },

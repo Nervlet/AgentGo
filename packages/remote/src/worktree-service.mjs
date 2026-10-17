@@ -85,7 +85,7 @@ export class WorktreeService {
     if(!fs.existsSync(workspace.root))await git(workspace.sourceRoot,['worktree','add','-b',workspace.branch,workspace.root,workspace.baseCommit]);
     const actual=await inspectWorkspace(workspace.root);
     if(actual.root!==workspace.root||actual.branch!==workspace.branch)fail('WORKSPACE_CHANGED','工作区目录已被其他分支占用');
-    if(current.retainedWorkspace)await this.validateBinding(workspace);
+    if(current.retainedWorkspace)await this.validateBinding(workspace,undefined,{integration:false});
     if(params.autoMerge!==undefined)workspace.autoMerge=params.autoMerge;
     const cwd=path.join(workspace.root,path.relative(workspace.sourceRoot,workspace.sourceCwd));
     canonicalCwd(cwd);
@@ -112,13 +112,13 @@ export class WorktreeService {
         this.update(item.snapshot.sessionId,null,{state:'attention',message:'运行已中断，改动保留在 Worktree，继续处理后再合入'});
     }
   }
-  async validateBinding(w,options){
+  async validateBinding(w,options,{integration=true}={}){
     const source=await inspectWorkspace(w.sourceRoot),work=await inspectWorkspace(w.root);
     if(source.root!==w.sourceRoot||source.branch!==w.targetBranch||work.root!==w.root||work.branch!==w.branch)
       fail('WORKSPACE_CHANGED','工作目录或目标分支已变化，改动保留在 Worktree');
     const common=(await git(w.root,['rev-parse','--path-format=absolute','--git-common-dir'],options)).trim();
     if(common!==w.repository)fail('WORKSPACE_CHANGED','工作区已不属于原来的仓库');
-    if(await git(w.root,['ls-files','--stage'],options).then(s=>s.split('\n').some(line=>line.startsWith('160000 '))))
+    if(integration&&await git(w.root,['ls-files','--stage'],options).then(s=>s.split('\n').some(line=>line.startsWith('160000 '))))
       fail('WORKSPACE_SUBMODULE','此版本暂不自动合入包含子模块的仓库，改动已保留');
     return source;
   }

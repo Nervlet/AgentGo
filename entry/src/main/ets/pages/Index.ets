@@ -2120,16 +2120,26 @@ struct Index {
         .hitTestBehavior(HitTestMode.None)
       Column() {
         Row() {
-          AppBrand({ iconSize: 26, textSize: 16 })
+          AppBrand({ iconSize: 28, textSize: 16 })
             .id('project-list-title').layoutWeight(1)
-        }.width('100%').height(48).padding({ left: 18, right: 8 })
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          Row({ space: 8 }) {
-            WorkbenchIcon({ name: 'compose', iconSize: 14, strokeWidth: 1.4 })
-            Text(this.localized($r('app.string.app_new_session_105'))).fontSize(13).fontColor($r('app.color.text_secondary'))
-          }.width('100%')
-        }.id('sidebar-primary-action').height(44).width('100%').padding({ left: 18, right: 18 })
-          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110'))).onClick(() => this.openNewConversation())
+          Button({ type: ButtonType.Normal }) {
+            WorkbenchIcon({ name: 'chevron-left', iconSize: 18, strokeWidth: 1.6, color: $r('app.color.text_muted') })
+          }.id('sidebar-collapse').width(44).height(44).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
+            .hoverEffect(HoverEffect.Highlight)
+            .accessibilityText(this.localized($r('app.string.chat_collapse_projects')))
+            .onClick(() => this.changeLayout('projects'))
+        }.width('100%').height(56).padding({ left: 16, right: 8 }).alignItems(VerticalAlign.Center)
+        Row() {
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 7 }) {
+              WorkbenchIcon({ name: 'plus', iconSize: 16, strokeWidth: 1.9, color: this.appAccentContent })
+              Text(this.localized($r('app.string.app_new_session_105'))).fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.appAccentContent)
+            }
+          }.id('sidebar-primary-action').layoutWeight(1).height(38).borderRadius(10)
+            .backgroundColor(this.appAccent)
+            .accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110')))
+            .onClick(() => this.openNewConversation())
+        }.width('100%').padding({ left: 12, right: 12, top: 4, bottom: 8 })
         ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
           actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
@@ -2374,11 +2384,10 @@ struct Index {
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
       if (this.ready && !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
-        !this.toolFullscreen() && !this.creationDialogOpen()) {
-        ProjectSidebarHandle({ expanded: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
-          onToggle: () => this.changeLayout('projects') })
-          .position({ x: this.pinnedProjectsVisible() || this.taskDrawerVisible() ? this.projectDrawerWidth() - 22 : 0,
-            y: Math.max(0, (this.viewportHeight - 56) / 2) })
+        !this.toolFullscreen() && !this.creationDialogOpen() && !this.pinnedProjectsVisible() && !this.taskDrawerVisible()) {
+        // Expanded sidebars close from their header; the edge handle is only the way back in.
+        ProjectSidebarHandle({ expanded: false, onToggle: () => this.changeLayout('projects') })
+          .position({ x: 0, y: Math.max(0, (this.viewportHeight - 56) / 2) })
       }
       if (this.settingsPages.length > 0) {
         Column() { this.settingsPage() }.width('100%').height('100%')

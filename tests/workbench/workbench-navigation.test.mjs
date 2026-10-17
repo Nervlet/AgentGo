@@ -575,7 +575,7 @@ test('management opened from project navigation returns to the list across both 
     assert.equal(h.index.selectedTaskId, state.selectedTaskId);
     h.index.viewportWidth = to; h.index.closeManagement();
     assert.equal(h.index.managedKind, ''); assert.equal(h.index.pinnedCollapsed, true);
-    assert.equal(to >= 792 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
+    assert.equal(to >= 832 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
     assert.equal(h.index.selectedTaskId, state.selectedTaskId);
     assert.deepEqual(h.calls.connects, []);
   }
@@ -886,7 +886,7 @@ test('project editing and saving return to its originating list after a fold cha
       if (save) await h.index.saveProject(state.projects[0]);
       else { h.index.closeProjectPage(); h.index.finishPendingNavigation(); }
       assert.equal(h.index.projectPageOpen, false);
-      assert.equal(to >= 792 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
+      assert.equal(to >= 832 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
       assert.equal(h.index.selectedTaskId, state.selectedTaskId);
       assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
     }
@@ -963,7 +963,7 @@ test('explicit focus uses the entire width and exit restores the same split, pro
   h.index.setDraft('unfinished request');
   const before = plain(h.index.workspaces), taskBefore = plain(h.index.task());
   assert.equal(h.index.pinnedProjectsVisible(), true);
-  assert.equal(h.index.contentWidth(), 748);
+  assert.equal(h.index.contentWidth(), 708);
   h.index.toggleToolFullscreen(); h.index.onFocusLayoutChanged();
   assert.equal(h.index.toolFullscreen(), true); assert.equal(h.index.contentWidth(), 940);
   assert.equal(h.index.pinnedProjectsVisible(), false); assert.equal(h.index.taskDrawerVisible(), false);
@@ -974,7 +974,7 @@ test('explicit focus uses the entire width and exit restores the same split, pro
   }
   assert.equal(h.index.onBackPress(), true); h.index.onFocusLayoutChanged();
   assert.equal(h.index.toolFullscreen(), false); assert.equal(h.index.toolsOpen, true);
-  assert.equal(h.index.contentWidth(), 748); assert.equal(h.index.chatVisible(), true);
+  assert.equal(h.index.contentWidth(), 708); assert.equal(h.index.chatVisible(), true);
   assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.railHidden, true);
   assert.equal(h.index.splitRatio, 0.46); assert.deepEqual(plain(h.index.task()), taskBefore);
   assert.deepEqual(plain(h.index.workspaces), before);
@@ -1022,13 +1022,13 @@ test('credential settings temporarily restore system chrome and returning resume
 test('project and tool controls reuse the entire viewport and keep the same workspace at the new docking boundary', () => {
   const h = harness(); const state = h.open(); h.index.restoreWorkspace(); h.index.setDraft('keep composing');
   const before = plain(h.index.workspaces);
-  for (const width of [400, 600, 791, 792, 940]) {
+  for (const width of [400, 600, 831, 832, 940]) {
     h.index.viewportWidth = width; h.index.closeProjectNavigation();
     assert.equal(h.index.contentWidth(), width);
     h.index.changeLayout('projects');
-    assert.equal(h.index.contentWidth(), width >= 792 ? width - 192 : width);
-    assert.equal(h.index.pinnedProjectsVisible(), width >= 792);
-    assert.equal(h.index.taskDrawerVisible(), width < 792);
+    assert.equal(h.index.contentWidth(), width >= 832 ? width - 232 : width);
+    assert.equal(h.index.pinnedProjectsVisible(), width >= 832);
+    assert.equal(h.index.taskDrawerVisible(), width < 832);
     h.index.closeProjectNavigation(); h.index.toggleWorkspace();
     assert.equal(h.index.chatVisible(), true); assert.equal(h.index.toolsOpen, false);
     h.index.toggleWorkspace(); assert.equal(h.index.toolsOpen, true);
@@ -1565,8 +1565,8 @@ test('settings exit preserves pinned disclosure and sidebar visibility across ne
       }
       assert.equal(h.index.settingsPages.length, 0); assert.equal(h.index.pinnedCollapsed, collapsed);
       assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), visible);
-      assert.equal(h.index.pinnedProjectsVisible(), visible && to >= 792);
-      assert.equal(h.index.taskDrawerVisible(), visible && to < 792);
+      assert.equal(h.index.pinnedProjectsVisible(), visible && to >= 832);
+      assert.equal(h.index.taskDrawerVisible(), visible && to < 832);
       assert.equal(h.index.toolsOpen, true); assert.equal(h.index.wideToolsMaximized, false);
       assert.deepEqual(plain(h.index.snapshot()), before);
       assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
@@ -1811,8 +1811,8 @@ test('drag past the tool minimum springs back below half and closes only after a
   const h = harness(); const limit = beginToolSlide(h);
   const workspace = plain(h.index.workspace()), task = plain(h.index.task());
   h.index.updateSplitResize(limit + 100);
-  assert.equal(h.index.toolContentWidth(), 308, 'tool content must slide without being squeezed');
-  assert.equal(h.index.toolVisibleWidth(), 230);
+  assert.ok(Math.abs(h.index.toolContentWidth() - 308) < 1e-6, 'tool content must slide without being squeezed');
+  assert.ok(Math.abs(h.index.toolVisibleWidth() - 230) < 1e-6);
   h.index.endSplitResize(limit + 100);
   assert.equal(h.index.toolsOpen, true); assert.equal(h.index.splitOverdrag, 0);
   assert.equal(h.animations.at(-1).curve, 'friction'); h.animations.at(-1).onFinish();
@@ -1821,12 +1821,12 @@ test('drag past the tool minimum springs back below half and closes only after a
   assert.equal(h.index.toolsOpen, true, 'crossing half while held must not close');
   h.index.endSplitResize(210);
   assert.equal(h.index.toolsOpen, true, 'slide-out finishes before the view is hidden');
-  assert.equal(h.index.toolVisibleWidth(), 0); assert.equal(h.index.splitSettling, true);
+  assert.ok(Math.abs(h.index.toolVisibleWidth()) < 1e-6); assert.equal(h.index.splitSettling, true);
   h.animations.at(-1).onFinish();
   assert.equal(h.index.toolsOpen, false); assert.equal(h.index.workspace().toolsVisible, false);
   assert.equal(h.index.chatWidth(), h.index.contentWidth());
   h.index.setToolsVisible(true);
-  assert.equal(h.index.toolVisibleWidth(), 308); assert.equal(h.index.splitOverdrag, 0);
+  assert.ok(Math.abs(h.index.toolVisibleWidth() - 308) < 1e-6); assert.equal(h.index.splitOverdrag, 0);
   assert.deepEqual(plain(h.index.workspace()), workspace); assert.deepEqual(plain(h.index.task()), task);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.disconnects, []);
 });
@@ -1839,7 +1839,7 @@ test('drag reversal and gesture cancellation never close tools, even after cross
     else { h.index.updateSplitResize(limit + 50); h.index.endSplitResize(limit + 50); }
     h.animations.at(-1).onFinish();
     assert.equal(h.index.toolsOpen, true); assert.equal(h.index.splitOverdrag, 0);
-    assert.equal(h.index.splitSettling, false); assert.equal(h.index.toolContentWidth(), 308);
+    assert.equal(h.index.splitSettling, false); assert.ok(Math.abs(h.index.toolContentWidth() - 308) < 1e-6);
   }
 });
 

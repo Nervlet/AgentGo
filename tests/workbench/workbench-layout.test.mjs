@@ -31,9 +31,9 @@ test('the breakpoint is measured in viewport width, so keyboard height cannot ma
 
 const { canDockWorkbenchProjects, workbenchContentWidth, workbenchChatWidth, WORKBENCH_DIVIDER_WIDTH } = loadEts('entry/src/main/ets/app/navigation/WorkbenchLayout.ets');
 test('project docking reserves only the project list and both work panes', () => {
-  for (const width of [600, 648, 700, 760, 791, 792, 940, 1200]) {
+  for (const width of [600, 648, 700, 760, 831, 832, 940, 1200]) {
     const docked = canDockWorkbenchProjects(width);
-    assert.equal(docked, width >= 792);
+    assert.equal(docked, width >= 832);
     const content = workbenchContentWidth(width, docked);
     assert.equal(workbenchPaneMode(content, true, false), 'split');
     for (const ratio of [-2, 0.2, 0.52, 0.9, 4]) {

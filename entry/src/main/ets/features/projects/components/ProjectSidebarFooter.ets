@@ -14,13 +14,14 @@ export struct ProjectSidebarFooter {
   onSettings: () => void = (): void => {};
 
   @Builder private action(id: string, label: Resource, icon: string, description: Resource, action: () => void) {
-    Button({ type: ButtonType.Normal, stateEffect: false }) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 6 }) {
-        WorkbenchIcon({ name: icon, iconSize: 14, strokeWidth: 1.4 })
+        WorkbenchIcon({ name: icon, iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
         Text(this.localized(label)).fontSize(12).fontColor($r('app.color.text_secondary'))
-      }.width('100%').padding({ left: 10 })
+      }.width('100%').justifyContent(FlexAlign.Center)
     }.id(id).layoutWeight(1).height(44).padding(0).borderRadius(9)
-      .backgroundColor(Color.Transparent).accessibilityText(this.localized(description)).onClick(action)
+      .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
+      .accessibilityText(this.localized(description)).onClick(action)
   }
 
   build() {
