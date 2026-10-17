@@ -14,7 +14,7 @@ export interface AppToolArgs extends IntegrationToolArgs, ConfigurationArgs, App
   group?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
   content?: string;
   projectId?: string; title?: string; archived?: boolean; pinned?: boolean;
-  modelId?: string; thinkingLevel?: string; directory?: string; query?: string;
+  modelId?: string; thinkingLevel?: string; fastMode?: boolean; directory?: string; query?: string;
 }
 export interface LocalAgentPacket extends LocalStorageRequest {
   kind: string; taskId?: string; runId?: string; id?: string; type?: string; data?: AgentEventData;
@@ -29,7 +29,7 @@ export interface LocalAgentRecord {
 export interface LocalExecutionState { status: string; requestStatus?: string; reason?: string; }
 export interface LocalHistoryPatch { messages: AgentMessage[]; history: AgentHistory; execution: LocalExecutionState; }
 export interface LocalDurableView {
-  accountId: string; provider: string; modelId: string; thinkingLevel: string;
+  accountId: string; provider: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   execution: LocalExecutionState; retiredReceipts: string[];
 }

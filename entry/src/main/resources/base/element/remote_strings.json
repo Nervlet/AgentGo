@@ -1203,6 +1203,18 @@
     {
       "name": "remote_branch_same",
       "value": "The workspace matches %1$s. There are no new changes to merge."
+    },
+    {
+      "name": "remote_invalid_workspace_mode",
+      "value": "Choose a valid workspace mode."
+    },
+    {
+      "name": "remote_retained_worktree_missing",
+      "value": "The retained Worktree directory is missing. Check its location before switching back."
+    },
+    {
+      "name": "remote_worktree_history_missing",
+      "value": "The existing conversation history could not be found. Reconnect before retrying."
     }
   ]
 }

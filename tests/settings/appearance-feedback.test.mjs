@@ -136,7 +136,7 @@ const compiled = compileArkUIController(source, 'FeedbackPage');
 
 function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
   let saved = plain(initial), failure = false;
-  const calls = { saves: [], removed: [], prepared: [], mail: [], clipboard: [], links: [], automatic: [] }, timers = new Map(), storage = new Map(); let nextTimer = 0;
+  const calls = { saves: [], removed: [], prepared: [], mail: [], clipboard: [], links: [], automatic: [], dialogs: [] }, timers = new Map(), storage = new Map(); let nextTimer = 0;
   const behavior = { select: async () => ['uri'], prepare: async () => screenshot(),
     attachments: async images => images.map(image => 'file://app/feedback-images/' + image.id + '.png'),
     mail: async () => {} };
@@ -167,7 +167,7 @@ function feedbackHarness(initial = feedback.emptyFeedbackDraft()) {
       if (name === '../service/FeedbackDraftStore') return { FeedbackDraftStore: Store };
       throw Error('Unexpected import ' + name);
     } });
-  const page = new result.exports.FeedbackPage(); page.getUIContext = () => ({ getHostContext: () => ({ filesDir: '/app',
+  const page = new result.exports.FeedbackPage(); page.getUIContext = () => ({ showAlertDialog: dialog => calls.dialogs.push(dialog), getHostContext: () => ({ filesDir: '/app',
     startAbilityByType: async (...args) => { calls.mail.push(args); await behavior.mail(...args); },
     openLink: async url => calls.links.push(url) }) }); page.aboutToAppear();
   return { page, calls, timers, behavior, saved: () => saved, fail: value => { failure = value; } };
@@ -340,4 +340,50 @@ test('reopening feedback allows a new mail attempt and ignores the old callback'
   oldCallback.onError(1, '', ''); release(); await oldAttempt;
   assert.equal(h.page.error, ''); assert.ok(h.page.notice.includes('核对内容并发送'));
   assert.equal(h.page.message, '重新打开后保留');
+});
+
+
+test('daily diagnostics never enable before consent; dismissing and leaving the page preserve opt-out', () => {
+  const h = feedbackHarness();
+  h.page.requestAutomaticDiagnostics(true);
+  assert.deepEqual(h.calls.automatic, []);
+  h.calls.dialogs.at(-1).secondaryButton.action();
+  assert.equal(h.page.automaticDiagnostics, false);
+  h.page.requestAutomaticDiagnostics(true);
+  h.calls.dialogs.at(-1).cancel();
+  assert.deepEqual(h.calls.automatic, []);
+  assert.equal(h.page.automaticDiagnostics, false);
+  h.page.requestAutomaticDiagnostics(true);
+  h.page.aboutToDisappear();
+  h.calls.dialogs.at(-1).primaryButton.action();
+  assert.deepEqual(h.calls.automatic, []);
+});
+
+test('daily consent enables once and withdrawal needs no second confirmation', () => {
+  const h = feedbackHarness();
+  h.page.requestAutomaticDiagnostics(true);
+  h.calls.dialogs.at(-1).primaryButton.action();
+  assert.deepEqual(h.calls.automatic, [true]);
+  h.page.requestAutomaticDiagnostics(false);
+  assert.deepEqual(h.calls.automatic, [true, false]);
+  assert.equal(h.calls.dialogs.length, 1);
+});
+
+test('manual diagnostics require consent and do not submit an error that changed behind the dialog', () => {
+  const code = compileArkUIController(readFileSync(new URL('../../entry/src/main/ets/features/settings/components/FeedbackAction.ets', import.meta.url), 'utf8'), 'FeedbackAction');
+  const result = { exports: {} };
+  runEts(code, { exports: result.exports, require(name) { throw Error('Unexpected import ' + name); } });
+  const action = new result.exports.FeedbackAction();
+  let dialog, sent = 0;
+  action.getUIContext = () => ({ showAlertDialog: value => { dialog = value; } });
+  action.onSubmit = () => sent++;
+  action.reportId = 'first';
+  action.requestSubmit();
+  assert.equal(sent, 0);
+  dialog.secondaryButton.action();
+  assert.equal(sent, 0);
+  action.requestSubmit(); action.reportId = 'second'; dialog.primaryButton.action();
+  assert.equal(sent, 0);
+  action.requestSubmit(); dialog.primaryButton.action();
+  assert.equal(sent, 1);
 });

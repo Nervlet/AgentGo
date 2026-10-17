@@ -101,12 +101,16 @@
       "value": "Global chat"
     },
     {
-      "name": "chat_worktree_enabled_view_settings",
-      "value": "Worktree enabled. View settings"
+      "name": "chat_disable_worktree",
+      "value": "Disable Worktree"
     },
     {
-      "name": "chat_worktree_disabled_set_up_an_isolated_workspace",
-      "value": "Worktree disabled. Set up an isolated workspace"
+      "name": "chat_worktree_unavailable",
+      "value": "Worktree cannot be changed in this chat right now."
+    },
+    {
+      "name": "chat_enable_worktree",
+      "value": "Enable Worktree"
     },
     {
       "name": "chat_agent_task_input",
@@ -2075,6 +2079,14 @@
     {
       "name": "chat_isolated_workspace_label",
       "value": "Worktree"
+    },
+    {
+      "name": "chat_fast_mode",
+      "value": "Fast mode"
+    },
+    {
+      "name": "chat_fast_mode_description",
+      "value": "Request priority processing. This may increase costs or usage; actual speed depends on the service."
     }
   ]
 }

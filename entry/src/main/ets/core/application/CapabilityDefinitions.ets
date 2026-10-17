@@ -1134,6 +1134,10 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
         },
         "thinkingLevel": {
           "type": "string"
+        },
+        "fastMode": {
+          "type": "boolean",
+          "description": "Request priority processing for a supported model. May increase costs or subscription usage; enable only when the user requests it."
         }
       },
       "required": [

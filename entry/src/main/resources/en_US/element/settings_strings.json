@@ -3803,6 +3803,30 @@
     {
       "name": "settings_api_key_or_token",
       "value": "API Key / Token"
+    },
+    {
+      "name": "settings_diagnostics_consent_title",
+      "value": "Share diagnostics with PostHog?"
+    },
+    {
+      "name": "settings_diagnostics_manual_consent",
+      "value": "To investigate this error, AgentGo will send redacted error details, model name, connection status, recent diagnostic events, app/runtime versions and system/device type to PostHog, Inc. in the EU (Germany). Network requests also expose your IP address to the service. Reports use a random ID; user profiles and IP geolocation are disabled. Chat content, file contents, terminal output and credentials are excluded. Declining does not affect other features. For access or deletion requests, contact aozhuhan@gmail.com. Do you agree to this one-time transfer outside mainland China?"
+    },
+    {
+      "name": "settings_diagnostics_daily_consent",
+      "value": "When enabled, AgentGo will collect error codes, modules, stages, counts, occurrence times and app/system versions locally and send a daily summary to PostHog, Inc. in the EU (Germany). Network requests also expose your IP address to the service. Reports use a random ID; user profiles and IP geolocation are disabled. Chat content, file contents, terminal output and credentials are excluded. You can turn this off here to stop collection and sending and clear pending summaries. Declining does not affect other features. For access or deletion requests, contact aozhuhan@gmail.com. Do you agree to these transfers outside mainland China?"
+    },
+    {
+      "name": "settings_diagnostics_agree_send",
+      "value": "Agree and send once"
+    },
+    {
+      "name": "settings_diagnostics_agree_enable",
+      "value": "Agree and enable"
+    },
+    {
+      "name": "settings_diagnostics_cancel",
+      "value": "Cancel"
     }
   ]
 }

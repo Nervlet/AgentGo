@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {nativeHistory} from './native-history-fixture.mjs';
+import {RunService} from '../src/run-service.mjs';
 import {EventStore} from '../src/event-store.mjs';
 import {WorktreeService} from '../src/worktree-service.mjs';
 import {command,git,gitIdentity,initializationPreview,initializeWorkspace} from '../src/workspace-git.mjs';
@@ -184,4 +186,33 @@ test('undo refuses committed but unintegrated work and retains the successful ve
   await manager.integrate('s1','undo',undefined,{action:'revert',force:true});
   assert.equal(store.snapshot('s1').workspace.state,'attention');assert.match(store.snapshot('s1').workspace.message,/未合入/);
   assert.equal(fs.existsSync(path.join(source,'a.txt')),true);assert.equal(fs.existsSync(path.join(source,'new.txt')),false);
+});
+
+test('Worktree toggling keeps existing history, dirty files and settings across restart and reconnect',async t=>{
+ const {source,store,manager,root}=await fixture(t);store.ensure({sessionId:'toggle',cwd:source,projectId:'p'});
+ const native=nativeHistory(store.directory('toggle'),source);native.user('Existing conversation');native.assistant([{type:'text',text:'Existing answer'}]);
+ const original=fs.readFileSync(native.file);const on=await manager.configure({sessionId:'toggle',workspaceMode:'worktree',autoMerge:false});
+ assert.equal(on.messages.length,2);assert.equal(on.historyCwd,fs.realpathSync(source));fs.writeFileSync(path.join(on.cwd,'unfinished.txt'),'keep my changes');
+ const off=await manager.configure({sessionId:'toggle',workspaceMode:'current'});assert.equal(off.cwd,fs.realpathSync(source));assert.equal(off.workspace,undefined);assert.equal(off.retainedWorkspace.autoMerge,false);assert.equal(off.messages.length,2);
+ assert.equal(store.ensure({sessionId:'toggle',cwd:on.cwd}).cwd,fs.realpathSync(source));
+ const reopened=new EventStore(path.join(root,'data')),again=new WorktreeService(reopened);
+ assert.equal(reopened.snapshot('toggle').messages.length,2);
+ const resumed=await again.configure({sessionId:'toggle',workspaceMode:'worktree'});assert.equal(resumed.cwd,on.cwd);assert.equal(resumed.workspace.autoMerge,false);assert.equal(resumed.retainedWorkspace,undefined);
+ assert.equal(fs.readFileSync(path.join(resumed.cwd,'unfinished.txt'),'utf8'),'keep my changes');assert.deepEqual(fs.readFileSync(native.file),original);
+ await again.configure({sessionId:'toggle',workspaceMode:'current'});
+ const runs=new RunService(reopened,{worktrees:again});t.after(()=>runs.shutdown());
+ await assert.rejects(()=>runs.deleteSession({sessionId:'toggle',projectId:'p',cwd:source}),{code:'WORKSPACE_UNMERGED'});
+ assert.ok(fs.existsSync(native.file));assert.ok(fs.existsSync(on.cwd));
+});
+test('Worktree history first created inside the checkout survives switching back without rewriting it',async t=>{
+ const {source,store,manager,session,root}=await fixture(t);const on=await session();
+ const native=nativeHistory(store.directory('s1'),on.cwd);native.user('Worktree conversation');const before=fs.readFileSync(native.file);
+ const off=await manager.configure({sessionId:'s1',workspaceMode:'current'});assert.equal(off.cwd,fs.realpathSync(source));assert.equal(off.historyCwd,on.cwd);assert.equal(off.messages[0].text,'Worktree conversation');
+ const reopened=new EventStore(path.join(root,'data'));assert.equal(reopened.snapshot('s1').messages[0].text,'Worktree conversation');
+ const runs=new RunService(store,{worktrees:manager});t.after(()=>runs.shutdown());
+ const fork=await runs.forkSessionAt({sourceSessionId:'s1',targetSessionId:'fork',messageId:off.messages[0].id});
+ assert.equal(fork.snapshot.cwd,fs.realpathSync(source));assert.equal(fork.snapshot.workspace,undefined);assert.equal(fork.draft,'Worktree conversation');
+ await manager.configure({sessionId:'s1',workspaceMode:'worktree'});assert.deepEqual(fs.readFileSync(native.file),before);
+ store.record('s1').snapshot.activeRunId='running';await assert.rejects(()=>manager.configure({sessionId:'s1',workspaceMode:'current'}),{code:'RUN_ACTIVE'});
+ assert.equal(store.snapshot('s1').cwd,on.cwd);
 });

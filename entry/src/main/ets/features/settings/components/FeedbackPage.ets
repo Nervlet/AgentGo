@@ -36,6 +36,7 @@ export struct FeedbackPage {
   @State private sending: boolean = false;
   @State private automaticDiagnostics: boolean = false;
   @State private automaticError: string = '';
+  @State private automaticConsentPending: boolean = false;
   @StorageProp('appDailyDiagnosticsStatus') private automaticStatus: string = this.localized($r('app.string.settings_off_automatic_diagnostics_are_neither_collected_nor_sent_71'));
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
@@ -174,6 +175,26 @@ export struct FeedbackPage {
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(FEEDBACK_GUIDE_URL); }
     catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_cannot_open_the_handling_guide_contact_us_at_the_email_address_be_451')); }
   }
+  private requestAutomaticDiagnostics(value: boolean): void {
+    if (!value) { this.setAutomaticDiagnostics(false); return; }
+    if (this.automaticDiagnostics || this.automaticConsentPending) return;
+    this.automaticConsentPending = true;
+    this.automaticDiagnostics = true;
+    this.getUIContext().showAlertDialog({
+      title: this.localized($r('app.string.settings_diagnostics_consent_title')),
+      message: this.localized($r('app.string.settings_diagnostics_daily_consent')),
+      primaryButton: { value: this.localized($r('app.string.settings_diagnostics_agree_enable')), action: (): void => {
+        this.automaticConsentPending = false;
+        if (this.active) this.setAutomaticDiagnostics(true);
+      } },
+      secondaryButton: { value: this.localized($r('app.string.settings_diagnostics_cancel')), action: (): void => this.cancelAutomaticConsent() },
+      cancel: (): void => this.cancelAutomaticConsent()
+    });
+  }
+  private cancelAutomaticConsent(): void {
+    this.automaticConsentPending = false;
+    this.automaticDiagnostics = AppStorage.get<boolean>('appDailyDiagnosticsEnabled') ?? false;
+  }
   private setAutomaticDiagnostics(value: boolean): void {
     this.automaticDiagnostics = value; this.automaticError = '';
     try { AppDiagnosticsRuntime.setEnabled(value); }
@@ -190,9 +211,9 @@ export struct FeedbackPage {
       Row({ space: M.spaceMd }) {
         Text(this.localized($r('app.string.settings_allow_automatic_daily_error_reports_452'))).fontSize(M.typeBody).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
-        Toggle({ type: ToggleType.Switch, isOn: this.automaticDiagnostics }).id('feedback-automatic-diagnostics')
+        Toggle({ type: ToggleType.Switch, isOn: this.automaticDiagnostics }).id('feedback-automatic-diagnostics').enabled(!this.automaticConsentPending)
           .constraintSize({ minWidth: M.touchSize, minHeight: M.touchSize }).accessibilityText(this.localized($r('app.string.settings_allow_automatic_daily_error_reports_452')))
-          .onChange((value: boolean): void => this.setAutomaticDiagnostics(value))
+          .onChange((value: boolean): void => this.requestAutomaticDiagnostics(value))
       }.width('100%').constraintSize({ minHeight: M.touchSize })
       Text(this.localized($r('app.string.settings_off_by_default_when_enabled_error_codes_stages_counts_versions_an_453')))
         .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))

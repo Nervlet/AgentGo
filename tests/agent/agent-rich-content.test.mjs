@@ -240,3 +240,15 @@ test('live native rich-content reduction matches the real remote journal across 
     assert.equal(snapshot.messages.every(native.validAgentMessage), true);
   }
 });
+
+test('disabling Worktree projects the source directory and preserves message history', () => {
+ const workspace={mode:'worktree',sourceCwd:'/work',sourceRoot:'/work',root:'/agentgo/task',branch:'agentgo/task',targetBranch:'main',baseCommit:'a'.repeat(40),autoMerge:true,state:'ready',message:'Ready'};
+ const before={...empty(),cwd:'/agentgo/task',workspace};
+ const original={...currentWorkbench().tasks[0],directory:'/agentgo/task',projectDirectory:'/work',workspace};
+ const off=step(before,'session.workspace',{cwd:'/work',workspaceMode:'current'});
+ assert.equal(off.workspace,undefined);assert.equal(off.cwd,'/work');
+ const projected=project(original,off);assert.equal(projected.directory,'/work');assert.equal(projected.workspace,undefined);assert.equal(projected.projectDirectory,undefined);
+ const alias=project({...original,projectDirectory:'/alias/project'},off);assert.equal(alias.directory,'/alias/project');assert.equal(alias.projectDirectory,undefined);
+ assert.throws(()=>step(before,'session.workspace',{cwd:'/work'}));
+ assert.throws(()=>step(before,'session.workspace',{workspaceMode:'current'}));
+});

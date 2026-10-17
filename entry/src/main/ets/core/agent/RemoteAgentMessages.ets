@@ -7,6 +7,10 @@ import { AgentWorkspace } from './AgentProtocol';
  */
 export function remoteAuthoredMessage(message: string): string {
   switch (message) {
+    case "Choose a valid workspace mode.": return localized($r('app.string.remote_invalid_workspace_mode'));
+    case "The retained Worktree directory is missing. Check its location before switching back.": return localized($r('app.string.remote_retained_worktree_missing'));
+    case "The existing conversation history could not be found. Reconnect before retrying.": return localized($r('app.string.remote_worktree_history_missing'));
+
     case "The recovery request is missing a valid chat position.": return localized($r('app.string.agent_recovery_invalid_request'));
     case "The chat has changed. Refresh it and try again.": return localized($r('app.string.agent_recovery_state_changed'));
     case "The interrupted response could not be located. Refresh the chat.": return localized($r('app.string.agent_recovery_context_missing'));

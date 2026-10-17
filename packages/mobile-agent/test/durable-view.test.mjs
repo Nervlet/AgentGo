@@ -9,7 +9,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { readDurableView, createDurableReader } from '../src/durable-view.mjs';
 import { createPhoneRuntime } from './phone-harness.mjs';
 
-const emptyView = { history: {total:0,revision:'0',before:undefined,after:undefined}, execution:{status:'idle',requestStatus:undefined,reason:undefined}, retiredReceipts:[] };
+const emptyView = { fastMode: false, history: {total:0,revision:'0',before:undefined,after:undefined}, execution:{status:'idle',requestStatus:undefined,reason:undefined}, retiredReceipts:[] };
 const selection = { provider: 'test', modelId: 'model', thinkingLevel: 'high' };
 const models = { getModel: (provider, modelId) => provider === 'test' && modelId === 'model' ? { id: modelId, provider } : undefined,
   streamSimple: () => { throw Error('A viewer must not call a model'); } };
@@ -58,4 +58,20 @@ test('phone session bridge releases the SQLite owner before a following view and
   assert.deepEqual(JSON.parse(next.context), JSON.parse(JSON.stringify({ ...selection, accountId: 'account-a', messages: [], ...emptyView })));
   assert.equal(packets.some(packet => ['http', 'tool', 'tool.begin', 'mcp.http', 'event'].includes(packet.kind)), false);
   assert.equal(packets.filter(packet => packet.kind === 'storage' && packet.action === 'close').length, 2);
+});
+
+test('fast mode survives reopening and rejected selection preserves the previous setting', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-fast-view-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const file = path.join(directory, 'session.db');
+  const catalog = { getModel: (provider, id) => ({ provider, id }), streamSimple: models.streamSimple };
+  const view = options => openNodeSqliteStorage(file).then(storage => readDurableView({ storage, models: catalog, ...options }));
+  const selected = { provider: 'openai', modelId: 'gpt-6-astra', thinkingLevel: 'high', fastMode: true };
+  assert.equal((await view({ selection: selected, accountId: 'a' })).fastMode, true);
+  assert.equal((await view()).fastMode, true);
+  await assert.rejects(view({ selection: { ...selected, provider: 'other' }, accountId: 'b' }), /unavailable/);
+  assert.equal((await view()).fastMode, true);
+  assert.equal((await view()).accountId, 'a');
+  assert.equal((await view({ selection: { ...selected, fastMode: false }, accountId: 'a' })).fastMode, false);
+  assert.equal((await view()).fastMode, false);
 });

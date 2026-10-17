@@ -42,8 +42,8 @@ function regularFile(file) {
 
 /** A disposable byte-offset index over Pi's native JSONL, never a second transcript. */
 export class PiHistory {
-  constructor(directory, cwd, {resizeImage = resizePreview} = {}) {
-    this.directory = path.join(directory, 'pi'); this.cwd = cwd;
+  constructor(directory, cwd, {resizeImage = resizePreview, historyCwd = cwd} = {}) {
+    this.directory = path.join(directory, 'pi'); this.cwd = cwd; this.historyCwd = historyCwd;
     this.file = ''; this.offset = 0; this.entries = new Map(); this.branch = [];
     this.messages = []; this.results = new Map(); this.nestedCalls = new Set(); this.runId = ''; this.identity = '';
     this.navigation = []; this.revision = 'empty';
@@ -80,7 +80,7 @@ export class PiHistory {
           let entry; try { entry = JSON.parse(bytes.toString('utf8')); }
           catch { fail('HISTORY_INVALID', 'Pi 会话记录损坏，原始文件未修改'); }
           if (offset === 0) {
-            if (entry.type !== 'session' || entry.version !== 3 || path.resolve(entry.cwd) !== this.cwd)
+            if (entry.type !== 'session' || entry.version !== 3 || path.resolve(entry.cwd) !== this.historyCwd)
               fail('HISTORY_INVALID', 'Pi 会话目录或格式不匹配');
             continue;
           }

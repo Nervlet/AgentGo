@@ -46,7 +46,7 @@ for (const provider of ['opencode-go', 'opencode']) {
       assert.match(sessionId, providerUuid);
       assert.notEqual(sessionId, taskId);
       for (const [index, request] of h.requests.entries()) {
-        assert.equal(new URL(request.url).origin + new URL(request.url).pathname, 'https://opencode.ai/zen/' + (provider === 'opencode-go' ? 'go/' : '') + 'v1/' + endpoint);
+        assert.equal(new URL(request.url).origin + new URL(request.url).pathname, 'https://opencode.ai/inference/' + (provider === 'opencode-go' ? 'go/' : '') + 'v1/' + endpoint);
         assert.equal(request.headers['x-opencode-session'], index === 2 ? taskId : sessionId);
         assert.match(request.headers['user-agent'], /pi/);
         assert.notEqual(request.headers['x-opencode-session'], request.runId);

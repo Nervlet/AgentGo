@@ -101,7 +101,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
   const lastMessageAt = projectedMessageAt(source.length > 0 ? source[source.length - 1] : undefined);
   if (!attachmentsChanged && sameMessages && original.status === status && original.draft === draft && original.title === title &&
     original.unreadReplyId === unreadReplyId && original.agentRunId === agentRunId && original.agentRunStartedAt === agentRunStartedAt &&
-    original.lastMessageAt === lastMessageAt && (!snapshot.workspace || original.directory === snapshot.cwd) && JSON.stringify(original.workspace) === JSON.stringify(copyAgentWorkspace(snapshot.workspace))) return original;
+    original.lastMessageAt === lastMessageAt && (!(snapshot.workspace || original.workspace) || original.directory === snapshot.cwd) && JSON.stringify(original.workspace) === JSON.stringify(copyAgentWorkspace(snapshot.workspace))) return original;
   const messages = sameMessages ? original.messages : source.map((message: AgentMessage): ChatMessage => {
     return { id: 'agent-' + message.id, role: message.role === 'user' ? 'user' : 'assistant', text: message.text,
       time: localClockTime(message.createdAt), runId: message.runId, piEntryId: message.piEntryId, status: message.status, error: message.error, turnChanges: message.turnChanges,
@@ -113,7 +113,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
       }) };
   });
   return { id: original.id, scope: original.scope, title, titleSource: title !== original.title ? 'fallback' : original.titleSource, titleRevision: original.titleRevision, hostId: original.hostId, project: original.project,
-    projectId: original.projectId, locationId: original.locationId, directory: snapshot.workspace ? snapshot.cwd : original.directory,
+    projectId: original.projectId, locationId: original.locationId, directory: snapshot.workspace ? snapshot.cwd : original.workspace ? (original.projectDirectory ?? snapshot.cwd) : original.directory,
     projectDirectory: snapshot.workspace ? (original.projectDirectory ?? original.directory) : undefined, workspace: copyAgentWorkspace(snapshot.workspace),
     attachments: original.attachments ? accepted.attachments : undefined,
     forkDraft: original.forkDraft, forkOrigin: original.forkOrigin,

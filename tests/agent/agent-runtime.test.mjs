@@ -1544,7 +1544,7 @@ test('remote continuation keeps the draft and rejects an already completed task'
 test('workspace configuration updates the snapshot without changing transport identity after projection', async () => {
   const workspace={mode:'worktree',sourceCwd:'/project',sourceRoot:'/project',root:'/agentgo/task',branch:'agentgo/task',targetBranch:'main',baseCommit:'a'.repeat(40),autoMerge:true,state:'ready',message:'Ready'};
   const h=harness({capabilities:['sessions.resume','workspace.worktree'],featureRequest:(method,params,{snapshot})=>{
-    if(method==='workspace.configure'){Object.assign(snapshot,{cwd:'/agentgo/task',workspace,latestSeq:1});return {snapshot:normalize(snapshot)};}
+    if(method==='workspace.configure'){Object.assign(snapshot,{cwd:params.workspaceMode==='current'?'/project':'/agentgo/task',workspace:params.workspaceMode==='current'?undefined:workspace,latestSeq:snapshot.latestSeq+1});return {snapshot:normalize(snapshot)};}
   }});
   await h.runtime.connect(task,host);
   await h.runtime.workspaceRequest(task.id,'workspace.configure',{workspaceMode:'worktree',autoMerge:true});
@@ -1552,6 +1552,10 @@ test('workspace configuration updates the snapshot without changing transport id
   const opens=h.calls.filter(call=>call.method==='session.resume').length;
   await h.runtime.connect(projected,host);
   assert.equal(h.calls.filter(call=>call.method==='session.resume').length,opens);
+  await h.runtime.workspaceRequest(task.id,'workspace.configure',{workspaceMode:'current'});
+  await h.runtime.connect(task,host);
+  assert.equal(h.calls.filter(call=>call.method==='session.resume').length,opens);
+  assert.equal(h.runtime.view(task.id).snapshot.workspace,undefined);
 });
 
 test('cached authored remote errors and disconnect notices follow locale changes without replacing diagnostics', async () => {
@@ -1571,4 +1575,35 @@ test('cached authored remote errors and disconnect notices follow locale changes
  assert.equal(h.runtime.view(task.id).snapshot,snapshot);
  assert.equal(snapshot.lastError.message,'无法访问模型服务，请检查地址和远端网络');
  h.runtime.detachAll();
+});
+
+test('fast mode is session scoped, survives restart and clears for an unsupported model', async () => {
+ const saved={...account,provider:'openai',model:'gpt-6-astra'};
+ const h=harness({savedAccounts:[saved, {...account,id:'other'}]});
+ await h.runtime.selectModel(task.id,saved.id,saved.model,'high',true);
+ await h.runtime.selectModel('second',saved.id,saved.model,'high');
+ assert.equal(h.runtime.view(task.id).fastMode,true);assert.equal(h.runtime.view('second').fastMode,false);
+ assert.equal(h.calls.length,0);assert.equal(h.keyReads(),0);
+ const restarted=harness({savedAccounts:[saved]});for(const [id,record] of h.records)restarted.records.set(id,normalize(record));
+ assert.equal(restarted.runtime.view(task.id).fastMode,true);
+ await restarted.runtime.send(task,host);
+ assert.equal(restarted.calls.find(call=>call.method==='run.start').params.model.fastMode,true);
+ await h.runtime.selectModel(task.id,'other','deepseek-flash');
+ assert.equal(h.runtime.view(task.id).fastMode,false);
+ await h.runtime.selectModel(task.id,saved.id,saved.model);
+ assert.equal(h.runtime.view(task.id).fastMode,false);
+});
+
+test('uncertain fast requests retain the exact original selection on restart and retry', async () => {
+ const saved={...account,provider:'openai',model:'gpt-6-astra'};
+ const h=harness({savedAccounts:[saved],runError:new Error('network timeout')});
+ await h.runtime.selectModel(task.id,saved.id,saved.model,'high',true);
+ await assert.rejects(h.runtime.send(task,host),/timeout/);
+ const before=normalize(h.records.get(task.id));const retry=harness({savedAccounts:[saved]});
+ retry.records.set(task.id,{...before,fastMode:false});
+ assert.equal(retry.runtime.view(task.id).fastMode,true);
+ await retry.runtime.send(task,host);
+ const sent=retry.calls.find(call=>call.method==='run.start').params;
+ assert.deepEqual(sent.model,before.pending.model);assert.equal(sent.requestId,before.pending.requestId);
+ assert.equal(retry.records.get(task.id).fastMode,true);
 });

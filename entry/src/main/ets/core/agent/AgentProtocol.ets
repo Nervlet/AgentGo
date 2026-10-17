@@ -21,11 +21,11 @@ export interface AgentModelConfig {
   region?: string; azureDeployment?: string; azureApiVersion?: string;
   cloudflareAccountId?: string; cloudflareGatewayId?: string;
 }
-export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; config?: AgentModelConfig; }
+export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; fastMode?: boolean; config?: AgentModelConfig; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
   recoverySeq?: number;
-  workspaceMode?: 'worktree'; autoMerge?: boolean; ignoreText?: string; files?: string[];
+  workspaceMode?: 'worktree' | 'current'; autoMerge?: boolean; ignoreText?: string; files?: string[];
   turnId?: string; path?: string;
   mcpDraft?: DeviceMcpDraft; mcpServerId?: string;
   replaceEntryId?: string;
@@ -98,7 +98,7 @@ export interface AgentResult {
   nodes?: AgentProxyNode[]; updatedAt?: number; message?: string; node?: string; delay?: number; ok?: boolean;
 }
 export interface AgentEventData {
-  workspace?: AgentWorkspace; cwd?: string;
+  workspace?: AgentWorkspace; cwd?: string; workspaceMode?: 'worktree' | 'current';
   replaceEntryId?: string;
   title?: string; titleRevision?: number; messages?: AgentMessage[]; history?: AgentHistory;
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;

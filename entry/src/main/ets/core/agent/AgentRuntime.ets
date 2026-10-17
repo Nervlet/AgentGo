@@ -1,4 +1,5 @@
 import { remoteErrorMessage, remoteAuthoredMessage } from './RemoteAgentMessages';
+import { agentSupportsFastMode } from './AgentAccount';
 import { localized } from '../../shared/i18n/Localization';
 import { validAgentWorkspace } from './AgentWorkspace';
 import { NetworkProxyRemote } from '../network/NetworkProxyRemote';
@@ -24,7 +25,7 @@ import { RemoteInstallationCache } from './RemoteInstallationCache';
 import { AgentRpcClient, AgentRemoteError } from './AgentRpcClient';
 import { AgentSessionCache, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
 export interface AgentView {
-  taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string;
+  taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
   /** Host/transport/setup failure only; run failures belong to their transcript turn. */
   connectionError?: string;
   snapshot?: AgentSnapshot; acceptedEditEntryId?: string; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
@@ -60,6 +61,7 @@ class ManagedAgent {
   accountId: string = '';
   modelId: string = '';
   thinkingLevel: string = '';
+  fastMode: boolean = false;
   snapshot?: AgentSnapshot;
   sshState: SshConnectionState = { phase: 'idle', message: localized($r('app.string.agent_not_connected_132')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   tools: string[] = [];
@@ -137,6 +139,7 @@ export class AgentRuntime {
         session.accountId = saved.pending?.accountId ?? saved.accountId;
         session.modelId = saved.pending?.model.modelId ?? saved.modelId ?? '';
         session.thinkingLevel = saved.pending ? (saved.pending.model.thinkingLevel ?? '') : (saved.thinkingLevel ?? '');
+        session.fastMode = (saved.pending ? saved.pending.model.fastMode : saved.fastMode) === true;
       } catch (error) { this.setError(session, error as Error); }
       this.sessions.set(taskId, session);
     }
@@ -146,7 +149,7 @@ export class AgentRuntime {
     const session = this.session(taskId);
     return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.statusResource ? localized(session.statusResource) : session.status,
       error: this.errorMessage(session) || remoteErrorMessage(session.snapshot?.lastError?.code ?? '', session.snapshot?.lastError?.message ?? ''), connectionError: this.errorMessage(session),
-      accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
+      accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, fastMode: session.fastMode, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
       synchronizing: session.restoring || session.synchronizing || session.stateUncertain,
       pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
@@ -197,7 +200,7 @@ export class AgentRuntime {
       return session.generation === generation && session.rpc === rpc ? result.title ?? null : null;
     } finally { if (credential) credential.apiKey = ''; }
   }
-  async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string): Promise<void> {
+  async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): Promise<void> {
     const session = this.session(taskId);
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_a_task_is_running_wait_for_it_to_finish_139')));
     session.busy = true; this.publish(session);
@@ -209,6 +212,7 @@ export class AgentRuntime {
       if (thinkingLevel !== undefined && !agentThinkingLevels(account.provider, modelId).includes(thinkingLevel))
         throw new Error(localized($r('app.string.agent_this_model_does_not_support_the_selected_reasoning_level_143')));
       const level = agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? session.thinkingLevel);
+      const fast = agentSupportsFastMode(account.provider, modelId) && (fastMode ?? session.fastMode);
       const record = this.cache.get(taskId);
       if (record.control) throw new Error(localized($r('app.string.agent_confirm_or_cancel_pending_operations_before_switching_models_144')));
       if (record.pending) {
@@ -221,8 +225,8 @@ export class AgentRuntime {
       }
       if (session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_a_message_is_running_remotely_wait_for_it_to_147')));
       const updated = this.cache.get(taskId);
-      updated.accountId = accountId; updated.modelId = modelId; updated.thinkingLevel = level; this.cache.put(updated);
-      session.accountId = accountId; session.modelId = modelId; session.thinkingLevel = level;
+      updated.accountId = accountId; updated.modelId = modelId; updated.thinkingLevel = level; updated.fastMode = fast; this.cache.put(updated);
+      session.accountId = accountId; session.modelId = modelId; session.thinkingLevel = level; session.fastMode = fast;
     } finally { session.busy = false; this.publish(session); }
   }
   private channel(session: ManagedAgent, onData: (data: string) => void): SshExecChannel {
@@ -752,7 +756,8 @@ export class AgentRuntime {
       if (!validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_this_model_provider_is_not_supported_yet_select_another_195')));
       const configuredModel: AgentModel = { provider: account.provider,
         modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl, config: account.config,
-        thinkingLevel: agentModelThinkingLevel(account.provider, agentSessionModelId(account, session.modelId), session.thinkingLevel) };
+        thinkingLevel: agentModelThinkingLevel(account.provider, agentSessionModelId(account, session.modelId), session.thinkingLevel),
+        fastMode: session.fastMode && agentSupportsFastMode(account.provider, agentSessionModelId(account, session.modelId)) };
       const model: AgentModel = local.pending?.model ?? configuredModel;
       if (!local.pending && !agentAccountModels(account).some((item) => item.id === model.modelId))
         throw new Error(localized($r('app.string.agent_the_selected_model_is_not_in_the_supported_catalog_196')));
@@ -767,8 +772,8 @@ export class AgentRuntime {
       pendingCreated = local.pending === undefined;
       const pending: PendingAgentRun = local.pending ?? { requestId: delegatedRequestId ?? 'run-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
         replaceEntryId, preserveDraft: preserveDraft || undefined, prompt, images: images?.length ? images : undefined, accountId: account.id, model, target: this.target(task, host) };
-      local.enabled = true; local.accountId = account.id; local.modelId = model.modelId; local.thinkingLevel = model.thinkingLevel; local.pending = pending; this.cache.put(local);
-      session.accountId = account.id; session.modelId = model.modelId; session.thinkingLevel = model.thinkingLevel ?? '';
+      local.enabled = true; local.accountId = account.id; local.modelId = model.modelId; local.thinkingLevel = model.thinkingLevel; local.fastMode = model.fastMode; local.pending = pending; this.cache.put(local);
+      session.accountId = account.id; session.modelId = model.modelId; session.thinkingLevel = model.thinkingLevel ?? ''; session.fastMode = model.fastMode === true;
       credential = await this.connectionCredential(session, account);
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
         throw new Error(localized($r('app.string.agent_connection_canceled_152')));
@@ -913,6 +918,9 @@ export class AgentRuntime {
     if (!['workspace.inspect', 'workspace.previewGit', 'workspace.initializeGit', 'workspace.configure'].includes(method))
       throw new Error(localized($r('app.string.agent_invalid_workspace_operation_217')));
     const session = this.session(taskId); this.requireCapability(session, 'workspace.worktree');
+    const record = this.cache.get(taskId);
+    if (method === 'workspace.configure' && (record.pending || record.control || record.fork))
+      throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_wait_for_the_current_task_to_finish_218')));
     const generation = session.generation, rpc = session.rpc!;
     session.busy = true; this.publish(session);
@@ -948,7 +956,8 @@ export class AgentRuntime {
       if (!agentAccountModels(account).some((item) => item.id === modelId))
         throw new Error(localized($r('app.string.agent_the_selected_model_is_unavailable_select_another_model_222')));
       const model: AgentModel = { provider: account.provider, modelId, baseUrl: account.baseUrl, config: account.config,
-        thinkingLevel: agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel) };
+        thinkingLevel: agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel),
+        fastMode: session.fastMode && agentSupportsFastMode(account.provider, modelId) };
       credential = await this.connectionCredential(session, account);
       if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       created = !record.control;
@@ -1001,11 +1010,11 @@ export class AgentRuntime {
     if (record.enabled && (!record.fork || record.fork.sourceSessionId !== sourceTask.id || record.fork.messageId !== canonicalMessageId))
       throw new Error(localized($r('app.string.agent_the_target_session_already_exists_restore_the_existing_branch_229')));
     record.enabled = true; record.accountId = source.accountId; record.modelId = source.modelId || undefined;
-    record.thinkingLevel = source.thinkingLevel || undefined;
+    record.thinkingLevel = source.thinkingLevel || undefined; record.fastMode = source.fastMode;
     record.fork = { sourceSessionId: sourceTask.id, messageId: canonicalMessageId, target: this.target(targetTask, host) };
     this.cache.put(record);
     target.sourceTask = targetTask; target.hostId = host.id; target.target = this.target(targetTask, host);
-    target.accountId = source.accountId; target.modelId = source.modelId; target.thinkingLevel = source.thinkingLevel;
+    target.accountId = source.accountId; target.modelId = source.modelId; target.thinkingLevel = source.thinkingLevel; target.fastMode = source.fastMode;
     const generation = source.generation; const rpc = source.rpc!;
     source.busy = true; this.publish(source);
     try {

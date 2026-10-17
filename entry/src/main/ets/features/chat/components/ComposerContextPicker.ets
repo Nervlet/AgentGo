@@ -23,7 +23,10 @@ export struct ComposerContextPicker {
   @Prop globalSession: boolean = false;
   @Prop branch: string = '';
   @Prop worktree: boolean = false;
-  onWorktree: () => void = () => {};
+  onWorktree: (taskId: string, enabled: boolean) => Promise<void> = async () => {};
+  @State private worktreeChanging: boolean = false;
+  @State private worktreeError: string = '';
+  private worktreeRequest: number = 0;
   @Prop hosts: HostProfile[] = [];
   @Prop projects: ProjectProfile[] = [];
   @Prop selectionEnabled: boolean = false;
@@ -51,12 +54,12 @@ export struct ComposerContextPicker {
   private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void { this.alive = true; }
-  aboutToDisappear(): void { this.alive = false; this.request++; }
-  private taskChanged(): void { this.close(); this.switching = false; this.choices = { currentRef: '', head: '', branches: [] }; }
+  aboutToDisappear(): void { this.alive = false; this.request++; this.worktreeRequest++; }
+  private taskChanged(): void { this.worktreeRequest++; this.worktreeChanging = false; this.worktreeError = ''; this.close(); this.switching = false; this.choices = { currentRef: '', head: '', branches: [] }; }
   private visibilityChanged(): void { if (!this.visible) this.close(); }
   private close(): void { this.menu = ''; this.query = ''; this.error = ''; this.loading = false; this.request++; }
   private open(kind: string): void {
-    if (this.switching || this.changing) return;
+    if (this.switching || this.changing || this.worktreeChanging) return;
     if (this.menu === kind) { this.close(); return; }
     this.onBeforeOpen(); this.request++; this.menu = kind; this.query = ''; this.error = ''; this.loading = false;
     this.browsingHostId = this.hostId;
@@ -203,9 +206,21 @@ export struct ComposerContextPicker {
     return Math.max(44, Math.min(kind === 'project' ? 320 : 200, width * share));
   }
   private showWorktree(): boolean { return !this.globalSession && !!this.hostId && !!this.projectId; }
-  private openWorktree(): void {
-    if (this.changing) return;
-    this.close(); this.onBeforeOpen(); this.onWorktree();
+  private canToggleWorktree(): boolean {
+    return this.showWorktree() &&
+      !this.changing && !this.switching && !this.worktreeChanging;
+  }
+  private async toggleWorktree(): Promise<void> {
+    if (!this.canToggleWorktree()) return;
+    const taskId = this.taskId, request = ++this.worktreeRequest;
+    this.close(); this.onBeforeOpen(); this.worktreeChanging = true; this.worktreeError = '';
+    try {
+      await this.onWorktree(taskId, !this.worktree);
+    } catch (error) {
+      if (this.alive && this.taskId === taskId && request === this.worktreeRequest) this.worktreeError = (error as Error).message;
+    } finally {
+      if (this.alive && this.taskId === taskId && request === this.worktreeRequest) this.worktreeChanging = false;
+    }
   }
   // Read reactive props inside the builder; value parameters would retain the initial session's labels.
   @Builder private pill(kind: string) {
@@ -217,33 +232,43 @@ export struct ComposerContextPicker {
       .backgroundColor(this.menu === kind ? $r('app.color.component_highlight') : Color.Transparent)
   }
   build() {
-    Row({ space: 2 }) {
-      Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('machine') }
-        .id('composer-machine').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('machine') }).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText(this.localized($r('app.string.chat_choose_host_label'), this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName)).enabled(!this.changing).onClick(() => this.open('machine'))
-      Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('project') }
-        .id('composer-project').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('project') }).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText(this.localized($r('app.string.chat_choose_project_label'), this.projectName, this.directory)).enabled(!this.changing).onClick(() => this.open('project'))
-      if (!this.globalSession && this.branch) {
-        Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('branch') }
-          .id('composer-branch').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('branch') }).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText(this.localized($r('app.string.chat_choose_branch_label'), this.branch)).enabled(!this.changing).onClick(() => this.open('branch'))
+    Column({ space: 4 }) {
+      Row({ space: 2 }) {
+        Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('machine') }
+          .id('composer-machine').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('machine') }).padding(0).backgroundColor(Color.Transparent)
+          .accessibilityText(this.localized($r('app.string.chat_choose_host_label'), this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName)).enabled(!this.changing).onClick(() => this.open('machine'))
+        Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('project') }
+          .id('composer-project').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('project') }).padding(0).backgroundColor(Color.Transparent)
+          .accessibilityText(this.localized($r('app.string.chat_choose_project_label'), this.projectName, this.directory)).enabled(!this.changing).onClick(() => this.open('project'))
+        if (!this.globalSession && this.branch) {
+          Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('branch') }
+            .id('composer-branch').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('branch') }).padding(0).backgroundColor(Color.Transparent)
+            .accessibilityText(this.localized($r('app.string.chat_choose_branch_label'), this.branch)).enabled(!this.changing).onClick(() => this.open('branch'))
+        }
+        if (this.showWorktree()) {
+          Button({ type: ButtonType.Normal, stateEffect: false }) {
+            Row({ space: 6 }) {
+              if (this.worktreeChanging) {
+                LoadingProgress().width(16).height(16)
+              } else {
+                Checkbox({ name: 'composer-worktree-state' }).select(this.worktree).width(16).height(16).margin(0)
+                  .focusable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+              }
+              Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+            }.width('100%').padding({ left: 7, right: 7 }).hitTestBehavior(HitTestMode.None)
+          }.id('composer-worktree').width(104).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
+            .accessibilityText(this.worktree ? this.localized($r('app.string.chat_disable_worktree')) : this.localized($r('app.string.chat_enable_worktree')))
+            .enabled(this.canToggleWorktree()).onClick(() => this.toggleWorktree())
+        }
+      }.id('composer-context').width('100%').height(44)
+        .bindPopup(this.menu !== '', { builder: this.menuBody, placement: Placement.TopLeft, width: this.menuWidth(),
+          popupColor: Color.Transparent, enableArrow: false, radius: 18, targetSpace: 4, autoCancel: true, focusable: true,
+          onStateChange: (event) => { if (!event.isVisible) this.close(); } })
+      if (this.worktreeError) {
+        Text(this.worktreeError).id('composer-worktree-error').fontSize(ComponentMetrics.typeCaption)
+          .fontColor($r('app.color.error_color')).width('100%')
       }
-      if (this.showWorktree()) {
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          Row({ space: 6 }) {
-            Checkbox({ name: 'composer-worktree-state' }).select(this.worktree).width(16).height(16).margin(0)
-              .focusable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-            Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          }.width('100%').padding({ left: 7, right: 7 }).hitTestBehavior(HitTestMode.None)
-        }.id('composer-worktree').width(104).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText(this.worktree ? this.localized($r('app.string.chat_worktree_enabled_view_settings')) : this.localized($r('app.string.chat_worktree_disabled_set_up_an_isolated_workspace')))
-          .enabled(!this.changing).onClick(() => this.openWorktree())
-      }
-    }.id('composer-context').width('100%').height(44)
-      .bindPopup(this.menu !== '', { builder: this.menuBody, placement: Placement.TopLeft, width: this.menuWidth(),
-        popupColor: Color.Transparent, enableArrow: false, radius: 18, targetSpace: 4, autoCancel: true, focusable: true,
-        onStateChange: (event) => { if (!event.isVisible) this.close(); } })
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 }

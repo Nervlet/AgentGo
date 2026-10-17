@@ -1,6 +1,7 @@
 import { fail } from './errors.mjs';
 import { normalizeServiceUrl, providerRequestEnv, normalizeCredential } from './model.mjs';
 import { findAgentProvider } from './provider-catalog.mjs';
+import { fastModeOptions } from './fast-mode.mjs';
 
 export function radiusGateway(selection) { return selection.baseUrl || findAgentProvider('radius').baseUrl; }
 
@@ -117,7 +118,7 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credent
         return guarded(input,{...init,body:JSON.stringify(body)});
       };
     }
-    return nativeStreamSimple(requestModel,context,scoped);
+    return nativeStreamSimple(requestModel,context,fastModeOptions(requestModel,selection.fastMode,scoped));
   };
   return {modelRuntime,model,thinkingLevel};
 }

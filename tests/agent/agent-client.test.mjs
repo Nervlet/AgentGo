@@ -322,3 +322,14 @@ test('outbox persists draft ownership across process restart and rejects non-boo
  assert.equal(cacheHarness(h.disk()).cache.get(value.taskId).pending.preserveDraft,true);
  value.pending.preserveDraft='yes';assert.throws(()=>h.cache.put(value),/无效/);
 });
+
+test('fast mode survives the real cache round trip and rejects malformed values',()=>{
+ const selected={...local(),fastMode:false,pending:{...local().pending,model:{...local().pending.model,fastMode:true}}};
+ const h=cacheHarness();h.cache.put(selected);const reopened=cacheHarness(h.disk());
+ assert.equal(reopened.cache.get('task-1').fastMode,false);
+ assert.equal(reopened.cache.get('task-1').pending.model.fastMode,true);
+ for(const invalid of ['true',1,null]){
+  assert.throws(()=>cacheHarness([{...selected,fastMode:invalid}]).cache.load(),/损坏/);
+  assert.throws(()=>cacheHarness([{...selected,pending:{...selected.pending,model:{...selected.pending.model,fastMode:invalid}}}]).cache.load(),/损坏/);
+ }
+});

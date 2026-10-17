@@ -1,3 +1,4 @@
+import { agentSupportsFastMode } from '../AgentAccount';
 import { localized } from '../../../shared/i18n/Localization';
 import { McpService } from '../../mcp/McpService';
 import { CuratedPluginRuntime } from '../../plugins/CuratedPluginRuntime';
@@ -43,7 +44,7 @@ class LocalSession {
   snapshot: AgentSnapshot; runId: string = '';
   execution: LocalExecutionState = { status: 'idle' };
   accessQueue: Promise<void> = Promise.resolve();
-  accountId: string = ''; modelId: string = ''; thinkingLevel: string = '';
+  accountId: string = ''; modelId: string = ''; thinkingLevel: string = ''; fastMode: boolean = false;
   loaded: boolean = false; loading?: Promise<void>;
   constructor(record: LocalAgentRecord, task: TaskSession) {
     this.record = record; this.loaded = !record.durableReady;
@@ -176,7 +177,7 @@ export class LocalAgentRuntime {
     return { taskId, connected: this.engineReady, busy: (session?.busy ?? false) || !!session?.loading,
       status: session?.loading ? localized($r('app.string.agent_loading_session_360')) : session?.stopping ? localized($r('app.string.agent_stopping_361')) : session?.pausing ? localized($r('app.string.agent_saving_background_progress_362')) : record?.resume?.paused ? (session?.error ? localized($r('app.string.agent_recovery_blocked_check_the_reason_363')) : this.foreground ? localized($r('app.string.agent_restoring_task_364')) : localized($r('app.string.agent_paused_return_to_the_app_to_continue_365'))) : session?.runId ? (this.foreground ? localized($r('app.string.agent_running_on_device_366')) : localized($r('app.string.agent_running_in_background_367'))) : this.engineReady ? localized($r('app.string.agent_on_device_agent_ready_368')) : localized($r('app.string.agent_preparing_on_device_agent_369')),
       error: error || session?.snapshot.lastError?.message || '', connectionError: error,
-      accountId: session?.accountId ?? '', modelId: session?.modelId ?? '', thinkingLevel: session?.thinkingLevel ?? '',
+      accountId: session?.accountId ?? '', modelId: session?.modelId ?? '', thinkingLevel: session?.thinkingLevel ?? '', fastMode: session?.fastMode ?? false,
       snapshot: session && (session.loaded || session.snapshot.messages.length > 0) ? session.snapshot : undefined, tools: [], capabilities: ['app.tools', 'session.edit', 'runs.recover'], queue: [],
       paused: session?.pausing === true || record?.resume?.paused === true,
       sshState: { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
@@ -209,7 +210,7 @@ export class LocalAgentRuntime {
     try { await pending; } finally { session.loading = undefined; this.publish(session); }
   }
   private applyView(session: LocalSession, value: LocalDurableView, direction: 'before' | 'after' | 'latest' | 'around' | 'refresh' = 'latest'): void {
-    session.accountId = value.accountId; session.modelId = value.modelId; session.thinkingLevel = value.thinkingLevel;
+    session.accountId = value.accountId; session.modelId = value.modelId; session.thinkingLevel = value.thinkingLevel; session.fastMode = value.fastMode === true;
     if (value.messages && value.history) {
       const previous = session.snapshot;
       const incoming: AgentSnapshot = { sessionId: previous.sessionId, cwd: '', projectId: '', title: previous.title, titleRevision: previous.titleRevision,
@@ -263,7 +264,7 @@ export class LocalAgentRuntime {
         if (typeof packet.context !== 'string' || packet.context.length > 8 * 1024 * 1024) throw new Error(localized($r('app.string.agent_session_display_records_are_too_large_377')));
         const value = JSON.parse(packet.context) as LocalDurableView;
         if (!value || typeof value.accountId !== 'string' || typeof value.provider !== 'string' || typeof value.modelId !== 'string' ||
-          typeof value.thinkingLevel !== 'string' || !this.validExecution(value.execution) || !Array.isArray(value.retiredReceipts) ||
+          typeof value.thinkingLevel !== 'string' || (value.fastMode !== undefined && typeof value.fastMode !== 'boolean') || !this.validExecution(value.execution) || !Array.isArray(value.retiredReceipts) ||
           !value.retiredReceipts.every((id: string) => typeof id === 'string' && /^durable-[1-9]\d*$/.test(id)) ||
           (value.detail !== undefined && !this.validImageDetail(value.detail)) ||
           (!value.navigation && !value.detail && (!Array.isArray(value.messages) || !value.messages.every(validAgentMessage) || !value.history || !validAgentHistory(value.history, false) ||
@@ -384,7 +385,7 @@ export class LocalAgentRuntime {
       } finally { credential.apiKey = ''; }
     } catch (_) { if (this.naming.get(job.taskId) === job) await this.sendCommand({kind: 'http.error', taskId: job.taskId, runId: job.runId, id: packet.id, error: localized($r('app.string.agent_title_request_incomplete_387'))}); }
   }
-  async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string): Promise<void> {
+  async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): Promise<void> {
     const session = this.session(taskId); await this.load(session); this.assertIdle(session, true);
     const account = (await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo) => value.id === accountId);
     this.assertIdle(session, true);
@@ -394,7 +395,8 @@ export class LocalAgentRuntime {
     try {
       await session.toolQueue.catch(() => {});
       this.applyView(session, await this.accessSession(session, { provider: account.provider, modelId,
-        thinkingLevel: agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? session.thinkingLevel) }, accountId), 'refresh');
+        thinkingLevel: agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? session.thinkingLevel),
+        fastMode: agentSupportsFastMode(account.provider, modelId) && (fastMode ?? session.fastMode) }, accountId), 'refresh');
       this.setError(session, '');
     } catch (error) { session.loaded = false; throw error as Error; }
     finally { session.busy = false; this.publish(session); if (!session.error) this.resumePending(); }
@@ -428,7 +430,7 @@ export class LocalAgentRuntime {
       if (!agentAccountModels(account).some((model) => model.id === modelId)) throw new Error(localized($r('app.string.agent_select_a_model_again_399')));
       const thinkingLevel = agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel);
       if (!session.record.durableReady || session.accountId !== account.id || session.modelId !== modelId || session.thinkingLevel !== thinkingLevel)
-        this.applyView(session, await this.accessSession(session, { provider: account.provider, modelId, thinkingLevel }, account.id));
+        this.applyView(session, await this.accessSession(session, { provider: account.provider, modelId, thinkingLevel, fastMode: session.fastMode && agentSupportsFastMode(account.provider, modelId) }, account.id));
       if (!this.foreground || !this.engineReady) throw new Error(localized($r('app.string.agent_sending_paused_return_to_the_app_and_try_again_398')));
       session.account = account; session.stopping = false;
       const runId = 'local-' + util.generateRandomUUID(); session.runId = runId;
@@ -438,7 +440,7 @@ export class LocalAgentRuntime {
       this.store.save(session.record); this.publish(session, preserveDraft || replaceEntryId ? '' : prompt);
       await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, replaceEntryId, recovery, recoveryRevision, abortPrevious: session.record.abortPending, prompt,
         mcpServers: await McpService.manager().list(), machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
-        selection: { provider: account.provider, modelId, thinkingLevel: session.thinkingLevel,
+        selection: { provider: account.provider, modelId, thinkingLevel: session.thinkingLevel, fastMode: session.fastMode,
           baseUrl: account.baseUrl, config: account.config } });
     } catch (error) {
       this.setError(session, (error as Error).message);

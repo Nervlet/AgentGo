@@ -115,7 +115,7 @@ test('Pi adapter rejects unknown providers before SDK loading and never synthesi
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-model-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider:'deepseek',modelId:'model-not-in-pi'},credential:{apiKey:'test-only-key'}},{onEvent:()=>{}}),{code:'MODEL_NOT_FOUND'});
 });
-test('native Anthropic providers keep their wire authentication and return a safe generation error',{timeout:20000},async t=>{
+test('native Kimi and Anthropic providers keep their wire authentication and return a safe generation error',{timeout:20000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-auth-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const requests=[],key='test-only-anthropic-protocol-key';
  const server=http.createServer(async(request,response)=>{
@@ -131,8 +131,11 @@ test('native Anthropic providers keep their wire authentication and return a saf
   const run=await createPiRun({sessionDir,cwd:root,prompt:'unused local auth test',model:{provider:id,modelId:provider.defaultModel,baseUrl:'http://127.0.0.1:'+server.address().port+'/'+id},credential:{apiKey:key}},{onEvent:()=>{}});
   try{await assert.rejects(()=>run.prompt(),error=>error.code==='PROVIDER_ERROR'&&!error.message.includes(key)&&!error.message.includes('upstream'));}
   finally{run.dispose();}
-  const request=requests.find(item=>new URL(item.path,'http://localhost').pathname==='/'+id+'/v1/messages');assert.ok(request,id+' did not use the native Messages endpoint: '+requests.map(item=>item.path).join(','));
-  assert.equal(request.headers['x-api-key'],key);assert.equal(request.headers.authorization,undefined);assert.equal(request.headers['anthropic-version'],'2023-06-01');assert.equal(request.body.model,provider.defaultModel);
+  const endpoint=id==='kimi-coding'?'/chat/completions':'/v1/messages';
+  const request=requests.find(item=>new URL(item.path,'http://localhost').pathname==='/'+id+endpoint);assert.ok(request,id+' did not use its native endpoint: '+requests.map(item=>item.path).join(','));
+  if(id==='kimi-coding') {assert.equal(request.headers.authorization,'Bearer '+key);assert.equal(request.headers['x-api-key'],undefined);}
+  else {assert.equal(request.headers['x-api-key'],key);assert.equal(request.headers.authorization,undefined);assert.equal(request.headers['anthropic-version'],'2023-06-01');}
+  assert.equal(request.body.model,provider.defaultModel);
  }
 });
 

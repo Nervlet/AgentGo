@@ -10,7 +10,7 @@ export interface PendingAgentControl {
   requestId: string; kind: 'queue' | 'compact' | 'integrate' | 'revert' | 'continue' | 'retry'; recoverySeq?: number; target: string; runId?: string; prompt: string; mode?: AgentQueueMode; images?: AgentImageInput[];
 }
 export interface PendingAgentFork { sourceSessionId: string; messageId: string; target: string; }
-export interface AgentLocalSession { taskId: string; accountId: string; modelId?: string; thinkingLevel?: string; enabled: boolean; pending?: PendingAgentRun; control?: PendingAgentControl; fork?: PendingAgentFork; forkDraft?: string; }
+export interface AgentLocalSession { taskId: string; accountId: string; modelId?: string; thinkingLevel?: string; fastMode?: boolean; enabled: boolean; pending?: PendingAgentRun; control?: PendingAgentControl; fork?: PendingAgentFork; forkDraft?: string; }
 /** Local routing and outbox only; model credentials are never stored here. */
 export class AgentSessionCache {
   private path: string;
@@ -42,6 +42,7 @@ export class AgentSessionCache {
       typeof record.enabled !== 'boolean') return false;
     if (record.modelId !== undefined && (typeof record.modelId !== 'string' || !record.modelId.trim() ||
       record.modelId.length > 200 || /[\u0000-\u001f\u007f]/.test(record.modelId))) return false;
+    if (record.fastMode !== undefined && typeof record.fastMode !== 'boolean') return false;
     if (record.thinkingLevel !== undefined && !validAgentThinkingLevel(record.thinkingLevel)) return false;
     if (record.forkDraft !== undefined && (typeof record.forkDraft !== 'string' || record.forkDraft.length > 128000)) return false;
     const control = record.control;
@@ -67,6 +68,7 @@ export class AgentSessionCache {
       typeof pending.model.provider !== 'string' || !validAgentProvider(pending.model.provider) ||
       typeof pending.model.modelId !== 'string' || !pending.model.modelId.trim() || pending.model.modelId.length > 200 ||
       /[\u0000-\u001f\u007f]/.test(pending.model.modelId)) return false;
+    if (pending.model.fastMode !== undefined && typeof pending.model.fastMode !== 'boolean') return false;
     if (pending.model.thinkingLevel !== undefined && !validAgentThinkingLevel(pending.model.thinkingLevel)) return false;
     if (pending.model.baseUrl !== undefined && typeof pending.model.baseUrl !== 'string') return false;
     try {
@@ -102,13 +104,13 @@ export class AgentSessionCache {
     let pending: PendingAgentRun | undefined;
     if (record.pending) pending = { replaceEntryId: record.pending.replaceEntryId, preserveDraft: record.pending.preserveDraft, requestId: record.pending.requestId, prompt: record.pending.prompt, target: record.pending.target,
       accountId: record.pending.accountId, images: this.copyImages(record.pending.images), model: { provider: record.pending.model.provider,
-        modelId: record.pending.model.modelId, thinkingLevel: record.pending.model.thinkingLevel, baseUrl: record.pending.model.baseUrl,
+        modelId: record.pending.model.modelId, thinkingLevel: record.pending.model.thinkingLevel, fastMode: record.pending.model.fastMode, baseUrl: record.pending.model.baseUrl,
         config: normalizeAgentProviderConfig(record.pending.model.provider as AgentProvider, record.pending.model.config) } };
     const control: PendingAgentControl | undefined = record.control ? { requestId: record.control.requestId, kind: record.control.kind,
       recoverySeq: record.control.recoverySeq, target: record.control.target, runId: record.control.runId, prompt: record.control.prompt, mode: record.control.mode, images: this.copyImages(record.control.images) } : undefined;
     const fork: PendingAgentFork | undefined = record.fork ? { sourceSessionId: record.fork.sourceSessionId,
       messageId: record.fork.messageId, target: record.fork.target } : undefined;
-    return { taskId: record.taskId, accountId: record.accountId, modelId: record.modelId, thinkingLevel: record.thinkingLevel,
+    return { taskId: record.taskId, accountId: record.accountId, modelId: record.modelId, thinkingLevel: record.thinkingLevel, fastMode: record.fastMode,
       enabled: record.enabled, pending, control, fork, forkDraft: record.forkDraft };
   }
   put(record: AgentLocalSession): void {

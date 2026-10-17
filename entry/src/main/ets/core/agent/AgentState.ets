@@ -316,7 +316,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > 80 || !Number.isSafeInteger(data.titleRevision) || data.titleRevision! < 0) throw new Error(localized($r('app.string.agent_invalid_remote_title_253')));
     next.title = data.title; next.titleRevision = data.titleRevision;
   } else if (event.type === 'session.workspace') {
-    if (!data.workspace || !validAgentWorkspace(data.workspace) ||
+    if ((!data.workspace && (data.workspaceMode !== 'current' || !data.cwd)) || !validAgentWorkspace(data.workspace) ||
       (data.cwd !== undefined && (typeof data.cwd !== 'string' || !data.cwd.startsWith('/')))) throw new Error(localized($r('app.string.agent_invalid_remote_workspace_data_254')));
     next.workspace = copyAgentWorkspace(data.workspace); if (data.cwd) next.cwd = data.cwd;
   } else if (event.type === 'run.resumed') {

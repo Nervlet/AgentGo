@@ -47,7 +47,20 @@ export async function openDurableSession({ storage, models, selection, instructi
       await runNested(task, runtime, taskContext, false);
     },
     execute: (task, runtime, taskContext) => runNested(task, runtime, taskContext, true)
-  }, abort: (_task, runtime, taskContext) => runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), taskContext) });
+  }, abort: async (task, runtime, taskContext) => {
+    // Pi also cancels children when an unsafe parent is interrupted on recovery.
+    // Reconcile accepted mutations before retiring the child; never execute again.
+    if (task.state.checkpoint.phase === 'execute' && !safe(task.input.name)) {
+      const operationId = 'durable-' + task.id;
+      const receipt = await lookup(operationId);
+      if (receipt?.state === 'completed') {
+        await settle(runtime, { text: receipt.result ?? '', error: !!receipt.error }, taskContext);
+        await retire(operationId).catch(report);
+        return;
+      }
+    }
+    await runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), taskContext);
+  } });
 
   const script = defineTool({ ...codemodeDefinition, replay: 'unsafe', executionMode: 'sequential',
     async execute(args, api, taskContext) {
@@ -66,7 +79,8 @@ export async function openDurableSession({ storage, models, selection, instructi
           if (result.error) throw Error(result.text);
           return result.text;
         } });
-      return code.execute(api.callId, args, taskContext.abortSignal);
+      const result = await code.execute(api.callId, args, taskContext.abortSignal);
+      return { output: result.content, details: result.details, isError: result.isError };
     }
   });
   state.tools = [script];

@@ -23,6 +23,8 @@ export struct ModelPickerCard {
   @Prop modelId: string = '';
   @Prop modelName: string = '';
   @Prop thinkingLevel: string = 'off';
+  @Prop fastMode: boolean = false;
+  @Prop fastModeAvailable: boolean = false;
   @Prop levels: string[] = [];
   @Prop selectionEnabled: boolean = true;
   @Prop availableHeight: number = 600;
@@ -32,6 +34,7 @@ export struct ModelPickerCard {
   @StorageProp('appAccentColor') private accent: string = '#4B78E6';
   onSelectModel: (accountId: string, modelId: string) => void = () => {};
   onSelectThinking: (level: string) => void = () => {};
+  onSelectFastMode: (enabled: boolean) => void = () => {};
   onAccounts: () => void = () => {};
   onClose: () => void = () => {};
   @State private query: string = '';
@@ -69,7 +72,7 @@ export struct ModelPickerCard {
     const content = this.groups().reduce((height: number, group: ModelPickerGroup): number =>
       height + 32 + group.models.reduce((sum: number, model: AgentProviderModel): number => sum + this.modelRowHeight(model), 0), 0);
     const effort = this.modelId ? (this.levels.length > 1 ? 80 : 34) : 0;
-    const chrome = 16 + 44 + 48 + 44 + effort + (this.selectionEnabled ? 0 : 24);
+    const chrome = 16 + 44 + 48 + 44 + effort + (this.fastModeAvailable ? 92 : 0) + (this.selectionEnabled ? 0 : 24);
     return Math.min(Math.max(64, content), Math.max(48, Math.min(300, this.panelMaxHeight() - chrome)));
   }
   private effortWidth(): number { return Math.max(this.availableWidth - 28, this.levels.length * 46 + 2); }
@@ -127,6 +130,25 @@ export struct ModelPickerCard {
     }
     if (!this.selectionEnabled) {
       Text($r('app.string.chat_available_after_the_current_task_finishes_237')).fontSize(12).fontColor($r('app.color.text_muted')).width('100%').height(24).padding({ left: 6 })
+    }
+  }
+
+  @Builder private fastModeControls() {
+    if (this.fastModeAvailable) {
+      Column({ space: 0 }) {
+        Row({ space: 12 }) {
+          Text($r('app.string.chat_fast_mode')).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.fastMode }).id('model-picker-fast-mode')
+            .constraintSize({ minWidth: 44, minHeight: 44 }).enabled(this.selectionEnabled)
+            .accessibilityText(this.localized($r('app.string.chat_fast_mode')))
+            .onChange((enabled: boolean) => {
+              if (this.selectionEnabled && enabled !== this.fastMode) this.onSelectFastMode(enabled);
+            })
+        }.width('100%').constraintSize({ minHeight: 44 })
+        Text($r('app.string.chat_fast_mode_description')).fontSize(12).fontColor($r('app.color.text_muted'))
+          .width('100%').padding({ bottom: 8 })
+      }.width('100%').padding({ left: 6, right: 6 })
+        .border({ width: { top: 0.5 }, color: $r('app.color.component_border') })
     }
   }
 
@@ -198,6 +220,7 @@ export struct ModelPickerCard {
           .backgroundColor($r('app.color.component_inset'))
         this.modelsList()
         this.effortControls()
+        this.fastModeControls()
         this.serviceLink()
       }.width('100%').padding(8)
     }.id('model-picker-card').width('100%').constraintSize({ maxHeight: this.panelMaxHeight() })

@@ -210,6 +210,10 @@ export function agentThinkingLabel(level: string): string {
   if (level === 'max') return localized($r('app.string.agent_maximum_22'));
   return localized($r('app.string.agent_default_23'));
 }
+export function agentSupportsFastMode(provider: string, modelId: string): boolean {
+  return agentProviderProfiles().find((profile) => profile.id === provider)?.models.find((model: AgentProviderModel) => model.id === modelId)?.supportsFastMode === true;
+}
+
 export function agentThinkingLevels(provider: AgentProvider, modelId: string): string[] {
   return agentProviderModels(provider).find((model: AgentProviderModel) => model.id === modelId)?.thinkingLevels ?? [];
 }

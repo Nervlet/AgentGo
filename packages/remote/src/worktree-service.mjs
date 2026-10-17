@@ -53,15 +53,22 @@ export class WorktreeService {
     const id=identifier(params.sessionId),record=this.store.record(id),current=record.snapshot;
     if(current.activeRunId||this.integrating.has(id))fail('RUN_ACTIVE','请等待任务结束后再修改工作区');
     if(params.autoMerge!==undefined&&typeof params.autoMerge!=='boolean')fail('INVALID_ARGUMENT','自动合入设置无效');
-    if(params.workspaceMode!=='worktree')fail('INVALID_ARGUMENT','请选择独立 Worktree');
+    if(!['worktree','current'].includes(params.workspaceMode))fail('INVALID_ARGUMENT','Choose a valid workspace mode.');
+    this.assertAvailable(current.cwd,id);
+    if(params.workspaceMode==='current'){
+      if(!current.workspace)return this.store.snapshot(id);
+      const cwd=canonicalCwd(current.workspace.sourceCwd);
+      this.assertAvailable(cwd,id);
+      return this.switchDirectory(id,cwd,undefined,current.workspace);
+    }
     if(current.workspace){
       if(params.autoMerge!==undefined)this.update(id,null,{autoMerge:params.autoMerge});
       return this.store.snapshot(id);
     }
-    if(record.requests.size||record.history.page().messages.length)fail('WORKSPACE_HAS_HISTORY','已有消息的会话目录已固定，请在新会话中启用 Worktree');
     const file=path.join(this.records,id+'.json');
     let workspace;
-    if(fs.existsSync(file))workspace=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(current.retainedWorkspace)workspace=structuredClone(current.retainedWorkspace);
+    else if(fs.existsSync(file))workspace=JSON.parse(fs.readFileSync(file,'utf8'));
     else{
       const info=await inspectWorkspace(current.cwd);
       if(!info.git)fail('WORKSPACE_NEEDS_GIT','使用 Worktree 需要先启用 Git');
@@ -74,13 +81,22 @@ export class WorktreeService {
       atomicJson(file,workspace);
     }
     if(workspace.sourceCwd!==current.cwd)fail('SESSION_CONFLICT','工作区创建记录与当前目录不一致');
+    if(current.retainedWorkspace&&!fs.existsSync(workspace.root))fail('WORKSPACE_CHANGED','The retained Worktree directory is missing. Check its location before switching back.');
     if(!fs.existsSync(workspace.root))await git(workspace.sourceRoot,['worktree','add','-b',workspace.branch,workspace.root,workspace.baseCommit]);
     const actual=await inspectWorkspace(workspace.root);
     if(actual.root!==workspace.root||actual.branch!==workspace.branch)fail('WORKSPACE_CHANGED','工作区目录已被其他分支占用');
+    if(current.retainedWorkspace)await this.validateBinding(workspace);
+    if(params.autoMerge!==undefined)workspace.autoMerge=params.autoMerge;
     const cwd=path.join(workspace.root,path.relative(workspace.sourceRoot,workspace.sourceCwd));
     canonicalCwd(cwd);
-    this.store.append(id,null,'session.workspace',{workspace,cwd});
-    record.history=new PiHistory(this.store.directory(id),cwd);
+    return this.switchDirectory(id,cwd,workspace,undefined);
+  }
+  switchDirectory(id,cwd,workspace,retainedWorkspace){
+    const record=this.store.record(id);
+    record.history.sync();
+    const historyCwd=record.snapshot.historyCwd??(record.history.file?record.history.cwd:undefined);
+    this.store.append(id,null,'session.workspace',{workspace,retainedWorkspace,cwd,historyCwd,workspaceMode:workspace?'worktree':'current'});
+    record.history=new PiHistory(this.store.directory(id),cwd,{historyCwd});
     return this.store.snapshot(id);
   }
   async recover(){
@@ -221,7 +237,7 @@ export class WorktreeService {
     }finally{if(owner)this.reservations.delete(w.sourceRoot);unlock?.();this.integrating.delete(sessionId);}
   }
   async remove(sessionId){
-    const w=this.state(sessionId);if(!w)return;
+    const snapshot=this.store.record(sessionId).snapshot,w=snapshot.workspace??snapshot.retainedWorkspace;if(!w)return;
     if(this.integrating.has(sessionId)||this.preparing.has(sessionId))fail('RUN_ACTIVE','工作区仍在处理中');
     if(!fs.existsSync(w.root)){fs.rmSync(path.join(this.records,sessionId+'.json'),{force:true});return;}
     await this.validateBinding(w);

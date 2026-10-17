@@ -1,5 +1,6 @@
 import { fail, text } from './errors.mjs';
 import { findAgentProvider } from './provider-catalog.mjs';
+import { supportsFastMode } from './fast-mode.mjs';
 export const CODEX_BASE_URL = 'https://chatgpt.com/backend-api';
 
 export function normalizeServiceUrl(address) {
@@ -53,6 +54,11 @@ export function normalizeModel(value) {
   const baseUrl = address ? normalizeServiceUrl(address) : '';
   if (provider.id === 'openai-codex' && baseUrl !== CODEX_BASE_URL) fail('INVALID_MODEL', 'Codex 登录授权仅支持官方服务地址');
   const model = { provider: provider.id, modelId, baseUrl };
+  if (value.fastMode !== undefined) {
+    if (typeof value.fastMode !== 'boolean') fail('INVALID_MODEL', 'Fast mode must be a boolean.');
+    if (value.fastMode && !supportsFastMode(model)) fail('INVALID_MODEL', 'Fast mode is unavailable for this model.');
+    model.fastMode = value.fastMode;
+  }
   const config=normalizeProviderConfig(provider,value.config);
   if (config) model.config=config;
   // An absent level leaves reasoning selection to the provider/SDK.

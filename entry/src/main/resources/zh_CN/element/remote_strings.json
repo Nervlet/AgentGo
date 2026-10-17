@@ -1203,6 +1203,18 @@
     {
       "name": "remote_branch_same",
       "value": "工作区与 %1$s 一致，没有需要合入的新改动"
+    },
+    {
+      "name": "remote_invalid_workspace_mode",
+      "value": "请选择有效的工作目录模式。"
+    },
+    {
+      "name": "remote_retained_worktree_missing",
+      "value": "保留的 Worktree 目录已不存在，请检查目录后再切换。"
+    },
+    {
+      "name": "remote_worktree_history_missing",
+      "value": "找不到原有会话历史，请重新连接后重试。"
     }
   ]
 }

@@ -8,6 +8,9 @@ import { fail, identifier, text } from './errors.mjs';
 import { privateDirectory, canonicalCwd, durableAppend } from './paths.mjs';
 import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
 
+const sessionDirectories=s=>[s.cwd,s.workspace?.sourceCwd,s.retainedWorkspace?.sourceCwd,
+  ...(s.retainedWorkspace?[path.join(s.retainedWorkspace.root,path.relative(s.retainedWorkspace.sourceRoot,s.retainedWorkspace.sourceCwd))]:[])];
+
 const finished = new Set(['run.completed','run.failed','run.stopped','run.interrupted']);
 const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.queue', 'session.workspace',
   'session.usage', 'session.activity', 'session.history', 'run.started', 'message.user', 'message.context',
@@ -32,7 +35,7 @@ export class EventStore extends EventEmitter {
       record.snapshot = {...state.snapshot, latestSeq:state.sequenceCeiling, messages:state.pendingMessage?[state.pendingMessage]:[]};
       record.sequenceCeiling = state.sequenceCeiling; record.pendingMessage=state.pendingMessage;
       record.requests = new Map(state.requests); record.runs = new Map(state.runs);
-      record.history = new PiHistory(this.directory(item.name), state.snapshot.cwd);
+      record.history = new PiHistory(this.directory(item.name), state.snapshot.cwd, {historyCwd:state.snapshot.historyCwd});
       this.sessions.set(item.name, record);
     }
   }
@@ -89,7 +92,7 @@ export class EventStore extends EventEmitter {
     const sessionId = identifier(params.sessionId);
     if (fs.existsSync(path.join(this.deletedRoot, sessionId))) fail('SESSION_DELETED', '此会话已彻底删除，请新建会话'); const cwd = canonicalCwd(text(params.cwd, '目录', 4096));
     const existing = this.sessions.get(sessionId);
-    if (existing) { if (existing.snapshot.cwd !== cwd && existing.snapshot.workspace?.sourceCwd !== cwd) fail('SESSION_CONFLICT', '此会话已绑定其他目录'); return this.snapshot(sessionId); }
+    if (existing) { if (!sessionDirectories(existing.snapshot).includes(cwd)) fail('SESSION_CONFLICT', '此会话已绑定其他目录'); return this.snapshot(sessionId); }
     privateDirectory(this.directory(sessionId)); const record=this.emptyRecord(sessionId); record.history=new PiHistory(this.directory(sessionId),cwd); this.sessions.set(sessionId,record);
     try { this.append(sessionId, null, 'session.created', { cwd, projectId: typeof params.projectId === 'string' ? params.projectId.slice(0,200) : '', title: typeof params.title === 'string' ? params.title.slice(0,200) : path.basename(cwd) }); }
     catch(error) { this.sessions.delete(sessionId); throw error; }
@@ -108,7 +111,7 @@ export class EventStore extends EventEmitter {
     const expectedProject = text(params.projectId, '项目标识', 200), suppliedCwd = text(params.cwd, '目录', 4096);
     if (record) {
       let expectedCwd; try { expectedCwd = canonicalCwd(suppliedCwd); } catch { expectedCwd = path.resolve(suppliedCwd); }
-      if (record.snapshot.projectId !== expectedProject || record.snapshot.cwd !== expectedCwd && record.snapshot.workspace?.sourceCwd !== expectedCwd)
+      if (record.snapshot.projectId !== expectedProject || !sessionDirectories(record.snapshot).includes(expectedCwd))
         fail('SESSION_CONFLICT', '会话所属项目或目录不匹配，未删除');
       if (record.snapshot.activeRunId) fail('RUN_ACTIVE', '当前会话仍有运行任务');
     }
@@ -159,7 +162,11 @@ export class EventStore extends EventEmitter {
     const s = record.snapshot, d = event.data;
     s.latestSeq = event.seq; s.updatedAt = event.time;
     if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;}
-    else if(event.type==='session.workspace'){s.workspace=structuredClone(d.workspace);if(d.cwd)s.cwd=d.cwd;}
+    else if(event.type==='session.workspace'){
+      s.workspace=structuredClone(d.workspace);
+      if(d.workspaceMode){s.retainedWorkspace=structuredClone(d.retainedWorkspace);s.historyCwd=d.historyCwd;}
+      if(d.cwd)s.cwd=d.cwd;
+    }
     else if (event.type === 'session.created') { Object.assign(s, {cwd:d.cwd,projectId:d.projectId,title:d.title}); }
     else if(event.type==='session.history') {}
     else if (event.type === 'run.started') {

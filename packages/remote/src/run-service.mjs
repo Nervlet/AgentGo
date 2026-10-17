@@ -67,7 +67,7 @@ export class RunService {
     try{if(Number.isInteger(child.pid))writeLease(this.store.directory(snapshot.sessionId),{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
-    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
+    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,historyCwd:snapshot.historyCwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
       if (error && this.active.get(snapshot.sessionId)===running) { running.result={type:'run.failed',data:{code:'WORKER_START_FAILED',message:'无法向执行进程发送任务'}}; this.kill(running); }
     }); } catch {
       // Acceptance is durable already. A failed IPC handoff must not look like a rejected request.
@@ -143,7 +143,7 @@ export class RunService {
     if (this.active.has(params.sessionId) || this.recovering.has(params.sessionId) || this.mutating.has(params.sessionId) || this.worktrees?.preparing.has(params.sessionId))
       fail('RUN_ACTIVE', '此会话仍在执行或创建分支，请结束后再删除');
     this.store.validateDeletion(params);
-    if(this.worktrees&&this.store.sessions.get(params.sessionId)?.snapshot.workspace){
+    if(this.worktrees&&(this.store.sessions.get(params.sessionId)?.snapshot.workspace||this.store.sessions.get(params.sessionId)?.snapshot.retainedWorkspace)){
       this.mutating.add(params.sessionId);
       return this.worktrees.remove(params.sessionId).then(()=>this.store.deleteSession(params)).finally(()=>this.mutating.delete(params.sessionId));
     }
@@ -162,7 +162,7 @@ export class RunService {
     this.mutating.add(source.sessionId);this.mutating.add(target);
     const stage=this.store.directory(target)+'.fork-'+randomUUID();
     try{
-      await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,entryId:message.piEntryId});
+      await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,historyCwd:source.historyCwd,entryId:message.piEntryId});
       const draft=message.text;const fork={sourceSessionId:source.sessionId,messageId,draft};
       const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},fork);
       return {snapshot,draft,duplicate:false};

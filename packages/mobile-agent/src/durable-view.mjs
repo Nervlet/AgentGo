@@ -3,6 +3,7 @@ import { AgentDoc, LiveDoc, Harness, configure, createRegistry, defineDoc } from
 import { Account, activeConversation } from './durable-branch.mjs';
 import { createDurableHistory } from './durable-history.mjs';
 import { findSubmission } from './durable-requests.mjs';
+import { supportsFastMode } from '../../remote/src/fast-mode.mjs';
 
 export function createDurableReader(harness, root, storage, cache) {
   const history = createDurableHistory(root, storage, cache);
@@ -30,9 +31,12 @@ export function createDurableReader(harness, root, storage, cache) {
     if (abort) await root.abort(context, { background: true });
     if (selection) {
       if (!accountId) throw Error('请选择可用的手机模型服务');
+      if (selection.fastMode !== undefined && typeof selection.fastMode !== 'boolean') throw Error('Fast mode must be a boolean.');
+      if (selection.fastMode && !supportsFastMode(selection)) throw Error('Fast mode is unavailable for this model.');
       await root.commit(async tx => {
         await configure(tx, root.id, { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off' });
         (await tx.doc(Account, root.id)).accountId = accountId;
+        (await tx.doc(Account, root.id)).fastMode = selection.fastMode === true;
       }, context);
     }
     const agent = await harness.snapshot(AgentDoc, root.id, context);
@@ -41,7 +45,7 @@ export function createDurableReader(harness, root, storage, cache) {
     const page = detailRef ? {detail:await history.detail({detailRef,field,offset,limit})} :
       navigation ? { navigation: await history.navigation(requestId, offset, cursor) } : await history.page({ direction, cursor, entryId, requestId, live });
     return { accountId: account?.accountId ?? '', provider: agent?.model?.provider ?? '', modelId: agent?.model?.modelId ?? '', thinkingLevel: agent?.thinkingLevel ?? '',
-      ...page, execution: await execution(requestId), retiredReceipts: await retired(receiptIds) };
+      fastMode: account?.fastMode === true, ...page, execution: await execution(requestId), retiredReceipts: await retired(receiptIds) };
   }
   return { read, execution, track: history.track, async delta(requestId) { return { ...await history.delta(requestId, await harness.snapshot(LiveDoc, root.id, context)), execution: await execution(requestId) }; } };
 }

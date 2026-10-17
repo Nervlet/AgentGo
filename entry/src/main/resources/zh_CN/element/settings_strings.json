@@ -3803,6 +3803,30 @@
     {
       "name": "settings_api_key_or_token",
       "value": "API 密钥 / 令牌"
+    },
+    {
+      "name": "settings_diagnostics_consent_title",
+      "value": "向 PostHog 发送诊断信息？"
+    },
+    {
+      "name": "settings_diagnostics_manual_consent",
+      "value": "为排查此错误，AgentGo 将向 PostHog, Inc. 的欧盟（德国）服务发送脱敏错误详情、模型名称、连接状态、近期诊断事件、应用及运行组件版本、系统与设备类型。服务建立网络连接时也会接收您的 IP 地址。报告使用随机编号，关闭用户画像与 IP 地理定位；不包含聊天正文、文件内容、终端输出或凭据。拒绝不影响其他功能。如需查阅或删除，请联系 aozhuhan@gmail.com。是否同意本次向中国大陆境外传输？"
+    },
+    {
+      "name": "settings_diagnostics_daily_consent",
+      "value": "开启后，AgentGo 将在本地汇总错误码、模块、阶段、次数、发生时间及应用与系统版本，并向 PostHog, Inc. 的欧盟（德国）服务发送日报。服务建立网络连接时也会接收您的 IP 地址。报告使用随机编号，关闭用户画像与 IP 地理定位；不包含聊天正文、文件内容、终端输出或凭据。您可随时在此关闭，停止收集和发送并清除待发送汇总。拒绝不影响其他功能。如需查阅或删除，请联系 aozhuhan@gmail.com。是否同意上述向中国大陆境外传输？"
+    },
+    {
+      "name": "settings_diagnostics_agree_send",
+      "value": "同意并发送本次"
+    },
+    {
+      "name": "settings_diagnostics_agree_enable",
+      "value": "同意并开启"
+    },
+    {
+      "name": "settings_diagnostics_cancel",
+      "value": "取消"
     }
   ]
 }

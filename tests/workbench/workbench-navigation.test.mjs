@@ -656,7 +656,7 @@ test('account refresh and per-session model selection never connect SSH or activ
     createdAt: 1, updatedAt: 1, validatedAt: 0 }];
   await h.index.refreshAgentAccounts();
   h.index.selectAgentModel('account-1', 'deepseek-v4-pro');
-  assert.deepEqual(h.calls.agentSelects, [[state.selectedTaskId, 'account-1', 'deepseek-v4-pro', undefined]]);
+  assert.deepEqual(h.calls.agentSelects, [[state.selectedTaskId, 'account-1', 'deepseek-v4-pro', undefined, undefined]]);
   assert.equal(h.index.agentAccounts[0].name, 'Development');
   assert.deepEqual(plain(h.index.workspaces), before);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.writes, []);

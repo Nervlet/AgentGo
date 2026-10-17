@@ -1,7 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { defineDoc } from '@earendil-works/pi-durable';
 
-export const Account = defineDoc({ kind: 'agentgo.account', version: 1, scope: 'conversation', history: 'latest', fork: 'current', initial: () => ({ accountId: '' }) });
+export const Account = defineDoc({ kind: 'agentgo.account', version: 1, scope: 'conversation', history: 'latest', fork: 'current', initial: () => ({ accountId: '', fastMode: false }) });
 const Active = defineDoc({ kind: 'agentgo.active-conversation', version: 1, scope: 'session', initial: () => ({ conversationId: 0, requestId: '', entryId: '', prompt: '' }) });
 
 /** An internal Pi branch keeps the same App task identity. The pointer and fork commit together. */
@@ -33,6 +33,7 @@ export async function replaceLatestInput(harness, root, { entryId, requestId, pr
   const options = { ownership: { kind: 'ownerless' }, agent, init: async (tx, id) => {
     Object.assign(await tx.doc(Active), { conversationId: id, requestId, entryId, prompt });
     (await tx.doc(Account, id)).accountId = account?.accountId ?? '';
+    (await tx.doc(Account, id)).fastMode = account?.fastMode === true;
   } };
   return parent ? root.fork(parent.id, options, context) : harness.createConversation(options, context);
 }

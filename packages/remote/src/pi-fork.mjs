@@ -58,7 +58,7 @@ function readSource(piDir, cwd, sdk) {
  * The source must be idle (enforced by the service). This never replays a visible
  * transcript or writes the source. The target Pi directory must not exist.
  */
-export async function forkPiSession({ sourceDir, targetDir, cwd, entryId }, { load = loadPi } = {}) {
+export async function forkPiSession({ sourceDir, targetDir, cwd, historyCwd = cwd, entryId }, { load = loadPi } = {}) {
   identifier(entryId, 'Pi message id');
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd))
     fail('INVALID_DIRECTORY', '请选择远端绝对目录');
@@ -68,7 +68,7 @@ export async function forkPiSession({ sourceDir, targetDir, cwd, entryId }, { lo
   const { sdk } = await load();
   if (!sdk.SessionManager?.inMemory || !sdk.CURRENT_SESSION_VERSION)
     fail('SDK_INCOMPATIBLE', 'Pi 组件不支持会话分支，请重新准备远端组件');
-  const { file, manager } = readSource(sourcePi, resolvedCwd, sdk);
+  const { file, manager } = readSource(sourcePi, path.resolve(historyCwd), sdk);
   const branch = manager.getBranch();
   const selected = manager.getEntry(entryId);
   if (!selected || selected.type !== 'message' || selected.message?.role !== 'user' ||

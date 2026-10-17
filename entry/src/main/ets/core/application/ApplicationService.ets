@@ -69,11 +69,11 @@ export class ApplicationService {
     if (task.id === sourceId) throw new Error(localized($r('app.string.application_use_the_composer_s_stop_button_to_stop_the_current_global_chat')));
     if (isGlobalTask(task)) LocalAgentRuntime.manager().stop(task.id); else await AgentRuntime.manager().stop(task.id);
   }
-  async selectSessionModel(id: string, accountId: string, modelId: string, thinkingLevel?: string): Promise<void> {
+  async selectSessionModel(id: string, accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): Promise<void> {
     const task = this.task({ sessionId: id }); this.idle(task);
     accountId = this.text(accountId, localized($r('app.string.application_model_provider_id'))); modelId = this.text(modelId, localized($r('app.string.application_model_id')), 200);
-    if (isGlobalTask(task)) { LocalAgentRuntime.manager().open(task); await LocalAgentRuntime.manager().selectModel(task.id, accountId, modelId, thinkingLevel); }
-    else await AgentRuntime.manager().selectModel(task.id, accountId, modelId, thinkingLevel);
+    if (isGlobalTask(task)) { LocalAgentRuntime.manager().open(task); await LocalAgentRuntime.manager().selectModel(task.id, accountId, modelId, thinkingLevel, fastMode); }
+    else await AgentRuntime.manager().selectModel(task.id, accountId, modelId, thinkingLevel, fastMode);
   }
   async archiveSessions(ids: string[], archived: boolean): Promise<void> {
     this.writable();
@@ -211,7 +211,7 @@ export class ApplicationService {
       await this.context.commit(base, setTaskPinned(state, task.id, args.pinned!)); return args.pinned ? localized($r('app.string.application_chat_pinned')) : localized($r('app.string.application_chat_unpinned'));
     }
     if (name === 'stop_session') { await this.stopSession(args.sessionId!, sourceId); return localized($r('app.string.application_stop_requested')); }
-    if (name === 'set_session_model') { await this.selectSessionModel(args.sessionId!, args.accountId!, args.modelId!, args.thinkingLevel); return localized($r('app.string.application_the_selected_chat_s_model_was_updated')); }
+    if (name === 'set_session_model') { await this.selectSessionModel(args.sessionId!, args.accountId!, args.modelId!, args.thinkingLevel, args.fastMode); return localized($r('app.string.application_the_selected_chat_s_model_was_updated')); }
     throw new Error(localized($r('app.string.application_unsupported_app_tool')));
   }
 }

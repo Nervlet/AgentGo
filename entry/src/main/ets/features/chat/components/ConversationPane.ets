@@ -1,3 +1,4 @@
+import { AgentRuntime } from '../../../core/agent/AgentRuntime';
 import { remoteWorkspaceMessage } from '../../../core/agent/RemoteAgentMessages';
 import { localized } from '../../../shared/i18n/Localization';
 import { SessionWorktreePanel } from './SessionWorktreePanel';
@@ -24,7 +25,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
-import { agentProviderLabel, AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
+import { agentSupportsFastMode, agentProviderLabel, AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { AgentConnectionPane } from './AgentConnectionPane';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
@@ -146,6 +147,7 @@ export struct ConversationPane {
   @Prop selectedAccountId: string = '';
   @Prop selectedModelId: string = '';
   @Prop selectedThinkingLevel: string = '';
+  @Prop selectedFastMode: boolean = false;
   @Prop projectsVisible: boolean = false;
   @Prop canChooseContext: boolean = false;
   @Prop contextChanging: boolean = false;
@@ -166,7 +168,7 @@ export struct ConversationPane {
   @Prop @Watch('onAuxiliaryContentChanged') executionHistory: string[] = [];
   onConnectAgent: () => void = (): void => {};
   onAccounts: () => void = (): void => {};
-  onSelectModel: (accountId: string, modelId: string, thinkingLevel?: string) => void = (_accountId: string, _modelId: string, _thinkingLevel?: string): void => {};
+  onSelectModel: (accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean) => void = (_accountId: string, _modelId: string, _thinkingLevel?: string, _fastMode?: boolean): void => {};
   onStop: () => void = (): void => {};
   onDraft: (value: string, taskId: string) => void = (_value: string, _taskId: string): void => {};
   onSend: () => void = (): void => {};
@@ -235,7 +237,7 @@ export struct ConversationPane {
   private scrollRestorePending: boolean = false;
   private restoreFrame: FrameUpdate = new FrameUpdate(true);
   private navigationCache: ConversationNavigationCache = new ConversationNavigationCache();
-  private measureFrame: FrameUpdate = new FrameUpdate();
+  private measureFrame: FrameUpdate = new FrameUpdate(true);
   private navigationActive: boolean = false;
   private navigationWasFollowing: boolean = false;
   private navigatorVisibleTasks: Set<string> = new Set<string>();
@@ -755,9 +757,11 @@ export struct ConversationPane {
     this.restoringScroll = false;
   }
 
-  private userWillScroll(source: ScrollSource, offset: number = 0): void {
+  private userWillScroll(source: ScrollSource, offset: number = 0, state: ScrollState = ScrollState.Scroll): void {
     if (!this.scrollVisible() || this.restoringScroll) return;
     if (source === ScrollSource.SCROLLER || source === ScrollSource.SCROLLER_ANIMATION || source === ScrollSource.EDGE_EFFECT) return;
+    // Native idle/focus adjustments also use OTHER_USER_INPUT; they do not change reading intent.
+    if (source === ScrollSource.OTHER_USER_INPUT && state === ScrollState.Idle) return;
     if (!this.userScrolling) this.userScrollAtEnd = this.messageScroller.isAtEnd();
     this.cancelScroll(); this.userScrolling = true; this.followLatest = false;
     if (offset < 0) this.edgeDirection = 'before'; else if (offset > 0) this.edgeDirection = 'after';
@@ -886,6 +890,7 @@ export struct ConversationPane {
   private scheduleMeasurements(): void {
     if (!this.scrollVisible()) return;
     const measuredTask = this.visibleTaskId;
+    // Check the end flag and anchor geometry after the resized rows have been laid out.
     this.measureFrame.request(this.getUIContext(), (): void => {
       if (measuredTask === this.visibleTaskId) {
         if (this.followLatest) this.keepLatestInLayout(); else this.restoreReadingAnchor();
@@ -1134,10 +1139,15 @@ export struct ConversationPane {
   @Builder private modelPicker() {
     ModelPickerCard({ accounts: this.accounts, accountId: this.activeAccount()?.id ?? '',
       modelId: this.activeModelId(), modelName: this.activeModelName(), thinkingLevel: this.activeThinkingLevel(),
-      levels: this.thinkingOptions(), selectionEnabled: !this.running() && !this.agentBusy, availableHeight: this.viewportHeight,
+      levels: this.thinkingOptions(), fastMode: this.selectedFastMode,
+      fastModeAvailable: agentSupportsFastMode(this.activeAccount()?.provider ?? '', this.activeModelId()), selectionEnabled: !this.running() && !this.agentBusy, availableHeight: this.viewportHeight,
       availableWidth: this.modelPickerWidth(), visible: this.modelPickerOpen,
       onSelectModel: (accountId: string, modelId: string) => this.onSelectModel(accountId, modelId),
       onSelectThinking: (level: string) => this.chooseThinkingLevel(level),
+      onSelectFastMode: (enabled: boolean) => {
+        const account = this.activeAccount();
+        if (account && !this.running() && !this.agentBusy) this.onSelectModel(account.id, this.activeModelId(), this.activeThinkingLevel(), enabled);
+      },
       onAccounts: () => { this.modelPickerOpen = false; this.onAccounts(); },
       onClose: () => { this.modelPickerOpen = false; } })
   }
@@ -1259,7 +1269,13 @@ export struct ConversationPane {
   @Builder private composerContext() {
     ComposerContextPicker({ taskId: this.task.id, hostId: this.task.hostId, hostName: this.host?.name ?? '',
       projectId: this.task.projectId, projectName: this.task.project, directory: this.displayDirectory(),
-      worktree: !!this.task.workspace, onWorktree: () => { this.worktreeOpen = true; },
+      worktree: !!this.task.workspace,
+      onWorktree: async (taskId: string, enabled: boolean): Promise<void> => {
+        if (!this.agentConnected) throw new Error(this.localized($r('app.string.chat_connect_to_configure')));
+        if (this.inForkPreview() || this.task.archived) throw new Error(this.localized($r('app.string.chat_worktree_unavailable')));
+        if (this.branchHandle?.controller.hasFileEdits()) throw new Error(this.localized($r('app.string.workspace_the_file_has_unsaved_changes_or_an_edit')));
+        await AgentRuntime.manager().workspaceRequest(taskId, 'workspace.configure', { workspaceMode: enabled ? 'worktree' : 'current' });
+      },
       globalSession: this.globalSession(), branch: this.gitBranch, hosts: this.contextHosts, projects: this.contextProjects,
       selectionEnabled: this.canChooseContext && !this.voiceActive(), changing: this.contextChanging, visible: this.paneVisible,
       availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
@@ -1267,8 +1283,7 @@ export struct ConversationPane {
       onProject: this.onContextProject, onGlobal: this.onContextGlobal, onNewProject: this.onContextNewProject,
       onNewHost: this.onContextNewHost, onDirectory: () => this.showDirectory(),
       onBranches: this.onContextBranches, onBranch: this.onContextBranch })
-      .bindSheet($$this.worktreeOpen, this.worktreePanel, { height: SheetSize.LARGE, showClose: true,
-        title: { title: this.localized($r('app.string.chat_isolated_worktree')) } })
+
     if (this.task.workspace) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: ComponentMetrics.spaceSm }) {
@@ -1281,6 +1296,8 @@ export struct ConversationPane {
       }.id('worktree-status').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
         .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_workspace_settings_label'), remoteWorkspaceMessage(this.task.workspace)))
         .onClick(() => this.worktreeOpen = true)
+        .bindSheet($$this.worktreeOpen, this.worktreePanel, { height: SheetSize.LARGE, showClose: true,
+          title: { title: this.localized($r('app.string.chat_isolated_worktree')) } })
     }
   }
 
@@ -1567,7 +1584,7 @@ export struct ConversationPane {
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
         .scrollBar(this.showNavigator() ? BarState.Off : BarState.Auto)
         .edgeEffect(EdgeEffect.Spring)
-        .onWillScroll((offset: number, _state: ScrollState, source: ScrollSource) => this.userWillScroll(source, offset))
+        .onWillScroll((offset: number, state: ScrollState, source: ScrollSource) => this.userWillScroll(source, offset, state))
         .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start - 1, end - 1))
         .onReachStart(() => this.scheduleEdgeHistory()).onReachEnd(() => this.scheduleEdgeHistory())
         .onDidScroll((): void => {

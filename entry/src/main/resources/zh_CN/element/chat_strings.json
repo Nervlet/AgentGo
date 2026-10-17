@@ -101,12 +101,16 @@
       "value": "全局会话"
     },
     {
-      "name": "chat_worktree_enabled_view_settings",
-      "value": "Worktree，已启用，查看设置"
+      "name": "chat_disable_worktree",
+      "value": "取消 Worktree"
     },
     {
-      "name": "chat_worktree_disabled_set_up_an_isolated_workspace",
-      "value": "Worktree，未启用，设置独立工作区"
+      "name": "chat_worktree_unavailable",
+      "value": "此会话当前无法切换 Worktree。"
+    },
+    {
+      "name": "chat_enable_worktree",
+      "value": "启用 Worktree"
     },
     {
       "name": "chat_agent_task_input",
@@ -2074,7 +2078,15 @@
     },
     {
       "name": "chat_isolated_workspace_label",
-      "value": "独立工作区"
+      "value": "Worktree"
+    },
+    {
+      "name": "chat_fast_mode",
+      "value": "快速模式"
+    },
+    {
+      "name": "chat_fast_mode_description",
+      "value": "请求优先处理，可能增加费用或额度消耗；实际速度由服务端决定。"
     }
   ]
 }

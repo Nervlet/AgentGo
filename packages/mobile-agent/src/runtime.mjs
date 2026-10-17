@@ -2,6 +2,7 @@ import { generateSessionTitle } from '../../../plugins/packages/session-naming/s
 import { clampThinkingLevel } from '@earendil-works/pi-ai';
 import { builtinModels } from '@earendil-works/pi-ai/providers/all';
 import { streamSimple as streamCodex } from '@earendil-works/pi-ai/api/openai-codex-responses';
+import { fastModeOptions } from '../../remote/src/fast-mode.mjs';
 import { createNativeFetch } from './transport.mjs';
 import appTools from './tools.json' with { type: 'json' };
 import { createBuiltinMcp } from './builtin-mcp.mjs';
@@ -170,7 +171,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
         return result;
       };
       const streamSimple = (m, modelContext, options) => {
-        const scoped = { ...options, apiKey: token, env: environment(selection), transport: 'sse' };
+        const scoped = fastModeOptions(m, selection.fastMode, { ...options, apiKey: token, env: environment(selection), transport: 'sse' });
         if (m.api !== 'google-generative-ai') scoped.fetch = transport.fetch;
         return m.provider === 'openai-codex' ? streamCodex(m, modelContext, scoped) : models.streamSimple(m, modelContext, scoped);
       };

@@ -1,4 +1,4 @@
-// Providers from pinned Pi 1.1.0. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 1.3.0. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {
@@ -53,10 +53,10 @@ export const AGENT_PROVIDERS = [
   {
     "id": "kimi-coding",
     "label": "Kimi Code",
-    "baseUrl": "https://api.kimi.com/coding",
+    "baseUrl": "https://api.kimi.com/coding/v1",
     "defaultModel": "kimi-for-coding",
     "keyHint": "使用 Kimi Code 会员控制台的编程专用 Key；与开放平台 Key 不通用。",
-    "modelsPath": "/v1/models",
+    "modelsPath": "/models",
     "validationApi": "bearer",
     "baseUrlRequired": false,
     "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",

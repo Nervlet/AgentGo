@@ -21,7 +21,8 @@ const pickerCode = compileController('ModelPickerCard');
 const sessionControlCode = compileController('ConversationSessionControl');
 const plain = value => JSON.parse(JSON.stringify(value));
 const TouchType = { Down: 0, Up: 1, Move: 2, Cancel: 3 };
-const ScrollSource = { DRAG: 0, FLING: 1, SCROLLER: 2, SCROLLER_ANIMATION: 3, EDGE_EFFECT: 4 };
+const ScrollSource = { DRAG: 0, FLING: 1, EDGE_EFFECT: 2, OTHER_USER_INPUT: 3, SCROLL_BAR: 4, SCROLL_BAR_FLING: 5, SCROLLER: 6, SCROLLER_ANIMATION: 7 };
+const ScrollState = { Idle: 0, Scroll: 1, Fling: 2 };
 
 function task(id = 'first', rounds = 5) {
   return { id, status: 'idle', draft: '', messages: Array.from({ length: rounds }, (_, index) => [
@@ -104,7 +105,7 @@ function harness(localeState) {
       ChatTextSelectionOwner: class { dispose() { calls.dispose++; } }
     }
   };
-  const globals = { ScrollAlign: { START: 'start', END: 'end' }, SliderChangeMode: { Begin: 0, Moving: 1, End: 2, Click: 3 }, Scroller, TouchType, ScrollSource, Edge: { Bottom: 'bottom' },
+  const globals = { ScrollAlign: { START: 'start', END: 'end' }, SliderChangeMode: { Begin: 0, Moving: 1, End: 2, Click: 3 }, Scroller, TouchType, ScrollSource, ScrollState, Edge: { Bottom: 'bottom' },
     setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
     setInterval(callback) { const id = ++nextTimer; intervals.set(id, callback); return id; },
@@ -1001,6 +1002,42 @@ test('foreground restores latest after layout without relying on new messages or
   assert.equal(h.scroller.offset, h.scroller.limit);
   assert.equal(h.pane.followLatest, true); assert.equal(h.pane.displayedMessages, messages);
   assert.equal(h.calls.scroll.length, 1); h.flush(); assert.equal(h.calls.scroll.length, 1);
+});
+
+test('idle native callbacks cannot cancel foreground restoration or overwrite a saved reading anchor', () => {
+  for (const following of [true, false]) {
+    const h = harness(); h.ready(); if (!following) readHistory(h, 523);
+    const anchor = h.pane.readingAnchorId;
+    foreground(h, false); h.scroller.offset = 0; foreground(h, true);
+    for (const offset of [0, 120]) {
+      h.pane.userWillScroll(ScrollSource.OTHER_USER_INPUT, offset, ScrollState.Idle);
+      h.pane.recordUserScroll(); h.pane.scrollStopped();
+    }
+    h.flush(); h.flush();
+    assert.equal(h.pane.followLatest, following);
+    assert.equal(h.pane.userScrolling, false);
+    assert.ok(Math.abs(h.scroller.offset - (following ? h.scroller.limit : 523)) < 0.001);
+    if (!following) assert.equal(h.pane.readingAnchorId, anchor);
+  }
+});
+
+test('wheel and scrollbar input still supersede a pending foreground restore', () => {
+  for (const source of [ScrollSource.OTHER_USER_INPUT, ScrollSource.SCROLL_BAR]) {
+    const h = harness(); h.ready(); foreground(h, false); foreground(h, true);
+    h.pane.userWillScroll(source, -100, ScrollState.Scroll);
+    h.scroller.offset = 523; h.pane.recordUserScroll(); h.pane.scrollStopped(); h.flush();
+    assert.equal(h.pane.followLatest, false); assert.equal(h.scroller.offset, 523);
+    assert.deepEqual(h.calls.scroll, []);
+  }
+});
+
+test('late foreground reflow checks the end position after native layout has updated it', () => {
+  const h = harness(); h.ready(); foreground(h, false); foreground(h, true); h.flush();
+  h.calls.scroll.length = 0;
+  h.pane.measureRow('first', h.pane.listData.getData(14).id, 200);
+  h.flush(() => { h.scroller.limit += 150; });
+  assert.equal(h.scroller.offset, h.scroller.limit);
+  assert.equal(h.pane.followLatest, true); assert.equal(h.calls.scroll.length, 1);
 });
 
 test('initial latest request skipped while hidden is replayed when the pane becomes visible', () => {

@@ -52,4 +52,16 @@ test('real Pi worker declares completion, repairs failed verification through IP
   assert.equal((await git(source,['rev-list','--count','HEAD'])).trim(),'2');
   assert.equal(runs.start(params).duplicate,true);
   assert.equal(fs.readFileSync(path.join(store.directory('task'),'state.json'),'utf8').includes(params.credential.apiKey),false);
+  const firstFile=store.record('task').history.file;
+  const off=await worktrees.configure({sessionId:'task',workspaceMode:'current'});assert.equal(off.cwd,fs.realpathSync(source));assert.equal(off.workspace,undefined);
+  runs.start({...params,requestId:'after-disable',prompt:'Continue the same conversation in the original directory'});
+  const secondDeadline=Date.now()+15000;while(runs.active.size&&Date.now()<secondDeadline)await new Promise(resolve=>setTimeout(resolve,20));
+  const second=store.snapshot('task');assert.equal(runs.active.size,0);assert.equal(second.status,'idle',JSON.stringify(second.lastError));
+  assert.equal(requests,7);assert.equal(store.record('task').history.file,firstFile);assert.ok(second.messages.some(message=>message.text==='Create the fixture'));
+  await worktrees.configure({sessionId:'task',workspaceMode:'worktree'});
+  runs.start({...params,requestId:'after-reenable',prompt:'Continue again in the retained Worktree'});
+  const thirdDeadline=Date.now()+15000;while(runs.active.size&&Date.now()<thirdDeadline)await new Promise(resolve=>setTimeout(resolve,20));
+  const third=store.snapshot('task');assert.equal(runs.active.size,0);assert.equal(third.status,'idle',JSON.stringify(third.lastError));
+  assert.equal(requests,8);assert.equal(store.record('task').history.file,firstFile);assert.ok(third.messages.some(message=>message.text.includes('original directory')));
+
 });

@@ -1516,9 +1516,9 @@ struct Index {
       .catch((error: Error) => this.toast(error.message));
   }
 
-  private selectAgentModel(id: string, modelId: string, thinkingLevel?: string): void {
+  private selectAgentModel(id: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): void {
     if (!this.task()) return;
-    ApplicationRuntime.service().selectSessionModel(this.task().id, id, modelId, thinkingLevel).catch((error: Error) => this.toast(error.message));
+    ApplicationRuntime.service().selectSessionModel(this.task().id, id, modelId, thinkingLevel, fastMode).catch((error: Error) => this.toast(error.message));
   }
   private async stopAgent(): Promise<void> {
     try { await ApplicationRuntime.service().stopSession(this.task().id); }
@@ -2016,12 +2016,12 @@ struct Index {
             interrupted: this.agentView.snapshot?.status === 'failed' || this.agentView.snapshot?.status === 'interrupted',
             onEdit: (messageId: string) => { this.forkAgent(messageId, true); }, onContinue: () => { this.continueAgent(); }, onRetry: () => { this.retryLastMessage(); },
             onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
-            accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel,
+            accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel, selectedFastMode: this.agentView.fastMode ?? false,
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
             paneVisible: this.conversationVisible(),
             onReplySeen: (taskId: string, replyId: string) => this.acknowledgeReply(taskId, replyId),
             onConnectAgent: () => this.connectAgent(), onAccounts: () => this.openAgentAccounts(),
-            onSelectModel: (id: string, modelId: string, thinkingLevel?: string) => this.selectAgentModel(id, modelId, thinkingLevel), onStop: () => { this.stopAgent(); },
+            onSelectModel: (id: string, modelId: string, thinkingLevel?: string, fastMode?: boolean) => this.selectAgentModel(id, modelId, thinkingLevel, fastMode), onStop: () => { this.stopAgent(); },
             task: this.task(), host: isGlobalTask(this.task()) ? undefined : this.host(),
             canChooseContext: this.canChooseSessionContext(), contextChanging: this.sessionContextChanging(this.task()),
             contextHosts: this.configuredHosts(), contextProjects: this.sessionProjects(),

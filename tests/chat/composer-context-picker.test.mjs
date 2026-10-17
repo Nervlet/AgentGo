@@ -74,3 +74,35 @@ test('a late checkout result cannot close or contaminate another session menu', 
   d.reject(Error('old failure')); await switching;
   assert.equal(p.menu, 'project'); assert.equal(p.error, ''); assert.equal(p.switching, false);
 });
+
+test('Worktree enables directly once, keeps failures inline and allows retry without optimistic selection', async () => {
+  const p = picker(), d = deferred(), calls = []; p.projectId = 'p1'; p.menu = 'project';
+  p.onWorktree = (taskId, enabled) => { calls.push([taskId, enabled]); return d.promise; };
+  const enabling = p.toggleWorktree(); await p.toggleWorktree();
+  assert.deepEqual(calls, [['a', true]]); assert.equal(p.menu, ''); assert.equal(p.worktreeChanging, true); assert.equal(p.worktree, false);
+  p.open('machine'); assert.equal(p.menu, '');
+  d.reject(Error('Create an initial commit first')); await enabling;
+  assert.equal(p.worktreeError, 'Create an initial commit first'); assert.equal(p.worktreeChanging, false); assert.equal(p.worktree, false);
+  p.onWorktree = async (taskId, enabled) => { calls.push([taskId, enabled]); p.worktree = enabled; };
+  await p.toggleWorktree(); assert.equal(p.worktreeError, ''); assert.equal(p.worktree, true);
+  await p.toggleWorktree(); assert.equal(p.worktree, false); assert.deepEqual(calls, [['a', true], ['a', true], ['a', false]]);
+});
+
+test('Worktree rejects unavailable contexts and ignores failures after changing session or disposal', async () => {
+  for (const lock of ['globalSession', 'changing', 'switching']) {
+    const p = picker(); p.projectId = 'p1'; let calls = 0; p.onWorktree = async () => { calls++; };
+    p[lock] = true;
+    await p.toggleWorktree(); assert.equal(calls, 0, lock);
+  }
+  for (const change of ['session', 'dispose']) {
+    const p = picker(), d = deferred(); p.projectId = 'p1'; p.onWorktree = () => d.promise;
+    const enabling = p.toggleWorktree();
+    if (change === 'session') { p.taskId = 'b'; p.taskChanged(); } else p.aboutToDisappear();
+    d.reject(Error('old failure')); await enabling; assert.equal(p.worktreeError, '');
+  }
+});
+
+ test('Worktree remains clickable in an existing session and requests cancellation when selected', async () => {
+ const p=picker();p.projectId='p';p.selectionEnabled=false;p.worktree=true;const calls=[];
+ p.onWorktree=async(...args)=>calls.push(args);await p.toggleWorktree();assert.deepEqual(calls,[['a',false]]);
+ });

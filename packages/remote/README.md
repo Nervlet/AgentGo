@@ -24,9 +24,9 @@ Runtime archives are built outside the HAP in `.agent-runtime-cache/releases/`. 
 
 Bootstrap first downloads on the authenticated SSH host using system HTTPS tools, without relying on Node or the proxy being installed. A definite source-download failure falls back to the phone's bounded disk cache and chunked, resumable SSH upload. Phone downloads use the configured proxy, bounded HTTPS redirects and Range validation; both phone and host verify the pinned SHA-256. Installation retains its atomic publication and idle-only daemon switch. A missing network source never substitutes a newer incompatible runtime. CNB capacity cleanup removes only old owned stable mirrors after verifying the immutable GitHub backup, never installed server trees or session data.
 
-Both Pi dependencies are exactly pinned to 1.1.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.1.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
+Both Pi dependencies are exactly pinned to 1.3.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.3.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
 
-- https://github.com/earendil-works/pi/tree/v1.1.0/packages/coding-agent
+- https://github.com/earendil-works/pi/tree/v1.3.0/packages/coding-agent
 - https://pi.dev/docs/latest/sdk
 - https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { mcpExtensionFactories } from './mcp.mjs';
 import { createCodexFailureTracker } from './codex-failure.mjs';
 import { agentInstructions } from './instructions.mjs';
@@ -75,7 +76,12 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   const privacyHook=loadedExtensions.extensions.find(extension=>extension.path==='<inline:nervlet-credential-privacy>');
   if(!privacyHook?.handlers.get('message_end')?.length)fail('PLUGIN_INIT_FAILED','内置凭据保护未挂载，任务未运行');
   if(loadedExtensions.errors.length)fail('PLUGIN_INIT_FAILED','内置凭据保护组件未正确加载，任务未运行');
-  sessionManager=sdk.SessionManager.continueRecent(config.cwd,piDir);
+  sessionManager=sdk.SessionManager.continueRecent(config.historyCwd??config.cwd,piDir);
+  if(config.historyCwd&&config.historyCwd!==config.cwd){
+    const file=sessionManager.getSessionFile();
+    if(!file||!fs.existsSync(file))fail('HISTORY_INVALID','The existing conversation history could not be found. Reconnect before retrying.');
+    sessionManager=sdk.SessionManager.open(file,piDir,config.cwd);
+  }
   if (config.replaceEntryId) {
     const latest = sessionManager.getBranch().filter(entry => entry.type === 'message' && entry.message?.role === 'user').at(-1);
     if (!latest || latest.id !== config.replaceEntryId) fail('EDIT_CONFLICT', '最后一条消息已变化，请刷新后重试');
