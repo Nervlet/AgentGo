@@ -1,8 +1,5 @@
 import { AgentRuntime } from '../../../core/agent/AgentRuntime';
-import { remoteWorkspaceMessage } from '../../../core/agent/RemoteAgentMessages';
 import { localized } from '../../../shared/i18n/Localization';
-import { SessionWorktreePanel } from './SessionWorktreePanel';
-import { workspacePhase } from '../../../core/agent/AgentWorkspace';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource, AgentHistory, AgentDetail, AgentNavigation, AgentNavigationEntry } from '../../../core/agent/AgentProtocol';
 import { ConversationSessionControl } from './ConversationSessionControl';
@@ -15,14 +12,13 @@ import { activityLabel } from '../model/ConversationSessionPresentation';
 import { TaskAttachment, attachmentTarget } from '../../../core/workspace/TaskAttachment';
 import { ComposerAttachments } from './ComposerAttachments';
 import { common } from '@kit.AbilityKit';
-import { pasteboard } from '@kit.BasicServicesKit';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { WorkspaceRuntime, WorkspaceHandle } from '../../workspace/service/WorkspaceRuntime';
 import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { WorkspaceView } from '../../workspace/service/WorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
+import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { agentSupportsFastMode, agentProviderLabel, AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
@@ -132,7 +128,6 @@ export struct ConversationPane {
   private forkReadingPositions: Map<string, ForkReadingPosition> = new Map<string, ForkReadingPosition>();
   onEnqueue: (mode: 'steer' | 'followUp') => void = () => {};
   onCancelQueued: (requestId: string) => void = () => {};
-  @State private worktreeOpen: boolean = false;
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
   onEdit: (messageId: string) => void = () => {};
@@ -293,7 +288,6 @@ export struct ConversationPane {
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
     if (switched) {
-      this.worktreeOpen = false;
       this.historyEpoch += 1; this.historyLoading = false; this.historyError = ''; this.historyPresentationPending = false;
       this.navigationEpoch += 1; this.navigationEntries = []; this.directoryAnchors = []; this.navigationKey = ''; this.navigationRevision = '';
       this.navigationLoading = false; this.navigationReady = false; this.navigationError = '';
@@ -1152,10 +1146,26 @@ export struct ConversationPane {
       onClose: () => { this.modelPickerOpen = false; } })
   }
 
-  @Builder private edgeNavigation() {
-    // The tool shortcut stays independent of the global project sidebar handle.
-    Row() {
-      Blank().layoutWeight(1).hitTestBehavior(HitTestMode.None)
+  private sessionTitle(): string { this.appLanguageRevision; return taskDisplayTitle(this.task); }
+  private sessionContext(): string {
+    if (isGlobalTask(this.task)) return this.localized($r('app.string.chat_global_chat'));
+    const host = this.host?.name ?? '';
+    const project = this.task.project ?? '';
+    if (host && project) return host + ' · ' + project;
+    return host || project;
+  }
+
+  @Builder private chatHeader() {
+    Row({ space: ComponentMetrics.spaceSm }) {
+      WorkbenchIcon({ name: 'chat', iconSize: 16, strokeWidth: 1.5, color: this.accent })
+      Column({ space: 2 }) {
+        Text(this.sessionTitle()).fontSize(14).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        if (this.sessionContext()) Text(this.sessionContext()).fontSize(12)
+          .fontColor($r('app.color.text_muted')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       if (!this.toolsVisible) {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
@@ -1166,8 +1176,7 @@ export struct ConversationPane {
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.localized($r('app.string.chat_expand_tools')))
           .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
       }
-    }.width('100%').padding({ left: 4, right: 4, top: 4 }).alignItems(VerticalAlign.Top)
-      .hitTestBehavior(HitTestMode.Transparent)
+    }.width('100%').height(ComponentMetrics.touchSize + ComponentMetrics.spaceSm).padding({ left: 12, right: 4 })
   }
 
   @Builder private executionRecords() {
@@ -1257,15 +1266,6 @@ export struct ConversationPane {
     return this.resolvedDirectory || (this.task.directory.startsWith('/') ? this.task.directory : this.localized($r('app.string.chat_directory_available_after_connecting')));
   }
 
-  private async showDirectory(): Promise<void> {
-    const path = this.resolvedDirectory || this.task.directory;
-    try {
-      const result = await this.getUIContext().getPromptAction().showDialog({ title: this.localized($r('app.string.chat_working_directory')), message: path,
-        buttons: [{ text: this.localized($r('app.string.chat_close')), color: this.accent }, { text: this.localized($r('app.string.chat_copy_path')), color: this.accent }] });
-      if (result.index === 1) await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, path));
-    } catch (_) {}
-  }
-
   @Builder private composerContext() {
     ComposerContextPicker({ taskId: this.task.id, hostId: this.task.hostId, hostName: this.host?.name ?? '',
       projectId: this.task.projectId, projectName: this.task.project, directory: this.displayDirectory(),
@@ -1281,30 +1281,8 @@ export struct ConversationPane {
       availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
       onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
       onProject: this.onContextProject, onGlobal: this.onContextGlobal, onNewProject: this.onContextNewProject,
-      onNewHost: this.onContextNewHost, onDirectory: () => this.showDirectory(),
+      onNewHost: this.onContextNewHost,
       onBranches: this.onContextBranches, onBranch: this.onContextBranch })
-
-    if (this.task.workspace) {
-      Button({ type: ButtonType.Normal, stateEffect: false }) {
-        Row({ space: ComponentMetrics.spaceSm }) {
-          WorkbenchIcon({ name: 'git', iconSize: ComponentMetrics.iconInline })
-          Text(workspacePhase(this.task.workspace) + ' · ' + this.task.workspace.targetBranch)
-            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          WorkbenchIcon({ name: 'chevron-right', iconSize: ComponentMetrics.iconInline })
-        }.width('100%')
-      }.id('worktree-status').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-        .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_workspace_settings_label'), remoteWorkspaceMessage(this.task.workspace)))
-        .onClick(() => this.worktreeOpen = true)
-        .bindSheet($$this.worktreeOpen, this.worktreePanel, { height: SheetSize.LARGE, showClose: true,
-          title: { title: this.localized($r('app.string.chat_isolated_worktree')) } })
-    }
-  }
-
-  @Builder private worktreePanel() {
-    SessionWorktreePanel({ taskId: this.task.id, workspace: this.task.workspace, connected: this.agentConnected,
-      running: this.running() || this.agentBusy, configurable: !this.task.messages.length && !(this.task.attachments?.length),
-      onClose: () => this.worktreeOpen = false, onConnect: this.onConnectAgent })
   }
 
   @Builder private composerAttachments() {
@@ -1439,7 +1417,7 @@ export struct ConversationPane {
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 12, color: $r('app.color.text_muted') })
               }.width('100%').height(30).padding({ left: 4, right: 4 })
                 .borderRadius(ComponentMetrics.controlRadius)
-                .backgroundColor(this.modelPickerOpen ? $r('app.color.component_chip') : Color.Transparent)
+                .backgroundColor($r('app.color.component_chip'))
             }.id('composer-account').height(44).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
               .borderRadius(10).enabled(!this.voiceActive())
               .accessibilityText(this.localized($r('app.string.chat_choose_model_label'), this.activeAccountName() ? this.activeAccountName() + ', ' + this.composerModelLabel() : this.localized($r('app.string.chat_not_configured'))))
@@ -1450,17 +1428,17 @@ export struct ConversationPane {
                 radius: 16, targetSpace: 8, autoCancel: true, focusable: true,
                 onStateChange: (event) => { if (!event.isVisible) this.modelPickerOpen = false; } })
           }.layoutWeight(1).justifyContent(FlexAlign.End)
-          if (!this.running()) {
+          if (this.running()) {
+            Button({ type: ButtonType.Normal, stateEffect: false }) {
+              Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
+            }.id('agent-stop').width(44).height(44).padding(0).borderRadius(10).backgroundColor(Color.Transparent)
+              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? this.localized($r('app.string.chat_stop_phone_agent')) : this.localized($r('app.string.chat_stop_current_remote_task'))).onClick(() => this.onStop())
+          } else if (this.voiceActive() || !this.task.draft.trim()) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               WorkbenchIcon({ name: 'mic', iconSize: 19, color: this.voiceActive() ? this.accent : $r('app.color.text_secondary') })
             }.id('composer-voice').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
               .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText(this.voiceActive() ? this.localized($r('app.string.chat_finish_voice_input')) : this.localized($r('app.string.chat_voice_input')))
               .onClick(() => { if (this.voiceActive()) this.onVoiceFinish(); else this.onVoice(); })
-          } else {
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
-            }.id('agent-stop').width(44).height(44).padding(0).borderRadius(10).backgroundColor(Color.Transparent)
-              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? this.localized($r('app.string.chat_stop_phone_agent')) : this.localized($r('app.string.chat_stop_current_remote_task'))).onClick(() => this.onStop())
           }
           Row({ space: 0 }) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
@@ -1521,6 +1499,7 @@ export struct ConversationPane {
 
   build() {
     Column({ space: 0 }) {
+      this.chatHeader()
       Stack({ alignContent: Alignment.TopStart }) {
       Row({ space: 0 }) {
         List({ scroller: this.messageScroller }) {
@@ -1600,8 +1579,6 @@ export struct ConversationPane {
             contextKey: this.task.id + ':' + this.historyWidth + ':' + this.projectsVisible + ':' + this.toolsVisible + ':' + this.navigationRevision,
             onBegin: () => this.beginNavigation(), onCancel: () => this.cancelNavigation(),
             onJump: (id: string) => this.jumpToAnchor(id), onLatest: () => this.returnToLatest() })
-            // The tool shortcut occupies the top 48vp of this edge when closed.
-            .padding({ top: this.toolsVisible ? 0 : 48 })
             .zIndex(2)
         }
       }.width('100%').height('100%').clip(false).alignItems(VerticalAlign.Top)
@@ -1613,7 +1590,6 @@ export struct ConversationPane {
         Column() { this.welcome() }.width('100%').height('100%')
           .justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center).hitTestBehavior(HitTestMode.None)
       }
-      this.edgeNavigation()
       }.width('100%').layoutWeight(1)
       if (this.hasUnseenOutput && !this.followLatest && !this.showNavigator()) {
         Button({ type: ButtonType.Normal }) {

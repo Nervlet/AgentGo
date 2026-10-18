@@ -129,6 +129,7 @@ struct Index {
   @State private recentCollapsed: boolean = false;
   @State private sessionActivities: SessionActivityEntry[] = [];
   @State private pinnedCollapsed: boolean = false;
+  @State private sidebarRowsRevision: number = 0;
   @State private remoteCollapsed: boolean = false;
   @State private globalCollapsed: boolean = false;
   @State private navigationRevealId: string = '';
@@ -973,6 +974,7 @@ struct Index {
   }
 
   private navigationRows(): ProjectNavigationRow[] {
+    this.sidebarRowsRevision;
     return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot());
   }
 
@@ -1015,6 +1017,14 @@ struct Index {
         await ApplicationRuntime.service().execute('pin_session', { sessionId: id, pinned }, '') :
         await ApplicationRuntime.service().execute('archive_session', { sessionId: id, archived: action === 'archive' }, '');
       this.toast(result);
+      // Pinning changes the top-level groups, not just this row's pin icon. Rebuild now and
+      // reveal the pinned section so a new pin cannot appear to have vanished.
+      if (action === 'pin' && pinned === true) {
+        this.pinnedCollapsed = false;
+        try { this.projectNavigationScroller.scrollToIndex(0, false, ScrollAlign.START); } catch (_) {}
+      }
+      this.sidebarRowsRevision += 1;
+      this.saveSoon();
     } catch (error) {
       const message = (error as Error).message || this.localized($r('app.string.app_the_operation_failed_try_again_61'));
       if (action === 'restore') this.archiveError = message;

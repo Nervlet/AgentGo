@@ -10,7 +10,7 @@
     },
     {
       "name": "chat_search_projects",
-      "value": "搜索 Project"
+      "value": "搜索项目"
     },
     {
       "name": "chat_search_git_branches",
@@ -25,16 +25,8 @@
       "value": "手机"
     },
     {
-      "name": "chat_global_chat_no_ssh_host_or_project",
-      "value": "全局会话 · 不绑定 SSH 和项目"
-    },
-    {
       "name": "chat_no_matching_hosts",
       "value": "没有匹配的机器"
-    },
-    {
-      "name": "chat_global_chats_run_on_your_phone_without_a_project_choose_an_ssh_ho",
-      "value": "全局会话在手机执行，不绑定项目。选择 SSH 机器后即可选择 Project。"
     },
     {
       "name": "chat_no_matching_projects",
@@ -53,10 +45,6 @@
       "value": "读取分支…"
     },
     {
-      "name": "chat_remote_branch_create_a_local_tracking_branch",
-      "value": "远程分支 · 创建本地跟踪分支"
-    },
-    {
       "name": "chat_no_matching_branches",
       "value": "没有匹配的分支"
     },
@@ -70,27 +58,11 @@
     },
     {
       "name": "chat_new_project",
-      "value": "新建 Project"
-    },
-    {
-      "name": "chat_view_or_copy_working_directory",
-      "value": "查看或复制工作目录"
-    },
-    {
-      "name": "chat_choose_ssh_host",
-      "value": "选择 SSH 机器"
+      "value": "新建项目"
     },
     {
       "name": "chat_this_chat_manages_the_branch_of_its_isolated_workspace",
       "value": "独立工作区的分支由当前会话管理。"
-    },
-    {
-      "name": "chat_branches_belong_to_the_project_directory_and_are_shared_by_chats_",
-      "value": "分支属于项目目录，同目录的会话会共用。"
-    },
-    {
-      "name": "chat_refresh_branches",
-      "value": "刷新分支"
     },
     {
       "name": "chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir",
@@ -589,10 +561,6 @@
       "value": "复制路径"
     },
     {
-      "name": "chat_isolated_worktree",
-      "value": "独立 Worktree"
-    },
-    {
       "name": "chat_cancel_voice_input_and_restore_the_previous_draft",
       "value": "取消语音输入，恢复录音前的草稿"
     },
@@ -861,96 +829,16 @@
       "value": "上传中…"
     },
     {
-      "name": "chat_could_not_load_file_preview",
-      "value": "未能读取文件预览"
-    },
-    {
-      "name": "chat_ignore_rules_changed_refresh_the_file_preview_first",
-      "value": "忽略规则已修改，请先刷新文件预览"
-    },
-    {
       "name": "chat_create_an_isolated_directory_so_multiple_chats_can_edit_the_same_",
       "value": "为这次任务创建独立目录，多个会话可以同时修改同一项目。工作区从当前提交创建，未提交的修改不会复制。"
-    },
-    {
-      "name": "chat_this_chat_already_has_messages_or_attachments_create_a_worktree_i",
-      "value": "此会话已有消息或附件，请在新的空白会话中创建 Worktree。"
-    },
-    {
-      "name": "chat_no_branch_selected",
-      "value": "尚未选择分支"
     },
     {
       "name": "chat_connect_to_configure",
       "value": "连接远端后设置"
     },
     {
-      "name": "chat_a_task_is_running_change_settings_or_revert_the_merge_after_it_fi",
-      "value": "任务运行中。结束后可修改设置或撤销合入。"
-    },
-    {
-      "name": "chat_merge_automatically_after_task_completion",
-      "value": "任务完成后自动合入"
-    },
-    {
       "name": "chat_merge_into_the_target_branch_after_validation_conflicts_are_resol",
       "value": "通过验证后合入目标分支；冲突先尝试自动修复，需要你决定时保留成果。不会自动推送。"
-    },
-    {
-      "name": "chat_save_settings",
-      "value": "保存设置"
-    },
-    {
-      "name": "chat_create_isolated_worktree",
-      "value": "创建独立 Worktree"
-    },
-    {
-      "name": "chat_create_an_initial_commit_and_choose_a_target_branch_first",
-      "value": "请先在项目中建立首次提交并选择目标分支。"
-    },
-    {
-      "name": "chat_git_is_not_enabled_in_this_directory_review_files_and_ignore_rule",
-      "value": "当前目录尚未启用 Git。先查看文件和忽略规则，再确认首次提交。"
-    },
-    {
-      "name": "chat_refresh_file_preview",
-      "value": "刷新文件预览"
-    },
-    {
-      "name": "chat_review_files_for_git_setup",
-      "value": "查看启用 Git 的文件"
-    },
-    {
-      "name": "chat_ignore_rules_gitignore",
-      "value": "忽略规则（.gitignore）"
-    },
-    {
-      "name": "chat_confirm_to_create_a_git_repository_and_commit_selected_files_and_",
-      "value": "确认后将创建 Git 仓库，提交选中的文件和上述忽略规则。"
-    },
-    {
-      "name": "chat_enable_git_and_create_initial_commit",
-      "value": "确认启用 Git 并首次提交"
-    },
-    {
-      "name": "chat_confirm_merge",
-      "value": "确认合入"
-    },
-    {
-      "name": "chat_validate_again_and_merge",
-      "value": "重新验证并合入"
-    },
-    {
-      "name": "chat_reverting_creates_a_new_commit_and_validates_it_preserving_later_",
-      "value": "撤销会创建新的提交并重新验证，保留目标分支后续的修改。"
-    },
-    {
-      "name": "chat_revert_last_merge",
-      "value": "撤销上次合入"
-    },
-    {
-      "name": "chat_refresh_status",
-      "value": "刷新状态"
     },
     {
       "name": "chat_swipe_horizontally",
@@ -1869,10 +1757,6 @@
       "value": "发送方式：%1$s"
     },
     {
-      "name": "chat_workspace_settings_label",
-      "value": "%1$s，查看工作区设置"
-    },
-    {
       "name": "chat_choose_model_label",
       "value": "选择模型：%1$s"
     },
@@ -1909,18 +1793,6 @@
       "value": "查看本轮文件差异：%1$s"
     },
     {
-      "name": "chat_initial_commit_selection",
-      "value": "选择首次提交的文件（%1$d/%2$d）"
-    },
-    {
-      "name": "chat_merge_dirty",
-      "value": "目标目录有未提交修改，合入时会等待。"
-    },
-    {
-      "name": "chat_merge_target_description",
-      "value": "合入目标：%1$s。%2$s"
-    },
-    {
       "name": "chat_cache_write_count",
       "value": "缓存写入 %1$s"
     },
@@ -1938,7 +1810,7 @@
     },
     {
       "name": "chat_choose_project_label",
-      "value": "选择 Project：%1$s，%2$s"
+      "value": "选择项目：%1$s，%2$s"
     },
     {
       "name": "chat_choose_branch_label",

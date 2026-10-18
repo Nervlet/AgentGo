@@ -25,16 +25,8 @@
       "value": "Phone"
     },
     {
-      "name": "chat_global_chat_no_ssh_host_or_project",
-      "value": "Global chat · No SSH host or project"
-    },
-    {
       "name": "chat_no_matching_hosts",
       "value": "No matching hosts"
-    },
-    {
-      "name": "chat_global_chats_run_on_your_phone_without_a_project_choose_an_ssh_ho",
-      "value": "Global chats run on your phone without a project. Choose an SSH host to select a project."
     },
     {
       "name": "chat_no_matching_projects",
@@ -53,10 +45,6 @@
       "value": "Loading branches…"
     },
     {
-      "name": "chat_remote_branch_create_a_local_tracking_branch",
-      "value": "Remote branch · Create a local tracking branch"
-    },
-    {
       "name": "chat_no_matching_branches",
       "value": "No matching branches"
     },
@@ -73,24 +61,8 @@
       "value": "New project"
     },
     {
-      "name": "chat_view_or_copy_working_directory",
-      "value": "View or copy working directory"
-    },
-    {
-      "name": "chat_choose_ssh_host",
-      "value": "Choose SSH host"
-    },
-    {
       "name": "chat_this_chat_manages_the_branch_of_its_isolated_workspace",
       "value": "This chat manages the branch of its isolated workspace."
-    },
-    {
-      "name": "chat_branches_belong_to_the_project_directory_and_are_shared_by_chats_",
-      "value": "Branches belong to the project directory and are shared by chats using it."
-    },
-    {
-      "name": "chat_refresh_branches",
-      "value": "Refresh branches"
     },
     {
       "name": "chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir",
@@ -589,10 +561,6 @@
       "value": "Copy path"
     },
     {
-      "name": "chat_isolated_worktree",
-      "value": "Isolated worktree"
-    },
-    {
       "name": "chat_cancel_voice_input_and_restore_the_previous_draft",
       "value": "Cancel voice input and restore the previous draft"
     },
@@ -861,96 +829,16 @@
       "value": "Uploading…"
     },
     {
-      "name": "chat_could_not_load_file_preview",
-      "value": "Could not load file preview"
-    },
-    {
-      "name": "chat_ignore_rules_changed_refresh_the_file_preview_first",
-      "value": "Ignore rules changed. Refresh the file preview first"
-    },
-    {
       "name": "chat_create_an_isolated_directory_so_multiple_chats_can_edit_the_same_",
       "value": "Create an isolated directory so multiple chats can edit the same project. It starts from the current commit and does not include uncommitted changes."
-    },
-    {
-      "name": "chat_this_chat_already_has_messages_or_attachments_create_a_worktree_i",
-      "value": "This chat already has messages or attachments. Create a worktree in a new, empty chat."
-    },
-    {
-      "name": "chat_no_branch_selected",
-      "value": "No branch selected"
     },
     {
       "name": "chat_connect_to_configure",
       "value": "Connect to configure"
     },
     {
-      "name": "chat_a_task_is_running_change_settings_or_revert_the_merge_after_it_fi",
-      "value": "A task is running. Change settings or revert the merge after it finishes."
-    },
-    {
-      "name": "chat_merge_automatically_after_task_completion",
-      "value": "Merge automatically after task completion"
-    },
-    {
       "name": "chat_merge_into_the_target_branch_after_validation_conflicts_are_resol",
       "value": "Merge into the target branch after validation. Conflicts are resolved automatically when possible; results are preserved when your input is needed. No automatic push."
-    },
-    {
-      "name": "chat_save_settings",
-      "value": "Save settings"
-    },
-    {
-      "name": "chat_create_isolated_worktree",
-      "value": "Create isolated worktree"
-    },
-    {
-      "name": "chat_create_an_initial_commit_and_choose_a_target_branch_first",
-      "value": "Create an initial commit and choose a target branch first."
-    },
-    {
-      "name": "chat_git_is_not_enabled_in_this_directory_review_files_and_ignore_rule",
-      "value": "Git is not enabled in this directory. Review files and ignore rules before confirming the initial commit."
-    },
-    {
-      "name": "chat_refresh_file_preview",
-      "value": "Refresh file preview"
-    },
-    {
-      "name": "chat_review_files_for_git_setup",
-      "value": "Review files for Git setup"
-    },
-    {
-      "name": "chat_ignore_rules_gitignore",
-      "value": "Ignore rules (.gitignore)"
-    },
-    {
-      "name": "chat_confirm_to_create_a_git_repository_and_commit_selected_files_and_",
-      "value": "Confirm to create a Git repository and commit selected files and the ignore rules above."
-    },
-    {
-      "name": "chat_enable_git_and_create_initial_commit",
-      "value": "Enable Git and create initial commit"
-    },
-    {
-      "name": "chat_confirm_merge",
-      "value": "Confirm merge"
-    },
-    {
-      "name": "chat_validate_again_and_merge",
-      "value": "Validate again and merge"
-    },
-    {
-      "name": "chat_reverting_creates_a_new_commit_and_validates_it_preserving_later_",
-      "value": "Reverting creates a new commit and validates it, preserving later changes on the target branch."
-    },
-    {
-      "name": "chat_revert_last_merge",
-      "value": "Revert last merge"
-    },
-    {
-      "name": "chat_refresh_status",
-      "value": "Refresh status"
     },
     {
       "name": "chat_swipe_horizontally",
@@ -1869,10 +1757,6 @@
       "value": "Send mode: %1$s"
     },
     {
-      "name": "chat_workspace_settings_label",
-      "value": "%1$s, view workspace settings"
-    },
-    {
       "name": "chat_choose_model_label",
       "value": "Choose model: %1$s"
     },
@@ -1907,18 +1791,6 @@
     {
       "name": "chat_file_diff_path",
       "value": "View this turn's file diff: %1$s"
-    },
-    {
-      "name": "chat_initial_commit_selection",
-      "value": "Select files for initial commit (%1$d/%2$d)"
-    },
-    {
-      "name": "chat_merge_dirty",
-      "value": "The target has uncommitted changes; merging will wait."
-    },
-    {
-      "name": "chat_merge_target_description",
-      "value": "Merge target: %1$s. %2$s"
     },
     {
       "name": "chat_cache_write_count",

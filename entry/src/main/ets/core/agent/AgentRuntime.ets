@@ -933,10 +933,9 @@ export class AgentRuntime {
     } finally { if (session.generation === generation) { session.busy = false; this.publish(session); } }
   }
   async compact(taskId: string): Promise<void> { return this.controlRun(taskId, 'compact'); }
-  async workspaceAction(taskId: string, kind: 'integrate' | 'revert'): Promise<void> { return this.controlRun(taskId, kind); }
-  private async controlRun(taskId: string, kind: 'compact' | 'integrate' | 'revert' | 'continue' | 'retry'): Promise<void> {
+  private async controlRun(taskId: string, kind: 'compact' | 'continue' | 'retry'): Promise<void> {
     const recovery = kind === 'continue' || kind === 'retry';
-    const session = this.session(taskId); this.requireCapability(session, recovery ? 'runs.recover' : kind === 'compact' ? 'session.compact' : 'workspace.worktree');
+    const session = this.session(taskId); this.requireCapability(session, recovery ? 'runs.recover' : 'session.compact');
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_compact_context_after_the_current_task_finishes_220')));
     session.busy = true; this.setError(session, ''); this.publish(session);
     const generation = session.generation; const rpc = session.rpc!;

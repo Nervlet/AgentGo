@@ -9,6 +9,8 @@ import { GitBranchChoice, GitBranchChoices } from '../../workspace/service/Works
 @Component
 export struct ComposerContextPicker {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  @StorageProp('appAccentColor') private accent: string = '#4B78E6';
+  @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
     return localized(resource, ...args);
@@ -39,7 +41,6 @@ export struct ComposerContextPicker {
   onGlobal: (taskId: string) => void = () => {};
   onNewProject: (taskId: string, hostId: string) => void = () => {};
   onNewHost: () => void = () => {};
-  onDirectory: () => void = () => {};
   onBranches: (taskId: string) => Promise<GitBranchChoices> = async () => ({ currentRef: '', head: '', branches: [] });
   onBranch: (taskId: string, ref: string, currentRef: string, head: string) => Promise<void> = async () => {};
   @State private menu: string = '';
@@ -58,9 +59,21 @@ export struct ComposerContextPicker {
   private taskChanged(): void { this.worktreeRequest++; this.worktreeChanging = false; this.worktreeError = ''; this.close(); this.switching = false; this.choices = { currentRef: '', head: '', branches: [] }; }
   private visibilityChanged(): void { if (!this.visible) this.close(); }
   private close(): void { this.menu = ''; this.query = ''; this.error = ''; this.loading = false; this.request++; }
+  private toast(message: string): void {
+    try { this.getUIContext().getPromptAction().showToast({ message, duration: 2000 }); } catch (_) {}
+  }
   private open(kind: string): void {
     if (this.switching || this.changing || this.worktreeChanging) return;
     if (this.menu === kind) { this.close(); return; }
+    if (!this.selectionEnabled) {
+      this.toast(this.localized($r('app.string.chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir')));
+      return;
+    }
+    if (kind === 'branch' && this.worktree) {
+      this.toast(this.localized($r('app.string.chat_this_chat_manages_the_branch_of_its_isolated_workspace')));
+      return;
+    }
+    if (kind === 'project' && !this.hostId) { this.open('machine'); return; }
     this.onBeforeOpen(); this.request++; this.menu = kind; this.query = ''; this.error = ''; this.loading = false;
     this.browsingHostId = this.hostId;
     this.scroller.scrollTo({ xOffset: 0, yOffset: 0 });
@@ -79,8 +92,18 @@ export struct ComposerContextPicker {
   }
   private matchingBranches(): GitBranchChoice[] { return this.choices.branches.filter((branch: GitBranchChoice) => this.matches(branch.name)); }
   private hostLabel(): string { return this.hosts.find((host: HostProfile) => host.id === this.browsingHostId)?.name ?? this.hostName; }
-  private menuWidth(): number { return Math.max(180, Math.min(360, this.availableWidth - 12)); }
+  private menuWidth(): number { return Math.max(200, Math.min(320, this.availableWidth - 12)); }
   private listHeight(): number { return Math.max(88, Math.min(280, this.availableHeight * 0.42)); }
+  private searchNeeded(): boolean {
+    if (this.menu === 'machine') return this.hosts.length + 1 > 6;
+    if (this.menu === 'project') return this.projects.length > 6;
+    return this.choices.branches.length > 8;
+  }
+  private showSearch(): boolean { return this.searchNeeded() || !!this.query; }
+  private searchPlaceholder(): Resource {
+    return this.menu === 'machine' ? $r('app.string.chat_search_ssh_hosts')
+      : this.menu === 'project' ? $r('app.string.chat_search_projects') : $r('app.string.chat_search_git_branches');
+  }
   private async loadBranches(): Promise<void> {
     const taskId = this.taskId, request = ++this.request;
     this.loading = true; this.error = ''; this.choices = { currentRef: '', head: '', branches: [] };
@@ -106,54 +129,64 @@ export struct ComposerContextPicker {
 
   @Builder private option(icon: string, title: string, subtitle: string, selected: boolean, enabled: boolean, action: () => void) {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
-      Row({ space: 9 }) {
-        WorkbenchIcon({ name: icon, iconSize: 17, strokeWidth: 1.4 })
-        Column({ space: 3 }) {
-          Text(title).fontSize(13).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+      Row({ space: 10 }) {
+        Stack() {
+          WorkbenchIcon({ name: icon, iconSize: 16, strokeWidth: 1.4,
+            color: selected ? this.accent : $r('app.color.text_secondary') })
+        }.width(28).height(28).borderRadius(8)
+          .backgroundColor(selected ? this.accentBackground : $r('app.color.component_inset'))
+        Column({ space: 2 }) {
+          Text(title).fontSize(13).fontWeight(selected ? FontWeight.Medium : FontWeight.Regular)
+            .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
           if (subtitle) Text(subtitle).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER).width('100%')
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        if (selected) WorkbenchIcon({ name: 'check', iconSize: 16, strokeWidth: 1.4 })
+        if (selected) WorkbenchIcon({ name: 'check', iconSize: 16, strokeWidth: 1.5, color: this.accent })
       }.width('100%')
-    }.width('100%').height(subtitle ? 54 : 44).padding({ left: 10, right: 10 }).borderRadius(12)
-      .backgroundColor(selected ? $r('app.color.component_highlight') : Color.Transparent)
-      .enabled(enabled).accessibilityText(title + (subtitle ? ', ' + subtitle : '') + (selected ? this.localized($r('app.string.chat_selected')) : ''))
+    }.width('100%').height(subtitle ? 50 : 44).padding({ left: 8, right: 10 }).borderRadius(10)
+      .backgroundColor(selected ? this.accentBackground : Color.Transparent)
+      .enabled(enabled).opacity(enabled ? 1 : 0.45)
+      .accessibilityText(title + (subtitle ? ', ' + subtitle : '') + (selected ? this.localized($r('app.string.chat_selected')) : ''))
       .onClick(action)
   }
-  @Builder private hint(text: string) {
-    Text(text).fontSize(12).lineHeight(18).fontColor($r('app.color.text_muted')).width('100%').padding(10)
+  @Builder private hint(text: string, error: boolean = false) {
+    Text(text).fontSize(11).lineHeight(16).fontColor(error ? $r('app.color.error_color') : $r('app.color.text_muted'))
+      .width('100%').padding({ left: 10, right: 10, top: 8, bottom: 8 })
   }
   @Builder private menuBody() {
-    Column({ space: 4 }) {
-      if (this.menu === 'project' && this.browsingHostId) {
-        Text(this.hostLabel() + ' · Project').fontSize(11).fontColor($r('app.color.text_muted'))
-          .width('100%').padding({ left: 10, right: 10, top: 6 }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+    Column({ space: 0 }) {
+      if (this.showSearch()) {
+        Row({ space: 7 }) {
+          WorkbenchIcon({ name: 'search', iconSize: 16, strokeWidth: 1.4, color: $r('app.color.text_muted') })
+          TextInput({ text: this.query, placeholder: this.localized(this.searchPlaceholder()) })
+            .layoutWeight(1).height(36).padding({ left: 0, right: 0 }).fontSize(13).fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_muted')).backgroundColor(Color.Transparent)
+            .enabled(!this.switching).onChange((value: string) => this.query = value)
+        }.width('100%').height(40).padding({ left: 8, right: 8 }).borderRadius(8)
+          .backgroundColor($r('app.color.component_inset')).margin({ bottom: 4 })
       }
-      Row({ space: 8 }) {
-        WorkbenchIcon({ name: 'search', iconSize: 17, strokeWidth: 1.4 })
-        TextInput({ text: this.query, placeholder: this.menu === 'machine' ? this.localized($r('app.string.chat_search_ssh_hosts')) : this.menu === 'project' ? this.localized($r('app.string.chat_search_projects')) : this.localized($r('app.string.chat_search_git_branches')) })
-          .layoutWeight(1).height(44).padding({ left: 0, right: 0 }).fontSize(13).fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.text_muted')).backgroundColor(Color.Transparent)
-          .enabled(!this.switching).onChange((value: string) => this.query = value)
-      }.width('100%').padding({ left: 10, right: 10 })
-      Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ bottom: 3 })
       Scroll(this.scroller) {
         Column({ space: 2 }) {
           if (this.menu === 'machine') {
             ForEach(this.matchingHosts(), (host: HostProfile) => {
-              this.option('server', host.name, host.username + '@' + host.hostname, host.id === this.hostId && !this.globalSession,
-                this.selectionEnabled, () => this.browse(host.id))
+              this.option('server', host.name, this.hosts.length > 1 ? host.username + '@' + host.hostname : '',
+                host.id === this.hostId && !this.globalSession, this.selectionEnabled, () => this.browse(host.id))
             }, (host: HostProfile) => host.id)
-            if (this.matches(this.localized($r('app.string.chat_phone_global_chat')))) this.option('phone', this.localized($r('app.string.chat_phone')), this.localized($r('app.string.chat_global_chat_no_ssh_host_or_project')), this.globalSession,
-              this.selectionEnabled, () => { this.close(); this.onGlobal(this.taskId); })
-            if (!this.matchingHosts().length && !this.matches(this.localized($r('app.string.chat_phone_global_chat')))) this.hint(this.localized($r('app.string.chat_no_matching_hosts')))
+            if (this.matches(this.localized($r('app.string.chat_phone_global_chat')))) {
+              this.option('phone', this.localized($r('app.string.chat_phone')), '', this.globalSession,
+                this.selectionEnabled, () => { this.close(); this.onGlobal(this.taskId); })
+            }
+            if (!this.matchingHosts().length && !this.matches(this.localized($r('app.string.chat_phone_global_chat')))) {
+              this.hint(this.localized($r('app.string.chat_no_matching_hosts')))
+            }
           } else if (this.menu === 'project') {
             ForEach(this.matchingProjects(), (project: ProjectProfile) => {
-              this.option('folder', project.name, project.id === this.projectId ? this.directory : project.locations[0].directory,
-                project.id === this.projectId, this.selectionEnabled, () => { this.close(); this.onProject(this.taskId, project.id); })
+              this.option('folder', project.name, '', project.id === this.projectId, this.selectionEnabled,
+                () => { this.close(); this.onProject(this.taskId, project.id); })
             }, (project: ProjectProfile) => project.id)
-            if (!this.browsingHostId) this.hint(this.localized($r('app.string.chat_global_chats_run_on_your_phone_without_a_project_choose_an_ssh_ho')))
-            else if (!this.matchingProjects().length) this.hint(this.query ? this.localized($r('app.string.chat_no_matching_projects')) : this.localized($r('app.string.chat_no_projects_on_this_host_yet')))
+            if (!this.matchingProjects().length) {
+              this.hint(this.query ? this.localized($r('app.string.chat_no_matching_projects')) : this.localized($r('app.string.chat_no_projects_on_this_host_yet')))
+            }
           } else if (this.menu === 'branch') {
             if (this.loading || this.switching) {
               Row({ space: 8 }) {
@@ -162,36 +195,29 @@ export struct ComposerContextPicker {
               }.width('100%').height(52).justifyContent(FlexAlign.Center)
             } else {
               ForEach(this.matchingBranches(), (branch: GitBranchChoice) => {
-                this.option('git', branch.name, branch.remote ? this.localized($r('app.string.chat_remote_branch_create_a_local_tracking_branch')) : '', branch.ref === this.choices.currentRef,
+                this.option('git', branch.name, '', branch.ref === this.choices.currentRef,
                   this.selectionEnabled && !this.worktree, () => this.selectBranch(branch))
               }, (branch: GitBranchChoice) => branch.ref)
-              if (!this.error && !this.matchingBranches().length) this.hint(this.query ? this.localized($r('app.string.chat_no_matching_branches')) : this.localized($r('app.string.chat_create_an_initial_commit_to_switch_branches')))
+              if (!this.error && !this.matchingBranches().length) {
+                this.hint(this.query ? this.localized($r('app.string.chat_no_matching_branches')) : this.localized($r('app.string.chat_create_an_initial_commit_to_switch_branches')))
+              }
             }
-            if (this.error) this.hint(this.error)
           }
         }.width('100%')
       }.width('100%').constraintSize({ maxHeight: this.listHeight() }).scrollBar(BarState.Auto)
-      Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ top: 3 })
       if (this.menu === 'machine' && this.selectionEnabled) {
-        this.option('plus', this.localized($r('app.string.chat_add_ssh_host')), '', false, true, () => { this.close(); this.onNewHost(); })
-      } else if (this.menu === 'project') {
-        if (this.selectionEnabled && this.browsingHostId) this.option('plus', this.localized($r('app.string.chat_new_project')), '', false, true,
+        Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ top: 4, bottom: 4 })
+        this.option('plus', this.localized($r('app.string.chat_add_ssh_host')), '', false, true,
+          () => { this.close(); this.onNewHost(); })
+      } else if (this.menu === 'project' && this.selectionEnabled && this.browsingHostId) {
+        Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ top: 4, bottom: 4 })
+        this.option('plus', this.localized($r('app.string.chat_new_project')), '', false, true,
           () => { const hostId = this.browsingHostId; this.close(); this.onNewProject(this.taskId, hostId); })
-        if (this.projectId && this.browsingHostId === this.hostId) this.option('copy', this.localized($r('app.string.chat_view_or_copy_working_directory')), this.directory, false, true,
-          () => { this.close(); this.onDirectory(); })
-        if (!this.browsingHostId && this.selectionEnabled) this.option('server', this.localized($r('app.string.chat_choose_ssh_host')), '', false, true, () => this.open('machine'))
-      } else if (this.menu === 'branch') {
-        Row({ space: 4 }) {
-          Text(this.worktree ? this.localized($r('app.string.chat_this_chat_manages_the_branch_of_its_isolated_workspace')) : this.localized($r('app.string.chat_branches_belong_to_the_project_directory_and_are_shared_by_chats_'))).fontSize(11).lineHeight(16).fontColor($r('app.color.text_muted')).layoutWeight(1)
-          Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'refresh', iconSize: 16, strokeWidth: 1.4 }) }
-            .width(44).height(44).padding(0).backgroundColor(Color.Transparent).enabled(!this.loading && !this.switching)
-            .accessibilityText(this.localized($r('app.string.chat_refresh_branches'))).onClick(() => this.loadBranches())
-        }.width('100%').padding({ left: 10 })
       }
-      if (!this.selectionEnabled && !this.changing) this.hint(this.localized($r('app.string.chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir')))
-    }.width('100%').padding(6).borderRadius(18).backgroundColor($r('app.color.component_surface'))
+      if (this.error) this.hint(this.error, true)
+    }.width('100%').padding(6).borderRadius(14).backgroundColor($r('app.color.component_surface'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
-      .shadow({ radius: 16, color: $r('app.color.component_shadow'), offsetY: 4 })
+      .shadow({ radius: 14, color: $r('app.color.component_shadow'), offsetY: 3 })
   }
   private pillIcon(kind: string): string {
     return kind === 'machine' ? (this.globalSession ? 'phone' : 'server') : kind === 'project' ? (this.globalSession ? 'chat' : 'folder') : 'git';
@@ -228,12 +254,14 @@ export struct ComposerContextPicker {
       WorkbenchIcon({ name: this.pillIcon(kind), iconSize: 14, strokeWidth: 1.4 })
       Text(this.pillLabel(kind)).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        .constraintSize({ maxWidth: Math.max(24, this.pillMaxWidth(kind) - 33) })
     }.constraintSize({ maxWidth: this.pillMaxWidth(kind) }).height(30).padding({ left: 7, right: 7 }).borderRadius(15)
       .backgroundColor(this.menu === kind ? $r('app.color.component_highlight') : Color.Transparent)
+      .opacity(this.selectionEnabled ? 1 : 0.6)
   }
   build() {
     Column({ space: 4 }) {
-      Row({ space: 2 }) {
+      Row({ space: 6 }) {
         Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('machine') }
           .id('composer-machine').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('machine') }).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText(this.localized($r('app.string.chat_choose_host_label'), this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName)).enabled(!this.changing).onClick(() => this.open('machine'))
@@ -255,15 +283,18 @@ export struct ComposerContextPicker {
                   .focusable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
               }
               Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-            }.width('100%').padding({ left: 7, right: 7 }).hitTestBehavior(HitTestMode.None)
-          }.id('composer-worktree').width(104).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.height(30).padding({ left: 7, right: 7 }).borderRadius(15)
+              .backgroundColor(this.worktree ? this.accentBackground : Color.Transparent)
+              .hitTestBehavior(HitTestMode.None)
+          }.id('composer-worktree').height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
+            .constraintSize({ minWidth: 44, maxWidth: 160 })
             .accessibilityText(this.worktree ? this.localized($r('app.string.chat_disable_worktree')) : this.localized($r('app.string.chat_enable_worktree')))
             .enabled(this.canToggleWorktree()).onClick(() => this.toggleWorktree())
         }
       }.id('composer-context').width('100%').height(44)
         .bindPopup(this.menu !== '', { builder: this.menuBody, placement: Placement.TopLeft, width: this.menuWidth(),
-          popupColor: Color.Transparent, enableArrow: false, radius: 18, targetSpace: 4, autoCancel: true, focusable: true,
+          popupColor: Color.Transparent, enableArrow: false, radius: 14, targetSpace: 4, autoCancel: true, focusable: true,
           onStateChange: (event) => { if (!event.isVisible) this.close(); } })
       if (this.worktreeError) {
         Text(this.worktreeError).id('composer-worktree-error').fontSize(ComponentMetrics.typeCaption)

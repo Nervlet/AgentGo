@@ -26,6 +26,7 @@ export struct ConversationMessage {
   @Prop editEnabled: boolean = false;
   onEdit: () => void = () => {};
   @State private copied: boolean = false;
+  @State private hovered: boolean = false;
   onFork: () => void = () => {};
   onFeedback: (target: FeedbackTarget) => void = () => {};
   @Prop taskId: string = '';
@@ -86,21 +87,22 @@ export struct ConversationMessage {
       Row() {
         Column({ space: 2 }) {
           Column({ space: 0 }) {
-            if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(14).lineHeight(20)
+            if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).fontSize(14).lineHeight(20)
+              .constraintSize({ maxWidth: '100%' })
               .fontColor($r('app.color.text_primary')).copyOption(CopyOptions.InApp)
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
             if (this.message.attachments.length > 0) this.attachments()
-          }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, top: 8, bottom: 8 })
+          }.constraintSize({ maxWidth: '100%' }).alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, top: 8, bottom: 8 })
             .borderRadius(12).backgroundColor($r('app.color.subtle_background'))
           Row({ space: 2 }) {
+            Blank()
             if (this.message.time) {
               Text(this.message.time).fontSize(11).fontColor($r('app.color.text_muted')).margin({ right: 6 })
             }
-            Blank()
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
                 WorkbenchIcon({ name: this.copied ? 'check' : 'copy', iconSize: 13, color: $r('app.color.text_muted') })
-                Text(this.copied ? this.localized($r('app.string.chat_copied')) : this.localized($r('app.string.chat_copy'))).fontSize(12).fontColor($r('app.color.text_muted'))
+                if (this.hovered) Text(this.copied ? this.localized($r('app.string.chat_copied')) : this.localized($r('app.string.chat_copy'))).fontSize(12).fontColor($r('app.color.text_muted'))
               }
             }.id('message-copy-' + this.message.id).height(32).constraintSize({ minWidth: 44 })
               .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
@@ -117,7 +119,7 @@ export struct ConversationMessage {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
                 WorkbenchIcon({ name: 'fork', iconSize: 14, color: $r('app.color.text_secondary') })
-                Text($r('app.string.chat_fork_chat')).fontSize(12).fontColor($r('app.color.text_secondary'))
+                if (this.hovered) Text($r('app.string.chat_fork_chat')).fontSize(12).fontColor($r('app.color.text_secondary'))
               }
             }.id('message-fork-' + this.message.id).height(32).constraintSize({ minWidth: 44 })
               .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
@@ -126,7 +128,8 @@ export struct ConversationMessage {
               .accessibilityText(this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')))
               .onClick(() => { if (this.forkEnabled) this.onFork(); })
           }.width('100%').height(32).padding({ left: 4 })
-        }.width('96%').alignItems(HorizontalAlign.Start).padding({ bottom: 6 })
+        }.width('86%').constraintSize({ maxWidth: 760 }).alignItems(HorizontalAlign.End).padding({ bottom: 6 })
+          .onHover((isHover: boolean) => { this.hovered = isHover; })
       }.width('100%').justifyContent(FlexAlign.End)
     } else if (this.message.role === 'system') {
       Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))

@@ -39,6 +39,11 @@ export struct ConversationSessionControl {
     return value === undefined ? '—' : String(Math.round(value));
   }
   private available(): boolean { return contextPercent(this.usage) !== undefined; }
+  /** A rounded 0% is noise; keep the ring quiet until the label is meaningful. */
+  private showPercent(): boolean {
+    const value = contextPercent(this.usage);
+    return value !== undefined && Math.round(value) > 0;
+  }
   private usageHint(): string {
     if (this.available()) return this.localized($r('app.string.chat_context_estimate_from_the_model_s_latest_response'));
     if (!this.connected) return this.localized($r('app.string.chat_connect_to_sync_context_usage'));
@@ -138,10 +143,12 @@ export struct ConversationSessionControl {
       Stack() {
         Progress({ value: contextProgress(this.usage), total: 100, type: ProgressType.Ring })
           .color(this.accent).backgroundColor($r('app.color.divider_color')).style({ strokeWidth: 1.5, enableSmoothEffect: false })
-          .width(28).height(28).accessibilityLevel('no')
-        Text(contextLabel(this.usage)).fontSize('10vp').minFontSize('8vp').maxFontSize('10vp')
-          .width(24).textAlign(TextAlign.Center).fontWeight(FontWeight.Medium)
-          .fontColor(this.available() ? $r('app.color.text_secondary') : $r('app.color.text_muted')).maxLines(1)
+          .width(28).height(28).opacity(this.showPercent() ? 1 : 0.45).accessibilityLevel('no')
+        if (this.showPercent()) {
+          Text(contextLabel(this.usage)).fontSize('10vp').minFontSize('8vp').maxFontSize('10vp')
+            .width(24).textAlign(TextAlign.Center).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_secondary')).maxLines(1)
+        }
       }.width(28).height(28)
     }.id('session-status').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
       .accessibilityText(this.available() ? this.localized($r('app.string.chat_context_usage_label'), contextLabel(this.usage)) : this.localized($r('app.string.chat_context_details_label'), this.usageHint()))
