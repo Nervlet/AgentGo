@@ -30,6 +30,7 @@ function sharedComposition(trace={}) {
   './AppZoomRuntime':{AppZoomRuntime:{percent:()=>100,save(){}}},
   './WorkbenchHistory':{WorkbenchHistory:{}},
   '../features/chat/service/AttachmentFiles':{AttachmentFiles:class{}},
+  '../core/workspace/TaskAttachment':{attachmentTarget:()=> 'target', LOCAL_ATTACHMENT_TARGET:'local'},
   '../features/terminal/service/TerminalViewStateStore':{TerminalViewStateStore:{remove(){}}},
   '../features/workspace/service/WorkspaceService':{WorkspaceService:class {
    constructor(connection,directory){trace.workspaceService={connection,directory};trace.fileCalls=[];}

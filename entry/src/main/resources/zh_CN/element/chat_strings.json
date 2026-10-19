@@ -409,6 +409,10 @@
       "value": "照片与图片"
     },
     {
+      "name": "chat_stage_for_local_agent",
+      "value": "暂存到手机工作区"
+    },
+    {
       "name": "chat_analyze_with_a_vision_model",
       "value": "交给视觉模型识别"
     },

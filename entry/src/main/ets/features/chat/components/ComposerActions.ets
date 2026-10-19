@@ -14,6 +14,8 @@ export struct ComposerActions {
 
   @Prop @Watch('onTaskChanged') taskId: string = '';
   @Prop actionsEnabled: boolean = true;
+  @Prop localSession: boolean = false;
+  @Prop showResources: boolean = true;
   @Prop availableWidth: number = 340;
   @Prop availableHeight: number = 700;
   @State private menuOpen: boolean = false;
@@ -76,10 +78,14 @@ export struct ComposerActions {
   }
   @Builder private menu() {
     Column({ space: 2 }) {
-      this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')), this.localized($r('app.string.chat_analyze_with_a_vision_model')), () => this.onAddImages())
-      this.menuItem('file', this.localized($r('app.string.chat_upload_file')), this.localized($r('app.string.chat_documents_code_and_other_files')), () => this.onAddFiles())
-      Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ left: 8, right: 8, top: 3, bottom: 3 })
-      this.menuItem('command', this.localized($r('app.string.chat_skills_and_commands')), this.localized($r('app.string.chat_from_the_current_host_and_project')), () => this.openResources())
+      this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')),
+        this.localized(this.localSession ? $r('app.string.chat_stage_for_local_agent') : $r('app.string.chat_analyze_with_a_vision_model')), () => this.onAddImages())
+      this.menuItem('file', this.localized($r('app.string.chat_upload_file')),
+        this.localized(this.localSession ? $r('app.string.chat_stage_for_local_agent') : $r('app.string.chat_documents_code_and_other_files')), () => this.onAddFiles())
+      if (this.showResources) {
+        Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ left: 8, right: 8, top: 3, bottom: 3 })
+        this.menuItem('command', this.localized($r('app.string.chat_skills_and_commands')), this.localized($r('app.string.chat_from_the_current_host_and_project')), () => this.openResources())
+      }
     }.width('100%').padding(5).borderRadius(ComponentMetrics.popupRadius).backgroundColor($r('app.color.component_surface'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
       .shadow({ radius: 20, color: $r('app.color.component_shadow'), offsetY: 6 })

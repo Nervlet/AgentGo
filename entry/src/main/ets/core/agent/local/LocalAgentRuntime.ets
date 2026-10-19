@@ -9,6 +9,7 @@ import { resolveInstructionsTarget } from '../../instructions/MachineInstruction
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { TaskSession, isGlobalTask } from '../../workspace/WorkbenchModels';
+import { attachmentPrompt, LOCAL_ATTACHMENT_TARGET } from '../../workspace/TaskAttachment';
 import { AgentView, AgentViewListener } from '../AgentRuntime';
 import { AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentModelThinkingLevel } from '../AgentAccount';
 import { AgentAccountRuntime } from '../AgentAccountRuntime';
@@ -411,7 +412,7 @@ export class LocalAgentRuntime {
     this.cancelTitle(task.id);
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
     if (task.archived || task.deletion || !this.foreground) throw new Error(localized($r('app.string.agent_open_an_unarchived_global_session_in_the_foreground_393')));
-    const prompt = recovery ? '' : task.draft.trim(); if (!recovery && !prompt) return;
+    const prompt = recovery ? '' : attachmentPrompt(task.draft, task.attachments ?? [], LOCAL_ATTACHMENT_TARGET); if (!recovery && !prompt) return;
     const recoveryRevision = recovery ? session.snapshot.history?.revision : undefined;
     if (recovery && (!recoveryRevision || !['failed', 'interrupted'].includes(session.snapshot.status))) throw new Error(localized($r('app.string.agent_no_interrupted_task_is_available_to_continue_189')));
     if (prompt.length > 128000) throw new Error(localized($r('app.string.agent_message_is_too_long_split_it_into_smaller_messages_394')));

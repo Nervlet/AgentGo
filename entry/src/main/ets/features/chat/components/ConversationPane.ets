@@ -9,7 +9,7 @@ import { ComposerContextPicker } from './ComposerContextPicker';
 import { GitBranchChoices } from '../../workspace/service/WorkspaceService';
 import { insertResourceCommand } from '../model/ConversationResources';
 import { activityLabel } from '../model/ConversationSessionPresentation';
-import { TaskAttachment, attachmentTarget } from '../../../core/workspace/TaskAttachment';
+import { TaskAttachment, LOCAL_ATTACHMENT_TARGET, attachmentTarget } from '../../../core/workspace/TaskAttachment';
 import { ComposerAttachments } from './ComposerAttachments';
 import { common } from '@kit.AbilityKit';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
@@ -1004,7 +1004,7 @@ export struct ConversationPane {
   private canSend(): boolean {
     return !this.voiceActive() && this.agentConnected && !this.agentBusy && !this.contextChanging && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&
       this.activity?.type !== 'compacting' && !this.composerComposing && this.modelAvailable() &&
-      !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== attachmentTarget(this.host!, this.task.directory)) &&
+      !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== this.attachmentTargetForTask()) &&
       (this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0);
   }
   private send(): void {
@@ -1285,8 +1285,12 @@ export struct ConversationPane {
       onBranches: this.onContextBranches, onBranch: this.onContextBranch })
   }
 
+  private attachmentTargetForTask(): string {
+    return this.globalSession() ? LOCAL_ATTACHMENT_TARGET : (this.host ? attachmentTarget(this.host, this.task.directory) : '');
+  }
+
   @Builder private composerAttachments() {
-    ComposerAttachments({ files: this.task.attachments ?? [], target: this.host ? attachmentTarget(this.host, this.task.directory) : '',
+    ComposerAttachments({ files: this.task.attachments ?? [], target: this.attachmentTargetForTask(),
       onRemove: this.onRemoveAttachment, onRetry: this.onRetryAttachment })
   }
 
@@ -1389,7 +1393,7 @@ export struct ConversationPane {
         }, (taskId: string) => taskId)
         Row({ space: 0 }) {
           ForEach([this.task.id], (taskId: string) => {
-            if (!this.globalSession()) ComposerActions({ taskId, actionsEnabled: !this.voiceActive() && !this.attachmentsBusy && !this.host?.removed && !(this.inForkPreview() && this.agentBusy),
+            ComposerActions({ taskId, localSession: this.globalSession(), showResources: !this.globalSession(), actionsEnabled: !this.voiceActive() && !this.attachmentsBusy && !this.host?.removed && !(this.inForkPreview() && this.agentBusy),
               availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
               onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
               onAddFiles: () => this.onAddAttachments(), onAddImages: () => this.onAddImages(),

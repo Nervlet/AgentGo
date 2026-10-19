@@ -305,6 +305,10 @@
       "value": "Workbench is not ready"
     },
     {
+      "name": "application_upload_requires_ssh_session",
+      "value": "Choose an unarchived SSH project session for this upload."
+    },
+    {
       "name": "application_chat_does_not_exist_or_is_archived",
       "value": "Chat does not exist or is archived"
     },

@@ -219,6 +219,7 @@ function harness(connectedForSends = false) {
     '../core/application/PluginService': { PluginService: { setHosts() {} } },
     '../core/agent/local/LocalModelPolicy': { supportsLocalProvider: provider => !['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'].includes(provider) },
     '../features/chat/service/AttachmentFiles': { AttachmentFiles: class { async remove() {} } },
+    '../core/files/LocalFilesRuntime': { LocalFilesRuntime: { configure() {}, store: () => ({ importFile: async () => '/workspace/attachments/test' }) } },
     '../core/workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     '../features/workspace/service/WorkspaceRuntime': { WorkspaceRuntime: { dispose() {}, back: () => false, hasFileEdits: () => behavior.fileEdits === true,
       open: (...args) => { assert.ok(behavior.workspaceHandle, 'Configure a workspace handle for this operation'); calls.workspaceOpen = args; return behavior.workspaceHandle; },

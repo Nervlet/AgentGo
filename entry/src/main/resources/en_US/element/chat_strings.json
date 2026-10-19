@@ -409,6 +409,10 @@
       "value": "Photos and images"
     },
     {
+      "name": "chat_stage_for_local_agent",
+      "value": "Stage in the phone workspace"
+    },
+    {
       "name": "chat_analyze_with_a_vision_model",
       "value": "Analyze with a vision model"
     },

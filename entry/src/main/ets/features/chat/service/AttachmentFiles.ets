@@ -21,6 +21,7 @@ export class AttachmentFiles {
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error(localized($r('app.string.chat_invalid_attachment_id')));
     return this.context.filesDir + '/chat-attachments/' + id;
   }
+  cachedPath(id: string): string { return this.path(id); }
 
   async select(remaining: number): Promise<string[]> {
     if (remaining <= 0) throw new Error(localized($r('app.string.chat_you_can_attach_up_to_10_files_per_message')));
@@ -38,6 +39,20 @@ export class AttachmentFiles {
     const id = util.generateRandomUUID();
     const name = new fileUri.FileUri(uri).name.replace(/[\x00-\x1f/\\]/g, '_').slice(0, 180) || localized($r('app.string.chat_attachment'));
     const source = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+    try { return await this.copySource(source, id, name, target, imageOnly); }
+    finally { await fileIo.close(source); }
+  }
+
+  /** Import a native file (for example /workspace/attachments/x.png) with the same binary checks. */
+  async prepareLocal(sourcePath: string, target: string, name?: string, imageOnly: boolean = false): Promise<TaskAttachment> {
+    const id = util.generateRandomUUID();
+    const sourceName = (name || sourcePath.slice(sourcePath.lastIndexOf('/') + 1)).replace(/[\x00-\x1f/\\]/g, '_').slice(0, 180) || localized($r('app.string.chat_attachment'));
+    const source = await fileIo.open(sourcePath, fileIo.OpenMode.READ_ONLY);
+    try { return await this.copySource(source, id, sourceName, target, imageOnly); }
+    finally { await fileIo.close(source); }
+  }
+
+  private async copySource(source: fileIo.File, id: string, name: string, target: string, imageOnly: boolean): Promise<TaskAttachment> {
     try {
       const stat = await fileIo.stat(source.fd);
       if (!stat.isFile()) throw new Error(localized($r('app.string.chat_choose_a_file')));
@@ -57,7 +72,6 @@ export class AttachmentFiles {
       return { id, name, size: stat.size, status: 'uploading', transferred: 0, remotePath: '', target, error: '',
         mimeType: mimeType || undefined, localPath: mimeType ? this.path(id) : undefined };
     } catch (error) { await this.remove(id); throw error as Error; }
-    finally { await fileIo.close(source); }
   }
 
   connection(host: HostProfile): SshCommandSession {

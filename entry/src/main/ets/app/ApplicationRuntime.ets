@@ -4,7 +4,7 @@ import { ApplicationForks } from '../core/application/ApplicationForks';
 import { ApplicationHosts } from '../core/application/ApplicationHosts';
 import { ApplicationManagement } from '../core/application/ApplicationManagement';
 import { ApplicationSessions } from '../core/application/ApplicationSessions';
-import { ApplicationWorkspace, ApplicationWorkspaceFilesPort } from '../core/application/ApplicationWorkspace';
+import { ApplicationUploadResult, ApplicationWorkspace, ApplicationWorkspaceFilesPort } from '../core/application/ApplicationWorkspace';
 import { ApplicationConfiguration } from '../core/application/ApplicationConfiguration';
 import { findCapabilityDefinition } from '../core/application/CapabilityDefinitions';
 import { SshKeyService } from '../core/credentials/SshKeyService';
@@ -14,6 +14,7 @@ import { WorkbenchHistory } from './WorkbenchHistory';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
 import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
 import { LocalFilesRuntime } from '../core/files/LocalFilesRuntime';
+import { attachmentTarget } from '../core/workspace/TaskAttachment';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { DeviceMcpRuntime } from '../core/mcp/DeviceMcpRuntime';
 import { McpService } from '../core/mcp/McpService';
@@ -204,6 +205,15 @@ export class ApplicationRuntime {
         return handle;
       },
       releaseTerminal: (id): void => TerminalViewStateStore.remove(id),
+      uploadFile: async (task, host, sourcePath, name) => {
+        const source = LocalFilesRuntime.store().nativePath(sourcePath);
+        const file = await attachments.prepareLocal(source, attachmentTarget(host, task.directory), name);
+        try {
+          const remotePath = await attachments.upload(attachments.connection(host), file, () => {}, () => false);
+          const result: ApplicationUploadResult = { path: remotePath, name: file.name, size: file.size };
+          return result;
+        } finally { await attachments.remove(file.id); }
+      },
       beforeInput: (id): void => { if (forks.busy(id)) throw new Error(localized($r('app.string.app_a_branch_operation_is_in_progress_try_again_later_9'))); } });
     ApplicationConfiguration.configure({ vault: CredentialRuntime.vault(), accounts: AgentAccountRuntime.store(), hosts: () => state.snapshot().hosts,
       detachCredential: (id) => hosts.detachCredential(id), newCredentialId: () => CredentialRuntime.newId(),

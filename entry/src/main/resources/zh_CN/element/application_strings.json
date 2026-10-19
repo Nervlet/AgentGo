@@ -305,6 +305,10 @@
       "value": "工作台尚未就绪"
     },
     {
+      "name": "application_upload_requires_ssh_session",
+      "value": "请选择一个未归档的 SSH 项目会话再上传。"
+    },
+    {
       "name": "application_chat_does_not_exist_or_is_archived",
       "value": "会话不存在或已归档"
     },

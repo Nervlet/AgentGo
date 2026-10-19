@@ -16,9 +16,10 @@ import { supportsLocalProvider } from '../core/agent/local/LocalModelPolicy';
 import { isGlobalTask } from '../core/workspace/WorkbenchModels';
 import { AppBrand } from '../shared/components/AppBrand';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
-import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, MAX_IMAGE_TOTAL_SIZE, attachmentTarget, attachmentDraftFromPrompt, attachmentsFromHistoryImages } from '../core/workspace/TaskAttachment';
+import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, MAX_IMAGE_TOTAL_SIZE, LOCAL_ATTACHMENT_TARGET, attachmentTarget, attachmentDraftFromPrompt, attachmentsFromHistoryImages } from '../core/workspace/TaskAttachment';
 import { SshCommandSession } from '../core/ssh/SshCommandSession';
 import { WorkspaceRuntime } from '../features/workspace/service/WorkspaceRuntime';
+import { LocalFilesRuntime } from '../core/files/LocalFilesRuntime';
 import { GitBranchChoices } from '../features/workspace/service/WorkspaceService';
 import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
 import { NavigationGuardBar } from '../shared/components/NavigationGuardBar';
@@ -1191,18 +1192,24 @@ struct Index {
 
   private async addAttachments(imagesOnly: boolean = false): Promise<void> {
     if (this.forkBusy || this.attachmentBusy || this.attachmentPicking) return;
-    const original = this.task(); const host = this.host();
-    if (!original || !host || host.removed) return;
+    const original = this.task(); const host = this.host(); const local = !!original && isGlobalTask(original);
+    if (!original || (!local && (!host || host.removed))) return;
     const files = this.attachmentFiles(); const epoch = this.attachmentEpoch;
     this.attachmentPicking = true;
     const prepared: TaskAttachment[] = [];
     try {
       const remaining = MAX_ATTACHMENTS - (original.attachments?.length ?? 0);
       const uris = imagesOnly ? await files.selectImages(remaining) : await files.select(remaining);
+      const target = local ? LOCAL_ATTACHMENT_TARGET : attachmentTarget(host!, original.directory);
       for (const uri of uris) {
         if (epoch !== this.attachmentEpoch) break;
         try {
-          const file = await files.prepare(uri, attachmentTarget(host, original.directory), imagesOnly);
+          const file = await files.prepare(uri, target, imagesOnly);
+          if (local) {
+            // The local agent reads /workspace; keep an absolute workspace copy instead of SFTP.
+            file.remotePath = await LocalFilesRuntime.store().importFile(files.cachedPath(file.id), '/workspace/attachments', file.name);
+            file.target = target; file.status = 'ready'; file.transferred = file.size; file.error = '';
+          }
           const current = this.tasks.find((task: TaskSession) => task.id === original.id);
           if (epoch !== this.attachmentEpoch || !current || current.hostId !== original.hostId || current.directory !== original.directory) {
             await files.remove(file.id); continue;
@@ -1217,7 +1224,7 @@ struct Index {
       }
     } catch (error) { this.toast((error as Error).message); }
     finally { this.attachmentPicking = false; }
-    if (prepared.length && epoch === this.attachmentEpoch) await this.uploadAttachments(original, host, prepared);
+    if (prepared.length && epoch === this.attachmentEpoch && !local) await this.uploadAttachments(original, host!, prepared);
   }
 
   private async loadResources(): Promise<AgentResource[]> {

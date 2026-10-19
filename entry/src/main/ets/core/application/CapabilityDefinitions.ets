@@ -3716,6 +3716,41 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
     "handler": "workspace"
   },
   {
+    "name": "upload_workspace_file",
+    "description": "Upload a user-authorized binary or image file from the phone /workspace into a known SSH project session's private attachment staging area. sourcePath must be an absolute /workspace path. The native attachment transfer enforces size and filename limits and returns the remote absolute path for a command or delegated session. Never target global sessions and never guess session IDs.",
+    "scope": "session",
+    "readOnly": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sourcePath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Absolute phone workspace path, for example /workspace/attachments/image.png."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Optional remote file name. Defaults to the source basename."
+        }
+      },
+      "required": [
+        "sessionId",
+        "sourcePath"
+      ],
+      "additionalProperties": false
+    },
+    "group": "files",
+    "handler": "workspace"
+  },
+  {
     "name": "read_workspace_git_status",
     "description": "Read Git status from a known phone or SSH session working directory using native Git. Return staged, working, untracked, and actual workspace state without Git mutations. Never guess session IDs. For phone sessions, Git runs in local Linux in the directory selected in the shared workspace file browser; install git in the terminal if needed.",
     "scope": "session",

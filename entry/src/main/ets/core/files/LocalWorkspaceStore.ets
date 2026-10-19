@@ -77,6 +77,7 @@ export class LocalWorkspaceStore {
     if (content.includes('\u0000')) throw new Error(localized($r('app.string.workspace_this_file_contains_binary_content_you_can_export')));
     return { path, content, revision: await this.digest(bytes), exists: true };
   }
+  nativePath(input: string): string { return this.native(localWorkspacePath(input)); }
   read(path: string): Promise<LocalFileDocument> { return this.serial((): Promise<LocalFileDocument> => this.readNow(path)); }
   preview(path: string): Promise<LocalFilePreview> {
     return this.serial(async (): Promise<LocalFilePreview> => {
@@ -213,6 +214,26 @@ export class LocalWorkspaceStore {
         finally { fileIo.closeSync(source); if (fileIo.accessSync(temp)) fileIo.unlinkSync(temp); }
       }
       return imported;
+    });
+  }
+  async importFile(sourcePath: string, directory: string = '/workspace/attachments', name?: string): Promise<string> {
+    const path = localWorkspacePath(directory);
+    return this.serial(async (): Promise<string> => {
+      const parent = this.native(path, true);
+      if (!fileIo.accessSync(parent)) fileIo.mkdirSync(parent);
+      const parentStat = fileIo.lstatSync(parent);
+      if (!parentStat.isDirectory() || parentStat.isSymbolicLink()) throw new Error(localized($r('app.string.workspace_this_path_is_not_a_folder')));
+      const base = (name || sourcePath.slice(sourcePath.lastIndexOf('/') + 1)).replace(/[\x00-\x1f/\\]/g, '_').slice(0, 180) || 'attachment';
+      let destination = localChild(path, base), suffix = 1;
+      while (fileIo.listFileSync(parent).includes(destination.slice(destination.lastIndexOf('/') + 1))) destination = localChild(path, '(' + suffix++ + ') ' + base);
+      const source = fileIo.openSync(sourcePath, fileIo.OpenMode.READ_ONLY), temp = this.stage(parent);
+      try {
+        const stat = fileIo.statSync(source.fd);
+        if (!stat.isFile() || stat.size > LOCAL_IMPORT_LIMIT) throw new Error(localized($r('app.string.workspace_1_s_only_regular_files_up_to_50'), base));
+        await fileIo.copyFile(source.fd, temp);
+        if (fileIo.statSync(temp).size !== stat.size) throw new Error(localized($r('app.string.workspace_1_s_import_incomplete'), base));
+        fileIo.renameSync(temp, this.native(destination, true)); this.changed(); return destination;
+      } finally { fileIo.closeSync(source); if (fileIo.accessSync(temp)) fileIo.unlinkSync(temp); }
     });
   }
   async exportFile(input: string): Promise<boolean> {

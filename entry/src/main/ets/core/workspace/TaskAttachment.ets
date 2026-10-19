@@ -71,6 +71,8 @@ function attachmentReference(file: TaskAttachment): string {
   return JSON.stringify({ name: file.name, path: file.remotePath });
 }
 
+export const LOCAL_ATTACHMENT_TARGET: string = 'local';
+
 export function attachmentTarget(host: HostProfile, directory: string): string {
   return JSON.stringify([host.id, host.hostname.trim().toLowerCase(), host.port, host.username, directory]);
 }

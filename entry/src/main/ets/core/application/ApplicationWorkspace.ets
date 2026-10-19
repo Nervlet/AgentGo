@@ -13,12 +13,14 @@ import { GitBranchChoices, WorkspaceContext } from '../workspace/WorkspaceBranch
 
 export interface ApplicationWorkspaceArgs {
   sessionId?: string; terminalId?: string; input?: string; offset?: number; limit?: number;
-  ruleId?: string; name?: string; hostId?: string; direction?: string; bindAddress?: string;
+  ruleId?: string; name?: string; sourcePath?: string; hostId?: string; direction?: string; bindAddress?: string;
   listenPort?: number; targetHost?: string; targetPort?: number; expectedRevision?: string;
   ref?: string; currentRef?: string; head?: string;
   path?: string; editable?: boolean; revision?: string; text?: string; standardSaveAccepted?: boolean;
   scope?: string; previousPath?: string; commitHash?: string; parentHash?: string;
 }
+export interface ApplicationUploadResult { path: string; name: string; size: number; }
+
 export interface ApplicationWorkspaceContext {
   snapshot: () => PersistedWorkbench;
   commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>;
@@ -27,6 +29,7 @@ export interface ApplicationWorkspaceContext {
   files: (location: TaskSession | ProjectWorkspace, host: HostProfile | undefined) => ApplicationWorkspaceFilesPort;
   beforeInput: (sessionId: string) => void;
   releaseTerminal: (terminalId: string) => void;
+  uploadFile?: (task: TaskSession, host: HostProfile, sourcePath: string, name?: string) => Promise<ApplicationUploadResult>;
 }
 export interface ApplicationWorkspaceController {
   branches: () => Promise<GitBranchChoices>;
@@ -286,6 +289,17 @@ export class ApplicationWorkspace {
     this.commitHash(commitHash); this.commitHash(parentHash, true);
     const port = this.files(sessionId); return this.readFiles(sessionId, port, false, () => port.commitFiles(commitHash, parentHash));
   }
+  async uploadFile(sessionId: string, sourcePath: string, name?: string): Promise<string> {
+    this.ready();
+    const task = this.task(sessionId); this.context.beforeInput(sessionId);
+    if (!task.hostId || task.archived || task.forkDraft || (task.forkOrigin && !task.forkOrigin.contextReady))
+      throw new Error(localized($r('app.string.application_upload_requires_ssh_session')));
+    if (!this.context.uploadFile) throw new Error(localized($r('app.string.application_upload_requires_ssh_session')));
+    const host = this.workspaceHost(task.hostId);
+    if (!host) throw new Error(localized($r('app.string.application_upload_requires_ssh_session')));
+    const result = await this.context.uploadFile(task, host, sourcePath, name);
+    return JSON.stringify({ sessionId, path: result.path, name: result.name, size: result.size });
+  }
   async execute(name: string, args: ApplicationWorkspaceArgs): Promise<string> {
     try { return await this.dispatch(name, args); }
     catch (error) {
@@ -299,6 +313,7 @@ export class ApplicationWorkspace {
     if (name === 'list_workspace_files') return this.listFiles(args.sessionId!, args.path ?? '', args.limit ?? 500);
     if (name === 'read_workspace_file') return this.readFile(args.sessionId!, args.path!, args.editable ?? false);
     if (name === 'write_workspace_file') return this.writeFile(args.sessionId!, args.path!, args.revision!, args.text!, args.standardSaveAccepted ?? false);
+    if (name === 'upload_workspace_file') return this.uploadFile(args.sessionId!, args.sourcePath!, args.name);
     if (name === 'read_workspace_git_status') return this.gitStatus(args.sessionId!);
     if (name === 'read_workspace_git_history') return this.gitHistory(args.sessionId!, args.limit ?? 80, args.ref ?? '', args.offset ?? 0, args.expectedRevision);
     if (name === 'read_workspace_git_diff') return this.gitDiff(args.sessionId!, args.path!, args.scope ?? 'working', args.previousPath ?? '', args.commitHash ?? '', args.parentHash ?? '');
