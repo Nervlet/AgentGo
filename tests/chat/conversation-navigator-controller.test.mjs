@@ -1186,7 +1186,7 @@ test('opening process details stays at the reading position and disclosure survi
     { id: 'p', role: 'assistant', text: '', time: '', content: [{ type: 'toolCall', toolCallId: 't', toolName: 'read', status: 'running' }] }];
   next.status = 'running'; h.open(next); h.flush(); h.calls.scroll.length = 0;
   const process = h.pane.displayedMessages[1];
-  assert.equal(process.expanded, true); h.pane.toggleProcess(process); h.pane.toggleProcess(process); h.flush();
+  assert.equal(process.expanded, false); h.pane.toggleProcess(process); h.flush();
   assert.equal(process.expanded, true); assert.equal(h.pane.followLatest, false); assert.deepEqual(h.calls.scroll, []);
   h.pane.task.messages[1].content[0].output = 'updated output'; h.pane.onTaskChanged();
   h.pane.historyWidth = 350; h.pane.onTaskChanged(); h.flush();
@@ -1322,7 +1322,7 @@ test('context and queued send controls retain 44vp hit targets in narrow and lar
   p.accounts=[{id:'a',provider:'deepseek'}]; p.activeModelName=()=> 'DeepSeek V4 Flash';
   for(const status of ['idle','running']) for(const fontSize of [14,20]) for(const width of [280,320,390,500,800]) {
     p.task.status=status; p.appearance.fontSize=fontSize; p.historyWidth=width;
-    const actions=44*4+(p.queueControls()?44+(p.queueSendLabelVisible()?20:0):0);
+    const actions=44*4+(p.queueControls()?44:0);
     assert.ok(p.modelPillWidth()>=44); assert.ok(p.modelPillWidth()+actions+16<=width,
       status+' '+fontSize+' '+width+' must keep controls separate');
   }
@@ -1473,12 +1473,15 @@ test('model selector sizes to content and hides effort before truncating the mod
 });
 
 
-test('live process opens once in the main list, survives folding, and collapses all details on completion', () => {
+test('live process starts folded, survives folding after manual expansion, and collapses all details on completion', () => {
   const h = harness(), source = { ...diffTask('live-tools', 20), status: 'running' };
   h.open(source); h.flush();
   let process = h.pane.displayedMessages.find(m => m.kind === 'process');
+  assert.equal(process.expanded, false);
+  assert.ok(!mainRows(h).some(row => row.kind === 'content' && row.content?.type === 'toolCall'), 'tool headers stay folded');
+  h.pane.toggleProcess(process); h.flush();
   assert.equal(process.expanded, true);
-  assert.equal(h.pane.listData.totalCount(), 22, 'collapsed tool headers belong to the main virtualized list');
+  assert.ok(mainRows(h).some(row => row.kind === 'content' && row.content?.type === 'toolCall'));
   process.items[0].expanded = true; h.pane.contentDisclosureChanged();
   for (const width of [280, 940, 320]) { h.pane.historyWidth = width; h.pane.viewportSizeChanged({width,height:600}); h.pane.onTaskChanged(); h.flush(); }
   assert.equal(process.expanded, true); assert.equal(process.items[0].expanded, true);
@@ -1512,15 +1515,19 @@ function finishNarration(source, status = 'completed') {
 }
 const mainRows = h => Array.from({ length: h.pane.listData.totalCount() }, (_, i) => h.pane.listData.getData(i));
 
-test('live stage text stays visible through folding and task switches while tool and thinking disclosure stays independent', () => {
+test('live process starts folded while manual expansion keeps stage and tool disclosure through folding and task switches', () => {
   const h = harness(), source = narrationTask();
   h.open(source); h.flush();
   let process = h.pane.displayedMessages[1];
+  assert.equal(process.expanded, false);
   assert.equal(process.items.at(-1).text, '10 streams still fail at 23 seconds.');
-  assert.ok(mainRows(h).some(row => row.kind === 'markdown' && row.content.text === process.items.at(-1).text));
+  assert.ok(!mainRows(h).some(row => row.kind === 'markdown' && row.content.text === process.items.at(-1).text));
+  h.pane.toggleProcess(process); h.flush();
+  assert.equal(process.expanded, true);
   const tool = process.items.find(block => block.type === 'toolCall');
   tool.expanded = true; h.pane.contentDisclosureChanged();
   const textRow = mainRows(h).find(row => row.kind === 'markdown' && row.content.id === process.items.at(-1).id);
+  assert.ok(textRow);
   for (const width of [280, 940, 320]) {
     h.pane.historyWidth = width; h.pane.viewportSizeChanged({ width, height: 600 }); h.pane.onTaskChanged(); h.flush();
     assert.equal(mainRows(h).find(row => row.id === textRow.id), textRow);
@@ -1537,8 +1544,8 @@ test('completion folds only after the whole run ends, never after an individual 
   const h = harness(), source = narrationTask('envelope');
   h.open(source); h.flush(); const process = h.pane.displayedMessages[1];
   source.messages.at(-1).status = 'completed';
-  h.open(source); h.flush(); assert.equal(process.running, true); assert.equal(process.expanded, true);
-  assert.ok(mainRows(h).some(row => row.kind === 'markdown' && row.content.text === source.messages.at(-1).text));
+  h.open(source); h.flush(); assert.equal(process.running, true); assert.equal(process.expanded, false);
+  assert.ok(!mainRows(h).some(row => row.kind === 'markdown' && row.content.text === source.messages.at(-1).text));
   h.pane.jumpToLatest(); h.flush(); h.open(finishNarration(source)); h.flush();
   assert.equal(process.running, false); assert.equal(process.expanded, false);
   assert.deepEqual(mainRows(h).filter(row => row.kind === 'markdown').map(row => row.content.text), ['Final result']);
@@ -1548,6 +1555,7 @@ test('reading progress defers automatic completion collapse until returning to l
   const h = harness(), source = narrationTask('reading-progress');
   h.open(source); h.flush();
   const process = h.pane.displayedMessages[1];
+  h.pane.toggleProcess(process); h.flush();
   const row = mainRows(h).find(row => row.kind === 'markdown');
   const index = h.pane.listData.indexOf(row.id);
   readHistory(h, index * (400 / 3) + 21); h.calls.scroll.length = 0;
@@ -1564,7 +1572,9 @@ test('reading progress defers automatic completion collapse until returning to l
 
 test('selecting live text keeps the copy menu and process intact when the final answer arrives', () => {
   const h = harness(), source = narrationTask('select-progress');
-  h.open(source); h.flush(); const process = h.pane.displayedMessages[1], dismissed = h.calls.dismiss;
+  h.open(source); h.flush(); const process = h.pane.displayedMessages[1];
+  h.pane.toggleProcess(process); h.flush();
+  const dismissed = h.calls.dismiss;
   h.calls.selecting = true; h.calls.scroll.length = 0;
   h.open(finishNarration(source)); h.flush();
   assert.equal(process.expanded, true); assert.equal(h.calls.selecting, true); assert.equal(h.calls.dismiss, dismissed);
@@ -1576,7 +1586,9 @@ test('selecting live text keeps the copy menu and process intact when the final 
 test('a manual completed-process disclosure cancels any deferred automatic collapse', () => {
   const h = harness(), source = narrationTask('manual-progress');
   h.open(source); h.flush();
-  const process = h.pane.displayedMessages[1], row = mainRows(h).find(row => row.kind === 'markdown');
+  const process = h.pane.displayedMessages[1];
+  h.pane.toggleProcess(process); h.flush();
+  const row = mainRows(h).find(row => row.kind === 'markdown');
   readHistory(h, h.pane.listData.indexOf(row.id) * (400 / 3) + 21);
   const done = finishNarration(source); h.open(done); h.flush(); assert.equal(process.expanded, true);
   h.pane.toggleProcess(process); h.pane.toggleProcess(process);
@@ -1590,22 +1602,25 @@ test('a stopped run between committed messages uses the recovery signal rather t
   h.open(source); h.flush(); const process = h.pane.displayedMessages[1];
   const before = JSON.stringify(source.messages);
   h.pane.interrupted = true; h.open({ ...source, status: 'idle' }); h.flush();
-  assert.equal(process.status, 'interrupted'); assert.equal(process.expanded, true); assert.match(process.summary, /已中断/);
+  assert.equal(process.status, 'interrupted'); assert.equal(process.expanded, false); assert.match(process.summary, /已中断/);
+  assert.ok(!mainRows(h).some(row => row.kind === 'markdown' && row.content.text === 'Work is still in progress.'));
+  h.pane.toggleProcess(process); h.flush();
   assert.ok(mainRows(h).some(row => row.kind === 'markdown' && row.content.text === 'Work is still in progress.'));
   assert.equal(h.pane.displayedMessages.at(-1).status, 'interrupted');
   assert.equal(h.pane.recoveryMessageId(), source.messages[1].id);
   assert.equal(JSON.stringify(source.messages), before, 'the display override must not rewrite native completed messages');
 });
 
-test('a late interruption prop corrects automatic collapse but never overrides a manual collapse', () => {
+test('a late interruption keeps the process folded and manual disclosure still works', () => {
   for (const manual of [false, true]) {
     const h = harness(), source = { ...diffTask('late-stop-' + manual, 3), status: 'running' };
     h.open(source); h.flush(); const process = h.pane.displayedMessages[1];
     h.open({ ...source, status: 'idle' }); h.flush(); assert.equal(process.expanded, false);
     if (manual) { h.pane.toggleProcess(process); h.pane.toggleProcess(process); }
     h.pane.interrupted = true; h.pane.onRecoveryChanged(); h.flush();
-    assert.equal(process.status, 'interrupted'); assert.equal(process.expanded, !manual);
+    assert.equal(process.status, 'interrupted'); assert.equal(process.expanded, false);
     assert.match(process.summary, /已中断/);
+    h.pane.toggleProcess(process); h.flush(); assert.equal(process.expanded, true);
   }
 });
 
@@ -1615,26 +1630,49 @@ test('failed and interrupted turns retain progress, errors and recovery instead 
     h.open(source); h.flush(); const process = h.pane.displayedMessages[1];
     if (status === 'interrupted') h.pane.interrupted = true;
     const stopped = finishNarration(source, status); h.open(stopped); h.flush();
-    assert.equal(process.status, status); assert.equal(process.expanded, true);
+    assert.equal(process.status, status); assert.equal(process.expanded, false);
+    assert.ok(!mainRows(h).some(row => row.kind === 'markdown' && row.content.text === '10 streams still fail at 23 seconds.'));
+    h.pane.toggleProcess(process); h.flush();
     assert.ok(mainRows(h).some(row => row.kind === 'markdown' && row.content.text === '10 streams still fail at 23 seconds.'));
     if (status === 'failed') assert.ok(mainRows(h).some(row => row.kind === 'error' && row.text === 'Network failure'));
     else assert.equal(h.pane.recoveryMessageId(), stopped.messages.at(-1).id);
     h.pane.toggleProcess(process); h.open(stopped); h.flush(); assert.equal(process.expanded, false);
-    // A fresh authoritative snapshot also exposes the last failed turn without replaying the task.
+    // A fresh authoritative snapshot also exposes the last failed turn after manual expansion.
     const restored = harness(); restored.open(stopped); restored.flush();
-    assert.equal(restored.pane.displayedMessages[1].expanded, true);
+    assert.equal(restored.pane.displayedMessages[1].expanded, false);
+    restored.pane.toggleProcess(restored.pane.displayedMessages[1]); restored.flush();
+    assert.ok(restored.pane.listData.totalCount() > 1);
   }
 });
 
 test('a process finished in another session collapses on return while fork previews do not end the live phase', () => {
   const h=harness(), source={...diffTask('away-tools',4),status:'running'};
   h.open(source);h.flush();let process=h.pane.displayedMessages[1];
-  h.pane.toggleProcess(process);
   h.open({...source,forkDraft:{messageId:'away-tools-user',sourceLabel:'Original',originalDraft:''}});h.flush();
   h.open(source);h.flush();assert.equal(h.pane.displayedMessages[1].expanded,false);
   h.pane.toggleProcess(h.pane.displayedMessages[1]);
   h.open(task('other',1));h.flush();h.open({...source,status:'failed'});h.flush();
   assert.equal(h.pane.displayedMessages[1].expanded,false);
+});
+
+test('a continued turn hides earlier failed attempts and keeps the newest run', () => {
+  const h = harness(), source = task('continued-runs', 0);
+  source.status = 'idle';
+  source.messages = [
+    { id: 'continued-user', role: 'user', text: 'Deploy', time: '' },
+    { id: 'continued-1', role: 'assistant', runId: 'run-1', status: 'failed', error: 'Network failure', text: 'first attempt',
+      content: [{ type: 'text', text: 'first attempt' }] },
+    { id: 'continued-2', role: 'assistant', runId: 'run-2', status: 'failed', error: 'Network failure', text: 'second attempt',
+      content: [{ type: 'text', text: 'second attempt' }] },
+    { id: 'continued-3', role: 'assistant', runId: 'run-3', status: 'failed', error: 'Network failure', text: 'latest attempt',
+      content: [{ type: 'text', text: 'latest attempt' }] }
+  ];
+  h.open(source); h.flush();
+  const text = h.pane.displayedMessages.map(message => message.text).join('\n');
+  assert.ok(!text.includes('first attempt'));
+  assert.ok(!text.includes('second attempt'));
+  assert.ok(text.includes('latest attempt'));
+  assert.equal(h.pane.displayedMessages.filter(message => message.role === 'user').length, 1);
 });
 
 test('all changed files expand independently and clicks route the saved turn without scrolling into tool logs', async () => {

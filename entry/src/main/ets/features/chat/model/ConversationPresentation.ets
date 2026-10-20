@@ -152,6 +152,33 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   }
 }
 
+/** A continued turn keeps only its newest run; earlier failed or interrupted runs are retry debris. */
+function collapseSupersededFailures(result: ConversationDisplayMessage[]): void {
+  const failed = (message: ConversationDisplayMessage): boolean =>
+    message.runId !== undefined && (message.kind === 'process'
+      ? message.status === 'failed' || message.status === 'interrupted'
+      : !!message.error || message.status === 'failed' || message.status === 'interrupted');
+  let turnStart = -1;
+  for (let index = 0; index <= result.length; index++) {
+    if (index < result.length && result[index].role !== 'user') continue;
+    if (turnStart >= 0) {
+      const end = index;
+      let latestRun = '';
+      for (let position = turnStart + 1; position < end; position++) {
+        const message = result[position];
+        if ((message.kind === 'process' || message.role === 'assistant') && message.runId) latestRun = message.runId;
+      }
+      if (latestRun) {
+        for (let position = end - 1; position > turnStart; position--) {
+          const message = result[position];
+          if (message.runId && message.runId !== latestRun && failed(message)) result.splice(position, 1);
+        }
+      }
+    }
+    turnStart = index;
+  }
+}
+
 /** Empty streaming assistant entries never reach ArkUI, so they cannot reserve inter-message spacing. */
 export function conversationDisplayMessages(messages: ChatMessage[], running: boolean = false,
   activeRunId?: string, interrupted: boolean = false): ConversationDisplayMessage[] {
@@ -181,6 +208,7 @@ export function conversationDisplayMessages(messages: ChatMessage[], running: bo
     index = end;
     if (index < messages.length && messages[index].role === 'assistant') anchorId = messages[index].id;
   }
+  collapseSupersededFailures(result);
   let lastUser = -1;
   result.forEach((message: ConversationDisplayMessage, position: number): void => { if (message.role === 'user') lastUser = position; });
   result.forEach((message: ConversationDisplayMessage, position: number): void => {

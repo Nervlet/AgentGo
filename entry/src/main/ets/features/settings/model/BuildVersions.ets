@@ -2,7 +2,7 @@
 export class BuildVersions {
   static readonly appVersion: string = "1.0.0";
   static readonly appBuild: string = "1000000";
-  static readonly appSourceSha256: string = "6019ed337c8b53e2cdab80d0236023f0b729adf5ed56dea3c9f52b98e9d9de8d";
+  static readonly appSourceSha256: string = "6f3f00ece7c21a14118e0589830153afeea4aecbe900b7b789f174686bdc0384";
   static readonly mobilePiDurable: string = "1.3.0";
   static readonly mobilePiAi: string = "1.3.0";
   static readonly remotePi: string = "1.3.0";

@@ -212,6 +212,7 @@ export struct ConversationPane {
   @State private navigationError: string = '';
   private followByTask: Map<string, boolean> = new Map<string, boolean>();
   private expandedProcesses: Set<string> = new Set<string>();
+  private awayProcesses: Set<string> = new Set<string>();
   private expandedFileLists: Set<string> = new Set<string>();
   private fileChangesByTurn: Map<string, AgentTurnChanges> = new Map<string, AgentTurnChanges>();
   private processRunning: Map<string, boolean> = new Map<string, boolean>();
@@ -288,6 +289,10 @@ export struct ConversationPane {
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
     if (switched) {
+      // Remember live processes that finish while the user is in another session; returning must not pop them open.
+      this.displayedMessages.forEach((message: ChatMessageState) => {
+        if (message.kind === 'process' && message.running) this.awayProcesses.add(this.visibleTaskId + ':' + message.id);
+      });
       this.historyEpoch += 1; this.historyLoading = false; this.historyError = ''; this.historyPresentationPending = false;
       this.navigationEpoch += 1; this.navigationEntries = []; this.directoryAnchors = []; this.navigationKey = ''; this.navigationRevision = '';
       this.navigationLoading = false; this.navigationReady = false; this.navigationError = '';
@@ -427,17 +432,24 @@ export struct ConversationPane {
     const key = this.task.id + ':' + message.id;
     if (!this.inForkPreview()) {
       const wasRunning = this.processRunning.get(key);
+      const wasAway = this.awayProcesses.has(key);
       const unsuccessful = message.status === 'failed' || message.status === 'interrupted';
       if (message.running) {
         this.pendingProcessCollapses.delete(key);
         if (this.autoCollapsedProcess === key) this.autoCollapsedProcess = '';
-        if (wasRunning !== true) this.expandedProcesses.add(key);
+        // The user is watching the live run again; future failures should be able to reveal progress.
+        if (wasAway) this.awayProcesses.delete(key);
+        // Live runs start folded: keep the process header and latest activity only until the user expands it.
+        if (wasRunning !== true) this.expandedProcesses.delete(key);
       } else if (unsuccessful) {
-        // Recovery can arrive one frame after the task prop; correct only our own automatic collapse.
+        // Failed and interrupted runs stay folded like successful ones; the header retains the outcome.
+        if (wasAway) { this.awayProcesses.delete(key); this.expandedProcesses.delete(key); }
         this.pendingProcessCollapses.delete(key);
-        if (wasRunning === undefined || this.autoCollapsedProcess === key) this.expandedProcesses.add(key);
         if (this.autoCollapsedProcess === key) this.autoCollapsedProcess = '';
-      } else if (wasRunning === true) this.pendingProcessCollapses.add(key);
+      } else {
+        if (wasAway) this.awayProcesses.delete(key);
+        if (wasRunning === true) this.pendingProcessCollapses.add(key);
+      }
       if (this.pendingProcessCollapses.has(key) && message.status === 'completed' && !this.readingProcess(message)) {
         this.pendingProcessCollapses.delete(key); this.expandedProcesses.delete(key); this.autoCollapsedProcess = key;
         const expanded = this.expandedContentByTask.get(this.task.id);
@@ -466,8 +478,7 @@ export struct ConversationPane {
     const key = this.task.id + ':' + message.id;
     this.pendingProcessCollapses.delete(key);
     if (this.autoCollapsedProcess === key) this.autoCollapsedProcess = '';
-    if (message.expanded) this.expandedProcesses.add(key);
-    else this.expandedProcesses.delete(key);
+    if (message.expanded) this.expandedProcesses.add(key); else this.expandedProcesses.delete(key);
     this.refreshList(); this.scheduleMeasurements();
   }
 
@@ -1091,9 +1102,8 @@ export struct ConversationPane {
   }
 
   private queueControls(): boolean { return this.running() && !this.inForkPreview() && this.capabilities.includes('runs.queue'); }
-  private queueSendLabelVisible(): boolean { return this.historyWidth >= 380 * this.appearance.fontSize / 14; }
   private composerReservedWidth(): number {
-    return (this.globalSession() ? 112 : 156) + (this.showSessionControl() ? 44 : 0) + (this.queueControls() ? 44 + (this.queueSendLabelVisible() ? 20 : 0) : 0);
+    return (this.globalSession() ? 112 : 156) + (this.showSessionControl() ? 44 : 0) + (this.queueControls() ? 44 : 0);
   }
   private selectQueueMode(mode: 'steer' | 'followUp'): void { this.queueMode = mode; this.queueModeOpen = false; }
   private connectionError(): string {
@@ -1446,16 +1456,11 @@ export struct ConversationPane {
           }
           Row({ space: 0 }) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Row({ space: 3 }) {
-                if (this.queueControls() && this.queueSendLabelVisible()) {
-                  Text(this.queueMode === 'steer' ? this.localized($r('app.string.chat_steer_183')) : this.localized($r('app.string.chat_queue_184'))).fontSize(12).maxLines(1)
-                    .fontColor(this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted'))
-                }
+              Row() {
                 WorkbenchIcon({ name: 'send', iconSize: 17, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted') })
-              }.justifyContent(FlexAlign.Center).height(34)
-                .width(this.queueControls() && this.queueSendLabelVisible() ? 64 : 34).borderRadius(17)
+              }.justifyContent(FlexAlign.Center).height(34).width(34).borderRadius(17)
                 .backgroundColor(this.queueControls() ? Color.Transparent : this.canSend() ? $r('app.color.text_primary') : $r('app.color.subtle_background'))
-            }.id('agent-send').width(this.queueControls() && this.queueSendLabelVisible() ? 64 : 44).height(44).padding(0)
+            }.id('agent-send').width(44).height(44).padding(0)
               .backgroundColor(Color.Transparent).enabled(this.canSend())
               .accessibilityText(this.queueControls() ? (this.queueMode === 'steer' ? this.localized($r('app.string.chat_send_steering_message')) : this.localized($r('app.string.chat_add_to_queue'))) : (this.inForkPreview() ? this.localized($r('app.string.chat_create_fork_and_send')) : this.globalSession() ? this.localized($r('app.string.chat_send_to_global_assistant')) : this.localized($r('app.string.chat_send_to_remote_agent'))))
               .onClick(() => this.send())
