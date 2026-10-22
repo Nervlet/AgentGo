@@ -20,10 +20,6 @@ export struct ProjectSessionPicker {
   onNewProject: () => void = (): void => {};
   build() {
     List() {
-      ListItem() {
-        Text($r('app.string.chat_unsent_drafts_are_saved_separately_for_each_environment')).fontSize(12).fontColor($r('app.color.text_muted'))
-          .width('100%').padding({ left: 14, right: 14, top: 8, bottom: 12 })
-      }
       ForEach(this.projects, (project: ProjectProfile) => {
         ListItem() {
           Button({ type: ButtonType.Normal, stateEffect: false }) {
@@ -46,13 +42,10 @@ export struct ProjectSessionPicker {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Row({ space: 10 }) {
             Image($r('app.media.agentgo_brand')).width(18).height(18).borderRadius(4).clip(true).draggable(false)
-            Column({ space: 4 }) {
-              Text($r('app.string.chat_global_chat')).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
-              Text($r('app.string.chat_runs_on_your_phone_no_host_or_project')).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
-            }.layoutWeight(1)
+            Text($r('app.string.chat_local_global_chat')).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
             if (this.globalSelected) WorkbenchIcon({ name: 'check', iconSize: 16, strokeWidth: 1.4 })
           }.width('100%')
-        }.id('session-global').width('100%').constraintSize({ minHeight: 60 }).padding(12).borderRadius(0)
+        }.id('session-global').width('100%').constraintSize({ minHeight: 52 }).padding(12).borderRadius(0)
           .backgroundColor(this.globalSelected ? $r('app.color.navigation_selected') : Color.Transparent)
           .accessibilityText(this.localized($r('app.string.chat_choose_global_chat_runs_on_your_phone'))).onClick(this.onGlobal)
       }

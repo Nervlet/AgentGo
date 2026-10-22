@@ -59,9 +59,8 @@ export struct LocalLinuxPlugin {
   build() {
     Column() {
     if (!this.detailVisible) SettingsRow({ rowId: 'builtin-plugin-local-linux', pluginId: 'local-linux', title: this.localized($r('app.string.settings_on_device_linux_264')),
-      description: this.localized($r('app.string.settings_commands_files_and_development_tools_512')), status: this.status(), tone: this.error ? 'warning' : 'neutral', onOpen: this.onOpen })
+      status: this.status(), tone: this.error ? 'warning' : 'neutral', onOpen: this.onOpen })
     else BuiltinPluginDetail({ detailId: 'local-linux-detail', title: this.localized($r('app.string.settings_on_device_linux_264')),
-      description: this.localized($r('app.string.settings_run_commands_and_development_tools_on_your_phone_513')),
       details: this.localized($r('app.string.settings_the_base_environment_is_about_62_mb_git_python_and_node_are_insta_514')),
       showSwitch: true, switchOn: this.snapshot?.config.enabled ?? true, canToggle: !!this.snapshot && !this.busy,
       toggleId: 'local-linux-enabled', toggleLabel: this.localized($r('app.string.settings_enable_on_device_linux_515')), onToggle: (enabled: boolean): void => { this.toggle(enabled); },

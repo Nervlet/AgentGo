@@ -238,7 +238,7 @@ export struct FeedbackPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.localized($r('app.string.settings_feedback_complaints_65')), description: this.localized($r('app.string.settings_send_feedback_by_email_to_the_operator_for_a_reply_drafts_are_sav_455')), backVisible: this.rootBackVisible, onBack: this.onClose })
+      SettingsHeader({ title: this.localized($r('app.string.settings_feedback_complaints_65')), backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         Column({ space: 16 }) {
           this.automaticDiagnosticsSection()

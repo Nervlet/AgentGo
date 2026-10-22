@@ -47,30 +47,29 @@ export interface SettingsNavigationItem {
   category: SettingsCategory;
   icon: string;
   title: string;
-  description: string;
 }
 export interface SettingsNavigationGroup {
   title: string;
   items: SettingsNavigationItem[];
 }
 export function settingsGroups(): SettingsNavigationGroup[] { return [
-  { title: localized($r('app.string.settings_personal_44')), items: [{ category: 'membership', icon: 'shield', title: localized($r('app.string.settings_account_membership_45')), description: localized($r('app.string.settings_huawei_account_free_trial_and_subscription_46')) }] },
+  { title: localized($r('app.string.settings_personal_44')), items: [{ category: 'membership', icon: 'shield', title: localized($r('app.string.settings_account_membership_45')) }] },
   { title: localized($r('app.string.settings_connections_47')), items: [
-    { category: 'connections', icon: 'server', title: localized($r('app.string.settings_ssh_connections_48')), description: localized($r('app.string.settings_remote_machines_and_connection_methods_49')) },
-    { category: 'credentials', icon: 'shield', title: localized($r('app.string.settings_keys_passwords_50')), description: localized($r('app.string.settings_securely_save_and_reuse_ssh_credentials_51')) }
+    { category: 'connections', icon: 'server', title: localized($r('app.string.settings_ssh_connections_48')) },
+    { category: 'credentials', icon: 'shield', title: localized($r('app.string.settings_keys_passwords_50')) }
   ] },
   { title: 'Agent', items: [
-    { category: 'accounts', icon: 'agent', title: localized($r('app.string.settings_model_services_52')), description: localized($r('app.string.settings_api_keys_and_chatgpt_authorization_53')) },
-    { category: 'agents', icon: 'file', title: 'AGENTS.md', description: localized($r('app.string.settings_manage_general_instructions_for_this_device_and_ssh_machines_54')) },
-    { category: 'mcp', icon: 'settings', title: localized($r('app.string.settings_mcp_services_55')), description: localized($r('app.string.settings_connect_external_tools_for_on_demand_discovery_and_use_56')) },
-    { category: 'plugins', icon: 'settings', title: localized($r('app.string.settings_plugins_57')), description: localized($r('app.string.settings_network_acceleration_and_optional_extensions_58')) }
+    { category: 'accounts', icon: 'agent', title: localized($r('app.string.settings_model_services_52')) },
+    { category: 'agents', icon: 'file', title: 'AGENTS.md' },
+    { category: 'mcp', icon: 'settings', title: localized($r('app.string.settings_mcp_services_55')) },
+    { category: 'plugins', icon: 'settings', title: localized($r('app.string.settings_plugins_57')) }
   ] },
   { title: localized($r('app.string.settings_application_group')), items: [
-    { category: 'general', icon: 'settings', title: localized($r('app.string.settings_general_preferences')), description: localized($r('app.string.settings_general_preferences_description')) },
-    { category: 'terminal', icon: 'palette', title: localized($r('app.string.settings_app_appearance_60')), description: localized($r('app.string.settings_theme_interface_scale_and_terminal_fonts_61')) },
-    { category: 'task-cards', icon: 'layout', title: localized($r('app.string.settings_task_cards_62')), description: localized($r('app.string.settings_view_session_progress_on_your_home_screen_63')) }
+    { category: 'general', icon: 'settings', title: localized($r('app.string.settings_general_preferences')) },
+    { category: 'terminal', icon: 'palette', title: localized($r('app.string.settings_app_appearance_60')) },
+    { category: 'task-cards', icon: 'layout', title: localized($r('app.string.settings_task_cards_62')) }
   ] },
   { title: localized($r('app.string.settings_help_support_64')), items: [
-    { category: 'feedback', icon: 'chat', title: localized($r('app.string.settings_feedback_complaints_65')), description: localized($r('app.string.settings_issues_complaints_and_personal_information_requests_66')) }
+    { category: 'feedback', icon: 'chat', title: localized($r('app.string.settings_feedback_complaints_65')) }
   ] }
 ]; }

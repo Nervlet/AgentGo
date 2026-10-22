@@ -205,8 +205,7 @@ export struct CuratedPluginsPanel {
   }
   @Builder private row(id: string) {
     SettingsRow({ rowId: 'curated-plugin-' + id, pluginId: id, title: id === 'web-access' ? 'Web Access' : 'Browser Use',
-      description: id === 'web-access' ? this.localized($r('app.string.settings_search_the_web_and_read_articles_433')) : this.localized($r('app.string.settings_interact_with_pages_in_a_browser_434')), status: this.label(id),
-      tone: this.errorMessage(id) ? 'warning' : 'neutral', available: !this.working, onOpen: (): void => this.onOpen(id) })
+      status: this.label(id), tone: this.errorMessage(id) ? 'warning' : 'neutral', available: !this.working, onOpen: (): void => this.onOpen(id) })
   }
   build() {
     Column() {

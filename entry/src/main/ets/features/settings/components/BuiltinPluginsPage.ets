@@ -711,7 +711,7 @@ export struct BuiltinPluginsPage {
   build() {
     Column() {
       SettingsHeader({ title: this.pageTitle(), pluginId: this.headerPlugin(),
-        description: this.isCatalog() ? '' : this.targetLabel(), backVisible: this.rootBackVisible || !this.isCatalog(),
+        backVisible: this.rootBackVisible || !this.isCatalog(),
         backLabel: this.isCatalog() ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_plugins_57')), actionEnabled: !this.editorStatus().busy,
         onBack: (): void => this.back(), accessory: () => { this.targetPicker(); } })
 

@@ -14,7 +14,6 @@ export struct ComposerActions {
 
   @Prop @Watch('onTaskChanged') taskId: string = '';
   @Prop actionsEnabled: boolean = true;
-  @Prop localSession: boolean = false;
   @Prop showResources: boolean = true;
   @Prop availableWidth: number = 340;
   @Prop availableHeight: number = 700;
@@ -62,29 +61,24 @@ export struct ComposerActions {
     if (!this.alive || !this.actionsEnabled || this.loading || !!this.error || !this.resources.some((resource: AgentResource) => resource.id === item.id && resource.command === item.command)) return;
     this.pickerOpen = false; this.onCommand(item.command);
   }
-  @Builder private menuItem(icon: string, title: string, subtitle: string, action: () => void) {
+  @Builder private menuItem(icon: string, title: string, action: () => void) {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: 10 }) {
         Stack() { WorkbenchIcon({ name: icon, iconSize: 17, color: $r('app.color.text_secondary') }) }
           .width(30).height(30).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.component_chip'))
-        Column({ space: 3 }) {
-          Text(title).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text(subtitle).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(2)
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        Text(title).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
       }.width('100%').padding({ left: 8, right: 8, top: 8, bottom: 8 })
-    }.width('100%').constraintSize({ minHeight: 56 }).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
+    }.width('100%').constraintSize({ minHeight: 48 }).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
       .enabled(this.actionsEnabled).onClick(() => { if (!this.actionsEnabled) return; this.menuOpen = false; action(); })
   }
   @Builder private menu() {
     Column({ space: 2 }) {
-      this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')),
-        this.localized(this.localSession ? $r('app.string.chat_stage_for_local_agent') : $r('app.string.chat_analyze_with_a_vision_model')), () => this.onAddImages())
-      this.menuItem('file', this.localized($r('app.string.chat_upload_file')),
-        this.localized(this.localSession ? $r('app.string.chat_stage_for_local_agent') : $r('app.string.chat_documents_code_and_other_files')), () => this.onAddFiles())
+      this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')), () => this.onAddImages())
+      this.menuItem('file', this.localized($r('app.string.chat_upload_file')), () => this.onAddFiles())
       if (this.showResources) {
         Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ left: 8, right: 8, top: 3, bottom: 3 })
-        this.menuItem('command', this.localized($r('app.string.chat_skills_and_commands')), this.localized($r('app.string.chat_from_the_current_host_and_project')), () => this.openResources())
+        this.menuItem('command', this.localized($r('app.string.chat_skills_and_commands')), () => this.openResources())
       }
     }.width('100%').padding(5).borderRadius(ComponentMetrics.popupRadius).backgroundColor($r('app.color.component_surface'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
@@ -174,11 +168,10 @@ export struct ComposerActions {
         }
         ListItem() {
           Row() {
-            Text($r('app.string.chat_from_the_current_host_and_project')).fontSize(12).fontColor($r('app.color.text_muted')).layoutWeight(1)
             Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'refresh', iconSize: 16, color: $r('app.color.text_secondary') }) }
               .width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius).enabled(!this.loading)
               .accessibilityText(this.localized($r('app.string.chat_refresh_resources'))).onClick(() => this.reload())
-          }.width('100%')
+          }.width('100%').justifyContent(FlexAlign.End)
         }
       }.width('100%').constraintSize({ maxHeight: this.bodyHeight() }).scrollBar(BarState.Auto)
     }.width('100%').padding({ left: 12, right: 12, top: 6, bottom: 8 }).backgroundColor($r('app.color.component_surface'))

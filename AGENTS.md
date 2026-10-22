@@ -10,6 +10,7 @@
 
 ## UI and adaptive layout
 
+- Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 - Follow [HarmonyOS design guidance](https://developer.huawei.com/consumer/cn/design/) and native navigation, keyboard, safe-area, and accessibility behavior.
 - Reuse [ComponentMetrics](entry/src/main/ets/shared/model/ComponentMetrics.ets), semantic color resources, and existing icon/brand components. Retain third-party icon attribution and licenses.
 - Keep titles, states, and actions clear without duplicate information. Use visible field labels and inline errors; preserve drafts on failure. Icon buttons need accessible names and at least 44 × 44 vp touch targets.

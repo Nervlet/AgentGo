@@ -1115,25 +1115,19 @@ export struct ConversationPane {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 10 }) {
           WorkbenchIcon({ name: 'return', iconSize: 18 })
-          Column({ space: 3 }) {
-            Text($r('app.string.chat_steer')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text($r('app.string.chat_after_this_response')).fontSize(11).fontColor($r('app.color.text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          Text($r('app.string.chat_steer_this_turn')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
           if (this.queueMode === 'steer') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
         }.width('100%').padding(10)
-      }.id('queue-mode-steer').width('100%').constraintSize({ minHeight: 56 }).padding(0)
+      }.id('queue-mode-steer').width('100%').constraintSize({ minHeight: 48 }).padding(0)
         .backgroundColor(this.queueMode === 'steer' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
         .onClick(() => this.selectQueueMode('steer'))
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 10 }) {
           WorkbenchIcon({ name: 'history', iconSize: 18 })
-          Column({ space: 3 }) {
-            Text($r('app.string.chat_queue')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text($r('app.string.chat_after_the_current_task')).fontSize(11).fontColor($r('app.color.text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          Text($r('app.string.chat_queue_next_turn')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
           if (this.queueMode === 'followUp') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
         }.width('100%').padding(10)
-      }.id('queue-mode-follow-up').width('100%').constraintSize({ minHeight: 56 }).padding(0)
+      }.id('queue-mode-follow-up').width('100%').constraintSize({ minHeight: 48 }).padding(0)
         .backgroundColor(this.queueMode === 'followUp' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
         .onClick(() => this.selectQueueMode('followUp'))
     }.width(Math.max(180, Math.min(270, this.historyWidth - 16))).padding(5).borderRadius(14)
@@ -1403,7 +1397,7 @@ export struct ConversationPane {
         }, (taskId: string) => taskId)
         Row({ space: 0 }) {
           ForEach([this.task.id], (taskId: string) => {
-            ComposerActions({ taskId, localSession: this.globalSession(), showResources: !this.globalSession(), actionsEnabled: !this.voiceActive() && !this.attachmentsBusy && !this.host?.removed && !(this.inForkPreview() && this.agentBusy),
+            ComposerActions({ taskId, showResources: !this.globalSession(), actionsEnabled: !this.voiceActive() && !this.attachmentsBusy && !this.host?.removed && !(this.inForkPreview() && this.agentBusy),
               availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
               onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
               onAddFiles: () => this.onAddAttachments(), onAddImages: () => this.onAddImages(),
