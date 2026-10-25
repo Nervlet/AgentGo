@@ -1655,6 +1655,23 @@ test('a process finished in another session collapses on return while fork previ
   assert.equal(h.pane.displayedMessages[1].expanded,false);
 });
 
+test('a successful final answer hides earlier failed attempts in the same turn', () => {
+  const h = harness(), source = task('recovered-turn', 0);
+  source.status = 'completed';
+  source.messages = [
+    { id: 'recovered-user', role: 'user', text: 'Deploy', time: '' },
+    { id: 'recovered-1', role: 'assistant', runId: 'attempt-1', status: 'failed', error: 'Codex connection interrupted', text: '', time: '' },
+    { id: 'recovered-2', role: 'assistant', runId: 'attempt-2', status: 'failed', error: 'Codex connection interrupted', text: '', time: '' },
+    { id: 'recovered-3', role: 'assistant', runId: 'attempt-3', status: 'failed', error: 'Codex connection interrupted', text: '', time: '' },
+    { id: 'recovered-final', role: 'assistant', runId: 'attempt-4', status: 'completed', text: 'Deployment verified', content: [{ type: 'text', text: 'Deployment verified' }], time: '' }
+  ];
+  h.open(source); h.flush();
+  const assistants = h.pane.displayedMessages.filter(message => message.role === 'assistant');
+  assert.equal(assistants.length, 1);
+  assert.equal(assistants[0].text, 'Deployment verified');
+  assert.equal(assistants.filter(message => message.error).length, 0);
+});
+
 test('a continued turn hides earlier failed attempts and keeps the newest run', () => {
   const h = harness(), source = task('continued-runs', 0);
   source.status = 'idle';

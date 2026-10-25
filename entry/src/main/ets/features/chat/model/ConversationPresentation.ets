@@ -152,31 +152,49 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   }
 }
 
-/** A continued turn keeps only its newest run; earlier failed or interrupted runs are retry debris. */
+/** A continued turn keeps its newest attempt: earlier failed or interrupted attempts are retry debris. */
 function collapseSupersededFailures(result: ConversationDisplayMessage[]): void {
-  const failed = (message: ConversationDisplayMessage): boolean =>
-    message.runId !== undefined && (message.kind === 'process'
-      ? message.status === 'failed' || message.status === 'interrupted'
-      : !!message.error || message.status === 'failed' || message.status === 'interrupted');
+  const failed = (message: ConversationDisplayMessage): boolean => message.kind === 'process'
+    ? message.status === 'failed' || message.status === 'interrupted'
+    : !!message.error || message.status === 'failed' || message.status === 'interrupted';
+  const remove = new Set<number>();
   let turnStart = -1;
   for (let index = 0; index <= result.length; index++) {
     if (index < result.length && result[index].role !== 'user') continue;
     if (turnStart >= 0) {
       const end = index;
+      let last = -1;
+      let lastProcess = -1;
       let latestRun = '';
       for (let position = turnStart + 1; position < end; position++) {
         const message = result[position];
-        if ((message.kind === 'process' || message.role === 'assistant') && message.runId) latestRun = message.runId;
+        if (message.kind === 'process' || message.role === 'assistant') {
+          last = position;
+          if (message.kind === 'process') lastProcess = position;
+          if (message.runId) latestRun = message.runId;
+        }
       }
-      if (latestRun) {
-        for (let position = end - 1; position > turnStart; position--) {
-          const message = result[position];
-          if (message.runId && message.runId !== latestRun && failed(message)) result.splice(position, 1);
+      if (last >= 0) {
+        if (!failed(result[last]) || !latestRun) {
+          // A successful/running newest attempt supersedes every earlier failure. With no run
+          // identity, keep the newest attempt's process and its trailing error together.
+          const boundary = failed(result[last]) && !latestRun && lastProcess >= 0 ? lastProcess : last;
+          for (let position = boundary - 1; position > turnStart; position--) {
+            if (failed(result[position])) remove.add(position);
+          }
+        } else {
+          // The newest attempt itself failed: keep its process and error, drop earlier runs.
+          for (let position = end - 1; position > turnStart; position--) {
+            const message = result[position];
+            if (message.runId && message.runId !== latestRun && failed(message)) remove.add(position);
+          }
         }
       }
     }
     turnStart = index;
   }
+  Array.from(remove).sort((a: number, b: number): number => b - a)
+    .forEach((position: number): void => { result.splice(position, 1); });
 }
 
 /** Empty streaming assistant entries never reach ArkUI, so they cannot reserve inter-message spacing. */
