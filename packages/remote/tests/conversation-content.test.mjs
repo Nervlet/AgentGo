@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {EventStore} from '../src/event-store.mjs';
+import { controlText } from './helpers/control.mjs';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
 import {RemoteError} from '../src/errors.mjs';
 
@@ -61,7 +62,7 @@ test('Pi thinking, text, images and tools retain order through streaming, comple
   assert.equal(new EventStore(root).snapshot('s1').status,snapshot.status);
   const deltas=events.filter(event=>event.eventType==='message.delta');
   assert.equal(deltas.filter(event=>event.data.contentType==='thinking').map(event=>event.data.delta).join(''),'Plan: [redacted] safely');
-  const journal=fs.readFileSync(path.join(store.directory('s1'),'state.json'),'utf8');
+  const journal=controlText(root);
   assert.ok(!journal.includes(secret));assert.ok(!journal.includes('provider-private'));
 });
 
@@ -167,7 +168,7 @@ test('large display content is previewed without stopping the run or persisting 
   assert.equal(store.snapshot('s1').status,'running');
   assert.ok(JSON.stringify(store.snapshot('s1')).length<512*1024);
   assert.equal(fs.existsSync(path.join(store.directory('s1'),'events.jsonl')),false);
-  assert.ok(!fs.readFileSync(path.join(store.directory('s1'),'state.json'),'utf8').includes('xxx'));
+  assert.ok(!controlText(store.control.dataDir).includes('xxx'));
   append('run.completed',{});assert.equal(store.snapshot('s1').status,'idle');
 });
 test('invalid sparse content indexes are rejected without changing state',t=>{
@@ -190,17 +191,17 @@ test('reused SDK tool IDs in a later run keep unique message identities in the l
   assert.equal(new EventStore(root).snapshot('s1').status,store.snapshot('s1').status);
 });
 
-test('invalid state versions are rejected without modifying the file',t=>{
-  const {root,store}=fixture(t),file=path.join(store.directory('s1'),'state.json');
-  const state=JSON.parse(fs.readFileSync(file,'utf8'));state.version=99;fs.writeFileSync(file,JSON.stringify(state));
-  const before=fs.readFileSync(file);assert.throws(()=>new EventStore(root),{code:'STATE_VERSION'});assert.deepEqual(fs.readFileSync(file),before);
+test('a legacy state.json without a control database requires explicit migration',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-legacy-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const session=path.join(root,'sessions','s1');fs.mkdirSync(session,{recursive:true});fs.writeFileSync(path.join(session,'state.json'),'{}');
+  assert.throws(()=>new EventStore(root),{code:'CONTROL_MIGRATION_REQUIRED'});
+  assert.equal(fs.existsSync(path.join(root,'control.sqlite3')),false);
 });
 
-test('plain-text message events are rejected before changing state or journal',t=>{
-  const {store,runId}=fixture(t),before=store.snapshot('s1');
-  const file=path.join(store.directory('s1'),'state.json'),journal=fs.readFileSync(file);
+test('plain-text message events are rejected before changing control state',t=>{
+  const {root,store,runId}=fixture(t),before=store.snapshot('s1'),journal=controlText(root);
   for(const [type,data] of [['message.delta',{messageId:'old',delta:'old'}],['message.completed',{messageId:'old',text:'old'}]])
     assert.throws(()=>store.append('s1',runId,type,data),{code:'INVALID_EVENT'});
   assert.deepEqual(store.snapshot('s1'),before);
-  assert.deepEqual(fs.readFileSync(file),journal);
+  assert.equal(controlText(root),journal);
 });

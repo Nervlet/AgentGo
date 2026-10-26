@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import {EventStore} from '../src/event-store.mjs';
+import { controlText } from './helpers/control.mjs';
 import {WorktreeService} from '../src/worktree-service.mjs';
 import {RunService} from '../src/run-service.mjs';
 import {git,gitIdentity} from '../src/workspace-git.mjs';
@@ -51,7 +52,7 @@ test('real Pi worker declares completion, repairs failed verification through IP
   assert.equal(fs.readFileSync(path.join(source,'result.txt'),'utf8'),'good');
   assert.equal((await git(source,['rev-list','--count','HEAD'])).trim(),'2');
   assert.equal(runs.start(params).duplicate,true);
-  assert.equal(fs.readFileSync(path.join(store.directory('task'),'state.json'),'utf8').includes(params.credential.apiKey),false);
+  assert.equal(controlText(store.control.dataDir).includes(params.credential.apiKey),false);
   const firstFile=store.record('task').history.file;
   const off=await worktrees.configure({sessionId:'task',workspaceMode:'current'});assert.equal(off.cwd,fs.realpathSync(source));assert.equal(off.workspace,undefined);
   runs.start({...params,requestId:'after-disable',prompt:'Continue the same conversation in the original directory'});

@@ -885,6 +885,19 @@ test('the composer displays provider names even when stored configuration still 
   assert.equal(pane.activeAccountName(), 'DeepSeek');
 });
 
+test('an active remote run enters queue mode even when task status is settled', () => {
+  const h = harness(); h.open(); const p = h.pane;
+  p.task.status = 'completed'; p.agentRunning = true; p.agentConnected = true; p.agentBusy = false;
+  p.capabilities = ['runs.queue']; p.accounts = [{ id: 'a', provider: 'deepseek' }]; p.selectedAccountId = 'a';
+  p.task.draft = 'Follow up'; let mode = '';
+  p.onEnqueue = (value) => { mode = value; }; p.onSend = () => { throw new Error('submit path'); };
+  assert.equal(p.running(), true);
+  assert.equal(p.queueControls(), true);
+  assert.equal(p.canSend(), true);
+  p.send();
+  assert.equal(mode, 'steer');
+});
+
 test('composer selection matches the sender default and requires a configured provider and supported model', () => {
   const h=harness(); h.open(); const pane=h.pane; pane.task.draft='Prompt'; pane.agentConnected=true;
   pane.accounts=[{id:'a',provider:'deepseek'}, {id:'b',provider:'qwen-token-plan-cn'}];

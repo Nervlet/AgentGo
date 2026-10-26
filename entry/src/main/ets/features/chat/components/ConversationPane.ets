@@ -68,6 +68,7 @@ export struct ConversationPane {
   @Prop agentError: string = '';
   @Prop @Watch('syncBranchContext') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
+  @Prop agentRunning: boolean = false;
   @Prop capabilities: string[] = [];
   @Prop @Watch('onHistoryChanged') history: AgentHistory | undefined = undefined;
   @State private historyLoading: boolean = false;
@@ -971,7 +972,7 @@ export struct ConversationPane {
     const index = this.task.messages.findIndex((message: ChatMessage) => message.id === this.forkMessageId());
     return index < 0 ? this.task.messages : this.task.messages.slice(0, index + 1);
   }
-  private running(): boolean { return this.task.status === 'running' || this.task.status === 'waiting'; }
+  private running(): boolean { return this.agentRunning || this.task.status === 'running' || this.task.status === 'waiting'; }
   private activeAccount(): AgentAccountInfo | undefined {
     return this.selectedAccountId ? this.accounts.find((account: AgentAccountInfo) => account.id === this.selectedAccountId) : this.accounts[0];
   }

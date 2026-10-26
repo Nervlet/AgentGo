@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import { fail, identifier, text } from './errors.mjs';
 import { privateDirectory, canonicalCwd, durableAppend } from './paths.mjs';
+import { ControlStore } from './control-store.mjs';
 import { contentText, conversationContent, hasConversationContent, inputPreview, TOOL_OUTPUT_LIMIT, MAX_CONTENT_BLOCKS } from './conversation-content.mjs';
 
 const sessionDirectories=s=>[s.cwd,s.workspace?.sourceCwd,s.retainedWorkspace?.sourceCwd,
@@ -23,20 +24,17 @@ export class EventStore extends EventEmitter {
     for (const name of fs.readdirSync(this.deletedRoot)) {
       if (/^[A-Za-z0-9_-]{1,100}$/.test(name)) fs.rmSync(this.directory(name), {recursive:true, force:true});
     }
-    for (const item of fs.readdirSync(this.root, { withFileTypes: true })) {
-      if (!item.isDirectory() || !/^[A-Za-z0-9_-]{1,100}$/.test(item.name)) continue;
-      const file = path.join(this.root, item.name, 'state.json');
-      if (!fs.existsSync(file)) continue;
-      if (!fs.lstatSync(file).isFile() || fs.lstatSync(file).isSymbolicLink()) fail('STATE_CORRUPT', '运行状态不是普通文件');
-      let state; try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { fail('STATE_CORRUPT', '运行状态损坏，未自动重试任务'); }
-      if (state.version !== 3 || state.snapshot?.sessionId !== item.name || !Array.isArray(state.requests) || !Array.isArray(state.runs))
-        fail('STATE_VERSION', '远端运行状态格式不支持');
-      const record = this.emptyRecord(item.name);
-      record.snapshot = {...state.snapshot, latestSeq:state.sequenceCeiling, messages:state.pendingMessage?[state.pendingMessage]:[]};
-      record.sequenceCeiling = state.sequenceCeiling; record.pendingMessage=state.pendingMessage;
-      record.requests = new Map(state.requests); record.runs = new Map(state.runs);
-      record.history = new PiHistory(this.directory(item.name), state.snapshot.cwd, {historyCwd:state.snapshot.historyCwd});
-      this.sessions.set(item.name, record);
+    this.control = new ControlStore(dataDir);
+    for (const row of this.control.load()) {
+      const sessionId = row.sessionId, directory = this.directory(sessionId);
+      if (fs.existsSync(path.join(this.deletedRoot, sessionId))) { this.control.deleteSession(sessionId); continue; }
+      if (!fs.existsSync(directory) || !fs.lstatSync(directory).isDirectory()) fail('STATE_CORRUPT', '远端会话目录缺失，未自动重试任务');
+      const record = this.emptyRecord(sessionId);
+      record.snapshot = {...row.snapshot, latestSeq:row.sequenceCeiling, messages:row.pendingMessage?[row.pendingMessage]:[]};
+      record.sequenceCeiling = row.sequenceCeiling; record.pendingMessage=row.pendingMessage;
+      record.requests = row.requests; record.runs = row.runs;
+      record.history = new PiHistory(directory, row.snapshot.cwd, {historyCwd:row.snapshot.historyCwd});
+      this.sessions.set(sessionId, record);
     }
   }
   emptyRecord(sessionId) {
@@ -78,15 +76,7 @@ export class EventStore extends EventEmitter {
   page(sessionId, params) { const {messages,history}=this.snapshot(sessionId,params); return {messages,history}; }
   navigation(sessionId, params) { return this.record(sessionId).history.navigationPage(params); }
   detail(sessionId, params) { return this.record(sessionId).history.detail(params); }
-  persist(record) {
-    const {messages, history, ...snapshot} = record.snapshot;
-    const file = path.join(this.directory(snapshot.sessionId), 'state.json'), pending = file + '.pending';
-    const fd = fs.openSync(pending, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600);
-    try { fs.writeFileSync(fd, JSON.stringify({version:3, snapshot, sequenceCeiling:record.sequenceCeiling,
-      requests:[...record.requests], runs:[...record.runs], pendingMessage:record.pendingMessage})); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    fs.renameSync(pending, file);
-    const directory=fs.openSync(this.directory(snapshot.sessionId),'r');try{fs.fsyncSync(directory);}finally{fs.closeSync(directory);}
-  }
+  persist(record) { this.control.save(record); }
   list() { return [...this.sessions.values()].map(({snapshot:s}) => ({sessionId:s.sessionId,cwd:s.cwd,projectId:s.projectId,title:s.title,status:s.status,latestSeq:s.latestSeq,updatedAt:s.updatedAt})); }
   ensure(params) {
     const sessionId = identifier(params.sessionId);
@@ -122,6 +112,7 @@ export class EventStore extends EventEmitter {
     const marker = path.join(this.deletedRoot, sessionId);
     // Persist the deletion intent before touching files. Retrying after disconnect or process death is safe.
     if (!fs.existsSync(marker)) { durableAppend(marker, {deleted:true}); const fd=fs.openSync(this.deletedRoot,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);} }
+    this.control.deleteSession(sessionId);
     fs.rmSync(this.directory(sessionId), {recursive:true, force:true});
     this.sessions.delete(sessionId);
     return {sessionId, deleted:true};

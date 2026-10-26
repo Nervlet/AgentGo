@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {EventEmitter} from 'node:events';
 import {EventStore} from '../src/event-store.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { controlFile, readControl } from './helpers/control.mjs';
 import {RunService} from '../src/run-service.mjs';
 import {PiHistory,HISTORY_PAGE_BYTES} from '../src/pi-history.mjs';
 import {nativeHistory} from './native-history-fixture.mjs';
@@ -136,8 +138,8 @@ test('multi-megabyte native history pages in both directions without copying tra
  while(page.history.after){page=store.page('long',{after:page.history.after});forward.push(...page.messages.map(message=>message.piEntryId));}
  assert.deepEqual(forward,ids);assert.equal(latest.messages.at(-1).piEntryId,ids.at(-1));
  const restored=new EventStore(root);assert.deepEqual(restored.snapshot('long').messages,store.snapshot('long').messages);
- const state=JSON.parse(fs.readFileSync(path.join(store.directory('long'),'state.json'),'utf8'));
- assert.equal(state.snapshot.messages,undefined);assert.ok(fs.statSync(path.join(store.directory('long'),'state.json')).size<2000);
+ const state=JSON.parse(readControl(root).sessions[0].snapshot);
+ assert.equal(state.messages,undefined);
  assert.equal(fs.existsSync(path.join(store.directory('long'),'events.jsonl')),false);
 });
 test('detail paging reads exact original input and output; reused tool IDs remain attached to their own assistant entry',t=>{
@@ -182,11 +184,13 @@ test('a long native conversation can continue, restart, delegate output and fork
 
 test('failed control save never accepts a run in memory and permits a safe retry',t=>{
  const {root,store}=fixture(t),before=store.snapshot('long');
- const pending=path.join(store.directory('long'),'state.json.pending');fs.mkdirSync(pending);
+ const db=new DatabaseSync(controlFile(root));
+ db.exec("CREATE TRIGGER fail_request BEFORE INSERT ON requests BEGIN SELECT RAISE(ABORT,'forced'); END");
  assert.throws(()=>store.begin('long','retryable','Work',{provider:'deepseek',modelId:'deepseek-flash'}));
  assert.equal(store.record('long').requests.has('retryable'),false);
  assert.deepEqual(store.snapshot('long'),before);assert.equal(new EventStore(root).snapshot('long').activeRunId,null);
- fs.rmdirSync(pending);const run=store.begin('long','retryable','Work',{provider:'deepseek',modelId:'deepseek-flash'});
+ db.exec('DROP TRIGGER fail_request');db.close();
+ const run=store.begin('long','retryable','Work',{provider:'deepseek',modelId:'deepseek-flash'});
  assert.equal(new EventStore(root).record('long').requests.get('retryable').runId,run);
 });
 

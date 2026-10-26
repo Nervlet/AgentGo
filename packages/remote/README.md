@@ -8,7 +8,7 @@ Remote is an owner-only Unix-socket service reached through an SSH exec channel 
 - src/daemon.mjs and jsonl.mjs: handshake, private socket, request dispatch, event subscription, idle-only shutdown.
 - src/event-store.mjs: atomic control state, bounded live snapshots, request index, interrupted-run recovery.
 - src/pi-history.mjs: read-only native Pi history index, cursor pages and on-demand content.
-- src/run-service.mjs and worker-leases.mjs: one run per session, at most three workers, overlapping workspace exclusion, stop and worker-exit coordination.
+- src/run-service.mjs and control-store.mjs: one run per session, at most three workers, overlapping workspace exclusion, stop and worker-exit coordination.
 - src/worker.mjs and worker-runtime.mjs: isolated worker lifecycle and translation of Pi events into the App protocol.
 - src/pi-adapter.mjs: the only coding-agent SDK integration point; isolated settings, credentials and session files.
 - src/mcp.mjs: Pi built-in Codemode, tool discovery, and machine-owned MCP configuration.
@@ -48,7 +48,7 @@ The first two commands do not load Pi. hello.sdkReady checks both installed pack
 
 ## State, disconnection and execution
 
-Pi's native version-3 JSONL is the only durable conversation transcript, stored under `data/sessions/<sessionId>/pi/`. AgentGo's atomic `state.json` stores only request deduplication, run/queue/title metadata, reserved sequence numbers, and a pending prompt until Pi commits it. There is no second message journal, history-size ceiling, journal compaction, or legacy-format migration. Existing native histories can be resumed with their original session IDs and directories; old AgentGo journal/control metadata is not imported. Protocol v3 requires coordinated App/runtime deployment: independently stop older daemons while idle before switching versions.
+Pi's native version-3 JSONL is the only durable conversation transcript, stored under `data/sessions/<sessionId>/pi/`. AgentGo's SQLite control database, `data/control.sqlite3`, stores only request deduplication, run/queue/title metadata, reserved sequence numbers, and a pending prompt until Pi commits it; each control transition is one transaction. There is no second message journal, history-size ceiling, journal compaction, or runtime JSON fallback. The one-time `scripts/migrate-control.mjs` imports legacy `state.json` files and removes them from the runtime path; existing native histories keep their original session IDs and directories. Protocol v3 requires coordinated App/runtime deployment: independently stop older daemons while idle before switching versions.
 
 Data and sockets are owner-only (0700 directories, 0600 records/socket). A short hashed socket path avoids macOS path-length limitations. The bridge can disconnect while the daemon and worker continue. Control changes are atomically saved before acknowledgement; streaming tokens stay in a bounded live cache. A reconnect receives the latest native history page plus pending output. `session.history` pages backward/forward without running the model; `session.detail` reads original tool/text/image content on demand. The phone retains one reading window and keeps older-page scroll state when live events arrive. `run.lookup` resolves acknowledgement loss from the durable request index. No run is automatically replayed after daemon crash: it becomes interrupted, and the old worker lease blocks overlapping work until that process exits. PID reuse can conservatively block a workspace; no unrelated process is killed to clear that condition.
 

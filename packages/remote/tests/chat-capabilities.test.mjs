@@ -13,6 +13,7 @@ import {sessionResources} from '../src/session-resources.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
 import {EventStore} from '../src/event-store.mjs';
+import { controlText } from './helpers/control.mjs';
 import {builtinExtensionFactories} from '../src/plugins.mjs';
 import {RunService} from '../src/run-service.mjs';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP////8J+wP9o9FJCgAAAABJRU5ErkJggg==','base64');
@@ -43,7 +44,7 @@ test('native diff details survive reconnect and fork without embedding patches i
 });
 test('image request identity and journal references survive ACK loss without persisting base64',t=>{
  const {root,images}=fixture(t),store=new EventStore(root);store.ensure({sessionId:'source',cwd:root});const children=[];class Child extends EventEmitter{sent=[];send(m,cb){this.sent.push(m);cb?.();}kill(){}}
- const runs=new RunService(store,{sdkReady:()=>true,workerFactory:()=>{const c=new Child();children.push(c);return c;}});const params={sessionId:'source',requestId:'one',prompt:'look',images,model,credential};const accepted=runs.start(params);assert.deepEqual(children[0].sent[0].images,images);const q={sessionId:'source',runId:accepted.runId,requestId:'q',prompt:'again',images,mode:'steer'};runs.enqueue(q);assert.deepEqual(store.snapshot('source').queue[0].images,images);assert.throws(()=>runs.start({...params,images:[]}),{code:'REQUEST_CONFLICT'});fs.unlinkSync(images[0].path);assert.equal(runs.start(params).duplicate,true);assert.equal(runs.enqueue(q).duplicate,true);const restored=new EventStore(root);assert.deepEqual(restored.snapshot('source').messages[0].images,images);assert.ok(!fs.readFileSync(path.join(store.directory('source'),'state.json'),'utf8').includes(png.toString('base64')));
+ const runs=new RunService(store,{sdkReady:()=>true,workerFactory:()=>{const c=new Child();children.push(c);return c;}});const params={sessionId:'source',requestId:'one',prompt:'look',images,model,credential};const accepted=runs.start(params);assert.deepEqual(children[0].sent[0].images,images);const q={sessionId:'source',runId:accepted.runId,requestId:'q',prompt:'again',images,mode:'steer'};runs.enqueue(q);assert.deepEqual(store.snapshot('source').queue[0].images,images);assert.throws(()=>runs.start({...params,images:[]}),{code:'REQUEST_CONFLICT'});fs.unlinkSync(images[0].path);assert.equal(runs.start(params).duplicate,true);assert.equal(runs.enqueue(q).duplicate,true);const restored=new EventStore(root);assert.deepEqual(restored.snapshot('source').messages[0].images,images);assert.ok(!controlText(root).includes(png.toString('base64')));
  children[0].emit('message',{type:'end'});children[0].emit('exit',0);
 });
 test('discovered Markdown skills and prompts really expand in Pi; project JS never loads',{timeout:20000},async t=>{

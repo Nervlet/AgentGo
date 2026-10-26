@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {EventEmitter} from 'node:events';
 import {nativeHistory} from './native-history-fixture.mjs';
-import {EventStore} from '../src/event-store.mjs';import {SessionTitleService} from '../src/session-title-service.mjs';
+import {EventStore} from '../src/event-store.mjs';
+import { controlText } from './helpers/control.mjs';import {SessionTitleService} from '../src/session-title-service.mjs';
 class Child extends EventEmitter {sent=[];killed=false;send(m,cb){this.sent.push(m);cb?.();}kill(){this.killed=true;this.emit('exit',0);}}
 function fixture(t,timeoutMs=1000){const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-title-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const store=new EventStore(root);store.ensure({sessionId:'s',cwd:root,projectId:'p',title:'原名称'});const children=[];const service=new SessionTitleService(store,{timeoutMs,workerFactory:()=>{const child=new Child();children.push(child);return child;}});t.after(()=>service.close());return {root,store,service,children};}
 const params={sessionId:'s',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'not-a-real-secret'}};
 test('generation is read-only and one job per session; only explicit set persists',async t=>{
  const h=fixture(t);const first=h.service.generate(params),second=h.service.generate(params);assert.equal(h.children.length,1);h.children[0].emit('message',{title:'修复登录超时'});assert.deepEqual(await first,{title:'修复登录超时'});assert.deepEqual(await second,{title:'修复登录超时'});assert.equal(h.store.snapshot('s').title,'原名称');
  h.store.setTitle({sessionId:'s',title:'修复登录超时',titleRevision:1});const reopened=new EventStore(h.root);assert.equal(reopened.snapshot('s').title,'修复登录超时');assert.equal(reopened.snapshot('s').titleRevision,1);assert.equal(reopened.setTitle({sessionId:'s',title:'旧标题',titleRevision:0}).updated,false);
- assert.ok(!fs.readFileSync(path.join(h.store.directory('s'),'state.json'),'utf8').includes('not-a-real-secret'));
+ assert.ok(!controlText(h.root).includes('not-a-real-secret'));
 });
 test('late result after newer title revision is discarded',async t=>{const h=fixture(t);const pending=h.service.generate(params);h.store.setTitle({sessionId:'s',title:'用户名称',titleRevision:1});h.children[0].emit('message',{title:'旧结果'});assert.deepEqual(await pending,{title:null});assert.equal(h.store.snapshot('s').title,'用户名称');});
 test('timeouts, cancellation and worker errors settle without affecting the session',async t=>{

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {EventEmitter} from 'node:events';
 import {EventStore} from '../src/event-store.mjs';
+import { controlText } from './helpers/control.mjs';
 import {RunService} from '../src/run-service.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
@@ -17,7 +18,7 @@ const enqueue=(runs,runId,extra={})=>runs.enqueue({sessionId:'source',runId,requ
 function finish(child){child.emit('message',{type:'end'});child.emit('exit',0);}
 test('queue acceptance survives acknowledgement loss, reconnect and restart without a second handoff',t=>{
  const {root,store,runs,children}=fixture(t);const {runId}=start(runs);enqueue(runs,runId);assert.equal(enqueue(runs,runId).duplicate,true);assert.equal(children[0].sent.filter(item=>item.type==='enqueue').length,1);assert.equal(store.snapshot('source').messages.length,1);assert.throws(()=>enqueue(runs,runId,{mode:'followUp'}),{code:'REQUEST_CONFLICT'});
- const recovered=new EventStore(root);recovered.recoverInterrupted();const restarted=new RunService(recovered,{sdkReady:()=>true});assert.equal(enqueue(restarted,runId).duplicate,true);assert.equal(restarted.lookup({sessionId:'source',requestId:'q1'}).status,'interrupted');assert.equal(recovered.snapshot('source').queue[0].status,'interrupted');assert.ok(!fs.readFileSync(path.join(store.directory('source'),'state.json'),'utf8').includes(credential.apiKey));finish(children[0]);
+ const recovered=new EventStore(root);recovered.recoverInterrupted();const restarted=new RunService(recovered,{sdkReady:()=>true});assert.equal(enqueue(restarted,runId).duplicate,true);assert.equal(restarted.lookup({sessionId:'source',requestId:'q1'}).status,'interrupted');assert.equal(recovered.snapshot('source').queue[0].status,'interrupted');assert.ok(!controlText(root).includes(credential.apiKey));finish(children[0]);
 });
 test('queue delivery appends exactly one user message and a durable Pi context anchor',t=>{
  const {store,runs,children}=fixture(t);const {runId}=start(runs);enqueue(runs,runId);const item=store.snapshot('source').queue[0],child=children[0];child.emit('message',{type:'queue',requestId:'q1',status:'delivered'});for(let i=0;i<2;i++)child.emit('message',{type:'event',eventType:'message.user',data:{messageId:item.messageId,text:item.prompt,requestId:'q1'}});child.emit('message',{type:'event',eventType:'message.context',data:{messageId:item.messageId,piEntryId:'pi-entry'}});assert.equal(store.snapshot('source').messages.length,2);assert.equal(store.snapshot('source').messages[1].piEntryId,'pi-entry');finish(child);assert.equal(store.snapshot('source').queue[0].status,'delivered');

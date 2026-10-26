@@ -9,20 +9,20 @@ export {sdkAvailable};
 import { fail, text, RemoteError } from './errors.mjs';
 import { normalizeModel, normalizeCredential } from './model.mjs';
 import { workerEnvironment } from './environment.mjs';
-import {readLease,writeLease,clearLease,processAlive} from './worker-leases.mjs';
+const processAlive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; } };
 const workerFile = fileURLToPath(new URL('./worker.mjs', import.meta.url));
 export class RunService {
   constructor(store, { workerFactory, resourceHome, worktrees, pluginEnvironment = () => ({}), maxWorkers = 3, stopTimeoutMs = 5000, sdkReady = sdkAvailable, forkSession = forkPiSession } = {}) {
     this.worktrees=worktrees;
     this.store = store; this.active = new Map(); this.maxWorkers = maxWorkers; this.stopTimeoutMs = stopTimeoutMs; this.sdkReady = sdkReady;
     this.recovering = new Map();this.mutating=new Set();this.forkSession=forkSession;
-    for (const summary of store.list()) {const lease=readLease(store.directory(summary.sessionId));if(lease)this.recovering.set(summary.sessionId,lease);}
+    for (const summary of store.list()) {const lease=store.control.readLease(summary.sessionId);if(lease)this.recovering.set(summary.sessionId,lease);}
     this.pluginEnvironment = pluginEnvironment;
     this.resourceHome = resourceHome;
     this.workerFactory = workerFactory ?? ((env) => fork(workerFile, [], { stdio: ['ignore','ignore','ignore','ipc'], env, detached: true, serialization: 'json' }));
   }
   isBusy() {
-    for(const [sessionId,lease] of this.recovering)if(!processAlive(lease.pid)){clearLease(this.store.directory(sessionId),lease.runId);this.recovering.delete(sessionId);}
+    for(const [sessionId,lease] of this.recovering)if(!processAlive(lease.pid)){this.store.control.clearLease(sessionId,lease.runId);this.recovering.delete(sessionId);}
     return this.active.size > 0 || this.recovering.size > 0 || this.mutating.size>0 || !!this.worktrees?.integrating.size || !!this.worktrees?.preparing.size;
   }
   start(params, operation='prompt') {
@@ -64,7 +64,7 @@ export class RunService {
       if(child.pid)this.kill(running);else this.finish(snapshot.sessionId,running,running.result);
     });
     child.on('exit', () => this.finish(snapshot.sessionId, running, running.result ?? {type:running.stopping?'run.stopped':'run.interrupted',data:running.stopping?{reason:'用户停止'}:{code:'WORKER_EXITED',message:'Agent 执行进程意外退出，请核对已执行的操作'}}));
-    try{if(Number.isInteger(child.pid))writeLease(this.store.directory(snapshot.sessionId),{pid:child.pid,runId});}
+    try{if(Number.isInteger(child.pid))this.store.control.writeLease(snapshot.sessionId,{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
     try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,historyCwd:snapshot.historyCwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
@@ -138,7 +138,7 @@ export class RunService {
   }
   deleteSession(params) {
     const directory = this.store.directory(params.sessionId); this.isBusy();
-    const lease = readLease(directory);
+    const lease = this.store.control.readLease(params.sessionId);
     if (lease && processAlive(lease.pid)) fail('RUN_ACTIVE', '此会话的执行进程尚未退出');
     if (this.active.has(params.sessionId) || this.recovering.has(params.sessionId) || this.mutating.has(params.sessionId) || this.worktrees?.preparing.has(params.sessionId))
       fail('RUN_ACTIVE', '此会话仍在执行或创建分支，请结束后再删除');
@@ -210,7 +210,7 @@ export class RunService {
     if (this.active.get(sessionId)!==running) return;
     if (running.timer) clearTimeout(running.timer);
     running.controller.abort();running.repair?.reject(new Error('Worker ended'));running.repair=undefined;
-    clearLease(this.store.directory(sessionId),running.runId);
+    this.store.control.clearLease(sessionId,running.runId);
     this.active.delete(sessionId);
     this.store.append(sessionId,running.runId,result.type,result.data);
     const workspace=this.worktrees?.state(sessionId);

@@ -154,6 +154,14 @@ export class AgentRuntime {
       synchronizing: session.restoring || session.synchronizing || session.stateUncertain,
       pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
   }
+  private stalePending(pending: PendingAgentRun): boolean {
+    const match = /^run-(\d{1,13})-\d+$/.exec(pending.requestId);
+    if (!match) return false;
+    const created = Number(match[1]);
+    if (!Number.isSafeInteger(created) || created <= 0) return false;
+    const createdAt = created < 1e12 ? created * 1000 : created;
+    return Date.now() - createdAt > 60_000;
+  }
   private hasPendingOperation(session: ManagedAgent): boolean {
     try { const record = this.cache.get(session.taskId); return !!(record.pending || record.control || record.fork); }
     catch (_) { return true; /* An unreadable operation journal is not evidence of an idle session. */ }
@@ -438,7 +446,14 @@ export class AgentRuntime {
         const lookup = await this.attachedRequest(session, 'run.lookup', { sessionId: task.id, requestId: pending.pending.requestId });
         this.timing(generation, 'pending-lookup', Date.now() - lookupStarted);
         if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-        if (lookup.accepted) { session.acceptedEditEntryId = pending.pending.replaceEntryId; session.acceptedPrompt = pending.pending.preserveDraft ? '' : pending.pending.prompt; pending.pending = undefined; this.cache.put(pending); }
+        if (lookup.accepted) {
+          session.acceptedEditEntryId = pending.pending.replaceEntryId;
+          session.acceptedPrompt = pending.pending.preserveDraft ? '' : pending.pending.prompt;
+          pending.pending = undefined; this.cache.put(pending);
+        } else if (lookup.accepted === false && this.stalePending(pending.pending)) {
+          // A rejected outbox older than the retry window must not block every future send.
+          pending.pending = undefined; this.cache.put(pending);
+        }
       }
       await this.reconcileControl(session);
       if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));

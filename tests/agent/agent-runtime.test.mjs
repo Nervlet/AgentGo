@@ -190,6 +190,16 @@ test('a run uses an independent connection and never persists or publishes the A
   assert.equal(JSON.stringify([...h.records.values()]).includes(secret),false);
   assert.equal(JSON.stringify(h.views).includes(secret),false);
 });
+test('connect clears a pending request the remote explicitly rejected', async () => {
+  const h = harness({ lookupAccepted: false });
+  h.records.set(task.id, { taskId: task.id, enabled: true, afterSeq: 0,
+    pending: { target, requestId: 'run-1-1', prompt: 'Unconfirmed', accountId: account.id,
+      model: { provider: account.provider, modelId: account.model } } });
+  await h.runtime.connect(task, host);
+  assert.equal(h.records.get(task.id).pending, undefined);
+  assert.equal(h.runtime.view(task.id).pendingOperation, false);
+});
+
 test('membership rejects new runs before connecting but still reconciles an admitted pending request', async () => {
   const fresh = harness(); fresh.runtime.setMembershipPolicy(() => { throw Error('会员已到期'); });
   await assert.rejects(fresh.runtime.send(task,host), /会员已到期/);

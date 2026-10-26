@@ -7,6 +7,8 @@ import path from 'node:path';
 import {EventEmitter} from 'node:events';
 import {EventStore} from '../src/event-store.mjs';
 import {RunService} from '../src/run-service.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { controlFile, controlText } from './helpers/control.mjs';
 const model={provider:'deepseek',modelId:'deepseek-flash'};
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const cwd=path.join(root,'project');fs.mkdirSync(cwd);const store=new EventStore(root);store.ensure({sessionId:'s1',cwd});return {root,cwd,store};}
 class Child extends EventEmitter{sent=[];send(message,callback){this.sent.push(message);callback?.();}kill(){this.emit('exit',0);}}
@@ -22,7 +24,7 @@ test('run requests survive restart and ACK loss without reexecution or persisted
  const reopened=new EventStore(root);assert.equal(reopened.snapshot('s1').messages[0].id,'pi-'+user);
  const restarted=service(reopened);assert.equal(start(restarted.runs).duplicate,true);assert.equal(restarted.children.length,0);
  assert.equal(reopened.snapshot('s1').messages[1].text,'hello');assert.equal(reopened.snapshot('s1').status,'idle');
- assert.ok(!fs.readFileSync(path.join(store.directory('s1'),'state.json'),'utf8').includes('test-only-secret-123'));
+ assert.ok(!controlText(root).includes('test-only-secret-123'));
 });
 test('tool execution records flow directly through the worker without approval messages',t=>{
  const {store}=fixture(t),{runs,children}=service(store);start(runs);
@@ -54,12 +56,13 @@ test('stop waits for worker exit before releasing its session without blocking a
  assert.equal(store.snapshot('s2').activeRunId,second.runId);assert.equal(children[1].sent.some(message=>message.type==='stop'),false);
  children[1].emit('message',{type:'end'});children[1].emit('exit',0);
 });
-test('restart interrupts active runs and ignores an incomplete atomic state replacement',t=>{
- const {root,store}=fixture(t);store.begin('s1','one','prompt',model);const file=path.join(store.directory('s1'),'state.json');
- fs.writeFileSync(file+'.pending','{partial');const loaded=new EventStore(root);loaded.recoverInterrupted();
+test('restart interrupts active runs and rejects a corrupt committed control row',t=>{
+ const {root,store}=fixture(t);store.begin('s1','one','prompt',model);
+ const loaded=new EventStore(root);loaded.recoverInterrupted();
  assert.equal(loaded.snapshot('s1').status,'interrupted');assert.equal(loaded.snapshot('s1').lastError.code,'REMOTE_RESTARTED');
  assert.ok(loaded.snapshot('s1').latestSeq>store.snapshot('s1').latestSeq);
- fs.writeFileSync(file,'not-json');assert.throws(()=>new EventStore(root),{code:'STATE_CORRUPT'});
+ const db=new DatabaseSync(controlFile(root));db.prepare('UPDATE sessions SET snapshot=? WHERE session_id=?').run('{partial','s1');db.close();
+ assert.throws(()=>new EventStore(root),{code:'STATE_CORRUPT'});
 });
 test('missing SDK is explicit and does not create a fake run',t=>{const {store}=fixture(t);const runs=new RunService(store,{sdkReady:()=>false});assert.throws(()=>start(runs),{code:'SDK_MISSING'});assert.equal(store.snapshot('s1').messages.length,0);});
 
@@ -71,7 +74,7 @@ test('lookup resolves lost acknowledgements without requiring original configura
 });
 
 test('a prior daemon worker lease locks only its own session and counts toward worker capacity',t=>{
- const {store,cwd}=fixture(t);fs.writeFileSync(path.join(store.directory('s1'),'worker.json'),JSON.stringify({pid:process.pid,runId:'previous-run'}));
+ const {store,cwd}=fixture(t);store.control.writeLease('s1',{pid:process.pid,runId:'previous-run'});
  for(const sessionId of ['s2','s3','s4'])store.ensure({sessionId,cwd});
  const {runs,children}=service(store);assert.equal(runs.isBusy(),true);assert.throws(()=>start(runs),{code:'RUN_ACTIVE'});
  start(runs,{sessionId:'s2'});start(runs,{sessionId:'s3'});
@@ -99,9 +102,11 @@ test('same-project sessions in shared and nested directories run independently w
  assert.equal(runs.active.size,0);
 });
 
-test('an interrupted first journal write can be safely recreated',t=>{
- const {root,cwd,store}=fixture(t);const directory=path.join(store.root,'partial');fs.mkdirSync(directory);fs.writeFileSync(path.join(directory,'state.json.pending'),'partial first record');
- const recovered=new EventStore(root);recovered.ensure({sessionId:'partial',cwd});assert.equal(new EventStore(root).snapshot('partial').status,'idle');
+test('a fresh control database is created without any state.json',t=>{
+ const {root,cwd}=fixture(t);const store=new EventStore(root);store.ensure({sessionId:'partial',cwd});
+ assert.equal(fs.existsSync(controlFile(root)),true);
+ assert.equal(fs.existsSync(path.join(store.directory('partial'),'state.json')),false);
+ assert.equal(new EventStore(root).snapshot('partial').status,'idle');
 });
 
 test('a synchronous IPC startup failure remains accepted and does not leave an idle worker occupying the session',t=>{
@@ -120,10 +125,10 @@ test('an asynchronous IPC delivery failure kills the waiting worker and keeps th
 
 test('removed approval events cannot enter a current journal or mutate accepted history',t=>{
  const {root,store}=fixture(t);const runId=store.begin('s1','request','Inspect the project',model);
- const file=path.join(store.directory('s1'),'state.json'),before=fs.readFileSync(file),snapshot=store.snapshot('s1');
+ const before=controlText(root),snapshot=store.snapshot('s1');
  for(const type of ['approval.requested','approval.resolved','run.unknown','session.unknown','tool.unknown'])
   assert.throws(()=>store.append('s1',runId,type,{}),{code:'INVALID_EVENT'});
- assert.deepEqual(store.snapshot('s1'),snapshot);assert.deepEqual(fs.readFileSync(file),before);
+ assert.deepEqual(store.snapshot('s1'),snapshot);assert.equal(controlText(root),before);
  assert.equal(new EventStore(root).snapshot('s1').status,snapshot.status);
 });
 
