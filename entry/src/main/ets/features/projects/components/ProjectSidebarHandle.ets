@@ -15,7 +15,7 @@ export struct ProjectSidebarHandle {
 
   build() {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
-      Stack({ alignContent: this.expanded ? Alignment.Center : Alignment.Start }) {
+      Stack({ alignContent: this.expanded ? Alignment.End : Alignment.Start }) {
         Row() {
           WorkbenchIcon({ name: this.expanded ? 'chevron-left' : 'chevron-right', iconSize: 14,
             color: $r('app.color.text_secondary') })

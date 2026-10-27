@@ -6,6 +6,8 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SessionActivityEntry, SessionActivityState, taskActivity, activityDescription } from '../../../core/workspace/SessionActivity';
 import { SessionActivityBadge } from './SessionActivityBadge';
+import { SessionAvatar } from '../../../shared/components/SessionAvatar';
+import { sessionAvatarColor, sessionAvatarLabel } from '../../../shared/model/SessionAvatar';
 
 interface NavigationRowBinding {
   id: string;
@@ -39,6 +41,7 @@ export struct ProjectNavigation {
   onToggleSection: (section: 'remote' | 'global' | 'recent') => void = (_section: 'remote' | 'global' | 'recent'): void => {};
   onManageHost: (host: HostProfile) => void = (_host: HostProfile): void => {};
   onToggleProject: (id: string) => void = (_id: string): void => {};
+  onNewChatInProject: (project: ProjectProfile) => void = (_project: ProjectProfile): void => {};
   onManageProject: (project: ProjectProfile) => void = (_project: ProjectProfile): void => {};
   onManageTask: (task: TaskSession) => void = (_task: TaskSession): void => {};
   onSelectTask: (task: TaskSession, shortcut: ProjectSessionShortcut) => void = (_task: TaskSession, _shortcut: ProjectSessionShortcut): void => {};
@@ -74,7 +77,7 @@ export struct ProjectNavigation {
     return !!row?.task && row.task.id === this.selectedTaskId;
   }
   private taskContentInset(row: ProjectNavigationRow | undefined): number {
-    return this.shortcut(row) || row?.task?.scope === 'global' ? 14 : 45;
+    return this.shortcut(row) || row?.task?.scope === 'global' ? 12 : 26;
   }
   /** The selected card starts at the content indent, not at the row edge. */
   private taskCardInset(row: ProjectNavigationRow | undefined): number {
@@ -84,7 +87,7 @@ export struct ProjectNavigation {
     return Math.max(4, this.taskContentInset(row) - 10);
   }
   private taskCardHeight(row: ProjectNavigationRow | undefined): number {
-    return this.shortcut(row) ? 40 : 32;
+    return 56;
   }
 
   // ForEach retains keyed rows. Read the current @Prop inside each builder's binding,
@@ -125,6 +128,14 @@ export struct ProjectNavigation {
 
   private unreadDescription(count: number): string { return count > 0 ? this.localized($r('app.string.chat_unread_reply_count'), count) : ''; }
 
+  private avatarKey(row: ProjectNavigationRow): string {
+    return (row.project?.id ?? '') + ':' + (row.task?.id ?? '');
+  }
+  @Builder private taskAvatar(row: ProjectNavigationRow) {
+    SessionAvatar({ label: sessionAvatarLabel(row.task ? this.taskTitle(row.task) : ''),
+      color: sessionAvatarColor(this.avatarKey(row)), avatarSize: 32, selected: this.taskSelected(row) })
+  }
+
   /** Numeric summaries stay compact; the owning row carries the full accessible description. */
   @Builder private unreadPill(count: number) {
     Row() {
@@ -144,7 +155,7 @@ export struct ProjectNavigation {
   @Builder private sectionRow(section: 'remote' | 'global' | 'recent', label: Resource, unread: number = 0, count: number = -1) {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 6 }) {
-        Text(this.localized(label)).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium)
+        Text(this.localized(label)).fontSize(11).fontWeight(FontWeight.Medium).letterSpacing(0.4)
           .fontColor($r('app.color.text_muted')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (count >= 0) this.countPill(count)
         if (unread > 0) this.unreadPill(unread)
@@ -204,26 +215,32 @@ export struct ProjectNavigation {
   }
 
   @Builder private projectRow(project: ProjectProfile, host: HostProfile, unread: number) {
-    Button({ type: ButtonType.Normal, stateEffect: true }) {
-      Row({ space: 8 }) {
-        WorkbenchIcon({ name: this.navigation.collapsedProjectIds.includes(project.id) ? 'folder' : 'folder-open',
-          iconSize: 15, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-        Text(project.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
-          .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (unread > 0) this.unreadPill(unread)
-        WorkbenchIcon({ name: this.navigation.collapsedProjectIds.includes(project.id) ? 'chevron-right' : 'chevron-down',
-          iconSize: 14, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-      }.width('100%')
-    }.id('project-group-' + project.id).constraintSize({ minHeight: ComponentMetrics.touchSize }).width('100%')
-      .padding({ left: 22, right: 8, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
-      .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-      .hoverEffect(HoverEffect.Highlight)
-      .accessibilityText(project.name + this.unreadDescription(unread) + this.localized($r('app.string.chat_host')) + host.name +
-        (host.removed ? this.localized($r('app.string.chat_connection_removed')) : '') + ', ' + (project.locations[0]?.directory ?? this.localized($r('app.string.chat_not_configured_397'))) +
-        (this.navigation.collapsedProjectIds.includes(project.id) ?
-          this.localized($r('app.string.chat_collapsed_tap_to_expand_chats_long_press_to_manage_project')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_chats_long_press_to_manage_project'))))
-      .onClick(() => this.onToggleProject(project.id))
-      .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageProject(project)))
+    Row() {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        Row({ space: 8 }) {
+          WorkbenchIcon({ name: this.navigation.collapsedProjectIds.includes(project.id) ? 'folder' : 'folder-open',
+            iconSize: 15, strokeWidth: 1.6, color: $r('app.color.text_muted') })
+          Text(project.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (unread > 0) this.unreadPill(unread)
+        }.width('100%')
+      }.id('project-group-' + project.id).layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
+        .padding({ left: 22, right: 2, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
+        .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText(project.name + this.unreadDescription(unread) + this.localized($r('app.string.chat_host')) + host.name +
+          (host.removed ? this.localized($r('app.string.chat_connection_removed')) : '') + ', ' + (project.locations[0]?.directory ?? this.localized($r('app.string.chat_not_configured_397'))) +
+          (this.navigation.collapsedProjectIds.includes(project.id) ?
+            this.localized($r('app.string.chat_collapsed_tap_to_expand_chats_long_press_to_manage_project')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_chats_long_press_to_manage_project'))))
+        .onClick(() => this.onToggleProject(project.id))
+        .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageProject(project)))
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        WorkbenchIcon({ name: 'plus', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
+      }.id('project-new-chat-' + project.id).width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
+        .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
+        .accessibilityText(this.localized($r('app.string.app_new_session_105')) + ' · ' + project.name)
+        .onClick(() => this.onNewChatInProject(project))
+    }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
   }
 
   @Builder private taskRow($$: NavigationRowBinding) {
@@ -232,20 +249,19 @@ export struct ProjectNavigation {
         if (this.taskSelected($$.row)) {
           Row() {
             Row().layoutWeight(1).height(this.taskCardHeight($$.row))
-              .borderRadius(ComponentMetrics.controlRadius).backgroundColor(this.accentBackground)
+              .borderRadius(10).backgroundColor($r('app.color.navigation_selected'))
           }.width('100%').padding({ left: this.taskCardInset($$.row) })
         }
         Row() {
           Button({ type: ButtonType.Normal, stateEffect: true }) {
-            Row({ space: ComponentMetrics.spaceSm }) {
-              WorkbenchIcon({ name: 'chat', iconSize: 15, strokeWidth: 1.6,
-                color: this.taskSelected($$.row) ? this.accent : $r('app.color.text_muted') })
-              Column({ space: 2 }) {
-                Text(this.taskTitle($$.row.task)).fontSize(ComponentMetrics.typeBody)
-                  .fontColor(this.taskSelected($$.row) ? this.accent : $r('app.color.text_primary'))
+            Row({ space: 10 }) {
+              this.taskAvatar($$.row)
+              Column({ space: 3 }) {
+                Text(this.taskTitle($$.row.task)).fontSize(13.5)
+                  .fontColor($r('app.color.text_primary'))
                   .fontWeight(this.taskSelected($$.row) ? FontWeight.Medium : FontWeight.Regular)
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-                if (this.shortcut($$.row)) Text(this.taskContext($$.row)).fontSize(ComponentMetrics.typeCaption)
+                Text(this.taskContext($$.row)).fontSize(11)
                   .fontColor($r('app.color.text_muted')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if ($$.row.task.pinned && this.shortcut($$.row) !== 'pinned') WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4,
@@ -255,18 +271,17 @@ export struct ProjectNavigation {
               }
             }.width('100%')
           }.id((this.shortcut($$.row) ? this.shortcut($$.row) + '-' : '') + 'task-session-' + $$.row.task.id).layoutWeight(1)
-            .constraintSize({ minHeight: ComponentMetrics.touchSize })
-            .padding({ left: this.taskContentInset($$.row), right: ComponentMetrics.spaceSm,
-              top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
+            .constraintSize({ minHeight: 56 })
+            .padding({ left: this.taskContentInset($$.row), right: 10, top: 8, bottom: 8 })
             .backgroundColor(Color.Transparent)
             .hoverEffect(HoverEffect.Highlight)
-            .accessibilityText(this.taskTitle($$.row.task) + (this.shortcut($$.row) ? ', ' + this.taskContext($$.row) : '') + ($$.row.task.pinned ? this.localized($r('app.string.chat_pinned_401')) : '') +
+            .accessibilityText(this.taskTitle($$.row.task) + ', ' + this.taskContext($$.row) + ($$.row.task.pinned ? this.localized($r('app.string.chat_pinned_401')) : '') +
               ($$.row.task.id === this.selectedTaskId ? this.localized($r('app.string.chat_current_chat')) : '') + this.statusDescription($$.row.task) + this.localized($r('app.string.chat_swipe_left_to_archive_or_pin_long_press_to_manage')))
             .onClick(() => this.taskAction($$.id, 'select'))
             .gesture(LongPressGesture({ repeat: false }).onAction(() => this.taskAction($$.id, 'manage')))
-        }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+        }.width('100%').constraintSize({ minHeight: 56 })
         if (this.taskSelected($$.row)) {
-          Row().width(3).height(16).borderRadius(2).backgroundColor(this.accent)
+          Row().width(3).height(20).borderRadius(2).backgroundColor(this.accent)
             .margin({ left: this.taskBarInset($$.row) }).accessibilityLevel('no')
         }
       }.width('100%')

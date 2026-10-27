@@ -6,11 +6,11 @@
     },
     {
       "name": "app_background",
-      "value": "#101114"
+      "value": "#0D0E10"
     },
     {
       "name": "panel_background",
-      "value": "#181A1E"
+      "value": "#16181C"
     },
     {
       "name": "sidebar_handle_background",
@@ -18,15 +18,15 @@
     },
     {
       "name": "raised_background",
-      "value": "#22252B"
+      "value": "#202328"
     },
     {
       "name": "selected_background",
-      "value": "#2C3038"
+      "value": "#272B31"
     },
     {
       "name": "divider_color",
-      "value": "#343841"
+      "value": "#2B2E34"
     },
     {
       "name": "text_primary",
@@ -34,11 +34,11 @@
     },
     {
       "name": "text_secondary",
-      "value": "#A6ADBB"
+      "value": "#AEB5C0"
     },
     {
       "name": "text_muted",
-      "value": "#9099A9"
+      "value": "#8D95A2"
     },
     {
       "name": "accent_color",
@@ -90,23 +90,23 @@
     },
     {
       "name": "subtle_background",
-      "value": "#191C21"
+      "value": "#17191D"
     },
     {
       "name": "subtle_border",
-      "value": "#292D35"
+      "value": "#292C32"
     },
     {
       "name": "composer_background",
-      "value": "#1B1E24"
+      "value": "#141619"
     },
     {
       "name": "sidebar_background",
-      "value": "#15171B"
+      "value": "#111214"
     },
     {
       "name": "navigation_selected",
-      "value": "#282D36"
+      "value": "#24272C"
     },
     {
       "name": "diff_added_background",
@@ -118,11 +118,11 @@
     },
     {
       "name": "component_surface",
-      "value": "#202226"
+      "value": "#1B1E22"
     },
     {
       "name": "component_inset",
-      "value": "#191B1F"
+      "value": "#141619"
     },
     {
       "name": "task_card_surface",
@@ -142,19 +142,19 @@
     },
     {
       "name": "component_chip",
-      "value": "#2B2D33"
+      "value": "#282B31"
     },
     {
       "name": "component_border",
-      "value": "#373A43"
+      "value": "#2D3037"
     },
     {
       "name": "component_highlight",
-      "value": "#484C58"
+      "value": "#343840"
     },
     {
       "name": "component_shadow",
-      "value": "#26000000"
+      "value": "#33000000"
     },
     {
       "name": "status_success_background",
@@ -195,6 +195,14 @@
     {
       "name": "settings_preview_dark_line",
       "value": "#4E5057"
+    },
+    {
+      "name": "message_user_background",
+      "value": "#EEF0F3"
+    },
+    {
+      "name": "message_user_text",
+      "value": "#15171A"
     }
   ]
 }

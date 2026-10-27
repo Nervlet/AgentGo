@@ -1720,6 +1720,12 @@ struct Index {
 
   private restoreWorkspace(): void { this.dismissKeyboard(); this.setToolsVisible(true); }
 
+  private sidebarHandleX(): number {
+    if (this.pinnedProjectsVisible()) return Math.max(0, this.projectNavWidth() - 44);
+    if (this.taskDrawerVisible()) return Math.max(0, this.projectDrawerWidth() - 44);
+    return 0;
+  }
+
   private changeLayout(action: WorkbenchLayoutAction): void {
     ChatTextSelection.dismiss();
     if (action === 'projects') {
@@ -2050,6 +2056,8 @@ struct Index {
             onContextBranches: (taskId: string) => this.loadContextBranches(taskId),
             onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => this.switchContextBranch(taskId, ref, currentRef, head),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
+            sidebarOpen: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
+            onOpenSidebar: () => this.changeLayout('projects'),
             toolKind: activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
             onToggleTools: () => this.toggleWorkspace(),
             onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: () => this.send(),
@@ -2141,23 +2149,14 @@ struct Index {
           AppBrand({ iconSize: 28, textSize: 16 })
             .id('project-list-title').layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
-            WorkbenchIcon({ name: 'chevron-left', iconSize: 18, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-          }.id('sidebar-collapse').width(44).height(44).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
-            .hoverEffect(HoverEffect.Highlight)
-            .accessibilityText(this.localized($r('app.string.chat_collapse_projects')))
-            .onClick(() => this.changeLayout('projects'))
-        }.width('100%').height(56).padding({ left: 16, right: 8 }).alignItems(VerticalAlign.Center)
-        Row() {
-          Button({ type: ButtonType.Normal }) {
-            Row({ space: 7 }) {
-              WorkbenchIcon({ name: 'plus', iconSize: 16, strokeWidth: 1.9, color: this.appAccentContent })
-              Text(this.localized($r('app.string.app_new_session_105'))).fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.appAccentContent)
-            }
-          }.id('sidebar-primary-action').layoutWeight(1).height(38).borderRadius(10)
-            .backgroundColor(this.appAccent)
+            Stack() { WorkbenchIcon({ name: 'plus', iconSize: 17, strokeWidth: 1.8, color: $r('app.color.text_secondary') }) }
+              .width(32).height(32).borderRadius(10)
+              .backgroundColor($r('app.color.component_chip'))
+          }.id('sidebar-primary-action').width(44).height(44).padding(0).borderRadius(12)
+            .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
             .accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110')))
             .onClick(() => this.openNewConversation())
-        }.width('100%').padding({ left: 12, right: 12, top: 4, bottom: 8 })
+        }.width('100%').height(56).padding({ left: 16, right: 8 }).alignItems(VerticalAlign.Center)
         ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
           actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
@@ -2165,6 +2164,7 @@ struct Index {
           onToggleSection: (section: 'remote' | 'global' | 'recent') => this.toggleSidebarSection(section),
           onToggleHost: (id: string) => this.toggleMachine(id), onManageHost: (host: HostProfile) => this.manageMachine(host),
           onToggleProject: (id: string) => this.toggleProject(id),
+          onNewChatInProject: (project: ProjectProfile) => { this.createTask(project.id); },
           onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),
           onManageTask: (task: TaskSession) => this.openManagement('task', task.id),
           onSelectTask: (task: TaskSession, shortcut: ProjectSessionShortcut) => this.selectTask(task, shortcut),
@@ -2402,10 +2402,11 @@ struct Index {
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
       if (this.ready && !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
-        !this.toolFullscreen() && !this.creationDialogOpen() && !this.pinnedProjectsVisible() && !this.taskDrawerVisible()) {
-        // Expanded sidebars close from their header; the edge handle is only the way back in.
-        ProjectSidebarHandle({ expanded: false, onToggle: () => this.changeLayout('projects') })
-          .position({ x: 0, y: Math.max(0, (this.viewportHeight - 56) / 2) })
+        !this.toolFullscreen() && !this.creationDialogOpen()) {
+        // One stable edge handle opens and closes the sidebar; the header carries no duplicate close action.
+        ProjectSidebarHandle({ expanded: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
+          onToggle: () => this.changeLayout('projects') })
+          .position({ x: this.sidebarHandleX(), y: Math.max(0, (this.viewportHeight - 56) / 2) })
       }
       if (this.settingsPages.length > 0) {
         Column() { this.settingsPage() }.width('100%').height('100%')

@@ -87,13 +87,14 @@ export struct ConversationMessage {
       Row() {
         Column({ space: 2 }) {
           Column({ space: 0 }) {
-            if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).fontSize(14).lineHeight(20)
+            if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).fontSize(14).lineHeight(21)
               .constraintSize({ maxWidth: '100%' })
-              .fontColor($r('app.color.text_primary')).copyOption(CopyOptions.InApp)
+              .fontColor($r('app.color.message_user_text')).copyOption(CopyOptions.InApp)
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
             if (this.message.attachments.length > 0) this.attachments()
-          }.constraintSize({ maxWidth: '100%' }).alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, top: 8, bottom: 8 })
-            .borderRadius(12).backgroundColor($r('app.color.subtle_background'))
+          }.constraintSize({ maxWidth: '100%' }).alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 10, bottom: 10 })
+            .borderRadius(16).backgroundColor($r('app.color.message_user_background'))
+            .border({ width: 0.5, color: $r('app.color.subtle_border') })
           Row({ space: 2 }) {
             Blank()
             if (this.message.time) {
@@ -128,7 +129,7 @@ export struct ConversationMessage {
               .accessibilityText(this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')))
               .onClick(() => { if (this.forkEnabled) this.onFork(); })
           }.width('100%').height(32).padding({ left: 4 })
-        }.width('86%').constraintSize({ maxWidth: 760 }).alignItems(HorizontalAlign.End).padding({ bottom: 6 })
+        }.width('84%').constraintSize({ maxWidth: 680 }).alignItems(HorizontalAlign.End).padding({ bottom: 8 })
           .onHover((isHover: boolean) => { this.hovered = isHover; })
       }.width('100%').justifyContent(FlexAlign.End)
     } else if (this.message.role === 'system') {
@@ -136,11 +137,11 @@ export struct ConversationMessage {
         .padding({ top: 3, bottom: 3 }).copyOption(CopyOptions.InApp)
         .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
     } else if (this.message.blocks.length > 0 || this.message.error || this.message.status === 'interrupted') {
-      Column({ space: 4 }) {
-        Row({ space: 6 }) {
-          Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
-            .borderRadius(4).clip(true).draggable(false).accessibilityLevel('no')
-          Text($r('app.string.EntryAbility_label')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Column({ space: 7 }) {
+        Row({ space: 7 }) {
+          Image($r('app.media.agentgo_brand')).width(20).height(20).objectFit(ImageFit.Contain)
+            .borderRadius(6).clip(true).draggable(false).accessibilityLevel('no')
+          Text($r('app.string.EntryAbility_label')).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           Blank()
           Text(this.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
         }.width('100%')
@@ -155,7 +156,7 @@ export struct ConversationMessage {
         if (assistantReplyText(this.message).trim().length > 0) {
           ConversationReplyActions({ message: this.message })
         }
-      }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 2, bottom: 2 })
+      }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 6, bottom: 8 })
     }
   }
 }

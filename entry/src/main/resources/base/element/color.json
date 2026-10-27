@@ -223,6 +223,14 @@
     {
       "name": "settings_preview_dark_line",
       "value": "#4E5057"
+    },
+    {
+      "name": "message_user_background",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "message_user_text",
+      "value": "#191B20"
     }
   ]
 }

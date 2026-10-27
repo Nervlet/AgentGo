@@ -97,7 +97,7 @@ export struct ConversationListItem {
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
-      .padding({ left: this.row.inset ? 10 : 0, right: this.row.inset ? 2 : 0, bottom: 5 })
+      .padding({ left: this.row.inset ? 10 : 0, right: this.row.inset ? 2 : 0, bottom: 7 })
       .border({ width: { left: this.row.inset ? 0.5 : 0 }, color: $r('app.color.subtle_border') })
   }
 }

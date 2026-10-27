@@ -31,16 +31,16 @@ export struct ConversationProcess {
         Row({ space: 6 }) {
           Row() {
             if (this.message.running) LoadingProgress().width(14).height(14)
-            else WorkbenchIcon({ name: 'history', iconSize: 14, color: $r('app.color.text_secondary') })
+            else WorkbenchIcon({ name: 'history', iconSize: 15, color: $r('app.color.text_secondary') })
           }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
-            .borderRadius(12).backgroundColor($r('app.color.component_chip'))
-          Text(this.message.summary).fontSize(13).fontColor($r('app.color.text_secondary'))
+            .borderRadius(8).backgroundColor($r('app.color.component_inset'))
+          Text(this.message.summary).fontSize(12).fontColor($r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          WorkbenchIcon({ name: this.message.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14 })
-        }.width('100%').height(34).padding({ left: 5, right: 9 }).borderRadius(17)
+          WorkbenchIcon({ name: this.message.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
+        }.width('100%').height(40).padding({ left: 9, right: 9 }).borderRadius(10)
           .backgroundColor($r('app.color.component_surface'))
           .border({ width: 0.5, color: $r('app.color.component_border') })
-      }.id('conversation-process-' + this.message.id).height(ComponentMetrics.touchSize).width('100%').padding(0)
+      }.id('conversation-process-' + this.message.id).height(40).width('100%').padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.message.summary + ', ' + (this.message.expanded ? this.localized($r('app.string.chat_collapse')) : this.localized($r('app.string.chat_expand'))))
         .onClick(() => this.onToggle())
       if (this.message.running && !this.message.expanded) {

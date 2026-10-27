@@ -40,6 +40,8 @@ import { conversationDisplayMessages, ConversationDisplayMessage } from '../mode
 import { ConversationNavigator } from './ConversationNavigator';
 import { ConversationAnchor, ConversationNavigationCache, conversationAnchors, indexedConversationAnchors } from '../model/ConversationNavigation';
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
+import { SessionAvatar } from '../../../shared/components/SessionAvatar';
+import { sessionAvatarColor, sessionAvatarLabel } from '../../../shared/model/SessionAvatar';
 
 interface ConversationReadingPosition { rowId: string; offset: number; }
 interface ForkReadingPosition { rowId: string; offset: number; following: boolean; unseen: boolean; }
@@ -156,6 +158,8 @@ export struct ConversationPane {
   onContextBranches: (taskId: string) => Promise<GitBranchChoices> = async () => ({ currentRef: '', head: '', branches: [] });
   onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => Promise<void> = async () => {};
   @Prop toolsVisible: boolean = false;
+  @Prop sidebarOpen: boolean = false;
+  onOpenSidebar: () => void = () => {};
   @Prop toolKind: ToolKind = 'terminal';
   @Prop viewportWidth: number = 600;
   @Prop viewportHeight: number = 800;
@@ -1160,39 +1164,70 @@ export struct ConversationPane {
     return host || project;
   }
 
+  private avatarKey(): string { return (this.task.projectId || '') + ':' + this.task.id; }
+
+  @Builder private headerStatus() {
+    if (this.agentConnected) {
+      Row({ space: 6 }) {
+        Circle().width(6).height(6).fill(this.running() ? $r('app.color.success_color') : $r('app.color.text_muted'))
+        Text(this.running() ? this.runStatusText() : (this.agentStatus || this.localized($r('app.string.agent_agent_ready_181'))))
+          .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .height(28).constraintSize({ maxWidth: 150 }).padding({ left: 9, right: 9 })
+      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
+      .accessibilityText(this.runStatusText())
+    }
+  }
+
   @Builder private chatHeader() {
-    Row({ space: ComponentMetrics.spaceSm }) {
-      WorkbenchIcon({ name: 'chat', iconSize: 16, strokeWidth: 1.5, color: this.accent })
-      Column({ space: 2 }) {
-        Text(this.sessionTitle()).fontSize(14).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-        if (this.sessionContext()) Text(this.sessionContext()).fontSize(12)
-          .fontColor($r('app.color.text_muted')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    Row({ space: 11 }) {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        Row({ space: 11 }) {
+          SessionAvatar({ label: sessionAvatarLabel(this.sessionTitle()),
+            color: sessionAvatarColor(this.avatarKey()), avatarSize: 36 })
+          Column({ space: 2 }) {
+            Text(this.sessionTitle()).fontSize(16).fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary')).maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+            if (this.sessionContext()) Text(this.sessionContext()).fontSize(11)
+              .fontColor($r('app.color.text_muted')).maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        }.width('100%').height(56).alignItems(VerticalAlign.Center)
+      }.layoutWeight(1).height(56).padding(0).borderRadius(12).backgroundColor(Color.Transparent)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText(this.sidebarOpen ? this.sessionTitle() : this.localized($r('app.string.chat_expand_projects')))
+        .onClick(() => { if (!this.sidebarOpen) this.onOpenSidebar(); })
+      if (this.historyWidth >= 360) this.headerStatus()
       if (!this.toolsVisible) {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
-            .width(32).height(32).borderRadius(10)
-            .backgroundColor($r('app.color.sidebar_handle_background'))
-            .border({ width: 0.5, color: $r('app.color.divider_color'), radius: 10 })
+            .width(34).height(34).borderRadius(11)
+            .backgroundColor($r('app.color.component_chip'))
+            .border({ width: 0.5, color: $r('app.color.component_border'), radius: 11 })
         }.id('chat-open-tools').width(44).height(44).padding(0).borderRadius(12)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.localized($r('app.string.chat_expand_tools')))
           .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
       }
-    }.width('100%').height(ComponentMetrics.touchSize + ComponentMetrics.spaceSm).padding({ left: 12, right: 4 })
+    }.width('100%').height(68).padding({ left: 18, right: 8 })
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.subtle_border') })
   }
 
   @Builder private executionRecords() {
     Column({ space: 4 }) {
       Button({ type: ButtonType.Normal }) {
-        Row({ space: 6 }) {
-          WorkbenchIcon({ name: this.executionExpanded ? 'chevron-down' : 'chevron-right', iconSize: 14 })
-          Text(this.localized($r('app.string.chat_execution_count'), this.executionHistory.length)).fontSize(12).fontColor($r('app.color.text_secondary'))
+        Row({ space: 9 }) {
+          Stack() { WorkbenchIcon({ name: 'history', iconSize: 15, color: $r('app.color.text_secondary') }) }
+            .width(24).height(24).borderRadius(8).backgroundColor($r('app.color.component_inset'))
+          Text(this.localized($r('app.string.chat_execution_count'), this.executionHistory.length)).fontSize(12)
+            .fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(1)
+          WorkbenchIcon({ name: this.executionExpanded ? 'chevron-down' : 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
         }.width('100%')
-      }.id('agent-execution-records').width('100%').height(44).padding({ left: 2, right: 2 })
-        .backgroundColor(Color.Transparent).accessibilityText(this.executionExpanded ? this.localized($r('app.string.chat_collapse_execution_history')) : this.localized($r('app.string.chat_expand_execution_history')))
+      }.id('agent-execution-records').width('100%').height(40).padding({ left: 9, right: 9 })
+        .backgroundColor($r('app.color.component_surface')).borderRadius(10)
+        .border({ width: 0.5, color: $r('app.color.component_border') })
+        .accessibilityText(this.executionExpanded ? this.localized($r('app.string.chat_collapse_execution_history')) : this.localized($r('app.string.chat_expand_execution_history')))
         .onClick(() => { ChatTextSelection.dismiss(); this.executionExpanded = !this.executionExpanded; })
       if (this.executionExpanded) {
         Column({ space: 6 }) {
@@ -1202,8 +1237,8 @@ export struct ConversationPane {
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('record-' + index + ':' + record, start, end))
               .onDisAppear(() => this.selections.release('record-' + index + ':' + record))
           }, (record: string, index: number) => index + ':' + record)
-        }.width('100%').padding(8).alignItems(HorizontalAlign.Start)
-          .borderRadius(8).backgroundColor($r('app.color.panel_background'))
+        }.width('100%').padding(10).alignItems(HorizontalAlign.Start)
+          .borderRadius(10).backgroundColor($r('app.color.component_inset'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -1475,10 +1510,11 @@ export struct ConversationPane {
           }.height(44).borderRadius(22).clip(true)
             .backgroundColor(this.queueControls() ? (this.canSend() ? $r('app.color.text_primary') : $r('app.color.subtle_background')) : Color.Transparent)
         }.width('100%').padding({ left: 2, right: 2, bottom: 2 })
-      }.width('100%').id('composer-input-card').borderRadius(ComponentMetrics.inputRadius)
-        .backgroundColor($r('app.color.component_surface'))
-        .border({ width: 0.75, color: this.composerFocused ? this.accent : $r('app.color.component_border'), radius: ComponentMetrics.inputRadius })
-    }.width('100%').padding({ left: 6, right: 6, top: 0, bottom: 2 }).backgroundColor($r('app.color.app_background'))
+      }.width('100%').id('composer-input-card').borderRadius(18)
+        .backgroundColor($r('app.color.composer_background'))
+        .border({ width: 0.75, color: this.composerFocused ? this.accent : $r('app.color.component_border'), radius: 18 })
+        .shadow({ radius: 18, color: $r('app.color.component_shadow'), offsetY: 4 })
+    }.width('100%').padding({ left: 12, right: 12, top: 0, bottom: 8 }).backgroundColor($r('app.color.app_background'))
       .clip(false).overlay(this.voiceInputOverlay, { align: Alignment.Top })
   }
 
@@ -1507,7 +1543,14 @@ export struct ConversationPane {
       Stack({ alignContent: Alignment.TopStart }) {
       Row({ space: 0 }) {
         List({ scroller: this.messageScroller }) {
-          ListItem() { this.historyEdge('before') }.id('conversation-history-earlier').width('100%')
+          ListItem() {
+            Column({ space: 0 }) {
+              this.historyEdge('before')
+              if (!this.inForkPreview() && this.executionHistory.length > 0 && !this.hasStructuredProcess()) {
+                Column() { this.executionRecords() }.width('100%').padding({ bottom: 8 })
+              }
+            }.width('100%')
+          }.id('conversation-history-earlier').width('100%')
           LazyForEach(this.listData, (row: ConversationListRow) => {
             ListItem() {
               ConversationListItem({ row: row, taskId: this.task.id, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
@@ -1546,7 +1589,6 @@ export struct ConversationPane {
                   .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
                   .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory('latest'))
             }
-            if (!this.inForkPreview() && this.executionHistory.length > 0 && !this.hasStructuredProcess()) this.executionRecords()
             if (!this.inForkPreview() && this.agentConnected && this.running() && (activityLabel(this.activity) || !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running))) {
               Row({ space: 6 }) {
                 LoadingProgress().width(16).height(16)
@@ -1561,7 +1603,7 @@ export struct ConversationPane {
             .onSizeChange(() => this.scheduleMeasurements())
         }
         .id('conversation-list').cachedCount(3).maintainVisibleContentPosition(true)
-        .padding({ left: 8, right: this.showNavigator() ? 0 : 8, top: 6 })
+        .padding({ left: 16, right: this.showNavigator() ? 0 : 16, top: 8 })
         .height('100%')
         .layoutWeight(1)
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
