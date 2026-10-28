@@ -74,16 +74,6 @@ export struct ConversationReplyActions {
         Row({ space: ComponentMetrics.spaceSm }) {
           Text(this.message.error || this.message.status === 'failed' ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
             .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-          Button({ type: ButtonType.Normal }) {
-            Row({ space: ComponentMetrics.spaceXs }) {
-              WorkbenchIcon({ name: 'play', iconSize: 14, color: $r('app.color.text_primary') })
-              Text($r('app.string.chat_continue')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
-            }.constraintSize({ minHeight: 28 }).padding({ left: 10, right: 10, top: 4, bottom: 4 })
-              .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
-          }.id('conversation-continue').constraintSize({ minHeight: ComponentMetrics.touchSize, minWidth: ComponentMetrics.touchSize })
-            .padding({ top: 4, bottom: 4 }).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-            .enabled(this.recoveryEnabled).opacity(this.recoveryEnabled ? 1 : 0.38)
-            .accessibilityText(this.localized($r('app.string.chat_continue_the_unfinished_task'))).onClick(() => { if (this.recoveryEnabled) this.onContinue(); })
         }.margin({ right: ComponentMetrics.spaceXs })
         Button({ type: ButtonType.Normal }) {
           WorkbenchIcon({ name: 'refresh', iconSize: ComponentMetrics.iconInline, color: $r('app.color.text_secondary') })

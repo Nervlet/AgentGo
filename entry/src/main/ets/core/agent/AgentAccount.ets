@@ -200,16 +200,8 @@ export function agentSessionModelId(account: AgentAccountInfo, selected: string 
 
 export const AGENT_THINKING_LEVELS: string[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export function validAgentThinkingLevel(level: string): boolean { return AGENT_THINKING_LEVELS.includes(level); }
-export function agentThinkingLabel(level: string): string {
-  if (level === 'off') return localized($r('app.string.agent_off_16'));
-  if (level === 'minimal') return localized($r('app.string.agent_minimal_17'));
-  if (level === 'low') return localized($r('app.string.agent_low_18'));
-  if (level === 'medium') return localized($r('app.string.agent_medium_19'));
-  if (level === 'high') return localized($r('app.string.agent_high_20'));
-  if (level === 'xhigh') return localized($r('app.string.agent_very_high_21'));
-  if (level === 'max') return localized($r('app.string.agent_maximum_22'));
-  return localized($r('app.string.agent_default_23'));
-}
+/** Pi's raw thinking level id; the UI deliberately does not translate or rename levels. */
+export function agentThinkingLabel(level: string): string { return level; }
 export function agentSupportsFastMode(provider: string, modelId: string): boolean {
   return agentProviderProfiles().find((profile) => profile.id === provider)?.models.find((model: AgentProviderModel) => model.id === modelId)?.supportsFastMode === true;
 }

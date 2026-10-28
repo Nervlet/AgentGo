@@ -54,6 +54,7 @@ export interface AgentMessage {
   content?: AgentContentBlock[]; status?: AgentMessageStatus; error?: string; piEntryId?: string; images?: AgentImageInput[];
 }
 export type AgentQueueMode = 'steer' | 'followUp';
+export interface AgentEnqueueOverride { prompt: string; images?: AgentImageInput[]; }
 export interface AgentQueuedMessage {
   requestId: string; runId: string; mode: AgentQueueMode; prompt: string;
   status: 'queued' | 'delivered' | 'cancelled' | 'failed' | 'interrupted' | 'sending' | 'unknown';

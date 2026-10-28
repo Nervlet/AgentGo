@@ -120,7 +120,7 @@ export struct ConversationPane {
   @Prop queue: AgentQueuedMessage[] = [];
   @Prop usage: AgentUsage | undefined = undefined;
   @Prop activity: AgentActivity | undefined = undefined;
-  @State private queueMode: 'steer' | 'followUp' = 'steer';
+  @State private queueMode: 'steer' | 'followUp' = 'followUp';
   @State @Watch('scheduleReplySeen') private queueModeOpen: boolean = false;
   private globalSession(): boolean { return isGlobalTask(this.task); }
   private inForkPreview(): boolean { return this.task.forkDraft !== undefined; }
@@ -131,12 +131,15 @@ export struct ConversationPane {
   private forkReadingPositions: Map<string, ForkReadingPosition> = new Map<string, ForkReadingPosition>();
   onEnqueue: (mode: 'steer' | 'followUp') => void = () => {};
   onCancelQueued: (requestId: string) => void = () => {};
+  onSteerQueued: (requestId: string) => void = () => {};
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
   onEdit: (messageId: string) => void = () => {};
   onContinue: () => void = () => {};
   onRetry: () => void = () => {};
   @Prop @Watch('onRecoveryChanged') interrupted: boolean = false;
+  @Prop @Watch('onRecoveryChanged') recoveryBlocked: boolean = false;
+  @Prop @Watch('onRecoveryChanged') failedRun: boolean = false;
   onFeedback: (target: FeedbackTarget) => void = () => {};
   @Prop feedbackConnectionId: string = '';
   @Prop feedbackSendingId: string = '';
@@ -284,7 +287,7 @@ export struct ConversationPane {
   private onLanguageChanged(): void {
     if (!this.visibleTaskId || this.visibleTaskId !== this.task.id) return;
     this.rememberReadingAnchor(); this.rememberScrollOffset();
-    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showContinue());
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showRecoveryRow());
     this.displayedMessages = updateChatMessages(this.displayedMessages, visible);
     this.directoryAnchors = indexedConversationAnchors(this.navigationEntries, []);
     this.refreshAnchors(); this.refreshList();
@@ -312,7 +315,7 @@ export struct ConversationPane {
       this.forkReadingPositions.set(this.task.id, { rowId: this.readingAnchorId, offset: this.readingAnchorOffset,
         following: this.followLatest, unseen: this.hasUnseenOutput });
     }
-    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showContinue());
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showRecoveryRow());
     this.retainLeadingProcessIds(visible);
     const contentChanged = switched || this.messagesChanged(visible);
     const tail = visible[visible.length - 1], previousTail = this.displayedMessages[this.displayedMessages.length - 1];
@@ -582,7 +585,7 @@ export struct ConversationPane {
     this.scheduleReplySeen();
   }
   private refreshAnchors(): void {
-    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showContinue());
+    const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showRecoveryRow());
     const loaded = conversationAnchors(visible.filter((message: ConversationDisplayMessage) => message.kind !== 'process'), this.navigationCache);
     this.anchors = this.navigationReady && !this.inForkPreview() ? indexedConversationAnchors(this.navigationEntries, loaded, this.directoryAnchors) : loaded;
     this.conversationTurns = this.anchors.filter((anchor: ConversationAnchor) => anchor.role === 'user').length;
@@ -1023,10 +1026,19 @@ export struct ConversationPane {
       !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== this.attachmentTargetForTask()) &&
       (this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0);
   }
+  private hasComposerContent(): boolean {
+    return this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0;
+  }
+  private primaryContinue(): boolean { return this.showContinue() && !this.hasComposerContent(); }
+  private primaryCanSend(): boolean { return this.canSend() || this.primaryContinue(); }
+  private primarySend(): void {
+    if (this.primaryContinue()) { this.jumpToLatest(); this.onContinue(); return; }
+    this.send();
+  }
   private send(): void {
     if (!this.canSend()) return;
     this.jumpToLatest();
-    if (this.running()) this.onEnqueue(this.queueMode); else this.onSend();
+    if (this.running()) this.onEnqueue('followUp'); else this.onSend();
   }
   private restoreQueuedEntry(entry: AgentQueuedMessage): void {
     if (entry.images?.length) { this.onRestoreQueuedImages(entry); return; }
@@ -1051,17 +1063,20 @@ export struct ConversationPane {
     return !!message.piEntryId && message.id === this.latestUserId() && !this.inForkPreview() && this.agentConnected &&
       !this.agentBusy && !this.contextChanging && !this.running() && this.capabilities.includes('session.edit');
   }
+  private showRecoveryRow(): boolean {
+    return (this.interrupted || this.failedRun) && !this.running() && !this.inForkPreview() && !this.history?.after;
+  }
   private showContinue(): boolean {
-    return this.interrupted && !this.running() && !this.inForkPreview() && !this.history?.after;
+    return !this.recoveryBlocked && this.interrupted && !this.running() && !this.inForkPreview() && !this.history?.after;
   }
   private recoveryMessageId(): string {
-    return this.showContinue() ? this.displayedMessages[this.displayedMessages.length - 1]?.id ?? '' : '';
+    return this.showRecoveryRow() ? this.displayedMessages[this.displayedMessages.length - 1]?.id ?? '' : '';
   }
   private onRecoveryChanged(): void {
     if (this.visibleTaskId === this.task.id) { this.onTaskChanged(); this.refreshList(); this.scheduleMeasurements(); }
   }
   private canRetry(): boolean {
-    return this.agentConnected && !this.agentBusy && !this.contextChanging && this.capabilities.includes('runs.recover') && this.showContinue();
+    return this.agentConnected && !this.agentBusy && !this.contextChanging && this.showRecoveryRow() && (this.failedRun || this.capabilities.includes('runs.recover'));
   }
   private canFork(message: ChatMessageState): boolean {
     return !this.task.workspace && message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
@@ -1117,24 +1132,36 @@ export struct ConversationPane {
   private runStatusText(): string { this.appLanguageRevision; return activityLabel(this.activity) || this.agentStatus || this.localized($r('app.string.chat_disconnected')); }
   @Builder private queueModeMenu() {
     Column({ space: 2 }) {
-      Button({ type: ButtonType.Normal, stateEffect: false }) {
-        Row({ space: 10 }) {
-          WorkbenchIcon({ name: 'return', iconSize: 18 })
-          Text($r('app.string.chat_steer_this_turn')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          if (this.queueMode === 'steer') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
-        }.width('100%').padding(10)
-      }.id('queue-mode-steer').width('100%').constraintSize({ minHeight: 48 }).padding(0)
-        .backgroundColor(this.queueMode === 'steer' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
-        .onClick(() => this.selectQueueMode('steer'))
-      Button({ type: ButtonType.Normal, stateEffect: false }) {
-        Row({ space: 10 }) {
-          WorkbenchIcon({ name: 'history', iconSize: 18 })
-          Text($r('app.string.chat_queue_next_turn')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          if (this.queueMode === 'followUp') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
-        }.width('100%').padding(10)
-      }.id('queue-mode-follow-up').width('100%').constraintSize({ minHeight: 48 }).padding(0)
-        .backgroundColor(this.queueMode === 'followUp' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
-        .onClick(() => this.selectQueueMode('followUp'))
+      if (this.queueControls()) {
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
+          Row({ space: 10 }) {
+            WorkbenchIcon({ name: 'return', iconSize: 18 })
+            Text($r('app.string.chat_steer_this_turn')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            if (this.queueMode === 'steer') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
+          }.width('100%').padding(10)
+        }.id('queue-mode-steer').width('100%').constraintSize({ minHeight: 48 }).padding(0)
+          .backgroundColor(this.queueMode === 'steer' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
+          .onClick(() => this.selectQueueMode('steer'))
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
+          Row({ space: 10 }) {
+            WorkbenchIcon({ name: 'history', iconSize: 18 })
+            Text($r('app.string.chat_queue_next_turn')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            if (this.queueMode === 'followUp') WorkbenchIcon({ name: 'check', iconSize: 16, color: this.accent })
+          }.width('100%').padding(10)
+        }.id('queue-mode-follow-up').width('100%').constraintSize({ minHeight: 48 }).padding(0)
+          .backgroundColor(this.queueMode === 'followUp' ? $r('app.color.selected_background') : Color.Transparent).borderRadius(9)
+          .onClick(() => this.selectQueueMode('followUp'))
+        Divider().strokeWidth(0.5).color($r('app.color.divider_color')).margin({ left: 8, right: 8, top: 3, bottom: 3 })
+      }
+      if (this.running()) {
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
+          Row({ space: 10 }) {
+            WorkbenchIcon({ name: 'stop', iconSize: 18, color: $r('app.color.text_primary') })
+            Text(this.globalSession() ? $r('app.string.chat_stop_phone_agent') : $r('app.string.chat_stop_current_remote_task')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          }.width('100%').padding(10)
+        }.id('queue-mode-stop').width('100%').constraintSize({ minHeight: 48 }).padding(0).backgroundColor(Color.Transparent).borderRadius(9)
+          .onClick(() => { this.queueModeOpen = false; this.onStop(); })
+      }
     }.width(Math.max(180, Math.min(270, this.historyWidth - 16))).padding(5).borderRadius(14)
       .backgroundColor($r('app.color.panel_background')).border({ width: 1, color: $r('app.color.divider_color') })
   }
@@ -1402,6 +1429,7 @@ export struct ConversationPane {
           ConversationQueueBar({ taskId, queue: this.queue, connected: this.agentConnected, busy: this.agentBusy,
             availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
             onCancel: (requestId: string) => { if (taskId === this.task.id) this.onCancelQueued(requestId); },
+            onSteer: (requestId: string) => { if (taskId === this.task.id) this.onSteerQueued(requestId); },
             onRestore: (entry: AgentQueuedMessage) => { if (taskId === this.task.id) this.restoreQueuedEntry(entry); } })
         }, (taskId: string) => taskId)
       }
@@ -1472,43 +1500,34 @@ export struct ConversationPane {
                 radius: 16, targetSpace: 8, autoCancel: true, focusable: true,
                 onStateChange: (event) => { if (!event.isVisible) this.modelPickerOpen = false; } })
           }.layoutWeight(1).justifyContent(FlexAlign.End)
-          if (this.running()) {
+          if (this.running() && !this.hasComposerContent()) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
             }.id('agent-stop').width(44).height(44).padding(0).borderRadius(10).backgroundColor(Color.Transparent)
               .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? this.localized($r('app.string.chat_stop_phone_agent')) : this.localized($r('app.string.chat_stop_current_remote_task'))).onClick(() => this.onStop())
-          } else if (this.voiceActive() || !this.task.draft.trim()) {
+          } else if (this.voiceActive() || !this.hasComposerContent()) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               WorkbenchIcon({ name: 'mic', iconSize: 19, color: this.voiceActive() ? this.accent : $r('app.color.text_secondary') })
             }.id('composer-voice').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
               .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText(this.voiceActive() ? this.localized($r('app.string.chat_finish_voice_input')) : this.localized($r('app.string.chat_voice_input')))
               .onClick(() => { if (this.voiceActive()) this.onVoiceFinish(); else this.onVoice(); })
           }
+          if (!(this.running() && !this.hasComposerContent())) {
           Row({ space: 0 }) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row() {
-                WorkbenchIcon({ name: 'send', iconSize: 17, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_muted') })
-              }.justifyContent(FlexAlign.Center).height(34).width(34).borderRadius(17)
-                .backgroundColor(this.queueControls() ? Color.Transparent : this.canSend() ? $r('app.color.text_primary') : $r('app.color.subtle_background'))
+                WorkbenchIcon({ name: this.primaryContinue() ? 'play' : 'send', iconSize: 17, color: this.primaryCanSend() ? $r('app.color.text_primary') : $r('app.color.text_muted') })
+              }.justifyContent(FlexAlign.Center).height(32).width(32).borderRadius(16)
+                .backgroundColor(this.primaryCanSend() ? $r('app.color.component_chip') : $r('app.color.component_inset'))
+                .border({ width: 0.5, color: $r('app.color.component_border') })
             }.id('agent-send').width(44).height(44).padding(0)
-              .backgroundColor(Color.Transparent).enabled(this.canSend())
-              .accessibilityText(this.queueControls() ? (this.queueMode === 'steer' ? this.localized($r('app.string.chat_send_steering_message')) : this.localized($r('app.string.chat_add_to_queue'))) : (this.inForkPreview() ? this.localized($r('app.string.chat_create_fork_and_send')) : this.globalSession() ? this.localized($r('app.string.chat_send_to_global_assistant')) : this.localized($r('app.string.chat_send_to_remote_agent'))))
-              .onClick(() => this.send())
-            if (this.queueControls()) {
-              Button({ type: ButtonType.Normal, stateEffect: false }) {
-                WorkbenchIcon({ name: 'chevron-down', iconSize: 14, color: this.canSend() ? $r('app.color.app_background') : $r('app.color.text_secondary') })
-              }.id('composer-queue-mode').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-                .enabled(!this.voiceActive())
-                .border({ width: { left: 0.5 }, color: $r('app.color.divider_color') })
-                .accessibilityText(this.localized($r('app.string.chat_send_mode_label'), this.queueMode === 'steer' ? this.localized($r('app.string.chat_steer')) : this.localized($r('app.string.chat_queue'))))
-                .onClick(() => { this.modelPickerOpen = false; this.queueModeOpen = !this.queueModeOpen; })
-                .bindPopup(this.queueModeOpen, { builder: this.queueModeMenu, placement: Placement.Top,
-                  width: Math.max(180, Math.min(270, this.historyWidth - 16)), popupColor: Color.Transparent, enableArrow: false,
-                  radius: 14, targetSpace: 8, autoCancel: true, focusable: true,
-                  onStateChange: (event) => { if (!event.isVisible) this.queueModeOpen = false; } })
-            }
-          }.height(44).borderRadius(22).clip(true)
-            .backgroundColor(this.queueControls() ? (this.canSend() ? $r('app.color.text_primary') : $r('app.color.subtle_background')) : Color.Transparent)
+              .backgroundColor(Color.Transparent).enabled(this.primaryCanSend())
+              .accessibilityText(this.primaryContinue() ? this.localized($r('app.string.chat_continue_the_unfinished_task')) :
+                (this.running() ? this.localized($r('app.string.chat_add_to_queue')) : (this.inForkPreview() ? this.localized($r('app.string.chat_create_fork_and_send')) : this.globalSession() ? this.localized($r('app.string.chat_send_to_global_assistant')) : this.localized($r('app.string.chat_send_to_remote_agent')))))
+              .onClick(() => this.primarySend())
+              .gesture(LongPressGesture({ repeat: false }).onAction(() => { if (this.running() && this.agentConnected) { this.queueModeOpen = false; this.onStop(); } }))
+          }.width(44).height(44).backgroundColor(Color.Transparent)
+          }
         }.width('100%').padding({ left: 2, right: 2, bottom: 2 })
       }.width('100%').id('composer-input-card').borderRadius(18)
         .backgroundColor($r('app.color.composer_background'))

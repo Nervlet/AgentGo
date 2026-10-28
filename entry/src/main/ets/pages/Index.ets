@@ -1356,6 +1356,10 @@ struct Index {
     try { await ApplicationRuntime.sessions().cancelQueued(this.selectedTaskId, requestId); }
     catch (error) { this.toast((error as Error).message); }
   }
+  private async steerQueuedAgent(requestId: string): Promise<void> {
+    try { await ApplicationRuntime.sessions().steerQueued(this.selectedTaskId, requestId); }
+    catch (error) { this.toast((error as Error).message); }
+  }
   private async compactAgent(): Promise<void> {
     try { await ApplicationRuntime.sessions().compact(this.selectedTaskId); }
     catch (error) { this.toast((error as Error).message); }
@@ -1380,7 +1384,19 @@ struct Index {
     const task = this.task(); if (!task || task.forkDraft || this.forkBusy) return;
     this.forkBusy = true;
     const generation = this.restoreGeneration;
-    try { this.rememberRecentTask(task); await ApplicationRuntime.sessions().retry(task.id, '', () => this.restoreGeneration === generation); }
+    try {
+      this.rememberRecentTask(task);
+      const failed = this.agentView.snapshot?.status === 'failed';
+      if (failed) {
+        // A terminal failed run has no resumable model request. Retry means a fresh run with the last user prompt.
+        const lastUser = [...task.messages].reverse().find((message) => message.role === 'user' && message.text.trim().length > 0);
+        if (!lastUser) throw new Error(this.localized($r('app.string.agent_this_user_message_no_longer_exists_refresh_and_try_228')));
+        const retry = copyTaskSession(task); retry.draft = lastUser.text; retry.attachments = [];
+        await ApplicationRuntime.sessions().submit(retry, '', false, () => this.restoreGeneration === generation);
+        return;
+      }
+      await ApplicationRuntime.sessions().retry(task.id, '', () => this.restoreGeneration === generation);
+    }
     catch (error) { this.toast((error as Error).message); }
     finally { this.forkBusy = false; }
   }
@@ -2037,7 +2053,9 @@ struct Index {
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },
             onCancelQueued: (requestId: string) => { this.cancelQueuedAgent(requestId); },
             onCancelFork: () => this.cancelForkPreview(),
-            interrupted: this.agentView.snapshot?.status === 'failed' || this.agentView.snapshot?.status === 'interrupted',
+            interrupted: this.agentView.snapshot?.status === 'interrupted',
+            failedRun: this.agentView.snapshot?.status === 'failed',
+            recoveryBlocked: this.agentView.snapshot?.lastError?.code === 'RECOVERY_CONFLICT',
             onEdit: (messageId: string) => { this.forkAgent(messageId, true); }, onContinue: () => { this.continueAgent(); }, onRetry: () => { this.retryLastMessage(); },
             onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
             accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel, selectedFastMode: this.agentView.fastMode ?? false,

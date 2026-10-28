@@ -57,38 +57,6 @@
       "value": "Enter the model service resource endpoint"
     },
     {
-      "name": "agent_off_16",
-      "value": "Off"
-    },
-    {
-      "name": "agent_minimal_17",
-      "value": "Minimal"
-    },
-    {
-      "name": "agent_low_18",
-      "value": "Low"
-    },
-    {
-      "name": "agent_medium_19",
-      "value": "Medium"
-    },
-    {
-      "name": "agent_high_20",
-      "value": "High"
-    },
-    {
-      "name": "agent_very_high_21",
-      "value": "Very High"
-    },
-    {
-      "name": "agent_maximum_22",
-      "value": "Maximum"
-    },
-    {
-      "name": "agent_default_23",
-      "value": "Default"
-    },
-    {
       "name": "agent_model_service_storage_is_not_initialized_24",
       "value": "Model service storage is not initialized"
     },

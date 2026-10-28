@@ -27,9 +27,13 @@ export struct ConversationQueueBar {
   @State private opened: boolean = false;
   private queueScroller: Scroller = new Scroller();
   onCancel: (requestId: string) => void = () => {};
+  onSteer: (requestId: string) => void = () => {};
   onRestore: (entry: AgentQueuedMessage) => void = () => {};
 
   private rows(): AgentQueuedMessage[] { return visibleQueue(this.queue); }
+  private steerable(): AgentQueuedMessage | undefined {
+    return this.rows().find((item: AgentQueuedMessage) => item.status === 'queued' && item.mode === 'followUp');
+  }
   private narrow(): boolean { return sessionPanelNarrow(this.availableWidth); }
   private cancelEnabled(): boolean { return this.connected && !this.busy; }
   @Builder private queueItem(item: AgentQueuedMessage, index: number) {
@@ -114,18 +118,29 @@ export struct ConversationQueueBar {
   build() {
     Column() {
       if (this.rows().length > 0) {
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          Row({ space: 7 }) {
-            WorkbenchIcon({ name: 'history', iconSize: 15, color: this.accent })
-            Text(this.summaryLabel()).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).maxLines(1)
-            Text(queuePreview(this.queue)).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: this.accent })
-          }.width('100%')
-        }.id('conversation-queue').width('100%').height(44).padding({ left: 10, right: 10 })
-          .backgroundColor(this.accentBackground).borderRadius({ topLeft: 11, topRight: 11, bottomLeft: 4, bottomRight: 4 })
-          .accessibilityText(this.localized($r('app.string.chat_queue_accessibility'), this.summaryLabel(), queuePreview(this.queue)))
-          .onClick(() => this.opened = true)
+        Row({ space: 0 }) {
+          Button({ type: ButtonType.Normal, stateEffect: false }) {
+            Row({ space: 7 }) {
+              WorkbenchIcon({ name: 'history', iconSize: 15, color: this.accent })
+              Text(this.summaryLabel()).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).maxLines(1)
+              Text(queuePreview(this.queue)).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: this.accent })
+            }.width('100%')
+          }.id('conversation-queue').layoutWeight(1).height(44).padding({ left: 10, right: 8 })
+            .backgroundColor(Color.Transparent)
+            .accessibilityText(this.localized($r('app.string.chat_queue_accessibility'), this.summaryLabel(), queuePreview(this.queue)))
+            .onClick(() => this.opened = true)
+          if (this.steerable()) {
+            Button({ type: ButtonType.Normal, stateEffect: false }) {
+              Text(this.localized($r('app.string.chat_steer'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
+            }.id('conversation-queue-steer').height(44).padding({ left: 8, right: 10 })
+              .backgroundColor(Color.Transparent).enabled(this.connected).borderRadius(8)
+              .accessibilityText(this.localized($r('app.string.chat_steer')))
+              .onClick(() => { const item = this.steerable(); if (item) this.onSteer(item.requestId); })
+          }
+        }.width('100%').height(44).backgroundColor(this.accentBackground)
+          .borderRadius({ topLeft: 11, topRight: 11, bottomLeft: 4, bottomRight: 4 })
       }
     }.width('100%')
       .bindSheet(this.opened, this.details, {

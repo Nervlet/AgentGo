@@ -12,7 +12,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
 import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, agentAccountModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
-import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource, AgentDetail, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
+import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentEnqueueOverride, AgentUsage, AgentActivity, AgentResource, AgentDetail, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
 import { applyAgentEvent, mergeAgentHistory, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources, validAgentNavigation } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
@@ -862,7 +862,8 @@ export class AgentRuntime {
       'SESSION_NOT_FOUND', 'RUN_ACTIVE', 'RUN_NOT_ACTIVE', 'RUN_NOT_FOUND', 'RUN_MISMATCH', 'CAPACITY_EXCEEDED',
       'QUEUE_FULL', 'QUEUE_LIMIT', 'RUN_CONFLICT', 'RECOVERY_CONFLICT', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
   }
-  async enqueue(task: TaskSession, host: HostProfile, mode: AgentQueueMode): Promise<void> {
+  async enqueue(task: TaskSession, host: HostProfile, mode: AgentQueueMode,
+    override?: AgentEnqueueOverride): Promise<void> {
     const session = this.session(task.id);
     this.requireCapability(session, 'runs.queue');
     if (session.target !== this.target(task, host)) throw new Error(localized($r('app.string.agent_connection_changed_reconnect_first_208')));
@@ -877,8 +878,8 @@ export class AgentRuntime {
         throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
       if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
       record = this.cache.get(task.id);
-      const prompt = record.control?.prompt ?? attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory));
-      const images = record.control ? record.control.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory));
+      const prompt = override ? override.prompt : (record.control?.prompt ?? attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory)));
+      const images = override ? override.images : (record.control ? record.control.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory)));
       if (images?.length) this.requireCapability(session, 'input.images');
       if (!prompt.trim()) return;
       if (!record.control) this.requireMembership();

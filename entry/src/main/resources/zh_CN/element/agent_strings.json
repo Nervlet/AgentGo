@@ -57,38 +57,6 @@
       "value": "请填写模型服务资源端点"
     },
     {
-      "name": "agent_off_16",
-      "value": "关闭"
-    },
-    {
-      "name": "agent_minimal_17",
-      "value": "极低"
-    },
-    {
-      "name": "agent_low_18",
-      "value": "低"
-    },
-    {
-      "name": "agent_medium_19",
-      "value": "中"
-    },
-    {
-      "name": "agent_high_20",
-      "value": "高"
-    },
-    {
-      "name": "agent_very_high_21",
-      "value": "极高"
-    },
-    {
-      "name": "agent_maximum_22",
-      "value": "最高"
-    },
-    {
-      "name": "agent_default_23",
-      "value": "默认"
-    },
-    {
       "name": "agent_model_service_storage_is_not_initialized_24",
       "value": "模型服务存储未初始化"
     },

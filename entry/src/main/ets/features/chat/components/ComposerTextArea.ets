@@ -1,10 +1,12 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
+import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 
 /** Own the editor's geometry so typing/IME layout does not invalidate the conversation tree. */
 @Component
 export struct ComposerTextArea {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  @StorageProp('appAppearance') private appearance: AppAppearance = defaultAppAppearance();
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
     return localized(resource, ...args);
@@ -72,6 +74,8 @@ export struct ComposerTextArea {
       .borderRadius(12)
       .align(Alignment.TopStart)
       .enterKeyType(EnterKeyType.NEW_LINE)
+      .keyboardAppearance(this.appearance.theme === 'dark' ? KeyboardAppearance.DARK_IMMERSIVE :
+        this.appearance.theme === 'light' ? KeyboardAppearance.LIGHT_IMMERSIVE : KeyboardAppearance.NONE_IMMERSIVE)
       .enableKeyboardOnFocus(!this.readOnly)
       .focusable(!this.readOnly)
       .onWillInsert((): boolean => !this.readOnly)
