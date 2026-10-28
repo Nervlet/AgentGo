@@ -1193,17 +1193,68 @@ export struct ConversationPane {
 
   private avatarKey(): string { return (this.task.projectId || '') + ':' + this.task.id; }
 
+  private headerRunningText(): string {
+    const running = this.localized($r('app.string.chat_running'));
+    const detail = this.runStatusText();
+    return !detail || detail === running ? running : running + ' · ' + detail;
+  }
+  private headerContextPercent(): number {
+    const usage = this.usage?.contextUsage;
+    if (!usage) return 0;
+    if (usage.percent !== null && usage.percent !== undefined) return Math.round(usage.percent);
+    return usage.tokens !== null && usage.tokens !== undefined && usage.contextWindow > 0
+      ? Math.round(usage.tokens / usage.contextWindow * 100) : 0;
+  }
+  private headerContextVisible(): boolean {
+    return this.agentConnected && !this.running() && !this.failedRun && !this.interrupted &&
+      this.capabilities.includes('session.compact') && this.headerContextPercent() >= 80;
+  }
+
   @Builder private headerStatus() {
-    if (this.agentConnected) {
+    if (!this.agentConnected && !this.inForkPreview()) {
       Row({ space: 6 }) {
-        Circle().width(6).height(6).fill(this.running() ? $r('app.color.success_color') : $r('app.color.text_muted'))
-        Text(this.running() ? this.runStatusText() : (this.agentStatus || this.localized($r('app.string.agent_agent_ready_181'))))
+        Circle().width(6).height(6).fill($r('app.color.warning_color'))
+        Text(this.agentStatus || this.localized($r('app.string.chat_disconnected')))
           .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-      .height(28).constraintSize({ maxWidth: 150 }).padding({ left: 9, right: 9 })
+      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
       .borderRadius(14).backgroundColor($r('app.color.component_chip'))
-      .accessibilityText(this.runStatusText())
+      .accessibilityText(this.localized($r('app.string.chat_retry_connection')))
+      .onClick(() => this.onConnectAgent())
+    } else if (this.running()) {
+      Row({ space: 6 }) {
+        Circle().width(6).height(6).fill($r('app.color.success_color'))
+        Text(this.headerRunningText())
+          .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
+      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
+      .accessibilityText(this.headerRunningText())
+      .onClick(() => this.jumpToLatest())
+    } else if (this.failedRun || this.interrupted) {
+      Row({ space: 6 }) {
+        Circle().width(6).height(6).fill(this.failedRun ? $r('app.color.error_color') : $r('app.color.warning_color'))
+        Text(this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
+          .fontSize(11).fontColor(this.failedRun ? $r('app.color.error_color') : $r('app.color.text_secondary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
+      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
+      .accessibilityText(this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
+      .onClick(() => this.jumpToLatest())
+    } else if (this.headerContextVisible()) {
+      Row({ space: 6 }) {
+        Circle().width(6).height(6).fill($r('app.color.warning_color'))
+        Text(this.localized($r('app.string.chat_context')) + ' ' + this.headerContextPercent().toString() + '%')
+          .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
+      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
+      .accessibilityText(this.localized($r('app.string.chat_compact_context')))
+      .onClick(() => this.onCompact())
     }
   }
 
@@ -1489,7 +1540,6 @@ export struct ConversationPane {
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 12, color: $r('app.color.text_muted') })
               }.width('100%').height(30).padding({ left: 4, right: 4 })
                 .borderRadius(ComponentMetrics.controlRadius)
-                .backgroundColor($r('app.color.component_chip'))
             }.id('composer-account').height(44).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
               .borderRadius(10).enabled(!this.voiceActive())
               .accessibilityText(this.localized($r('app.string.chat_choose_model_label'), this.activeAccountName() ? this.activeAccountName() + ', ' + this.composerModelLabel() : this.localized($r('app.string.chat_not_configured'))))
