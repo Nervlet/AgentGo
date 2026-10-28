@@ -45,7 +45,7 @@ export class TaskSurfaceStore {
     if (!fileIo.accessSync(this.directory)) fileIo.mkdirSync(this.directory);
     const forms = this.directory + '/forms';
     if (!fileIo.accessSync(forms)) fileIo.mkdirSync(forms);
-    if (dimension !== undefined || !fileIo.accessSync(path)) this.writeCardFile(path, dimension === 3 ? '3' : '2');
+    if (dimension !== undefined || !fileIo.accessSync(path)) this.writeCardFile(path, '2');
     if (temporary !== undefined || list !== undefined) {
       const current = this.formSettings(id);
       this.writeCardFile(path + '.config.json', JSON.stringify({ list: list ?? current.list, temporary: temporary ?? current.temporary } as TaskCardConfiguration));
@@ -55,7 +55,7 @@ export class TaskSurfaceStore {
     const path = this.formPath(id);
     try {
       if (!fileIo.accessSync(path) || fileIo.statSync(path).size > 1) return 2;
-      return fileIo.readTextSync(path) === '3' ? 3 : 2;
+      return fileIo.readTextSync(path) === '2' ? 2 : 2;
     } catch (_) { return 2; }
   }
   removeForm(id: string): void {
@@ -77,7 +77,7 @@ export class TaskSurfaceStore {
     fileIo.renameSync(path + '.tmp', path);
   }
   formSettings(id: string): TaskCardSettings {
-    const result: TaskCardSettings = { formId: id, dimension: this.formDimension(id), list: 'recent', temporary: false };
+    const result: TaskCardSettings = { formId: id, dimension: 2, list: 'recent', temporary: false };
     const path = this.formPath(id) + '.config.json';
     try {
       if (!fileIo.accessSync(path) || fileIo.statSync(path).size > 1024) return result;

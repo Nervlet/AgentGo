@@ -11,10 +11,8 @@ export default class TaskFormAbility extends FormExtensionAbility {
     LanguageRuntime.configureForm(this.context);
     const store = new TaskSurfaceStore(this.context.filesDir);
     const id = want.parameters?.[formInfo.FormParam.IDENTITY_KEY];
-    const requestedDimension = Number(want.parameters?.[formInfo.FormParam.DIMENSION_KEY]);
     const list = want.parameters?.[formInfo.FormParam.NAME_KEY] === 'PinnedTaskCard' ? 'pinned' : 'recent';
-    const dimension = requestedDimension === formInfo.FormDimension.Dimension_2_4 ?
-      formInfo.FormDimension.Dimension_2_4 : formInfo.FormDimension.Dimension_2_2;
+    const dimension = formInfo.FormDimension.Dimension_2_2;
     if (typeof id === 'string' && /^[0-9]{1,32}$/.test(id)) {
       try { store.registerForm(id, dimension, want.parameters?.[formInfo.FormParam.TEMPORARY_KEY] === true,
         store.forms().includes(id) ? undefined : list); }

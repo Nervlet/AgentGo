@@ -3094,7 +3094,7 @@
     },
     {
       "name": "workspace_view_recent_or_pinned_sessions_on_your_home",
-      "value": "View recent or pinned sessions on your home screen."
+      "value": "View running or pinned sessions on your home screen."
     },
     {
       "name": "workspace_view_save_limitation_details",
@@ -3167,6 +3167,10 @@
     {
       "name": "workspace_overwrite_unconfirmed_details",
       "value": "Overwrite not confirmed. Your draft is preserved. %1$s. Try again later."
+    },
+    {
+      "name": "workspace_tap_a_size_to_select",
+      "value": "Tap a size to select"
     }
   ]
 }

@@ -18,14 +18,13 @@
       "formConfigAbility": "ability://EntryAbility",
       "defaultDimension": "2*2",
       "supportDimensions": [
-        "2*2",
-        "2*4"
+        "2*2"
       ]
     },
     {
       "name": "TaskStatusCard",
       "displayName": "$string:task_card_recent_name",
-      "description": "$string:task_card_description",
+      "description": "$string:task_card_running_description",
       "src": "./ets/forms/TaskStatusCard.ets",
       "uiSyntax": "arkts",
       "window": {
@@ -40,8 +39,7 @@
       "formConfigAbility": "ability://EntryAbility",
       "defaultDimension": "2*2",
       "supportDimensions": [
-        "2*2",
-        "2*4"
+        "2*2"
       ]
     }
   ]

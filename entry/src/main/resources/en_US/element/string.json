@@ -26,7 +26,7 @@
     },
     {
       "name": "task_card_recent_name",
-      "value": "Recent Sessions"
+      "value": "Running Sessions"
     },
     {
       "name": "task_card_pinned_name",
@@ -47,6 +47,10 @@
     {
       "name": "agent_recovery_unavailable",
       "value": "This chat has no unfinished model request to recover."
+    },
+    {
+      "name": "task_card_running_description",
+      "value": "View running AgentGo task status and tap to open a task"
     }
   ]
 }

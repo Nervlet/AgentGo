@@ -25,7 +25,6 @@ export struct TaskCardsPage {
   @StorageLink('taskSurfaceSnapshot') @Watch('reloadCards') private snapshot: TaskSurfaceSnapshot = emptyTaskSurface();
   @StorageLink('taskSurfaceCardDraft') private draft: TaskCardDraft = { formId: '', list: 'recent', error: '' };
   @StorageLink('taskSurfaceEditingFormId') @Watch('editRequested') private editingFormId: string = '';
-  @StorageLink('taskSurfacePreviewDimension') private previewDimension: number = 2;
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
@@ -55,7 +54,7 @@ export struct TaskCardsPage {
   private cardOptions(): SelectOption[] {
     const options: SelectOption[] = [{ value: this.localized($r('app.string.workspace_add_new_card')) }];
     return options.concat(this.cards.map((card: TaskCardSettings, index: number): SelectOption =>
-      ({ value: this.localized($r('app.string.workspace_card_option'), card.dimension === 3 ? this.localized($r('app.string.workspace_wide_card_2')) : this.localized($r('app.string.workspace_small_card_2')), (index + 1), taskCardListLabel(card.list)) })));
+      ({ value: this.localized($r('app.string.workspace_card_option'), '2 × 2', (index + 1), taskCardListLabel(card.list)) })));
   }
   private cardIndex(): number { return this.cards.findIndex(item => item.formId === this.draft.formId) + 1; }
   private cardLabel(): string { return this.cardOptions()[this.cardIndex()].value as string; }
@@ -72,18 +71,11 @@ export struct TaskCardsPage {
       this.draft = { formId: this.draft.formId, list: this.draft.list, error: error.message || this.localized($r('app.string.workspace_settings_not_saved_try_again')) };
     }
   }
-  private dimension(): number {
-    return this.cards.find(card => card.formId === this.draft.formId)?.dimension ?? this.previewDimension;
-  }
   private preview(): TaskSurfaceFormData {
-    return taskSurfaceFormData(this.snapshot, Date.now(), this.dimension(), this.draft.list, this.draft.formId);
+    return taskSurfaceFormData(this.snapshot, Date.now(), 2, this.draft.list, this.draft.formId);
   }
   private contentWidth(): number { return Math.max(220, this.viewportWidth - ComponentMetrics.pageInset * 2); }
-  private sideBySide(): boolean { return this.contentWidth() >= 640; }
-  private previewWidth(): number {
-    const paneWidth = this.sideBySide() ? this.contentWidth() * 0.55 - ComponentMetrics.spaceXl : this.contentWidth();
-    return this.dimension() === 3 ? Math.min(340, paneWidth - ComponentMetrics.spaceXl * 2) : 172;
-  }
+  private previewWidth(): number { return 172; }
   private selectContent(index: number): void {
     this.draft = { formId: this.draft.formId, list: index === 0 ? 'pinned' : 'recent', error: '' };
     if (this.draft.formId) this.saveContent();
@@ -92,7 +84,7 @@ export struct TaskCardsPage {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const parameters: Record<string, Object> = {};
     parameters[formInfo.FormParam.NAME_KEY] = this.draft.list === 'pinned' ? 'PinnedTaskCard' : 'TaskStatusCard';
-    parameters[formInfo.FormParam.DIMENSION_KEY] = this.previewDimension;
+    parameters[formInfo.FormParam.DIMENSION_KEY] = formInfo.FormDimension.Dimension_2_2;
     parameters[formInfo.FormParam.MODULE_NAME_KEY] = 'entry';
     return { bundleName: context.applicationInfo.name, abilityName: 'TaskFormAbility', parameters };
   }
@@ -127,12 +119,22 @@ export struct TaskCardsPage {
   }
   @Builder private addCardButton() {
     if (this.useCardManager) {
-      Button($r('app.string.workspace_add_to_home_screen'), { type: ButtonType.Normal }).id('task-card-add').height(ComponentMetrics.touchSize).width('100%')
-        .fontSize(ComponentMetrics.typeBody).borderRadius(ComponentMetrics.controlRadius).backgroundColor(this.accent).fontColor(this.accentContent)
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: ComponentMetrics.spaceXs }) {
+          WorkbenchIcon({ name: 'plus', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
+          Text($r('app.string.workspace_add_to_home_screen')).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
+        }
+      }.id('task-card-add').height(ComponentMetrics.touchSize).width('100%').padding(0)
+        .borderRadius(ComponentMetrics.controlRadius).backgroundColor(this.accent)
         .accessibilityText($r('app.string.workspace_add_task_status_card_to_home_screen')).onClick((): void => { this.openCardManager(); })
     } else {
-      Button($r('app.string.workspace_add_to_home_screen'), { type: ButtonType.Normal }).id('task-card-add').height(ComponentMetrics.touchSize).width('100%')
-        .fontSize(ComponentMetrics.typeBody).borderRadius(ComponentMetrics.controlRadius).backgroundColor(this.accent).fontColor(this.accentContent)
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: ComponentMetrics.spaceXs }) {
+          WorkbenchIcon({ name: 'plus', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
+          Text($r('app.string.workspace_add_to_home_screen')).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
+        }
+      }.id('task-card-add').height(ComponentMetrics.touchSize).width('100%').padding(0)
+        .borderRadius(ComponentMetrics.controlRadius).backgroundColor(this.accent)
         .accessibilityText($r('app.string.workspace_add_task_status_card_to_home_screen')).bindMenu(this.cardMenu)
     }
   }
@@ -150,34 +152,20 @@ export struct TaskCardsPage {
       .accessibilityText(this.contentIndex() === index ? this.localized($r('app.string.workspace_selected_label'), title) : title)
       .onClick((): void => this.selectContent(index))
   }
-  @Builder private sizeOption(dimension: number, title: string, caption: string) {
-    Button({ type: ButtonType.Normal }) {
-      Column({ space: ComponentMetrics.spaceMd }) {
-        Row() {
-          Row().width(dimension === 3 ? 54 : 30).height(30).borderRadius(5)
-            .border({ width: 1.5, color: this.previewDimension === dimension ? this.accent : $r('app.color.text_muted') })
-        }.height(36).justifyContent(FlexAlign.Center)
-        Text(title + ' · ' + caption).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium)
-          .fontColor(this.previewDimension === dimension ? this.accent : $r('app.color.text_secondary')).maxLines(2)
-      }.width('100%').padding(ComponentMetrics.spaceLg)
-    }.id('task-card-size-' + dimension).layoutWeight(1).padding(0).borderRadius(ComponentMetrics.controlRadius)
-      .backgroundColor(this.previewDimension === dimension ? this.accentBackground : Color.Transparent)
-      .border({ width: 1, color: this.previewDimension === dimension ? this.accent : $r('app.color.settings_divider') })
-      .accessibilityText(this.previewDimension === dimension ? this.localized($r('app.string.workspace_selected_card_size'), title, caption) : this.localized($r('app.string.workspace_card_size_accessibility'), title, caption))
-      .onClick((): void => { this.previewDimension = dimension; })
-  }
   @Builder private cardPreview() {
-    Column({ space: ComponentMetrics.spaceXl }) {
+    Column({ space: ComponentMetrics.spaceLg }) {
       Text($r('app.string.workspace_home_screen_preview')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       Column() { TaskCardContent({ data: this.preview() }) }
-        .id('task-card-preview').width(this.previewWidth()).height(172).borderRadius(ComponentMetrics.surfaceRadius)
+        .id('task-card-preview').width(this.previewWidth()).height(this.previewWidth()).borderRadius(ComponentMetrics.surfaceRadius)
         .border({ width: 0.5, color: $r('app.color.component_border') }).clip(true)
+        .shadow({ radius: 18, color: $r('app.color.component_shadow'), offsetY: 8 })
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
-      Text(this.contentLabel() + ' · ' + (this.dimension() === 3 ? '2 × 4' : '2 × 2'))
+      Text(this.contentLabel() + ' · 2 × 2')
         .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-    }.width('100%').constraintSize({ minHeight: this.sideBySide() ? 356 : 296 })
+    }.width('100%').constraintSize({ minHeight: 300 })
       .padding(ComponentMetrics.spaceXl).justifyContent(FlexAlign.Center)
       .backgroundColor($r('app.color.component_inset')).borderRadius(ComponentMetrics.surfaceRadius)
+      .border({ width: 0.5, color: $r('app.color.component_border') })
   }
   @Builder private cardSettings() {
     Column({ space: ComponentMetrics.spaceXl }) {
@@ -196,21 +184,12 @@ export struct TaskCardsPage {
       Column({ space: ComponentMetrics.spaceMd }) {
         Text($r('app.string.workspace_content')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
         Row({ space: ComponentMetrics.spaceXs }) {
-          this.contentOption(1, this.localized($r('app.string.workspace_recent_sessions')), 'history')
+          this.contentOption(1, taskCardListLabel('recent'), 'agent')
           this.contentOption(0, this.localized($r('app.string.workspace_pinned')), 'pin')
         }.width('100%').padding(ComponentMetrics.spaceXs)
           .border({ width: 0.5, color: $r('app.color.settings_divider') }).borderRadius(ComponentMetrics.controlRadius)
       }.width('100%').alignItems(HorizontalAlign.Start)
-      if (!this.draft.formId) {
-        Column({ space: ComponentMetrics.spaceMd }) {
-          Text($r('app.string.workspace_card_size')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-          Row({ space: ComponentMetrics.spaceMd }) {
-            this.sizeOption(2, this.localized($r('app.string.workspace_small')), '2 × 2')
-            this.sizeOption(3, this.localized($r('app.string.workspace_wide')), '2 × 4')
-          }.width('100%')
-        }.width('100%').alignItems(HorizontalAlign.Start)
-        this.addCardButton()
-      }
+      if (!this.draft.formId) this.addCardButton();
       if (this.draft.error) {
         Row({ space: ComponentMetrics.spaceSm }) {
           Text(this.draft.error).id('task-card-save-error').fontSize(ComponentMetrics.typeCaption)
@@ -247,16 +226,20 @@ export struct TaskCardsPage {
     Column() {
       SettingsHeader({ title: this.localized($r('app.string.workspace_task_cards')), description: this.localized($r('app.string.workspace_view_recent_or_pinned_sessions_on_your_home')), backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll(this.pageScroller) {
-        Column({ space: ComponentMetrics.spaceXl }) {
-          Flex({ direction: this.sideBySide() ? FlexDirection.Row : FlexDirection.Column, alignItems: ItemAlign.Start }) {
-            Column() { this.cardPreview() }.width(this.sideBySide() ? '55%' : '100%').flexShrink(0)
-              .padding({ right: this.sideBySide() ? ComponentMetrics.spaceXl : 0, bottom: this.sideBySide() ? 0 : ComponentMetrics.spaceXl })
-            Column() { this.cardSettings() }.width(this.sideBySide() ? '45%' : '100%').flexShrink(0)
-          }.width('100%')
-          this.stateHelp()
-        }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl })
-          .alignItems(HorizontalAlign.Start)
-      }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
+        Column() {
+          Column({ space: ComponentMetrics.spaceXl }) {
+            this.cardPreview()
+            Column() { this.cardSettings() }
+              .width('100%')
+              .padding(ComponentMetrics.spaceXl)
+              .backgroundColor($r('app.color.panel_background'))
+              .borderRadius(ComponentMetrics.surfaceRadius)
+              .border({ width: 0.5, color: $r('app.color.component_border') })
+            this.stateHelp()
+          }.width(Math.min(this.contentWidth(), 860)).alignItems(HorizontalAlign.Start)
+            .padding({ bottom: ComponentMetrics.spaceXl })
+        }.width('100%').alignItems(HorizontalAlign.Center)
+      }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
     }.id('task-cards-page').width('100%').height('100%').alignItems(HorizontalAlign.Start)
       .backgroundColor($r('app.color.settings_background'))
   }

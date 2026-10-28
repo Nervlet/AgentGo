@@ -2,7 +2,7 @@ import { intl } from '@kit.LocalizationKit';
 import { localized, localizationLocale } from '../../shared/i18n/Localization';
 import { AgentView } from '../agent/AgentRuntime';
 import { AgentContentBlock } from '../agent/AgentProtocol';
-import { PersistedWorkbench, TaskSession, taskDisplayTitle, isTaskDraft, pinnedTaskSessions, recentTaskSessions } from '../workspace/WorkbenchModels';
+import { PersistedWorkbench, TaskSession, taskDisplayTitle, isTaskDraft, pinnedTaskSessions } from '../workspace/WorkbenchModels';
 import { sessionActivity } from '../workspace/SessionActivity';
 
 export type TaskSurfaceState = 'idle' | 'preparing' | 'thinking' | 'tool' | 'running' | 'syncing' | 'attention' | 'paused' | 'reply' | 'finished' | 'stopped' | 'failed';
@@ -217,13 +217,14 @@ export function buildTaskSurface(state: PersistedWorkbench, observations: TaskSu
   const active = all.filter(item => surfacePriority(item) > 0).sort((a, b) => surfacePriority(b) - surfacePriority(a));
   const summaryTaskIds = active.slice(0, 3).map(item => item.taskId);
   const pinned = pinnedTaskSessions(state.projects, state.tasks);
-  const recent = recentTaskSessions(state.projects, state.tasks, state.projectNavigation?.recentTaskIds ?? []);
+  // The desktop card's recent list is now a running-session list; keep the field names for cache compatibility.
+  const running = active.filter(item => surfaceRunning(item.state));
   const pinnedTaskIds = pinned.slice(0, 8).map(task => task.id);
-  const recentTaskIds = recent.map(task => task.id);
+  const recentTaskIds = running.slice(0, 8).map(item => item.taskId);
   const items = all.filter(item => summaryTaskIds.includes(item.taskId) || pinnedTaskIds.includes(item.taskId) || recentTaskIds.includes(item.taskId));
   return { version: 3, generatedAt: now, primary: active[0] ?? emptyTaskSurfaceItem(), items, summaryTaskIds, pinnedTaskIds, recentTaskIds,
-    pinnedCount: pinned.length, recentCount: recent.length,
-    runningCount: all.filter(item => surfaceRunning(item.state)).length,
+    pinnedCount: pinned.length, recentCount: running.length,
+    runningCount: running.length,
     attentionCount: all.filter(item => item.state === 'attention' || item.state === 'failed').length,
     syncingCount: all.filter(item => item.state === 'syncing' || item.state === 'paused').length,
     replyCount: all.filter(item => item.hasReply).length, activeCount: active.length, totalCount: all.length };
@@ -252,7 +253,7 @@ export function taskSurfaceUpdated(at: number, now: number = Date.now()): string
     : new intl.DateTimeFormat(localizationLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return localized($r('app.string.application_updated_time'), formatter.format(date));
 }
-export function taskCardListLabel(list: TaskCardList): string { return list === 'pinned' ? localized($r('app.string.application_pinned')) : localized($r('app.string.application_recent_chats')); }
+export function taskCardListLabel(list: TaskCardList): string { return list === 'pinned' ? localized($r('app.string.application_pinned')) : localized($r('app.string.application_running_sessions')); }
 export function taskSurfaceFormData(snapshot: TaskSurfaceSnapshot, now: number = Date.now(), dimension: number = 2,
   list: TaskCardList = 'recent', formId: string = '', refreshLabel: string = ''): TaskSurfaceFormData {
   const value = freshTaskSurface(snapshot, now);
@@ -261,13 +262,13 @@ export function taskSurfaceFormData(snapshot: TaskSurfaceSnapshot, now: number =
   ids.forEach(id => { const item = value.items.find(entry => entry.taskId === id); if (item) items.push(item); });
   const primary = items[0] ?? emptyTaskSurfaceItem();
   if (items.length === 0) {
-    primary.title = list === 'pinned' ? localized($r('app.string.application_no_pinned_tasks_yet')) : localized($r('app.string.application_no_recent_chats_yet'));
-    primary.detail = list === 'pinned' ? localized($r('app.string.application_pin_a_chat_in_the_task_list')) : localized($r('app.string.application_chats_appear_here_after_you_open_them'));
+    primary.title = list === 'pinned' ? localized($r('app.string.application_no_pinned_tasks_yet')) : localized($r('app.string.application_no_running_sessions'));
+    primary.detail = list === 'pinned' ? localized($r('app.string.application_pin_a_chat_in_the_task_list')) : localized($r('app.string.application_start_a_task_to_see_it_here'));
   }
   const totalCount = list === 'pinned' ? value.pinnedCount : value.recentCount;
   const updatedAt = items.length > 0 ? items.reduce((at, item) => Math.min(at, item.updatedAt), items[0].updatedAt) : value.generatedAt;
   return { items, primary, mode: list, dimension, formId, totalCount, refreshLabel,
-    countLabel: taskCardListLabel(list), updatedLabel: taskSurfaceUpdated(updatedAt, now),
+    countLabel: list === 'pinned' ? taskCardListLabel(list) : localized($r('app.string.application_running')), updatedLabel: taskSurfaceUpdated(updatedAt, now),
     moreCount: Math.max(0, totalCount - items.length) };
 }
 function decodedSurfaceKey(value: string | undefined): string | undefined {

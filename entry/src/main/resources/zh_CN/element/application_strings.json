@@ -1167,6 +1167,30 @@
     {
       "name": "application_updated_time",
       "value": "更新于 %1$s"
+    },
+    {
+      "name": "application_running_sessions",
+      "value": "运行中的会话"
+    },
+    {
+      "name": "application_no_running_sessions",
+      "value": "没有运行中的会话"
+    },
+    {
+      "name": "application_running_tasks_appear_here",
+      "value": "运行中的任务会显示在这里"
+    },
+    {
+      "name": "application_running",
+      "value": "运行中"
+    },
+    {
+      "name": "application_open_agentgo",
+      "value": "打开 AgentGo"
+    },
+    {
+      "name": "application_start_a_task_to_see_it_here",
+      "value": "开始任务后会显示在这里"
     }
   ]
 }

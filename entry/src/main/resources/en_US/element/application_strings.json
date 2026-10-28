@@ -1167,6 +1167,30 @@
     {
       "name": "application_updated_time",
       "value": "Updated at %1$s"
+    },
+    {
+      "name": "application_running_sessions",
+      "value": "Running sessions"
+    },
+    {
+      "name": "application_no_running_sessions",
+      "value": "No running sessions"
+    },
+    {
+      "name": "application_running_tasks_appear_here",
+      "value": "Running tasks appear here"
+    },
+    {
+      "name": "application_running",
+      "value": "Running"
+    },
+    {
+      "name": "application_open_agentgo",
+      "value": "Open AgentGo"
+    },
+    {
+      "name": "application_start_a_task_to_see_it_here",
+      "value": "Start a task to see it here"
     }
   ]
 }

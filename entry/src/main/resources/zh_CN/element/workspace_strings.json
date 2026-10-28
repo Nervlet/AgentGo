@@ -3094,7 +3094,7 @@
     },
     {
       "name": "workspace_view_recent_or_pinned_sessions_on_your_home",
-      "value": "在桌面查看最近或置顶的会话。"
+      "value": "在桌面查看运行中或置顶的会话。"
     },
     {
       "name": "workspace_view_save_limitation_details",
@@ -3167,6 +3167,10 @@
     {
       "name": "workspace_overwrite_unconfirmed_details",
       "value": "覆盖未确认，草稿已保留。%1$s；可稍后重试。"
+    },
+    {
+      "name": "workspace_tap_a_size_to_select",
+      "value": "点击卡片选择尺寸"
     }
   ]
 }
