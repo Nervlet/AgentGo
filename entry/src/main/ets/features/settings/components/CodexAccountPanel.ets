@@ -252,7 +252,6 @@ export struct CodexAccountPanel {
     }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? this.localized($r('app.string.settings_selected_325')) : this.localized($r('app.string.settings_not_selected_326'))))
       .enabled(!this.busy).onClick(() => this.toggleHost(host))
-    Divider().strokeWidth(0.5).color($r('app.color.component_border'))
   }
   @Builder private accountCard() {
     FormFeedback({ message: this.localized($r('app.string.settings_signed_in_to_chatgpt_3')) })
@@ -268,8 +267,11 @@ export struct CodexAccountPanel {
         }.id('codex-host-phone').width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight })
           .padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
           .accessibilityGroup(true).accessibilityText(this.localized($r('app.string.settings_global_sessions_on_phone_329')) + this.localized($r('app.string.settings_selected_325')))
-        Divider().strokeWidth(0.5).color($r('app.color.component_border'))
-        ForEach(this.availableHosts(), (host: HostProfile) => { this.hostRow(host) }, (host: HostProfile) => host.id)
+        // Dividers separate rows only; the page section divider closes the list.
+        ForEach(this.availableHosts(), (host: HostProfile) => {
+          Divider().strokeWidth(0.5).color($r('app.color.component_border'))
+          this.hostRow(host)
+        }, (host: HostProfile) => host.id)
       }.width('100%')
       if (this.availableHosts().length === 0) {
         Text(this.localized($r('app.string.settings_add_machines_in_ssh_connections_to_authorize_them_here_331')))
