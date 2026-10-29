@@ -86,10 +86,10 @@ export struct ProjectNavigation {
   private taskBarInset(row: ProjectNavigationRow | undefined): number {
     return Math.max(4, this.taskContentInset(row) - 10);
   }
-  /** Tree sessions are single-line; shortcut lists keep the avatar and context line. */
+  /** Tree sessions are single-line; shortcut lists keep the context line. */
   private compactTask(row: ProjectNavigationRow | undefined): boolean { return row?.kind === 'task'; }
   private taskCardHeight(row: ProjectNavigationRow | undefined): number {
-    return this.compactTask(row) ? ComponentMetrics.touchSize : 56;
+    return this.compactTask(row) ? 48 : 56;
   }
   /** Device-local recency: time today, then yesterday, then a short date. */
   private taskTime(task: TaskSession): string {
@@ -264,8 +264,7 @@ export struct ProjectNavigation {
         Row() {
           Button({ type: ButtonType.Normal, stateEffect: true }) {
             Row({ space: 10 }) {
-              if (this.compactTask($$.row)) SessionActivityBadge({ state: this.activity($$.row.task), unread: !!$$.row.task.unreadReplyId })
-              else this.taskAvatar($$.row)
+              this.taskAvatar($$.row)
               Column({ space: 3 }) {
                 Text(this.taskTitle($$.row.task)).fontSize(13.5)
                   .fontColor($r('app.color.text_primary'))
@@ -279,7 +278,7 @@ export struct ProjectNavigation {
                 color: $r('app.color.text_muted') })
               if (this.taskTime($$.row.task)) Text(this.taskTime($$.row.task)).fontSize(ComponentMetrics.typeCaption)
                 .fontColor($r('app.color.text_muted')).maxLines(1).flexShrink(0)
-              if (!this.compactTask($$.row) && (this.activity($$.row.task) !== 'idle' || $$.row.task.unreadReplyId)) {
+              if (this.activity($$.row.task) !== 'idle' || $$.row.task.unreadReplyId) {
                 SessionActivityBadge({ state: this.activity($$.row.task), unread: !!$$.row.task.unreadReplyId })
               }
             }.width('100%')

@@ -1741,7 +1741,8 @@ struct Index {
   private restoreWorkspace(): void { this.dismissKeyboard(); this.setToolsVisible(true); }
 
   private sidebarHandleX(): number {
-    if (this.pinnedProjectsVisible()) return Math.max(0, this.projectNavWidth() - 44);
+    // The expanded tab straddles the divider so it never covers sidebar rows or message text.
+    if (this.pinnedProjectsVisible()) return Math.max(0, this.projectNavWidth() - 22);
     if (this.taskDrawerVisible()) return Math.max(0, this.projectDrawerWidth() - 44);
     return 0;
   }
