@@ -7,7 +7,7 @@ export function settingsUseSplit(width: number): boolean {
 }
 
 export function settingsSidebarWidth(width: number): number {
-  return settingsUseSplit(width) ? Math.max(176, Math.min(208, Math.round(width * 0.20))) : 0;
+  return settingsUseSplit(width) ? Math.max(176, Math.min(224, Math.round(width * 0.24))) : 0;
 }
 
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
@@ -53,16 +53,16 @@ export interface SettingsNavigationGroup {
   items: SettingsNavigationItem[];
 }
 export function settingsGroups(): SettingsNavigationGroup[] { return [
-  { title: localized($r('app.string.settings_personal_44')), items: [{ category: 'membership', icon: 'shield', title: localized($r('app.string.settings_account_membership_45')) }] },
+  { title: localized($r('app.string.settings_personal_44')), items: [{ category: 'membership', icon: 'user', title: localized($r('app.string.settings_account_membership_45')) }] },
   { title: localized($r('app.string.settings_connections_47')), items: [
     { category: 'connections', icon: 'server', title: localized($r('app.string.settings_ssh_connections_48')) },
-    { category: 'credentials', icon: 'shield', title: localized($r('app.string.settings_keys_passwords_50')) }
+    { category: 'credentials', icon: 'key', title: localized($r('app.string.settings_keys_passwords_50')) }
   ] },
   { title: 'Agent', items: [
     { category: 'accounts', icon: 'agent', title: localized($r('app.string.settings_model_services_52')) },
     { category: 'agents', icon: 'file', title: 'AGENTS.md' },
-    { category: 'mcp', icon: 'settings', title: localized($r('app.string.settings_mcp_services_55')) },
-    { category: 'plugins', icon: 'settings', title: localized($r('app.string.settings_plugins_57')) }
+    { category: 'mcp', icon: 'plug', title: localized($r('app.string.settings_mcp_services_55')) },
+    { category: 'plugins', icon: 'puzzle', title: localized($r('app.string.settings_plugins_57')) }
   ] },
   { title: localized($r('app.string.settings_application_group')), items: [
     { category: 'general', icon: 'settings', title: localized($r('app.string.settings_general_preferences')) },

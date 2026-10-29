@@ -30,6 +30,9 @@ export class ComponentMetrics {
   public static readonly rowMinHeight: number = 52;
   public static readonly formMaxWidth: number = 640;
   public static readonly settingsTitle: number = 28;
+  public static readonly settingsPageTitle: number = 22;
+  public static readonly settingsNestedTitle: number = 20;
+  public static readonly settingsContentMaxWidth: number = 720;
   public static readonly settingsRowHeight: number = 80;
   public static readonly settingsInlineWidth: number = 480;
   public static readonly settingsDevicePickerMaxWidth: number = 170;

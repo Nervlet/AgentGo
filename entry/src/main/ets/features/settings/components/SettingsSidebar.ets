@@ -34,12 +34,13 @@ export struct SettingsSidebar {
 
   @Builder private item(category: SettingsCategory, icon: string, label: string) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 10 }) {
+      Row({ space: M.spaceSm }) {
         WorkbenchIcon({ name: icon, iconSize: 18, color: this.selected === category ? this.accent : $r('app.color.text_secondary') })
-        Text(this.navigationTitle(category)).fontSize(14).fontWeight(this.selected === category ? FontWeight.Medium : FontWeight.Regular)
-          .fontColor(this.selected === category ? this.accent : $r('app.color.text_secondary')).layoutWeight(1).maxLines(2)
-      }.width('100%').padding({ left: 12, right: 12 })
-    }.id('settings-nav-' + category).constraintSize({ minHeight: M.touchSize }).width('100%').padding({ top: 8, bottom: 8 }).borderRadius(M.controlRadius)
+        Text(this.navigationTitle(category)).fontSize(M.typeBody).fontWeight(this.selected === category ? FontWeight.Medium : FontWeight.Regular)
+          .fontColor(this.selected === category ? this.accent : $r('app.color.text_secondary')).layoutWeight(1)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }.width('100%').padding({ left: 10, right: M.spaceSm })
+    }.id('settings-nav-' + category).constraintSize({ minHeight: M.touchSize }).width('100%').padding({ top: M.spaceSm, bottom: M.spaceSm }).borderRadius(M.controlRadius)
       .backgroundColor(this.selected === category ? this.accentBackground : Color.Transparent)
       .accessibilityText(this.navigationTitle(category) + (this.selected === category ? this.localized($r('app.string.settings_selected_325')) : ''))
       .onClick(() => this.onSelect(category))
@@ -47,7 +48,7 @@ export struct SettingsSidebar {
 
   @Builder private group(category: SettingsCategory) {
     Text(this.navigationGroupTitle(category)).fontSize(M.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
-      .padding({ left: 12, top: M.spaceXl, bottom: M.spaceSm })
+      .padding({ left: 10, top: M.spaceXl, bottom: M.spaceSm })
   }
   build() {
     Stack() {
@@ -67,13 +68,14 @@ export struct SettingsSidebar {
                 this.item(entry.category, entry.icon, entry.title)
               }, (entry: SettingsNavigationItem) => entry.category)
             }, (group: SettingsNavigationGroup) => group.items[0].category)
-          }.width('100%').padding({ left: 12, right: 12, bottom: 12 })
+            // The brand scrolls with the list so it never covers the last categories.
+            Button({ type: ButtonType.Normal }) {
+              AppBrand({ iconSize: 26, textSize: 12 })
+            }.id('settings-sidebar-brand').width('100%').height(56).margin({ top: M.spaceMd }).padding({ left: 10, right: 10 })
+              .borderRadius(M.controlRadius).backgroundColor(this.selected === 'about' ? this.accentBackground : Color.Transparent)
+              .accessibilityText(this.localized($r('app.string.settings_about_agentgo_view_version_information_606'))).onClick(() => this.onSelect('about'))
+          }.width('100%').padding({ left: M.spaceSm, right: M.spaceSm, bottom: M.spaceMd }).alignItems(HorizontalAlign.Start)
         }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
-        Button({ type: ButtonType.Normal }) {
-          AppBrand({ iconSize: 26, textSize: 12 })
-        }.id('settings-sidebar-brand').width('100%').height(56).padding({ left: 18, right: 18 })
-          .borderRadius(0).backgroundColor(this.selected === 'about' ? this.accentBackground : Color.Transparent)
-          .accessibilityText(this.localized($r('app.string.settings_about_agentgo_view_version_information_606'))).onClick(() => this.onSelect('about'))
       }.id('settings-sidebar').width('100%').height('100%').backgroundColor($r('app.color.settings_navigation'))
     }.width('100%').height('100%')
   }

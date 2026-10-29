@@ -101,7 +101,11 @@ export struct SettingsPage {
   }
   private configuredHosts(): HostProfile[] { return this.hosts; }
   private activeSettingsPage(): SettingsPageRoute | '' { return this.settingsPages[this.settingsPages.length - 1] ?? ''; }
-  private settingsDetailWidth(): number { return Math.max(0, this.viewportWidth - settingsSidebarWidth(this.viewportWidth)); }
+  private settingsPaneWidth(): number { return Math.max(0, this.viewportWidth - settingsSidebarWidth(this.viewportWidth)); }
+  // Wide panes keep a readable line length; the content stays left-aligned with the page inset.
+  private settingsDetailWidth(): number {
+    return Math.min(this.settingsPaneWidth(), ComponentMetrics.settingsContentMaxWidth + 2 * ComponentMetrics.pageInset);
+  }
   private settingsDetailBackVisible(): boolean { return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages); }
   private settingsPageTitle(): string {
     if (this.activeSettingsPage() === 'accounts') return this.localized($r('app.string.settings_model_services_52'));
@@ -141,7 +145,6 @@ export struct SettingsPage {
     Column({ space: 0 }) {
       Row() {
         Text(this.localized($r('app.string.settings_my_devices_607'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        Text(this.localized($r('app.string.settings_device_count'), this.configuredHosts().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }.width('100%').padding({ bottom: ComponentMetrics.spaceMd })
         .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
       if (this.configuredHosts().length === 0) {
@@ -202,58 +205,60 @@ export struct SettingsPage {
         }
         // Keep a single detail subtree: changing width must not remount editors or discard drafts.
         Column() {
-          if (this.draftError) {
-            Row({ space: ComponentMetrics.spaceSm }) {
-              Text(this.draftError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
-              Button(this.localized($r('app.string.settings_retry_186')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
-                .onClick((): void => { SettingsDrafts.flush(); })
-            }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset })
-          }
-          if (this.activeSettingsPage() === 'credentials') {
-            CredentialsPage({ hosts: this.configuredHosts(), viewportWidth: this.settingsDetailWidth(), backRequest: this.editors.credentialsBack,
-              configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
-              rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.credentialsLeaveRequest,
-              selectionMode: this.editors.credentialSelectionMode, selectionKind: this.editors.credentialSelectionKind,
-              onEditorState: (state: EditorStatus) => { this.editors.credentialsEditorState = state; },
-              onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
-              onSelected: (credential: CredentialInfo) => this.onSelectCredential(credential),
-              onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
-              onDeleted: (id: string) => this.onCredentialDeleted(id) })
-          } else if (this.activeSettingsPage() === 'general') {
-            GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
-          } else if (this.activeSettingsPage() === 'membership') {
-            MembershipPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
-          } else if (this.activeSettingsPage() === 'accounts') {
-            AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
-              configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
-              rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,
-              onEditorState: (state: EditorStatus) => { this.editors.accountsEditorState = state; },
-              onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
-              onClose: () => this.onBack(), onChanged: () => { this.onAccountsChanged(); },
-              onVerify: (account: AgentAccountInfo) => this.onVerifyAccount(account) })
-          } else if (this.activeSettingsPage() === 'mcp') {
-            McpPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
-              leaveRequest: this.editors.mcpLeaveRequest,
-              onEditorState: (state: EditorStatus) => { this.editors.mcpEditorState = state; },
-              onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
-          } else if (this.activeSettingsPage() === 'task-cards') {
-            TaskCardsPage({ rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(), onClose: this.onBack })
-          } else if (this.activeSettingsPage() === 'agents') {
-            AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
-              backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),
-              leaveRequest: this.editors.instructionsLeaveRequest,
-              onEditorState: (state: EditorStatus) => { this.editors.instructionsEditorState = state; },
-              onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
-              onClose: () => this.onBack() })
-          } else if (this.activeSettingsPage() === 'terminal') {
-            TerminalAppearancePage({ preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
-              rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
-          } else if (this.activeSettingsPage() === 'about') {
-            AboutPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
-          } else if (this.activeSettingsPage() === 'feedback') {
-            FeedbackPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
-          } else this.settingsDetailPage()
-        }.id('settings-detail').layoutWeight(1).height('100%')
+          Column() {
+            if (this.draftError) {
+              Row({ space: ComponentMetrics.spaceSm }) {
+                Text(this.draftError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
+                Button(this.localized($r('app.string.settings_retry_186')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
+                  .onClick((): void => { SettingsDrafts.flush(); })
+              }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset })
+            }
+            if (this.activeSettingsPage() === 'credentials') {
+              CredentialsPage({ hosts: this.configuredHosts(), viewportWidth: this.settingsDetailWidth(), backRequest: this.editors.credentialsBack,
+                configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
+                rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.credentialsLeaveRequest,
+                selectionMode: this.editors.credentialSelectionMode, selectionKind: this.editors.credentialSelectionKind,
+                onEditorState: (state: EditorStatus) => { this.editors.credentialsEditorState = state; },
+                onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
+                onSelected: (credential: CredentialInfo) => this.onSelectCredential(credential),
+                onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
+                onDeleted: (id: string) => this.onCredentialDeleted(id) })
+            } else if (this.activeSettingsPage() === 'general') {
+              GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
+            } else if (this.activeSettingsPage() === 'membership') {
+              MembershipPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
+            } else if (this.activeSettingsPage() === 'accounts') {
+              AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
+                configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
+                rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,
+                onEditorState: (state: EditorStatus) => { this.editors.accountsEditorState = state; },
+                onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
+                onClose: () => this.onBack(), onChanged: () => { this.onAccountsChanged(); },
+                onVerify: (account: AgentAccountInfo) => this.onVerifyAccount(account) })
+            } else if (this.activeSettingsPage() === 'mcp') {
+              McpPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
+                leaveRequest: this.editors.mcpLeaveRequest,
+                onEditorState: (state: EditorStatus) => { this.editors.mcpEditorState = state; },
+                onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
+            } else if (this.activeSettingsPage() === 'task-cards') {
+              TaskCardsPage({ rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(), onClose: this.onBack })
+            } else if (this.activeSettingsPage() === 'agents') {
+              AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
+                backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),
+                leaveRequest: this.editors.instructionsLeaveRequest,
+                onEditorState: (state: EditorStatus) => { this.editors.instructionsEditorState = state; },
+                onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
+                onClose: () => this.onBack() })
+            } else if (this.activeSettingsPage() === 'terminal') {
+              TerminalAppearancePage({ preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
+                rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
+            } else if (this.activeSettingsPage() === 'about') {
+              AboutPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
+            } else if (this.activeSettingsPage() === 'feedback') {
+              FeedbackPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
+            } else this.settingsDetailPage()
+          }.width('100%').height('100%').constraintSize({ maxWidth: ComponentMetrics.settingsContentMaxWidth + 2 * ComponentMetrics.pageInset })
+        }.id('settings-detail').layoutWeight(1).height('100%').alignItems(HorizontalAlign.Start)
       }.id('settings-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
     }.width('100%').height('100%')
   }
