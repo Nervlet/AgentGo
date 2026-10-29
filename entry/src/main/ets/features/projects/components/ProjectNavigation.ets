@@ -224,7 +224,7 @@ export struct ProjectNavigation {
       .hoverEffect(HoverEffect.Highlight)
       .accessibilityText(host.name + this.unreadDescription(unread) + (this.navigation.collapsedHostIds.includes(host.id) ? this.localized($r('app.string.chat_collapsed_tap_to_expand_projects')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_projects'))) + this.localized($r('app.string.chat_long_press_for_more_actions')))
       .onClick(() => this.onToggleHost(host.id))
-      .bindContextMenu(() => { this.hostMenu(host) }, ResponseType.LongPress)
+      .bindContextMenu(this.hostMenu(host), ResponseType.LongPress)
   }
 
   // Removed connections keep their history in the tree but can no longer be edited.
@@ -265,7 +265,7 @@ export struct ProjectNavigation {
           (this.navigation.collapsedProjectIds.includes(project.id) ?
             this.localized($r('app.string.chat_collapsed_tap_to_expand_chats_long_press_for_actions')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_chats_long_press_for_actions'))))
         .onClick(() => this.onToggleProject(project.id))
-        .bindContextMenu(() => { this.projectMenu(project) }, ResponseType.LongPress)
+        .bindContextMenu(this.projectMenu(project), ResponseType.LongPress)
       // Only expanded projects offer a new chat, so the tree is not a column of identical buttons.
       if (!this.navigation.collapsedProjectIds.includes(project.id)) {
         IconButton({ buttonId: 'project-new-chat-' + project.id, icon: 'plus', iconSize: ComponentMetrics.iconInline,
@@ -316,7 +316,7 @@ export struct ProjectNavigation {
             .accessibilityText(this.taskTitle($$.row.task) + ', ' + this.taskContext($$.row) + ($$.row.task.pinned ? this.localized($r('app.string.chat_pinned_401')) : '') +
               ($$.row.task.id === this.selectedTaskId ? this.localized($r('app.string.chat_current_chat')) : '') + this.statusDescription($$.row.task) + this.localized($r('app.string.chat_swipe_left_to_archive_or_pin_long_press_for_actions')))
             .onClick(() => this.taskAction($$.id, 'select'))
-            .bindContextMenu(() => { this.taskContextMenu($$.id) }, ResponseType.LongPress)
+            .bindContextMenu(this.taskContextMenu($$.id), ResponseType.LongPress)
         }.width('100%').constraintSize({ minHeight: this.taskCardHeight($$.row) })
         if (this.taskSelected($$.row)) {
           Row().width(3).height(20).borderRadius(2).backgroundColor(this.accent)

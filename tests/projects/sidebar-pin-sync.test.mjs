@@ -146,7 +146,10 @@ test('sidebar builders keep live task bindings and stable row identity', () => {
 // row and reuse taskAction's stale-row and busy guards. Native menu rendering needs device acceptance.
 test('session long-press menu reuses the live binding and guarded task actions', () => {
   assert.match(source, /@Builder private taskContextMenu\(id: string\)\s*\{\s*this.taskMenu\(\{ id, row: this.currentRow\(id\) \}\)/);
-  assert.match(source, /\.bindContextMenu\(\(\) => \{ this.taskContextMenu\(\$\$.id\) \}, ResponseType.LongPress\)/);
+  // A direct builder call compiles to { builder }; a bare arrow function compiles unchanged and the
+  // runtime silently shows no menu.
+  assert.match(source, /\.bindContextMenu\(this.taskContextMenu\(\$\$.id\), ResponseType.LongPress\)/);
+  assert.doesNotMatch(source, /\.bind(?:ContextMenu|Menu)\(\(\) =>/);
   const menu = source.match(/@Builder private taskMenu\(\$\$: NavigationRowBinding\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
   for (const action of ['pin', 'archive', 'manage']) assert.match(menu, new RegExp(`this\\.taskAction\\(\\$\\$\\.id, '${action}'\\)`));
   assert.doesNotMatch(menu, /onSetPinned|onArchiveTask|onManageTask/);
