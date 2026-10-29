@@ -864,11 +864,6 @@ export struct ConversationPane {
     }
   }
 
-  /** Centers messages in a readable column on tablets and desktop windows. */
-  private readingInset(): number {
-    return Math.max(0, (this.historyWidth - ComponentMetrics.readingMaxWidth - 32) / 2);
-  }
-
   private showNavigator(): boolean {
     return this.navigatorLatched && this.historyHeight >= 160 && (!this.inForkPreview() || this.conversationTurns >= 20);
   }
@@ -1677,7 +1672,7 @@ export struct ConversationPane {
             .onSizeChange(() => this.scheduleMeasurements())
         }
         .id('conversation-list').cachedCount(3).maintainVisibleContentPosition(true)
-        .padding({ left: 16 + this.readingInset(), right: (this.showNavigator() ? 0 : 16) + this.readingInset(), top: 8 })
+        .padding({ left: 16, right: this.showNavigator() ? 0 : 16, top: 8 })
         .height('100%')
         .layoutWeight(1)
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
