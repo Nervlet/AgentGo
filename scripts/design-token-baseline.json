@@ -1,166 +1,79 @@
 {
-  "entry/src/main/ets/features/archives/components/ArchivedSessionsPage.ets": {
-    "fontSize": 20,
-    "borderRadius": 7,
-    "color": 3
-  },
   "entry/src/main/ets/features/chat/components/AgentConnectionPane.ets": {
-    "fontSize": 3,
-    "borderRadius": 2
+    "fontSize": 1
   },
   "entry/src/main/ets/features/chat/components/ComposerActions.ets": {
-    "fontSize": 13,
+    "fontSize": 3,
     "color": 1
   },
   "entry/src/main/ets/features/chat/components/ComposerAttachments.ets": {
-    "fontSize": 1,
     "borderRadius": 1
   },
   "entry/src/main/ets/features/chat/components/ComposerContextPicker.ets": {
-    "fontSize": 5,
-    "borderRadius": 6
-  },
-  "entry/src/main/ets/features/chat/components/ComposerTextArea.ets": {
-    "fontSize": 1,
-    "borderRadius": 1
-  },
-  "entry/src/main/ets/features/chat/components/ConversationChangedFiles.ets": {
     "fontSize": 2,
     "borderRadius": 2
   },
+  "entry/src/main/ets/features/chat/components/ComposerTextArea.ets": {
+    "borderRadius": 1
+  },
   "entry/src/main/ets/features/chat/components/ConversationContentBlock.ets": {
-    "fontSize": 9,
+    "fontSize": 2,
     "borderRadius": 1
   },
   "entry/src/main/ets/features/chat/components/ConversationListItem.ets": {
-    "fontSize": 2,
+    "fontSize": 1,
     "borderRadius": 1
   },
   "entry/src/main/ets/features/chat/components/ConversationMessage.ets": {
-    "fontSize": 5,
-    "borderRadius": 2
+    "borderRadius": 1
   },
   "entry/src/main/ets/features/chat/components/ConversationNavigator.ets": {
     "borderRadius": 1,
     "color": 1
   },
   "entry/src/main/ets/features/chat/components/ConversationPane.ets": {
-    "fontSize": 12,
-    "borderRadius": 20
-  },
-  "entry/src/main/ets/features/chat/components/ConversationProcess.ets": {
-    "fontSize": 2,
-    "borderRadius": 2
+    "fontSize": 6,
+    "borderRadius": 6
   },
   "entry/src/main/ets/features/chat/components/ConversationQueueBar.ets": {
-    "fontSize": 9,
-    "borderRadius": 6,
+    "fontSize": 3,
+    "borderRadius": 1,
     "color": 1
   },
   "entry/src/main/ets/features/chat/components/ConversationSessionControl.ets": {
-    "fontSize": 8,
-    "borderRadius": 4,
+    "fontSize": 3,
+    "borderRadius": 1,
     "color": 1
   },
   "entry/src/main/ets/features/chat/components/MarkdownBlockView.ets": {
-    "fontSize": 3,
+    "fontSize": 1,
     "borderRadius": 1
   },
   "entry/src/main/ets/features/chat/components/ModelPickerCard.ets": {
-    "fontSize": 12
+    "fontSize": 3
   },
   "entry/src/main/ets/features/chat/components/ToolDiffView.ets": {
     "fontSize": 6
   },
-  "entry/src/main/ets/features/connections/components/SshConnectionPane.ets": {
-    "fontSize": 16,
-    "borderRadius": 6
-  },
-  "entry/src/main/ets/features/projects/components/ProjectEditor.ets": {
-    "fontSize": 12,
-    "borderRadius": 4
-  },
   "entry/src/main/ets/features/projects/components/ProjectNavigation.ets": {
-    "fontSize": 3,
-    "borderRadius": 3
-  },
-  "entry/src/main/ets/features/projects/components/ProjectSessionPicker.ets": {
-    "fontSize": 2,
     "borderRadius": 1
   },
-  "entry/src/main/ets/features/projects/components/ProjectSidebarFooter.ets": {
-    "fontSize": 1,
+  "entry/src/main/ets/features/projects/components/ProjectSessionPicker.ets": {
     "borderRadius": 1
   },
   "entry/src/main/ets/features/projects/components/ProjectSidebarHandle.ets": {
     "borderRadius": 1
   },
-  "entry/src/main/ets/features/projects/components/RemoteDirectoryPicker.ets": {
-    "fontSize": 9,
-    "borderRadius": 2
-  },
   "entry/src/main/ets/features/projects/components/SessionActivityBadge.ets": {
     "borderRadius": 1
   },
-  "entry/src/main/ets/features/projects/components/SessionManagementPage.ets": {
-    "fontSize": 18,
-    "borderRadius": 8
-  },
-  "entry/src/main/ets/features/settings/components/AgentAccountsPage.ets": {
-    "fontSize": 7,
-    "borderRadius": 3
-  },
-  "entry/src/main/ets/features/settings/components/AgentsInstructionsPage.ets": {
-    "borderRadius": 5
-  },
-  "entry/src/main/ets/features/settings/components/BuiltinPluginsPage.ets": {
-    "fontSize": 12,
-    "borderRadius": 5
-  },
   "entry/src/main/ets/features/settings/components/CodexAccountPanel.ets": {
     "fontSize": 1
-  },
-  "entry/src/main/ets/features/settings/components/CredentialsPage.ets": {
-    "fontSize": 19,
-    "borderRadius": 3
-  },
-  "entry/src/main/ets/features/settings/components/FeedbackPage.ets": {
-    "borderRadius": 5
-  },
-  "entry/src/main/ets/features/settings/components/HostEditor.ets": {
-    "borderRadius": 2
-  },
-  "entry/src/main/ets/features/settings/components/SettingsHeader.ets": {
-    "borderRadius": 1
-  },
-  "entry/src/main/ets/features/settings/components/SettingsPage.ets": {
-    "fontSize": 1
-  },
-  "entry/src/main/ets/features/settings/components/SettingsSection.ets": {
-    "fontSize": 1
-  },
-  "entry/src/main/ets/features/settings/components/SettingsSidebar.ets": {
-    "fontSize": 1
-  },
-  "entry/src/main/ets/features/settings/components/SetupPane.ets": {
-    "fontSize": 24,
-    "borderRadius": 8
   },
   "entry/src/main/ets/features/task-status/components/TaskCardContent.ets": {
     "fontSize": 3
   },
   "entry/src/main/ets/features/terminal/components/TerminalAppearancePage.ets": {
-    "fontSize": 20,
-    "borderRadius": 8
-  },
-  "entry/src/main/ets/features/terminal/components/TerminalPane.ets": {
-    "fontSize": 9
-  },
-  "entry/src/main/ets/features/workbench/components/AppZoomSurface.ets": {
-    "fontSize": 1
-  },
-  "entry/src/main/ets/features/workbench/components/ToolWorkspacePane.ets": {
-    "fontSize": 8,
     "borderRadius": 5
   },
   "entry/src/main/ets/features/workbench/components/WorkbenchSplitter.ets": {
@@ -170,25 +83,12 @@
     "color": 6
   },
   "entry/src/main/ets/features/workspace/components/GitHistoryList.ets": {
-    "fontSize": 13,
+    "fontSize": 6,
     "borderRadius": 1
   },
   "entry/src/main/ets/features/workspace/components/RemoteCodeView.ets": {
     "fontSize": 5,
-    "borderRadius": 1,
     "color": 2
-  },
-  "entry/src/main/ets/features/workspace/components/WorkspaceBreadcrumbs.ets": {
-    "fontSize": 1,
-    "borderRadius": 1
-  },
-  "entry/src/main/ets/features/workspace/components/WorkspacePane.ets": {
-    "fontSize": 9,
-    "borderRadius": 1
-  },
-  "entry/src/main/ets/pages/Index.ets": {
-    "fontSize": 18,
-    "borderRadius": 9
   },
   "entry/src/main/ets/shared/components/CreationDialog.ets": {
     "fontSize": 1,
