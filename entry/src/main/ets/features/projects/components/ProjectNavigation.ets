@@ -261,7 +261,8 @@ export struct ProjectNavigation {
                   .fontColor($r('app.color.text_primary'))
                   .fontWeight(this.taskSelected($$.row) ? FontWeight.Medium : FontWeight.Regular)
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-                Text(this.taskContext($$.row)).fontSize(11)
+                // Sessions nested under their project already show host and project in the tree.
+                if ($$.row.kind !== 'task') Text(this.taskContext($$.row)).fontSize(11)
                   .fontColor($r('app.color.text_muted')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if ($$.row.task.pinned && this.shortcut($$.row) !== 'pinned') WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4,

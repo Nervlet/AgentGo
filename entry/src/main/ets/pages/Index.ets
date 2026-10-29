@@ -1546,7 +1546,11 @@ struct Index {
     if (!this.task() || !this.host()) return;
     const task = this.task(); const host = this.host();
     this.prepareForkTarget(task, host).then(() => AgentRuntime.manager().connect(task, host))
-      .catch((error: Error) => this.toast(error.message));
+      .catch((error: Error) => {
+        // Failures recorded on the session already appear in the connection banner.
+        if (AgentRuntime.manager().view(task.id).connectionError) return;
+        this.toast(error.message);
+      });
   }
 
   private selectAgentModel(id: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): void {
@@ -2074,7 +2078,7 @@ struct Index {
             onContextBranches: (taskId: string) => this.loadContextBranches(taskId),
             onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => this.switchContextBranch(taskId, ref, currentRef, head),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
-            sidebarOpen: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
+            sidebarOpen: this.pinnedProjectsVisible() || this.taskDrawerVisible(), sidebarDockable: this.canPinProjects(),
             onOpenSidebar: () => this.changeLayout('projects'),
             toolKind: activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
             onToggleTools: () => this.toggleWorkspace(),
@@ -2419,9 +2423,10 @@ struct Index {
           .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
-      if (this.ready && !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
+      if (this.ready && this.canPinProjects() && !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
         !this.toolFullscreen() && !this.creationDialogOpen()) {
-        // One stable edge handle opens and closes the sidebar; the header carries no duplicate close action.
+        // Docked layouts toggle the sidebar from one stable edge handle; narrow layouts open the drawer
+        // from the chat header and dismiss it with the scrim or back gesture.
         ProjectSidebarHandle({ expanded: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
           onToggle: () => this.changeLayout('projects') })
           .position({ x: this.sidebarHandleX(), y: Math.max(0, (this.viewportHeight - 56) / 2) })

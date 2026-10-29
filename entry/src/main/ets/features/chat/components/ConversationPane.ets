@@ -162,6 +162,8 @@ export struct ConversationPane {
   onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => Promise<void> = async () => {};
   @Prop toolsVisible: boolean = false;
   @Prop sidebarOpen: boolean = false;
+  /** Wide layouts dock the sidebar behind an edge handle; narrow ones open it from the header. */
+  @Prop sidebarDockable: boolean = true;
   onOpenSidebar: () => void = () => {};
   @Prop toolKind: ToolKind = 'terminal';
   @Prop viewportWidth: number = 600;
@@ -862,6 +864,11 @@ export struct ConversationPane {
     }
   }
 
+  /** Centers messages in a readable column on tablets and desktop windows. */
+  private readingInset(): number {
+    return Math.max(0, (this.historyWidth - ComponentMetrics.readingMaxWidth - 32) / 2);
+  }
+
   private showNavigator(): boolean {
     return this.navigatorLatched && this.historyHeight >= 160 && (!this.inForkPreview() || this.conversationTurns >= 20);
   }
@@ -1211,18 +1218,7 @@ export struct ConversationPane {
   }
 
   @Builder private headerStatus() {
-    if (!this.agentConnected && !this.inForkPreview()) {
-      Row({ space: 6 }) {
-        Circle().width(6).height(6).fill($r('app.color.warning_color'))
-        Text(this.agentStatus || this.localized($r('app.string.chat_disconnected')))
-          .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
-      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
-      .accessibilityText(this.localized($r('app.string.chat_retry_connection')))
-      .onClick(() => this.onConnectAgent())
-    } else if (this.running()) {
+    if (this.running()) {
       Row({ space: 6 }) {
         Circle().width(6).height(6).fill($r('app.color.success_color'))
         Text(this.headerRunningText())
@@ -1260,6 +1256,14 @@ export struct ConversationPane {
 
   @Builder private chatHeader() {
     Row({ space: 11 }) {
+      if (!this.sidebarDockable && !this.sidebarOpen) {
+        Button({ type: ButtonType.Normal }) {
+          WorkbenchIcon({ name: 'panel-left', iconSize: ComponentMetrics.iconAction, color: $r('app.color.text_secondary') })
+        }.id('chat-open-sidebar').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
+          .margin({ left: -10, right: -4 }).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
+          .accessibilityText(this.localized($r('app.string.chat_expand_projects')))
+          .onClick(() => this.onOpenSidebar())
+      }
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 11 }) {
           SessionAvatar({ label: sessionAvatarLabel(this.sessionTitle()),
@@ -1277,7 +1281,8 @@ export struct ConversationPane {
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText(this.sidebarOpen ? this.sessionTitle() : this.localized($r('app.string.chat_expand_projects')))
         .onClick(() => { if (!this.sidebarOpen) this.onOpenSidebar(); })
-      if (this.historyWidth >= 360) this.headerStatus()
+      // Disconnection is reported once, by the connection banner above the composer.
+      if (this.historyWidth >= 360 && (this.agentConnected || this.inForkPreview())) this.headerStatus()
       if (!this.toolsVisible) {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
@@ -1672,7 +1677,7 @@ export struct ConversationPane {
             .onSizeChange(() => this.scheduleMeasurements())
         }
         .id('conversation-list').cachedCount(3).maintainVisibleContentPosition(true)
-        .padding({ left: 16, right: this.showNavigator() ? 0 : 16, top: 8 })
+        .padding({ left: 16 + this.readingInset(), right: (this.showNavigator() ? 0 : 16) + this.readingInset(), top: 8 })
         .height('100%')
         .layoutWeight(1)
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
