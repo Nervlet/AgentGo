@@ -1,8 +1,13 @@
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { LengthMetrics } from '@kit.ArkUI';
 import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { IconButton } from '../../../shared/components/IconButton';
+import { PageHeader } from '../../../shared/components/PageHeader';
 import { ArchiveMachine, ArchiveLocation, archiveTree, archiveMatches, archiveUseSplit, archiveNavigationWidth, isArchivedSession, archiveLocationKey, reconcileArchiveSelection } from '../model/ArchiveTree';
 @Component
 export struct ArchivedSessionsPage {
@@ -110,7 +115,7 @@ export struct ArchivedSessionsPage {
             global ? this.localized($r('app.string.chat_delete_chat_history_and_agent_context_on_this_phone_this_cannot_b')) : removed ?
             this.localized($r('app.string.chat_the_ssh_connection_was_removed_delete_local_chat_history_drafts_a')) :
             this.localized($r('app.string.chat_delete_both_local_records_and_remote_pi_sessions_this_cannot_be_u'))) + this.lastRecordWarning([task.id]),
-        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary')}, {text: task.deletion ? this.localized($r('app.string.chat_continue_cleanup')) : removed ? this.localized($r('app.string.chat_delete_local_records')) : this.localized($r('app.string.chat_delete_permanently')), color: '#E36B70'}]
+        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary')}, {text: task.deletion ? this.localized($r('app.string.chat_continue_cleanup')) : removed ? this.localized($r('app.string.chat_delete_local_records')) : this.localized($r('app.string.chat_delete_permanently')), color: $r('app.color.error_color')}]
       });
       if (result.index === 1) await this.onDelete(task.id);
     } catch (_) { /* Dismissal is cancellation; operation errors are displayed by the owner. */ }
@@ -132,7 +137,7 @@ export struct ArchivedSessionsPage {
         message: '「' + this.selectedName + '」\n' + (global ? this.localized($r('app.string.chat_delete_local_chat_history_and_agent_context')) : removed ?
           this.localized($r('app.string.chat_the_connection_was_removed_only_local_records_will_be_deleted_rem')) : this.localized($r('app.string.chat_delete_local_records_and_corresponding_remote_pi_sessions_project'))) +
           this.localized($r('app.string.chat_nthis_cannot_be_undone_regular_chats_and_drafts_are_preserved_fai')) + this.lastRecordWarning(ids),
-        buttons: [{ text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary') }, { text: this.localized($r('app.string.chat_confirm_deletion')), color: '#E36B70' }] });
+        buttons: [{ text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary') }, { text: this.localized($r('app.string.chat_confirm_deletion')), color: $r('app.color.error_color') }] });
       if (result.index === 1) await this.onDeleteMany(ids);
     } catch (_) {} finally { this.confirming = false; }
   }
@@ -144,7 +149,7 @@ export struct ArchivedSessionsPage {
       const result = await this.getUIContext().getPromptAction().showDialog({
         title: this.localized($r('app.string.chat_clean_up_local_records_for_this_removed_connection')),
         message: this.localized($r('app.string.chat_clean_host_records'), machine.name, count),
-        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary')}, {text: this.localized($r('app.string.chat_clean_up_local_records')), color: '#E36B70'}]
+        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary')}, {text: this.localized($r('app.string.chat_clean_up_local_records')), color: $r('app.color.error_color')}]
       });
       if (result.index === 1) {
         await this.onCleanRemovedHost(machine.id);
@@ -157,11 +162,9 @@ export struct ArchivedSessionsPage {
     } catch (_) { /* Dialog dismissal leaves all records untouched. */ }
     finally { this.confirming = false; }
   }
-  @Builder private iconAction(id: string, name: string, label: string, action: () => void, danger: boolean = false) {
-    Button({type: ButtonType.Normal, stateEffect: false}) {
-      WorkbenchIcon({name, iconSize: 17, strokeWidth: 1.4, color: danger ? $r('app.color.text_muted') : $r('app.color.text_secondary')})
-    }.id(id).width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(8)
-      .accessibilityText(label).enabled(!this.busy && !this.confirming).onClick(action)
+  @Builder private deleteAction(id: string, label: string, action: () => void) {
+    IconButton({ buttonId: id, icon: 'trash', label, color: $r('app.color.text_muted'),
+      available: !this.busy && !this.confirming, onAction: action })
   }
   @Builder private navigation() {
     Scroll(this.navigationScroller) {
@@ -172,14 +175,14 @@ export struct ArchivedSessionsPage {
           Button({type: ButtonType.Normal, stateEffect: false}) {
             Row({space: 8}) {
               WorkbenchIcon({name: 'server', iconSize: 15, strokeWidth: 1.4})
-              Text(machine.name + (machine.removed ? this.localized($r('app.string.chat_removed_507')) : '')).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
+              Text(machine.name + (machine.removed ? this.localized($r('app.string.chat_removed_507')) : '')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
               Text(this.count(machine).toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
               WorkbenchIcon({name: !this.query && this.collapsed.includes(machine.id) ? 'chevron-right' : 'chevron-down', iconSize: 13})
             }.width('100%')
-          }.id('archive-machine-' + machine.id).height(44).layoutWeight(1).padding({left: 12, right: 12})
+          }.id('archive-machine-' + machine.id).constraintSize({minHeight: ComponentMetrics.touchSize}).layoutWeight(1).padding({left: 12, right: 12})
             .backgroundColor(Color.Transparent).onClick(() => {this.collapsed = this.collapsed.includes(machine.id) ? this.collapsed.filter((id: string) => id !== machine.id) : this.collapsed.concat([machine.id]);})
-          if (machine.removed) this.iconAction('archive-clean-host-' + machine.id, 'trash',
-            this.localized($r('app.string.chat_clean_host_named'), machine.name), () => { this.requestCleanRemovedHost(machine); }, true)
+          if (machine.removed) this.deleteAction('archive-clean-host-' + machine.id,
+            this.localized($r('app.string.chat_clean_host_named'), machine.name), () => { this.requestCleanRemovedHost(machine); })
           }.width('100%')
           if (this.query || !this.collapsed.includes(machine.id)) {
             ForEach(machine.locations.filter((l: ArchiveLocation) => this.visibleLocation(l, machine.name)), (location: ArchiveLocation) => {
@@ -187,13 +190,13 @@ export struct ArchivedSessionsPage {
                 Row({space: 8}) {
                   WorkbenchIcon({name: 'folder', iconSize: 15, strokeWidth: 1.4})
                   Column({space: 3}) {
-                    Text(location.name).fontSize(13).fontColor($r('app.color.text_primary')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
+                    Text(location.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
                     if (machine.locations.filter((l: ArchiveLocation) => l.projectId === location.projectId).length > 1)
                       Text(location.directory).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
                   }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                   Text(this.matching(location, machine.name).length.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
                 }.width('100%')
-              }.id('archive-location-' + location.projectId + '-' + location.hostId).width('100%').constraintSize({minHeight: 44}).padding({left: 28, right: 12, top: 8, bottom: 8}).borderRadius(9)
+              }.id('archive-location-' + location.projectId + '-' + location.hostId).width('100%').constraintSize({minHeight: ComponentMetrics.touchSize}).padding({left: 28, right: 12, top: 8, bottom: 8}).borderRadius(ComponentMetrics.controlRadius)
                 .backgroundColor(this.selectedKey === location.key ? $r('app.color.component_highlight') : Color.Transparent)
                 .onClick(() => this.select(location, machine))
             }, (location: ArchiveLocation) => location.key)
@@ -202,16 +205,16 @@ export struct ArchivedSessionsPage {
           machine.locations.map((location: ArchiveLocation) => [location.key, location.name,
             location.tasks.map((task: TaskSession) => task.id)])]))
         if (!this.machines().length && !this.globalTasks().filter((t: TaskSession) => archiveMatches(t, this.query, this.localized($r('app.string.chat_global_chat_this_phone_510')))).length)
-          Text(this.query ? this.localized($r('app.string.chat_no_matching_archived_chats')) : this.localized($r('app.string.chat_no_archived_chats_yet'))).fontSize(12).fontColor($r('app.color.text_muted')).padding({left:12, top:10, bottom:14}).width('100%')
+          Text(this.query ? this.localized($r('app.string.chat_no_matching_archived_chats')) : this.localized($r('app.string.chat_no_archived_chats_yet'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).padding({left:12, top:10, bottom:14}).width('100%')
         if (this.globalTasks().filter((t: TaskSession) => archiveMatches(t, this.query, this.localized($r('app.string.chat_global_chat_this_phone_510')))).length > 0) {
         Divider().strokeWidth(0.5).color($r('app.color.subtle_border')).margin({top:12, bottom:8})
         Button({type: ButtonType.Normal, stateEffect: false}) {
           Row() {
-            Text($r('app.string.chat_global_chat')).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            Text($r('app.string.chat_global_chat')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
             Text(this.globalTasks().filter((t: TaskSession) => archiveMatches(t, this.query, this.localized($r('app.string.chat_global_chat_this_phone_510')))).length.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
             WorkbenchIcon({name:'chevron-right', iconSize:13})
           }.width('100%')
-        }.id('archive-global').width('100%').height(44).padding({left:12,right:12}).borderRadius(9)
+        }.id('archive-global').width('100%').constraintSize({minHeight: ComponentMetrics.touchSize}).padding({left:12,right:12}).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor(this.selectedKey === 'global' ? $r('app.color.component_highlight') : Color.Transparent).onClick(() => this.selectGlobal())
         }
       }.width('100%').padding({left:8,right:8,bottom:20}).alignItems(HorizontalAlign.Start)
@@ -220,20 +223,18 @@ export struct ArchivedSessionsPage {
   @Builder private sessionRow(task: TaskSession) {
     Row({space: 4}) {
       Column({space: 6}) {
-        Text(this.taskTitle(task) || this.localized($r('app.string.chat_untitled_chat'))).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({overflow: TextOverflow.Ellipsis})
+        Text(this.taskTitle(task) || this.localized($r('app.string.chat_untitled_chat'))).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({overflow: TextOverflow.Ellipsis})
         Text(task.deletion ? (task.deletion.stage === 'local_pending' && task.deletion.hostname ? this.localized($r('app.string.chat_remote_session_deleted_local_records_await_cleanup')) : this.localized($r('app.string.chat_deletion_incomplete_continue_cleanup'))) :
           task.messages.length ? task.messages[task.messages.length - 1].text.replace(/\s+/g,' ').slice(0,150) : this.localized($r('app.string.chat_no_messages_yet')))
-          .fontSize(12).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
+          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       if (task.deletion) {
-        Button(this.localized($r('app.string.chat_continue_cleanup')), {type: ButtonType.Normal, stateEffect: false}).id('archive-continue-' + task.id).height(44).constraintSize({ minWidth: 88 }).padding({ left: 10, right: 10 })
-          .fontSize(12).fontColor($r('app.color.error_color')).backgroundColor(Color.Transparent).borderRadius(8)
-          .enabled(!this.busy && !this.confirming).onClick(() => { this.requestDelete(task); })
+        FormAction({ actionId: 'archive-continue-' + task.id, label: this.localized($r('app.string.chat_continue_cleanup')), destructive: true,
+          available: !this.busy && !this.confirming, onAction: () => { this.requestDelete(task); } })
       } else {
-      if (this.canRestore(task)) Button(this.localized($r('app.string.chat_restore_517')), {type: ButtonType.Normal, stateEffect: false}).id('archive-restore-' + task.id).height(44).constraintSize({ minWidth: 58 }).padding({ left: 10, right: 10 })
-        .fontSize(12).fontColor($r('app.color.text_secondary')).backgroundColor(Color.Transparent).borderRadius(8)
-        .enabled(!this.busy && !this.confirming).onClick(() => this.onRestore(task.id))
-      this.iconAction('archive-delete-' + task.id, 'trash', this.localized($r('app.string.chat_delete_chat_named'), this.taskTitle(task)), () => {this.requestDelete(task);}, true)
+      if (this.canRestore(task)) FormAction({ actionId: 'archive-restore-' + task.id, label: this.localized($r('app.string.chat_restore_517')),
+        available: !this.busy && !this.confirming, onAction: () => this.onRestore(task.id) })
+      this.deleteAction('archive-delete-' + task.id, this.localized($r('app.string.chat_delete_chat_named'), this.taskTitle(task)), () => {this.requestDelete(task);})
       }
     }.id('archived-session-' + task.id).width('100%').padding({top:12,bottom:12,left:4,right:0})
   }
@@ -242,22 +243,22 @@ export struct ArchivedSessionsPage {
       if (!this.selectedKey) {
         Column({space:12}) {
           WorkbenchIcon({name:'archive',iconSize:30,strokeWidth:1.3,color:$r('app.color.text_muted')})
-          Text(this.allArchived().length ? this.localized($r('app.string.chat_choose_archive_location')) : this.localized($r('app.string.chat_no_archived_chats_yet'))).fontSize(16).fontColor($r('app.color.text_secondary'))
-          if (this.allArchived().length) Text($r('app.string.chat_browse_by_host_and_project_or_view_global_chats')).fontSize(12).fontColor($r('app.color.text_muted'))
+          Text(this.allArchived().length ? this.localized($r('app.string.chat_choose_archive_location')) : this.localized($r('app.string.chat_no_archived_chats_yet'))).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_secondary'))
+          if (this.allArchived().length) Text($r('app.string.chat_browse_by_host_and_project_or_view_global_chats')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
       } else {
         Column({space:6}) {
-          Text(this.selectedName).fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
-          Text(this.localized($r('app.string.chat_archive_location_count'), this.selectedHost, this.sessions().length)).fontSize(12).fontColor($r('app.color.text_muted')).width('100%')
+          Text(this.selectedName).fontSize(ComponentMetrics.typeHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
+          Text(this.localized($r('app.string.chat_archive_location_count'), this.selectedHost, this.sessions().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
           if (this.selectedDirectory) Text(this.selectedDirectory).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).copyOption(CopyOptions.InApp)
           if (this.sessions().length > 1) {
-            Row({space:8}) {
-              if (this.restorableSessions().length) Button(this.localized($r('app.string.chat_restore_chat_count'), this.restorableSessions().length),{type:ButtonType.Normal,stateEffect:false}).id('archive-restore-many').height(44).fontSize(12).padding({left:10,right:10})
-                .backgroundColor($r('app.color.component_highlight')).fontColor($r('app.color.text_primary')).borderRadius(8).enabled(!this.busy)
-                .onClick(() => { this.onRestoreMany(this.restorableSessions().map((task: TaskSession) => task.id)); })
-              Button(this.localized($r('app.string.chat_delete_chat_count'), this.sessions().length),{type:ButtonType.Normal,stateEffect:false}).id('archive-delete-many').height(44).fontSize(12).padding({left:10,right:10})
-                .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).borderRadius(8).enabled(!this.busy && !this.confirming)
-                .onClick(() => { this.requestDeleteMany(); })
+            Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap,
+              space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+              if (this.restorableSessions().length) FormAction({ actionId: 'archive-restore-many',
+                label: this.localized($r('app.string.chat_restore_chat_count'), this.restorableSessions().length), available: !this.busy,
+                onAction: () => { this.onRestoreMany(this.restorableSessions().map((task: TaskSession) => task.id)); } })
+              FormAction({ actionId: 'archive-delete-many', label: this.localized($r('app.string.chat_delete_chat_count'), this.sessions().length),
+                destructive: true, available: !this.busy && !this.confirming, onAction: () => { this.requestDeleteMany(); } })
             }.width('100%').padding({top:6})
           }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({top:18,bottom:14})
@@ -265,26 +266,28 @@ export struct ArchivedSessionsPage {
         List({scroller:this.sessionScroller}) {
           ForEach(this.sessions(), (task: TaskSession) => {ListItem(){this.sessionRow(task)}}, (task: TaskSession) => JSON.stringify([task.id, task.title, task.deletion]))
           if (!this.sessions().length) ListItem() {
-            Text(this.query ? this.localized($r('app.string.chat_no_matching_chats_in_this_location')) : this.localized($r('app.string.chat_no_archived_chats_in_this_location'))).id('archive-empty').fontSize(13).fontColor($r('app.color.text_muted')).padding({top:32,bottom:32}).width('100%')
+            Text(this.query ? this.localized($r('app.string.chat_no_matching_chats_in_this_location')) : this.localized($r('app.string.chat_no_archived_chats_in_this_location'))).id('archive-empty').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_muted')).padding({top:32,bottom:32}).width('100%')
           }
         }.id('archive-session-list').width('100%').layoutWeight(1).divider({strokeWidth:0.5,color:$r('app.color.subtle_border')}).scrollBar(BarState.Auto)
       }
     }.width('100%').height('100%').padding({left:16,right:16})
   }
+  @Builder private archivedCount() {
+    Text(this.allArchived().length.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+  }
   build() {
     Column() {
-      Row({space:4}) {
-        this.iconAction('archive-back','chevron-left',!this.split() && this.selectedKey ? this.localized($r('app.string.chat_back_to_archive_locations')) : this.localized($r('app.string.chat_back_to_chats')),() => this.back())
-        Text($r('app.string.chat_archived_chats_483')).fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        Text(this.allArchived().length.toString()).fontSize(12).fontColor($r('app.color.text_muted')).padding({right:16})
-      }.width('100%').height(56)
+      PageHeader({ title: this.localized($r('app.string.chat_archived_chats_483')), level: 2, backVisible: true,
+        backAccessibilityLabel: !this.split() && this.selectedKey ? this.localized($r('app.string.chat_back_to_archive_locations')) : this.localized($r('app.string.chat_back_to_chats')),
+        actionEnabled: !this.busy && !this.confirming, onBack: () => this.back(), accessory: (): void => { this.archivedCount(); } })
       Row({space:8}) {
         WorkbenchIcon({name:'search',iconSize:16,strokeWidth:1.4})
-        TextInput({text:this.query,placeholder:this.localized($r('app.string.chat_search_chats_hosts_or_projects'))}).id('archive-search').layoutWeight(1).height(44).padding(0).fontSize(13)
+        TextInput({text:this.query,placeholder:this.localized($r('app.string.chat_search_chats_hosts_or_projects'))}).id('archive-search').layoutWeight(1)
+          .constraintSize({minHeight: ComponentMetrics.touchSize}).padding(0).fontSize(ComponentMetrics.typeBody)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_muted')).onChange((v:string) => this.query=v)
       }.width('100%').padding({left:16,right:16}).backgroundColor($r('app.color.component_inset'))
-      if (this.error) Text(this.error).id('archive-error').width('100%').padding(12).fontSize(12).lineHeight(18).fontColor($r('app.color.error_color'))
-      if (this.busy) Text($r('app.string.chat_processing_please_wait')).width('100%').padding({left:16,top:8,bottom:8}).fontSize(12).fontColor($r('app.color.text_secondary'))
+      if (this.error) Row() { FormFeedback({ message: this.error, error: true }) }.id('archive-error').width('100%').padding(12)
+      if (this.busy) Text($r('app.string.chat_processing_please_wait')).width('100%').padding({left:16,top:8,bottom:8}).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       Row() {
         Column(){this.navigation()}.id('archive-navigation').width(this.split()?archiveNavigationWidth(this.availableWidth):(this.selectedKey?0:this.availableWidth)).height('100%')
           .visibility(this.split() || !this.selectedKey ? Visibility.Visible : Visibility.Hidden)

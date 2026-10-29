@@ -6,6 +6,7 @@ import { CredentialInfo } from '../../../core/credentials/Credential';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FormAction } from '../../../shared/components/FormAction';
 @Component
 export struct SshConnectionPane {
   private connectionMessage(): string {
@@ -48,7 +49,8 @@ export struct SshConnectionPane {
     this.authModeTouched = true; this.manual = manual; this.secret = ''; this.passphrase = '';
   }
   @Builder private manageCredentialsLabel() {
-    ActionLabel({ label: this.localized($r('app.string.workspace_manage_credentials')), icon: 'key', textSize: 16, iconSize: 18 }).height(44)
+    ActionLabel({ label: this.localized($r('app.string.workspace_manage_credentials')), icon: 'key', textSize: 16, iconSize: 18 })
+      .constraintSize({ minHeight: ComponentMetrics.touchSize })
   }
   @Builder private credentialMenu() {
     Menu() {
@@ -58,7 +60,7 @@ export struct SshConnectionPane {
       }, (item: CredentialInfo) => item.id)
       if (this.allowCredentialManagement) {
         MenuItem(this.manageCredentialsLabel)
-          .height(44).accessibilityText($r('app.string.workspace_import_generate_or_manage_credentials')).onClick(this.onManageCredentials)
+          .constraintSize({ minHeight: ComponentMetrics.touchSize }).accessibilityText($r('app.string.workspace_import_generate_or_manage_credentials')).onClick(this.onManageCredentials)
       }
     }
   }
@@ -67,29 +69,30 @@ export struct SshConnectionPane {
     Scroll() {
       Column({ space: 12 }) {
         WorkbenchIcon({ name: this.state.phase === 'verify' ? 'shield' : 'server', iconSize: 24 })
-        Text(this.host.name).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(this.host.name).fontSize(ComponentMetrics.typeHeading).lineHeight(ComponentMetrics.lineHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Text(this.host.username + '@' + this.host.hostname + ':' + this.host.port)
-          .fontSize(12).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
-        Text(this.connectionMessage()).fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
+          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
+        Text(this.connectionMessage()).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
         if (this.state.phase === 'verify') {
           Text(this.state.previousFingerprint && this.state.previousFingerprint !== this.state.fingerprint ?
             this.localized($r('app.string.workspace_the_host_key_has_changed_verify_the_new')) : this.localized($r('app.string.workspace_first_connection_verify_this_host_s_fingerprint')))
-            .fontSize(12).lineHeight(20).fontColor($r('app.color.warning_color')).width('100%')
+            .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.warning_color')).width('100%')
           if (this.state.previousFingerprint && this.state.previousFingerprint !== this.state.fingerprint) {
             Text(this.localized($r('app.string.workspace_previous_fingerprint_2'), this.state.previousFingerprint)).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace')
               .fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL).width('100%')
           }
-          Text(this.state.keyType + '\n' + this.state.fingerprint).id('ssh-fingerprint').fontSize(12).fontFamily('monospace')
+          Text(this.state.keyType + '\n' + this.state.fingerprint).id('ssh-fingerprint').fontSize(ComponentMetrics.typeCaption).fontFamily('monospace')
             .lineHeight(20).wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_primary'))
-            .padding(10).backgroundColor($r('app.color.raised_background')).borderRadius(8).width('100%').copyOption(CopyOptions.InApp)
-          Button($r('app.string.workspace_trust_fingerprint_and_continue'), { type: ButtonType.Normal }).id('ssh-trust').width('100%').height(44)
-            .fontSize(13).borderRadius(8).backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background')).onClick(this.onTrust)
+            .padding(10).backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius).width('100%').copyOption(CopyOptions.InApp)
+          FormAction({ actionId: 'ssh-trust', label: this.localized($r('app.string.workspace_trust_fingerprint_and_continue')), primary: true, onAction: this.onTrust })
         } else if (this.state.phase === 'auth' && !this.credentialBusy) {
           Row({ space: 8 }) {
-            Button($r('app.string.workspace_saved_credentials'), { type: ButtonType.Normal }).id('ssh-saved-auth').height(44).layoutWeight(1).fontSize(13)
+            Button($r('app.string.workspace_saved_credentials'), { type: ButtonType.Normal }).id('ssh-saved-auth').constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).fontSize(ComponentMetrics.typeBody)
+              .borderRadius(ComponentMetrics.controlRadius)
               .backgroundColor(!this.manual ? $r('app.color.selected_background') : Color.Transparent)
               .fontColor($r('app.color.text_primary')).enabled(!this.credentialBusy).onClick(() => this.selectMode(false))
-            Button($r('app.string.workspace_enter_for_this_connection'), { type: ButtonType.Normal }).id('ssh-manual-auth').height(44).layoutWeight(1).fontSize(13)
+            Button($r('app.string.workspace_enter_for_this_connection'), { type: ButtonType.Normal }).id('ssh-manual-auth').constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).fontSize(ComponentMetrics.typeBody)
+              .borderRadius(ComponentMetrics.controlRadius)
               .backgroundColor(this.manual ? $r('app.color.selected_background') : Color.Transparent)
               .fontColor($r('app.color.text_primary')).enabled(!this.credentialBusy).onClick(() => this.selectMode(true))
           }.width('100%')
@@ -98,69 +101,63 @@ export struct SshConnectionPane {
               Button({ type: ButtonType.Normal }) {
                 Row({ space: 8 }) {
                   Text(this.selectedCredential()?.name ?? (this.selectedId() ? this.localized($r('app.string.workspace_the_original_credential_is_unavailable_select_another')) : this.localized($r('app.string.workspace_select_saved_credentials'))))
-                    .fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+                    .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
                   WorkbenchIcon({ name: 'chevron-down', iconSize: 16 })
                 }.width('100%')
-              }.id('ssh-credential-select').height(44).width('100%').padding({ left: 12, right: 12 })
+              }.id('ssh-credential-select').constraintSize({ minHeight: ComponentMetrics.touchSize }).width('100%').padding({ left: 12, right: 12 })
+                .borderRadius(ComponentMetrics.controlRadius)
                 .backgroundColor($r('app.color.raised_background')).enabled(!this.credentialBusy).bindMenu(this.credentialMenu)
               Text($r('app.string.workspace_used_only_for_this_connection_the_default_credentials')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-              Button({ type: ButtonType.Normal }) {
-                ActionLabel({ label: this.localized($r('app.string.workspace_retry_selected_credentials')), icon: 'refresh', color: $r('app.color.app_background'), textSize: 13 })
-              }.id('ssh-use-saved').height(44).width('100%').accessibilityText($r('app.string.workspace_retry_ssh_connection_with_selected_credentials'))
-                .backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
-                .enabled(!this.credentialBusy && this.selectedCredential() !== undefined).onClick(this.onUseSaved)
+              FormAction({ actionId: 'ssh-use-saved', label: this.localized($r('app.string.workspace_retry_selected_credentials')), icon: 'refresh', primary: true,
+                accessibilityLabel: this.localized($r('app.string.workspace_retry_ssh_connection_with_selected_credentials')),
+                available: !this.credentialBusy && this.selectedCredential() !== undefined, onAction: this.onUseSaved })
             } else {
-              Text($r('app.string.workspace_no_saved_keys_or_passwords_yet_add_one')).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+              Text($r('app.string.workspace_no_saved_keys_or_passwords_yet_add_one')).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
             }
             if (this.allowCredentialManagement) {
-            Button({ type: ButtonType.Normal }) {
-              ActionLabel({ label: this.localized($r('app.string.workspace_manage_credentials')), icon: 'key', textSize: 13 })
-            }.id('ssh-manage-credentials').height(44).width('100%').accessibilityText($r('app.string.workspace_import_generate_or_manage_credentials'))
-              .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.credentialBusy).onClick(this.onManageCredentials)
+              FormAction({ actionId: 'ssh-manage-credentials', label: this.localized($r('app.string.workspace_manage_credentials')), icon: 'key',
+                accessibilityLabel: this.localized($r('app.string.workspace_import_generate_or_manage_credentials')),
+                available: !this.credentialBusy, onAction: this.onManageCredentials })
             }
           } else {
           Row({ space: 8 }) {
-            Button($r('app.string.workspace_password'), { type: ButtonType.Normal }).height(44).layoutWeight(1).fontSize(13).borderRadius(8)
+            Button($r('app.string.workspace_password'), { type: ButtonType.Normal }).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1)
+              .fontSize(ComponentMetrics.typeBody).borderRadius(ComponentMetrics.controlRadius)
               .backgroundColor(this.kind === 'password' ? $r('app.color.selected_background') : Color.Transparent)
               .fontColor($r('app.color.text_primary')).onClick(() => { this.kind = 'password'; this.secret = ''; this.passphrase = ''; })
-            Button($r('app.string.workspace_private_key'), { type: ButtonType.Normal }).height(44).layoutWeight(1).fontSize(13).borderRadius(8)
+            Button($r('app.string.workspace_private_key'), { type: ButtonType.Normal }).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1)
+              .fontSize(ComponentMetrics.typeBody).borderRadius(ComponentMetrics.controlRadius)
               .backgroundColor(this.kind === 'privateKey' ? $r('app.color.selected_background') : Color.Transparent)
               .fontColor($r('app.color.text_primary')).onClick(() => { this.kind = 'privateKey'; this.secret = ''; this.passphrase = ''; })
           }.width('100%')
           if (this.kind === 'password') {
             TextInput({ text: this.secret, placeholder: this.localized($r('app.string.workspace_ssh_login_password')) }).id('ssh-password').type(InputType.Password)
-              .height(44).fontSize(14).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+              .constraintSize({ minHeight: ComponentMetrics.touchSize }).fontSize(ComponentMetrics.typeBody).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
               .onChange((value: string) => { this.secret = value; })
           } else {
             TextArea({ text: this.secret, placeholder: this.localized($r('app.string.workspace_paste_the_complete_openssh_pem_private_key')) }).id('ssh-private-key').height(112)
-              .fontSize(12).fontFamily('monospace').backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+              .fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
               .onChange((value: string) => { this.secret = value; })
             TextInput({ text: this.passphrase, placeholder: this.localized($r('app.string.workspace_private_key_passphrase_if_any')) }).id('ssh-key-passphrase').type(InputType.Password)
-              .height(44).fontSize(14).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
+              .constraintSize({ minHeight: ComponentMetrics.touchSize }).fontSize(ComponentMetrics.typeBody).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
               .onChange((value: string) => { this.passphrase = value; })
           }
           Text($r('app.string.workspace_credentials_are_used_only_for_this_connection_and')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-          Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: this.authActionLabel || this.localized($r('app.string.workspace_authenticate_and_open_terminal')), icon: 'link', color: $r('app.color.app_background'), textSize: 13 })
-          }.id('ssh-authenticate').width('100%').height(44).accessibilityText(this.authActionLabel || this.localized($r('app.string.workspace_authenticate_and_open_terminal')))
-            .borderRadius(8).backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
-            .enabled(this.secret.length > 0).onClick(() => {
+          FormAction({ actionId: 'ssh-authenticate', label: this.authActionLabel || this.localized($r('app.string.workspace_authenticate_and_open_terminal')), icon: 'link',
+            primary: true, available: this.secret.length > 0, onAction: () => {
               this.onAuthenticate(this.kind, this.secret, this.passphrase); this.secret = ''; this.passphrase = '';
-            })
+            } })
           }
         } else if (this.credentialBusy || this.state.phase === 'connecting' || this.state.phase === 'authenticating') {
           LoadingProgress().width(28).height(28)
         } else {
-          Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: this.state.phase === 'idle' ? this.localized($r('app.string.workspace_connect_ssh')) : this.localized($r('app.string.workspace_reconnect')),
-              icon: this.state.phase === 'idle' ? 'link' : 'refresh', color: $r('app.color.app_background'), textSize: 13 })
-          }.id('ssh-connect').accessibilityText(this.state.phase === 'idle' ? this.localized($r('app.string.workspace_connect_ssh')) : this.localized($r('app.string.workspace_reconnect_ssh')))
-            .width('100%').height(44).borderRadius(8).backgroundColor($r('app.color.text_primary'))
-            .fontColor($r('app.color.app_background')).onClick(this.onConnect)
+          FormAction({ actionId: 'ssh-connect', label: this.state.phase === 'idle' ? this.localized($r('app.string.workspace_connect_ssh')) : this.localized($r('app.string.workspace_reconnect')),
+            icon: this.state.phase === 'idle' ? 'link' : 'refresh', primary: true,
+            accessibilityLabel: this.state.phase === 'idle' ? this.localized($r('app.string.workspace_connect_ssh')) : this.localized($r('app.string.workspace_reconnect_ssh')),
+            onAction: this.onConnect })
         }
         if (this.state.phase === 'verify' || this.state.phase === 'auth' || this.state.phase === 'connecting' || this.state.phase === 'authenticating') {
-          Button($r('app.string.workspace_cancel_connection'), { type: ButtonType.Normal }).id('ssh-cancel').height(44).fontSize(12).backgroundColor(Color.Transparent)
-            .fontColor($r('app.color.text_secondary')).onClick(this.onCancel)
+          FormAction({ actionId: 'ssh-cancel', label: this.localized($r('app.string.workspace_cancel_connection')), quiet: true, onAction: this.onCancel })
         }
       }.width('100%').constraintSize({ maxWidth: 440 }).padding(20).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)

@@ -3,6 +3,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, taskDisplayTitle, ProjectNavigationState } from '../../../core/workspace/WorkbenchModels';
 import { ProjectNavigationRow, ProjectSessionShortcut } from '../model/ProjectNavigation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { IconButton } from '../../../shared/components/IconButton';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SessionActivityEntry, SessionActivityState, taskActivity, activityDescription } from '../../../core/workspace/SessionActivity';
 import { SessionActivityBadge } from './SessionActivityBadge';
@@ -162,7 +163,8 @@ export struct ProjectNavigation {
     Row() {
       Text(count.toString()).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
         .maxLines(1).textAlign(TextAlign.Center)
-    }.height(18).constraintSize({ minWidth: 18 }).padding({ left: 5, right: 5 }).borderRadius(9)
+    }.constraintSize({ minWidth: ComponentMetrics.lineCaption, minHeight: ComponentMetrics.lineCaption })
+      .padding({ left: 5, right: 5 }).borderRadius(ComponentMetrics.lineCaption / 2)
       .backgroundColor(this.accent).justifyContent(FlexAlign.Center).flexShrink(0).accessibilityLevel('no')
   }
 
@@ -208,7 +210,7 @@ export struct ProjectNavigation {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 8 }) {
         WorkbenchIcon({ name: 'server', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-        Text(host.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+        Text(host.name).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (host.removed) Text($r('app.string.chat_removed_391')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         if (unread > 0) this.unreadPill(unread)
@@ -220,9 +222,27 @@ export struct ProjectNavigation {
       .padding({ left: 10, right: 8, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
       .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .hoverEffect(HoverEffect.Highlight)
-      .accessibilityText(host.name + this.unreadDescription(unread) + (this.navigation.collapsedHostIds.includes(host.id) ? this.localized($r('app.string.chat_collapsed_tap_to_expand_projects')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_projects'))) + this.localized($r('app.string.chat_long_press_to_manage_host')))
+      .accessibilityText(host.name + this.unreadDescription(unread) + (this.navigation.collapsedHostIds.includes(host.id) ? this.localized($r('app.string.chat_collapsed_tap_to_expand_projects')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_projects'))) + this.localized($r('app.string.chat_long_press_for_more_actions')))
       .onClick(() => this.onToggleHost(host.id))
-      .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageHost(host)))
+      .bindContextMenu(() => { this.hostMenu(host) }, ResponseType.LongPress)
+  }
+
+  // Removed connections keep their history in the tree but can no longer be edited.
+  @Builder private hostMenu(host: HostProfile) {
+    Menu() {
+      MenuItem({ content: this.localized($r('app.string.settings_edit_connection_604')) }).id('machine-menu-manage-' + host.id)
+        .constraintSize({ minHeight: ComponentMetrics.touchSize }).enabled(!host.removed)
+        .onClick(() => this.onManageHost(host))
+    }
+  }
+
+  @Builder private projectMenu(project: ProjectProfile) {
+    Menu() {
+      MenuItem({ content: this.localized($r('app.string.app_new_session_105')) }).id('project-menu-new-chat-' + project.id)
+        .constraintSize({ minHeight: ComponentMetrics.touchSize }).onClick(() => this.onNewChatInProject(project))
+      MenuItem({ content: this.localized($r('app.string.chat_manage_project')) }).id('project-menu-manage-' + project.id)
+        .constraintSize({ minHeight: ComponentMetrics.touchSize }).onClick(() => this.onManageProject(project))
+    }
   }
 
   @Builder private projectRow(project: ProjectProfile, host: HostProfile, unread: number) {
@@ -231,7 +251,7 @@ export struct ProjectNavigation {
         Row({ space: 8 }) {
           WorkbenchIcon({ name: this.navigation.collapsedProjectIds.includes(project.id) ? 'folder' : 'folder-open',
             iconSize: 15, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-          Text(project.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+          Text(project.name).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
             .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (unread > 0) this.unreadPill(unread)
         }.width('100%')
@@ -243,17 +263,14 @@ export struct ProjectNavigation {
         .accessibilityText(project.name + this.unreadDescription(unread) + this.localized($r('app.string.chat_host')) + host.name +
           (host.removed ? this.localized($r('app.string.chat_connection_removed')) : '') + ', ' + (project.locations[0]?.directory ?? this.localized($r('app.string.chat_not_configured_397'))) +
           (this.navigation.collapsedProjectIds.includes(project.id) ?
-            this.localized($r('app.string.chat_collapsed_tap_to_expand_chats_long_press_to_manage_project')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_chats_long_press_to_manage_project'))))
+            this.localized($r('app.string.chat_collapsed_tap_to_expand_chats_long_press_for_actions')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_chats_long_press_for_actions'))))
         .onClick(() => this.onToggleProject(project.id))
-        .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageProject(project)))
+        .bindContextMenu(() => { this.projectMenu(project) }, ResponseType.LongPress)
       // Only expanded projects offer a new chat, so the tree is not a column of identical buttons.
       if (!this.navigation.collapsedProjectIds.includes(project.id)) {
-        Button({ type: ButtonType.Normal, stateEffect: true }) {
-          WorkbenchIcon({ name: 'plus', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-        }.id('project-new-chat-' + project.id).width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-          .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-          .accessibilityText(this.localized($r('app.string.app_new_session_105')) + ' · ' + project.name)
-          .onClick(() => this.onNewChatInProject(project))
+        IconButton({ buttonId: 'project-new-chat-' + project.id, icon: 'plus', iconSize: ComponentMetrics.iconInline,
+          color: $r('app.color.text_muted'), label: this.localized($r('app.string.app_new_session_105')) + ' · ' + project.name,
+          onAction: () => this.onNewChatInProject(project) })
       }
     }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
   }
@@ -264,7 +281,7 @@ export struct ProjectNavigation {
         if (this.taskSelected($$.row)) {
           Row() {
             Row().layoutWeight(1).height(this.taskCardHeight($$.row))
-              .borderRadius(10).backgroundColor($r('app.color.navigation_selected'))
+              .borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.navigation_selected'))
           }.width('100%').padding({ left: this.taskCardInset($$.row) })
         }
         Row() {
@@ -274,7 +291,7 @@ export struct ProjectNavigation {
               Column({ space: 3 }) {
                 // Time shares the title line so the context line keeps the full width.
                 Row({ space: 8 }) {
-                  Text(this.taskTitle($$.row.task)).fontSize(13.5)
+                  Text(this.taskTitle($$.row.task)).fontSize(ComponentMetrics.typeBody)
                     .fontColor($r('app.color.text_primary'))
                     .fontWeight(this.taskSelected($$.row) ? FontWeight.Medium : FontWeight.Regular)
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
@@ -297,9 +314,9 @@ export struct ProjectNavigation {
             .backgroundColor(Color.Transparent)
             .hoverEffect(HoverEffect.Highlight)
             .accessibilityText(this.taskTitle($$.row.task) + ', ' + this.taskContext($$.row) + ($$.row.task.pinned ? this.localized($r('app.string.chat_pinned_401')) : '') +
-              ($$.row.task.id === this.selectedTaskId ? this.localized($r('app.string.chat_current_chat')) : '') + this.statusDescription($$.row.task) + this.localized($r('app.string.chat_swipe_left_to_archive_or_pin_long_press_to_manage')))
+              ($$.row.task.id === this.selectedTaskId ? this.localized($r('app.string.chat_current_chat')) : '') + this.statusDescription($$.row.task) + this.localized($r('app.string.chat_swipe_left_to_archive_or_pin_long_press_for_actions')))
             .onClick(() => this.taskAction($$.id, 'select'))
-            .gesture(LongPressGesture({ repeat: false }).onAction(() => this.taskAction($$.id, 'manage')))
+            .bindContextMenu(() => { this.taskContextMenu($$.id) }, ResponseType.LongPress)
         }.width('100%').constraintSize({ minHeight: this.taskCardHeight($$.row) })
         if (this.taskSelected($$.row)) {
           Row().width(3).height(20).borderRadius(2).backgroundColor(this.accent)
@@ -342,6 +359,32 @@ export struct ProjectNavigation {
     this.taskActions({ id, row: this.currentRow(id) })
   }
 
+  // Long press lists every row action; swipe actions stay as shortcuts. All items route through
+  // taskAction, which re-resolves the row and applies the busy guard.
+  @Builder private taskMenu($$: NavigationRowBinding) {
+    Menu() {
+      if ($$.row?.task) {
+        MenuItem({ content: $$.row.task.pinned ? this.localized($r('app.string.chat_unpin_404')) : this.localized($r('app.string.chat_pin')) })
+          .id((this.shortcut($$.row) ? this.shortcut($$.row) + '-' : '') + 'session-menu-pin-' + $$.row.task.id)
+          .constraintSize({ minHeight: ComponentMetrics.touchSize }).enabled(!this.actionBusy)
+          .onClick(() => this.taskAction($$.id, 'pin'))
+        MenuItem({ content: this.localized($r('app.string.chat_archive')) })
+          .id((this.shortcut($$.row) ? this.shortcut($$.row) + '-' : '') + 'session-menu-archive-' + $$.row.task.id)
+          .constraintSize({ minHeight: ComponentMetrics.touchSize }).enabled(!this.actionBusy)
+          .onClick(() => this.taskAction($$.id, 'archive'))
+        MenuItem({ content: this.localized($r('app.string.chat_manage_chat')) })
+          .id((this.shortcut($$.row) ? this.shortcut($$.row) + '-' : '') + 'session-menu-manage-' + $$.row.task.id)
+          .constraintSize({ minHeight: ComponentMetrics.touchSize })
+          .onClick(() => this.taskAction($$.id, 'manage'))
+      }
+    }
+  }
+
+  // Like the swipe builder, the menu opens on a retained row and needs its own live binding.
+  @Builder private taskContextMenu(id: string) {
+    this.taskMenu({ id, row: this.currentRow(id) })
+  }
+
   build() {
     List({ scroller: this.scroller, space: 0 }) {
       ForEach(this.rows, (row: ProjectNavigationRow) => {
@@ -364,7 +407,7 @@ export struct ProjectNavigation {
           else if (row.kind === 'host' && row.group) this.hostRow(row.group.host, row.unreadCount ?? 0)
           else if (row.kind === 'project' && row.project && row.group) this.projectRow(row.project, row.group.host, row.unreadCount ?? 0)
           else Text(row.project ? this.localized($r('app.string.chat_no_chats_yet')) : this.localized($r('app.string.chat_no_projects_yet'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-            .width('100%').height(32).textAlign(TextAlign.Start).padding({ left: row.project ? 45 : 22 })
+            .width('100%').constraintSize({ minHeight: 32 }).textAlign(TextAlign.Start).padding({ left: row.project ? 45 : 22 })
         }.width('100%')
       }, (row: ProjectNavigationRow) => row.id)
     }.id('project-navigation-tree').width('100%').height('100%').padding({ left: 8, right: 8, top: 4, bottom: 8 })

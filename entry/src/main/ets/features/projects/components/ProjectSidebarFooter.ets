@@ -1,5 +1,6 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 
 /** Settings and archive recovery are peer destinations. */
 @Component
@@ -17,9 +18,9 @@ export struct ProjectSidebarFooter {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 6 }) {
         WorkbenchIcon({ name: icon, iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-        Text(this.localized(label)).fontSize(12).fontColor($r('app.color.text_secondary'))
+        Text(this.localized(label)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       }.width('100%').justifyContent(FlexAlign.Center)
-    }.id(id).layoutWeight(1).height(44).padding(0).borderRadius(9)
+    }.id(id).layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(0).borderRadius(ComponentMetrics.controlRadius)
       .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
       .accessibilityText(this.localized(description)).onClick(action)
   }

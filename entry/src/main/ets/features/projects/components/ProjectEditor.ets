@@ -6,6 +6,9 @@ import { EditorStatus, editorLeaveDecision } from '../../../shared/model/EditorS
 import { RemoteDirectoryPicker } from './RemoteDirectoryPicker';
 import { directoryProjectName } from '../../../core/workspace/Onboarding';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { LengthMetrics } from '@kit.ArkUI';
 
 @Component
 export struct ProjectEditor {
@@ -15,8 +18,6 @@ export struct ProjectEditor {
     return localized(resource, ...args);
   }
 
-  @StorageProp('appAccentColor') private appAccent: string = '#355ADB';
-  @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @Prop @Watch('loadProject') project: ProjectProfile;
   @Prop hosts: HostProfile[];
   @Prop compact: boolean = false;
@@ -132,8 +133,9 @@ export struct ProjectEditor {
   }
   @Builder private field(id: string, label: string, value: string, placeholder: string, changed: (value: string) => void) {
     Column({ space: 4 }) {
-      Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-      TextInput({ text: value, placeholder }).id(id).height(44).fontSize(14).borderRadius(8)
+      Text(label).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
+      TextInput({ text: value, placeholder }).id(id).constraintSize({ minHeight: ComponentMetrics.touchSize })
+        .fontSize(ComponentMetrics.typeBody).borderRadius(ComponentMetrics.controlRadius)
         .width('100%').padding({ left: this.compact ? 8 : 12, right: this.compact ? 8 : 12 })
         .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
         .placeholderColor($r('app.color.text_muted')).onChange(changed)
@@ -141,37 +143,37 @@ export struct ProjectEditor {
   }
   @Builder private address() {
     Column({ space: 10 }) {
-      Text($r('app.string.chat_ssh_connection')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+      Text($r('app.string.chat_ssh_connection')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
       if (this.binding()) {
         Row({ space: 8 }) {
           WorkbenchIcon({ name: 'server', iconSize: 17 })
-          Text(this.hostName(this.hostId)).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text(this.hostName(this.hostId)).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.id('project-bound-host').width('100%').constraintSize({ minHeight: 44 })
-        Text($r('app.string.chat_working_directory')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-        Text(this.directory).id('project-bound-directory').fontSize(13).fontColor($r('app.color.text_primary'))
+        }.id('project-bound-host').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+        Text($r('app.string.chat_working_directory')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
+        Text(this.directory).id('project-bound-directory').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
           .width('100%').wordBreak(WordBreak.BREAK_ALL).copyOption(CopyOptions.LocalDevice)
         Text(this.binding()?.retired === true ? this.localized($r('app.string.chat_the_connection_was_removed_chat_history_is_preserved_create_a_new')) : this.localized($r('app.string.chat_all_chats_in_this_project_run_here_create_a_new_project_to_change')))
-          .fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted')).width('100%')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_muted')).width('100%')
       } else {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 8 }) {
             WorkbenchIcon({ name: 'server', iconSize: 17 })
-            Text(this.hostName(this.hostId)).fontSize(this.compact ? 13 : 14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            Text(this.hostName(this.hostId)).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             WorkbenchIcon({ name: 'chevron-down', iconSize: 14 })
           }.width('100%').padding(this.compact ? 8 : 10)
-        }.id('project-host').height(44).width('100%').padding(0).borderRadius(8)
+        }.id('project-host').constraintSize({ minHeight: ComponentMetrics.touchSize }).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.raised_background')).bindMenu(this.hostsMenu)
-        Text($r('app.string.chat_working_directory')).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
+        Text($r('app.string.chat_working_directory')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
         Button({ type: ButtonType.Normal }) {
           Row({ space: 8 }) {
             WorkbenchIcon({ name: 'folder', iconSize: 18 })
-            Text(this.directory || this.localized($r('app.string.chat_choose_remote_folder'))).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
+            Text(this.directory || this.localized($r('app.string.chat_choose_remote_folder'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
               .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_ALL)
             WorkbenchIcon({ name: 'chevron-right', iconSize: 15 })
           }.width('100%')
-        }.id('project-directory').width('100%').constraintSize({ minHeight: 44 }).padding(10).borderRadius(8)
+        }.id('project-directory').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(10).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.raised_background')).onClick(() => this.openDirectoryPicker())
         Text($r('app.string.chat_all_new_chats_will_use_this_directory')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }
@@ -181,46 +183,37 @@ export struct ProjectEditor {
     Column() {
       if (this.directoryPickerOpen) {
         Column() {
-          if (this.showSaveButton) Button(this.localized($r('app.string.chat_back_to_project_settings')), { type: ButtonType.Normal }).height(44).backgroundColor(Color.Transparent)
-            .fontColor($r('app.color.text_primary')).onClick(() => this.closeDirectoryPicker())
+          if (this.showSaveButton) FormAction({ label: this.localized($r('app.string.chat_back_to_project_settings')), icon: 'chevron-left', quiet: true,
+            onAction: () => this.closeDirectoryPicker() })
           ForEach(this.availableHosts().filter((host: HostProfile) => host.id === this.hostId), (host: HostProfile) => {
             RemoteDirectoryPicker({ host, initialDirectory: this.directory || '~', onSelection: (path: string) => {
               this.pickedDirectory = path; this.onDirectoryState(true, !!path);
             } }).layoutWeight(1)
           }, (host: HostProfile) => host.id)
-          if (this.showSaveButton) Button(this.localized($r('app.string.chat_use_this_directory')), { type: ButtonType.Normal }).height(44).width('100%')
-            .backgroundColor(this.appAccent).fontColor(this.appAccentContent).enabled(!!this.pickedDirectory)
-            .onClick(() => this.useDirectory())
+          if (this.showSaveButton) FormAction({ label: this.localized($r('app.string.chat_use_this_directory')), primary: true,
+            available: !!this.pickedDirectory, onAction: () => this.useDirectory() })
         }.width('100%').height(this.directoryPickerHeight)
       } else {
     Column({ space: 10 }) {
       if (this.leaveConfirm) {
         Column({ space: 8 }) {
-          Text($r('app.string.chat_project_changes_are_not_saved')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          if (this.compact) {
-            Column({ space: 8 }) {
-              Button(this.localized($r('app.string.chat_keep_editing')), { type: ButtonType.Normal }).id('project-keep-editing').height(44).width('100%').fontSize(13)
-                .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
-              Button(this.localized($r('app.string.chat_discard_changes')), { type: ButtonType.Normal }).id('project-discard-editing').height(44).width('100%').fontSize(13)
-                .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
-            }.width('100%')
-          } else {
-            Row({ space: 8 }) {
-              Button(this.localized($r('app.string.chat_keep_editing')), { type: ButtonType.Normal }).id('project-keep-editing').height(44).layoutWeight(1)
-                .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.cancelLeave())
-              Button(this.localized($r('app.string.chat_discard_changes')), { type: ButtonType.Normal }).id('project-discard-editing').height(44).layoutWeight(1)
-                .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.error_color')).onClick(() => this.discardAndLeave())
-            }.width('100%')
-          }
+          Text($r('app.string.chat_project_changes_are_not_saved')).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          // Wrapping keeps both choices reachable in compact dialogs and with large text.
+          Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap,
+            space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+            FormAction({ actionId: 'project-keep-editing', label: this.localized($r('app.string.chat_keep_editing')), onAction: () => this.cancelLeave() })
+            FormAction({ actionId: 'project-discard-editing', label: this.localized($r('app.string.chat_discard_changes')), destructive: true,
+              onAction: () => this.discardAndLeave() })
+          }.width('100%')
         }.id('project-leave-confirm').width('100%').alignItems(HorizontalAlign.Start)
       }
       Column({ space: 10 }) {
         this.field('project-name', this.localized($r('app.string.chat_project_name')), this.name, this.localized($r('app.string.chat_e_g_agentgo')), (value: string): void => { this.name = value; this.error = ''; })
         this.address()
-        if (this.error) Text(this.error).id('project-error').fontSize(12).fontColor($r('app.color.error_color')).width('100%').wordBreak(WordBreak.BREAK_ALL)
+        if (this.error) FormFeedback({ message: this.error, error: true }).id('project-error')
         if (this.showSaveButton) {
-          Button(this.saving ? this.localized($r('app.string.chat_saving')) : this.localized($r('app.string.chat_save_project')), { type: ButtonType.Normal }).id('project-save').width('100%').height(44).borderRadius(8)
-            .backgroundColor(this.appAccent).fontColor(this.appAccentContent).onClick(() => this.save())
+          FormAction({ actionId: 'project-save', label: this.saving ? this.localized($r('app.string.chat_saving')) : this.localized($r('app.string.chat_save_project')),
+            primary: true, busy: this.saving, onAction: () => this.save() })
         }
       }.width('100%').alignItems(HorizontalAlign.Start).enabled(!this.saving && !this.leaveConfirm)
     }.width('100%').padding(this.compact ? 8 : 16).alignItems(HorizontalAlign.Start)
