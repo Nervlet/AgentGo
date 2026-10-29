@@ -265,7 +265,7 @@ export struct AgentsInstructionsPage {
       Scroll() { Text(this.comparison.content || this.localized($r('app.string.settings_empty_file_204'))).fontSize(12).lineHeight(19).fontFamily('monospace')
         .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice).width('100%')
       }.height(150).width('100%').align(Alignment.TopStart).padding(10).borderRadius(8).backgroundColor($r('app.color.raised_background'))
-      Text(this.localized($r('app.string.settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205'))).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205'))).fontSize(M.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
       Row({ space: 8 }) {
         Button(this.localized($r('app.string.settings_use_latest_content_206')), { type: ButtonType.Normal }).id('instructions-use-remote').height(44).layoutWeight(1).fontSize(12).borderRadius(8)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.acceptRemote())

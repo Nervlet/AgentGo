@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../../../core/ssh/HostProfile';
@@ -92,7 +93,7 @@ export struct RemoteDirectoryPicker {
         TextInput({ text: this.query, placeholder: this.localized($r('app.string.chat_filter_folders')) }).id('directory-filter').height(36).fontSize(12).layoutWeight(1)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(6)
           .onChange((value: string) => { this.query = value; })
-        Button(this.hidden ? this.localized($r('app.string.chat_all')) : this.localized($r('app.string.chat_general')), { type: ButtonType.Normal }).id('directory-hidden').width(48).height(44).fontSize(11)
+        Button(this.hidden ? this.localized($r('app.string.chat_all')) : this.localized($r('app.string.chat_general')), { type: ButtonType.Normal }).id('directory-hidden').width(48).height(44).fontSize(ComponentMetrics.typeCaption)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? this.localized($r('app.string.chat_hide_dot_folders')) : this.localized($r('app.string.chat_show_hidden_folders')))
           .onClick(() => { this.hidden = !this.hidden; })
       }.width('100%').height(44).padding({ left: 6 })

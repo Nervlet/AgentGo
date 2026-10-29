@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { ConversationDetail } from './ConversationDetail';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
@@ -58,7 +59,7 @@ export struct ConversationListItem {
             .borderRadius(4).clip(true).draggable(false).accessibilityLevel('no')
           Text($r('app.string.EntryAbility_label')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           Blank()
-          Text(this.row.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
+          Text(this.row.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%').padding({ top: 2 })
       } else if (this.row.kind === 'replyActions') {
         ConversationReplyActions({ message: this.row.message, recovery: this.recovery,
@@ -77,7 +78,7 @@ export struct ConversationListItem {
       } else if (this.row.kind === 'toolDiff' && this.row.diff) {
         ToolDiffView({ chunk: this.row.diff })
       } else if (this.row.kind === 'toolNote') {
-        Text(this.row.text).width('100%').fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+        Text(this.row.text).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
           .padding({ left: 8, right: 8, top: 2, bottom: 2 }).wordBreak(WordBreak.BREAK_ALL)
       } else if (this.row.kind === 'detail' && this.row.content) {
         ConversationDetail({ block: this.row.content, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })

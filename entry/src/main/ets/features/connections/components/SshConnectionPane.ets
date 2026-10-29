@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { nativeSshMessage } from '../../../core/ssh/NativeSshMessages';
 import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
@@ -75,7 +76,7 @@ export struct SshConnectionPane {
             this.localized($r('app.string.workspace_the_host_key_has_changed_verify_the_new')) : this.localized($r('app.string.workspace_first_connection_verify_this_host_s_fingerprint')))
             .fontSize(12).lineHeight(20).fontColor($r('app.color.warning_color')).width('100%')
           if (this.state.previousFingerprint && this.state.previousFingerprint !== this.state.fingerprint) {
-            Text(this.localized($r('app.string.workspace_previous_fingerprint_2'), this.state.previousFingerprint)).fontSize(11).fontFamily('monospace')
+            Text(this.localized($r('app.string.workspace_previous_fingerprint_2'), this.state.previousFingerprint)).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace')
               .fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL).width('100%')
           }
           Text(this.state.keyType + '\n' + this.state.fingerprint).id('ssh-fingerprint').fontSize(12).fontFamily('monospace')
@@ -102,7 +103,7 @@ export struct SshConnectionPane {
                 }.width('100%')
               }.id('ssh-credential-select').height(44).width('100%').padding({ left: 12, right: 12 })
                 .backgroundColor($r('app.color.raised_background')).enabled(!this.credentialBusy).bindMenu(this.credentialMenu)
-              Text($r('app.string.workspace_used_only_for_this_connection_the_default_credentials')).fontSize(11).fontColor($r('app.color.text_muted'))
+              Text($r('app.string.workspace_used_only_for_this_connection_the_default_credentials')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
               Button({ type: ButtonType.Normal }) {
                 ActionLabel({ label: this.localized($r('app.string.workspace_retry_selected_credentials')), icon: 'refresh', color: $r('app.color.app_background'), textSize: 13 })
               }.id('ssh-use-saved').height(44).width('100%').accessibilityText($r('app.string.workspace_retry_ssh_connection_with_selected_credentials'))
@@ -138,7 +139,7 @@ export struct SshConnectionPane {
               .height(44).fontSize(14).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
               .onChange((value: string) => { this.passphrase = value; })
           }
-          Text($r('app.string.workspace_credentials_are_used_only_for_this_connection_and')).fontSize(11).fontColor($r('app.color.text_muted'))
+          Text($r('app.string.workspace_credentials_are_used_only_for_this_connection_and')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
           Button({ type: ButtonType.Normal }) {
             ActionLabel({ label: this.authActionLabel || this.localized($r('app.string.workspace_authenticate_and_open_terminal')), icon: 'link', color: $r('app.color.app_background'), textSize: 13 })
           }.id('ssh-authenticate').width('100%').height(44).accessibilityText(this.authActionLabel || this.localized($r('app.string.workspace_authenticate_and_open_terminal')))

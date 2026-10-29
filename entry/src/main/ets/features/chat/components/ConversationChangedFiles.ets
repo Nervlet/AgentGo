@@ -46,13 +46,13 @@ export struct ConversationChangedFile {
   build() {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: 8 }) {
-        Text(this.file.status).fontSize(11).fontFamily('monospace').width(16).fontColor($r('app.color.text_muted'))
+        Text(this.file.status).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').width(16).fontColor($r('app.color.text_muted'))
         Text(displayPath(this.file.path)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER).layoutWeight(1)
-        if (this.file.binary) Text($r('app.string.chat_binary')).fontSize(11).fontColor($r('app.color.text_muted'))
+        if (this.file.binary) Text($r('app.string.chat_binary')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         else {
-          Text('+' + this.file.added).fontSize(11).fontColor($r('app.color.syntax_string'))
-          Text('−' + this.file.removed).fontSize(11).fontColor($r('app.color.error_color'))
+          Text('+' + this.file.added).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.syntax_string'))
+          Text('−' + this.file.removed).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color'))
         }
       }.width('100%').padding({ left: 12, right: 10, top: 6, bottom: 6 })
     }.id('process-changed-file-' + this.file.path).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })

@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentQueuedMessage } from '../../../core/agent/AgentProtocol';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -40,7 +41,7 @@ export struct ConversationQueueBar {
     Column({ space: 6 }) {
       Row({ space: 6 }) {
         WorkbenchIcon({ name: item.mode === 'steer' ? 'return' : 'history', iconSize: 13, color: this.accent })
-        Text(String(index + 1) + '. ' + this.statusLabel(item)).fontSize(11).fontColor(this.accent).layoutWeight(1)
+        Text(String(index + 1) + '. ' + this.statusLabel(item)).fontSize(ComponentMetrics.typeCaption).fontColor(this.accent).layoutWeight(1)
       }.width('100%')
       Row({ space: 4 }) {
         Text(item.prompt).fontSize(13).lineHeight(20).maxLines(6).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -55,15 +56,15 @@ export struct ConversationQueueBar {
         }
       }.width('100%').alignItems(VerticalAlign.Top)
       if (item.status === 'unknown') {
-        Text($r('app.string.chat_after_reconnecting_confirm_whether_the_message_was_received_befor')).fontSize(11).lineHeight(17)
+        Text($r('app.string.chat_after_reconnecting_confirm_whether_the_message_was_received_befor')).fontSize(ComponentMetrics.typeCaption).lineHeight(17)
           .fontColor($r('app.color.text_secondary')).width('100%')
       }
       if (item.status === 'interrupted') {
-        Text($r('app.string.chat_some_actions_may_have_run_check_the_results_before_sending_again')).fontSize(11).lineHeight(17)
+        Text($r('app.string.chat_some_actions_may_have_run_check_the_results_before_sending_again')).fontSize(ComponentMetrics.typeCaption).lineHeight(17)
           .fontColor($r('app.color.text_secondary')).width('100%')
       }
       if (item.error) {
-        Text(item.error).fontSize(11).lineHeight(17).fontColor($r('app.color.error_color')).width('100%')
+        Text(item.error).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.error_color')).width('100%')
       }
       if ((queueCanCancel(item) && item.status === 'unknown') || queueCanRestore(item)) {
         Row() {
@@ -100,7 +101,7 @@ export struct ConversationQueueBar {
           .accessibilityText(this.localized($r('app.string.chat_close_queued_messages'))).onClick(() => this.opened = false)
       }.width('100%').margin({ top: this.narrow() ? 0 : 4 })
       Text($r('app.string.chat_steering_messages_run_after_this_response_queued_messages_wait_un'))
-        .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ bottom: 3 })
+        .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ bottom: 3 })
       Scroll(this.queueScroller) {
         Column() {
           if (this.rows().length === 0) {

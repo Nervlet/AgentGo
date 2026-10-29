@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
@@ -109,7 +110,7 @@ export struct ArchivedSessionsPage {
             global ? this.localized($r('app.string.chat_delete_chat_history_and_agent_context_on_this_phone_this_cannot_b')) : removed ?
             this.localized($r('app.string.chat_the_ssh_connection_was_removed_delete_local_chat_history_drafts_a')) :
             this.localized($r('app.string.chat_delete_both_local_records_and_remote_pi_sessions_this_cannot_be_u'))) + this.lastRecordWarning([task.id]),
-        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: '#888888'}, {text: task.deletion ? this.localized($r('app.string.chat_continue_cleanup')) : removed ? this.localized($r('app.string.chat_delete_local_records')) : this.localized($r('app.string.chat_delete_permanently')), color: '#E36B70'}]
+        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary')}, {text: task.deletion ? this.localized($r('app.string.chat_continue_cleanup')) : removed ? this.localized($r('app.string.chat_delete_local_records')) : this.localized($r('app.string.chat_delete_permanently')), color: '#E36B70'}]
       });
       if (result.index === 1) await this.onDelete(task.id);
     } catch (_) { /* Dismissal is cancellation; operation errors are displayed by the owner. */ }
@@ -131,7 +132,7 @@ export struct ArchivedSessionsPage {
         message: '「' + this.selectedName + '」\n' + (global ? this.localized($r('app.string.chat_delete_local_chat_history_and_agent_context')) : removed ?
           this.localized($r('app.string.chat_the_connection_was_removed_only_local_records_will_be_deleted_rem')) : this.localized($r('app.string.chat_delete_local_records_and_corresponding_remote_pi_sessions_project'))) +
           this.localized($r('app.string.chat_nthis_cannot_be_undone_regular_chats_and_drafts_are_preserved_fai')) + this.lastRecordWarning(ids),
-        buttons: [{ text: this.localized($r('app.string.chat_cancel')), color: '#888888' }, { text: this.localized($r('app.string.chat_confirm_deletion')), color: '#E36B70' }] });
+        buttons: [{ text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary') }, { text: this.localized($r('app.string.chat_confirm_deletion')), color: '#E36B70' }] });
       if (result.index === 1) await this.onDeleteMany(ids);
     } catch (_) {} finally { this.confirming = false; }
   }
@@ -143,7 +144,7 @@ export struct ArchivedSessionsPage {
       const result = await this.getUIContext().getPromptAction().showDialog({
         title: this.localized($r('app.string.chat_clean_up_local_records_for_this_removed_connection')),
         message: this.localized($r('app.string.chat_clean_host_records'), machine.name, count),
-        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: '#888888'}, {text: this.localized($r('app.string.chat_clean_up_local_records')), color: '#E36B70'}]
+        buttons: [{text: this.localized($r('app.string.chat_cancel')), color: $r('app.color.text_secondary')}, {text: this.localized($r('app.string.chat_clean_up_local_records')), color: '#E36B70'}]
       });
       if (result.index === 1) {
         await this.onCleanRemovedHost(machine.id);
@@ -165,14 +166,14 @@ export struct ArchivedSessionsPage {
   @Builder private navigation() {
     Scroll(this.navigationScroller) {
       Column({space: 4}) {
-        Text($r('app.string.chat_remote_hosts')).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted')).width('100%').padding({left: 12, top: 8, bottom: 6})
+        Text($r('app.string.chat_remote_hosts')).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted')).width('100%').padding({left: 12, top: 8, bottom: 6})
         ForEach(this.machines(), (machine: ArchiveMachine) => {
           Row() {
           Button({type: ButtonType.Normal, stateEffect: false}) {
             Row({space: 8}) {
               WorkbenchIcon({name: 'server', iconSize: 15, strokeWidth: 1.4})
               Text(machine.name + (machine.removed ? this.localized($r('app.string.chat_removed_507')) : '')).fontSize(13).fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
-              Text(this.count(machine).toString()).fontSize(11).fontColor($r('app.color.text_muted'))
+              Text(this.count(machine).toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
               WorkbenchIcon({name: !this.query && this.collapsed.includes(machine.id) ? 'chevron-right' : 'chevron-down', iconSize: 13})
             }.width('100%')
           }.id('archive-machine-' + machine.id).height(44).layoutWeight(1).padding({left: 12, right: 12})
@@ -188,9 +189,9 @@ export struct ArchivedSessionsPage {
                   Column({space: 3}) {
                     Text(location.name).fontSize(13).fontColor($r('app.color.text_primary')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
                     if (machine.locations.filter((l: ArchiveLocation) => l.projectId === location.projectId).length > 1)
-                      Text(location.directory).fontSize(10).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
+                      Text(location.directory).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(1).textOverflow({overflow: TextOverflow.Ellipsis})
                   }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-                  Text(this.matching(location, machine.name).length.toString()).fontSize(11).fontColor($r('app.color.text_muted'))
+                  Text(this.matching(location, machine.name).length.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
                 }.width('100%')
               }.id('archive-location-' + location.projectId + '-' + location.hostId).width('100%').constraintSize({minHeight: 44}).padding({left: 28, right: 12, top: 8, bottom: 8}).borderRadius(9)
                 .backgroundColor(this.selectedKey === location.key ? $r('app.color.component_highlight') : Color.Transparent)
@@ -207,7 +208,7 @@ export struct ArchivedSessionsPage {
         Button({type: ButtonType.Normal, stateEffect: false}) {
           Row() {
             Text($r('app.string.chat_global_chat')).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
-            Text(this.globalTasks().filter((t: TaskSession) => archiveMatches(t, this.query, this.localized($r('app.string.chat_global_chat_this_phone_510')))).length.toString()).fontSize(11).fontColor($r('app.color.text_muted'))
+            Text(this.globalTasks().filter((t: TaskSession) => archiveMatches(t, this.query, this.localized($r('app.string.chat_global_chat_this_phone_510')))).length.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
             WorkbenchIcon({name:'chevron-right', iconSize:13})
           }.width('100%')
         }.id('archive-global').width('100%').height(44).padding({left:12,right:12}).borderRadius(9)
@@ -248,7 +249,7 @@ export struct ArchivedSessionsPage {
         Column({space:6}) {
           Text(this.selectedName).fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
           Text(this.localized($r('app.string.chat_archive_location_count'), this.selectedHost, this.sessions().length)).fontSize(12).fontColor($r('app.color.text_muted')).width('100%')
-          if (this.selectedDirectory) Text(this.selectedDirectory).fontSize(11).fontColor($r('app.color.text_muted')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).copyOption(CopyOptions.InApp)
+          if (this.selectedDirectory) Text(this.selectedDirectory).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).copyOption(CopyOptions.InApp)
           if (this.sessions().length > 1) {
             Row({space:8}) {
               if (this.restorableSessions().length) Button(this.localized($r('app.string.chat_restore_chat_count'), this.restorableSessions().length),{type:ButtonType.Normal,stateEffect:false}).id('archive-restore-many').height(44).fontSize(12).padding({left:10,right:10})

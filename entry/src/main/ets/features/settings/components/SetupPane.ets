@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { AppBrand } from '../../../shared/components/AppBrand';
 import { RemoteDirectoryPicker } from '../../projects/components/RemoteDirectoryPicker';
@@ -83,7 +84,7 @@ export struct SetupPane {
   }
   @Builder private stepLabel(number: number, title: string) {
     Row({ space: 8 }) {
-      Text(number.toString()).fontSize(11).fontWeight(FontWeight.Medium).textAlign(TextAlign.Center)
+      Text(number.toString()).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).textAlign(TextAlign.Center)
         .width(22).height(22).borderRadius(11)
         .backgroundColor(this.draft.step === number ? $r('app.color.text_primary') : $r('app.color.raised_background'))
         .fontColor(this.draft.step === number ? $r('app.color.app_background') : $r('app.color.text_secondary'))
@@ -99,11 +100,11 @@ export struct SetupPane {
           this.stepLabel(1, this.localized($r('app.string.settings_connect_verify_617')))
           this.stepLabel(2, this.localized($r('app.string.settings_link_project_optional_618')))
           Divider().color($r('app.color.divider_color'))
-          Text(this.draft.step > 1 ? this.localized($r('app.string.settings_connected_machine_619')) : this.localized($r('app.string.settings_connection_information_620'))).fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
+          Text(this.draft.step > 1 ? this.localized($r('app.string.settings_connected_machine_619')) : this.localized($r('app.string.settings_connection_information_620'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
           Text(this.hostName() || this.localized($r('app.string.settings_no_machine_entered_621'))).fontSize(13).fontColor($r('app.color.text_primary'))
             .width('100%').wordBreak(WordBreak.BREAK_ALL)
           if (this.draft.username) Text(this.draft.username + '@' + this.draft.hostname + ':' + this.draft.port)
-            .fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
+            .fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
           Text(this.localized($r('app.string.settings_connect_over_ssh_to_use_the_terminal_projects_organize_machines_a_622')))
             .fontSize(12).lineHeight(20).fontColor($r('app.color.text_secondary')).width('100%')
         }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
@@ -125,7 +126,7 @@ export struct SetupPane {
               WorkbenchIcon({ name: 'server', iconSize: 18 })
               Column({ space: 4 }) {
                 Text(host.name).fontSize(13).fontColor($r('app.color.text_primary'))
-                Text(host.username + '@' + host.hostname + ':' + host.port).fontSize(11).fontColor($r('app.color.text_secondary'))
+                Text(host.username + '@' + host.hostname + ':' + host.port).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if (this.draft.hostId === host.id) WorkbenchIcon({ name: 'check', iconSize: 17 })

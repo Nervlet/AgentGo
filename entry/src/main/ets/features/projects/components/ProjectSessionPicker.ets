@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
@@ -28,7 +29,7 @@ export struct ProjectSessionPicker {
               Column({ space: 4 }) {
                 Text(project.name).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
                 Text((this.hosts.find((host: HostProfile) => host.id === project.locations[0]?.hostId)?.name ?? '') + ' · ' + (project.locations[0]?.directory ?? ''))
-                  .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+                  .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if (this.selectedProjectId === project.id) WorkbenchIcon({ name: 'check', iconSize: 16, strokeWidth: 1.4 })
             }.width('100%')

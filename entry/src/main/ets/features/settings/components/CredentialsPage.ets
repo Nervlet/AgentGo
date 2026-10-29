@@ -310,7 +310,7 @@ export struct CredentialsPage {
     }
     Row() {
       Text(this.localized($r('app.string.settings_saved_credentials_375'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Text(this.localized($r('app.string.settings_credential_count'), this.visibleItems().length)).fontSize(11).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_credential_count'), this.visibleItems().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
     }.width('100%').padding({ top: 4 })
     if (!this.visibleItems().length) {
       Column({ space: 6 }) {
@@ -326,7 +326,7 @@ export struct CredentialsPage {
       }.id('credential-list').width('100%').border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
     }
     Text(this.localized($r('app.string.settings_locking_does_not_affect_existing_connections_after_leaving_the_ap_379')))
-      .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
+      .fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted'))
   }
   @Builder private editor() {
     this.nameField()
@@ -340,7 +340,7 @@ export struct CredentialsPage {
         .fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
       TextInput({ text: this.passphrase, placeholder: this.localized($r('app.string.settings_private_key_passphrase_if_any_383')) }).id('credential-passphrase').height(44).type(InputType.Password)
         .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.passphrase = value; })
-      Text(this.localized($r('app.string.settings_supports_ed25519_and_rsa_passphrases_for_encrypted_openssh_keys_a_384'))).fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_supports_ed25519_and_rsa_passphrases_for_encrypted_openssh_keys_a_384'))).fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted'))
     } else {
       TextInput({ text: this.secret, placeholder: this.localized($r('app.string.settings_ssh_login_password_385')) }).id('credential-password').height(44).type(InputType.Password)
         .maxLength(4096).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
@@ -361,7 +361,7 @@ export struct CredentialsPage {
       Text(this.selected()?.algorithm ?? '').fontSize(13).fontColor($r('app.color.text_primary'))
       Text(this.selected()?.fingerprint ?? '').id('credential-fingerprint').fontSize(12).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary'))
       Text(this.localized($r('app.string.settings_public_key_391'))).fontSize(12).fontColor($r('app.color.text_secondary'))
-      Text(this.selected()?.publicKey ?? '').id('credential-public-key').fontSize(11).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
+      Text(this.selected()?.publicKey ?? '').id('credential-public-key').fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
         .padding(12).width('100%').backgroundColor($r('app.color.component_inset')).borderRadius(8).fontColor($r('app.color.text_primary'))
       this.action('credential-copy-public', this.localized($r('app.string.settings_copy_public_key_392')), () => this.copyPublic(), 'copy')
       Text(this.localized($r('app.string.settings_add_the_public_key_to_ssh_authorized_keys_on_the_remote_account_t_393'))).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))

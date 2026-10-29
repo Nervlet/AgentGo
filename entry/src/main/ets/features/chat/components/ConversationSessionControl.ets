@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentActivity, AgentUsage } from '../../../core/agent/AgentProtocol';
@@ -56,7 +57,7 @@ export struct ConversationSessionControl {
   }
   @Builder private stat(label: string, value: string) {
     Column({ space: 5 }) {
-      Text(label).fontSize(11).fontColor($r('app.color.text_secondary'))
+      Text(label).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       Text(value).fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -93,7 +94,7 @@ export struct ConversationSessionControl {
             .color(this.accent).backgroundColor($r('app.color.raised_background')).style({ strokeWidth: 5 })
             .width('100%').margin({ top: 12, bottom: 10 }).accessibilityLevel('no')
           Text(this.usageHint())
-            .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%')
+            .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%')
           Column({ space: 19 }) {
             Row({ space: 20 }) {
               this.stat(this.localized($r('app.string.chat_total_input')), tokenLabel(this.usage?.tokens.input))
@@ -105,7 +106,7 @@ export struct ConversationSessionControl {
             }.width('100%')
           }.width('100%').margin({ top: 20, bottom: 16 })
           if ((this.usage?.tokens.cacheWrite ?? 0) > 0) {
-            Text(this.localized($r('app.string.chat_cache_write_count'), tokenLabel(this.usage?.tokens.cacheWrite))).fontSize(11)
+            Text(this.localized($r('app.string.chat_cache_write_count'), tokenLabel(this.usage?.tokens.cacheWrite))).fontSize(ComponentMetrics.typeCaption)
               .fontColor($r('app.color.text_muted')).width('100%').margin({ bottom: 8 })
           }
           if (this.activityText()) {
@@ -115,10 +116,10 @@ export struct ConversationSessionControl {
             }.width('100%').margin({ bottom: 12 })
           }
           if (this.activity?.message) {
-            Text(this.activityMessage()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_secondary'))
+            Text(this.activityMessage()).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_secondary'))
               .width('100%').margin({ bottom: 12 }).copyOption(CopyOptions.InApp)
           }
-          Text($r('app.string.chat_tokens_and_costs_are_totals_for_this_chat_your_provider_s_bill_is')).fontSize(11).lineHeight(17)
+          Text($r('app.string.chat_tokens_and_costs_are_totals_for_this_chat_your_provider_s_bill_is')).fontSize(ComponentMetrics.typeCaption).lineHeight(17)
             .fontColor($r('app.color.text_muted')).width('100%')
           if (this.canCompact) {
             Divider().color($r('app.color.divider_color')).margin({ top: 16, bottom: 16 })
@@ -132,7 +133,7 @@ export struct ConversationSessionControl {
               .enabled(this.compactEnabled()).opacity(this.compactEnabled() ? 1 : 0.45)
               .onClick(() => { this.opened = false; this.onCompact(); })
             Text(this.running ? this.localized($r('app.string.chat_available_after_the_current_task_finishes')) : this.localized($r('app.string.chat_keeps_a_summary_and_recent_messages_uses_the_current_model')))
-              .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ top: 8 })
+              .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ top: 8 })
           }
         }.width('100%').alignItems(HorizontalAlign.Start)
       }.width('100%').constraintSize({ maxHeight: sessionPanelScrollHeight(this.availableHeight, 130) }).scrollBar(BarState.Auto)

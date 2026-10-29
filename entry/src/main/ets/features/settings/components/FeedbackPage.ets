@@ -248,7 +248,7 @@ export struct FeedbackPage {
             Row({ space: M.spaceSm }) { this.kindOption('complaint', this.localized($r('app.string.settings_report_a_complaint_9')), 'chat'); this.kindOption('privacy', this.localized($r('app.string.settings_personal_information_458')), 'lock'); this.kindOption('security', this.localized($r('app.string.settings_security_issue_11')), 'shield') }.width('100%')
             Row() {
               Text(this.localized($r('app.string.settings_description_459'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-              Text(this.message.length + ' / 2000').fontSize(11).fontColor($r('app.color.text_muted'))
+              Text(this.message.length + ' / 2000').fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
             }.width('100%')
             TextArea({ text: this.message, placeholder: this.localized($r('app.string.settings_what_happened_what_would_you_like_improved_for_issues_include_the_460')) })
               .id('feedback-message').width('100%').height(176).fontSize(14).maxLength(2000)
@@ -280,7 +280,7 @@ export struct FeedbackPage {
             }.width('100%').alignItems(HorizontalAlign.Start)
             Row() {
               Text(this.localized($r('app.string.settings_screenshots_470'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
-              Text(this.localized($r('app.string.settings_optional_up_to_3_5_mb_each_471'))).fontSize(11).fontColor($r('app.color.text_muted'))
+              Text(this.localized($r('app.string.settings_optional_up_to_3_5_mb_each_471'))).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
             }.width('100%')
             ForEach(this.images, (image: FeedbackImage) => {
               Row({ space: 10 }) {

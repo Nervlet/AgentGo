@@ -41,7 +41,7 @@ struct ComposerAttachmentItem {
         }.width(88).height(88)
         if (this.file.status !== 'ready' || this.file.target !== this.target) {
           Button(this.label(), { type: ButtonType.Normal }).id('composer-attachment-' + this.file.id)
-            .width(88).height(ComponentMetrics.touchSize).padding({ left: 2, right: 2 }).fontSize(11)
+            .width(88).height(ComponentMetrics.touchSize).padding({ left: 2, right: 2 }).fontSize(ComponentMetrics.typeCaption)
             .fontColor(this.retryable() ? $r('app.color.error_color') : $r('app.color.text_secondary'))
             .backgroundColor(Color.Transparent).accessibilityText(this.file.name + ', ' + (this.file.error || this.label()))
             .onClick(() => { if (this.retryable()) this.onRetry(this.file.id); })
@@ -54,7 +54,7 @@ struct ComposerAttachmentItem {
             WorkbenchIcon({ name: this.retryable() ? 'refresh' : this.file.mimeType ? 'image' : 'file', iconSize: 15 })
             Text(this.file.name).fontSize(12).fontColor($r('app.color.text_primary')).constraintSize({ maxWidth: 120 })
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.label()).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+            Text(this.label()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
           }.padding({ left: 8, right: 2 })
         }.id('composer-attachment-' + this.file.id).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText(this.file.name + ', ' + (this.file.error || this.label()))

@@ -139,7 +139,7 @@ export struct ProjectNavigation {
   /** Numeric summaries stay compact; the owning row carries the full accessible description. */
   @Builder private unreadPill(count: number) {
     Row() {
-      Text(count.toString()).fontSize(11).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
+      Text(count.toString()).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
         .maxLines(1).textAlign(TextAlign.Center)
     }.height(18).constraintSize({ minWidth: 18 }).padding({ left: 5, right: 5 }).borderRadius(9)
       .backgroundColor(this.accent).justifyContent(FlexAlign.Center).flexShrink(0).accessibilityLevel('no')
@@ -147,7 +147,7 @@ export struct ProjectNavigation {
 
   @Builder private countPill(count: number) {
     Row() {
-      Text(count.toString()).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1).textAlign(TextAlign.Center)
+      Text(count.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1).textAlign(TextAlign.Center)
     }.height(18).constraintSize({ minWidth: 18 }).padding({ left: 5, right: 5 }).borderRadius(9)
       .backgroundColor($r('app.color.component_chip')).justifyContent(FlexAlign.Center).flexShrink(0).accessibilityLevel('no')
   }
@@ -155,7 +155,7 @@ export struct ProjectNavigation {
   @Builder private sectionRow(section: 'remote' | 'global' | 'recent', label: Resource, unread: number = 0, count: number = -1) {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 6 }) {
-        Text(this.localized(label)).fontSize(11).fontWeight(FontWeight.Medium).letterSpacing(0.4)
+        Text(this.localized(label)).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).letterSpacing(0.4)
           .fontColor($r('app.color.text_muted')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (count >= 0) this.countPill(count)
         if (unread > 0) this.unreadPill(unread)
@@ -198,7 +198,7 @@ export struct ProjectNavigation {
         WorkbenchIcon({ name: 'server', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
         Text(host.name).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (host.removed) Text($r('app.string.chat_removed_391')).fontSize(11).fontColor($r('app.color.text_muted'))
+        if (host.removed) Text($r('app.string.chat_removed_391')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         if (unread > 0) this.unreadPill(unread)
         WorkbenchIcon({ name: this.navigation.collapsedHostIds.includes(host.id) ? 'chevron-right' : 'chevron-down',
           iconSize: 14, strokeWidth: 1.6, color: $r('app.color.text_muted') })
@@ -265,7 +265,7 @@ export struct ProjectNavigation {
                   .fontWeight(this.taskSelected($$.row) ? FontWeight.Medium : FontWeight.Regular)
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
                 // Sessions nested under their project already show host and project in the tree.
-                if ($$.row.kind !== 'task') Text(this.taskContext($$.row)).fontSize(11)
+                if ($$.row.kind !== 'task') Text(this.taskContext($$.row)).fontSize(ComponentMetrics.typeCaption)
                   .fontColor($r('app.color.text_muted')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if ($$.row.task.pinned && this.shortcut($$.row) !== 'pinned') WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4,

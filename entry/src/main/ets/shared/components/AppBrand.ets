@@ -1,3 +1,5 @@
+import { ComponentMetrics } from '../model/ComponentMetrics';
+
 @Component
 export struct AppBrand {
   @Prop iconSize: number = 32;
@@ -13,7 +15,7 @@ export struct AppBrand {
         Text($r('app.string.EntryAbility_label')).fontSize(this.textSize).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.subtitle) {
-          Text(this.subtitle).fontSize(11).lineHeight(15).fontColor($r('app.color.text_secondary'))
+          Text(this.subtitle).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)

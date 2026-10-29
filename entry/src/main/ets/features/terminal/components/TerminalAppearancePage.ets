@@ -132,9 +132,9 @@ export struct TerminalAppearancePage {
         .trackColor($r('app.color.selected_background')).accessibilityText(this.localized($r('app.string.workspace_terminal_font_range'), MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE))
         .onChange((value: number, mode: SliderChangeMode) => this.resizeTerminal(value, mode))
       Row() {
-        Text(MIN_TERMINAL_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted'))
+        Text(MIN_TERMINAL_FONT_SIZE.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         Blank()
-        Text(MAX_TERMINAL_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted'))
+        Text(MAX_TERMINAL_FONT_SIZE.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }.width('100%')
       Text($r('app.string.workspace_you_can_also_pinch_in_the_terminal_to')).fontSize(12).fontColor($r('app.color.text_secondary'))
       Button({ type: ButtonType.Normal }) {
@@ -150,7 +150,7 @@ export struct TerminalAppearancePage {
     Column({ space: 10 }) {
       Row() {
         Text($r('app.string.workspace_preview')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        Text(terminalFontChoice(this.preferences.fontId).label).fontSize(11).fontColor($r('app.color.text_muted'))
+        Text(terminalFontChoice(this.preferences.fontId).label).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }.width('100%')
       Scroll() {
         Column({ space: 8 }) {
@@ -172,11 +172,11 @@ export struct TerminalAppearancePage {
       }.id('terminal-font-preview').width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
         .backgroundColor($r('app.color.terminal_background')).borderRadius(8).align(Alignment.TopStart)
       if (!this.previewAvailable()) {
-        Text($r('app.string.workspace_the_preview_font_is_not_loaded_yet_using')).fontSize(11).lineHeight(18).fontColor($r('app.color.warning_color'))
+        Text($r('app.string.workspace_the_preview_font_is_not_loaded_yet_using')).fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.warning_color'))
       } else if (this.preferences.fontId === 'system-mono') {
-        Text($r('app.string.workspace_the_system_monospace_font_does_not_include_nerd')).fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
+        Text($r('app.string.workspace_the_system_monospace_font_does_not_include_nerd')).fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted'))
       } else {
-        Text($r('app.string.workspace_bundled_mono_version_with_common_terminal_icons_chinese')).fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted'))
+        Text($r('app.string.workspace_bundled_mono_version_with_common_terminal_icons_chinese')).fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -251,7 +251,7 @@ export struct TerminalAppearancePage {
           this.changeAppearance(this.appearance.theme, this.appearance.accent, value, false);
           if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
         })
-      Row() { Text(MIN_APP_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted')); Blank(); Text(MAX_APP_FONT_SIZE.toString()).fontSize(11).fontColor($r('app.color.text_muted')) }.width('100%')
+      Row() { Text(MIN_APP_FONT_SIZE.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')); Blank(); Text(MAX_APP_FONT_SIZE.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')) }.width('100%')
       Button($r('app.string.workspace_reset_font_size'), { type: ButtonType.Normal }).id('app-font-size-reset').height(44)
         .fontSize(13).fontColor($r('app.color.text_secondary')).backgroundColor(Color.Transparent)
         .enabled(this.appearance.fontSize !== 14)
@@ -293,7 +293,7 @@ export struct TerminalAppearancePage {
       Column({ space: 6 }) {
         Text('AgentGo').fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Text($r('app.string.workspace_connect_to_a_host_and_start_your_next')).fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
-        Text($r('app.string.workspace_this_text_updates_as_you_adjust_the_interface')).fontSize(11).fontColor($r('app.color.text_muted'))
+        Text($r('app.string.workspace_this_text_updates_as_you_adjust_the_interface')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }.width('100%').padding(14).borderRadius(10).backgroundColor($r('app.color.raised_background')).alignItems(HorizontalAlign.Start)
       this.fontPreview()
     }.width('100%').alignItems(HorizontalAlign.Start)

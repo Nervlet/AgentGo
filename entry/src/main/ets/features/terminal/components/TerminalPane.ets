@@ -390,7 +390,7 @@ export struct TerminalPane {
         $r('app.color.terminal_background') : $r('app.color.panel_background') })
       Column() {
         if (!this.host?.removed && this.state.phase === 'ready' && this.showStatusBar) {
-          Text(this.localized($r('app.string.workspace_connected_host'), this.host?.name ?? '')).id('ssh-connected').fontSize(11).fontColor($r('app.color.success_color'))
+          Text(this.localized($r('app.string.workspace_connected_host'), this.host?.name ?? '')).id('ssh-connected').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.success_color'))
             .width('100%').height(24).padding({ left: 8 }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .accessibilityText($r('app.string.workspace_connected_touch_and_hold_for_terminal_shortcuts'))
             .bindContextMenu(this.terminalMenu, ResponseType.LongPress)
@@ -470,7 +470,7 @@ export struct TerminalPane {
           }
         }.width('100%').layoutWeight(1).backgroundColor($r('app.color.terminal_background'))
         if (this.host?.removed && this.historyAvailable) {
-          Text($r('app.string.workspace_connection_removed_showing_only_terminal_history_retained_during')).id('terminal-read-only').fontSize(11)
+          Text($r('app.string.workspace_connection_removed_showing_only_terminal_history_retained_during')).id('terminal-read-only').fontSize(ComponentMetrics.typeCaption)
             .fontColor($r('app.color.text_secondary')).width('100%').padding(6)
         }
         if (this.link.length > 0) this.linkActions()

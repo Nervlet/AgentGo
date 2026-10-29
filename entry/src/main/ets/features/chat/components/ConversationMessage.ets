@@ -98,7 +98,7 @@ export struct ConversationMessage {
           Row({ space: 2 }) {
             Blank()
             if (this.message.time) {
-              Text(this.message.time).fontSize(11).fontColor($r('app.color.text_muted')).margin({ right: 6 })
+              Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).margin({ right: 6 })
             }
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Row({ space: 4 }) {
@@ -143,7 +143,7 @@ export struct ConversationMessage {
             .borderRadius(6).clip(true).draggable(false).accessibilityLevel('no')
           Text($r('app.string.EntryAbility_label')).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           Blank()
-          Text(this.message.time).fontSize(11).fontColor($r('app.color.text_muted'))
+          Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%')
         ForEach(this.message.blocks, (block: ChatContentBlockState) => {
           ConversationContentBlock({ block: block, onBeforeResize: () => this.onBeforeResize() })

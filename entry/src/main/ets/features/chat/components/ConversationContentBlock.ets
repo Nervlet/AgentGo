@@ -81,7 +81,7 @@ export struct ConversationContentBlock {
 
   /** The step stamp belongs to the row text; native history without stamps simply renders nothing. */
   @Builder private stepClock() {
-    if (this.block.time) Text(this.block.time).fontSize(11).fontColor($r('app.color.text_muted')).flexShrink(0)
+    if (this.block.time) Text(this.block.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).flexShrink(0)
   }
 
   @Builder private selectableText(text: string, key: string) {
@@ -110,8 +110,8 @@ export struct ConversationContentBlock {
           }.layoutWeight(1).justifyContent(FlexAlign.Start)
           if (this.block.diff) {
             Row({ space: 5 }) {
-              Text('+' + toolDiffCount(this.block.diff.added)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.success_color'))
-              Text('−' + toolDiffCount(this.block.diff.removed)).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.error_color'))
+              Text('+' + toolDiffCount(this.block.diff.added)).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.success_color'))
+              Text('−' + toolDiffCount(this.block.diff.removed)).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.error_color'))
             }
           } else if (this.block.status === 'completed') {
             WorkbenchIcon({ name: 'check', iconSize: 13, color: $r('app.color.text_muted') })
@@ -129,18 +129,18 @@ export struct ConversationContentBlock {
       } else if (this.block.expanded && this.detailsInline) {
         Column({ space: 6 }) {
           if (this.block.diff) {
-            Text((this.diffPresentation().truncated ? (this.block.diff.patch.trim() ? this.localized($r('app.string.chat_partial_diff')) : this.localized($r('app.string.chat_diff_preview_unavailable'))) : '') + this.block.diff.path).fontSize(11).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
+            Text((this.diffPresentation().truncated ? (this.block.diff.patch.trim() ? this.localized($r('app.string.chat_partial_diff')) : this.localized($r('app.string.chat_diff_preview_unavailable'))) : '') + this.block.diff.path).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
             ForEach(this.diffChunks(), (chunk: ToolDiffChunk) => { ToolDiffView({ chunk }) }, (chunk: ToolDiffChunk) => chunk.id)
-            if (this.diffNotice()) Text(this.diffNotice()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+            if (this.diffNotice()) Text(this.diffNotice()).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
           } else if ((this.block.toolName === 'write' || this.block.toolName === 'edit') && this.diffNotice()) {
-            Text(this.diffNotice()).fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted'))
+            Text(this.diffNotice()).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
           }
           if (this.block.input && !this.block.diff) {
-            Text($r('app.string.chat_input')).fontSize(11).fontColor($r('app.color.text_muted'))
+            Text($r('app.string.chat_input')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
             this.selectableText(this.block.input, 'input')
           }
           if (this.block.output && (!this.block.diff || this.block.status === 'failed')) {
-            Text($r('app.string.chat_output_preview')).fontSize(11).fontColor($r('app.color.text_muted'))
+            Text($r('app.string.chat_output_preview')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
             this.selectableText(this.block.output, 'output')
           } else if (this.block.status !== 'running' && !this.block.diff) {
             Text($r('app.string.chat_no_text_output')).fontSize(12).fontColor($r('app.color.text_muted'))

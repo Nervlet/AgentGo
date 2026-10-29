@@ -138,7 +138,7 @@ export struct ComposerContextPicker {
         Column({ space: 2 }) {
           Text(title).fontSize(13).fontWeight(selected ? FontWeight.Medium : FontWeight.Regular)
             .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-          if (subtitle) Text(subtitle).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
+          if (subtitle) Text(subtitle).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (selected) WorkbenchIcon({ name: 'check', iconSize: 16, strokeWidth: 1.5, color: this.accent })
@@ -150,7 +150,7 @@ export struct ComposerContextPicker {
       .onClick(action)
   }
   @Builder private hint(text: string, error: boolean = false) {
-    Text(text).fontSize(11).lineHeight(16).fontColor(error ? $r('app.color.error_color') : $r('app.color.text_muted'))
+    Text(text).fontSize(ComponentMetrics.typeCaption).lineHeight(16).fontColor(error ? $r('app.color.error_color') : $r('app.color.text_muted'))
       .width('100%').padding({ left: 10, right: 10, top: 8, bottom: 8 })
   }
   @Builder private menuBody() {

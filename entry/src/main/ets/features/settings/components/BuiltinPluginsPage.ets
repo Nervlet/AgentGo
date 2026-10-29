@@ -643,7 +643,7 @@ export struct BuiltinPluginsPage {
         }.width('100%').constraintSize({ minHeight: 50 }).padding({ top: 4 })
         Row() {
           Text(this.currentStatus.nodes.length > 0 ? this.localized($r('app.string.settings_available_connection_count'), this.currentStatus.nodes.length) : '')
-            .fontSize(11).fontColor($r('app.color.text_muted')).layoutWeight(1)
+            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).layoutWeight(1)
           this.textAction('proxy-test', this.localized($r('app.string.settings_test_connection_286')), () => { this.perform('test'); }, () => this.canOperate() && !this.editingSubscription)
           this.iconAction('proxy-refresh-status', 'refresh', this.localized($r('app.string.settings_refresh_connection_status_287')), () => { this.refreshStatus(); })
         }.width('100%').margin({ bottom: -6 })
@@ -656,7 +656,7 @@ export struct BuiltinPluginsPage {
         WorkbenchIcon({ name: 'link', iconSize: 17, color: $r('app.color.text_secondary') })
         Column({ space: 4 }) {
           Text(this.localized($r('app.string.settings_connection_configuration_288'))).fontSize(13).fontColor($r('app.color.text_primary'))
-          Text(this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_saved_289')) : this.localized($r('app.string.settings_using_configuration_text_290'))).fontSize(11).fontColor($r('app.color.text_muted'))
+          Text(this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_saved_289')) : this.localized($r('app.string.settings_using_configuration_text_290'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.source === 'url') this.iconAction('proxy-update', 'refresh', this.localized($r('app.string.settings_update_subscription_291')), () => { this.perform('update'); }, () => this.canOperate())
         this.textAction('proxy-edit-subscription', this.localized($r('app.string.settings_change_292')), () => { this.editingSubscription = true; this.notice = ''; this.error = ''; })
@@ -673,7 +673,7 @@ export struct BuiltinPluginsPage {
           .enabled(!this.busy).onSelect((index: number) => { this.changeMode(index); })
       }.width('100%').constraintSize({ minHeight: 56 })
       Text(this.mode === 'rule' ? this.localized($r('app.string.settings_use_direct_or_selected_connection_according_to_rules_296')) : this.localized($r('app.string.settings_use_the_selected_connection_for_applicable_requests_local_network_297')))
-        .fontSize(11).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: 12 })
+        .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: 12 })
     }.id('proxy-preferences-card').width('100%').padding({ top: 8, bottom: 8 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private feedback() {

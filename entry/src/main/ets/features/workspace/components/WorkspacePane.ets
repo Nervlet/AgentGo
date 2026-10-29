@@ -152,7 +152,7 @@ export struct WorkspacePane {
           })
         if (this.view.changesLoading) LoadingProgress().width(18).height(18)
         else if (this.widthValue - this.topReserved >= 320) {
-          Text(this.localized($r('app.string.workspace_file_count'), this.view.changes.length)).fontSize(11).fontColor($r('app.color.text_muted')).maxLines(1)
+          Text(this.localized($r('app.string.workspace_file_count'), this.view.changes.length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
         }
         this.icon('refresh', this.localized($r('app.string.workspace_refresh_diff')), 'remote-refresh', () => this.refresh())
       }.width('100%').constraintSize({ minHeight: 44 }).padding({ right: this.topReserved })
@@ -210,7 +210,7 @@ export struct WorkspacePane {
         TextInput({ text: this.query, placeholder: this.localized($r('app.string.workspace_filter_this_folder')) }).height(36).fontSize(12).layoutWeight(1)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(6)
           .onChange((value: string) => { this.query = value; })
-        Button(this.hidden ? this.localized($r('app.string.workspace_all')) : this.localized($r('app.string.workspace_regular')), { type: ButtonType.Normal }).constraintSize({ minWidth: 48 }).padding({ left: 8, right: 8 }).height(44).fontSize(11)
+        Button(this.hidden ? this.localized($r('app.string.workspace_all')) : this.localized($r('app.string.workspace_regular')), { type: ButtonType.Normal }).constraintSize({ minWidth: 48 }).padding({ left: 8, right: 8 }).height(44).fontSize(ComponentMetrics.typeCaption)
           .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? this.localized($r('app.string.workspace_hide_dotfiles')) : this.localized($r('app.string.workspace_show_hidden_files')))
           .onClick(() => { this.hidden = !this.hidden; })
       }.width('100%').height(44).padding({ left: 6 })
@@ -470,7 +470,7 @@ export struct WorkspacePane {
           .fontColor(change.status === 'D' || change.status === 'U' ? $r('app.color.error_color') : $r('app.color.syntax_string'))
         Column({ space: 2 }) {
           Text(displayPath(change.path)).fontSize(12).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.changeLabel(change)) Text(this.changeLabel(change)).fontSize(10).fontColor($r('app.color.text_muted')).width('100%').maxLines(1)
+          if (this.changeLabel(change)) Text(this.changeLabel(change)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(1)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%')
     }.id('remote-change-' + change.id).width('100%').constraintSize({ minHeight: 48 }).padding({ left: 10, right: 8, top: 6, bottom: 6 })
@@ -483,7 +483,7 @@ export struct WorkspacePane {
         Column() {
           List({ scroller: this.changesScroller }) {
             if (this.view.repository) ListItem() {
-              Text(this.localized($r('app.string.workspace_repository_path'), displayPath(this.view.repository))).fontSize(10).fontColor($r('app.color.text_muted'))
+              Text(this.localized($r('app.string.workspace_repository_path'), displayPath(this.view.repository))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
                 .maxLines(2).padding({ left: 10, right: 8, top: 6, bottom: 6 }).width('100%')
             }
             if (this.view.changesError || this.view.changes.length === 0) {
@@ -519,7 +519,7 @@ export struct WorkspacePane {
       if (!this.view.commit) this.note(this.localized($r('app.string.workspace_select_a_commit_to_view_details_and_file')))
       else if (this.view.commitChange) {
         Row() {
-          Text(displayPath(this.view.commitChange.path)).fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
+          Text(displayPath(this.view.commitChange.path)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
         }.height(36).width('100%').padding({ left: 10, right: 10 })
         RemoteDiffPreview({ lines: this.view.commitDiff, loading: this.view.commitDiffLoading, error: this.view.commitDiffError,
           identity: this.view.commit.hash + this.view.commitChange.id,
@@ -529,10 +529,10 @@ export struct WorkspacePane {
           ListItem() {
             Column({ space: 5 }) {
               Text(this.view.commit.subject).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
-              Text(this.view.commit.author + ' · ' + this.time(this.view.commit.timestamp)).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
-              Text(this.view.commit.hash).fontSize(10).fontFamily('monospace').fontColor($r('app.color.text_muted')).width('100%').wordBreak(WordBreak.BREAK_ALL)
-              if (this.view.commit.refs) Text(this.view.commit.refs).fontSize(11).fontColor($r('app.color.syntax_property')).width('100%')
-              if (this.view.commit.parents.length > 1) Text($r('app.string.workspace_merge_commit_changes_relative_to_the_first_parent')).fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
+              Text(this.view.commit.author + ' · ' + this.time(this.view.commit.timestamp)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
+              Text(this.view.commit.hash).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').fontColor($r('app.color.text_muted')).width('100%').wordBreak(WordBreak.BREAK_ALL)
+              if (this.view.commit.refs) Text(this.view.commit.refs).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.syntax_property')).width('100%')
+              if (this.view.commit.parents.length > 1) Text($r('app.string.workspace_merge_commit_changes_relative_to_the_first_parent')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
             }.padding(10).width('100%')
           }
           if (this.view.commitLoading || this.view.commitError || this.view.commitFiles.length === 0) {

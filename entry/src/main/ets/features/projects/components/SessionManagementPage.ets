@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
@@ -52,7 +53,7 @@ export struct SessionManagementPage {
       Column({ space: 6 }) {
         Row() {
           Text(this.kind === 'project' ? this.localized($r('app.string.chat_project_name_label')) : this.localized($r('app.string.chat_chat_name_label'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-          if (this.archived) Text($r('app.string.chat_archived')).fontSize(11).fontColor($r('app.color.text_muted'))
+          if (this.archived) Text($r('app.string.chat_archived')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%')
         TextInput({ text: this.name, placeholder: this.kind === 'project' ? this.localized($r('app.string.chat_project_name_placeholder')) : this.localized($r('app.string.chat_chat_name_placeholder')) }).id('management-name')
           .height(44).width('100%').fontSize(14).maxLength(80).borderRadius(8).padding({ left: 8, right: 8 })
@@ -76,7 +77,7 @@ export struct SessionManagementPage {
           Text(this.hostName).id('management-host').fontSize(13).fontColor($r('app.color.text_primary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
           Text(this.directory).id('management-directory').fontSize(12).lineHeight(18).fontFamily('monospace')
             .fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL).copyOption(CopyOptions.InApp)
-          Text($r('app.string.chat_long_press_the_directory_to_copy')).fontSize(11).fontColor($r('app.color.text_muted')).width('100%')
+          Text($r('app.string.chat_long_press_the_directory_to_copy')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
           if (this.kind === 'task') {
           Button({ type: ButtonType.Normal }) { ActionLabel({ label: this.localized($r('app.string.chat_insert_directory_into_draft')), icon: 'folder' }) }.id('management-insert-directory').height(44).width('100%')
             .fontSize(12).borderRadius(8).backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
@@ -88,14 +89,14 @@ export struct SessionManagementPage {
       if (this.kind === 'project') {
         if (this.archiveCount > 0) this.action('management-toggle-archive', this.localized($r('app.string.chat_archive_chat_count'), this.archiveCount), 'archive', this.onToggleArchive)
         if (this.restoreCount > 0 && !this.removedHost) this.action('management-restore-archived', this.localized($r('app.string.chat_restore_chat_count'), this.restoreCount), 'refresh', this.onRestoreArchived)
-        if (this.archiveCount === 0 && this.deleteCount === 0) Text($r('app.string.chat_no_started_chats_yet_drafts_are_preserved')).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+        if (this.archiveCount === 0 && this.deleteCount === 0) Text($r('app.string.chat_no_started_chats_yet_drafts_are_preserved')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
       } else if (this.deletionProgress) {
-        Text($r('app.string.chat_deletion_is_incomplete_continue_cleanup_to_finish')).fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
+        Text($r('app.string.chat_deletion_is_incomplete_continue_cleanup_to_finish')).fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
       } else if (this.archived && this.removedHost) {
-        Text($r('app.string.chat_the_ssh_connection_was_removed_only_local_records_can_be_cleaned_')).fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
+        Text($r('app.string.chat_the_ssh_connection_was_removed_only_local_records_can_be_cleaned_')).fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
       } else {
         Text(this.archived ? this.localized($r('app.string.chat_restored_chats_reappear_in_the_list')) : this.localized($r('app.string.chat_archived_chats_move_to_the_archive_and_can_be_restored_at_any_tim')))
-          .fontSize(11).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
         this.action('management-toggle-archive', this.archived ? this.localized($r('app.string.chat_restore_chat')) : this.localized($r('app.string.chat_archive_chat')), this.archived ? 'refresh' : 'archive', this.onToggleArchive)
       }
       if (this.deleteCount > 0) {

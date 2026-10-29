@@ -1,3 +1,4 @@
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, ProjectLocation, bindProjectLocation } from '../../../core/workspace/WorkbenchModels';
@@ -151,7 +152,7 @@ export struct ProjectEditor {
         Text(this.directory).id('project-bound-directory').fontSize(13).fontColor($r('app.color.text_primary'))
           .width('100%').wordBreak(WordBreak.BREAK_ALL).copyOption(CopyOptions.LocalDevice)
         Text(this.binding()?.retired === true ? this.localized($r('app.string.chat_the_connection_was_removed_chat_history_is_preserved_create_a_new')) : this.localized($r('app.string.chat_all_chats_in_this_project_run_here_create_a_new_project_to_change')))
-          .fontSize(11).lineHeight(18).fontColor($r('app.color.text_muted')).width('100%')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted')).width('100%')
       } else {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 8 }) {
@@ -172,7 +173,7 @@ export struct ProjectEditor {
           }.width('100%')
         }.id('project-directory').width('100%').constraintSize({ minHeight: 44 }).padding(10).borderRadius(8)
           .backgroundColor($r('app.color.raised_background')).onClick(() => this.openDirectoryPicker())
-        Text($r('app.string.chat_all_new_chats_will_use_this_directory')).fontSize(11).fontColor($r('app.color.text_muted'))
+        Text($r('app.string.chat_all_new_chats_will_use_this_directory')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

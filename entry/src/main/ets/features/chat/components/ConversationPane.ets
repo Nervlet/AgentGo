@@ -1217,7 +1217,7 @@ export struct ConversationPane {
       Row({ space: 6 }) {
         Circle().width(6).height(6).fill($r('app.color.success_color'))
         Text(this.headerRunningText())
-          .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
@@ -1228,7 +1228,7 @@ export struct ConversationPane {
       Row({ space: 6 }) {
         Circle().width(6).height(6).fill(this.failedRun ? $r('app.color.error_color') : $r('app.color.warning_color'))
         Text(this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
-          .fontSize(11).fontColor(this.failedRun ? $r('app.color.error_color') : $r('app.color.text_secondary')).maxLines(1)
+          .fontSize(ComponentMetrics.typeCaption).fontColor(this.failedRun ? $r('app.color.error_color') : $r('app.color.text_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
@@ -1239,7 +1239,7 @@ export struct ConversationPane {
       Row({ space: 6 }) {
         Circle().width(6).height(6).fill($r('app.color.warning_color'))
         Text(this.localized($r('app.string.chat_context')) + ' ' + this.headerContextPercent().toString() + '%')
-          .fontSize(11).fontColor($r('app.color.text_secondary')).maxLines(1)
+          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
@@ -1267,7 +1267,7 @@ export struct ConversationPane {
             Text(this.sessionTitle()).fontSize(16).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary')).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-            if (this.sessionContext()) Text(this.sessionContext()).fontSize(11)
+            if (this.sessionContext()) Text(this.sessionContext()).fontSize(ComponentMetrics.typeCaption)
               .fontColor($r('app.color.text_muted')).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -1491,7 +1491,7 @@ export struct ConversationPane {
             WorkbenchIcon({ name: this.task.forkDraft?.editing ? 'edit' : 'fork', iconSize: 16, color: this.accent })
             Column({ space: 2 }) {
               Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_edit_last_message')) : this.localized($r('app.string.chat_fork_draft'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
-              Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_resending_replaces_this_turn_s_reply_actions_already_performed_ar')) : this.forkSourceLabel() || this.localized($r('app.string.chat_edit_the_question_and_send_the_original_chat_is_preserved'))).fontSize(11).fontColor($r('app.color.text_secondary'))
+              Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_resending_replaces_this_turn_s_reply_actions_already_performed_ar')) : this.forkSourceLabel() || this.localized($r('app.string.chat_edit_the_question_and_send_the_original_chat_is_preserved'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
             Button({ type: ButtonType.Normal, stateEffect: false }) {
