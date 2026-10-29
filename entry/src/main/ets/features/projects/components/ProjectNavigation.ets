@@ -7,7 +7,7 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SessionActivityEntry, SessionActivityState, taskActivity, activityDescription } from '../../../core/workspace/SessionActivity';
 import { SessionActivityBadge } from './SessionActivityBadge';
 import { SessionAvatar } from '../../../shared/components/SessionAvatar';
-import { sessionAvatarColor, sessionAvatarLabel } from '../../../shared/model/SessionAvatar';
+import { sessionAvatarLabel, sessionAvatarTone } from '../../../shared/model/SessionAvatar';
 
 interface NavigationRowBinding {
   id: string;
@@ -148,7 +148,7 @@ export struct ProjectNavigation {
   }
   @Builder private taskAvatar(row: ProjectNavigationRow) {
     SessionAvatar({ label: sessionAvatarLabel(row.task ? this.taskTitle(row.task) : ''),
-      color: sessionAvatarColor(this.avatarKey(row)), avatarSize: 32, selected: this.taskSelected(row) })
+      tone: sessionAvatarTone(this.avatarKey(row)), avatarSize: 32, selected: this.taskSelected(row) })
   }
 
   /** Numeric summaries stay compact; the owning row carries the full accessible description. */

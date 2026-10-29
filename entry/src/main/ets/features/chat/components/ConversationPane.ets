@@ -41,7 +41,7 @@ import { ConversationNavigator } from './ConversationNavigator';
 import { ConversationAnchor, ConversationNavigationCache, conversationAnchors, indexedConversationAnchors } from '../model/ConversationNavigation';
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
 import { SessionAvatar } from '../../../shared/components/SessionAvatar';
-import { sessionAvatarColor, sessionAvatarLabel } from '../../../shared/model/SessionAvatar';
+import { sessionAvatarLabel, sessionAvatarTone } from '../../../shared/model/SessionAvatar';
 
 interface ConversationReadingPosition { rowId: string; offset: number; }
 interface ForkReadingPosition { rowId: string; offset: number; following: boolean; unseen: boolean; }
@@ -1262,7 +1262,7 @@ export struct ConversationPane {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 11 }) {
           SessionAvatar({ label: sessionAvatarLabel(this.sessionTitle()),
-            color: sessionAvatarColor(this.avatarKey()), avatarSize: 36 })
+            tone: sessionAvatarTone(this.avatarKey()), avatarSize: 36 })
           Column({ space: 2 }) {
             Text(this.sessionTitle()).fontSize(16).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary')).maxLines(1)

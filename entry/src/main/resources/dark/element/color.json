@@ -1,6 +1,54 @@
 {
   "color": [
     {
+      "name": "avatar_tone_1_background",
+      "value": "#3A2A1E"
+    },
+    {
+      "name": "avatar_tone_1_foreground",
+      "value": "#F0B489"
+    },
+    {
+      "name": "avatar_tone_2_background",
+      "value": "#1F3029"
+    },
+    {
+      "name": "avatar_tone_2_foreground",
+      "value": "#9FD0BD"
+    },
+    {
+      "name": "avatar_tone_3_background",
+      "value": "#2A2944"
+    },
+    {
+      "name": "avatar_tone_3_foreground",
+      "value": "#B5B2F2"
+    },
+    {
+      "name": "avatar_tone_4_background",
+      "value": "#1C2F39"
+    },
+    {
+      "name": "avatar_tone_4_foreground",
+      "value": "#95CBE4"
+    },
+    {
+      "name": "avatar_tone_5_background",
+      "value": "#3A2329"
+    },
+    {
+      "name": "avatar_tone_5_foreground",
+      "value": "#E8A9B8"
+    },
+    {
+      "name": "avatar_tone_6_background",
+      "value": "#352D1B"
+    },
+    {
+      "name": "avatar_tone_6_foreground",
+      "value": "#DCC487"
+    },
+    {
       "name": "scrim",
       "value": "#A6000000"
     },
