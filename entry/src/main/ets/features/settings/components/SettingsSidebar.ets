@@ -3,6 +3,7 @@ import { AppBrand } from '../../../shared/components/AppBrand';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { SettingsCategory, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem } from '../model/SettingsNavigation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { IconButton } from '../../../shared/components/IconButton';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 
 @Component
@@ -55,11 +56,10 @@ export struct SettingsSidebar {
       SafeAreaPaint({ coverTop: true, paintColor: $r('app.color.settings_navigation') })
       Column() {
         Row() {
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'chevron-left', iconSize: 20 }) }
-            .id('settings-exit').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-            .accessibilityText(this.localized($r('app.string.settings_exit_settings_and_return_to_workspace_614'))).onClick(this.onExit)
-          Text(this.localized($r('app.string.settings_settings_184'))).fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        }.height(64).width('100%').padding({ top: M.spaceSm, left: M.spaceXs })
+          IconButton({ buttonId: 'settings-exit', icon: 'chevron-left', label: this.localized($r('app.string.settings_exit_settings_and_return_to_workspace_614')),
+            onAction: (): void => this.onExit() })
+          Text(this.localized($r('app.string.settings_settings_184'))).fontSize(M.pageNestedTitle).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        }.constraintSize({ minHeight: 64 }).width('100%').padding({ top: M.spaceSm, left: M.spaceXs })
         Scroll() {
           Column({ space: 3 }) {
             ForEach(this.navigationGroups(), (group: SettingsNavigationGroup) => {
@@ -71,7 +71,7 @@ export struct SettingsSidebar {
             // The brand scrolls with the list so it never covers the last categories.
             Button({ type: ButtonType.Normal }) {
               AppBrand({ iconSize: 26, textSize: 12 })
-            }.id('settings-sidebar-brand').width('100%').height(56).margin({ top: M.spaceMd }).padding({ left: 10, right: 10 })
+            }.id('settings-sidebar-brand').width('100%').constraintSize({ minHeight: 56 }).margin({ top: M.spaceMd }).padding({ left: 10, right: 10 })
               .borderRadius(M.controlRadius).backgroundColor(this.selected === 'about' ? this.accentBackground : Color.Transparent)
               .accessibilityText(this.localized($r('app.string.settings_about_agentgo_view_version_information_606'))).onClick(() => this.onSelect('about'))
           }.width('100%').padding({ left: M.spaceSm, right: M.spaceSm, bottom: M.spaceMd }).alignItems(HorizontalAlign.Start)

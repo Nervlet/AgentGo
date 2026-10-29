@@ -9,7 +9,8 @@ import { SettingsRow } from './SettingsRow';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ProjectProfile, TaskSession } from '../../../core/workspace/WorkbenchModels';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormAction } from '../../../shared/components/FormAction';
 import { FeedbackPage } from './FeedbackPage';
 import { BuiltinPluginsPage } from './BuiltinPluginsPage';
 import { AgentsInstructionsPage } from './AgentsInstructionsPage';
@@ -130,9 +131,9 @@ export struct SettingsPage {
         }, (entry: SettingsNavigationItem) => entry.category)
       }, (group: SettingsNavigationGroup) => group.items[0].category)
       Button({ type: ButtonType.Normal }) { AppBrand({ iconSize: 26, textSize: 13 }) }
-        .id('settings-about').height(56).padding({ left: 0, right: 16 }).backgroundColor(Color.Transparent)
+        .id('settings-about').constraintSize({ minHeight: 56 }).padding({ left: 0, right: ComponentMetrics.spaceLg }).backgroundColor(Color.Transparent)
         .accessibilityText(this.localized($r('app.string.settings_about_agentgo_view_version_information_606'))).onClick(() => this.onOpenPage('about'))
-    }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
   }
 
   @Builder private connectionRow(host: HostProfile) {
@@ -163,7 +164,8 @@ export struct SettingsPage {
   @Builder
   private settingsDetailPage() {
     Column() {
-      if (this.activeSettingsPage() !== 'plugins' && this.activeSettingsPage() !== 'plugin-proxy') SettingsHeader({ title: this.settingsPageTitle(),
+      if (this.activeSettingsPage() !== 'plugins' && this.activeSettingsPage() !== 'plugin-proxy') PageHeader({ title: this.settingsPageTitle(),
+        level: this.activeSettingsPage() === 'host' ? 3 : 2,
         backLabel: this.activeSettingsPage() === 'host' ? this.localized($r('app.string.settings_ssh_connections_48')) : this.activeSettingsPage() === 'overview' ? this.localized($r('app.string.settings_workspace_611')) : this.localized($r('app.string.settings_settings_184')),
         backVisible: this.settingsDetailBackVisible(), actionEnabled: !this.hostEditor.deleteBusy,
         actionLabel: this.activeSettingsPage() === 'connections' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'settings-add-host',
@@ -185,9 +187,9 @@ export struct SettingsPage {
             removalDescription: this.removalDescription, onManageCredentials: this.onManageCredentials,
             onTest: this.onTestHost, onSave: this.onSaveHost, onDelete: this.onDeleteHost })
           if (this.activeSettingsPage() === 'host' && this.hostEditor.id && !this.hostEditor.deleteConfirm) {
-            Button(this.localized($r('app.string.settings_delete_this_connection_612')), { type: ButtonType.Normal }).id('host-delete').height(44).margin({ left: 16, bottom: 16 })
-              .backgroundColor(Color.Transparent).fontColor($r('app.color.error_color')).fontSize(13).enabled(!this.hostEditor.deleteBusy)
-              .onClick(() => this.onRequestHostRemoval())
+            FormAction({ actionId: 'host-delete', label: this.localized($r('app.string.settings_delete_this_connection_612')), quiet: true, destructive: true,
+              available: !this.hostEditor.deleteBusy, onAction: (): void => this.onRequestHostRemoval() })
+              .margin({ left: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceLg })
           }
         }.width('100%')
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
@@ -209,8 +211,7 @@ export struct SettingsPage {
             if (this.draftError) {
               Row({ space: ComponentMetrics.spaceSm }) {
                 Text(this.draftError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
-                Button(this.localized($r('app.string.settings_retry_186')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
-                  .onClick((): void => { SettingsDrafts.flush(); })
+                FormAction({ label: this.localized($r('app.string.settings_retry_186')), quiet: true, onAction: (): void => { SettingsDrafts.flush(); } })
               }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset })
             }
             if (this.activeSettingsPage() === 'credentials') {

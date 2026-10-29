@@ -4,6 +4,7 @@ import { MACHINE_INSTRUCTIONS_PATH } from '../../../shared/model/RuntimeEnvironm
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { common } from '@kit.AbilityKit';
+import { LengthMetrics } from '@kit.ArkUI';
 import { inputMethod } from '@kit.IMEKit';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { MachineInstructionsRuntime } from '../../../core/instructions/MachineInstructionsRuntime';
@@ -11,7 +12,9 @@ import { MachineInstructionsTarget, MachineInstructionsDocument, MachineInstruct
   instructionsTargetKey, instructionsContentBytes, copyInstructionsDocument, InstructionsReadCancellation } from '../../../core/instructions/MachineInstructionsModels';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
 
 class InstructionsDraft {
@@ -40,8 +43,6 @@ export struct AgentsInstructionsPage {
   onLeaveCancelled: (requestId: number) => void = (_id: number): void => {};
   onClose: () => void = (): void => {};
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private fileInfoExpanded: boolean = false;
   @State private editorViewportHeight: number = 480;
   @State private editorContextHeight: number = 128;
@@ -116,7 +117,7 @@ export struct AgentsInstructionsPage {
     }
     this.openTarget(selected ?? targets[0]);
   }
-  private targetOptions(): SelectOption[] { return this.targets().map((target: MachineInstructionsTarget): SelectOption => ({ value: target.host ? target.targetName + ' · SSH' : this.localized($r('app.string.settings_this_device_187')) })); }
+  private targetOptions(): string[] { return this.targets().map((target: MachineInstructionsTarget): string => target.host ? target.targetName : this.localized($r('app.string.settings_this_device_187'))); }
   private saving(): boolean { return this.busy && this.action === 'save'; }
   private dirty(): boolean { return this.loaded && this.content !== this.original.content; }
   private editorStatus(): EditorStatus {
@@ -244,12 +245,11 @@ export struct AgentsInstructionsPage {
   }
   @Builder private noticeArea() {
     if (this.busy) {
-      Row({ space: 8 }) { LoadingProgress().width(18).height(18).color(this.accent)
+      Row({ space: M.spaceSm }) { LoadingProgress().width(M.iconAction).height(M.iconAction).color(this.accent)
         Text(this.action === 'save' ? this.localized($r('app.string.settings_saving_agents_md_198')) : this.localized($r('app.string.settings_reading_agents_md_199'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        if (this.action === 'read') Button(this.localized($r('app.string.settings_cancel_reading_200')), { type: ButtonType.Normal }).id('instructions-cancel-read')
-          .height(44).padding({ left: 10, right: 10 }).fontSize(M.typeBody).borderRadius(8)
-          .backgroundColor(Color.Transparent).fontColor(this.accent).onClick(() => this.stopReading())
-      }.width('100%')
+        if (this.action === 'read') FormAction({ actionId: 'instructions-cancel-read', label: this.localized($r('app.string.settings_cancel_reading_200')), quiet: true,
+          onAction: (): void => this.stopReading() })
+      }.width('100%').constraintSize({ minHeight: M.touchSize })
     }
     if (this.error) Text(this.error).id('instructions-error').fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.error_color')).width('100%')
     if (this.changedOutside && !this.comparisonReady && !this.notice && !this.error) Text(this.localized($r('app.string.settings_the_file_changed_reload_to_merge_your_draft_will_be_preserved_201')))
@@ -257,45 +257,41 @@ export struct AgentsInstructionsPage {
     if (this.notice) Text(this.notice).id('instructions-notice').fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor(this.changedOutside ? $r('app.color.warning_color') : $r('app.color.text_secondary')).width('100%')
   }
   @Builder private comparisonView() {
-    Column({ space: 8 }) {
-      Row({ space: 6 }) {
-        WorkbenchIcon({ name: 'diff', iconSize: 16, color: this.accent })
+    Column({ space: M.spaceSm }) {
+      Row({ space: M.spaceSm }) {
+        WorkbenchIcon({ name: 'diff', iconSize: M.iconInline, color: this.accent })
         Text(this.comparison.exists ? this.localized($r('app.string.settings_latest_content_read_only_202')) : this.localized($r('app.string.settings_file_deleted_203'))).fontSize(M.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       }.width('100%')
       Scroll() { Text(this.comparison.content || this.localized($r('app.string.settings_empty_file_204'))).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontFamily('monospace')
         .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice).width('100%')
-      }.height(150).width('100%').align(Alignment.TopStart).padding(10).borderRadius(8).backgroundColor($r('app.color.raised_background'))
+      }.height(150).width('100%').align(Alignment.TopStart).padding(M.spaceMd).borderRadius(M.controlRadius).backgroundColor($r('app.color.raised_background'))
       Text(this.localized($r('app.string.settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205'))).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_muted'))
-      Row({ space: 8 }) {
-        Button(this.localized($r('app.string.settings_use_latest_content_206')), { type: ButtonType.Normal }).id('instructions-use-remote').height(44).layoutWeight(1).fontSize(M.typeBody).borderRadius(8)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.acceptRemote())
-        Button(this.localized($r('app.string.settings_merge_complete_207')), { type: ButtonType.Normal }).id('instructions-merge-done').height(44).layoutWeight(1).fontSize(M.typeBody).borderRadius(8)
-          .backgroundColor(this.accentBackground).fontColor(this.accent).onClick(() => this.mergeCompleted())
+      Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(M.spaceSm), cross: LengthMetrics.vp(M.spaceSm) } }) {
+        FormAction({ actionId: 'instructions-use-remote', label: this.localized($r('app.string.settings_use_latest_content_206')),
+          onAction: (): void => this.acceptRemote() })
+        FormAction({ actionId: 'instructions-merge-done', label: this.localized($r('app.string.settings_merge_complete_207')), primary: true,
+          onAction: (): void => this.mergeCompleted() })
       }.width('100%')
-    }.width('100%').padding(12).borderRadius(10).border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding(M.spaceMd).border({ width: 1, color: $r('app.color.divider_color'), radius: M.surfaceRadius }).alignItems(HorizontalAlign.Start)
   }
   private selectedTargetIndex(): number {
     return this.targets().findIndex((target: MachineInstructionsTarget): boolean => target.targetId === this.targetId);
   }
-  private targetLabel(): string { return this.targetOptions()[this.selectedTargetIndex()]?.value as string ?? this.localized($r('app.string.settings_select_device_208')); }
   private documentPath(): string {
     return this.loaded ? this.original.path : this.targetId === 'local' ? this.localized($r('app.string.settings_local_app_storage_agents_md_209')) : MACHINE_INSTRUCTIONS_PATH;
   }
   private editorHeight(): number { return Math.max(220, this.editorViewportHeight - this.editorContextHeight - M.spaceSm); }
   @Builder private targetPicker() {
     SettingsDevicePicker({ pickerId: 'instructions-machine', options: this.targetOptions(), selectedIndex: this.selectedTargetIndex(),
-      value: this.targetLabel(), viewportWidth: this.viewportWidth, available: !this.saving(),
-      onSelect: (index: number): void => this.selectMachine(index) })
+      available: !this.saving(), onSelect: (index: number): void => this.selectMachine(index) })
   }
   @Builder private fileInfo() {
     Row({ space: M.spaceSm }) {
       Text(this.targetId === 'local' ? this.localized($r('app.string.settings_applies_to_all_global_sessions_on_this_device_210')) : this.localized($r('app.string.settings_applies_to_all_project_sessions_for_the_current_ssh_user_211')))
         .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Button({ type: ButtonType.Normal }) {
-        WorkbenchIcon({ name: this.fileInfoExpanded ? 'chevron-up' : 'file', iconSize: M.iconInline })
-      }.id('instructions-file-info').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-        .backgroundColor(Color.Transparent).accessibilityText(this.fileInfoExpanded ? this.localized($r('app.string.settings_collapse_instruction_location')) : this.localized($r('app.string.settings_view_instruction_location')))
-        .onClick((): void => { this.fileInfoExpanded = !this.fileInfoExpanded; })
+      IconButton({ buttonId: 'instructions-file-info', icon: this.fileInfoExpanded ? 'chevron-up' : 'file', iconSize: M.iconInline,
+        label: this.fileInfoExpanded ? this.localized($r('app.string.settings_collapse_instruction_location')) : this.localized($r('app.string.settings_view_instruction_location')),
+        onAction: (): void => { this.fileInfoExpanded = !this.fileInfoExpanded; } })
     }.width('100%')
     if (this.fileInfoExpanded) {
       Column({ space: M.spaceSm }) {
@@ -314,11 +310,9 @@ export struct AgentsInstructionsPage {
       Row({ space: M.spaceSm }) {
         Text(this.localized($r('app.string.settings_content_216'))).fontSize(M.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
         if (this.loaded) Text(this.bytesLabel()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-        Button({ type: ButtonType.Normal }) {
-          WorkbenchIcon({ name: 'refresh', iconSize: M.iconInline })
-        }.id('instructions-reload').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-          .backgroundColor(Color.Transparent).enabled(!this.busy)
-          .accessibilityText(this.loaded ? this.localized($r('app.string.settings_reload_agents_md_and_preserve_the_current_draft_217')) : this.localized($r('app.string.settings_retry_reading_agents_md_218'))).onClick((): void => { this.read(); })
+        IconButton({ buttonId: 'instructions-reload', icon: 'refresh', iconSize: M.iconInline, available: !this.busy,
+          label: this.loaded ? this.localized($r('app.string.settings_reload_agents_md_and_preserve_the_current_draft_217')) : this.localized($r('app.string.settings_retry_reading_agents_md_218')),
+          onAction: (): void => { this.read(); } })
       }.width('100%')
     }.width('100%').alignItems(HorizontalAlign.Start)
       .onAreaChange((_old: Area, area: Area): void => { this.editorContextHeight = Number(area.height); })
@@ -341,9 +335,10 @@ export struct AgentsInstructionsPage {
 
   build() {
     Column() {
-      SettingsHeader({ title: 'AGENTS.md', backVisible: this.rootBackVisible,
-        actionEnabled: !this.saving(), onBack: (): void => this.back(),
-        accessory: () => { this.targetPicker(); } })
+      PageHeader({ title: 'AGENTS.md', level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.localized($r('app.string.settings_settings_184')),
+        actionEnabled: !this.saving(), onBack: (): void => this.back() })
+      this.targetPicker()
       Scroll(this.editorScroller) {
         Column() { this.editor() }.width('100%')
           .padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceSm }).alignItems(HorizontalAlign.Start)

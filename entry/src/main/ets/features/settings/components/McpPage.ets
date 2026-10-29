@@ -11,7 +11,7 @@ import { FormField } from '../../../shared/components/FormField';
 import { FormAction } from '../../../shared/components/FormAction';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 
@@ -34,7 +34,6 @@ export struct McpPage {
   }
 
   @Prop viewportWidth: number = 400;
-  @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @State private targetId: string = 'local';
   @State private targetValid: boolean = true;
@@ -87,10 +86,10 @@ export struct McpPage {
     this.active = false; this.listRequest++; this.stop?.(); this.token = ''; this.environmentJson = '';
     this.onEditorState({ dirty: false, busy: false });
   }
-  private options(): SelectOption[] {
-    const options: SelectOption[] = [{ value: this.localized($r('app.string.settings_this_device_187')) }];
-    this.hosts.filter(host => !host.removed).forEach(host => options.push({ value: host.name + ' · SSH' }));
-    if (this.targetId !== 'local' && !this.hosts.some(host => host.id === this.targetId && !host.removed)) options.push({ value: this.localized($r('app.string.settings_removed_device_519')) });
+  private options(): string[] {
+    const options: string[] = [this.localized($r('app.string.settings_this_device_187'))];
+    this.hosts.filter(host => !host.removed).forEach(host => options.push(host.name));
+    if (this.targetId !== 'local' && !this.hosts.some(host => host.id === this.targetId && !host.removed)) options.push(this.localized($r('app.string.settings_removed_device_519')));
     return options;
   }
   private targetIndex(): number {
@@ -98,7 +97,8 @@ export struct McpPage {
     const index = this.hosts.filter(host => !host.removed).findIndex(host => host.id === this.targetId);
     return index >= 0 ? index + 1 : this.options().length - 1;
   }
-  private targetLabel(): string { return this.options()[this.targetIndex()]?.value as string ?? this.localized($r('app.string.settings_select_device_208')); }
+  // The list action lives in the header; an unavailable target hides it so Back stays enabled.
+  private addVisible(): boolean { return !this.editing && this.targetValid && (this.loading || this.servers.length > 0 || !!this.error); }
   private hostsChanged(): void {
     try { this.targetValid = this.targetKey === DeviceMcpRuntime.targetKey(this.targetId); } catch (_) { this.targetValid = false; }
     if (!this.targetValid) {
@@ -203,26 +203,16 @@ export struct McpPage {
   }
   @Builder private targetPicker() {
     SettingsDevicePicker({ pickerId: 'mcp-target', options: this.options(), selectedIndex: this.targetIndex(),
-      value: this.targetLabel(), viewportWidth: this.viewportWidth, available: !this.busy && !this.confirmDelete,
-      onSelect: (index: number): void => { this.selectTarget(index); } })
-  }
-  @Builder private addAction() {
-    Row() {
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: ComponentMetrics.spaceXs }) {
-          WorkbenchIcon({ name: 'plus', iconSize: ComponentMetrics.iconInline, color: this.accent })
-          Text(this.localized($r('app.string.settings_add_service_153'))).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor(this.accent)
-        }
-      }.id('mcp-add').height(ComponentMetrics.touchSize).padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd })
-        .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-        .enabled(!this.busy && this.targetValid).accessibilityText(this.localized($r('app.string.settings_add_mcp_service_521'))).onClick(() => this.open())
-    }.width('100%').justifyContent(FlexAlign.End)
+      available: !this.busy && !this.confirmDelete, onSelect: (index: number): void => { this.selectTarget(index); } })
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.editing ? this.serverId ? this.localized($r('app.string.settings_edit_mcp_service_522')) : this.localized($r('app.string.settings_add_mcp_service_521')) : this.localized($r('app.string.settings_mcp_services_55')),
+      PageHeader({ title: this.editing ? this.serverId ? this.localized($r('app.string.settings_edit_mcp_service_522')) : this.localized($r('app.string.settings_add_mcp_service_521')) : this.localized($r('app.string.settings_mcp_services_55')),
+        level: this.editing ? 3 : 2,
         backVisible: this.editing || this.rootBackVisible, backLabel: this.editing ? this.localized($r('app.string.settings_mcp_services_55')) : this.localized($r('app.string.settings_settings_184')),
-        actionEnabled: !this.busy, onBack: () => this.leave(), accessory: () => { this.targetPicker(); } })
+        actionLabel: this.addVisible() ? this.localized($r('app.string.settings_add_mcp_service_521')) : '', actionId: 'mcp-add',
+        actionEnabled: !this.busy, onBack: () => this.leave(), onAction: () => this.open() })
+      this.targetPicker()
 
       Scroll(this.pageScroller) {
         Column({ space: ComponentMetrics.spaceLg }) {
@@ -233,7 +223,7 @@ export struct McpPage {
               Column({ space: ComponentMetrics.spaceSm }) {
                 Text(this.localized($r('app.string.settings_connection_method_524'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
                 Select([{ value: 'HTTP' }, { value: this.localized($r('app.string.settings_stdio_launch_command_525')) }]).id('mcp-transport').selected(this.transport === 'http' ? 0 : 1)
-                  .value(this.transport === 'http' ? 'HTTP' : this.localized($r('app.string.settings_stdio_launch_command_525'))).width('100%').height(ComponentMetrics.touchSize)
+                  .value(this.transport === 'http' ? 'HTTP' : this.localized($r('app.string.settings_stdio_launch_command_525'))).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
                   .font({ size: ComponentMetrics.typeBody }).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.component_inset'))
                   .enabled(!this.busy && !this.serverId).accessibilityText(this.localized($r('app.string.settings_mcp_connection_method_526'))).onSelect((index: number): void => { this.transport = index === 0 ? 'http' : 'stdio'; this.report(); })
               }.width('100%').alignItems(HorizontalAlign.Start)
@@ -285,7 +275,6 @@ export struct McpPage {
               }
             }
           } else {
-            if (this.loading || this.servers.length > 0 || this.error) this.addAction()
             if (this.loading) {
               Row({ space: ComponentMetrics.spaceSm }) {
                 LoadingProgress().width(20).height(20)

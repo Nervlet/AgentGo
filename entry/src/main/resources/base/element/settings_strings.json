@@ -833,10 +833,6 @@
       "value": "Merge Complete"
     },
     {
-      "name": "settings_select_device_208",
-      "value": "Select Device"
-    },
-    {
       "name": "settings_local_app_storage_agents_md_209",
       "value": "Local app storage / AGENTS.md"
     },
@@ -1319,10 +1315,6 @@
     {
       "name": "settings_global_sessions_on_phone_329",
       "value": "Global sessions on phone"
-    },
-    {
-      "name": "settings_available_330",
-      "value": "Available"
     },
     {
       "name": "settings_add_machines_in_ssh_connections_to_authorize_them_here_331",
@@ -2181,10 +2173,6 @@
       "value": "Remove the MCP configuration from this device. The MCP service and its data are preserved."
     },
     {
-      "name": "settings_connect_your_tools_545",
-      "value": "Connect Your Tools"
-    },
-    {
       "name": "settings_add_an_mcp_service_for_this_device_546",
       "value": "Add an MCP service for this device."
     },
@@ -2609,10 +2597,6 @@
       "value": "Code expires in about %1$d min"
     },
     {
-      "name": "settings_device_count",
-      "value": "Devices: %1$d"
-    },
-    {
       "name": "settings_delete_connection_named",
       "value": "Delete “%1$s”?"
     },
@@ -2673,28 +2657,12 @@
       "value": "Remove screenshot %1$s"
     },
     {
-      "name": "settings_linked_connection_count",
-      "value": "Linked connections: %1$d"
-    },
-    {
-      "name": "settings_credential_count",
-      "value": "Credentials: %1$d"
-    },
-    {
       "name": "settings_references_count",
       "value": "Linked Connections · %1$d"
     },
     {
       "name": "settings_delete_credential_explanation",
       "value": "Delete the locally saved credential and unlink %1$d connections. Public keys on remote machines and connected terminals remain unchanged."
-    },
-    {
-      "name": "settings_provider_count",
-      "value": "ChatGPT sign-in and %1$d API key providers supported"
-    },
-    {
-      "name": "settings_configured_count",
-      "value": "Configured · %1$d"
     },
     {
       "name": "settings_verified_host",

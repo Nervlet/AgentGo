@@ -7,7 +7,10 @@ import { MembershipView, MembershipPlan } from '../../../core/membership/Members
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { AppBrand } from '../../../shared/components/AppBrand';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { LengthMetrics } from '@kit.ArkUI';
 
 function previewPlans(): MembershipPlan[] { return [
   { id: 'month', productId: '', type: 3, name: localized($r('app.string.settings_one_month_membership_548')), price: '¥10', period: localized($r('app.string.settings_1_month_549')), renewal: localized($r('app.string.settings_does_not_renew_automatically_550')), available: false },
@@ -29,6 +32,7 @@ export struct MembershipPage {
   @State view: MembershipView = { configured: false, purchaseConfigured: false, busy: false, action: '', error: '', notice: '', plans: [] };
   @State selected: string = 'annual';
   @State consent: boolean = false;
+  @State private legalError: string = '';
   private unsubscribe?: () => void;
   private scroller: Scroller = new Scroller();
   aboutToAppear(): void {
@@ -68,8 +72,9 @@ export struct MembershipPage {
   private async openLegal(privacy: boolean): Promise<void> {
     const config = MembershipRuntime.settings(); const url = privacy ? config.privacyUrl : config.termsUrl;
     if (!url.startsWith('https://')) return;
+    this.legalError = '';
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(url); }
-    catch (_) { this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.settings_cannot_open_the_link_right_now_571')) }); }
+    catch (_) { this.legalError = this.localized($r('app.string.settings_cannot_open_the_link_right_now_571')); }
   }
   private canBuy(): boolean {
     return this.view.configured && this.view.purchaseConfigured && !this.view.busy &&
@@ -129,30 +134,32 @@ export struct MembershipPage {
         Text(this.localized($r('app.string.settings_i_have_read_and_agree_to_the_privacy_policy_and_membership_agreem_579'))).fontSize(M.typeCaption).lineHeight(M.lineCaption)
           .fontColor($r('app.color.text_secondary')).layoutWeight(1)
       }.width('100%')
-      Flex({ wrap: FlexWrap.Wrap }) {
-        Button(this.localized($r('app.string.settings_privacy_policy_580')), { type: ButtonType.Normal }).constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption)
-          .backgroundColor(Color.Transparent).fontColor(this.accentColor).enabled(this.view.configured).onClick(() => this.openLegal(true))
-        Button(this.localized($r('app.string.settings_membership_agreement_581')), { type: ButtonType.Normal }).constraintSize({ minHeight: M.touchSize }).fontSize(M.typeCaption)
-          .backgroundColor(Color.Transparent).fontColor(this.accentColor).enabled(this.view.configured).onClick(() => this.openLegal(false))
-      }
+      Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(M.spaceLg) } }) {
+        FormAction({ actionId: 'membership-privacy', label: this.localized($r('app.string.settings_privacy_policy_580')), quiet: true,
+          available: this.view.configured, onAction: (): void => { this.openLegal(true); } })
+        FormAction({ actionId: 'membership-agreement', label: this.localized($r('app.string.settings_membership_agreement_581')), quiet: true,
+          available: this.view.configured, onAction: (): void => { this.openLegal(false); } })
+      }.width('100%')
+      if (this.legalError) FormFeedback({ message: this.legalError, error: true })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private actions() {
     if (this.view.configured) {
-      Flex({ wrap: FlexWrap.Wrap }) {
-        Button(this.localized($r('app.string.settings_restore_purchases_582')), { type: ButtonType.Normal }).id('membership-restore').constraintSize({ minHeight: M.touchSize }).fontSize(M.typeBody)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.busy).onClick(() => { MembershipRuntime.manager().restore(); })
-        Button(this.localized($r('app.string.settings_manage_subscription_583')), { type: ButtonType.Normal }).id('membership-manage').constraintSize({ minHeight: M.touchSize }).fontSize(M.typeBody)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.busy).onClick(() => { MembershipRuntime.manager().manage(); })
-        Button(this.localized($r('app.string.settings_refresh_status_584')), { type: ButtonType.Normal }).constraintSize({ minHeight: M.touchSize }).fontSize(M.typeBody)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.busy).onClick(() => { MembershipRuntime.manager().open(true); })
+      Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(M.spaceLg) } }) {
+        FormAction({ actionId: 'membership-restore', label: this.localized($r('app.string.settings_restore_purchases_582')), quiet: true,
+          available: !this.view.busy, onAction: (): void => { MembershipRuntime.manager().restore(); } })
+        FormAction({ actionId: 'membership-manage', label: this.localized($r('app.string.settings_manage_subscription_583')), quiet: true,
+          available: !this.view.busy, onAction: (): void => { MembershipRuntime.manager().manage(); } })
+        FormAction({ actionId: 'membership-refresh', label: this.localized($r('app.string.settings_refresh_status_584')), quiet: true,
+          available: !this.view.busy, onAction: (): void => { MembershipRuntime.manager().open(true); } })
       }.width('100%')
       this.caption(this.localized($r('app.string.settings_purchases_and_restores_use_the_current_system_huawei_account_to_c_585')))
     }
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.localized($r('app.string.settings_account_membership_45')), backVisible: this.rootBackVisible, onBack: this.onClose })
+      PageHeader({ title: this.localized($r('app.string.settings_account_membership_45')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose })
       Scroll(this.scroller) {
         Column({ space: M.spaceLg }) {
           this.account()
@@ -180,7 +187,7 @@ export struct MembershipPage {
               .opacity(1).enabled(this.canBuy()).onClick(() => { MembershipRuntime.manager().purchase(this.selected); })
           }
           if (this.view.busy) this.caption(this.view.action + '…')
-          if (this.view.error) Text(this.view.error).fontSize(M.typeBody).lineHeight(M.lineBody).fontColor($r('app.color.error_color')).width('100%')
+          if (this.view.error) FormFeedback({ message: this.view.error, error: true })
           if (this.view.notice) this.caption(this.view.notice)
           this.actions()
         }.width('100%').padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })

@@ -8,6 +8,7 @@ import { HostEditorState } from '../model/HostEditorState';
 import { CredentialInfo } from '../../../core/credentials/Credential';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FormAction } from '../../../shared/components/FormAction';
 
 /** Keeps the two-option authentication control compact on wide forms. */
 const AUTHENTICATION_CONTROL_MAX_WIDTH: number = 360;
@@ -43,7 +44,8 @@ export struct HostEditor {
 
   @Builder
   private manageCredentialsMenuLabel() {
-    ActionLabel({ label: this.localized($r('app.string.settings_manage_credentials_490')), icon: 'key', textSize: 16, iconSize: 18 }).height(44)
+    ActionLabel({ label: this.localized($r('app.string.settings_manage_credentials_490')), icon: 'key', textSize: ComponentMetrics.typeLabel, iconSize: ComponentMetrics.iconAction })
+      .constraintSize({ minHeight: ComponentMetrics.touchSize })
   }
 
 
@@ -70,21 +72,20 @@ export struct HostEditor {
       Text(this.localized($r('app.string.settings_deleted_local_records_cannot_be_recovered_keys_passwords_remote_p_494')))
         .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
       if (this.hostEditor.error) Text(this.hostEditor.error).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color'))
-      Row({ space: 12 }) {
-        Button(this.localized($r('app.string.settings_cancel_180')), { type: ButtonType.Normal }).id('host-delete-cancel').height(44).layoutWeight(1).borderRadius(8)
-          .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background')).enabled(!this.hostEditor.deleteBusy)
-          .onClick(() => { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; })
-        Button(this.hostEditor.deleteBusy ? this.localized($r('app.string.settings_deleting_495')) : this.localized($r('app.string.settings_confirm_delete_405')), { type: ButtonType.Normal }).id('host-delete-confirm')
-          .height(44).layoutWeight(1).borderRadius(8).fontColor($r('app.color.error_color'))
-          .backgroundColor($r('app.color.raised_background')).enabled(!this.hostEditor.deleteBusy).onClick(() => this.onDelete())
-      }.width('100%')
+      Row({ space: ComponentMetrics.spaceSm }) {
+        FormAction({ actionId: 'host-delete-cancel', label: this.localized($r('app.string.settings_cancel_180')), available: !this.hostEditor.deleteBusy,
+          onAction: (): void => { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; } })
+        FormAction({ actionId: 'host-delete-confirm', destructive: true, busy: this.hostEditor.deleteBusy,
+          label: this.hostEditor.deleteBusy ? this.localized($r('app.string.settings_deleting_495')) : this.localized($r('app.string.settings_confirm_delete_405')),
+          onAction: (): void => this.onDelete() })
+      }
     }.width('100%').padding(ComponentMetrics.pageInset).constraintSize({ maxWidth: ComponentMetrics.formMaxWidth + ComponentMetrics.pageInset * 2 })
       .alignItems(HorizontalAlign.Start)
   }
 
 
   @Builder private connectionFields() {
-    Column({ space: 14 }) {
+    Column({ space: ComponentMetrics.spaceMd }) {
       this.field(this.localized($r('app.string.settings_name_360')), this.hostEditor.name, this.localized($r('app.string.settings_for_example_mac_mini_496')), (value: string) => { this.hostEditor.name = value; })
       this.field(this.localized($r('app.string.settings_host_address_497')), this.hostEditor.address, this.localized($r('app.string.settings_ip_address_or_domain_name_498')), (value: string) => { this.hostEditor.address = value; })
       this.field(this.localized($r('app.string.settings_port_499')), this.hostEditor.port, '22', (value: string) => { this.hostEditor.port = value; })
@@ -92,7 +93,7 @@ export struct HostEditor {
     }.width('100%')
   }
   @Builder private authenticationSegment(kind: 'privateKey' | 'password', label: string) {
-    Button(label, { type: ButtonType.Normal }).id('host-auth-' + kind).layoutWeight(1).height(ComponentMetrics.touchSize)
+    Button(label, { type: ButtonType.Normal }).id('host-auth-' + kind).layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
       .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm }).borderRadius(ComponentMetrics.controlRadius)
       .fontSize(ComponentMetrics.typeBody).fontWeight(this.hostEditor.authentication === kind ? FontWeight.Medium : FontWeight.Normal)
       .fontColor(this.hostEditor.authentication === kind ? this.appAccentContent : $r('app.color.text_primary'))
@@ -105,8 +106,8 @@ export struct HostEditor {
       Row() {
         this.authenticationSegment('privateKey', this.localized($r('app.string.settings_ssh_key_365')))
         this.authenticationSegment('password', this.localized($r('app.string.settings_password_364')))
-      }.width('100%').constraintSize({ maxWidth: AUTHENTICATION_CONTROL_MAX_WIDTH }).borderRadius(ComponentMetrics.controlRadius)
-        .backgroundColor($r('app.color.component_inset')).border({ width: 1, color: $r('app.color.component_border') }).clip(true)
+      }.width('100%').constraintSize({ maxWidth: AUTHENTICATION_CONTROL_MAX_WIDTH })
+        .backgroundColor($r('app.color.component_inset')).border({ width: 1, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius }).clip(true)
       Text(this.localized($r('app.string.settings_login_credentials_408'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).padding({ top: ComponentMetrics.spaceMd })
       Button({ type: ButtonType.Normal }) {
@@ -116,7 +117,7 @@ export struct HostEditor {
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           WorkbenchIcon({ name: 'chevron-down', iconSize: ComponentMetrics.iconInline })
         }.width('100%')
-      }.id('host-credential-select').height(ComponentMetrics.touchSize).width('100%')
+      }.id('host-credential-select').constraintSize({ minHeight: ComponentMetrics.touchSize }).width('100%')
         .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd }).borderRadius(ComponentMetrics.controlRadius)
         .backgroundColor($r('app.color.component_inset'))
         .border({ width: 1, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius })
@@ -130,11 +131,8 @@ export struct HostEditor {
       if (this.hostEditor.error) Text(this.hostEditor.error).id('host-error').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color'))
       SettingsSaveBar({ actionId: 'host-save', label: this.localized($r('app.string.settings_save_170')), status: this.hostEditor.dirty() ? this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173')) : this.hostEditor.id ? this.localized($r('app.string.settings_saved_225')) : '',
         actionEnabled: !this.hostEditor.deleteBusy, onSave: () => this.onSave() })
-      Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.localized($r('app.string.settings_connect_and_open_terminal_504')), icon: 'terminal', color: this.appAccent, textSize: ComponentMetrics.typeBody })
-      }.accessibilityText(this.localized($r('app.string.settings_connect_and_open_terminal_504'))).id('host-test').height(ComponentMetrics.touchSize)
-        .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd }).borderRadius(ComponentMetrics.controlRadius)
-        .backgroundColor(Color.Transparent).onClick(() => this.onTest())
+      FormAction({ actionId: 'host-test', label: this.localized($r('app.string.settings_connect_and_open_terminal_504')), icon: 'terminal',
+        onAction: (): void => this.onTest() })
     }.padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.pageInset }).width('100%')
       .constraintSize({ maxWidth: ComponentMetrics.formMaxWidth + ComponentMetrics.pageInset * 2 }).alignItems(HorizontalAlign.Start)
   }

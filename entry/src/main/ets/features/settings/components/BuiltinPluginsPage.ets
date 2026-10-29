@@ -10,7 +10,9 @@ import { NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/Netw
 import { PluginService, PluginConfigurationPatch, PluginSnapshot, PluginOperationResult, PluginOperationError } from '../../../core/application/PluginService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { SettingsRow } from './SettingsRow';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
 import { CuratedPluginsPanel } from './CuratedPluginsPanel';
 import { LocalLinuxPlugin } from './LocalLinuxPlugin';
@@ -60,7 +62,6 @@ export struct BuiltinPluginsPage {
   private catalogRequest: number = 0;
   onOpenNetwork: () => void = (): void => {};
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private editingSubscription: boolean = false;
   @State private subscriptionConfigured: boolean = false;
   @State private targetId: string = 'local';
@@ -219,10 +220,10 @@ export struct BuiltinPluginsPage {
   private targetLabel(): string {
     return this.targetId === 'local' ? this.localized($r('app.string.settings_this_device_187')) : this.availableHosts().find((host: HostProfile): boolean => host.id === this.targetId)?.name ?? this.localized($r('app.string.settings_connection_removed_231'));
   }
-  private targetOptions(): SelectOption[] {
-    const options: SelectOption[] = [{ value: this.localized($r('app.string.settings_this_device_187')) }];
-    this.availableHosts().forEach((host: HostProfile): void => { options.push({ value: host.name + ' · SSH' }); });
-    if (!this.targetExists()) options.push({ value: this.localized($r('app.string.settings_connection_removed_231')) });
+  private targetOptions(): string[] {
+    const options: string[] = [this.localized($r('app.string.settings_this_device_187'))];
+    this.availableHosts().forEach((host: HostProfile): void => { options.push(host.name); });
+    if (!this.targetExists()) options.push(this.localized($r('app.string.settings_connection_removed_231')));
     return options;
   }
   private targetIndex(): number {
@@ -488,14 +489,10 @@ export struct BuiltinPluginsPage {
   }
 
   @Builder private textAction(id: string, label: string, action: () => void, available: () => boolean = (): boolean => true) {
-    Button(label, { type: ButtonType.Normal }).id(id).height(44).padding({ left: 10, right: 10 }).borderRadius(8)
-      .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).backgroundColor(Color.Transparent)
-      .enabled(available() && !this.busy).onClick(action)
+    FormAction({ actionId: id, label, quiet: true, available: available() && !this.busy, onAction: action })
   }
   @Builder private iconAction(id: string, name: string, label: string, action: () => void, available: () => boolean = (): boolean => true) {
-    Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name, iconSize: 17, color: $r('app.color.text_secondary') }) }
-      .id(id).width(44).height(44).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
-      .enabled(available() && !this.busy).accessibilityText(label).onClick(action)
+    IconButton({ buttonId: id, icon: name, label, available: available() && !this.busy, onAction: action })
   }
   private isCatalog(): boolean { return !this.showNetwork && !this.pluginDetail; }
   private openPlugin(id: string): void {
@@ -572,12 +569,11 @@ export struct BuiltinPluginsPage {
   @Builder private targetPicker() {
     if (this.isCatalog()) {
       SettingsDevicePicker({ pickerId: 'plugin-target', options: this.targetOptions(), selectedIndex: this.targetIndex(),
-        value: this.targetOptions()[this.targetIndex()]?.value as string ?? this.localized($r('app.string.settings_select_device_208')), viewportWidth: this.viewportWidth,
         available: !this.editorStatus().busy, onSelect: (index: number): void => { this.selectTarget(index); } })
     }
   }
   @Builder private subscriptionEditor() {
-    Column({ space: 12 }) {
+    Column({ space: ComponentMetrics.spaceMd }) {
       Row() {
         Text(this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary')).layoutWeight(1)
@@ -588,21 +584,20 @@ export struct BuiltinPluginsPage {
       }
       if (this.source === 'url') {
         TextInput({ text: this.subscriptionUrl, placeholder: this.localized($r('app.string.settings_paste_subscription_link_277')) }).id('proxy-subscription-url')
-          .height(48).fontSize(14).type(InputType.Password).maxLength(4096).borderRadius(9)
+          .constraintSize({ minHeight: 48 }).fontSize(ComponentMetrics.typeBody).type(InputType.Password).maxLength(4096).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeUrl(value); })
       } else {
         TextArea({ text: this.subscriptionContent, placeholder: this.localized($r('app.string.settings_paste_configuration_text_278')) }).id('proxy-subscription-content')
-          .height(144).fontSize(13).maxLength(524288).borderRadius(9)
+          .height(144).fontSize(ComponentMetrics.typeBody).maxLength(524288).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeContent(value); })
       }
       Row() {
         Blank().layoutWeight(1)
-        Button(this.source === 'url' ? this.localized($r('app.string.settings_configuration_text_274')) : this.localized($r('app.string.settings_subscription_link_273')), { type: ButtonType.Normal })
-          .id('proxy-change-source').height(44).padding({ left: 10, right: 10 }).borderRadius(8)
-          .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).backgroundColor(Color.Transparent)
-          .enabled(this.loaded && !this.busy).onClick(() => { this.changeSource(this.source === 'url' ? 'content' : 'url'); })
+        FormAction({ actionId: 'proxy-change-source', quiet: true, available: this.loaded && !this.busy,
+          label: this.source === 'url' ? this.localized($r('app.string.settings_configuration_text_274')) : this.localized($r('app.string.settings_subscription_link_273')),
+          onAction: (): void => { this.changeSource(this.source === 'url' ? 'content' : 'url'); } })
       }.width('100%').margin({ top: -8, bottom: -4 })
       SettingsSaveBar({ actionId: 'proxy-save', label: this.subscriptionConfigured ? this.localized($r('app.string.settings_save_changes_279')) : this.localized($r('app.string.settings_save_and_enable_280')),
         status: this.dirty() ? this.localized($r('app.string.settings_subscription_not_saved_281')) : this.localized($r('app.string.settings_enter_a_subscription_then_save_282')), actionEnabled: this.canSubmitSubscription(), busy: this.busy,
@@ -611,14 +606,14 @@ export struct BuiltinPluginsPage {
   }
   @Builder private connectionCard() {
     Column({ space: 0 }) {
-      Row({ space: 12 }) {
-        Column({ space: 7 }) {
-          Row({ space: 7 }) {
+      Row({ space: ComponentMetrics.spaceMd }) {
+        Column({ space: ComponentMetrics.spaceSm }) {
+          Row({ space: ComponentMetrics.spaceSm }) {
             Circle().width(7).height(7).fill(this.stateColor())
-            Text(this.displayState()).fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text(this.displayState()).fontSize(ComponentMetrics.typeHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           }
           Text(this.connectionHint())
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
+            .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Toggle({ type: ToggleType.Switch, isOn: this.loaded && this.proxyEnabled }).id('proxy-enabled').width(44).height(28)
           .responseRegion({ x: -6, y: -8, width: 56, height: 44 }).selectedColor(this.accent)
@@ -628,16 +623,16 @@ export struct BuiltinPluginsPage {
       if (this.loaded && this.subscriptionConfigured) {
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         Row({ space: 4 }) {
-          Text(this.localized($r('app.string.settings_current_connection_284'))).fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.settings_current_connection_284'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
           if (this.currentStatus.nodes.length > 0) {
-            Select(this.nodeOptions()).id('proxy-node').height(44).layoutWeight(1).selected(this.nodeIndex()).value(this.nodeName())
-              .font({ size: 13 }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
+            Select(this.nodeOptions()).id('proxy-node').constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).selected(this.nodeIndex()).value(this.nodeName())
+              .font({ size: ComponentMetrics.typeBody }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
               .enabled(!this.busy && this.canOperate() && !this.editingSubscription).onSelect((index: number) => {
                 const node = this.currentStatus.nodes[index];
                 if (node && node.name !== this.currentStatus.node) this.perform('node', node.name);
               })
           } else {
-            Text(this.nodeName()).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(1)
+            Text(this.nodeName()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.End)
           }
         }.width('100%').constraintSize({ minHeight: 50 }).padding({ top: 4 })
@@ -652,10 +647,10 @@ export struct BuiltinPluginsPage {
   }
   @Builder private preferencesCard() {
     Column({ space: 0 }) {
-      Row({ space: 10 }) {
-        WorkbenchIcon({ name: 'link', iconSize: 17, color: $r('app.color.text_secondary') })
-        Column({ space: 4 }) {
-          Text(this.localized($r('app.string.settings_connection_configuration_288'))).fontSize(13).fontColor($r('app.color.text_primary'))
+      Row({ space: ComponentMetrics.spaceMd }) {
+        WorkbenchIcon({ name: 'link', iconSize: ComponentMetrics.iconAction, color: $r('app.color.text_secondary') })
+        Column({ space: ComponentMetrics.spaceXs }) {
+          Text(this.localized($r('app.string.settings_connection_configuration_288'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
           Text(this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_saved_289')) : this.localized($r('app.string.settings_using_configuration_text_290'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.source === 'url') this.iconAction('proxy-update', 'refresh', this.localized($r('app.string.settings_update_subscription_291')), () => { this.perform('update'); }, () => this.canOperate())
@@ -665,40 +660,40 @@ export struct BuiltinPluginsPage {
         identity: JSON.stringify([this.targetKey, this.revision]), available: !this.busy && !this.externalChanged && this.targetKey === this.deviceKey(this.targetId),
         load: (): Promise<string> => this.readSavedSubscription() })
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
-      Row({ space: 8 }) {
-        Text(this.localized($r('app.string.settings_connection_policy_293'))).fontSize(13).fontColor($r('app.color.text_primary'))
-        Select([{ value: this.localized($r('app.string.settings_connect_by_rules_294')) }, { value: this.localized($r('app.string.settings_always_use_selected_connection_295')) }]).id('proxy-mode').layoutWeight(1).height(44)
+      Row({ space: ComponentMetrics.spaceSm }) {
+        Text(this.localized($r('app.string.settings_connection_policy_293'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
+        Select([{ value: this.localized($r('app.string.settings_connect_by_rules_294')) }, { value: this.localized($r('app.string.settings_always_use_selected_connection_295')) }]).id('proxy-mode').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
           .selected(this.mode === 'rule' ? 0 : 1).value(this.mode === 'rule' ? this.localized($r('app.string.settings_connect_by_rules_294')) : this.localized($r('app.string.settings_always_use_selected_connection_295')))
-          .font({ size: 13 }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
+          .font({ size: ComponentMetrics.typeBody }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
           .enabled(!this.busy).onSelect((index: number) => { this.changeMode(index); })
       }.width('100%').constraintSize({ minHeight: 56 })
       Text(this.mode === 'rule' ? this.localized($r('app.string.settings_use_direct_or_selected_connection_according_to_rules_296')) : this.localized($r('app.string.settings_use_the_selected_connection_for_applicable_requests_local_network_297')))
-        .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: 12 })
+        .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_muted')).width('100%').padding({ bottom: ComponentMetrics.spaceMd })
     }.id('proxy-preferences-card').width('100%').padding({ top: 8, bottom: 8 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private feedback() {
     if (this.externalChanged) {
-      Column({ space: 6 }) {
+      Column({ space: ComponentMetrics.spaceXs }) {
         Text(this.localized($r('app.string.settings_configuration_was_updated_elsewhere_your_subscription_draft_is_pr_298'))).id('proxy-external-change')
-          .fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary')).width('100%')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
         this.textAction('proxy-reload-latest', this.localized($r('app.string.settings_discard_draft_and_reload_299')), () => { this.reloadLatest(); })
       }.width('100%').alignItems(HorizontalAlign.Start)
     }
     if (this.feedbackText().length > 0) {
-      Row({ space: 8 }) {
-        if (this.busy) LoadingProgress().width(16).height(16).color(this.accent)
-        Text(this.feedbackText()).id('proxy-feedback').fontSize(12).lineHeight(18)
+      Row({ space: ComponentMetrics.spaceSm }) {
+        if (this.busy) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline).color(this.accent)
+        Text(this.feedbackText()).id('proxy-feedback').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
           .fontColor(this.error || this.currentStatus.state === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
           .layoutWeight(1)
       }.width('100%').padding({ left: 2, right: 2 })
     }
   }
   @Builder private networkDetail() {
-    Column({ space: 12 }) {
+    Column({ space: ComponentMetrics.spaceMd }) {
       this.connectionCard()
       if (!this.loaded) {
-        Column({ space: 12 }) {
-          if (this.busy) LoadingProgress().width(24).height(24).color(this.accent)
+        Column({ space: ComponentMetrics.spaceMd }) {
+          if (this.busy) LoadingProgress().width(ComponentMetrics.spaceXl).height(ComponentMetrics.spaceXl).color(this.accent)
           else this.textAction('proxy-retry', this.localized($r('app.string.settings_reload_148')), () => { this.loadTarget(); })
         }.width('100%').padding({ top: 20, bottom: 12 })
       } else {
@@ -710,17 +705,18 @@ export struct BuiltinPluginsPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.pageTitle(), pluginId: this.headerPlugin(),
+      PageHeader({ title: this.pageTitle(), level: this.isCatalog() ? 2 : 3, pluginId: this.headerPlugin(),
         backVisible: this.rootBackVisible || !this.isCatalog(),
         backLabel: this.isCatalog() ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_plugins_57')), actionEnabled: !this.editorStatus().busy,
-        onBack: (): void => this.back(), accessory: () => { this.targetPicker(); } })
+        onBack: (): void => this.back() })
+      this.targetPicker()
 
       Scroll(this.pageScroller) {
         Column() {
           Column() { this.pluginCatalog() }.width('100%').visibility(!this.showNetwork ? Visibility.Visible : Visibility.None)
           Column() { this.networkDetail() }.width('100%').visibility(this.showNetwork ? Visibility.Visible : Visibility.None)
         }.width('100%')
-          .padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
+          .padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
         .onDidScroll((): void => this.recordPageScroll())
         .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.pageSizeChanged(size))

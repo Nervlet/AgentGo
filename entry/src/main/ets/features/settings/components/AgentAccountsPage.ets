@@ -11,7 +11,7 @@ import { CodexAccountPanel } from './CodexAccountPanel';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CodexLoginState } from '../../../core/agent/oauth/CodexOAuth';
 import { codexLoginPending, codexLoginLabel } from '../model/CodexAccountEditor';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
 import { common } from '@kit.AbilityKit';
 import { inputMethod } from '@kit.IMEKit';
 import {
@@ -27,7 +27,6 @@ import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
 import { ApplicationConfiguration, ConfigurationInteraction } from '../../../core/application/ApplicationConfiguration';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 interface AccountDraft {
   provider: AgentProvider; selectedId: string; baseUrl: string; config: AgentProviderConfig;
@@ -79,8 +78,6 @@ export struct AgentAccountsPage {
   @State @Watch('reportEditorState') private provider: AgentProvider = DEFAULT_AGENT_PROVIDER;
   @State @Watch('reportEditorState') private baseUrl: string = defaultAgentBaseUrl(DEFAULT_AGENT_PROVIDER);
   @State @Watch('reportEditorState') private config: AgentProviderConfig = defaultAgentProviderConfig(DEFAULT_AGENT_PROVIDER);
-  @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private helpExpanded: boolean = false;
   @State private search: string = '';
   @State private configuredOnly: boolean = false;
@@ -344,15 +341,6 @@ export struct AgentAccountsPage {
     finally { this.busy = false; this.operation = ''; }
   }
 
-  // Read eligibility inside Button's observed update, not as a captured initial Boolean.
-  @Builder private action(id: string, label: string, action: () => void, icon: string = '', enabled: () => boolean = (): boolean => true) {
-    Button({ type: ButtonType.Normal }) {
-      if (icon) ActionLabel({ label, icon, textSize: 13 })
-      else Text(label).fontSize(14).fontColor($r('app.color.text_primary'))
-    }.id(id).height(44).width('100%').borderRadius(8).accessibilityText(label)
-      .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
-      .enabled(enabled() && !this.busy).onClick(action)
-  }
   private displayedProfiles(): AgentProviderProfile[] {
     this.appLanguageRevision;
     return this.page === 'catalog' ? this.visibleProfiles() : agentProviderProfiles().filter((item: AgentProviderProfile) => item.id !== 'openai-codex' && this.configured(item.id) !== undefined);
@@ -374,26 +362,26 @@ export struct AgentAccountsPage {
       onOpen: (): void => this.tryLeave(0, 'openai-codex') })
   }
   @Builder private providerList() {
-    Column({ space: 16 }) {
+    Column({ space: ComponentMetrics.spaceLg }) {
       if (this.page === 'catalog') {
-        TextInput({ text: this.search, placeholder: this.localized($r('app.string.settings_search_by_name_such_as_deepseek_or_openai_144')) }).id('agent-provider-search').height(44).maxLength(100).fontSize(13)
-          .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).borderRadius(10)
+        TextInput({ text: this.search, placeholder: this.localized($r('app.string.settings_search_by_name_such_as_deepseek_or_openai_144')) }).id('agent-provider-search').constraintSize({ minHeight: ComponentMetrics.touchSize }).maxLength(100).fontSize(ComponentMetrics.typeBody)
+          .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).borderRadius(ComponentMetrics.controlRadius)
           .onChange((value: string) => { this.search = value; })
       }
       if (this.error) {
-        Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
-        this.action('agent-providers-retry', this.localized($r('app.string.settings_reload_148')), () => this.initialize(), 'refresh')
+        FormFeedback({ message: this.error, error: true })
+        FormAction({ actionId: 'agent-providers-retry', label: this.localized($r('app.string.settings_reload_148')), icon: 'refresh', available: !this.busy,
+          onAction: (): void => { this.initialize(); } })
       }
       if (this.loaded && this.displayedProfiles().length === 0 && !this.showCodexCard()) {
-        Column({ space: 10 }) {
-          WorkbenchIcon({ name: this.page === 'catalog' ? 'search' : 'agent', iconSize: 28 })
-          Text(this.page === 'catalog' ? this.localized($r('app.string.settings_no_matching_model_services_149')) : this.localized($r('app.string.settings_add_your_first_model_service_150'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text(this.page === 'catalog' ? this.localized($r('app.string.settings_try_another_name_or_provider_identifier_151')) : this.localized($r('app.string.settings_configure_an_api_key_or_sign_in_to_chatgpt_to_select_its_models_i_152'))).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+        Column({ space: ComponentMetrics.spaceMd }) {
+          WorkbenchIcon({ name: this.page === 'catalog' ? 'search' : 'agent', iconSize: ComponentMetrics.spaceXl, color: $r('app.color.text_muted') })
+          Text(this.page === 'catalog' ? this.localized($r('app.string.settings_no_matching_model_services_149')) : this.localized($r('app.string.settings_add_your_first_model_service_150'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          Text(this.page === 'catalog' ? this.localized($r('app.string.settings_try_another_name_or_provider_identifier_151')) : this.localized($r('app.string.settings_configure_an_api_key_or_sign_in_to_chatgpt_to_select_its_models_i_152'))).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
           if (this.page === 'list') {
-            Button(this.localized($r('app.string.settings_add_service_153')), { type: ButtonType.Normal }).height(44).padding({ left: 16, right: 16 }).borderRadius(9)
-              .backgroundColor(this.accent).fontColor(this.accentContent).fontSize(13).onClick(() => this.openCatalog())
+            FormAction({ label: this.localized($r('app.string.settings_add_service_153')), icon: 'plus', primary: true, onAction: (): void => this.openCatalog() })
           }
-        }.width('100%').padding({ top: 28, bottom: 28 }).alignItems(HorizontalAlign.Start)
+        }.width('100%').padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
       }
       Column() {
         if (this.showCodexCard()) this.codexRow()
@@ -401,7 +389,7 @@ export struct AgentAccountsPage {
           this.providerRow(profile)
         }, (profile: AgentProviderProfile) => profile.id)
       }.id('agent-provider-list').width('100%').border({ width: { top: this.page === 'catalog' ? 0.5 : 0 }, color: $r('app.color.settings_divider') })
-    }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
   }
   @Builder private authenticationFields() {
     if (this.selected() && this.selected()?.authType !== 'oauth') {
@@ -518,18 +506,17 @@ export struct AgentAccountsPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.page === 'catalog' ? this.localized($r('app.string.settings_add_model_service_183')) : this.page === 'chatgpt' ? 'OpenAI · ChatGPT' : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : this.localized($r('app.string.settings_model_services_52')),
+      PageHeader({ level: this.page === 'list' ? 2 : 3, title: this.page === 'catalog' ? this.localized($r('app.string.settings_add_model_service_183')) : this.page === 'chatgpt' ? 'OpenAI · ChatGPT' : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : this.localized($r('app.string.settings_model_services_52')),
         provider: this.page === 'detail' ? this.provider : this.page === 'chatgpt' ? 'openai' : this.page === 'codex' ? 'openai-codex' : '',
         backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_model_services_52')),
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.editorStatus().busy,
         actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
 
       if ((this.page === 'codex' || this.page === 'chatgpt') && this.error) {
-        Row({ space: 8 }) {
-          Text(this.error).fontSize(12).fontColor($r('app.color.error_color')).layoutWeight(1)
-          Button(this.localized($r('app.string.settings_retry_186')), { type: ButtonType.Normal }).height(44).backgroundColor(Color.Transparent).fontColor(this.accent)
-            .onClick(() => { this.error = ''; this.refreshAccounts(); })
-        }.width('100%').padding({ left: 20, right: 20 })
+        Row({ space: ComponentMetrics.spaceSm }) {
+          Text(this.error).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
+          FormAction({ label: this.localized($r('app.string.settings_retry_186')), quiet: true, onAction: (): void => { this.error = ''; this.refreshAccounts(); } })
+        }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset })
       }
       Row() {
         Scroll(this.page === 'catalog' ? this.catalogScroller : this.listScroller) { this.providerList() }.id('agent-providers-list').width('100%').height('100%')

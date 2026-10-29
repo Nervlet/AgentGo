@@ -2,7 +2,7 @@ import { localized } from '../../../shared/i18n/Localization';
 import { AppBrand } from '../../../shared/components/AppBrand';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { BuildVersions } from '../model/BuildVersions';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
 
 @Component
 export struct AboutPage {
@@ -52,7 +52,8 @@ export struct AboutPage {
 
   build() {
     Column() {
-      SettingsHeader({ title: this.localized($r('app.string.settings_about_agentgo_119')), backVisible: this.rootBackVisible, onBack: this.onClose })
+      PageHeader({ title: this.localized($r('app.string.settings_about_agentgo_119')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose })
       Scroll() {
         Column({ space: ComponentMetrics.spaceXl }) {
           Column({ space: ComponentMetrics.spaceSm }) {

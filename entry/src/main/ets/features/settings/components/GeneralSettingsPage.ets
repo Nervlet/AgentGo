@@ -1,6 +1,6 @@
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
 import { SettingsLanguagePicker } from './SettingsLanguagePicker';
 
 @Component
@@ -13,10 +13,14 @@ export struct GeneralSettingsPage {
     this.appLanguageRevision;
     return localized($r('app.string.settings_general_preferences'));
   }
+  private parentTitle(): string {
+    this.appLanguageRevision;
+    return localized($r('app.string.settings_settings_184'));
+  }
 
   build() {
     Column() {
-      SettingsHeader({ title: this.title(), backVisible: this.rootBackVisible, onBack: this.onClose })
+      PageHeader({ title: this.title(), level: 2, backVisible: this.rootBackVisible, backLabel: this.parentTitle(), onBack: this.onClose })
       Scroll() {
         Column() {
           SettingsLanguagePicker()

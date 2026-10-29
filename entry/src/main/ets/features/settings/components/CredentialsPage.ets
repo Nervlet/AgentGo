@@ -6,8 +6,11 @@ import { FormField } from '../../../shared/components/FormField';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSection } from './SettingsSection';
 import { SettingsSaveBar } from './SettingsSaveBar';
-import { SettingsHeader } from './SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { common } from '@kit.AbilityKit';
+import { LengthMetrics } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
 import { CredentialInfo } from '../../../core/credentials/Credential';
@@ -16,9 +19,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
 import { SshKeyService } from '../../../core/credentials/SshKeyService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { EditorStatus, credentialEditorDirty } from '../../../shared/model/EditorStatus';
-import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
 
 interface CredentialDraft {
   page: string; selectedId: string; name: string; secret: string; passphrase: string; updating: boolean; original?: CredentialInfo;
@@ -50,7 +51,6 @@ export struct CredentialsPage {
   onChanged: () => void = (): void => {};
   onDeleted: (id: string) => void = (_id: string): void => {};
   @State private showCreate: boolean = false;
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   @State private items: CredentialInfo[] = [];
   private loaded: boolean = false;
   private appliedConfigurationRequest: string = '';
@@ -260,11 +260,7 @@ export struct CredentialsPage {
     catch (_) { this.error = this.localized($r('app.string.settings_could_not_copy_public_key_359')); }
   }
   @Builder private action(id: string, label: string, action: () => void, icon: string = '') {
-    Button({ type: ButtonType.Normal }) {
-      if (icon) ActionLabel({ label, icon, textSize: 13, color: id.startsWith('credential-save') ? this.accentContent : $r('app.color.text_primary') })
-      else Text(label).fontSize(13).fontColor(id.startsWith('credential-delete') ? $r('app.color.error_color') : $r('app.color.text_primary'))
-    }.id(id).height(44).width('100%').padding({ left: 8, right: 8 }).borderRadius(8).accessibilityText(label)
-      .backgroundColor(id.startsWith('credential-delete') ? Color.Transparent : $r('app.color.raised_background')).fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(action)
+    FormAction({ actionId: id, label, icon, available: !this.busy, onAction: action })
   }
   @Builder private nameField() {
     FormField({ fieldId: 'credential-name', label: this.localized($r('app.string.settings_name_360')), value: this.name, placeholder: this.localized($r('app.string.settings_for_example_development_machine_key_361')), limit: 80,
@@ -277,10 +273,6 @@ export struct CredentialsPage {
   private connectionCount(id: string): number {
     return this.hosts.filter((host: HostProfile) => host.credentialId === id).length;
   }
-  private createColumns(): number {
-    if (!windowSupportsSplit(this.viewportWidth)) return 1;
-    return this.selectionKind === 'privateKey' ? 2 : this.selectionKind === 'password' ? 1 : 3;
-  }
   @Builder private credentialRow(item: CredentialInfo) {
     SettingsRow({ rowId: 'credential-item-' + item.id, icon: item.kind === 'password' ? 'lock' : 'key', title: item.name,
       description: this.connectionCount(item.id) > 0 ? '' : this.localized($r('app.string.settings_no_linked_connections_363')),
@@ -288,35 +280,35 @@ export struct CredentialsPage {
       onOpen: (): void => this.detail(item) })
   }
   @Builder private list() {
-    Row({ space: 8 }) {
-      WorkbenchIcon({ name: this.unlocked ? 'shield' : 'lock', iconSize: 16, color: $r('app.color.text_secondary') })
-      Text(this.unlocked ? this.localized($r('app.string.settings_credential_management_unlocked_366')) : this.localized($r('app.string.settings_credential_management_locked_367'))).fontSize(12)
-        .fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.unlocked ? this.localized($r('app.string.settings_lock_now_368')) : this.localized($r('app.string.settings_unlock_369')), icon: this.unlocked ? 'lock' : 'key', textSize: 13 })
-      }.id('vault-lock-toggle').height(44).accessibilityText(this.unlocked ? this.localized($r('app.string.settings_lock_credential_management_now_370')) : this.localized($r('app.string.settings_unlock_credential_management_371')))
-        .padding({ left: 8, right: 8 }).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.busy)
-        .onClick(() => { if (CredentialRuntime.vault().isUnlocked()) { CredentialRuntime.vault().lock(); this.unlocked = false; } else this.unlock(); })
+    Row({ space: ComponentMetrics.spaceSm }) {
+      WorkbenchIcon({ name: this.unlocked ? 'shield' : 'lock', iconSize: ComponentMetrics.iconInline, color: $r('app.color.text_secondary') })
+      Text(this.unlocked ? this.localized($r('app.string.settings_credential_management_unlocked_366')) : this.localized($r('app.string.settings_credential_management_locked_367'))).fontSize(ComponentMetrics.typeCaption)
+        .lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+      FormAction({ actionId: 'vault-lock-toggle', quiet: true, icon: this.unlocked ? 'lock' : 'key', available: !this.busy,
+        label: this.unlocked ? this.localized($r('app.string.settings_lock_now_368')) : this.localized($r('app.string.settings_unlock_369')),
+        accessibilityLabel: this.unlocked ? this.localized($r('app.string.settings_lock_credential_management_now_370')) : this.localized($r('app.string.settings_unlock_credential_management_371')),
+        onAction: (): void => { if (CredentialRuntime.vault().isUnlocked()) { CredentialRuntime.vault().lock(); this.unlocked = false; } else this.unlock(); } })
     }.width('100%')
     if (this.showCreate) {
-    GridRow({ columns: this.createColumns(), gutter: 8 }) {
-      if (!this.selectionKind || this.selectionKind === 'privateKey') {
-        GridCol() { this.action('credential-generate', this.localized($r('app.string.settings_generate_key_372')), () => this.open('generate'), 'key') }
-        GridCol() { this.action('credential-import', this.localized($r('app.string.settings_import_private_key_373')), () => this.open('import'), 'upload') }
-      }
-      if (!this.selectionKind || this.selectionKind === 'password') {
-        GridCol() { this.action('credential-add-password', this.localized($r('app.string.settings_add_password_374')), () => this.open('password'), 'plus') }
-      }
-    }.id('credential-create-actions').width('100%')
+      Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap,
+        space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+        if (!this.selectionKind || this.selectionKind === 'privateKey') {
+          this.action('credential-generate', this.localized($r('app.string.settings_generate_key_372')), () => this.open('generate'), 'key')
+          this.action('credential-import', this.localized($r('app.string.settings_import_private_key_373')), () => this.open('import'), 'upload')
+        }
+        if (!this.selectionKind || this.selectionKind === 'password') {
+          this.action('credential-add-password', this.localized($r('app.string.settings_add_password_374')), () => this.open('password'), 'plus')
+        }
+      }.id('credential-create-actions').width('100%')
     }
     Text(this.localized($r('app.string.settings_saved_credentials_375'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-      .width('100%').padding({ top: 4 })
+      .width('100%').padding({ top: ComponentMetrics.spaceXs })
     if (!this.visibleItems().length) {
-      Column({ space: 6 }) {
-        Text(this.localized($r('app.string.settings_save_once_reuse_for_connections_377'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Column({ space: ComponentMetrics.spaceXs }) {
+        Text(this.localized($r('app.string.settings_save_once_reuse_for_connections_377'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Text(this.localized($r('app.string.settings_keys_and_passwords_are_encrypted_on_this_device_and_used_automati_378')))
-          .fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
-      }.id('credentials-empty').width('100%').padding({ top: 24, bottom: 24 }).alignItems(HorizontalAlign.Start)
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+      }.id('credentials-empty').width('100%').padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
     } else {
       Column() {
         ForEach(this.visibleItems(), (item: CredentialInfo) => {
@@ -325,24 +317,24 @@ export struct CredentialsPage {
       }.id('credential-list').width('100%').border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
     }
     Text(this.localized($r('app.string.settings_locking_does_not_affect_existing_connections_after_leaving_the_ap_379')))
-      .fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted'))
+      .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_muted'))
   }
   @Builder private editor() {
     this.nameField()
     if (this.page === 'generate') {
-      Text('Ed25519').fontSize(14).fontColor($r('app.color.text_primary'))
-      Text(this.localized($r('app.string.settings_generate_a_new_ssh_key_on_your_phone_the_private_key_is_encrypted_380'))).fontSize(13).lineHeight(20).fontColor($r('app.color.text_secondary'))
+      Text('Ed25519').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
+      Text(this.localized($r('app.string.settings_generate_a_new_ssh_key_on_your_phone_the_private_key_is_encrypted_380'))).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
     } else if (this.page === 'import') {
       this.action('credential-choose-file', this.localized($r('app.string.settings_choose_private_key_file_381')), () => this.chooseFile(), 'upload')
       TextArea({ text: this.secret, placeholder: this.localized($r('app.string.settings_or_paste_the_complete_openssh_pem_private_key_382')) }).id('credential-private-key').height(136)
-        .fontSize(12).fontFamily('monospace').maxLength(65536).backgroundColor($r('app.color.component_inset'))
+        .fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').maxLength(65536).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
         .fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
-      TextInput({ text: this.passphrase, placeholder: this.localized($r('app.string.settings_private_key_passphrase_if_any_383')) }).id('credential-passphrase').height(44).type(InputType.Password)
-        .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.passphrase = value; })
-      Text(this.localized($r('app.string.settings_supports_ed25519_and_rsa_passphrases_for_encrypted_openssh_keys_a_384'))).fontSize(ComponentMetrics.typeCaption).lineHeight(18).fontColor($r('app.color.text_muted'))
+      TextInput({ text: this.passphrase, placeholder: this.localized($r('app.string.settings_private_key_passphrase_if_any_383')) }).id('credential-passphrase').constraintSize({ minHeight: ComponentMetrics.touchSize }).type(InputType.Password)
+        .borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.passphrase = value; })
+      Text(this.localized($r('app.string.settings_supports_ed25519_and_rsa_passphrases_for_encrypted_openssh_keys_a_384'))).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_muted'))
     } else {
-      TextInput({ text: this.secret, placeholder: this.localized($r('app.string.settings_ssh_login_password_385')) }).id('credential-password').height(44).type(InputType.Password)
-        .maxLength(4096).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
+      TextInput({ text: this.secret, placeholder: this.localized($r('app.string.settings_ssh_login_password_385')) }).id('credential-password').constraintSize({ minHeight: ComponentMetrics.touchSize }).type(InputType.Password)
+        .maxLength(4096).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary')).onChange((value: string) => { this.secret = value; })
     }
     SettingsSaveBar({ actionId: 'credential-save-new', label: this.page === 'generate' ? this.localized($r('app.string.settings_generate_and_save_386')) : this.localized($r('app.string.settings_save_credentials_387')),
       status: this.localized($r('app.string.settings_credentials_are_encrypted_on_this_device_388')), actionEnabled: true, busy: this.busy, onSave: () => this.saveNew() })
@@ -357,63 +349,64 @@ export struct CredentialsPage {
         available: !this.busy, load: (): Promise<string> => this.readSavedCredential(true) })
     }
     if (this.selected()?.kind === 'privateKey') {
-      Text(this.selected()?.algorithm ?? '').fontSize(13).fontColor($r('app.color.text_primary'))
-      Text(this.selected()?.fingerprint ?? '').id('credential-fingerprint').fontSize(12).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary'))
-      Text(this.localized($r('app.string.settings_public_key_391'))).fontSize(12).fontColor($r('app.color.text_secondary'))
+      Text(this.selected()?.algorithm ?? '').fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
+      Text(this.selected()?.fingerprint ?? '').id('credential-fingerprint').fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_secondary'))
+      Text(this.localized($r('app.string.settings_public_key_391'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       Text(this.selected()?.publicKey ?? '').id('credential-public-key').fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
-        .padding(12).width('100%').backgroundColor($r('app.color.component_inset')).borderRadius(8).fontColor($r('app.color.text_primary'))
+        .padding(ComponentMetrics.spaceMd).width('100%').backgroundColor($r('app.color.component_inset')).borderRadius(ComponentMetrics.controlRadius).fontColor($r('app.color.text_primary'))
       this.action('credential-copy-public', this.localized($r('app.string.settings_copy_public_key_392')), () => this.copyPublic(), 'copy')
-      Text(this.localized($r('app.string.settings_add_the_public_key_to_ssh_authorized_keys_on_the_remote_account_t_393'))).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary'))
+      Text(this.localized($r('app.string.settings_add_the_public_key_to_ssh_authorized_keys_on_the_remote_account_t_393'))).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
     }
     if (this.selected()?.kind === 'password' || this.selected()?.encryptedKey) {
       this.action('credential-update-secret', this.selected()?.kind === 'password' ? this.localized($r('app.string.settings_update_saved_password_394')) : this.localized($r('app.string.settings_update_private_key_passphrase_395')), () => { this.updating = !this.updating; this.clearSecrets(); }, 'edit')
       if (this.updating) {
         TextInput({ text: this.selected()?.kind === 'password' ? this.secret : this.passphrase, placeholder: this.localized($r('app.string.settings_enter_the_new_password_or_passphrase_396')) })
-          .id('credential-replacement').height(44).type(InputType.Password).maxLength(4096)
-          .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
+          .id('credential-replacement').constraintSize({ minHeight: ComponentMetrics.touchSize }).type(InputType.Password).maxLength(4096)
+          .borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .onChange((value: string) => { if (this.selected()?.kind === 'password') this.secret = value; else this.passphrase = value; })
       }
     }
     SettingsSaveBar({ actionId: 'credential-save-detail', status: this.editorStatus().dirty ? this.localized($r('app.string.settings_unsaved_changes_397')) : this.localized($r('app.string.settings_saved_225')),
       actionEnabled: this.editorStatus().dirty, busy: this.busy, onSave: () => this.saveDetail() })
     if (this.selectionMode && (!this.selectionKind || this.selected()?.kind === this.selectionKind)) {
-      Button(this.localized($r('app.string.settings_use_this_credential_398')), { type: ButtonType.Normal }).id('credential-use-selected').height(44).width('100%').fontSize(14).borderRadius(8)
-        .backgroundColor($r('app.color.text_primary')).fontColor($r('app.color.app_background'))
-        .enabled(!this.busy && !this.editorStatus().dirty).onClick(() => { const item = this.selected(); if (item) this.onSelected(item); })
-      if (this.editorStatus().dirty) Text(this.localized($r('app.string.settings_save_changes_before_using_this_credential_399'))).fontSize(12).fontColor($r('app.color.text_secondary'))
+      FormAction({ actionId: 'credential-use-selected', label: this.localized($r('app.string.settings_use_this_credential_398')), primary: true,
+        available: !this.busy && !this.editorStatus().dirty, onAction: (): void => { const item = this.selected(); if (item) this.onSelected(item); } })
+      if (this.editorStatus().dirty) Text(this.localized($r('app.string.settings_save_changes_before_using_this_credential_399'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
     }
-    Text(this.localized($r('app.string.settings_references_count'), this.references().length)).fontSize(12).fontColor($r('app.color.text_secondary'))
+    Text(this.localized($r('app.string.settings_references_count'), this.references().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
     ForEach(this.references(), (host: HostProfile) => {
-      Text(host.name + ' · ' + host.username + '@' + host.hostname).fontSize(12).fontColor($r('app.color.text_primary'))
+      Text(host.name + ' · ' + host.username + '@' + host.hostname).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
     }, (host: HostProfile) => host.id)
-    if (!this.references().length) Text(this.localized($r('app.string.settings_not_linked_yet_select_it_in_the_authentication_settings_of_an_ssh_401'))).fontSize(12).fontColor($r('app.color.text_muted'))
-    this.action('credential-delete', this.localized($r('app.string.settings_delete_local_credentials_402')), () => { this.deleting = !this.deleting; }, 'trash')
+    if (!this.references().length) Text(this.localized($r('app.string.settings_not_linked_yet_select_it_in_the_authentication_settings_of_an_ssh_401'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+    FormAction({ actionId: 'credential-delete', label: this.localized($r('app.string.settings_delete_local_credentials_402')), icon: 'trash', quiet: true, destructive: true,
+      available: !this.busy, onAction: (): void => { this.deleting = !this.deleting; } })
     if (this.deleting) {
       Text(this.localized($r('app.string.settings_delete_credential_explanation'), this.references().length))
-        .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color'))
-      this.action('credential-delete-confirm', this.localized($r('app.string.settings_confirm_delete_405')), () => this.remove())
+        .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.warning_color'))
+      FormAction({ actionId: 'credential-delete-confirm', label: this.localized($r('app.string.settings_confirm_delete_405')), destructive: true,
+        available: !this.busy, onAction: (): void => { this.remove(); } })
     }
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.title(), backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_keys_passwords_50')),
+      PageHeader({ title: this.title(), level: this.page === 'list' ? 2 : 3, backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_keys_passwords_50')),
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.busy,
         actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'credential-add',
         onBack: () => this.back(), onAction: () => { this.showCreate = !this.showCreate; } })
 
       Scroll() {
-        Column({ space: 12 }) {
+        Column({ space: ComponentMetrics.spaceMd }) {
           if (this.page === 'list') this.list()
           else if (this.page === 'detail') SettingsSection({ title: this.localized($r('app.string.settings_credential_information_406')), body: () => { this.details(); } })
           else SettingsSection({ title: this.page === 'generate' ? this.localized($r('app.string.settings_generate_new_key_407')) : this.localized($r('app.string.settings_login_credentials_408')), body: () => { this.editor(); } })
           if (this.editorStatus().dirty) {
             Text(this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-            Button(this.localized($r('app.string.settings_discard_draft_174')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent).onClick((): void => this.discardDraft())
+            FormAction({ actionId: 'credential-discard-draft', label: this.localized($r('app.string.settings_discard_draft_174')), quiet: true, onAction: (): void => this.discardDraft() })
           }
-          if (this.busy) LoadingProgress().width(24).height(24)
-          if (this.error) Text(this.error).id('credential-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color'))
-          if (this.notice) Text(this.notice).id('credential-notice').fontSize(12).lineHeight(19).fontColor($r('app.color.success_color'))
-        }.padding({ left: 20, right: 20, bottom: 24 }).width('100%').alignItems(HorizontalAlign.Start).enabled(!this.busy)
+          if (this.busy) LoadingProgress().width(ComponentMetrics.spaceXl).height(ComponentMetrics.spaceXl)
+          if (this.error) FormFeedback({ message: this.error, error: true }).id('credential-error')
+          if (this.notice) FormFeedback({ message: this.notice }).id('credential-notice')
+        }.padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).width('100%').alignItems(HorizontalAlign.Start).enabled(!this.busy)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart)
     }.id('credentials-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }

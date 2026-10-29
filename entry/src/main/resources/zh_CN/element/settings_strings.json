@@ -833,10 +833,6 @@
       "value": "合并完成"
     },
     {
-      "name": "settings_select_device_208",
-      "value": "选择设备"
-    },
-    {
       "name": "settings_local_app_storage_agents_md_209",
       "value": "本机应用存储 / AGENTS.md"
     },
@@ -1319,10 +1315,6 @@
     {
       "name": "settings_global_sessions_on_phone_329",
       "value": "手机全局会话"
-    },
-    {
-      "name": "settings_available_330",
-      "value": "已可用"
     },
     {
       "name": "settings_add_machines_in_ssh_connections_to_authorize_them_here_331",
@@ -2181,10 +2173,6 @@
       "value": "移除此设备上的 MCP 配置，MCP 服务本身与数据保留。"
     },
     {
-      "name": "settings_connect_your_tools_545",
-      "value": "连接你的工具"
-    },
-    {
       "name": "settings_add_an_mcp_service_for_this_device_546",
       "value": "为这台设备添加 MCP 服务。"
     },
@@ -2609,10 +2597,6 @@
       "value": "验证码约 %1$d 分钟后过期"
     },
     {
-      "name": "settings_device_count",
-      "value": "设备：%1$d 台"
-    },
-    {
       "name": "settings_delete_connection_named",
       "value": "删除「%1$s」？"
     },
@@ -2673,28 +2657,12 @@
       "value": "移除截图 %1$s"
     },
     {
-      "name": "settings_linked_connection_count",
-      "value": "关联连接：%1$d 个"
-    },
-    {
-      "name": "settings_credential_count",
-      "value": "凭据：%1$d 项"
-    },
-    {
       "name": "settings_references_count",
       "value": "关联连接 · %1$d"
     },
     {
       "name": "settings_delete_credential_explanation",
       "value": "将删除本机保存的凭据，并解除 %1$d 个连接的绑定。远程机器上的公钥和已连接的终端保持不变。"
-    },
-    {
-      "name": "settings_provider_count",
-      "value": "支持 ChatGPT 登录与 %1$d 家 API Key 服务"
-    },
-    {
-      "name": "settings_configured_count",
-      "value": "已配置 · %1$d"
     },
     {
       "name": "settings_verified_host",

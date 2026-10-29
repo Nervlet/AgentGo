@@ -2,6 +2,8 @@ import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { StatusChip } from '../../../shared/components/StatusChip';
+import { IconButton } from '../../../shared/components/IconButton';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
@@ -206,9 +208,8 @@ export struct CodexAccountPanel {
           Row({ space: ComponentMetrics.spaceSm }) {
             Text(this.login.userCode).id('codex-user-code').fontFamily('monospace').fontSize(26).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
-            Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: ComponentMetrics.iconAction }) }
-              .id('codex-copy-code').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-              .accessibilityText(this.localized($r('app.string.settings_copy_code_318'))).enabled(this.codeAvailable()).onClick(() => this.copyCode())
+            IconButton({ buttonId: 'codex-copy-code', icon: 'copy', label: this.localized($r('app.string.settings_copy_code_318')),
+              available: this.codeAvailable(), onAction: (): void => { this.copyCode(); } })
           }.padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceXs, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
             .borderRadius(ComponentMetrics.controlRadius).width('100%').backgroundColor($r('app.color.component_inset'))
           Text(this.timeRemaining()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
@@ -254,7 +255,8 @@ export struct CodexAccountPanel {
       .enabled(!this.busy).onClick(() => this.toggleHost(host))
   }
   @Builder private accountCard() {
-    FormFeedback({ message: this.localized($r('app.string.settings_signed_in_to_chatgpt_3')) })
+    // The same state chip the Model Services list shows for this account.
+    StatusChip({ label: this.localized($r('app.string.settings_signed_in_to_chatgpt_3')), tone: 'positive' })
     Column({ space: ComponentMetrics.spaceSm }) {
       Text(this.localized($r('app.string.settings_usage_scope_327'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Text(this.localized($r('app.string.settings_select_remote_machines_allowed_to_use_this_account_then_save_328')))
