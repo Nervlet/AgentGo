@@ -56,15 +56,21 @@ export struct LocalLinuxPlugin {
     if (this.snapshot.linux?.state === 'ready') return this.localized($r('app.string.settings_ready_509'));
     return this.snapshot.linux?.installed ? this.localized($r('app.string.settings_environment_installed_510')) : this.localized($r('app.string.settings_awaiting_download_511'));
   }
+  private tone(): string {
+    if (this.error || this.snapshot?.linux?.state === 'error') return 'error';
+    if (!this.snapshot?.config.enabled) return 'neutral';
+    const linux = this.snapshot.linux;
+    return linux?.state === 'ready' || (linux?.activeJobs ?? 0) > 0 || (linux?.installed && linux?.state !== 'paused' && linux?.state !== 'preparing') ? 'positive' : 'neutral';
+  }
   build() {
     Column() {
-    if (!this.detailVisible) SettingsRow({ rowId: 'builtin-plugin-local-linux', pluginId: 'local-linux', title: this.localized($r('app.string.settings_on_device_linux_264')),
-      status: this.status(), tone: this.error ? 'warning' : 'neutral', onOpen: this.onOpen })
+    if (!this.detailVisible) SettingsRow({ rowId: 'builtin-plugin-local-linux', icon: 'terminal', title: this.localized($r('app.string.settings_on_device_linux_264')),
+      status: this.status(), tone: this.tone(), onOpen: this.onOpen })
     else BuiltinPluginDetail({ detailId: 'local-linux-detail', title: this.localized($r('app.string.settings_on_device_linux_264')),
       details: this.localized($r('app.string.settings_the_base_environment_is_about_62_mb_git_python_and_node_are_insta_514')),
       showSwitch: true, switchOn: this.snapshot?.config.enabled ?? true, canToggle: !!this.snapshot && !this.busy,
       toggleId: 'local-linux-enabled', toggleLabel: this.localized($r('app.string.settings_enable_on_device_linux_515')), onToggle: (enabled: boolean): void => { this.toggle(enabled); },
-      status: this.status(),
+      status: this.status(), tone: this.tone(),
       error: this.error || (this.snapshot?.linux?.state === 'error' ? this.snapshot.linux.message : ''),
       actionId: 'local-linux-prepare', actionLabel: !this.snapshot && this.error ? this.localized($r('app.string.settings_retry_186')) : this.snapshot?.linux?.state === 'preparing' ||
         this.snapshot?.linux?.state === 'ready' ? '' : this.snapshot?.linux?.installed ? this.localized($r('app.string.settings_start_environment_516')) : this.localized($r('app.string.settings_prepare_environment_517')),

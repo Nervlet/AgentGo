@@ -282,7 +282,7 @@ export struct CredentialsPage {
   }
   @Builder private credentialRow(item: CredentialInfo) {
     SettingsRow({ rowId: 'credential-item-' + item.id, icon: item.kind === 'password' ? 'lock' : 'key', title: item.name,
-      description: this.connectionCount(item.id) > 0 ? this.localized($r('app.string.settings_linked_connection_count'), this.connectionCount(item.id)) : this.localized($r('app.string.settings_no_linked_connections_363')),
+      description: this.connectionCount(item.id) > 0 ? '' : this.localized($r('app.string.settings_no_linked_connections_363')),
       status: item.kind === 'password' ? this.localized($r('app.string.settings_password_364')) : item.algorithm || this.localized($r('app.string.settings_ssh_key_365')), available: !this.busy,
       onOpen: (): void => this.detail(item) })
   }
@@ -308,10 +308,8 @@ export struct CredentialsPage {
       }
     }.id('credential-create-actions').width('100%')
     }
-    Row() {
-      Text(this.localized($r('app.string.settings_saved_credentials_375'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-      Text(this.localized($r('app.string.settings_credential_count'), this.visibleItems().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-    }.width('100%').padding({ top: 4 })
+    Text(this.localized($r('app.string.settings_saved_credentials_375'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+      .width('100%').padding({ top: 4 })
     if (!this.visibleItems().length) {
       Column({ space: 6 }) {
         Text(this.localized($r('app.string.settings_save_once_reuse_for_connections_377'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))

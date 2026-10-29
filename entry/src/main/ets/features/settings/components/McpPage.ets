@@ -285,24 +285,26 @@ export struct McpPage {
               }
             }
           } else {
-            this.addAction()
+            if (this.loading || this.servers.length > 0 || this.error) this.addAction()
             if (this.loading) {
               Row({ space: ComponentMetrics.spaceSm }) {
                 LoadingProgress().width(20).height(20)
                 Text(this.loadingMessage).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
               }.width('100%')
             } else if (this.servers.length === 0 && !this.error) {
-              Column({ space: ComponentMetrics.spaceSm }) {
-                WorkbenchIcon({ name: 'settings', iconSize: ComponentMetrics.spaceXl, color: $r('app.color.text_muted') })
-                Text(this.localized($r('app.string.settings_connect_your_tools_545'))).fontSize(ComponentMetrics.typeHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-                Text(this.localized($r('app.string.settings_add_an_mcp_service_for_this_device_546'))).fontSize(ComponentMetrics.typeCaption)
-                  .lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
-              }.width('100%').padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceSection }).alignItems(HorizontalAlign.Start)
+              Column({ space: ComponentMetrics.spaceMd }) {
+                WorkbenchIcon({ name: 'server', iconSize: ComponentMetrics.spaceXl, color: $r('app.color.text_muted') })
+                Text(this.localized($r('app.string.settings_add_an_mcp_service_for_this_device_546'))).fontSize(ComponentMetrics.typeBody)
+                  .lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary')).width('100%')
+                FormAction({ actionId: 'mcp-add', label: this.localized($r('app.string.settings_add_service_153')), icon: 'plus', primary: true,
+                  available: !this.busy && this.targetValid, onAction: () => this.open() })
+              }.id('mcp-empty').width('100%').padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceSection }).alignItems(HorizontalAlign.Start)
             } else {
               Column() {
                 ForEach(this.servers, (server: DeviceMcpServer) => {
                   SettingsRow({ rowId: 'mcp-server-' + server.id, icon: 'server', title: server.name,
-                    description: server.transport === 'http' ? 'HTTP' : 'stdio', status: server.enabled ? this.localized($r('app.string.settings_enabled_235')) : this.localized($r('app.string.settings_off_236')), onOpen: () => this.open(server) })
+                    description: server.transport === 'http' ? 'HTTP' : 'stdio', status: server.enabled ? this.localized($r('app.string.settings_enabled_235')) : this.localized($r('app.string.settings_off_236')),
+                    tone: server.enabled ? 'positive' : 'neutral', onOpen: () => this.open(server) })
                 }, (server: DeviceMcpServer) => server.id)
               }.width('100%').border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
             }

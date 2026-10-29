@@ -152,6 +152,14 @@ export struct CuratedPluginsPanel {
     if (!state.installed) return this.localized($r('app.string.settings_not_installed_419'));
     return state.enabled ? this.localized($r('app.string.settings_enabled_235')) : this.localized($r('app.string.settings_disabled_420'));
   }
+  private tone(id: string): string {
+    const state = this.state(id);
+    if (this.readFailure(id)) return this.loading ? 'neutral' : 'error';
+    if (this.actionFailure(id)) return 'error';
+    if (!state || this.pending(state)) return 'neutral';
+    if (state.state === 'interrupted' || state.message) return 'warning';
+    return state.installed && state.enabled ? 'positive' : 'neutral';
+  }
   private action(id: string): string {
     if (this.readFailure(id) || this.actionFailure(id)) return this.localized($r('app.string.settings_retry_186'));
     const state = this.state(id); if (!state || this.pending(state)) return '';
@@ -173,7 +181,7 @@ export struct CuratedPluginsPanel {
         description: id === 'web-access' ? this.localized($r('app.string.settings_search_the_web_and_extract_article_text_422')) : this.localized($r('app.string.settings_interact_with_web_pages_in_a_remote_browser_423')),
         details: (id === 'web-access' ? this.localized($r('app.string.settings_provided_by_nico_bailon_424')) : this.localized($r('app.string.settings_provided_by_browser_use_login_state_is_preserved_per_session_425'))) +
           this.localized($r('app.string.settings_runs_on_the_selected_ssh_machine_and_is_also_available_to_the_pho_426')),
-        status: this.label(id), progress: this.pending(this.state(id)) ? remoteAuthoredMessage(this.state(id)?.message ?? '') : '',
+        status: this.label(id), tone: this.tone(id), progress: this.pending(this.state(id)) ? remoteAuthoredMessage(this.state(id)?.message ?? '') : '',
         showSwitch: this.state(id)?.installed ?? false, switchOn: this.state(id)?.enabled ?? false,
         canToggle: this.canConfigure(id), toggleId: 'curated-toggle-' + id, toggleLabel: this.localized($r('app.string.settings_enable_plugin_on_machine'), id),
         onToggle: (value: boolean): void => { this.configure(id, value); },
@@ -204,8 +212,8 @@ export struct CuratedPluginsPanel {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private row(id: string) {
-    SettingsRow({ rowId: 'curated-plugin-' + id, pluginId: id, title: id === 'web-access' ? 'Web Access' : 'Browser Use',
-      status: this.label(id), tone: this.errorMessage(id) ? 'warning' : 'neutral', available: !this.working, onOpen: (): void => this.onOpen(id) })
+    SettingsRow({ rowId: 'curated-plugin-' + id, icon: id === 'web-access' ? 'search' : 'layout', title: id === 'web-access' ? 'Web Access' : 'Browser Use',
+      status: this.label(id), tone: this.tone(id), available: !this.working, onOpen: (): void => this.onOpen(id) })
   }
   build() {
     Column() {

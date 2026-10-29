@@ -2,8 +2,12 @@ import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
 import { PluginIcon } from '../../../shared/components/PluginIcon';
+import { StatusChip } from '../../../shared/components/StatusChip';
 
-/** A settings destination: one name, one supporting line, and a compact state. */
+/**
+ * A settings destination: one name, one supporting line, and a compact state.
+ * A `tone` (positive, neutral, warning, error) renders `status` as a state chip; without one it stays plain text.
+ */
 @Component
 export struct SettingsRow {
   @Prop rowId: string = '';
@@ -13,7 +17,7 @@ export struct SettingsRow {
   @Prop provider: string = '';
   @Prop pluginId: string = '';
   @Prop status: string = '';
-  @Prop tone: string = 'neutral';
+  @Prop tone: string = '';
   @Prop available: boolean = true;
   onOpen: () => void = (): void => {};
 
@@ -33,8 +37,11 @@ export struct SettingsRow {
           if (this.description) Text(this.description).fontSize(M.typeCaption).lineHeight(M.lineCaption)
             .fontColor($r('app.color.text_secondary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        if (this.status) Text(this.status).fontSize(M.typeCaption).lineHeight(M.lineCaption)
-          .fontColor(this.tone === 'error' || this.tone === 'warning' ? $r('app.color.warning_color') : $r('app.color.text_secondary'))
+        if (this.status && this.tone) {
+          Row() { StatusChip({ label: this.status, tone: this.tone }) }
+            .constraintSize({ maxWidth: '40%' }).flexShrink(0).justifyContent(FlexAlign.End)
+        } else if (this.status) Text(this.status).fontSize(M.typeCaption).lineHeight(M.lineCaption)
+          .fontColor($r('app.color.text_secondary'))
           .constraintSize({ maxWidth: '26%' }).maxLines(2).textAlign(TextAlign.End).textOverflow({ overflow: TextOverflow.Ellipsis })
         WorkbenchIcon({ name: 'chevron-right', iconSize: M.iconInline, color: $r('app.color.text_muted') })
       }.width('100%').padding({ top: M.spaceLg, bottom: M.spaceLg })

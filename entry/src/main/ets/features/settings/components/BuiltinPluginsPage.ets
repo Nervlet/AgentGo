@@ -210,7 +210,7 @@ export struct BuiltinPluginsPage {
   private catalogTone(): string {
     const snapshot = this.catalogSnapshot('network-proxy', this.targetId);
     if (this.catalogFailed('network-proxy', this.targetId) || snapshot?.status.state === 'error') return 'warning';
-    return snapshot?.config.enabled ? 'success' : 'neutral';
+    return snapshot?.config.enabled && this.targetExists() ? 'positive' : 'neutral';
   }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.removed !== true); }
   private targetExists(): boolean {
@@ -565,7 +565,7 @@ export struct BuiltinPluginsPage {
       .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
   @Builder private networkPluginRow() {
-    SettingsRow({ pluginId: 'network-proxy', rowId: 'proxy-open-config', title: this.localized($r('app.string.settings_network_acceleration_263')),
+    SettingsRow({ icon: 'globe', rowId: 'proxy-open-config', title: this.localized($r('app.string.settings_network_acceleration_263')),
       description: this.targetId === 'local' ? this.localized($r('app.string.settings_model_requests_and_resource_downloads_271')) : this.localized($r('app.string.settings_agent_requests_on_the_selected_device_272')), status: this.catalogStatus(), tone: this.catalogTone(),
       available: !this.editorStatus().busy, onOpen: () => this.onOpenNetwork() })
   }

@@ -159,6 +159,10 @@ export struct AgentAccountsPage {
     const account = this.configured(provider);
     return account ? (account.validation === 'failed' ? this.localized($r('app.string.settings_verification_failed_128')) : this.localized($r('app.string.settings_configured_129'))) : this.localized($r('app.string.settings_not_configured_130'));
   }
+  private providerTone(provider: string): string {
+    const account = this.configured(provider);
+    return account ? (account.validation === 'failed' ? 'error' : 'positive') : 'neutral';
+  }
   private selected(): AgentAccountInfo | undefined { return this.items.find((item: AgentAccountInfo) => item.id === this.selectedId); }
   private input(): AgentAccountInput {
     return { id: this.selectedId, provider: this.provider, baseUrl: this.baseUrl, config: copyAgentProviderConfig(this.config) };
@@ -360,12 +364,13 @@ export struct AgentAccountsPage {
   @Builder private providerRow(profile: AgentProviderProfile) {
     SettingsRow({ rowId: 'agent-provider-' + profile.id, provider: profile.id, title: this.providerLabel(profile.id),
       description: profile.id === 'openai' ? this.configured(profile.id)?.authType === 'oauth' ? this.localized($r('app.string.settings_chatgpt_account_143')) : 'API Key / ChatGPT' : 'API Key',
-      status: this.providerStatus(profile.id), tone: this.configured(profile.id)?.validation === 'failed' ? 'warning' : 'neutral',
+      status: this.providerStatus(profile.id), tone: this.providerTone(profile.id),
       available: this.loaded && !this.busy, onOpen: (): void => this.tryLeave(0, profile.id) })
   }
   @Builder private codexRow() {
     SettingsRow({ rowId: 'agent-provider-openai-codex', provider: 'openai-codex', title: 'OpenAI Codex',
-      description: this.localized($r('app.string.settings_chatgpt_account_143')), status: this.codexStatus(), available: this.loaded && !this.busy,
+      description: this.localized($r('app.string.settings_chatgpt_account_143')), status: this.codexStatus(),
+      tone: this.configured('openai-codex') ? 'positive' : 'neutral', available: this.loaded && !this.busy,
       onOpen: (): void => this.tryLeave(0, 'openai-codex') })
   }
   @Builder private providerList() {
@@ -374,9 +379,6 @@ export struct AgentAccountsPage {
         TextInput({ text: this.search, placeholder: this.localized($r('app.string.settings_search_by_name_such_as_deepseek_or_openai_144')) }).id('agent-provider-search').height(44).maxLength(100).fontSize(13)
           .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).borderRadius(10)
           .onChange((value: string) => { this.search = value; })
-        Text(this.localized($r('app.string.settings_provider_count'), agentProviderProfiles().filter((profile: AgentProviderProfile) => profile.id !== 'openai-codex').length)).fontSize(12).fontColor($r('app.color.text_muted'))
-      } else if (this.items.length > 0) {
-        Text(this.localized($r('app.string.settings_configured_count'), this.items.length)).fontSize(12).fontColor($r('app.color.text_secondary'))
       }
       if (this.error) {
         Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
@@ -398,7 +400,7 @@ export struct AgentAccountsPage {
         ForEach(this.displayedProfiles(), (profile: AgentProviderProfile) => {
           this.providerRow(profile)
         }, (profile: AgentProviderProfile) => profile.id)
-      }.id('agent-provider-list').width('100%').border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
+      }.id('agent-provider-list').width('100%').border({ width: { top: this.page === 'catalog' ? 0.5 : 0 }, color: $r('app.color.settings_divider') })
     }.width('100%').padding({ left: 20, right: 20, bottom: 24 }).alignItems(HorizontalAlign.Start)
   }
   @Builder private authenticationFields() {
