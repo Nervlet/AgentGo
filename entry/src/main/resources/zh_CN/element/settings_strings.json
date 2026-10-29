@@ -3827,6 +3827,14 @@
     {
       "name": "settings_diagnostics_cancel",
       "value": "取消"
+    },
+    {
+      "name": "settings_purchase_plan_action",
+      "value": "%1$s%2$s · %3$s"
+    },
+    {
+      "name": "settings_continue_with_chatgpt",
+      "value": "使用 ChatGPT 继续"
     }
   ]
 }

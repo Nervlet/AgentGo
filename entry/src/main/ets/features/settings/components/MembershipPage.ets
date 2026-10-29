@@ -113,7 +113,7 @@ export struct MembershipPage {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Column({ space: M.spaceXs }) {
           Text(this.planLabel(plan.id).price).fontSize(M.typeHeading).fontColor($r('app.color.text_primary'))
-          Text(this.planLabel(plan.id).period).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+          Text(this.planLabel(plan.id).period).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
         }.alignItems(HorizontalAlign.End)
       }.width('100%').padding({ top: M.spaceLg, bottom: M.spaceLg })
     }.width('100%').padding(0).backgroundColor(Color.Transparent).constraintSize({ minHeight: M.touchSize })
@@ -156,7 +156,7 @@ export struct MembershipPage {
       Scroll(this.scroller) {
         Column({ space: M.spaceLg }) {
           this.account()
-          Text(this.localized($r('app.string.settings_membership_plans_586'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
+          Text(this.localized($r('app.string.settings_membership_plans_586'))).fontSize(M.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).width('100%')
           this.caption(this.localized($r('app.string.settings_all_plans_include_the_same_agentgo_features_model_api_usage_is_bi_587')))
           Column() {
             ForEach(this.plans(), (plan: MembershipPlan) => {
@@ -173,11 +173,11 @@ export struct MembershipPage {
           }
           if (this.view.configured) {
             Button(this.view.busy ? this.view.action : (!this.view.purchaseConfigured ? this.localized($r('app.string.settings_purchase_setup_incomplete_590')) :
-              (MembershipRuntime.settings().sandboxOnly ? this.localized($r('app.string.settings_test_591')) : this.localized($r('app.string.settings_subscribe_592'))) + this.selectedPlan().name + ' · ' + this.selectedPlan().price),
+              this.localized($r('app.string.settings_purchase_plan_action'), MembershipRuntime.settings().sandboxOnly ? this.localized($r('app.string.settings_test_591')) : this.localized($r('app.string.settings_subscribe_592')), this.selectedPlan().name, this.selectedPlan().price)),
               { type: ButtonType.Normal }).id('membership-purchase').width('100%').constraintSize({ minHeight: M.touchSize })
               .borderRadius(M.controlRadius).backgroundColor(this.canBuy() ? this.accentColor : $r('app.color.component_inset'))
-              .fontColor(this.canBuy() ? $r('app.color.accent_content') : $r('app.color.text_muted')).fontSize(M.typeBody)
-              .enabled(this.canBuy()).onClick(() => { MembershipRuntime.manager().purchase(this.selected); })
+              .fontColor(this.canBuy() ? $r('app.color.accent_content') : $r('app.color.text_secondary')).fontSize(M.typeBody).fontWeight(FontWeight.Medium)
+              .opacity(1).enabled(this.canBuy()).onClick(() => { MembershipRuntime.manager().purchase(this.selected); })
           }
           if (this.view.busy) this.caption(this.view.action + '…')
           if (this.view.error) Text(this.view.error).fontSize(M.typeBody).lineHeight(M.lineBody).fontColor($r('app.color.error_color')).width('100%')

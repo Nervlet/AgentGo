@@ -1,4 +1,5 @@
 import { localized } from '../../../shared/i18n/Localization';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 @Component
 export struct SettingsSaveBar {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
@@ -16,11 +17,15 @@ export struct SettingsSaveBar {
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   build() {
-    Row({ space: 12 }) {
-      Text(this.status).fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+    Row({ space: ComponentMetrics.spaceMd }) {
+      Text(this.status).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
       Button(this.busy ? this.localized($r('app.string.settings_saving_613')) : (this.label || this.localized($r('app.string.settings_save_changes_223'))), { type: ButtonType.Normal }).id(this.actionId)
-        .constraintSize({ minHeight: 44, maxWidth: '55%' }).padding({ left: 18, right: 18, top: 8, bottom: 8 }).borderRadius(10).fontSize(13).fontWeight(FontWeight.Medium)
-        .backgroundColor(this.accent).fontColor(this.accentContent).enabled(this.actionEnabled && !this.busy).onClick(this.onSave)
-    }.width('100%').padding({ top: 20, bottom: 4 })
+        .constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: '55%' })
+        .padding({ left: ComponentMetrics.spaceLg, right: ComponentMetrics.spaceLg, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+        .borderRadius(ComponentMetrics.controlRadius).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium)
+        .backgroundColor(this.actionEnabled || this.busy ? this.accent : $r('app.color.component_inset'))
+        .fontColor(this.actionEnabled || this.busy ? this.accentContent : $r('app.color.text_secondary'))
+        .opacity(1).enabled(this.actionEnabled && !this.busy).onClick(this.onSave)
+    }.width('100%').padding({ top: ComponentMetrics.spaceLg, bottom: ComponentMetrics.spaceXs })
   }
 }

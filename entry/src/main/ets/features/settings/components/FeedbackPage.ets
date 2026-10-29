@@ -228,7 +228,7 @@ export struct FeedbackPage {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 5 }) {
         WorkbenchIcon({ name: icon, iconSize: 16, color: this.kind === kind ? this.accent : $r('app.color.text_secondary') })
-        Text(title).fontSize(12).maxLines(2).layoutWeight(1).textAlign(TextAlign.Center).fontColor(this.kind === kind ? this.accent : $r('app.color.text_primary'))
+        Text(title).fontSize(M.typeCaption).maxLines(2).layoutWeight(1).textAlign(TextAlign.Center).fontColor(this.kind === kind ? this.accent : $r('app.color.text_primary'))
       }.width('100%').padding({ left: 8, right: 8 }).justifyContent(FlexAlign.Center)
     }.id('feedback-kind-' + kind).constraintSize({ minHeight: M.touchSize }).layoutWeight(1)
       .padding({ top: M.spaceSm, bottom: M.spaceSm }).borderRadius(9)
@@ -243,15 +243,15 @@ export struct FeedbackPage {
         Column({ space: 16 }) {
           this.automaticDiagnosticsSection()
           Column({ space: 14 }) {
-            Text(this.localized($r('app.string.settings_feedback_type_456'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            Text(this.localized($r('app.string.settings_feedback_type_456'))).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
             Row({ space: 8 }) { this.kindOption('issue', this.localized($r('app.string.settings_issue_457')), 'bug'); this.kindOption('feature', this.localized($r('app.string.settings_feature_suggestion_12')), 'plus'); this.kindOption('experience', this.localized($r('app.string.settings_user_experience_13')), 'chat') }.width('100%')
             Row({ space: M.spaceSm }) { this.kindOption('complaint', this.localized($r('app.string.settings_report_a_complaint_9')), 'chat'); this.kindOption('privacy', this.localized($r('app.string.settings_personal_information_458')), 'lock'); this.kindOption('security', this.localized($r('app.string.settings_security_issue_11')), 'shield') }.width('100%')
             Row() {
-              Text(this.localized($r('app.string.settings_description_459'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+              Text(this.localized($r('app.string.settings_description_459'))).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
               Text(this.message.length + ' / 2000').fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
             }.width('100%')
             TextArea({ text: this.message, placeholder: this.localized($r('app.string.settings_what_happened_what_would_you_like_improved_for_issues_include_the_460')) })
-              .id('feedback-message').width('100%').height(176).fontSize(14).maxLength(2000)
+              .id('feedback-message').width('100%').height(176).fontSize(M.typeBody).maxLength(2000)
               .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(10)
               .onChange((value: string) => { this.message = value; this.changed(); })
             Text(this.localized($r('app.string.settings_include_steps_and_expected_results_do_not_include_passwords_priva_461')))
@@ -279,13 +279,13 @@ export struct FeedbackPage {
               }
             }.width('100%').alignItems(HorizontalAlign.Start)
             Row() {
-              Text(this.localized($r('app.string.settings_screenshots_470'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+              Text(this.localized($r('app.string.settings_screenshots_470'))).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
               Text(this.localized($r('app.string.settings_optional_up_to_3_5_mb_each_471'))).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
             }.width('100%')
             ForEach(this.images, (image: FeedbackImage) => {
               Row({ space: 10 }) {
                 Image(this.imageSource(image)).width(48).height(48).borderRadius(7).objectFit(ImageFit.Cover)
-                Text(image.name).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+                Text(image.name).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
                 Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 18 }) }
                   .width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.settings_remove_screenshot_named'), image.name))
                   .enabled(!this.busy).onClick(() => this.removeImage(image))
@@ -293,26 +293,26 @@ export struct FeedbackPage {
             }, (image: FeedbackImage) => image.id)
             if (this.images.length < 3) {
               Button({ type: ButtonType.Normal }) {
-                Row({ space: 8 }) { WorkbenchIcon({ name: 'plus', iconSize: 18 }); Text(this.busy ? this.localized($r('app.string.settings_adding_473')) : this.localized($r('app.string.settings_add_screenshot_474'))).fontSize(13).fontColor($r('app.color.text_secondary')) }
+                Row({ space: 8 }) { WorkbenchIcon({ name: 'plus', iconSize: 18 }); Text(this.busy ? this.localized($r('app.string.settings_adding_473')) : this.localized($r('app.string.settings_add_screenshot_474'))).fontSize(M.typeBody).fontColor($r('app.color.text_secondary')) }
               }.id('feedback-add-image').width('100%').height(52).borderRadius(10).backgroundColor(Color.Transparent)
                 .border({ width: 1, radius: 10, color: $r('app.color.divider_color'), style: BorderStyle.Dashed }).enabled(!this.busy).onClick(() => this.addImages())
             }
-            Text(this.localized($r('app.string.settings_contact_details_optional_475'))).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            TextInput({ text: this.contact, placeholder: this.localized($r('app.string.settings_email_or_other_contact_details_476')) }).id('feedback-contact').height(44).maxLength(120).fontSize(14)
+            Text(this.localized($r('app.string.settings_contact_details_optional_475'))).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            TextInput({ text: this.contact, placeholder: this.localized($r('app.string.settings_email_or_other_contact_details_476')) }).id('feedback-contact').height(44).maxLength(120).fontSize(M.typeBody)
               .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
               .onChange((value: string) => { this.contact = value; this.changed(); })
           }.width('100%').padding({ bottom: M.spaceLg }).alignItems(HorizontalAlign.Start).enabled(this.loaded && !this.sending)
           if (this.error) {
-            Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
+            Text(this.error).fontSize(M.typeCaption).fontColor($r('app.color.error_color'))
             if (!this.loaded) Button(this.localized($r('app.string.settings_reload_148'))).height(44).onClick(() => this.load())
           }
           Row({ space: 8 }) {
             WorkbenchIcon({ name: this.error ? 'refresh' : this.pending ? 'history' : 'check', iconSize: 16, color: $r('app.color.text_muted') })
             Text(!this.loaded ? this.localized($r('app.string.settings_cannot_read_the_draft_right_now_477')) : this.pending ? this.error ? this.localized($r('app.string.settings_draft_not_saved_478')) : this.localized($r('app.string.settings_saving_draft_479')) : this.savedAt > 0 ? this.localized($r('app.string.settings_draft_saved_automatically_on_this_device_480')) : this.localized($r('app.string.settings_your_draft_is_saved_automatically_as_you_type_481')))
-              .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+              .fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
             if (this.pending && this.error && this.loaded) Button(this.localized($r('app.string.settings_retry_save_482')), { type: ButtonType.Normal }).id('feedback-save').height(44)
               .padding({ left: 12, right: 12 }).borderRadius(10).backgroundColor($r('app.color.raised_background'))
-              .fontColor(this.accent).fontSize(13).onClick(() => this.flush(true))
+              .fontColor(this.accent).fontSize(M.typeBody).onClick(() => this.flush(true))
           }.width('100%').constraintSize({ minHeight: 44 })
           Column({ space: M.spaceSm }) {
             Text(this.localized($r('app.string.settings_recipient_email_483'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))

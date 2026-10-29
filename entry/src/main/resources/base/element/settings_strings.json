@@ -3827,6 +3827,14 @@
     {
       "name": "settings_diagnostics_cancel",
       "value": "Cancel"
+    },
+    {
+      "name": "settings_purchase_plan_action",
+      "value": "%1$s %2$s · %3$s"
+    },
+    {
+      "name": "settings_continue_with_chatgpt",
+      "value": "Continue with ChatGPT"
     }
   ]
 }

@@ -189,7 +189,7 @@ export struct CodexAccountPanel {
         if (this.accounts.some((item: AgentAccountInfo) => item.provider === 'openai' && item.authType !== 'oauth'))
           Text(this.localized($r('app.string.settings_after_sign_in_this_openai_service_will_use_chatgpt_authorization_316')))
             .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-        this.action('Continue with ChatGPT', 'link', 'chatgpt-begin-login', () => { this.beginLogin(); }, true)
+        this.action(this.localized($r('app.string.settings_continue_with_chatgpt')), 'link', 'chatgpt-begin-login', () => { this.beginLogin(); }, true)
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -232,6 +232,13 @@ export struct CodexAccountPanel {
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
+  @Builder private scopeCheck(checked: boolean, fixed: boolean = false) {
+    Row() {
+      if (checked) WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
+    }.width(22).height(22).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.spaceXs)
+      .border({ width: 1, color: checked ? this.accent : $r('app.color.component_border') })
+      .backgroundColor(checked ? this.accent : Color.Transparent).opacity(fixed ? 0.4 : 1)
+  }
   @Builder private hostRow(host: HostProfile) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: ComponentMetrics.spaceMd }) {
@@ -240,11 +247,7 @@ export struct CodexAccountPanel {
           Text(host.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(host.username + '@' + host.hostname).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        Row() {
-          if (this.selectedHosts.includes(host.id)) WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
-        }.width(22).height(22).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.spaceXs)
-          .border({ width: 1, color: this.selectedHosts.includes(host.id) ? this.accent : $r('app.color.component_border') })
-          .backgroundColor(this.selectedHosts.includes(host.id) ? this.accent : Color.Transparent)
+        this.scopeCheck(this.selectedHosts.includes(host.id))
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight }).padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
     }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? this.localized($r('app.string.settings_selected_325')) : this.localized($r('app.string.settings_not_selected_326'))))
@@ -261,8 +264,10 @@ export struct CodexAccountPanel {
         Row({ space: ComponentMetrics.spaceMd }) {
           WorkbenchIcon({ name: 'phone', iconSize: ComponentMetrics.iconAction })
           Text(this.localized($r('app.string.settings_global_sessions_on_phone_329'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          Text(this.localized($r('app.string.settings_available_330'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-        }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight })
+          this.scopeCheck(true, true)
+        }.id('codex-host-phone').width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight })
+          .padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
+          .accessibilityGroup(true).accessibilityText(this.localized($r('app.string.settings_global_sessions_on_phone_329')) + this.localized($r('app.string.settings_selected_325')))
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))
         ForEach(this.availableHosts(), (host: HostProfile) => { this.hostRow(host) }, (host: HostProfile) => host.id)
       }.width('100%')
@@ -274,7 +279,7 @@ export struct CodexAccountPanel {
     if (this.externalChanged) {
       FormFeedback({ error: true, message: this.localized($r('app.string.settings_authorization_changed_elsewhere_your_selection_is_preserved_reloa_332')) })
       this.action(this.localized($r('app.string.settings_reload_authorization_333')), 'refresh', 'codex-reload-hosts', () => this.discardChanges())
-    } else {
+    } else if (this.dirty() || (this.busy && !this.loggingOut)) {
       FormAction({ actionId: 'codex-save-hosts', label: this.busy && !this.loggingOut ? this.localized($r('app.string.settings_saving_169')) : this.localized($r('app.string.settings_save_usage_scope_334')), primary: true,
         available: this.dirty() && !this.externalChanged && !this.busy,
         busy: this.busy && !this.loggingOut, onAction: (): void => { this.saveHosts(); } })
@@ -291,19 +296,22 @@ export struct CodexAccountPanel {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private logoutActions() {
-    FormAction({ label: this.localized($r('app.string.settings_sign_out_of_chatgpt_337')), actionId: 'codex-logout', quiet: true, destructive: true,
-      available: !this.busy, onAction: (): void => { this.loggingOut = !this.loggingOut; } })
-    if (this.loggingOut) {
-      Column({ space: ComponentMetrics.spaceSm }) {
-        Text(this.localized($r('app.string.settings_remove_this_authorization_from_agentgo_remote_tasks_already_start_338')))
-          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
-        Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
-          this.action(this.localized($r('app.string.settings_cancel_180')), '', 'codex-keep-account', () => { this.loggingOut = false; })
-          FormAction({ label: this.busy ? this.localized($r('app.string.settings_signing_out_339')) : this.localized($r('app.string.settings_confirm_sign_out_340')), actionId: 'codex-confirm-logout', destructive: true,
-            available: !this.busy, busy: this.busy, onAction: (): void => { this.logout(); } })
-        }
-      }.width('100%').alignItems(HorizontalAlign.Start)
-    }
+    Column({ space: ComponentMetrics.spaceMd }) {
+      FormAction({ label: this.localized($r('app.string.settings_sign_out_of_chatgpt_337')), actionId: 'codex-logout', destructive: true,
+        available: !this.busy, onAction: (): void => { this.loggingOut = !this.loggingOut; } })
+      if (this.loggingOut) {
+        Column({ space: ComponentMetrics.spaceSm }) {
+          Text(this.localized($r('app.string.settings_remove_this_authorization_from_agentgo_remote_tasks_already_start_338')))
+            .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+          Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {
+            this.action(this.localized($r('app.string.settings_cancel_180')), '', 'codex-keep-account', () => { this.loggingOut = false; })
+            FormAction({ label: this.busy ? this.localized($r('app.string.settings_signing_out_339')) : this.localized($r('app.string.settings_confirm_sign_out_340')), actionId: 'codex-confirm-logout', destructive: true,
+              available: !this.busy, busy: this.busy, onAction: (): void => { this.logout(); } })
+          }
+        }.width('100%').alignItems(HorizontalAlign.Start)
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: ComponentMetrics.spaceLg })
+      .border({ width: { top: 0.5 }, color: $r('app.color.component_border') })
   }
   build() {
     Scroll(this.scroller) {

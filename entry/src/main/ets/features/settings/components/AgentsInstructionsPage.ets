@@ -245,31 +245,31 @@ export struct AgentsInstructionsPage {
   @Builder private noticeArea() {
     if (this.busy) {
       Row({ space: 8 }) { LoadingProgress().width(18).height(18).color(this.accent)
-        Text(this.action === 'save' ? this.localized($r('app.string.settings_saving_agents_md_198')) : this.localized($r('app.string.settings_reading_agents_md_199'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+        Text(this.action === 'save' ? this.localized($r('app.string.settings_saving_agents_md_198')) : this.localized($r('app.string.settings_reading_agents_md_199'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
         if (this.action === 'read') Button(this.localized($r('app.string.settings_cancel_reading_200')), { type: ButtonType.Normal }).id('instructions-cancel-read')
-          .height(44).padding({ left: 10, right: 10 }).fontSize(12).borderRadius(8)
+          .height(44).padding({ left: 10, right: 10 }).fontSize(M.typeBody).borderRadius(8)
           .backgroundColor(Color.Transparent).fontColor(this.accent).onClick(() => this.stopReading())
       }.width('100%')
     }
-    if (this.error) Text(this.error).id('instructions-error').fontSize(12).lineHeight(19).fontColor($r('app.color.error_color')).width('100%')
+    if (this.error) Text(this.error).id('instructions-error').fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.error_color')).width('100%')
     if (this.changedOutside && !this.comparisonReady && !this.notice && !this.error) Text(this.localized($r('app.string.settings_the_file_changed_reload_to_merge_your_draft_will_be_preserved_201')))
-      .fontSize(12).lineHeight(19).fontColor($r('app.color.warning_color')).width('100%')
-    if (this.notice) Text(this.notice).id('instructions-notice').fontSize(12).lineHeight(19).fontColor(this.changedOutside ? $r('app.color.warning_color') : $r('app.color.text_secondary')).width('100%')
+      .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.warning_color')).width('100%')
+    if (this.notice) Text(this.notice).id('instructions-notice').fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor(this.changedOutside ? $r('app.color.warning_color') : $r('app.color.text_secondary')).width('100%')
   }
   @Builder private comparisonView() {
     Column({ space: 8 }) {
       Row({ space: 6 }) {
         WorkbenchIcon({ name: 'diff', iconSize: 16, color: this.accent })
-        Text(this.comparison.exists ? this.localized($r('app.string.settings_latest_content_read_only_202')) : this.localized($r('app.string.settings_file_deleted_203'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+        Text(this.comparison.exists ? this.localized($r('app.string.settings_latest_content_read_only_202')) : this.localized($r('app.string.settings_file_deleted_203'))).fontSize(M.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       }.width('100%')
-      Scroll() { Text(this.comparison.content || this.localized($r('app.string.settings_empty_file_204'))).fontSize(12).lineHeight(19).fontFamily('monospace')
+      Scroll() { Text(this.comparison.content || this.localized($r('app.string.settings_empty_file_204'))).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontFamily('monospace')
         .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice).width('100%')
       }.height(150).width('100%').align(Alignment.TopStart).padding(10).borderRadius(8).backgroundColor($r('app.color.raised_background'))
-      Text(this.localized($r('app.string.settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205'))).fontSize(M.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
+      Text(this.localized($r('app.string.settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205'))).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_muted'))
       Row({ space: 8 }) {
-        Button(this.localized($r('app.string.settings_use_latest_content_206')), { type: ButtonType.Normal }).id('instructions-use-remote').height(44).layoutWeight(1).fontSize(12).borderRadius(8)
+        Button(this.localized($r('app.string.settings_use_latest_content_206')), { type: ButtonType.Normal }).id('instructions-use-remote').height(44).layoutWeight(1).fontSize(M.typeBody).borderRadius(8)
           .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).onClick(() => this.acceptRemote())
-        Button(this.localized($r('app.string.settings_merge_complete_207')), { type: ButtonType.Normal }).id('instructions-merge-done').height(44).layoutWeight(1).fontSize(12).borderRadius(8)
+        Button(this.localized($r('app.string.settings_merge_complete_207')), { type: ButtonType.Normal }).id('instructions-merge-done').height(44).layoutWeight(1).fontSize(M.typeBody).borderRadius(8)
           .backgroundColor(this.accentBackground).fontColor(this.accent).onClick(() => this.mergeCompleted())
       }.width('100%')
     }.width('100%').padding(12).borderRadius(10).border({ width: 1, color: $r('app.color.divider_color') }).alignItems(HorizontalAlign.Start)
