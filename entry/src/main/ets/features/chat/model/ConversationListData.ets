@@ -153,9 +153,13 @@ export class ConversationListData implements IDataSource {
         }
       }
     };
+    // Tool work opens with the agent header, so it reads as part of the reply that follows it.
+    let turnHeader = false;
     messages.forEach((message: ChatMessageState) => {
       if (message.kind === 'process') {
-        if (message.items.length > 0 || message.running) add(message.id + ':process', 'process', message);
+        const visible = message.items.length > 0 || message.running;
+        if (!turnHeader && (visible || message.changeCount > 0)) { add(message.id + ':header', 'header', message); turnHeader = true; }
+        if (visible) add(message.id + ':process', 'process', message);
         if (message.expanded) message.items.forEach((content: ChatContentBlockState) => addContent(message, content, true));
         if (message.changeCount > 0) {
           add(message.id + ':files', 'changedFiles', message);
@@ -168,11 +172,13 @@ export class ConversationListData implements IDataSource {
           }
         }
       } else if (message.role !== 'assistant') {
+        turnHeader = false;
         add(message.id + ':message', 'message', message);
         message.blocks.filter((content: ChatContentBlockState) => !!content.detailRef && content.type !== 'image')
           .forEach((content: ChatContentBlockState) => addContent(message, content, false));
       } else if (message.blocks.length > 0 || message.error || message.status === 'interrupted') {
-        add(message.id + ':header', 'header', message);
+        if (!turnHeader) add(message.id + ':header', 'header', message);
+        turnHeader = false;
         message.blocks.forEach((content: ChatContentBlockState) => addContent(message, content, false));
         if (message.error) add(message.id + ':error', 'error', message, undefined, undefined, false, message.error);
         else if (message.status === 'interrupted' && message.id !== recoveryMessageId)

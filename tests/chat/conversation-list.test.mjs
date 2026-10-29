@@ -116,16 +116,16 @@ test('process disclosure inserts and removes only its rows, retaining following 
     items: [{ id: 'think', block: { type: 'thinking', text: 'First\n\nSecond' } },
       { id: 'tool', block: { type: 'toolCall', toolName: 'read', input: 'README', output: 'Result', status: 'completed' } }] });
   const reply = message('reply', 'Finished');
-  h.data.update('task', [process, reply]); const replyRow = h.data.getData(1);
+  h.data.update('task', [process, reply]); const replyRow = h.data.getData(2);
   process.expanded = true; h.changes.length = 0; h.data.update('task', [process, reply]);
-  assert.deepEqual(h.changes, [{ type: 'add', index: 1, count: 2 }]);
+  assert.deepEqual(h.changes, [{ type: 'add', index: 2, count: 2 }]);
   process.items[0].expanded = true; h.data.update('task', [process, reply]);
   assert.equal(rows(h.data).filter(row => row.kind === 'markdown').length, 3);
   process.items[1].expanded = true; h.data.update('task', [process, reply]);
   assert.deepEqual(rows(h.data).filter(row => row.kind === 'toolText').map(row => row.text), ['输入\nREADME', '输出预览\nResult']);
   const parsed = h.parses(); process.expanded = false; h.changes.length = 0; h.data.update('task', [process, reply]);
-  assert.deepEqual(h.changes, [{ type: 'delete', index: 1, count: 6 }]);
-  assert.equal(h.data.getData(1), replyRow);
+  assert.deepEqual(h.changes, [{ type: 'delete', index: 2, count: 6 }]);
+  assert.equal(h.data.getData(2), replyRow);
   process.expanded = true; h.data.update('task', [process, reply]);
   assert.equal(h.parses(), parsed); assert.equal(process.items[0].expanded, true);
 });

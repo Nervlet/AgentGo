@@ -45,15 +45,15 @@ test('one thousand collapsed tool headers remain virtualized and retain row iden
   data.update('task', states);
   const retained = rows(data).find(row => row.content?.id === 'run:tool:tool-700'), changes = [];
   data.registerDataChangeListener({ onDatasetChange: ops => changes.push(...JSON.parse(JSON.stringify(ops))) });
-  assert.equal(data.totalCount(), 1002);
+  assert.equal(data.totalCount(), 1003);
   source[1].content[999].status = 'completed';
   states = show(source, true, states); data.update('task', states);
   assert.equal(rows(data).find(row => row.id === retained.id), retained);
   assert.deepEqual(changes, []);
   source[1].content.push(tool('tool-1000'));
   states = show(source, true, states); data.update('task', states);
-  assert.deepEqual(changes, [{ type: 'add', index: 1002, count: 1 }]);
-  assert.equal(data.totalCount(), 1003);
+  assert.deepEqual(changes, [{ type: 'add', index: 1003, count: 1 }]);
+  assert.equal(data.totalCount(), 1004);
 });
 
 test('streaming final text stays in the live process until completion and retains its Markdown identity when separated', () => {

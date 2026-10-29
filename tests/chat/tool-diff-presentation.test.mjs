@@ -76,7 +76,7 @@ test('diff expansion inserts lazy rows and retains source history, following ans
   assert.equal(chunks.length, 3); assert.ok(chunks.every(row => row.diff.lines.length <= 12));
   assert.equal(rows(h.data).filter(row => row.kind === 'toolText').length, 0, 'do not re-render full replacement input or duplicate patch output');
   assert.equal(rows(h.data).find(row => row.messageId === 'reply'), reply);
-  assert.deepEqual(changes, [{ type: 'add', index: 2, count: 4 }]);
+  assert.deepEqual(changes, [{ type: 'add', index: 3, count: 4 }]);
   h.process.items[0].expanded = false; h.data.update('first', [h.process, h.reply]);
   h.process.items[0].expanded = true; h.data.update('first', [h.process, h.reply]);
   assert.equal(rows(h.data).find(row => row.kind === 'toolDiff').diff, chunks[0].diff);
