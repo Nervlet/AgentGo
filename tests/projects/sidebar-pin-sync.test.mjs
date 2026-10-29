@@ -8,6 +8,7 @@ const models = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': models });
 const navigation = loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': models });
 const activity = loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets');
+const metrics = loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets');
 const { ApplicationWorkbench } = loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets', { '../workspace/WorkbenchModels': models });
 const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
 const code = compileArkUIController(source, 'ProjectNavigation');
@@ -17,6 +18,7 @@ function harness() {
   runEts(code, { exports: result.exports, ListScroller: class { closeAllSwipeActions() { calls.push(['closeSwipe']); } },
     require(name) {
       if (name === '../../../core/workspace/WorkbenchModels') return models;
+      if (name === '../../../shared/model/ComponentMetrics') return metrics;
       assert.equal(name, '../../../core/workspace/SessionActivity'); return activity;
     } });
   const view = new result.exports.ProjectNavigation();

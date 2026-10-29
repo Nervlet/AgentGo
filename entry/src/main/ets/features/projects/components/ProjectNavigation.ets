@@ -86,8 +86,23 @@ export struct ProjectNavigation {
   private taskBarInset(row: ProjectNavigationRow | undefined): number {
     return Math.max(4, this.taskContentInset(row) - 10);
   }
+  /** Tree sessions are single-line; shortcut lists keep the avatar and context line. */
+  private compactTask(row: ProjectNavigationRow | undefined): boolean { return row?.kind === 'task'; }
   private taskCardHeight(row: ProjectNavigationRow | undefined): number {
-    return 56;
+    return this.compactTask(row) ? ComponentMetrics.touchSize : 56;
+  }
+  /** Device-local recency: time today, then yesterday, then a short date. */
+  private taskTime(task: TaskSession): string {
+    this.appLanguageRevision;
+    const at = task.lastMessageAt ?? task.agentRunStartedAt ?? 0;
+    if (!at) return '';
+    const date = new Date(at), now = new Date();
+    const day = (value: Date): number => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+    const days = Math.round((day(now) - day(date)) / 86400000);
+    if (days <= 0) return date.getHours().toString().padStart(2, '0') + ':' + date.getMinutes().toString().padStart(2, '0');
+    if (days === 1) return this.localized($r('app.string.chat_session_time_yesterday'));
+    if (date.getFullYear() === now.getFullYear()) return this.localized($r('app.string.chat_session_date'), date.getMonth() + 1, date.getDate());
+    return this.localized($r('app.string.chat_session_date_year'), date.getFullYear(), date.getMonth() + 1, date.getDate());
   }
 
   // ForEach retains keyed rows. Read the current @Prop inside each builder's binding,
@@ -145,19 +160,11 @@ export struct ProjectNavigation {
       .backgroundColor(this.accent).justifyContent(FlexAlign.Center).flexShrink(0).accessibilityLevel('no')
   }
 
-  @Builder private countPill(count: number) {
-    Row() {
-      Text(count.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1).textAlign(TextAlign.Center)
-    }.height(18).constraintSize({ minWidth: 18 }).padding({ left: 5, right: 5 }).borderRadius(9)
-      .backgroundColor($r('app.color.component_chip')).justifyContent(FlexAlign.Center).flexShrink(0).accessibilityLevel('no')
-  }
-
-  @Builder private sectionRow(section: 'remote' | 'global' | 'recent', label: Resource, unread: number = 0, count: number = -1) {
+  @Builder private sectionRow(section: 'remote' | 'global' | 'recent', label: Resource, unread: number = 0) {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 6 }) {
         Text(this.localized(label)).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).letterSpacing(0.4)
           .fontColor($r('app.color.text_muted')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (count >= 0) this.countPill(count)
         if (unread > 0) this.unreadPill(unread)
         WorkbenchIcon({ name: this.sectionCollapsed(section) ? 'chevron-right' : 'chevron-down',
           iconSize: 14, strokeWidth: 1.6, color: $r('app.color.text_muted') })
@@ -179,7 +186,6 @@ export struct ProjectNavigation {
       Row({ space: 6 }) {
         Text($r('app.string.chat_pinned')).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_muted')).layoutWeight(1)
-        this.countPill(this.pinnedCount())
         WorkbenchIcon({ name: this.navigation.pinnedCollapsed ? 'chevron-right' : 'chevron-down',
           iconSize: 14, strokeWidth: 1.6, color: $r('app.color.text_muted') })
       }.width('100%')
@@ -258,7 +264,8 @@ export struct ProjectNavigation {
         Row() {
           Button({ type: ButtonType.Normal, stateEffect: true }) {
             Row({ space: 10 }) {
-              this.taskAvatar($$.row)
+              if (this.compactTask($$.row)) SessionActivityBadge({ state: this.activity($$.row.task), unread: !!$$.row.task.unreadReplyId })
+              else this.taskAvatar($$.row)
               Column({ space: 3 }) {
                 Text(this.taskTitle($$.row.task)).fontSize(13.5)
                   .fontColor($r('app.color.text_primary'))
@@ -270,20 +277,22 @@ export struct ProjectNavigation {
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if ($$.row.task.pinned && this.shortcut($$.row) !== 'pinned') WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4,
                 color: $r('app.color.text_muted') })
-              if (this.activity($$.row.task) !== 'idle' || $$.row.task.unreadReplyId) {
+              if (this.taskTime($$.row.task)) Text(this.taskTime($$.row.task)).fontSize(ComponentMetrics.typeCaption)
+                .fontColor($r('app.color.text_muted')).maxLines(1).flexShrink(0)
+              if (!this.compactTask($$.row) && (this.activity($$.row.task) !== 'idle' || $$.row.task.unreadReplyId)) {
                 SessionActivityBadge({ state: this.activity($$.row.task), unread: !!$$.row.task.unreadReplyId })
               }
             }.width('100%')
           }.id((this.shortcut($$.row) ? this.shortcut($$.row) + '-' : '') + 'task-session-' + $$.row.task.id).layoutWeight(1)
-            .constraintSize({ minHeight: 56 })
-            .padding({ left: this.taskContentInset($$.row), right: 10, top: 8, bottom: 8 })
+            .constraintSize({ minHeight: this.taskCardHeight($$.row) })
+            .padding({ left: this.taskContentInset($$.row), right: 10, top: this.compactTask($$.row) ? 4 : 8, bottom: this.compactTask($$.row) ? 4 : 8 })
             .backgroundColor(Color.Transparent)
             .hoverEffect(HoverEffect.Highlight)
             .accessibilityText(this.taskTitle($$.row.task) + ', ' + this.taskContext($$.row) + ($$.row.task.pinned ? this.localized($r('app.string.chat_pinned_401')) : '') +
               ($$.row.task.id === this.selectedTaskId ? this.localized($r('app.string.chat_current_chat')) : '') + this.statusDescription($$.row.task) + this.localized($r('app.string.chat_swipe_left_to_archive_or_pin_long_press_to_manage')))
             .onClick(() => this.taskAction($$.id, 'select'))
             .gesture(LongPressGesture({ repeat: false }).onAction(() => this.taskAction($$.id, 'manage')))
-        }.width('100%').constraintSize({ minHeight: 56 })
+        }.width('100%').constraintSize({ minHeight: this.taskCardHeight($$.row) })
         if (this.taskSelected($$.row)) {
           Row().width(3).height(20).borderRadius(2).backgroundColor(this.accent)
             .margin({ left: this.taskBarInset($$.row) }).accessibilityLevel('no')
@@ -334,7 +343,7 @@ export struct ProjectNavigation {
           }.width('100%').swipeAction({ end: () => { this.taskSwipeActions(row.id) }, edgeEffect: SwipeEdgeEffect.None })
         } else ListItem() {
           if (row.kind === 'recent') {
-            if ((row.count ?? 0) > 0) this.sectionRow('recent', $r('app.string.chat_recent_chats'), 0, row.count ?? 0)
+            if ((row.count ?? 0) > 0) this.sectionRow('recent', $r('app.string.chat_recent_chats'))
           }
           else if (row.kind === 'recent-empty') Row().height(0)
           else if (row.kind === 'pinned') {
