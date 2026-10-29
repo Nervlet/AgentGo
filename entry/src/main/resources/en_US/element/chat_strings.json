@@ -1557,14 +1557,6 @@
       "value": "Confirm deletion"
     },
     {
-      "name": "chat_cancel_cleanup",
-      "value": "Cancel cleanup"
-    },
-    {
-      "name": "chat_back_to_projects_and_chats",
-      "value": "Back to projects and chats"
-    },
-    {
       "name": "chat_settings",
       "value": "Settings"
     },

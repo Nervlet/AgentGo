@@ -1557,14 +1557,6 @@
       "value": "确认删除"
     },
     {
-      "name": "chat_cancel_cleanup",
-      "value": "取消清理"
-    },
-    {
-      "name": "chat_back_to_projects_and_chats",
-      "value": "返回项目与会话"
-    },
-    {
       "name": "chat_settings",
       "value": "设置"
     },

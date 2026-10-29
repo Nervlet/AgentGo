@@ -45,7 +45,7 @@ import {
   CURRENT_WORKBENCH_VERSION, activeProjectLocations, isTaskDraft
 } from '../core/workspace/WorkbenchModels';
 import { copyTaskSession, projectArchiveTargets } from '../core/workspace/WorkbenchManagement';
-import { SessionManagementPage } from '../features/projects/components/SessionManagementPage';
+import { SessionManagementPanel } from '../features/projects/components/SessionManagementPanel';
 import { SshConnectionState } from '../core/ssh/SshConnectionState';
 import { EditorStatus } from '../shared/model/EditorStatus';
 import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
@@ -57,7 +57,7 @@ import { projectAgentConversation } from '../core/workspace/AgentConversationPro
 import { SessionActivityEntry, updateSessionActivity } from '../core/workspace/SessionActivity';
 import { ChatTextSelection } from '../features/chat/service/ChatTextSelection';
 import { CreationDialog } from '../shared/components/CreationDialog';
-import { creationDialogSize } from '../shared/model/CreationDialogLayout';
+import { creationDialogSize, managementDialogSize } from '../shared/model/CreationDialogLayout';
 import { TerminalPane } from '../features/terminal/components/TerminalPane';
 import { ToolWorkspacePane } from '../features/workbench/components/ToolWorkspacePane';
 import { AppZoomSurface } from '../features/workbench/components/AppZoomSurface';
@@ -173,7 +173,6 @@ struct Index {
   @State private archiveBackRequest: number = 0;
   private archivesReturnToNavigation: boolean = false;
   private settingsReturnToProjectNavigation: boolean = false;
-  private managementReturnToProjects: boolean = false;
   @State @Watch('onCreationDialogChanged') private projectPageOpen: boolean = false;
   @State @Watch('onCreationDialogChanged') private newTaskPageOpen: boolean = false;
   @State @Watch('onCreationDialogChanged') private projectInDialog: boolean = false;
@@ -191,7 +190,7 @@ struct Index {
   @State private projectEditorState: EditorStatus = { dirty: false, busy: false };
   @State private projectLeaveRequest: number = 0;
   @State private leaveConfirm: boolean = false;
-  @State @Watch('updateKeyboardAvoidMode') private managedKind: string = '';
+  @State @Watch('onCreationDialogChanged') private managedKind: string = '';
   @State private managedId: string = '';
   @State private managedName: string = '';
   @State private historyDeleteConfirm: boolean = false;
@@ -310,13 +309,13 @@ struct Index {
     if (this.archivesOpen) { this.archiveBackRequest++; return true; }
     if (this.creationDialogOpen()) {
       if (this.leaveConfirm) this.cancelPendingNavigation();
+      else if (this.managedKind && this.historyDeleteConfirm) { if (!this.managementBusy) this.historyDeleteConfirm = false; }
       else this.closeCreationDialog();
       return true;
     }
     if (this.toolFullscreen()) { this.toggleToolFullscreen(); return true; }
     if (this.hostEditor.saving || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving) return true;
     if (this.leaveConfirm) { this.cancelPendingNavigation(); return true; }
-    if (this.historyDeleteConfirm) { this.historyDeleteConfirm = false; return true; }
     if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return true; }
     if (this.connectionOpen) { this.closeConnectionPage(); return true; }
     if (this.activeSettingsPage() === 'credentials') { this.settingsEditors.credentialsBack += 1; return true; }
@@ -326,7 +325,6 @@ struct Index {
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
-    if (this.managedKind) { this.closeManagement(); return true; }
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
@@ -484,11 +482,11 @@ struct Index {
   }
 
   private sidebarFormOpen(): boolean {
-    return (this.projectPageOpen && !this.projectInDialog) || this.managedKind !== '';
+    return this.projectPageOpen && !this.projectInDialog;
   }
 
   private creationDialogOpen(): boolean {
-    return this.newTaskPageOpen || (this.projectPageOpen && this.projectInDialog);
+    return this.newTaskPageOpen || (this.projectPageOpen && this.projectInDialog) || this.managedKind !== '';
   }
 
   private onCreationDialogChanged(): void {
@@ -527,6 +525,7 @@ struct Index {
   }
 
   private closeCreationDialog(): void {
+    if (this.managedKind) { if (!this.managementBusy) this.closeManagement(); return; }
     if (this.projectDirectoryOpen) { this.projectDirectoryBackRequest++; return; }
     if (this.projectSaving || this.projectEditorState.busy || this.projectExitPending) return;
     if (this.projectPageOpen) this.closeProjectPage();
@@ -574,7 +573,6 @@ struct Index {
       this.projects.find((project: ProjectProfile) => project.id === this.managedId)?.name;
     if (this.activeSettingsPage() === 'host') { this.hostEditor.keepDraft(); SettingsDrafts.flush(); }
     if (this.managedKind !== '' && this.managedName !== originalName) {
-      if (this.sidebarFormOpen()) this.ensureProjectNavigation();
       this.pendingNavigation = action; this.leaveConfirm = true;
       return;
     }
@@ -1090,7 +1088,7 @@ struct Index {
       this.dismissKeyboard(); this.projectReturnManagement = this.managedKind === 'project' ? this.managedId : '';
       this.projectDirectoryOpen = false; this.projectDirectoryReady = false;
       this.projectReturnSession = this.newTaskPageOpen;
-      this.projectInDialog = !project || project.locations.length === 0 || this.newTaskPageOpen || createTaskAfter;
+      this.projectInDialog = !project || project.locations.length === 0 || this.newTaskPageOpen || createTaskAfter || this.projectReturnManagement !== '';
       this.projectInitialHostId = initialHostId || this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)?.hostId || '';
       this.projectDraft = project ?? newProject(this.localized($r('app.string.app_new_project_31'))); this.projectError = '';
       this.projectSaveRequest = 0; this.projectExitPending = false;
@@ -1952,22 +1950,17 @@ struct Index {
 
   private openManagement(kind: string, id: string): void {
     this.navigateSafely(() => {
-      this.managementReturnToProjects = true;
       this.managedKind = kind; this.managedId = id;
       this.managedName = kind === 'project' ? this.projects.find((item: ProjectProfile) => item.id === id)?.name ?? '' :
         this.tasks.find((item: TaskSession) => item.id === id)?.title ?? '';
       this.managedBaselineName = this.managedName;
       this.managementError = ''; this.historyDeleteConfirm = false;
-      this.projectPageOpen = false; this.newTaskPageOpen = false; this.dismissOverlays(); this.ensureProjectNavigation();
+      this.projectPageOpen = false; this.newTaskPageOpen = false; this.dismissKeyboard();
     });
   }
 
   private finishManagement(): void {
     this.managedKind = ''; this.historyDeleteConfirm = false;
-    if (this.managementReturnToProjects) {
-      this.managementReturnToProjects = false;
-      this.ensureProjectNavigation();
-    }
   }
 
   private closeManagement(): void { this.navigateSafely(() => this.finishManagement()); }
@@ -1987,7 +1980,7 @@ struct Index {
       const task = this.managedTask(); if (!task) return;
       const next = copyTaskSession(task); const separator = next.draft.length > 0 && !next.draft.endsWith(' ') ? ' ' : '';
       next.draft += separator + next.directory + ' '; this.updateTask(next);
-      this.selectedTaskId = task.id; this.revealProject(task.projectId, task.id); this.managementReturnToProjects = false; this.finishManagement(); this.returnToChat();
+      this.selectedTaskId = task.id; this.revealProject(task.projectId, task.id); this.finishManagement(); this.returnToChat();
     });
   }
 
@@ -2211,7 +2204,6 @@ struct Index {
         if (this.leaveConfirm && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() })
         Column() {
           if (this.projectPageOpen && !this.projectInDialog) this.projectPage()
-          else if (this.managedKind) this.historyPage()
           else this.projectList()
         }.width('100%').layoutWeight(1)
       }.width('100%').height('100%')
@@ -2273,7 +2265,7 @@ struct Index {
   @Builder
   private creationFooter() {
     Row({ space: 10 }) {
-      Button(this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession ? this.localized($r('app.string.app_back_115')) : this.localized($r('app.string.app_cancel_116')), { type: ButtonType.Normal })
+      Button(this.projectDirectoryOpen || this.projectPageOpen && (this.projectReturnSession || this.projectReturnManagement !== '') ? this.localized($r('app.string.app_back_115')) : this.localized($r('app.string.app_cancel_116')), { type: ButtonType.Normal })
         .id('creation-dialog-cancel').constraintSize({ minHeight: ComponentMetrics.touchSize, minWidth: 88 }).borderRadius(ComponentMetrics.controlRadius)
         .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.component_chip'))
         .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => this.closeCreationDialog())
@@ -2297,14 +2289,14 @@ struct Index {
     CreationDialog({ title: this.projectDirectoryOpen ? this.localized($r('app.string.app_choose_working_directory_120')) : this.projectPageOpen ? (this.projects.some((project: ProjectProfile) => project.id === this.projectDraft.id) ? this.localized($r('app.string.app_project_settings_112')) : this.localized($r('app.string.app_new_project_100'))) : this.localized($r('app.string.app_choose_session_environment_121')),
       dialogWidth: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).width,
       dialogHeight: creationDialogSize(this.viewportWidth, this.viewportHeight, this.projectPageOpen, this.projectDirectoryOpen).height,
-      back: this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession, busy: this.projectSaving || this.projectExitPending,
+      back: this.projectDirectoryOpen || this.projectPageOpen && (this.projectReturnSession || this.projectReturnManagement !== ''), busy: this.projectSaving || this.projectExitPending,
       body: (): void => { this.creationBody(); }, footer: (): void => { this.creationFooter(); },
       onDismiss: () => this.closeCreationDialog() })
   }
 
   @Builder
-  private historyPage() {
-    SessionManagementPage({ globalSession: isGlobalTask(this.managedTask()), kind: this.managedKind, name: this.managedName, savedName: this.managedBaselineName, archived: this.managedArchived(),
+  private managementBody() {
+    SessionManagementPanel({ globalSession: isGlobalTask(this.managedTask()), kind: this.managedKind, name: this.managedName, savedName: this.managedBaselineName, archived: this.managedArchived(),
       archiveCount: this.managedArchiveTargets(true).length, restoreCount: this.managedArchiveTargets(false).filter((task: TaskSession) => !task.deletion).length,
       deleteCount: this.managedArchiveTargets(false).length, deletionProgress: !!this.managedTask()?.deletion,
       remoteDeleted: this.managedTask()?.deletion?.stage === 'local_pending' && !!this.managedTask()?.deletion?.hostname,
@@ -2318,7 +2310,16 @@ struct Index {
       onRestoreArchived: () => this.navigateSafely(() => { this.manageHistory('restore'); }),
       onEditProject: () => this.openProject(this.projects.find((item: ProjectProfile) => item.id === this.managedId)),
       onRequestDelete: () => { this.historyDeleteConfirm = true; }, onCancelDelete: () => { this.historyDeleteConfirm = false; },
-      onDelete: () => this.navigateSafely(() => { this.manageHistory('delete'); }), onBack: () => this.closeManagement() })
+      onDelete: () => this.navigateSafely(() => { this.manageHistory('delete'); }), leaveConfirm: this.leaveConfirm, maxHeight: managementDialogSize(this.viewportWidth, this.viewportHeight).height - 52,
+      onKeepEditing: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() })
+  }
+
+  @Builder
+  private managementModal() {
+    CreationDialog({ title: this.managedKind === 'project' ? this.localized($r('app.string.chat_manage_project')) : this.localized($r('app.string.chat_manage_chat')),
+      dialogWidth: managementDialogSize(this.viewportWidth, this.viewportHeight).width,
+      dialogHeight: managementDialogSize(this.viewportWidth, this.viewportHeight).height, fitContent: true, busy: this.managementBusy,
+      body: (): void => { this.managementBody(); }, footer: (): void => {}, onDismiss: () => this.closeCreationDialog() })
   }
 
   @Builder
@@ -2477,7 +2478,8 @@ struct Index {
         Column().id('creation-dialog-scrim').width('100%').height('100%').backgroundColor($r('app.color.scrim'))
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
           .onClick(() => this.closeCreationDialog()).transition(scrimTransition())
-        this.creationModal()
+        if (this.managedKind) this.managementModal()
+        else this.creationModal()
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

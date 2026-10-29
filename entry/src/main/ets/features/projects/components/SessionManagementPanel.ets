@@ -5,7 +5,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { IconButton } from '../../../shared/components/IconButton';
-import { PageHeader } from '../../../shared/components/PageHeader';
+import { NavigationGuardBar } from '../../../shared/components/NavigationGuardBar';
 import { StatusChip } from '../../../shared/components/StatusChip';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
@@ -14,9 +14,9 @@ const ROW_ICON_BOX: number = 24;
 const ROW_MIN_HEIGHT: number = 48;
 const ROW_TEXT_INSET: number = ComponentMetrics.spaceMd + ROW_ICON_BOX + ComponentMetrics.spaceMd;
 
-/** Sidebar content only: persistence, navigation guards and terminal lifetime stay with the caller. */
+/** Body of the manage chat/project dialog: persistence, navigation guards and terminal lifetime stay with the caller. */
 @Component
-export struct SessionManagementPage {
+export struct SessionManagementPanel {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -42,6 +42,8 @@ export struct SessionManagementPage {
   @Prop busy: boolean = false;
   @Prop error: string = '';
   @Prop deleteConfirm: boolean = false;
+  @Prop leaveConfirm: boolean = false;
+  @Prop maxHeight: number = 560;
   onName: (value: string) => void = (_value: string): void => {};
   onSave: () => void = (): void => {};
   onRegenerateTitle: () => void = (): void => {};
@@ -51,7 +53,8 @@ export struct SessionManagementPage {
   onRequestDelete: () => void = (): void => {};
   onCancelDelete: () => void = (): void => {};
   onDelete: () => void = (): void => {};
-  onBack: () => void = (): void => {};
+  onKeepEditing: () => void = (): void => {};
+  onDiscard: () => void = (): void => {};
 
   @State private copied: boolean = false;
   private copiedTimer: number = -1;
@@ -137,7 +140,7 @@ export struct SessionManagementPage {
             available: this.editable(), onAction: () => this.onRegenerateTitle() })
         }
       }.width('100%').constraintSize({ minHeight: ROW_MIN_HEIGHT }).padding({ right: ComponentMetrics.spaceXs })
-        .borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.component_surface'))
+        .borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.raised_background'))
       if (this.renamed()) {
         Row({ space: ComponentMetrics.spaceSm }) {
           FormAction({ actionId: 'management-revert-name', label: this.localized($r('app.string.chat_cancel')), quiet: true,
@@ -186,7 +189,7 @@ export struct SessionManagementPage {
             this.onInsertDirectory, false, !this.busy && !this.archived)
         }
       }
-    }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.component_surface')).clip(true)
+    }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.raised_background')).clip(true)
   }
 
   // Archive and restore are reversible and apply immediately; project settings open the project editor.
@@ -206,7 +209,7 @@ export struct SessionManagementPage {
         this.actionRow('management-toggle-archive', this.archived ? this.localized($r('app.string.chat_restore_chat')) : this.localized($r('app.string.chat_archive_chat')),
           this.archived ? 'refresh' : 'archive', this.onToggleArchive, false, !this.busy)
       }
-    }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.component_surface')).clip(true)
+    }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.raised_background')).clip(true)
   }
 
   private deleteLabel(): string {
@@ -231,7 +234,7 @@ export struct SessionManagementPage {
           destructive: true, busy: this.busy, onAction: this.onDelete })
       }.width('100%').margin({ top: ComponentMetrics.spaceXs })
     }.id('management-delete-confirmation').width('100%').padding(ComponentMetrics.spaceMd).alignItems(HorizontalAlign.Start)
-      .borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.component_surface'))
+      .borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.raised_background'))
       .border({ width: 1, color: $r('app.color.error_color'), radius: ComponentMetrics.surfaceRadius })
   }
 
@@ -249,22 +252,20 @@ export struct SessionManagementPage {
         else {
           Column() {
             this.actionRow('management-request-delete', this.deleteLabel(), 'trash', this.onRequestDelete, true, !this.busy)
-          }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.component_surface')).clip(true)
+          }.width('100%').borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.raised_background')).clip(true)
         }
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   build() {
     Column() {
-      PageHeader({ backId: 'management-back', title: this.kind === 'project' ? this.localized($r('app.string.chat_manage_project')) : this.localized($r('app.string.chat_manage_chat')),
-        level: 3, backVisible: true, actionEnabled: !this.busy,
-        backAccessibilityLabel: this.confirming() ? this.localized($r('app.string.chat_cancel_cleanup')) : this.localized($r('app.string.chat_back_to_projects_and_chats')),
-        onBack: () => { if (this.confirming()) this.onCancelDelete(); else this.onBack(); } })
+      NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.onKeepEditing(), onDiscard: () => this.onDiscard() })
       Scroll() {
         Column() { this.details() }.width('100%')
-          .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceXl })
+          .padding({ left: ComponentMetrics.spaceLg, right: ComponentMetrics.spaceLg, top: ComponentMetrics.spaceLg, bottom: ComponentMetrics.spaceLg })
           .alignItems(HorizontalAlign.Start)
-      }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto).scrollBarWidth(3)
-    }.id('session-management-page').width('100%').height('100%').backgroundColor($r('app.color.sidebar_background'))
+      }.width('100%').constraintSize({ maxHeight: this.maxHeight }).align(Alignment.Top).scrollBar(BarState.Auto).scrollBarWidth(3)
+        .edgeEffect(EdgeEffect.None)
+    }.id('session-management').width('100%')
   }
 }

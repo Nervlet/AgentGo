@@ -568,15 +568,18 @@ test('independent layout controls preserve terminal data and the selected sessio
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
 });
 
-test('management opened from project navigation returns to the list across both fold directions', () => {
+test('the management dialog leaves project navigation unchanged across both fold directions', () => {
   for (const [from, to] of [[480, 940], [940, 480], [480, 480]]) {
     const h = harness(); const state = h.open(); h.index.viewportWidth = from;
     h.index.openTaskDrawer(); h.index.pinnedCollapsed = true;
+    const navigation = () => [h.index.activeOverlay, h.index.projectNavExpanded, h.index.sidebarHidden];
+    const before = navigation();
     h.index.openManagement('task', state.tasks[1].id);
-    assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+    assert.equal(h.index.creationDialogOpen(), true); assert.equal(h.index.sidebarFormOpen(), false);
+    assert.deepEqual(navigation(), before); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
     h.index.viewportWidth = to; h.index.closeManagement();
-    assert.equal(h.index.managedKind, ''); assert.equal(h.index.pinnedCollapsed, true);
-    assert.equal(to >= 832 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
+    assert.equal(h.index.managedKind, ''); assert.equal(h.index.creationDialogOpen(), false);
+    assert.equal(h.index.pinnedCollapsed, true); assert.deepEqual(navigation(), before);
     assert.equal(h.index.selectedTaskId, state.selectedTaskId);
     assert.deepEqual(h.calls.connects, []);
   }
@@ -894,11 +897,12 @@ test('project editing and saving return to its originating list after a fold cha
   }
 });
 
-test('management remains in the sidebar while the right workspace keeps its session, tool and draft', () => {
+test('the management dialog keeps the workspace session, tool and draft while folding', () => {
   const h = harness(); const state = h.open(); h.index.viewportWidth = 940; h.index.toolsOpen = true;
   h.index.setDraft('keep this draft'); const before = plain(h.index.workspaces);
   h.index.openTaskDrawer(); h.index.pinnedCollapsed = true;
   h.index.openManagement('task', state.tasks[1].id);
+  assert.equal(h.index.creationDialogOpen(), true); assert.equal(h.index.sidebarFormOpen(), false);
   assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.workspaceVisible(), true);
   assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.equal(h.index.task().draft, 'keep this draft');
   assert.deepEqual(plain(h.index.workspaces), before); assert.equal(h.index.chatVisible(), true);
@@ -906,13 +910,11 @@ test('management remains in the sidebar while the right workspace keeps its sess
   for (const width of [400, 940, 400]) {
     h.index.viewportWidth = width;
     assert.equal(h.index.managedKind, 'task'); assert.equal(h.index.managedName, 'edited name');
-    assert.equal(h.index.taskDrawerVisible(), width === 400);
-    assert.equal(h.index.workspaceVisible(), width === 940);
+    assert.equal(h.index.creationDialogOpen(), true); assert.equal(h.index.leaveConfirm, false);
+    // The dialog covers the workspace instead of replacing it with the project drawer.
+    assert.equal(h.index.workspaceVisible(), true); assert.equal(h.index.taskDrawerVisible(), false);
   }
-  h.index.closeProjectNavigation(); assert.equal(h.index.taskDrawerVisible(), false);
-  assert.equal(h.index.managedName, 'edited name');
-  h.index.openTaskDrawer(); assert.equal(h.index.leaveConfirm, false);
-  assert.equal(h.index.managedName, 'edited name');
+  assert.equal(h.index.task().draft, 'keep this draft'); assert.deepEqual(plain(h.index.workspaces), before);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
 });
 test('project editor stays in the same sidebar route while fold changes only its placement', () => {
@@ -1066,14 +1068,16 @@ test('revealing the same hidden project editor keeps dirty, busy and pending sta
   }
 });
 
-test('revealing a hidden rename form does not navigate away, but opening settings still guards changes', () => {
+test('the management dialog guards an unsaved rename and closes from back or its scrim', () => {
   const h = harness(); const state = h.open(); h.index.viewportWidth = 400;
   h.index.openManagement('task', state.tasks[0].id); h.index.managedName = 'unsaved rename';
-  h.index.closeProjectNavigation(); h.index.changeLayout('projects');
-  assert.equal(h.index.taskDrawerVisible(), true); assert.equal(h.index.leaveConfirm, false);
-  assert.equal(h.index.managedName, 'unsaved rename');
   h.index.openSettings(); assert.equal(h.index.leaveConfirm, true); assert.equal(h.index.activeSettingsPage(), '');
-  h.index.cancelPendingNavigation(); assert.equal(h.index.taskDrawerVisible(), true);
+  h.index.cancelPendingNavigation(); assert.equal(h.index.managedKind, 'task'); assert.equal(h.index.managedName, 'unsaved rename');
+  h.index.closeCreationDialog(); assert.equal(h.index.leaveConfirm, true);
+  h.index.finishPendingNavigation(); assert.equal(h.index.managedKind, ''); assert.equal(h.index.creationDialogOpen(), false);
+  h.index.openManagement('task', state.tasks[0].id); h.index.historyDeleteConfirm = true;
+  assert.equal(h.index.onBackPress(), true); assert.equal(h.index.historyDeleteConfirm, false); assert.equal(h.index.managedKind, 'task');
+  assert.equal(h.index.onBackPress(), true); assert.equal(h.index.managedKind, '');
 });
 
 test('project and tool navigation from SSH authentication does not approve, cancel or reconnect authentication', () => {
@@ -1275,9 +1279,11 @@ test('restoring terminal keyboard avoidance preserves a pre-existing resize pref
 
 test('terminal mode watchers cover tool selection, visibility and folding', () => {
   assert.match(source, /@State @Watch\('updateKeyboardAvoidMode'\) private workspaces:/);
-  for (const field of ['projectNavExpanded', 'sidebarHidden', 'archivesOpen', 'managedKind']) {
+  for (const field of ['projectNavExpanded', 'sidebarHidden', 'archivesOpen']) {
     assert.ok(source.includes("@State @Watch('updateKeyboardAvoidMode') private " + field + ':'), field);
   }
+  // The management dialog shares the creation dialogs' keyboard resize and focus handling.
+  assert.ok(source.includes("@State @Watch('onCreationDialogChanged') private managedKind:"));
   assert.match(source, /aboutToDisappear\(\): void \{[\s\S]*?this\.restoreKeyboardAvoidMode\(\)/);
 });
 
