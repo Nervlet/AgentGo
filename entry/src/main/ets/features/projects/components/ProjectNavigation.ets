@@ -123,6 +123,12 @@ export struct ProjectNavigation {
     return (row.group?.host.name ?? this.localized($r('app.string.chat_removed_host'))) + (row.group?.host.removed ? this.localized($r('app.string.chat_removed')) : '') + ' · ' +
       (row.project?.name ?? row.task.project);
   }
+  /** Visible context leads with the project, so truncation trims the host rather than the project. */
+  private taskContextLine(row: ProjectNavigationRow | undefined): string {
+    if (!row?.task || row.task.scope === 'global') return this.taskContext(row);
+    return (row.project?.name ?? row.task.project) + ' · ' + (row.group?.host.name ?? this.localized($r('app.string.chat_removed_host'))) +
+      (row.group?.host.removed ? this.localized($r('app.string.chat_removed')) : '');
+  }
   private taskAction(id: string, action: string): void {
     const row = this.currentRow(id), task = row?.task;
     if (!task || task.archived) return;
@@ -266,18 +272,21 @@ export struct ProjectNavigation {
             Row({ space: 10 }) {
               this.taskAvatar($$.row)
               Column({ space: 3 }) {
-                Text(this.taskTitle($$.row.task)).fontSize(13.5)
-                  .fontColor($r('app.color.text_primary'))
-                  .fontWeight(this.taskSelected($$.row) ? FontWeight.Medium : FontWeight.Regular)
-                  .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+                // Time shares the title line so the context line keeps the full width.
+                Row({ space: 8 }) {
+                  Text(this.taskTitle($$.row.task)).fontSize(13.5)
+                    .fontColor($r('app.color.text_primary'))
+                    .fontWeight(this.taskSelected($$.row) ? FontWeight.Medium : FontWeight.Regular)
+                    .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+                  if (this.taskTime($$.row.task)) Text(this.taskTime($$.row.task)).fontSize(ComponentMetrics.typeCaption)
+                    .fontColor($r('app.color.text_muted')).maxLines(1).flexShrink(0)
+                }.width('100%')
                 // Sessions nested under their project already show host and project in the tree.
-                if ($$.row.kind !== 'task') Text(this.taskContext($$.row)).fontSize(ComponentMetrics.typeCaption)
+                if ($$.row.kind !== 'task') Text(this.taskContextLine($$.row)).fontSize(ComponentMetrics.typeCaption)
                   .fontColor($r('app.color.text_muted')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if ($$.row.task.pinned && this.shortcut($$.row) !== 'pinned') WorkbenchIcon({ name: 'pin', iconSize: 12, strokeWidth: 1.4,
                 color: $r('app.color.text_muted') })
-              if (this.taskTime($$.row.task)) Text(this.taskTime($$.row.task)).fontSize(ComponentMetrics.typeCaption)
-                .fontColor($r('app.color.text_muted')).maxLines(1).flexShrink(0)
               if (this.activity($$.row.task) !== 'idle' || $$.row.task.unreadReplyId) {
                 SessionActivityBadge({ state: this.activity($$.row.task), unread: !!$$.row.task.unreadReplyId })
               }
