@@ -85,7 +85,7 @@ export struct ConversationContentBlock {
   }
 
   @Builder private selectableText(text: string, key: string) {
-    Text(text, { controller: this.selections.controller(key) }).width('100%').fontSize(12).lineHeight(18)
+    Text(text, { controller: this.selections.controller(key) }).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
       .fontFamily('monospace').fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
       .onTextSelectionChange((start: number, end: number) => this.selections.changed(key, start, end))
       .onDisAppear(() => this.selections.release(key))
@@ -103,7 +103,7 @@ export struct ConversationContentBlock {
           Text(this.toolLabel()).fontSize(13).fontColor($r('app.color.text_secondary')).maxLines(1)
             .constraintSize({ maxWidth: '32%' }).textOverflow({ overflow: TextOverflow.Ellipsis })
           Row() {
-            Text(this.toolTarget()).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
+            Text(this.toolTarget()).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '100%' })
               .padding({ left: 7, right: 7, top: 4, bottom: 4 }).borderRadius(ComponentMetrics.chipRadius)
               .backgroundColor($r('app.color.component_chip'))
@@ -116,12 +116,12 @@ export struct ConversationContentBlock {
           } else if (this.block.status === 'completed') {
             WorkbenchIcon({ name: 'check', iconSize: 13, color: $r('app.color.text_muted') })
           } else if (this.block.status !== 'running') {
-            Text(this.statusLabel()).fontSize(12).fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted'))
+            Text(this.statusLabel()).fontSize(ComponentMetrics.typeCaption).fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_muted'))
           }
           this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
-      }.id('conversation-tool-' + this.block.id).width('100%').height(44).padding(0)
+      }.id('conversation-tool-' + this.block.id).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.accessibilityLabel())
         .onClick(() => this.toggle())
       if (this.block.expanded && this.detailsInline && this.block.detailRef) {
@@ -143,7 +143,7 @@ export struct ConversationContentBlock {
             Text($r('app.string.chat_output_preview')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
             this.selectableText(this.block.output, 'output')
           } else if (this.block.status !== 'running' && !this.block.diff) {
-            Text($r('app.string.chat_no_text_output')).fontSize(12).fontColor($r('app.color.text_muted'))
+            Text($r('app.string.chat_no_text_output')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
           }
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 10, right: 10, bottom: 10 })
       }
@@ -160,12 +160,12 @@ export struct ConversationContentBlock {
           }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
             .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
           Text($r('app.string.chat_thinking')).fontSize(13).fontColor($r('app.color.text_secondary'))
-          Text(this.block.text.trim().split('\n')[0]).fontSize(12).fontColor($r('app.color.text_muted'))
+          Text(this.block.text.trim().split('\n')[0]).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
-      }.id('conversation-thinking-' + this.block.id).width('100%').height(44).padding(0)
+      }.id('conversation-thinking-' + this.block.id).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? this.localized($r('app.string.chat_collapse_reasoning')) : this.localized($r('app.string.chat_expand_reasoning')))
         .onClick(() => this.toggle())
       if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
@@ -182,13 +182,13 @@ export struct ConversationContentBlock {
           }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
             .borderRadius(ComponentMetrics.chipRadius).backgroundColor($r('app.color.component_inset'))
           Text(this.previewVisible ? (this.block.expanded ? this.localized($r('app.string.chat_collapse_full_content')) : this.localized($r('app.string.chat_view_full_content'))) :
-            this.block.text.replace(/\s+/g, ' ')).fontSize(12).maxLines(1)
+            this.block.text.replace(/\s+/g, ' ')).fontSize(ComponentMetrics.typeCaption).maxLines(1)
             .fontColor(this.block.status === 'failed' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           this.stepClock()
           WorkbenchIcon({ name: this.block.expanded ? 'chevron-down' : 'chevron-right', iconSize: 12 })
         }.width('100%').padding({ left: 8, right: 8 })
-      }.id('conversation-process-note-' + this.block.id).width('100%').height(44).padding(0)
+      }.id('conversation-process-note-' + this.block.id).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.previewVisible ? (this.block.expanded ? this.localized($r('app.string.chat_collapse_full_content')) : this.localized($r('app.string.chat_view_full_content'))) :
           this.block.expanded ? this.localized($r('app.string.chat_collapse_progress_details')) : this.localized($r('app.string.chat_expand_progress_details')))
         .onClick(() => this.toggle())
@@ -206,7 +206,7 @@ export struct ConversationContentBlock {
         detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: 160, imageFit: ImageFit.Contain })
     } else if (this.block.text) {
       if (this.block.status === 'failed') {
-        Text(this.block.text).fontSize(12).lineHeight(18).fontColor($r('app.color.error_color')).width('100%')
+        Text(this.block.text).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color')).width('100%')
       } else MarkdownMessage({ source: this.block.text })
     }
   }

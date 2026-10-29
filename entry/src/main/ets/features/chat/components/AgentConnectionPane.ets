@@ -1,6 +1,6 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FormAction } from '../../../shared/components/FormAction';
 import { FeedbackAction } from '../../settings/components/FeedbackAction';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -40,19 +40,14 @@ export struct AgentConnectionPane {
           .maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis }).copyOption(CopyOptions.InApp)
         if (this.busy) LoadingProgress().width(20).height(20)
         else if (!this.connected) {
-          Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: this.error ? this.localized($r('app.string.chat_retry_connection')) : this.localized($r('app.string.chat_connect_agent')), icon: 'link', textSize: 12 })
-          }.id('agent-connect').height(44).fontSize(12)
-            .padding({ left: 12, right: 12 }).borderRadius(8).backgroundColor($r('app.color.raised_background'))
-            .fontColor($r('app.color.text_primary')).onClick(this.onConnect)
+          FormAction({ actionId: 'agent-connect', icon: 'link',
+            label: this.error ? this.localized($r('app.string.chat_retry_connection')) : this.localized($r('app.string.chat_connect_agent')),
+            onAction: () => this.onConnect() }).flexShrink(0)
         }
-      }.width('100%').constraintSize({ minHeight: 44 })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       if (!this.accountName) {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.localized($r('app.string.chat_configure_model_providers')), icon: 'plus' })
-        }.id('agent-setup-account').height(44).fontSize(13)
-          .width('100%').borderRadius(8).backgroundColor($r('app.color.raised_background'))
-          .fontColor($r('app.color.text_primary')).enabled(!this.busy).onClick(this.onAccounts)
+        FormAction({ actionId: 'agent-setup-account', icon: 'plus', label: this.localized($r('app.string.chat_configure_model_providers')),
+          available: !this.busy, onAction: () => this.onAccounts() })
       }
       if (this.failed()) {
         FeedbackAction({ reportId: this.feedbackId, sendingId: this.feedbackSendingId, sentIds: this.feedbackSentIds,

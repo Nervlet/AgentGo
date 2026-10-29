@@ -20,7 +20,11 @@ import { WorkspaceView } from '../../workspace/service/WorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { IconButton } from '../../../shared/components/IconButton';
+import { StatusChip } from '../../../shared/components/StatusChip';
+import { haptic, HapticKind } from '../../../shared/model/Haptics';
 import { agentSupportsFastMode, agentProviderLabel, AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { AgentConnectionPane } from './AgentConnectionPane';
@@ -69,7 +73,7 @@ export struct ConversationPane {
   @Prop @Watch('syncBranchContext') host: HostProfile | undefined = undefined;
   @Prop agentStatus: string = '';
   @Prop agentError: string = '';
-  @Prop @Watch('syncBranchContext') agentConnected: boolean = false;
+  @Prop @Watch('onConnectionChanged') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
   @Prop agentRunning: boolean = false;
   @Prop capabilities: string[] = [];
@@ -196,6 +200,8 @@ export struct ConversationPane {
   onReplySeen: (taskId: string, replyId: string) => void = (): void => {};
   private replySeenTimer: number = -1;
   private replySeenEpoch: number = 0;
+  /** The run the user is watching in this pane; its result gets a haptic only while it stays in view. */
+  private watchedRunId: string = '';
 
   private messageScroller: Scroller = new Scroller();
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
@@ -373,6 +379,35 @@ export struct ConversationPane {
     this.updateNavigatorEligibility();
     this.syncNavigation(); this.finishHistoryNavigation();
     this.scheduleReplySeen();
+    this.observeRun(switched);
+  }
+
+  /** Session switches, initial loads and history pages never finish a watched run; only its own settlement does. */
+  private observeRun(switched: boolean): void {
+    const runId = this.task.agentRunId ?? '';
+    const watching = this.agentConnected && this.scrollVisible() && !this.inForkPreview();
+    if (!switched && watching && this.watchedRunId && runId !== this.watchedRunId) {
+      const outcome = this.runOutcome(this.watchedRunId);
+      if (outcome) haptic(outcome);
+    }
+    this.watchedRunId = watching ? runId : '';
+  }
+
+  /** The last reply of a settled run decides: completed, failed (or errored), or a silent user stop. */
+  private runOutcome(runId: string): HapticKind | undefined {
+    for (let index = this.task.messages.length - 1; index >= 0; index--) {
+      const message = this.task.messages[index];
+      if (message.role !== 'assistant' || message.runId !== runId) continue;
+      if (message.status === 'failed' || message.error) return 'failure';
+      return message.status === 'completed' ? 'success' : undefined;
+    }
+    return undefined;
+  }
+
+  private onConnectionChanged(): void {
+    // A run that settles while disconnected is only replayed by the next sync, so it is no longer watched.
+    if (!this.agentConnected) this.watchedRunId = '';
+    this.syncBranchContext();
   }
 
   private cancelReplySeen(): void {
@@ -720,7 +755,7 @@ export struct ConversationPane {
     if (this.userScrolling) this.followLatest = this.userScrollAtEnd && !this.history?.after;
     this.userScrolling = false;
     this.edgeDirection = ''; this.cancelEdgeHistory();
-    this.scrollSuspended = true;
+    this.scrollSuspended = true; this.watchedRunId = '';
     this.cancelReplySeen(); this.cancelScroll(); this.cancelMeasurements(); this.rememberScrollOffset();
   }
 
@@ -1035,11 +1070,12 @@ export struct ConversationPane {
   private primaryContinue(): boolean { return this.showContinue() && !this.hasComposerContent(); }
   private primaryCanSend(): boolean { return this.canSend() || this.primaryContinue(); }
   private primarySend(): void {
-    if (this.primaryContinue()) { this.jumpToLatest(); this.onContinue(); return; }
+    if (this.primaryContinue()) { haptic('tap'); this.jumpToLatest(); this.onContinue(); return; }
     this.send();
   }
   private send(): void {
     if (!this.canSend()) return;
+    haptic('tap');
     this.jumpToLatest();
     if (this.running()) this.onEnqueue('followUp'); else this.onSend();
   }
@@ -1129,6 +1165,7 @@ export struct ConversationPane {
     return (this.globalSession() ? 112 : 156) + (this.showSessionControl() ? 44 : 0) + (this.queueControls() ? 44 : 0);
   }
   private selectQueueMode(mode: 'steer' | 'followUp'): void { this.queueMode = mode; this.queueModeOpen = false; }
+  private stopRun(): void { haptic('tap'); this.queueModeOpen = false; this.onStop(); }
   private connectionError(): string {
     return this.agentError;
   }
@@ -1163,9 +1200,9 @@ export struct ConversationPane {
             Text(this.globalSession() ? $r('app.string.chat_stop_phone_agent') : $r('app.string.chat_stop_current_remote_task')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
           }.width('100%').padding(10)
         }.id('queue-mode-stop').width('100%').constraintSize({ minHeight: 48 }).padding(0).backgroundColor(Color.Transparent).borderRadius(9)
-          .onClick(() => { this.queueModeOpen = false; this.onStop(); })
+          .onClick(() => this.stopRun())
       }
-    }.width(Math.max(180, Math.min(270, this.historyWidth - 16))).padding(5).borderRadius(14)
+    }.width(Math.max(180, Math.min(270, this.historyWidth - 16))).padding(5).borderRadius(ComponentMetrics.popupRadius)
       .backgroundColor($r('app.color.panel_background')).border({ width: 1, color: $r('app.color.divider_color') })
   }
 
@@ -1213,52 +1250,36 @@ export struct ConversationPane {
       this.capabilities.includes('session.compact') && this.headerContextPercent() >= 80;
   }
 
+  // Each state chip sits in a transparent Button: a 44 vp target that speaks the chip's action.
   @Builder private headerStatus() {
     if (this.running()) {
-      Row({ space: 6 }) {
-        Circle().width(6).height(6).fill($r('app.color.success_color'))
-        Text(this.headerRunningText())
-          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
-      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
-      .accessibilityText(this.headerRunningText())
-      .onClick(() => this.jumpToLatest())
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        StatusChip({ label: this.headerRunningText(), tone: 'positive' })
+      }.constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: 180 }).padding(0).backgroundColor(Color.Transparent)
+        .accessibilityGroup(true).accessibilityText(this.headerRunningText())
+        .onClick(() => this.jumpToLatest())
     } else if (this.failedRun || this.interrupted) {
-      Row({ space: 6 }) {
-        Circle().width(6).height(6).fill(this.failedRun ? $r('app.color.error_color') : $r('app.color.warning_color'))
-        Text(this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
-          .fontSize(ComponentMetrics.typeCaption).fontColor(this.failedRun ? $r('app.color.error_color') : $r('app.color.text_secondary')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
-      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
-      .accessibilityText(this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
-      .onClick(() => this.jumpToLatest())
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        StatusChip({ label: this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')),
+          tone: this.failedRun ? 'error' : 'warning' })
+      }.constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: 180 }).padding(0).backgroundColor(Color.Transparent)
+        .accessibilityGroup(true)
+        .accessibilityText(this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
+        .onClick(() => this.jumpToLatest())
     } else if (this.headerContextVisible()) {
-      Row({ space: 6 }) {
-        Circle().width(6).height(6).fill($r('app.color.warning_color'))
-        Text(this.localized($r('app.string.chat_context')) + ' ' + this.headerContextPercent().toString() + '%')
-          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .height(28).constraintSize({ maxWidth: 180 }).padding({ left: 9, right: 9 })
-      .borderRadius(14).backgroundColor($r('app.color.component_chip'))
-      .accessibilityText(this.localized($r('app.string.chat_compact_context')))
-      .onClick(() => this.onCompact())
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
+        StatusChip({ label: this.localized($r('app.string.chat_context')) + ' ' + this.headerContextPercent().toString() + '%', tone: 'warning' })
+      }.constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: 180 }).padding(0).backgroundColor(Color.Transparent)
+        .accessibilityGroup(true).accessibilityText(this.localized($r('app.string.chat_compact_context')))
+        .onClick(() => this.onCompact())
     }
   }
 
   @Builder private chatHeader() {
     Row({ space: 11 }) {
       if (!this.sidebarDockable && !this.sidebarOpen) {
-        Button({ type: ButtonType.Normal }) {
-          WorkbenchIcon({ name: 'panel-left', iconSize: ComponentMetrics.iconAction, color: $r('app.color.text_secondary') })
-        }.id('chat-open-sidebar').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-          .margin({ left: -10, right: -4 }).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-          .accessibilityText(this.localized($r('app.string.chat_expand_projects')))
-          .onClick(() => this.onOpenSidebar())
+        IconButton({ buttonId: 'chat-open-sidebar', icon: 'panel-left', label: this.localized($r('app.string.chat_expand_projects')),
+          onAction: () => this.onOpenSidebar() }).margin({ left: -10, right: -4 })
       }
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         Row({ space: 11 }) {
@@ -1272,8 +1293,8 @@ export struct ConversationPane {
               .fontColor($r('app.color.text_muted')).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        }.width('100%').height(56).alignItems(VerticalAlign.Center)
-      }.layoutWeight(1).height(56).padding(0).borderRadius(12).backgroundColor(Color.Transparent)
+        }.width('100%').constraintSize({ minHeight: 56 }).alignItems(VerticalAlign.Center)
+      }.layoutWeight(1).constraintSize({ minHeight: 56 }).padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText(this.sidebarOpen ? this.sessionTitle() : this.localized($r('app.string.chat_expand_projects')))
         .onClick(() => { if (!this.sidebarOpen) this.onOpenSidebar(); })
@@ -1282,14 +1303,14 @@ export struct ConversationPane {
       if (!this.toolsVisible) {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
-            .width(34).height(34).borderRadius(11)
+            .width(34).height(34).borderRadius(ComponentMetrics.controlRadius)
             .backgroundColor($r('app.color.component_chip'))
-            .border({ width: 0.5, color: $r('app.color.component_border'), radius: 11 })
-        }.id('chat-open-tools').width(44).height(44).padding(0).borderRadius(12)
+            .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius })
+        }.id('chat-open-tools').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.localized($r('app.string.chat_expand_tools')))
           .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
       }
-    }.width('100%').height(68).padding({ left: 18, right: 8 })
+    }.width('100%').constraintSize({ minHeight: 68 }).padding({ left: 18, right: 8 })
       .border({ width: { bottom: 0.5 }, color: $r('app.color.subtle_border') })
   }
 
@@ -1298,26 +1319,26 @@ export struct ConversationPane {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 9 }) {
           Stack() { WorkbenchIcon({ name: 'history', iconSize: 15, color: $r('app.color.text_secondary') }) }
-            .width(24).height(24).borderRadius(8).backgroundColor($r('app.color.component_inset'))
-          Text(this.localized($r('app.string.chat_execution_count'), this.executionHistory.length)).fontSize(12)
+            .width(24).height(24).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
+          Text(this.localized($r('app.string.chat_execution_count'), this.executionHistory.length)).fontSize(ComponentMetrics.typeCaption)
             .fontColor($r('app.color.text_secondary')).layoutWeight(1).maxLines(1)
           WorkbenchIcon({ name: this.executionExpanded ? 'chevron-down' : 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
         }.width('100%')
-      }.id('agent-execution-records').width('100%').height(40).padding({ left: 9, right: 9 })
-        .backgroundColor($r('app.color.component_surface')).borderRadius(10)
+      }.id('agent-execution-records').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 9, right: 9 })
+        .backgroundColor($r('app.color.component_surface')).borderRadius(ComponentMetrics.controlRadius)
         .border({ width: 0.5, color: $r('app.color.component_border') })
         .accessibilityText(this.executionExpanded ? this.localized($r('app.string.chat_collapse_execution_history')) : this.localized($r('app.string.chat_expand_execution_history')))
         .onClick(() => { ChatTextSelection.dismiss(); this.executionExpanded = !this.executionExpanded; })
       if (this.executionExpanded) {
         Column({ space: 6 }) {
           ForEach(this.executionHistory, (record: string, index: number) => {
-            Text(record, { controller: this.selections.controller('record-' + index + ':' + record) }).fontSize(12).fontFamily('monospace').lineHeight(18).width('100%')
+            Text(record, { controller: this.selections.controller('record-' + index + ':' + record) }).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').lineHeight(ComponentMetrics.lineCaption).width('100%')
               .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('record-' + index + ':' + record, start, end))
               .onDisAppear(() => this.selections.release('record-' + index + ':' + record))
           }, (record: string, index: number) => index + ':' + record)
         }.width('100%').padding(10).alignItems(HorizontalAlign.Start)
-          .borderRadius(10).backgroundColor($r('app.color.component_inset'))
+          .borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -1417,10 +1438,8 @@ export struct ConversationPane {
     Column() {
       if (this.voiceActive()) {
         Row({ space: ComponentMetrics.spaceSm }) {
-          Button({ type: ButtonType.Circle, stateEffect: false }) {
-            WorkbenchIcon({ name: 'close', iconSize: 16, color: $r('app.color.text_secondary') })
-          }.id('voice-input-cancel').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-            .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_cancel_voice_input_and_restore_the_previous_draft'))).onClick(() => this.onVoiceCancel())
+          IconButton({ buttonId: 'voice-input-cancel', icon: 'close', iconSize: ComponentMetrics.iconInline,
+            label: this.localized($r('app.string.chat_cancel_voice_input_and_restore_the_previous_draft')), onAction: () => this.onVoiceCancel() })
           Row({ space: ComponentMetrics.spaceSm }) {
             if (this.voiceInput.status === 'listening') {
               if (this.voiceInput.levelAvailable) VoiceInputWaveform({ levels: this.voiceInput.levels, color: this.accent }).layoutWeight(1)
@@ -1442,18 +1461,16 @@ export struct ConversationPane {
           }.id('voice-input-finish').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
             .backgroundColor(Color.Transparent).enabled(this.voiceInput.status === 'listening')
             .accessibilityText(this.localized($r('app.string.chat_finish_recording_and_keep_text'))).onClick(() => this.onVoiceFinish())
-        }.width('100%').height(ComponentMetrics.touchSize)
+        }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       } else {
         Row({ space: ComponentMetrics.spaceSm }) {
           Text(this.voiceStatusLabel()).id('voice-input-error').fontSize(ComponentMetrics.typeCaption)
             .fontColor($r('app.color.error_color')).layoutWeight(1)
-          Button(this.voiceInput.permissionRequired ? this.localized($r('app.string.chat_authorize')) : this.localized($r('app.string.chat_retry')), { type: ButtonType.Normal })
-            .id('voice-input-retry').height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
-            .fontSize(ComponentMetrics.typeCaption).padding({ left: 8, right: 8 }).backgroundColor(Color.Transparent)
-            .fontColor(this.accent).onClick(() => this.onVoice())
-          Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
-            .id('voice-input-dismiss').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-            .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_close_voice_input_notice'))).onClick(() => this.onVoiceCancel())
+          FormAction({ actionId: 'voice-input-retry', quiet: true,
+            label: this.voiceInput.permissionRequired ? this.localized($r('app.string.chat_authorize')) : this.localized($r('app.string.chat_retry')),
+            onAction: () => this.onVoice() }).flexShrink(0)
+          IconButton({ buttonId: 'voice-input-dismiss', icon: 'close', iconSize: ComponentMetrics.iconInline,
+            label: this.localized($r('app.string.chat_close_voice_input_notice')), onAction: () => this.onVoiceCancel() })
         }.width('100%')
       }
     }.id('composer-voice-status').width('100%')
@@ -1491,15 +1508,14 @@ export struct ConversationPane {
           Row({ space: 7 }) {
             WorkbenchIcon({ name: this.task.forkDraft?.editing ? 'edit' : 'fork', iconSize: 16, color: this.accent })
             Column({ space: 2 }) {
-              Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_edit_last_message')) : this.localized($r('app.string.chat_fork_draft'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
+              Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_edit_last_message')) : this.localized($r('app.string.chat_fork_draft'))).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor(this.accent)
               Text(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_resending_replaces_this_turn_s_reply_actions_already_performed_ar')) : this.forkSourceLabel() || this.localized($r('app.string.chat_edit_the_question_and_send_the_original_chat_is_preserved'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              WorkbenchIcon({ name: 'close', iconSize: 15, color: $r('app.color.text_secondary') })
-            }.id('composer-cancel-fork').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-              .enabled(!this.agentBusy).accessibilityText(this.task.forkDraft?.editing ? this.localized($r('app.string.chat_cancel_editing_and_restore_draft')) : this.localized($r('app.string.chat_cancel_fork_and_restore_draft'))).onClick(() => this.onCancelFork())
-          }.id('composer-fork-source').width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10 })
+            IconButton({ buttonId: 'composer-cancel-fork', icon: 'close', iconSize: ComponentMetrics.iconInline, available: !this.agentBusy,
+              label: this.task.forkDraft?.editing ? this.localized($r('app.string.chat_cancel_editing_and_restore_draft')) : this.localized($r('app.string.chat_cancel_fork_and_restore_draft')),
+              onAction: () => this.onCancelFork() })
+          }.id('composer-fork-source').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 10 })
             .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
         }
         if ((this.task.attachments?.length ?? 0) > 0) this.composerAttachments()
@@ -1536,32 +1552,31 @@ export struct ConversationPane {
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
                 }
                 if (this.showThinking()) {
-                  Text(this.localized($r('app.string.chat_thinking_level'), agentThinkingLabel(this.activeThinkingLevel()))).fontSize(12).fontColor($r('app.color.text_muted')).maxLines(1)
+                  Text(this.localized($r('app.string.chat_thinking_level'), agentThinkingLabel(this.activeThinkingLevel()))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
                 }
                 WorkbenchIcon({ name: 'chevron-down', iconSize: 12, color: $r('app.color.text_muted') })
-              }.width('100%').height(30).padding({ left: 4, right: 4 })
+              }.width('100%').constraintSize({ minHeight: 30 }).padding({ left: 4, right: 4 })
                 .borderRadius(ComponentMetrics.controlRadius)
-            }.id('composer-account').height(44).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
-              .borderRadius(10).enabled(!this.voiceActive())
+            }.id('composer-account').constraintSize({ minHeight: ComponentMetrics.touchSize }).width(this.modelPillWidth()).padding(0).backgroundColor(Color.Transparent)
+              .borderRadius(ComponentMetrics.controlRadius).enabled(!this.voiceActive())
               .accessibilityText(this.localized($r('app.string.chat_choose_model_label'), this.activeAccountName() ? this.activeAccountName() + ', ' + this.composerModelLabel() : this.localized($r('app.string.chat_not_configured'))))
               .onClick(() => { ChatTextSelection.dismiss(); this.queueModeOpen = false; this.modelPickerOpen = !this.modelPickerOpen; })
               .onDisAppear(() => { this.modelPickerOpen = false; })
               .bindPopup(this.modelPickerOpen, { builder: this.modelPicker, placement: Placement.Top,
                 width: this.modelPickerWidth(), popupColor: Color.Transparent, enableArrow: false,
-                radius: 16, targetSpace: 8, autoCancel: true, focusable: true,
+                radius: ComponentMetrics.popupRadius, targetSpace: 8, autoCancel: true, focusable: true,
                 onStateChange: (event) => { if (!event.isVisible) this.modelPickerOpen = false; } })
           }.layoutWeight(1).justifyContent(FlexAlign.End)
           if (this.running() && !this.hasComposerContent()) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
               Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
-            }.id('agent-stop').width(44).height(44).padding(0).borderRadius(10).backgroundColor(Color.Transparent)
-              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? this.localized($r('app.string.chat_stop_phone_agent')) : this.localized($r('app.string.chat_stop_current_remote_task'))).onClick(() => this.onStop())
+            }.id('agent-stop').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
+              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? this.localized($r('app.string.chat_stop_phone_agent')) : this.localized($r('app.string.chat_stop_current_remote_task'))).onClick(() => this.stopRun())
           } else if (this.voiceActive() || !this.hasComposerContent()) {
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              WorkbenchIcon({ name: 'mic', iconSize: 19, color: this.voiceActive() ? this.accent : $r('app.color.text_secondary') })
-            }.id('composer-voice').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-              .enabled(!(this.inForkPreview() && this.agentBusy)).accessibilityText(this.voiceActive() ? this.localized($r('app.string.chat_finish_voice_input')) : this.localized($r('app.string.chat_voice_input')))
-              .onClick(() => { if (this.voiceActive()) this.onVoiceFinish(); else this.onVoice(); })
+            IconButton({ buttonId: 'composer-voice', icon: 'mic', color: this.voiceActive() ? this.accent : $r('app.color.text_secondary'),
+              available: !(this.inForkPreview() && this.agentBusy),
+              label: this.voiceActive() ? this.localized($r('app.string.chat_finish_voice_input')) : this.localized($r('app.string.chat_voice_input')),
+              onAction: () => { if (this.voiceActive()) this.onVoiceFinish(); else this.onVoice(); } })
           }
           if (!(this.running() && !this.hasComposerContent())) {
           Row({ space: 0 }) {
@@ -1571,13 +1586,13 @@ export struct ConversationPane {
               }.justifyContent(FlexAlign.Center).height(32).width(32).borderRadius(16)
                 .backgroundColor(this.primaryCanSend() ? $r('app.color.component_chip') : $r('app.color.component_inset'))
                 .border({ width: 0.5, color: $r('app.color.component_border') })
-            }.id('agent-send').width(44).height(44).padding(0)
+            }.id('agent-send').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
               .backgroundColor(Color.Transparent).enabled(this.primaryCanSend())
               .accessibilityText(this.primaryContinue() ? this.localized($r('app.string.chat_continue_the_unfinished_task')) :
                 (this.running() ? this.localized($r('app.string.chat_add_to_queue')) : (this.inForkPreview() ? this.localized($r('app.string.chat_create_fork_and_send')) : this.globalSession() ? this.localized($r('app.string.chat_send_to_global_assistant')) : this.localized($r('app.string.chat_send_to_remote_agent')))))
               .onClick(() => this.primarySend())
-              .gesture(LongPressGesture({ repeat: false }).onAction(() => { if (this.running() && this.agentConnected) { this.queueModeOpen = false; this.onStop(); } }))
-          }.width(44).height(44).backgroundColor(Color.Transparent)
+              .gesture(LongPressGesture({ repeat: false }).onAction(() => { if (this.running() && this.agentConnected) this.stopRun(); }))
+          }.width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
           }
         }.width('100%').padding({ left: 2, right: 2, bottom: 2 })
       }.width('100%').id('composer-input-card').borderRadius(18)
@@ -1599,9 +1614,8 @@ export struct ConversationPane {
           .fontSize(ComponentMetrics.typeCaption).fontColor(this.historyError && this.historyDirection === direction ?
             $r('app.color.error_color') : $r('app.color.text_muted')).layoutWeight(1)
         if (this.historyError && this.historyDirection === direction) {
-          Button(this.localized($r('app.string.chat_retry')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
-            .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
-            .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory(direction))
+          FormAction({ label: this.localized($r('app.string.chat_retry')), quiet: true, available: !this.historyLoading && this.agentConnected,
+            onAction: () => { this.loadHistory(direction); } }).flexShrink(0)
         }
       }.width('100%').constraintSize({ minHeight: 28 }).padding({ left: 8, right: 8 })
     }
@@ -1638,32 +1652,31 @@ export struct ConversationPane {
           Column() {
             this.historyEdge('after')
             if (this.historyError && (this.historyDirection === 'around' || this.historyDirection === 'latest')) {
-              Row() {
-                Text(this.historyError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
-                Button(this.localized($r('app.string.chat_retry')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).constraintSize({ minWidth: 44 })
-                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.historyLoading && this.agentConnected)
-                  .onClick(() => this.loadHistory(this.historyDirection, this.historyEntry))
-              }.width('100%')
+              Row({ space: ComponentMetrics.spaceSm }) {
+                FormFeedback({ message: this.historyError, error: true }).layoutWeight(1)
+                FormAction({ label: this.localized($r('app.string.chat_retry')), quiet: true, available: !this.historyLoading && this.agentConnected,
+                  onAction: () => { this.loadHistory(this.historyDirection, this.historyEntry); } }).flexShrink(0)
+              }.width('100%').padding({ left: 8, right: 8 })
             }
             if (this.navigationError && !this.inForkPreview()) {
-              Row() {
+              Row({ space: ComponentMetrics.spaceSm }) {
                 Text(this.navigationReady ? this.localized($r('app.string.chat_could_not_refresh_navigation')) : this.localized($r('app.string.chat_could_not_load_navigation_showing_loaded_messages'))).fontSize(ComponentMetrics.typeCaption)
                   .fontColor($r('app.color.text_muted')).layoutWeight(1)
-                Button(this.localized($r('app.string.chat_retry_navigation')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize)
-                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
-                  .enabled(!this.navigationLoading && this.agentConnected).onClick(() => this.retryNavigation())
-              }.width('100%')
+                FormAction({ label: this.localized($r('app.string.chat_retry_navigation')), quiet: true, available: !this.navigationLoading && this.agentConnected,
+                  onAction: () => this.retryNavigation() }).flexShrink(0)
+              }.width('100%').padding({ left: 8, right: 8 })
             }
             if (this.history?.after && !this.inForkPreview()) {
-                Button(this.localized($r('app.string.chat_jump_to_latest')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).width('100%')
-                  .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
-                  .enabled(!this.historyLoading && this.agentConnected).onClick(() => this.loadHistory('latest'))
+              Row() {
+                FormAction({ label: this.localized($r('app.string.chat_jump_to_latest')), quiet: true, icon: 'chevron-down',
+                  available: !this.historyLoading && this.agentConnected, onAction: () => { this.loadHistory('latest'); } })
+              }.width('100%').justifyContent(FlexAlign.Center)
             }
             if (!this.inForkPreview() && this.agentConnected && this.running() && (activityLabel(this.activity) || !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running))) {
               Row({ space: 6 }) {
                 LoadingProgress().width(16).height(16)
-                Text(this.runStatusText()).fontSize(12).fontColor($r('app.color.text_secondary'))
-              }.height(28).width('100%')
+                Text(this.runStatusText()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+              }.constraintSize({ minHeight: 28 }).width('100%')
             }
           }
           .width('100%')
@@ -1708,10 +1721,8 @@ export struct ConversationPane {
       }
       }.width('100%').layoutWeight(1)
       if (this.hasUnseenOutput && !this.followLatest && !this.showNavigator()) {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.localized($r('app.string.chat_jump_to_latest')), icon: 'chevron-down', textSize: 12 })
-        }.id('agent-latest').height(44).fontSize(12).borderRadius(8)
-          .backgroundColor($r('app.color.panel_background')).fontColor($r('app.color.text_primary')).onClick(() => this.returnToLatest())
+        FormAction({ actionId: 'agent-latest', label: this.localized($r('app.string.chat_jump_to_latest')), icon: 'chevron-down',
+          onAction: () => this.returnToLatest() })
       }
       if (!this.agentConnected || this.connectionError() || !this.activeAccountName()) {
         Column() {

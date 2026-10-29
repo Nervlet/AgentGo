@@ -91,7 +91,7 @@ export struct ConversationListItem {
           sentIds: this.feedbackSentIds, onFeedback: this.onFeedback, onBeforeResize: this.onBeforeResize,
           onContentChanged: this.onContentChanged })
       } else if (this.row.text) {
-        Text(this.row.text, { controller: this.selections.controller() }).width('100%').fontSize(12).lineHeight(18)
+        Text(this.row.text, { controller: this.selections.controller() }).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
           .fontFamily(this.row.kind === 'toolText' ? 'monospace' : 'HarmonyOS Sans')
           .fontColor(this.row.kind === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
           .copyOption(CopyOptions.InApp)

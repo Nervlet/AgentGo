@@ -3,6 +3,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { GitBranchChoice, GitBranchChoices } from '../../workspace/service/WorkspaceService';
 
 /** One anchored menu; choosing a machine only browses its projects until a project is selected. */
@@ -50,6 +51,8 @@ export struct ComposerContextPicker {
   @State private loading: boolean = false;
   @State private switching: boolean = false;
   @State private error: string = '';
+  /** The tapped pill and why it is unavailable ('<kind>:fixed' or '<kind>:worktree'), shown inline. */
+  @State private notice: string = '';
   private request: number = 0;
   private alive: boolean = true;
   private scroller: Scroller = new Scroller();
@@ -58,23 +61,19 @@ export struct ComposerContextPicker {
   aboutToDisappear(): void { this.alive = false; this.request++; this.worktreeRequest++; }
   private taskChanged(): void { this.worktreeRequest++; this.worktreeChanging = false; this.worktreeError = ''; this.close(); this.switching = false; this.choices = { currentRef: '', head: '', branches: [] }; }
   private visibilityChanged(): void { if (!this.visible) this.close(); }
-  private close(): void { this.menu = ''; this.query = ''; this.error = ''; this.loading = false; this.request++; }
-  private toast(message: string): void {
-    try { this.getUIContext().getPromptAction().showToast({ message, duration: 2000 }); } catch (_) {}
+  private close(): void { this.menu = ''; this.query = ''; this.error = ''; this.notice = ''; this.loading = false; this.request++; }
+  private noticeText(): string {
+    return this.notice.endsWith(':worktree') ? this.localized($r('app.string.chat_this_chat_manages_the_branch_of_its_isolated_workspace'))
+      : this.localized($r('app.string.chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir'));
   }
   private open(kind: string): void {
     if (this.switching || this.changing || this.worktreeChanging) return;
     if (this.menu === kind) { this.close(); return; }
-    if (!this.selectionEnabled) {
-      this.toast(this.localized($r('app.string.chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir')));
-      return;
-    }
-    if (kind === 'branch' && this.worktree) {
-      this.toast(this.localized($r('app.string.chat_this_chat_manages_the_branch_of_its_isolated_workspace')));
-      return;
-    }
+    // An unavailable choice is explained inline beside the pills; tapping the same pill again dismisses the note.
+    const blocked = !this.selectionEnabled ? 'fixed' : kind === 'branch' && this.worktree ? 'worktree' : '';
+    if (blocked) { this.notice = this.notice === kind + ':' + blocked ? '' : kind + ':' + blocked; return; }
     if (kind === 'project' && !this.hostId) { this.open('machine'); return; }
-    this.onBeforeOpen(); this.request++; this.menu = kind; this.query = ''; this.error = ''; this.loading = false;
+    this.onBeforeOpen(); this.request++; this.menu = kind; this.query = ''; this.error = ''; this.notice = ''; this.loading = false;
     this.browsingHostId = this.hostId;
     this.scroller.scrollTo({ xOffset: 0, yOffset: 0 });
     if (kind === 'branch') this.loadBranches();
@@ -133,7 +132,7 @@ export struct ComposerContextPicker {
         Stack() {
           WorkbenchIcon({ name: icon, iconSize: 16, strokeWidth: 1.4,
             color: selected ? this.accent : $r('app.color.text_secondary') })
-        }.width(28).height(28).borderRadius(8)
+        }.width(28).height(28).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor(selected ? this.accentBackground : $r('app.color.component_inset'))
         Column({ space: 2 }) {
           Text(title).fontSize(13).fontWeight(selected ? FontWeight.Medium : FontWeight.Regular)
@@ -143,7 +142,8 @@ export struct ComposerContextPicker {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (selected) WorkbenchIcon({ name: 'check', iconSize: 16, strokeWidth: 1.5, color: this.accent })
       }.width('100%')
-    }.width('100%').height(subtitle ? 50 : 44).padding({ left: 8, right: 10 }).borderRadius(10)
+    }.width('100%').constraintSize({ minHeight: subtitle ? 50 : ComponentMetrics.touchSize }).padding({ left: 8, right: 10 })
+      .borderRadius(ComponentMetrics.controlRadius)
       .backgroundColor(selected ? this.accentBackground : Color.Transparent)
       .enabled(enabled).opacity(enabled ? 1 : 0.45)
       .accessibilityText(title + (subtitle ? ', ' + subtitle : '') + (selected ? this.localized($r('app.string.chat_selected')) : ''))
@@ -162,7 +162,7 @@ export struct ComposerContextPicker {
             .layoutWeight(1).height(36).padding({ left: 0, right: 0 }).fontSize(13).fontColor($r('app.color.text_primary'))
             .placeholderColor($r('app.color.text_muted')).backgroundColor(Color.Transparent)
             .enabled(!this.switching).onChange((value: string) => this.query = value)
-        }.width('100%').height(40).padding({ left: 8, right: 8 }).borderRadius(8)
+        }.width('100%').height(40).padding({ left: 8, right: 8 }).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.component_inset')).margin({ bottom: 4 })
       }
       Scroll(this.scroller) {
@@ -191,8 +191,8 @@ export struct ComposerContextPicker {
             if (this.loading || this.switching) {
               Row({ space: 8 }) {
                 LoadingProgress().width(16).height(16)
-                Text(this.switching ? this.localized($r('app.string.chat_switching_branch')) : this.localized($r('app.string.chat_loading_branches'))).fontSize(12).fontColor($r('app.color.text_secondary'))
-              }.width('100%').height(52).justifyContent(FlexAlign.Center)
+                Text(this.switching ? this.localized($r('app.string.chat_switching_branch')) : this.localized($r('app.string.chat_loading_branches'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+              }.width('100%').constraintSize({ minHeight: 52 }).justifyContent(FlexAlign.Center)
             } else {
               ForEach(this.matchingBranches(), (branch: GitBranchChoice) => {
                 this.option('git', branch.name, '', branch.ref === this.choices.currentRef,
@@ -215,7 +215,7 @@ export struct ComposerContextPicker {
           () => { const hostId = this.browsingHostId; this.close(); this.onNewProject(this.taskId, hostId); })
       }
       if (this.error) this.hint(this.error, true)
-    }.width('100%').padding(6).borderRadius(14).backgroundColor($r('app.color.component_surface'))
+    }.width('100%').padding(6).borderRadius(ComponentMetrics.popupRadius).backgroundColor($r('app.color.component_surface'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
       .shadow({ radius: 14, color: $r('app.color.component_shadow'), offsetY: 3 })
   }
@@ -252,10 +252,10 @@ export struct ComposerContextPicker {
   @Builder private pill(kind: string) {
     Row({ space: 5 }) {
       WorkbenchIcon({ name: this.pillIcon(kind), iconSize: 14, strokeWidth: 1.4 })
-      Text(this.pillLabel(kind)).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+      Text(this.pillLabel(kind)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
         .constraintSize({ maxWidth: Math.max(24, this.pillMaxWidth(kind) - 33) })
-    }.constraintSize({ maxWidth: this.pillMaxWidth(kind) }).height(30).padding({ left: 7, right: 7 }).borderRadius(15)
+    }.constraintSize({ minHeight: 30, maxWidth: this.pillMaxWidth(kind) }).padding({ left: 7, right: 7 }).borderRadius(15)
       .backgroundColor(this.menu === kind ? $r('app.color.component_highlight') : Color.Transparent)
       .opacity(this.selectionEnabled ? 1 : 0.6)
   }
@@ -263,14 +263,14 @@ export struct ComposerContextPicker {
     Column({ space: 4 }) {
       Row({ space: 6 }) {
         Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('machine') }
-          .id('composer-machine').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('machine') }).padding(0).backgroundColor(Color.Transparent)
+          .id('composer-machine').constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: this.pillMaxWidth('machine') }).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText(this.localized($r('app.string.chat_choose_host_label'), this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName)).enabled(!this.changing).onClick(() => this.open('machine'))
         Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('project') }
-          .id('composer-project').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('project') }).padding(0).backgroundColor(Color.Transparent)
+          .id('composer-project').constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: this.pillMaxWidth('project') }).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText(this.localized($r('app.string.chat_choose_project_label'), this.projectName, this.directory)).enabled(!this.changing).onClick(() => this.open('project'))
         if (!this.globalSession && this.branch) {
           Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('branch') }
-            .id('composer-branch').height(44).constraintSize({ minWidth: 44, maxWidth: this.pillMaxWidth('branch') }).padding(0).backgroundColor(Color.Transparent)
+            .id('composer-branch').constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: this.pillMaxWidth('branch') }).padding(0).backgroundColor(Color.Transparent)
             .accessibilityText(this.localized($r('app.string.chat_choose_branch_label'), this.branch)).enabled(!this.changing).onClick(() => this.open('branch'))
         }
         if (this.showWorktree()) {
@@ -282,23 +282,25 @@ export struct ComposerContextPicker {
                 Checkbox({ name: 'composer-worktree-state' }).select(this.worktree).width(16).height(16).margin(0)
                   .focusable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
               }
-              Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(1)
+              Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
-            }.height(30).padding({ left: 7, right: 7 }).borderRadius(15)
+            }.constraintSize({ minHeight: 30 }).padding({ left: 7, right: 7 }).borderRadius(15)
               .backgroundColor(this.worktree ? this.accentBackground : Color.Transparent)
               .hitTestBehavior(HitTestMode.None)
-          }.id('composer-worktree').height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
-            .constraintSize({ minWidth: 44, maxWidth: 160 })
+          }.id('composer-worktree').padding(0).backgroundColor(Color.Transparent)
+            .constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: 160 })
             .accessibilityText(this.worktree ? this.localized($r('app.string.chat_disable_worktree')) : this.localized($r('app.string.chat_enable_worktree')))
             .enabled(this.canToggleWorktree()).onClick(() => this.toggleWorktree())
         }
-      }.id('composer-context').width('100%').height(44)
+      }.id('composer-context').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
         .bindPopup(this.menu !== '', { builder: this.menuBody, placement: Placement.TopLeft, width: this.menuWidth(),
-          popupColor: Color.Transparent, enableArrow: false, radius: 14, targetSpace: 4, autoCancel: true, focusable: true,
+          popupColor: Color.Transparent, enableArrow: false, radius: ComponentMetrics.popupRadius, targetSpace: 4, autoCancel: true, focusable: true,
           onStateChange: (event) => { if (!event.isVisible) this.close(); } })
       if (this.worktreeError) {
-        Text(this.worktreeError).id('composer-worktree-error').fontSize(ComponentMetrics.typeCaption)
-          .fontColor($r('app.color.error_color')).width('100%')
+        FormFeedback({ message: this.worktreeError, error: true }).id('composer-worktree-error')
+      } else if (this.notice) {
+        Text(this.noticeText()).id('composer-context-notice').fontSize(ComponentMetrics.typeCaption)
+          .lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

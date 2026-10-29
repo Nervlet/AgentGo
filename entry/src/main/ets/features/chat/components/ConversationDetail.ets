@@ -5,6 +5,8 @@ import { presentToolDiff, ToolDiffChunk } from '../model/ToolDiffPresentation';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ChatContentBlockState } from '../model/MarkdownPresentation';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 
 /** Detail pages are disposable UI state. The complete value stays in Pi's session file. */
 @Component
@@ -68,7 +70,7 @@ export struct ConversationDetail {
   private next(): void { this.load(this.nextOffset, 'next'); }
   private previous(): void { this.load(this.offsets[this.offsets.length - 1] ?? 0, 'previous'); }
   @Builder private fieldButton(label: string, field: string) {
-    Button(label, { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
+    Button(label, { type: ButtonType.Normal }).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1)
       .backgroundColor(Color.Transparent).fontSize(ComponentMetrics.typeCaption)
       .fontColor(this.field === field ? $r('app.color.text_primary') : $r('app.color.text_muted'))
       .fontWeight(this.field === field ? FontWeight.Medium : FontWeight.Regular)
@@ -85,9 +87,9 @@ export struct ConversationDetail {
       }
       if (this.busy) LoadingProgress().width(ComponentMetrics.iconAction).height(ComponentMetrics.iconAction)
       if (this.error) {
-        Text(this.error).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color'))
-        Button(this.localized($r('app.string.chat_reload')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
-          .fontColor($r('app.color.text_secondary')).onClick(() => this.load(this.requestedOffset, this.requestedDirection))
+        FormFeedback({ message: this.error, error: true })
+        FormAction({ label: this.localized($r('app.string.chat_reload')), quiet: true,
+          onAction: () => { this.load(this.requestedOffset, this.requestedDirection); } })
       } else if (this.imageSource) {
         Image(this.imageSource).width('100%').constraintSize({ maxHeight: 360 }).objectFit(ImageFit.Contain)
           .accessibilityText(this.localized($r('app.string.chat_image_in_chat')))
@@ -102,9 +104,9 @@ export struct ConversationDetail {
       } else if (!this.busy) Text($r('app.string.chat_no_text_content')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       if (this.pageOffset > 0 || this.hasMore) {
         Row() {
-          Button(this.localized($r('app.string.chat_previous_section')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1).backgroundColor(Color.Transparent)
+          Button(this.localized($r('app.string.chat_previous_section')), { type: ButtonType.Normal }).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_secondary')).enabled(!this.busy && this.pageOffset > 0).onClick(() => this.previous())
-          Button(this.localized($r('app.string.chat_next_section')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1).backgroundColor(Color.Transparent)
+          Button(this.localized($r('app.string.chat_next_section')), { type: ButtonType.Normal }).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_secondary')).enabled(!this.busy && this.hasMore).onClick(() => this.next())
         }.width('100%')
       }

@@ -33,7 +33,7 @@ function task(id = 'first', rounds = 5) {
 
 function harness(localeState) {
   const localModels = localeState ? localizedConversationModels(localeState) : undefined;
-  const calls = { scroll: [], dismiss: 0, dispose: 0, begin: 0, cancel: 0, jump: [], selecting: false };
+  const calls = { scroll: [], dismiss: 0, dispose: 0, begin: 0, cancel: 0, jump: [], selecting: false, haptics: [] };
   const timers = new Map();
   let nextTimer = 0;
   let pane;
@@ -99,6 +99,7 @@ function harness(localeState) {
     '../model/MarkdownPresentation': localModels?.messages ?? presentation,
     '../model/ConversationListData': localModels?.list ?? conversationListModel(),
     '../../../shared/model/FrameUpdate': frameModel,
+    '../../../shared/model/Haptics': { haptic: kind => calls.haptics.push(kind) },
     '@kit.ArkUI': { LengthMetrics: { vp: value => value } },
     '../service/ChatTextSelection': {
       ChatTextSelection: { hasSelection: () => calls.selecting, dismiss() { calls.dismiss++; calls.selecting = false; } },
@@ -1289,6 +1290,38 @@ test('running composer sends explicit queue mode, preserves stop, and blocks IME
   p.composerComposing=true; p.send(); assert.equal(calls.length,2);
   p.composerComposing=false; p.activity={type:'compacting'}; assert.equal(p.canSend(),false);
   p.activity={type:'idle'}; p.agentConnected=false; assert.equal(p.canSend(),false);
+});
+test('send, continue and stop tap once; only a run watched in the visible pane reports its own result', () => {
+  const h = harness(); const p = h.pane; p.agentConnected = true; p.accounts = [{ id: 'a', provider: 'deepseek' }];
+  let stops = 0; p.onSend = () => {}; p.onStop = () => { stops++; };
+  h.open({ ...task('haptic', 1), draft: 'Hello' }); p.send();
+  assert.deepEqual(h.calls.haptics, ['tap']);
+  p.task.draft = ''; p.send(); assert.deepEqual(h.calls.haptics, ['tap'], 'an empty draft is not sent');
+  p.stopRun(); assert.equal(stops, 1); assert.deepEqual(h.calls.haptics, ['tap', 'tap']);
+  let continues = 0; p.onContinue = () => { continues++; }; p.interrupted = true;
+  p.primarySend(); assert.equal(continues, 1); assert.deepEqual(h.calls.haptics, ['tap', 'tap', 'tap']); p.interrupted = false;
+  const live = (id, runId) => ({ ...task(id, 1), status: 'running', agentRunId: runId });
+  const settled = (source, status, extra = {}) => ({ ...source, status: status === 'completed' ? 'completed' : 'idle', agentRunId: undefined,
+    messages: source.messages.concat({ id: source.agentRunId + '-reply', role: 'assistant', text: 'Reply', content: [{ type: 'text', text: 'Reply' }],
+      runId: source.agentRunId, status, time: '10:02', ...extra }) });
+  const outcome = (source, status, extra, before = () => {}) => {
+    h.calls.haptics.length = 0; h.open(source); before(); h.open(settled(source, status, extra)); return [...h.calls.haptics];
+  };
+  // Switching to an already running or settled session is not a result the user watched.
+  h.calls.haptics.length = 0; h.open(settled(live('loaded', 'old'), 'completed')); h.open(live('other', 'run-other'));
+  assert.deepEqual(h.calls.haptics, []);
+  assert.deepEqual(outcome(live('haptic', 'run-1'), 'completed'), ['success']);
+  assert.deepEqual(outcome(live('haptic', 'run-2'), 'failed', { error: 'Worker crashed' }), ['failure']);
+  assert.deepEqual(outcome(live('haptic', 'run-3'), 'interrupted', { error: 'Connection lost' }), ['failure']);
+  assert.deepEqual(outcome(live('haptic', 'run-4'), 'interrupted'), [], 'a user stop already tapped');
+  assert.deepEqual(outcome(live('haptic', 'run-5'), 'completed', {}, () => foreground(h, false)), [], 'background pane');
+  foreground(h, true);
+  assert.deepEqual(outcome(live('haptic', 'run-6'), 'completed', {}, () => {
+    p.agentConnected = false; p.onConnectionChanged(); p.agentConnected = true; p.onConnectionChanged();
+  }), [], 'a run settled while disconnected is replayed, not watched');
+  assert.deepEqual(outcome(live('haptic', 'run-7'), 'completed', {}, () => h.open(live('elsewhere', 'run-x'))), [], 'another session');
+  // A run the user returns to while it is still live is watched again.
+  assert.deepEqual(outcome(live('haptic', 'run-8'), 'completed', {}, () => { foreground(h, false); foreground(h, true); h.open(live('haptic', 'run-8')); }), ['success']);
 });
 test('restoring failed queued input preserves the current draft and never sends it', () => {
   const h=harness();h.open();const p=h.pane;const drafts=[];p.task.draft='Still editing';p.onDraft=(...args)=>drafts.push(args);

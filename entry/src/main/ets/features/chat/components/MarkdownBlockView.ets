@@ -71,7 +71,7 @@ export struct MarkdownBlockView {
     return $r('app.color.text_primary');
   }
   private textSize(): number {
-    if (this.block.kind !== 'heading') return 14;
+    if (this.block.kind !== 'heading') return ComponentMetrics.typeBody;
     return this.block.level === 1 ? 21 : this.block.level === 2 ? 18 : 16;
   }
   private cellAlignment(value: string): TextAlign {
@@ -118,14 +118,14 @@ export struct MarkdownBlockView {
     Column({ space: 0 }) {
       Row({ space: 7 }) {
         WorkbenchIcon({ name: 'terminal', iconSize: 15, color: $r('app.color.text_muted') })
-        Text(this.block.language || this.localized($r('app.string.chat_code'))).fontSize(12).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
+        Text(this.block.language || this.localized($r('app.string.chat_code'))).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Button({ type: ButtonType.Normal }) {
           ActionLabel({ label: this.copied ? this.localized($r('app.string.chat_copied')) : this.localized($r('app.string.chat_copy')), icon: this.copied ? 'check' : 'copy', textSize: 12, iconSize: 14 })
-        }.id('markdown-copy-' + this.block.id).height(44).constraintSize({ minWidth: 44 }).padding({ left: 8, right: 8 })
+        }.id('markdown-copy-' + this.block.id).constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize }).padding({ left: 8, right: 8 })
           .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_copy_code')))
           .onClick(() => this.copyCode())
-      }.width('100%').height(44).padding({ left: 10, right: 2 })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 10, right: 2 })
         .backgroundColor($r('app.color.component_surface'))
         .border({ width: { bottom: 0.5 }, color: $r('app.color.component_border') })
       Scroll(this.codeScroller) {
@@ -169,7 +169,7 @@ export struct MarkdownBlockView {
   build() {
     Row({ space: 6 }) {
       if (this.block.marker) {
-        Text(this.block.marker).fontSize(14).lineHeight(21).width(24)
+        Text(this.block.marker).fontSize(ComponentMetrics.typeBody).lineHeight(21).width(24)
           .fontColor($r('app.color.text_secondary')).textAlign(TextAlign.End)
       }
       Column() {

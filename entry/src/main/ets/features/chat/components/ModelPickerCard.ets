@@ -3,6 +3,7 @@ import { AgentAccountInfo, agentThinkingLabel } from '../../../core/agent/AgentA
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
+import { IconButton } from '../../../shared/components/IconButton';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ModelPickerGroup, modelDisplayName, modelPickerGroups } from '../model/ModelPickerPresentation';
@@ -88,29 +89,28 @@ export struct ModelPickerCard {
 
   @Builder private header() {
     Row() {
-      Text($r('app.string.chat_choose_model')).fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text($r('app.string.chat_choose_model')).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         .layoutWeight(1).padding({ left: 6 })
-      Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
-        .id('model-picker-close').width(44).height(44).padding(0).borderRadius(ComponentMetrics.controlRadius)
-        .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_close_model_picker'))).onClick(this.onClose)
-    }.width('100%').height(44)
+      IconButton({ buttonId: 'model-picker-close', icon: 'close', label: this.localized($r('app.string.chat_close_model_picker')),
+        onAction: () => this.onClose() })
+    }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
   }
 
   @Builder private effortControls() {
     if (this.modelId) {
       Column({ space: 0 }) {
         Row({ space: 8 }) {
-          Text($r('app.string.chat_reasoning_effort')).fontSize(12).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.chat_reasoning_effort')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
           Text(this.levels.length > 1 ? this.modelLabel(this.modelName) : this.localized($r('app.string.chat_no_adjustment_needed_for_this_model')))
-            .fontSize(12).fontColor($r('app.color.text_muted')).layoutWeight(1).textAlign(TextAlign.End)
+            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).layoutWeight(1).textAlign(TextAlign.End)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.width('100%').height(24)
+        }.width('100%').constraintSize({ minHeight: 24 })
         if (this.levels.length > 1) {
           Scroll() {
             Row({ space: 2 }) {
               ForEach(this.levels, (level: string) => {
                 Button({ type: ButtonType.Normal }) {
-                  Text(this.thinkingLabel(level)).fontSize(12).maxLines(1)
+                  Text(this.thinkingLabel(level)).fontSize(ComponentMetrics.typeCaption).maxLines(1)
                     .fontWeight(level === this.thinkingLevel ? FontWeight.Medium : FontWeight.Normal)
                     .fontColor(level === this.thinkingLevel ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
                 }.id('model-picker-effort-' + level).height(44).layoutWeight(1).padding(0)
@@ -129,7 +129,7 @@ export struct ModelPickerCard {
         .border({ width: { top: 0.5 }, color: $r('app.color.component_border') })
     }
     if (!this.selectionEnabled) {
-      Text($r('app.string.chat_available_after_the_current_task_finishes_237')).fontSize(12).fontColor($r('app.color.text_muted')).width('100%').height(24).padding({ left: 6 })
+      Text($r('app.string.chat_available_after_the_current_task_finishes_237')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').constraintSize({ minHeight: 24 }).padding({ left: 6 })
     }
   }
 
@@ -145,7 +145,7 @@ export struct ModelPickerCard {
               if (this.selectionEnabled && enabled !== this.fastMode) this.onSelectFastMode(enabled);
             })
         }.width('100%').constraintSize({ minHeight: 44 })
-        Text($r('app.string.chat_fast_mode_description')).fontSize(12).fontColor($r('app.color.text_muted'))
+        Text($r('app.string.chat_fast_mode_description')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
           .width('100%').padding({ bottom: 8 })
       }.width('100%').padding({ left: 6, right: 6 })
         .border({ width: { top: 0.5 }, color: $r('app.color.component_border') })
@@ -155,7 +155,7 @@ export struct ModelPickerCard {
   @Builder private modelRow(group: ModelPickerGroup, model: AgentProviderModel) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 8 }) {
-        Text(this.modelLabel(model.name)).fontSize(14).lineHeight(20)
+        Text(this.modelLabel(model.name)).fontSize(ComponentMetrics.typeBody).lineHeight(20)
           .fontColor($r('app.color.text_primary'))
           .fontWeight(this.selected(group, model) ? FontWeight.Medium : FontWeight.Normal)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.Start)
@@ -178,14 +178,14 @@ export struct ModelPickerCard {
         ForEach(this.groups(), (group: ModelPickerGroup) => {
           Row({ space: 6 }) {
             ProviderIcon({ provider: group.provider, iconSize: 16, compact: true })
-            Text(group.label).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+            Text(group.label).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          }.height(32).width('100%').padding({ left: 8, right: 8 })
+          }.constraintSize({ minHeight: 32 }).width('100%').padding({ left: 8, right: 8 })
           ForEach(group.models, (model: AgentProviderModel) => { this.modelRow(group, model) }, (model: AgentProviderModel) => model.id)
         }, (group: ModelPickerGroup) => group.accountId + ':' + group.models.map((model: AgentProviderModel) => model.id).join(','))
         if (this.groups().length === 0) {
           Text(this.accounts.length === 0 ? this.localized($r('app.string.chat_configure_a_model_provider_first')) : this.localized($r('app.string.chat_no_matching_models')))
-            .fontSize(13).fontColor($r('app.color.text_muted')).width('100%').height(64).textAlign(TextAlign.Center)
+            .fontSize(13).fontColor($r('app.color.text_muted')).width('100%').constraintSize({ minHeight: 64 }).textAlign(TextAlign.Center)
         }
       }.width('100%')
     }.id('model-picker-list').width('100%').height(this.modelListHeight())
@@ -196,10 +196,10 @@ export struct ModelPickerCard {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 8 }) {
         WorkbenchIcon({ name: 'settings', iconSize: 15 })
-        Text($r('app.string.chat_configure_model_providers')).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1).textAlign(TextAlign.Start)
+        Text($r('app.string.chat_configure_model_providers')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1).textAlign(TextAlign.Start)
         WorkbenchIcon({ name: 'chevron-right', iconSize: 14 })
       }.width('100%')
-    }.id('agent-manage-accounts').width('100%').height(44).padding({ left: 8, right: 8 })
+    }.id('agent-manage-accounts').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 8, right: 8 })
       .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius).accessibilityText(this.localized($r('app.string.chat_configure_model_providers'))).onClick(this.onAccounts)
   }
 

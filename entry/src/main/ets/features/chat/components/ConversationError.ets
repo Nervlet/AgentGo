@@ -36,7 +36,7 @@ export struct ConversationError {
           .onClick(() => { this.onBeforeResize(); this.message.errorExpanded = !this.message.errorExpanded; this.onContentChanged(); })
       }
       if (!this.message.errorCollapsed || this.message.errorExpanded) {
-        Text(this.message.error).width('100%').fontSize(M.typeCaption).lineHeight(18)
+        Text(this.message.error).width('100%').fontSize(M.typeCaption).lineHeight(M.lineCaption)
           .fontColor($r('app.color.error_color')).copyOption(CopyOptions.InApp)
         FeedbackAction({ reportId: this.reportId(), sendingId: this.sendingId, sentIds: this.sentIds,
           onSubmit: () => this.onFeedback({ id: this.reportId(), message: this.message.error }) })

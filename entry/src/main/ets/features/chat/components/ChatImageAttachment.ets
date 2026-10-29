@@ -2,6 +2,9 @@ import { localized } from '../../../shared/i18n/Localization';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { IconButton } from '../../../shared/components/IconButton';
 import { ChatTextSelection } from '../service/ChatTextSelection';
 import { readConversationImage } from '../service/ConversationImage';
 
@@ -65,9 +68,8 @@ export struct ChatImageAttachment {
       Row({ space: ComponentMetrics.spaceSm }) {
         Text(this.displayName()).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        Button({ type: ButtonType.Normal, stateEffect: false }) { WorkbenchIcon({ name: 'close', iconSize: 18 }) }
-          .id('image-preview-close').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.chat_close_image_preview'))).onClick(() => this.closePreview())
+        IconButton({ buttonId: 'image-preview-close', icon: 'close', label: this.localized($r('app.string.chat_close_image_preview')),
+          onAction: () => this.closePreview() })
       }.width('100%')
       Stack() {
         if (this.previewSource) Image(this.previewSource).width('100%').height('100%').objectFit(ImageFit.Contain)
@@ -76,9 +78,8 @@ export struct ChatImageAttachment {
         if (this.previewBusy) LoadingProgress().width(32).height(32)
       }.width('100%').layoutWeight(1)
       if (this.previewError) {
-        Text(this.previewError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).maxLines(2)
-        Button(this.localized($r('app.string.chat_reload')), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).onClick(() => this.openPreview())
+        FormFeedback({ message: this.previewError, error: true })
+        FormAction({ label: this.localized($r('app.string.chat_reload')), quiet: true, onAction: () => { this.openPreview(); } })
       }
     }.width('100%').height('100%').padding(ComponentMetrics.spaceMd).backgroundColor($r('app.color.component_surface'))
   }

@@ -2,6 +2,7 @@ import { localized } from '../../../shared/i18n/Localization';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { ChatMessageState, ChatContentBlockState, assistantReplyText } from '../model/MarkdownPresentation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { IconButton } from '../../../shared/components/IconButton';
 import { ChatTextSelectionOwner } from '../service/ChatTextSelection';
 import { ConversationContentBlock } from './ConversationContentBlock';
 import { ConversationReplyActions } from './ConversationReplyActions';
@@ -26,7 +27,6 @@ export struct ConversationMessage {
   @Prop editEnabled: boolean = false;
   onEdit: () => void = () => {};
   @State private copied: boolean = false;
-  @State private hovered: boolean = false;
   onFork: () => void = () => {};
   onFeedback: (target: FeedbackTarget) => void = () => {};
   @Prop taskId: string = '';
@@ -75,7 +75,7 @@ export struct ConversationMessage {
               Text(file.name).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: 180 })
             }.padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
-          }.height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
+          }.constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(0).borderRadius(ComponentMetrics.controlRadius)
             .backgroundColor($r('app.color.component_inset')).accessibilityText(this.localized($r('app.string.chat_view_attachment_named'), file.name))
             .margin({ right: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm }).onClick(() => this.showFile(file))
         }
@@ -87,7 +87,7 @@ export struct ConversationMessage {
       Row() {
         Column({ space: 2 }) {
           Column({ space: 0 }) {
-            if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).fontSize(14).lineHeight(21)
+            if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).fontSize(ComponentMetrics.typeBody).lineHeight(21)
               .constraintSize({ maxWidth: '100%' })
               .fontColor($r('app.color.message_user_text')).copyOption(CopyOptions.InApp)
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
@@ -95,53 +95,39 @@ export struct ConversationMessage {
           }.constraintSize({ maxWidth: '100%' }).alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 10, bottom: 10 })
             .borderRadius(16).backgroundColor($r('app.color.message_user_background'))
             .border({ width: 0.5, color: $r('app.color.subtle_border') })
-          Row({ space: 2 }) {
+          Row({ space: 0 }) {
             Blank()
             if (this.message.time) {
-              Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).margin({ right: 6 })
+              Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+                .margin({ right: ComponentMetrics.spaceXs })
             }
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Row({ space: 4 }) {
-                WorkbenchIcon({ name: this.copied ? 'check' : 'copy', iconSize: 13, color: $r('app.color.text_muted') })
-                if (this.hovered) Text(this.copied ? this.localized($r('app.string.chat_copied')) : this.localized($r('app.string.chat_copy'))).fontSize(12).fontColor($r('app.color.text_muted'))
-              }
-            }.id('message-copy-' + this.message.id).height(32).constraintSize({ minWidth: 44 })
-              .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
-              .responseRegion({ x: 0, y: -6, width: '100%', height: 44 })
-              .accessibilityText(this.copied ? this.localized($r('app.string.chat_message_copied')) : this.localized($r('app.string.chat_copy_this_message'))).onClick(() => this.copyMessage())
+            IconButton({ buttonId: 'message-copy-' + this.message.id, icon: this.copied ? 'check' : 'copy',
+              iconSize: ComponentMetrics.iconInline,
+              label: this.copied ? this.localized($r('app.string.chat_message_copied')) : this.localized($r('app.string.chat_copy_this_message')),
+              onAction: () => { this.copyMessage(); } })
             if (this.editVisible) {
-              Button({ type: ButtonType.Normal, stateEffect: false }) {
-                WorkbenchIcon({ name: 'edit', iconSize: 14, color: $r('app.color.text_secondary') })
-              }.id('message-edit-' + this.message.id).width(ComponentMetrics.touchSize).height(32).padding(0).backgroundColor(Color.Transparent)
-                .responseRegion({ x: 0, y: -6, width: '100%', height: 44 }).enabled(this.editEnabled).opacity(this.editEnabled ? 1 : 0.38)
-                .accessibilityText(this.editEnabled ? this.localized($r('app.string.chat_edit_the_last_message_and_resend')) : this.localized($r('app.string.chat_finish_the_current_task_before_editing_the_last_message')))
-                .onClick(() => { if (this.editEnabled) this.onEdit(); })
+              IconButton({ buttonId: 'message-edit-' + this.message.id, icon: 'edit', iconSize: ComponentMetrics.iconInline,
+                available: this.editEnabled,
+                label: this.editEnabled ? this.localized($r('app.string.chat_edit_the_last_message_and_resend')) : this.localized($r('app.string.chat_finish_the_current_task_before_editing_the_last_message')),
+                onAction: () => { if (this.editEnabled) this.onEdit(); } })
             }
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Row({ space: 4 }) {
-                WorkbenchIcon({ name: 'fork', iconSize: 14, color: $r('app.color.text_secondary') })
-                if (this.hovered) Text($r('app.string.chat_fork_chat')).fontSize(12).fontColor($r('app.color.text_secondary'))
-              }
-            }.id('message-fork-' + this.message.id).height(32).constraintSize({ minWidth: 44 })
-              .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent)
-              .responseRegion({ x: 0, y: -6, width: '100%', height: 44 })
-              .enabled(this.forkEnabled).opacity(this.forkEnabled ? 1 : 0.38)
-              .accessibilityText(this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')))
-              .onClick(() => { if (this.forkEnabled) this.onFork(); })
-          }.width('100%').height(32).padding({ left: 4 })
-        }.width('84%').constraintSize({ maxWidth: 680 }).alignItems(HorizontalAlign.End).padding({ bottom: 8 })
-          .onHover((isHover: boolean) => { this.hovered = isHover; })
+            IconButton({ buttonId: 'message-fork-' + this.message.id, icon: 'fork', iconSize: ComponentMetrics.iconInline,
+              available: this.forkEnabled,
+              label: this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')),
+              onAction: () => { if (this.forkEnabled) this.onFork(); } })
+          }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+        }.width('84%').constraintSize({ maxWidth: 680 }).alignItems(HorizontalAlign.End)
       }.width('100%').justifyContent(FlexAlign.End)
     } else if (this.message.role === 'system') {
-      Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.text_secondary'))
+      Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         .padding({ top: 3, bottom: 3 }).copyOption(CopyOptions.InApp)
         .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
     } else if (this.message.blocks.length > 0 || this.message.error || this.message.status === 'interrupted') {
       Column({ space: 7 }) {
         Row({ space: 7 }) {
           Image($r('app.media.agentgo_brand')).width(20).height(20).objectFit(ImageFit.Contain)
-            .borderRadius(6).clip(true).draggable(false).accessibilityLevel('no')
-          Text($r('app.string.EntryAbility_label')).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+            .borderRadius(ComponentMetrics.chipRadius).clip(true).draggable(false).accessibilityLevel('no')
+          Text($r('app.string.EntryAbility_label')).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           Blank()
           Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%')

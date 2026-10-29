@@ -2,6 +2,8 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentQueuedMessage } from '../../../core/agent/AgentProtocol';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
 import { queueCanCancel, queueCanRestore, queuePreview, queueStatusLabel, queueSummary, sessionPanelNarrow,
   sessionPanelScrollHeight, sessionPanelWidth, visibleQueue } from '../model/ConversationSessionPresentation';
 
@@ -47,12 +49,9 @@ export struct ConversationQueueBar {
         Text(item.prompt).fontSize(13).lineHeight(20).maxLines(6).textOverflow({ overflow: TextOverflow.Ellipsis })
           .fontColor($r('app.color.text_primary')).layoutWeight(1).copyOption(CopyOptions.InApp)
         if (item.status === 'queued') {
-          Button({ type: ButtonType.Normal, stateEffect: false }) {
-            WorkbenchIcon({ name: 'close', iconSize: 17 })
-          }.id('queue-cancel-' + item.requestId).width(44).height(44).padding(0).backgroundColor(Color.Transparent)
-            .borderRadius(10).enabled(this.cancelEnabled()).opacity(this.cancelEnabled() ? 1 : 0.4)
-            .accessibilityText(this.localized($r('app.string.chat_cancel_queue_item'), index + 1))
-            .onClick(() => this.onCancel(item.requestId))
+          IconButton({ buttonId: 'queue-cancel-' + item.requestId, icon: 'close', available: this.cancelEnabled(),
+            label: this.localized($r('app.string.chat_cancel_queue_item'), index + 1),
+            onAction: () => this.onCancel(item.requestId) })
         }
       }.width('100%').alignItems(VerticalAlign.Top)
       if (item.status === 'unknown') {
@@ -67,19 +66,15 @@ export struct ConversationQueueBar {
         Text(item.error).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.error_color')).width('100%')
       }
       if ((queueCanCancel(item) && item.status === 'unknown') || queueCanRestore(item)) {
-        Row() {
+        Row({ space: ComponentMetrics.spaceLg }) {
           Blank()
           if (item.status === 'unknown') {
-            Button(this.localized($r('app.string.chat_confirm_cancellation')), { type: ButtonType.Normal, stateEffect: false }).height(44).padding({ left: 10, right: 10 })
-              .fontSize(12).backgroundColor(Color.Transparent).fontColor(this.accent).borderRadius(8)
-              .enabled(this.cancelEnabled()).opacity(this.cancelEnabled() ? 1 : 0.4)
-              .onClick(() => this.onCancel(item.requestId))
+            FormAction({ label: this.localized($r('app.string.chat_confirm_cancellation')), quiet: true,
+              available: this.cancelEnabled(), onAction: () => this.onCancel(item.requestId) })
           }
           if (queueCanRestore(item)) {
-            Button(item.status === 'interrupted' ? this.localized($r('app.string.chat_copy_to_composer')) : this.localized($r('app.string.chat_move_to_composer')), { type: ButtonType.Normal, stateEffect: false })
-              .height(44).padding({ left: 10, right: 10 }).fontSize(12).backgroundColor(Color.Transparent)
-              .fontColor(this.accent).borderRadius(8)
-              .onClick(() => { this.onRestore(item); this.opened = false; })
+            FormAction({ label: item.status === 'interrupted' ? this.localized($r('app.string.chat_copy_to_composer')) : this.localized($r('app.string.chat_move_to_composer')),
+              quiet: true, onAction: () => { this.onRestore(item); this.opened = false; } })
           }
         }.width('100%')
       }
@@ -93,12 +88,10 @@ export struct ConversationQueueBar {
       Row() {
         Text($r('app.string.chat_queued_messages')).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1).fontColor($r('app.color.text_primary'))
         if (this.rows().length > 0) {
-          Text(String(this.rows().length)).fontSize(12).fontColor($r('app.color.text_secondary')).margin({ right: 4 })
+          Text(String(this.rows().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).margin({ right: 4 })
         }
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          WorkbenchIcon({ name: 'close', iconSize: 18 })
-        }.width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-          .accessibilityText(this.localized($r('app.string.chat_close_queued_messages'))).onClick(() => this.opened = false)
+        IconButton({ icon: 'close', label: this.localized($r('app.string.chat_close_queued_messages')),
+          onAction: () => { this.opened = false; } })
       }.width('100%').margin({ top: this.narrow() ? 0 : 4 })
       Text($r('app.string.chat_steering_messages_run_after_this_response_queued_messages_wait_un'))
         .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ bottom: 3 })
@@ -123,24 +116,24 @@ export struct ConversationQueueBar {
           Button({ type: ButtonType.Normal, stateEffect: false }) {
             Row({ space: 7 }) {
               WorkbenchIcon({ name: 'history', iconSize: 15, color: this.accent })
-              Text(this.summaryLabel()).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent).maxLines(1)
-              Text(queuePreview(this.queue)).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+              Text(this.summaryLabel()).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor(this.accent).maxLines(1)
+              Text(queuePreview(this.queue)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: this.accent })
             }.width('100%')
-          }.id('conversation-queue').layoutWeight(1).height(44).padding({ left: 10, right: 8 })
+          }.id('conversation-queue').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 10, right: 8 })
             .backgroundColor(Color.Transparent)
             .accessibilityText(this.localized($r('app.string.chat_queue_accessibility'), this.summaryLabel(), queuePreview(this.queue)))
             .onClick(() => this.opened = true)
           if (this.steerable()) {
             Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Text(this.localized($r('app.string.chat_steer'))).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.accent)
-            }.id('conversation-queue-steer').height(44).padding({ left: 8, right: 10 })
-              .backgroundColor(Color.Transparent).enabled(this.connected).borderRadius(8)
+              Text(this.localized($r('app.string.chat_steer'))).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor(this.accent)
+            }.id('conversation-queue-steer').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 8, right: 10 })
+              .backgroundColor(Color.Transparent).enabled(this.connected).borderRadius(ComponentMetrics.controlRadius)
               .accessibilityText(this.localized($r('app.string.chat_steer')))
               .onClick(() => { const item = this.steerable(); if (item) this.onSteer(item.requestId); })
           }
-        }.width('100%').height(44).backgroundColor(this.accentBackground)
+        }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).backgroundColor(this.accentBackground)
           .borderRadius({ topLeft: 11, topRight: 11, bottomLeft: 4, bottomRight: 4 })
       }
     }.width('100%')

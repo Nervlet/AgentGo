@@ -52,7 +52,7 @@ struct ComposerAttachmentItem {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Row({ space: 6 }) {
             WorkbenchIcon({ name: this.retryable() ? 'refresh' : this.file.mimeType ? 'image' : 'file', iconSize: 15 })
-            Text(this.file.name).fontSize(12).fontColor($r('app.color.text_primary')).constraintSize({ maxWidth: 120 })
+            Text(this.file.name).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).constraintSize({ maxWidth: 120 })
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.label()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
           }.padding({ left: 8, right: 2 })

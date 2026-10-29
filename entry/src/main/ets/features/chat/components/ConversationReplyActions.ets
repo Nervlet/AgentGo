@@ -1,9 +1,9 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { ChatMessageState, assistantReplyText } from '../model/MarkdownPresentation';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
 
 @Component
 export struct ConversationReplyActions {
@@ -64,42 +64,21 @@ export struct ConversationReplyActions {
       if (this.alive && generation === this.generation) this.copying = false;
     }
   }
-  private retryHint(): void {
-    try { this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.chat_retry_this_turn')), duration: 2000 }); } catch (_) {}
-  }
-
   build() {
+    // The same icon row as user messages, left-aligned under the reply; a failed or stopped turn leads with recovery.
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
       if (this.recovery) {
-        Row({ space: ComponentMetrics.spaceSm }) {
-          Text(this.message.error || this.message.status === 'failed' ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
-            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-        }.margin({ right: ComponentMetrics.spaceXs })
-        Button({ type: ButtonType.Normal }) {
-          WorkbenchIcon({ name: 'refresh', iconSize: ComponentMetrics.iconInline, color: $r('app.color.text_secondary') })
-        }.id('conversation-retry').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-          .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-          .enabled(this.retryEnabled).opacity(this.retryEnabled ? 1 : 0.38)
-          .accessibilityText(this.localized($r('app.string.chat_retry_this_turn'))).accessibilityDescription(this.localized($r('app.string.chat_resend_the_last_message_and_replace_this_turn_s_reply')))
-          .onClick(() => { if (this.retryEnabled) this.onRetry(); })
-          .gesture(LongPressGesture({ repeat: false }).onAction(() => this.retryHint()))
+        Text(this.message.error || this.message.status === 'failed' ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
+          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).margin({ right: ComponentMetrics.spaceSm })
+        FormAction({ actionId: 'conversation-retry', label: this.localized($r('app.string.chat_retry_this_turn')), icon: 'refresh',
+          available: this.retryEnabled, onAction: () => { if (this.retryEnabled) this.onRetry(); } })
+          .margin({ right: ComponentMetrics.spaceXs })
       }
       if (assistantReplyText(this.message).trim()) {
-        Button({ type: ButtonType.Normal }) {
-          if (this.recovery) {
-            WorkbenchIcon({ name: this.copied ? 'check' : 'copy', iconSize: ComponentMetrics.iconInline,
-              color: this.copying ? $r('app.color.text_muted') : $r('app.color.text_secondary') })
-          } else {
-            ActionLabel({ label: this.copying ? this.localized($r('app.string.chat_copying')) : this.copied ? this.localized($r('app.string.chat_copied')) : this.localized($r('app.string.chat_copy_reply')),
-              icon: this.copied ? 'check' : 'copy', textSize: ComponentMetrics.typeCaption, iconSize: ComponentMetrics.iconInline,
-              color: this.copying ? $r('app.color.text_muted') : $r('app.color.text_secondary') })
-          }
-        }.id('reply-copy-' + this.message.id)
-          .constraintSize({ minHeight: ComponentMetrics.touchSize, minWidth: ComponentMetrics.touchSize, maxWidth: '100%' })
-          .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
-          .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent).enabled(!this.copying)
-          .accessibilityText(this.copying ? this.localized($r('app.string.chat_copying_reply')) : this.copied ? this.localized($r('app.string.chat_reply_copied')) : this.localized($r('app.string.chat_copy_full_reply')))
-          .onClick(() => this.copyReply())
+        IconButton({ buttonId: 'reply-copy-' + this.message.id, icon: this.copied ? 'check' : 'copy',
+          iconSize: ComponentMetrics.iconInline, available: !this.copying,
+          label: this.copying ? this.localized($r('app.string.chat_copying_reply')) : this.copied ? this.localized($r('app.string.chat_reply_copied')) : this.localized($r('app.string.chat_copy_full_reply')),
+          onAction: () => { this.copyReply(); } })
       }
     }.width('100%')
   }

@@ -106,3 +106,17 @@ test('Worktree rejects unavailable contexts and ignores failures after changing 
  const p=picker();p.projectId='p';p.selectionEnabled=false;p.worktree=true;const calls=[];
  p.onWorktree=async(...args)=>calls.push(args);await p.toggleWorktree();assert.deepEqual(calls,[['a',false]]);
  });
+
+test('an unavailable environment or managed branch is explained inline instead of a toast and clears with the pill or session', () => {
+  const p = picker(); let toasts = 0; p.selectionEnabled = false;
+  p.getUIContext = () => ({ getPromptAction: () => ({ showToast: () => { toasts++; } }) });
+  p.open('machine'); assert.equal(p.menu, ''); assert.equal(p.notice, 'machine:fixed');
+  assert.equal(p.noticeText(), '会话环境已固定，可在新会话中切换。');
+  p.open('project'); assert.equal(p.notice, 'project:fixed', 'another pill keeps the explanation');
+  p.open('project'); assert.equal(p.notice, '', 'tapping the same pill again dismisses it');
+  p.open('project'); p.taskId = 'b'; p.taskChanged(); assert.equal(p.notice, '');
+  p.selectionEnabled = true; p.worktree = true; p.open('branch');
+  assert.equal(p.menu, ''); assert.equal(p.noticeText(), '独立工作区的分支由当前会话管理。');
+  p.open('machine'); assert.equal(p.menu, 'machine'); assert.equal(p.notice, '');
+  assert.equal(toasts, 0);
+});

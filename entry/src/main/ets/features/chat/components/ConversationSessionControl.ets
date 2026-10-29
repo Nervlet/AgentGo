@@ -2,7 +2,8 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentActivity, AgentUsage } from '../../../core/agent/AgentProtocol';
-import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { activityLabel, contextLabel, contextPercent, contextProgress, costLabel, sessionPanelNarrow,
   sessionPanelScrollHeight, sessionPanelWidth, tokenLabel } from '../model/ConversationSessionPresentation';
@@ -69,26 +70,24 @@ export struct ConversationSessionControl {
       }
       Row() {
         Text($r('app.string.chat_context')).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1).fontColor($r('app.color.text_primary'))
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          WorkbenchIcon({ name: 'close', iconSize: 18 })
-        }.width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
-          .accessibilityText(this.localized($r('app.string.chat_close_context_details'))).onClick(() => this.opened = false)
+        IconButton({ icon: 'close', label: this.localized($r('app.string.chat_close_context_details')),
+          onAction: () => { this.opened = false; } })
       }.width('100%').margin({ top: this.narrow() ? 0 : 4, bottom: 8 })
       Scroll(this.detailScroller) {
         Column({ space: 0 }) {
           Row({ space: 4 }) {
             Text(this.percent()).fontSize(36).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-            Text(this.available() ? this.localized($r('app.string.chat_used')) : this.localized($r('app.string.chat_waiting_for_usage'))).fontSize(12).fontColor($r('app.color.text_secondary'))
+            Text(this.available() ? this.localized($r('app.string.chat_used')) : this.localized($r('app.string.chat_waiting_for_usage'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
               .margin({ top: 15 })
             if (!this.stackedUsage()) {
               Blank()
               Text(tokenLabel(this.usage?.contextUsage?.tokens) + ' / ' + tokenLabel(this.usage?.contextUsage?.contextWindow))
-                .fontSize(12).fontColor($r('app.color.text_secondary')).margin({ top: 15 }).maxLines(1)
+                .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).margin({ top: 15 }).maxLines(1)
             }
           }.width('100%').alignItems(VerticalAlign.Center)
           if (this.stackedUsage()) {
             Text(tokenLabel(this.usage?.contextUsage?.tokens) + ' / ' + tokenLabel(this.usage?.contextUsage?.contextWindow) + ' tokens')
-              .fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').margin({ top: 4 })
+              .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%').margin({ top: 4 })
           }
           Progress({ value: contextProgress(this.usage), total: 100, type: ProgressType.Linear })
             .color(this.accent).backgroundColor($r('app.color.raised_background')).style({ strokeWidth: 5 })
@@ -112,7 +111,7 @@ export struct ConversationSessionControl {
           if (this.activityText()) {
             Row({ space: 6 }) {
               LoadingProgress().width(14).height(14).color(this.accent)
-              Text(this.activityText()).fontSize(12).fontColor(this.accent).layoutWeight(1)
+              Text(this.activityText()).fontSize(ComponentMetrics.typeCaption).fontColor(this.accent).layoutWeight(1)
             }.width('100%').margin({ bottom: 12 })
           }
           if (this.activity?.message) {
@@ -123,15 +122,8 @@ export struct ConversationSessionControl {
             .fontColor($r('app.color.text_muted')).width('100%')
           if (this.canCompact) {
             Divider().color($r('app.color.divider_color')).margin({ top: 16, bottom: 16 })
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Row({ space: 7 }) {
-                WorkbenchIcon({ name: 'collapse', iconSize: 15, color: $r('app.color.text_primary') })
-                Text($r('app.string.chat_compact_context')).fontSize(13).fontColor($r('app.color.text_primary'))
-              }.justifyContent(FlexAlign.Center)
-            }.id('session-compact').width('100%').height(44).padding(0).borderRadius(10)
-              .border({ width: 1, color: $r('app.color.divider_color') }).backgroundColor(Color.Transparent)
-              .enabled(this.compactEnabled()).opacity(this.compactEnabled() ? 1 : 0.45)
-              .onClick(() => { this.opened = false; this.onCompact(); })
+            FormAction({ actionId: 'session-compact', icon: 'collapse', label: this.localized($r('app.string.chat_compact_context')),
+              available: this.compactEnabled(), onAction: () => { this.opened = false; this.onCompact(); } })
             Text(this.running ? this.localized($r('app.string.chat_available_after_the_current_task_finishes')) : this.localized($r('app.string.chat_keeps_a_summary_and_recent_messages_uses_the_current_model')))
               .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ top: 8 })
           }
@@ -151,7 +143,7 @@ export struct ConversationSessionControl {
             .fontColor($r('app.color.text_secondary')).maxLines(1)
         }
       }.width(28).height(28)
-    }.id('session-status').width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
+    }.id('session-status').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
       .accessibilityText(this.available() ? this.localized($r('app.string.chat_context_usage_label'), contextLabel(this.usage)) : this.localized($r('app.string.chat_context_details_label'), this.usageHint()))
       .onClick(() => this.opened = !this.opened)
       .bindSheet(this.opened, this.details, {

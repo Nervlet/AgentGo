@@ -1,6 +1,7 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
+import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 
 /** Own the editor's geometry so typing/IME layout does not invalidate the conversation tree. */
 @Component
@@ -66,7 +67,7 @@ export struct ComposerTextArea {
       .width('100%')
       .height(this.inputHeight)
       .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-      .fontSize(14)
+      .fontSize(ComponentMetrics.typeBody)
       .lineHeight(20)
       .fontColor($r('app.color.text_primary'))
       .placeholderColor($r('app.color.text_muted'))

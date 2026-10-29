@@ -21,12 +21,12 @@ export struct ConversationChangedFiles {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: 9 }) {
         Stack() { WorkbenchIcon({ name: 'diff', iconSize: 15, color: $r('app.color.text_secondary') }) }
-          .width(24).height(24).borderRadius(8).backgroundColor($r('app.color.component_inset'))
-        Text(this.localized($r('app.string.chat_changed_file_count'), this.count)).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          .width(24).height(24).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
+        Text(this.localized($r('app.string.chat_changed_file_count'), this.count)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
         WorkbenchIcon({ name: this.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
       }.width('100%').padding({ left: 10, right: 10 })
-    }.id('conversation-changed-files-toggle').width('100%').height(40)
-      .padding(0).backgroundColor($r('app.color.component_surface')).borderRadius(10)
+    }.id('conversation-changed-files-toggle').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+      .padding(0).backgroundColor($r('app.color.component_surface')).borderRadius(ComponentMetrics.controlRadius)
       .border({ width: 0.5, color: $r('app.color.component_border') })
       .accessibilityText(this.localized($r('app.string.chat_toggle_files'), this.expanded ? this.localized($r('app.string.chat_collapse')) : this.localized($r('app.string.chat_expand_all')), this.count)).onClick(this.onToggle)
   }
@@ -47,7 +47,7 @@ export struct ConversationChangedFile {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: 8 }) {
         Text(this.file.status).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').width(16).fontColor($r('app.color.text_muted'))
-        Text(displayPath(this.file.path)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
+        Text(displayPath(this.file.path)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).ellipsisMode(EllipsisMode.CENTER).layoutWeight(1)
         if (this.file.binary) Text($r('app.string.chat_binary')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         else {

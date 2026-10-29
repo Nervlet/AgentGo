@@ -113,6 +113,7 @@ test('plain streaming chat does not manufacture an execution-process card and te
 test('the process header no longer owns a nested scroll or compact text renderer', () => {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationProcess.ets', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /List\(|LazyForEach|Scroller|compactPreview|processViewportHeight|setTimeout/);
-  assert.match(source, /height\(ComponentMetrics.touchSize\)/);
+  // The header keeps a 44 vp touch target and grows with large text.
+  assert.match(source, /constraintSize\(\{ minHeight: ComponentMetrics.touchSize \}\)/);
   assert.match(source, /this.message.running && !this.message.expanded/);
 });

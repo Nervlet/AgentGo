@@ -143,3 +143,9 @@ test('an unmounted copy failure does not toast or change state', async () => {
   h.component.aboutToDisappear(); gate.reject(Error('late error')); await copying;
   assert.deepEqual(h.notices, []); assert.equal(h.component.copied, false); assert.equal(h.timers.size, 0);
 });
+
+test('reply actions share the message icon row; recovery keeps a labeled retry instead of a long-press hint toast', () => {
+  assert.match(source, /IconButton\(\{ buttonId: 'reply-copy-' \+ this\.message\.id/);
+  assert.match(source, /FormAction\(\{ actionId: 'conversation-retry'/);
+  assert.doesNotMatch(source, /LongPressGesture|ActionLabel|retryHint/);
+});
