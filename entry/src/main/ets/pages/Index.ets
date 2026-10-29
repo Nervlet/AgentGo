@@ -2413,13 +2413,15 @@ struct Index {
         .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
         .visibility(this.archivesOpen || this.settingsPages.length > 0 || this.setupOpen || this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
       if (this.taskDrawerVisible()) {
-        Column().id('drawer-dismiss').width('100%').height('100%').backgroundColor('#66000000')
+        Column().id('drawer-dismiss').width('100%').height('100%').backgroundColor($r('app.color.scrim'))
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).onClick(() => this.closeProjectNavigation())
       }
       if (this.ready) {
         // One sidebar instance moves between docked and overlay placement, retaining form state on folding.
         Row() { this.taskDrawer() }.width(this.projectDrawerWidth()).height(this.workbenchHeight())
           .position({ x: 0, y: 0 }).alignItems(VerticalAlign.Top)
+          // An overlay drawer needs its own edge; the docked sidebar sits beside the content instead.
+          .shadow(this.taskDrawerVisible() ? ShadowStyle.OUTER_DEFAULT_LG : { radius: 0, color: Color.Transparent })
           .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
@@ -2455,7 +2457,7 @@ struct Index {
       Column() { if (!this.sidebarFormOpen() && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() }) }.width('100%').height('100%').justifyContent(FlexAlign.Start)
         .hitTestBehavior(this.leaveConfirm && !this.sidebarFormOpen() && !this.creationDialogOpen() ? HitTestMode.Default : HitTestMode.None)
       if (this.creationDialogOpen()) {
-        Column().id('creation-dialog-scrim').width('100%').height('100%').backgroundColor('#80000000')
+        Column().id('creation-dialog-scrim').width('100%').height('100%').backgroundColor($r('app.color.scrim'))
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
           .onClick(() => this.closeCreationDialog())
         this.creationModal()

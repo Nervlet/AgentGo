@@ -1,6 +1,10 @@
 {
   "color": [
     {
+      "name": "scrim",
+      "value": "#A6000000"
+    },
+    {
       "name": "start_window_background",
       "value": "#101114"
     },

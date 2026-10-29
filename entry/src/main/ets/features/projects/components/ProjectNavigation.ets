@@ -163,7 +163,6 @@ export struct ProjectNavigation {
           iconSize: 14, strokeWidth: 1.6, color: $r('app.color.text_muted') })
       }.width('100%')
     }.id(section === 'remote' ? 'remote-machines' : section + '-sessions').constraintSize({ minHeight: ComponentMetrics.touchSize }).width('100%')
-      .margin({ top: ComponentMetrics.spaceSm })
       .padding({ left: 10, right: 8, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
       .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .hoverEffect(HoverEffect.Highlight)
@@ -225,7 +224,8 @@ export struct ProjectNavigation {
           if (unread > 0) this.unreadPill(unread)
         }.width('100%')
       }.id('project-group-' + project.id).layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
-        .padding({ left: 22, right: 2, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
+        .padding({ left: 22, right: this.navigation.collapsedProjectIds.includes(project.id) ? 10 : 2,
+          top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
         .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText(project.name + this.unreadDescription(unread) + this.localized($r('app.string.chat_host')) + host.name +
@@ -234,12 +234,15 @@ export struct ProjectNavigation {
             this.localized($r('app.string.chat_collapsed_tap_to_expand_chats_long_press_to_manage_project')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_chats_long_press_to_manage_project'))))
         .onClick(() => this.onToggleProject(project.id))
         .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onManageProject(project)))
-      Button({ type: ButtonType.Normal, stateEffect: true }) {
-        WorkbenchIcon({ name: 'plus', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
-      }.id('project-new-chat-' + project.id).width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-        .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-        .accessibilityText(this.localized($r('app.string.app_new_session_105')) + ' · ' + project.name)
-        .onClick(() => this.onNewChatInProject(project))
+      // Only expanded projects offer a new chat, so the tree is not a column of identical buttons.
+      if (!this.navigation.collapsedProjectIds.includes(project.id)) {
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          WorkbenchIcon({ name: 'plus', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
+        }.id('project-new-chat-' + project.id).width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
+          .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
+          .accessibilityText(this.localized($r('app.string.app_new_session_105')) + ' · ' + project.name)
+          .onClick(() => this.onNewChatInProject(project))
+      }
     }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
   }
 

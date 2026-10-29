@@ -1,6 +1,10 @@
 {
   "color": [
     {
+      "name": "scrim",
+      "value": "#70000000"
+    },
+    {
       "name": "terminal_background",
       "value": "#101114"
     },
