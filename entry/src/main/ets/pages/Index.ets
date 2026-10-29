@@ -1948,7 +1948,7 @@ struct Index {
     this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
   }
 
-  private managedBaselineName: string = '';
+  @State private managedBaselineName: string = '';
 
   private openManagement(kind: string, id: string): void {
     this.navigateSafely(() => {
@@ -2304,7 +2304,7 @@ struct Index {
 
   @Builder
   private historyPage() {
-    SessionManagementPage({ globalSession: isGlobalTask(this.managedTask()), kind: this.managedKind, name: this.managedName, archived: this.managedArchived(),
+    SessionManagementPage({ globalSession: isGlobalTask(this.managedTask()), kind: this.managedKind, name: this.managedName, savedName: this.managedBaselineName, archived: this.managedArchived(),
       archiveCount: this.managedArchiveTargets(true).length, restoreCount: this.managedArchiveTargets(false).filter((task: TaskSession) => !task.deletion).length,
       deleteCount: this.managedArchiveTargets(false).length, deletionProgress: !!this.managedTask()?.deletion,
       remoteDeleted: this.managedTask()?.deletion?.stage === 'local_pending' && !!this.managedTask()?.deletion?.hostname,

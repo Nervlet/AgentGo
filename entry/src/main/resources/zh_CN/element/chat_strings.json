@@ -1481,10 +1481,6 @@
       "value": "全局会话 · 手机执行"
     },
     {
-      "name": "chat_long_press_the_directory_to_copy",
-      "value": "长按目录可复制"
-    },
-    {
       "name": "chat_insert_directory_into_draft",
       "value": "插入目录到草稿"
     },
@@ -1499,14 +1495,6 @@
     {
       "name": "chat_the_ssh_connection_was_removed_only_local_records_can_be_cleaned_",
       "value": "原 SSH 连接已移除，只能清理本机记录。"
-    },
-    {
-      "name": "chat_restored_chats_reappear_in_the_list",
-      "value": "恢复后重新显示在列表中。"
-    },
-    {
-      "name": "chat_archived_chats_move_to_the_archive_and_can_be_restored_at_any_tim",
-      "value": "归档后移入归档列表，可随时恢复。"
     },
     {
       "name": "chat_restore_chat",

@@ -1481,10 +1481,6 @@
       "value": "Global chat · Runs on phone"
     },
     {
-      "name": "chat_long_press_the_directory_to_copy",
-      "value": "Long press the directory to copy"
-    },
-    {
       "name": "chat_insert_directory_into_draft",
       "value": "Insert directory into draft"
     },
@@ -1499,14 +1495,6 @@
     {
       "name": "chat_the_ssh_connection_was_removed_only_local_records_can_be_cleaned_",
       "value": "The SSH connection was removed. Only local records can be cleaned up."
-    },
-    {
-      "name": "chat_restored_chats_reappear_in_the_list",
-      "value": "Restored chats reappear in the list."
-    },
-    {
-      "name": "chat_archived_chats_move_to_the_archive_and_can_be_restored_at_any_tim",
-      "value": "Archived chats move to the archive and can be restored at any time."
     },
     {
       "name": "chat_restore_chat",
