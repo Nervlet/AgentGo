@@ -14,6 +14,9 @@
 - Follow [HarmonyOS design guidance](https://developer.huawei.com/consumer/cn/design/) and native navigation, keyboard, safe-area, and accessibility behavior.
 - Reuse [ComponentMetrics](entry/src/main/ets/shared/model/ComponentMetrics.ets), semantic color resources, and existing icon/brand components. Retain third-party icon attribution and licenses.
 - Keep titles, states, and actions clear without duplicate information. Use visible field labels and inline errors; preserve drafts on failure. Icon buttons need accessible names and at least 44 × 44 vp touch targets.
+- Use the shared building blocks: `FormAction` for labeled buttons (primary, default, quiet, destructive), `IconButton` for icon-only actions, `PageHeader` for page headers (level 2 roots, level 3 editors/details), `StatusChip` for states, and `FormFeedback` for inline messages. Size text containers with minimum heights, not fixed heights.
+- Feedback: toasts only confirm a finished action; errors tied to a field or action stay inline until resolved; persistent page state is a banner; dialogs are reserved for irreversible destructive actions; reversible actions apply immediately.
+- Window-level layout decisions use the breakpoints in `shared/model/WindowLayout.ets`; components adapt to their own measured width. Run `node scripts/check-design-tokens.mjs` after UI changes; raw type sizes, radii and colors may only decrease (`--update` records a lower baseline).
 - Adapt to available window width: navigation/list beside content on wide screens; sequential pages on narrow screens.
 - Folding or resizing must preserve the current page, selection, drafts, scroll position, and SSH sessions. Never enter fullscreen implicitly.
 

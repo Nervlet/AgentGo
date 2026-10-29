@@ -29,9 +29,9 @@ export class ComponentMetrics {
   public static readonly iconStroke: number = 1.7;
   public static readonly rowMinHeight: number = 52;
   public static readonly formMaxWidth: number = 640;
-  public static readonly settingsTitle: number = 28;
-  public static readonly settingsPageTitle: number = 22;
-  public static readonly settingsNestedTitle: number = 20;
+  // PageHeader titles: level 2 pages (a category or tool root) and level 3 pages (editors, details).
+  public static readonly pageTitle: number = 22;
+  public static readonly pageNestedTitle: number = 20;
   public static readonly settingsContentMaxWidth: number = 720;
   public static readonly settingsRowHeight: number = 80;
   public static readonly settingsInlineWidth: number = 480;

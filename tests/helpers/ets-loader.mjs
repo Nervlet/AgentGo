@@ -30,6 +30,7 @@ export function runEts(code, globals = {}) {
   return runInNewContext(code, { $r: native.resource, ...globals, require(name) {
     if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
+    if (/(?:^|\/)WindowLayout$/.test(name)) return loadEts('entry/src/main/ets/shared/model/WindowLayout.ets');
     if (/(?:^|\/)RemoteAgentMessages$/.test(name)) return loadEts('entry/src/main/ets/core/agent/RemoteAgentMessages.ets', {}, { __testLocaleState: state });
     if (name === '@kit.LocalizationKit') return native.kit;
     if (!globals.require) throw new Error('Unexpected dependency: ' + name);

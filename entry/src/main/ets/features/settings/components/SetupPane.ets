@@ -8,6 +8,7 @@ import { CredentialInfo } from '../../../core/credentials/Credential';
 import { SetupDraft, emptySetup, directoryProjectName } from '../../../core/workspace/Onboarding';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
 
 @Component
 export struct SetupPane {
@@ -52,7 +53,7 @@ export struct SetupPane {
     this.pickedDirectory = ''; this.directoryPickerOpen = true; this.onDirectoryState(true);
   }
   private useDirectory(): void { if (!this.pickedDirectory) return; this.onChange('directory', this.pickedDirectory); this.closeDirectoryPicker(); }
-  private wide(): boolean { return this.viewportWidth >= 600; }
+  private wide(): boolean { return windowSupportsSplit(this.viewportWidth); }
   private sidebarWidth(): number { return this.wide() ? Math.max(176, Math.min(208, Math.round(this.viewportWidth * 0.23))) : 0; }
   private contentWidth(): number { return Math.min(680, this.viewportWidth - this.sidebarWidth()); }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => !host.removed); }

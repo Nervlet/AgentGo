@@ -1,6 +1,7 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile, TaskSession, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
+import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
 export interface ArchiveLocation { key: string; hostId: string; projectId: string; name: string; directory: string; tasks: TaskSession[]; }
 export interface ArchiveMachine { id: string; name: string; removed: boolean; locations: ArchiveLocation[]; }
 export function isArchivedSession(task: TaskSession, _projects: ProjectProfile[] = []): boolean { return task.archived === true; }
@@ -35,5 +36,5 @@ export function reconcileArchiveSelection(key: string, machines: ArchiveMachine[
 export function archiveMatches(task: TaskSession, query: string, context: string = ''): boolean {
   return (taskDisplayTitle(task) + ' ' + task.project + ' ' + task.directory + ' ' + context).toLowerCase().includes(query.trim().toLowerCase());
 }
-export function archiveUseSplit(width: number): boolean { return width >= 650; }
+export function archiveUseSplit(width: number): boolean { return windowSupportsSplit(width); }
 export function archiveNavigationWidth(width: number): number { return Math.max(196, Math.min(252, width * 0.28)); }

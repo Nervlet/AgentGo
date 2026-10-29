@@ -73,6 +73,7 @@ node scripts/build-hap.mjs
 ```sh
 node scripts/test.mjs
 node scripts/check-localization.mjs
+node scripts/check-design-tokens.mjs
 ```
 
 `test.mjs` 统一运行客户端、手机 Pi、远端、Markdown、插件和 E2E 测试；可选子集和环境变量见 [tests/README.md](tests/README.md)，真实 SSH 验证见 [tests/ssh/README.md](tests/ssh/README.md)。

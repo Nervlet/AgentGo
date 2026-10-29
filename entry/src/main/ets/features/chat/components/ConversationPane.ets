@@ -42,6 +42,7 @@ import { ConversationAnchor, ConversationNavigationCache, conversationAnchors, i
 import { ChatTextSelection, ChatTextSelectionOwner } from '../service/ChatTextSelection';
 import { SessionAvatar } from '../../../shared/components/SessionAvatar';
 import { sessionAvatarLabel, sessionAvatarTone } from '../../../shared/model/SessionAvatar';
+import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
 
 interface ConversationReadingPosition { rowId: string; offset: number; }
 interface ForkReadingPosition { rowId: string; offset: number; following: boolean; unseen: boolean; }
@@ -1096,7 +1097,7 @@ export struct ConversationPane {
     if (this.paneVisible) this.scheduleReplySeen();
   }
   private modelPickerWidth(): number {
-    return this.viewportWidth < 600 ? Math.max(120, this.viewportWidth - 16) : Math.min(380, this.viewportWidth - 24);
+    return windowSupportsSplit(this.viewportWidth) ? Math.min(380, this.viewportWidth - 24) : Math.max(120, this.viewportWidth - 16);
   }
   private measuredLabel(text: string, size: number): number {
     const context = this.getUIContext();

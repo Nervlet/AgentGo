@@ -49,7 +49,7 @@ export struct SettingsHeader {
           .backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
       }
       Column({ space: M.spaceXs }) {
-        Text(this.title).fontSize(this.nested() ? M.settingsNestedTitle : M.settingsPageTitle).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+        Text(this.title).fontSize(this.nested() ? M.pageNestedTitle : M.pageTitle).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
           .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.description) Text(this.description).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)

@@ -18,6 +18,7 @@ import { SshKeyService } from '../../../core/credentials/SshKeyService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { EditorStatus, credentialEditorDirty } from '../../../shared/model/EditorStatus';
+import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
 
 interface CredentialDraft {
   page: string; selectedId: string; name: string; secret: string; passphrase: string; updating: boolean; original?: CredentialInfo;
@@ -277,7 +278,7 @@ export struct CredentialsPage {
     return this.hosts.filter((host: HostProfile) => host.credentialId === id).length;
   }
   private createColumns(): number {
-    if (this.viewportWidth < 600) return 1;
+    if (!windowSupportsSplit(this.viewportWidth)) return 1;
     return this.selectionKind === 'privateKey' ? 2 : this.selectionKind === 'password' ? 1 : 3;
   }
   @Builder private credentialRow(item: CredentialInfo) {

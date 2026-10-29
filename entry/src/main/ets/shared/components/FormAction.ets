@@ -1,6 +1,10 @@
 import { ComponentMetrics } from '../model/ComponentMetrics';
 import { WorkbenchIcon } from './WorkbenchIcon';
 
+/**
+ * The app's labeled button. Variants: primary (accent fill), default (tonal), quiet (text only),
+ * destructive (tonal with error text). Icon-only actions use IconButton.
+ */
 @Component
 export struct FormAction {
   @Prop actionId: string = '';
@@ -31,7 +35,8 @@ export struct FormAction {
     }.id(this.actionId).constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: '100%' })
       .padding({ left: this.quiet ? 0 : ComponentMetrics.spaceLg, right: this.quiet ? 0 : ComponentMetrics.spaceLg,
         top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
-      .backgroundColor(this.quiet ? Color.Transparent : this.primary && (this.available || this.busy) ? this.accent : $r('app.color.component_inset'))
+      // Tonal buttons use the chip surface: component_inset is darker than settings pages in dark theme.
+      .backgroundColor(this.quiet ? Color.Transparent : this.primary && (this.available || this.busy) ? this.accent : $r('app.color.component_chip'))
       .borderRadius(ComponentMetrics.controlRadius).opacity(1).enabled(this.available && !this.busy)
       .accessibilityText(this.label).onClick(this.onAction)
   }

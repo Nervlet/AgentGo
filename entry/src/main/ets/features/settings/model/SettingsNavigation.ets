@@ -1,9 +1,10 @@
 import { localized } from '../../../shared/i18n/Localization';
+import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
 export type SettingsPageRoute = 'general' | 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
 export type SettingsCategory = 'general' | 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'terminal' | 'feedback' | 'about';
 
 export function settingsUseSplit(width: number): boolean {
-  return Number.isFinite(width) && width >= 600;
+  return windowSupportsSplit(width);
 }
 
 export function settingsSidebarWidth(width: number): number {
