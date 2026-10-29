@@ -9,7 +9,9 @@ import { TaskSurfaceSnapshot, emptyTaskSurface, taskSurfaceFormData, TaskCardSet
   TaskCardDraft, TaskSurfaceFormData, TaskSurfaceFormBinding } from '../../../core/application/TaskSurfaceModels';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { SettingsHeader } from '../../settings/components/SettingsHeader';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { TaskCardContent } from './TaskCardContent';
 
 @Component
@@ -31,7 +33,6 @@ export struct TaskCardsPage {
   @State private helpExpanded: boolean = false;
   private pageScroller: Scroller = new Scroller();
   @State private cards: TaskCardSettings[] = [];
-  @State private cardFeedback: string = '';
   @State private cardError: string = '';
   onClose: () => void = (): void => {};
   private useCardManager: boolean = deviceInfo.sdkApiVersion >= 18;
@@ -49,7 +50,7 @@ export struct TaskCardsPage {
   private selectCard(id: string): void {
     const card = this.cards.find(item => item.formId === id);
     this.draft = { formId: id, list: card?.list ?? 'recent', error: '' };
-    this.cardFeedback = ''; this.cardError = '';
+    this.cardError = '';
   }
   private cardOptions(): SelectOption[] {
     const options: SelectOption[] = [{ value: this.localized($r('app.string.workspace_add_new_card')) }];
@@ -60,12 +61,16 @@ export struct TaskCardsPage {
   private cardLabel(): string { return this.cardOptions()[this.cardIndex()].value as string; }
   private contentIndex(): number { return this.draft.list === 'pinned' ? 0 : 1; }
   private contentLabel(): string { return taskCardListLabel(this.draft.list); }
+  // Finished actions are confirmed with a toast; failures stay inline beside the control that caused them.
+  private confirmFinished(message: string): void {
+    try { this.getUIContext().getPromptAction().showToast({ message }); } catch (_) {}
+  }
   private saveContent(): void {
-    this.cardFeedback = ''; this.cardError = '';
+    this.cardError = '';
     try {
       TaskSurfaceRuntime.setList(this.draft.formId, this.draft.list);
       this.draft = { formId: this.draft.formId, list: this.draft.list, error: '' };
-      this.reloadCards(); this.cardFeedback = this.localized($r('app.string.workspace_card_content_saved'));
+      this.reloadCards(); this.confirmFinished(this.localized($r('app.string.workspace_card_content_saved')));
     } catch (cause) {
       const error = cause as Error;
       this.draft = { formId: this.draft.formId, list: this.draft.list, error: error.message || this.localized($r('app.string.workspace_settings_not_saved_try_again')) };
@@ -89,7 +94,7 @@ export struct TaskCardsPage {
     return { bundleName: context.applicationInfo.name, abilityName: 'TaskFormAbility', parameters };
   }
   private openCardManager(): void {
-    this.cardFeedback = ''; this.cardError = '';
+    this.cardError = '';
     if (!this.useCardManager) return;
     try {
       const want = this.cardWant();
@@ -110,30 +115,28 @@ export struct TaskCardsPage {
         callback: (error: BusinessError, id: string): void => {
           if (error && error.code !== 0) {
             hilog.warn(0x0000, 'AgentGoTaskSurface', 'Task card publication failed: %{public}d', error.code);
-            this.cardError = this.localized($r('app.string.workspace_card_not_added_retry_or_touch_and_hold')); this.cardFeedback = '';
+            this.cardError = this.localized($r('app.string.workspace_card_not_added_retry_or_touch_and_hold'));
           }
-          else if (id) { this.cardFeedback = this.localized($r('app.string.workspace_home_screen_card_added')); this.cardError = ''; TaskSurfaceRuntime.refresh(); }
+          else if (id) { this.cardError = ''; this.confirmFinished(this.localized($r('app.string.workspace_home_screen_card_added'))); TaskSurfaceRuntime.refresh(); }
         }
       })
     }
   }
   @Builder private addCardButton() {
     if (this.useCardManager) {
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: ComponentMetrics.spaceXs }) {
-          WorkbenchIcon({ name: 'plus', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
-          Text($r('app.string.workspace_add_to_home_screen')).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
-        }
-      }.id('task-card-add').height(ComponentMetrics.touchSize).width('100%').padding(0)
-        .borderRadius(ComponentMetrics.controlRadius).backgroundColor(this.accent)
-        .accessibilityText($r('app.string.workspace_add_task_status_card_to_home_screen')).onClick((): void => { this.openCardManager(); })
+      FormAction({ actionId: 'task-card-add', label: this.localized($r('app.string.workspace_add_to_home_screen')), icon: 'plus', primary: true,
+        accessibilityLabel: this.localized($r('app.string.workspace_add_task_status_card_to_home_screen')),
+        onAction: (): void => { this.openCardManager(); } })
     } else {
+      // Before API 18 the system add-card entry is a menu item, so this primary button owns bindMenu.
       Button({ type: ButtonType.Normal }) {
-        Row({ space: ComponentMetrics.spaceXs }) {
+        Row({ space: ComponentMetrics.spaceSm }) {
           WorkbenchIcon({ name: 'plus', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
-          Text($r('app.string.workspace_add_to_home_screen')).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor(this.accentContent)
+          Text($r('app.string.workspace_add_to_home_screen')).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
+            .fontWeight(FontWeight.Medium).fontColor(this.accentContent)
         }
-      }.id('task-card-add').height(ComponentMetrics.touchSize).width('100%').padding(0)
+      }.id('task-card-add').constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: '100%' })
+        .padding({ left: ComponentMetrics.spaceLg, right: ComponentMetrics.spaceLg, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
         .borderRadius(ComponentMetrics.controlRadius).backgroundColor(this.accent)
         .accessibilityText($r('app.string.workspace_add_task_status_card_to_home_screen')).bindMenu(this.cardMenu)
     }
@@ -156,16 +159,16 @@ export struct TaskCardsPage {
     Column({ space: ComponentMetrics.spaceLg }) {
       Text($r('app.string.workspace_home_screen_preview')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       Column() { TaskCardContent({ data: this.preview() }) }
-        .id('task-card-preview').width(this.previewWidth()).height(this.previewWidth()).borderRadius(ComponentMetrics.surfaceRadius)
-        .border({ width: 0.5, color: $r('app.color.component_border') }).clip(true)
+        .id('task-card-preview').width(this.previewWidth()).height(this.previewWidth())
+        .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.surfaceRadius }).clip(true)
         .shadow({ radius: 18, color: $r('app.color.component_shadow'), offsetY: 8 })
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
       Text(this.contentLabel() + ' · 2 × 2')
         .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
     }.width('100%').constraintSize({ minHeight: 300 })
       .padding(ComponentMetrics.spaceXl).justifyContent(FlexAlign.Center)
-      .backgroundColor($r('app.color.component_inset')).borderRadius(ComponentMetrics.surfaceRadius)
-      .border({ width: 0.5, color: $r('app.color.component_border') })
+      .backgroundColor($r('app.color.component_inset'))
+      .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.surfaceRadius })
   }
   @Builder private cardSettings() {
     Column({ space: ComponentMetrics.spaceXl }) {
@@ -187,22 +190,17 @@ export struct TaskCardsPage {
           this.contentOption(1, taskCardListLabel('recent'), 'agent')
           this.contentOption(0, this.localized($r('app.string.workspace_pinned')), 'pin')
         }.width('100%').padding(ComponentMetrics.spaceXs)
-          .border({ width: 0.5, color: $r('app.color.settings_divider') }).borderRadius(ComponentMetrics.controlRadius)
+          .border({ width: 0.5, color: $r('app.color.settings_divider'), radius: ComponentMetrics.controlRadius })
       }.width('100%').alignItems(HorizontalAlign.Start)
       if (!this.draft.formId) this.addCardButton();
       if (this.draft.error) {
         Row({ space: ComponentMetrics.spaceSm }) {
-          Text(this.draft.error).id('task-card-save-error').fontSize(ComponentMetrics.typeCaption)
-            .lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
-          Button($r('app.string.workspace_retry'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeBody)
-            .fontColor(this.accent).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
-            .onClick((): void => this.saveContent())
+          FormFeedback({ message: this.draft.error, error: true }).id('task-card-save-error').layoutWeight(1)
+          FormAction({ actionId: 'task-card-save-retry', label: this.localized($r('app.string.workspace_retry')),
+            onAction: (): void => this.saveContent() })
         }.width('100%')
       }
-      if (this.cardFeedback) Text(this.cardFeedback).fontSize(ComponentMetrics.typeCaption)
-        .fontColor($r('app.color.text_secondary')).width('100%')
-      if (this.cardError) Text(this.cardError).fontSize(ComponentMetrics.typeCaption)
-        .lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color')).width('100%')
+      if (this.cardError) FormFeedback({ message: this.cardError, error: true })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private stateHelp() {
@@ -224,7 +222,9 @@ export struct TaskCardsPage {
   }
   build() {
     Column() {
-      SettingsHeader({ title: this.localized($r('app.string.workspace_task_cards')), description: this.localized($r('app.string.workspace_view_recent_or_pinned_sessions_on_your_home')), backVisible: this.rootBackVisible, onBack: this.onClose })
+      PageHeader({ title: this.localized($r('app.string.workspace_task_cards')), level: 2,
+        description: this.localized($r('app.string.workspace_view_recent_or_pinned_sessions_on_your_home')),
+        backVisible: this.rootBackVisible, backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose })
       Scroll(this.pageScroller) {
         Column() {
           Column({ space: ComponentMetrics.spaceXl }) {
@@ -233,8 +233,7 @@ export struct TaskCardsPage {
               .width('100%')
               .padding(ComponentMetrics.spaceXl)
               .backgroundColor($r('app.color.panel_background'))
-              .borderRadius(ComponentMetrics.surfaceRadius)
-              .border({ width: 0.5, color: $r('app.color.component_border') })
+              .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.surfaceRadius })
             this.stateHelp()
           }.width(Math.min(this.contentWidth(), 860)).alignItems(HorizontalAlign.Start)
             .padding({ bottom: ComponentMetrics.spaceXl })

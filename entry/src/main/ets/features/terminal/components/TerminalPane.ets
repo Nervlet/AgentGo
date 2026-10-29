@@ -20,7 +20,9 @@ import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { TerminalListener } from '../../../core/ssh/SshSessionManager';
 import { SshConnectionPane } from '../../connections/components/SshConnectionPane';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { TerminalActionsMenu } from './TerminalActionsMenu';
 import { TerminalKeyBar } from './TerminalKeyBar';
 
@@ -354,7 +356,13 @@ export struct TerminalPane {
     finally { if (this.active) this.linkBusy = false; }
   }
   private async copyLink(value: string): Promise<void> {
-    try { await copyTerminalLink(value); if (this.active) this.notice = this.localized($r('app.string.workspace_link_copied')); }
+    try {
+      await copyTerminalLink(value);
+      if (!this.active) return;
+      // A finished copy is confirmed with a toast; only failures stay in the inline notice.
+      this.notice = '';
+      try { this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.workspace_link_copied')) }); } catch (_) {}
+    }
     catch (error) { if (this.active) this.notice = (error as Error).message; }
   }
 
@@ -364,23 +372,18 @@ export struct TerminalPane {
 
   @Builder private linkActions() {
     Column({ space: 0 }) {
-      Text(this.link).fontSize(12).fontColor($r('app.color.text_secondary')).maxLines(2).width('100%')
-        .textOverflow({ overflow: TextOverflow.Ellipsis }).padding({ left: 8, right: 8, top: 6 })
-      Row({ space: 4 }) {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.localized($r('app.string.workspace_open_link')), icon: 'link', textSize: 12 })
-        }.id('terminal-link-open').height(44).layoutWeight(1)
-          .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
-          .enabled(!this.linkBusy).onClick(() => { this.openLink(); })
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.localized($r('app.string.workspace_copy_link')), icon: 'copy', textSize: 12 })
-        }.id('terminal-link-copy').height(44).layoutWeight(1)
-          .fontSize(12).backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
-          .onClick(() => { this.copyLink(this.link); })
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'close', iconSize: 16 }) }
-          .id('terminal-link-dismiss').height(44).width(44).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.workspace_collapse_link_actions')).onClick(() => { this.link = ''; this.notice = ''; })
-      }.width('100%')
+      Text(this.link).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(2).width('100%')
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceSm })
+      Row({ space: ComponentMetrics.spaceLg }) {
+        FormAction({ actionId: 'terminal-link-open', label: this.localized($r('app.string.workspace_open_link')), icon: 'link', quiet: true,
+          available: !this.linkBusy, onAction: (): void => { this.openLink(); } })
+        FormAction({ actionId: 'terminal-link-copy', label: this.localized($r('app.string.workspace_copy_link')), icon: 'copy', quiet: true,
+          onAction: (): void => { this.copyLink(this.link); } })
+        Blank()
+        IconButton({ icon: 'close', label: this.localized($r('app.string.workspace_collapse_link_actions')), buttonId: 'terminal-link-dismiss',
+          iconSize: ComponentMetrics.iconInline, onAction: (): void => { this.link = ''; this.notice = ''; } })
+      }.width('100%').padding({ left: ComponentMetrics.spaceSm })
     }.width('100%').backgroundColor($r('app.color.raised_background'))
   }
 
@@ -391,7 +394,8 @@ export struct TerminalPane {
       Column() {
         if (!this.host?.removed && this.state.phase === 'ready' && this.showStatusBar) {
           Text(this.localized($r('app.string.workspace_connected_host'), this.host?.name ?? '')).id('ssh-connected').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.success_color'))
-            .width('100%').height(24).padding({ left: 8 }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%').constraintSize({ minHeight: ComponentMetrics.spaceXl }).padding({ left: ComponentMetrics.spaceSm })
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .accessibilityText($r('app.string.workspace_connected_touch_and_hold_for_terminal_shortcuts'))
             .bindContextMenu(this.terminalMenu, ResponseType.LongPress)
         }
@@ -410,7 +414,7 @@ export struct TerminalPane {
             })
             .visibility((this.state.phase === 'ready' && !this.host?.removed) || (this.host?.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
           if (this.fontPinching) {
-            Text(this.localized($r('app.string.workspace_font_size_value'), this.fontPreviewSize)).fontSize(13).fontColor($r('app.color.terminal_foreground'))
+            Text(this.localized($r('app.string.workspace_font_size_value'), this.fontPreviewSize)).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.terminal_foreground'))
               .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd,
                 top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
               .backgroundColor($r('app.color.terminal_control_background')).borderRadius(ComponentMetrics.controlRadius)
@@ -418,11 +422,11 @@ export struct TerminalPane {
               .accessibilityLevel('no')
           }
           if (this.host?.removed && !this.historyAvailable) {
-            Column({ space: 8 }) {
-              Text($r('app.string.workspace_connection_removed')).fontSize(15).fontColor($r('app.color.text_primary'))
-              Text($r('app.string.workspace_no_terminal_output_is_available_to_review_your')).fontSize(12)
+            Column({ space: ComponentMetrics.spaceSm }) {
+              Text($r('app.string.workspace_connection_removed')).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary'))
+              Text($r('app.string.workspace_no_terminal_output_is_available_to_review_your')).fontSize(ComponentMetrics.typeCaption)
                 .fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
-            }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
+            }.width('100%').height('100%').padding(ComponentMetrics.pageInset).justifyContent(FlexAlign.Center)
               .backgroundColor($r('app.color.panel_background'))
           }
           if (this.host && !this.host.removed && this.state.phase !== 'ready') {
@@ -441,15 +445,15 @@ export struct TerminalPane {
               } })
           }
           if (!this.host && this.state.phase !== 'ready') {
-            Column({ space: 12 }) {
+            Column({ space: ComponentMetrics.spaceMd }) {
               if (this.state.phase === 'connecting' || this.state.phase === 'closing') LoadingProgress().width(28).height(28)
               Text(this.state.message).id('local-terminal-status').fontSize(ComponentMetrics.typeBody)
                 .fontColor($r('app.color.terminal_foreground')).textAlign(TextAlign.Center)
               if (this.state.phase === 'error' || this.state.phase === 'closed' || this.state.phase === 'idle') {
-                Button($r('app.string.workspace_start_terminal'), { type: ButtonType.Normal }).id('local-terminal-connect').height(44)
-                  .onClick(() => { TerminalRuntime.connect(this.sessionId, undefined, this.directory); })
+                FormAction({ actionId: 'local-terminal-connect', label: this.localized($r('app.string.workspace_start_terminal')), primary: true,
+                  onAction: (): void => { TerminalRuntime.connect(this.sessionId, undefined, this.directory); } })
               }
-            }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center)
+            }.width('100%').height('100%').padding(ComponentMetrics.pageInset).justifyContent(FlexAlign.Center)
               .backgroundColor($r('app.color.terminal_background'))
           }
           if (!this.host?.removed && this.state.phase === 'ready' && this.helperKeysVisible) {
@@ -475,23 +479,23 @@ export struct TerminalPane {
         }
         if (this.link.length > 0) this.linkActions()
         if (this.fontSaveError.length > 0) {
-          Column() {
-            Text(this.fontSaveError).fontSize(12).fontColor($r('app.color.error_color')).width('100%')
-            Row({ space: ComponentMetrics.spaceSm }) {
-              Button($r('app.string.workspace_retry_save')).id('terminal-font-save-retry').height(ComponentMetrics.touchSize).layoutWeight(1)
-                .onClick(() => this.saveFontPreview())
-              Button($r('app.string.workspace_restore_saved_font_size')).id('terminal-font-save-reset').height(ComponentMetrics.touchSize).layoutWeight(1)
-                .onClick(() => this.syncAppearance())
+          Column({ space: ComponentMetrics.spaceSm }) {
+            FormFeedback({ message: this.fontSaveError, error: true })
+            Flex({ wrap: FlexWrap.Wrap }) {
+              FormAction({ actionId: 'terminal-font-save-retry', label: this.localized($r('app.string.workspace_retry_save')), primary: true,
+                onAction: (): void => this.saveFontPreview() }).margin({ right: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceXs })
+              FormAction({ actionId: 'terminal-font-save-reset', label: this.localized($r('app.string.workspace_restore_saved_font_size')),
+                onAction: (): void => this.syncAppearance() }).margin({ bottom: ComponentMetrics.spaceXs })
             }.width('100%')
           }.width('100%').padding(ComponentMetrics.spaceSm)
         }
         if (this.appearanceNotice.length > 0) {
-          Text(this.appearanceNotice).id('terminal-font-notice').fontSize(12).fontColor($r('app.color.text_secondary'))
-            .padding({ left: 8, right: 8, top: 4, bottom: 4 }).width('100%')
+          Text(this.appearanceNotice).id('terminal-font-notice').fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+            .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs }).width('100%')
         }
         if (this.notice.length > 0) {
-          Text(this.notice).id('terminal-notice').fontSize(12).fontColor($r('app.color.text_secondary'))
-            .width('100%').padding(8)
+          // Notices are failures of a link or credential action; confirmations use toasts.
+          Row() { FormFeedback({ message: this.notice, error: true }) }.id('terminal-notice').width('100%').padding(ComponentMetrics.spaceSm)
         }
       }.width('100%').height('100%').backgroundColor($r('app.color.panel_background'))
     }.width('100%').height('100%')

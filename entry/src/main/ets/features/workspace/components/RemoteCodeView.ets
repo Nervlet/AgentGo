@@ -3,7 +3,8 @@ import { WorkspaceListData } from '../model/WorkspaceListData';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { highlightCode, MarkdownHighlight } from '../../../vendor/chat-markdown/index';
 import { DiffLine } from '../model/WorkspaceModels';
-import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { IconButton } from '../../../shared/components/IconButton';
+import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { ChatTextSelectionOwner } from '../../chat/service/ChatTextSelection';
 interface CodeRow { number: string; runs: MarkdownHighlight[]; }
 @Component
@@ -105,9 +106,8 @@ export struct RemoteCodeView {
         }.width(this.diffMode ? Math.max(this.viewportWidth, this.diffContentWidth) : Math.max(this.viewportWidth, this.contentWidth)).height('100%')
           .scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None).padding({ top: 4, bottom: 4 })
       }.scrollable(ScrollDirection.Horizontal).width('100%').height('100%').scrollBar(BarState.Auto).scrollBarWidth(2)
-      Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'copy', iconSize: 15 }) }
-        .width(44).height(44).padding(0).borderRadius(6).backgroundColor($r('app.color.panel_background'))
-        .opacity(0.85).accessibilityText($r('app.string.workspace_copy_preview')).onClick(() => this.copy())
+      IconButton({ icon: 'copy', label: this.localized($r('app.string.workspace_copy_preview')), iconSize: M.iconInline, filled: true,
+        onAction: (): void => { this.copy(); } })
     }.width('100%').height('100%').clip(true).backgroundColor($r('app.color.app_background'))
       .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.viewportWidth = Number(size.width) || 300; })
   }

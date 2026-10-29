@@ -4,6 +4,7 @@ import { AppZoomRuntime } from '../../../app/AppZoomRuntime';
 import { PinchTouchTracker } from '../../../shared/model/PinchTracker';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { FormAction } from '../../../shared/components/FormAction';
 
 /** A stable wrapper: changing window scale must not recreate navigation, drafts or SSH panes. */
 @Component
@@ -123,11 +124,11 @@ export struct AppZoomSurface {
           .margin({ top: ComponentMetrics.spaceSm }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
       if (this.error.length > 0) {
-        Column({ space: ComponentMetrics.spaceXs }) {
-          Text(this.error).fontSize(12).fontColor($r('app.color.error_color'))
+        Column({ space: ComponentMetrics.spaceSm }) {
+          Text(this.error).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color'))
           if (this.pending) {
-            Button($r('app.string.workspace_retry_save')).id('app-zoom-save-retry').height(ComponentMetrics.touchSize)
-              .onClick(() => this.savePreview())
+            FormAction({ actionId: 'app-zoom-save-retry', label: this.localized($r('app.string.workspace_retry_save')), primary: true,
+              onAction: (): void => this.savePreview() })
           }
         }.padding(ComponentMetrics.spaceMd).constraintSize({ maxWidth: '90%' })
           .backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius)

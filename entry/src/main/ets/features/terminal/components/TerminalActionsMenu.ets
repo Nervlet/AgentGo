@@ -5,7 +5,7 @@ import { ActionLabel } from '../../../shared/components/ActionLabel';
 
 @Builder
 function terminalMenuLabel(label: string, icon: string) {
-  ActionLabel({ label: label, icon: icon, textSize: 16, iconSize: 18 }).height(44)
+  ActionLabel({ label: label, icon: icon, textSize: 16, iconSize: 18 }).constraintSize({ minHeight: 44 })
 }
 
 /** Shared by workbench tabs and the standalone connection's status label. */

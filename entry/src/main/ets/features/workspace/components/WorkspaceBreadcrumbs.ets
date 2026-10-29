@@ -1,6 +1,7 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { WorkspaceBreadcrumb, workspaceBreadcrumbs } from '../model/WorkspaceModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 
 @Component
 export struct WorkspaceBreadcrumbs {
@@ -35,12 +36,12 @@ export struct WorkspaceBreadcrumbs {
           Row({ space: 0 }) {
             if (index > 0) WorkbenchIcon({ name: 'chevron-right', iconSize: 10, color: $r('app.color.text_muted') })
             Button({ type: ButtonType.Normal }) {
-              Text(crumb.label).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(crumb.label).fontSize(M.typeCaption).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                 .fontColor(index === this.crumbs().length - 1 ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
                 .fontWeight(index === this.crumbs().length - 1 ? FontWeight.Medium : FontWeight.Normal)
             }.id(crumb.file ? 'remote-breadcrumb-file' : 'remote-breadcrumb-' + crumb.path)
-              .height(44).constraintSize({ minWidth: 44, maxWidth: 180 }).padding({ left: 8, right: 8 })
-              .borderRadius(6).backgroundColor(Color.Transparent).enabled(!crumb.file)
+              .height(M.touchSize).constraintSize({ minWidth: M.touchSize, maxWidth: 180 }).padding({ left: M.spaceSm, right: M.spaceSm })
+              .borderRadius(M.controlRadius).backgroundColor(Color.Transparent).enabled(!crumb.file)
               .accessibilityText(this.localized($r('app.string.workspace_entry_accessibility'), crumb.file ? this.localized($r('app.string.workspace_current_file_2')) : this.localized($r('app.string.workspace_open_folder_2')), crumb.label))
               .onClick(() => this.onNavigate(crumb.path))
           }.height(44)

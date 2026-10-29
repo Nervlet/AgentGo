@@ -13,6 +13,8 @@ import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { PortForwardEditor } from './PortForwardEditor';
 import { PortForwardRow } from './PortForwardRow';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { IconButton } from '../../../shared/components/IconButton';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 
 @Component
 export struct PortForwardingPane {
@@ -117,9 +119,7 @@ export struct PortForwardingPane {
     catch (_) { this.error = this.localized($r('app.string.workspace_could_not_open_the_browser_copy_the_address')); }
   }
   @Builder private icon(name: string, label: string, id: string, action: () => void) {
-    Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name, iconSize: M.iconInline }) }
-      .id(id).width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-      .backgroundColor(Color.Transparent).accessibilityText(label).onClick(action)
+    IconButton({ icon: name, label: label, buttonId: id, onAction: action })
   }
   @Builder private panelToolbar() {
     Row({ space: M.spaceXs }) {
@@ -133,9 +133,8 @@ export struct PortForwardingPane {
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       if (!this.draft() && !this.authId) {
         Text(this.visibleRules().length.toString()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-        Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'plus', iconSize: M.iconAction }) }
-          .id('ports-add').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-          .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_forwarded_ports')).enabled(!this.host.removed).onClick((): void => this.edit())
+        IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_forwarded_ports')), buttonId: 'ports-add',
+          available: !this.host.removed, onAction: (): void => this.edit() })
       }
     }.width('100%').constraintSize({ minHeight: M.touchSize }).padding({ left: M.spaceMd, right: M.spaceXs })
       .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
@@ -168,8 +167,9 @@ export struct PortForwardingPane {
             onChange: (patch: PortForwardDraftPatch): void => this.change(patch), onSave: (): void => { this.save(); } })
         }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
       } else {
-        if (this.error || PortForwardRuntime.manager().loadError) Text(this.error || PortForwardRuntime.manager().loadError)
-          .fontSize(M.typeCaption).fontColor($r('app.color.error_color')).padding(M.spaceMd).width('100%')
+        if (this.error || PortForwardRuntime.manager().loadError) {
+          Row() { FormFeedback({ message: this.error || PortForwardRuntime.manager().loadError, error: true }) }.width('100%').padding(M.spaceMd)
+        }
         if (this.wide() && this.visibleRules().length) this.tableHeader()
         List() {
           if (!this.visibleRules().length) ListItem() {

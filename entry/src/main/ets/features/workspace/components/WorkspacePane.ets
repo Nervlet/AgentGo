@@ -22,6 +22,8 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { LocalFilesRuntime } from '../../../core/files/LocalFilesRuntime';
 import { localChild } from '../../../core/files/LocalWorkspaceModels';
 import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 
 @Component
 export struct WorkspacePane {
@@ -131,21 +133,20 @@ export struct WorkspacePane {
   }
   private time(timestamp: number): string { return new Date(timestamp * 1000).toLocaleString(); }
   @Builder private icon(name: string, label: string, id: string, action: () => void) {
-    Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name, iconSize: 17 }) }
-      .id(id).width(44).height(44).padding(0).borderRadius(0).backgroundColor(Color.Transparent)
-      .accessibilityText(label).onClick(action)
+    IconButton({ icon: name, label: label, buttonId: id, onAction: action })
   }
   @Builder private note(message: string) {
-    Text(message).fontSize(12).lineHeight(19).fontColor($r('app.color.text_secondary')).padding(12).width('100%')
+    Text(message).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
+      .padding(ComponentMetrics.spaceMd).width('100%')
   }
   @Builder private changesHeader() {
     Column() {
-      Row({ space: 4 }) {
+      Row({ space: ComponentMetrics.spaceXs }) {
         if (this.view.change) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_files')), 'remote-back', () => this.handle?.controller.closeChange())
         Select([{ value: this.localized($r('app.string.workspace_current_turn')) }, { value: this.localized($r('app.string.workspace_all_uncommitted')) }, { value: this.localized($r('app.string.workspace_unstaged')) }, { value: this.localized($r('app.string.workspace_staged')) }])
           .id('diff-scope-selector').selected(['current_turn', 'uncommitted', 'unstaged', 'staged'].indexOf(this.view.diffScope))
-          .value(diffScopeLabel(this.view.diffScope)).font({ size: 12 }).fontColor($r('app.color.text_primary'))
-          .backgroundColor(Color.Transparent).height(44).layoutWeight(1).accessibilityText($r('app.string.workspace_diff_scope'))
+          .value(diffScopeLabel(this.view.diffScope)).font({ size: ComponentMetrics.typeCaption }).fontColor($r('app.color.text_primary'))
+          .backgroundColor(Color.Transparent).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).accessibilityText($r('app.string.workspace_diff_scope'))
           .onSelect((index: number) => {
             const scopes: DiffScope[] = ['current_turn', 'uncommitted', 'unstaged', 'staged'];
             this.handle?.controller.selectDiffScope(scopes[index]);
@@ -155,10 +156,11 @@ export struct WorkspacePane {
           Text(this.localized($r('app.string.workspace_file_count'), this.view.changes.length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
         }
         this.icon('refresh', this.localized($r('app.string.workspace_refresh_diff')), 'remote-refresh', () => this.refresh())
-      }.width('100%').constraintSize({ minHeight: 44 }).padding({ right: this.topReserved })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
       if (this.view.change && !this.wide()) {
-        Text(displayPath(this.view.change.path)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').padding({ left: 12, right: 12, bottom: 8 })
+        Text(displayPath(this.view.change.path)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceSm })
       }
     }.width('100%')
       .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
@@ -191,29 +193,29 @@ export struct WorkspacePane {
       if (this.localAction) {
         Text(this.localAction === 'directory' ? this.localized($r('app.string.workspace_folder_name')) : this.localized($r('app.string.workspace_file_name'))).fontSize(ComponentMetrics.typeCaption).width('100%')
           .fontColor($r('app.color.text_primary'))
-        TextInput({ text: this.localName }).id('workspace-new-name').height(44).fontSize(ComponentMetrics.typeBody)
+        TextInput({ text: this.localName }).id('workspace-new-name').height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeBody)
           .onChange((value: string): void => { this.localName = value; })
-        Row() {
+        Row({ space: ComponentMetrics.spaceSm }) {
           FormAction({ label: this.localized($r('app.string.workspace_create')), primary: true, actionId: 'workspace-create', available: !this.localBusy,
             onAction: (): void => { this.localFileAction(this.localAction); } })
           FormAction({ label: this.localized($r('app.string.workspace_cancel')), available: !this.localBusy, onAction: (): void => { this.localAction = ''; this.localName = ''; } })
         }
       }
-      if (this.localError) Text(this.localError).id('workspace-local-error').fontSize(ComponentMetrics.typeCaption)
-        .fontColor($r('app.color.error_color')).width('100%')
+      if (this.localError) FormFeedback({ message: this.localError, error: true }).id('workspace-local-error')
     }.padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm }).width('100%')
   }
   @Builder private fileList() {
     Column() {
       if (!this.host) this.localActions()
-      Row({ space: 2 }) {
-        TextInput({ text: this.query, placeholder: this.localized($r('app.string.workspace_filter_this_folder')) }).height(36).fontSize(12).layoutWeight(1)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(6)
+      Row({ space: ComponentMetrics.spaceXs }) {
+        TextInput({ text: this.query, placeholder: this.localized($r('app.string.workspace_filter_this_folder')) }).height(36).fontSize(ComponentMetrics.typeCaption).layoutWeight(1)
+          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary')).borderRadius(ComponentMetrics.chipRadius)
           .onChange((value: string) => { this.query = value; })
-        Button(this.hidden ? this.localized($r('app.string.workspace_all')) : this.localized($r('app.string.workspace_regular')), { type: ButtonType.Normal }).constraintSize({ minWidth: 48 }).padding({ left: 8, right: 8 }).height(44).fontSize(ComponentMetrics.typeCaption)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).accessibilityText(this.hidden ? this.localized($r('app.string.workspace_hide_dotfiles')) : this.localized($r('app.string.workspace_show_hidden_files')))
-          .onClick(() => { this.hidden = !this.hidden; })
-      }.width('100%').height(44).padding({ left: 6 })
+        FormAction({ actionId: 'remote-hidden-toggle', label: this.hidden ? this.localized($r('app.string.workspace_all')) : this.localized($r('app.string.workspace_regular')),
+          accessibilityLabel: this.hidden ? this.localized($r('app.string.workspace_hide_dotfiles')) : this.localized($r('app.string.workspace_show_hidden_files')),
+          onAction: (): void => { this.hidden = !this.hidden; } })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+        .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceXs, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
       List({ scroller: this.fileScroller, space: 0 }) {
         if (this.view.directoryError || this.view.entries.length === 0) {
           ListItem() { RemoteReadState({ loading: this.view.directoryLoading, error: this.view.directoryError, empty: this.localized($r('app.string.workspace_this_folder_is_empty')),
@@ -222,13 +224,13 @@ export struct WorkspacePane {
           ForEach(this.filteredEntries(), (entry: RemoteEntry) => {
             ListItem() {
               Button({ type: ButtonType.Normal }) {
-                Row({ space: 8 }) {
+                Row({ space: ComponentMetrics.spaceSm }) {
                   WorkbenchIcon({ name: entry.kind === 'directory' ? 'folder' : entry.kind === 'link' ? 'link' : 'file', iconSize: 17 })
-                  Text(displayPath(entry.name)).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
+                  Text(displayPath(entry.name)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).layoutWeight(1)
                     .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
                   if (entry.kind === 'directory') WorkbenchIcon({ name: 'chevron-right', iconSize: 13 })
                 }.width('100%')
-              }.id('remote-entry-' + entry.path).width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10, right: 8, top: 4, bottom: 4 })
+              }.id('remote-entry-' + entry.path).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 10, right: 8, top: 4, bottom: 4 })
                 .borderRadius(0).backgroundColor(this.view.filePath === entry.path ? $r('app.color.selected_background') : Color.Transparent)
                 .accessibilityText(this.localized($r('app.string.workspace_entry_accessibility'), entry.kind === 'directory' ? this.localized($r('app.string.workspace_folder_2')) : this.localized($r('app.string.workspace_files_2')), entry.name))
                 .onClick(() => {
@@ -241,9 +243,12 @@ export struct WorkspacePane {
           if (this.filteredEntries().length === 0 && this.view.entries.length > 0) ListItem() { this.note(this.localized($r('app.string.workspace_no_files_match_this_filter'))) }
           if (this.view.directoryMore) {
             ListItem() {
-              Button(this.view.entries.length >= 10000 ? this.localized($r('app.string.workspace_too_many_entries_open_a_subfolder_to_continue')) : this.localized($r('app.string.workspace_load_more_files')), { type: ButtonType.Normal }).height(44).width('100%').fontSize(12)
-                .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).enabled(!this.view.directoryLoading && this.view.entries.length < 10000)
-                .onClick(() => this.handle?.controller.list(this.view.path, true))
+              Row() {
+                FormAction({ actionId: 'remote-directory-more', quiet: true,
+                  label: this.view.entries.length >= 10000 ? this.localized($r('app.string.workspace_too_many_entries_open_a_subfolder_to_continue')) : this.localized($r('app.string.workspace_load_more_files')),
+                  available: !this.view.directoryLoading && this.view.entries.length < 10000,
+                  onAction: (): void => { this.handle?.controller.list(this.view.path, true); } })
+              }.width('100%').justifyContent(FlexAlign.Center).padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd })
             }
           }
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).scrollBarWidth(2).edgeEffect(EdgeEffect.None)
@@ -269,9 +274,8 @@ export struct WorkspacePane {
           }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.host && this.downloadState.busy && this.downloadState.phase === 'receiving') {
-          Button($r('app.string.workspace_cancel'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
-            .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_cancel_file_download'))
-            .id('remote-download-cancel').onClick(() => this.handle?.download?.cancel())
+          FormAction({ actionId: 'remote-download-cancel', label: this.localized($r('app.string.workspace_cancel')),
+            accessibilityLabel: this.localized($r('app.string.workspace_cancel_file_download')), onAction: (): void => { this.handle?.download?.cancel(); } })
         } else if (!this.downloadState.busy) {
           this.icon('close', this.localized($r('app.string.workspace_dismiss_download_notification')), 'remote-download-dismiss', () => this.handle?.download?.clear())
         }
@@ -332,7 +336,7 @@ export struct WorkspacePane {
         }.width('100%')
       }
       if (this.view.edit.error) {
-        Text(this.view.edit.error).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.error_color')).width('100%')
+        FormFeedback({ message: this.view.edit.error, error: true })
       } else if (this.view.edit.message) {
         Text(this.view.edit.message).fontSize(ComponentMetrics.typeCaption)
           .fontColor(this.view.edit.text === this.view.edit.original ? $r('app.color.success_color') : $r('app.color.text_secondary')).width('100%')
@@ -340,13 +344,11 @@ export struct WorkspacePane {
       if (this.view.edit.discardPending) {
         Column({ space: ComponentMetrics.spaceXs }) {
           Text($r('app.string.workspace_this_file_has_unsaved_changes_discarded_changes_cannot')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).width('100%')
-          Row({ space: ComponentMetrics.spaceSm }) {
-            Button($r('app.string.workspace_keep_editing'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
-              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
-              .id('remote-editor-keep').onClick(() => this.handle?.controller.keepEditing())
-            Button($r('app.string.workspace_discard_and_continue'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
-              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).backgroundColor($r('app.color.raised_background'))
-              .id('remote-editor-discard').onClick(() => this.handle?.controller.discardAndContinue())
+          Flex({ wrap: FlexWrap.Wrap }) {
+            FormAction({ actionId: 'remote-editor-keep', label: this.localized($r('app.string.workspace_keep_editing')),
+              onAction: (): void => { this.handle?.controller.keepEditing(); } }).margin({ right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceXs })
+            FormAction({ actionId: 'remote-editor-discard', label: this.localized($r('app.string.workspace_discard_and_continue')), destructive: true,
+              onAction: (): void => { this.handle?.controller.discardAndContinue(); } }).margin({ top: ComponentMetrics.spaceXs })
           }.width('100%')
         }.width('100%').padding({ top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
       }
@@ -354,24 +356,23 @@ export struct WorkspacePane {
         Column({ space: ComponentMetrics.spaceXs }) {
           Text($r('app.string.workspace_the_file_has_changed_your_draft_is_preserved')).fontSize(ComponentMetrics.typeBody)
             .fontColor($r('app.color.error_color')).width('100%')
-          Row({ space: ComponentMetrics.spaceSm }) {
-            Button($r('app.string.workspace_overwrite_file'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
-              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).backgroundColor($r('app.color.raised_background'))
-              .enabled(!this.view.edit.saving).id('remote-editor-overwrite').onClick(() => this.handle?.controller.overwriteRemote())
-            Button($r('app.string.workspace_compare'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
-              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
-              .enabled(!this.view.edit.saving).id('remote-editor-compare').onClick(() => this.openCompare())
-            Button($r('app.string.workspace_discard_draft'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).layoutWeight(1)
-              .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
-              .enabled(!this.view.edit.saving).id('remote-editor-discard-conflict').onClick(() => this.handle?.controller.discardConflict())
+          Flex({ wrap: FlexWrap.Wrap }) {
+            FormAction({ actionId: 'remote-editor-overwrite', label: this.localized($r('app.string.workspace_overwrite_file')), destructive: true,
+              available: !this.view.edit.saving, onAction: (): void => { this.handle?.controller.overwriteRemote(); } })
+              .margin({ right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceXs })
+            FormAction({ actionId: 'remote-editor-compare', label: this.localized($r('app.string.workspace_compare')),
+              available: !this.view.edit.saving, onAction: (): void => this.openCompare() })
+              .margin({ right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceXs })
+            FormAction({ actionId: 'remote-editor-discard-conflict', label: this.localized($r('app.string.workspace_discard_draft')),
+              available: !this.view.edit.saving, onAction: (): void => { this.handle?.controller.discardConflict(); } })
+              .margin({ top: ComponentMetrics.spaceXs })
           }.width('100%')
         }.width('100%').padding({ top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
       } else if (this.host && !this.view.edit.standardSaveAccepted && !this.view.edit.blocked && !!this.view.edit.revision) {
         Row({ space: ComponentMetrics.spaceSm }) {
           Text($r('app.string.workspace_save_as_a_regular_file_2')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-          Button($r('app.string.workspace_view_limitations'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
-            .backgroundColor(Color.Transparent).fontColor($r('app.color.accent_color'))
-            .id('remote-editor-limits').accessibilityText($r('app.string.workspace_view_save_limitation_details')).onClick(() => this.showSaveLimits())
+          FormAction({ actionId: 'remote-editor-limits', label: this.localized($r('app.string.workspace_view_limitations')), quiet: true,
+            accessibilityLabel: this.localized($r('app.string.workspace_view_save_limitation_details')), onAction: (): void => this.showSaveLimits() })
         }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       }
       ForEach([this.view.edit.identity], (identity: number) => {
@@ -391,42 +392,42 @@ export struct WorkspacePane {
   @Builder private filePreview() {
     Column() {
       if (this.view.filePath) {
-        Row() {
+        Row({ space: ComponentMetrics.spaceSm }) {
           Text(this.view.edit.open ? this.localized($r('app.string.workspace_file_content_utf_8')) : this.wide() ? displayPath((this.view.rootPath === '/' ? '' : this.view.rootPath) + '/' + this.view.filePath) : this.localized($r('app.string.workspace_full_file')))
             .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           if (this.view.edit.open) {
-            Button($r('app.string.workspace_done'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
-              .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary')).enabled(!this.view.edit.saving)
-              .id('remote-editor-finish').onClick(() => this.handle?.controller.finishEditing())
+            FormAction({ actionId: 'remote-editor-finish', label: this.localized($r('app.string.workspace_done')), available: !this.view.edit.saving,
+              onAction: (): void => { this.handle?.controller.finishEditing(); } })
             FormAction({ label: this.localized($r('app.string.workspace_save')), primary: true, actionId: 'remote-editor-save',
               available: this.foreground && !this.view.edit.loading && !this.view.edit.saving && !!this.view.edit.revision && !this.view.edit.blocked && !this.view.edit.conflict && this.view.edit.text !== this.view.edit.original,
               onAction: () => { this.requestSave(); } })
+            // Menu anchor: IconButton has no bindMenu, so this keeps the same 44 vp icon-button metrics.
             Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'more', iconSize: ComponentMetrics.iconAction }) }
-              .width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent)
+              .width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).flexShrink(0)
+              .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
               .accessibilityText($r('app.string.workspace_more_file_editing_actions')).bindMenu(this.editorMenu)
           } else {
-            Button($r('app.string.workspace_edit'), { type: ButtonType.Normal }).height(ComponentMetrics.touchSize).fontSize(ComponentMetrics.typeCaption)
-              .backgroundColor(Color.Transparent).fontColor($r('app.color.text_primary'))
-              .enabled(this.foreground && !this.view.fileLoading && !!this.view.file && !this.view.file.binary && (this.host ? !this.view.file.truncated : this.view.file.size <= 262144))
-              .id('remote-edit-file').onClick(() => this.handle?.controller.beginEditing())
-          Button({ type: ButtonType.Normal }) {
-            Row({ space: ComponentMetrics.spaceXs }) {
-              WorkbenchIcon({ name: 'download', iconSize: ComponentMetrics.iconInline })
-              Text(this.host ? this.localized($r('app.string.workspace_download')) : this.localized($r('app.string.workspace_export'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary'))
-            }
-          }.height(ComponentMetrics.touchSize).padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
-            .backgroundColor(Color.Transparent).enabled(this.foreground && !this.downloadState.busy && !!this.view.rootPath)
-            .accessibilityText(this.host ? this.localized($r('app.string.workspace_download_the_full_file_to_phone')) : this.localized($r('app.string.workspace_export_the_full_file'))).id('remote-download-file').onClick(() => this.startDownload())
+            FormAction({ actionId: 'remote-edit-file', label: this.localized($r('app.string.workspace_edit')),
+              available: this.foreground && !this.view.fileLoading && !!this.view.file && !this.view.file.binary && (this.host ? !this.view.file.truncated : this.view.file.size <= 262144),
+              onAction: (): void => { this.handle?.controller.beginEditing(); } })
+            FormAction({ actionId: 'remote-download-file', label: this.host ? this.localized($r('app.string.workspace_download')) : this.localized($r('app.string.workspace_export')),
+              icon: 'download', quiet: true, available: this.foreground && !this.downloadState.busy && !!this.view.rootPath,
+              accessibilityLabel: this.host ? this.localized($r('app.string.workspace_download_the_full_file_to_phone')) : this.localized($r('app.string.workspace_export_the_full_file')),
+              onAction: (): void => this.startDownload() })
           }
           if (this.wide()) this.icon('close', this.localized($r('app.string.workspace_close_file_preview')), 'remote-close-file', () => this.handle?.controller.closeFile())
         }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: ComponentMetrics.spaceSm })
-        if (!this.host && this.localError && !this.wide()) this.note(this.localError)
+        if (!this.host && this.localError && !this.wide()) {
+          Row() { FormFeedback({ message: this.localError, error: true }) }.width('100%').padding(ComponentMetrics.spaceMd)
+        }
         if (this.view.edit.open) { Column() { this.textEditor() }.layoutWeight(1).width('100%') }
         else if (this.view.fileLoading || this.view.fileError) RemoteReadState({ loading: this.view.fileLoading, error: this.view.fileError,
           onRetry: () => this.handle?.controller.openFile(this.view.filePath) })
         else if (this.view.file) {
-          if (this.view.edit.error) this.note(this.view.edit.error)
+          if (this.view.edit.error) {
+            Row() { FormFeedback({ message: this.view.edit.error, error: true }) }.width('100%').padding(ComponentMetrics.spaceMd)
+          }
           if (this.view.file.binary) this.note(this.localized($r('app.string.workspace_binary_file_size'), this.view.file.size))
           else if (this.view.file.text.length === 0) this.note(this.localized($r('app.string.workspace_empty_file')))
           else {
@@ -450,9 +451,9 @@ export struct WorkspacePane {
         WorkspaceBreadcrumbs({ directory: this.view.rootPath || (this.directory.startsWith('/') ? this.directory : this.localized($r('app.string.workspace_working_directory'))), path: this.view.path,
           filePath: !this.wide() ? this.view.filePath : '',
           onNavigate: (path: string) => this.navigateDirectory(path) }).layoutWeight(1)
-        if (this.view.directoryLoading) LoadingProgress().width(18).height(18).margin({ right: 5 })
+        if (this.view.directoryLoading) LoadingProgress().width(18).height(18).margin({ right: ComponentMetrics.spaceXs })
         this.icon('refresh', this.localized($r('app.string.workspace_refresh_current_tool')), 'remote-refresh', () => this.refresh())
-      }.id('remote-file-path-bar').width('100%').height(44).padding({ right: this.topReserved })
+      }.id('remote-file-path-bar').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
       Row() {
         Column() { this.fileList() }.width(this.listWidth(!!this.view.filePath)).height('100%')
@@ -465,11 +466,11 @@ export struct WorkspacePane {
   }
   @Builder private changeRow(change: GitChange, selected: boolean, open: () => void) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 8 }) {
-        Text(change.status).fontSize(12).fontFamily('monospace').width(16)
+      Row({ space: ComponentMetrics.spaceSm }) {
+        Text(change.status).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').width(16)
           .fontColor(change.status === 'D' || change.status === 'U' ? $r('app.color.error_color') : $r('app.color.syntax_string'))
         Column({ space: 2 }) {
-          Text(displayPath(change.path)).fontSize(12).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(displayPath(change.path)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.changeLabel(change)) Text(this.changeLabel(change)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(1)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%')
@@ -520,15 +521,15 @@ export struct WorkspacePane {
       else if (this.view.commitChange) {
         Row() {
           Text(displayPath(this.view.commitChange.path)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
-        }.height(36).width('100%').padding({ left: 10, right: 10 })
+        }.constraintSize({ minHeight: 36 }).width('100%').padding({ left: 10, right: 10, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
         RemoteDiffPreview({ lines: this.view.commitDiff, loading: this.view.commitDiffLoading, error: this.view.commitDiffError,
           identity: this.view.commit.hash + this.view.commitChange.id,
           onRetry: () => { if (this.view.commitChange) this.handle?.controller.openCommitDiff(this.view.commitChange); } }).layoutWeight(1)
       } else {
         List() {
           ListItem() {
-            Column({ space: 5 }) {
-              Text(this.view.commit.subject).fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+            Column({ space: ComponentMetrics.spaceXs }) {
+              Text(this.view.commit.subject).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).width('100%')
               Text(this.view.commit.author + ' · ' + this.time(this.view.commit.timestamp)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
               Text(this.view.commit.hash).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').fontColor($r('app.color.text_muted')).width('100%').wordBreak(WordBreak.BREAK_ALL)
               if (this.view.commit.refs) Text(this.view.commit.refs).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.syntax_property')).width('100%')
@@ -554,10 +555,10 @@ export struct WorkspacePane {
           else this.handle?.controller.closeCommit();
         })
         Text(this.view.commit && !this.wide() ? this.view.commitChange ? this.localized($r('app.string.workspace_file_changes')) : this.localized($r('app.string.workspace_commit_details')) : this.localized($r('app.string.workspace_commit_history')))
-          .fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1).padding({ left: this.view.commit ? 0 : 10 })
-        if (this.view.historyLoading) LoadingProgress().width(18).height(18).margin({ right: 5 })
+          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).layoutWeight(1).padding({ left: this.view.commit ? 0 : 10 })
+        if (this.view.historyLoading) LoadingProgress().width(18).height(18).margin({ right: ComponentMetrics.spaceXs })
         this.icon('refresh', this.localized($r('app.string.workspace_refresh_commit_history')), 'remote-refresh', () => this.refresh())
-      }.width('100%').height(44).padding({ right: this.topReserved })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
       Stack({ alignContent: Alignment.TopStart }) {
         Column() { this.historyList() }.width(gitHistoryListWidth(this.widthValue)).height('100%')

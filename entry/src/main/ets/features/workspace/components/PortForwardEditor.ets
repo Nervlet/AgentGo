@@ -2,6 +2,8 @@ import { localized } from '../../../shared/i18n/Localization';
 import { PortForwardDraft, PortForwardDraftPatch } from '../model/PortForwardPanelState';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 
 @Component
 struct PortForwardField {
@@ -37,8 +39,6 @@ export struct PortForwardEditor {
   @Prop dirty: boolean = false;
   @Prop editable: boolean = true;
   @Prop error: string = '';
-  @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   onChange: (patch: PortForwardDraftPatch) => void = (_patch: PortForwardDraftPatch): void => {};
   onSave: () => void = (): void => {};
   private portError(value: string, optional: boolean = false): string {
@@ -51,7 +51,7 @@ export struct PortForwardEditor {
       Select([{ value: this.localized($r('app.string.workspace_local_access_remote_from_phone')) }, { value: this.localized($r('app.string.workspace_remote_access_phone_from_remote')) }])
         .id('ports-direction').selected(this.draft.direction === 'local' ? 0 : 1)
         .value(this.draft.direction === 'local' ? this.localized($r('app.string.workspace_local_access_remote_from_phone')) : this.localized($r('app.string.workspace_remote_access_phone_from_remote')))
-        .width('100%').height(M.touchSize).font({ size: M.typeBody }).fontColor($r('app.color.text_primary'))
+        .width('100%').constraintSize({ minHeight: M.touchSize }).font({ size: M.typeBody }).fontColor($r('app.color.text_primary'))
         .backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
         .onSelect((index: number): void => this.onChange({ direction: index === 0 ? 'local' : 'remote' }))
       PortForwardField({ fieldId: 'ports-target-port', label: this.draft.direction === 'local' ? this.localized($r('app.string.workspace_remote_target_port')) : this.localized($r('app.string.workspace_phone_target_port')),
@@ -65,7 +65,7 @@ export struct PortForwardEditor {
           WorkbenchIcon({ name: this.draft.advanced ? 'chevron-down' : 'chevron-right', iconSize: M.iconInline })
           Text($r('app.string.workspace_advanced_options')).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
         }
-      }.id('ports-advanced').height(M.touchSize).padding(0).backgroundColor(Color.Transparent)
+      }.id('ports-advanced').constraintSize({ minHeight: M.touchSize }).padding(0).backgroundColor(Color.Transparent)
         .onClick((): void => this.onChange({ advanced: !this.draft.advanced })).accessibilityText(this.draft.advanced ? this.localized($r('app.string.workspace_advanced_expanded')) : this.localized($r('app.string.workspace_advanced_collapsed')))
       if (this.draft.advanced) {
         PortForwardField({ fieldId: 'ports-name', label: this.localized($r('app.string.workspace_name_optional')), value: this.draft.name, placeholder: this.localized($r('app.string.workspace_e_g_development_server')),
@@ -84,12 +84,10 @@ export struct PortForwardEditor {
         if (this.draft.direction === 'remote' && this.draft.external) Text($r('app.string.workspace_remote_external_access_requires_gatewayports_on_the_server'))
           .fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
       }
-      if (this.error) Text(this.error).fontSize(M.typeCaption).fontColor($r('app.color.error_color'))
-      Button(this.draft.existing ? this.localized($r('app.string.workspace_save_changes')) : this.localized($r('app.string.workspace_save_and_start')), { type: ButtonType.Normal })
-        .id('ports-save').height(M.touchSize).width('100%').borderRadius(M.controlRadius).fontSize(M.typeBody)
-        .enabled(this.editable && this.dirty)
-        .backgroundColor(this.dirty ? this.accent : $r('app.color.component_inset'))
-        .fontColor(this.dirty ? this.accentContent : $r('app.color.text_muted')).onClick((): void => { this.onSave(); })
+      if (this.error) FormFeedback({ message: this.error, error: true })
+      FormAction({ actionId: 'ports-save', primary: true, available: this.editable && this.dirty,
+        label: this.draft.existing ? this.localized($r('app.string.workspace_save_changes')) : this.localized($r('app.string.workspace_save_and_start')),
+        onAction: (): void => { this.onSave(); } })
     }.width('100%').constraintSize({ maxWidth: M.formMaxWidth }).padding(M.spaceMd).alignItems(HorizontalAlign.Start)
   }
 }

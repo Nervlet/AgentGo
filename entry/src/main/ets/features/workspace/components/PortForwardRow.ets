@@ -4,6 +4,7 @@ import { PortForwardView, forwardActive } from '../../../core/forwarding/PortFor
 import { forwardEndpoint } from '../model/PortForwardPanelState';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { IconButton } from '../../../shared/components/IconButton';
 
 @Component
 export struct PortForwardRow {
@@ -33,9 +34,7 @@ export struct PortForwardRow {
     return this.view.state.phase === 'error' ? this.localized($r('app.string.workspace_connection_error')) : this.localized($r('app.string.workspace_stopped'));
   }
   @Builder private icon(name: string, label: string, id: string, action: () => void) {
-    Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name, iconSize: M.iconInline }) }
-      .id(id).width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-      .backgroundColor(Color.Transparent).accessibilityText(label).onClick(action)
+    IconButton({ icon: name, label: label, buttonId: id, iconSize: M.iconInline, onAction: action })
   }
   @Builder private menu() {
     Menu() {
@@ -52,8 +51,10 @@ export struct PortForwardRow {
       this.icon(this.view.state.requiresInteraction ? 'key' : forwardActive(this.view.state) ? 'stop' : 'play',
         this.view.state.requiresInteraction ? this.localized($r('app.string.workspace_complete_ssh_authentication')) : forwardActive(this.view.state) ? this.localized($r('app.string.workspace_stop_forwarding')) : this.localized($r('app.string.workspace_start_forwarding')),
         'ports-toggle-' + this.view.rule.id, (): void => this.onOperate())
+      // Menu anchor: IconButton has no bindMenu, so this keeps the same 44 vp icon-button metrics.
       Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name: 'more', iconSize: M.iconInline }) }
-        .id('ports-menu-' + this.view.rule.id).width(M.touchSize).height(M.touchSize).padding(0).backgroundColor(Color.Transparent)
+        .id('ports-menu-' + this.view.rule.id).width(M.touchSize).height(M.touchSize).padding(0).flexShrink(0)
+        .borderRadius(M.controlRadius).backgroundColor(Color.Transparent)
         .accessibilityText(this.localized($r('app.string.workspace_rule_more_actions'), this.view.rule.name)).bindMenu(this.menu())
     }
   }

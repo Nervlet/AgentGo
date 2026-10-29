@@ -6,6 +6,8 @@ import { WorkspaceListData } from '../model/WorkspaceListData';
 import { GitGraphMark } from './GitGraphMark';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
+import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
+import { FormAction } from '../../../shared/components/FormAction';
 
 interface HistoryDisplayRow { graph: GitGraphRow; labels: GitRefLabel[]; height: number; date: string; }
 @Component
@@ -60,18 +62,19 @@ export struct GitHistoryList {
     }
   }
   @Builder private historyToolbar() {
-    Row({ space: 4 }) {
+    Row({ space: M.spaceXs }) {
+      // Branch picker: a menu anchor styled as a select field, so it keeps a custom Button.
       Button({ type: ButtonType.Normal }) {
         Row({ space: 6 }) {
           WorkbenchIcon({ name: 'git', iconSize: 15 })
-          Text(this.ref.replace(/^refs\/(heads|remotes)\//, '') || this.localized($r('app.string.workspace_all_branches'))).fontSize(12)
+          Text(this.ref.replace(/^refs\/(heads|remotes)\//, '') || this.localized($r('app.string.workspace_all_branches'))).fontSize(M.typeCaption)
             .fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
           WorkbenchIcon({ name: 'chevron-down', iconSize: 13 })
         }.width('100%')
-      }.id('remote-branch-filter').height(44).layoutWeight(1).padding({ left: 10, right: 8 })
+      }.id('remote-branch-filter').constraintSize({ minHeight: M.touchSize }).layoutWeight(1).padding({ left: 10, right: M.spaceSm })
         .backgroundColor(Color.Transparent).bindMenu(this.branchMenu).accessibilityText($r('app.string.workspace_filter_commit_branches'))
-      if (this.graph.length > 0) Text(this.localized($r('app.string.workspace_commit_count'), this.graph.length)).fontSize(10).fontColor($r('app.color.text_muted')).margin({ right: 10 })
-    }.width('100%').height(44).border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+      if (this.graph.length > 0) Text(this.localized($r('app.string.workspace_commit_count'), this.graph.length)).fontSize(M.typeCaption).fontColor($r('app.color.text_muted')).margin({ right: 10 })
+    }.width('100%').constraintSize({ minHeight: M.touchSize }).border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
   }
   @Builder private commitRow(row: HistoryDisplayRow) {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
@@ -108,18 +111,18 @@ export struct GitHistoryList {
   }
   @Builder private feedback() {
     if (this.loading && this.graph.length === 0) {
-      Row({ space: 8 }) {
+      Row({ space: M.spaceSm }) {
         LoadingProgress().width(18).height(18)
-        Text($r('app.string.workspace_reading_commits')).fontSize(12).fontColor($r('app.color.text_secondary'))
-      }.width('100%').height(64).justifyContent(FlexAlign.Center)
+        Text($r('app.string.workspace_reading_commits')).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
+      }.width('100%').constraintSize({ minHeight: 64 }).justifyContent(FlexAlign.Center)
     } else if (this.error) {
-      Column({ space: 4 }) {
-        Text(this.error).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%')
-        Button($r('app.string.workspace_reload'), { type: ButtonType.Normal }).height(44).fontSize(12).fontColor(this.accent)
-          .backgroundColor(Color.Transparent).onClick(this.onRetry)
-      }.width('100%').padding(12)
+      Column({ space: M.spaceSm }) {
+        Text(this.error).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
+        FormAction({ actionId: 'remote-history-retry', label: this.localized($r('app.string.workspace_reload')), onAction: (): void => this.onRetry() })
+      }.width('100%').padding(M.spaceMd).alignItems(HorizontalAlign.Start)
     } else if (this.graph.length === 0) {
-      Text($r('app.string.workspace_this_repository_has_no_commits_yet')).fontSize(12).fontColor($r('app.color.text_muted')).width('100%').height(80).textAlign(TextAlign.Center)
+      Text($r('app.string.workspace_this_repository_has_no_commits_yet')).fontSize(M.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
+        .constraintSize({ minHeight: 80 }).textAlign(TextAlign.Center)
     }
   }
   build() {
@@ -133,9 +136,11 @@ export struct GitHistoryList {
           if (this.error || this.graph.length === 0) ListItem() { this.feedback() }
           if (this.more && this.graph.length > 0 && !this.error) {
             ListItem() {
-              Button(this.loading ? this.localized($r('app.string.workspace_loading')) : this.localized($r('app.string.workspace_load_earlier_commits')), { type: ButtonType.Normal }).id('remote-history-more')
-                .height(44).width('100%').fontSize(12).fontColor(this.accent).backgroundColor(Color.Transparent)
-                .enabled(!this.loading).onClick(this.onMore)
+              Row() {
+                FormAction({ actionId: 'remote-history-more', quiet: true, available: !this.loading,
+                  label: this.loading ? this.localized($r('app.string.workspace_loading')) : this.localized($r('app.string.workspace_load_earlier_commits')),
+                  onAction: (): void => this.onMore() })
+              }.width(this.availableWidth).justifyContent(FlexAlign.Center)
             }
           }
         }.id('git-history-list').width(this.contentWidth()).height('100%').cachedCount(4)

@@ -11,7 +11,9 @@ import { TerminalActionsMenu } from '../../terminal/components/TerminalActionsMe
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, toolRailEntries, TERMINAL_GROUP_ID, rememberedTerminalId, activeWorkspaceTool } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
+import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchLayoutAction, fullscreenToolInsets, fullscreenTerminalInsets, FULLSCREEN_TOOL_ACTION_HEIGHT } from '../../../app/navigation/WorkbenchLayout';
 import { TerminalRuntime } from '../../../core/workspace/TerminalRuntime';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
@@ -197,20 +199,18 @@ export struct ToolWorkspacePane {
 
   @Builder
   private closeConfirmation() {
-    Column({ space: 4 }) {
-      Text(this.localized($r('app.string.workspace_close_terminal_question'), this.pendingCloseLabel)).fontSize(13).fontWeight(FontWeight.Medium)
+    Column({ space: M.spaceXs }) {
+      Text(this.localized($r('app.string.workspace_close_terminal_question'), this.pendingCloseLabel)).fontSize(M.typeBody).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
-      Text(this.pendingCloseChanged ? this.localized($r('app.string.workspace_the_terminal_just_reconnected_confirm_again_to_disconnect')) : (this.host ? this.localized($r('app.string.workspace_the_ssh_connection_will_close_commands_running_remotely')) : this.localized($r('app.string.workspace_this_terminal_and_its_running_commands_will_stop')))).fontSize(12)
-        .fontColor($r('app.color.text_secondary')).width('100%')
-      Row({ space: 6 }) {
-        Button($r('app.string.workspace_keep_terminal'), { type: ButtonType.Normal }).id('terminal-close-cancel').height(44).layoutWeight(1)
-          .fontSize(12).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
-          .onClick(() => { this.pendingCloseId = ''; })
-        Button($r('app.string.workspace_disconnect_and_close'), { type: ButtonType.Normal }).id('terminal-close-confirm').height(44).layoutWeight(1)
-          .fontSize(12).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.selected_background'))
-          .onClick(() => { this.confirmCloseTerminal(); })
+      Text(this.pendingCloseChanged ? this.localized($r('app.string.workspace_the_terminal_just_reconnected_confirm_again_to_disconnect')) : (this.host ? this.localized($r('app.string.workspace_the_ssh_connection_will_close_commands_running_remotely')) : this.localized($r('app.string.workspace_this_terminal_and_its_running_commands_will_stop')))).fontSize(M.typeCaption)
+        .lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
+        FormAction({ actionId: 'terminal-close-cancel', label: this.localized($r('app.string.workspace_keep_terminal')),
+          onAction: (): void => { this.pendingCloseId = ''; } }).margin({ left: M.spaceSm, top: M.spaceXs })
+        FormAction({ actionId: 'terminal-close-confirm', label: this.localized($r('app.string.workspace_disconnect_and_close')), destructive: true,
+          onAction: (): void => { this.confirmCloseTerminal(); } }).margin({ left: M.spaceSm, top: M.spaceXs })
       }.width('100%')
-    }.id('terminal-close-confirmation').width('100%').padding(10)
+    }.id('terminal-close-confirmation').width('100%').padding(M.spaceMd)
       .backgroundColor($r('app.color.raised_background'))
   }
 
@@ -225,10 +225,10 @@ export struct ToolWorkspacePane {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 4 }) {
           if (tab.id === this.activeTerminalStateId && tab.id === this.workspace.activeTabId) {
-            Column().width(6).height(6).borderRadius(3)
-              .backgroundColor(!this.host?.removed && this.activeTerminalPhase === 'ready' ? $r('app.color.success_color') : $r('app.color.text_muted'))
+            Circle().width(6).height(6).flexShrink(0)
+              .fill(!this.host?.removed && this.activeTerminalPhase === 'ready' ? $r('app.color.success_color') : $r('app.color.text_muted'))
           }
-          Text(this.sessionLabel(tab)).fontSize(12).layoutWeight(1)
+          Text(this.sessionLabel(tab)).fontSize(M.typeCaption).layoutWeight(1)
             .fontColor(tab.id === this.workspace.activeTabId ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.width('100%')
@@ -238,11 +238,8 @@ export struct ToolWorkspacePane {
         .onClick((): void => this.onSelect(tab.id))
         .bindContextMenu(this.terminalMenu(tab), ResponseType.LongPress)
       if (tab.id === this.workspace.activeTabId) {
-        Button({ type: ButtonType.Normal }) {
-          WorkbenchIcon({ name: 'close', iconSize: 15, color: $r('app.color.text_secondary') })
-        }.id('terminal-close-' + tab.id).width(44).height(44).padding(0).borderRadius(0)
-          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.workspace_close_tab'), this.sessionLabel(tab)))
-          .onClick((): void => this.requestCloseTerminal(tab.id))
+        IconButton({ icon: 'close', label: this.localized($r('app.string.workspace_close_tab'), this.sessionLabel(tab)),
+          buttonId: 'terminal-close-' + tab.id, iconSize: M.iconInline, onAction: (): void => this.requestCloseTerminal(tab.id) })
       }
     }.width(104).height(44)
       .backgroundColor(tab.id === this.workspace.activeTabId ? $r('app.color.selected_background') : Color.Transparent)
@@ -262,30 +259,23 @@ export struct ToolWorkspacePane {
 
   @Builder
   private returnToChatButton() {
-    Button({ type: ButtonType.Normal }) {
-      WorkbenchIcon({ name: this.chatHidden ? 'chat' : 'minus', iconSize: 18,
-        color: $r('app.color.text_secondary') })
-    }.id('workspace-collapse').width(44).height(44).padding(0).borderRadius(0)
-      .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_collapse_tools_and_return_to_conversation'))
-      .onClick((): void => this.onReturnChat())
+    IconButton({ icon: this.chatHidden ? 'chat' : 'minus', label: this.localized($r('app.string.workspace_collapse_tools_and_return_to_conversation')),
+      buttonId: 'workspace-collapse', onAction: (): void => this.onReturnChat() })
   }
 
   @Builder
   private restoreTabsButton() {
-    Button({ type: ButtonType.Normal }) {
-      WorkbenchIcon({ name: 'chevron-down', iconSize: 18, color: $r('app.color.text_secondary') })
-    }.id('workspace-show-tool-tabs').width(44).height(44).padding(0).borderRadius(6)
-      .backgroundColor($r('app.color.panel_background')).accessibilityText($r('app.string.workspace_expand_tool_tab_bar'))
-      .onClick((): void => this.onLayoutAction('rail'))
+    IconButton({ icon: 'chevron-down', label: this.localized($r('app.string.workspace_expand_tool_tab_bar')),
+      buttonId: 'workspace-show-tool-tabs', onAction: (): void => this.onLayoutAction('rail') })
   }
 
   @Builder
   private exitFullscreenButton() {
     Button({ type: ButtonType.Normal }) {
-      WorkbenchIcon({ name: 'collapse', iconSize: 18,
+      WorkbenchIcon({ name: 'collapse', iconSize: M.iconAction,
         color: this.activeKind() === 'terminal' ? $r('app.color.terminal_foreground') : $r('app.color.text_secondary') })
-    }.id('workspace-exit-fullscreen').width(44).height(44).padding(0).borderRadius(8)
-      .margin({ top: this.activeKind() === 'terminal' ? 8 : 2, right: 8 })
+    }.id('workspace-exit-fullscreen').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
+      .margin({ top: this.activeKind() === 'terminal' ? M.spaceSm : 2, right: M.spaceSm })
       .backgroundColor(this.activeKind() === 'terminal' ? $r('app.color.terminal_control_background') : $r('app.color.panel_background'))
       .accessibilityText($r('app.string.workspace_exit_full_screen'))
       .onClick((): void => this.onMaximize())
@@ -296,11 +286,8 @@ export struct ToolWorkspacePane {
     Row() {
       if (this.railHidden) this.restoreTabsButton()
       this.terminalTabs()
-      Button({ type: ButtonType.Normal }) {
-        WorkbenchIcon({ name: 'plus', iconSize: 18, color: $r('app.color.text_secondary') })
-      }.id('terminal-add-session').width(44).height(44).padding(0).borderRadius(0)
-        .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_new_terminal')).enabled(!this.host?.removed)
-        .onClick((): void => this.onAdd('terminal'))
+      IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_new_terminal')), buttonId: 'terminal-add-session',
+        available: !this.host?.removed, onAction: (): void => this.onAdd('terminal') })
       if (this.railHidden) this.returnToChatButton()
     }.id('terminal-session-bar').width('100%').height(44)
       .border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
@@ -309,16 +296,12 @@ export struct ToolWorkspacePane {
   @Builder
   private terminalContent() {
     if (this.terminalSessions().length === 0) {
-      Column({ space: 10 }) {
-        WorkbenchIcon({ name: 'terminal', iconSize: 25, color: $r('app.color.text_muted') })
-        Text(this.host?.removed ? this.localized($r('app.string.workspace_connection_removed')) : this.localized($r('app.string.workspace_no_terminals_open'))).fontSize(14).fontColor($r('app.color.text_primary'))
+      Column({ space: M.spaceMd }) {
+        WorkbenchIcon({ name: 'terminal', iconSize: M.spaceXl, color: $r('app.color.text_muted') })
+        Text(this.host?.removed ? this.localized($r('app.string.workspace_connection_removed')) : this.localized($r('app.string.workspace_no_terminals_open'))).fontSize(M.typeBody).fontColor($r('app.color.text_primary'))
         if (!this.host?.removed) {
-          Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: this.localized($r('app.string.workspace_new_terminal')), icon: 'plus' })
-          }.id('terminal-create-first').height(44).fontSize(13)
-          .padding({ left: 18, right: 18 }).borderRadius(8)
-          .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-          .onClick((): void => this.onAdd('terminal'))
+          FormAction({ actionId: 'terminal-create-first', label: this.localized($r('app.string.workspace_new_terminal')), icon: 'plus',
+            onAction: (): void => this.onAdd('terminal') })
         }
       }.width('100%').height('100%').justifyContent(FlexAlign.Center)
     } else {
@@ -343,7 +326,7 @@ export struct ToolWorkspacePane {
         WorkbenchIcon({ name: this.toolIcon(tab.kind), iconSize: 18,
           color: this.railEntrySelected(tab) ? this.accent : $r('app.color.text_secondary') })
         if (this.paneWidth >= 440) {
-          Text(this.toolLabel(tab)).fontSize(12)
+          Text(this.toolLabel(tab)).fontSize(M.typeCaption)
             .fontColor(this.railEntrySelected(tab) ? this.accent : $r('app.color.text_secondary'))
             .maxLines(1)
         }
@@ -364,16 +347,10 @@ export struct ToolWorkspacePane {
         }, (tab: ToolRailEntry) => tab.id)
       }.id('workspace-tool-tabs').listDirection(Axis.Horizontal).height(44).layoutWeight(1)
         .scrollBar(BarState.Off).edgeEffect(EdgeEffect.None)
-      Button({ type: ButtonType.Normal }) {
-        WorkbenchIcon({ name: 'chevron-up', iconSize: 18, color: $r('app.color.text_secondary') })
-      }.id('workspace-hide-tool-tabs').width(44).height(44).padding(0).borderRadius(0)
-        .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_hide_tool_tab_bar'))
-        .onClick((): void => this.onLayoutAction('rail'))
-      Button({ type: ButtonType.Normal }) {
-        WorkbenchIcon({ name: 'expand', iconSize: 18, color: $r('app.color.text_secondary') })
-      }.id('workspace-toggle-split').width(44).height(44).padding(0).borderRadius(0)
-        .backgroundColor(Color.Transparent).accessibilityText($r('app.string.workspace_show_current_tool_full_screen'))
-        .onClick((): void => this.onMaximize())
+      IconButton({ icon: 'chevron-up', label: this.localized($r('app.string.workspace_hide_tool_tab_bar')), buttonId: 'workspace-hide-tool-tabs',
+        onAction: (): void => this.onLayoutAction('rail') })
+      IconButton({ icon: 'expand', label: this.localized($r('app.string.workspace_show_current_tool_full_screen')), buttonId: 'workspace-toggle-split',
+        onAction: (): void => this.onMaximize() })
       this.returnToChatButton()
     }.id('workspace-tool-header').width('100%').height(44)
       .backgroundColor($r('app.color.panel_background'))
@@ -409,7 +386,7 @@ export struct ToolWorkspacePane {
             Row() {
               this.restoreTabsButton()
               this.returnToChatButton()
-            }.backgroundColor($r('app.color.panel_background')).borderRadius(10).margin(4)
+            }.backgroundColor($r('app.color.panel_background')).borderRadius(M.controlRadius).margin(M.spaceXs)
           }
           if (this.fullscreen) this.exitFullscreenButton()
         }.width('100%').layoutWeight(1).clip(true)
