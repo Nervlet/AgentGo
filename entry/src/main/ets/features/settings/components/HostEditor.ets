@@ -118,7 +118,8 @@ export struct HostEditor {
         }.width('100%')
       }.id('host-credential-select').height(ComponentMetrics.touchSize).width('100%')
         .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd }).borderRadius(ComponentMetrics.controlRadius)
-        .backgroundColor($r('app.color.component_inset')).border({ width: 1, color: $r('app.color.component_border') })
+        .backgroundColor($r('app.color.component_inset'))
+        .border({ width: 1, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius })
         .bindMenu(this.credentialMenu)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
