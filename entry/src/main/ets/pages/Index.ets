@@ -64,6 +64,10 @@ import { AppZoomSurface } from '../features/workbench/components/AppZoomSurface'
 import { WorkbenchSplitter } from '../features/workbench/components/WorkbenchSplitter';
 import { WorkbenchIcon } from '../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../shared/components/ActionLabel';
+import { FormAction } from '../shared/components/FormAction';
+import { IconButton } from '../shared/components/IconButton';
+import { PageHeader } from '../shared/components/PageHeader';
+import { ComponentMetrics } from '../shared/model/ComponentMetrics';
 import { ProjectEditor } from '../features/projects/components/ProjectEditor';
 import { ProjectNavigation } from '../features/projects/components/ProjectNavigation';
 import { ProjectSidebarFooter } from '../features/projects/components/ProjectSidebarFooter';
@@ -82,6 +86,15 @@ import { Overlay, openOverlayRoute, closeOverlayRoute } from '../app/navigation/
 import {
   SettingsPageRoute, SettingsCategory, openSettingsPage, backSettingsPage, selectSettingsCategory, adaptSettingsPages
 } from '../features/settings/model/SettingsNavigation';
+
+// Full-page overlays (settings, archives, setup, temporary terminal) enter and leave with one motion.
+// Created on use: controller tests load this module without ArkUI globals.
+function pageTransition(): TransitionEffect {
+  return TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 24 })).animation({ duration: 220, curve: Curve.FastOutSlowIn });
+}
+function scrimTransition(): TransitionEffect {
+  return TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.Friction });
+}
 
 @Entry
 @Component
@@ -1333,7 +1346,7 @@ struct Index {
 
   @Builder private attachmentAuthentication() {
     Column() {
-      Text(this.localized($r('app.string.app_upload_files_for_host'), this.attachmentHost.name)).fontSize(16).fontColor($r('app.color.text_primary')).padding(12)
+      Text(this.localized($r('app.string.app_upload_files_for_host'), this.attachmentHost.name)).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).padding(12)
       SshConnectionPane({ host: this.attachmentHost, state: this.attachmentState, credentials: this.credentials,
         selectedCredentialId: this.attachmentState.credentialId ?? '', credentialBusy: this.attachmentState.credentialBusy ?? false,
         allowCredentialManagement: false, authActionLabel: this.localized($r('app.string.app_authenticate_and_upload_74')),
@@ -1584,8 +1597,8 @@ struct Index {
       onUseSaved: () => { AgentRuntime.manager().connection(this.task().id)?.useSaved(true); } }).width('100%').layoutWeight(1)
     Row({ space: 8 }) {
       Button({ type: ButtonType.Normal }) {
-        Row({ space: 6 }) { WorkbenchIcon({ name: 'terminal', iconSize: 18 }); Text(this.toolsOpen ? this.localized($r('app.string.app_collapse_tools_77')) : this.localized($r('app.string.app_open_tools_78'))).fontSize(12) }
-      }.id('agent-auth-tools').height(44).padding({ left: 8, right: 8 }).borderRadius(6)
+        Row({ space: 6 }) { WorkbenchIcon({ name: 'terminal', iconSize: 18 }); Text(this.toolsOpen ? this.localized($r('app.string.app_collapse_tools_77')) : this.localized($r('app.string.app_open_tools_78'))).fontSize(ComponentMetrics.typeCaption) }
+      }.id('agent-auth-tools').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 8, right: 8 }).borderRadius(ComponentMetrics.controlRadius)
         .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary'))
         .onClick(() => this.toggleWorkspace())
     }.width('100%').padding({ left: 8, right: 8 })
@@ -2024,9 +2037,7 @@ struct Index {
 
   @Builder
   private iconButton(name: string, label: string, action: () => void) {
-    Button({ type: ButtonType.Normal }) { WorkbenchIcon({ name }) }
-      .width(44).height(44).padding(0).borderRadius(6)
-      .backgroundColor(Color.Transparent).accessibilityText(label).onClick(action)
+    IconButton({ icon: name, label: label, onAction: action })
   }
 
   @Builder
@@ -2034,10 +2045,10 @@ struct Index {
     Column() {
       if (!isGlobalTask(this.task()) && this.host().removed && !this.toolFullscreen()) {
         Row({ space: 8 }) {
-          Text(this.localized($r('app.string.app_connection_removed_history_kept_99'))).fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Text(this.localized($r('app.string.app_connection_removed_history_kept_99'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
             ActionLabel({ label: this.localized($r('app.string.app_new_project_100')), icon: 'plus', color: $r('app.color.text_primary'), textSize: 12 })
-          }.accessibilityText(this.localized($r('app.string.app_new_project_on_another_machine_101'))).height(44).fontSize(12).backgroundColor(Color.Transparent)
+          }.accessibilityText(this.localized($r('app.string.app_new_project_on_another_machine_101'))).constraintSize({ minHeight: ComponentMetrics.touchSize }).fontSize(ComponentMetrics.typeCaption).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_primary')).onClick(() => this.openProject(undefined, true))
         }.width('100%').padding({ left: 12, right: 8 })
       }
@@ -2140,23 +2151,15 @@ struct Index {
       AppBrand({ iconSize: 48, textSize: 21, subtitle: this.localized($r('app.string.app_global_assistant_project_agent_102')) })
         .id('empty-workspace-brand').padding({ bottom: 12 })
       Text(this.configuredHosts().length === 0 ? this.localized($r('app.string.app_start_a_global_session_or_connect_a_machine_to_103')) : this.localized($r('app.string.app_start_a_global_session_or_open_a_project_to_104')))
-        .fontSize(13).fontColor($r('app.color.text_secondary'))
-      Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.localized($r('app.string.app_new_session_105')), icon: 'compose', color: $r('app.color.text_primary'), textSize: 13 })
-      }.accessibilityText(this.localized($r('app.string.app_new_session_105')))
-        .id('empty-workspace-action').height(44).fontSize(13).padding({ left: 14, right: 14 }).borderRadius(8)
-        .backgroundColor($r('app.color.raised_background')).fontColor($r('app.color.text_primary'))
-        .onClick(() => this.openNewConversation())
-      Button({ type: ButtonType.Normal }) {
-        ActionLabel({ label: this.configuredHosts().length === 0 ? this.localized($r('app.string.app_add_ssh_connection_106')) : this.localized($r('app.string.app_add_project_107')), icon: 'folder-plus', textSize: 13 })
-      }.id('empty-workspace-project').height(44).padding({ left: 14, right: 14 }).borderRadius(8)
-        .backgroundColor(Color.Transparent)
-        .onClick(() => { if (this.configuredHosts().length === 0) this.addConnectionFromWorkspace(); else this.openProject(); })
+        .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
+      FormAction({ actionId: 'empty-workspace-action', label: this.localized($r('app.string.app_new_session_105')), icon: 'compose', primary: true,
+        onAction: (): void => this.openNewConversation() })
+      FormAction({ actionId: 'empty-workspace-project', icon: 'folder-plus', quiet: true,
+        label: this.configuredHosts().length === 0 ? this.localized($r('app.string.app_add_ssh_connection_106')) : this.localized($r('app.string.app_add_project_107')),
+        onAction: (): void => { if (this.configuredHosts().length === 0) this.addConnectionFromWorkspace(); else this.openProject(); } })
       if (this.setupPending) {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.localized($r('app.string.app_continue_setup_108')), icon: 'edit', color: $r('app.color.text_secondary'), textSize: 12 })
-        }.accessibilityText(this.localized($r('app.string.app_continue_unfinished_connection_setup_109'))).id('empty-workspace-resume').height(44).fontSize(12)
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.text_secondary')).onClick(() => this.beginSetup())
+        FormAction({ actionId: 'empty-workspace-resume', icon: 'edit', quiet: true, label: this.localized($r('app.string.app_continue_setup_108')),
+          accessibilityLabel: this.localized($r('app.string.app_continue_unfinished_connection_setup_109')), onAction: (): void => this.beginSetup() })
       }
     }.id('empty-workspace').width('100%').height('100%').padding(16).alignItems(HorizontalAlign.Start)
   }
@@ -2173,9 +2176,9 @@ struct Index {
             .id('project-list-title').layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
             Stack() { WorkbenchIcon({ name: 'plus', iconSize: 17, strokeWidth: 1.8, color: $r('app.color.text_secondary') }) }
-              .width(32).height(32).borderRadius(10)
+              .width(32).height(32).borderRadius(ComponentMetrics.controlRadius)
               .backgroundColor($r('app.color.component_chip'))
-          }.id('sidebar-primary-action').width(44).height(44).padding(0).borderRadius(12)
+          }.id('sidebar-primary-action').width(44).height(44).padding(0).borderRadius(ComponentMetrics.controlRadius)
             .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
             .accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110')))
             .onClick(() => this.openNewConversation())
@@ -2219,15 +2222,12 @@ struct Index {
   @Builder
   private projectPage() {
     Column() {
-      Row() {
-        this.iconButton('chevron-left', this.localized($r('app.string.app_back_to_project_management_111')), () => this.closeProjectPage())
-        Text(this.localized($r('app.string.app_project_settings_112'))).fontSize(16).fontColor($r('app.color.text_primary')).layoutWeight(1)
-      }.width('100%').height(44)
-      if (this.projectError) Text(this.projectError).fontSize(13).fontColor($r('app.color.error_color')).padding(12)
+      PageHeader({ title: this.localized($r('app.string.app_project_settings_112')), level: 3, backVisible: true,
+        backAccessibilityLabel: this.localized($r('app.string.app_back_to_project_management_111')), onBack: () => this.closeProjectPage() })
+      if (this.projectError) Text(this.projectError).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).padding(12)
       if (this.configuredHosts().length === 0) {
-        Button({ type: ButtonType.Normal }) {
-          ActionLabel({ label: this.localized($r('app.string.app_add_connection_113')), icon: 'plus', color: this.appAccentContent, textSize: 13 })
-        }.accessibilityText(this.localized($r('app.string.app_add_an_ssh_connection_first_114'))).height(44).onClick(() => this.openSettings())
+        FormAction({ label: this.localized($r('app.string.app_add_connection_113')), icon: 'plus', primary: true,
+          accessibilityLabel: this.localized($r('app.string.app_add_an_ssh_connection_first_114')), onAction: (): void => this.openSettings() })
       }
       Scroll(this.projectScroller) {
         ProjectEditor({ project: this.projectDraft, initialHostId: this.projectInitialHostId, compact: true, hosts: this.configuredHosts(), saving: this.projectSaving,
@@ -2243,9 +2243,10 @@ struct Index {
     if (this.projectPageOpen) {
       Scroll(this.projectScroller) {
         Column({ space: 0 }) {
-          if (this.projectError && !this.projectDirectoryOpen) Text(this.projectError).fontSize(13).fontColor($r('app.color.error_color')).padding(16)
+          if (this.projectError && !this.projectDirectoryOpen) Text(this.projectError).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).padding(16)
           if (this.configuredHosts().length === 0) {
-            Button(this.localized($r('app.string.app_add_ssh_connection_106')), { type: ButtonType.Normal }).id('creation-add-connection').height(44)
+            Button(this.localized($r('app.string.app_add_ssh_connection_106')), { type: ButtonType.Normal }).id('creation-add-connection')
+              .constraintSize({ minHeight: ComponentMetrics.touchSize })
               .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
               .onClick(() => this.addConnectionFromWorkspace())
           }
@@ -2273,16 +2274,18 @@ struct Index {
   private creationFooter() {
     Row({ space: 10 }) {
       Button(this.projectDirectoryOpen || this.projectPageOpen && this.projectReturnSession ? this.localized($r('app.string.app_back_115')) : this.localized($r('app.string.app_cancel_116')), { type: ButtonType.Normal })
-        .id('creation-dialog-cancel').height(44).width(88).borderRadius(8).fontSize(14)
-        .fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.raised_background'))
+        .id('creation-dialog-cancel').constraintSize({ minHeight: ComponentMetrics.touchSize, minWidth: 88 }).borderRadius(ComponentMetrics.controlRadius)
+        .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.component_chip'))
         .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => this.closeCreationDialog())
       if (this.projectDirectoryOpen) {
-        Button(this.localized($r('app.string.app_use_this_directory_117')), { type: ButtonType.Normal }).id('creation-directory-use').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
+        Button(this.localized($r('app.string.app_use_this_directory_117')), { type: ButtonType.Normal }).id('creation-directory-use')
+          .constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).borderRadius(ComponentMetrics.controlRadius).fontSize(ComponentMetrics.typeBody)
           .backgroundColor(this.appAccent).fontColor(this.appAccentContent).enabled(this.projectDirectoryReady)
           .onClick(() => { this.projectDirectoryUseRequest++; })
       } else if (this.projectPageOpen) {
         Button(this.projectSaving ? this.localized($r('app.string.app_saving_118')) : this.localized($r('app.string.app_save_project_119')), { type: ButtonType.Normal })
-          .id('creation-project-save').height(44).layoutWeight(1).borderRadius(8).fontSize(14)
+          .id('creation-project-save').constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1)
+          .borderRadius(ComponentMetrics.controlRadius).fontSize(ComponentMetrics.typeBody)
           .backgroundColor(this.appAccent).fontColor(this.appAccentContent)
           .enabled(!this.projectSaving && !this.projectExitPending).onClick(() => { this.projectSaveRequest += 1; })
       }
@@ -2324,22 +2327,23 @@ struct Index {
       Row() {
         this.iconButton('chevron-left', this.localized($r('app.string.app_disconnect_and_go_back_122')), () => this.closeConnectionPage())
         Text(this.localized(this.connectionOriginSetup ? $r('app.string.app_temporary_terminal') : $r('app.string.app_connection_test'), this.connectionHost.name))
-          .fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
+          .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
         if (this.connectionOriginSetup && this.connectionReady) {
           Button({ type: ButtonType.Normal }) {
             ActionLabel({ label: this.localized($r('app.string.app_link_project_125')), icon: 'link', color: $r('app.color.text_primary'), textSize: 13 })
-          }.accessibilityText(this.localized($r('app.string.app_link_project_125'))).height(44).fontSize(13).backgroundColor(Color.Transparent)
+          }.accessibilityText(this.localized($r('app.string.app_link_project_125'))).constraintSize({ minHeight: ComponentMetrics.touchSize })
+            .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
             .fontColor($r('app.color.text_primary')).onClick(() => {
               this.connectionOpen = false; this.setupOpen = true; this.setupError = '';
             })
         }
-      }.width('100%').height(44)
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       if (this.connectionCloseConfirm) {
         Column({ space: 4 }) {
-          Text(this.localized($r('app.string.app_leaving_disconnects_this_temporary_terminal_whether_remote_programs_continue_126'))).fontSize(13).fontColor($r('app.color.text_secondary'))
+          Text(this.localized($r('app.string.app_leaving_disconnects_this_temporary_terminal_whether_remote_programs_continue_126'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
           Row({ space: 8 }) {
-            Button(this.localized($r('app.string.app_stay_in_terminal_127')), { type: ButtonType.Normal }).height(44).onClick(() => { this.connectionCloseConfirm = false; })
-            Button(this.localized($r('app.string.app_disconnect_and_go_back_122')), { type: ButtonType.Normal }).height(44).onClick(() => this.closeConnectionPage())
+            FormAction({ label: this.localized($r('app.string.app_stay_in_terminal_127')), onAction: (): void => { this.connectionCloseConfirm = false; } })
+            FormAction({ label: this.localized($r('app.string.app_disconnect_and_go_back_122')), destructive: true, onAction: (): void => this.closeConnectionPage() })
           }
         }.width('100%').padding(12)
       }
@@ -2398,13 +2402,13 @@ struct Index {
           if (!this.ready) {
             Column({ space: 12 }) {
               if (this.loadError) {
-                Text(this.loadError).fontSize(14).fontColor($r('app.color.text_secondary'))
+                Text(this.loadError).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
                 Button({ type: ButtonType.Normal }) {
                   ActionLabel({ label: this.localized($r('app.string.app_reload_128')), icon: 'refresh', color: this.appAccentContent, textSize: 13 })
-                }.accessibilityText(this.localized($r('app.string.app_retry_loading_129'))).height(44).onClick(() => this.restore())
+                }.accessibilityText(this.localized($r('app.string.app_retry_loading_129'))).constraintSize({ minHeight: ComponentMetrics.touchSize }).onClick(() => this.restore())
               } else {
                 LoadingProgress().width(32).height(32)
-                Text(this.localized($r('app.string.app_opening_workbench_130'))).fontSize(13).fontColor($r('app.color.text_secondary'))
+                Text(this.localized($r('app.string.app_opening_workbench_130'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
               }
             }.padding(24)
           } else if (this.selectedTaskId && this.tasks.length > 0) this.workbench()
@@ -2416,10 +2420,15 @@ struct Index {
       if (this.taskDrawerVisible()) {
         Column().id('drawer-dismiss').width('100%').height('100%').backgroundColor($r('app.color.scrim'))
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).onClick(() => this.closeProjectNavigation())
+          .transition(scrimTransition())
       }
       if (this.ready) {
         // One sidebar instance moves between docked and overlay placement, retaining form state on folding.
-        Row() { this.taskDrawer() }.width(this.projectDrawerWidth()).height(this.workbenchHeight())
+        // Only the slide offset animates (attributes before .animation); size and placement follow resizes at once.
+        Row() { this.taskDrawer() }
+          .translate({ x: this.pinnedProjectsVisible() || this.taskDrawerVisible() ? 0 : -this.projectDrawerWidth() })
+          .animation({ duration: 240, curve: Curve.FastOutSlowIn })
+          .width(this.projectDrawerWidth()).height(this.workbenchHeight())
           .position({ x: 0, y: 0 }).alignItems(VerticalAlign.Top)
           // An overlay drawer needs its own edge; the docked sidebar sits beside the content instead.
           .shadow(this.taskDrawerVisible() ? ShadowStyle.OUTER_DEFAULT_LG : { radius: 0, color: Color.Transparent })
@@ -2439,28 +2448,35 @@ struct Index {
           .visibility(this.connectionOpen ? Visibility.Hidden : Visibility.Visible)
           .enabled(!this.connectionOpen)
           .accessibilityLevel(this.connectionOpen ? 'no-hide-descendants' : 'auto')
+          .transition(pageTransition())
       }
       if (this.archivesOpen) {
+        Column() {
         ArchivedSessionsPage({tasks: this.tasks, projects: this.projects, hosts: this.hosts, availableWidth: this.viewportWidth,
           backRequest: this.archiveBackRequest, busy: this.sessionActionBusy, error: this.archiveError,
           onRestore: (id: string) => this.changeSessionOrganization(id, 'restore'),
           onRestoreMany: (ids: string[]) => this.restoreArchivedSessions(ids), onDeleteMany: (ids: string[]) => this.deleteArchivedSessions(ids),
           onDelete: (id: string) => this.deleteArchivedSession(id), onCleanRemovedHost: (id: string) => this.cleanRemovedHost(id),
           onClose: () => this.closeArchives()})
+        }.width('100%').height('100%').transition(pageTransition())
       }
       if (this.setupOpen) {
+        Column() {
         SetupPane({ directoryBackRequest: this.setupDirectoryBackRequest, onDirectoryState: (open: boolean) => { this.setupDirectoryOpen = open; }, draft: this.setupDraft, hosts: this.configuredHosts(), viewportWidth: this.viewportWidth, error: this.setupError,
           credentials: this.credentials, selectedCredentialId: this.setupCredentialId, onCredential: (id: string) => { this.setupCredentialId = id; },
           onChange: (field: string, value: string) => this.updateSetup(field, value), onHost: (id: string) => this.selectSetupHost(id),
           onNext: () => this.nextSetup(), onBack: () => this.setupBack(), onLater: () => this.pauseSetup() }).enabled(!this.setupSaving)
+        }.width('100%').height('100%').transition(pageTransition())
       }
-      if (this.connectionOpen) this.directConnectionPage()
+      if (this.connectionOpen) {
+        Column() { this.directConnectionPage() }.width('100%').height('100%').transition(pageTransition())
+      }
       Column() { if (!this.sidebarFormOpen() && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() }) }.width('100%').height('100%').justifyContent(FlexAlign.Start)
         .hitTestBehavior(this.leaveConfirm && !this.sidebarFormOpen() && !this.creationDialogOpen() ? HitTestMode.Default : HitTestMode.None)
       if (this.creationDialogOpen()) {
         Column().id('creation-dialog-scrim').width('100%').height('100%').backgroundColor($r('app.color.scrim'))
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-          .onClick(() => this.closeCreationDialog())
+          .onClick(() => this.closeCreationDialog()).transition(scrimTransition())
         this.creationModal()
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))

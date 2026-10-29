@@ -15,6 +15,8 @@ export struct FormAction {
   @Prop destructive: boolean = false;
   @Prop available: boolean = true;
   @Prop busy: boolean = false;
+  /** Accessible name when it should say more than the visible label. */
+  @Prop accessibilityLabel: string = '';
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
   onAction: () => void = (): void => {};
@@ -32,12 +34,12 @@ export struct FormAction {
         Text(this.label).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
           .fontWeight(FontWeight.Medium).fontColor(this.contentColor())
       }
-    }.id(this.actionId).constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: '100%' })
+    }.id(this.actionId).constraintSize({ minHeight: ComponentMetrics.touchSize, minWidth: ComponentMetrics.touchSize, maxWidth: '100%' })
       .padding({ left: this.quiet ? 0 : ComponentMetrics.spaceLg, right: this.quiet ? 0 : ComponentMetrics.spaceLg,
         top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
       // Tonal buttons use the chip surface: component_inset is darker than settings pages in dark theme.
       .backgroundColor(this.quiet ? Color.Transparent : this.primary && (this.available || this.busy) ? this.accent : $r('app.color.component_chip'))
       .borderRadius(ComponentMetrics.controlRadius).opacity(1).enabled(this.available && !this.busy)
-      .accessibilityText(this.label).onClick(this.onAction)
+      .accessibilityText(this.accessibilityLabel || this.label).onClick(this.onAction)
   }
 }

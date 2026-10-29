@@ -25,6 +25,9 @@ export struct PageHeader {
   @Prop pluginId: string = '';
   @Prop backVisible: boolean = false;
   @Prop backLabel: string = '';
+  /** Full accessible name for the back button when a parent title alone is not enough. */
+  @Prop backAccessibilityLabel: string = '';
+  @Prop backId: string = 'page-header-back';
   @Prop actionLabel: string = '';
   @Prop actionIcon: string = 'plus';
   @Prop actionId: string = '';
@@ -36,6 +39,7 @@ export struct PageHeader {
   @BuilderParam accessory: () => void = this.noAccessory;
 
   private backName(): string {
+    if (this.backAccessibilityLabel) return this.backAccessibilityLabel;
     return this.backLabel ? this.localized($r('app.string.settings_back_to_label'), this.backLabel) : this.localized($r('app.string.app_back_115'));
   }
 
@@ -44,7 +48,7 @@ export struct PageHeader {
       if (this.backVisible) {
         Button({ type: ButtonType.Normal }) {
           WorkbenchIcon({ name: 'chevron-left', iconSize: M.iconAction, color: $r('app.color.text_secondary') })
-        }.id('page-header-back').width(M.touchSize).height(M.touchSize).flexShrink(0).padding(0)
+        }.id(this.backId).width(M.touchSize).height(M.touchSize).flexShrink(0).padding(0)
           .backgroundColor(Color.Transparent).borderRadius(M.controlRadius)
           .accessibilityText(this.backName()).enabled(this.actionEnabled).onClick(this.onBack)
       }
