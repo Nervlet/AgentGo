@@ -1,14 +1,14 @@
 import { hapTasks, OhosAppContext, OhosHapContext, OhosPluginId } from '@ohos/hvigor-ohos-plugin';
 import { getNode, hvigor } from '@ohos/hvigor';
-import { validateMembershipBuild } from '../scripts/validate-membership-config.cjs';
+import { validateAppIdentityBuild } from '../scripts/validate-app-identity.cjs';
 
 hvigor.nodesEvaluated(() => {
   const app = hvigor.getRootNode().getContext(OhosPluginId.OHOS_APP_PLUGIN) as OhosAppContext;
   const hap = getNode(__filename).getContext(OhosPluginId.OHOS_HAP_PLUGIN) as OhosHapContext;
-  const { config, metadata } = validateMembershipBuild(
+  const { config, metadata } = validateAppIdentityBuild(
     app.getCurrentProduct().getProductName(), app.getBuildMode(), app.getProjectPath());
   if (app.getCurrentProduct().getBundleName() !== config.packageName) {
-    throw new Error('Membership packageName must match the selected build product');
+    throw new Error('Application packageName must match the selected build product');
   }
   const manifest = hap.getModuleJsonOpt();
   manifest.module.metadata = metadata;

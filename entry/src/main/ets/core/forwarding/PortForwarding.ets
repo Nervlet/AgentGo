@@ -52,14 +52,13 @@ export class PortForwarding {
   private listeners: Set<() => void> = new Set();
   private storage: PortForwardStorage;
   private factory: PortForwardFactory;
-  private requireAccess: () => void;
   private enabled: Set<string> = new Set();
   private foregroundActive: boolean = true;
   private retryTimers: Map<string, number> = new Map();
   private retryAttempts: Map<string, number> = new Map();
   loadError: string = '';
-  constructor(storage: PortForwardStorage, factory: PortForwardFactory, requireAccess: () => void = (): void => {}) {
-    this.storage = storage; this.factory = factory; this.requireAccess = requireAccess;
+  constructor(storage: PortForwardStorage, factory: PortForwardFactory) {
+    this.storage = storage; this.factory = factory;
     try {
       const rules = storage.load();
       if (!Array.isArray(rules) || rules.length > 100) throw new Error(localized($r('app.string.workspace_invalid_port_forwarding_configuration_format')));
@@ -146,7 +145,6 @@ export class PortForwarding {
   }
   private async attempt(id: string): Promise<void> {
     if (this.connections.has(id)) return;
-    this.requireAccess();
     const rule = this.rules.find((item: PortForwardRule) => item.id === id);
     if (!rule) throw new Error(localized($r('app.string.workspace_forwarding_rule_does_not_exist')));
     const host = this.hosts.find((item: HostProfile) => item.id === rule.hostId && !item.removed);

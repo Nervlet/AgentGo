@@ -85,10 +85,6 @@
       "value": "The app is not initialized"
     },
     {
-      "name": "app_the_membership_service_is_not_initialized_21",
-      "value": "The membership service is not initialized"
-    },
-    {
       "name": "app_the_workbench_is_not_ready_22",
       "value": "The workbench is not ready"
     },

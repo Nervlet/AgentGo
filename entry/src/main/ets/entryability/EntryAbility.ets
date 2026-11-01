@@ -2,7 +2,6 @@ import { LanguageRuntime } from '../app/LanguageRuntime';
 import { rpc } from '@kit.IPCKit';
 import { AppDiagnosticsRuntime } from '../features/settings/service/AppDiagnosticsRuntime';
 import { TaskSurfaceRuntime } from '../app/TaskSurfaceRuntime';
-import { MembershipRuntime } from '../app/MembershipRuntime';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
 import { AppAppearanceRuntime } from '../app/AppAppearanceRuntime';
 import { AppZoomRuntime } from '../app/AppZoomRuntime';
@@ -70,7 +69,6 @@ export default class EntryAbility extends UIAbility {
     });
     AppAppearanceRuntime.configure(this.context);
     AppZoomRuntime.configure(this.context);
-    MembershipRuntime.configure(this.context);
     NetworkProxyRuntime.configure(this.context);
     if (BuildProfile.DEBUG) {
       webview.WebviewController.setWebDebuggingAccess(true);
@@ -95,7 +93,6 @@ export default class EntryAbility extends UIAbility {
   onDestroy(): void {
     LanguageRuntime.detach();
     this.callee.off('refreshTaskCard');
-    MembershipRuntime.dispose();
     AgentAccountRuntime.cancelCodexLogin();
     AgentAccountRuntime.cancelChatGptLogin();
     ApplicationRuntime.dispose(); AppDiagnosticsRuntime.dispose();
@@ -112,7 +109,6 @@ export default class EntryAbility extends UIAbility {
     LanguageRuntime.refresh();
     AppDiagnosticsRuntime.foreground(true);
     AppZoomRuntime.refreshDisplay();
-    MembershipRuntime.foreground(true);
     WorkbenchWindowController.foreground(true);
     ApplicationRuntime.foreground(true);
     CredentialRuntime.foreground(true);
@@ -121,7 +117,6 @@ export default class EntryAbility extends UIAbility {
 
   onBackground(): void {
     AppDiagnosticsRuntime.foreground(false);
-    MembershipRuntime.foreground(false);
     WorkspaceRuntime.pause();
     WorkbenchWindowController.foreground(false);
     ApplicationRuntime.foreground(false);

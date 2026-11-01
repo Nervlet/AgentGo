@@ -5,9 +5,9 @@ import { spawn } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const suite = process.argv[2] ?? 'all';
-const suites = ['all', 'client', 'remote', 'markdown', 'plugins', 'membership', 'e2e'];
+const suites = ['all', 'client', 'remote', 'markdown', 'plugins', 'e2e'];
 if (process.argv.length > 3 || !suites.includes(suite)) {
-  console.error('Usage: node scripts/test.mjs [all|client|remote|markdown|plugins|membership|e2e]');
+  console.error('Usage: node scripts/test.mjs [all|client|remote|markdown|plugins|e2e]');
   process.exit(1);
 }
 async function discover(directory) {
@@ -23,7 +23,6 @@ const files = [];
 if (suite === 'all' || suite === 'client') files.push(...(await discover('tests')).filter(file => !file.endsWith('remote-e2e.test.mjs')));
 if (suite === 'all' || suite === 'client') files.push(...await discover('packages/mobile-agent/test'));
 if (suite === 'all' || suite === 'remote') files.push(...await discover('packages/remote/tests'));
-if (suite === 'membership') files.push(...await discover('tests/membership'));
 if (suite === 'all' || suite === 'markdown') files.push(...await discover('packages/chat-markdown/test'));
 if (suite === 'all' || suite === 'plugins') {
   for (const entry of await fs.readdir(path.join(root, 'plugins/packages'), { withFileTypes: true })) {

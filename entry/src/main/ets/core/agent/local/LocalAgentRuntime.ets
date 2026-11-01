@@ -54,8 +54,6 @@ class LocalSession {
   }
 }
 export class LocalAgentRuntime {
-  private requireMembership: () => void = (): void => {};
-  setMembershipPolicy(policy: () => void): void { this.requireMembership = policy; }
   private static current?: LocalAgentRuntime;
   private store: LocalAgentStore;
   private durable: LocalDurableStorage;
@@ -408,7 +406,6 @@ export class LocalAgentRuntime {
     if (!allowPaused && session.execution.status === 'running' && !session.record.resume) throw new Error(localized($r('app.string.agent_the_previous_task_has_not_ended_stop_it_first_392')));
   }
   async send(task: TaskSession, preserveDraft: boolean = false, replaceEntryId?: string, recovery?: 'continue' | 'retry'): Promise<void> {
-    if (recovery || task.draft.trim()) this.requireMembership();
     this.cancelTitle(task.id);
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
     if (task.archived || task.deletion || !this.foreground) throw new Error(localized($r('app.string.agent_open_an_unarchived_global_session_in_the_foreground_393')));

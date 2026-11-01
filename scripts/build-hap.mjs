@@ -7,7 +7,7 @@ import { validatePreparedRuntime, writeClientRuntimeManifest } from './prepare-a
 import { syncAgentProviders } from './sync-agent-providers.mjs';
 import { syncBuildVersions } from './sync-build-versions.mjs';
 import { validateLocalAssets } from './local-assets.mjs';
-import { validateMembershipBuild, validateMembershipProvision, validateMembershipArtifact } from './validate-membership-config.cjs';
+import { validateAppIdentityBuild, validateAppIdentityProvision, validateAppIdentityArtifact } from './validate-app-identity.cjs';
 import { resolveToolchain } from './harmony-toolchain.mjs';
 import { parseBuildArguments, validateDevProduct, validateDevProvision } from './build-products.mjs';
 import { createRequire } from 'node:module';
@@ -18,7 +18,7 @@ validateLocalization();
 const toolchain = resolveToolchain();
 const { node, hvigor } = toolchain;
 const { product, target, compileOnly, buildMode } = parseBuildArguments(process.argv.slice(2));
-const { config: membership } = validateMembershipBuild(product, buildMode);
+const { config: identity } = validateAppIdentityBuild(product, buildMode);
 {
   const JSON5 = createRequire(path.resolve(path.dirname(hvigor), '../hvigor-ohos-plugin/package.json'))('json5');
   const profile = JSON5.parse(fs.readFileSync(path.join(root, 'build-profile.json5'), 'utf8'));
@@ -32,7 +32,7 @@ const { config: membership } = validateMembershipBuild(product, buildMode);
     if (decoded.status !== 0) throw new Error('无法解析签名 Profile。');
     const provision = JSON.parse(decoded.stdout);
     if (product === 'dev') validateDevProvision(provision);
-    validateMembershipProvision(membership, provision);
+    validateAppIdentityProvision(identity, provision);
   }
 }
 await syncAgentProviders(true);
@@ -70,7 +70,7 @@ if (result.status === 0) {
     if (entry.status !== 0) throw new Error('Cannot inspect packaged ' + name);
     return JSON.parse(entry.stdout);
   };
-  validateMembershipArtifact(readEntry('module.json'), readEntry('resources/rawfile/membership.json'), membership, product, buildMode);
-  console.log(`Verified ${product} membership identity and ${membership.sandboxOnly ? 'sandbox' : 'production'} payment configuration`);
+  validateAppIdentityArtifact(readEntry('module.json'), readEntry('resources/rawfile/app-identity.json'), identity, product, buildMode);
+  console.log(`Verified ${product} application identity`);
 }
 process.exit(result.status ?? 1);

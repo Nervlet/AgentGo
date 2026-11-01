@@ -1,7 +1,7 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
-export type SettingsPageRoute = 'general' | 'membership' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
-export type SettingsCategory = 'general' | 'membership' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'terminal' | 'feedback' | 'about';
+export type SettingsPageRoute = 'general' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
+export type SettingsCategory = 'general' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'terminal' | 'feedback' | 'about';
 
 export function settingsUseSplit(width: number): boolean {
   return windowSupportsSplit(width);
@@ -14,7 +14,7 @@ export function settingsSidebarWidth(width: number): number {
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
   if (page === 'plugin-proxy') return 'plugins';
-  if (page === 'general' || page === 'membership' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
+  if (page === 'general' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
   return 'connections';
 }
 
@@ -30,7 +30,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'general' || page === 'membership' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'general' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.
@@ -54,7 +54,6 @@ export interface SettingsNavigationGroup {
   items: SettingsNavigationItem[];
 }
 export function settingsGroups(): SettingsNavigationGroup[] { return [
-  { title: localized($r('app.string.settings_personal_44')), items: [{ category: 'membership', icon: 'user', title: localized($r('app.string.settings_account_membership_45')) }] },
   { title: localized($r('app.string.settings_connections_47')), items: [
     { category: 'connections', icon: 'server', title: localized($r('app.string.settings_ssh_connections_48')) },
     { category: 'credentials', icon: 'key', title: localized($r('app.string.settings_keys_passwords_50')) }

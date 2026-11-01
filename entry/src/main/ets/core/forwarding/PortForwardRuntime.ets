@@ -35,12 +35,12 @@ class ForwardStorage implements PortForwardStorage {
 }
 export class PortForwardRuntime {
   private static instance?: PortForwarding;
-  static configure(context: common.UIAbilityContext, requireAccess: () => void): void {
+  static configure(context: common.UIAbilityContext): void {
     if (PortForwardRuntime.instance) return;
     const trust = new KnownHostsStore(context);
     PortForwardRuntime.instance = new PortForwarding(new ForwardStorage(context),
       (rule: PortForwardRule, listener: (state: SshConnectionState) => void): SshExecChannel =>
-        new SshExecChannel(new ForwardTransport(rule), trust, CredentialRuntime.connections(), listener), requireAccess);
+        new SshExecChannel(new ForwardTransport(rule), trust, CredentialRuntime.connections(), listener));
   }
   static manager(): PortForwarding {
     if (!PortForwardRuntime.instance) throw new Error(localized($r('app.string.workspace_port_forwarding_is_not_ready')));

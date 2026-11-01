@@ -140,7 +140,7 @@ jobs:
           node scripts/test.mjs client
           node scripts/test.mjs markdown
           node scripts/test.mjs plugins
-          node scripts/test.mjs membership
+          node --test tests/tooling/app-identity.test.mjs
           node scripts/sync-application-capabilities.mjs --check
           node scripts/local-assets.mjs --check
       - name: Cache runtime downloads

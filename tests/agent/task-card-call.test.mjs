@@ -14,7 +14,6 @@ function harness() {
     '../app/LanguageRuntime': { LanguageRuntime: { configure: noop, refresh: noop, attach: noop } },
     '../app/AppAppearanceRuntime': { AppAppearanceRuntime: { configure: noop } },
     '../app/AppZoomRuntime': { AppZoomRuntime: { configure: noop } },
-    '../app/MembershipRuntime': { MembershipRuntime: { configure: noop } },
     '../core/network/NetworkProxyRuntime': { NetworkProxyRuntime: { configure: noop } },
     '../core/plugins/CuratedPluginRuntime': { CuratedPluginRuntime: { dispose: noop, setDiagnosticHandler: noop } },
     '../features/settings/service/AppDiagnosticsRuntime': { AppDiagnosticsRuntime: { configure: noop } },

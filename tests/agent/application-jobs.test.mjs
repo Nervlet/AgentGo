@@ -39,7 +39,7 @@ function setup(saved=[]) {
  const domain=new ApplicationManagement({...persistence,ready:()=>true,deleteSessions:async()=>{throw Error('not used');}});
  const context={...persistence,saveProject:project=>domain.saveProject(project),createSession:async(projectId,title,id)=>{created.push({projectId,title,id});if(sessionBeforeCreate)await sessionBeforeCreate;if(creationError)throw creationError;return domain.createSession(projectId,title,false,'',id);}};
  const service=new ApplicationJobService(context,storage,remote,agent);
- return {service,calls,delegated,records,created,beforeCreate:value=>{sessionBeforeCreate=value;},rejectCreation:error=>{creationError=error;},setMembershipPolicy:policy=>{context.requireMembership=policy;},state:()=>state,replace:value=>{state=plain(value);},pause:value=>{hello=value;},read:value=>{remoteRead=value;},rejectDelegate:error=>{delegateError=error;},beforeSubmit:value=>{delegateWait=value;},restart:()=>new ApplicationJobService(context,storage,remote,agent)};
+ return {service,calls,delegated,records,created,beforeCreate:value=>{sessionBeforeCreate=value;},rejectCreation:error=>{creationError=error;},state:()=>state,replace:value=>{state=plain(value);},pause:value=>{hello=value;},read:value=>{remoteRead=value;},rejectDelegate:error=>{delegateError=error;},beforeSubmit:value=>{delegateWait=value;},restart:()=>new ApplicationJobService(context,storage,remote,agent)};
 }
 async function start(h,name,args,operation='operation-1'){const result=JSON.parse(await h.service.execute(name,args,'global-source',operation));await tick();await tick();return result.jobId;}
 test('command acceptance is durable and duplicate receipt returns the same job without replay',async()=>{
@@ -98,10 +98,8 @@ test('queued messages survive restart and cancellation prevents later delivery',
 
 test('cancel after target connection but before run submission cannot deliver a queued message',async()=>{const h=setup();await start(h,'delegate_session',{hostId:'h',directory:'/project',prompt:'first'});const target=h.state().tasks[0];let release;h.beforeSubmit(new Promise(r=>release=r));const id=await start(h,'send_message',{sessionId:target.id,prompt:'never-send'},'cancel-late');await h.service.execute('cancel_job',{jobId:id},'source','cancel');release();await tick();await tick();assert.equal(h.records.get(id).status,'cancelled');assert.equal(h.records.get(id).sent,false);assert.equal(h.delegated.length,1);h.service.dispose();});
 
-test('membership denies new jobs but preserves idempotent replies and reads for accepted jobs',async()=>{
+test('accepted jobs preserve idempotent replies and readable output',async()=>{
  const h=setup();const id=await start(h,'remote_exec',{hostId:'h',command:'pwd'});
- h.setMembershipPolicy(()=>{throw Error('会员已到期');});
- await assert.rejects(h.service.execute('remote_exec',{hostId:'h',command:'pwd'},'global-source','new-operation'),/会员已到期/);
  const repeated=JSON.parse(await h.service.execute('remote_exec',{hostId:'h',command:'pwd'},'global-source','operation-1'));
  assert.equal(repeated.jobId,id);assert.equal(h.records.size,1);
  const output=JSON.parse(await h.service.execute('read_job',{jobId:id},'global-source','read'));assert.equal(output.status,'completed');h.service.dispose();

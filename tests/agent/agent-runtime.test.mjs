@@ -200,23 +200,12 @@ test('connect clears a pending request the remote explicitly rejected', async ()
   assert.equal(h.runtime.view(task.id).pendingOperation, false);
 });
 
-test('membership rejects new runs before connecting but still reconciles an admitted pending request', async () => {
-  const fresh = harness(); fresh.runtime.setMembershipPolicy(() => { throw Error('会员已到期'); });
-  await assert.rejects(fresh.runtime.send(task,host), /会员已到期/);
-  assert.equal(fresh.prepareCount(), 0); assert.equal(fresh.keyReads(), 0); assert.equal(fresh.records.get(task.id)?.pending, undefined);
-  const pending = harness({lookupAccepted:true}); pending.runtime.setMembershipPolicy(() => { throw Error('会员已到期'); });
+test('an admitted pending request is reconciled without starting a duplicate run', async () => {
+  const pending = harness({lookupAccepted:true});
   pending.records.set(task.id,{taskId:task.id,enabled:true,afterSeq:0,
     pending:{target,requestId:'old-request',prompt:task.draft,accountId:account.id,model:{provider:account.provider,modelId:account.model}}});
   await pending.runtime.send(task,host); assert.equal(pending.records.get(task.id).pending, undefined);
   assert.equal(pending.calls.some(c=>c.method==='run.start'), false);
-});
-test('new queued messages and manual compaction share membership policy without writing an outbox', async () => {
-  const h = harness({capabilities:['sessions.resume','runs.queue','session.compact']}); await h.runtime.connect(task,host);
-  h.runtime.setMembershipPolicy(() => { throw Error('会员已到期'); });
-  await assert.rejects(h.runtime.enqueue(task,host,'followUp'), /会员已到期/);
-  await assert.rejects(h.runtime.compact(task.id), /会员已到期/);
-  assert.equal(h.records.get(task.id)?.control, undefined);
-  assert.equal(h.calls.some(c=>c.method==='run.enqueue'||c.method==='session.compact'), false);
 });
 
 test('Codex checks remote capability and host grant before forwarding short-lived credentials',async()=>{

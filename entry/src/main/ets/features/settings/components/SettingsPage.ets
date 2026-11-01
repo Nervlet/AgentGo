@@ -3,7 +3,6 @@ import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { McpPage } from './McpPage';
 import { TaskCardsPage } from '../../task-status/components/TaskCardsPage';
-import { MembershipPage } from './MembershipPage';
 import { AboutPage } from './AboutPage';
 import { SettingsRow } from './SettingsRow';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
@@ -226,8 +225,6 @@ export struct SettingsPage {
                 onDeleted: (id: string) => this.onCredentialDeleted(id) })
             } else if (this.activeSettingsPage() === 'general') {
               GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
-            } else if (this.activeSettingsPage() === 'membership') {
-              MembershipPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
             } else if (this.activeSettingsPage() === 'accounts') {
               AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
                 configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,

@@ -16,7 +16,7 @@ const rule = (id = 'a', fields = {}) => ({ id, name: 'Development', hostId: 'one
 const state = (phase, fields = {}) => ({ phase, message: phase, fingerprint: '', previousFingerprint: '', keyType: '', generation: 1, ...fields });
 const plain = value => JSON.parse(JSON.stringify(value));
 function harness(initial = []) {
-  const connections = []; let stored = initial, saveError = false, allowed = true;
+  const connections = []; let stored = initial, saveError = false;
   const manager = new PortForwarding({ load: () => stored, save: value => {
     if (saveError) throw Error('disk full'); stored = plain(value);
   } }, (config, notify) => {
@@ -25,9 +25,9 @@ function harness(initial = []) {
       close() { this.closes++; notify(state('error', { message: 'closed by user' })); }
     };
     connections.push(connection); return connection;
-  }, () => { if (!allowed) throw Error('membership required'); });
+  });
   manager.setHosts([host]);
-  return { manager, connections, stored: () => stored, failSave: () => { saveError = true; }, deny: () => { allowed = false; } };
+  return { manager, connections, stored: () => stored, failSave: () => { saveError = true; } };
 }
 
 test('rules validate ports and endpoints without accepting URLs or unsafe bind addresses', () => {
@@ -84,12 +84,10 @@ test('host renaming preserves live mappings; address changes/removal close them;
   h.manager.setHosts([host]); await h.manager.start('a'); h.manager.dispose(); assert.equal(h.connections[2].closes, 1);
 });
 
-test('invalid saved configurations are not overwritten and access denial creates no SSH connection', async () => {
+test('invalid saved configurations are not overwritten', async () => {
   const broken = harness([rule('a', { listenPort: 0 })]); assert.match(broken.manager.loadError, /原配置已保留/);
   assert.throws(() => broken.manager.save(rule()), /原配置已保留/);
   assert.throws(() => broken.manager.remove('a'), /原配置已保留/);
-  const h = harness([rule()]); h.deny(); await assert.rejects(h.manager.start('a'), /membership/);
-  assert.equal(h.connections.length, 0);
 });
 
 test('failed open releases the connection and allows an explicit retry', async () => {

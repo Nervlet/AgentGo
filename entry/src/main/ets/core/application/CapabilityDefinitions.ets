@@ -681,13 +681,6 @@ export const APPLICATION_UI_ACTIONS: ApplicationUiAction[] = [
     "reason": "The user reviews and sends through the system email panel; prepare_feedback only prepares a draft."
   },
   {
-    "id": "membership.purchase",
-    "handler": "application",
-    "exposure": "interaction",
-    "tools": [],
-    "reason": "Huawei account and purchase confirmation use native IAP interaction; agents cannot confirm payments."
-  },
-  {
     "id": "navigation.open",
     "handler": "application",
     "exposure": "presentation",

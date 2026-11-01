@@ -4,7 +4,7 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const { PortForwarding } = loadEts('entry/src/main/ets/core/forwarding/PortForwarding.ets');
 
 test('ports runtime uses the native SSH transport for creation, trust, authentication, polling and teardown',async()=>{
- const calls=[];let transport,handle,access=0;
+ const calls=[];let transport,handle;
  const native={createForward(...args){calls.push(['createForward',...args]);return 101;},
   pollData(id){calls.push(['pollData',id]);return{phase:'verify',fingerprint:'original-host'};},
   trust(...args){calls.push(['trust',...args]);return true;},authenticate(...args){calls.push(['authenticate',...args]);return true;},
@@ -15,10 +15,10 @@ test('ports runtime uses the native SSH transport for creation, trust, authentic
   '../ssh/KnownHostsStore':{KnownHostsStore:class{}},'../credentials/CredentialRuntime':{CredentialRuntime:{connections:()=>({})}},
   '../storage/SettingsFile':{readSettingsFile:()=>undefined,writeSettingsFile(){}},'./PortForwarding':{PortForwarding}
  });
- PortForwardRuntime.configure({filesDir:'/sandbox'},()=>access++);
+ PortForwardRuntime.configure({filesDir:'/sandbox'});
  const manager=PortForwardRuntime.manager();manager.setHosts([{id:'ssh-a',name:'Mac',hostname:'private-mac',port:2222,username:'me',authentication:'password'}]);
  manager.save({id:'rule-a',hostId:'ssh-a',name:'Web',direction:'local',bindAddress:'127.0.0.1',listenPort:8080,targetHost:'localhost',targetPort:80});
- await manager.start('rule-a');assert.equal(access,1);
+ await manager.start('rule-a');
  assert.deepEqual(calls[0],['createForward','private-mac',2222,'local','127.0.0.1',8080,'localhost',80]);
  assert.equal(transport.pollData(handle).fingerprint,'original-host');transport.trust(handle,'original-host');transport.authenticate(handle,'me','password','ssh-password','');
  assert.ok(calls.slice(1).every(call=>call[1]===101));assert.equal(transport.writeBytes(handle,new ArrayBuffer(1)),false);assert.equal(transport.finishInput(handle),false);

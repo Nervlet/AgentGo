@@ -79,8 +79,6 @@ class ManagedAgent {
   restorationError: string = '';
 }
 export class AgentRuntime {
-  private requireMembership: () => void = (): void => {};
-  setMembershipPolicy(policy: () => void): void { this.requireMembership = policy; }
   private static current?: AgentRuntime;
   private static active: boolean = true;
   private foregroundActive: boolean = AgentRuntime.active;
@@ -743,7 +741,6 @@ export class AgentRuntime {
       const prompt = before.pending ? before.pending.prompt : attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory));
       const images = before.pending ? before.pending.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory));
       if (!prompt) return;
-      if (!before.pending) this.requireMembership();
       if (!before.pending && !(await AgentAccountRuntime.store().list()).some((account: AgentAccountInfo) => validAgentProvider(account.provider)))
         throw new Error(localized($r('app.string.agent_configure_a_model_provider_in_settings_first_194')));
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
@@ -882,7 +879,6 @@ export class AgentRuntime {
       const images = override ? override.images : (record.control ? record.control.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory)));
       if (images?.length) this.requireCapability(session, 'input.images');
       if (!prompt.trim()) return;
-      if (!record.control) this.requireMembership();
       const runId = session.snapshot?.activeRunId;
       if (!runId) throw new Error(localized($r('app.string.agent_the_task_has_ended_send_a_message_directly_212')));
       if (record.control && (record.control.target !== session.target || record.control.runId !== runId))
@@ -962,7 +958,6 @@ export class AgentRuntime {
         throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
       if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
       record = this.cache.get(taskId);
-      if (!record.control) this.requireMembership();
       const accounts = await AgentAccountRuntime.store().list();
       const selectedId = session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
       const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);

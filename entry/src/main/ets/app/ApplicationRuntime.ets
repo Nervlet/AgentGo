@@ -19,7 +19,6 @@ import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { DeviceMcpRuntime } from '../core/mcp/DeviceMcpRuntime';
 import { McpService } from '../core/mcp/McpService';
 import { PortForwardRuntime } from '../core/forwarding/PortForwardRuntime';
-import { MembershipRuntime } from './MembershipRuntime';
 import { SshRuntime } from '../core/ssh/SshRuntime';
 import { WorkspaceRuntime, WorkspaceHandle } from '../features/workspace/service/WorkspaceRuntime';
 import { WorkspaceService } from '../features/workspace/service/WorkspaceService';
@@ -146,14 +145,10 @@ export class ApplicationRuntime {
   static configure(context: common.UIAbilityContext): void {
     SettingsDrafts.configure(context);
     if (ApplicationRuntime.state) return;
-    MembershipRuntime.configure(context);
     SshRuntime.configure(context);
-    PortForwardRuntime.configure(context, (): void => MembershipRuntime.assertAccess());
-    SshRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
+    PortForwardRuntime.configure(context);
     AgentRuntime.configure(context); LocalAgentRuntime.configure(context);
     FeedbackRuntime.configure(context);
-    AgentRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
-    LocalAgentRuntime.manager().setMembershipPolicy((): void => MembershipRuntime.assertAccess());
     const state = new ApplicationWorkbench(new WorkbenchStorageAdapter(context));
     const settings = new ApplicationSettings(context);
     LocalFilesRuntime.configure(context);
@@ -167,7 +162,7 @@ export class ApplicationRuntime {
     const jobRemote=new NetworkProxyRemote(context,()=>{},'jobs.command','application-jobs');
     const gateway=new JobRemoteAdapter(jobRemote);
     const agent=new JobAgentAdapter();
-    const jobs=new ApplicationJobService({requireMembership: (): void => MembershipRuntime.assertAccess(), completed:(hostId:string):void=>WorkspaceRuntime.refreshHost(hostId),snapshot:()=>state.snapshot(),commit:(base,next)=>state.commit(base,next),
+    const jobs=new ApplicationJobService({completed:(hostId:string):void=>WorkspaceRuntime.refreshHost(hostId),snapshot:()=>state.snapshot(),commit:(base,next)=>state.commit(base,next),
       saveProject: (project) => management.saveProject(project), createSession: (projectId, title, sessionId) => management.createSession(projectId, title, false, '', sessionId)},new DeviceApplicationJobStore(context),gateway,agent);
     ApplicationRuntime.jobs=jobs;ApplicationRuntime.jobRemote=jobRemote;
     const listener: AgentViewListener=(view: AgentView):void=>jobs.observe(view);
@@ -259,7 +254,7 @@ export class ApplicationRuntime {
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
     TaskSurfaceRuntime.configure(context, state);
-    ApplicationRuntime.naming = new SessionNamingCoordinator(state, (): void => MembershipRuntime.assertAccess());
+    ApplicationRuntime.naming = new SessionNamingCoordinator(state);
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
     LinuxSandboxRuntime.setActivity((active: boolean): void => {
       ApplicationRuntime.execution?.activity('local-linux', active);

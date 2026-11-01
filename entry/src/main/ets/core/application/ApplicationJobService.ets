@@ -12,7 +12,7 @@ import { projectAgentConversation } from '../workspace/AgentConversationProjecti
 import { ApplicationJob, ApplicationJobOutput, ApplicationJobStore, ApplicationJobOperations, terminalApplicationJob } from './ApplicationJobModels';
 export interface JobRemote { request(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult>; }
 export interface JobAgent { sync(task: TaskSession, host: HostProfile): Promise<void>; delegate(task: TaskSession, host: HostProfile, requestId: string, onSubmit: () => void): Promise<string>; }
-export interface JobContext { saveProject: (project: ProjectProfile) => Promise<void>; createSession: (projectId: string, title: string | undefined, sessionId: string) => Promise<TaskSession>; requireMembership?: () => void; activity?: (id: string, active: boolean) => void; completed?: (hostId: string) => void; snapshot: () => PersistedWorkbench; commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>; }
+export interface JobContext { saveProject: (project: ProjectProfile) => Promise<void>; createSession: (projectId: string, title: string | undefined, sessionId: string) => Promise<TaskSession>; activity?: (id: string, active: boolean) => void; completed?: (hostId: string) => void; snapshot: () => PersistedWorkbench; commit: (base: PersistedWorkbench, state: PersistedWorkbench) => Promise<void>; }
 interface VerifiedProject { projectId: string; }
 interface JobPage { offset: number; value: ApplicationJobOutput; }
 function targetKey(host: HostProfile): string { return JSON.stringify([host.hostname,host.port,host.username]); }
@@ -122,7 +122,6 @@ export class ApplicationJobService implements ApplicationJobOperations {
     if(args.directory!==undefined&&!args.directory.startsWith('/'))throw new Error(localized($r('app.string.application_use_an_absolute_working_directory')));
     const previous=Array.from(this.jobs.values()).find((job: ApplicationJob): boolean => job.sourceId===sourceId&&job.operationId===operationId);
     if(previous)return this.summary(previous);
-    this.context.requireMembership?.();
     let hostId=args.hostId??'';
     if(name==='delegate_session') {
       if(args.sessionId){if(args.projectId||args.hostId||args.directory||args.title)throw new Error(localized($r('app.string.application_for_existing_chats_provide_only_sessionid_and_prompt')));hostId=this.task(args.sessionId).hostId;}

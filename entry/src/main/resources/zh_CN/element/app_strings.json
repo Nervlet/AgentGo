@@ -85,10 +85,6 @@
       "value": "应用尚未初始化"
     },
     {
-      "name": "app_the_membership_service_is_not_initialized_21",
-      "value": "会员服务尚未初始化"
-    },
-    {
       "name": "app_the_workbench_is_not_ready_22",
       "value": "工作台尚未就绪"
     },
