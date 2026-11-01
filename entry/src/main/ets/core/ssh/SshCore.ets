@@ -7,10 +7,9 @@ import { nativeSshMessage } from './NativeSshMessages';
 class LocalizedSshTransport implements SshTransport, SshForwardTransport {
   create(hostname: string, port: number, directory: string): number { return sshCore.create(hostname, port, directory); }
   poll(id: number): SshSnapshot {
-    const snapshot: SshSnapshot = sshCore.poll(id);
-    snapshot.nativeMessage = snapshot.message;
-    snapshot.message = nativeSshMessage(snapshot.message);
-    return snapshot;
+    const snapshot = sshCore.poll(id);
+    return { phase: snapshot.phase, nativeMessage: snapshot.message, message: nativeSshMessage(snapshot.message),
+      fingerprint: snapshot.fingerprint, keyType: snapshot.keyType, output: snapshot.output };
   }
   createExec(hostname: string, port: number, command: string): number { return sshCore.createExec(hostname, port, command); }
   createUpload(hostname: string, port: number, path: string, mode: number, offset: number): number {
@@ -22,10 +21,11 @@ class LocalizedSshTransport implements SshTransport, SshForwardTransport {
     return sshCore.createForward(hostname, port, direction, address, listenPort, targetHost, targetPort);
   }
   pollData(id: number): SshDataSnapshot {
-    const snapshot: SshDataSnapshot = sshCore.pollData(id);
-    snapshot.nativeMessage = snapshot.message;
-    snapshot.message = nativeSshMessage(snapshot.message);
-    return snapshot;
+    const snapshot = sshCore.pollData(id);
+    return { phase: snapshot.phase, nativeMessage: snapshot.message, message: nativeSshMessage(snapshot.message),
+      fingerprint: snapshot.fingerprint, keyType: snapshot.keyType, stdoutBase64: snapshot.stdoutBase64,
+      stderrBase64: snapshot.stderrBase64, exitCode: snapshot.exitCode, bytesTransferred: snapshot.bytesTransferred,
+      totalBytes: snapshot.totalBytes };
   }
   trust(id: number, fingerprint: string): boolean { return sshCore.trust(id, fingerprint); }
   authenticate(id: number, username: string, kind: string, secret: string, passphrase: string): boolean {

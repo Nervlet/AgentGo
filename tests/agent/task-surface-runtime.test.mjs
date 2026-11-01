@@ -12,13 +12,13 @@ test('runtime updates every registered card without a mounted task page, coalesc
   const timers = new Map(), storage = new Map(), writes = [], updates = [], remote = new Set(), local = new Set();
   const host = { id: 'server', name: 'Server', hostname: 'private-host', username: 'secret-user', port: 22, authentication: 'password' };
   const project = model.bindProjectLocation(model.newProject('Project'), host, '/private/path');
-  const task = model.newProjectTask(project, project.locations[0], host, 'Remote task'); task.status = 'running';
+  const task = model.newProjectTask(project, project.locations[0], host, 'Remote task'); task.status = 'running'; task.pinned = true;
   task.messages = [{ id: 'u', role: 'user', text: 'secret-prompt', time: '' }];
   const state = { ...model.emptyWorkbench(), hosts: [host], projects: [project], tasks: [task], selectedTaskId: task.id, projectNavigation: { recentTaskIds: [task.id] } };
   class Clock extends Date { static now() { return now; } }
   class Store {
     read() { return saved; } write(value) { saved = plain(value); writes.push(saved); } forms() { return ['11', '22']; }
-    formDimension(id) { return id === '22' ? 3 : 2; }
+    formDimension() { return 2; }
     formSettings(id) { return { formId: id, dimension: this.formDimension(id), list: lists.get(id) ?? 'recent', temporary: false }; }
     saveFormList(id, list) { if (!this.forms().includes(id)) throw Error('missing card'); lists.set(id, list); }
   }
@@ -51,11 +51,11 @@ test('runtime updates every registered card without a mounted task page, coalesc
     snapshot: { status: 'running', activeRunId: 'run', messages: [{ role: 'assistant', runId: 'run', content: [{ type: 'thinking', text: 'secret-thinking' }] }] } };
   for (let index = 0; index < 50; index++) [...remote][0](view);
   await advance(250); assert.equal(writes.length, 1); assert.deepEqual(updates.map(([id]) => id), ['11', '22']);
-  assert.deepEqual(updates.map(([, data]) => data.card.dimension), [2, 3]);
+  assert.deepEqual(updates.map(([, data]) => data.card.dimension), [2, 2]);
   assert.equal(storage.get('taskSurfaceSnapshot').primary.state, 'thinking'); assert.doesNotMatch(JSON.stringify(saved), /secret-|private-host|private\/path/);
   [...remote][0]({ ...view, connected: false }); await advance(250);
   assert.equal(saved.primary.state, 'syncing'); assert.equal(updates.length, 2);
-  await advance(4750); assert.equal(updates.length, 4); assert.equal(updates.at(-1)[1].card.primary.state, 'syncing');
+  await advance(4750); assert.equal(updates.length, 4); assert.equal(updates.at(-2)[1].card.primary.state, 'syncing'); assert.equal(updates.at(-1)[1].card.items.length, 0);
   [...remote][0](view); await advance(250); assert.equal(saved.primary.state, 'thinking');
   TaskSurfaceRuntime.foreground(false);
   assert.equal([...timers.values()].filter(timer => timer.delay).length, 0);
@@ -66,11 +66,11 @@ test('runtime updates every registered card without a mounted task page, coalesc
   assert.equal(saved.primary.state, 'syncing'); assert.equal(saved.runningCount, 0);
   task.status = 'completed';
   [...remote][0]({ ...view, snapshot: { status: 'idle', activeRunId: null, messages: [] } }); await advance(5250);
-  assert.equal(updates.at(-1)[1].card.items.length, 1);
+  assert.equal(updates.at(-1)[1].card.items.length, 0);
   TaskSurfaceRuntime.setList('22', 'pinned'); await advance(0);
-  assert.equal(updates.at(-1)[1].card.items.length, 0); assert.equal(updates.at(-1)[1].card.mode, 'pinned');
+  assert.equal(updates.at(-1)[1].card.items.length, 1); assert.equal(updates.at(-1)[1].card.primary.label, '本轮已结束'); assert.equal(updates.at(-1)[1].card.mode, 'pinned');
   TaskSurfaceRuntime.setList('11', 'recent'); await advance(0);
-  assert.equal(updates.at(-2)[1].card.primary.label, '本轮已结束'); assert.equal(updates.at(-2)[1].card.mode, 'recent');
+  assert.equal(updates.at(-2)[1].card.items.length, 0); assert.equal(updates.at(-2)[1].card.mode, 'recent');
   assert.throws(() => TaskSurfaceRuntime.setList('99', 'recent'), /missing card/);
   TaskSurfaceRuntime.dispose(); assert.equal(remote.size, 0); assert.equal(local.size, 0); assert.equal(workbenchListener, undefined);
   assert.equal(timers.size, 0); const count = writes.length; await advance(100000); assert.equal(writes.length, count);
@@ -81,7 +81,7 @@ test('manual card refresh reports connected, disconnected and stopped-app states
   const now = Date.now(), updates = [], remoteReads = [], listeners = new Set();
   const base = model.emptyWorkbench();
   const local = { ...model.newGlobalTask(), id: 'local', messages: [{ id: 'u', role: 'user', text: 'private' }], status: 'completed' };
-  const remote = { ...local, id: 'remote', scope: 'project', projectId: 'p', status: 'running' };
+  const remote = { ...local, id: 'remote', scope: 'project', projectId: 'p', status: 'running', pinned: true };
   base.tasks = [local, remote]; base.projects = [{ id: 'p', name: 'Project', archived: false }];
   base.projectNavigation = { recentTaskIds: ['remote', 'local'] };
   const localView = { taskId: 'local', connected: true, busy: false, sshState: { phase: 'idle' },
@@ -90,7 +90,7 @@ test('manual card refresh reports connected, disconnected and stopped-app states
   let saved = surfaces.buildTaskSurface(base, [], now), connected = true, removed = false, ready = true, release;
   class Store {
     read() { return saved; } write(value) { saved = value; } forms() { return removed ? [] : ['11']; }
-    formSettings() { return { formId: '11', list: 'recent', dimension: 3, temporary: false }; }
+    formSettings() { return { formId: '11', list: 'pinned', dimension: 2, temporary: false }; }
   }
   const storage = new Map(), timers = new Map(); let timerId = 0;
   const { TaskSurfaceRuntime } = loadEts('entry/src/main/ets/app/TaskSurfaceRuntime.ets', {
@@ -128,14 +128,14 @@ test('language refresh republishes existing task cards without changing live wor
   }, globals);
   const manual = { ...localizedModel.newGlobalTask(), id: 'manual', title: '新会话', titleSource: 'manual', pinned: true,
     draft: 'Keep this exact 草稿', status: 'running', messages: [{ id: 'u', role: 'user', text: 'Actual user content', time: '' }] };
-  const placeholder = { ...localizedModel.newGlobalTask(), id: 'placeholder', messages: [{ id: 'u2', role: 'user', text: 'Next task', time: '' }] };
+  const placeholder = { ...localizedModel.newGlobalTask(), id: 'placeholder', pinned: true, messages: [{ id: 'u2', role: 'user', text: 'Next task', time: '' }] };
   const state = { ...localizedModel.emptyWorkbench(), tasks: [manual, placeholder],
     selectedTaskId: manual.id, projectNavigation: { recentTaskIds: [manual.id, placeholder.id] } };
   const originalState = plain(state), storage = new Map(), timers = new Map(), remote = new Set(), local = new Set(), updates = [];
   let sequence = 0, saved = localizedSurfaces.emptyTaskSurface(), subscriptions = 0;
   class Store {
     read() { return saved; } write(value) { saved = value; } forms() { return ['11', '22']; }
-    formSettings(id) { return { formId: id, dimension: 3, list: id === '11' ? 'recent' : 'pinned', temporary: false }; }
+    formSettings(id) { return { formId: id, dimension: 2, list: id === '11' ? 'recent' : 'pinned', temporary: false }; }
   }
   const manager = listeners => ({ subscribe(fn) { subscriptions++; listeners.add(fn); }, unsubscribe(fn) { listeners.delete(fn); },
     refreshStatus() { assert.fail('locale refresh must not read or reconnect remote sessions'); },

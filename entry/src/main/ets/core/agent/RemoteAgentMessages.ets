@@ -603,6 +603,20 @@ export function remoteAuthoredMessage(message: string): string {
     case "Invalid Pi message ID.": return localized($r('app.string.remote_invalid_pi_message_id_293'));
     case "Pi turn id 无效": // remote protocol literal
     case "Invalid Pi turn ID.": return localized($r('app.string.remote_invalid_pi_turn_id_294'));
+    case "旧版 state.json 尚未迁移到 SQLite；请先运行一次性迁移脚本": // remote protocol literal
+    case "The legacy state.json has not been migrated to SQLite. Run the one-time migration script first.": return localized($r('app.string.remote_control_migration_required'));
+    case "远端控制面数据库版本不支持": // remote protocol literal
+    case "The remote control database version is not supported.": return localized($r('app.string.remote_control_version_unsupported'));
+    case "无法保存执行进程记录，任务未开始": // remote protocol literal
+    case "The execution process record could not be saved. The task has not started.": return localized($r('app.string.remote_control_worker_save_failed'));
+    case "无法清除执行进程记录": // remote protocol literal
+    case "The execution process record could not be cleared.": return localized($r('app.string.remote_control_worker_clear_failed'));
+    case "远端控制面数据库损坏，未自动重试任务": // remote protocol literal
+    case "The remote control database is corrupt. The task was not retried automatically.": return localized($r('app.string.remote_control_database_corrupt'));
+    case "远端控制面写入失败，未自动重试任务": // remote protocol literal
+    case "Writing the remote control state failed. The task was not retried automatically.": return localized($r('app.string.remote_control_write_failed'));
+    case "远端会话目录缺失，未自动重试任务": // remote protocol literal
+    case "The remote session directory is missing. The task was not retried automatically.": return localized($r('app.string.remote_session_directory_missing'));
     default: return message;
   }
 }
@@ -611,7 +625,7 @@ export function remoteAuthoredMessage(message: string): string {
 export function remoteErrorMessage(code: string, message: string): string {
   if (![
     "AGENT_ERROR", "AUTH_FAILED", "BROWSER_ROOT_SANDBOX", "CAPACITY_EXCEEDED", "CHANGE_NOT_FOUND",
-    "CONTEXT_LIMIT", "CREDENTIAL_EXPIRED", "DIRECTORY_NOT_FOUND", "EDIT_CONFLICT", "FORK_HISTORY_INVALID",
+    "CONTROL_MIGRATION_REQUIRED", "STATE_WRITE_FAILED", "CONTEXT_LIMIT", "CREDENTIAL_EXPIRED", "DIRECTORY_NOT_FOUND", "EDIT_CONFLICT", "FORK_HISTORY_INVALID",
     "FORK_MESSAGE_UNAVAILABLE", "FORK_SOURCE_UNAVAILABLE", "FORK_TARGET_EXISTS", "FORK_UNAVAILABLE", "FRAME_TOO_LARGE",
     "HANDSHAKE_REQUIRED", "HISTORY_CHANGED", "HISTORY_INVALID", "IMAGE_MODEL_UNSUPPORTED", "IMAGE_PREVIEW_FAILED",
     "INVALID_ARGUMENT", "INVALID_CREDENTIAL", "INVALID_CURSOR", "INVALID_DIRECTORY", "INVALID_EVENT",

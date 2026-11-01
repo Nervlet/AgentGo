@@ -1,7 +1,7 @@
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runEts } from '../helpers/ets-loader.mjs';
+import { runEts, loadEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 import { frameModel } from '../helpers/conversation-list-model.mjs';
 
@@ -15,7 +15,10 @@ function harness() {
   runEts(compiled, { exports, TextAreaController: class {
     getTextContentRect() { reads++; return rect; }
   }, require(name) {
-    assert.equal(name, '../../../shared/model/FrameUpdate'); return frameModel;
+    if (name === '../../../shared/model/FrameUpdate') return frameModel;
+    if (name === '../../../core/settings/AppAppearance') return loadEts('entry/src/main/ets/core/settings/AppAppearance.ets');
+    if (name === '../../../shared/model/ComponentMetrics') return loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets');
+    throw new Error('Unexpected dependency: ' + name);
   } });
   const input = new exports.ComposerTextArea();
   input.taskId = 'original';

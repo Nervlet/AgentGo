@@ -19,7 +19,7 @@ function fixture() {
   const state = model.emptyWorkbench(); state.hosts = [host]; state.projects = [project];
   state.tasks = ['One', 'Two'].map(title => {
     const task = model.newProjectTask(project, project.locations[0], host, title);
-    task.messages = [{ id: 'user', role: 'user', text: 'secret-prompt', time: '' }]; return task;
+    task.pinned = true; task.messages = [{ id: 'user', role: 'user', text: 'secret-prompt', time: '' }]; return task;
   });
   state.selectedTaskId = state.tasks[0].id; state.projectNavigation = { recentTaskIds: state.tasks.map(task => task.id) }; return state;
 }
@@ -44,7 +44,7 @@ test('cards show live activity but never infer success from a finished assistant
   snapshot.status = 'idle'; snapshot.activeRunId = null; snapshot.messages[1].status = 'completed';
   value = surface.buildTaskSurface(state, [observation(task, { snapshot })], now);
   assert.equal(value.primary.state, 'idle'); assert.equal(value.runningCount, 0);
-  const followed = surface.taskSurfaceFormData(value, now, 2, 'recent');
+  const followed = surface.taskSurfaceFormData(value, now, 2, 'pinned');
   assert.equal(followed.primary.state, 'finished'); assert.equal(followed.primary.label, '本轮已结束');
   assert.equal(surface.surfaceTone(followed.primary.state), 'neutral');
   snapshot.messages[1].status = 'interrupted';
@@ -61,7 +61,7 @@ test('stored running flags, disconnected sessions and stale live observations ne
   const expired = surface.buildTaskSurface(state, [observation(task, {}, surface.TASK_SURFACE_FRESH_MS)], now);
   assert.equal(expired.primary.state, 'syncing'); assert.equal(expired.runningCount, 0); assert.equal(expired.syncingCount, 1);
   const card = surface.taskSurfaceFormData(live, now + surface.TASK_SURFACE_FRESH_MS);
-  assert.equal(card.primary.state, 'syncing'); assert.equal(card.countLabel, '最近会话');
+  assert.equal(card.primary.state, 'syncing'); assert.equal(card.countLabel, '运行中');
 });
 
 test('active remote work remains visible when an idle task is selected, and archives and drafts cannot leak into counts', () => {
@@ -114,7 +114,7 @@ test('shared card storage survives interrupted replacement and independent form 
   });
   const app = new TaskSurfaceStore(dir), extension = new TaskSurfaceStore(dir), first = surface.emptyTaskSurface();
   app.write(first); app.registerForm('11', 2); extension.registerForm('22', 3);
-  assert.equal(app.formDimension('22'), 3); app.registerForm('22'); assert.equal(extension.formDimension('22'), 3);
+  assert.equal(app.formDimension('22'), 2); app.registerForm('22'); assert.equal(extension.formDimension('22'), 2);
   app.removeForm('11');
   assert.deepEqual(plain(extension.forms()), ['22']); assert.throws(() => extension.registerForm('../22'), /无效/);
   failRename = true; const second = { ...first, generatedAt: now };
@@ -123,37 +123,37 @@ test('shared card storage survives interrupted replacement and independent form 
   assert.equal(extension.read().primary.label, '状态待同步'); assert.equal(fs.readFileSync(file, 'utf8'), '{bad');
   failRename = false;
   extension.registerForm('22', 3, true); app.saveFormList('22', 'pinned'); extension.registerForm('22', undefined, false);
-  assert.deepEqual(plain(app.formSettings('22')), { formId: '22', dimension: 3, list: 'pinned', temporary: false });
+  assert.deepEqual(plain(app.formSettings('22')), { formId: '22', dimension: 2, list: 'pinned', temporary: false });
   app.registerForm('33', 2, false); app.saveFormList('33', 'recent');
   failRename = true; assert.throws(() => app.saveFormList('22', 'recent'), /disk full/);
   assert.equal(extension.formSettings('22').list, 'pinned'); assert.equal(extension.formSettings('33').list, 'recent');
   extension.removeForm('22'); assert.throws(() => app.saveFormList('22', 'recent'), /移除/);
 });
 
-test('pinned and recent cards match sidebar order, include finished history and do not reorder on background replies', () => {
+test('pinned cards retain history while running cards exclude finished, stale and archived sessions', () => {
   const state = fixture(), original = state.tasks[0];
   state.tasks = Array.from({ length: 12 }, (_, i) => ({ ...original, id: 'task_' + i, title: 'Task ' + i,
     lastSentOrder: i, pinned: i % 2 === 0, status: 'completed', unreadReplyId: '' }));
   state.projectNavigation.recentTaskIds = ['task_8', 'task_2', 'task_11', 'task_4', 'task_1'];
   let value = surface.buildTaskSurface(state, [], now);
   assert.deepEqual(plain(value.pinnedTaskIds), ['task_0', 'task_2', 'task_4', 'task_6', 'task_8', 'task_10']);
-  assert.deepEqual(plain(value.recentTaskIds), state.projectNavigation.recentTaskIds);
+  assert.deepEqual(plain(value.recentTaskIds), []);
   assert.equal(value.primary.state, 'idle'); assert.equal(value.activeCount, 0);
-  const recent = surface.taskSurfaceFormData(value, now, 3, 'recent');
-  assert.deepEqual(plain(recent.items.map(item => item.taskId)), ['task_8', 'task_2', 'task_11', 'task_4', 'task_1']);
-  assert.equal(recent.items[0].state, 'finished'); assert.equal(recent.totalCount, 5); assert.equal(recent.moreCount, 0);
-  assert.equal(surface.taskSurfaceFormData(value, now, 2, 'pinned').totalCount, 6);
+  const pinned = surface.taskSurfaceFormData(value, now, 2, 'pinned');
+  assert.equal(pinned.items[0].state, 'finished'); assert.equal(pinned.totalCount, 6);
+  const observations = [observation(state.tasks[2]), observation(state.tasks[8])];
+  value = surface.buildTaskSurface(state, observations, now);
+  assert.deepEqual(plain(value.recentTaskIds), ['task_8', 'task_2']);
+  const running = surface.taskSurfaceFormData(value, now, 2, 'recent');
+  assert.equal(running.totalCount, 2); assert.equal(running.items.every(item => surface.surfaceRunning(item.state)), true);
   state.tasks[0].unreadReplyId = 'reply'; state.selectedTaskId = state.tasks[0].id;
-  value = surface.buildTaskSurface(state, [], now);
-  assert.deepEqual(plain(value.recentTaskIds), state.projectNavigation.recentTaskIds);
-  assert.equal(value.primary.state, 'reply');
-  state.tasks[8].archived = true; state.tasks[2].pinned = false;
-  value = surface.buildTaskSurface(state, [], now);
-  assert.deepEqual(plain(value.recentTaskIds), ['task_2', 'task_11', 'task_4', 'task_1']);
-  assert.deepEqual(plain(value.pinnedTaskIds), ['task_0', 'task_4', 'task_6', 'task_10']);
-  const semantic = surface.taskSurfaceSemantic(value);
   state.projectNavigation.recentTaskIds.reverse();
-  assert.notEqual(surface.taskSurfaceSemantic(surface.buildTaskSurface(state, [], now)), semantic);
+  assert.deepEqual(plain(surface.buildTaskSurface(state, observations, now).recentTaskIds), ['task_8', 'task_2']);
+  state.tasks[8].archived = true; state.tasks[2].pinned = false;
+  value = surface.buildTaskSurface(state, observations, now);
+  assert.deepEqual(plain(value.recentTaskIds), ['task_2']);
+  assert.deepEqual(plain(value.pinnedTaskIds), ['task_0', 'task_4', 'task_6', 'task_10']);
+  assert.deepEqual(plain(surface.buildTaskSurface(state, observations, now + surface.TASK_SURFACE_FRESH_MS).recentTaskIds), []);
   state.tasks = [];
   assert.equal(surface.taskSurfaceFormData(surface.buildTaskSurface(state, [], now), now, 2, 'pinned').primary.title, '还没有置顶任务');
 });
@@ -170,9 +170,9 @@ test('form-only refresh reprojects cached app text after a system-language chang
   state.hosts[0].name = '此手机'; state.projects[0].name = '手机助手';
   state.tasks[0].status = 'completed'; state.tasks[0].title = '用户命名'; state.tasks[0].titleSource = 'manual';
   const local = model.newGlobalTask(); local.messages = [{ role: 'user', text: 'private request' }];
-  state.tasks.push(local);
+  local.pinned = true; state.tasks.push(local);
   const tool = model.newProjectTask(state.projects[0], state.projects[0].locations[0], state.hosts[0], '模型生成标题');
-  tool.titleSource = 'auto'; tool.status = 'running'; tool.messages = [{ role: 'user', text: 'private request' }]; state.tasks.push(tool);
+  tool.pinned = true; tool.titleSource = 'auto'; tool.status = 'running'; tool.messages = [{ role: 'user', text: 'private request' }]; state.tasks.push(tool);
   state.projectNavigation.recentTaskIds = state.tasks.map(task => task.id);
   const cached = surface.buildTaskSurface(state, [
     observation(local, { paused: true, connected: false, snapshot: { status: 'idle', activeRunId: null, messages: [] } }),
@@ -191,7 +191,7 @@ test('form-only refresh reprojects cached app text after a system-language chang
   const updated = []; let configured = 0;
   class FormStore {
     read() { return formSurface.decodeTaskSurface(serialized); }
-    formSettings() { return { dimension: 3, list: 'recent' }; }
+    formSettings() { return { dimension: 2, list: 'pinned' }; }
   }
   class Clock extends Date { static now() { return now + 1; } }
   const FormAbility = loadEts('entry/src/main/ets/forms/TaskFormAbility.ets', {
@@ -227,7 +227,7 @@ test('cached presentation keys preserve unmarked custom details and reject unkno
   }, { __testLocaleState: locale });
   const snapshot = surface.buildTaskSurface(fixture(), [], now);
   snapshot.items[0].detail = '原始用户或工具详情'; delete snapshot.items[0].detailKey;
-  const card = api.taskSurfaceFormData(api.decodeTaskSurface(JSON.stringify(snapshot)), now);
+  const card = api.taskSurfaceFormData(api.decodeTaskSurface(JSON.stringify(snapshot)), now, 2, 'pinned');
   assert.equal(card.items[0].detail, '原始用户或工具详情');
   assert.equal(card.items[0].title, snapshot.items[0].title);
   snapshot.items[0].detailKey = 'arbitrary_resource_name';

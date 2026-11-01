@@ -51,6 +51,34 @@
     {
       "name": "task_card_running_description",
       "value": "View running AgentGo task status and tap to open a task"
+    },
+    {
+      "name": "remote_control_migration_required",
+      "value": "The legacy state.json has not been migrated to SQLite. Run the one-time migration script first."
+    },
+    {
+      "name": "remote_control_version_unsupported",
+      "value": "The remote control database version is not supported."
+    },
+    {
+      "name": "remote_control_worker_save_failed",
+      "value": "The execution process record could not be saved. The task has not started."
+    },
+    {
+      "name": "remote_control_worker_clear_failed",
+      "value": "The execution process record could not be cleared."
+    },
+    {
+      "name": "remote_control_database_corrupt",
+      "value": "The remote control database is corrupt. The task was not retried automatically."
+    },
+    {
+      "name": "remote_control_write_failed",
+      "value": "Writing the remote control state failed. The task was not retried automatically."
+    },
+    {
+      "name": "remote_session_directory_missing",
+      "value": "The remote session directory is missing. The task was not retried automatically."
     }
   ]
 }

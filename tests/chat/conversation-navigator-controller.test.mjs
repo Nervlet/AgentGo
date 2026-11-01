@@ -896,7 +896,7 @@ test('an active remote run enters queue mode even when task status is settled', 
   assert.equal(p.queueControls(), true);
   assert.equal(p.canSend(), true);
   p.send();
-  assert.equal(mode, 'steer');
+  assert.equal(mode, 'followUp');
 });
 
 test('composer selection matches the sender default and requires a configured provider and supported model', () => {
@@ -922,7 +922,7 @@ test('chat offers only the selected model reasoning levels without changing scro
  pane.selectedAccountId='a';pane.selectedModelId='deepseek-flash';pane.onSelectModel=(...args)=>choices.push(args);
  assert.deepEqual(Array.from(pane.thinkingOptions()),['off','low','high','max']);
  pane.chooseThinkingLevel('high');assert.deepEqual(choices,[['a','deepseek-flash','high']]);
- pane.selectedThinkingLevel='high';assert.match(pane.composerModelLabel(),/高$/);
+ pane.selectedThinkingLevel='high';assert.match(pane.composerModelLabel(),/high$/);
  pane.chooseThinkingLevel('medium');assert.equal(choices.length,1);
  pane.agentBusy=true;pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.agentBusy=false;
  pane.task.status='running';pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.task.status='idle';
@@ -1281,12 +1281,12 @@ test('large type and narrow panels grow long model rows while bounding list heig
   assert.ok(picker.effortWidth() >= picker.levels.length * 44 + 2 * (picker.levels.length - 1) + 4);
 });
 
-test('running composer sends explicit queue mode, preserves stop, and blocks IME or compaction', () => {
+test('running composer queues follow-ups, preserves stop, and blocks IME or compaction', () => {
   const h=harness(); h.open(); const p=h.pane; p.task.draft='Steering'; p.task.status='running'; p.agentConnected=true;
   p.accounts=[{id:'a',provider:'deepseek'}]; const calls=[]; p.onEnqueue=mode=>calls.push(mode); p.onSend=()=>calls.push('send');
   assert.equal(p.canSend(),false);
   p.capabilities=['runs.queue']; assert.equal(p.canSend(),true); p.send();
-  p.queueMode='followUp'; p.send(); assert.deepEqual(calls,['steer','followUp']);
+  p.queueMode='steer'; p.send(); assert.deepEqual(calls,['followUp','followUp']);
   p.composerComposing=true; p.send(); assert.equal(calls.length,2);
   p.composerComposing=false; p.activity={type:'compacting'}; assert.equal(p.canSend(),false);
   p.activity={type:'idle'}; p.agentConnected=false; assert.equal(p.canSend(),false);

@@ -8,7 +8,7 @@ const surface = loadEts('entry/src/main/ets/core/application/TaskSurfaceModels.e
   '../workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets')
 });
 
-test('native form requests deliver each size to the card without resetting it on a status refresh', async () => {
+test('native forms normalize to the supported size and preserve content on refresh', async () => {
   const ids = new Map(), updates = [], snapshot = surface.emptyTaskSurface();
   class Store {
     read() { return snapshot; }
@@ -37,14 +37,14 @@ test('native form requests deliver each size to the card without resetting it on
   const ability = new TaskFormAbility(); ability.context = { filesDir: '/display-data' };
   const small = ability.onAddForm({ parameters: { formId: '11', formDimension: 2 } });
   const wide = ability.onAddForm({ parameters: { formId: '22', formDimension: 3, temporary: true, formName: 'PinnedTaskCard' } });
-  assert.equal(small.card.dimension, 2); assert.equal(wide.card.dimension, 3);
+  assert.equal(small.card.dimension, 2); assert.equal(wide.card.dimension, 2);
   assert.equal(wide.card.formId, '22'); assert.equal(ids.get('22').temporary, true);
   snapshot.generatedAt = 10000; ability.onUpdateForm('22');
   await Promise.resolve();
   assert.equal(updates[0].id, '22'); assert.equal(updates[0].data.card.primary.title, '还没有置顶任务');
-  assert.equal(updates[0].data.card.dimension, 3);
+  assert.equal(updates[0].data.card.dimension, 2);
   assert.equal(ids.get('22').list, 'pinned');
-  ability.onCastToNormalForm('22'); assert.equal(ids.get('22').dimension, 3); assert.equal(ids.get('22').temporary, false);
+  ability.onCastToNormalForm('22'); assert.equal(ids.get('22').dimension, 2); assert.equal(ids.get('22').temporary, false);
   assert.equal(ids.get('22').list, 'pinned'); assert.equal(updates.at(-1).data.card.mode, 'pinned');
   ids.get('11').list = 'pinned';
   const restored = ability.onAddForm({ parameters: { formId: '11', formDimension: 2, formName: 'TaskStatusCard' } });

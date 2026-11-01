@@ -13,11 +13,11 @@ const surfaces = loadEts('entry/src/main/ets/core/application/TaskSurfaceModels.
   '../workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets')
 });
 function harness() {
-  const cards = [{ formId: '11', list: 'recent', dimension: 2 }, { formId: '22', list: 'pinned', dimension: 3 }];
+  const cards = [{ formId: '11', list: 'recent', dimension: 2 }, { formId: '22', list: 'pinned', dimension: 2 }];
   const state = { fail: false, saves: [], wants: [] };
   const dependencies = {
     '@kit.BasicServicesKit': { deviceInfo: { sdkApiVersion: 26 } },
-    '@kit.FormKit': { formInfo: { FormParam: { NAME_KEY: 'formName', DIMENSION_KEY: 'dimension', MODULE_NAME_KEY: 'moduleName' } },
+    '@kit.FormKit': { formInfo: { FormDimension: { Dimension_2_2: 2 }, FormParam: { NAME_KEY: 'formName', DIMENSION_KEY: 'dimension', MODULE_NAME_KEY: 'moduleName' } },
       formProvider: { openFormManager: want => state.wants.push(plain(want)) } },
     '@kit.PerformanceAnalysisKit': { hilog: { info() {}, warn() {} } },
     '../../../app/TaskSurfaceRuntime': { TaskSurfaceRuntime: { cards: () => cards,
@@ -45,11 +45,11 @@ test('failed per-card edits keep their selection and error through live refresh 
   assert.equal(cards[0].list, 'pinned'); assert.equal(cards[1].list, 'recent');
 });
 
-test('native edit selects the exact owned card while new-card publication uses the selected size', () => {
+test('native edit selects the exact owned card and new cards use the supported 2 by 2 size', () => {
   const { page, state } = harness(); page.editingFormId = '22'; page.editRequested();
-  assert.equal(page.draft.formId, '22'); assert.equal(page.dimension(), 3); assert.equal(page.editingFormId, '');
+  assert.equal(page.draft.formId, '22'); assert.equal(page.preview().dimension, 2); assert.equal(page.editingFormId, '');
   page.editingFormId = 'removed'; page.editRequested(); assert.equal(page.draft.formId, '22'); assert.match(page.cardError, /移除/);
-  page.selectCard(''); page.draft.list = 'pinned'; page.previewDimension = 3; page.openCardManager();
-  assert.equal(state.wants[0].parameters.dimension, 3); assert.equal(state.wants[0].parameters.moduleName, 'entry');
+  page.selectCard(''); page.draft.list = 'pinned'; page.openCardManager();
+  assert.equal(state.wants[0].parameters.dimension, 2); assert.equal(state.wants[0].parameters.moduleName, 'entry');
   assert.equal('moduleName' in state.wants[0], false); assert.equal(state.wants[0].parameters.formName, 'PinnedTaskCard');
 });

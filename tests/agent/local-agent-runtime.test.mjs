@@ -13,7 +13,7 @@ function harness(initial=new Map(), durableViews=new Map(), locale={language:'zh
   let failSave=false; const instructions={content:"",error:undefined};
   class Store {load(id){return records.has(id)?plain(records.get(id)):undefined;}save(value){if(failSave)throw Error('disk full');records.set(value.taskId,plain(value));}remove(id){records.delete(id);}}
   const module=loadEts('entry/src/main/ets/core/agent/local/LocalAgentRuntime.ets',{
-    '@kit.ArkTS':{util:{generateRandomUUID:randomUUID}},'../../workspace/WorkbenchModels':model,'../AgentAccount':agentAccountModel,
+    '@kit.ArkTS':{util:{generateRandomUUID:randomUUID}},'../../workspace/WorkbenchModels':model,'../../workspace/TaskAttachment':loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),'../AgentAccount':agentAccountModel,
     '../AgentAccountRuntime':{AgentAccountRuntime:{credentialForConnection:async()=>({apiKey:'secret-never-in-packet',authType:account.authType,accountId:account.oauth?.accountId,expiresAt:account.oauth?.expiresAt}),store:()=>({list:async()=>[account],readKeyForConnection:async()=> 'secret-never-in-packet'})}},
     '../../instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{read:async()=>{if(instructions.error)throw instructions.error;return {content:instructions.content};}}},
     '../../instructions/MachineInstructionsModels':{resolveInstructionsTarget:()=>({targetId:'local'})},
