@@ -56,7 +56,7 @@ test('global Codemode discovers curated MCP tools and reads durable screenshot j
       queueMicrotask(() => runtime.receive({ ...scope, kind: 'reply', id: packet.id, result: JSON.stringify(result) }));
     }
     if (packet.type?.startsWith('run.')) finish(packet);
-  }, { models: { getModel: () => model, streamSimple: (_model, context) => {
+  }, { models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, context) => {
     const code = scripts[turns++];
     if (code) return stream(answer([{ type: 'toolCall', id: 'curated-' + turns, name: 'codemode', arguments: { code } }], 'toolUse'));
     const results = context.messages.filter(message => message.role === 'toolResult');
@@ -94,7 +94,7 @@ test('global Pi orchestrates App tools in QuickJS and persists nested tasks befo
   }
   if(packet.type==='tool.output')releaseSecond();
   if(packet.type?.startsWith('run.'))finish(packet);
- },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'script',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await Promise.all([tools.find_targets({query:"server-a"}),tools.find_targets({query:"server-b"})]));'}}],'toolUse'):answer([{type:'text',text:'done'}]))}});
+ },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'script',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await Promise.all([tools.find_targets({query:"server-a"}),tools.find_targets({query:"server-b"})]));'}}],'toolUse'):answer([{type:'text',text:'done'}]))}});
  runtime.receive({...scope,kind:'start',prompt:'Find two targets',selection:{provider:'test',modelId:'fake'}});
  const end=await done;assert.equal(end.type,'run.completed',JSON.stringify(end));
  const children=packets.filter(p=>p.kind==='tool');assert.equal(children.length,2);assert.ok(children.every(p=>/^durable-\d+$/.test(p.toolCallId)));assert.notEqual(children[0].toolCallId,children[1].toolCallId);
@@ -110,7 +110,7 @@ test('actual Pi Agent executes native tool, persists before mutation, then conti
     packets.push(packet);
     if(packet.kind==='tool')queueMicrotask(()=>runtime.receive({...scope,kind:'reply',id:packet.id,result:packet.kind==='tool'?'[]':''}));
     if(packet.type?.startsWith('run.'))finish(packet);
-  },{models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'list-1',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));'}}],'toolUse'):answer([{type:'text',text:'没有项目'}]))}});
+  },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'list-1',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));'}}],'toolUse'):answer([{type:'text',text:'没有项目'}]))}});
   runtime.receive({...scope,kind:'start',prompt:'列出项目',selection:{provider:'test',modelId:'fake'}});
   const end=await completed;assert.equal(end.type,'run.completed',JSON.stringify(end));assert.equal(turns,2);
   const tool=packets.findIndex(p=>p.kind==='tool');assert.ok(tool>0);assert.ok(packets.slice(0,tool).some(p=>p.kind==='storage'&&p.action==='commit'));
@@ -121,7 +121,7 @@ test('actual Pi Agent executes native tool, persists before mutation, then conti
 test('actual Pi validation rejects invalid native tool arguments without invoking business service',async()=>{
   let turns=0;const calls=[];let runtime;let finish;const done=new Promise(r=>finish=r);
   runtime=createPhoneRuntime(p=>{calls.push(p);if(p.type?.startsWith('run.'))finish(p);},
-    {models:{getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'bad',name:'codemode',arguments:{code:'await tool_search({query:"archive_session"}); await tools.archive_session({sessionId:"a",archived:"yes"});'}}],'toolUse'):answer([{type:'text',text:'参数错误'}]))}});
+    {models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:()=>stream(++turns===1?answer([{type:'toolCall',id:'bad',name:'codemode',arguments:{code:'await tool_search({query:"archive_session"}); await tools.archive_session({sessionId:"a",archived:"yes"});'}}],'toolUse'):answer([{type:'text',text:'参数错误'}]))}});
   runtime.receive({...scope,kind:'start',prompt:'测试',selection:{provider:'test',modelId:'fake'}});
   await done;assert.equal(calls.filter(p=>p.kind==='tool').length,0);assert.ok(calls.some(p=>p.type==='tool.completed'&&p.data.isError));
 });
@@ -130,7 +130,7 @@ test('App tools cannot bypass Codemode even when the model requests their exact 
  let runtime,finish,turns=0;const packets=[],done=new Promise(r=>finish=r);
  runtime=createPhoneRuntime(p=>{
   packets.push(p);if(p.type?.startsWith('run.'))finish(p);
- },{models:{getModel:()=>model,streamSimple:(_model,context)=>{
+ },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_model,context)=>{
   assert.deepEqual(getCurrentTools(context.messages).map(tool=>tool.name),['codemode']);
   if(++turns===1)return stream(answer([
    {type:'toolCall',id:'direct-core',name:'find_targets',arguments:{}},
@@ -165,7 +165,7 @@ test('Codemode discovers external MCP lazily and invokes it through the native l
    runtime.receive({...p,kind:'http.end'});
   });
   if(p.type?.startsWith('run.'))finish(p);
- },{models:{getModel:()=>model,streamSimple:(_model,context)=>{
+ },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_model,context)=>{
   assert.deepEqual(getCurrentTools(context.messages).map(tool=>tool.name),['codemode']);
   if(++turns===1){
    assert.equal(rpc.length,0,'MCP does not connect before discovery');
@@ -240,7 +240,7 @@ test('actual phone Pi receives current machine guidance in the system prompt wit
  runtime=createPhoneRuntime(packet=>{
   if(packet.kind==='projection')projections.push(packet.context);
   if(packet.type?.startsWith('run.'))finish(packet);
- },{models:{getModel:()=>model,streamSimple:(_model,context)=>{seen.push(getCurrentSystemPrompt(context.messages));return stream(answer([{type:'text',text:'done'}]));}}});
+ },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_model,context)=>{seen.push(getCurrentSystemPrompt(context.messages));return stream(answer([{type:'text',text:'done'}]));}}});
  for(const [index,machineInstructions] of ['FIRST MACHINE RULE','SECOND MACHINE RULE',''].entries()){
   const done=new Promise(resolve=>{finish=resolve;});runtime.receive({...scope,runId:'machine-'+index,kind:'start',prompt:'hello',machineInstructions,selection:{provider:'test',modelId:'fake'}});
   assert.equal((await done).type,'run.completed');await tick();
@@ -256,7 +256,7 @@ test('Durable completes beyond 20 model requests and 80 tool calls and retains h
   packets.push(p);
   if(p.kind==='tool')queueMicrotask(()=>runtime.receive({...p,kind:'reply',result:p.kind==='tool'?'[]':''}));
   if(p.type?.startsWith('run.'))finish(p);
- },{models:{getModel:()=>model,streamSimple:(_m,context)=>{
+ },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,context)=>{
   requests++;
   if(followup){assert.equal(context.messages.filter(m=>m.role==='toolResult').length,21);return stream(answer([{type:'text',text:'continued'}]));}
   if(requests>21)return stream(answer([{type:'text',text:'all targets checked'}]));
@@ -282,7 +282,7 @@ test('Pi submission state treats provider hard exits as failures without retryin
   runtime=createPhoneRuntime(p=>{
    packets.push(p);
    if(p.type?.startsWith('run.'))finish(p);
-  },{models:{getModel:()=>model,streamSimple:()=>{
+  },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:()=>{
    requests++;const message={...answer([],reason),errorMessage:'synthetic '+reason};
    const s=new AssistantMessageEventStream();queueMicrotask(()=>{s.push({type:'error',reason,error:message});s.end(message);});return s;
   }}});
@@ -293,12 +293,12 @@ test('Pi submission state treats provider hard exits as failures without retryin
 });
 
  test('session naming completes with the current transport without invoking tools or persisting chat context',async()=>{
-  const packets=[];let optionsSeen;const runtime=createPhoneRuntime(p=>packets.push(p),{models:{getModel:()=>model,streamSimple:(_model,ctx,options)=>{optionsSeen=options;assert.equal(ctx.tools,undefined);assert.match(ctx.messages[0].content[0].text,/修复登录/);return stream(answer([{type:'text',text:'修复登录超时'}]));}}});
+  const packets=[];let optionsSeen;const runtime=createPhoneRuntime(p=>packets.push(p),{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_model,ctx,options)=>{optionsSeen=options;assert.equal(ctx.tools,undefined);assert.match(ctx.messages[0].content[0].text,/修复登录/);return stream(answer([{type:'text',text:'修复登录超时'}]));}}});
   runtime.receive({...scope,kind:'name',context:JSON.stringify([{role:'user',text:'修复登录超时'}]),selection:{provider:'test',modelId:'fake'}});await tick();await tick();
   assert.equal(packets.find(p=>p.kind==='name.result').title,'修复登录超时');assert.equal(packets.some(p=>['tool','storage','event'].includes(p.kind)),false);assert.equal(typeof optionsSeen.fetch,'function');assert.match(optionsSeen.apiKey,/agentgo-key/);
  });
  test('new prompt cancels background naming without blocking the actual Agent',async()=>{
-  const packets=[];let calls=0,namingSignal,runtime;runtime=createPhoneRuntime(p=>{packets.push(p);},{models:{getModel:()=>model,streamSimple:(_m,_c,options)=>{if(++calls===1){namingSignal=options.signal;return {result:()=>new Promise(()=>{})};}return stream(answer([{type:'text',text:'正常回复'}]));}}});
+  const packets=[];let calls=0,namingSignal,runtime;runtime=createPhoneRuntime(p=>{packets.push(p);},{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,_c,options)=>{if(++calls===1){namingSignal=options.signal;return {result:()=>new Promise(()=>{})};}return stream(answer([{type:'text',text:'正常回复'}]));}}});
   runtime.receive({...scope,kind:'name',context:JSON.stringify([{role:'user',text:'修复登录超时'}]),selection:{provider:'test',modelId:'fake'}});await tick();
   runtime.receive({...scope,runId:'real-run',kind:'start',prompt:'继续修复',selection:{provider:'test',modelId:'fake'}});await tick();await tick();
   assert.equal(namingSignal.aborted,true);assert.ok(packets.some(p=>p.type==='run.completed'));assert.equal(packets.some(p=>p.kind==='name.result'),false);
@@ -309,7 +309,7 @@ test('Pi exposes only Codemode across discovery and new prompts, with all App to
  runtime=createPhoneRuntime(packet=>{
    packets.push(packet);if(packet.kind==='tool')queueMicrotask(()=>runtime.receive({...packet,kind:'reply',result:packet.name==='discover_tools'?JSON.stringify({toolNames:['create_session','archive_session']}):'{}'}));
    if(packet.type?.startsWith('run.'))finish(packet);
- },{models:{getModel:()=>model,streamSimple:(_model,context)=>{
+ },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_model,context)=>{
    seen.push(getCurrentTools(context.messages).map(tool=>tool.name));turn++;
    if(second)return stream(answer([{type:'text',text:'fresh'}]));
    if(turn===1)return stream(answer([{type:'toolCall',id:'discover',name:'codemode',arguments:{code:'await tool_search({query:"discover_tools"}); text(await tools.discover_tools({group:"sessions"}));'}}],'toolUse'));
@@ -331,7 +331,7 @@ test('history reads share the active Pi owner and finish safely as the model com
   if (completeOnRead && packet.kind === 'storage') { completeOnRead = false; completeModel(); }
   if (packet.kind === 'session.result') viewing(packet);
   if (packet.type?.startsWith('run.')) completed(packet);
- }, {models:{getModel:() => model, streamSimple:() => {
+ }, {models:{getAuth: async () => undefined, getModel:() => model, streamSimple:() => {
   const s = new AssistantMessageEventStream(), message = answer([{type:'text',text:'answer'}]);
   completeModel = () => {s.push({type:'done',reason:'stop',message});s.end(message);};
   started(); return s;
@@ -350,7 +350,7 @@ test('history reads share the active Pi owner and finish safely as the model com
 
 test('actual Pi pauses a streaming turn and resumes from SQLite without duplicating the prompt', {timeout:10000}, async()=>{
  let runtime,finish,started,attempt=0;const packets=[];const began=new Promise(r=>started=r);
- runtime=createPhoneRuntime(p=>{packets.push(p);if(p.type?.startsWith('run.'))finish(p);}, {models:{getModel:()=>model,streamSimple:(_m,ctx,options)=>{attempt++;assert.equal(ctx.messages.filter(m=>m.role==='user').length,1);if(attempt>1)return stream(answer([{type:'text',text:'resumed answer'}]));const s=new AssistantMessageEventStream();options.signal.addEventListener('abort',()=>{const m=answer([],'aborted');s.push({type:'error',reason:'aborted',error:m});s.end(m);},{once:true});started();return s;}}});
+ runtime=createPhoneRuntime(p=>{packets.push(p);if(p.type?.startsWith('run.'))finish(p);}, {models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,ctx,options)=>{attempt++;assert.equal(ctx.messages.filter(m=>m.role==='user').length,1);if(attempt>1)return stream(answer([{type:'text',text:'resumed answer'}]));const s=new AssistantMessageEventStream();options.signal.addEventListener('abort',()=>{const m=answer([],'aborted');s.push({type:'error',reason:'aborted',error:m});s.end(m);},{once:true});started();return s;}}});
  const paused=new Promise(r=>finish=r);runtime.receive({...scope,kind:'start',prompt:'keep working',selection:{provider:'test',modelId:'fake'}});await began;runtime.receive({...scope,kind:'pause'});assert.equal((await paused).type,'run.paused');await tick();const done=new Promise(r=>finish=r);runtime.receive({...scope,runId:'resumed-run',kind:'start',resume:true,requestId:scope.runId,prompt:'keep working',selection:{provider:'test',modelId:'fake'}});assert.equal((await done).type,'run.completed');assert.equal(attempt,2);
 });
 
@@ -387,7 +387,7 @@ test('phone bridge replaces a turn before publishing its new input and never res
   packets.push(packet);
   if(packet.kind==='session.replaced')queueMicrotask(()=>runtime.receive({...packet,kind:'reply',result:''}));
   if(packet.type?.startsWith('run.'))finish?.(packet);
- },{models:{getModel:()=>model,streamSimple:(_m,context)=>{contexts.push(structuredClone(context.messages));return stream(answer([{type:'text',text:'answer-'+contexts.length}]));}}});
+ },{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,context)=>{contexts.push(structuredClone(context.messages));return stream(answer([{type:'text',text:'answer-'+contexts.length}]));}}});
  async function run(runId,prompt,extra={}){const done=new Promise(resolve=>finish=resolve);runtime.receive({taskId:scope.taskId,runId,requestId:runId,kind:'start',prompt,selection:{provider:'test',modelId:'fake'},...extra});assert.equal((await done).type,'run.completed');}
  await run('original','old request');
  const entryId=projected(packets).find(m=>m.role==='user').piEntryId;const start=packets.length;
@@ -400,7 +400,7 @@ test('phone bridge replaces a turn before publishing its new input and never res
 
 test('manual recovery survives a background pause with one user input and one recovery operation', {timeout:10000}, async()=>{
  let runtime, finish, started, attempt=0;const packets=[];const began=new Promise(resolve=>started=resolve);
- runtime=createPhoneRuntime(packet=>{packets.push(packet);if(packet.type?.startsWith('run.'))finish(packet);}, {models:{getModel:()=>model,streamSimple:(_m,ctx,options)=>{
+ runtime=createPhoneRuntime(packet=>{packets.push(packet);if(packet.type?.startsWith('run.'))finish(packet);}, {models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,ctx,options)=>{
   attempt++;assert.equal(ctx.messages.filter(m=>m.role==='user').length,1);
   if(attempt===1)return stream(answer([{type:'text',text:'Failed partial'}],'error'));
   if(attempt>2)return stream(answer([{type:'text',text:'Recovered answer'}]));

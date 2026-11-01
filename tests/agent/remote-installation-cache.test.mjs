@@ -59,6 +59,14 @@ test('installation identity normalizes host aliases and excludes profile/project
   assert.deepEqual(normalize(h.create().get(alias)), h.record());
 });
 
+test('verified Linux ARM64 installations survive cache persistence and reload', () => {
+  const h = harness();
+  const record = h.record(host, {home:'/home/test', platform:'linux-arm64'});
+  h.cache.put(host, record);
+  assert.deepEqual(h.saved(), [record]);
+  assert.deepEqual(normalize(h.create().get(host)), record);
+});
+
 test('port, SSH user, authentication method and credential identity remain isolated', () => {
   const h = harness(); h.cache.put(host, h.record());
   for (const patch of [{hostname:'other.local'}, {port:2222}, {username:'root'}, {authentication:'password'},
@@ -83,7 +91,7 @@ test('records are copied on get/put and unknown secret or command fields are not
 test('invalid or foreign records cannot replace a verified installation', () => {
   const h = harness(); h.cache.put(host, h.record());
   const changes = [{home:'relative'}, {home:'/bad\npath'}, {home:'/bad\u0085path'}, {home:'/'+'a'.repeat(4096)},
-    {platform:'linux-arm64'}, {version:'../other'}, {version:'; echo x'}, {version:''},
+    {platform:'linux-riscv64'}, {version:'../other'}, {version:'; echo x'}, {version:''},
     {sha256:'A'.repeat(64)}, {sha256:'a'.repeat(63)}, {verifiedAt:-1}, {verifiedAt:1.2}, {verifiedAt:Infinity},
     {key:h.key({...host,username:'root'})}];
   for (const patch of changes) { h.cache.put(host, h.record(host, patch)); assert.deepEqual(normalize(h.cache.get(host)), h.record()); }

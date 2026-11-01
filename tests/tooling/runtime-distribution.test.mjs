@@ -13,7 +13,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 function fixture(t, revision = '') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agentgo-runtime-release-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const directory = path.join(root, 'runtime'); fs.mkdirSync(directory);
-  const targets = ['darwin-arm64', 'linux-x64'].map(platform => {
+  const targets = ['darwin-arm64', 'linux-x64', 'linux-arm64'].map(platform => {
     // Isolated non-runnable fixture. Never uploaded to a real release.
     const bytes = Buffer.from('publisher fixture ' + platform + revision), digest = sha(bytes);
     const name = `nervlet-remote-${VERSION}-${platform}-${digest.slice(0, 12)}.tar.gz`; fs.writeFileSync(path.join(directory, name), bytes);
@@ -91,13 +91,13 @@ test('HAP resource preparation writes only the pinned manifest; archives stay in
   const h = fixture(t), resources = path.join(h.root, 'rawfile'), output = path.join(h.root, 'upload');
   await writeClientRuntimeManifest(h.manifest, 'v1.2.3', resources);
   assert.deepEqual(fs.readdirSync(resources), ['manifest.json']);
-  await collectRuntimeAssets(h.directory, output); assert.equal(fs.readdirSync(output).length, 3);
+  await collectRuntimeAssets(h.directory, output); assert.equal(fs.readdirSync(output).length, 4);
   assert.equal(JSON.parse(fs.readFileSync(path.join(resources, 'manifest.json'))).targets[0].urls.length, 2);
 });
 test('GitHub runtime uploads and verifies all files before publication, and retries idempotently', async t => {
   const h = fixture(t), g = github(); const result = await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) });
   assert.equal(g.release.draft, false); assert.equal(g.release.prerelease, true); assert.equal(g.release.make_latest, 'false');
-  const published = g.calls.findIndex(call => call.method === 'PATCH'); assert.equal(g.calls.slice(0, published).filter(call => call.file).length, 3);
+  const published = g.calls.findIndex(call => call.method === 'PATCH'); assert.equal(g.calls.slice(0, published).filter(call => call.file).length, 4);
   const uploads = g.calls.filter(call => call.file).length; await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'b'.repeat(40) });
   assert.equal(g.calls.filter(call => call.file).length, uploads);
   g.assets[0].digest = 'sha256:' + '0'.repeat(64);
@@ -107,7 +107,7 @@ test('an interrupted GitHub upload remains a draft and can resume without deleti
   const h = fixture(t), g = github(); let failed = false;
   g.fail = (method, route) => { if (!failed && method === 'POST' && route.includes('linux-x64')) { failed = true; return true; } return false; };
   await assert.rejects(publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) })); assert.equal(g.release.draft, true);
-  await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) }); assert.equal(g.assets.length, 3);
+  await publishGithubRuntime({ api: g.api, directory: h.directory, commit: 'a'.repeat(40) }); assert.equal(g.assets.length, 4);
   assert.equal(g.calls.some(call => call.method === 'DELETE'), false);
 });
 test('runtime releases not owned by this workflow fail closed', async t => {
@@ -119,7 +119,7 @@ test('CNB publishes numbered stable mirrors with permanent attachments and anony
   await assert.rejects(publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'latest', result }), /Invalid CNB runtime tag/);
   await publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'v1.2.3', result, put: mirror.put, verify: mirror.verify });
   assert.deepEqual(mirrorDescriptor(mirror.release), { releaseTag: result.manifest.releaseTag, files: result.files });
-  assert.equal(mirror.release.draft, false); assert.equal(mirror.release.prerelease, false); assert.equal(mirror.release.assets.length, 3);
+  assert.equal(mirror.release.draft, false); assert.equal(mirror.release.prerelease, false); assert.equal(mirror.release.assets.length, 4);
   const uploads = mirror.calls.filter(call => call.route.endsWith('/asset-upload-url')).length;
   await publishCnbRuntime({ api: mirror.api, directory: h.directory, tag: 'v1.2.3', result, put: mirror.put, verify: mirror.verify });
   assert.equal(mirror.calls.filter(call => call.route.endsWith('/asset-upload-url')).length, uploads);
@@ -160,8 +160,8 @@ test('preview rollover retains old bytes on upload failure and prunes only after
   assert.equal(g.release.tag_name, 'prerelease');
   assert.ok(old.every(name => g.assets.some(asset => asset.name === name)));
   await assert.rejects(prunePreviewRuntime({ api: g.api, directory: first.directory, commit }), /changed/);
-  assert.equal(await prunePreviewRuntime({ api: g.api, directory: next.directory, commit }), 3);
-  assert.equal(g.assets.length, 3);
+  assert.equal(await prunePreviewRuntime({ api: g.api, directory: next.directory, commit }), 4);
+  assert.equal(g.assets.length, 4);
   assert.ok(old.every(name => !g.assets.some(asset => asset.name === name)));
   assert.equal(await prunePreviewRuntime({ api: g.api, directory: next.directory, commit }), 0);
 });
@@ -228,8 +228,8 @@ test('CNB rolling preview keeps old attachments on failure and cleans only the m
   const raw = await validateRuntimeAssets(next.directory);
   await assert.rejects(pruneCnbPreviewRuntime({ api: mirror.api, result, commit: 'b'.repeat(40) }), /changed/);
   await assert.rejects(pruneCnbPreviewRuntime({ api: mirror.api, result: await validateRuntimeAssets(first.directory), commit }), /changed/);
-  assert.equal(await pruneCnbPreviewRuntime({ api: mirror.api, result: raw, commit }), 3);
-  assert.equal(mirror.release.assets.length, 3);
+  assert.equal(await pruneCnbPreviewRuntime({ api: mirror.api, result: raw, commit }), 4);
+  assert.equal(mirror.release.assets.length, 4);
   assert.equal(await pruneCnbPreviewRuntime({ api: mirror.api, result, commit }), 0);
   for (const file of result.files) assert.equal(sha(mirror.payloads.get(file.name)), g.assets.find(asset => asset.name === file.name).digest.slice(7));
   mirror.release.assets.push({ id: 'foreign', name: 'manual.txt' });

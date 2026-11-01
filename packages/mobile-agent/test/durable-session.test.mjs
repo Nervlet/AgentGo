@@ -22,7 +22,7 @@ test('real Durable persists a model/tool loop and deduplicates a submission acro
   let requests = 0; const invocations = [], events = [];
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use App tools.', catalog: () => tools, lookup: async () => undefined,
     invoke: async (...args) => { invocations.push(args); return '{"targets":[]}'; },
-    models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'query', name: 'codemode', arguments: { code: 'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));' } }], 'toolUse') : stream([{ type: 'text', text: '已查询' }]) } };
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'query', name: 'codemode', arguments: { code: 'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));' } }], 'toolUse') : stream([{ type: 'text', text: '已查询' }]) } };
   let session;
   try {
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
@@ -49,7 +49,7 @@ test('a native mutation accepted before engine loss is reconciled by the same op
       ids.push(id); if (ledger.has(id)) return ledger.get(id).result;
       physicalCalls++; ledger.set(id, { state: 'completed', result: '{"jobId":"original-job"}' }); ready();
       return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Error('engine lost')), { once: true }));
-    }, models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'cancel', name: 'codemode', arguments: { code: 'await tool_search({query:"cancel_job"}); text(await tools.cancel_job({jobId:"original-job"}));' } }], 'toolUse') : stream([{ type: 'text', text: '结果已核对' }]) } };
+    }, models: { getAuth: async () => undefined, getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'cancel', name: 'codemode', arguments: { code: 'await tool_search({query:"cancel_job"}); text(await tools.cancel_job({jobId:"original-job"}));' } }], 'toolUse') : stream([{ type: 'text', text: '结果已核对' }]) } };
   try {
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
     const interrupted = session.submit('same-submission', '取消原任务').catch(error => error);
@@ -74,7 +74,7 @@ test('interrupted Codemode never replays its script or a completed child mutatio
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use App tools.', catalog: () => tools, lookup: async () => undefined,
     invoke: async () => { invocations++; return '{"jobId":"already-cancelled"}'; },
     retire: async id => { childTaskId = Number(id.slice('durable-'.length)); childDone(); },
-    models: { getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'script', name: 'codemode', arguments: {
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: () => ++requests === 1 ? stream([{ type: 'toolCall', id: 'script', name: 'codemode', arguments: {
       code: 'await tool_search({query:"cancel_job"}); await tools.cancel_job({jobId:"original"}); await new Promise(() => {});'
     } }], 'toolUse') : stream([{ type: 'text', text: '脚本中断后查询原任务' }]) } };
   try {
@@ -96,7 +96,7 @@ test('Codemode store is committed as a conversation document and survives a new 
   t.after(() => rm(directory, { recursive: true }));
   let session, requests = 0;
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use store.', catalog: () => tools, lookup: async () => undefined, invoke: async () => '{}',
-    models: { getModel: () => model, streamSimple: () => {
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: () => {
       requests++;
       return requests % 2 === 0 ? stream([{ type: 'text', text: '完成' }]) : stream([{ type: 'toolCall', id: 'store-' + requests, name: 'codemode', arguments: {
         code: requests === 1 ? 'store("value", {jobId:"persisted-job"}); text("saved")' : 'text(load("value"));'
@@ -123,7 +123,7 @@ test('Codemode completes more than 100 calls, retires receipts only after Pi com
       assert.equal(task.state.status, 'terminal'); assert.equal(task.state.outcome.status, 'completed');
       retired.push(id); receipts.delete(id);
     },
-    models: { getModel: () => model, streamSimple: () => {
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: () => {
       requests++;
       return requests > 6 ? stream([{ type: 'text', text: '全部查询完成' }]) : stream([{ type: 'toolCall', id: 'batch-' + requests, name: 'codemode', arguments: {
         code: 'await tool_search({query:"find_targets"}); for (let i = 0; i < 21; i++) await tools.find_targets({query:"target-" + i}); text("batch complete");'
@@ -152,13 +152,13 @@ test('a passive viewer cancels persisted work without credentials and sweeps onl
     invoke:async (id, _name, _args, signal) => {
       operation = id; ready();
       return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Error('engine closed')), {once:true}));
-    }, models:{getModel:() => model,streamSimple:() => {
+    }, models:{getAuth: async () => undefined, getModel:() => model,streamSimple:() => {
       requests++; return stream([{type:'toolCall',id:'query',name:'codemode',arguments:{code:'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));'}}], 'toolUse');
     }} };
   try {
     session = await openDurableSession({...options,storage:await openNodeSqliteStorage(file)});
     const pending = session.submit('cancel-offline', 'query').catch(error => error); await started; await session.close(); await pending;
-    const view = extra => openNodeSqliteStorage(file).then(storage => readDurableView({storage,models:{getModel:() => undefined},requestId:'cancel-offline',receiptIds:[operation,'durable-999999','durable-9007199254740993'],...extra}));
+    const view = extra => openNodeSqliteStorage(file).then(storage => readDurableView({storage,models:{getAuth: async () => undefined, getModel:() => undefined},requestId:'cancel-offline',receiptIds:[operation,'durable-999999','durable-9007199254740993'],...extra}));
     const before = await view(); assert.equal(before.execution.status, 'running'); assert.deepEqual(before.retiredReceipts, []);
     const cancelled = await view({abort:true});
     assert.equal(cancelled.execution.status, 'interrupted'); assert.equal(cancelled.execution.requestStatus, 'unanswered'); assert.deepEqual(cancelled.retiredReceipts, [operation]);
@@ -174,7 +174,7 @@ test('explicit stop after more than 20 model requests remains cancelled after re
   let session, ready, requests = 0;
   const started = new Promise(resolve => { ready = resolve; });
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Wait.', catalog: () => tools, lookup: async () => undefined, invoke: async () => '{}',
-    models: { getModel: () => model, streamSimple: (_model, _input, options) => {
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, _input, options) => {
       requests++;
       if (requests <= 21) return stream([{ type: 'toolCall', id: 'query-' + requests, name: 'codemode', arguments: { code: 'await tool_search({query:"find_targets"}); text(await tools.find_targets({}));' } }], 'toolUse');
       const response = new AssistantMessageEventStream();
@@ -201,7 +201,7 @@ test('closing cancels execution before waiting for a slow UI subscriber', { time
   const observer = new Promise(resolve => { observing = resolve; }), held = new Promise(resolve => { release = resolve; });
   const session = await openDurableSession({ storage: await openNodeSqliteStorage(file), selection: { provider: 'test', modelId: 'fake' },
     instructions: 'Wait.', catalog: () => tools, lookup: async () => undefined, invoke: async () => '{}',
-    models: { getModel: () => model, streamSimple: (_model, _input, options) => {
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, _input, options) => {
       signal = options.signal; const response = new AssistantMessageEventStream();
       const message = { role: 'assistant', content: [{ type: 'text', text: '正在执行' }], api: model.api, provider: model.provider, model: model.id, stopReason: 'stop', timestamp: Date.now(), usage };
       queueMicrotask(() => response.push({ type: 'start', partial: message }));
@@ -221,7 +221,7 @@ test('editing latest input forks real Pi context in the same SQLite session and 
   t.after(() => rm(directory, { recursive: true }));
   const contexts = [], cache = {};
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Test', catalog: () => [], lookup: async () => undefined, invoke: async () => '', cache,
-    models: { getModel: () => model, streamSimple: (_model, ctx) => { contexts.push(structuredClone(ctx.messages)); return stream([{ type: 'text', text: 'answer-' + contexts.length }]); } } };
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, ctx) => { contexts.push(structuredClone(ctx.messages)); return stream([{ type: 'text', text: 'answer-' + contexts.length }]); } } };
   let session;
   try {
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
@@ -249,7 +249,7 @@ test('editing the first input starts an empty context and deduplicates before ad
   t.after(() => rm(directory, { recursive: true }));
   const contexts = [];
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Test', catalog: () => [], lookup: async () => undefined, invoke: async () => '',
-    models: { getModel: () => model, streamSimple: (_model, ctx) => { contexts.push(structuredClone(ctx.messages)); return stream([{ type: 'text', text: 'answer' }]); } } };
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, ctx) => { contexts.push(structuredClone(ctx.messages)); return stream([{ type: 'text', text: 'answer' }]); } } };
   let session;
   try {
     session = await openDurableSession({ ...options, storage: await openNodeSqliteStorage(file) });
@@ -270,7 +270,7 @@ for (const mode of ['continue', 'retry']) test(mode + ' recovers the failed mode
   let session, requests = 0, invocations = 0; const contexts = [];
   const options = { selection: { provider: 'test', modelId: 'fake' }, instructions: 'Use tools.', catalog: () => tools, lookup: async () => undefined,
     invoke: async () => { invocations++; return '{"jobId":"completed-mutation"}'; },
-    models: { getModel: () => model, streamSimple: (_m, input) => {
+    models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_m, input) => {
       contexts.push(input.messages); requests++;
       if (requests === 1) return stream([{ type: 'toolCall', id: 'mutation', name: 'codemode', arguments: { code: 'await tool_search({query:"cancel_job"}); text(await tools.cancel_job({jobId:"original"}));' } }], 'toolUse');
       return stream([{ type: 'text', text: requests === 2 ? 'failed partial' : 'Recovered' }], requests === 2 ? 'error' : 'stop');

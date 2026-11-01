@@ -51,7 +51,7 @@ export class RemoteInstallationCache {
   private valid(record: CachedRemoteInstallation): boolean {
     return !!record && this.validKey(record.key) && typeof record.home === 'string' &&
       record.home.startsWith('/') && record.home.length <= 4096 && !/[\u0000-\u001f\u007f-\u009f]/.test(record.home) &&
-      (record.platform === 'darwin-arm64' || record.platform === 'linux-x64') &&
+      (record.platform === 'darwin-arm64' || record.platform === 'linux-x64' || record.platform === 'linux-arm64') &&
       typeof record.version === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(record.version) &&
       typeof record.sha256 === 'string' && /^[a-f0-9]{64}$/.test(record.sha256) &&
       Number.isSafeInteger(record.verifiedAt) && record.verifiedAt >= 0;

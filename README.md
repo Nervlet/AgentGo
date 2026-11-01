@@ -48,7 +48,7 @@ HarmonyOS App (ArkTS / ArkUI)
 
 - **构建**：macOS；DevEco Studio 或 Command Line Tools（API 26）；Node.js 22.21+；npm 11+；JDK 21；Go 1.26+；`make`、`perl`、`clang`、`cmake`、`ninja`、`meson`、`pkg-config`、Python 3。
 - **设备**：HarmonyOS API 12+，arm64；全局助手需要 API 14+。
-- **远端运行时**：macOS ARM64 或 Linux x64。
+- **远端运行时**：macOS ARM64 或 Linux x64 / ARM64（aarch64，glibc）。
 
 ## 快速开始
 

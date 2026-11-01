@@ -11,12 +11,13 @@ import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
-export const VERSION = '0.1.32';
+export const VERSION = '0.1.33';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
   'darwin-arm64': { os: 'darwin', arch: 'arm64' },
-  'linux-x64': { os: 'linux', arch: 'x64', libc: 'glibc' }
+  'linux-x64': { os: 'linux', arch: 'x64', libc: 'glibc' },
+  'linux-arm64': { os: 'linux', arch: 'arm64', libc: 'glibc' }
 });
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
@@ -142,11 +143,11 @@ export async function prepareTargetDependencies(directory, platform, lock) {
     if (esbuild || clipboard) {
       if (entry.optional !== true || !(esbuild ? ['0.28.1', '0.28.2'] : ['0.3.9']).includes(entry.version))
         throw Error('Platform pruning recipe needs review: ' + name);
-      const wanted = esbuild ? '@esbuild/' + platform : '@mariozechner/clipboard-' + platform + (platform === 'linux-x64' ? '-gnu' : '');
+      const wanted = esbuild ? '@esbuild/' + platform : '@mariozechner/clipboard-' + platform + (platform.startsWith('linux-') ? '-gnu' : '');
       if (name !== wanted) await remove(relative);
     }
     if (name === '@earendil-works/pi-tui') {
-      if (entry.version !== '1.3.0') throw Error('Pi TUI native pruning recipe needs review');
+      if (entry.version !== '1.4.0') throw Error('Pi TUI native pruning recipe needs review');
       // The reviewed loader branches on process.platform/arch before constructing these paths.
       for (const candidate of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) {
         if (candidate !== platform) await remove(relative + '/native/' + candidate.split('-')[0] + '/prebuilds/' + candidate);
@@ -431,7 +432,7 @@ export async function prepare(options) {
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   try {
     const options=parseArgs(process.argv.slice(2));
-    if(options.help) console.log('Usage: node scripts/prepare-agent-runtime.mjs [--platforms darwin-arm64,linux-x64] [--node-archives DIR --shasums FILE] [--offline] [--force] [--cache DIR] [--output DIR] [--npm PATH]\nLocal archives and SHASUMS must come from the trusted official Node '+NODE_VERSION+' release. --offline also requires a populated npm cache.');
+    if(options.help) console.log('Usage: node scripts/prepare-agent-runtime.mjs [--platforms darwin-arm64,linux-x64,linux-arm64] [--node-archives DIR --shasums FILE] [--offline] [--force] [--cache DIR] [--output DIR] [--npm PATH]\nLocal archives and SHASUMS must come from the trusted official Node '+NODE_VERSION+' release. --offline also requires a populated npm cache.');
     else {const manifest=await prepare(options);console.log('Prepared Nervlet Remote '+manifest.version+': '+manifest.targets.map(t=>t.platform).join(', '));}
   } catch(error) {console.error('Agent runtime preparation failed: '+error.message);process.exitCode=1;}
 }

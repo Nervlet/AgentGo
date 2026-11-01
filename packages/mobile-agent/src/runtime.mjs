@@ -176,7 +176,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
         return m.provider === 'openai-codex' ? streamCodex(m, modelContext, scoped) : models.streamSimple(m, modelContext, scoped);
       };
       const agent = await openDurableSession({ storage: await openNativeDurableStorage((kind, payload) => request(scope, kind, payload)),
-        models: { getModel: () => model, streamSimple, completeSimple: (...args) => streamSimple(...args).result() }, selection, catalog, invoke, lookup,
+        models: { getAuth: (...args) => models.getAuth(...args), getModel: () => model, streamSimple, completeSimple: (...args) => streamSimple(...args).result() }, selection, catalog, invoke, lookup,
         cache: cacheFor(taskId), replacement: command.replaceEntryId ? { entryId: command.replaceEntryId, requestId: command.requestId || runId, prompt: command.prompt } : undefined, retire: toolCallId => request(scope, 'tool.committed', { toolCallId }),
         instructions: PHONE_AGENT_INSTRUCTIONS + (command.machineInstructions ? '\n\n# Machine-wide instructions\n' + command.machineInstructions : '') });
       run.agent = agent;

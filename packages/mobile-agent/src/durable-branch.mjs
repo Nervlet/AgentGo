@@ -1,8 +1,8 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { defineDoc } from '@earendil-works/pi-durable';
 
-export const Account = defineDoc({ kind: 'agentgo.account', version: 1, scope: 'conversation', history: 'latest', fork: 'current', initial: () => ({ accountId: '', fastMode: false }) });
-const Active = defineDoc({ kind: 'agentgo.active-conversation', version: 1, scope: 'session', initial: () => ({ conversationId: 0, requestId: '', entryId: '', prompt: '' }) });
+export const Account = defineDoc({ checkpointWhen: () => false, kind: 'agentgo.account', version: 1, scope: 'conversation', history: 'latest', fork: 'current', initial: () => ({ accountId: '', fastMode: false }) });
+const Active = defineDoc({ checkpointWhen: () => false, kind: 'agentgo.active-conversation', version: 1, scope: 'session', initial: () => ({ conversationId: 0, requestId: '', entryId: '', prompt: '' }) });
 
 /** An internal Pi branch keeps the same App task identity. The pointer and fork commit together. */
 export async function activeConversation(harness, options) {

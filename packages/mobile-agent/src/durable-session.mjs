@@ -8,7 +8,7 @@ import { imageRefs } from './durable-projection.mjs';
 import { recoveryRequestId } from './durable-requests.mjs';
 
 const policies = new Map(manifest.capabilities.map(tool => [tool.name, tool]));
-const ScriptState = defineDoc({ kind: 'agentgo.codemode', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf', initial: () => ({ values: {} }) });
+const ScriptState = defineDoc({ checkpointWhen: () => false, kind: 'agentgo.codemode', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf', initial: () => ({ values: {} }) });
 const textResult = text => ({ content: [{ type: 'text', text }] });
 
 /** One durable owner for a phone conversation. UI and HTTP transports are injected by the host. */

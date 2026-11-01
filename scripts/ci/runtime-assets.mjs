@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { manifestFor, VERSION, NODE_VERSION } from '../prepare-agent-runtime.mjs';
+import { manifestFor, VERSION, NODE_VERSION, TARGETS } from '../prepare-agent-runtime.mjs';
 import { clientRuntimeManifest } from '../runtime-distribution.mjs';
 import { fileSha256 } from './setup-harmony.mjs';
 
@@ -12,7 +12,7 @@ export async function validateRuntimeAssets(directory, stableTag) {
   if (manifest.format !== 2 || manifest.version !== VERSION || manifest.nodeVersion !== NODE_VERSION ||
     !/^[a-f0-9]{64}$/.test(manifest.sourceSha256 ?? '') || !/^\d+\.\d+\.\d+$/.test(manifest.sdkVersion ?? '') ||
     manifest.releaseTag !== expected.releaseTag || JSON.stringify(manifest.targets) !== JSON.stringify(expected.targets) ||
-    manifest.targets.map(target => target.platform).sort().join(',') !== 'darwin-arm64,linux-x64') throw Error('Invalid runtime release manifest');
+    manifest.targets.map(target => target.platform).sort().join(',') !== Object.keys(TARGETS).sort().join(',')) throw Error('Invalid runtime release manifest');
   const files = [{ name: 'manifest.json', sha256: await fileSha256(manifestFile), size: fs.statSync(manifestFile).size }];
   for (const target of manifest.targets) {
     const name = target.asset.slice(7), file = path.join(directory, name);

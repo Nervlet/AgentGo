@@ -41,6 +41,18 @@ function harness(results=[],options={}) {
   return {bootstrap:new RemoteBootstrap(context,factory,text=>progress.push(text),options.cache,(stage,elapsedMs)=>{timings.push({stage,elapsedMs});options.timing?.(stage,elapsedMs);},options.cancelled,options.scope??'task'),calls,channels,downloadCalls,downloadChannels,assetReads,timers,resourceReads,timings,progress};
 }
 const probe='banner\nNERVLET_PROBE_V1\n/Users/test\nDarwin\narm64\n';
+for (const architecture of ['aarch64', 'arm64']) test('Linux ' + architecture + ' selects and caches the ARM64 runtime', async () => {
+  const armTarget = {...target, platform:'linux-arm64'};
+  const armProbe = 'banner\nNERVLET_PROBE_V1\n/home/test\nLinux\n' + architecture + '\n';
+  assert.equal(parseRemoteProbe(armProbe).platform, 'linux-arm64');
+  const h = harness([{stdout:armProbe}, {stdout:armTarget.sha256}], {manifest:{...manifest, targets:[target, armTarget]}});
+  const installation = await h.bootstrap.prepare(host);
+  assert.equal(installation.cacheRecord.platform, 'linux-arm64');
+  assert.match(installation.command, /linux-arm64-aaaaaaaaaaaa\/bin\/node/);
+  const cached = harness([], {manifest:{...manifest, targets:[target, armTarget]}, cache:{get:()=>installation.cacheRecord}});
+  assert.equal((await cached.bootstrap.cached(host)).command, installation.command);
+  assert.equal(cached.calls.length, 0);
+});
 test('POSIX wrapper safely preserves quotes and shell metacharacters through the login shell',()=>{
   const value="a'b ; $(printf unexpected) \"quoted\"";
   const result=spawnSync('/bin/sh',['-c',remoteExecCommand('printf %s '+remoteShellQuote(value))],{encoding:'utf8'});
@@ -159,10 +171,10 @@ test('cache misses on different versions, full hashes, platforms or SSH identiti
   const standalone=harness();assert.equal(await standalone.bootstrap.cached(host),undefined);assert.equal(standalone.calls.length,0);
 });
 test('current release invalidates older runtime caches and returns the new hello version',async()=>{
- for (const legacyVersion of ['0.1.5','0.1.6','0.1.8','0.1.24','0.1.25']) {
+ for (const legacyVersion of ['0.1.5','0.1.6','0.1.8','0.1.24','0.1.25','0.1.32']) {
   const cache=cacheHarness(cachedRecord({version:legacyVersion}));
   const h=harness([{stdout:probe},{stdout:target.sha256}],{cache,manifest:{...manifest,version:REMOTE_VERSION}});
-  assert.equal(REMOTE_VERSION,'0.1.32');
+  assert.equal(REMOTE_VERSION,'0.1.33');
   assert.equal(await h.bootstrap.cached(host),undefined);
   assert.equal(h.calls.length,0);
   const prepared=await h.bootstrap.prepare(host);

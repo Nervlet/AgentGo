@@ -7,6 +7,7 @@ import { AgentWorkspace } from './AgentProtocol';
  */
 export function remoteAuthoredMessage(message: string): string {
   switch (message) {
+    case "Plugins support macOS ARM64 and Linux x64 / ARM64 (glibc).": return localized($r('app.string.remote_plugin_supported_platforms'));
     case "Choose a valid workspace mode.": return localized($r('app.string.remote_invalid_workspace_mode'));
     case "The retained Worktree directory is missing. Check its location before switching back.": return localized($r('app.string.remote_retained_worktree_missing'));
     case "The existing conversation history could not be found. Reconnect before retrying.": return localized($r('app.string.remote_worktree_history_missing'));

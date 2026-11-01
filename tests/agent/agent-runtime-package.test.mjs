@@ -45,6 +45,14 @@ test('binary headers distinguish target architecture and preserve portable Wasm'
   assert.equal(binaryPlatform(macho('arm64')),'darwin-arm64');assert.equal(binaryPlatform(macho('x64')),'darwin-x64');
   assert.equal(binaryPlatform(Buffer.from([0,97,115,109,1,0,0,0])),null);
 });
+test('Linux ARM64 audit accepts AArch64 native addons and rejects x64 payloads',()=>fixture(async dir=>{
+  await installedSdk(dir);
+  const addon=path.join(dir,'native.node');
+  await fs.writeFile(addon,elf('arm64'));
+  await auditDependencies(dir,'linux-arm64','1.0.0');
+  await fs.writeFile(addon,elf('x64'));
+  await assert.rejects(auditDependencies(dir,'linux-arm64','1.0.0'),/does not match linux-arm64/);
+}));
 test('native dependencies cannot silently cross architectures',()=>fixture(async dir=>{
   await installedSdk(dir);await fs.writeFile(path.join(dir,'runtime.node'),macho('arm64'));
   await auditDependencies(dir,'darwin-arm64','1.0.0');
@@ -102,7 +110,7 @@ async function preparedFixture(dir) {
   const {pkg,lock}=lockFixture();await fs.writeFile(path.join(remote,'package.json'),JSON.stringify(pkg));await fs.writeFile(path.join(remote,'package-lock.json'),JSON.stringify(lock));
   await fs.writeFile(path.join(remote,'src/cli.mjs'),'// source fixture');await fs.writeFile(builder,'// builder fixture');
   const targets=[];
-  for(const platform of ['darwin-arm64','linux-x64']) {
+  for(const platform of ['darwin-arm64','linux-x64','linux-arm64']) {
     const bytes=Buffer.from('isolated '+platform+' fixture'),name=platform+'.tar.gz';await fs.writeFile(path.join(output,name),bytes);
     targets.push({platform,asset:'remote/'+name,sha256:sha256(bytes),size:bytes.length});
   }
@@ -168,25 +176,25 @@ test('embedded example package metadata is not an installed dependency',()=>fixt
   await fs.writeFile(path.join(example,'package.json'),JSON.stringify({name:'example-only',scripts:{install:'not executed'}}));
   await auditDependencies(dir,'linux-x64','1.0.0');
 }));
-test('target pruning removes only reviewed optional payloads, retaining target and unrelated files',()=>fixture(async dir=>{
-  const prefix=SDK+'/node_modules/',locations=['@esbuild/darwin-arm64','@esbuild/linux-x64','@mariozechner/clipboard-darwin-arm64','@mariozechner/clipboard-linux-x64-gnu'];
+for (const platform of ['linux-x64', 'linux-arm64']) test('target pruning retains only ' + platform + ' optional payloads and unrelated files',()=>fixture(async dir=>{
+  const prefix=SDK+'/node_modules/',locations=['@esbuild/darwin-arm64','@esbuild/linux-x64','@esbuild/linux-arm64','@mariozechner/clipboard-darwin-arm64','@mariozechner/clipboard-linux-x64-gnu','@mariozechner/clipboard-linux-arm64-gnu','@mariozechner/clipboard-linux-arm64-musl'];
   const lock={packages:{}};
   for(const name of locations) {
     const relative=prefix+name;await fs.mkdir(path.join(dir,relative),{recursive:true});await fs.writeFile(path.join(dir,relative,'payload'),'fixture');
     lock.packages['node_modules/'+relative]={version:name.startsWith('@esbuild/')?'0.28.1':'0.3.9',optional:true};
   }
-  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'1.3.0'};
+  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'1.4.0'};
   for(const p of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) await fs.mkdir(path.join(dir,tui,'native',p.split('-')[0],'prebuilds',p),{recursive:true});
   await fs.writeFile(path.join(dir,'unrelated'),'keep');
-  await prepareTargetDependencies(dir,'linux-x64',lock);
+  await prepareTargetDependencies(dir,platform,lock);
   for(const name of locations) {
     const exists=await fs.access(path.join(dir,prefix+name)).then(()=>true,()=>false);
-    assert.equal(exists,name.includes('linux-x64'));
+    assert.equal(exists,name === '@esbuild/'+platform || name === '@mariozechner/clipboard-'+platform+'-gnu');
   }
   assert.equal(await fs.readFile(path.join(dir,'unrelated'),'utf8'),'keep');
   assert.equal(await fs.access(path.join(dir,tui,'native/darwin/prebuilds/darwin-arm64')).then(()=>true,()=>false),false);
-  assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-x64')).then(()=>true,()=>false),true);
-  assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-arm64')).then(()=>true,()=>false),false);
+  assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-x64')).then(()=>true,()=>false),platform==='linux-x64');
+  assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-arm64')).then(()=>true,()=>false),platform==='linux-arm64');
   lock.packages['node_modules/'+prefix+'@esbuild/linux-x64'].optional=false;
-  await assert.rejects(prepareTargetDependencies(dir,'linux-x64',lock),/needs review/);
+  await assert.rejects(prepareTargetDependencies(dir,platform,lock),/needs review/);
 }));

@@ -95,7 +95,7 @@ export class AppDiagnosticsRuntime {
   static curated(state: CuratedPluginState): void {
     const failure = state.failure;
     if (!failure || !diagnosticId(failure.id)) return;
-    const platform = ['linux-x64', 'darwin-arm64'].includes(failure.platform) ? failure.platform : 'unknown';
+    const platform = ['linux-x64', 'linux-arm64', 'darwin-arm64'].includes(failure.platform) ? failure.platform : 'unknown';
     if (AppDiagnosticsRuntime.model.capture({ module: state.id, stage: failure.stage, code: failure.code, platform,
       build: BuildVersions.appSourceSha256 }, failure.occurredAt, Date.now(), failure.id)) AppDiagnosticsRuntime.collected();
   }

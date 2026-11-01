@@ -7,7 +7,7 @@ export const DIAGNOSTIC_CODES: string[] = ['APP_UNHANDLED_REJECTION', 'APP_CRASH
 export const DIAGNOSTIC_MODULES: string[] = ['app', 'browser-use', 'web-access'];
 export const DIAGNOSTIC_STAGES: string[] = ['runtime', 'window', 'page', 'prepare', 'files', 'download-tools', 'extract-tools',
   'dependencies', 'download-browser', 'extract-browser', 'verify', 'activate'];
-const PLATFORMS: string[] = ['phone', 'tablet', '2in1', 'unknown', 'linux-x64', 'darwin-arm64'];
+const PLATFORMS: string[] = ['phone', 'tablet', '2in1', 'unknown', 'linux-x64', 'linux-arm64', 'darwin-arm64'];
 
 /** Closed, technical fields only. Never accept error text, stacks, paths, hosts or session IDs. */
 export interface DiagnosticFault { module: string; stage: string; code: string; platform: string; build: string; }

@@ -8,6 +8,16 @@ import { CuratedPluginService } from '../src/curated-plugins.mjs';
 import { BuiltinPluginService } from '../src/plugins.mjs';
 import { embeddedCatalog, validateCatalog, releaseDigest, releaseKey, digest } from '../src/curated-catalog.mjs';
 
+test('browser catalog requires verified Linux ARM64 dependencies', async () => {
+  const catalog = await embeddedCatalog();
+  const browser = catalog.plugins.find(entry => entry.id === 'browser-use');
+  const target = browser.platforms['linux-arm64'];
+  assert.match(target.uv.url, /uv-aarch64-unknown-linux-gnu\.tar\.gz$/);
+  assert.equal(target.chrome.executable, 'chrome-linux-arm64/chrome');
+  delete browser.platforms['linux-arm64'];
+  assert.throws(() => validateCatalog(catalog), /缺少目标平台/);
+});
+
 async function fixture(t, options = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'agentgo-curated-'));
   const calls = [], closes = [], clients = new Map(); let installations = 0;

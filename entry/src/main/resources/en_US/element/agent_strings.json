@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "remote_plugin_supported_platforms",
+      "value": "Plugins support macOS ARM64 and Linux x64 / ARM64 (glibc)."
+    },
+    {
       "name": "agent_unknown_provider_0",
       "value": "Unknown provider"
     },
@@ -1862,7 +1866,7 @@
     },
     {
       "name": "agent_unsupported_platform",
-      "value": "This release supports Apple silicon Macs and Linux x64. Current system: %1$s %2$s"
+      "value": "This release supports Apple silicon Macs and Linux x64 / ARM64 (glibc). Current system: %1$s %2$s"
     },
     {
       "name": "agent_missing_platform_runtime",

@@ -11,7 +11,7 @@ import { createPhoneRuntime } from './phone-harness.mjs';
 
 const emptyView = { fastMode: false, history: {total:0,revision:'0',before:undefined,after:undefined}, execution:{status:'idle',requestStatus:undefined,reason:undefined}, retiredReceipts:[] };
 const selection = { provider: 'test', modelId: 'model', thinkingLevel: 'high' };
-const models = { getModel: (provider, modelId) => provider === 'test' && modelId === 'model' ? { id: modelId, provider } : undefined,
+const models = { getAuth: async () => undefined, getModel: (provider, modelId) => provider === 'test' && modelId === 'model' ? { id: modelId, provider } : undefined,
   streamSimple: () => { throw Error('A viewer must not call a model'); } };
 
 test('Pi background maintenance does not turn a completed request into an interrupted user task', async t => {
@@ -64,7 +64,7 @@ test('fast mode survives reopening and rejected selection preserves the previous
   const directory = await mkdtemp(path.join(tmpdir(), 'agentgo-fast-view-'));
   t.after(() => rm(directory, { recursive: true }));
   const file = path.join(directory, 'session.db');
-  const catalog = { getModel: (provider, id) => ({ provider, id }), streamSimple: models.streamSimple };
+  const catalog = { getAuth: async () => undefined, getModel: (provider, id) => ({ provider, id }), streamSimple: models.streamSimple };
   const view = options => openNodeSqliteStorage(file).then(storage => readDurableView({ storage, models: catalog, ...options }));
   const selected = { provider: 'openai', modelId: 'gpt-6-astra', thinkingLevel: 'high', fastMode: true };
   assert.equal((await view({ selection: selected, accountId: 'a' })).fastMode, true);

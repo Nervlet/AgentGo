@@ -55,7 +55,7 @@ function validateNpmLock(pkg, lock, entry) {
 export async function installRelease(entry, directory, { fetchImpl = fetch, environment = {}, noSandbox = false, progress = () => {}, diagnosticStage = () => {}, signal } = {}) {
   signal?.throwIfAborted();
   const platform = process.platform + '-' + process.arch;
-  if (!['darwin-arm64', 'linux-x64'].includes(platform)) throw Error('PLUGIN_PLATFORM_UNSUPPORTED');
+  if (!['darwin-arm64', 'linux-x64', 'linux-arm64'].includes(platform)) throw Error('PLUGIN_PLATFORM_UNSUPPORTED');
   // A repair must never remove the tree used by a running process. Publication
   // always creates a new tree; only the idle activation changes the active key.
   const release = path.join(directory, 'versions', releaseKey(entry) + '-' + randomUUID().slice(0, 8));

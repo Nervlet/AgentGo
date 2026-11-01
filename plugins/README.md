@@ -53,7 +53,7 @@ tools only through Codemode and coexist with machine-owned `mcp.json` entries.
   browser closure, so headless SSH hosts do not depend on an interactive keychain.
   Saving replaces the snapshot, including cookie removals after logout.
 
-Supported hosts are macOS ARM64 and Linux x64. Installation downloads checksum
+Supported hosts are macOS ARM64 and Linux x64 / ARM64 (aarch64, glibc). Installation downloads checksum
 verified uv, managed Python 3.12, locked Python wheels, and Chrome for Testing;
 neither a desktop nor a display server is required. Linux must provide Chrome's
 shared libraries and `tar`/`unzip`. If startup verification fails, install the OS

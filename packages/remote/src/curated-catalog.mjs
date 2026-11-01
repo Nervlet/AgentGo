@@ -29,7 +29,7 @@ export function validateCatalog(value) {
       if (Object.keys(file).sort().join() !== 'sha256,size' || !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 2 * 1024 * 1024) throw Error('插件文件校验信息无效');
     }
     if (entry.id === 'browser-use') {
-      for (const platform of ['darwin-arm64', 'linux-x64']) {
+      for (const platform of ['darwin-arm64', 'linux-x64', 'linux-arm64']) {
         const target = entry.platforms?.[platform];
         if (!target) throw Error('浏览器插件缺少目标平台');
         for (const key of ['uv', 'chrome']) {

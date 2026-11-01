@@ -19,7 +19,7 @@ const messages = {
   PLUGIN_INTEGRITY_FAILED: '下载校验失败，现有插件保留', PLUGIN_DOWNLOAD_FAILED: '下载失败，请检查网络后重试',
   PLUGIN_NETWORK_FAILED: '下载或代理连接失败，请检查所选机器的网络后重试',
   DEPENDENCY_INSTALL_FAILED: '依赖安装或启动检查失败，请检查 Python、解压工具和浏览器系统库；现有插件保留',
-  PLUGIN_PLATFORM_UNSUPPORTED: '当前仅支持 macOS ARM64 和 Linux x64',
+  PLUGIN_PLATFORM_UNSUPPORTED: 'Plugins support macOS ARM64 and Linux x64 / ARM64 (glibc).',
   PLUGIN_COMMAND_MISSING: '安装所需的工具不可用，请检查解压工具和运行环境',
   PLUGIN_RESOURCE_MISSING: '插件安装资源缺失，请检查运行包后重试', PLUGIN_STORAGE_FULL: '插件目录可用空间不足，请清理空间后重试',
   PLUGIN_PERMISSION_FAILED: '插件目录或安装工具权限不足，请核对权限后重试',
@@ -30,6 +30,7 @@ const labels = { prepare: '准备网络', files: '准备资源', 'download-tools
   dependencies: '安装依赖', 'download-browser': '下载浏览器', 'extract-browser': '解压浏览器', verify: '检查启动', activate: '启用插件' };
 export function curatedErrorMessage(error, stage) {
   const code = curatedErrorCode(error, stage);
+  if (code === 'PLUGIN_PLATFORM_UNSUPPORTED') return messages[code];
   return messages[code] + (stage && labels[stage] ? `（${labels[stage]}；${code}）` : '');
 }
 /** Persist only closed technical fields. Original messages, causes, stderr and paths are never retained here. */

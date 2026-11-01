@@ -24,6 +24,7 @@ export function remoteExecCommand(script: string): string { return '/bin/sh -c '
 export function remotePlatform(system: string, architecture: string): string {
   if (system === 'Darwin' && architecture === 'arm64') return 'darwin-arm64';
   if (system === 'Linux' && architecture === 'x86_64') return 'linux-x64';
+  if (system === 'Linux' && (architecture === 'aarch64' || architecture === 'arm64')) return 'linux-arm64';
   throw new Error(localized($r('app.string.agent_unsupported_platform'), system, architecture));
 }
 export function parseRemoteProbe(raw: string): RemoteProbe {

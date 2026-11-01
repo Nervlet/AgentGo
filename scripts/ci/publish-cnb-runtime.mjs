@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { CNB_RUNTIME_REPOSITORY, cnbRuntimeUrl, PREVIEW_RUNTIME_TAG, STABLE_RUNTIME_TAG } from '../runtime-distribution.mjs';
 
 import { publicationFiles } from './runtime-assets.mjs';
+import { TARGETS } from '../prepare-agent-runtime.mjs';
 
 const marker = '<!-- agentgo-runtime-mirror -->';
 const stableVersion = STABLE_RUNTIME_TAG;
@@ -72,8 +73,9 @@ export function mirrorDescriptor(release) {
   try {
     const descriptor = JSON.parse(Buffer.from(encoded, 'base64').toString());
     const manifestName = preview ? /^manifest-[a-f0-9]{64}\.json$/ : /^manifest\.json$/;
-    if (!/^runtime-[a-f0-9]{64}$/.test(descriptor.releaseTag) || !Array.isArray(descriptor.files) || descriptor.files.length !== 3 ||
-      new Set(descriptor.files.map(file => file.name)).size !== 3 || descriptor.files.filter(file => manifestName.test(file.name)).length !== 1 ||
+    const fileCount = Object.keys(TARGETS).length + 1;
+    if (!/^runtime-[a-f0-9]{64}$/.test(descriptor.releaseTag) || !Array.isArray(descriptor.files) || descriptor.files.length !== fileCount ||
+      new Set(descriptor.files.map(file => file.name)).size !== fileCount || descriptor.files.filter(file => manifestName.test(file.name)).length !== 1 ||
       descriptor.files.some(file => (!manifestName.test(file.name) && !/^nervlet-remote-[A-Za-z0-9._-]+\.tar\.gz$/.test(file.name)) ||
         !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 250 * 1024 ** 2)) return null;
     return descriptor;

@@ -8,7 +8,7 @@ async function fixture(t, count = 120) {
   const storage = new MemoryStorage(); let read = 0;
   const scan = storage.scanEntries.bind(storage);
   storage.scanEntries = async (...args) => { const page = await scan(...args); read += page.items.length; return page; };
-  const harness = await Harness.open(storage, { registry: createRegistry(), models: { getModel: () => undefined } }, context);
+  const harness = await Harness.open(storage, { registry: createRegistry(), models: { getAuth: async () => undefined, getModel: () => undefined } }, context);
   t.after(() => harness.close(context));
   const root = await harness.root(context), turns = [];
   const append = (tx, role, content, extra = {}) => tx.appendEntry(root.id, { kind: role === 'toolResult' ? 'pi.tool-result' : 'pi.' + role,
