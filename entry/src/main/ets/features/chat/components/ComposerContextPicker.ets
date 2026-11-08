@@ -19,6 +19,10 @@ export struct ComposerContextPicker {
 
   @Prop @Watch('taskChanged') taskId: string = '';
   @Prop hostId: string = '';
+  @Prop @Watch('syncConnectionProgress') connectionBusy: boolean = false;
+  @State private connectionProgress: boolean = false;
+  private connectionTimer: number = -1;
+  private connectionRevision: number = 0;
   @Prop hostName: string = '';
   @Prop projectId: string = '';
   @Prop projectName: string = '';
@@ -57,10 +61,29 @@ export struct ComposerContextPicker {
   private alive: boolean = true;
   private scroller: Scroller = new Scroller();
 
-  aboutToAppear(): void { this.alive = true; }
-  aboutToDisappear(): void { this.alive = false; this.request++; this.worktreeRequest++; }
-  private taskChanged(): void { this.worktreeRequest++; this.worktreeChanging = false; this.worktreeError = ''; this.close(); this.switching = false; this.choices = { currentRef: '', head: '', branches: [] }; }
-  private visibilityChanged(): void { if (!this.visible) this.close(); }
+  aboutToAppear(): void { this.alive = true; this.syncConnectionProgress(); }
+  aboutToDisappear(): void { this.alive = false; this.clearConnectionProgress(); this.request++; this.worktreeRequest++; }
+  private taskChanged(): void { this.syncConnectionProgress(); this.worktreeRequest++; this.worktreeChanging = false; this.worktreeError = ''; this.close(); this.switching = false; this.choices = { currentRef: '', head: '', branches: [] }; }
+  private visibilityChanged(): void { this.syncConnectionProgress(); if (!this.visible) this.close(); }
+  private clearConnectionProgress(): void {
+    this.connectionRevision++;
+    if (this.connectionTimer !== -1) clearTimeout(this.connectionTimer);
+    this.connectionTimer = -1; this.connectionProgress = false;
+  }
+  private syncConnectionProgress(): void {
+    this.clearConnectionProgress();
+    if (!this.alive || !this.visible || !this.connectionBusy) return;
+    const revision = this.connectionRevision, taskId = this.taskId;
+    this.connectionTimer = setTimeout((): void => {
+      if (revision !== this.connectionRevision || !this.alive || !this.visible || !this.connectionBusy || taskId !== this.taskId) return;
+      this.connectionTimer = -1; this.connectionProgress = true;
+    }, 800);
+  }
+  private machineAccessibilityLabel(): string {
+    const name = this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName;
+    return this.connectionProgress ? this.localized($r('app.string.chat_connecting_host_label'), name) :
+      this.localized($r('app.string.chat_choose_host_label'), name);
+  }
   private close(): void { this.menu = ''; this.query = ''; this.error = ''; this.notice = ''; this.loading = false; this.request++; }
   private noticeText(): string {
     return this.notice.endsWith(':worktree') ? this.localized($r('app.string.chat_this_chat_manages_the_branch_of_its_isolated_workspace'))
@@ -251,7 +274,11 @@ export struct ComposerContextPicker {
   // Read reactive props inside the builder; value parameters would retain the initial session's labels.
   @Builder private pill(kind: string) {
     Row({ space: 5 }) {
-      WorkbenchIcon({ name: this.pillIcon(kind), iconSize: 14, strokeWidth: 1.4 })
+      if (kind === 'machine' && this.connectionProgress) {
+        LoadingProgress().id('composer-connection-progress').width(14).height(14).color($r('app.color.text_secondary'))
+      } else {
+        WorkbenchIcon({ name: this.pillIcon(kind), iconSize: 14, strokeWidth: 1.4 })
+      }
       Text(this.pillLabel(kind)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
         .constraintSize({ maxWidth: Math.max(24, this.pillMaxWidth(kind) - 33) })
@@ -264,7 +291,7 @@ export struct ComposerContextPicker {
       Row({ space: 6 }) {
         Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('machine') }
           .id('composer-machine').constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: this.pillMaxWidth('machine') }).padding(0).backgroundColor(Color.Transparent)
-          .accessibilityText(this.localized($r('app.string.chat_choose_host_label'), this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName)).enabled(!this.changing).onClick(() => this.open('machine'))
+          .accessibilityText(this.machineAccessibilityLabel()).enabled(!this.changing).onClick(() => this.open('machine'))
         Button({ type: ButtonType.Normal, stateEffect: false }) { this.pill('project') }
           .id('composer-project').constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: this.pillMaxWidth('project') }).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText(this.localized($r('app.string.chat_choose_project_label'), this.projectName, this.directory)).enabled(!this.changing).onClick(() => this.open('project'))

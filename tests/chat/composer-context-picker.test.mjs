@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
 const plain = value => JSON.parse(JSON.stringify(value));
-function picker() {
+function picker(clock = { setTimeout, clearTimeout }) {
   const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ComposerContextPicker.ets', import.meta.url), 'utf8');
   const compiled = compileArkUIController(source, 'ComposerContextPicker');
   const module = { exports: {} };
-  runEts(compiled, { module, exports: module.exports, Scroller: class { scrollTo() {} } });
+  runEts(compiled, { module, exports: module.exports, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Scroller: class { scrollTo() {} } });
   const p = new module.exports.ComposerContextPicker(); p.taskId = 'a'; p.hostId = 'h1'; p.selectionEnabled = true;
   return p;
 }
@@ -119,4 +119,31 @@ test('an unavailable environment or managed branch is explained inline instead o
   assert.equal(p.menu, ''); assert.equal(p.noticeText(), '独立工作区的分支由当前会话管理。');
   p.open('machine'); assert.equal(p.menu, 'machine'); assert.equal(p.notice, '');
   assert.equal(toasts, 0);
+});
+
+test('connection progress waits 800ms, preserves the machine label and ignores canceled timers', () => {
+  const timers=new Map(); let next=0;
+  const p=picker({setTimeout:(callback,delay)=>{assert.equal(delay,800);timers.set(++next,callback);return next;},clearTimeout:id=>timers.delete(id)});
+  p.hostName='Long host name'; p.connectionBusy=true; p.syncConnectionProgress();
+  assert.equal(p.connectionProgress,false); assert.equal(p.pillLabel('machine'),'Long host name');
+  const stale=[...timers.values()][0];
+  p.connectionBusy=false; p.syncConnectionProgress(); stale();
+  assert.equal(p.connectionProgress,false); assert.equal(timers.size,0);
+  p.connectionBusy=true; p.syncConnectionProgress(); [...timers.values()][0]();
+  assert.equal(p.connectionProgress,true); assert.equal(p.pillLabel('machine'),'Long host name');
+  p.connectionBusy=false; p.syncConnectionProgress(); assert.equal(p.connectionProgress,false);
+});
+test('session changes, hiding and disappearance clear connection progress and fence late callbacks', () => {
+  for(const action of ['task','hide','disappear']) {
+    const timers=new Map();let next=0;
+    const p=picker({setTimeout:callback=>{timers.set(++next,callback);return next;},clearTimeout:id=>timers.delete(id)});
+    p.connectionBusy=true;p.syncConnectionProgress(); const old=[...timers.values()][0];
+    if(action==='task'){p.taskId='b';p.taskChanged();}
+    else if(action==='hide'){p.visible=false;p.visibilityChanged();}
+    else p.aboutToDisappear();
+    old(); assert.equal(p.connectionProgress,false);
+    if(action==='task'){[...timers.values()][0]();assert.equal(p.connectionProgress,true);}
+    else assert.equal(timers.size,0);
+    p.aboutToDisappear();
+  }
 });

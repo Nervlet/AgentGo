@@ -75,6 +75,8 @@ export struct ConversationPane {
   @Prop agentError: string = '';
   @Prop @Watch('onConnectionChanged') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
+  @Prop agentConnectionBusy: boolean = false;
+  @Prop agentNeedsInteraction: boolean = false;
   @Prop @Watch('onExecutionStateChanged') agentRunning: boolean = false;
   @Prop @Watch('onExecutionStateChanged') agentStatePending: boolean = false;
   @Prop capabilities: string[] = [];
@@ -1181,6 +1183,12 @@ export struct ConversationPane {
   }
   private selectQueueMode(mode: 'steer' | 'followUp'): void { this.queueMode = mode; this.queueModeOpen = false; }
   private stopRun(): void { haptic('tap'); this.queueModeOpen = false; this.onStop(); }
+  private showConnectionFeedback(): boolean {
+    if (!this.activeAccountName() || this.agentNeedsInteraction) return true;
+    if (this.agentConnectionBusy) return false;
+    return !this.agentConnected || !!this.connectionError();
+  }
+
   private connectionError(): string {
     return this.agentError;
   }
@@ -1424,7 +1432,7 @@ export struct ConversationPane {
   @Builder private composerContext() {
     ComposerContextPicker({ taskId: this.task.id, hostId: this.task.hostId, hostName: this.host?.name ?? '',
       projectId: this.task.projectId, projectName: this.task.project, directory: this.displayDirectory(),
-      worktree: !!this.task.workspace,
+      worktree: !!this.task.workspace, connectionBusy: this.agentConnectionBusy && !this.agentNeedsInteraction,
       onWorktree: async (taskId: string, enabled: boolean): Promise<void> => {
         if (!this.agentConnected) throw new Error(this.localized($r('app.string.chat_connect_to_configure')));
         if (this.inForkPreview() || this.task.archived) throw new Error(this.localized($r('app.string.chat_worktree_unavailable')));
@@ -1432,7 +1440,7 @@ export struct ConversationPane {
         await AgentRuntime.manager().workspaceRequest(taskId, 'workspace.configure', { workspaceMode: enabled ? 'worktree' : 'current' });
       },
       globalSession: this.globalSession(), branch: this.gitBranch, hosts: this.contextHosts, projects: this.contextProjects,
-      selectionEnabled: this.canChooseContext && !this.voiceActive(), changing: this.contextChanging, visible: this.paneVisible,
+      selectionEnabled: this.canChooseContext && !this.voiceActive(), changing: this.contextChanging, visible: this.paneVisible && this.branchForeground,
       availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
       onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
       onProject: this.onContextProject, onGlobal: this.onContextGlobal, onNewProject: this.onContextNewProject,
@@ -1739,10 +1747,10 @@ export struct ConversationPane {
         FormAction({ actionId: 'agent-latest', label: this.localized($r('app.string.chat_jump_to_latest')), icon: 'chevron-down',
           onAction: () => this.returnToLatest() })
       }
-      if (!this.agentConnected || this.connectionError() || !this.activeAccountName()) {
+      if (this.showConnectionFeedback()) {
         Column() {
           AgentConnectionPane({ status: this.agentStatus, error: this.connectionError(), connected: this.agentConnected,
-            busy: this.agentBusy, feedbackId: this.feedbackConnectionId, feedbackSendingId: this.feedbackSendingId,
+            busy: this.agentConnectionBusy, feedbackId: this.feedbackConnectionId, feedbackSendingId: this.feedbackSendingId,
             feedbackSentIds: this.feedbackSentIds, accountName: this.activeAccountName(), onFeedback: this.onFeedback,
             onConnect: () => this.onConnectAgent(), onAccounts: () => this.onAccounts() })
         }.width('100%').padding({ left: 8, right: 8, top: 4 })

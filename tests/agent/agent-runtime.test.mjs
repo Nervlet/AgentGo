@@ -543,10 +543,12 @@ test('foreground probes and refreshes a live session without bootstrap or a load
   assert.equal(h.runtime.view(task.id).busy,false);assert.equal(h.runtime.view(task.id).connected,true);
   assert.equal(h.prepareCount(),1);assert.equal(h.views.length,before+1);
   assert.equal(h.runtime.view(task.id).synchronizing,true);
+  assert.equal(h.runtime.view(task.id).connectionBusy,true);
   assert.equal(h.calls.at(-1).method,'hello');assert.equal(h.calls.at(-1).timeout,5000);
   h.releaseHello();await resumed;
   assert.equal(h.prepareCount(),1);assert.equal(h.views.length,before+3);
   assert.equal(h.views.at(-1).busy,false);assert.equal(h.views.at(-1).synchronizing,false);
+  assert.equal(h.views.at(-1).connectionBusy,false);
   assert.equal(h.calls.at(-1).method,'session.subscribe');
 });
 test('a socket that fails on its first foreground poll reconnects within the same resume operation', async () => {
@@ -828,6 +830,7 @@ test('failed entry refresh preserves history and retries on the next entry witho
   await h.runtime.ensureConnected(task,configured,true);
   assert.equal(h.runtime.view(task.id).connected,true);
   assert.equal(h.runtime.view(task.id).synchronizing,true);
+  assert.equal(h.runtime.view(task.id).connectionBusy,false);
   assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages),[message]);
   failed=false; h.patchSnapshot({status:'failed',latestSeq:2,lastError:{code:'MODEL_ERROR',message:'Failed remotely'}});
   await h.runtime.ensureConnected(task,configured,true);

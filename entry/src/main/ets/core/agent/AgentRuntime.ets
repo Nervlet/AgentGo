@@ -31,7 +31,7 @@ export interface AgentView {
   snapshot?: AgentSnapshot; acceptedEditEntryId?: string; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
   queue: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity; forkDraft?: string;
   /** Public lifecycle flags; never infer these from translated status/error strings. */
-  synchronizing?: boolean; pendingOperation?: boolean; paused?: boolean;
+  synchronizing?: boolean; connectionBusy?: boolean; pendingOperation?: boolean; paused?: boolean;
 }
 export type AgentViewListener = (view: AgentView) => void;
 class RemoteInstallationMissingError extends Error {}
@@ -150,6 +150,7 @@ export class AgentRuntime {
       accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, fastMode: session.fastMode, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
       synchronizing: !!session.resuming || session.restoring || session.synchronizing || session.stateUncertain,
+      connectionBusy: !!session.resuming || session.restoring || session.synchronizing || (!session.connected && session.busy),
       pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
   }
   private stalePending(pending: PendingAgentRun): boolean {

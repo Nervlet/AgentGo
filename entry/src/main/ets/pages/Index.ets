@@ -2037,6 +2037,8 @@ struct Index {
             onFeedback: (target: FeedbackTarget) => { this.reportAgentError(target); },
             agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy || this.agentView.synchronizing === true,
             agentStatePending: !this.agentView.connected || this.agentView.synchronizing === true,
+            agentConnectionBusy: this.agentView.connectionBusy ?? (!this.agentView.connected && this.agentView.busy),
+            agentNeedsInteraction: this.agentNeedsInteraction(),
             agentRunning: this.agentView.snapshot?.status === 'running' && !!this.agentView.snapshot?.activeRunId,
             capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },

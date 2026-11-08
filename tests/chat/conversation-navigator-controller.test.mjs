@@ -1929,3 +1929,13 @@ test('confirmed execution changes rebuild the tail without requiring a task mess
   assert.ok(p.displayedMessages.some(m=>m.kind==='message'&&m.text==='Current output'));
   assert.equal(p.displayedMessages.some(m=>m.kind==='process'&&m.running),false);
 });
+
+test('automatic connection progress stays in the composer while errors and required setup remain actionable', () => {
+  const h=harness(),p=h.pane;h.open();
+  p.accounts=[{id:'a',provider:'deepseek'}];p.agentConnected=false;p.agentConnectionBusy=true;
+  assert.equal(p.showConnectionFeedback(),false);
+  p.agentNeedsInteraction=true;assert.equal(p.showConnectionFeedback(),true);p.agentNeedsInteraction=false;
+  p.agentConnectionBusy=false;p.agentError='Connection failed';assert.equal(p.showConnectionFeedback(),true);
+  p.agentConnected=true;p.agentError='';assert.equal(p.showConnectionFeedback(),false);
+  p.accounts=[];assert.equal(p.showConnectionFeedback(),true);
+});

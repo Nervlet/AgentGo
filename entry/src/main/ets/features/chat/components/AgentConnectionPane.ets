@@ -1,5 +1,4 @@
 import { localized } from '../../../shared/i18n/Localization';
-import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FeedbackAction } from '../../settings/components/FeedbackAction';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
@@ -15,7 +14,8 @@ export struct AgentConnectionPane {
   }
 
   @Prop status: string = '';
-  @Prop error: string = '';
+  @Prop @Watch('resetDetails') error: string = '';
+  @State private detailsOpen: boolean = false;
   @Prop connected: boolean = false;
   @Prop busy: boolean = false;
   @Prop feedbackId: string = '';
@@ -26,35 +26,43 @@ export struct AgentConnectionPane {
   onAccounts: () => void = (): void => {};
   onFeedback: (target: FeedbackTarget) => void = (): void => {};
 
+  private resetDetails(): void { this.detailsOpen = false; }
   private failed(): boolean { return !!this.error && !this.busy; }
 
   build() {
-    // One banner per connection state: a failure replaces the status line instead of repeating it.
-    Column({ space: 6 }) {
-      Row({ space: 8 }) {
-        WorkbenchIcon({ name: this.failed() ? 'alert' : 'server', iconSize: 16,
-          color: this.failed() ? $r('app.color.error_color') : $r('app.color.text_secondary') })
-        Text(this.failed() ? this.error : (this.status || this.localized($r('app.string.chat_disconnected'))))
-          .id(this.failed() ? 'agent-connection-error' : 'agent-connection-status').fontSize(13).lineHeight(19)
-          .fontColor(this.failed() ? $r('app.color.error_color') : $r('app.color.text_secondary')).layoutWeight(1)
-          .maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis }).copyOption(CopyOptions.InApp)
-        if (this.busy) LoadingProgress().width(20).height(20)
-        else if (!this.connected) {
-          FormAction({ actionId: 'agent-connect', icon: 'link',
-            label: this.error ? this.localized($r('app.string.chat_retry_connection')) : this.localized($r('app.string.chat_connect_agent')),
+    Column({ space: ComponentMetrics.spaceXs }) {
+      Row({ space: ComponentMetrics.spaceSm }) {
+        if (this.failed()) {
+          FormAction({ actionId: 'agent-connection-details', label: this.localized($r('app.string.chat_connection_failed')),
+            accessibilityLabel: this.localized(this.detailsOpen ? $r('app.string.chat_collapse_error_details') : $r('app.string.chat_expand_error_details')),
+            icon: this.detailsOpen ? 'chevron-up' : 'chevron-down', quiet: true, destructive: true,
+            onAction: () => { this.detailsOpen = !this.detailsOpen; } }).layoutWeight(1)
+        } else {
+          Text(this.status || this.localized($r('app.string.chat_disconnected')))
+            .id('agent-connection-status').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
+            .fontColor($r('app.color.text_secondary')).layoutWeight(1)
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        if (this.busy) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline)
+        else if (!this.connected || this.failed()) {
+          FormAction({ actionId: 'agent-connect', icon: 'link', quiet: true,
+            label: this.failed() ? this.localized($r('app.string.chat_retry_connection')) : this.localized($r('app.string.chat_connect_agent')),
             onAction: () => this.onConnect() }).flexShrink(0)
         }
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-      if (!this.accountName) {
-        FormAction({ actionId: 'agent-setup-account', icon: 'plus', label: this.localized($r('app.string.chat_configure_model_providers')),
-          available: !this.busy, onAction: () => this.onAccounts() })
-      }
-      if (this.failed()) {
+      if (this.failed() && this.detailsOpen) {
+        Text(this.error).id('agent-connection-error').width('100%')
+          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
+          .fontColor($r('app.color.error_color')).copyOption(CopyOptions.InApp)
         FeedbackAction({ reportId: this.feedbackId, sendingId: this.feedbackSendingId, sentIds: this.feedbackSentIds,
           onSubmit: () => this.onFeedback({ id: this.feedbackId, message: this.error }) })
       }
-    }.width('100%').padding({ left: 12, right: 8, top: 4, bottom: 4 }).alignItems(HorizontalAlign.Start)
-    .borderRadius(ComponentMetrics.surfaceRadius)
-    .backgroundColor(this.failed() ? $r('app.color.status_error_background') : $r('app.color.component_surface'))
+      if (!this.accountName) {
+        FormAction({ actionId: 'agent-setup-account', icon: 'plus', quiet: true,
+          label: this.localized($r('app.string.chat_configure_model_providers')),
+          available: !this.busy, onAction: () => this.onAccounts() })
+      }
+    }.width('100%').padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
+      .alignItems(HorizontalAlign.Start)
   }
 }

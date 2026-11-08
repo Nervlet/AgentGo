@@ -1955,6 +1955,14 @@
     {
       "name": "chat_session_date_year",
       "value": "%1$d/%2$d/%3$d"
+    },
+    {
+      "name": "chat_connecting_host_label",
+      "value": "Connecting to %1$s. Choose a machine."
+    },
+    {
+      "name": "chat_connection_failed",
+      "value": "Connection failed"
     }
   ]
 }
