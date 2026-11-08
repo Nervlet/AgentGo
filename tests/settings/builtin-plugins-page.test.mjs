@@ -344,3 +344,18 @@ test('proxy subscription drafts restore after disposal without applying the subs
  assert.equal(resumed.subscriptionUrl,'https://draft.test/?token=secret');assert.equal(resumed.revision,'1');
  assert.notEqual(h.runtime.disk.get('local').subscriptionUrl,resumed.subscriptionUrl);resumed.cancelSubscription();assert.equal(h.drafts.keys('proxy/draft/').length,0);resumed.aboutToDisappear();
 });
+
+
+test('subscription download choice survives drafts, device switches and failures and reaches import and refresh',async()=>{
+ const h=harness({local:enabled({revision:1,subscriptionUrl:secretUrl})}),page=h.page;
+ await page.loadTarget();page.editingSubscription=true;page.changeUrl('https://new.example/sub');page.changeSubscriptionDownloadMode(0);
+ h.runtime.downloadError=Error('offline');await page.saveSubscription();
+ assert.equal(page.subscriptionUrl,'https://new.example/sub');assert.equal(page.subscriptionDownloadMode,'direct');assert.equal(h.runtime.downloadRequests[0].proxy,'no-proxy');
+ await page.selectTarget(1);assert.equal(page.subscriptionDownloadMode,'current');
+ await page.selectTarget(0);assert.equal(page.subscriptionDownloadMode,'direct');assert.equal(page.subscriptionUrl,'https://new.example/sub');
+ h.runtime.downloadError=undefined;await page.saveSubscription();
+ assert.equal(page.subscriptionDownloadMode,'direct');assert.equal(h.runtime.disk.get('local').subscriptionUrl,'https://new.example/sub');
+ await page.perform('update');assert.equal(h.runtime.downloadRequests.at(-1).proxy,'no-proxy');
+ page.changeSubscriptionDownloadMode(1);await page.perform('update');assert.equal(h.runtime.downloadRequests.at(-1).proxy.url,'http://127.0.0.1:12345');
+ page.aboutToDisappear();h.runtime.runtime.dispose();
+});

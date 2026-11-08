@@ -248,7 +248,13 @@ export struct CodexAccountPanel {
           Text(host.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(host.username + '@' + host.hostname).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        this.scopeCheck(this.selectedHosts.includes(host.id))
+        Row() {
+          if (this.selectedHosts.includes(host.id)) {
+            WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
+          }
+        }.width(22).height(22).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.spaceXs)
+          .border({ width: 1, color: this.selectedHosts.includes(host.id) ? this.accent : $r('app.color.component_border') })
+          .backgroundColor(this.selectedHosts.includes(host.id) ? this.accent : Color.Transparent)
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight }).padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
     }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? this.localized($r('app.string.settings_selected_325')) : this.localized($r('app.string.settings_not_selected_326'))))

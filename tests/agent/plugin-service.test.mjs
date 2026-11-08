@@ -57,7 +57,8 @@ test('concurrent mutations check revisions inside the target queue and only one 
   ]);
   assert.equal(first.status, 'fulfilled'); assert.equal(first.value.snapshot.revision, '3');
   assert.equal(second.status, 'rejected'); assert.equal(second.reason.code, 'REVISION_CONFLICT'); assert.equal(second.reason.snapshot.revision, '3');
-  assert.equal(h.runtime.disk.get('local').enabled, true); assert.equal(h.runtime.calls.length, 1);
+  assert.equal(h.runtime.disk.get('local').enabled, true);
+  assert.deepEqual(h.runtime.calls.map(call => call[0]), ['normalize', 'apply']);
 });
 
 test('revision tokens are canonical strings and never silently coerced', async () => {

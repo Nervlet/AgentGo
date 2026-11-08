@@ -34,7 +34,7 @@ function captureRequests(storage = sqliteBridge()) {
 }
 
 for (const provider of ['opencode-go', 'opencode']) {
-  for (const [modelId, endpoint] of [['deepseek-v4.1-flash', 'chat/completions'], ['qwen3.8-flash', 'messages'], ['gpt-5.6-luna', 'responses']]) {
+  for (const [modelId, endpoint] of [['deepseek-v4.1-flash', 'openai/v1/chat/completions'], ['qwen3.8-flash', 'anthropic/v1/messages'], ['gpt-5.6-luna', 'openai/v1/responses']]) {
     test(provider + '/' + modelId + ' forwards Durable UUID for chat and App identity for naming', { timeout: 10000 }, async () => {
       const h = captureRequests();
       const taskId = 'global-stable-session';
@@ -46,7 +46,7 @@ for (const provider of ['opencode-go', 'opencode']) {
       assert.match(sessionId, providerUuid);
       assert.notEqual(sessionId, taskId);
       for (const [index, request] of h.requests.entries()) {
-        assert.equal(new URL(request.url).origin + new URL(request.url).pathname, 'https://opencode.ai/inference/' + (provider === 'opencode-go' ? 'go/' : '') + 'v1/' + endpoint);
+        assert.equal(new URL(request.url).origin + new URL(request.url).pathname, 'https://opencode.ai/inference/' + (provider === 'opencode-go' ? 'go/' : '') + endpoint);
         assert.equal(request.headers['x-opencode-session'], index === 2 ? taskId : sessionId);
         assert.match(request.headers['user-agent'], /pi/);
         assert.notEqual(request.headers['x-opencode-session'], request.runId);

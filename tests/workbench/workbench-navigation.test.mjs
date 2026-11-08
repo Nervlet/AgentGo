@@ -2636,3 +2636,42 @@ test('continue submits a dedicated continuation without overwriting an unsent dr
  assert.equal(continued.length, 1); assert.equal(continued[0][0].id, task.id); assert.equal(continued[0][0].draft, 'unrelated draft');
  assert.equal(h.index.task().draft, 'unrelated draft'); assert.equal(h.index.tasks.length, count);
 });
+
+for (const global of [false, true]) for (const status of ['failed', 'interrupted']) {
+ test(`${global ? 'phone' : 'remote'} ${status} continuation preserves input, images and drafts without resending`, async () => {
+  const h = harness(true); h.open();
+  if (global) { const task = model.newGlobalTask(); h.index.tasks.push(task); h.index.selectedTaskId = task.id; }
+  const task = h.index.task(); task.draft = 'unsent draft'; task.status = 'idle';
+  task.attachments = [{ id: 'draft-image', name: 'draft.png', status: 'ready' }];
+  task.messages = [{ id: 'original', role: 'user', text: 'original request', time: '', status: 'completed',
+    images: [{ path: '/original.png', mimeType: 'image/png' }] }];
+  const before = plain(task);
+  h.index.agentView = { ...agentViewFixture(task.id), busy: false, capabilities: ['runs.recover'] };
+  h.index.agentView.snapshot.status = status; h.index.agentView.snapshot.activeRunId = null;
+  const manager = global ? h.localManager : h.agentManager; manager.view = () => h.index.agentView;
+  let release; const recovered = [];
+  manager.continueTask = async (...args) => { recovered.push(args); await new Promise(resolve => { release = resolve; }); };
+  const first = h.index.continueAgent(); await settleCommands(); await h.index.continueAgent();
+  assert.equal(recovered.length, 1); release(); await first;
+  assert.deepEqual(plain(task.messages), before.messages); assert.deepEqual(plain(task.attachments), before.attachments);
+  assert.equal(h.index.task().draft, before.draft);
+  assert.equal(h.calls.agentSends.length, 0); assert.equal(h.calls.localSends.length, 0);
+  manager.continueTask = async () => { throw Error('No unfinished request'); };
+  await assert.rejects(h.index.continueAgent(), /No unfinished request/);
+  assert.equal(h.calls.agentSends.length, 0); assert.equal(h.calls.localSends.length, 0);
+  assert.equal(h.calls.toasts.length, 0); assert.equal(h.index.forkBusy, false);
+ });
+}
+
+test('chat execution bindings distinguish connection work and unconfirmed status from a real active run', () => {
+  const binding=name=>new Function('return ('+source.match(new RegExp(name+': ([^\\n]+),'))[1]+')');
+  const running=binding('agentRunning'), pending=binding('agentStatePending');
+  const context={agentView:{connected:false,busy:true,pendingOperation:true}};
+  assert.equal(running.call(context),false); assert.equal(pending.call(context),true);
+  context.agentView={connected:true,busy:true,pendingOperation:true,snapshot:{status:'idle',activeRunId:null}};
+  assert.equal(running.call(context),false); assert.equal(pending.call(context),false);
+  context.agentView={connected:true,busy:false,synchronizing:true,snapshot:{status:'running',activeRunId:'cached'}};
+  assert.equal(pending.call(context),true);
+  context.agentView.synchronizing=false;
+  assert.equal(running.call(context),true); assert.equal(pending.call(context),false);
+});

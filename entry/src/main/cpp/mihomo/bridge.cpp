@@ -54,8 +54,8 @@ napi_value invoke(napi_env env, napi_callback_info info) {
     size_t argc = 2; napi_value args[2]; void* operation = nullptr;
     napi_get_cb_info(env, info, &argc, args, nullptr, &operation);
     auto job = std::make_unique<Job>(); job->operation = static_cast<const char*>(operation);
-    size_t expected = job->operation == "start" || job->operation == "select" ? 1 : job->operation == "test" ? 2 : 0;
-    if (argc != expected || (argc > 0 && !readString(env, args[0], expected == 1 && job->operation == "start" ? kSubscriptionLimit : 4096, job->first)) ||
+    size_t expected = job->operation == "start" || job->operation == "normalize" || job->operation == "select" ? 1 : job->operation == "test" ? 2 : 0;
+    if (argc != expected || (argc > 0 && !readString(env, args[0], expected == 1 && (job->operation == "start" || job->operation == "normalize") ? kSubscriptionLimit : 4096, job->first)) ||
         (argc > 1 && !readString(env, args[1], 4096, job->second))) {
         napi_throw_type_error(env, nullptr, "AGENTGO_PROXY_INVALID_ARGUMENT"); return nullptr;
     }
@@ -70,6 +70,7 @@ napi_value invoke(napi_env env, napi_callback_info info) {
 }
 napi_value init(napi_env env, napi_value exports) {
     napi_property_descriptor properties[] = {
+        {"normalize", nullptr, invoke, nullptr, nullptr, nullptr, napi_default, const_cast<char*>("normalize")},
         {"start", nullptr, invoke, nullptr, nullptr, nullptr, napi_default, const_cast<char*>("start")},
         {"stop", nullptr, invoke, nullptr, nullptr, nullptr, napi_default, const_cast<char*>("stop")},
         {"status", nullptr, invoke, nullptr, nullptr, nullptr, napi_default, const_cast<char*>("status")},

@@ -48,3 +48,21 @@ test('transaction rollback, barriers and expired handles cross the asynchronous 
   await assert.rejects(handle.run('INSERT INTO sample VALUES (?)', 'late'), /no longer active/);
   await database.close();
 });
+
+test('counted writes use the same transaction connection and cannot interleave their counts', async () => {
+  const { database, calls } = bridge();
+  try {
+    await database.exec('CREATE TABLE sample (value TEXT UNIQUE)');
+    assert.equal(await database.runCounted('INSERT INTO sample VALUES (?)', 'a'), 1);
+    assert.deepEqual(calls.slice(-4), ['begin', 'run', 'get', 'commit']);
+    assert.deepEqual(await database.transaction(tx => Promise.all([
+      tx.runCounted('INSERT OR IGNORE INTO sample VALUES (?)', 'a'),
+      tx.runCounted('INSERT INTO sample VALUES (?),(?)', 'b', 'c'),
+      tx.runCounted('DELETE FROM sample WHERE value = ?', 'absent')
+    ])), [0, 2, 0]);
+    await assert.rejects(database.transaction(async tx => {
+      assert.equal(await tx.runCounted('DELETE FROM sample'), 3); throw Error('rollback');
+    }), /rollback/);
+    assert.equal((await database.all('SELECT * FROM sample')).length, 3);
+  } finally { await database.close(); }
+});

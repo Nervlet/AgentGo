@@ -178,9 +178,9 @@ export struct McpPage {
     SettingsDrafts.remove(this.draftKey()); this.editing = false;
     this.open(this.servers.find(server => server.id === this.serverId));
   }
-  private async readSavedSecret(environment: boolean = false): Promise<string> {
+  private async readSavedSecret(): Promise<string> {
     const value = await DeviceMcpRuntime.savedSecrets(this.targetId, this.serverId, this.revision);
-    try { return environment ? value.environmentJson : value.token; }
+    try { return value.token; }
     finally { value.token = ''; value.environmentJson = ''; }
   }
   private async save(): Promise<void> {
@@ -247,12 +247,12 @@ export struct McpPage {
                 helper: this.localized($r('app.string.settings_runs_on_the_selected_ssh_device_534')), onChange: (value: string): void => { this.command = value; this.report(); } })
               FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-args', label: this.localized($r('app.string.settings_arguments_535')), value: this.argumentsJson, placeholder: '["-y", "your-mcp-package"]', editable: !this.busy, limit: 32000,
                 helper: this.localized($r('app.string.settings_json_array_of_strings_536')), onChange: (value: string): void => { this.argumentsJson = value; this.report(); } })
-              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-env', label: this.localized($r('app.string.settings_environment_variables_537')), value: this.environmentJson, secret: true, editable: !this.busy, limit: 32000,
+              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-env', label: this.localized($r('app.string.settings_environment_variables_537')), value: this.environmentJson, editable: !this.busy, limit: 32000,
                 helper: this.hasEnvironment ? this.localized($r('app.string.settings_saved_leave_blank_to_keep_them_or_enter_a_json_object_to_replace__538')) : this.localized($r('app.string.settings_optional_json_object_such_as_api_key_539')), onChange: (value: string): void => { this.environmentJson = value; this.report(); } })
-              if (this.hasEnvironment) SavedSecretView({ viewId: 'mcp-saved-environment', label: this.localized($r('app.string.settings_environment_variables_537')),
+              if (this.hasEnvironment) SavedSecretView({ viewId: 'mcp-saved-environment', secret: false, label: this.localized($r('app.string.settings_environment_variables_537')),
                 identity: JSON.stringify([this.targetKey, this.serverId, this.revision, this.servers.find((server: DeviceMcpServer): boolean => server.id === this.serverId)?.revision]),
                 available: !this.busy && this.targetValid && this.servers.some((server: DeviceMcpServer): boolean => server.id === this.serverId && server.revision === this.revision),
-                load: (): Promise<string> => this.readSavedSecret(true) })
+                load: (): Promise<string> => DeviceMcpRuntime.savedEnvironment(this.targetId, this.serverId, this.revision) })
               if (this.hasEnvironment) Row() {
                 Text(this.localized($r('app.string.settings_clear_saved_environment_variables_540'))).layoutWeight(1).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
                 Toggle({ type: ToggleType.Switch, isOn: this.clearEnvironment }).enabled(!this.busy).accessibilityText(this.localized($r('app.string.settings_clear_saved_environment_variables_540')))

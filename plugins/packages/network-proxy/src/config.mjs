@@ -15,7 +15,7 @@ export function normalizeConfig(input, previous = {}) {
   for (const key of ['subscriptionUrl', 'subscriptionContent', 'selectedNode']) {
     if (input[key] !== undefined) {
       if (typeof input[key] !== 'string' || input[key].includes('\0')) reject('INVALID_ARGUMENT', '代理配置字段无效');
-      result[key] = input[key].trim();
+      result[key] = key === 'selectedNode' ? input[key] : input[key].trim();
     }
   }
   if (result.subscriptionUrl) {
@@ -23,12 +23,12 @@ export function normalizeConfig(input, previous = {}) {
     if (url.protocol !== 'https:' || url.username || url.password || url.hash || result.subscriptionUrl.length > 4096) reject('INVALID_ARGUMENT', '订阅请使用 HTTPS 地址');
   }
   if (result.subscriptionContent && Buffer.byteLength(result.subscriptionContent) > MAX_SUBSCRIPTION_BYTES) reject('SUBSCRIPTION_TOO_LARGE', '订阅内容超过 512 KiB');
-  if (result.selectedNode && (result.selectedNode.length > 160 || /[\u0000-\u001f\u007f]/.test(result.selectedNode))) reject('INVALID_ARGUMENT', '线路名称无效');
+  if (result.selectedNode && (result.selectedNode.length > 160 || /[\u0000-\u0008\u000a-\u001f\u007f]/.test(result.selectedNode))) reject('INVALID_ARGUMENT', '线路名称无效');
   return result;
 }
 
 // Accept node subscriptions, never execute a downloaded full Clash configuration.
-// Unsupported URI subscriptions must be converted by the subscription provider.
+// Raw URI subscriptions are normalized locally before reaching this validator.
 const forbiddenNodeFields = new Set(['interface-name','routing-mark','dialer-proxy','plugin','plugin-opts','private-key-file','certificate','private-key','ca','ca-str','ca-file','cert-file','key-file','client-cert','client-key']);
 function validateNodeFields(value, root, ancestors = new Set(), depth = 0) {
   if (!value || typeof value !== 'object') return;
@@ -60,7 +60,8 @@ export function subscriptionNodes(content) {
   if (!Array.isArray(value?.proxies) || !value.proxies.length || value.proxies.length > 1000) reject('INVALID_SUBSCRIPTION', '配置需要包含 1 至 1000 条可用线路');
   const names = new Set();
   return value.proxies.map(proxy => {
-    if (!proxy || typeof proxy !== 'object' || Array.isArray(proxy) || typeof proxy.name !== 'string' || !proxy.name || proxy.name.length > 160 || /[\u0000-\u001f\u007f]/.test(proxy.name) || ['DIRECT','REJECT','GLOBAL','AgentGo'].includes(proxy.name) || names.has(proxy.name)) reject('INVALID_SUBSCRIPTION', '订阅存在无效、重复或保留的线路名称');
+    if (proxy && typeof proxy === 'object' && !Array.isArray(proxy) && typeof proxy.port === 'string' && /^[0-9]+$/.test(proxy.port)) proxy.port = Number(proxy.port);
+    if (!proxy || typeof proxy !== 'object' || Array.isArray(proxy) || typeof proxy.name !== 'string' || !proxy.name || proxy.name.length > 160 || /[\u0000-\u0008\u000a-\u001f\u007f]/.test(proxy.name) || ['DIRECT','REJECT','GLOBAL','AgentGo'].includes(proxy.name) || names.has(proxy.name)) reject('INVALID_SUBSCRIPTION', '订阅存在无效、重复或保留的线路名称');
     if (typeof proxy.type !== 'string' || !['ss','ssr','vmess','vless','trojan','hysteria','hysteria2','tuic','socks5','http','wireguard','snell','anytls','mieru'].includes(proxy.type)) reject('INVALID_SUBSCRIPTION', '订阅包含暂不支持的线路类型');
     if (typeof proxy.server !== 'string' || !proxy.server || proxy.server.length > 253 || /[\s/\\\u0000]/.test(proxy.server) || !Number.isInteger(proxy.port) || proxy.port < 1 || proxy.port > 65535) reject('INVALID_SUBSCRIPTION', '订阅线路服务器或端口无效');
     // Do not permit imported nodes to select another local adapter, proxy chain,

@@ -7,7 +7,7 @@ import { LinuxSandboxRuntime } from '../linux/LinuxSandboxRuntime';
 import { LinuxSandboxSnapshot } from '../linux/LinuxSandboxModels';
 import { HostProfile } from '../ssh/HostProfile';
 import { NetworkProxyRuntime } from '../network/NetworkProxyRuntime';
-import { NetworkProxyPatch, NetworkProxySnapshot, NetworkProxyOperationError, PublicNetworkProxyConfig,
+import { SubscriptionDownloadMode, NetworkProxyPatch, NetworkProxySnapshot, NetworkProxyOperationError, PublicNetworkProxyConfig,
   NetworkProxyStatus, validateNetworkProxyTarget } from '../network/NetworkProxyModels';
 
 export class PluginTarget {
@@ -85,7 +85,7 @@ export class PluginService {
     PluginService.validate(pluginId, targetId);
     return PluginService.present(await NetworkProxyRuntime.view(targetId, refresh));
   }
-  static async configure(pluginId: string, targetId: string, patch: PluginConfigurationPatch, expectedRevision?: string): Promise<PluginOperationResult> {
+  static async configure(pluginId: string, targetId: string, patch: PluginConfigurationPatch, expectedRevision?: string, downloadMode: SubscriptionDownloadMode = 'current'): Promise<PluginOperationResult> {
     if (pluginId === 'local-linux') {
       PluginService.validateLinuxTarget(targetId);
       if (typeof patch.enabled !== 'boolean' || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined ||
@@ -110,14 +110,14 @@ export class PluginService {
         throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.application_network_acceleration_configuration_contains_fields_for_other_plug')));
       const network: NetworkProxyPatch = { enabled: patch.enabled, mode: patch.mode, subscriptionUrl: patch.subscriptionUrl,
         subscriptionContent: patch.subscriptionContent, selectedNode: patch.selectedNode, reuseLocalSubscription: patch.reuseLocalSubscription };
-      return NetworkProxyRuntime.configurePatch(targetId, network, PluginService.parseRevision(expectedRevision));
+      return NetworkProxyRuntime.configurePatch(targetId, network, PluginService.parseRevision(expectedRevision), downloadMode);
     });
   }
-  static setEnabled(pluginId: string, targetId: string, enabled: boolean, expectedRevision?: string): Promise<PluginOperationResult> {
-    return PluginService.configure(pluginId, targetId, { enabled }, expectedRevision);
+  static setEnabled(pluginId: string, targetId: string, enabled: boolean, expectedRevision?: string, downloadMode: SubscriptionDownloadMode = 'current'): Promise<PluginOperationResult> {
+    return PluginService.configure(pluginId, targetId, { enabled }, expectedRevision, downloadMode);
   }
-  static update(pluginId: string, targetId: string, expectedRevision?: string): Promise<PluginOperationResult> {
-    return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.updateView(targetId, PluginService.parseRevision(expectedRevision)));
+  static update(pluginId: string, targetId: string, expectedRevision?: string, downloadMode: SubscriptionDownloadMode = 'current'): Promise<PluginOperationResult> {
+    return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.updateView(targetId, PluginService.parseRevision(expectedRevision), downloadMode));
   }
   static selectNode(pluginId: string, targetId: string, node: string, expectedRevision?: string): Promise<PluginOperationResult> {
     return PluginService.mutate(pluginId, targetId, (): Promise<NetworkProxySnapshot> => NetworkProxyRuntime.selectNodeView(targetId, node, PluginService.parseRevision(expectedRevision)));

@@ -2917,8 +2917,8 @@
       "value": "Configuration updated elsewhere. Reload before continuing."
     },
     {
-      "name": "settings_core_the_on_device_agent_is_making_a_model_request_wait_for_this__104",
-      "value": "The on-device Agent is making a model request. Wait for this turn to finish before changing network acceleration."
+      "name": "settings_network_proxy_busy",
+      "value": "Local network requests are using the proxy. Try again shortly."
     },
     {
       "name": "settings_core_cached_subscription_missing_update_the_subscription_in_setti_105",
@@ -2993,8 +2993,20 @@
       "value": "Subscription exceeds 512 KiB"
     },
     {
-      "name": "settings_core_subscription_url_redirects_enter_the_final_https_url_123",
-      "value": "Subscription URL redirects. Enter the final HTTPS URL."
+      "name": "settings_subscription_redirect_blocked",
+      "value": "Subscription redirect blocked. Use an HTTPS URL on the same host and port."
+    },
+    {
+      "name": "settings_subscription_redirect_limit",
+      "value": "The subscription has a redirect loop or more than 5 redirects."
+    },
+    {
+      "name": "settings_subscription_download_timeout",
+      "value": "The subscription download timed out. Try again."
+    },
+    {
+      "name": "settings_subscription_html_response",
+      "value": "The subscription returned a web page. Check the subscription URL."
     },
     {
       "name": "settings_core_subscription_service_returned_http_124",
@@ -3003,10 +3015,6 @@
     {
       "name": "settings_core_subscription_content_is_empty_125",
       "value": "Subscription content is empty"
-    },
-    {
-      "name": "settings_core_subscription_126",
-      "value": "Subscription"
     },
     {
       "name": "settings_core_network_error_127",
@@ -3391,6 +3399,34 @@
     {
       "name": "settings_continue_with_chatgpt",
       "value": "Continue with ChatGPT"
+    },
+    {
+      "name": "settings_subscription_format_invalid",
+      "value": "The subscription must contain supported node links, a Base64 node list, or a configuration with a proxies list. Some entries could not be imported."
+    },
+    {
+      "name": "settings_subscription_encrypted_unsupported",
+      "value": "Encrypted subscriptions require decryption. Import a decrypted node list."
+    },
+    {
+      "name": "settings_network_dns_unavailable",
+      "value": "DNS is unavailable for the current network. Check your connection and try again."
+    },
+    {
+      "name": "settings_configuration_read_failed",
+      "value": "Could not load the configuration. Try again."
+    },
+    {
+      "name": "settings_subscription_download_mode",
+      "value": "Subscription download"
+    },
+    {
+      "name": "settings_subscription_download_direct",
+      "value": "Direct"
+    },
+    {
+      "name": "settings_subscription_download_current",
+      "value": "Current proxy"
     }
   ]
 }

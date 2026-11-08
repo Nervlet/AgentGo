@@ -149,7 +149,7 @@ export class AgentRuntime {
       error: this.errorMessage(session) || remoteErrorMessage(session.snapshot?.lastError?.code ?? '', session.snapshot?.lastError?.message ?? ''), connectionError: this.errorMessage(session),
       accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, fastMode: session.fastMode, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
-      synchronizing: session.restoring || session.synchronizing || session.stateUncertain,
+      synchronizing: !!session.resuming || session.restoring || session.synchronizing || session.stateUncertain,
       pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
   }
   private stalePending(pending: PendingAgentRun): boolean {
@@ -289,16 +289,19 @@ export class AgentRuntime {
         const hello = await rpc.request('hello', { protocolVersion: 3 }, 5000);
         if (hello.protocolVersion !== 3) throw new Error(localized($r('app.string.agent_incompatible_remote_protocol_151')));
         if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-        // A live socket does not settle an earlier event gap. Retry that read on explicit entry/foreground only.
-        if (session.stateUncertain) await this.synchronize(session);
+        // A healthy socket can still hold a stale tail when the final event was missed.
+        // Explicit entry/foreground reads the current snapshot without submitting or resuming a run.
+        await this.refreshStatus(session.taskId);
       } catch (error) {
         if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         session.connected = false;
         await this.connect(task, host);
       }
     });
-    session.resuming = operation;
-    operation.finally(() => { if (session.resuming === operation) session.resuming = undefined; }).catch(() => {});
+    session.resuming = operation; this.publish(session);
+    operation.finally(() => {
+      if (session.resuming === operation) { session.resuming = undefined; this.publish(session); }
+    }).catch(() => {});
     return operation;
   }
   /** Saving a configured credential resumes only the task's waiting authentication, including later bootstrap channels. */
@@ -958,6 +961,13 @@ export class AgentRuntime {
         throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
       if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
       record = this.cache.get(taskId);
+      if (recovery && !record.control) {
+        await this.synchronize(session);
+        if (session.generation !== generation || session.rpc !== rpc || !session.connected || session.stateUncertain)
+          throw new Error(localized($r('app.string.agent_connection_changed_reconnect_to_confirm_workspace_state_219')));
+        if (!session.snapshot || !['failed', 'interrupted'].includes(session.snapshot.status))
+          throw new Error(localized($r('app.string.agent_no_interrupted_task_is_available_to_continue_189')));
+      }
       const accounts = await AgentAccountRuntime.store().list();
       const selectedId = session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
       const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);

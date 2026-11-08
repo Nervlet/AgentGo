@@ -18,15 +18,15 @@ Remote is an owner-only Unix-socket service reached through an SSH exec channel 
 
 ## Runtime and installation
 
-The runtime is source ESM, so the release entry point is packages/remote/src/cli.mjs; there is no dist build. Release layout: bin/node, bin/mihomo, packages/remote/ and plugins/, including their production dependencies. The exact Node release and supported darwin-arm64 / linux-x64 / linux-arm64 targets (Linux requires glibc) are pinned in ../../scripts/prepare-agent-runtime.mjs. Development and plugin tests require Node 22.21+; packaging requires npm 11+.
+The runtime is source ESM, so the release entry point is packages/remote/src/cli.mjs; there is no dist build. Release layout: bin/node, bin/mihomo, bin/agentgo-subscription, packages/remote/ and plugins/, including their production dependencies. The exact Node release and supported darwin-arm64 / linux-x64 / linux-arm64 targets (Linux requires glibc) are pinned in ../../scripts/prepare-agent-runtime.mjs. Development and plugin tests require Node 22.21+; packaging requires npm 11+ and Go 1.26+ on PATH (or set GO to its executable).
 
 Runtime archives are built outside the HAP in `.agent-runtime-cache/releases/`. The signed App embeds only a format-2 manifest pinning version, content-addressed release tag, archive size and SHA-256. All versions live in the separate public `Nervlet/AgentGo-runtime` GitHub repository; numbered stable App versions additionally use the public CNB mirror at `Nervlet.AgentGo/remote-runtime`. Dev never uses CNB. Runtime releases are immutable and remain available independently of the rolling Dev HAP release.
 
 Bootstrap first downloads on the authenticated SSH host using system HTTPS tools, without relying on Node or the proxy being installed. A definite source-download failure falls back to the phone's bounded disk cache and chunked, resumable SSH upload. Phone downloads use the configured proxy, bounded HTTPS redirects and Range validation; both phone and host verify the pinned SHA-256. Installation retains its atomic publication and idle-only daemon switch. A missing network source never substitutes a newer incompatible runtime. CNB capacity cleanup removes only old owned stable mirrors after verifying the immutable GitHub backup, never installed server trees or session data.
 
-Both Pi dependencies are exactly pinned to 1.4.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.4.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
+Both Pi dependencies are exactly pinned to 1.5.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.5.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
 
-- https://github.com/earendil-works/pi/tree/v1.4.0/packages/coding-agent
+- https://github.com/earendil-works/pi/tree/v1.5.0/packages/coding-agent
 - https://pi.dev/docs/latest/sdk
 - https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 
@@ -102,3 +102,5 @@ The remote suite includes the real Unix-socket daemon test and installed-SDK gat
 The installed-SDK release gate is tests/pi-sdk.test.mjs. It verifies real factory registration, coding tools and the credential privacy hook without issuing a model generation request. Both release gates (SDK and Unix socket) remain required; the core suite passing does not substitute for them.
 
 The process integration test ../../tests/agent/remote-e2e.test.mjs starts the real CLI bridge, detached daemon, per-run worker and Pi SDK against a controlled localhost OpenAI-compatible SSE fixture. It verifies a real file write while the first bridge is disconnected, resumes the same run, then executes edit, bash and read without any approval request. The fixture returns a synthetic Key in the assistant output; neither the final snapshot nor any stored file contains that Key. No external provider generation or paid model request was performed.
+
+Network proxy subscriptions accept YAML/JSON with a `proxies` list, plain node URI lists, and standard or URL-safe Base64 URI lists (with or without padding). The phone and remote helper use the same pinned Mihomo converter in `plugins/packages/network-proxy/native/`. Every input node must convert successfully; a failed import preserves the saved configuration and running proxy. Imported rules, groups, and external providers are not applied. Encrypted subscriptions require decryption before import; existing node-type and local-file/plugin restrictions still apply.

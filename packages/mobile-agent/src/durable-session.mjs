@@ -1,22 +1,20 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { Harness, GenerationTask, LiveDoc, createRegistry, defineExtension, defineTool, defineTask, defineDoc, watchEvents } from '@earendil-works/pi-durable';
+import { Harness, GenerationTask, LiveDoc, createRegistry, defineExtension, defineTool, defineTask, defineDoc } from '@earendil-works/pi-durable';
 import { createCodemode, codemodeDefinition } from './codemode.mjs';
 import manifest from '../../application/capabilities.json' with { type: 'json' };
 import { activeConversation, replaceLatestInput } from './durable-branch.mjs';
 import { createDurableReader } from './durable-view.mjs';
-import { imageRefs } from './durable-projection.mjs';
+import { createDurableEvents } from './durable-events.mjs';
 import { recoveryRequestId } from './durable-requests.mjs';
 
 const policies = new Map(manifest.capabilities.map(tool => [tool.name, tool]));
 const ScriptState = defineDoc({ checkpointWhen: () => false, kind: 'agentgo.codemode', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf', initial: () => ({ values: {} }) });
-const textResult = text => ({ content: [{ type: 'text', text }] });
 
 /** One durable owner for a phone conversation. UI and HTTP transports are injected by the host. */
 export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, replacement, retire = async () => {}, report = () => {} }) {
   const registry = createRegistry();
   let root, stream, closing;
   const listeners = new Set();
-  let toolOutputs = new Map();
   const state = { messages: [], tools: [] };
   let publication = Promise.resolve();
   const emit = async value => { for (const listener of listeners) await listener(value); };
@@ -95,44 +93,24 @@ export async function openDurableSession({ storage, models, selection, instructi
     if (replacement) root = await replaceLatestInput(harness, root, { ...replacement, agent: { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools } });
     const reader = createDurableReader(harness, root, storage, cache);
     state.messages = [...(await root.context(context)).messages];
-    stream = await watchEvents(harness, root.id, context);
-    toolOutputs = new Map(stream.snapshot.tools.map(tool => [tool.callId, tool.output ?? '']));
-    stream.start(async events => {
-      publication = (async () => {
-        for (const value of events) {
-          if (value.type === 'message_start') await emit({ type: 'message_start', message: value.message });
-          if (value.type === 'message_update') for (const change of value.changes) {
-            if (change.type === 'text_delta' || change.type === 'thinking_delta') await emit({ type: 'message_update', assistantMessageEvent: change });
-            else if (change.type === 'message') await emit({ type: 'message_replace', message: change.message });
-          }
-          if (value.type === 'message_end') {
-            state.messages = [...(await root.context(context)).messages];
-            for (const message of value.entry.model ?? []) await emit({ type: 'message_end', message });
-          }
-          if (value.type === 'tool_execution_start') await emit(value);
-          if (value.type === 'tool_execution_update' && value.output) {
-            const update = value.output;
-            const output = 'set' in update ? update.set : (toolOutputs.get(value.toolCallId) ?? '').slice(update.trimStart ?? 0) + (update.append ?? '');
-            toolOutputs.set(value.toolCallId, output);
-            await emit({ ...value, partialResult: textResult(output) });
-          }
-          if (value.type === 'tool_execution_end') {
-            toolOutputs.delete(value.toolCallId);
-            state.messages = [...(await root.context(context)).messages];
-            const result = value.entry?.model?.find(message => message.role === 'toolResult');
-            const index=value.entry?.model?.indexOf(result);
-            await emit({ ...value, result: result ?? textResult('Tool execution was interrupted.'), isError: !result || !!result.isError,
-              content:imageRefs(result?.content,value.entry?.id,index,result?.toolCallId) });
-          }
-          if (value.type === 'snapshot') {
-            toolOutputs = new Map(value.tools.map(tool => [tool.callId, tool.output ?? '']));
-            state.messages = [...(await root.context(context)).messages];
-            await emit({ type: 'state_snapshot', value });
-          }
-        }
-      })();
+    stream = await root.watch(context);
+    const publish = createDurableEvents(root, stream.value, emit, context);
+    const startWatching = () => stream.start(async change => {
+      if (change.kind === 'failed') throw change.error;
+      publication = publish(change.value);
       await publication;
     });
+    startWatching();
+    // A watch folds pending changes while the UI is busy. Drain a fresh view before
+    // returning settlement, so stopping the watch cannot drop the final tool/result.
+    const flush = async () => {
+      await stream.stop();
+      await publication;
+      stream = await root.watch(context);
+      publication = publish(stream.value);
+      await publication;
+      startWatching();
+    };
     return { state, harness, root, reader,
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       async submit(requestId, prompt, admitted = async () => {}) {
@@ -142,7 +120,7 @@ export async function openDurableSession({ storage, models, selection, instructi
         const settled = await submitted.wait(context);
         await reader.track(requestId);
         state.messages = [...(await root.context(context)).messages];
-        await publication;
+        await flush();
         return settled;
       },
       async recover(requestId, mode, revision, admitted = async () => {}) {
@@ -166,14 +144,14 @@ export async function openDurableSession({ storage, models, selection, instructi
           const entry = await tx.appendEntry(root.id, { kind: 'agentgo.recovery', data: { mode, revision } });
           const submission = await tx.createSubmission({ conversationId: root.id, requestId: recoveryRequestId(requestId), type: 'input', status: 'placed', entry: entry.id });
           id = submission.id;
-          live.run = { taskId: await tx.createTask(GenerationTask, {}, { ownership: { kind: 'conversation' }, conversationId: root.id }), inputs: [id] };
+          live.run = { taskId: await tx.createTask(GenerationTask, {}, { ownership: { kind: 'conversation' }, conversationId: root.id }), inputs: [id], turns: 0 };
         }, context);
         await reader.track(requestId);
         await admitted();
         const settled = await (await harness.submission(id, context)).wait(context);
         await reader.track(requestId);
         state.messages = [...(await root.context(context)).messages];
-        await publication;
+        await flush();
         return settled;
       },
       close() {

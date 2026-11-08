@@ -27,12 +27,15 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unsafe"
 
 	"github.com/metacubex/mihomo/adapter"
+	subscription "github.com/metacubex/mihomo/component/agentgosubscription"
 	"github.com/metacubex/mihomo/component/ca"
+	MR "github.com/metacubex/mihomo/component/resolver"
 	MC "github.com/metacubex/mihomo/constant"
 	ML "github.com/metacubex/mihomo/log"
 	"go.yaml.in/yaml/v3"
@@ -43,12 +46,67 @@ const maxSubscription = 512 * 1024
 
 var platformTarget = ""
 
+// Address lookups use DNS servers obtained by ArkTS from the active OHOS network.
+// Go's pure resolver avoids Linux libc resolver assumptions in the OHOS process.
+// Keep upstream DNS-record handling (for example ECH).
+var activeDNS atomic.Pointer[net.Resolver]
+
+func systemLookup(ctx context.Context, network, host string) ([]netip.Addr, error) {
+	r := activeDNS.Load()
+	if r == nil {
+		return nil, errors.New("AGENTGO_PROXY_DNS_UNAVAILABLE")
+	}
+	return r.LookupNetIP(ctx, network, host)
+}
+func networkResolver(addresses []string) (*net.Resolver, error) {
+	if len(addresses) == 0 || len(addresses) > 16 {
+		return nil, errors.New("AGENTGO_PROXY_DNS_UNAVAILABLE")
+	}
+	servers := make([]string, 0, len(addresses))
+	for _, address := range addresses {
+		ip, err := netip.ParseAddr(address)
+		if err != nil || ip.IsUnspecified() || ip.IsMulticast() {
+			return nil, errors.New("AGENTGO_PROXY_DNS_UNAVAILABLE")
+		}
+		servers = append(servers, net.JoinHostPort(ip.String(), "53"))
+	}
+	return resolverForServers(servers), nil
+}
+func resolverForServers(servers []string) *net.Resolver {
+	var next atomic.Uint64
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		address := servers[(next.Add(1)-1)%uint64(len(servers))]
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}}
+}
+
+type systemAddressResolver struct {
+	MR.Resolver
+	lookup func(context.Context, string, string) ([]netip.Addr, error)
+}
+
+func (r *systemAddressResolver) LookupIP(ctx context.Context, host string) ([]netip.Addr, error) {
+	return r.lookup(ctx, "ip", host)
+}
+func (r *systemAddressResolver) LookupIPv4(ctx context.Context, host string) ([]netip.Addr, error) {
+	return r.lookup(ctx, "ip4", host)
+}
+func (r *systemAddressResolver) LookupIPv6(ctx context.Context, host string) ([]netip.Addr, error) {
+	return r.lookup(ctx, "ip6", host)
+}
+func init() {
+	if platformTarget == "ohos" {
+		MR.SystemResolver = &systemAddressResolver{Resolver: MR.SystemResolver, lookup: systemLookup}
+	}
+}
+
 type startConfig struct {
-	HomeDir             string `json:"homeDir"`
-	CADirectory         string `json:"caDirectory"`
-	SubscriptionContent string `json:"subscriptionContent"`
-	Mode                string `json:"mode"`
-	SelectedNode        string `json:"selectedNode"`
+	DNSServers          []string `json:"dnsServers"`
+	HomeDir             string   `json:"homeDir"`
+	CADirectory         string   `json:"caDirectory"`
+	SubscriptionContent string   `json:"subscriptionContent"`
+	Mode                string   `json:"mode"`
+	SelectedNode        string   `json:"selectedNode"`
 }
 
 // The ArkTS caller obtains this path from certificateManager.getCertificateStorePath.
@@ -146,7 +204,7 @@ var runtimeProxy = &manager{connections: make(map[net.Conn]bool)}
 var domesticDomains = []string{"cn", "aliyuncs.com", "aliyun.com", "volces.com", "volcengine.com", "deepseek.com", "moonshot.ai", "moonshot.cn", "bigmodel.cn", "minimaxi.com", "minimax.io", "baidu.com", "bcebos.com", "tencent.com", "myqcloud.com", "qq.com", "huaweicloud.com", "huawei.com", "gitee.com", "npmmirror.com"}
 
 func textSafe(value string) bool {
-	return value != "" && len([]rune(value)) <= 160 && !strings.ContainsFunc(value, unicode.IsControl)
+	return value != "" && len([]rune(value)) <= 160 && !strings.ContainsFunc(value, func(r rune) bool { return r != '\t' && unicode.IsControl(r) })
 }
 func validateFields(value any, depth int) bool {
 	if depth > 32 {
@@ -184,10 +242,14 @@ func parseNodes(content string) (*nodeSet, error) {
 	if len(content) == 0 || len(content) > maxSubscription {
 		return nil, errors.New("AGENTGO_PROXY_CONFIG_CONTENT")
 	}
+	normalized, err := subscription.Normalize(content)
+	if err != nil {
+		return nil, err
+	}
 	var document struct {
 		Proxies []map[string]any `yaml:"proxies"`
 	}
-	if yaml.Unmarshal([]byte(content), &document) != nil || len(document.Proxies) == 0 || len(document.Proxies) > 1000 {
+	if yaml.Unmarshal([]byte(normalized), &document) != nil || len(document.Proxies) == 0 || len(document.Proxies) > 1000 {
 		return nil, errors.New("AGENTGO_PROXY_NODE_COUNT")
 	}
 	set := &nodeSet{nodes: make(map[string]MC.Proxy), info: []nodeInfo{}}
@@ -259,6 +321,14 @@ func (m *manager) start(raw string) (snapshot, error) {
 	if err != nil {
 		return snapshot{}, err
 	}
+	var nextDNS *net.Resolver
+	if platformTarget == "ohos" {
+		nextDNS, err = networkResolver(cfg.DNSServers)
+		if err != nil {
+			set.close()
+			return snapshot{}, err
+		}
+	}
 	selected := cfg.SelectedNode
 	if selected == "" || set.nodes[selected] == nil {
 		selected = set.info[0].Name
@@ -289,6 +359,9 @@ func (m *manager) start(raw string) (snapshot, error) {
 		m.server = &http.Server{Handler: http.HandlerFunc(m.serveHTTP), ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 * 1024, ErrorLog: log.New(io.Discard, "", 0)}
 		server := m.server
 		go func() { _ = server.Serve(listener) }()
+	}
+	if nextDNS != nil {
+		activeDNS.Store(nextDNS)
 	}
 	previous := m.set
 	m.set = set
@@ -550,6 +623,12 @@ func dispatch(operation, first, second string) (result string) {
 	var value any
 	var err error
 	switch operation {
+	case "normalize":
+		normalized, normalizeError := subscription.Normalize(first)
+		if normalizeError != nil {
+			return "__ERROR__:" + normalizeError.Error()
+		}
+		return normalized
 	case "start":
 		value, err = runtimeProxy.start(first)
 	case "stop":

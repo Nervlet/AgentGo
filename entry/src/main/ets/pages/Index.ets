@@ -1391,32 +1391,11 @@ struct Index {
     finally { this.forkBusy = false; }
   }
 
-  private async retryLastMessage(): Promise<void> {
-    const task = this.task(); if (!task || task.forkDraft || this.forkBusy) return;
-    this.forkBusy = true;
-    const generation = this.restoreGeneration;
-    try {
-      this.rememberRecentTask(task);
-      const failed = this.agentView.snapshot?.status === 'failed';
-      if (failed) {
-        // A terminal failed run has no resumable model request. Retry means a fresh run with the last user prompt.
-        const lastUser = [...task.messages].reverse().find((message) => message.role === 'user' && message.text.trim().length > 0);
-        if (!lastUser) throw new Error(this.localized($r('app.string.agent_this_user_message_no_longer_exists_refresh_and_try_228')));
-        const retry = copyTaskSession(task); retry.draft = lastUser.text; retry.attachments = [];
-        await ApplicationRuntime.sessions().submit(retry, '', false, () => this.restoreGeneration === generation);
-        return;
-      }
-      await ApplicationRuntime.sessions().retry(task.id, '', () => this.restoreGeneration === generation);
-    }
-    catch (error) { this.toast((error as Error).message); }
-    finally { this.forkBusy = false; }
-  }
   private async continueAgent(): Promise<void> {
     const task = this.task(); if (!task || task.forkDraft || this.forkBusy || this.agentView.busy) return;
     this.forkBusy = true;
     const generation = this.restoreGeneration;
     try { this.rememberRecentTask(task); await ApplicationRuntime.sessions().continueSession(task.id, '', () => this.restoreGeneration === generation); }
-    catch (error) { this.toast((error as Error).message); }
     finally { this.forkBusy = false; }
   }
 
@@ -2056,8 +2035,9 @@ struct Index {
             agentStatus: this.agentView.status, agentError: this.agentView.connectionError ?? '',
             feedbackConnectionId: this.connectionFeedbackId(), feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
             onFeedback: (target: FeedbackTarget) => { this.reportAgentError(target); },
-            agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy,
-            agentRunning: this.agentView.busy || this.agentView.pendingOperation === true || !!this.agentView.snapshot?.activeRunId,
+            agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy || this.agentView.synchronizing === true,
+            agentStatePending: !this.agentView.connected || this.agentView.synchronizing === true,
+            agentRunning: this.agentView.snapshot?.status === 'running' && !!this.agentView.snapshot?.activeRunId,
             capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },
             onCancelQueued: (requestId: string) => { this.cancelQueuedAgent(requestId); },
@@ -2065,7 +2045,7 @@ struct Index {
             interrupted: this.agentView.snapshot?.status === 'interrupted',
             failedRun: this.agentView.snapshot?.status === 'failed',
             recoveryBlocked: this.agentView.snapshot?.lastError?.code === 'RECOVERY_CONFLICT',
-            onEdit: (messageId: string) => { this.forkAgent(messageId, true); }, onContinue: () => { this.continueAgent(); }, onRetry: () => { this.retryLastMessage(); },
+            onEdit: (messageId: string) => { this.forkAgent(messageId, true); }, onContinue: () => this.continueAgent(),
             onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
             accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel, selectedFastMode: this.agentView.fastMode ?? false,
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,

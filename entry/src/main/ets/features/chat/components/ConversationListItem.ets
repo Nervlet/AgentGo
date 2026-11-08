@@ -29,9 +29,7 @@ export struct ConversationListItem {
   @Prop editEnabled: boolean = false;
   @Prop recovery: boolean = false;
   @Prop recoveryEnabled: boolean = false;
-  @Prop retryEnabled: boolean = false;
   onContinue: () => void = () => {};
-  onRetry: () => void = () => {};
   onEdit: () => void = () => {};
   onFork: () => void = () => {};
   onFeedback: (target: FeedbackTarget) => void = () => {};
@@ -63,8 +61,7 @@ export struct ConversationListItem {
         }.width('100%').padding({ top: 2 })
       } else if (this.row.kind === 'replyActions') {
         ConversationReplyActions({ message: this.row.message, recovery: this.recovery,
-          recoveryEnabled: this.recoveryEnabled, retryEnabled: this.retryEnabled,
-          onContinue: this.onContinue, onRetry: this.onRetry })
+          recoveryEnabled: this.recoveryEnabled, onContinue: this.onContinue })
       } else if (this.row.kind === 'process') {
         ConversationProcess({ message: this.row.message, onToggle: () => this.onToggleProcess() })
       } else if (this.row.kind === 'changedFiles') {

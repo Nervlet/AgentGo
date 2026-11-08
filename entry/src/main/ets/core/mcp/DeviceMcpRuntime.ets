@@ -55,7 +55,17 @@ export class DeviceMcpRuntime {
   }
   /** Explicit authenticated native preview; intentionally absent from ApplicationIntegrations and MCP tools. */
   static async savedSecrets(targetId: string, id: string, revision: string): Promise<DeviceMcpSecrets> {
-    if (!CredentialRuntime.vault().isUnlocked()) throw new Error(localized($r('app.string.settings_core_complete_identity_verification_first_48')));
+    return DeviceMcpRuntime.readSavedValues(targetId, id, revision, true);
+  }
+  /** Configuration preview; credential tokens remain confined to the authenticated path. */
+  static async savedEnvironment(targetId: string, id: string, revision: string): Promise<string> {
+    if (targetId === 'local') return '';
+    const value = await DeviceMcpRuntime.readSavedValues(targetId, id, revision, false);
+    try { return value.environmentJson; }
+    finally { value.token = ''; value.environmentJson = ''; }
+  }
+  private static async readSavedValues(targetId: string, id: string, revision: string, requireUnlock: boolean): Promise<DeviceMcpSecrets> {
+    if (requireUnlock && !CredentialRuntime.vault().isUnlocked()) throw new Error(localized($r('app.string.settings_core_complete_identity_verification_first_48')));
     let value: DeviceMcpSecrets;
     if (targetId === 'local') value = { token: await McpService.manager().savedToken(id, revision), environmentJson: '' };
     else {
@@ -67,7 +77,7 @@ export class DeviceMcpRuntime {
         if (!result.mcpSecrets || typeof value.token !== 'string' || typeof value.environmentJson !== 'string') throw new Error(localized($r('app.string.settings_core_the_remote_machine_returned_no_valid_saved_configuration_50')));
       } catch (error) { value.token = ''; value.environmentJson = ''; throw error as Error; }
     }
-    if (!CredentialRuntime.vault().isUnlocked()) { value.token = ''; value.environmentJson = ''; throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_25'))); }
+    if (requireUnlock && !CredentialRuntime.vault().isUnlocked()) { value.token = ''; value.environmentJson = ''; throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_25'))); }
     return value;
   }
   static async save(targetId: string, draft: DeviceMcpDraft): Promise<DeviceMcpServer> {

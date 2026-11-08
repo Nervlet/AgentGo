@@ -8,10 +8,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
+import { prepareSubscriptionParser } from './prepare-subscription-parser.mjs';
 import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
-export const VERSION = '0.1.33';
+export const VERSION = '0.1.35';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -147,7 +148,7 @@ export async function prepareTargetDependencies(directory, platform, lock) {
       if (name !== wanted) await remove(relative);
     }
     if (name === '@earendil-works/pi-tui') {
-      if (entry.version !== '1.4.0') throw Error('Pi TUI native pruning recipe needs review');
+      if (entry.version !== '1.5.0') throw Error('Pi TUI native pruning recipe needs review');
       // The reviewed loader branches on process.platform/arch before constructing these paths.
       for (const candidate of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) {
         if (candidate !== platform) await remove(relative + '/native/' + candidate.split('-')[0] + '/prebuilds/' + candidate);
@@ -282,6 +283,8 @@ export async function runtimeSourceDigest(remoteDirectory = path.join(repo,'pack
   const plugins=path.resolve(remoteDirectory,'../../plugins');
   try { await fs.access(plugins);await walk(plugins,'plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
   await include('prepare-agent-runtime.mjs',builderPath);
+  await include('prepare-subscription-parser.mjs',path.join(repo,'scripts/prepare-subscription-parser.mjs'));
+  await include('mihomo-native-lock.json',path.join(repo,'scripts/mihomo-native-lock.json'));
   await include('prepare-mihomo-runtime.mjs',path.join(repo,'scripts/prepare-mihomo-runtime.mjs'));
   await include('runtime-distribution.mjs',path.join(repo,'scripts/runtime-distribution.mjs'));
   return hash.digest('hex');
@@ -373,6 +376,10 @@ export async function prepare(options) {
       const nodeInfo=await fs.lstat(nodePath);
       if(!nodeInfo.isFile() || binaryPlatform(await fs.readFile(nodePath))!==platform) throw Error('Node runtime architecture mismatch: '+platform);
       await fs.rename(path.join(bundle,'LICENSE'),path.join(bundle,'bin/NODE_LICENSE'));
+      const subscriptionParser=await prepareSubscriptionParser(platform,{offline:options.offline});
+      if(binaryPlatform(await fs.readFile(subscriptionParser.executable))!==platform) throw Error('Subscription parser architecture mismatch: '+platform);
+      await fs.copyFile(subscriptionParser.executable,path.join(bundle,'bin/agentgo-subscription'));
+      await fs.chmod(path.join(bundle,'bin/agentgo-subscription'),0o700);
       const mihomo=await prepareMihomoRuntime(platform,{offline:options.offline});
       await fs.copyFile(mihomo.executable,path.join(bundle,'bin/mihomo'));
       await fs.chmod(path.join(bundle,'bin/mihomo'),0o700);

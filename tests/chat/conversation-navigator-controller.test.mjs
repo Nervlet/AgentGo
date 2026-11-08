@@ -153,7 +153,7 @@ function harness(localeState) {
     for (const [id, callback] of pending) if (timers.delete(id)) callback(layout);
   }
   function open(next = task()) {
-    pane.task = next; pane.onTaskChanged(); syncRail();
+    pane.task = next; pane.agentRunning = next.status === 'running'; pane.onTaskChanged(); syncRail();
     return next;
   }
   function measure() {
@@ -925,7 +925,7 @@ test('chat offers only the selected model reasoning levels without changing scro
  pane.selectedThinkingLevel='high';assert.match(pane.composerModelLabel(),/high$/);
  pane.chooseThinkingLevel('medium');assert.equal(choices.length,1);
  pane.agentBusy=true;pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.agentBusy=false;
- pane.task.status='running';pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.task.status='idle';
+ pane.task.status='running'; pane.agentRunning=true;pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.task.status='idle';
  pane.selectedAccountId='b';pane.selectedModelId='Ling-2.6-1T';
  assert.deepEqual(Array.from(pane.thinkingOptions()),['off']);assert.equal(pane.composerModelLabel(),'Ling-2.6-1T');
  assert.deepEqual(h.calls.scroll,[]);
@@ -1282,7 +1282,7 @@ test('large type and narrow panels grow long model rows while bounding list heig
 });
 
 test('running composer queues follow-ups, preserves stop, and blocks IME or compaction', () => {
-  const h=harness(); h.open(); const p=h.pane; p.task.draft='Steering'; p.task.status='running'; p.agentConnected=true;
+  const h=harness(); h.open(); const p=h.pane; p.task.draft='Steering'; p.task.status='running'; p.agentRunning=true; p.agentConnected=true;
   p.accounts=[{id:'a',provider:'deepseek'}]; const calls=[]; p.onEnqueue=mode=>calls.push(mode); p.onSend=()=>calls.push('send');
   assert.equal(p.canSend(),false);
   p.capabilities=['runs.queue']; assert.equal(p.canSend(),true); p.send();
@@ -1298,7 +1298,7 @@ test('send, continue and stop tap once; only a run watched in the visible pane r
   assert.deepEqual(h.calls.haptics, ['tap']);
   p.task.draft = ''; p.send(); assert.deepEqual(h.calls.haptics, ['tap'], 'an empty draft is not sent');
   p.stopRun(); assert.equal(stops, 1); assert.deepEqual(h.calls.haptics, ['tap', 'tap']);
-  let continues = 0; p.onContinue = () => { continues++; }; p.interrupted = true;
+  let continues = 0; p.onContinue = async () => { continues++; }; p.interrupted = true; p.capabilities = ['runs.recover'];
   p.primarySend(); assert.equal(continues, 1); assert.deepEqual(h.calls.haptics, ['tap', 'tap', 'tap']); p.interrupted = false;
   const live = (id, runId) => ({ ...task(id, 1), status: 'running', agentRunId: runId });
   const settled = (source, status, extra = {}) => ({ ...source, status: status === 'completed' ? 'completed' : 'idle', agentRunId: undefined,
@@ -1330,7 +1330,7 @@ test('restoring failed queued input preserves the current draft and never sends 
 test('historical user fork capability is gated by connection and settled run', () => {
   const h=harness();h.open();const p=h.pane;p.capabilities=['session.fork'];p.agentConnected=true;
   assert.equal(p.canFork({role:'user'}),true);assert.equal(p.canFork({role:'assistant'}),false);
-  p.task.status='running';assert.equal(p.canFork({role:'user'}),false);
+  p.task.status='running'; p.agentRunning=true;assert.equal(p.canFork({role:'user'}),false);
 });
 
 
@@ -1367,12 +1367,12 @@ test('context and queued send controls retain 44vp hit targets in narrow and lar
   const h=harness(); h.open(); const p=h.pane; p.capabilities=['session.usage','runs.queue'];
   p.accounts=[{id:'a',provider:'deepseek'}]; p.activeModelName=()=> 'DeepSeek V4 Flash';
   for(const status of ['idle','running']) for(const fontSize of [14,20]) for(const width of [280,320,390,500,800]) {
-    p.task.status=status; p.appearance.fontSize=fontSize; p.historyWidth=width;
+    p.task.status=status; p.agentRunning=status==='running'; p.appearance.fontSize=fontSize; p.historyWidth=width;
     const actions=44*4+(p.queueControls()?44:0);
     assert.ok(p.modelPillWidth()>=44); assert.ok(p.modelPillWidth()+actions+16<=width,
       status+' '+fontSize+' '+width+' must keep controls separate');
   }
-  p.task.status='running'; p.task.draft='edit'; p.agentConnected=true;
+  p.task.status='running'; p.agentRunning=true; p.task.draft='edit'; p.agentConnected=true;
   p.task.forkDraft={messageId:'first-user-1',sourceLabel:'Source',originalDraft:''};
   assert.equal(p.queueControls(),false); assert.equal(p.canSend(),false,'preview may never enqueue into the source run');
 });
@@ -1803,7 +1803,7 @@ test('latest-input editing and continuation follow the current tail and executio
  pane.task = task('edit', 2); pane.history = { revision: '4', total: 4 }; pane.agentConnected = true; pane.capabilities = ['session.edit'];
  const first = { ...pane.task.messages[0], piEntryId: '1' }, last = { ...pane.task.messages[2], piEntryId: '3' };
  assert.equal(pane.canEdit(first), false); assert.equal(pane.canEdit(last), true);
- pane.task.status = 'running'; assert.equal(pane.canEdit(last), false); pane.task.status = 'idle';
+ pane.task.status = 'running'; pane.agentRunning = true; assert.equal(pane.canEdit(last), false); pane.task.status = 'idle'; pane.agentRunning = false;
  pane.interrupted = true; assert.equal(pane.showContinue(), true);
  pane.task.forkDraft = { editing: true, messageId: last.id, entryId: '3' };
  assert.equal(pane.showContinue(), false); assert.match(pane.placeholder(), /重新发送/); pane.task.forkDraft = undefined;
@@ -1876,4 +1876,56 @@ test('language changes invalidate localized fallback navigation labels while kee
   assert.equal(h.pane.anchors[0].id, before[0].id);
   assert.equal(h.pane.anchors[0].messageId, before[0].messageId);
   assert.equal(source.draft, 'keep');
+});
+
+for (const status of ['failed', 'interrupted']) test(`${status} reply and composer use guarded continuation with persistent inline errors`, async () => {
+ const h = harness(), pane = h.pane; h.open(task('recovery', 1)); h.flush();
+ pane.agentConnected = true; pane.capabilities = ['runs.recover']; pane.failedRun = status === 'failed'; pane.interrupted = status === 'interrupted';
+ let count = 0, reject; pane.onContinue = () => { count++; return new Promise((_resolve, fail) => { reject = fail; }); };
+ assert.equal(pane.primaryContinue(), true); assert.equal(pane.primaryCanSend(), true);
+ const pending = pane.continueExecution(); await pane.continueExecution(); pane.primarySend();
+ assert.equal(count, 1); reject(Error('Recovery unavailable')); await pending;
+ assert.equal(pane.recoveryError, 'Recovery unavailable'); assert.equal(pane.recovering, false);
+ pane.historyWidth = 400; pane.onTaskChanged(); assert.equal(pane.recoveryError, 'Recovery unavailable');
+ pane.task.draft = 'keep draft'; pane.task.attachments = [{ id: 'picture', name: 'photo.png' }];
+ assert.equal(pane.primaryContinue(), false); pane.onContinue = async () => { count++; };
+ await pane.continueExecution(); assert.equal(count, 2); assert.equal(pane.recoveryError, '');
+ assert.equal(pane.task.draft, 'keep draft'); assert.equal(pane.task.attachments.length, 1);
+ for (const key of ['agentBusy', 'contextChanging', 'recoveryBlocked']) { pane[key] = true; await pane.continueExecution(); assert.equal(count, 2); pane[key] = false; }
+ pane.capabilities = []; await pane.continueExecution(); assert.equal(count, 2);
+ pane.capabilities = ['runs.recover']; pane.history = { after: 'older', total: 3, revision: '1' }; await pane.continueExecution(); assert.equal(count, 2);
+ pane.history = undefined; pane.agentConnected = false; await pane.continueExecution(); assert.equal(count, 2);
+});
+
+test('cached final answers remain visible during connection and status refresh instead of becoming live process output', () => {
+  const h=harness(), p=h.pane;
+  const source=task('cached-final',1);
+  source.messages[1].content=[{type:'toolCall',toolCallId:'tool',toolName:'read',status:'completed'},
+    {type:'text',text:'The saved final answer'}];
+  source.messages[1].text='The saved final answer';
+  p.agentConnected=false; p.agentBusy=true; p.agentStatePending=true;
+  h.open(source);
+  assert.equal(p.running(),false);
+  assert.ok(p.displayedMessages.some(m=>m.kind==='message'&&m.text==='The saved final answer'));
+  assert.equal(p.displayedMessages.some(m=>m.kind==='process'&&m.running),false);
+  p.task.status='running'; p.agentRunning=true; p.agentRunning=true; p.agentConnected=true;
+  p.onExecutionStateChanged();
+  assert.equal(p.running(),false,'an unconfirmed cached run is not live execution');
+  assert.ok(p.displayedMessages.some(m=>m.kind==='message'&&m.text==='The saved final answer'));
+  p.agentRunning=false; p.agentStatePending=false; p.agentBusy=false; p.onExecutionStateChanged();
+  assert.equal(p.running(),false,'persisted task status cannot override the authoritative idle state');
+  assert.ok(p.displayedMessages.some(m=>m.kind==='message'&&m.text==='The saved final answer'));
+});
+test('confirmed execution changes rebuild the tail without requiring a task message mutation', () => {
+  const h=harness(), p=h.pane, source=task('live-tail',1);
+  source.messages[1].content=[{type:'toolCall',toolCallId:'tool',toolName:'read',status:'completed'},
+    {type:'text',text:'Current output'}];
+  source.messages[1].text='Current output';
+  h.open(source); p.agentConnected=true; p.agentRunning=true; p.onExecutionStateChanged();
+  assert.equal(p.running(),true);
+  assert.equal(p.displayedMessages.some(m=>m.kind==='message'&&m.role==='assistant'),false);
+  assert.ok(p.displayedMessages.some(m=>m.kind==='process'&&m.running));
+  p.agentRunning=false; p.onExecutionStateChanged();
+  assert.ok(p.displayedMessages.some(m=>m.kind==='message'&&m.text==='Current output'));
+  assert.equal(p.displayedMessages.some(m=>m.kind==='process'&&m.running),false);
 });

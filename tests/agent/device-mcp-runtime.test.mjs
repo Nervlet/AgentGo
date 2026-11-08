@@ -46,3 +46,16 @@ test('native remote forms receive public connection fields, while tool reads and
     assert.ok(!result.includes('private-argument')); assert.ok(!result.includes('argumentsJson'));
   }
 });
+
+
+test('environment configuration can be read without revealing the dedicated MCP token or stale device data', async () => {
+  const h=mcpServiceHarness();h.vault.unlocked=false;
+  const reply={token:'dedicated-secret-token',environmentJson:'{"LOG_LEVEL":"debug"}'};
+  h.setRemoteRequest(async()=>({mcpSecrets:reply}));
+  assert.equal(await h.device.savedEnvironment('ssh-1','server','r1'),'{"LOG_LEVEL":"debug"}');
+  assert.deepEqual(reply,{token:'',environmentJson:''});
+  await assert.rejects(h.device.savedSecrets('ssh-1','server','r1'),/身份验证/);
+  assert.equal(await h.device.savedEnvironment('local','server','r1'),'');
+  h.setRemoteRequest(async()=>{h.device.setHosts([{...h.hosts[0],hostname:'changed.test'}]);return{mcpSecrets:{token:'old-token',environmentJson:'old-env'}};});
+  await assert.rejects(h.device.savedEnvironment('ssh-1','server','r1'),/连接已变更/);
+});

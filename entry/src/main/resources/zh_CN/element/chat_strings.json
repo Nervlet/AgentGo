@@ -109,8 +109,8 @@
       "value": "复制失败，请重试"
     },
     {
-      "name": "chat_retry_this_turn",
-      "value": "重新执行本轮"
+      "name": "chat_continue_execution",
+      "value": "继续执行"
     },
     {
       "name": "chat_execution_failed",

@@ -109,8 +109,8 @@
       "value": "Could not copy. Try again"
     },
     {
-      "name": "chat_retry_this_turn",
-      "value": "Retry this turn"
+      "name": "chat_continue_execution",
+      "value": "Continue execution"
     },
     {
       "name": "chat_execution_failed",

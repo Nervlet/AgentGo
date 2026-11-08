@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	MR "github.com/metacubex/mihomo/component/resolver"
+	D "github.com/miekg/dns"
 	"io"
 	"net"
 	"net/http"
@@ -42,13 +44,41 @@ func TestNativeProxyAuthenticatesAndUsesMihomoOutbound(t *testing.T) {
 	}))
 	defer upstream.Close()
 	host, port, _ := net.SplitHostPort(strings.TrimPrefix(upstream.URL, "http://"))
-	content := fmt.Sprintf("proxies:\n  - name: local-test\n    type: http\n    server: %s\n    port: %s\n", host, port)
+	oldResolver := MR.SystemResolver
+	var lookups atomic.Int32
+	packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dnsServer := &D.Server{PacketConn: packet, Handler: D.HandlerFunc(func(w D.ResponseWriter, request *D.Msg) {
+		response := new(D.Msg)
+		response.SetReply(request)
+		for _, question := range request.Question {
+			if question.Name != "proxy.system.test." {
+				t.Errorf("unexpected system lookup")
+			}
+			if question.Qtype == D.TypeA {
+				lookups.Add(1)
+				response.Answer = append(response.Answer, &D.A{Hdr: D.RR_Header{Name: question.Name, Rrtype: D.TypeA, Class: D.ClassINET, Ttl: 1}, A: net.ParseIP(host)})
+			}
+		}
+		_ = w.WriteMsg(response)
+	})}
+	go func() { _ = dnsServer.ActivateAndServe() }()
+	defer dnsServer.Shutdown()
+	lookup := resolverForServers([]string{packet.LocalAddr().String()})
+	MR.SystemResolver = &systemAddressResolver{Resolver: oldResolver, lookup: lookup.LookupNetIP}
+	defer func() { MR.SystemResolver = oldResolver }()
+	content := base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf("http://%s:%s#local%%09test", "proxy.system.test", port)))
 	m := &manager{connections: make(map[net.Conn]bool)}
 	defer m.stop()
 	config, _ := json.Marshal(startConfig{SubscriptionContent: content, Mode: "global"})
 	state, err := m.start(string(config))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if state.SelectedNode != "local\ttest" {
+		t.Fatal("node name was changed")
 	}
 	endpoint := fmt.Sprintf("http://127.0.0.1:%d", state.Port)
 	proxyURL, _ := url.Parse(endpoint)
@@ -70,14 +100,15 @@ func TestNativeProxyAuthenticatesAndUsesMihomoOutbound(t *testing.T) {
 	body, _ := io.ReadAll(response.Body)
 	response.Body.Close()
 	client.CloseIdleConnections()
-	if string(body) != "through-node!" || routed.Load() != 1 {
+	if string(body) != "through-node!" || routed.Load() != 1 || lookups.Load() == 0 {
 		t.Fatalf("request did not traverse Mihomo node: %q / %d", body, routed.Load())
 	}
 	status, _ := json.Marshal(m.status())
 	if strings.Contains(string(status), state.Password) || strings.Contains(string(status), state.Username) {
 		t.Fatal("status exposes loopback credentials")
 	}
-	_, err = m.start(`{"mode":"global","subscriptionContent":"proxies: []"}`)
+	badConfig, _ := json.Marshal(startConfig{SubscriptionContent: "http://node.example:8080#valid\nssr://broken", Mode: "global"})
+	_, err = m.start(string(badConfig))
 	if err == nil || !m.status().Running {
 		t.Fatal("invalid update changed running proxy")
 	}
@@ -154,5 +185,16 @@ func TestConnectPreservesBufferedBytes(t *testing.T) {
 	body := make([]byte, 4)
 	if _, err = io.ReadFull(buffer, body); err != nil || string(body) != "ping" {
 		t.Fatal("CONNECT discarded buffered payload")
+	}
+}
+
+func TestNetworkResolverRejectsMissingOrInvalidServers(t *testing.T) {
+	for _, addresses := range [][]string{nil, {"dns.example"}, {"0.0.0.0"}, {"224.0.0.1"}, {"127.0.0.1:53"}} {
+		if _, err := networkResolver(addresses); err == nil {
+			t.Fatal("invalid network resolver accepted")
+		}
+	}
+	if r, err := networkResolver([]string{"192.0.2.53", "2001:db8::53"}); err != nil || !r.PreferGo {
+		t.Fatal("valid network DNS rejected")
 	}
 }

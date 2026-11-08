@@ -6,14 +6,14 @@ import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/SavedSecretView.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'SavedSecretView');
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
-function fixture() {
+function fixture(secret = true) {
   const timers = new Map(), result = { exports: {} }, calls = { auth: 0, reads: 0 }; let timerId = 0;
   const vault = { unlocked: false, isUnlocked() { return this.unlocked; }, async unlock() { calls.auth++; await behavior.auth(); this.unlocked = true; } };
   const behavior = { auth: async () => {}, read: async () => 'saved-private-secret' };
   runEts(compiled, { exports: result.exports,
     setInterval: callback => { const id = ++timerId; timers.set(id, callback); return id; }, clearInterval: id => timers.delete(id),
     require(name) { assert.equal(name, '../../../core/credentials/CredentialRuntime'); return { CredentialRuntime: { vault: () => vault } }; } });
-  const view = new result.exports.SavedSecretView(); view.identity = 'account|revision'; view.load = async () => { calls.reads++; return behavior.read(); }; view.aboutToAppear();
+  const view = new result.exports.SavedSecretView(); view.secret = secret; view.identity = 'account|revision'; view.load = async () => { calls.reads++; return behavior.read(); }; view.aboutToAppear();
   return { view, vault, calls, behavior, timers };
 }
 
@@ -68,4 +68,27 @@ test('empty saved values and read failures keep the reveal action retryable with
   const h = fixture(); h.behavior.read = async () => ''; await h.view.toggle(); assert.match(h.view.error, /没有可查看/);
   h.behavior.read = async () => { throw Error('plaintext private token'); }; await h.view.toggle(); assert.equal(h.view.error.includes('plaintext'), false);
   h.behavior.read = async () => 'ready'; await h.view.toggle(); assert.equal(h.view.content, 'ready'); assert.equal(h.view.error, '');
+});
+
+
+test('ordinary saved configuration loads on entry without reveal or authentication and survives vault locking', async () => {
+  const h = fixture(false); await new Promise(setImmediate);
+  assert.equal(h.calls.auth, 0); assert.equal(h.calls.reads, 1);
+  assert.equal(h.view.content, 'saved-private-secret'); assert.equal(h.timers.size, 0);
+  h.view.foreground = false; h.view.foregroundChanged();
+  assert.equal(h.view.content, 'saved-private-secret');
+  h.view.aboutToDisappear(); assert.equal(h.view.content, '');
+});
+
+test('plain configuration drops late reads on device changes and retries failures without authentication', async () => {
+  const h = fixture(false); await new Promise(setImmediate);
+  const old = deferred(); h.behavior.read = () => old.promise;
+  h.view.identity = 'old'; h.view.identityChanged(); await new Promise(setImmediate);
+  h.behavior.read = async () => { throw Error('private config'); };
+  h.view.identity = 'new'; h.view.identityChanged(); await new Promise(setImmediate);
+  old.resolve('old device configuration'); await new Promise(setImmediate);
+  assert.equal(h.view.content, ''); assert.match(h.view.error, /配置读取失败/);
+  assert.equal(h.view.error.includes('private'), false);
+  h.behavior.read = async () => 'new device configuration'; await h.view.readValue();
+  assert.equal(h.view.content, 'new device configuration'); assert.equal(h.calls.auth, 0);
 });

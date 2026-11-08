@@ -3,6 +3,9 @@ import { localized } from '../../shared/i18n/Localization';
 /** Only app-owned native codes are translated; external messages remain unchanged. */
 export function nativeProxyMessage(message: string): string {
   switch (message) {
+    case 'AGENTGO_PROXY_DNS_UNAVAILABLE': return localized($r('app.string.settings_network_dns_unavailable'));
+    case 'AGENTGO_PROXY_SUBSCRIPTION_FORMAT': return localized($r('app.string.settings_subscription_format_invalid'));
+    case 'AGENTGO_PROXY_SUBSCRIPTION_ENCRYPTED': return localized($r('app.string.settings_subscription_encrypted_unsupported'));
     case 'AGENTGO_PROXY_CORE_RESPONSE': return localized($r('app.string.settings_native_proxy_core_response'));
     case 'AGENTGO_PROXY_TASK_INCOMPLETE': return localized($r('app.string.settings_native_proxy_task_incomplete'));
     case 'AGENTGO_PROXY_INVALID_ARGUMENT': return localized($r('app.string.settings_native_proxy_invalid_argument'));

@@ -6,7 +6,7 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
+import { SubscriptionDownloadMode, NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
 import { PluginService, PluginConfigurationPatch, PluginSnapshot, PluginOperationResult, PluginOperationError } from '../../../core/application/PluginService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { SettingsRow } from './SettingsRow';
@@ -69,6 +69,7 @@ export struct BuiltinPluginsPage {
   @State @Watch('reportEditorState') private subscriptionUrl: string = '';
   @State @Watch('reportEditorState') private subscriptionContent: string = '';
   @State private source: string = 'url';
+  @State private subscriptionDownloadMode: SubscriptionDownloadMode = 'current';
   @State private mode: 'rule' | 'global' = 'rule';
   @State private selectedNode: string = '';
   @State private revision: string = '0';
@@ -265,6 +266,7 @@ export struct BuiltinPluginsPage {
     this.currentStatus = snapshot.status; this.latestSnapshot = snapshot;
   }
   private applySnapshot(snapshot: PluginSnapshot): void {
+    this.subscriptionDownloadMode = SettingsDrafts.get('proxy/download-mode/' + this.targetKey) === 'direct' ? 'direct' : 'current';
     this.applyPublic(snapshot); this.revision = snapshot.revision; this.externalChanged = false;
     this.subscriptionUrl = ''; this.subscriptionContent = '';
     this.source = snapshot.config.hasSubscriptionUrl || !snapshot.config.hasSubscriptionContent ? 'url' : 'content';
@@ -320,7 +322,9 @@ export struct BuiltinPluginsPage {
     const id = index === 0 ? 'local' : this.availableHosts()[index - 1]?.id;
     if (!id || (id === this.targetId && this.targetExists())) return;
     this.recordPageScroll(); this.keepDraft(); this.request++;
-    this.restoringDraft = true; this.targetId = id; this.targetKey = this.deviceKey(id); this.error = ''; this.notice = ''; this.progress = '';
+    this.restoringDraft = true; this.targetId = id; this.targetKey = this.deviceKey(id);
+    this.subscriptionDownloadMode = SettingsDrafts.get('proxy/download-mode/' + this.targetKey) === 'direct' ? 'direct' : 'current';
+    this.error = ''; this.notice = ''; this.progress = '';
     this.loaded = false; this.latestSnapshot = undefined;
     this.subscriptionUrl = ''; this.subscriptionContent = ''; this.externalChanged = false;
     this.currentStatus = { state: 'disabled', message: '', node: '', version: '', updatedAt: 0, nodes: [] };
@@ -378,9 +382,9 @@ export struct BuiltinPluginsPage {
       action === 'node' ? this.localized($r('app.string.settings_switching_connection_250')) : action === 'test' ? this.localized($r('app.string.settings_testing_connection_251')) : this.localized($r('app.string.settings_applying_configuration_252'));
     try {
       let result: PluginOperationResult;
-      if (action === 'save' || action === 'mode') result = await PluginService.configure('network-proxy', target, patch ?? {}, expected);
-      else if (action === 'enabled') result = await PluginService.setEnabled('network-proxy', target, patch?.enabled ?? false, expected);
-      else if (action === 'update') result = await PluginService.update('network-proxy', target, expected);
+      if (action === 'save' || action === 'mode') result = await PluginService.configure('network-proxy', target, patch ?? {}, expected, this.subscriptionDownloadMode);
+      else if (action === 'enabled') result = await PluginService.setEnabled('network-proxy', target, patch?.enabled ?? false, expected, this.subscriptionDownloadMode);
+      else if (action === 'update') result = await PluginService.update('network-proxy', target, expected, this.subscriptionDownloadMode);
       else if (action === 'node') result = await PluginService.selectNode('network-proxy', target, node, expected);
       else result = await PluginService.test('network-proxy', target, expected);
       if (!this.active || this.request !== request) return false;
@@ -572,6 +576,25 @@ export struct BuiltinPluginsPage {
         available: !this.editorStatus().busy, onSelect: (index: number): void => { this.selectTarget(index); } })
     }
   }
+  private changeSubscriptionDownloadMode(index: number): void {
+    this.subscriptionDownloadMode = index === 0 ? 'direct' : 'current';
+    SettingsDrafts.put('proxy/download-mode/' + this.targetKey, this.subscriptionDownloadMode);
+    SettingsDrafts.flush();
+  }
+  @Builder private subscriptionDownloadPicker() {
+    Row({ space: ComponentMetrics.spaceSm }) {
+      Text(this.localized($r('app.string.settings_subscription_download_mode'))).fontSize(ComponentMetrics.typeLabel)
+        .fontColor($r('app.color.text_primary')).layoutWeight(1)
+      Select([{ value: this.localized($r('app.string.settings_subscription_download_direct')) },
+        { value: this.localized($r('app.string.settings_subscription_download_current')) }])
+        .id('proxy-subscription-download-mode').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
+        .selected(this.subscriptionDownloadMode === 'direct' ? 0 : 1)
+        .value(this.subscriptionDownloadMode === 'direct' ? this.localized($r('app.string.settings_subscription_download_direct')) : this.localized($r('app.string.settings_subscription_download_current')))
+        .font({ size: ComponentMetrics.typeBody }).fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
+        .accessibilityText(this.localized($r('app.string.settings_subscription_download_mode')))
+        .enabled(this.loaded && !this.busy).onSelect((index: number): void => { this.changeSubscriptionDownloadMode(index); })
+    }.width('100%')
+  }
   @Builder private subscriptionEditor() {
     Column({ space: ComponentMetrics.spaceMd }) {
       Row() {
@@ -583,8 +606,9 @@ export struct BuiltinPluginsPage {
         this.textAction('proxy-reuse-local', this.localized($r('app.string.settings_copy_local_subscription_and_enable_276')), () => { this.reuseLocalSubscription(); }, () => this.canReuseLocalSubscription())
       }
       if (this.source === 'url') {
+        this.subscriptionDownloadPicker()
         TextInput({ text: this.subscriptionUrl, placeholder: this.localized($r('app.string.settings_paste_subscription_link_277')) }).id('proxy-subscription-url')
-          .constraintSize({ minHeight: 48 }).fontSize(ComponentMetrics.typeBody).type(InputType.Password).maxLength(4096).borderRadius(ComponentMetrics.controlRadius)
+          .constraintSize({ minHeight: 48 }).fontSize(ComponentMetrics.typeBody).type(InputType.Normal).maxLength(4096).borderRadius(ComponentMetrics.controlRadius)
           .backgroundColor($r('app.color.component_inset')).fontColor($r('app.color.text_primary'))
           .enabled(this.loaded && !this.busy).onChange((value: string) => { this.changeUrl(value); })
       } else {
@@ -656,7 +680,8 @@ export struct BuiltinPluginsPage {
         if (this.source === 'url') this.iconAction('proxy-update', 'refresh', this.localized($r('app.string.settings_update_subscription_291')), () => { this.perform('update'); }, () => this.canOperate())
         this.textAction('proxy-edit-subscription', this.localized($r('app.string.settings_change_292')), () => { this.editingSubscription = true; this.notice = ''; this.error = ''; })
       }.width('100%').constraintSize({ minHeight: 62 })
-      SavedSecretView({ viewId: 'proxy-saved-subscription', label: this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274')),
+      if (this.source === 'url') this.subscriptionDownloadPicker()
+      SavedSecretView({ viewId: 'proxy-saved-subscription', secret: false, label: this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274')),
         identity: JSON.stringify([this.targetKey, this.revision]), available: !this.busy && !this.externalChanged && this.targetKey === this.deviceKey(this.targetId),
         load: (): Promise<string> => this.readSavedSubscription() })
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))

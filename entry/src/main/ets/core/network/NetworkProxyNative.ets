@@ -1,6 +1,7 @@
 import { nativeProxyMessage } from './NativeProxyMessages';
 import { localized } from '../../shared/i18n/Localization';
 import mihomo from 'libagentgo_proxy.so';
+import { connection } from '@kit.NetworkKit';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { certificateManager } from '@kit.DeviceCertificateKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -32,14 +33,21 @@ export class NetworkProxyNative {
       version: result.version ?? '', updatedAt: Date.now(), nodes: (result.nodes ?? []).map((node: NetworkProxyNode): NetworkProxyNode =>
         ({ name: node.name, type: node.type, delay: node.delay ?? -1 })) };
   }
+  normalize(content: string): Promise<string> { return this.call((): Promise<string> => mihomo.normalize(content)); }
   async apply(config: NetworkProxyConfig): Promise<NetworkProxyStatus> {
     if (!config.enabled) {
       await this.call((): Promise<string> => mihomo.stop()); this.proxy = 'system';
       return new NetworkProxyStatus();
     }
     if (deviceInfo.sdkApiVersion < 18) throw new Error(localized($r('app.string.settings_core_on_device_network_acceleration_requires_harmonyos_api_18_or__82')));
+    let dnsServers: string[];
+    try {
+      const network = await connection.getDefaultNet();
+      const properties = await connection.getConnectionProperties(network);
+      dnsServers = properties.dnses.map((address: connection.NetAddress): string => address.address);
+    } catch (_) { throw new Error(nativeProxyMessage('AGENTGO_PROXY_DNS_UNAVAILABLE')); }
     const caDirectory = certificateManager.getCertificateStorePath({ certType: certificateManager.CertType.CA_CERT_SYSTEM });
-    const result = JSON.parse(await this.call((): Promise<string> => mihomo.start(JSON.stringify({ homeDir: this.homeDir, caDirectory,
+    const result = JSON.parse(await this.call((): Promise<string> => mihomo.start(JSON.stringify({ homeDir: this.homeDir, caDirectory, dnsServers,
       subscriptionContent: config.subscriptionContent, mode: config.mode, selectedNode: config.selectedNode })))) as NativeProxyResult;
     if (!result.running || !result.port || !Number.isInteger(result.port) || result.port < 1 || result.port > 65535 ||
       !result.username || !result.password) throw new Error(localized($r('app.string.settings_core_on_device_network_acceleration_could_not_start_83')));

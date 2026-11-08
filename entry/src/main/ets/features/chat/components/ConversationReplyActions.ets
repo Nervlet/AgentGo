@@ -16,9 +16,7 @@ export struct ConversationReplyActions {
   @ObjectLink @Watch('messageChanged') message: ChatMessageState;
   @Prop recovery: boolean = false;
   @Prop recoveryEnabled: boolean = false;
-  @Prop retryEnabled: boolean = false;
   onContinue: () => void = () => {};
-  onRetry: () => void = () => {};
   @State private copied: boolean = false;
   @State private copying: boolean = false;
   private alive: boolean = false;
@@ -70,8 +68,8 @@ export struct ConversationReplyActions {
       if (this.recovery) {
         Text(this.message.error || this.message.status === 'failed' ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
           .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).margin({ right: ComponentMetrics.spaceSm })
-        FormAction({ actionId: 'conversation-retry', label: this.localized($r('app.string.chat_retry_this_turn')), icon: 'refresh',
-          available: this.retryEnabled, onAction: () => { if (this.retryEnabled) this.onRetry(); } })
+        FormAction({ actionId: 'conversation-continue', label: this.localized($r('app.string.chat_continue_execution')), icon: 'play',
+          available: this.recoveryEnabled, onAction: () => { if (this.recoveryEnabled) this.onContinue(); } })
           .margin({ right: ComponentMetrics.spaceXs })
       }
       if (assistantReplyText(this.message).trim()) {

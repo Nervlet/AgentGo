@@ -534,17 +534,20 @@ test('an outbox pinned to another target throttles automatic retries without exe
 });
 
 
-test('foreground confirms a live socket with one bounded probe and no bootstrap or loading transition', async () => {
+test('foreground probes and refreshes a live session without bootstrap or a loading transition', async () => {
   const h=harness();const configured={...host,credentialId:'saved'};
   await h.runtime.ensureConnected(task,configured);h.blockHello();
   const before=h.views.length;const resumed=h.runtime.ensureConnected(task,configured,true);
   assert.strictEqual(h.runtime.ensureConnected(task,configured,true),resumed);
   await new Promise(setImmediate);
   assert.equal(h.runtime.view(task.id).busy,false);assert.equal(h.runtime.view(task.id).connected,true);
-  assert.equal(h.prepareCount(),1);assert.equal(h.views.length,before);
+  assert.equal(h.prepareCount(),1);assert.equal(h.views.length,before+1);
+  assert.equal(h.runtime.view(task.id).synchronizing,true);
   assert.equal(h.calls.at(-1).method,'hello');assert.equal(h.calls.at(-1).timeout,5000);
   h.releaseHello();await resumed;
-  assert.equal(h.prepareCount(),1);assert.equal(h.views.length,before);
+  assert.equal(h.prepareCount(),1);assert.equal(h.views.length,before+3);
+  assert.equal(h.views.at(-1).busy,false);assert.equal(h.views.at(-1).synchronizing,false);
+  assert.equal(h.calls.at(-1).method,'session.subscribe');
 });
 test('a socket that fails on its first foreground poll reconnects within the same resume operation', async () => {
   const h=harness();const configured={...host,credentialId:'saved'};
@@ -773,6 +776,86 @@ test('connected Agent survives background and uses the bounded foreground probe 
   h.foreground(true);h.blockHello();const resumed=h.runtime.ensureConnected(task,configured,true);
   await new Promise(setImmediate);assert.equal(h.calls.at(-1).timeout,5000);h.releaseHello();await resumed;
   assert.equal(h.prepareCount(),1);assert.strictEqual(h.runtime.connection(task.id),channel);
+});
+test('session reentry and foreground refresh a missed final event without sending or replaying a prompt', async () => {
+  for (const foreground of [false, true]) {
+    const reply = { id:'reply', role:'assistant', runId:'run', createdAt:'2026-11-08T00:00:00Z',
+      text:'Partial', content:[{type:'text',text:'Partial'}], status:'streaming' };
+    const h = harness({snapshotPatch:{status:'running',activeRunId:'run',latestSeq:10,messages:[reply]}});
+    const configured = {...host,credentialId:'saved'};
+    await h.runtime.ensureConnected(task,configured);
+    const channel = h.runtime.connection(task.id);
+    h.patchSnapshot({status:'idle',activeRunId:null,latestSeq:12,messages:[{...reply,
+      text:'Finished',content:[{type:'text',text:'Finished'}],status:'completed'}]});
+    if (foreground) { h.foreground(false); h.foreground(true); }
+    const start = h.calls.length;
+    await h.runtime.ensureConnected(task,configured,true);
+    const view = h.runtime.view(task.id);
+    assert.equal(view.snapshot.status,'idle'); assert.equal(view.snapshot.latestSeq,12);
+    assert.equal(view.snapshot.messages.at(-1).status,'completed'); assert.equal(view.snapshot.messages.at(-1).text,'Finished');
+    assert.equal(view.synchronizing,false);
+    assert.deepEqual(h.calls.slice(start).map(call=>call.method),['hello','session.subscribe']);
+    assert.strictEqual(h.runtime.connection(task.id),channel); assert.equal(h.prepareCount(),1);
+    assert.equal(h.keyReads(),0); assert.equal(task.draft,'Fix this');
+    h.runtime.detachAll();
+  }
+});
+test('concurrent session entries share the foreground probe and bounded snapshot refresh', async () => {
+  let release;
+  const h = harness({featureRequest:async (method,_params,{snapshot})=>{
+    if(method==='session.subscribe') return new Promise(resolve=>{release=()=>resolve({snapshot:normalize(snapshot)});});
+  }});
+  const configured = {...host,credentialId:'saved'};
+  await h.runtime.ensureConnected(task,configured);
+  const start = h.calls.length;
+  const first = h.runtime.ensureConnected(task,configured,true);
+  assert.strictEqual(h.runtime.ensureConnected(task,configured,true),first);
+  await new Promise(setImmediate);
+  assert.strictEqual(h.runtime.ensureConnected(task,configured,true),first);
+  assert.equal(h.calls.at(-1).timeout,8000);
+  assert.deepEqual(h.calls.slice(start).map(call=>call.method),['hello','session.subscribe']);
+  release(); await first;
+  h.runtime.detachAll();
+});
+test('failed entry refresh preserves history and retries on the next entry without reconnecting or running', async () => {
+  let failed = true;
+  const message = {id:'reply',role:'assistant',runId:'run',createdAt:'2026-11-08T00:00:00Z',text:'Keep',content:[{type:'text',text:'Keep'}],status:'completed'};
+  const h = harness({snapshotPatch:{messages:[message]},featureRequest:method=>{
+    if(method==='session.subscribe'&&failed) throw Error('sync unavailable');
+  }});
+  const configured = {...host,credentialId:'saved'};
+  await h.runtime.ensureConnected(task,configured);
+  await h.runtime.ensureConnected(task,configured,true);
+  assert.equal(h.runtime.view(task.id).connected,true);
+  assert.equal(h.runtime.view(task.id).synchronizing,true);
+  assert.deepEqual(normalize(h.runtime.view(task.id).snapshot.messages),[message]);
+  failed=false; h.patchSnapshot({status:'failed',latestSeq:2,lastError:{code:'MODEL_ERROR',message:'Failed remotely'}});
+  await h.runtime.ensureConnected(task,configured,true);
+  assert.equal(h.runtime.view(task.id).snapshot.status,'failed');
+  assert.equal(h.runtime.view(task.id).synchronizing,false);
+  assert.equal(h.prepareCount(),1); assert.equal(h.calls.some(call=>call.method.startsWith('run.')),false);
+  h.runtime.detachAll();
+});
+test('entry refresh cannot roll back newer live events or replace the history window being read', async () => {
+  let release;
+  const older={id:'pi-older',piEntryId:'older',role:'user',runId:'old',createdAt:'2026-11-08T00:00:00Z',text:'Older'};
+  const h=harness({snapshotPatch:{messages:[older],history:{after:'older',total:10}},featureRequest:async (method,_params,{snapshot})=>{
+    if(method==='session.subscribe') return new Promise(resolve=>{release=()=>resolve({snapshot:normalize(snapshot)});});
+  }});
+  const configured={...host,credentialId:'saved'};
+  await h.runtime.ensureConnected(task,configured);
+  h.patchSnapshot({messages:[{...older,id:'pi-latest',piEntryId:'latest',text:'Latest'}],history:{before:'latest',total:11}});
+  const refresh=h.runtime.ensureConnected(task,configured,true); await new Promise(setImmediate);
+  release(); await refresh;
+  assert.equal(h.runtime.view(task.id).snapshot.messages[0].id,older.id);
+  assert.equal(h.runtime.view(task.id).snapshot.history.after,'older');
+  assert.equal(h.runtime.view(task.id).snapshot.history.total,11);
+  const next=h.runtime.ensureConnected(task,configured,true); await new Promise(setImmediate);
+  h.emit({sessionId:task.id,runId:'new-run',seq:1,type:'run.started',time:'2026-11-08T00:00:01Z',data:{requestId:'new',prompt:'New'}});
+  release(); await next;
+  assert.equal(h.runtime.view(task.id).snapshot.status,'running'); assert.equal(h.runtime.view(task.id).snapshot.latestSeq,1);
+  assert.equal(h.runtime.view(task.id).synchronizing,false);
+  h.runtime.detachAll();
 });
 test('foreground state set before runtime configuration prevents startup connections until the app returns', async () => {
   const h=harness({foregroundBeforeConfigure:false});const configured={...host,credentialId:'saved'};
@@ -1605,4 +1688,19 @@ test('uncertain fast requests retain the exact original selection on restart and
  const sent=retry.calls.find(call=>call.method==='run.start').params;
  assert.deepEqual(sent.model,before.pending.model);assert.equal(sent.requestId,before.pending.requestId);
  assert.equal(retry.records.get(task.id).fastMode,true);
+});
+
+test('continuation refreshes the current revision and never resends a settled or unconfirmed conversation', async () => {
+ const h = harness({capabilities:['sessions.resume','runs.recover'],snapshotPatch:{status:'failed',latestSeq:3}});
+ await h.runtime.connect(task,host); h.patchSnapshot({latestSeq:5}); await h.runtime.continueTask(task,host);
+ assert.equal(h.calls.find(call=>call.method==='run.continue').params.recoverySeq,5);
+ h.patchSnapshot({status:'idle',latestSeq:6});
+ await assert.rejects(h.runtime.continueTask(task,host),/没有可继续/);
+ assert.equal(h.calls.filter(call=>call.method==='run.continue').length,1);
+ assert.equal(h.calls.filter(call=>call.method==='run.start').length,0);h.runtime.detachAll();
+ const offline = harness({capabilities:['sessions.resume','runs.recover'],snapshotPatch:{status:'interrupted'},featureRequest:method=>{
+  if(method==='session.subscribe')throw Error('offline refresh');
+ }});
+ await assert.rejects(offline.runtime.continueTask(task,host));
+ assert.equal(offline.calls.filter(call=>call.method==='run.continue'||call.method==='run.start').length,0);offline.runtime.detachAll();
 });

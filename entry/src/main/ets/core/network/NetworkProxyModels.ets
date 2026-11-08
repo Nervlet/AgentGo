@@ -1,6 +1,7 @@
 import { localized } from '../../shared/i18n/Localization';
 import { url } from '@kit.ArkTS';
 
+export type SubscriptionDownloadMode = 'direct' | 'current';
 export type NetworkProxyMode = 'rule' | 'global';
 export const MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES: number = 512 * 1024;
 export const MAX_NETWORK_PROXY_URL_LENGTH: number = 4096;
@@ -131,7 +132,7 @@ function utf8Size(value: string): number {
   return bytes;
 }
 
-function validateSubscriptionUrl(value: string): void {
+export function validateSubscriptionUrl(value: string): void {
   if (!value) return;
   try {
     if (!/^https:\/\//i.test(value) || /[\s\\\u0000-\u001f\u007f]/.test(value)) throw new Error('invalid');
@@ -149,7 +150,7 @@ export function validateNetworkProxyConfig(value: NetworkProxyConfig): NetworkPr
     typeof value.subscriptionUrl !== 'string' || typeof value.subscriptionContent !== 'string' ||
     typeof value.selectedNode !== 'string' || value.subscriptionUrl.length > MAX_NETWORK_PROXY_URL_LENGTH ||
     value.subscriptionContent.length > MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES || value.selectedNode.length > MAX_NETWORK_PROXY_NODE_LENGTH ||
-    /[\u0000-\u001f\u007f]/.test(value.selectedNode) ||
+    /[\u0000-\u0008\u000a-\u001f\u007f]/.test(value.selectedNode) ||
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.subscriptionContent) ||
     (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 0))) throw new Error(localized($r('app.string.settings_core_invalid_network_acceleration_configuration_format_79')));
   const result = copyNetworkProxyConfig(value);

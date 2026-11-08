@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { NetworkProxyService } from '../../../plugins/packages/network-proxy/src/service.mjs';
-import { subscriptionNodes, coreConfig } from '../../../plugins/packages/network-proxy/src/config.mjs';
+import { subscriptionNodes, coreConfig, normalizeConfig } from '../../../plugins/packages/network-proxy/src/config.mjs';
 import { sshArguments } from '../../../plugins/packages/network-proxy/src/ssh-wrapper.mjs';
 import { installProxyTransport, proxyProviderEnvironment } from '../../../plugins/packages/network-proxy/src/transport.mjs';
 import { BuiltinPluginService, builtinExtensionFactories } from '../src/plugins.mjs';
@@ -235,4 +235,26 @@ test('real packaged Mihomo routes authenticated CONNECT and preserves streamed r
   assert.equal(connections,1);assert.equal((await service.select('Test HTTP Node')).selectedNode,'Test HTTP Node');
   const unauthenticated=await fetch(`http://127.0.0.1:${service.connection.controllerPort}/version`);assert.equal(unauthenticated.status,401);
   await service.close();
+});
+
+test('native subscription helper imports URI and Base64, persists normalized nodes and rejects partial updates',async t=>{
+ const subscriptionParser=process.env.AGENTGO_TEST_SUBSCRIPTION_PARSER || fileURLToPath(new URL(`../../../.native-deps/subscription-parser/agentgo-subscription-${process.platform}-${process.arch}`,import.meta.url));
+ try {await fs.access(subscriptionParser);} catch {t.skip('build the native subscription helper to run this integration');return;}
+ const {directory,executable}=await fixture(t);
+ const service=new NetworkProxyService({directory,executable,subscriptionParser});t.after(()=>service.close());
+ const raw='http://user:secret@node.example:8080#First%09\nsocks5://node.example:1080#Second';
+ for(const input of [raw,Buffer.from(raw).toString('base64'),Buffer.from(raw).toString('base64url')]) {
+  const result=await service.configure({enabled:true,subscriptionContent:input});
+  assert.equal(result.nodes.length,2);assert.equal(result.selectedNode,'First\t');
+ }
+ assert.equal(normalizeConfig({enabled:true,selectedNode:'First\t'}).selectedNode,'First\t');
+ const before=await fs.readFile(path.join(directory,'settings.json'),'utf8');
+ assert.equal(JSON.parse(JSON.parse(before).subscriptionContent).proxies.length,2);
+ const core=service.child;
+ await assert.rejects(service.configure({enabled:true,subscriptionContent:raw+'\nssr://broken'}),{code:'INVALID_SUBSCRIPTION'});
+ await assert.rejects(service.replaceSubscription(raw+'\nunknown://secret'),{code:'INVALID_SUBSCRIPTION'});
+ assert.equal(service.child,core);assert.equal(await fs.readFile(path.join(directory,'settings.json'),'utf8'),before);
+ await service.close();
+ const restored=new NetworkProxyService({directory,executable,subscriptionParser});t.after(()=>restored.close());
+ await restored.load();assert.equal(restored.snapshot().nodes.length,2);assert.equal(restored.snapshot().selectedNode,'First\t');
 });

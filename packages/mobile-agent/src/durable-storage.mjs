@@ -32,19 +32,30 @@ export class NativeSqliteDatabase {
     return value ? JSON.parse(value) : undefined;
   }
   #executor(transactionId, valid = () => true) {
-    const call = async (action, sql, params) => {
-      if (!valid()) throw Error('SQLite transaction handle is no longer active');
-      return this.#call(action, sql, params, transactionId);
+    let tail = Promise.resolve();
+    const enqueue = operation => {
+      const result = tail.then(() => {
+        if (!valid()) throw Error('SQLite transaction handle is no longer active');
+        return operation();
+      });
+      tail = result.catch(() => {}); return result;
     };
+    const call = (action, sql, params) => this.#call(action, sql, params, transactionId);
     return {
-      exec: sql => call('exec', sql, []),
-      run: (sql, ...params) => call('run', sql, params),
-      get: async (sql, ...params) => decode(await call('get', sql, params)),
-      all: async (sql, ...params) => (await call('all', sql, params)).map(decode)
+      exec: sql => enqueue(() => call('exec', sql, [])),
+      run: (sql, ...params) => enqueue(() => call('run', sql, params)),
+      runCounted: (sql, ...params) => enqueue(async () => {
+        await call('run', sql, params);
+        return (await call('get', 'SELECT changes() AS changes', [])).changes;
+      }),
+      get: (sql, ...params) => enqueue(async () => decode(await call('get', sql, params))),
+      all: (sql, ...params) => enqueue(async () => (await call('all', sql, params)).map(decode))
     };
   }
   exec(sql) { return this.#enqueue(() => this.#executor().exec(sql)); }
   run(sql, ...params) { return this.#enqueue(() => this.#executor().run(sql, ...params)); }
+  // HarmonyOS store queries may use another connection; count on one transaction.
+  runCounted(sql, ...params) { return this.transaction(tx => tx.runCounted(sql, ...params)); }
   get(sql, ...params) { return this.#enqueue(() => this.#executor().get(sql, ...params)); }
   all(sql, ...params) { return this.#enqueue(() => this.#executor().all(sql, ...params)); }
   transaction(callback) {

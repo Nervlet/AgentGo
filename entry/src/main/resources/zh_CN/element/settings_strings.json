@@ -2917,8 +2917,8 @@
       "value": "配置已在其他位置更新，请重新读取后再操作"
     },
     {
-      "name": "settings_core_the_on_device_agent_is_making_a_model_request_wait_for_this__104",
-      "value": "本机 Agent 正在请求模型，请等本轮完成后修改代理"
+      "name": "settings_network_proxy_busy",
+      "value": "本机网络请求正在使用代理，请稍后再修改。"
     },
     {
       "name": "settings_core_cached_subscription_missing_update_the_subscription_in_setti_105",
@@ -2993,8 +2993,20 @@
       "value": "订阅超过 512 KiB"
     },
     {
-      "name": "settings_core_subscription_url_redirects_enter_the_final_https_url_123",
-      "value": "订阅地址发生跳转，请填写最终 HTTPS 地址"
+      "name": "settings_subscription_redirect_blocked",
+      "value": "订阅跳转被阻止，请使用同一域名和端口的 HTTPS 地址。"
+    },
+    {
+      "name": "settings_subscription_redirect_limit",
+      "value": "订阅存在循环跳转或超过 5 次跳转。"
+    },
+    {
+      "name": "settings_subscription_download_timeout",
+      "value": "订阅下载超时，请重试。"
+    },
+    {
+      "name": "settings_subscription_html_response",
+      "value": "订阅返回了网页，请检查订阅链接。"
     },
     {
       "name": "settings_core_subscription_service_returned_http_124",
@@ -3003,10 +3015,6 @@
     {
       "name": "settings_core_subscription_content_is_empty_125",
       "value": "订阅内容为空"
-    },
-    {
-      "name": "settings_core_subscription_126",
-      "value": "订阅"
     },
     {
       "name": "settings_core_network_error_127",
@@ -3391,6 +3399,34 @@
     {
       "name": "settings_continue_with_chatgpt",
       "value": "使用 ChatGPT 继续"
+    },
+    {
+      "name": "settings_subscription_format_invalid",
+      "value": "订阅须包含支持的节点链接、Base64 节点列表或带 proxies 列表的配置；部分内容无法导入。"
+    },
+    {
+      "name": "settings_subscription_encrypted_unsupported",
+      "value": "加密订阅需要先解密，请导入解密后的节点列表。"
+    },
+    {
+      "name": "settings_network_dns_unavailable",
+      "value": "无法获取当前网络的 DNS，请检查网络连接后重试。"
+    },
+    {
+      "name": "settings_configuration_read_failed",
+      "value": "配置读取失败，请重试。"
+    },
+    {
+      "name": "settings_subscription_download_mode",
+      "value": "订阅下载方式"
+    },
+    {
+      "name": "settings_subscription_download_direct",
+      "value": "直连"
+    },
+    {
+      "name": "settings_subscription_download_current",
+      "value": "使用当前代理"
     }
   ]
 }

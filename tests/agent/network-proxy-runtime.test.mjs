@@ -5,7 +5,7 @@ const {NetworkProxyConfig,NetworkProxyStatus}=models;
 test('proxy is opt-in and simultaneous model requests only start the cached core once',async()=>{
  const disabled=harness();const lease=await disabled.runtime.acquireLocal();assert.equal(lease.proxy,'no-proxy');assert.equal(disabled.calls.length,0);lease.release();disabled.runtime.dispose();
  const h=harness({local:enabled()});const leases=await Promise.all([h.runtime.acquireLocal(),h.runtime.acquireLocal()]);assert.equal(h.calls.length,1);assert.equal(leases[0].proxy.url,'http://127.0.0.1:12345');
- await assert.rejects(h.runtime.save('local',new NetworkProxyConfig()),/正在请求/);assert.equal(h.running,true);
+ await assert.rejects(h.runtime.save('local',new NetworkProxyConfig()),e=>e.code==='LOCAL_PROXY_BUSY');assert.equal(h.running,true);
  leases.forEach(l=>{l.release();l.release();});await h.runtime.save('local',new NetworkProxyConfig());assert.equal(h.running,false);h.runtime.dispose();
 });
 test('failed startup never falls back to direct requests; corrupted enabled cache needs explicit repair',async()=>{
@@ -19,7 +19,7 @@ test('failed persisted save restores old live config; failed queue operation doe
 });
 test('local and SSH configurations remain independent and subscriptions are cached for offline restart',async()=>{
  const h=harness();await h.runtime.save('ssh-1',enabled({subscriptionUrl:'https://sub.example/token',subscriptionContent:''}));
- assert.equal(h.downloads,1);assert.equal(h.calls.length,0);assert.equal(h.remoteCalls[0].params.config.subscriptionContent,'downloaded-yaml');
+ assert.equal(h.downloads,1);assert.equal(h.calls.filter(c=>c[0]==='apply').length,0);assert.equal(h.remoteCalls[0].params.config.subscriptionContent,'downloaded-yaml');
  assert.equal((await h.runtime.load('local')).enabled,false);assert.equal((await h.runtime.load('ssh-1')).enabled,true);
  await h.runtime.save('ssh-1',enabled({subscriptionUrl:'https://sub.example/token',subscriptionContent:'',mode:'global'}));assert.equal(h.downloads,1);
  await h.runtime.update('ssh-1');assert.equal(h.downloads,2);
@@ -55,4 +55,75 @@ test('subscription reuse rejects missing sources, mixed inputs and local self-co
  assert.throws(()=>models.mergeNetworkProxyPatch(new NetworkProxyConfig(),{reuseLocalSubscription:true,subscriptionUrl:'https://other.example'},local),e=>e.code==='INVALID_ARGUMENT');
  assert.throws(()=>models.mergeNetworkProxyPatch(new NetworkProxyConfig(),{reuseLocalSubscription:'yes'},local),e=>e.code==='INVALID_ARGUMENT');
  assert.equal(h.remoteCalls.length,0);assert.equal(h.disk.size,0);
+});
+
+test('failed redirected subscription preserves local and SSH settings and never forwards error content',async()=>{
+ for (const target of ['local','ssh-1']) {
+  const original=enabled({subscriptionUrl:'https://sub.example/old',subscriptionContent:'original-yaml',revision:7});
+  const h=harness({local:original,'ssh-1':original});
+  const lease=await h.runtime.acquireLocal();lease.release();
+  h.downloadError=Error('订阅服务返回 HTTP 403');
+  await assert.rejects(h.runtime.configurePatch(target,{enabled:true,subscriptionUrl:'https://sub.example/new'},7),/HTTP 403/);
+  assert.deepEqual(h.disk.get(target),original);assert.equal(h.running,true);
+  assert.equal(h.calls.filter(c=>c[0]==='apply').length,1);
+  assert.equal(h.remoteCalls.filter(c=>c.method==='plugins.configure').length,0);
+  h.downloadError=undefined;
+  const result=await h.runtime.configurePatch(target,{enabled:true,subscriptionUrl:'https://sub.example/new'},7);
+  assert.equal(result.revision,8);assert.equal(h.disk.get(target).subscriptionContent,'downloaded-yaml');
+  h.runtime.dispose();
+ }
+});
+
+test('normalization precedes phone apply and SSH forwarding; failures preserve saved and running settings',async()=>{
+ for (const target of ['local','ssh-1']) {
+  const original=enabled({subscriptionContent:'original-yaml',revision:7});
+  const h=harness({local:original,'ssh-1':original});
+  const lease=await h.runtime.acquireLocal();lease.release();
+  h.normalizeError=Error('invalid node list');
+  await assert.rejects(h.runtime.configurePatch(target,{subscriptionContent:'raw-node-list'},7),/invalid node list/);
+  assert.deepEqual(h.disk.get(target),original);assert.equal(h.running,true);
+  assert.equal(h.remoteCalls.filter(c=>c.method==='plugins.configure').length,0);
+  assert.equal(h.calls.filter(c=>c[0]==='apply').length,1);
+  h.normalizeError=undefined;h.normalizedContent='normalized-nodes';
+  await h.runtime.configurePatch(target,{subscriptionContent:'raw-node-list'},7);
+  assert.equal(h.disk.get(target).subscriptionContent,'normalized-nodes');
+  if(target==='local')assert.equal(h.calls.filter(c=>c[0]==='apply').at(-1)[1].subscriptionContent,'normalized-nodes');
+  else assert.equal(h.remoteCalls.find(c=>c.method==='plugins.configure').params.config.subscriptionContent,'normalized-nodes');
+  h.runtime.dispose();
+ }
+});
+
+test('subscription node identities preserve horizontal tabs while rejecting line breaks',()=>{
+ const config=enabled({selectedNode:'name\t'});
+ assert.equal(models.validateNetworkProxyConfig(config).selectedNode,'name\t');
+ assert.throws(()=>models.validateNetworkProxyConfig({...config,selectedNode:'name\n'}));
+});
+
+
+test('direct subscription download bypasses the old phone proxy for local and SSH imports', async()=>{
+ for(const target of ['local','ssh-1']){
+  const old=enabled({subscriptionUrl:'https://old.example/sub',subscriptionContent:'old-yaml'});
+  const h=harness({local:old});
+  if(target==='ssh-1')h.startError=true;
+  await h.runtime.configurePatch(target,{enabled:true,subscriptionUrl:'https://new.example/sub'},undefined,'direct');
+  assert.equal(h.downloadRequests.length,1);assert.equal(h.downloadRequests[0].proxy,'no-proxy');
+  assert.ok(!h.calls.some(([name,config])=>name==='apply'&&config.subscriptionContent==='old-yaml'));
+  assert.equal(h.disk.get(target).subscriptionContent,'downloaded-yaml');
+  if(target==='ssh-1')assert.deepEqual(h.disk.get('local'),old);
+  h.runtime.dispose();
+ }
+ const current=harness({local:enabled()});current.startError=true;
+ await assert.rejects(current.runtime.configurePatch('ssh-1',{enabled:true,subscriptionUrl:'https://new.example/sub'},undefined,'current'),/start failed/);
+ assert.equal(current.downloads,0);current.runtime.dispose();
+});
+
+test('direct refresh preserves the running configuration on download failure and never silently falls back',async()=>{
+ const h=harness({local:enabled({subscriptionUrl:'https://saved.example/sub'})});
+ const lease=await h.runtime.acquireLocal();lease.release();const saved=structuredClone(h.disk.get('local'));
+ h.downloadError=Error('offline');await assert.rejects(h.runtime.updateView('local',undefined,'direct'),/offline/);
+ assert.equal(h.downloadRequests.length,1);assert.equal(h.downloadRequests[0].proxy,'no-proxy');assert.deepEqual(h.disk.get('local'),saved);assert.equal(h.running,true);
+ h.downloadError=undefined;await h.runtime.updateView('local',undefined,'current');
+ assert.equal(h.downloadRequests[1].proxy.url,'http://127.0.0.1:12345');
+ await assert.rejects(h.runtime.updateView('local',undefined,'invalid'),e=>e.code==='INVALID_ARGUMENT');
+ h.runtime.dispose();
 });

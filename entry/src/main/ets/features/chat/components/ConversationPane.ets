@@ -75,7 +75,8 @@ export struct ConversationPane {
   @Prop agentError: string = '';
   @Prop @Watch('onConnectionChanged') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
-  @Prop agentRunning: boolean = false;
+  @Prop @Watch('onExecutionStateChanged') agentRunning: boolean = false;
+  @Prop @Watch('onExecutionStateChanged') agentStatePending: boolean = false;
   @Prop capabilities: string[] = [];
   @Prop @Watch('onHistoryChanged') history: AgentHistory | undefined = undefined;
   @State private historyLoading: boolean = false;
@@ -140,8 +141,9 @@ export struct ConversationPane {
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
   onEdit: (messageId: string) => void = () => {};
-  onContinue: () => void = () => {};
-  onRetry: () => void = () => {};
+  onContinue: () => Promise<void> = async () => {};
+  @State private recoveryError: string = '';
+  @State private recovering: boolean = false;
   @Prop @Watch('onRecoveryChanged') interrupted: boolean = false;
   @Prop @Watch('onRecoveryChanged') recoveryBlocked: boolean = false;
   @Prop @Watch('onRecoveryChanged') failedRun: boolean = false;
@@ -305,6 +307,7 @@ export struct ConversationPane {
 
   private onTaskChanged(): void {
     const switched = this.visibleTaskId !== this.task.id;
+    if (switched || this.running()) this.recoveryError = '';
     if (switched) {
       // Remember live processes that finish while the user is in another session; returning must not pop them open.
       this.displayedMessages.forEach((message: ChatMessageState) => {
@@ -385,7 +388,7 @@ export struct ConversationPane {
   /** Session switches, initial loads and history pages never finish a watched run; only its own settlement does. */
   private observeRun(switched: boolean): void {
     const runId = this.task.agentRunId ?? '';
-    const watching = this.agentConnected && this.scrollVisible() && !this.inForkPreview();
+    const watching = this.agentConnected && !this.agentStatePending && this.scrollVisible() && !this.inForkPreview();
     if (!switched && watching && this.watchedRunId && runId !== this.watchedRunId) {
       const outcome = this.runOutcome(this.watchedRunId);
       if (outcome) haptic(outcome);
@@ -1017,7 +1020,10 @@ export struct ConversationPane {
     const index = this.task.messages.findIndex((message: ChatMessage) => message.id === this.forkMessageId());
     return index < 0 ? this.task.messages : this.task.messages.slice(0, index + 1);
   }
-  private running(): boolean { return this.agentRunning || this.task.status === 'running' || this.task.status === 'waiting'; }
+  private running(): boolean { return !this.agentStatePending && this.agentRunning; }
+  private onExecutionStateChanged(): void {
+    if (this.visibleTaskId === this.task.id) this.onTaskChanged();
+  }
   private activeAccount(): AgentAccountInfo | undefined {
     return this.selectedAccountId ? this.accounts.find((account: AgentAccountInfo) => account.id === this.selectedAccountId) : this.accounts[0];
   }
@@ -1068,9 +1074,9 @@ export struct ConversationPane {
     return this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0;
   }
   private primaryContinue(): boolean { return this.showContinue() && !this.hasComposerContent(); }
-  private primaryCanSend(): boolean { return this.canSend() || this.primaryContinue(); }
+  private primaryCanSend(): boolean { return this.primaryContinue() ? this.canContinue() : this.canSend(); }
   private primarySend(): void {
-    if (this.primaryContinue()) { haptic('tap'); this.jumpToLatest(); this.onContinue(); return; }
+    if (this.primaryContinue()) { this.continueExecution(); return; }
     this.send();
   }
   private send(): void {
@@ -1103,10 +1109,10 @@ export struct ConversationPane {
       !this.agentBusy && !this.contextChanging && !this.running() && this.capabilities.includes('session.edit');
   }
   private showRecoveryRow(): boolean {
-    return (this.interrupted || this.failedRun) && !this.running() && !this.inForkPreview() && !this.history?.after;
+    return !this.agentStatePending && (this.interrupted || this.failedRun) && !this.running() && !this.inForkPreview() && !this.history?.after;
   }
   private showContinue(): boolean {
-    return !this.recoveryBlocked && this.interrupted && !this.running() && !this.inForkPreview() && !this.history?.after;
+    return !this.recoveryBlocked && this.showRecoveryRow();
   }
   private recoveryMessageId(): string {
     return this.showRecoveryRow() ? this.displayedMessages[this.displayedMessages.length - 1]?.id ?? '' : '';
@@ -1114,8 +1120,17 @@ export struct ConversationPane {
   private onRecoveryChanged(): void {
     if (this.visibleTaskId === this.task.id) { this.onTaskChanged(); this.refreshList(); this.scheduleMeasurements(); }
   }
-  private canRetry(): boolean {
-    return this.agentConnected && !this.agentBusy && !this.contextChanging && this.showRecoveryRow() && (this.failedRun || this.capabilities.includes('runs.recover'));
+  private canContinue(): boolean {
+    return this.agentConnected && !this.agentBusy && !this.recovering && !this.contextChanging && this.showContinue() && this.capabilities.includes('runs.recover');
+  }
+  private async continueExecution(): Promise<void> {
+    if (!this.canContinue()) return;
+    const taskId = this.task.id;
+    this.recovering = true; this.recoveryError = '';
+    haptic('tap'); this.jumpToLatest();
+    try { await this.onContinue(); }
+    catch (error) { if (this.task.id === taskId) this.recoveryError = (error as Error).message; }
+    finally { this.recovering = false; }
   }
   private canFork(message: ChatMessageState): boolean {
     return !this.task.workspace && message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
@@ -1246,7 +1261,7 @@ export struct ConversationPane {
       ? Math.round(usage.tokens / usage.contextWindow * 100) : 0;
   }
   private headerContextVisible(): boolean {
-    return this.agentConnected && !this.running() && !this.failedRun && !this.interrupted &&
+    return this.agentConnected && !this.agentStatePending && !this.running() && !this.failedRun && !this.interrupted &&
       this.capabilities.includes('session.compact') && this.headerContextPercent() >= 80;
   }
 
@@ -1258,7 +1273,7 @@ export struct ConversationPane {
       }.constraintSize({ minHeight: ComponentMetrics.touchSize, maxWidth: 180 }).padding(0).backgroundColor(Color.Transparent)
         .accessibilityGroup(true).accessibilityText(this.headerRunningText())
         .onClick(() => this.jumpToLatest())
-    } else if (this.failedRun || this.interrupted) {
+    } else if (!this.agentStatePending && (this.failedRun || this.interrupted)) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
         StatusChip({ label: this.failedRun ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')),
           tone: this.failedRun ? 'error' : 'warning' })
@@ -1638,8 +1653,8 @@ export struct ConversationPane {
           LazyForEach(this.listData, (row: ConversationListRow) => {
             ListItem() {
               ConversationListItem({ row: row, taskId: this.task.id, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
-                recovery: row.message.id === this.recoveryMessageId(), recoveryEnabled: this.agentConnected && !this.agentBusy && !this.contextChanging,
-                retryEnabled: this.canRetry(), onContinue: () => { this.jumpToLatest(); this.onContinue(); }, onRetry: () => { this.jumpToLatest(); this.onRetry(); },
+                recovery: row.message.id === this.recoveryMessageId(), recoveryEnabled: this.canContinue(),
+                onContinue: () => { this.continueExecution(); },
                 onFeedback: this.onFeedback, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), editVisible: row.message.role === 'user' && row.message.id === this.latestUserId(), editEnabled: this.canEdit(row.message), onEdit: () => this.onEdit(row.message.id),
                 forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
                 onToggleProcess: () => this.toggleProcess(row.message), onToggleFiles: () => this.toggleFiles(row.message),
@@ -1731,6 +1746,10 @@ export struct ConversationPane {
             feedbackSentIds: this.feedbackSentIds, accountName: this.activeAccountName(), onFeedback: this.onFeedback,
             onConnect: () => this.onConnectAgent(), onAccounts: () => this.onAccounts() })
         }.width('100%').padding({ left: 8, right: 8, top: 4 })
+      }
+      if (this.recoveryError && this.recoveryError !== this.connectionError()) {
+        FormFeedback({ message: this.recoveryError, error: true })
+          .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm })
       }
       this.composer();
     }

@@ -4,7 +4,7 @@ import { rcp } from '@kit.RemoteCommunicationKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { CredentialRuntime } from '../credentials/CredentialRuntime';
 import { AgentResult } from '../agent/AgentProtocol';
-import { NetworkProxyConfig, NetworkProxyStatus, NetworkProxyNode, NetworkProxyPatch, NetworkProxySnapshot,
+import { SubscriptionDownloadMode, NetworkProxyConfig, NetworkProxyStatus, NetworkProxyNode, NetworkProxyPatch, NetworkProxySnapshot,
   NetworkProxyOperationError, copyNetworkProxyConfig, copyNetworkProxyStatus, publicNetworkProxyConfig,
   mergeNetworkProxyPatch, validateNetworkProxyConfig, validateNetworkProxyTarget } from './NetworkProxyModels';
 import { NetworkProxyStore } from './NetworkProxyStore';
@@ -85,7 +85,7 @@ export class NetworkProxyRuntime {
     return NetworkProxyRuntime.configurePatch(target, { enabled: next.enabled, mode: next.mode, selectedNode: next.selectedNode,
       subscriptionUrl: next.subscriptionUrl, subscriptionContent: next.subscriptionContent }).then((value: NetworkProxySnapshot): NetworkProxyStatus => value.status);
   }
-  static configurePatch(target: string, patch: NetworkProxyPatch, expectedRevision?: number): Promise<NetworkProxySnapshot> {
+  static configurePatch(target: string, patch: NetworkProxyPatch, expectedRevision?: number, downloadMode: SubscriptionDownloadMode = 'current'): Promise<NetworkProxySnapshot> {
     const current = NetworkProxyRuntime.current();
     // Capture only recognized optional fields before entering the asynchronous queue.
     const captured = JSON.parse(JSON.stringify(patch)) as NetworkProxyPatch;
@@ -98,19 +98,19 @@ export class NetworkProxyRuntime {
         local = await current.serial('local', async (): Promise<NetworkProxyConfig> => current.loadConfig('local'));
       }
       const next = mergeNetworkProxyPatch(previous, captured, local);
-      await current.apply(target, next, false); return current.snapshot(target);
+      await current.apply(target, next, false, downloadMode); return current.snapshot(target);
     });
   }
   static update(target: string): Promise<NetworkProxyStatus> {
     return NetworkProxyRuntime.updateView(target).then((value: NetworkProxySnapshot): NetworkProxyStatus => value.status);
   }
-  static updateView(target: string, expectedRevision?: number): Promise<NetworkProxySnapshot> {
+  static updateView(target: string, expectedRevision?: number, downloadMode: SubscriptionDownloadMode = 'current'): Promise<NetworkProxySnapshot> {
     const current = NetworkProxyRuntime.current();
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
       const config = await current.loadConfig(target);
       current.assertRevision(config, expectedRevision);
       if (!config.enabled || !config.subscriptionUrl) throw new Error(localized($r('app.string.settings_core_save_and_enable_the_subscription_link_first_97')));
-      await current.apply(target, config, true); return current.snapshot(target);
+      await current.apply(target, config, true, downloadMode); return current.snapshot(target);
     });
   }
   static selectNode(target: string, node: string): Promise<NetworkProxyStatus> {
@@ -231,7 +231,7 @@ export class NetworkProxyRuntime {
     return this.publish(target, this.remoteStatus(await this.remote.request(this.host(target), 'plugins.status', { pluginId: 'network-proxy' })));
   }
   private assertLocalIdle(target: string): void {
-    if (target === 'local' && this.localLeases > 0) throw new NetworkProxyOperationError('LOCAL_PROXY_BUSY', localized($r('app.string.settings_core_the_on_device_agent_is_making_a_model_request_wait_for_this__104')));
+    if (target === 'local' && this.localLeases > 0) throw new NetworkProxyOperationError('LOCAL_PROXY_BUSY', localized($r('app.string.settings_network_proxy_busy')));
   }
   private async ensureLocal(): Promise<void> {
     if (this.localReady) return;
@@ -240,14 +240,17 @@ export class NetworkProxyRuntime {
     if (!config.subscriptionContent) throw new Error(localized($r('app.string.settings_core_cached_subscription_missing_update_the_subscription_in_setti_105')));
     this.publish('local', await this.native.apply(config)); this.localReady = true;
   }
-  private async apply(target: string, incoming: NetworkProxyConfig, refresh: boolean): Promise<NetworkProxyStatus> {
+  private async apply(target: string, incoming: NetworkProxyConfig, refresh: boolean, downloadMode: SubscriptionDownloadMode = 'current'): Promise<NetworkProxyStatus> {
     this.assertLocalIdle(target);
+    if (downloadMode !== 'direct' && downloadMode !== 'current') throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_invalid_network_acceleration_configuration_change_71')));
     const old = await this.loadConfig(target); const next = copyNetworkProxyConfig(incoming);
     if (next.enabled && next.subscriptionUrl) {
       if (!refresh && old.subscriptionUrl === next.subscriptionUrl && old.subscriptionContent) next.subscriptionContent = old.subscriptionContent;
       else {
         this.publish(target, { state: 'starting', message: localized($r('app.string.settings_core_downloading_subscription_106')), node: '', version: '', updatedAt: 0, nodes: [] });
-        if (target === 'local') {
+        if (downloadMode === 'direct') {
+          next.subscriptionContent = await fetchProxySubscription(next.subscriptionUrl, 'no-proxy');
+        } else if (target === 'local') {
           // Already inside the local queue: do not recursively acquire it.
           await this.ensureLocal();
           next.subscriptionContent = await fetchProxySubscription(next.subscriptionUrl, this.native.configuration());
@@ -262,6 +265,8 @@ export class NetworkProxyRuntime {
     } else if (!next.enabled && next.subscriptionUrl && old.subscriptionUrl === next.subscriptionUrl && !next.subscriptionContent) {
       next.subscriptionContent = old.subscriptionContent;
     }
+    // Normalize on the phone before either local activation or SSH delivery.
+    if (next.subscriptionContent) next.subscriptionContent = await this.native.normalize(next.subscriptionContent);
     if (this.closed) throw new Error(localized($r('app.string.settings_core_network_service_closed_99')));
     this.assertLocalIdle(target);
     let status = target === 'local' ? await this.native.apply(next) : this.remoteStatus(await this.remote.request(this.host(target),
@@ -284,7 +289,7 @@ export class NetworkProxyRuntime {
   private async select(target: string, name: string): Promise<NetworkProxyStatus> {
     this.assertLocalIdle(target);
     const old = await this.loadConfig(target);
-    if (!old.enabled || !name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error(localized($r('app.string.settings_core_select_a_valid_connection_113')));
+    if (!old.enabled || !name || name.length > 160 || /[\u0000-\u0008\u000a-\u001f\u007f]/.test(name)) throw new Error(localized($r('app.string.settings_core_select_a_valid_connection_113')));
     if (target === 'local') await this.ensureLocal();
     const previous = target === 'local' ? (await this.native.status()).node :
       (await this.remote.request(this.host(target), 'plugins.status', { pluginId: 'network-proxy' })).selectedNode ?? '';

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { prepareSubscriptionSource, subscriptionInputsHash } from './prepare-subscription-parser.mjs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -19,7 +20,7 @@ const sdk = process.env.OHOS_NDK_HOME || path.join(studio, 'sdk/default/openharm
 const goSource = path.join(root, 'entry/src/main/cpp/mihomo/go');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const inputsHash = () => sha(Buffer.concat([fs.readFileSync(lockPath), fs.readFileSync(fileURLToPath(import.meta.url)),
-  fs.readFileSync(path.join(goSource, 'main.go')), fs.readFileSync(path.join(goSource, 'main_test.go'))]));
+  Buffer.from(subscriptionInputsHash()), fs.readFileSync(path.join(goSource, 'main.go')), fs.readFileSync(path.join(goSource, 'main_test.go'))]));
 
 export function validateMihomoNative() {
   try {
@@ -52,6 +53,7 @@ export async function prepareMihomoNative() {
   fs.mkdirSync(output, { recursive: true });
   await archive('go-source.tar.gz', lock.go);
   await archive('mihomo-source.tar.gz', lock.core);
+  await prepareSubscriptionSource();
   const bootstrapGo = process.env.GO || '/opt/homebrew/bin/go';
   const bootstrap = spawnSync(bootstrapGo, ['env', 'GOROOT'], { encoding: 'utf8' });
   if (bootstrap.status !== 0) throw new Error('Install Go 1.26+ to bootstrap the pinned OHOS TLS-compatible toolchain');

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { normalizeSubscription } from './subscription.mjs';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -34,10 +35,10 @@ async function boundedBody(response, limit) {
 
 /** One instance belongs to the long-lived remote daemon, never to a Pi session. */
 export class NetworkProxyService {
-  constructor({ directory, executable = corePath, isBusy = () => false, spawnCore = spawn, fetchImpl = fetch } = {}) {
+  constructor({ directory, executable = corePath, isBusy = () => false, spawnCore = spawn, fetchImpl = fetch, subscriptionParser } = {}) {
     if (!directory) throw Error('A private proxy directory is required');
     this.directory = directory; this.executable = executable; this.isBusy = isBusy;
-    this.spawnCore = spawnCore; this.fetchImpl = fetchImpl;
+    this.subscriptionParser = subscriptionParser; this.spawnCore = spawnCore; this.fetchImpl = fetchImpl;
     this.config = { enabled: false, mode: 'rule' }; this.nodes = []; this.state = 'disabled';
     this.child = null; this.connection = null; this.agent = null; this.queue = Promise.resolve(); this.loaded = false; this.loadError = false; this.message = '';
   }
@@ -63,6 +64,7 @@ export class NetworkProxyService {
     const next = normalizeConfig(input, this.config);
     if (input.subscriptionUrl !== undefined && input.subscriptionUrl !== this.config.subscriptionUrl && input.subscriptionContent === undefined) next.subscriptionContent = '';
     if (!next.subscriptionContent && next.subscriptionUrl && next.enabled) next.subscriptionContent = await this.download(next.subscriptionUrl);
+    if (next.subscriptionContent) next.subscriptionContent = await normalizeSubscription(next.subscriptionContent, { executable: this.subscriptionParser });
     const nodes = next.subscriptionContent ? subscriptionNodes(next.subscriptionContent) : [];
     if (next.enabled && !nodes.length) reject('SUBSCRIPTION_REQUIRED', '请先添加订阅链接或配置文本');
     if (next.selectedNode && !nodes.some(node => node.name === next.selectedNode)) {
@@ -90,6 +92,7 @@ export class NetworkProxyService {
     return this.replaceSubscription(content);
   }); }
   async replaceSubscription(content) {
+    content = await normalizeSubscription(content, { executable: this.subscriptionParser });
     const nodes = subscriptionNodes(content); const next = { ...this.config, subscriptionContent: content, updatedAt: Date.now() };
     if (!nodes.some(node=>node.name===next.selectedNode)) next.selectedNode = nodes[0].name;
     const replacement = next.enabled ? await this.launch(next, nodes) : undefined;
