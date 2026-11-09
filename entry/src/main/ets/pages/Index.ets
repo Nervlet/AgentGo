@@ -44,7 +44,8 @@ import {
   newProject, newWorkspace, workspaceKey, activateTool,
   CURRENT_WORKBENCH_VERSION, activeProjectLocations, isTaskDraft
 } from '../core/workspace/WorkbenchModels';
-import { copyTaskSession, projectArchiveTargets } from '../core/workspace/WorkbenchManagement';
+import { copyTaskSession } from '../core/workspace/WorkbenchManagement';
+import { ManagedTarget, managedTask, managedDirectory, managedHost, managedArchived, managedArchiveTargets, managedLocalOnly, managedLastRecords } from '../features/projects/model/SessionManagement';
 import { SessionManagementPanel } from '../features/projects/components/SessionManagementPanel';
 import { SshConnectionState } from '../core/ssh/SshConnectionState';
 import { EditorStatus } from '../shared/model/EditorStatus';
@@ -58,14 +59,14 @@ import { SessionActivityEntry, updateSessionActivity } from '../core/workspace/S
 import { ChatTextSelection } from '../features/chat/service/ChatTextSelection';
 import { CreationDialog } from '../shared/components/CreationDialog';
 import { creationDialogSize, managementDialogSize } from '../shared/model/CreationDialogLayout';
-import { TerminalPane } from '../features/terminal/components/TerminalPane';
+import { DirectConnectionPage } from '../features/terminal/components/DirectConnectionPage';
+import { EmptyWorkspace } from '../features/workbench/components/EmptyWorkspace';
 import { ToolWorkspacePane } from '../features/workbench/components/ToolWorkspacePane';
 import { AppZoomSurface } from '../features/workbench/components/AppZoomSurface';
 import { WorkbenchSplitter } from '../features/workbench/components/WorkbenchSplitter';
 import { WorkbenchIcon } from '../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../shared/components/ActionLabel';
 import { FormAction } from '../shared/components/FormAction';
-import { IconButton } from '../shared/components/IconButton';
 import { PageHeader } from '../shared/components/PageHeader';
 import { ComponentMetrics } from '../shared/model/ComponentMetrics';
 import { ProjectEditor } from '../features/projects/components/ProjectEditor';
@@ -84,7 +85,7 @@ import { workbenchPaneMode, WorkbenchLayoutAction,
   WORKBENCH_PROJECT_WIDTH, WORKBENCH_DIVIDER_WIDTH, WORKBENCH_TOOL_MIN_WIDTH } from '../app/navigation/WorkbenchLayout';
 import { Overlay, openOverlayRoute, closeOverlayRoute } from '../app/navigation/OverlayNavigation';
 import {
-  SettingsPageRoute, SettingsCategory, isFeaturePage, openSettingsPage, backSettingsPage, selectSettingsCategory, adaptSettingsPages
+  SettingsPageRoute, SettingsCategory, openSettingsPage, backSettingsPage, selectSettingsCategory, adaptSettingsPages
 } from '../features/settings/model/SettingsNavigation';
 import { settingsResultMessage } from '../features/settings/model/SettingsBackgroundWork';
 
@@ -319,10 +320,7 @@ struct Index {
     if (this.leaveConfirm) { this.cancelPendingNavigation(); return true; }
     if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return true; }
     if (this.connectionOpen) { this.closeConnectionPage(); return true; }
-    if (this.activeSettingsPage() === 'credentials') { this.settingsEditors.credentialsBack += 1; return true; }
-    if (this.activeSettingsPage() === 'accounts') { this.settingsEditors.accountsBack += 1; return true; }
-    if (this.activeSettingsPage() === 'agents') { this.settingsEditors.instructionsBack += 1; return true; }
-    if (this.activeSettingsPage() === 'network') { this.settingsEditors.networkBack += 1; return true; }
+    if (this.settingsEditors.requestBack(this.activeSettingsPage())) return true;
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
@@ -551,24 +549,10 @@ struct Index {
     }
     this.creationNavigationRequest += 1;
     this.dismissKeyboard();
-    if (this.activeSettingsPage() === 'credentials') {
-      this.pendingNavigation = action; this.settingsEditors.credentialsLeaveRequest += 1; return;
-    }
-    if (this.activeSettingsPage() === 'accounts') {
-      this.pendingNavigation = action; this.settingsEditors.accountsLeaveRequest += 1; return;
-    }
-    if (this.activeSettingsPage() === 'mcp') {
-      this.pendingNavigation = action; this.settingsEditors.mcpLeaveRequest += 1; return;
-    }
-    if (this.activeSettingsPage() === 'agents') {
-      this.pendingNavigation = action; this.settingsEditors.instructionsLeaveRequest += 1; return;
-    }
-    if (isFeaturePage(this.activeSettingsPage())) {
-      this.pendingNavigation = action; this.settingsEditors.featureLeaveRequest += 1; return;
-    }
-    if (this.activeSettingsPage() === 'network') {
-      this.pendingNavigation = action; this.settingsEditors.networkLeaveRequest += 1; return;
-    }
+    // An editor guard answers through finishPendingNavigation or cancelPendingNavigation.
+    const previous = this.pendingNavigation; this.pendingNavigation = action;
+    if (this.settingsEditors.requestLeave(this.activeSettingsPage())) return;
+    this.pendingNavigation = previous;
     if (this.projectPageOpen) {
       if (!this.projectInDialog) this.ensureProjectNavigation();
       this.pendingNavigation = action; this.projectExitPending = true; this.projectLeaveRequest += 1;
@@ -915,7 +899,7 @@ struct Index {
   private returnFromSettingsPage(): void {
     if (this.hostEditor.deleteBusy) return;
     if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return; }
-    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents' || this.activeSettingsPage() === 'network') { this.popSettingsPage(); return; }
+    if (this.settingsEditors.ownsBack(this.activeSettingsPage())) { this.popSettingsPage(); return; }
     this.navigateSafely(() => this.popSettingsPage());
   }
 
@@ -1949,15 +1933,12 @@ struct Index {
   }
 
   private closeManagement(): void { this.navigateSafely(() => this.finishManagement()); }
-  private managedTask(): TaskSession | undefined { return this.tasks.find((task: TaskSession) => task.id === this.managedId); }
-  private managedProject(): ProjectProfile | undefined { return this.projects.find((project: ProjectProfile) => project.id === this.managedId); }
-  private managedDirectory(): string {
-    return this.managedKind === 'project' ? this.managedProject()?.locations[0]?.directory ?? '' : this.managedTask()?.directory ?? '';
-  }
+  private managedTarget(): ManagedTarget { return { kind: this.managedKind, id: this.managedId }; }
+  private managedTask(): TaskSession | undefined { return managedTask(this.snapshot(), this.managedTarget()); }
+  private managedDirectory(): string { return managedDirectory(this.snapshot(), this.managedTarget()); }
   private managedHostLabel(): string {
     if (this.managedKind !== 'project' && isGlobalTask(this.managedTask())) return this.localized($r('app.string.app_global_session_on_device_92'));
-    const hostId = this.managedKind === 'project' ? this.managedProject()?.locations[0]?.hostId : this.managedTask()?.hostId;
-    const host = this.hosts.find((item: HostProfile) => item.id === hostId);
+    const host = managedHost(this.snapshot(), this.managedTarget());
     return host ? host.name + (host.removed ? this.localized($r('app.string.app_removed_93')) : '') : (this.managedKind === 'project' ? this.localized($r('app.string.app_no_connection_configured_94')) : this.localized($r('app.string.app_connection_unavailable_95')));
   }
   private insertManagedDirectory(): void {
@@ -1969,23 +1950,10 @@ struct Index {
     });
   }
 
-  private managedArchived(): boolean {
-    if (this.managedKind === 'project') return false;
-    return this.tasks.find((item: TaskSession) => item.id === this.managedId)?.archived === true;
-  }
-  private managedArchiveTargets(archived: boolean): TaskSession[] {
-    return this.managedKind === 'project' ? projectArchiveTargets(this.snapshot(), this.managedId, archived) :
-      this.tasks.filter((task: TaskSession) => task.id === this.managedId && (archived ? !task.archived : task.archived === true));
-  }
-  private managedLocalOnly(): boolean {
-    const hostId = this.managedKind === 'project' ? this.managedProject()?.locations[0]?.hostId : this.managedTask()?.hostId;
-    return !isGlobalTask(this.managedTask()) && !this.hosts.some((host: HostProfile) => host.id === hostId && !host.removed);
-  }
-  private managedLastRecords(): boolean {
-    const projectId = this.managedKind === 'project' ? this.managedId : this.managedTask()?.projectId;
-    const ids = this.managedArchiveTargets(false).map((task: TaskSession) => task.id);
-    return !!projectId && ids.length > 0 && !this.tasks.some((task: TaskSession) => task.projectId === projectId && !ids.includes(task.id));
-  }
+  private managedArchived(): boolean { return managedArchived(this.snapshot(), this.managedTarget()); }
+  private managedArchiveTargets(archived: boolean): TaskSession[] { return managedArchiveTargets(this.snapshot(), this.managedTarget(), archived); }
+  private managedLocalOnly(): boolean { return managedLocalOnly(this.snapshot(), this.managedTarget()); }
+  private managedLastRecords(): boolean { return managedLastRecords(this.snapshot(), this.managedTarget()); }
 
   private async regenerateSessionTitle(): Promise<void> {
     if (this.managementBusy || this.managedKind !== 'task') return;
@@ -2011,11 +1979,6 @@ struct Index {
       this.applyState(this.store.snapshot()); this.finishManagement(); this.toast(action === 'delete' ? this.localized($r('app.string.app_selected_archived_sessions_deleted_96')) : action === 'save' ? this.localized($r('app.string.app_saved_97')) : this.localized($r('app.string.app_session_list_updated_98')));
     } catch (error) { this.managementError = (error as Error).message || this.localized($r('app.string.app_could_not_save_try_again_44')); }
     this.managementBusy = false;
-  }
-
-  @Builder
-  private iconButton(name: string, label: string, action: () => void) {
-    IconButton({ icon: name, label: label, onAction: action })
   }
 
   @Builder
@@ -2124,25 +2087,6 @@ struct Index {
             .visibility(this.toolsOpen ? Visibility.Visible : Visibility.None)
       }.width('100%').layoutWeight(1)
     }.width('100%').height('100%')
-  }
-
-  @Builder
-  private emptyWorkspace() {
-    Column({ space: 8 }) {
-      AppBrand({ iconSize: 48, textSize: 21, subtitle: this.localized($r('app.string.app_global_assistant_project_agent_102')) })
-        .id('empty-workspace-brand').padding({ bottom: 12 })
-      Text(this.configuredHosts().length === 0 ? this.localized($r('app.string.app_start_a_global_session_or_connect_a_machine_to_103')) : this.localized($r('app.string.app_start_a_global_session_or_open_a_project_to_104')))
-        .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
-      FormAction({ actionId: 'empty-workspace-action', label: this.localized($r('app.string.app_new_session_105')), icon: 'compose', primary: true,
-        onAction: (): void => this.openNewConversation() })
-      FormAction({ actionId: 'empty-workspace-project', icon: 'folder-plus', quiet: true,
-        label: this.configuredHosts().length === 0 ? this.localized($r('app.string.app_add_ssh_connection_106')) : this.localized($r('app.string.app_add_project_107')),
-        onAction: (): void => { if (this.configuredHosts().length === 0) this.addConnectionFromWorkspace(); else this.openProject(); } })
-      if (this.setupPending) {
-        FormAction({ actionId: 'empty-workspace-resume', icon: 'edit', quiet: true, label: this.localized($r('app.string.app_continue_setup_108')),
-          accessibilityLabel: this.localized($r('app.string.app_continue_unfinished_connection_setup_109')), onAction: (): void => this.beginSetup() })
-      }
-    }.id('empty-workspace').width('100%').height('100%').padding(16).alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -2311,39 +2255,6 @@ struct Index {
   }
 
   @Builder
-  private directConnectionPage() {
-    Column() {
-      Row() {
-        this.iconButton('chevron-left', this.localized($r('app.string.app_disconnect_and_go_back_122')), () => this.closeConnectionPage())
-        Text(this.localized(this.connectionOriginSetup ? $r('app.string.app_temporary_terminal') : $r('app.string.app_connection_test'), this.connectionHost.name))
-          .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
-        if (this.connectionOriginSetup && this.connectionReady) {
-          Button({ type: ButtonType.Normal }) {
-            ActionLabel({ label: this.localized($r('app.string.app_link_project_125')), icon: 'link', color: $r('app.color.text_primary'), textSize: 13 })
-          }.accessibilityText(this.localized($r('app.string.app_link_project_125'))).constraintSize({ minHeight: ComponentMetrics.touchSize })
-            .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-            .fontColor($r('app.color.text_primary')).onClick(() => {
-              this.connectionOpen = false; this.setupOpen = true; this.setupError = '';
-            })
-        }
-      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-      if (this.connectionCloseConfirm) {
-        Column({ space: 4 }) {
-          Text(this.localized($r('app.string.app_leaving_disconnects_this_temporary_terminal_whether_remote_programs_continue_126'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
-          Row({ space: 8 }) {
-            FormAction({ label: this.localized($r('app.string.app_stay_in_terminal_127')), onAction: (): void => { this.connectionCloseConfirm = false; } })
-            FormAction({ label: this.localized($r('app.string.app_disconnect_and_go_back_122')), destructive: true, onAction: (): void => this.closeConnectionPage() })
-          }
-        }.width('100%').padding(12)
-      }
-      TerminalPane({ host: this.connectionHost, sessionId: this.connectionSessionId, directory: '~/',
-        onStateChanged: (id: string, state: SshConnectionState) => { if (id === this.connectionSessionId) this.connectionReady = state.phase === 'ready'; },
-        onManageCredentials: (id: string, generation: number) => this.openCredentialsForTerminal(id, generation) })
-        .width('100%').layoutWeight(1)
-    }.id('connection-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
-  }
-
-  @Builder
   private settingsPage() {
     SettingsPage({ settingsPages: this.settingsPages, viewportWidth: this.viewportWidth,
       configurationRequest: this.nativeConfigurationRequest,
@@ -2401,7 +2312,9 @@ struct Index {
               }
             }.padding(24)
           } else if (this.selectedTaskId && this.tasks.length > 0) this.workbench()
-          else this.emptyWorkspace()
+          else EmptyWorkspace({ hasHosts: this.configuredHosts().length > 0, setupPending: this.setupPending,
+            onNewSession: (): void => this.openNewConversation(), onAddConnection: (): void => this.addConnectionFromWorkspace(),
+            onAddProject: (): void => this.openProject(), onResumeSetup: (): void => this.beginSetup() })
         }.layoutWeight(1).height('100%')
       }.id('workbench-surface').width('100%').height(this.workbenchHeight()).position({ x: 0, y: 0 })
         .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
@@ -2458,7 +2371,14 @@ struct Index {
         }.width('100%').height('100%').transition(pageTransition())
       }
       if (this.connectionOpen) {
-        Column() { this.directConnectionPage() }.width('100%').height('100%').transition(pageTransition())
+        Column() {
+          DirectConnectionPage({ host: this.connectionHost, sessionId: this.connectionSessionId, originSetup: this.connectionOriginSetup,
+            ready: this.connectionReady, closeConfirm: this.connectionCloseConfirm,
+            onClose: (): void => this.closeConnectionPage(), onStay: (): void => { this.connectionCloseConfirm = false; },
+            onLinkProject: (): void => { this.connectionOpen = false; this.setupOpen = true; this.setupError = ''; },
+            onStateChanged: (id: string, state: SshConnectionState) => { if (id === this.connectionSessionId) this.connectionReady = state.phase === 'ready'; },
+            onManageCredentials: (id: string, generation: number) => this.openCredentialsForTerminal(id, generation) })
+        }.width('100%').height('100%').transition(pageTransition())
       }
       Column() { if (!this.sidebarFormOpen() && !this.creationDialogOpen()) NavigationGuardBar({ visible: this.leaveConfirm, onContinue: () => this.cancelPendingNavigation(), onDiscard: () => this.finishPendingNavigation() }) }.width('100%').height('100%').justifyContent(FlexAlign.Start)
         .hitTestBehavior(this.leaveConfirm && !this.sidebarFormOpen() && !this.creationDialogOpen() ? HitTestMode.Default : HitTestMode.None)
