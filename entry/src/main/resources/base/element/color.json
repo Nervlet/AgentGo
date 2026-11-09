@@ -121,14 +121,6 @@
       "value": "#737985"
     },
     {
-      "name": "accent_color",
-      "value": "#355ADB"
-    },
-    {
-      "name": "accent_content",
-      "value": "#FFFFFF"
-    },
-    {
       "name": "warning_color",
       "value": "#996E1A"
     },
@@ -167,10 +159,6 @@
     {
       "name": "syntax_property",
       "value": "#496A8C"
-    },
-    {
-      "name": "subtle_background",
-      "value": "#F0F2F5"
     },
     {
       "name": "subtle_border",
@@ -235,10 +223,6 @@
     {
       "name": "component_shadow",
       "value": "#12000000"
-    },
-    {
-      "name": "status_success_background",
-      "value": "#12347957"
     },
     {
       "name": "status_warning_background",

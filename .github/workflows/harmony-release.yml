@@ -138,6 +138,7 @@ jobs:
       - name: Run regression tests and generated-asset checks
         run: |
           node scripts/test.mjs client
+          node scripts/test.mjs native
           node scripts/test.mjs markdown
           node scripts/test.mjs plugins
           node --test tests/tooling/app-identity.test.mjs

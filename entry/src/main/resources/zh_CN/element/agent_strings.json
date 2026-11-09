@@ -1033,46 +1033,6 @@
       "value": "远端事件类型不再支持，需要重新同步"
     },
     {
-      "name": "agent_editing_271",
-      "value": "正在修改"
-    },
-    {
-      "name": "agent_verifying_272",
-      "value": "正在验证"
-    },
-    {
-      "name": "agent_waiting_to_merge_273",
-      "value": "等待合入"
-    },
-    {
-      "name": "agent_merging_274",
-      "value": "正在合入"
-    },
-    {
-      "name": "agent_repairing_275",
-      "value": "正在修复"
-    },
-    {
-      "name": "agent_reverted_276",
-      "value": "已撤销"
-    },
-    {
-      "name": "agent_merged_277",
-      "value": "已合入"
-    },
-    {
-      "name": "agent_awaiting_review_278",
-      "value": "待审核"
-    },
-    {
-      "name": "agent_needs_attention_279",
-      "value": "待处理"
-    },
-    {
-      "name": "agent_isolated_workspace_280",
-      "value": "独立工作区"
-    },
-    {
       "name": "agent_model_service_file_is_too_large_281",
       "value": "模型服务文件过大"
     },

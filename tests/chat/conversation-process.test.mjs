@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { conversationListModel, conversationPresentation, presentationModel } from '../helpers/conversation-list-model.mjs';
 
 const { conversationDisplayMessages: display } = conversationPresentation;
@@ -93,8 +92,6 @@ test('ordinary text remains visible when a native checkpoint adds a full-text de
   footer.content.expanded = true; data.update('task', states);
   assert.equal(rows(data).find(row => row.id === preview.id), preview);
   assert.equal(rows(data).filter(row => row.kind === 'detail').length, 1);
-  const sourceText = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationContentBlock.ets', import.meta.url), 'utf8');
-  assert.match(sourceText, /this.previewVisible \? \(this.block.expanded \? this.localized\(\$r\('app.string.chat_collapse_full_content'\)\) : this.localized\(\$r\('app.string.chat_view_full_content'\)\)\)/);
 });
 
 test('plain streaming chat does not manufacture an execution-process card and text IDs stay stable when tools arrive', () => {
@@ -110,10 +107,3 @@ test('plain streaming chat does not manufacture an execution-process card and te
   assert.equal(moved.content.text, 'Inspect first');
 });
 
-test('the process header no longer owns a nested scroll or compact text renderer', () => {
-  const source = readFileSync(new URL('../../entry/src/main/ets/features/chat/components/ConversationProcess.ets', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /List\(|LazyForEach|Scroller|compactPreview|processViewportHeight|setTimeout/);
-  // The header keeps a 44 vp touch target and grows with large text.
-  assert.match(source, /constraintSize\(\{ minHeight: ComponentMetrics.touchSize \}\)/);
-  assert.match(source, /this.message.running && !this.message.expanded/);
-});

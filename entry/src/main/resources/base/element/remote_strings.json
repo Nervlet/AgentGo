@@ -1189,22 +1189,6 @@
       "value": "The Codex request failed (HTTP %1$s) for an unconfirmed reason. Try again later."
     },
     {
-      "name": "remote_branch_merged",
-      "value": "Merged into %1$s."
-    },
-    {
-      "name": "remote_branch_waiting",
-      "value": "Waiting to merge into %1$s…"
-    },
-    {
-      "name": "remote_branch_merging",
-      "value": "Merging into %1$s…"
-    },
-    {
-      "name": "remote_branch_same",
-      "value": "The workspace matches %1$s. There are no new changes to merge."
-    },
-    {
       "name": "remote_invalid_workspace_mode",
       "value": "Choose a valid workspace mode."
     },

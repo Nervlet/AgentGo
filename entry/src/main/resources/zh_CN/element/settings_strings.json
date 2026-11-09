@@ -121,40 +121,16 @@
       "value": "SSH 连接"
     },
     {
-      "name": "settings_remote_machines_and_connection_methods_49",
-      "value": "远程机器与连接方式"
-    },
-    {
       "name": "settings_keys_passwords_50",
       "value": "密钥与密码"
-    },
-    {
-      "name": "settings_securely_save_and_reuse_ssh_credentials_51",
-      "value": "安全保存和复用 SSH 登录凭据"
     },
     {
       "name": "settings_model_services_52",
       "value": "模型服务"
     },
     {
-      "name": "settings_api_keys_and_chatgpt_authorization_53",
-      "value": "API Key 与 ChatGPT 账号授权"
-    },
-    {
-      "name": "settings_manage_general_instructions_for_this_device_and_ssh_machines_54",
-      "value": "管理本机和 SSH 机器的通用指令"
-    },
-    {
       "name": "settings_mcp_services_55",
       "value": "MCP 服务"
-    },
-    {
-      "name": "settings_connect_external_tools_for_on_demand_discovery_and_use_56",
-      "value": "连接外部工具，按需发现和调用"
-    },
-    {
-      "name": "settings_network_acceleration_and_optional_extensions_58",
-      "value": "网络加速与可选扩展"
     },
     {
       "name": "settings_application_group",
@@ -165,20 +141,8 @@
       "value": "外观"
     },
     {
-      "name": "settings_theme_interface_scale_and_terminal_fonts_61",
-      "value": "主题、界面缩放与终端字体"
-    },
-    {
       "name": "settings_task_cards_62",
       "value": "桌面卡片"
-    },
-    {
-      "name": "settings_view_session_progress_on_your_home_screen_63",
-      "value": "在桌面查看会话进展"
-    },
-    {
-      "name": "settings_issues_complaints_and_personal_information_requests_66",
-      "value": "问题反馈、投诉举报与个人信息请求"
     },
     {
       "name": "settings_feedback_service_is_not_ready_87",
@@ -289,14 +253,6 @@
       "value": "关于 AgentGo"
     },
     {
-      "name": "settings_version_120",
-      "value": "版本 "
-    },
-    {
-      "name": "settings_build_121",
-      "value": " · 构建 "
-    },
-    {
       "name": "settings_connect_an_ssh_machine_before_verifying_model_settings_122",
       "value": "请先连接一台 SSH 设备，再验证模型配置"
     },
@@ -383,18 +339,6 @@
     {
       "name": "settings_search_by_name_such_as_deepseek_or_openai_144",
       "value": "搜索名称，例如 DeepSeek、OpenAI"
-    },
-    {
-      "name": "settings_chatgpt_sign_in_and_145",
-      "value": "支持 ChatGPT 登录与 "
-    },
-    {
-      "name": "settings_api_key_providers_supported_146",
-      "value": " 家 API Key 服务"
-    },
-    {
-      "name": "settings_configured_147",
-      "value": "已配置 · "
     },
     {
       "name": "settings_reload_148",
@@ -637,18 +581,6 @@
       "value": "应用于当前 SSH 用户的全部项目会话"
     },
     {
-      "name": "settings_collapse_212",
-      "value": "收起"
-    },
-    {
-      "name": "settings_view_213",
-      "value": "查看"
-    },
-    {
-      "name": "settings_file_location_and_scope_214",
-      "value": "文件位置和作用范围"
-    },
-    {
       "name": "settings_takes_effect_on_the_next_task_turn_after_saving_agents_md_in_proj_215",
       "value": "保存后从下一轮任务生效。项目目录中的 AGENTS.md 会自动读取，无需在此配置。"
     },
@@ -673,14 +605,6 @@
       "value": "指令内容"
     },
     {
-      "name": "settings_drafts_on_221",
-      "value": "另有 "
-    },
-    {
-      "name": "settings_other_devices_222",
-      "value": " 台设备的草稿"
-    },
-    {
       "name": "settings_save_changes_223",
       "value": "保存修改"
     },
@@ -695,10 +619,6 @@
     {
       "name": "settings_agents_md_will_be_created_when_saved_226",
       "value": "保存后创建 AGENTS.md"
-    },
-    {
-      "name": "settings_enable_227",
-      "value": "启用 "
     },
     {
       "name": "settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230",
@@ -885,16 +805,8 @@
       "value": "填写订阅后保存"
     },
     {
-      "name": "settings_enable_network_acceleration_283",
-      "value": "启用网络加速，"
-    },
-    {
       "name": "settings_current_connection_284",
       "value": "当前线路"
-    },
-    {
-      "name": "settings_available_connections_285",
-      "value": " 条可用线路"
     },
     {
       "name": "settings_test_connection_286",
@@ -951,14 +863,6 @@
     {
       "name": "settings_discard_draft_and_reload_299",
       "value": "放弃修改并重新读取"
-    },
-    {
-      "name": "settings_code_expires_in_about_300",
-      "value": "验证码约 "
-    },
-    {
-      "name": "settings_minutes_301",
-      "value": " 分钟后过期"
     },
     {
       "name": "settings_verification_code_expired_sign_in_again_302",
@@ -1193,10 +1097,6 @@
       "value": "例如开发机密钥"
     },
     {
-      "name": "settings_linked_connections_362",
-      "value": " 个关联连接"
-    },
-    {
       "name": "settings_no_linked_connections_363",
       "value": "尚未绑定连接"
     },
@@ -1243,10 +1143,6 @@
     {
       "name": "settings_saved_credentials_375",
       "value": "已保存的凭据"
-    },
-    {
-      "name": "settings_items_376",
-      "value": " 项"
     },
     {
       "name": "settings_save_once_reuse_for_connections_377",
@@ -1329,24 +1225,12 @@
       "value": "先保存修改，再使用此凭据。"
     },
     {
-      "name": "settings_linked_connections_400",
-      "value": "关联连接 · "
-    },
-    {
       "name": "settings_not_linked_yet_select_it_in_the_authentication_settings_of_an_ssh_401",
       "value": "尚未绑定，可在 SSH 连接的认证设置中选择。"
     },
     {
       "name": "settings_delete_local_credentials_402",
       "value": "删除此凭据"
-    },
-    {
-      "name": "settings_delete_the_locally_saved_credential_and_unlink_403",
-      "value": "将删除本机保存的凭据，并解除 "
-    },
-    {
-      "name": "settings_connections_public_keys_on_remote_machines_and_connected_terminal_404",
-      "value": " 个连接的绑定。远程机器上的公钥和已连接的终端保持不变。"
     },
     {
       "name": "settings_confirm_delete_405",
@@ -1409,20 +1293,8 @@
       "value": "在远程浏览器中操作网页。"
     },
     {
-      "name": "settings_enable_on_selected_machine_427",
-      "value": "在所选机器启用 "
-    },
-    {
       "name": "settings_view_task_428",
       "value": "查看任务"
-    },
-    {
-      "name": "settings_view_task_using_429",
-      "value": "查看占用 "
-    },
-    {
-      "name": "settings__430",
-      "value": " 的任务："
     },
     {
       "name": "settings_allow_root_to_run_the_browser_without_the_chrome_sandbox_431",
@@ -1431,14 +1303,6 @@
     {
       "name": "settings_this_connection_uses_root_and_requires_permission_to_run_without__432",
       "value": "此连接使用 root，需允许无沙箱运行。建议改用普通用户。"
-    },
-    {
-      "name": "settings_search_the_web_and_read_articles_433",
-      "value": "搜索网页与读取正文"
-    },
-    {
-      "name": "settings_interact_with_pages_in_a_browser_434",
-      "value": "在浏览器中操作网页"
     },
     {
       "name": "settings_reported_435",
@@ -1461,14 +1325,6 @@
       "value": "上传脱敏错误和运行信息以协助排查"
     },
     {
-      "name": "settings_send_feedback_by_email_to_the_operator_for_a_reply_drafts_are_sav_455",
-      "value": "通过邮件反馈，由运营方接收并回复。草稿自动保存在本机。"
-    },
-    {
-      "name": "settings_remove_screenshot_472",
-      "value": "移除截图 "
-    },
-    {
       "name": "settings_manage_credentials_490",
       "value": "管理凭据"
     },
@@ -1479,10 +1335,6 @@
     {
       "name": "settings_manage_keys_passwords_492",
       "value": "管理密钥与密码"
-    },
-    {
-      "name": "settings_delete_493",
-      "value": "删除「"
     },
     {
       "name": "settings_deleted_local_records_cannot_be_recovered_keys_passwords_remote_p_494",
@@ -1547,14 +1399,6 @@
     {
       "name": "settings_ready_509",
       "value": "运行就绪"
-    },
-    {
-      "name": "settings_commands_files_and_development_tools_512",
-      "value": "命令、文件与开发工具"
-    },
-    {
-      "name": "settings_run_commands_and_development_tools_on_your_phone_513",
-      "value": "在手机运行命令和开发工具。"
     },
     {
       "name": "settings_the_base_environment_is_about_62_mb_git_python_and_node_are_insta_514",
@@ -1669,18 +1513,6 @@
       "value": "此服务的配置只能在这里查看，不能修改。"
     },
     {
-      "name": "settings__567",
-      "value": " 年 "
-    },
-    {
-      "name": "settings__568",
-      "value": " 月 "
-    },
-    {
-      "name": "settings_expiration_569",
-      "value": " 日到期"
-    },
-    {
       "name": "settings_no_saved_content_available_to_view_593",
       "value": "没有可查看的已保存内容"
     },
@@ -1693,32 +1525,12 @@
       "value": "正在读取…"
     },
     {
-      "name": "settings_hide_saved_596",
-      "value": "隐藏已保存的"
-    },
-    {
-      "name": "settings_view_saved_597",
-      "value": "查看已保存的"
-    },
-    {
       "name": "settings_large_content_only_the_first_65_536_characters_are_shown_saved_co_598",
       "value": "内容较大，仅预览前 65,536 个字符；不会改动已保存内容。"
     },
     {
       "name": "settings_read_only_does_not_change_configuration_hidden_automatically_when_599",
       "value": "只读查看，不会修改配置；离开页面、切后台或锁定后自动隐藏。"
-    },
-    {
-      "name": "settings_configure_device_600",
-      "value": "配置设备，"
-    },
-    {
-      "name": "settings_back_601",
-      "value": "返回"
-    },
-    {
-      "name": "settings_back_to_workbench_602",
-      "value": "返回工作台"
     },
     {
       "name": "settings_model_verification_is_not_connected_603",
@@ -1735,10 +1547,6 @@
     {
       "name": "settings_my_devices_607",
       "value": "我的设备"
-    },
-    {
-      "name": "settings_devices_608",
-      "value": " 台"
     },
     {
       "name": "settings_add_your_first_device_609",
@@ -1831,10 +1639,6 @@
     {
       "name": "settings_link_a_project_after_connecting_631",
       "value": "连接成功后，绑定项目"
-    },
-    {
-      "name": "settings_ssh_verified_632",
-      "value": " · SSH 已验证"
     },
     {
       "name": "settings_choose_remote_folder_633",
@@ -2213,10 +2017,6 @@
       "value": "MCP 授权失败，请在 MCP 设置中检查访问令牌"
     },
     {
-      "name": "settings_core_mcp_service_returned_http_59",
-      "value": "MCP 服务返回 HTTP "
-    },
-    {
       "name": "settings_core_mcp_connection_failed_check_the_service_url_and_network_60",
       "value": "MCP 连接失败，请检查服务地址和网络"
     },
@@ -2315,10 +2115,6 @@
     {
       "name": "settings_core_connection_test_failed_for_the_selected_connection_84",
       "value": "所选线路连接测试失败"
-    },
-    {
-      "name": "settings_core_connected_85",
-      "value": "连接成功 · "
     },
     {
       "name": "settings_core_app_closed_86",
@@ -2485,24 +2281,8 @@
       "value": "订阅返回了网页，请检查订阅链接。"
     },
     {
-      "name": "settings_core_subscription_service_returned_http_124",
-      "value": "订阅服务返回 HTTP "
-    },
-    {
       "name": "settings_core_subscription_content_is_empty_125",
       "value": "订阅内容为空"
-    },
-    {
-      "name": "settings_core_network_error_127",
-      "value": "（网络错误 "
-    },
-    {
-      "name": "settings_core_cannot_download_subscription_128",
-      "value": "无法下载订阅"
-    },
-    {
-      "name": "settings_core_check_the_network_or_import_offline_129",
-      "value": "，请检查网络或使用离线导入"
     },
     {
       "name": "settings_core_plugin_service_is_not_initialized_130",
@@ -2643,22 +2423,6 @@
     {
       "name": "settings_core_ssh_read_failed_check_the_connection_and_retry_188",
       "value": "SSH 读取失败，请检查连接后重试"
-    },
-    {
-      "name": "settings_core_huawei_service_has_not_completed_the_action_230",
-      "value": "华为服务暂未完成操作（"
-    },
-    {
-      "name": "settings_core_try_again_or_restore_purchases_later_231",
-      "value": "），请稍后重试或恢复购买"
-    },
-    {
-      "name": "settings_core_auto_renews_234",
-      "value": "自动续费 "
-    },
-    {
-      "name": "settings_core_cancel_anytime_235",
-      "value": "，可随时取消"
     },
     {
       "name": "settings_mcp_http_status",
@@ -2839,10 +2603,6 @@
     {
       "name": "settings_general_preferences",
       "value": "通用设置"
-    },
-    {
-      "name": "settings_general_preferences_description",
-      "value": "语言与应用偏好"
     },
     {
       "name": "settings_api_key_or_token",

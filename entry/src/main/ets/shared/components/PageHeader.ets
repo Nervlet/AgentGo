@@ -2,7 +2,6 @@ import { localized } from '../i18n/Localization';
 import { ComponentMetrics as M } from '../model/ComponentMetrics';
 import { WorkbenchIcon } from './WorkbenchIcon';
 import { ProviderIcon } from './ProviderIcon';
-import { PluginIcon } from './PluginIcon';
 
 /**
  * Shared page header: optional 44 vp back button, optional identity icon, title sized by level
@@ -22,7 +21,6 @@ export struct PageHeader {
   @Prop description: string = '';
   @Prop icon: string = '';
   @Prop provider: string = '';
-  @Prop pluginId: string = '';
   @Prop backVisible: boolean = false;
   @Prop backLabel: string = '';
   /** Full accessible name for the back button when a parent title alone is not enough. */
@@ -52,10 +50,9 @@ export struct PageHeader {
           .backgroundColor(Color.Transparent).borderRadius(M.controlRadius)
           .accessibilityText(this.backName()).enabled(this.actionEnabled).onClick(this.onBack)
       }
-      if (this.provider || this.pluginId || this.icon) {
+      if (this.provider || this.icon) {
         Row() {
           if (this.provider) ProviderIcon({ provider: this.provider, iconSize: M.spaceXl })
-          else if (this.pluginId) PluginIcon({ pluginId: this.pluginId, iconSize: M.spaceXl })
           else WorkbenchIcon({ name: this.icon, iconSize: M.iconAction, color: $r('app.color.text_secondary') })
         }.width(M.touchSize).height(M.touchSize).flexShrink(0).justifyContent(FlexAlign.Center)
           .backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)

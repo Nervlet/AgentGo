@@ -205,14 +205,6 @@
       "value": "%1$s, %2$s. Tap to open task list"
     },
     {
-      "name": "workspace_card_size",
-      "value": "Card size"
-    },
-    {
-      "name": "workspace_card_size_accessibility",
-      "value": "%1$s, %2$s"
-    },
-    {
       "name": "workspace_card_task_accessibility",
       "value": "%1$s, %2$s, %3$s, %4$s. Tap to open task"
     },
@@ -835,10 +827,6 @@
     {
       "name": "workspace_file_tree",
       "value": "File tree"
-    },
-    {
-      "name": "workspace_file_verification_failed",
-      "value": " File verification failed: "
     },
     {
       "name": "workspace_file_write_is_incomplete",
@@ -1993,10 +1981,6 @@
       "value": "Overwrite file"
     },
     {
-      "name": "workspace_overwrite_not_confirmed_your_draft_is_preserved",
-      "value": "Overwrite not confirmed. Your draft is preserved."
-    },
-    {
       "name": "workspace_page_down_key",
       "value": "Page Down key"
     },
@@ -2163,10 +2147,6 @@
     {
       "name": "workspace_receiving_the_full_file",
       "value": "Receiving the full file"
-    },
-    {
-      "name": "workspace_recent_sessions",
-      "value": "Recent sessions"
     },
     {
       "name": "workspace_reconnect",
@@ -2381,10 +2361,6 @@
       "value": "The remote editor writes a temporary file and replaces the original to prevent corruption if a connection or save fails:\n\n· Content, permission bits and ownership are preserved. ACLs and extended attributes (such as macOS download source tags) are not.\n· If a file has multiple hard links, the other names still reference the old content.\n· Files with special permission bits (setuid/setgid/sticky) or server-reported extended attributes cannot be edited.\n· Remote changes are checked before saving. If there is a conflict, you can overwrite, compare or discard the draft."
     },
     {
-      "name": "workspace_save_not_confirmed_your_draft_is_preserved",
-      "value": "Save not confirmed. Your draft is preserved."
-    },
-    {
       "name": "workspace_save_or_discard_the_draft_before_exporting_the",
       "value": "Save or discard the draft before exporting the file"
     },
@@ -2485,10 +2461,6 @@
       "value": "Select valid login credentials"
     },
     {
-      "name": "workspace_selected_card_size",
-      "value": "%1$s, %2$s, selected"
-    },
-    {
       "name": "workspace_selected_label",
       "value": "%1$s, selected"
     },
@@ -2535,14 +2507,6 @@
     {
       "name": "workspace_show_terminal_helper_keys",
       "value": "Show terminal helper keys"
-    },
-    {
-      "name": "workspace_small",
-      "value": "Small"
-    },
-    {
-      "name": "workspace_small_card_2",
-      "value": "Small card"
     },
     {
       "name": "workspace_ssh_channel_error_reconnect",
@@ -2773,10 +2737,6 @@
       "value": "The file no longer exists. Refresh the folder."
     },
     {
-      "name": "workspace_the_file_still_matches_its_original_version_you",
-      "value": " The file still matches its original version. You can retry saving."
-    },
-    {
       "name": "workspace_the_file_still_matches_its_original_version_you_2",
       "value": "The file still matches its original version. You can retry saving."
     },
@@ -2819,10 +2779,6 @@
     {
       "name": "workspace_the_received_file_is_incomplete_and_was_not",
       "value": "The received file is incomplete and was not saved to the destination"
-    },
-    {
-      "name": "workspace_the_remote_file_has_other_changes_choose_overwrite",
-      "value": " The remote file has other changes. Choose overwrite, compare or discard draft."
     },
     {
       "name": "workspace_the_remote_file_is_not_complete_editable_utf",
@@ -2949,10 +2905,6 @@
       "value": "Trust fingerprint and continue"
     },
     {
-      "name": "workspace_try_again_later",
-      "value": " Try again later."
-    },
-    {
       "name": "workspace_turn_finished",
       "value": "Turn finished"
     },
@@ -3021,16 +2973,8 @@
       "value": "Using selected credentials"
     },
     {
-      "name": "workspace_verify_again_later_do_not_retry_saving_without",
-      "value": ". Verify again later. Do not retry saving without checking."
-    },
-    {
       "name": "workspace_verify_file",
       "value": "Verify file"
-    },
-    {
-      "name": "workspace_verifying_file",
-      "value": " Verifying file…"
     },
     {
       "name": "workspace_verifying_received_data",
@@ -3055,14 +2999,6 @@
     {
       "name": "workspace_wait_for_uploads_to_finish_or_remove_failed",
       "value": "Wait for uploads to finish or remove failed uploads"
-    },
-    {
-      "name": "workspace_wide",
-      "value": "Wide"
-    },
-    {
-      "name": "workspace_wide_card_2",
-      "value": "Wide card"
     },
     {
       "name": "workspace_working_directory",
@@ -3111,10 +3047,6 @@
     {
       "name": "workspace_overwrite_unconfirmed_details",
       "value": "Overwrite not confirmed. Your draft is preserved. %1$s. Try again later."
-    },
-    {
-      "name": "workspace_tap_a_size_to_select",
-      "value": "Tap a size to select"
     },
     {
       "name": "workspace_card_option_named",

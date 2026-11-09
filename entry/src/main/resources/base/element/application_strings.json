@@ -277,24 +277,12 @@
       "value": "Pinned"
     },
     {
-      "name": "application_recent_chats",
-      "value": "Recent chats"
-    },
-    {
       "name": "application_no_pinned_tasks_yet",
       "value": "No pinned tasks yet"
     },
     {
-      "name": "application_no_recent_chats_yet",
-      "value": "No recent chats yet"
-    },
-    {
       "name": "application_pin_a_chat_in_the_task_list",
       "value": "Pin a chat in the task list"
-    },
-    {
-      "name": "application_chats_appear_here_after_you_open_them",
-      "value": "Chats appear here after you open them"
     },
     {
       "name": "application_task_status_is_unavailable",
@@ -953,10 +941,6 @@
       "value": "Load the latest history and finish the task before retrying the message"
     },
     {
-      "name": "application_the_latest_user_message_cannot_be_retried_yet_sync_history_first",
-      "value": "The latest user message cannot be retried yet. Sync history first"
-    },
-    {
       "name": "application_read_the_latest_history_before_paginating_loaded_records",
       "value": "Read the latest history before paginating loaded records"
     },
@@ -1145,22 +1129,6 @@
       "value": "%1$s · Fork"
     },
     {
-      "name": "application_attention_count",
-      "value": "Needs attention: %1$d"
-    },
-    {
-      "name": "application_running_count",
-      "value": "In progress: %1$d"
-    },
-    {
-      "name": "application_syncing_count",
-      "value": "Awaiting sync: %1$d"
-    },
-    {
-      "name": "application_reply_count",
-      "value": "With new replies: %1$d"
-    },
-    {
       "name": "application_updated_time",
       "value": "Updated at %1$s"
     },
@@ -1171,10 +1139,6 @@
     {
       "name": "application_no_running_sessions",
       "value": "No running sessions"
-    },
-    {
-      "name": "application_running_tasks_appear_here",
-      "value": "Running tasks appear here"
     },
     {
       "name": "application_running",

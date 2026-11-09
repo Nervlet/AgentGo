@@ -277,24 +277,12 @@
       "value": "已置顶"
     },
     {
-      "name": "application_recent_chats",
-      "value": "最近会话"
-    },
-    {
       "name": "application_no_pinned_tasks_yet",
       "value": "还没有置顶任务"
     },
     {
-      "name": "application_no_recent_chats_yet",
-      "value": "还没有最近会话"
-    },
-    {
       "name": "application_pin_a_chat_in_the_task_list",
       "value": "在任务列表中置顶会话"
-    },
-    {
-      "name": "application_chats_appear_here_after_you_open_them",
-      "value": "打开会话后会显示在这里"
     },
     {
       "name": "application_task_status_is_unavailable",
@@ -953,10 +941,6 @@
       "value": "请在最新历史且任务结束后重试消息"
     },
     {
-      "name": "application_the_latest_user_message_cannot_be_retried_yet_sync_history_first",
-      "value": "最新用户消息暂不可重试，请先同步历史"
-    },
-    {
       "name": "application_read_the_latest_history_before_paginating_loaded_records",
       "value": "请先读取最新历史，再分页读取当前已加载记录"
     },
@@ -1145,22 +1129,6 @@
       "value": "%1$s · 分叉"
     },
     {
-      "name": "application_attention_count",
-      "value": "%1$d 项待处理"
-    },
-    {
-      "name": "application_running_count",
-      "value": "%1$d 项进行中"
-    },
-    {
-      "name": "application_syncing_count",
-      "value": "%1$d 项待同步"
-    },
-    {
-      "name": "application_reply_count",
-      "value": "%1$d 项有新回复"
-    },
-    {
       "name": "application_updated_time",
       "value": "更新于 %1$s"
     },
@@ -1171,10 +1139,6 @@
     {
       "name": "application_no_running_sessions",
       "value": "没有运行中的会话"
-    },
-    {
-      "name": "application_running_tasks_appear_here",
-      "value": "运行中的任务会显示在这里"
     },
     {
       "name": "application_running",

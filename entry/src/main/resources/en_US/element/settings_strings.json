@@ -121,40 +121,16 @@
       "value": "SSH Connections"
     },
     {
-      "name": "settings_remote_machines_and_connection_methods_49",
-      "value": "Remote machines and connection methods"
-    },
-    {
       "name": "settings_keys_passwords_50",
       "value": "Keys & Passwords"
-    },
-    {
-      "name": "settings_securely_save_and_reuse_ssh_credentials_51",
-      "value": "Securely save and reuse SSH credentials"
     },
     {
       "name": "settings_model_services_52",
       "value": "Model Services"
     },
     {
-      "name": "settings_api_keys_and_chatgpt_authorization_53",
-      "value": "API keys and ChatGPT authorization"
-    },
-    {
-      "name": "settings_manage_general_instructions_for_this_device_and_ssh_machines_54",
-      "value": "Manage general instructions for this device and SSH machines"
-    },
-    {
       "name": "settings_mcp_services_55",
       "value": "MCP Services"
-    },
-    {
-      "name": "settings_connect_external_tools_for_on_demand_discovery_and_use_56",
-      "value": "Connect external tools for on-demand discovery and use"
-    },
-    {
-      "name": "settings_network_acceleration_and_optional_extensions_58",
-      "value": "Network acceleration and optional extensions"
     },
     {
       "name": "settings_application_group",
@@ -165,20 +141,8 @@
       "value": "Appearance"
     },
     {
-      "name": "settings_theme_interface_scale_and_terminal_fonts_61",
-      "value": "Theme, interface scale and terminal fonts"
-    },
-    {
       "name": "settings_task_cards_62",
       "value": "Desktop Cards"
-    },
-    {
-      "name": "settings_view_session_progress_on_your_home_screen_63",
-      "value": "View session progress on your home screen"
-    },
-    {
-      "name": "settings_issues_complaints_and_personal_information_requests_66",
-      "value": "Issues, complaints and personal information requests"
     },
     {
       "name": "settings_feedback_service_is_not_ready_87",
@@ -289,14 +253,6 @@
       "value": "About AgentGo"
     },
     {
-      "name": "settings_version_120",
-      "value": "Version "
-    },
-    {
-      "name": "settings_build_121",
-      "value": " · Build "
-    },
-    {
       "name": "settings_connect_an_ssh_machine_before_verifying_model_settings_122",
       "value": "Connect an SSH device before verifying model settings"
     },
@@ -383,18 +339,6 @@
     {
       "name": "settings_search_by_name_such_as_deepseek_or_openai_144",
       "value": "Search by name, such as DeepSeek or OpenAI"
-    },
-    {
-      "name": "settings_chatgpt_sign_in_and_145",
-      "value": "ChatGPT sign-in and "
-    },
-    {
-      "name": "settings_api_key_providers_supported_146",
-      "value": " API key providers supported"
-    },
-    {
-      "name": "settings_configured_147",
-      "value": "Configured · "
     },
     {
       "name": "settings_reload_148",
@@ -637,18 +581,6 @@
       "value": "Applies to all project sessions for the current SSH user"
     },
     {
-      "name": "settings_collapse_212",
-      "value": "Collapse"
-    },
-    {
-      "name": "settings_view_213",
-      "value": "View"
-    },
-    {
-      "name": "settings_file_location_and_scope_214",
-      "value": "file location and scope"
-    },
-    {
       "name": "settings_takes_effect_on_the_next_task_turn_after_saving_agents_md_in_proj_215",
       "value": "Takes effect on the next task turn after saving. AGENTS.md in project directories is read automatically and needs no configuration here."
     },
@@ -673,14 +605,6 @@
       "value": "Instruction content"
     },
     {
-      "name": "settings_drafts_on_221",
-      "value": "Drafts on "
-    },
-    {
-      "name": "settings_other_devices_222",
-      "value": " other devices"
-    },
-    {
       "name": "settings_save_changes_223",
       "value": "Save Changes"
     },
@@ -695,10 +619,6 @@
     {
       "name": "settings_agents_md_will_be_created_when_saved_226",
       "value": "AGENTS.md will be created when saved"
-    },
-    {
-      "name": "settings_enable_227",
-      "value": "Enable "
     },
     {
       "name": "settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230",
@@ -885,16 +805,8 @@
       "value": "Enter a subscription, then save"
     },
     {
-      "name": "settings_enable_network_acceleration_283",
-      "value": "Enable network acceleration, "
-    },
-    {
       "name": "settings_current_connection_284",
       "value": "Current Connection"
-    },
-    {
-      "name": "settings_available_connections_285",
-      "value": " available connections"
     },
     {
       "name": "settings_test_connection_286",
@@ -951,14 +863,6 @@
     {
       "name": "settings_discard_draft_and_reload_299",
       "value": "Discard Changes and Reload"
-    },
-    {
-      "name": "settings_code_expires_in_about_300",
-      "value": "Code expires in about "
-    },
-    {
-      "name": "settings_minutes_301",
-      "value": " minutes"
     },
     {
       "name": "settings_verification_code_expired_sign_in_again_302",
@@ -1193,10 +1097,6 @@
       "value": "For example, development machine key"
     },
     {
-      "name": "settings_linked_connections_362",
-      "value": " linked connections"
-    },
-    {
       "name": "settings_no_linked_connections_363",
       "value": "No linked connections"
     },
@@ -1243,10 +1143,6 @@
     {
       "name": "settings_saved_credentials_375",
       "value": "Saved Credentials"
-    },
-    {
-      "name": "settings_items_376",
-      "value": " items"
     },
     {
       "name": "settings_save_once_reuse_for_connections_377",
@@ -1329,24 +1225,12 @@
       "value": "Save changes before using this credential."
     },
     {
-      "name": "settings_linked_connections_400",
-      "value": "Linked Connections · "
-    },
-    {
       "name": "settings_not_linked_yet_select_it_in_the_authentication_settings_of_an_ssh_401",
       "value": "Not linked yet. Select it in the authentication settings of an SSH connection."
     },
     {
       "name": "settings_delete_local_credentials_402",
       "value": "Delete This Credential"
-    },
-    {
-      "name": "settings_delete_the_locally_saved_credential_and_unlink_403",
-      "value": "Delete the locally saved credential and unlink "
-    },
-    {
-      "name": "settings_connections_public_keys_on_remote_machines_and_connected_terminal_404",
-      "value": " connections. Public keys on remote machines and connected terminals remain unchanged."
     },
     {
       "name": "settings_confirm_delete_405",
@@ -1409,20 +1293,8 @@
       "value": "Interact with web pages in a remote browser."
     },
     {
-      "name": "settings_enable_on_selected_machine_427",
-      "value": "Enable on selected machine: "
-    },
-    {
       "name": "settings_view_task_428",
       "value": "View Task"
-    },
-    {
-      "name": "settings_view_task_using_429",
-      "value": "View task using "
-    },
-    {
-      "name": "settings__430",
-      "value": ": "
     },
     {
       "name": "settings_allow_root_to_run_the_browser_without_the_chrome_sandbox_431",
@@ -1431,14 +1303,6 @@
     {
       "name": "settings_this_connection_uses_root_and_requires_permission_to_run_without__432",
       "value": "This connection uses root and requires permission to run without a sandbox. A regular user is recommended."
-    },
-    {
-      "name": "settings_search_the_web_and_read_articles_433",
-      "value": "Search the web and read articles"
-    },
-    {
-      "name": "settings_interact_with_pages_in_a_browser_434",
-      "value": "Interact with pages in a browser"
     },
     {
       "name": "settings_reported_435",
@@ -1461,14 +1325,6 @@
       "value": "Upload redacted errors and runtime information to help investigate"
     },
     {
-      "name": "settings_send_feedback_by_email_to_the_operator_for_a_reply_drafts_are_sav_455",
-      "value": "Send feedback by email to the operator for a reply. Drafts are saved automatically on this device."
-    },
-    {
-      "name": "settings_remove_screenshot_472",
-      "value": "Remove screenshot "
-    },
-    {
       "name": "settings_manage_credentials_490",
       "value": "Manage Credentials"
     },
@@ -1479,10 +1335,6 @@
     {
       "name": "settings_manage_keys_passwords_492",
       "value": "Manage Keys & Passwords"
-    },
-    {
-      "name": "settings_delete_493",
-      "value": "Delete “"
     },
     {
       "name": "settings_deleted_local_records_cannot_be_recovered_keys_passwords_remote_p_494",
@@ -1547,14 +1399,6 @@
     {
       "name": "settings_ready_509",
       "value": "Ready"
-    },
-    {
-      "name": "settings_commands_files_and_development_tools_512",
-      "value": "Commands, files and development tools"
-    },
-    {
-      "name": "settings_run_commands_and_development_tools_on_your_phone_513",
-      "value": "Run commands and development tools on your phone."
     },
     {
       "name": "settings_the_base_environment_is_about_62_mb_git_python_and_node_are_insta_514",
@@ -1669,18 +1513,6 @@
       "value": "This service's configuration can be viewed here but not changed."
     },
     {
-      "name": "settings__567",
-      "value": "/"
-    },
-    {
-      "name": "settings__568",
-      "value": "/"
-    },
-    {
-      "name": "settings_expiration_569",
-      "value": " expiration"
-    },
-    {
       "name": "settings_no_saved_content_available_to_view_593",
       "value": "No saved content available to view"
     },
@@ -1693,32 +1525,12 @@
       "value": "Reading…"
     },
     {
-      "name": "settings_hide_saved_596",
-      "value": "Hide saved "
-    },
-    {
-      "name": "settings_view_saved_597",
-      "value": "View saved "
-    },
-    {
       "name": "settings_large_content_only_the_first_65_536_characters_are_shown_saved_co_598",
       "value": "Large content: only the first 65,536 characters are shown. Saved content is unchanged."
     },
     {
       "name": "settings_read_only_does_not_change_configuration_hidden_automatically_when_599",
       "value": "Read only; does not change configuration. Hidden automatically when leaving this page, backgrounding or locking."
-    },
-    {
-      "name": "settings_configure_device_600",
-      "value": "Configure device, "
-    },
-    {
-      "name": "settings_back_601",
-      "value": "Back"
-    },
-    {
-      "name": "settings_back_to_workbench_602",
-      "value": "Back to Workbench"
     },
     {
       "name": "settings_model_verification_is_not_connected_603",
@@ -1735,10 +1547,6 @@
     {
       "name": "settings_my_devices_607",
       "value": "My Devices"
-    },
-    {
-      "name": "settings_devices_608",
-      "value": " devices"
     },
     {
       "name": "settings_add_your_first_device_609",
@@ -1831,10 +1639,6 @@
     {
       "name": "settings_link_a_project_after_connecting_631",
       "value": "Link a Project After Connecting"
-    },
-    {
-      "name": "settings_ssh_verified_632",
-      "value": " · SSH verified"
     },
     {
       "name": "settings_choose_remote_folder_633",
@@ -2213,10 +2017,6 @@
       "value": "MCP authorization failed. Check the access token in MCP settings."
     },
     {
-      "name": "settings_core_mcp_service_returned_http_59",
-      "value": "MCP service returned HTTP "
-    },
-    {
       "name": "settings_core_mcp_connection_failed_check_the_service_url_and_network_60",
       "value": "MCP connection failed. Check the service URL and network."
     },
@@ -2315,10 +2115,6 @@
     {
       "name": "settings_core_connection_test_failed_for_the_selected_connection_84",
       "value": "Connection test failed for the selected connection"
-    },
-    {
-      "name": "settings_core_connected_85",
-      "value": "Connected · "
     },
     {
       "name": "settings_core_app_closed_86",
@@ -2485,24 +2281,8 @@
       "value": "The subscription returned a web page. Check the subscription URL."
     },
     {
-      "name": "settings_core_subscription_service_returned_http_124",
-      "value": "Subscription service returned HTTP "
-    },
-    {
       "name": "settings_core_subscription_content_is_empty_125",
       "value": "Subscription content is empty"
-    },
-    {
-      "name": "settings_core_network_error_127",
-      "value": " (network error "
-    },
-    {
-      "name": "settings_core_cannot_download_subscription_128",
-      "value": "Cannot download subscription"
-    },
-    {
-      "name": "settings_core_check_the_network_or_import_offline_129",
-      "value": ". Check the network or import offline."
     },
     {
       "name": "settings_core_plugin_service_is_not_initialized_130",
@@ -2643,22 +2423,6 @@
     {
       "name": "settings_core_ssh_read_failed_check_the_connection_and_retry_188",
       "value": "SSH read failed. Check the connection and retry."
-    },
-    {
-      "name": "settings_core_huawei_service_has_not_completed_the_action_230",
-      "value": "Huawei service has not completed the action ("
-    },
-    {
-      "name": "settings_core_try_again_or_restore_purchases_later_231",
-      "value": "). Try again or restore purchases later."
-    },
-    {
-      "name": "settings_core_auto_renews_234",
-      "value": "Auto-renews "
-    },
-    {
-      "name": "settings_core_cancel_anytime_235",
-      "value": ". Cancel anytime."
     },
     {
       "name": "settings_mcp_http_status",
@@ -2839,10 +2603,6 @@
     {
       "name": "settings_general_preferences",
       "value": "General"
-    },
-    {
-      "name": "settings_general_preferences_description",
-      "value": "Language and app preferences"
     },
     {
       "name": "settings_api_key_or_token",

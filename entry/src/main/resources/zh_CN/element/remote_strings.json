@@ -1189,22 +1189,6 @@
       "value": "Codex 请求失败（HTTP %1$s），原因未能确认；请稍后重试"
     },
     {
-      "name": "remote_branch_merged",
-      "value": "已合入 %1$s"
-    },
-    {
-      "name": "remote_branch_waiting",
-      "value": "等待合入 %1$s"
-    },
-    {
-      "name": "remote_branch_merging",
-      "value": "正在合入 %1$s"
-    },
-    {
-      "name": "remote_branch_same",
-      "value": "工作区与 %1$s 一致，没有需要合入的新改动"
-    },
-    {
       "name": "remote_invalid_workspace_mode",
       "value": "请选择有效的工作目录模式。"
     },

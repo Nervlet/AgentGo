@@ -1,7 +1,6 @@
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ProviderIcon } from '../../../shared/components/ProviderIcon';
-import { PluginIcon } from '../../../shared/components/PluginIcon';
 import { StatusChip } from '../../../shared/components/StatusChip';
 
 /**
@@ -15,7 +14,6 @@ export struct SettingsRow {
   @Prop description: string = '';
   @Prop icon: string = '';
   @Prop provider: string = '';
-  @Prop pluginId: string = '';
   @Prop status: string = '';
   @Prop tone: string = '';
   @Prop available: boolean = true;
@@ -24,10 +22,9 @@ export struct SettingsRow {
   build() {
     Button({ type: ButtonType.Normal }) {
       Row({ space: M.spaceLg }) {
-        if (this.provider || this.pluginId || this.icon) {
+        if (this.provider || this.icon) {
           Row() {
             if (this.provider) ProviderIcon({ provider: this.provider, iconSize: M.iconAction })
-            else if (this.pluginId) PluginIcon({ pluginId: this.pluginId, iconSize: M.iconAction })
             else WorkbenchIcon({ name: this.icon, iconSize: M.iconAction, color: $r('app.color.text_secondary') })
           }.width(M.spaceXl).flexShrink(0).justifyContent(FlexAlign.Center).accessibilityLevel('no')
         }

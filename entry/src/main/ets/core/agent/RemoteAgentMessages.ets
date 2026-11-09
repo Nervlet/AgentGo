@@ -1,5 +1,4 @@
 import { localized } from '../../shared/i18n/Localization';
-import { AgentWorkspace } from './AgentProtocol';
 
 /** Compatibility dictionary for finite, application-authored remote protocol messages.
  * Never pass model text, tool output, terminal output, user input or receipt summaries here.
@@ -667,16 +666,3 @@ export function remoteErrorMessage(code: string, message: string): string {
   return message;
 }
 
-/** Branch names are protocol fields, never extracted by a broad text replacement. */
-export function remoteWorkspaceMessage(workspace: AgentWorkspace): string {
-  const message = workspace.message, branch = workspace.targetBranch;
-  if (workspace.state === 'merged' && (message === '改动已合入 ' + branch || message === '已合入 ' + branch)) // remote protocol literal
-    return localized($r('app.string.remote_branch_merged'), branch);
-  if (workspace.state === 'queued' && message === '等待合入 ' + branch) // remote protocol literal
-    return localized($r('app.string.remote_branch_waiting'), branch);
-  if (workspace.state === 'merging' && message === '正在合入 ' + branch) // remote protocol literal
-    return localized($r('app.string.remote_branch_merging'), branch);
-  if (workspace.state === 'merged' && message === '工作区与 ' + branch + ' 一致，没有需要合入的新改动') // remote protocol literal
-    return localized($r('app.string.remote_branch_same'), branch);
-  return remoteAuthoredMessage(message);
-}

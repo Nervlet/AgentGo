@@ -14,8 +14,9 @@ remote registry; installing a directory does not enable it automatically.
   and synchronizes the result; manual titles always win. The package also exposes a
   standalone Pi adapter, which AgentGo does not load alongside its own coordinator.
   Failed or timed-out requests leave the first-message fallback intact. Existing
-  unmarked history is not renamed automatically. Settings and Agent tools share the
-  same plugin service; explicit regeneration is available in session management.
+  unmarked history is not renamed automatically. The switch lives in Settings → General;
+  Settings and Agent tools share the same service. Explicit regeneration is available
+  in session management.
 
 Keep dependencies and lockfiles with each package. Runtime preparation bundles these
 dependencies and the package sources; remote machines never run npm to activate a
@@ -24,8 +25,8 @@ status without returning stored credentials.
 
 ## Curated third-party MCP packages
 
-Settings → Plugins → Curated third-party plugins selects a saved SSH host, installs
-Web Access or Browser Use, and enables it. Updates follow the AgentGo release. The phone
+Settings → Web Access and Settings → Browser Use select a saved SSH host; turning the
+switch on installs and enables the feature. Updates follow the AgentGo release. The phone
 has no Node/Python process environment: its global assistant uses the selected
 host's authenticated SSH management channel. Project Pi sessions on that host
 connect to the same managed services over standard loopback HTTP MCP. Both expose
@@ -83,7 +84,7 @@ Runtime preparation regenerates the bundled catalog automatically. For an isolat
 catalog refresh, run `node scripts/prepare-curated-catalog.mjs`. Clients never resolve
 an upstream `latest` or download integration sources from an online catalog.
 
-First installation is explicit and enables the plugin immediately after verification.
+First installation starts when the user turns the switch on and enables the feature after verification.
 When the App deploys its bundled runtime, installed plugins automatically prepare
 any changed content in a fresh directory, including installed but disabled plugins.
 Uninstalled plugins remain uninstalled. The settings page shows installation,

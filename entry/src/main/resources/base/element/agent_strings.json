@@ -1033,46 +1033,6 @@
       "value": "Remote event type is no longer supported. Sync again."
     },
     {
-      "name": "agent_editing_271",
-      "value": "Editing"
-    },
-    {
-      "name": "agent_verifying_272",
-      "value": "Verifying"
-    },
-    {
-      "name": "agent_waiting_to_merge_273",
-      "value": "Waiting to Merge"
-    },
-    {
-      "name": "agent_merging_274",
-      "value": "Merging"
-    },
-    {
-      "name": "agent_repairing_275",
-      "value": "Repairing"
-    },
-    {
-      "name": "agent_reverted_276",
-      "value": "Reverted"
-    },
-    {
-      "name": "agent_merged_277",
-      "value": "Merged"
-    },
-    {
-      "name": "agent_awaiting_review_278",
-      "value": "Awaiting Review"
-    },
-    {
-      "name": "agent_needs_attention_279",
-      "value": "Needs Attention"
-    },
-    {
-      "name": "agent_isolated_workspace_280",
-      "value": "Isolated Workspace"
-    },
-    {
       "name": "agent_model_service_file_is_too_large_281",
       "value": "Model service file is too large"
     },

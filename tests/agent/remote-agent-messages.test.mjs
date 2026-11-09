@@ -22,13 +22,9 @@ test('unrecognized codes, provider errors and model/tool/user output remain byte
  assert.equal(messages.remoteAuthoredMessage(raw),raw);
  assert.equal(messages.remoteErrorMessage('NETWORK_ERROR','prefix 模型服务暂时无法验证凭据（HTTP 503）'),'prefix 模型服务暂时无法验证凭据（HTTP 503）');
 });
-test('known dynamic HTTP and worktree branch parameters are preserved without broad replacements',()=>{
+test('known dynamic HTTP parameters are preserved without broad replacements',()=>{
  assert.match(messages.remoteErrorMessage('NETWORK_ERROR','模型服务暂时无法验证凭据（HTTP 503）'),/HTTP 503/);
  assert.doesNotMatch(messages.remoteErrorMessage('PROVIDER_UNAVAILABLE','Codex 服务暂时不可用（HTTP 502），请稍后重试'),/[\u4e00-\u9fff]/);
- const branch='feature/中文', workspace={state:'queued',targetBranch:branch,message:'等待合入 '+branch};
- assert.equal(messages.remoteWorkspaceMessage(workspace),'Waiting to merge into '+branch+'…');
- assert.equal(workspace.message,'等待合入 '+branch);
- assert.equal(messages.remoteWorkspaceMessage({...workspace,state:'attention',message:'模型自定义总结'}),'模型自定义总结');
 });
 test('RPC errors retain original diagnostics and error codes while visible copy is localized',()=>{
  const {AgentRemoteError}=loadEts('entry/src/main/ets/core/agent/AgentRpcClient.ets',{}, {__testLocaleState:state});

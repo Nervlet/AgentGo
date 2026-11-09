@@ -46,7 +46,6 @@ test('cards show live activity but never infer success from a finished assistant
   assert.equal(value.primary.state, 'idle'); assert.equal(value.runningCount, 0);
   const followed = surface.taskSurfaceFormData(value, now, 2, 'pinned');
   assert.equal(followed.primary.state, 'finished'); assert.equal(followed.primary.label, '本轮已结束');
-  assert.equal(surface.surfaceTone(followed.primary.state), 'neutral');
   snapshot.messages[1].status = 'interrupted';
   assert.equal(surface.buildTaskSurface(state, [observation(task, { snapshot })], now).items[0].state, 'stopped');
 });

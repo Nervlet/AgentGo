@@ -121,10 +121,6 @@
       "value": "已停止"
     },
     {
-      "name": "chat_continue",
-      "value": "继续"
-    },
-    {
       "name": "chat_continue_the_unfinished_task",
       "value": "继续未完成的任务"
     },
@@ -397,28 +393,12 @@
       "value": "照片与图片"
     },
     {
-      "name": "chat_stage_for_local_agent",
-      "value": "暂存到手机工作区"
-    },
-    {
-      "name": "chat_analyze_with_a_vision_model",
-      "value": "交给视觉模型识别"
-    },
-    {
       "name": "chat_upload_file",
       "value": "上传文件"
     },
     {
-      "name": "chat_documents_code_and_other_files",
-      "value": "文档、代码与其他文件"
-    },
-    {
       "name": "chat_skills_and_commands",
       "value": "Skills 与快捷命令"
-    },
-    {
-      "name": "chat_from_the_current_host_and_project",
-      "value": "来自当前机器与项目"
     },
     {
       "name": "chat_close_command_picker",
@@ -505,10 +485,6 @@
       "value": "补充指导"
     },
     {
-      "name": "chat_after_this_response",
-      "value": "本轮响应后处理"
-    },
-    {
       "name": "chat_queue",
       "value": "稍后执行"
     },
@@ -519,10 +495,6 @@
     {
       "name": "chat_queue_next_turn",
       "value": "下一轮执行"
-    },
-    {
-      "name": "chat_after_the_current_task",
-      "value": "当前任务完成后处理"
     },
     {
       "name": "chat_expand_tools",
@@ -631,18 +603,6 @@
     {
       "name": "chat_stop_current_remote_task",
       "value": "停止当前远端任务"
-    },
-    {
-      "name": "chat_steer_183",
-      "value": "补充"
-    },
-    {
-      "name": "chat_queue_184",
-      "value": "排队"
-    },
-    {
-      "name": "chat_send_steering_message",
-      "value": "发送补充指导"
     },
     {
       "name": "chat_add_to_queue",
@@ -829,16 +789,8 @@
       "value": "上传中…"
     },
     {
-      "name": "chat_create_an_isolated_directory_so_multiple_chats_can_edit_the_same_",
-      "value": "为这次任务创建独立目录，多个会话可以同时修改同一项目。工作区从当前提交创建，未提交的修改不会复制。"
-    },
-    {
       "name": "chat_connect_to_configure",
       "value": "连接远端后设置"
-    },
-    {
-      "name": "chat_merge_into_the_target_branch_after_validation_conflicts_are_resol",
-      "value": "通过验证后合入目标分支；冲突先尝试自动修复，需要你决定时保留成果。不会自动推送。"
     },
     {
       "name": "chat_swipe_horizontally",
@@ -1321,14 +1273,6 @@
       "value": "最近会话"
     },
     {
-      "name": "chat_chats_appear_here_after_opening_or_sending_a_message",
-      "value": "打开或发送会话后显示在这里"
-    },
-    {
-      "name": "chat_swipe_left_on_a_chat_to_pin_it",
-      "value": "左滑会话即可置顶"
-    },
-    {
       "name": "chat_remote_hosts",
       "value": "远程机器"
     },
@@ -1343,14 +1287,6 @@
     {
       "name": "chat_no_projects_yet",
       "value": "暂无项目"
-    },
-    {
-      "name": "chat_unsent_drafts_are_saved_separately_for_each_environment",
-      "value": "各环境的未发送草稿会单独保留。"
-    },
-    {
-      "name": "chat_runs_on_your_phone_no_host_or_project",
-      "value": "手机执行 · 不绑定机器和项目"
     },
     {
       "name": "chat_choose_global_chat_runs_on_your_phone",
@@ -1449,20 +1385,8 @@
       "value": "保存项目"
     },
     {
-      "name": "chat_project",
-      "value": "项目"
-    },
-    {
-      "name": "chat_chat",
-      "value": "会话"
-    },
-    {
       "name": "chat_archived",
       "value": "已归档"
-    },
-    {
-      "name": "chat_processing",
-      "value": "正在处理…"
     },
     {
       "name": "chat_save_name",
@@ -1733,10 +1657,6 @@
       "value": "思考·%1$s"
     },
     {
-      "name": "chat_send_mode_label",
-      "value": "发送方式：%1$s"
-    },
-    {
       "name": "chat_choose_model_label",
       "value": "选择模型：%1$s"
     },
@@ -1911,14 +1831,6 @@
     {
       "name": "chat_unread_reply_count",
       "value": "，%1$d 条新回复"
-    },
-    {
-      "name": "chat_new_reply_count",
-      "value": "新回复 %1$d"
-    },
-    {
-      "name": "chat_unpin_named",
-      "value": "取消置顶：%1$s"
     },
     {
       "name": "chat_pinned_chat_count",

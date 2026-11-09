@@ -38,11 +38,6 @@ export function emptyTaskSurface(): TaskSurfaceSnapshot {
 export function surfaceRunning(state: TaskSurfaceState): boolean {
   return state === 'preparing' || state === 'thinking' || state === 'tool' || state === 'running';
 }
-export function surfaceTone(state: TaskSurfaceState): string {
-  if (state === 'failed') return 'error';
-  if (state === 'attention' || state === 'syncing' || state === 'paused') return 'warning';
-  return 'neutral';
-}
 /** Finite resources are safe to persist; arbitrary resource names are never evaluated. */
 function surfaceTextResource(key: string): Resource | undefined {
   switch (key) {
@@ -228,14 +223,6 @@ export function buildTaskSurface(state: PersistedWorkbench, observations: TaskSu
     attentionCount: all.filter(item => item.state === 'attention' || item.state === 'failed').length,
     syncingCount: all.filter(item => item.state === 'syncing' || item.state === 'paused').length,
     replyCount: all.filter(item => item.hasReply).length, activeCount: active.length, totalCount: all.length };
-}
-export function taskSurfaceCounts(snapshot: TaskSurfaceSnapshot): string {
-  const parts: string[] = [];
-  if (snapshot.attentionCount > 0) parts.push(localized($r('app.string.application_attention_count'), snapshot.attentionCount));
-  if (snapshot.runningCount > 0) parts.push(localized($r('app.string.application_running_count'), snapshot.runningCount));
-  if (snapshot.syncingCount > 0) parts.push(localized($r('app.string.application_syncing_count'), snapshot.syncingCount));
-  if (snapshot.replyCount > 0) parts.push(localized($r('app.string.application_reply_count'), snapshot.replyCount));
-  return parts.join(' · ');
 }
 export function taskSurfaceSemantic(snapshot: TaskSurfaceSnapshot): string {
   const fields: string[] = snapshot.items.map(item => JSON.stringify([item.taskId, item.title, item.project, item.location, item.scope,

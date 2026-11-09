@@ -121,10 +121,6 @@
       "value": "Stopped"
     },
     {
-      "name": "chat_continue",
-      "value": "Continue"
-    },
-    {
       "name": "chat_continue_the_unfinished_task",
       "value": "Continue the unfinished task"
     },
@@ -397,28 +393,12 @@
       "value": "Photos and images"
     },
     {
-      "name": "chat_stage_for_local_agent",
-      "value": "Stage in the phone workspace"
-    },
-    {
-      "name": "chat_analyze_with_a_vision_model",
-      "value": "Analyze with a vision model"
-    },
-    {
       "name": "chat_upload_file",
       "value": "Upload file"
     },
     {
-      "name": "chat_documents_code_and_other_files",
-      "value": "Documents, code, and other files"
-    },
-    {
       "name": "chat_skills_and_commands",
       "value": "Skills and commands"
-    },
-    {
-      "name": "chat_from_the_current_host_and_project",
-      "value": "From the current host and project"
     },
     {
       "name": "chat_close_command_picker",
@@ -505,10 +485,6 @@
       "value": "Steer"
     },
     {
-      "name": "chat_after_this_response",
-      "value": "After this response"
-    },
-    {
       "name": "chat_queue",
       "value": "Queue"
     },
@@ -519,10 +495,6 @@
     {
       "name": "chat_queue_next_turn",
       "value": "Queue next turn"
-    },
-    {
-      "name": "chat_after_the_current_task",
-      "value": "After the current task"
     },
     {
       "name": "chat_expand_tools",
@@ -631,18 +603,6 @@
     {
       "name": "chat_stop_current_remote_task",
       "value": "Stop current remote task"
-    },
-    {
-      "name": "chat_steer_183",
-      "value": "Steer"
-    },
-    {
-      "name": "chat_queue_184",
-      "value": "Queue"
-    },
-    {
-      "name": "chat_send_steering_message",
-      "value": "Send steering message"
     },
     {
       "name": "chat_add_to_queue",
@@ -829,16 +789,8 @@
       "value": "Uploading…"
     },
     {
-      "name": "chat_create_an_isolated_directory_so_multiple_chats_can_edit_the_same_",
-      "value": "Create an isolated directory so multiple chats can edit the same project. It starts from the current commit and does not include uncommitted changes."
-    },
-    {
       "name": "chat_connect_to_configure",
       "value": "Connect to configure"
-    },
-    {
-      "name": "chat_merge_into_the_target_branch_after_validation_conflicts_are_resol",
-      "value": "Merge into the target branch after validation. Conflicts are resolved automatically when possible; results are preserved when your input is needed. No automatic push."
     },
     {
       "name": "chat_swipe_horizontally",
@@ -1321,14 +1273,6 @@
       "value": "Recent chats"
     },
     {
-      "name": "chat_chats_appear_here_after_opening_or_sending_a_message",
-      "value": "Chats appear here after opening or sending a message"
-    },
-    {
-      "name": "chat_swipe_left_on_a_chat_to_pin_it",
-      "value": "Swipe left on a chat to pin it"
-    },
-    {
       "name": "chat_remote_hosts",
       "value": "Remote hosts"
     },
@@ -1343,14 +1287,6 @@
     {
       "name": "chat_no_projects_yet",
       "value": "No projects yet"
-    },
-    {
-      "name": "chat_unsent_drafts_are_saved_separately_for_each_environment",
-      "value": "Unsent drafts are saved separately for each environment."
-    },
-    {
-      "name": "chat_runs_on_your_phone_no_host_or_project",
-      "value": "Runs on your phone · No host or project"
     },
     {
       "name": "chat_choose_global_chat_runs_on_your_phone",
@@ -1449,20 +1385,8 @@
       "value": "Save project"
     },
     {
-      "name": "chat_project",
-      "value": "Project"
-    },
-    {
-      "name": "chat_chat",
-      "value": "Chat"
-    },
-    {
       "name": "chat_archived",
       "value": "Archived"
-    },
-    {
-      "name": "chat_processing",
-      "value": "Processing…"
     },
     {
       "name": "chat_save_name",
@@ -1733,10 +1657,6 @@
       "value": "Thinking · %1$s"
     },
     {
-      "name": "chat_send_mode_label",
-      "value": "Send mode: %1$s"
-    },
-    {
       "name": "chat_choose_model_label",
       "value": "Choose model: %1$s"
     },
@@ -1911,14 +1831,6 @@
     {
       "name": "chat_unread_reply_count",
       "value": ", new replies: %1$d"
-    },
-    {
-      "name": "chat_new_reply_count",
-      "value": "New replies: %1$d"
-    },
-    {
-      "name": "chat_unpin_named",
-      "value": "Unpin: %1$s"
     },
     {
       "name": "chat_pinned_chat_count",

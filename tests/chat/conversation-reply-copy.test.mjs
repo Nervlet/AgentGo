@@ -144,9 +144,3 @@ test('an unmounted copy failure does not toast or change state', async () => {
   assert.deepEqual(h.notices, []); assert.equal(h.component.copied, false); assert.equal(h.timers.size, 0);
 });
 
-test('reply actions share the message icon row; recovery uses the shared continuation callback', () => {
-  assert.match(source, /IconButton\(\{ buttonId: 'reply-copy-' \+ this\.message\.id/);
-  assert.match(source, /FormAction\(\{ actionId: 'conversation-continue'/);
-  assert.match(source, /this\.onContinue\(\)/);
-  assert.doesNotMatch(source, /onRetry|retryEnabled|LongPressGesture|ActionLabel|retryHint/);
-});

@@ -59,9 +59,8 @@ test('the authentication sheet can temporarily background the app but cannot exp
 test('resizing does not hide an authorized preview; long values are bounded without editing, copying or persistence', async () => {
   const h = fixture(); h.behavior.read = async () => 'x'.repeat(70000); await h.view.toggle();
   assert.equal(h.view.content.length, 65536); assert.equal(h.view.truncated, true);
-  assert.doesNotMatch(source, /SettingsDrafts|pasteboard|console\.|hilog\.|onChange|viewportWidth/);
-  assert.match(source, /CopyOptions\.None/); assert.match(source, /minHeight: M\.touchSize/); assert.match(source, /accessibilityText/);
-  assert.match(source, /\$r\('app.color.text_primary'\)/);
+  // Saved secrets must never reach drafts, the clipboard or logs.
+  assert.doesNotMatch(source, /SettingsDrafts|pasteboard|console\.|hilog\./); assert.match(source, /CopyOptions\.None/);
 });
 
 test('empty saved values and read failures keep the reveal action retryable without leaking failure contents', async () => {

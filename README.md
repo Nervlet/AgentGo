@@ -17,7 +17,7 @@ AgentGo 把远程开发、终端和 Agent 会话放进一个原生 HarmonyOS 应
 - **工作区**：文件浏览、预览、编辑、导入导出、附件和图片输入；SSH 项目与手机工作区共用同一套文件、Diff、Git 和终端体验。
 - **Agent 工作流**：Skills 与快捷命令、会话分叉、上下文压缩、编辑重试、失败后继续，以及可展开的工具执行过程。
 - **集成**：API Key / OpenAI Codex / ChatGPT 登录、MCP、本机 Linux / 网页访问 / 浏览器操作等工具、网络加速、桌面任务卡片。
-- **安全**：凭据经 HUKS 加密保存；主机指纹需要确认；诊断反馈默认关闭、按需发送。
+- **安全**：凭据经 HUKS 加密保存；主机指纹需要确认；错误反馈仅在用户确认后发送。
 
 ## 收费方式
 
@@ -31,7 +31,7 @@ AgentGo 把远程开发、终端和 Agent 会话放进一个原生 HarmonyOS 应
 HarmonyOS App (ArkTS / ArkUI)
 ├── 项目会话 ── SSH / SFTP / PTY ── 远程主机 + Pi
 ├── 全局会话 ── mobile-agent (phone Pi) ── /workspace + local Linux VM
-└── 共享应用服务 / MCP / 插件
+└── 共享应用服务 / MCP / 内置功能
 ```
 
 | 目录 | 职责 |
@@ -40,7 +40,7 @@ HarmonyOS App (ArkTS / ArkUI)
 | `packages/mobile-agent/` | 手机 Pi 与 Codemode |
 | `packages/remote/` | 远端 Pi 运行时、Skills 与协议 |
 | `packages/application/` | App / Pi 共用工具契约 |
-| `plugins/` | 可安装插件与打包说明 |
+| `plugins/` | 内置功能（网络加速、网页访问、浏览器操作等）的远端包 |
 | `scripts/` | 构建、同步、发布和测试脚本 |
 | `tests/` | 客户端与跨模块回归测试 |
 
@@ -82,13 +82,13 @@ node scripts/check-localization.mjs
 node scripts/check-design-tokens.mjs
 ```
 
-`test.mjs` 统一运行客户端、手机 Pi、远端、Markdown、插件和 E2E 测试；可选子集和环境变量见 [tests/README.md](tests/README.md)，真实 SSH 验证见 [tests/ssh/README.md](tests/ssh/README.md)。
+`test.mjs` 统一运行客户端、原生探针、远端、Markdown、内置功能包和 E2E 测试；可选子集和环境变量见 [tests/README.md](tests/README.md)，真实 SSH 验证见 [tests/ssh/README.md](tests/ssh/README.md)。
 
 开发前请阅读 [AGENTS.md](AGENTS.md)。应用内模型提示词和工具说明使用英文，界面文案放在 `entry/src/main/resources/{base,en_US,zh_CN}`，并通过 `check-localization` 检查。
 
 ## 文档
 
-- [插件说明](plugins/README.md)
+- [内置功能包](plugins/README.md)
 - [远端运行时](packages/remote/README.md) / [JSONL 协议](packages/remote/protocol.md)
 - [测试说明](tests/README.md) / [SSH 测试](tests/ssh/README.md)
 - [开发约定](AGENTS.md) / [第三方许可](THIRD_PARTY_NOTICES.md)
@@ -97,12 +97,6 @@ node scripts/check-design-tokens.mjs
 
 - 凭据保存在系统密钥库（HUKS）；首次连接和主机指纹变化需要用户确认。
 - MCP 的内部传输不监听网络端口；令牌和环境变量不进入 Agent 工具结果。
-- 错误诊断和自动错误日报均为显式选择，不读取聊天正文、命令输出或设备唯一标识。
+- 错误反馈需用户逐次确认，不读取聊天正文、命令输出或设备唯一标识。
 - 手机本地 Linux 使用 QEMU TCI，适合 Shell、文件处理和小型脚本，不适合大型编译。
 - 当前不提供私钥导出、云同步、SSH Agent 转发、跳板机或远程 Durable 多端同步。
-
-## 参与贡献
-
-- 先阅读 [AGENTS.md](AGENTS.md) 的开发和 UI 约定。
-- 修改后运行相关测试和 `check-localization`；UI 变更需要在真机验证窄屏、宽屏、折叠和大字体。
-- 保持改动聚焦，不把无关界面重设计或历史验收记录带进文档。

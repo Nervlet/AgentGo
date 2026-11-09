@@ -65,10 +65,6 @@ paths. These archives are fetched separately on demand and retain their upstream
 notices. AgentGo's thin launcher sets profile/process options without changing the
 upstream browser automation implementation.
 
-## Plugin icons
-
-Plugin marks use the unmodified `globe-simple`, `text-aa` and `puzzle-piece` duotone SVGs from [Phosphor Icons](https://github.com/phosphor-icons/core/tree/2b75f3ad12b420c9504ef05df8d2564a28f8500e), pinned to commit `2b75f3ad12b420c9504ef05df8d2564a28f8500e`. They are bundled as `plugin_network_proxy.svg`, `plugin_session_naming.svg` and `plugin_generic.svg`; ArkUI applies the App accent color while preserving the original geometry and duotone opacity. MIT license, copyright (c) 2023 Phosphor Icons; full notice: `rawfile/licenses/phosphor-icons.txt` inside the HAP.
-
 ## Local Linux sandbox
 
 The headless Linux integration follows the architecture of [HiSH](https://github.com/harmoninux/HiSH/tree/db2b51b90a06922619ab356c86874554724633bd) (MIT; harmoninux contributors). AgentGo supplies its own ArkUI, command service, durable receipts and native worker bridge. The upstream UI is not bundled. The HiSH notice is retained in `rawfile/licenses/linux/hish.txt`.
