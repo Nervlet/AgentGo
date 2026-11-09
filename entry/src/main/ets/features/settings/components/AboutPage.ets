@@ -3,6 +3,7 @@ import { AppBrand } from '../../../shared/components/AppBrand';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { BuildVersions } from '../model/BuildVersions';
 import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormAction } from '../../../shared/components/FormAction';
 
 @Component
 export struct AboutPage {
@@ -13,6 +14,7 @@ export struct AboutPage {
   }
 
   @Prop rootBackVisible: boolean = true;
+  @State private technicalExpanded: boolean = true;
   onClose: () => void = (): void => {};
 
   @Builder private versionRow(label: string, value: string) {
@@ -61,8 +63,13 @@ export struct AboutPage {
             Text(this.localized($r('app.string.settings_version_build'), BuildVersions.appVersion, BuildVersions.appBuild))
               .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
           }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: ComponentMetrics.spaceSm })
-          this.phoneVersions()
-          this.remoteVersions()
+          // Component versions are for troubleshooting, so they stay folded away.
+          FormAction({ actionId: 'about-technical', label: this.localized($r('app.string.settings_technical_information')), quiet: true,
+            icon: this.technicalExpanded ? 'chevron-down' : 'chevron-right', onAction: (): void => { this.technicalExpanded = !this.technicalExpanded; } })
+          if (this.technicalExpanded) {
+            this.phoneVersions()
+            this.remoteVersions()
+          }
         }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl })
           .alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)

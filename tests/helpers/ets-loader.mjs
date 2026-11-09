@@ -23,6 +23,10 @@ export function compileEts(source, fileName = 'module.ts') {
   compiled.set(fileName, { source, outputText: result.outputText });
   return result.outputText;
 }
+/** Settings results reported after their page closes; tests read `values` and may clear it. */
+export const settingsBackgroundResults = { values: [], setOrCreate(_key, value) { this.values.push(JSON.parse(value)[1]); } };
+// Read deadlines must never keep the test process alive.
+const unrefTimeout = (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; };
 /** Shared native-resource boundary for model and ArkUI controller tests. */
 export function runEts(code, globals = {}) {
   const state = globals.__testLocaleState ?? { language: globals.__testLocale ?? 'zh-CN' };
@@ -31,6 +35,8 @@ export function runEts(code, globals = {}) {
     if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
     if (/(?:^|\/)WindowLayout$/.test(name)) return loadEts('entry/src/main/ets/shared/model/WindowLayout.ets');
+    if (/(?:^|\/)SettingsBackgroundWork$/.test(name)) return loadEts('entry/src/main/ets/features/settings/model/SettingsBackgroundWork.ets', {},
+      { __testLocaleState: state, AppStorage: globals.AppStorage ?? settingsBackgroundResults, setTimeout: unrefTimeout, clearTimeout });
     if (/(?:^|\/)RemoteAgentMessages$/.test(name)) return loadEts('entry/src/main/ets/core/agent/RemoteAgentMessages.ets', {}, { __testLocaleState: state });
     if (name === '@kit.LocalizationKit') return native.kit;
     if (!globals.require) throw new Error('Unexpected dependency: ' + name);

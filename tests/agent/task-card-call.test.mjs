@@ -15,8 +15,7 @@ function harness() {
     '../app/AppAppearanceRuntime': { AppAppearanceRuntime: { configure: noop } },
     '../app/AppZoomRuntime': { AppZoomRuntime: { configure: noop } },
     '../core/network/NetworkProxyRuntime': { NetworkProxyRuntime: { configure: noop } },
-    '../core/plugins/CuratedPluginRuntime': { CuratedPluginRuntime: { dispose: noop, setDiagnosticHandler: noop } },
-    '../features/settings/service/AppDiagnosticsRuntime': { AppDiagnosticsRuntime: { configure: noop } },
+    '../core/plugins/CuratedPluginRuntime': { CuratedPluginRuntime: { dispose: noop } },
     '../app/ApplicationRuntime': {}, '../features/workspace/service/WorkspaceRuntime': {},
     '../core/credentials/CredentialRuntime': {}, '../core/agent/AgentAccountRuntime': {}, '../app/WorkbenchWindowController': {},
     '../core/application/TaskSurfaceNavigation': loadEts('entry/src/main/ets/core/application/TaskSurfaceNavigation.ets')

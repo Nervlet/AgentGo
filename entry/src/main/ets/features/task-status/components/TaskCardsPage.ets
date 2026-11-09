@@ -55,13 +55,13 @@ export struct TaskCardsPage {
   private cardOptions(): SelectOption[] {
     const options: SelectOption[] = [{ value: this.localized($r('app.string.workspace_add_new_card')) }];
     return options.concat(this.cards.map((card: TaskCardSettings, index: number): SelectOption =>
-      ({ value: this.localized($r('app.string.workspace_card_option'), '2 × 2', (index + 1), taskCardListLabel(card.list)) })));
+      ({ value: this.localized($r('app.string.workspace_card_option_named'), (index + 1), taskCardListLabel(card.list)) })));
   }
   private cardIndex(): number { return this.cards.findIndex(item => item.formId === this.draft.formId) + 1; }
   private cardLabel(): string { return this.cardOptions()[this.cardIndex()].value as string; }
   private contentIndex(): number { return this.draft.list === 'pinned' ? 0 : 1; }
   private contentLabel(): string { return taskCardListLabel(this.draft.list); }
-  // Finished actions are confirmed with a toast; failures stay inline beside the control that caused them.
+  // Adding a card to the home screen is confirmed with a toast; failures stay inline.
   private confirmFinished(message: string): void {
     try { this.getUIContext().getPromptAction().showToast({ message }); } catch (_) {}
   }
@@ -70,7 +70,8 @@ export struct TaskCardsPage {
     try {
       TaskSurfaceRuntime.setList(this.draft.formId, this.draft.list);
       this.draft = { formId: this.draft.formId, list: this.draft.list, error: '' };
-      this.reloadCards(); this.confirmFinished(this.localized($r('app.string.workspace_card_content_saved')));
+      // The card itself updates; failures stay inline beside the control.
+      this.reloadCards();
     } catch (cause) {
       const error = cause as Error;
       this.draft = { formId: this.draft.formId, list: this.draft.list, error: error.message || this.localized($r('app.string.workspace_settings_not_saved_try_again')) };
@@ -222,8 +223,7 @@ export struct TaskCardsPage {
   }
   build() {
     Column() {
-      PageHeader({ title: this.localized($r('app.string.workspace_task_cards')), level: 2,
-        description: this.localized($r('app.string.workspace_view_recent_or_pinned_sessions_on_your_home')),
+      PageHeader({ title: this.localized($r('app.string.settings_task_cards_62')), level: 2,
         backVisible: this.rootBackVisible, backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose })
       Scroll(this.pageScroller) {
         Column() {

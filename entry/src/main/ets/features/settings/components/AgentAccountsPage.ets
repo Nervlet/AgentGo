@@ -27,6 +27,7 @@ import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
 import { ApplicationConfiguration, ConfigurationInteraction } from '../../../core/application/ApplicationConfiguration';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { reportSettingsResult, settingsSaved, settingsNotSaved } from '../model/SettingsBackgroundWork';
 
 interface AccountDraft {
   provider: AgentProvider; selectedId: string; baseUrl: string; config: AgentProviderConfig;
@@ -80,9 +81,9 @@ export struct AgentAccountsPage {
   @State @Watch('reportEditorState') private config: AgentProviderConfig = defaultAgentProviderConfig(DEFAULT_AGENT_PROVIDER);
   @State private helpExpanded: boolean = false;
   @State private search: string = '';
-  @State private configuredOnly: boolean = false;
   @State @Watch('reportEditorState') private apiKey: string = '';
   @State @Watch('reportEditorState') private busy: boolean = false;
+  @State private loading: boolean = false;
   @State private error: string = '';
   @State private notice: string = '';
   @State private urlError: string = '';
@@ -145,7 +146,7 @@ export struct AgentAccountsPage {
     this.appLanguageRevision;
     const query = this.search.trim().toLowerCase();
     return agentProviderProfiles().filter((profile: AgentProviderProfile) =>
-      profile.id !== 'openai-codex' && (!this.configuredOnly || this.configured(profile.id) !== undefined) &&
+      profile.id !== 'openai-codex' &&
       (!query || (profile.id + ' ' + profile.label).toLowerCase().includes(query)))
       .sort((a: AgentProviderProfile, b: AgentProviderProfile) => Number(this.configured(b.id) !== undefined) - Number(this.configured(a.id) !== undefined));
   }
@@ -166,7 +167,7 @@ export struct AgentAccountsPage {
   }
   private editorStatus(): EditorStatus {
     return { dirty: (this.page === 'codex' || this.page === 'chatgpt') ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.original, this.apiKey.length > 0 || !!this.requestedCredentialId && this.requestedCredentialId !== this.original?.credentialId),
-      busy: this.busy || ((this.page === 'codex' || this.page === 'chatgpt') && this.codexEditor.busy) };
+      busy: false };
   }
   private reportEditorState(): void { if (this.active) { this.keepDraft(); this.onEditorState(this.editorStatus()); } }
   private draftKey(): string { return 'accounts/draft/' + this.selectedId; }
@@ -195,8 +196,9 @@ export struct AgentAccountsPage {
   private requestLeave(): void { this.tryLeave(this.leaveRequest, ''); }
   private onBackRequest(): void { this.back(); }
   private back(): void { this.tryLeave(0, ''); }
+  /** Leaving settings never waits for a write; moving between this page's own views does. */
   private tryLeave(requestId: number, target: string): void {
-    if (this.editorStatus().busy) { if (requestId > 0) this.onLeaveCancelled(requestId); return; }
+    if (requestId === 0 && (this.busy || this.codexEditor.busy)) return;
     this.dismissKeyboard(); this.keepDraft(); SettingsDrafts.flush();
     if (requestId > 0) this.onLeaveAllowed(requestId);
     else if (target) this.open(target);
@@ -211,14 +213,14 @@ export struct AgentAccountsPage {
   }
   private async initialize(): Promise<void> {
     const request = ++this.refreshRequest;
-    this.busy = true; this.error = '';
+    this.loading = true; this.error = '';
     try {
       const items = await ApplicationConfiguration.manager().listAccounts();
       if (!this.active || request !== this.refreshRequest) return;
       this.items = items; this.loaded = true; this.restoreLocation();
     } catch (error) {
       if (this.active && request === this.refreshRequest) this.error = (error as Error).message || this.localized($r('app.string.settings_cannot_read_model_settings_right_now_try_again_131'));
-    } finally { this.busy = false; this.applyConfigurationRequest(); }
+    } finally { if (request === this.refreshRequest) this.loading = false; this.applyConfigurationRequest(); }
   }
   private open(target: string, accountId?: string): void {
     this.keepDraft();
@@ -260,8 +262,7 @@ export struct AgentAccountsPage {
   private showCodexCard(): boolean {
     if (this.page !== 'catalog') return this.configured('openai-codex') !== undefined;
     const query = this.search.trim().toLowerCase();
-    return (!this.configuredOnly || !!this.configured('openai-codex')) &&
-      (!query || (this.localized($r('app.string.settings_openai_codex_chatgpt_sign_in_authorization_133'))).includes(query));
+    return (!query || (this.localized($r('app.string.settings_openai_codex_chatgpt_sign_in_authorization_133'))).includes(query));
   }
   private codexStatus(): string {
     if (this.configured('openai-codex')) return this.localized($r('app.string.settings_signed_in_to_chatgpt_3'));
@@ -302,11 +303,12 @@ export struct AgentAccountsPage {
     try {
       const saved = await ApplicationConfiguration.manager().saveAccount(input, key, key ? undefined : this.requestedCredentialId || undefined, this.original?.updatedAt);
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
-      if (!this.active) return;
+      if (!this.active) { this.onChanged(); reportSettingsResult(settingsSaved(agentProviderLabel(this.provider))); return; }
       this.items = this.items.filter((item: AgentAccountInfo) => item.id !== saved.id).concat([saved]);
       this.open(saved.provider); this.notice = this.localized($r('app.string.settings_configuration_saved_138')); this.onChanged();
     } catch (error) {
-      if (this.active) {
+      if (!this.active) reportSettingsResult(settingsNotSaved(agentProviderLabel(this.provider), (error as Error).message || this.localized($r('app.string.settings_could_not_save_try_again_139'))));
+      else {
         const message = (error as Error).message;
         if (message.includes('API Key')) this.keyError = message;
         else this.error = message || this.localized($r('app.string.settings_could_not_save_try_again_139'));
@@ -334,10 +336,13 @@ export struct AgentAccountsPage {
     try {
       await ApplicationConfiguration.manager().removeAccount(id, this.selected()?.updatedAt);
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
-      if (!this.active) return;
+      if (!this.active) { this.onDeleted(id); this.onChanged(); return; }
       this.items = this.items.filter((item: AgentAccountInfo) => item.id !== id);
       this.open(this.provider); this.notice = this.localized($r('app.string.settings_configuration_cleared_you_can_configure_it_again_142')); this.onDeleted(id); this.onChanged();
-    } catch (error) { if (this.active) this.error = (error as Error).message; }
+    } catch (error) {
+      if (this.active) this.error = (error as Error).message;
+      else reportSettingsResult(settingsNotSaved(agentProviderLabel(this.provider), (error as Error).message));
+    }
     finally { this.busy = false; this.operation = ''; }
   }
 
@@ -347,17 +352,18 @@ export struct AgentAccountsPage {
   }
   private openCatalog(): void {
     if (!this.loaded || this.busy) return;
-    this.keepDraft(); this.search = ''; this.configuredOnly = false; this.page = 'catalog'; this.reportEditorState();
+    this.keepDraft(); this.search = ''; this.page = 'catalog'; this.reportEditorState();
   }
   @Builder private providerRow(profile: AgentProviderProfile) {
     SettingsRow({ rowId: 'agent-provider-' + profile.id, provider: profile.id, title: this.providerLabel(profile.id),
-      description: profile.id === 'openai' ? this.configured(profile.id)?.authType === 'oauth' ? this.localized($r('app.string.settings_chatgpt_account_143')) : 'API Key / ChatGPT' : 'API Key',
+      // Only the two OpenAI entries need a line to tell them apart.
+      description: profile.id === 'openai' ? this.localized($r('app.string.settings_openai_api_or_chatgpt')) : '',
       status: this.providerStatus(profile.id), tone: this.providerTone(profile.id),
       available: this.loaded && !this.busy, onOpen: (): void => this.tryLeave(0, profile.id) })
   }
   @Builder private codexRow() {
     SettingsRow({ rowId: 'agent-provider-openai-codex', provider: 'openai-codex', title: 'OpenAI Codex',
-      description: this.localized($r('app.string.settings_chatgpt_account_143')), status: this.codexStatus(),
+      description: this.localized($r('app.string.settings_codex_with_chatgpt')), status: this.codexStatus(),
       tone: this.configured('openai-codex') ? 'positive' : 'neutral', available: this.loaded && !this.busy,
       onOpen: (): void => this.tryLeave(0, 'openai-codex') })
   }
@@ -370,7 +376,7 @@ export struct AgentAccountsPage {
       }
       if (this.error) {
         FormFeedback({ message: this.error, error: true })
-        FormAction({ actionId: 'agent-providers-retry', label: this.localized($r('app.string.settings_reload_148')), icon: 'refresh', available: !this.busy,
+        FormAction({ actionId: 'agent-providers-retry', label: this.localized($r('app.string.settings_reload_148')), icon: 'refresh', available: !this.loading,
           onAction: (): void => { this.initialize(); } })
       }
       if (this.loaded && this.displayedProfiles().length === 0 && !this.showCodexCard()) {
@@ -414,8 +420,6 @@ export struct AgentAccountsPage {
         if (this.profile().baseUrlHint) {
           Text(this.profile().baseUrlHint).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         }
-        Text(this.localized($r('app.string.settings_keys_are_encrypted_on_your_phone_enter_the_key_again_when_changin_159')))
-          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         Text(agentSupportsValidation(this.provider) ? this.localized($r('app.string.settings_during_verification_the_key_is_sent_over_ssh_to_the_current_remot_160')) : this.localized($r('app.string.settings_this_service_does_not_support_model_list_verification_save_it_the_161')))
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
       }
@@ -429,7 +433,7 @@ export struct AgentAccountsPage {
     }
     this.authenticationFields()
     Column({ space: ComponentMetrics.spaceXs }) {
-      FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'agent-account-base-url', label: this.profile().baseUrlRequired ? this.localized($r('app.string.settings_service_url_required_163')) : this.localized($r('app.string.settings_service_url_164')),
+      FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'agent-account-base-url', label: this.localized($r('app.string.settings_service_url_164')),
         value: this.baseUrl, placeholder: this.profile().baseUrlRequired ? this.localized($r('app.string.settings_enter_the_service_resource_endpoint_165')) : this.localized($r('app.string.settings_leave_blank_to_use_the_provider_default_166')),
         error: this.urlError, editable: !this.busy,
         onChange: (value: string): void => { this.baseUrl = value; this.urlError = ''; this.notice = ''; } })
@@ -459,7 +463,7 @@ export struct AgentAccountsPage {
       }.width('100%')
       if (this.editorStatus().dirty) {
         Row({ space: ComponentMetrics.spaceSm }) {
-          Text(this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+          Blank().layoutWeight(1)
           FormAction({ actionId: 'agent-account-discard-draft', label: this.localized($r('app.string.settings_discard_draft_174')), quiet: true, available: !this.busy, onAction: (): void => this.discardDraft() })
         }.width('100%')
       }
@@ -509,7 +513,7 @@ export struct AgentAccountsPage {
       PageHeader({ level: this.page === 'list' ? 2 : 3, title: this.page === 'catalog' ? this.localized($r('app.string.settings_add_model_service_183')) : this.page === 'chatgpt' ? 'OpenAI · ChatGPT' : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : this.localized($r('app.string.settings_model_services_52')),
         provider: this.page === 'detail' ? this.provider : this.page === 'chatgpt' ? 'openai' : this.page === 'codex' ? 'openai-codex' : '',
         backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_model_services_52')),
-        backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.editorStatus().busy,
+        backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: this.page === 'list' || !(this.busy || this.codexEditor.busy),
         actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
 
       if ((this.page === 'codex' || this.page === 'chatgpt') && this.error) {

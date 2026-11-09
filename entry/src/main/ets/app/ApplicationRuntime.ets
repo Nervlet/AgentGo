@@ -244,11 +244,6 @@ export class ApplicationRuntime {
         if (handler === 'forks') return forks.execute(name, args, sourceId);
         return undefined;
       },
-      prepareFeedback: (message, taskId): string => {
-        const draft = FeedbackRuntime.prepare(message, taskId, true);
-        return JSON.stringify({ saved: true, sent: false, hasDiagnostics: !!draft.diagnostics,
-          message: localized($r('app.string.app_the_feedback_draft_was_saved_and_the_feedback_page_13')) });
-      },
       localFiles: (name, args) => LocalFilesRuntime.store().execute(name, args), snapshot: () => state.snapshot(),
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id) });

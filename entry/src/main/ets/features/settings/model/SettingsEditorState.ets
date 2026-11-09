@@ -16,7 +16,9 @@ export class SettingsEditorState {
   instructionsBack: number = 0;
   mcpEditorState: EditorStatus = { dirty: false, busy: false };
   mcpLeaveRequest: number = 0;
-  pluginsEditorState: EditorStatus = { dirty: false, busy: false };
-  pluginsLeaveRequest: number = 0;
-  pluginsBack: number = 0;
+  featureEditorState: EditorStatus = { dirty: false, busy: false };
+  featureLeaveRequest: number = 0;
+  networkEditorState: EditorStatus = { dirty: false, busy: false };
+  networkLeaveRequest: number = 0;
+  networkBack: number = 0;
 }

@@ -212,14 +212,15 @@ test('read failures expose the storage preservation reason and do not replace co
   assert.equal(calls.saves.length, 0); assert.equal(calls.deletes.length, 0);
 });
 
-test('folding, busy state and outer navigation preserve the selected provider and draft', () => {
+test('folding, pending saves and outer navigation preserve the selected provider and draft', () => {
   const { page, calls } = harness(); page.open('minimax-cn'); page.apiKey = 'draft-fixture';
   const draft = plain(page.input());
   for (const width of [715, 390, 715]) { page.viewportWidth = width; assert.deepEqual(plain(page.input()), draft); }
   page.tryLeave(7, ''); assert.deepEqual(calls.leaveAllowed, [7]);
   assert.deepEqual(calls.leaveCancelled, []);
+  // A pending save holds the page's own views but never blocks leaving settings.
   page.busy = true; page.tryLeave(0, 'kimi-coding'); page.tryLeave(8, '');
-  assert.deepEqual(plain(page.input()), draft); assert.deepEqual(calls.leaveCancelled, [8]);
+  assert.deepEqual(plain(page.input()), draft); assert.deepEqual(calls.leaveCancelled, []); assert.deepEqual(calls.leaveAllowed, [7, 8]);
   assert.equal(page.apiKey, 'draft-fixture');
 });
 
@@ -273,8 +274,7 @@ test('card search and configured filter preserve the active editor draft', () =>
   const draft = plain(page.input());
   page.search = 'DEEPSEEK';
   assert.deepEqual(Array.from(page.visibleProfiles(), item => item.id), ['deepseek']);
-  page.search = ''; page.configuredOnly = true;
-  assert.deepEqual(new Set(Array.from(page.visibleProfiles(), item => item.id)), new Set(['deepseek', 'moonshotai-cn']));
+  page.search = '';
   for (const width of [390, 715, 1200, 390]) {
     page.viewportWidth = width;
     assert.deepEqual(plain(page.input()), draft); assert.equal(page.apiKey, 'pending-fixture');
@@ -318,13 +318,13 @@ test('Codex login opens a dedicated panel without API key metadata or resetting 
   page.openCatalog(); assert.equal(page.showCodexCard(), true);
 });
 
-test('Codex machine drafts do not block navigation and pending saves still do', () => {
+test('Codex machine drafts and pending saves never block leaving settings', () => {
   const { page, calls } = harness(); page.open('openai-codex');
   page.codexEditor = { dirty: true, busy: false }; page.tryLeave(91, '');
   assert.equal(page.codexEditor.dirty, true); assert.deepEqual(calls.leaveCancelled, []);
   page.tryLeave(92, ''); assert.deepEqual(calls.leaveAllowed, [91, 92]);
   page.codexEditor = { dirty: true, busy: true }; page.tryLeave(93, '');
-  assert.deepEqual(calls.leaveCancelled, [93]);
+  assert.deepEqual(calls.leaveCancelled, []); assert.deepEqual(calls.leaveAllowed, [91, 92, 93]);
 });
 
 test('OAuth progress and catalog search reflect a resumable login while API key forms retain their draft', async () => {
@@ -334,7 +334,6 @@ test('OAuth progress and catalog search reflect a resumable login while API key 
   await page.refreshAccounts(); assert.equal(page.apiKey, 'draft-value'); assert.equal(page.page, 'detail');
   page.page = 'catalog'; page.search = 'chatgpt'; assert.equal(page.showCodexCard(), true);
   page.search = 'deepseek'; assert.equal(page.showCodexCard(), false);
-  page.search = ''; page.configuredOnly = true; assert.equal(page.showCodexCard(), false);
   page.page = 'list'; page.items = [account('openai-codex')];
   assert.equal(page.showCodexCard(), true); assert.equal(page.codexStatus(), '已登录 ChatGPT');
   page.items = []; assert.equal(page.showCodexCard(), false);
@@ -365,7 +364,7 @@ test('model account drafts survive remount with their original revision and neve
   const resumed = new h.page.constructor(); await resumed.initialize();
   assert.equal(resumed.page, 'detail'); assert.equal(resumed.apiKey, 'private draft key'); assert.equal(resumed.baseUrl, 'https://draft.test/v1');
   resumed.items = [{ ...saved, updatedAt: 5000 }]; await resumed.save();
-  assert.equal(h.calls.saves.length, 0); assert.match(resumed.error, /其他位置更新/); assert.equal(resumed.apiKey, 'private draft key');
+  assert.equal(h.calls.saves.length, 0); assert.match(resumed.error, /其他地方更新/); assert.equal(resumed.apiKey, 'private draft key');
   resumed.discardDraft(); assert.equal(resumed.apiKey, ''); assert.equal(resumed.baseUrl, saved.baseUrl);
   assert.equal(h.drafts.keys('accounts/draft/').length, 0);
 });

@@ -121,14 +121,6 @@ export const APPLICATION_UI_ACTIONS: ApplicationUiAction[] = [
     ]
   },
   {
-    "id": "feedback.prepare",
-    "handler": "application",
-    "exposure": "tool",
-    "tools": [
-      "prepare_feedback"
-    ]
-  },
-  {
     "id": "localFiles.list",
     "handler": "application",
     "exposure": "tool",
@@ -674,13 +666,6 @@ export const APPLICATION_UI_ACTIONS: ApplicationUiAction[] = [
     "reason": "Desktop card configuration and addition retain native system interaction."
   },
   {
-    "id": "feedback.send",
-    "handler": "application",
-    "exposure": "interaction",
-    "tools": [],
-    "reason": "The user reviews and sends through the system email panel; prepare_feedback only prepares a draft."
-  },
-  {
     "id": "navigation.open",
     "handler": "application",
     "exposure": "presentation",
@@ -1215,7 +1200,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     "name": "list_plugins",
-    "description": "Discover available phone and SSH targets and their built-in plugins. Supply targetId to query one target. Return public summaries without subscription URLs, subscription source text, or node credentials. Use IDs returned by queries; never guess them.",
+    "description": "Discover available phone and SSH targets and their built-in features. These are AgentGo features, not add-ons: name them by feature when talking to the user. In Settings, network-proxy is Network Acceleration, local-linux is On-device Linux, web-access is Web Access and browser-use is Browser Use, each with its own entry; session-naming is in General. Supply targetId to query one target. Return public summaries without subscription URLs, subscription source text, or node credentials. Use IDs returned by queries; never guess them.",
     "scope": "target",
     "readOnly": true,
     "inputSchema": {
@@ -2082,31 +2067,6 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
       "additionalProperties": false
     },
     "group": "files",
-    "handler": "application"
-  },
-  {
-    "name": "prepare_feedback",
-    "description": "When the user requests feedback about AgentGo, save a brief user-authorized issue description, version, and recent error categories as a local feedback draft, then request the native feedback page for review and sending. Do not attach chat bodies, command output, or credentials. Preserve existing text and screenshots. This tool does not send email or submit feedback. sessionId may identify a previously queried session; otherwise use the current session.",
-    "scope": "app",
-    "readOnly": false,
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "content": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1800
-        },
-        "sessionId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "content"
-      ],
-      "additionalProperties": false
-    },
-    "group": "settings",
     "handler": "application"
   },
   {

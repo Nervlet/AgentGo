@@ -5,15 +5,15 @@ import { McpPage } from './McpPage';
 import { TaskCardsPage } from '../../task-status/components/TaskCardsPage';
 import { AboutPage } from './AboutPage';
 import { SettingsRow } from './SettingsRow';
+import { SettingsAboutRow } from './SettingsAboutRow';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ProjectProfile, TaskSession } from '../../../core/workspace/WorkbenchModels';
 import { PageHeader } from '../../../shared/components/PageHeader';
 import { FormAction } from '../../../shared/components/FormAction';
-import { FeedbackPage } from './FeedbackPage';
-import { BuiltinPluginsPage } from './BuiltinPluginsPage';
+import { FeaturePage } from './FeaturePage';
+import { NetworkAccelerationPage } from './NetworkAccelerationPage';
 import { AgentsInstructionsPage } from './AgentsInstructionsPage';
-import { AppBrand } from '../../../shared/components/AppBrand';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialInfo } from '../../../core/credentials/Credential';
 import { AgentAccountInfo, AgentAccountValidation } from '../../../core/agent/AgentAccount';
@@ -26,7 +26,7 @@ import { HostEditor } from './HostEditor';
 import { CredentialsPage } from './CredentialsPage';
 import { AgentAccountsPage } from './AgentAccountsPage';
 import { SettingsSidebar } from './SettingsSidebar';
-import { SettingsPageRoute, SettingsCategory, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
+import { SettingsPageRoute, SettingsCategory, isFeaturePage, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
 
 /** Owns the stable settings detail tree; routing decisions remain with the workbench. */
 @Component
@@ -89,6 +89,11 @@ export struct SettingsPage {
   private scrollTimer: number = -1;
 
   aboutToAppear(): void { this.resetSettingsScroll(); }
+  /**
+   * Editors report from aboutToAppear and aboutToDisappear, which run while this page renders.
+   * Apply each report after the render, in the order the editors sent them.
+   */
+  private reportEditor(apply: () => void): void { setTimeout(apply, 0); }
   aboutToDisappear(): void {
     if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer);
     this.scrollTimer = -1;
@@ -109,10 +114,8 @@ export struct SettingsPage {
   private settingsDetailBackVisible(): boolean { return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages); }
   private settingsPageTitle(): string {
     if (this.activeSettingsPage() === 'accounts') return this.localized($r('app.string.settings_model_services_52'));
-    if (this.activeSettingsPage() === 'agents') return 'AGENTS.md';
-    if (this.activeSettingsPage() === 'plugins') return this.localized($r('app.string.settings_plugins_57'));
+    if (this.activeSettingsPage() === 'agents') return this.localized($r('app.string.settings_agent_instructions'));
     if (this.activeSettingsPage() === 'task-cards') return this.localized($r('app.string.settings_task_cards_62'));
-    if (this.activeSettingsPage() === 'terminal') return this.localized($r('app.string.settings_app_appearance_60'));
     if (this.activeSettingsPage() === 'connections') return this.localized($r('app.string.settings_ssh_connections_48'));
     if (this.activeSettingsPage() === 'host') return this.hostEditor.id ? this.localized($r('app.string.settings_edit_connection_604')) : this.localized($r('app.string.settings_add_connection_605'));
     return this.localized($r('app.string.settings_settings_184'));
@@ -129,9 +132,7 @@ export struct SettingsPage {
             onOpen: (): void => this.onOpenPage(entry.category) })
         }, (entry: SettingsNavigationItem) => entry.category)
       }, (group: SettingsNavigationGroup) => group.items[0].category)
-      Button({ type: ButtonType.Normal }) { AppBrand({ iconSize: 26, textSize: 13 }) }
-        .id('settings-about').constraintSize({ minHeight: 56 }).padding({ left: 0, right: ComponentMetrics.spaceLg }).backgroundColor(Color.Transparent)
-        .accessibilityText(this.localized($r('app.string.settings_about_agentgo_view_version_information_606'))).onClick(() => this.onOpenPage('about'))
+      SettingsAboutRow({ onOpen: (): void => this.onOpenPage('about') })
     }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
   }
 
@@ -151,6 +152,8 @@ export struct SettingsPage {
         Column({ space: ComponentMetrics.spaceSm }) {
           Text(this.localized($r('app.string.settings_add_your_first_device_609'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
           Text(this.localized($r('app.string.settings_save_an_ssh_connection_to_start_remote_tasks_610'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+          FormAction({ actionId: 'settings-hosts-empty-add', label: this.localized($r('app.string.settings_add_185')), icon: 'plus', primary: true,
+            onAction: (): void => this.onOpenHost() }).margin({ top: ComponentMetrics.spaceSm })
         }.id('settings-hosts-empty').width('100%').padding({ top: ComponentMetrics.spaceSection, bottom: ComponentMetrics.spaceSection }).alignItems(HorizontalAlign.Start)
       } else {
         Column() {
@@ -163,21 +166,13 @@ export struct SettingsPage {
   @Builder
   private settingsDetailPage() {
     Column() {
-      if (this.activeSettingsPage() !== 'plugins' && this.activeSettingsPage() !== 'plugin-proxy') PageHeader({ title: this.settingsPageTitle(),
+      PageHeader({ title: this.settingsPageTitle(),
         level: this.activeSettingsPage() === 'host' ? 3 : 2,
         backLabel: this.activeSettingsPage() === 'host' ? this.localized($r('app.string.settings_ssh_connections_48')) : this.activeSettingsPage() === 'overview' ? this.localized($r('app.string.settings_workspace_611')) : this.localized($r('app.string.settings_settings_184')),
         backVisible: this.settingsDetailBackVisible(), actionEnabled: !this.hostEditor.deleteBusy,
         actionLabel: this.activeSettingsPage() === 'connections' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'settings-add-host',
         onBack: () => this.onBack(), onAction: () => this.onOpenHost() })
-      if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
-        BuiltinPluginsPage({ hosts: this.hosts, rootBackVisible: this.settingsDetailBackVisible(), tasks: this.tasks, viewportWidth: this.settingsDetailWidth(),
-              onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId),
-              leaveRequest: this.editors.pluginsLeaveRequest, backRequest: this.editors.pluginsBack,
-              onEditorState: (state: EditorStatus) => { this.editors.pluginsEditorState = state; },
-              onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
-              onClose: () => this.onBack(), showNetwork: this.activeSettingsPage() === 'plugin-proxy',
-              onOpenNetwork: (): void => this.onOpenPage('plugin-proxy') }).layoutWeight(1)
-      } else Scroll(this.settingsScroller) {
+      Scroll(this.settingsScroller) {
         Column() {
           if (this.activeSettingsPage() === 'overview') this.settingsOverview()
           else if (this.activeSettingsPage() === 'connections') this.connectionSettings()
@@ -218,7 +213,7 @@ export struct SettingsPage {
                 configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
                 rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.credentialsLeaveRequest,
                 selectionMode: this.editors.credentialSelectionMode, selectionKind: this.editors.credentialSelectionKind,
-                onEditorState: (state: EditorStatus) => { this.editors.credentialsEditorState = state; },
+                onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.credentialsEditorState = state; }); },
                 onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
                 onSelected: (credential: CredentialInfo) => this.onSelectCredential(credential),
                 onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
@@ -229,31 +224,41 @@ export struct SettingsPage {
               AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
                 configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
                 rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,
-                onEditorState: (state: EditorStatus) => { this.editors.accountsEditorState = state; },
+                onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.accountsEditorState = state; }); },
                 onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
                 onClose: () => this.onBack(), onChanged: () => { this.onAccountsChanged(); },
                 onVerify: (account: AgentAccountInfo) => this.onVerifyAccount(account) })
             } else if (this.activeSettingsPage() === 'mcp') {
               McpPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
                 leaveRequest: this.editors.mcpLeaveRequest,
-                onEditorState: (state: EditorStatus) => { this.editors.mcpEditorState = state; },
+                onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.mcpEditorState = state; }); },
                 onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
+            } else if (isFeaturePage(this.activeSettingsPage())) {
+              FeaturePage({ feature: this.activeSettingsPage(), hosts: this.hosts, onAddHost: (): void => this.onOpenHost(), tasks: this.tasks, rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
+                onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId),
+                leaveRequest: this.editors.featureLeaveRequest,
+                onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.featureEditorState = state; }); },
+                onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
+            } else if (this.activeSettingsPage() === 'network') {
+              NetworkAccelerationPage({ hosts: this.hosts, rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(),
+                leaveRequest: this.editors.networkLeaveRequest, backRequest: this.editors.networkBack,
+                onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.networkEditorState = state; }); },
+                onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
+                onClose: () => this.onBack() })
             } else if (this.activeSettingsPage() === 'task-cards') {
               TaskCardsPage({ rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(), onClose: this.onBack })
             } else if (this.activeSettingsPage() === 'agents') {
               AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
                 backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),
                 leaveRequest: this.editors.instructionsLeaveRequest,
-                onEditorState: (state: EditorStatus) => { this.editors.instructionsEditorState = state; },
+                onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.instructionsEditorState = state; }); },
                 onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
                 onClose: () => this.onBack() })
-            } else if (this.activeSettingsPage() === 'terminal') {
-              TerminalAppearancePage({ preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
+            } else if (this.activeSettingsPage() === 'appearance' || this.activeSettingsPage() === 'terminal') {
+              TerminalAppearancePage({ section: this.activeSettingsPage() === 'terminal' ? 'terminal' : 'app', preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
                 rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
             } else if (this.activeSettingsPage() === 'about') {
               AboutPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
-            } else if (this.activeSettingsPage() === 'feedback') {
-              FeedbackPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
             } else this.settingsDetailPage()
           }.width('100%').height('100%').constraintSize({ maxWidth: ComponentMetrics.settingsContentMaxWidth + 2 * ComponentMetrics.pageInset })
         }.id('settings-detail').layoutWeight(1).height('100%').alignItems(HorizontalAlign.Start)

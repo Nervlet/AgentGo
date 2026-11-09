@@ -70,7 +70,7 @@ test('removed or retargeted devices keep the draft but cannot receive a save or 
   h.device.setHosts([]); h.page.hosts = []; h.page.hostsChanged();
   const count = h.requests.length; await h.page.save();
   assert.equal(h.requests.length, count); assert.equal(h.page.name, 'unsaved'); assert.equal(h.page.editing, true);
-  assert.equal(h.page.targetValid, false); assert.match(h.page.error, /草稿已保留/);
+  assert.equal(h.page.targetValid, false); assert.match(h.page.error, /修改仍在/);
   h.page.aboutToDisappear();
 });
 

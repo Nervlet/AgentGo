@@ -4,7 +4,7 @@ import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { FormAction } from '../../../shared/components/FormAction';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
-/** Native read-only values: credentials require reveal; configuration is visible on entry. */
+/** Native read-only values. Secrets are hidden until revealed; `secret: false` is only for values that carry no credential. */
 @Component
 export struct SavedSecretView {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;

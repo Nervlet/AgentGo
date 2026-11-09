@@ -53,10 +53,6 @@
       "value": "Add to home screen"
     },
     {
-      "name": "workspace_adjust_text_size_without_changing_control_sizes",
-      "value": "Adjust text size without changing control sizes."
-    },
-    {
       "name": "workspace_advanced_collapsed",
       "value": "Advanced options, collapsed"
     },
@@ -165,10 +161,6 @@
       "value": "Branch list is incomplete. Try again."
     },
     {
-      "name": "workspace_bundled_mono_version_with_common_terminal_icons_chinese",
-      "value": "Bundled Mono version with common terminal icons. Chinese characters use system fallback fonts."
-    },
-    {
       "name": "workspace_cancel",
       "value": "Cancel"
     },
@@ -189,10 +181,6 @@
       "value": "Cancelling download"
     },
     {
-      "name": "workspace_card_content_saved",
-      "value": "Card content saved"
-    },
-    {
       "name": "workspace_card_count_updated",
       "value": "%1$d · %2$s"
     },
@@ -211,10 +199,6 @@
     {
       "name": "workspace_card_not_added_retry_or_touch_and_hold",
       "value": "Card not added. Retry or touch and hold the app icon on your home screen to add a card."
-    },
-    {
-      "name": "workspace_card_option",
-      "value": "%1$s %2$d · %3$s"
     },
     {
       "name": "workspace_card_primary_accessibility",
@@ -1221,10 +1205,6 @@
       "value": "Listen on 0.0.0.0 to allow other devices to connect."
     },
     {
-      "name": "workspace_live_preview",
-      "value": "Live preview"
-    },
-    {
       "name": "workspace_load_earlier_commits",
       "value": "Load earlier commits"
     },
@@ -1266,7 +1246,7 @@
     },
     {
       "name": "workspace_local_linux_is_paused_return_to_the_app",
-      "value": "Local Linux is paused. Return to the app and enable the plugin to continue."
+      "value": "Local Linux is paused. Return to the app and make sure Local Linux is on to continue."
     },
     {
       "name": "workspace_local_linux_paused",
@@ -2085,10 +2065,6 @@
       "value": "Phone workspace is unavailable"
     },
     {
-      "name": "workspace_pinch_on_the_main_interface_to_scale_it",
-      "value": "Pinch on the main interface to scale it. Inside a terminal, pinching only changes terminal font size."
-    },
-    {
       "name": "workspace_pinned",
       "value": "Pinned"
     },
@@ -2311,14 +2287,6 @@
     {
       "name": "workspace_repository_path",
       "value": "Repository · %1$s"
-    },
-    {
-      "name": "workspace_reset_font_size",
-      "value": "Reset font size"
-    },
-    {
-      "name": "workspace_reset_to_100",
-      "value": "Reset to 100%"
     },
     {
       "name": "workspace_reset_to_default",
@@ -2697,10 +2665,6 @@
       "value": "Target"
     },
     {
-      "name": "workspace_task_cards",
-      "value": "Task cards"
-    },
-    {
       "name": "workspace_temporary_file_cleanup_failed_clear_the_app_cache",
       "value": " Temporary file cleanup failed. Clear the app cache."
     },
@@ -2830,7 +2794,7 @@
     },
     {
       "name": "workspace_the_local_linux_plugin_is_disabled_enable_it",
-      "value": "The local Linux plugin is disabled. Enable it in plugin settings."
+      "value": "Local Linux is off. Turn it on in Settings > On-device Linux."
     },
     {
       "name": "workspace_the_original_credential_is_unavailable_select_another",
@@ -2877,10 +2841,6 @@
       "value": "The SSH connection will close. Commands running remotely may be interrupted."
     },
     {
-      "name": "workspace_the_system_monospace_font_does_not_include_nerd",
-      "value": "The system monospace font does not include Nerd icons. Some terminal icons may appear as squares."
-    },
-    {
       "name": "workspace_the_temporary_download_file_is_closed",
       "value": "The temporary download file is closed"
     },
@@ -2895,10 +2855,6 @@
     {
       "name": "workspace_the_terminal_just_reconnected_confirm_again_to_disconnect",
       "value": "The terminal just reconnected. Confirm again to disconnect and close it."
-    },
-    {
-      "name": "workspace_the_terminal_uses_its_own_dark_color_scheme",
-      "value": "The terminal uses its own dark color scheme, independent of the app theme."
     },
     {
       "name": "workspace_the_working_directory_branch_or_commit_changed_refresh",
@@ -2979,10 +2935,6 @@
     {
       "name": "workspace_this_terminal_and_its_running_commands_will_stop",
       "value": "This terminal and its running commands will stop. Workspace files will be kept."
-    },
-    {
-      "name": "workspace_this_text_updates_as_you_adjust_the_interface",
-      "value": "This text updates as you adjust the interface font size."
     },
     {
       "name": "workspace_this_turn_is_still_running_the_full_diff",
@@ -3093,10 +3045,6 @@
       "value": "View limitations"
     },
     {
-      "name": "workspace_view_recent_or_pinned_sessions_on_your_home",
-      "value": "View running or pinned sessions on your home screen."
-    },
-    {
       "name": "workspace_view_save_limitation_details",
       "value": "View save limitation details"
     },
@@ -3123,10 +3071,6 @@
     {
       "name": "workspace_workspace_operations_are_not_ready_yet",
       "value": "Workspace operations are not ready yet"
-    },
-    {
-      "name": "workspace_you_can_also_pinch_in_the_terminal_to",
-      "value": "You can also pinch in the terminal to adjust the font size. It saves automatically when you release."
     },
     {
       "name": "workspace_zoom_in_interface",
@@ -3171,6 +3115,10 @@
     {
       "name": "workspace_tap_a_size_to_select",
       "value": "Tap a size to select"
+    },
+    {
+      "name": "workspace_card_option_named",
+      "value": "Card %1$d · %2$s"
     }
   ]
 }

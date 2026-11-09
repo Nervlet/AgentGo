@@ -22,6 +22,8 @@ export struct FormField {
   @Prop editable: boolean = true;
   @Prop horizontal: boolean = false;
   @Prop limit: number = 2048;
+  /** Several lines, e.g. one command argument per line. Not combined with `secret`. */
+  @Prop multiline: boolean = false;
   @State private revealed: boolean = false;
   @State private focused: boolean = false;
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
@@ -39,6 +41,16 @@ export struct FormField {
           bottom: this.horizontal ? 0 : ComponentMetrics.spaceSm })
       Column({ space: ComponentMetrics.spaceSm }) {
       Row() {
+        if (this.multiline) {
+          TextArea({ text: this.value, placeholder: this.placeholder })
+            .id(this.fieldId).layoutWeight(1).constraintSize({ minHeight: 96 })
+            .maxLength(this.limit).fontSize(ComponentMetrics.typeBody)
+            .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
+            .fontColor(this.editable ? $r('app.color.text_primary') : $r('app.color.text_muted'))
+            .placeholderColor($r('app.color.text_muted')).enabled(this.editable)
+            .accessibilityText(this.label).onChange(this.onChange)
+            .onFocus(() => { this.focused = true; }).onBlur(() => { this.focused = false; })
+        } else {
         TextInput({ text: this.value, placeholder: this.placeholder })
           .id(this.fieldId).layoutWeight(1).height(ComponentMetrics.touchSize)
           .type(this.secret ? InputType.Password : InputType.Normal)
@@ -51,6 +63,7 @@ export struct FormField {
           .placeholderColor($r('app.color.text_muted')).enabled(this.editable)
           .accessibilityText(this.label).onChange(this.onChange)
           .onFocus(() => { this.focused = true; }).onBlur(() => { this.focused = false; })
+        }
         if (this.secret) {
           Button({ type: ButtonType.Normal }) {
             WorkbenchIcon({ name: this.revealed ? 'eye-off' : 'eye', iconSize: ComponentMetrics.iconAction })

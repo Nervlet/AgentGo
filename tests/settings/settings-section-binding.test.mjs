@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const pages = [
-  ['terminal/components/TerminalAppearancePage.ets', ['preferencesControls', 'livePreview']],
   ['settings/components/CredentialsPage.ets', ['details', 'editor']],
   ['settings/components/HostEditor.ets', ['connectionFields', 'authenticationFields']]
 ];

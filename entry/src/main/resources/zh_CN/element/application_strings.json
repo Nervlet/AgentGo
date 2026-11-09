@@ -425,10 +425,6 @@
       "value": "不能删除当前正在执行的会话"
     },
     {
-      "name": "application_feedback_description",
-      "value": "反馈描述"
-    },
-    {
       "name": "application_records_synced_to_the_phone",
       "value": "已同步到手机的记录"
     },
@@ -998,7 +994,7 @@
     },
     {
       "name": "application_plugin_operation_failed",
-      "value": "插件操作失败"
+      "value": "操作失败"
     },
     {
       "name": "application_automatic_chat_naming",
@@ -1026,11 +1022,11 @@
     },
     {
       "name": "application_curated_third_party_plugin_web_search_text_extraction_and_paginat",
-      "value": "精选第三方插件：网页搜索、正文提取和结果分页"
+      "value": "网页搜索、正文提取和结果分页"
     },
     {
       "name": "application_curated_third_party_plugin_local_headless_browser_with_login_stat",
-      "value": "精选第三方插件：本地无头浏览器、按会话保存登录状态"
+      "value": "本地无头浏览器，按会话保存登录状态"
     },
     {
       "name": "application_local_linux_only_supports_enabling_or_disabling",
@@ -1062,7 +1058,7 @@
     },
     {
       "name": "application_network_acceleration_configuration_contains_fields_for_other_plug",
-      "value": "网络加速配置包含其他插件的字段"
+      "value": "网络加速配置包含不属于它的字段"
     },
     {
       "name": "application_ssh_host",
@@ -1070,27 +1066,27 @@
     },
     {
       "name": "application_preparing_local_linux_check_plugin_status",
-      "value": "正在准备本机 Linux，请查询插件状态"
+      "value": "正在准备本机 Linux，请稍后查询状态"
     },
     {
       "name": "application_this_plugin_does_not_support_installation",
-      "value": "此插件不支持安装操作"
+      "value": "此功能不支持安装操作"
     },
     {
       "name": "application_installation_submitted_check_plugin_status",
-      "value": "安装任务已提交，请读取插件状态"
+      "value": "安装任务已提交，请稍后查询状态"
     },
     {
       "name": "application_curated_plugins_support_enabling_and_disabling_browser_use_also_s",
-      "value": "精选插件支持启用开关，Browser Use 还支持浏览器沙箱设置"
+      "value": "网页访问和浏览器操作只支持启用开关，浏览器操作还支持浏览器沙箱设置"
     },
     {
       "name": "application_plugin_enabled",
-      "value": "插件已启用"
+      "value": "功能已启用"
     },
     {
       "name": "application_plugin_disabled",
-      "value": "插件已停用"
+      "value": "功能已停用"
     },
     {
       "name": "application_automatic_naming_is_an_app_wide_setting_use_local_it_applies_to_p",
@@ -1114,7 +1110,7 @@
     },
     {
       "name": "application_built_in_plugin_was_not_found",
-      "value": "找不到这个内置插件"
+      "value": "找不到这个内置功能"
     },
     {
       "name": "application_ssh_host_was_not_found",

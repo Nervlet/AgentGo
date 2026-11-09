@@ -10,8 +10,6 @@ type Listener = (target: string, state: CuratedPluginState) => void;
 /** Settings and global Codemode share the same authenticated management channel. */
 export class CuratedPluginRuntime {
   private static instance?: CuratedPluginRuntime;
-  private static diagnosticHandler?: (state: CuratedPluginState) => void;
-  static setDiagnosticHandler(handler: (state: CuratedPluginState) => void): void { CuratedPluginRuntime.diagnosticHandler = handler; }
   private hosts: HostProfile[] = [];
   private remote: NetworkProxyRemote;
   private listeners: Set<Listener> = new Set<Listener>();
@@ -41,7 +39,6 @@ export class CuratedPluginRuntime {
   private async request(target: string, method: string, params: AgentParams): Promise<AgentResult> {
     const result = await this.remote.request(this.host(target), method, params);
     if (result.curatedPlugin) {
-      try { CuratedPluginRuntime.diagnosticHandler?.(result.curatedPlugin); } catch (_) {}
       this.listeners.forEach((listener: Listener): void => listener(target, result.curatedPlugin!));
     }
     return result;
@@ -104,7 +101,6 @@ export class CuratedPluginRuntime {
     if (!service.leases.size && service.leaseTimer >= 0) { clearInterval(service.leaseTimer); service.leaseTimer = -1; }
   }
   static dispose(): void {
-    CuratedPluginRuntime.diagnosticHandler = undefined;
     const service = CuratedPluginRuntime.instance; if (!service) return;
     if (service.leaseTimer >= 0) clearInterval(service.leaseTimer);
     service.activeSessions.clear(); service.leases.clear(); service.remote.dispose(); service.listeners.clear(); CuratedPluginRuntime.instance = undefined;

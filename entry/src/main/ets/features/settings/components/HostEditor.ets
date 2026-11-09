@@ -126,10 +126,10 @@ export struct HostEditor {
   }
   @Builder private hostForm() {
     Column({ space: ComponentMetrics.spaceXl }) {
-      SettingsSection({ title: this.localized($r('app.string.settings_connections_47')), body: () => { this.connectionFields(); } })
+      SettingsSection({ title: this.localized($r('app.string.settings_address')), body: () => { this.connectionFields(); } })
       SettingsSection({ title: this.localized($r('app.string.settings_authentication_503')), body: () => { this.authenticationFields(); } })
       if (this.hostEditor.error) Text(this.hostEditor.error).id('host-error').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color'))
-      SettingsSaveBar({ actionId: 'host-save', label: this.localized($r('app.string.settings_save_170')), status: this.hostEditor.dirty() ? this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173')) : this.hostEditor.id ? this.localized($r('app.string.settings_saved_225')) : '',
+      SettingsSaveBar({ actionId: 'host-save', label: this.localized($r('app.string.settings_save_170')), status: this.hostEditor.dirty() ? '' : this.hostEditor.id ? this.localized($r('app.string.settings_saved_225')) : '',
         actionEnabled: !this.hostEditor.deleteBusy, onSave: () => this.onSave() })
       FormAction({ actionId: 'host-test', label: this.localized($r('app.string.settings_connect_and_open_terminal_504')), icon: 'terminal',
         onAction: (): void => this.onTest() })

@@ -406,7 +406,7 @@
     },
     {
       "name": "list_plugins",
-      "description": "Discover available phone and SSH targets and their built-in plugins. Supply targetId to query one target. Return public summaries without subscription URLs, subscription source text, or node credentials. Use IDs returned by queries; never guess them.",
+      "description": "Discover available phone and SSH targets and their built-in features. These are AgentGo features, not add-ons: name them by feature when talking to the user. In Settings, network-proxy is Network Acceleration, local-linux is On-device Linux, web-access is Web Access and browser-use is Browser Use, each with its own entry; session-naming is in General. Supply targetId to query one target. Return public summaries without subscription URLs, subscription source text, or node credentials. Use IDs returned by queries; never guess them.",
       "scope": "target",
       "readOnly": true,
       "inputSchema": {
@@ -1273,31 +1273,6 @@
         "additionalProperties": false
       },
       "group": "files",
-      "handler": "application"
-    },
-    {
-      "name": "prepare_feedback",
-      "description": "When the user requests feedback about AgentGo, save a brief user-authorized issue description, version, and recent error categories as a local feedback draft, then request the native feedback page for review and sending. Do not attach chat bodies, command output, or credentials. Preserve existing text and screenshots. This tool does not send email or submit feedback. sessionId may identify a previously queried session; otherwise use the current session.",
-      "scope": "app",
-      "readOnly": false,
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "content": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1800
-          },
-          "sessionId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "content"
-        ],
-        "additionalProperties": false
-      },
-      "group": "settings",
       "handler": "application"
     },
     {
@@ -2899,41 +2874,41 @@
       "group": "files",
       "handler": "workspace"
     },
-  {
-    "name": "upload_workspace_file",
-    "description": "Upload a user-authorized binary or image file from the phone /workspace into a known SSH project session's private attachment staging area. sourcePath must be an absolute /workspace path. The native attachment transfer enforces size and filename limits and returns the remote absolute path for a command or delegated session. Never target global sessions and never guess session IDs.",
-    "scope": "session",
-    "readOnly": false,
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "sessionId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100
+    {
+      "name": "upload_workspace_file",
+      "description": "Upload a user-authorized binary or image file from the phone /workspace into a known SSH project session's private attachment staging area. sourcePath must be an absolute /workspace path. The native attachment transfer enforces size and filename limits and returns the remote absolute path for a command or delegated session. Never target global sessions and never guess session IDs.",
+      "scope": "session",
+      "readOnly": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "sourcePath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Absolute phone workspace path, for example /workspace/attachments/image.png."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "description": "Optional remote file name. Defaults to the source basename."
+          }
         },
-        "sourcePath": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4096,
-          "description": "Absolute phone workspace path, for example /workspace/attachments/image.png."
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 180,
-          "description": "Optional remote file name. Defaults to the source basename."
-        }
+        "required": [
+          "sessionId",
+          "sourcePath"
+        ],
+        "additionalProperties": false
       },
-      "required": [
-        "sessionId",
-        "sourcePath"
-      ],
-      "additionalProperties": false
+      "group": "files",
+      "handler": "workspace"
     },
-    "group": "files",
-    "handler": "workspace"
-  },
     {
       "name": "read_workspace_git_status",
       "description": "Read Git status from a known phone or SSH session working directory using native Git. Return staged, working, untracked, and actual workspace state without Git mutations. Never guess session IDs. For phone sessions, Git runs in local Linux in the directory selected in the shared workspace file browser; install git in the terminal if needed.",
@@ -3301,14 +3276,6 @@
       "exposure": "tool",
       "tools": [
         "write_machine_instructions"
-      ]
-    },
-    {
-      "id": "feedback.prepare",
-      "handler": "application",
-      "exposure": "tool",
-      "tools": [
-        "prepare_feedback"
       ]
     },
     {
@@ -3855,13 +3822,6 @@
       "exposure": "interaction",
       "tools": [],
       "reason": "Desktop card configuration and addition retain native system interaction."
-    },
-    {
-      "id": "feedback.send",
-      "handler": "application",
-      "exposure": "interaction",
-      "tools": [],
-      "reason": "The user reviews and sends through the system email panel; prepare_feedback only prepares a draft."
     },
     {
       "id": "navigation.open",

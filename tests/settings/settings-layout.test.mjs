@@ -35,7 +35,7 @@ test('primary navigation replaces the category stack and selecting the current c
   const editor = ['overview', 'connections', 'host'];
   assert.equal(nav.settingsCategory(editor), 'connections');
   assert.equal(nav.selectSettingsCategory(editor, 'connections'), editor);
-  for (const category of ['general', 'credentials', 'terminal', 'about', 'feedback', 'agents', 'task-cards']) {
+  for (const category of ['general', 'credentials', 'terminal', 'about', 'agents', 'task-cards']) {
     const next = nav.selectSettingsCategory(editor, category);
     assert.deepEqual(plain(next), ['overview', category]);
     assert.equal(nav.settingsCategory(next), category);
@@ -98,14 +98,18 @@ test('changing authentication clears incompatible credentials while keeping an u
 });
 
 
-test('network plugin detail keeps its category and returns to the catalog across fold changes',()=>{
- const pages=nav.openSettingsPage(['overview','plugins'],'plugin-proxy');
- assert.equal(nav.settingsCategory(pages),'plugins');assert.equal(nav.settingsRootDetail(pages),false);
- for(const width of [390,940,390]){
-  assert.equal(nav.adaptSettingsPages(pages,width),pages);
-  assert.equal(nav.selectSettingsCategory(pages,'plugins'),pages);
-  assert.deepEqual(plain(nav.backSettingsPage(pages,width)),['overview','plugins']);
+test('built-in features and network acceleration are top-level categories that keep their route across fold changes',()=>{
+ for(const category of ['local-linux','web-access','browser-use','network','appearance','terminal']){
+  const pages=nav.selectSettingsCategory(['overview','connections'],category);
+  assert.deepEqual(plain(pages),['overview',category]);assert.equal(nav.settingsCategory(pages),category);assert.equal(nav.settingsRootDetail(pages),true);
+  for(const width of [390,940,390]){
+   assert.equal(nav.adaptSettingsPages(pages,width),pages);
+   assert.equal(nav.selectSettingsCategory(pages,category),pages);
+  }
+  assert.deepEqual(plain(nav.backSettingsPage(pages,390)),['overview']);assert.deepEqual(plain(nav.backSettingsPage(pages,940)),[]);
  }
+ assert.deepEqual(plain(nav.settingsGroups().map(group=>group.items.map(item=>item.category))),
+  [['connections','credentials','network'],['accounts','agents','mcp','local-linux','web-access','browser-use'],['general','appearance','terminal','task-cards']]);
 });
 
 

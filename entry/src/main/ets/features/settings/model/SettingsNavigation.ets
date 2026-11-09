@@ -1,7 +1,10 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
-export type SettingsPageRoute = 'general' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'plugin-proxy' | 'terminal' | 'feedback' | 'about';
-export type SettingsCategory = 'general' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'plugins' | 'terminal' | 'feedback' | 'about';
+export type SettingsPageRoute = 'general' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'local-linux' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
+export type SettingsCategory = 'general' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'task-cards' | 'local-linux' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
+
+/** Built-in Agent features that share one settings page. */
+export function isFeaturePage(page: string): boolean { return page === 'local-linux' || page === 'web-access' || page === 'browser-use'; }
 
 export function settingsUseSplit(width: number): boolean {
   return windowSupportsSplit(width);
@@ -13,8 +16,7 @@ export function settingsSidebarWidth(width: number): number {
 
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
-  if (page === 'plugin-proxy') return 'plugins';
-  if (page === 'general' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'credentials' || page === 'terminal' || page === 'feedback' || page === 'about') return page;
+  if (page === 'general' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'local-linux' || page === 'web-access' || page === 'browser-use' || page === 'network' || page === 'credentials' || page === 'appearance' || page === 'terminal' || page === 'about') return page;
   return 'connections';
 }
 
@@ -30,7 +32,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'general' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || page === 'plugins' || page === 'terminal' || page === 'feedback' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'general' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'task-cards' || isFeaturePage(page) || page === 'network' || page === 'appearance' || page === 'terminal' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.
@@ -56,20 +58,21 @@ export interface SettingsNavigationGroup {
 export function settingsGroups(): SettingsNavigationGroup[] { return [
   { title: localized($r('app.string.settings_connections_47')), items: [
     { category: 'connections', icon: 'server', title: localized($r('app.string.settings_ssh_connections_48')) },
-    { category: 'credentials', icon: 'key', title: localized($r('app.string.settings_keys_passwords_50')) }
+    { category: 'credentials', icon: 'key', title: localized($r('app.string.settings_keys_passwords_50')) },
+    { category: 'network', icon: 'globe', title: localized($r('app.string.settings_network_acceleration_263')) }
   ] },
-  { title: 'Agent', items: [
+  { title: localized($r('app.string.settings_agent_group')), items: [
     { category: 'accounts', icon: 'agent', title: localized($r('app.string.settings_model_services_52')) },
-    { category: 'agents', icon: 'file', title: 'AGENTS.md' },
+    { category: 'agents', icon: 'file', title: localized($r('app.string.settings_agent_instructions')) },
     { category: 'mcp', icon: 'plug', title: localized($r('app.string.settings_mcp_services_55')) },
-    { category: 'plugins', icon: 'puzzle', title: localized($r('app.string.settings_plugins_57')) }
+    { category: 'local-linux', icon: 'box', title: localized($r('app.string.settings_on_device_linux_264')) },
+    { category: 'web-access', icon: 'search', title: localized($r('app.string.settings_web_access')) },
+    { category: 'browser-use', icon: 'browser', title: localized($r('app.string.settings_browser_use')) }
   ] },
   { title: localized($r('app.string.settings_application_group')), items: [
     { category: 'general', icon: 'settings', title: localized($r('app.string.settings_general_preferences')) },
-    { category: 'terminal', icon: 'palette', title: localized($r('app.string.settings_app_appearance_60')) },
+    { category: 'appearance', icon: 'palette', title: localized($r('app.string.settings_app_appearance_60')) },
+    { category: 'terminal', icon: 'terminal', title: localized($r('app.string.settings_terminal')) },
     { category: 'task-cards', icon: 'layout', title: localized($r('app.string.settings_task_cards_62')) }
-  ] },
-  { title: localized($r('app.string.settings_help_support_64')), items: [
-    { category: 'feedback', icon: 'chat', title: localized($r('app.string.settings_feedback_complaints_65')) }
   ] }
 ]; }

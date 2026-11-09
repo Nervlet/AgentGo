@@ -1,6 +1,5 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { SettingsSection } from '../../settings/components/SettingsSection';
 import {
   TerminalPreferences, TerminalFontChoice, TerminalFontId, terminalFontChoices,
   MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE, defaultTerminalPreferences,
@@ -24,6 +23,8 @@ export struct TerminalAppearancePage {
   }
 
   @StorageProp('appAccentContent') private accentContent: string = '#FFFFFF';
+  /** 'app' for App appearance, 'terminal' for terminal font and size. */
+  @Prop section: string = 'app';
   @Prop preferences: TerminalPreferences = defaultTerminalPreferences();
   @Prop viewportWidth: number = 700;
   @Prop rootBackVisible: boolean = true;
@@ -118,7 +119,6 @@ export struct TerminalAppearancePage {
 
   @Builder private preferencesControls() {
     Column({ space: ComponentMetrics.spaceSm }) {
-      Text($r('app.string.workspace_the_terminal_uses_its_own_dark_color_scheme')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       Text($r('app.string.workspace_font')).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
       Select(this.fontOptions()).id('terminal-font-select').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
         .borderRadius(ComponentMetrics.controlRadius)
@@ -139,7 +139,6 @@ export struct TerminalAppearancePage {
         Blank()
         Text(MAX_TERMINAL_FONT_SIZE.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }.width('100%')
-      Text($r('app.string.workspace_you_can_also_pinch_in_the_terminal_to')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       FormAction({ actionId: 'terminal-appearance-reset', label: this.localized($r('app.string.workspace_reset_to_default')), icon: 'refresh', quiet: true,
         available: this.preferences.fontId !== 'jetbrains-mono' || this.preferences.fontSize !== 14,
         onAction: (): void => this.change(defaultTerminalPreferences()) })
@@ -173,10 +172,6 @@ export struct TerminalAppearancePage {
         .backgroundColor($r('app.color.terminal_background')).borderRadius(ComponentMetrics.controlRadius).align(Alignment.TopStart)
       if (!this.previewAvailable()) {
         Text($r('app.string.workspace_the_preview_font_is_not_loaded_yet_using')).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.warning_color'))
-      } else if (this.preferences.fontId === 'system-mono') {
-        Text($r('app.string.workspace_the_system_monospace_font_does_not_include_nerd')).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_muted'))
-      } else {
-        Text($r('app.string.workspace_bundled_mono_version_with_common_terminal_icons_chinese')).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_muted'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -237,13 +232,38 @@ export struct TerminalAppearancePage {
       }.width('100%').padding({ top: ComponentMetrics.spaceMd })
     }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
       .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
-    this.zoomControls()
+    this.sizeControls()
+  }
+  private sizeIsDefault(): boolean { return this.appearance.fontSize === 14 && (!this.zoomAvailable || this.zoomPercent === 100); }
+  private resetSize(): void {
+    if (this.appearance.fontSize !== 14) this.changeAppearance(this.appearance.theme, this.appearance.accent, 14);
+    if (this.zoomAvailable && this.zoomPercent !== 100) this.changeZoom(100);
+  }
+  /** Whole-interface scale and text size share one section and one reset. */
+  @Builder private sizeControls() {
     Column({ space: ComponentMetrics.spaceSm }) {
+      Row({ space: ComponentMetrics.spaceMd }) {
+        Text($r('app.string.workspace_interface_scale')).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        IconButton({ icon: 'minus', label: this.localized($r('app.string.workspace_zoom_out_interface')), buttonId: 'app-zoom-out', filled: true,
+          color: $r('app.color.text_primary'), available: this.zoomAvailable && this.zoomPercent > MIN_APP_ZOOM,
+          onAction: (): void => this.changeZoom(this.zoomPercent - APP_ZOOM_STEP) })
+        Text(this.zoomAvailable ? this.zoomPercent + '%' : '—').id('app-zoom-percent').fontSize(ComponentMetrics.typeBody).fontColor(this.accent)
+          .textAlign(TextAlign.Center).constraintSize({ minWidth: ComponentMetrics.touchSize })
+          .accessibilityText(this.localized($r('app.string.workspace_interface_scale_percent'), this.zoomPercent))
+        IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_zoom_in_interface')), buttonId: 'app-zoom-in', filled: true,
+          color: $r('app.color.text_primary'), available: this.zoomAvailable && this.zoomPercent < MAX_APP_ZOOM,
+          onAction: (): void => this.changeZoom(this.zoomPercent + APP_ZOOM_STEP) })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+      if (!this.zoomAvailable) Text($r('app.string.workspace_interface_scaling_is_not_currently_supported_by_this')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+      if (this.zoomError || this.zoomRuntimeError) {
+        FormFeedback({ message: this.zoomError || this.zoomRuntimeError, error: true })
+        FormAction({ actionId: 'app-zoom-retry', label: this.localized($r('app.string.workspace_retry_save')), available: this.zoomAvailable,
+          onAction: (): void => this.changeZoom(this.zoomPercent) })
+      }
       Row() {
-        Text($r('app.string.workspace_interface_text_size')).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text($r('app.string.workspace_interface_text_size')).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary')).layoutWeight(1)
         Text(this.appearance.fontSize.toString()).fontSize(ComponentMetrics.typeBody).fontColor(this.accent)
-      }.width('100%')
-      Text($r('app.string.workspace_adjust_text_size_without_changing_control_sizes')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+      }.width('100%').padding({ top: ComponentMetrics.spaceSm })
       Slider({ value: this.appearance.fontSize, min: MIN_APP_FONT_SIZE, max: MAX_APP_FONT_SIZE, step: 1 }).id('app-font-size-slider')
         .width('100%').height(ComponentMetrics.touchSize).selectedColor(this.accent).blockColor(this.accent).trackColor($r('app.color.selected_background'))
         .accessibilityText(this.localized($r('app.string.workspace_interface_font_range'), MIN_APP_FONT_SIZE, MAX_APP_FONT_SIZE))
@@ -251,62 +271,36 @@ export struct TerminalAppearancePage {
           this.changeAppearance(this.appearance.theme, this.appearance.accent, value, false);
           if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) this.flush();
         })
-      Row() { Text(MIN_APP_FONT_SIZE.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')); Blank(); Text(MAX_APP_FONT_SIZE.toString()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')) }.width('100%')
-      FormAction({ actionId: 'app-font-size-reset', label: this.localized($r('app.string.workspace_reset_font_size')), quiet: true,
-        available: this.appearance.fontSize !== 14,
-        onAction: (): void => this.changeAppearance(this.appearance.theme, this.appearance.accent, 14) })
+      FormAction({ actionId: 'app-size-reset', label: this.localized($r('app.string.workspace_reset_to_default')), quiet: true,
+        available: !this.sizeIsDefault(), onAction: (): void => this.resetSize() })
     }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
       .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
-  @Builder private zoomControls() {
-    Column({ space: ComponentMetrics.spaceSm }) {
-      Text($r('app.string.workspace_interface_scale')).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text($r('app.string.workspace_pinch_on_the_main_interface_to_scale_it'))
-        .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-      Row({ space: ComponentMetrics.spaceMd }) {
-        IconButton({ icon: 'minus', label: this.localized($r('app.string.workspace_zoom_out_interface')), buttonId: 'app-zoom-out', filled: true,
-          color: $r('app.color.text_primary'), available: this.zoomAvailable && this.zoomPercent > MIN_APP_ZOOM,
-          onAction: (): void => this.changeZoom(this.zoomPercent - APP_ZOOM_STEP) })
-        Text(this.zoomPercent + '%').id('app-zoom-percent').fontSize(ComponentMetrics.typeHeading).fontColor(this.accent)
-          .textAlign(TextAlign.Center).layoutWeight(1).accessibilityText(this.localized($r('app.string.workspace_interface_scale_percent'), this.zoomPercent))
-        IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_zoom_in_interface')), buttonId: 'app-zoom-in', filled: true,
-          color: $r('app.color.text_primary'), available: this.zoomAvailable && this.zoomPercent < MAX_APP_ZOOM,
-          onAction: (): void => this.changeZoom(this.zoomPercent + APP_ZOOM_STEP) })
-      }.width('100%')
-      FormAction({ actionId: 'app-zoom-reset', label: this.localized($r('app.string.workspace_reset_to_100')), quiet: true,
-        available: this.zoomAvailable && this.zoomPercent !== 100, onAction: (): void => this.changeZoom(100) })
-      if (!this.zoomAvailable) Text($r('app.string.workspace_interface_scaling_is_not_currently_supported_by_this')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-      if (this.zoomError || this.zoomRuntimeError) {
-        FormFeedback({ message: this.zoomError || this.zoomRuntimeError, error: true })
-        FormAction({ actionId: 'app-zoom-retry', label: this.localized($r('app.string.workspace_retry_save')), available: this.zoomAvailable,
-          onAction: (): void => this.changeZoom(this.zoomPercent) })
-      }
-    }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
-  }
-  @Builder private livePreview() {
+  @Builder private appPreview() {
     Column({ space: ComponentMetrics.spaceLg }) {
       Column({ space: ComponentMetrics.spaceXs }) {
         Text('AgentGo').fontSize(ComponentMetrics.typeHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Text($r('app.string.workspace_connect_to_a_host_and_start_your_next')).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
-        Text($r('app.string.workspace_this_text_updates_as_you_adjust_the_interface')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       }.width('100%').padding(ComponentMetrics.surfaceInset).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.raised_background')).alignItems(HorizontalAlign.Start)
-      this.fontPreview()
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   build() {
     Column() {
-      PageHeader({ title: this.localized($r('app.string.workspace_app_appearance')), level: 2, backVisible: this.rootBackVisible,
+      PageHeader({ title: this.section === 'terminal' ? this.localized($r('app.string.settings_terminal')) : this.localized($r('app.string.workspace_app_appearance')), level: 2, backVisible: this.rootBackVisible,
         backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose })
       Scroll() {
         Column({ space: ComponentMetrics.spaceXl }) {
-          this.appControls()
-          SettingsSection({ title: this.localized($r('app.string.workspace_terminal_font')), body: () => { this.preferencesControls(); } })
-          SettingsSection({ title: this.localized($r('app.string.workspace_live_preview')), body: () => { this.livePreview(); } })
+          if (this.section === 'terminal') {
+            this.preferencesControls()
+            this.fontPreview()
+          } else {
+            this.appControls()
+            this.appPreview()
+          }
           if (this.error) FormFeedback({ message: this.error, error: true })
         }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl })
           .alignItems(HorizontalAlign.Start)
       }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
-    }.id('terminal-appearance-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
+    }.id(this.section === 'terminal' ? 'terminal-settings-page' : 'app-appearance-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }
 }

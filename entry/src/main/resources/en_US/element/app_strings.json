@@ -53,10 +53,6 @@
       "value": "Connect a project session on the selected machine before verifying model services"
     },
     {
-      "name": "app_the_feedback_draft_was_saved_and_the_feedback_page_13",
-      "value": "The feedback draft was saved and the feedback page was requested. You can also open Settings → Feedback & Complaints, review the draft, and send it by email."
-    },
-    {
       "name": "app_the_fork_service_is_not_ready_14",
       "value": "The fork service is not ready"
     },

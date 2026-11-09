@@ -1,10 +1,10 @@
 import { localized } from '../../../shared/i18n/Localization';
-import { AppBrand } from '../../../shared/components/AppBrand';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { SettingsCategory, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem } from '../model/SettingsNavigation';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { IconButton } from '../../../shared/components/IconButton';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
+import { SettingsAboutRow } from './SettingsAboutRow';
 
 @Component
 export struct SettingsSidebar {
@@ -68,12 +68,7 @@ export struct SettingsSidebar {
                 this.item(entry.category, entry.icon, entry.title)
               }, (entry: SettingsNavigationItem) => entry.category)
             }, (group: SettingsNavigationGroup) => group.items[0].category)
-            // The brand scrolls with the list so it never covers the last categories.
-            Button({ type: ButtonType.Normal }) {
-              AppBrand({ iconSize: 26, textSize: 12 })
-            }.id('settings-sidebar-brand').width('100%').constraintSize({ minHeight: 56 }).margin({ top: M.spaceMd }).padding({ left: 10, right: 10 })
-              .borderRadius(M.controlRadius).backgroundColor(this.selected === 'about' ? this.accentBackground : Color.Transparent)
-              .accessibilityText(this.localized($r('app.string.settings_about_agentgo_view_version_information_606'))).onClick(() => this.onSelect('about'))
+            SettingsAboutRow({ rowId: 'settings-nav-about', compact: true, selected: this.selected === 'about', onOpen: (): void => this.onSelect('about') })
           }.width('100%').padding({ left: M.spaceSm, right: M.spaceSm, bottom: M.spaceMd }).alignItems(HorizontalAlign.Start)
         }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Off)
       }.id('settings-sidebar').width('100%').height('100%').backgroundColor($r('app.color.settings_navigation'))

@@ -27,7 +27,7 @@ const discovery=loadEts('entry/src/main/ets/core/application/ToolDiscovery.ets',
 const validation=loadEts('entry/src/main/ets/core/application/CapabilityValidation.ets',{'./CapabilityDefinitions':definitions});
 const workbenchModel=loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets',{'../workspace/WorkbenchModels':model});
 const instructionsModel=loadEts('entry/src/main/ets/core/instructions/MachineInstructionsModels.ets');
-function harness(localFiles, prepareFeedback){
+function harness(localFiles){
  let state=model.emptyWorkbench(),ready=true,appearance=appearanceModel.defaultAppAppearance(),terminal=terminalModel.defaultTerminalPreferences(),zoom=100;
  const jobs=[],sent=[],calls=[],views=new Map(),pluginCalls=[],instructionCalls=[];let revision=1;
  const pluginConfig={enabled:false,mode:'rule',subscriptionUrl:'https://subscription.invalid/secret-token',subscriptionContent:'private-node-password'};
@@ -67,7 +67,7 @@ function harness(localFiles, prepareFeedback){
  '../agent/local/LocalModelPolicy':{supportsLocalProvider:()=>true},'../workspace/WorkbenchModels':model,'../workspace/WorkbenchManagement':management,
  '../settings/AppAppearance':appearanceModel,'../settings/TerminalPreferences':terminalModel
  });
- const application=new applicationModule.ApplicationService({...context,management:records,prepareFeedback,localFiles,extension:async(name,args)=>definitions.findCapabilityDefinition(name)?.handler==='configuration'?configuration.execute(name,args):undefined,
+ const application=new applicationModule.ApplicationService({...context,management:records,localFiles,extension:async(name,args)=>definitions.findCapabilityDefinition(name)?.handler==='configuration'?configuration.execute(name,args):undefined,
   jobs:{execute:async(name,args,source,operation)=>{jobs.push({name,args,source,operation});return JSON.stringify({jobId:'job-1',received:true,accepted:false,status:'queued'});}}});
  const service=application;
  return {service,application,jobs,views,sent,calls,pluginCalls,instructionCalls,state:()=>state,replace:v=>{state=plain(v);},notReady:()=>{ready=false;},appearance:()=>appearance,terminal:()=>terminal};
@@ -79,18 +79,6 @@ test('App tools create independent global sessions with zero hosts and preserve 
  assert.equal(h.state().selectedTaskId,source.id);assert.equal(h.state().tasks.find(t=>t.id===source.id).draft,'未发送');assert.equal(h.sent.length,0);
  await h.service.execute('rename_session',{sessionId:saved.id,title:'新规划'},source.id);assert.equal(h.state().tasks[0].title,'新规划');
  await h.service.execute('archive_session',{sessionId:saved.id,archived:true},source.id);assert.equal(h.state().tasks[0].archived,true);
-});
-test('feedback tool uses the requested session, validates the description, and never dispatches a message', async () => {
- const calls=[]; const h=harness(undefined,(content,taskId)=>{calls.push({content,taskId});return JSON.stringify({saved:true,sent:false});});
- const source=model.newGlobalTask(), other=model.newGlobalTask();
- h.replace({...model.emptyWorkbench(),tasks:[source,other]});
- assert.deepEqual(JSON.parse(await h.service.execute('prepare_feedback',{content:'  请反馈卡顿  '},source.id)),{saved:true,sent:false});
- await h.service.execute('prepare_feedback',{content:'连接失败',sessionId:other.id},source.id);
- assert.deepEqual(calls,[{content:'请反馈卡顿',taskId:source.id},{content:'连接失败',taskId:other.id}]);
- await assert.rejects(h.service.execute('prepare_feedback',{content:' '},source.id),/反馈描述无效/);
- await assert.rejects(h.service.execute('prepare_feedback',{content:'x'.repeat(1801)},source.id),/参数/);
- await assert.rejects(h.service.execute('prepare_feedback',{content:'issue',sessionId:'missing'},source.id),/不存在/);
- assert.equal(calls.length,2); assert.equal(h.sent.length,0); assert.equal(h.jobs.length,0);
 });
 test('App tools route to explicit project session without changing its draft, attachments, bindings or current selection',async()=>{
  const h=harness();const source=model.newGlobalTask();const host={id:'h',name:'server',hostname:'example.test',port:22,username:'dev',credentialId:'ssh-private'};

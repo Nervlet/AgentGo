@@ -425,10 +425,6 @@
       "value": "Cannot delete the currently running chat"
     },
     {
-      "name": "application_feedback_description",
-      "value": "Feedback description"
-    },
-    {
       "name": "application_records_synced_to_the_phone",
       "value": "Records synced to the phone"
     },
@@ -998,7 +994,7 @@
     },
     {
       "name": "application_plugin_operation_failed",
-      "value": "Plugin operation failed"
+      "value": "Operation failed"
     },
     {
       "name": "application_automatic_chat_naming",
@@ -1026,11 +1022,11 @@
     },
     {
       "name": "application_curated_third_party_plugin_web_search_text_extraction_and_paginat",
-      "value": "Curated third-party plugin: web search, text extraction, and paginated results"
+      "value": "Web search, text extraction, and paginated results"
     },
     {
       "name": "application_curated_third_party_plugin_local_headless_browser_with_login_stat",
-      "value": "Curated third-party plugin: local headless browser with login state saved per chat"
+      "value": "Local headless browser with login state saved per chat"
     },
     {
       "name": "application_local_linux_only_supports_enabling_or_disabling",
@@ -1062,7 +1058,7 @@
     },
     {
       "name": "application_network_acceleration_configuration_contains_fields_for_other_plug",
-      "value": "Network acceleration configuration contains fields for other plugins"
+      "value": "Network acceleration configuration contains unrelated fields"
     },
     {
       "name": "application_ssh_host",
@@ -1070,27 +1066,27 @@
     },
     {
       "name": "application_preparing_local_linux_check_plugin_status",
-      "value": "Preparing local Linux. Check plugin status"
+      "value": "Preparing local Linux. Check its status later"
     },
     {
       "name": "application_this_plugin_does_not_support_installation",
-      "value": "This plugin does not support installation"
+      "value": "This feature does not support installation"
     },
     {
       "name": "application_installation_submitted_check_plugin_status",
-      "value": "Installation submitted. Check plugin status"
+      "value": "Installation submitted. Check its status later"
     },
     {
       "name": "application_curated_plugins_support_enabling_and_disabling_browser_use_also_s",
-      "value": "Curated plugins support enabling and disabling. Browser Use also supports browser sandbox settings"
+      "value": "Web Access and Browser Use support only enabling and disabling. Browser Use also supports browser sandbox settings"
     },
     {
       "name": "application_plugin_enabled",
-      "value": "Plugin enabled"
+      "value": "Feature enabled"
     },
     {
       "name": "application_plugin_disabled",
-      "value": "Plugin disabled"
+      "value": "Feature disabled"
     },
     {
       "name": "application_automatic_naming_is_an_app_wide_setting_use_local_it_applies_to_p",
@@ -1114,7 +1110,7 @@
     },
     {
       "name": "application_built_in_plugin_was_not_found",
-      "value": "Built-in plugin was not found"
+      "value": "Built-in feature was not found"
     },
     {
       "name": "application_ssh_host_was_not_found",

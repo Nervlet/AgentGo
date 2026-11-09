@@ -14,11 +14,11 @@
     },
     {
       "name": "remote_invalid_plugin_session_id_4",
-      "value": "Invalid plugin session ID."
+      "value": "Invalid tool session ID."
     },
     {
       "name": "remote_invalid_plugin_configuration_5",
-      "value": "Invalid plugin configuration."
+      "value": "Invalid configuration."
     },
     {
       "name": "remote_invalid_installation_request_id_6",
@@ -254,11 +254,11 @@
     },
     {
       "name": "remote_this_curated_plugin_could_not_be_found_64",
-      "value": "This curated plugin could not be found."
+      "value": "This feature could not be found."
     },
     {
       "name": "remote_this_plugin_does_not_support_the_operation_65",
-      "value": "This plugin does not support the operation."
+      "value": "This feature does not support the operation."
     },
     {
       "name": "remote_the_configuration_has_changed_load_it_again_66",
@@ -270,7 +270,7 @@
     },
     {
       "name": "remote_wait_for_tasks_using_this_plugin_to_finish_before_changing_settings_68",
-      "value": "Wait for tasks using this plugin to finish before changing settings."
+      "value": "Wait for tasks using this feature to finish before changing settings."
     },
     {
       "name": "remote_an_installation_is_already_in_progress_wait_for_it_to_finish_69",
@@ -278,11 +278,11 @@
     },
     {
       "name": "remote_a_plugin_call_is_still_running_in_this_chat_70",
-      "value": "A plugin call is still running in this chat."
+      "value": "A tool call is still running in this chat."
     },
     {
       "name": "remote_install_the_plugin_first_71",
-      "value": "Install the plugin first."
+      "value": "Turn on this feature in Settings first."
     },
     {
       "name": "remote_chrome_cannot_use_its_sandbox_as_root_use_a_regular_ssh_user_or_explicit_72",
@@ -290,19 +290,19 @@
     },
     {
       "name": "remote_install_and_enable_the_plugin_first_73",
-      "value": "Install and enable the plugin first."
+      "value": "Turn on this feature in Settings first."
     },
     {
       "name": "remote_the_plugin_is_being_switched_check_again_shortly_74",
-      "value": "The plugin is being switched. Check again shortly."
+      "value": "This feature is switching. Check again shortly."
     },
     {
       "name": "remote_the_plugin_session_has_started_a_new_task_reload_its_state_75",
-      "value": "The plugin session has started a new task. Reload its state."
+      "value": "The tool session has started a new task. Reload its state."
     },
     {
       "name": "remote_the_plugin_version_used_by_this_task_has_been_released_start_the_task_ag_76",
-      "value": "The plugin version used by this task has been released. Start the task again."
+      "value": "The feature version used by this task has been released. Start the task again."
     },
     {
       "name": "remote_the_browser_session_limit_has_been_reached_wait_for_a_session_to_become_77",
@@ -310,7 +310,7 @@
     },
     {
       "name": "remote_the_plugin_does_not_support_this_tool_78",
-      "value": "The plugin does not support this tool."
+      "value": "This feature does not support this tool."
     },
     {
       "name": "remote_the_result_is_too_large_narrow_the_query_or_screenshot_area_do_not_repea_79",
@@ -842,7 +842,7 @@
     },
     {
       "name": "remote_remote_tasks_or_plugin_installations_are_running_update_when_they_have_f_211",
-      "value": "Remote tasks or plugin installations are running. Update when they have finished."
+      "value": "Remote tasks or feature installations are running. Update when they have finished."
     },
     {
       "name": "remote_the_remote_service_does_not_support_this_operation_212",
@@ -850,7 +850,7 @@
     },
     {
       "name": "remote_the_plugin_does_not_support_this_operation_213",
-      "value": "The plugin does not support this operation."
+      "value": "This feature does not support this operation."
     },
     {
       "name": "remote_the_source_chat_s_pi_history_is_not_available_yet_214",
@@ -1066,7 +1066,7 @@
     },
     {
       "name": "remote_preparing_the_plugin_267",
-      "value": "Preparing the plugin…"
+      "value": "Preparing…"
     },
     {
       "name": "remote_installing_dependencies_268",
@@ -1078,7 +1078,7 @@
     },
     {
       "name": "remote_enabling_the_plugin_270",
-      "value": "Enabling the plugin…"
+      "value": "Turning on…"
     },
     {
       "name": "remote_the_previous_operation_was_interrupted_check_its_state_before_retrying_271",

@@ -1,6 +1,5 @@
 import { LanguageRuntime } from '../app/LanguageRuntime';
 import { rpc } from '@kit.IPCKit';
-import { AppDiagnosticsRuntime } from '../features/settings/service/AppDiagnosticsRuntime';
 import { TaskSurfaceRuntime } from '../app/TaskSurfaceRuntime';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
 import { AppAppearanceRuntime } from '../app/AppAppearanceRuntime';
@@ -57,8 +56,6 @@ export default class EntryAbility extends UIAbility {
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     LanguageRuntime.configure(this.context);
-    AppDiagnosticsRuntime.configure(this.context);
-    CuratedPluginRuntime.setDiagnosticHandler((state): void => AppDiagnosticsRuntime.curated(state));
     if (launchParam.launchReason !== AbilityConstant.LaunchReason.CALL) this.receiveTaskSurfaceWant(want);
     this.callee.on('refreshTaskCard', (data: rpc.MessageSequence): rpc.Parcelable => {
       const id = taskCardRefreshRequest(data.readString());
@@ -95,7 +92,7 @@ export default class EntryAbility extends UIAbility {
     this.callee.off('refreshTaskCard');
     AgentAccountRuntime.cancelCodexLogin();
     AgentAccountRuntime.cancelChatGptLogin();
-    ApplicationRuntime.dispose(); AppDiagnosticsRuntime.dispose();
+    ApplicationRuntime.dispose();
     NetworkProxyRuntime.dispose();
     CuratedPluginRuntime.dispose();
     WorkspaceRuntime.dispose();
@@ -107,7 +104,6 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     LanguageRuntime.refresh();
-    AppDiagnosticsRuntime.foreground(true);
     AppZoomRuntime.refreshDisplay();
     WorkbenchWindowController.foreground(true);
     ApplicationRuntime.foreground(true);
@@ -116,7 +112,6 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
-    AppDiagnosticsRuntime.foreground(false);
     WorkspaceRuntime.pause();
     WorkbenchWindowController.foreground(false);
     ApplicationRuntime.foreground(false);
@@ -135,13 +130,11 @@ export default class EntryAbility extends UIAbility {
       WorkbenchWindowController.attach(this.mainWindow);
       this.updateSystemBarTheme(this.context.config.colorMode);
     } catch {
-      AppDiagnosticsRuntime.record('APP_WINDOW_FAILED');
       hilog.error(DOMAIN, 'NervletSSH', 'Failed to get the main window');
     }
 
     windowStage.loadContent('pages/Index', (error) => {
       if (error.code) {
-        AppDiagnosticsRuntime.record('APP_PAGE_LOAD_FAILED');
         hilog.error(DOMAIN, 'NervletSSH', 'Failed to load Index: %{public}s', JSON.stringify(error));
         return;
       }

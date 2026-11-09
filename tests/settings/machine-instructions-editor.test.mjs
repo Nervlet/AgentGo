@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runEts } from '../helpers/ets-loader.mjs';
 import { test } from 'node:test';
-import { loadEts } from '../helpers/ets-loader.mjs';
+import { loadEts, settingsBackgroundResults } from '../helpers/ets-loader.mjs';
 const source=readFileSync(new URL('../../entry/src/main/ets/features/settings/components/AgentsInstructionsPage.ets',import.meta.url),'utf8');
 const compiled = compileArkUIController(source, 'AgentsInstructionsPage');
 const model=loadEts('entry/src/main/ets/core/instructions/MachineInstructionsModels.ets');
@@ -70,14 +70,20 @@ test('cancelled refresh retains editable drafts and permits leaving immediately'
  assert.throws(()=>token.check(),e=>e.code==='CANCELLED');gate.resolve();await refresh;
  assert.equal(h.page.content,'edited during refresh');assert.equal(h.page.canSave(),true);h.page.aboutToDisappear();
 });
-test('a real save blocks leaving and machine changes, then restores navigation after failure',async()=>{
+test('a real save keeps the machine fixed but allows leaving, and reports a later failure after the page closes',async()=>{
  const gate=deferred();const h=harness({beforeWrite:()=>gate.promise});const states=[];let denied=0;
  h.page.onEditorState=state=>states.push({...state});h.page.onLeaveCancelled=id=>{denied=id;};h.page.aboutToAppear();await tick();
- h.page.content='keep draft';const saving=h.page.save();assert.equal(h.page.saving(),true);assert.equal(states.at(-1).busy,true);
- h.page.tryLeave(9);assert.equal(denied,9);assert.equal(h.page.saving(),true);h.page.selectMachine(1);assert.equal(h.page.targetId,'local');
- gate.reject(Error('disk full'));await saving;assert.equal(h.page.busy,false);assert.equal(h.page.editorStatus().busy,false);
+ h.page.content='keep draft';const saving=h.page.save();assert.equal(h.page.saving(),true);assert.equal(states.at(-1).busy,false);
+ h.page.selectMachine(1);assert.equal(h.page.targetId,'local');
+ gate.reject(Error('disk full'));await saving;assert.equal(h.page.busy,false);
  assert.equal(h.page.notice,'');assert.equal(h.page.content,'keep draft');assert.match(h.page.error,/disk full/);
- let allowed=0;h.page.onLeaveAllowed=id=>allowed=id;h.page.tryLeave(10);assert.equal(allowed,10);h.page.aboutToDisappear();
+ let allowed=0;h.page.onLeaveAllowed=id=>allowed=id;h.page.tryLeave(10);assert.equal(allowed,10);assert.equal(denied,0);h.page.aboutToDisappear();
+});
+test('leaving during a save keeps it running and reports its result',async()=>{
+ const gate=deferred();const h=harness({beforeWrite:()=>gate.promise});settingsBackgroundResults.values.length=0;
+ h.page.aboutToAppear();await tick();h.page.content='saved later';const saving=h.page.save();
+ let allowed=0;h.page.onLeaveAllowed=id=>allowed=id;h.page.tryLeave(11);assert.equal(allowed,11);h.page.aboutToDisappear();
+ gate.resolve();await saving;assert.deepEqual(settingsBackgroundResults.values,['AGENTS.md 已保存']);
 });
 test('cancel read stops the spinner and exposes retry; remount cannot keep a stale busy flag',async()=>{
  const gates=[deferred(),deferred()];let reads=0;const h=harness({read:(_target,_token,next)=>gates[reads++].promise.then(next)});

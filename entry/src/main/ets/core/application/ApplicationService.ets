@@ -33,7 +33,6 @@ export interface ApplicationContext {
   hosts: ApplicationHosts;
   management: ApplicationManagement;
   extension: (name: string, args: AppToolArgs, sourceId: string, operationId: string) => Promise<string | undefined>;
-  prepareFeedback: (message: string, taskId: string) => string;
   jobs: ApplicationJobOperations;
   localFiles: (name: string, args: AppToolArgs) => Promise<string>;
   snapshot: () => PersistedWorkbench;
@@ -123,10 +122,6 @@ export class ApplicationService {
       if (task.id === sourceId) throw new Error(localized($r('app.string.application_cannot_delete_the_currently_running_chat')));
       if (args.confirmed !== true) return JSON.stringify({ needsConfirmation: true, sessionId: task.id, title: task.title, remote: !isGlobalTask(task) });
       await this.context.management.deleteSessions([task.id], true); return JSON.stringify({ deleted: true, sessionId: task.id });
-    }
-    if (name === 'prepare_feedback') {
-      const taskId = args.sessionId ? this.task(args).id : sourceId;
-      return this.context.prepareFeedback(this.text(args.content, localized($r('app.string.application_feedback_description')), 1800), taskId);
     }
     if (['list_directory', 'read_file', 'write_file', 'edit_file', 'create_directory', 'search_files'].includes(name)) {
       return this.context.localFiles(name, args);

@@ -73,8 +73,8 @@ test('curated install preserves task identity and sandbox-only edits preserve en
   const installing = JSON.parse(await h.app.execute('install_plugin', { pluginId: 'browser-use', targetId: 'ssh-1', expectedRevision: '4' }, 'native-operation-7'));
   assert.equal(installing.snapshot.curated.state, 'downloading'); assert.equal(h.calls.at(-1)[4], 'native-operation-7');
   await assert.rejects(h.app.configurePlugin('web-access', 'ssh-1', { noSandbox: true }, '4'), /沙箱设置/);
-  await assert.rejects(h.app.configurePlugin('browser-use', 'ssh-1', { enabled: true, mode: 'rule' }, '4'), /精选插件/);
-  await assert.rejects(h.app.configurePlugin('network-proxy', 'local', { enabled: true, noSandbox: true }, '0'), /其他插件/);
+  await assert.rejects(h.app.configurePlugin('browser-use', 'ssh-1', { enabled: true, mode: 'rule' }, '4'), /只支持启用开关/);
+  await assert.rejects(h.app.configurePlugin('network-proxy', 'local', { enabled: true, noSandbox: true }, '0'), /不属于它的字段/);
   assert.equal(await h.app.execute('unrelated_operation', {}), undefined);
 });
 
@@ -85,13 +85,10 @@ test('native curated installation passes stable operation IDs to the existing re
     '../network/NetworkProxyRemote': { NetworkProxyRemote: class { async request(host, method, params) { requests.push({ host, method, params }); return { curatedPlugin: { id: params.pluginId, state: 'downloading' } }; } } },
     './CuratedPluginModels': { isCuratedPlugin: id => ['web-access', 'browser-use'].includes(id) }
   });
-  const diagnostics = [];
-  CuratedPluginRuntime.setDiagnosticHandler(state => { diagnostics.push(state.id); throw Error('diagnostic storage failed'); });
   CuratedPluginRuntime.configure({}); CuratedPluginRuntime.setHosts([{ id: 'ssh-1', name: 'Server' }]);
   await CuratedPluginRuntime.install('browser-use', 'ssh-1', '4', 'agent-operation');
   await CuratedPluginRuntime.install('browser-use', 'ssh-1', '4', 'agent-operation');
   await CuratedPluginRuntime.install('web-access', 'ssh-1', '4');
   assert.deepEqual(requests.map(request => request.params.requestId), ['agent-operation', 'agent-operation', 'ui-operation']);
-  assert.deepEqual(diagnostics, ['browser-use', 'browser-use', 'web-access']);
   assert.ok(requests.every(request => request.method === 'plugins.curated.install' && request.params.revision === '4'));
 });

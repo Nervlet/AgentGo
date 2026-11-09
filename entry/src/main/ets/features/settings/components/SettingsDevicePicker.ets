@@ -16,8 +16,9 @@ export struct SettingsDevicePicker {
   }
 
   @Prop pickerId: string = '';
-  /** Segment labels; index 0 is this device. */
+  /** Segment labels; index 0 is this device unless `includesThisDevice` is false. */
   @Prop options: string[] = [];
+  @Prop includesThisDevice: boolean = true;
   @Prop @Watch('revealSelection') selectedIndex: number = 0;
   @Prop available: boolean = true;
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
@@ -53,7 +54,7 @@ export struct SettingsDevicePicker {
   @Builder private segment(label: string, index: number) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: M.spaceXs }) {
-        WorkbenchIcon({ name: index === 0 ? 'phone' : 'server', iconSize: M.iconInline,
+        WorkbenchIcon({ name: index === 0 && this.includesThisDevice ? 'phone' : 'server', iconSize: M.iconInline,
           color: index === this.selectedIndex ? this.accent : $r('app.color.text_secondary') })
         Text(label).fontSize(M.typeBody).lineHeight(M.lineBody)
           .fontWeight(index === this.selectedIndex ? FontWeight.Medium : FontWeight.Regular)

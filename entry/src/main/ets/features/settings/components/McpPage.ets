@@ -1,6 +1,5 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { SavedSecretView } from './SavedSecretView';
-import { SettingsRow } from './SettingsRow';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { ApplicationIntegrations } from '../../../core/application/ApplicationIntegrations';
 import { DeviceMcpRuntime } from '../../../core/mcp/DeviceMcpRuntime';
@@ -14,13 +13,42 @@ import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { PageHeader } from '../../../shared/components/PageHeader';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
+import { reportSettingsResult, settingsSaved, settingsNotSaved, withReadTimeout } from '../model/SettingsBackgroundWork';
+import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
 
 interface McpDraftLocation { targetId: string; targetKey: string; }
+
+/** Command arguments are edited one per line and stored as a JSON string array. */
+function argumentLines(json: string): string {
+  try {
+    const value = JSON.parse(json) as string[];
+    if (Array.isArray(value) && value.every((item: string): boolean => typeof item === 'string')) return value.join('\n');
+  } catch (_) { /* Keep text the form cannot interpret. */ }
+  return json;
+}
+function argumentsJson(lines: string): string {
+  return JSON.stringify(lines.split('\n').map((line: string): string => line.trim()).filter((line: string): boolean => line.length > 0));
+}
+/** Environment variables are edited as NAME=value lines and stored as a JSON object. */
+function environmentJson(lines: string): string {
+  const entries: Record<string, string> = {};
+  let count = 0;
+  const rows = lines.split('\n');
+  for (let index = 0; index < rows.length; index++) {
+    const line = rows[index].trim();
+    if (!line) continue;
+    const separator = line.indexOf('=');
+    if (separator <= 0) throw new Error(localized($r('app.string.settings_mcp_environment_line_invalid'), index + 1));
+    entries[line.slice(0, separator).trim()] = line.slice(separator + 1);
+    count++;
+  }
+  return count > 0 ? JSON.stringify(entries) : '';
+}
 interface McpDraftCursor { serverId: string; editing: boolean; }
 
 class McpEditorDraft {
   serverId: string = ''; name: string = ''; url: string = ''; token: string = ''; transport: string = 'http';
-  command: string = ''; argumentsJson: string = '[]'; environmentJson: string = ''; clearEnvironment: boolean = false;
+  command: string = ''; argumentsJson: string = ''; environmentJson: string = ''; clearEnvironment: boolean = false;
   hasEnvironment: boolean = false; enabled: boolean = true; clearToken: boolean = false; hasToken: boolean = false;
   revision: string = ''; saved: string = ''; dirty: boolean = false; editing: boolean = false; error: string = ''; editable: boolean = true;
 }
@@ -65,6 +93,8 @@ export struct McpPage {
   @State private clearToken: boolean = false;
   @State private hasToken: boolean = false;
   @State private busy: boolean = false;
+  /** The service whose switch is saving; its row shows the new value until the list reloads. */
+  @State private pendingServer: string = '';
   @State private error: string = '';
   @State private confirmDelete: boolean = false;
   private revision: string = '';
@@ -145,7 +175,7 @@ export struct McpPage {
   private async reload(): Promise<void> {
     const request = ++this.listRequest, target = this.targetId, key = this.targetKey; this.loading = true; this.loadingMessage = this.localized($r('app.string.settings_reading_device_configuration_518'));
     try {
-      const servers = await DeviceMcpRuntime.list(target);
+      const servers = await withReadTimeout(DeviceMcpRuntime.list(target));
       if (this.active && request === this.listRequest && key === this.targetKey) { this.servers = servers; if (!this.editing) this.error = ''; }
     } catch (error) { if (this.active && request === this.listRequest) this.error = (error as Error).message; }
     finally { if (this.active && request === this.listRequest) this.loading = false; }
@@ -153,22 +183,24 @@ export struct McpPage {
   private snapshot(): string { return JSON.stringify([this.name, this.url, this.transport, this.command, this.argumentsJson, this.serverEnabled, this.clearToken, this.clearEnvironment]); }
   private dirty(): boolean { return this.editing && (!!this.token || !!this.environmentJson || this.snapshot() !== this.saved); }
   private report(): void {
-    this.keepDraft(); this.onEditorState({ dirty: this.dirty(), busy: this.busy });
+    if (!this.active) return;
+    this.keepDraft(); this.onEditorState({ dirty: this.dirty(), busy: false });
   }
   private open(server?: DeviceMcpServer): void {
     if (!this.targetValid || this.busy) return;
     this.keepDraft(); this.serverId = server?.id ?? '';
     const draft = SettingsDrafts.read<McpEditorDraft>(this.draftKey());
     if (draft) { this.applyDraft(draft); this.report(); return; }
-    this.transport = server?.transport ?? 'http'; this.command = server?.command ?? ''; this.argumentsJson = server?.argumentsJson ?? '[]';
+    this.transport = server?.transport ?? 'http'; this.command = server?.command ?? ''; this.argumentsJson = argumentLines(server?.argumentsJson ?? '[]');
     this.environmentJson = ''; this.clearEnvironment = false; this.hasEnvironment = server?.hasEnvironment ?? false; this.editable = server?.editable ?? true;
     this.serverId = server?.id ?? ''; this.name = server?.name ?? ''; this.url = server?.url ?? '';
     this.serverEnabled = server?.enabled ?? true; this.revision = server?.revision ?? ''; this.hasToken = server?.hasToken ?? false;
     this.clearToken = false; this.token = ''; this.error = ''; this.confirmDelete = false; this.editing = true; this.saved = this.snapshot(); this.report();
   }
   private requestLeave(): void { this.leave(true); }
+  /** Leaving the page never waits for a save; only closing the editor that is being saved does. */
   private leave(external: boolean = false): void {
-    if (this.busy) { if (external) this.onLeaveCancelled(); return; }
+    if (this.busy && !external && this.editing) return;
     this.keepDraft(); SettingsDrafts.flush();
     if (external) this.onLeaveAllowed();
     else if (this.editing) { this.editing = false; this.error = ''; this.report(); }
@@ -185,21 +217,96 @@ export struct McpPage {
   }
   private async save(): Promise<void> {
     if (this.busy || !this.targetValid || !this.editable) return;
+    let environment = '';
+    try { environment = environmentJson(this.environmentJson); } catch (error) { this.error = (error as Error).message; return; }
     this.busy = true; this.error = ''; this.report();
     try {
       await ApplicationIntegrations.saveMcp(this.targetId, { transport: this.transport, command: this.command || undefined,
-        argumentsJson: this.argumentsJson, environmentJson: this.environmentJson || undefined, clearEnvironment: this.clearEnvironment, id: this.serverId || undefined, name: this.name, url: this.url, enabled: this.serverEnabled,
+        argumentsJson: argumentsJson(this.argumentsJson), environmentJson: environment || undefined, clearEnvironment: this.clearEnvironment, id: this.serverId || undefined, name: this.name, url: this.url, enabled: this.serverEnabled,
         token: this.token || undefined, clearToken: this.clearToken, revision: this.revision || undefined });
+      if (!this.active) { SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush(); reportSettingsResult(settingsSaved(this.name)); return; }
       this.token = ''; this.environmentJson = ''; this.editing = false; SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush(); await this.reload();
-    } catch (error) { this.error = (error as Error).message; }
+    } catch (error) {
+      if (this.active) this.error = (error as Error).message;
+      else reportSettingsResult(settingsNotSaved(this.name, (error as Error).message));
+    }
     finally { this.busy = false; this.report(); }
   }
   private async remove(): Promise<void> {
     if (this.busy || !this.targetValid) return;
     this.busy = true; this.report();
     try { await ApplicationIntegrations.removeMcp(this.targetId, this.serverId, this.revision); SettingsDrafts.remove(this.draftKey()); this.editing = false; this.environmentJson = ''; this.token = ''; await SettingsDrafts.flush(); await this.reload(); }
-    catch (error) { this.error = (error as Error).message; }
+    catch (error) {
+      if (this.active) this.error = (error as Error).message;
+      else reportSettingsResult(settingsNotSaved(this.name, (error as Error).message));
+    }
     finally { this.busy = false; this.confirmDelete = false; this.report(); }
+  }
+  /** Changes one saved field of a listed service without opening its editor; the rest of its configuration is kept. */
+  private async saveServer(server: DeviceMcpServer, enabled: boolean, clearToken: boolean, clearEnvironment: boolean): Promise<void> {
+    await ApplicationIntegrations.saveMcp(this.targetId, { transport: server.transport, command: server.command || undefined,
+      argumentsJson: server.argumentsJson, clearEnvironment, id: server.id, name: server.name, url: server.url, enabled,
+      clearToken, revision: server.revision });
+  }
+  private async toggleServer(server: DeviceMcpServer, enabled: boolean): Promise<void> {
+    if (this.busy || this.pendingServer || !this.targetValid || !server.editable || server.enabled === enabled) return;
+    this.pendingServer = server.id; this.error = '';
+    try {
+      await this.saveServer(server, enabled, false, false);
+      if (!this.active) reportSettingsResult(settingsSaved(server.name)); else await this.reload();
+    } catch (error) {
+      if (this.active) this.error = (error as Error).message;
+      else reportSettingsResult(settingsNotSaved(server.name, (error as Error).message));
+    } finally { this.pendingServer = ''; }
+  }
+  private serverEnabledShown(server: DeviceMcpServer): boolean {
+    return this.pendingServer === server.id ? !server.enabled : server.enabled;
+  }
+  /** Erasing a saved secret cannot be undone, so it is confirmed and applied on its own. */
+  private confirmClear(kind: string): void {
+    const server = this.servers.find((item: DeviceMcpServer): boolean => item.id === this.serverId && item.revision === this.revision);
+    if (!server || this.busy) return;
+    this.getUIContext().showAlertDialog({
+      title: kind === 'token' ? this.localized($r('app.string.settings_clear_saved_token_532')) : this.localized($r('app.string.settings_clear_saved_environment_variables_540')),
+      message: this.localized($r('app.string.settings_mcp_clear_secret_message')),
+      primaryButton: { value: this.localized($r('app.string.settings_mcp_clear_confirm')), action: (): void => { this.clearSecret(server, kind); } },
+      secondaryButton: { value: this.localized($r('app.string.settings_cancel_180')), action: (): void => {} }
+    });
+  }
+  private async clearSecret(server: DeviceMcpServer, kind: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true; this.error = ''; this.report();
+    try {
+      await this.saveServer(server, server.enabled, kind === 'token', kind === 'environment');
+      if (!this.active) return;
+      await this.reload();
+      const next = this.servers.find((item: DeviceMcpServer): boolean => item.id === server.id);
+      this.revision = next?.revision ?? this.revision; this.hasToken = next?.hasToken ?? false; this.hasEnvironment = next?.hasEnvironment ?? false;
+      this.saved = this.snapshot();
+    } catch (error) { if (this.active) this.error = (error as Error).message; }
+    finally { this.busy = false; this.report(); }
+  }
+  @Builder private serverRow(server: DeviceMcpServer) {
+    Row({ space: ComponentMetrics.spaceMd }) {
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: ComponentMetrics.spaceLg }) {
+          WorkbenchIcon({ name: 'server', iconSize: ComponentMetrics.iconAction, color: $r('app.color.text_secondary') })
+          Column({ space: ComponentMetrics.spaceXs }) {
+            Text(server.name).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+              .width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(server.transport === 'http' ? this.localized($r('app.string.settings_mcp_transport_http')) : this.localized($r('app.string.settings_stdio_launch_command_525')))
+              .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        }.width('100%').padding({ top: ComponentMetrics.spaceLg, bottom: ComponentMetrics.spaceLg })
+      }.id('mcp-server-' + server.id).layoutWeight(1).padding(0).borderRadius(0).backgroundColor(Color.Transparent)
+        .accessibilityText(server.name).enabled(!this.busy).onClick(() => this.open(server))
+      Toggle({ type: ToggleType.Switch, isOn: this.serverEnabledShown(server) }).id('mcp-server-enabled-' + server.id)
+        .width(ComponentMetrics.touchSize).height(28).responseRegion({ x: 0, y: -8, width: ComponentMetrics.touchSize, height: ComponentMetrics.touchSize })
+        .enabled(!this.busy && !this.pendingServer && server.editable && this.targetValid)
+        .accessibilityText(this.localized($r('app.string.settings_enable_feature_named'), server.name))
+        .onChange((value: boolean): void => { this.toggleServer(server, value); })
+    }.width('100%').constraintSize({ minHeight: ComponentMetrics.settingsRowHeight })
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
   }
   @Builder private targetPicker() {
     SettingsDevicePicker({ pickerId: 'mcp-target', options: this.options(), selectedIndex: this.targetIndex(),
@@ -210,7 +317,7 @@ export struct McpPage {
       PageHeader({ title: this.editing ? this.serverId ? this.localized($r('app.string.settings_edit_mcp_service_522')) : this.localized($r('app.string.settings_add_mcp_service_521')) : this.localized($r('app.string.settings_mcp_services_55')),
         level: this.editing ? 3 : 2,
         backVisible: this.editing || this.rootBackVisible, backLabel: this.editing ? this.localized($r('app.string.settings_mcp_services_55')) : this.localized($r('app.string.settings_settings_184')),
-        actionLabel: this.addVisible() ? this.localized($r('app.string.settings_add_mcp_service_521')) : '', actionId: 'mcp-add',
+        actionLabel: this.addVisible() ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'mcp-add',
         actionEnabled: !this.busy, onBack: () => this.leave(), onAction: () => this.open() })
       this.targetPicker()
 
@@ -222,49 +329,40 @@ export struct McpPage {
             if (this.targetId !== 'local') {
               Column({ space: ComponentMetrics.spaceSm }) {
                 Text(this.localized($r('app.string.settings_connection_method_524'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-                Select([{ value: 'HTTP' }, { value: this.localized($r('app.string.settings_stdio_launch_command_525')) }]).id('mcp-transport').selected(this.transport === 'http' ? 0 : 1)
-                  .value(this.transport === 'http' ? 'HTTP' : this.localized($r('app.string.settings_stdio_launch_command_525'))).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+                Select([{ value: this.localized($r('app.string.settings_mcp_transport_http')) }, { value: this.localized($r('app.string.settings_stdio_launch_command_525')) }]).id('mcp-transport').selected(this.transport === 'http' ? 0 : 1)
+                  .value(this.transport === 'http' ? this.localized($r('app.string.settings_mcp_transport_http')) : this.localized($r('app.string.settings_stdio_launch_command_525'))).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
                   .font({ size: ComponentMetrics.typeBody }).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.component_inset'))
                   .enabled(!this.busy && !this.serverId).accessibilityText(this.localized($r('app.string.settings_mcp_connection_method_526'))).onSelect((index: number): void => { this.transport = index === 0 ? 'http' : 'stdio'; this.report(); })
               }.width('100%').alignItems(HorizontalAlign.Start)
             }
             if (this.transport === 'http') {
-            FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-url', label: this.localized($r('app.string.settings_service_url_164')), value: this.url, placeholder: 'https://example.com/mcp', editable: !this.busy,
-              helper: this.localized($r('app.string.settings_streamable_http_url_enter_the_token_separately_527')), onChange: (value: string) => { this.url = value; this.report(); } })
-            FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-token', identity: this.serverId, label: this.localized($r('app.string.settings_access_token_optional_528')), value: this.token, secret: true, limit: 16000, editable: !this.busy,
+            FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-url', label: this.localized($r('app.string.settings_service_url_164')), value: this.url, placeholder: 'https://example.com/mcp', editable: !this.busy && this.editable,
+              onChange: (value: string) => { this.url = value; this.report(); } })
+            FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-token', identity: this.serverId, label: this.localized($r('app.string.settings_access_token_optional_528')), value: this.token, secret: true, limit: 16000, editable: !this.busy && this.editable,
               helper: this.hasToken ? this.localized($r('app.string.settings_saved_leave_blank_to_keep_the_current_token_529')) : this.localized($r('app.string.settings_leave_blank_for_public_services_for_services_requiring_oauth_use__530')),
               onChange: (value: string) => { this.token = value; this.report(); } })
             if (this.hasToken) {
               SavedSecretView({ viewId: 'mcp-saved-token', label: this.localized($r('app.string.settings_access_token_531')), identity: JSON.stringify([this.targetKey, this.serverId, this.revision, this.servers.find((server: DeviceMcpServer): boolean => server.id === this.serverId)?.revision]),
                 available: !this.busy && this.targetValid && this.servers.some((server: DeviceMcpServer): boolean => server.id === this.serverId && server.revision === this.revision), load: (): Promise<string> => this.readSavedSecret() })
-              Row() {
-                Text(this.localized($r('app.string.settings_clear_saved_token_532'))).layoutWeight(1).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
-                Toggle({ type: ToggleType.Switch, isOn: this.clearToken }).enabled(!this.busy).onChange((value: boolean) => { this.clearToken = value; this.report(); })
-              }.constraintSize({ minHeight: ComponentMetrics.touchSize })
+              FormAction({ actionId: 'mcp-clear-token', label: this.localized($r('app.string.settings_clear_saved_token_532')), quiet: true, destructive: true,
+                available: !this.busy && this.editable && !this.dirty(), onAction: (): void => this.confirmClear('token') })
             }
             } else {
-              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-command', label: this.localized($r('app.string.settings_launch_command_533')), value: this.command, placeholder: 'npx', editable: !this.busy,
+              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-command', label: this.localized($r('app.string.settings_launch_command_533')), value: this.command, placeholder: 'npx', editable: !this.busy && this.editable,
                 helper: this.localized($r('app.string.settings_runs_on_the_selected_ssh_device_534')), onChange: (value: string): void => { this.command = value; this.report(); } })
-              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-args', label: this.localized($r('app.string.settings_arguments_535')), value: this.argumentsJson, placeholder: '["-y", "your-mcp-package"]', editable: !this.busy, limit: 32000,
+              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-args', label: this.localized($r('app.string.settings_arguments_535')), value: this.argumentsJson, placeholder: '-y\nyour-mcp-package', editable: !this.busy && this.editable, limit: 32000, multiline: true,
                 helper: this.localized($r('app.string.settings_json_array_of_strings_536')), onChange: (value: string): void => { this.argumentsJson = value; this.report(); } })
-              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-env', label: this.localized($r('app.string.settings_environment_variables_537')), value: this.environmentJson, editable: !this.busy, limit: 32000,
+              FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'mcp-env', label: this.localized($r('app.string.settings_environment_variables_537')), value: this.environmentJson, editable: !this.busy && this.editable, limit: 32000, multiline: true,
                 helper: this.hasEnvironment ? this.localized($r('app.string.settings_saved_leave_blank_to_keep_them_or_enter_a_json_object_to_replace__538')) : this.localized($r('app.string.settings_optional_json_object_such_as_api_key_539')), onChange: (value: string): void => { this.environmentJson = value; this.report(); } })
-              if (this.hasEnvironment) SavedSecretView({ viewId: 'mcp-saved-environment', secret: false, label: this.localized($r('app.string.settings_environment_variables_537')),
+              if (this.hasEnvironment) SavedSecretView({ viewId: 'mcp-saved-environment', label: this.localized($r('app.string.settings_environment_variables_537')),
                 identity: JSON.stringify([this.targetKey, this.serverId, this.revision, this.servers.find((server: DeviceMcpServer): boolean => server.id === this.serverId)?.revision]),
                 available: !this.busy && this.targetValid && this.servers.some((server: DeviceMcpServer): boolean => server.id === this.serverId && server.revision === this.revision),
-                load: (): Promise<string> => DeviceMcpRuntime.savedEnvironment(this.targetId, this.serverId, this.revision) })
-              if (this.hasEnvironment) Row() {
-                Text(this.localized($r('app.string.settings_clear_saved_environment_variables_540'))).layoutWeight(1).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
-                Toggle({ type: ToggleType.Switch, isOn: this.clearEnvironment }).enabled(!this.busy).accessibilityText(this.localized($r('app.string.settings_clear_saved_environment_variables_540')))
-                  .onChange((value: boolean): void => { this.clearEnvironment = value; this.report(); })
-              }.constraintSize({ minHeight: ComponentMetrics.touchSize })
+                load: async (): Promise<string> => { await CredentialRuntime.vault().unlock(); return DeviceMcpRuntime.savedEnvironment(this.targetId, this.serverId, this.revision); } })
+              if (this.hasEnvironment) FormAction({ actionId: 'mcp-clear-environment', label: this.localized($r('app.string.settings_clear_saved_environment_variables_540')),
+                quiet: true, destructive: true, available: !this.busy && this.editable && !this.dirty(), onAction: (): void => this.confirmClear('environment') })
             }
-            Row() {
-              Text(this.localized($r('app.string.settings_enable_541'))).layoutWeight(1).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary'))
-              Toggle({ type: ToggleType.Switch, isOn: this.serverEnabled }).enabled(!this.busy).onChange((value: boolean) => { this.serverEnabled = value; this.report(); })
-            }.constraintSize({ minHeight: ComponentMetrics.touchSize })
             Text(this.localized($r('app.string.settings_applies_only_to_the_selected_device_starting_with_the_next_task_t_542'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-            SettingsSaveBar({ actionId: 'mcp-save', label: this.localized($r('app.string.settings_save_170')), status: this.dirty() ? this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173')) : '', actionEnabled: this.targetValid && this.editable && this.dirty(), busy: this.busy, onSave: () => { this.save(); } })
+            SettingsSaveBar({ actionId: 'mcp-save', label: this.localized($r('app.string.settings_save_170')), status: '', actionEnabled: this.targetValid && this.editable && this.dirty(), busy: this.busy, onSave: () => { this.save(); } })
             if (this.dirty()) FormAction({ actionId: 'mcp-discard-draft', label: this.localized($r('app.string.settings_discard_draft_174')), quiet: true, available: !this.busy, onAction: () => this.discardDraft() })
             if (this.serverId) FormAction({ label: this.localized($r('app.string.settings_delete_service_543')), quiet: true, destructive: true, available: !this.busy, onAction: () => { this.confirmDelete = true; } })
             if (this.confirmDelete) {
@@ -275,7 +373,8 @@ export struct McpPage {
               }
             }
           } else {
-            if (this.loading) {
+            // Reloads keep the current list on screen; the spinner only covers the first read.
+            if (this.loading && this.servers.length === 0) {
               Row({ space: ComponentMetrics.spaceSm }) {
                 LoadingProgress().width(20).height(20)
                 Text(this.loadingMessage).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
@@ -291,10 +390,8 @@ export struct McpPage {
             } else {
               Column() {
                 ForEach(this.servers, (server: DeviceMcpServer) => {
-                  SettingsRow({ rowId: 'mcp-server-' + server.id, icon: 'server', title: server.name,
-                    description: server.transport === 'http' ? 'HTTP' : 'stdio', status: server.enabled ? this.localized($r('app.string.settings_enabled_235')) : this.localized($r('app.string.settings_off_236')),
-                    tone: server.enabled ? 'positive' : 'neutral', onOpen: () => this.open(server) })
-                }, (server: DeviceMcpServer) => server.id)
+                  this.serverRow(server)
+                }, (server: DeviceMcpServer) => server.id + ':' + server.revision)
               }.width('100%').border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
             }
 

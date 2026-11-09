@@ -5,8 +5,8 @@ import { ApplicationIntegrations } from '../../../core/application/ApplicationIn
 import { CuratedPluginBlocker, CuratedPluginState } from '../../../core/plugins/CuratedPluginModels';
 import { TaskSession } from '../../../core/workspace/WorkbenchModels';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { BuiltinPluginDetail } from './BuiltinPluginDetail';
-import { SettingsRow } from './SettingsRow';
+import { FeatureSwitchRow } from './FeatureSwitchRow';
+import { reportSettingsResult, settingsSaved, settingsNotSaved, withReadTimeout } from '../model/SettingsBackgroundWork';
 
 class PluginReadFailure {
   id: string = '';
@@ -18,7 +18,7 @@ class PluginActionFailure extends PluginReadFailure {
   noSandbox?: boolean;
 }
 
-/** Uses the catalog device context; hidden panels never start remote reads. */
+/** Uses the selected device context; hidden panels never start remote reads. */
 @Component
 export struct CuratedPluginsPanel {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
@@ -27,11 +27,11 @@ export struct CuratedPluginsPanel {
     return localized(resource, ...args);
   }
 
+  /** web-access or browser-use. */
+  @Prop @Watch('contextChanged') featureId: string = '';
   @Prop @Watch('contextChanged') targetId: string = '';
   @Prop @Watch('contextChanged') visible: boolean = true;
   onBusyChanged: (busy: boolean) => void = (_busy: boolean): void => {};
-  @Prop detailId: string = '';
-  onOpen: (id: string) => void = (_id: string): void => {};
   @Prop tasks: TaskSession[] = [];
   onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   private loadedTarget: string = '';
@@ -40,6 +40,8 @@ export struct CuratedPluginsPanel {
   @State private working: string = '';
   @State private readFailures: PluginReadFailure[] = [];
   @State private actionFailures: PluginActionFailure[] = [];
+  /** The value the user just chose, shown until the change is saved or fails. */
+  @State private requested: string = '';
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   private active: boolean = false;
   private generation: number = 0;
@@ -66,8 +68,8 @@ export struct CuratedPluginsPanel {
     this.generation++;
     if (this.timer >= 0) clearTimeout(this.timer);
     this.timer = -1; this.loading = false;
-    if (this.loadedTarget !== this.targetId) { this.loadedTarget = this.targetId; this.states = []; this.readFailures = []; this.actionFailures = []; }
-    if (this.visible && this.targetId) this.refresh();
+    if (this.loadedTarget !== this.featureId + ':' + this.targetId) { this.loadedTarget = this.featureId + ':' + this.targetId; this.states = []; this.readFailures = []; this.actionFailures = []; }
+    if (this.visible && this.targetId && this.featureId) this.refresh();
   }
   private state(id: string): CuratedPluginState | undefined { return this.states.find((state: CuratedPluginState): boolean => state.id === id); }
   private pending(state?: CuratedPluginState): boolean { return !!state && ['downloading', 'installing', 'verifying', 'waiting'].includes(state.state); }
@@ -77,7 +79,8 @@ export struct CuratedPluginsPanel {
     this.appLanguageRevision;
     return remoteAuthoredMessage(this.readFailure(id)?.message || this.actionFailure(id)?.message || (this.pending(this.state(id)) ? '' : this.state(id)?.message ?? ''));
   }
-  private canConfigure(id: string): boolean { return !this.loading && !this.working && !this.readFailure(id) && !this.pending(this.state(id)); }
+  /** A background status read only blocks changes until the first state is known. */
+  private canConfigure(id: string): boolean { return (!this.loading || !!this.state(id)) && !this.working && !this.readFailure(id) && !this.pending(this.state(id)); }
   private canRunAction(id: string): boolean {
     if (this.loading || this.working) return false;
     if (this.readFailure(id)) return true;
@@ -93,14 +96,14 @@ export struct CuratedPluginsPanel {
   }
   private async refresh(): Promise<void> {
     const target = this.targetId, generation = ++this.generation;
-    if (!this.active || !this.visible || !target) return;
+    if (!this.active || !this.visible || !target || !this.featureId) return;
     if (this.timer >= 0) clearTimeout(this.timer);
     this.timer = -1; this.loading = true;
-    await Promise.all(['web-access', 'browser-use'].map(async (id: string): Promise<void> => {
+    await Promise.all([this.featureId].map(async (id: string): Promise<void> => {
       const before = this.state(id);
       try {
-        const state = (await PluginService.get(id, target)).curated;
-        if (!state) throw new Error(this.localized($r('app.string.settings_plugin_status_unavailable_try_again_409')));
+        const state = (await withReadTimeout(PluginService.get(id, target))).curated;
+        if (!state) throw new Error(this.localized($r('app.string.settings_feature_status_unavailable_try_again')));
         if (!this.active || !this.visible || target !== this.targetId || generation !== this.generation) return;
         // A newer service event owns the state if it arrived during this read.
         if (before === this.state(id)) this.states = this.states.filter((value: CuratedPluginState): boolean => value.id !== id).concat([state]);
@@ -120,8 +123,12 @@ export struct CuratedPluginsPanel {
     const state = this.state(id); if (!this.visible || !this.targetId || !state || !this.canConfigure(id)) return;
     const target = this.targetId; this.working = id; this.onBusyChanged(true);
     this.actionFailures = this.actionFailures.filter((value: PluginActionFailure): boolean => value.id !== id);
-    try { await ApplicationIntegrations.installPlugin(id, target, state.revision); }
+    try {
+      await ApplicationIntegrations.installPlugin(id, target, state.revision);
+      if (!this.active) reportSettingsResult(settingsSaved(this.title(id)));
+    }
     catch (error) {
+      if (!this.active) reportSettingsResult(settingsNotSaved(this.title(id), remoteAuthoredMessage((error as Error).message)));
       if (this.active && target === this.targetId) this.actionFailures = this.actionFailures.concat([
         { id, message: (error as Error).message || this.localized($r('app.string.settings_installation_failed_try_again_410')), action: 'install', enabled: false }]);
     }
@@ -129,15 +136,20 @@ export struct CuratedPluginsPanel {
   }
   private async configure(id: string, enabled: boolean, noSandbox?: boolean): Promise<void> {
     const state = this.state(id); if (!this.visible || !this.targetId || !state || !this.canConfigure(id)) return;
-    const target = this.targetId; this.working = id; this.onBusyChanged(true);
+    const target = this.targetId; this.working = id; this.onBusyChanged(true); this.requested = enabled ? 'on' : 'off';
     this.actionFailures = this.actionFailures.filter((value: PluginActionFailure): boolean => value.id !== id);
-    try { await ApplicationIntegrations.configurePlugin(id, target, { enabled, noSandbox }, state.revision); }
+    try {
+      await ApplicationIntegrations.configurePlugin(id, target, { enabled, noSandbox }, state.revision);
+      if (!this.active) reportSettingsResult(settingsSaved(this.title(id)));
+    }
     catch (error) {
+      if (!this.active) reportSettingsResult(settingsNotSaved(this.title(id), remoteAuthoredMessage((error as Error).message)));
       if (this.active && target === this.targetId) this.actionFailures = this.actionFailures.concat([
         { id, message: (error as Error).message || this.localized($r('app.string.settings_could_not_save_try_again_139')), action: 'configure', enabled, noSandbox }]);
     }
-    finally { if (this.active) { this.working = ''; this.onBusyChanged(false); if (target === this.targetId) await this.refresh(); } }
+    finally { if (this.active) { this.working = ''; this.onBusyChanged(false); if (target === this.targetId) await this.refresh(); } this.requested = ''; }
   }
+  /** The switch already shows on and off; only reads, installation and failures need a state. */
   private label(id: string): string {
     const state = this.state(id);
     if (this.readFailure(id)) return this.loading ? this.localized($r('app.string.settings_reading_233')) : this.localized($r('app.string.settings_could_not_read_232'));
@@ -149,23 +161,38 @@ export struct CuratedPluginsPanel {
     if (this.pending(state)) return this.localized($r('app.string.settings_installing_417'));
     if (state.state === 'interrupted') return this.localized($r('app.string.settings_installation_interrupted_418'));
     if (state.message) return this.localized($r('app.string.settings_needs_attention_234'));
-    if (!state.installed) return this.localized($r('app.string.settings_not_installed_419'));
-    return state.enabled ? this.localized($r('app.string.settings_enabled_235')) : this.localized($r('app.string.settings_disabled_420'));
+    return '';
   }
   private tone(id: string): string {
     const state = this.state(id);
     if (this.readFailure(id)) return this.loading ? 'neutral' : 'error';
     if (this.actionFailure(id)) return 'error';
     if (!state || this.pending(state)) return 'neutral';
-    if (state.state === 'interrupted' || state.message) return 'warning';
-    return state.installed && state.enabled ? 'positive' : 'neutral';
+    return state.state === 'interrupted' || state.message ? 'warning' : 'neutral';
   }
   private action(id: string): string {
     if (this.readFailure(id) || this.actionFailure(id)) return this.localized($r('app.string.settings_retry_186'));
     const state = this.state(id); if (!state || this.pending(state)) return '';
-    if (state.message || state.state === 'interrupted') return this.localized($r('app.string.settings_retry_186'));
-    if (!state.installed) return this.localized($r('app.string.settings_install_and_enable_421'));
-    return '';
+    return state.message || state.state === 'interrupted' ? this.localized($r('app.string.settings_retry_186')) : '';
+  }
+  /** Installation runs behind the switch: it stays on while the feature downloads and installs. */
+  private switchOn(id: string): boolean {
+    const state = this.state(id);
+    if (this.requested) return this.requested === 'on';
+    return !!state && !this.readFailure(id) && (state.installed ? state.enabled : this.pending(state) || this.working === id);
+  }
+  private canToggle(id: string): boolean {
+    const state = this.state(id);
+    return this.canConfigure(id) && !!state && (state.installed || !(id === 'browser-use' && state.rootUser && !state.noSandbox));
+  }
+  /** The switch also reports value changes made by a status read; only a real change is saved. */
+  private async toggle(id: string, value: boolean): Promise<void> {
+    const state = this.state(id); if (!state || !this.canToggle(id) || value === this.switchOn(id)) return;
+    if (state.installed) await this.configure(id, value);
+    else if (value) await this.install(id);
+  }
+  private title(id: string): string {
+    return id === 'web-access' ? this.localized($r('app.string.settings_web_access')) : this.localized($r('app.string.settings_browser_use'));
   }
   private blockers(id: string): CuratedPluginBlocker[] { return this.state(id)?.blockingSessions ?? []; }
   private blockerTitle(blocker: CuratedPluginBlocker): string {
@@ -175,19 +202,8 @@ export struct CuratedPluginsPanel {
     if (this.states.some((state: CuratedPluginState): boolean => state.blockingSessions?.some((blocker: CuratedPluginBlocker): boolean => blocker.sessionId === sessionId)))
       this.onOpenTask(this.targetId, sessionId);
   }
-  @Builder private detail(id: string) {
+  @Builder private extras(id: string) {
     Column({ space: ComponentMetrics.spaceSm }) {
-      BuiltinPluginDetail({ detailId: 'curated-detail-' + id, title: id === 'web-access' ? 'Web Access' : 'Browser Use',
-        description: id === 'web-access' ? this.localized($r('app.string.settings_search_the_web_and_extract_article_text_422')) : this.localized($r('app.string.settings_interact_with_web_pages_in_a_remote_browser_423')),
-        details: (id === 'web-access' ? this.localized($r('app.string.settings_provided_by_nico_bailon_424')) : this.localized($r('app.string.settings_provided_by_browser_use_login_state_is_preserved_per_session_425'))) +
-          this.localized($r('app.string.settings_runs_on_the_selected_ssh_machine_and_is_also_available_to_the_pho_426')),
-        status: this.label(id), tone: this.tone(id), progress: this.pending(this.state(id)) ? remoteAuthoredMessage(this.state(id)?.message ?? '') : '',
-        showSwitch: this.state(id)?.installed ?? false, switchOn: this.state(id)?.enabled ?? false,
-        canToggle: this.canConfigure(id), toggleId: 'curated-toggle-' + id, toggleLabel: this.localized($r('app.string.settings_enable_plugin_on_machine'), id),
-        onToggle: (value: boolean): void => { this.configure(id, value); },
-        actionId: 'curated-install-' + id, actionLabel: this.action(id),
-        canAct: this.canRunAction(id),
-        onAction: (): void => { this.runAction(id); }, error: this.errorMessage(id) })
       ForEach(this.blockers(id), (blocker: CuratedPluginBlocker) => {
         Button({ type: ButtonType.Normal }) {
           Row({ space: ComponentMetrics.spaceSm }) {
@@ -196,7 +212,7 @@ export struct CuratedPluginsPanel {
             Text(this.localized($r('app.string.settings_view_task_428'))).fontSize(ComponentMetrics.typeCaption).fontColor(this.accent)
           }.width('100%')
         }.id('curated-blocker-' + id + '-' + blocker.sessionId).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.settings_view_plugin_blocker'), id, this.blockerTitle(blocker)))
+          .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.settings_view_feature_blocker'), this.title(id), this.blockerTitle(blocker)))
           .onClick((): void => { this.openBlocker(blocker.sessionId); })
       }, (blocker: CuratedPluginBlocker): string => blocker.sessionId)
       if (id === 'browser-use' && this.state(id)?.rootUser) {
@@ -204,7 +220,7 @@ export struct CuratedPluginsPanel {
           Checkbox({ name: 'no-sandbox' }).id('curated-browser-no-sandbox').select(this.state(id)?.noSandbox ?? false)
             .width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).enabled(this.canConfigure(id))
             .accessibilityText(this.localized($r('app.string.settings_allow_root_to_run_the_browser_without_the_chrome_sandbox_431')))
-            .onChange((value: boolean): void => { this.configure(id, this.state(id)?.enabled ?? false, value); })
+            .onChange((value: boolean): void => { if (value !== (this.state(id)?.noSandbox ?? false)) this.configure(id, this.state(id)?.enabled ?? false, value); })
           Text(this.localized($r('app.string.settings_this_connection_uses_root_and_requires_permission_to_run_without__432')))
             .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
         }.width('100%')
@@ -212,16 +228,19 @@ export struct CuratedPluginsPanel {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private row(id: string) {
-    SettingsRow({ rowId: 'curated-plugin-' + id, icon: id === 'web-access' ? 'search' : 'layout', title: id === 'web-access' ? 'Web Access' : 'Browser Use',
-      status: this.label(id), tone: this.tone(id), available: !this.working, onOpen: (): void => this.onOpen(id) })
+    FeatureSwitchRow({ rowId: 'curated-' + id, title: this.localized($r('app.string.settings_enable')),
+      accessibleName: this.localized($r('app.string.settings_enable_feature_named'), this.title(id)),
+      description: id === 'web-access' ? this.localized($r('app.string.settings_search_the_web_and_extract_article_text_422')) : this.localized($r('app.string.settings_interact_with_web_pages_in_a_remote_browser_423')),
+      details: id === 'web-access' ? this.localized($r('app.string.settings_web_access_attribution')) : this.localized($r('app.string.settings_browser_use_attribution')),
+      status: this.label(id), tone: this.tone(id), progress: this.pending(this.state(id)) ? remoteAuthoredMessage(this.state(id)?.message ?? '') : '',
+      switchOn: this.switchOn(id), pending: !this.state(id) && !this.readFailure(id), canToggle: this.canToggle(id), onToggle: (value: boolean): void => { this.toggle(id, value); },
+      actionId: 'curated-retry-' + id, actionLabel: this.action(id), canAct: this.canRunAction(id),
+      onAction: (): void => { this.runAction(id); }, error: this.errorMessage(id),
+      extra: (): void => { this.extras(id); } })
   }
   build() {
     Column() {
-      if (this.detailId === 'web-access' || this.detailId === 'browser-use') this.detail(this.detailId)
-      else {
-        this.row('web-access')
-        this.row('browser-use')
-      }
+      if (this.featureId) this.row(this.featureId)
     }.id('curated-plugins-panel').width('100%').alignItems(HorizontalAlign.Start)
   }
 }

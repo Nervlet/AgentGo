@@ -16,6 +16,7 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { codexLoginPending, codexLoginLabel, sameCodexHosts, availableCodexHostIds, officialCodexVerificationUri } from '../model/CodexAccountEditor';
+import { reportSettingsResult, settingsSaved, settingsNotSaved } from '../model/SettingsBackgroundWork';
 
 /** Polling belongs to the runtime, so switching apps or pages preserves the login. */
 interface CodexHostsDraft { selectedHosts: string[]; savedHosts: string[]; }
@@ -142,10 +143,11 @@ export struct CodexAccountPanel {
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(uri); }
     catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_could_not_open_the_system_browser_try_again_307')); }
   }
+  /** A tap changes the scope at once; a failed save returns the check box to the saved scope. */
   private toggleHost(host: HostProfile): void {
-    if (this.busy || !this.account() || host.removed) return;
+    if (this.busy || this.externalChanged || !this.account() || host.removed) return;
     this.selectedHosts = this.selectedHosts.includes(host.id) ? this.selectedHosts.filter((id: string): boolean => id !== host.id) : this.selectedHosts.concat([host.id]);
-    this.notice = ''; this.reportEditorState();
+    this.notice = ''; this.reportEditorState(); this.saveHosts();
   }
   private async saveHosts(): Promise<void> {
     const account = this.account();
@@ -155,11 +157,15 @@ export struct CodexAccountPanel {
     try {
       const saved = await ApplicationConfiguration.manager().setAccountHosts(account.id, ids, account.updatedAt);
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
-      if (!this.active) return;
+      if (!this.active) { this.onChanged(); reportSettingsResult(settingsSaved('OpenAI')); return; }
       this.savedHosts = (saved.oauth?.allowedHostIds ?? []).slice(); this.selectedHosts = this.savedHosts.slice();
       this.externalChanged = false; this.notice = this.savedHosts.length ? this.localized($r('app.string.settings_saved_available_in_sessions_on_the_selected_machines_308')) : this.localized($r('app.string.settings_saved_available_only_in_global_sessions_on_your_phone_309'));
       this.onChanged();
-    } catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_could_not_save_machine_authorization_try_again_existing_authoriza_310')); }
+    } catch (_) {
+      const message = this.localized($r('app.string.settings_could_not_save_machine_authorization_try_again_existing_authoriza_310'));
+      if (this.active) { this.error = message; if (!this.externalChanged) this.selectedHosts = this.savedHosts.slice(); }
+      else reportSettingsResult(settingsNotSaved('OpenAI', message));
+    }
     finally { this.busy = false; this.reportEditorState(); }
   }
   private async logout(): Promise<void> {
@@ -169,10 +175,13 @@ export struct CodexAccountPanel {
     try {
       await ApplicationConfiguration.manager().removeAccount(account.id, account.updatedAt);
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
-      if (!this.active) return;
+      if (!this.active) { this.onDeleted(account.id); this.onChanged(); reportSettingsResult(this.localized($r('app.string.settings_signed_out_of_chatgpt_311'))); return; }
       this.savedHosts = []; this.selectedHosts = []; this.externalChanged = false; this.loggingOut = false;
       this.notice = this.localized($r('app.string.settings_signed_out_of_chatgpt_311')); this.onDeleted(account.id); this.onChanged();
-    } catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_sign_out_incomplete_try_again_312')); }
+    } catch (_) {
+      const message = this.localized($r('app.string.settings_sign_out_incomplete_try_again_312'));
+      if (this.active) this.error = message; else reportSettingsResult(message);
+    }
     finally { this.busy = false; this.reportEditorState(); }
   }
   @Builder private action(label: string, icon: string, id: string, action: () => void, primary: boolean = false) {
@@ -248,13 +257,7 @@ export struct CodexAccountPanel {
           Text(host.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(host.username + '@' + host.hostname).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        Row() {
-          if (this.selectedHosts.includes(host.id)) {
-            WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
-          }
-        }.width(22).height(22).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.spaceXs)
-          .border({ width: 1, color: this.selectedHosts.includes(host.id) ? this.accent : $r('app.color.component_border') })
-          .backgroundColor(this.selectedHosts.includes(host.id) ? this.accent : Color.Transparent)
+        this.scopeCheck(this.selectedHosts.includes(host.id))
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight }).padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
     }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? this.localized($r('app.string.settings_selected_325')) : this.localized($r('app.string.settings_not_selected_326'))))
@@ -289,10 +292,6 @@ export struct CodexAccountPanel {
     if (this.externalChanged) {
       FormFeedback({ error: true, message: this.localized($r('app.string.settings_authorization_changed_elsewhere_your_selection_is_preserved_reloa_332')) })
       this.action(this.localized($r('app.string.settings_reload_authorization_333')), 'refresh', 'codex-reload-hosts', () => this.discardChanges())
-    } else if (this.dirty() || (this.busy && !this.loggingOut)) {
-      FormAction({ actionId: 'codex-save-hosts', label: this.busy && !this.loggingOut ? this.localized($r('app.string.settings_saving_169')) : this.localized($r('app.string.settings_save_usage_scope_334')), primary: true,
-        available: this.dirty() && !this.externalChanged && !this.busy,
-        busy: this.busy && !this.loggingOut, onAction: (): void => { this.saveHosts(); } })
     }
   }
   @Builder private help() {

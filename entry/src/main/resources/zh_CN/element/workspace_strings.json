@@ -53,10 +53,6 @@
       "value": "添加到桌面"
     },
     {
-      "name": "workspace_adjust_text_size_without_changing_control_sizes",
-      "value": "单独调整文字，不改变控件大小。"
-    },
-    {
       "name": "workspace_advanced_collapsed",
       "value": "高级选项，已折叠"
     },
@@ -165,10 +161,6 @@
       "value": "分支列表读取不完整，请重试"
     },
     {
-      "name": "workspace_bundled_mono_version_with_common_terminal_icons_chinese",
-      "value": "内置 Mono 版本，包含终端常用图标。中文使用系统字体补充。"
-    },
-    {
       "name": "workspace_cancel",
       "value": "取消"
     },
@@ -189,10 +181,6 @@
       "value": "正在取消下载"
     },
     {
-      "name": "workspace_card_content_saved",
-      "value": "卡片显示内容已保存"
-    },
-    {
       "name": "workspace_card_count_updated",
       "value": "%1$d 项 · %2$s"
     },
@@ -211,10 +199,6 @@
     {
       "name": "workspace_card_not_added_retry_or_touch_and_hold",
       "value": "卡片未添加，可以重试或长按桌面应用图标添加"
-    },
-    {
-      "name": "workspace_card_option",
-      "value": "%1$s %2$d · %3$s"
     },
     {
       "name": "workspace_card_primary_accessibility",
@@ -1221,10 +1205,6 @@
       "value": "监听 0.0.0.0，其他设备可以访问。"
     },
     {
-      "name": "workspace_live_preview",
-      "value": "实时预览"
-    },
-    {
       "name": "workspace_load_earlier_commits",
       "value": "加载更早的提交"
     },
@@ -1266,7 +1246,7 @@
     },
     {
       "name": "workspace_local_linux_is_paused_return_to_the_app",
-      "value": "本机 Linux 已暂停，请返回 App 并启用插件后继续"
+      "value": "本机 Linux 已暂停，请返回 App 并确认本机 Linux 已开启后继续"
     },
     {
       "name": "workspace_local_linux_paused",
@@ -2085,10 +2065,6 @@
       "value": "手机工作区不可用"
     },
     {
-      "name": "workspace_pinch_on_the_main_interface_to_scale_it",
-      "value": "主界面可用双指缩放；终端内手势仅调整终端字号。"
-    },
-    {
       "name": "workspace_pinned",
       "value": "已置顶"
     },
@@ -2311,14 +2287,6 @@
     {
       "name": "workspace_repository_path",
       "value": "仓库 · %1$s"
-    },
-    {
-      "name": "workspace_reset_font_size",
-      "value": "恢复默认字号"
-    },
-    {
-      "name": "workspace_reset_to_100",
-      "value": "恢复 100%"
     },
     {
       "name": "workspace_reset_to_default",
@@ -2697,10 +2665,6 @@
       "value": "目标"
     },
     {
-      "name": "workspace_task_cards",
-      "value": "任务卡片"
-    },
-    {
       "name": "workspace_temporary_file_cleanup_failed_clear_the_app_cache",
       "value": "；临时文件清理失败，请清理 App 缓存"
     },
@@ -2830,7 +2794,7 @@
     },
     {
       "name": "workspace_the_local_linux_plugin_is_disabled_enable_it",
-      "value": "本机 Linux 插件已关闭，请在插件设置中开启"
+      "value": "本机 Linux 已关闭，请在“设置 > 本机 Linux”中开启"
     },
     {
       "name": "workspace_the_original_credential_is_unavailable_select_another",
@@ -2877,10 +2841,6 @@
       "value": "SSH 连接会断开，远程运行中的命令可能中断。"
     },
     {
-      "name": "workspace_the_system_monospace_font_does_not_include_nerd",
-      "value": "系统等宽字体不包含 Nerd 图标，部分终端图标可能显示为方框。"
-    },
-    {
       "name": "workspace_the_temporary_download_file_is_closed",
       "value": "下载临时文件已关闭"
     },
@@ -2895,10 +2855,6 @@
     {
       "name": "workspace_the_terminal_just_reconnected_confirm_again_to_disconnect",
       "value": "终端刚刚重新连接，请再确认是否断开并关闭。"
-    },
-    {
-      "name": "workspace_the_terminal_uses_its_own_dark_color_scheme",
-      "value": "终端使用独立深色配色，不随 App 主题切换。"
     },
     {
       "name": "workspace_the_working_directory_branch_or_commit_changed_refresh",
@@ -2979,10 +2935,6 @@
     {
       "name": "workspace_this_terminal_and_its_running_commands_will_stop",
       "value": "此终端及其中运行的命令会停止，工作文件仍保留。"
-    },
-    {
-      "name": "workspace_this_text_updates_as_you_adjust_the_interface",
-      "value": "这段文字随界面字号实时调整。"
     },
     {
       "name": "workspace_this_turn_is_still_running_the_full_diff",
@@ -3093,10 +3045,6 @@
       "value": "查看限制"
     },
     {
-      "name": "workspace_view_recent_or_pinned_sessions_on_your_home",
-      "value": "在桌面查看运行中或置顶的会话。"
-    },
-    {
       "name": "workspace_view_save_limitation_details",
       "value": "查看保存限制详情"
     },
@@ -3123,10 +3071,6 @@
     {
       "name": "workspace_workspace_operations_are_not_ready_yet",
       "value": "工作区操作尚未就绪"
-    },
-    {
-      "name": "workspace_you_can_also_pinch_in_the_terminal_to",
-      "value": "也可在终端内双指捏合或张开调整字号，松手自动保存。"
     },
     {
       "name": "workspace_zoom_in_interface",
@@ -3171,6 +3115,10 @@
     {
       "name": "workspace_tap_a_size_to_select",
       "value": "点击卡片选择尺寸"
+    },
+    {
+      "name": "workspace_card_option_named",
+      "value": "卡片 %1$d · %2$s"
     }
   ]
 }

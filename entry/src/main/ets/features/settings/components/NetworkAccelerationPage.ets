@@ -9,14 +9,12 @@ import { HostProfile } from '../../../core/ssh/HostProfile';
 import { SubscriptionDownloadMode, NetworkProxyStatus, NetworkProxyNode } from '../../../core/network/NetworkProxyModels';
 import { PluginService, PluginConfigurationPatch, PluginSnapshot, PluginOperationResult, PluginOperationError } from '../../../core/application/PluginService';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { SettingsRow } from './SettingsRow';
 import { PageHeader } from '../../../shared/components/PageHeader';
 import { FormAction } from '../../../shared/components/FormAction';
 import { IconButton } from '../../../shared/components/IconButton';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
-import { CuratedPluginsPanel } from './CuratedPluginsPanel';
-import { LocalLinuxPlugin } from './LocalLinuxPlugin';
-import { TaskSession } from '../../../core/workspace/WorkbenchModels';
+import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
+import { reportSettingsResult, settingsSaved, settingsNotSaved, withReadTimeout } from '../model/SettingsBackgroundWork';
 
 class ProxyEditorDraft {
   editingSubscription: boolean = false;
@@ -30,7 +28,7 @@ class ProxyEditorDraft {
 
 /** A stable settings subtree keeps drafts intact while folding or switching targets. */
 @Component
-export struct BuiltinPluginsPage {
+export struct NetworkAccelerationPage {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -38,29 +36,15 @@ export struct BuiltinPluginsPage {
   }
 
   @Prop @Watch('viewportChanged') viewportWidth: number = 680;
-  @Prop tasks: TaskSession[] = [];
-  onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
-  @Prop @Watch('networkVisibilityChanged') showNetwork: boolean = false;
   @Prop rootBackVisible: boolean = true;
-  @State private pluginDetail: string = '';
-  @State private linuxBusy: boolean = false;
-  @State private curatedBusy: boolean = false;
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
   @Prop @Watch('back') backRequest: number = 0;
   onClose: () => void = (): void => {};
   onEditorState: (state: EditorStatus) => void = (_state: EditorStatus): void => {};
   onLeaveAllowed: (id: number) => void = (_id: number): void => {};
   onLeaveCancelled: (id: number) => void = (_id: number): void => {};
-  @State private namingEnabled: boolean = true;
-  @State private namingRevision: string = '0';
-  @State private namingLoaded: boolean = false;
-  @State @Watch('reportEditorState') private namingBusy: boolean = false;
-  @State private namingError: string = '';
-  @State private catalogStates: PluginSnapshot[] = [];
-  @State private catalogReadFailures: string[] = [];
-  private catalogRequest: number = 0;
-  onOpenNetwork: () => void = (): void => {};
+  @State private localSummary: PluginSnapshot | undefined = undefined;
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @State private editingSubscription: boolean = false;
   @State private subscriptionConfigured: boolean = false;
@@ -75,7 +59,9 @@ export struct BuiltinPluginsPage {
   @State private revision: string = '0';
   @State private externalChanged: boolean = false;
   @State @Watch('reportEditorState') private loaded: boolean = false;
+  /** A write is pending. Reads use `loading` and never lock the page. */
   @State @Watch('reportEditorState') private busy: boolean = false;
+  @State private loading: boolean = false;
   @State private progress: string = '';
   @State private error: string = '';
   @State private notice: string = '';
@@ -89,7 +75,7 @@ export struct BuiltinPluginsPage {
   private stopWatching: (() => void) | undefined = undefined;
   private pageScroller: Scroller = new Scroller();
   private pageOffsets: Map<string, number> = new Map<string, number>();
-  private scrollPage: string = 'catalog:local';
+  private scrollPage: string = 'local';
   private scrollTimer: number = -1;
   private watchedWidth: number = 0;
   private scrollWidth: number = 0;
@@ -101,19 +87,19 @@ export struct BuiltinPluginsPage {
     this.targetKey = SettingsDrafts.get('proxy/target-key') ?? this.deviceKey(this.targetId);
     this.restoreDraft();
     this.stopWatching = PluginService.subscribe((snapshot: PluginSnapshot): void => { this.observe(snapshot); });
-    this.loadNaming(); this.hostsChanged();
-    if (this.showNetwork) this.networkVisibilityChanged();
+    this.hostsChanged();
+    if (!this.loaded) this.loadTarget(); else this.refreshStatus();
     this.restorePageScroll();
     this.reportEditorState();
   }
   aboutToDisappear(): void {
     this.keepDraft(); SettingsDrafts.flush();
-    this.active = false; this.request += 1; this.catalogRequest += 1;
+    this.active = false; this.request += 1;
     if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer);
     this.scrollTimer = -1;
     this.stopWatching?.(); this.stopWatching = undefined; this.onEditorState({ dirty: false, busy: false });
   }
-  private pageScrollKey(): string { return (this.showNetwork ? 'network' : this.pluginDetail || 'catalog') + ':' + this.targetId; }
+  private pageScrollKey(): string { return this.targetId; }
   private viewportChanged(): void {
     if (this.watchedWidth === this.viewportWidth) return;
     this.watchedWidth = this.viewportWidth;
@@ -145,81 +131,22 @@ export struct BuiltinPluginsPage {
     this.drafts.forEach((draft: ProxyEditorDraft, target: string): void => {
       if (target !== this.targetId && (draft.subscriptionUrl.length > 0 || draft.subscriptionContent.length > 0)) dirty = true;
     });
-    return { dirty, busy: this.busy || this.namingBusy || this.curatedBusy || this.linuxBusy };
+    return { dirty, busy: false };
   }
   private reportEditorState(): void { if (this.active) { if (!this.busy) this.keepDraft(); this.onEditorState(this.editorStatus()); } }
   private requestLeave(): void { this.tryLeave(this.leaveRequest); }
   private back(): void { this.tryLeave(0); }
+  /** A pending write keeps running after the page closes and reports its result there. */
   private tryLeave(id: number): void {
-    if (this.editorStatus().busy) { if (id > 0) this.onLeaveCancelled(id); return; }
     this.keepDraft(); SettingsDrafts.flush();
-    if (id === 0 && this.pluginDetail) { this.openPlugin(''); return; }
     if (id > 0) this.onLeaveAllowed(id); else this.onClose();
   }
-  private networkVisibilityChanged(): void {
-    if (!this.active) return;
-    this.restorePageScroll();
-    if (!this.showNetwork) this.loadCatalog();
-    else if (!this.busy) { if (!this.loaded) this.loadTarget(); else this.refreshStatus(); }
-  }
   private hostsChanged(): void {
-    this.loadCatalog();
     if (!this.targetExists()) this.error = this.localized($r('app.string.settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230'));
-  }
-  private async loadCatalog(): Promise<void> {
-    const request = ++this.catalogRequest;
-    const hosts = this.availableHosts().map((host: HostProfile): string => host.id);
-    this.catalogStates = this.catalogStates.filter((item: PluginSnapshot): boolean => item.targetId === 'local' || hosts.includes(item.targetId));
-    this.catalogReadFailures = this.catalogReadFailures.filter((key: string): boolean =>
-      key === 'network-proxy:local' || hosts.some((target: string): boolean => key === 'network-proxy:' + target));
-    if (!this.targetExists()) return;
-    await this.readCatalog('network-proxy', this.targetId, request);
-  }
-  private catalogSnapshot(plugin: string, target: string): PluginSnapshot | undefined {
-    return this.catalogStates.find((item: PluginSnapshot): boolean => item.targetId === target);
-  }
-  private catalogFailed(plugin: string, target: string): boolean { return this.catalogReadFailures.includes(plugin + ':' + target); }
-  private async readCatalog(plugin: string, target: string, request: number): Promise<void> {
-    const before = this.catalogSnapshot(plugin, target);
-    try {
-      const snapshot = await PluginService.get(plugin, target);
-      if (this.active && request === this.catalogRequest) this.observeCatalog(snapshot);
-    } catch (_) {
-      // A successful newer event takes precedence over an older read failure. Never display raw storage errors.
-      if (this.active && request === this.catalogRequest && before === this.catalogSnapshot(plugin, target))
-        this.catalogReadFailures = this.catalogReadFailures.filter((key: string): boolean => key !== plugin + ':' + target).concat([plugin + ':' + target]);
-    }
-  }
-  private observeCatalog(snapshot: PluginSnapshot): void {
-    if (snapshot.pluginId !== 'network-proxy') return;
-    if (snapshot.targetId !== 'local' && !this.availableHosts().some((host: HostProfile): boolean => host.id === snapshot.targetId)) return;
-    const old = this.catalogSnapshot(snapshot.pluginId, snapshot.targetId);
-    if (old && this.newerRevision(old.revision, snapshot.revision)) return;
-    this.catalogReadFailures = this.catalogReadFailures.filter((key: string): boolean => key !== snapshot.pluginId + ':' + snapshot.targetId);
-    const next = this.catalogStates
-      .filter((item: PluginSnapshot): boolean => item.targetId !== snapshot.targetId).concat([snapshot]);
-    this.catalogStates = next;
-  }
-  private catalogStatus(): string {
-    if (!this.targetExists()) return this.localized($r('app.string.settings_connection_removed_231'));
-    if (this.catalogFailed('network-proxy', this.targetId)) return this.localized($r('app.string.settings_could_not_read_232'));
-    const snapshot = this.catalogSnapshot('network-proxy', this.targetId);
-    if (!snapshot) return this.localized($r('app.string.settings_reading_233'));
-    if (snapshot.status.state === 'error') return this.localized($r('app.string.settings_needs_attention_234'));
-    if (snapshot.config.enabled) return this.localized($r('app.string.settings_enabled_235'));
-    return snapshot.config.hasSubscriptionUrl || snapshot.config.hasSubscriptionContent ? this.localized($r('app.string.settings_off_236')) : this.localized($r('app.string.settings_needs_setup_237'));
-  }
-  private catalogTone(): string {
-    const snapshot = this.catalogSnapshot('network-proxy', this.targetId);
-    if (this.catalogFailed('network-proxy', this.targetId) || snapshot?.status.state === 'error') return 'warning';
-    return snapshot?.config.enabled && this.targetExists() ? 'positive' : 'neutral';
   }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.removed !== true); }
   private targetExists(): boolean {
     return this.targetKey === this.deviceKey(this.targetId) && (this.targetId === 'local' || this.availableHosts().some((host: HostProfile): boolean => host.id === this.targetId));
-  }
-  private targetLabel(): string {
-    return this.targetId === 'local' ? this.localized($r('app.string.settings_this_device_187')) : this.availableHosts().find((host: HostProfile): boolean => host.id === this.targetId)?.name ?? this.localized($r('app.string.settings_connection_removed_231'));
   }
   private targetOptions(): string[] {
     const options: string[] = [this.localized($r('app.string.settings_this_device_187'))];
@@ -272,34 +199,9 @@ export struct BuiltinPluginsPage {
     this.source = snapshot.config.hasSubscriptionUrl || !snapshot.config.hasSubscriptionContent ? 'url' : 'content';
     this.editingSubscription = !this.subscriptionConfigured; this.loaded = true;
   }
-  private async loadNaming(): Promise<void> {
-    this.namingError = '';
-    try { this.observe(await PluginService.get('session-naming', 'local')); }
-    catch (_) { if (this.active) this.namingError = this.localized($r('app.string.settings_automatic_naming_settings_are_unavailable_240')); }
-  }
-  private async changeNaming(value: boolean): Promise<void> {
-    if (!this.namingLoaded || this.namingBusy || value === this.namingEnabled) return;
-    this.namingBusy = true; this.namingError = '';
-    try {
-      const result = await PluginService.setEnabled('session-naming', 'local', value, this.namingRevision);
-      if (!this.active) return;
-      this.observe(result.snapshot);
-    } catch (error) {
-      if (this.active) {
-        if (error instanceof PluginOperationError && error.snapshot) this.observe(error.snapshot);
-        this.namingError = this.safeMessage((error as Error).message || this.localized($r('app.string.settings_could_not_save_try_again_139')));
-      }
-    }
-    finally { if (this.active) this.namingBusy = false; }
-  }
   private observe(snapshot: PluginSnapshot): void {
-    if (!this.active) return;
-    if (snapshot.pluginId === 'session-naming') {
-      if (this.newerRevision(this.namingRevision, snapshot.revision)) return;
-      this.namingEnabled = snapshot.config.enabled; this.namingRevision = snapshot.revision; this.namingLoaded = true; return;
-    }
-    if (snapshot.pluginId !== 'network-proxy') return;
-    this.observeCatalog(snapshot);
+    if (!this.active || snapshot.pluginId !== 'network-proxy') return;
+    this.observeLocal(snapshot);
     if (snapshot.targetId !== this.targetId) {
       const draft = this.drafts.get(snapshot.targetId);
       if (draft) { draft.snapshot = snapshot; draft.externalChanged = draft.externalChanged || snapshot.revision !== draft.revision; }
@@ -330,10 +232,7 @@ export struct BuiltinPluginsPage {
     this.currentStatus = { state: 'disabled', message: '', node: '', version: '', updatedAt: 0, nodes: [] };
     this.restoreDraft(); this.restoringDraft = false;
     this.restorePageScroll(); this.reportEditorState();
-    await this.loadCatalog();
-    if (this.showNetwork && this.targetId === id) {
-      if (!this.loaded) await this.loadTarget(); else await this.refreshStatus();
-    }
+    if (!this.loaded) await this.loadTarget(); else await this.refreshStatus();
   }
   private async readSavedSubscription(): Promise<string> {
     const target = this.targetId, key = this.targetKey, revision = this.revision;
@@ -354,21 +253,29 @@ export struct BuiltinPluginsPage {
   }
   private async loadTarget(): Promise<void> {
     if (!this.targetExists()) return;
-    if (this.targetId !== 'local') this.readCatalog('network-proxy', 'local', this.catalogRequest);
+    if (this.targetId !== 'local') this.loadLocalSummary();
     const request = ++this.request; const target = this.targetId;
-    this.busy = true; this.loaded = false; this.error = ''; this.notice = ''; this.progress = this.localized($r('app.string.settings_reading_configuration_244'));
+    this.loading = true; this.loaded = false; this.error = ''; this.notice = ''; this.progress = this.localized($r('app.string.settings_reading_configuration_244'));
     try {
-      const snapshot = await PluginService.get('network-proxy', target);
+      const snapshot = await withReadTimeout(PluginService.get('network-proxy', target));
       if (!this.active || this.request !== request) return;
       this.applySnapshot(snapshot); this.progress = target === 'local' ? this.localized($r('app.string.settings_checking_local_status_245')) : this.localized($r('app.string.settings_checking_remote_status_246'));
-      const refreshed = await PluginService.get('network-proxy', target, true);
+      const refreshed = await withReadTimeout(PluginService.get('network-proxy', target, true));
       if (!this.active || this.request !== request) return;
       this.applySnapshot(refreshed); this.keepDraft();
     } catch (error) {
       if (this.active && this.request === request) this.error = this.safeMessage((error as Error).message || this.localized($r('app.string.settings_could_not_read_try_again_247')));
     } finally {
-      if (this.active && this.request === request) { this.busy = false; this.progress = ''; }
+      if (this.active && this.request === request) { this.loading = false; this.progress = ''; }
     }
+  }
+  /** The local subscription can be copied to an SSH device without revealing it. */
+  private async loadLocalSummary(): Promise<void> {
+    try { this.observeLocal(await withReadTimeout(PluginService.get('network-proxy', 'local'))); } catch (_) { /* Copying stays unavailable. */ }
+  }
+  private observeLocal(snapshot: PluginSnapshot): void {
+    if (!this.active || snapshot.targetId !== 'local' || (this.localSummary && this.newerRevision(this.localSummary.revision, snapshot.revision))) return;
+    this.localSummary = snapshot;
   }
   private newerRevision(left: string, right: string): boolean {
     return left.length > right.length || (left.length === right.length && left > right);
@@ -376,8 +283,9 @@ export struct BuiltinPluginsPage {
   private async perform(action: string, node: string = '', patch?: PluginConfigurationPatch): Promise<boolean> {
     if (this.busy || !this.loaded || !this.targetExists() || this.externalChanged ||
       (['update', 'node', 'test'].includes(action) && (!this.canOperate() || this.editingSubscription))) return false;
-    const request = ++this.request; const target = this.targetId; const expected = this.revision;
-    this.busy = true; this.error = ''; this.notice = '';
+    const request = ++this.request; const target = this.targetId; const expected = this.revision; const draftKey = this.draftKey();
+    // A write supersedes any status read still in flight.
+    this.busy = true; this.loading = false; this.error = ''; this.notice = '';
     this.progress = action === 'save' ? this.localized($r('app.string.settings_saving_subscription_and_configuration_248')) : action === 'update' ? this.localized($r('app.string.settings_updating_subscription_249')) :
       action === 'node' ? this.localized($r('app.string.settings_switching_connection_250')) : action === 'test' ? this.localized($r('app.string.settings_testing_connection_251')) : this.localized($r('app.string.settings_applying_configuration_252'));
     try {
@@ -387,10 +295,17 @@ export struct BuiltinPluginsPage {
       else if (action === 'update') result = await PluginService.update('network-proxy', target, expected, this.subscriptionDownloadMode);
       else if (action === 'node') result = await PluginService.selectNode('network-proxy', target, node, expected);
       else result = await PluginService.test('network-proxy', target, expected);
-      if (!this.active || this.request !== request) return false;
+      if (!this.active) {
+        if (action === 'save') { SettingsDrafts.remove(draftKey); await SettingsDrafts.flush(); }
+        if (action !== 'test') reportSettingsResult(settingsSaved(this.localized($r('app.string.settings_network_acceleration_263'))));
+        return true;
+      }
+      if (this.request !== request) return false;
       const newest = this.latestSnapshot && this.newerRevision(this.latestSnapshot.revision, result.snapshot.revision) ? this.latestSnapshot : result.snapshot;
       this.applySnapshot(newest); this.notice = this.safeMessage(result.message); this.keepDraft(); await SettingsDrafts.flush(); return true;
     } catch (error) {
+      if (!this.active && action !== 'test') reportSettingsResult(settingsNotSaved(this.localized($r('app.string.settings_network_acceleration_263')),
+        this.safeMessage((error as Error).message || this.localized($r('app.string.settings_action_incomplete_try_again_253')))));
       if (this.active && this.request === request) {
         if (error instanceof PluginOperationError && error.snapshot) {
           this.applyPublic(error.snapshot);
@@ -407,11 +322,11 @@ export struct BuiltinPluginsPage {
     }
   }
   private async refreshStatus(): Promise<void> {
-    if (this.busy || !this.loaded) return;
+    if (this.busy || this.loading || !this.loaded) return;
     const request = ++this.request; const target = this.targetId;
-    this.busy = true; this.error = ''; this.notice = ''; this.progress = this.localized($r('app.string.settings_refreshing_connection_status_254'));
+    this.loading = true; this.error = ''; this.notice = ''; this.progress = this.localized($r('app.string.settings_refreshing_connection_status_254'));
     try {
-      const snapshot = await PluginService.get('network-proxy', target, true);
+      const snapshot = await withReadTimeout(PluginService.get('network-proxy', target, true));
       if (!this.active || this.request !== request) return;
       if (this.editingSubscription || this.dirty()) {
         this.applyPublic(snapshot); this.externalChanged = this.externalChanged || snapshot.revision !== this.revision;
@@ -420,7 +335,7 @@ export struct BuiltinPluginsPage {
     } catch (error) {
       if (this.active && this.request === request) this.error = this.safeMessage((error as Error).message || this.localized($r('app.string.settings_status_is_unavailable_try_again_255')));
     } finally {
-      if (this.active && this.request === request) { this.busy = false; this.progress = ''; }
+      if (this.active && this.request === request) { this.loading = false; this.progress = ''; }
     }
   }
   private async reloadLatest(): Promise<void> {
@@ -441,7 +356,7 @@ export struct BuiltinPluginsPage {
   }
   private canReuseLocalSubscription(): boolean {
     return this.targetId !== 'local' && this.targetExists() && this.loaded && !this.busy && !this.dirty() && !this.externalChanged &&
-      this.catalogStates.some((snapshot: PluginSnapshot): boolean => snapshot.targetId === 'local' && snapshot.config.hasSubscriptionUrl);
+      this.localSummary?.config.hasSubscriptionUrl === true;
   }
   private async reuseLocalSubscription(): Promise<void> {
     if (!this.canReuseLocalSubscription()) return;
@@ -469,14 +384,18 @@ export struct BuiltinPluginsPage {
     if (this.externalChanged) return this.localized($r('app.string.settings_reload_the_latest_configuration_first_258'));
     return this.scopeText();
   }
+  /** The switch moves at once and returns to the saved value if the change fails. */
   private async changeEnabled(value: boolean): Promise<void> {
     if (!this.canChangeEnabled() || value === this.proxyEnabled) return;
-    await this.perform('enabled', '', { enabled: value });
+    this.proxyEnabled = value;
+    if (!await this.perform('enabled', '', { enabled: value }) && this.active && this.proxyEnabled === value && this.latestSnapshot?.config.enabled !== value)
+      this.proxyEnabled = !value;
   }
   private async changeMode(index: number): Promise<void> {
     const value = index === 0 ? 'rule' : 'global';
     if (this.busy || this.editingSubscription || !this.loaded || value === this.mode) return;
-    await this.perform('mode', '', { mode: value });
+    const previous = this.mode; this.mode = value;
+    if (!await this.perform('mode', '', { mode: value }) && this.active && this.mode === value) this.mode = previous;
   }
   private displayState(): string {
     if (!this.loaded) return this.localized($r('app.string.settings_reading_233'));
@@ -488,7 +407,7 @@ export struct BuiltinPluginsPage {
   }
   private nodeName(): string { return this.currentStatus.node || this.selectedNode || this.localized($r('app.string.settings_enable_to_select_a_connection_262')); }
   private feedbackText(): string {
-    if (this.busy) return this.progress;
+    if (this.busy || this.loading) return this.progress;
     return this.error || (this.currentStatus.state === 'error' ? this.safeMessage(this.currentStatus.message) : this.notice);
   }
 
@@ -498,83 +417,9 @@ export struct BuiltinPluginsPage {
   @Builder private iconAction(id: string, name: string, label: string, action: () => void, available: () => boolean = (): boolean => true) {
     IconButton({ buttonId: id, icon: name, label, available: available() && !this.busy, onAction: action })
   }
-  private isCatalog(): boolean { return !this.showNetwork && !this.pluginDetail; }
-  private openPlugin(id: string): void {
-    if (this.editorStatus().busy) return;
-    this.recordPageScroll(); this.pluginDetail = id; this.restorePageScroll();
-  }
-  private pageTitle(): string {
-    if (this.showNetwork) return this.localized($r('app.string.settings_network_acceleration_263'));
-    if (this.pluginDetail === 'local-linux') return this.localized($r('app.string.settings_on_device_linux_264'));
-    if (this.pluginDetail === 'web-access') return 'Web Access';
-    if (this.pluginDetail === 'browser-use') return 'Browser Use';
-    return this.localized($r('app.string.settings_plugins_57'));
-  }
-  private headerPlugin(): string {
-    return this.showNetwork ? 'network-proxy' : this.pluginDetail;
-  }
-  @Builder private pluginCatalog() {
-    Column() {
-      Column({ space: ComponentMetrics.spaceXl }) {
-        Column() {
-          this.sectionTitle(this.localized($r('app.string.settings_all_sessions_265')))
-          this.namingSetting()
-        }.id('plugin-global-settings').width('100%')
-        this.sectionTitle(this.localized($r('app.string.settings_plugins_on_device'), this.targetLabel()))
-        if (!this.targetExists()) Text(this.localized($r('app.string.settings_this_connection_was_removed_select_another_device_your_unsaved_dr_267')))
-          .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
-      }.width('100%').visibility(this.isCatalog() ? Visibility.Visible : Visibility.None)
-      LocalLinuxPlugin({ detailVisible: this.pluginDetail === 'local-linux', onOpen: (): void => this.openPlugin('local-linux'),
-        onBusyChanged: (value: boolean): void => { this.linuxBusy = value; this.reportEditorState(); } })
-        .visibility(this.targetId === 'local' && (this.isCatalog() || this.pluginDetail === 'local-linux') ? Visibility.Visible : Visibility.None)
-      Column() {
-        this.networkPluginRow()
-      }.width('100%').visibility(this.isCatalog() && this.targetExists() ? Visibility.Visible : Visibility.None)
-      CuratedPluginsPanel({ targetId: this.targetId === 'local' || !this.targetExists() ? '' : this.targetId,
-        visible: !this.showNetwork, tasks: this.tasks, detailId: this.pluginDetail,
-        onOpen: (id: string): void => this.openPlugin(id),
-        onBusyChanged: (value: boolean): void => { this.curatedBusy = value; this.reportEditorState(); },
-        onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId) })
-        .visibility(this.targetId !== 'local' && this.targetExists() ? Visibility.Visible : Visibility.None)
-    }.id('builtin-plugins-catalog').width('100%').alignItems(HorizontalAlign.Start)
-  }
-  @Builder private sectionTitle(title: string) {
-    Text(title).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
-      .padding({ bottom: ComponentMetrics.spaceMd }).border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
-  }
-  @Builder private namingSetting() {
-    Column({ space: ComponentMetrics.spaceSm }) {
-      Row({ space: ComponentMetrics.spaceMd }) {
-        Column({ space: ComponentMetrics.spaceXs }) {
-          Text(this.localized($r('app.string.settings_automatic_naming_268'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          Text(this.localized($r('app.string.settings_keep_manually_set_titles_269'))).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        if (this.namingBusy || (!this.namingLoaded && !this.namingError)) LoadingProgress().width(20).height(20).color(this.accent)
-        Toggle({ type: ToggleType.Switch, isOn: this.namingLoaded && this.namingEnabled })
-          .id('session-naming-enabled').width(44).height(28).selectedColor(this.accent)
-          .responseRegion({ x: -6, y: -8, width: 56, height: 44 })
-          .enabled(this.namingLoaded && !this.namingBusy).accessibilityText(this.localized($r('app.string.settings_automatically_name_sessions_on_all_devices_270')))
-          .onChange((value: boolean): void => { this.changeNaming(value); })
-      }.width('100%').constraintSize({ minHeight: ComponentMetrics.settingsRowHeight })
-      if (this.namingError) {
-        Row() {
-          Text(this.namingError).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.warning_color')).layoutWeight(1)
-          this.textAction('naming-reload', this.localized($r('app.string.settings_reload_148')), () => { this.loadNaming(); }, () => !this.namingBusy)
-        }.width('100%')
-      }
-    }.id('builtin-plugin-session-naming').width('100%').alignItems(HorizontalAlign.Start)
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
-  }
-  @Builder private networkPluginRow() {
-    SettingsRow({ icon: 'globe', rowId: 'proxy-open-config', title: this.localized($r('app.string.settings_network_acceleration_263')),
-      description: this.targetId === 'local' ? this.localized($r('app.string.settings_model_requests_and_resource_downloads_271')) : this.localized($r('app.string.settings_agent_requests_on_the_selected_device_272')), status: this.catalogStatus(), tone: this.catalogTone(),
-      available: !this.editorStatus().busy, onOpen: () => this.onOpenNetwork() })
-  }
   @Builder private targetPicker() {
-    if (this.isCatalog()) {
-      SettingsDevicePicker({ pickerId: 'plugin-target', options: this.targetOptions(), selectedIndex: this.targetIndex(),
-        available: !this.editorStatus().busy, onSelect: (index: number): void => { this.selectTarget(index); } })
-    }
+    SettingsDevicePicker({ pickerId: 'proxy-target', options: this.targetOptions(), selectedIndex: this.targetIndex(),
+      available: !this.busy, onSelect: (index: number): void => { this.selectTarget(index); } })
   }
   private changeSubscriptionDownloadMode(index: number): void {
     this.subscriptionDownloadMode = index === 0 ? 'direct' : 'current';
@@ -620,7 +465,7 @@ export struct BuiltinPluginsPage {
       Row() {
         Blank().layoutWeight(1)
         FormAction({ actionId: 'proxy-change-source', quiet: true, available: this.loaded && !this.busy,
-          label: this.source === 'url' ? this.localized($r('app.string.settings_configuration_text_274')) : this.localized($r('app.string.settings_subscription_link_273')),
+          label: this.source === 'url' ? this.localized($r('app.string.settings_use_configuration_text')) : this.localized($r('app.string.settings_use_subscription_link')),
           onAction: (): void => { this.changeSource(this.source === 'url' ? 'content' : 'url'); } })
       }.width('100%').margin({ top: -8, bottom: -4 })
       SettingsSaveBar({ actionId: 'proxy-save', label: this.subscriptionConfigured ? this.localized($r('app.string.settings_save_changes_279')) : this.localized($r('app.string.settings_save_and_enable_280')),
@@ -639,10 +484,15 @@ export struct BuiltinPluginsPage {
           Text(this.connectionHint())
             .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        Toggle({ type: ToggleType.Switch, isOn: this.loaded && this.proxyEnabled }).id('proxy-enabled').width(44).height(28)
-          .responseRegion({ x: -6, y: -8, width: 56, height: 44 }).selectedColor(this.accent)
-          .enabled(this.canChangeEnabled()).accessibilityText(this.localized($r('app.string.settings_enable_network_status'), this.connectionHint()))
-          .onChange((value: boolean) => { this.changeEnabled(value); })
+        if (!this.loaded && this.loading) {
+          Row() { LoadingProgress().width(ComponentMetrics.iconAction).height(ComponentMetrics.iconAction).color(this.accent) }
+            .width(44).height(28).justifyContent(FlexAlign.Center)
+        } else {
+          Toggle({ type: ToggleType.Switch, isOn: this.loaded && this.proxyEnabled }).id('proxy-enabled').width(44).height(28)
+            .responseRegion({ x: -6, y: -8, width: 56, height: 44 }).selectedColor(this.accent)
+            .enabled(this.canChangeEnabled()).accessibilityText(this.localized($r('app.string.settings_enable_network_status'), this.connectionHint()))
+            .onChange((value: boolean) => { this.changeEnabled(value); })
+        }
       }.width('100%').constraintSize({ minHeight: 56 }).padding({ top: 4, bottom: 14 })
       if (this.loaded && this.subscriptionConfigured) {
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))
@@ -681,9 +531,9 @@ export struct BuiltinPluginsPage {
         this.textAction('proxy-edit-subscription', this.localized($r('app.string.settings_change_292')), () => { this.editingSubscription = true; this.notice = ''; this.error = ''; })
       }.width('100%').constraintSize({ minHeight: 62 })
       if (this.source === 'url') this.subscriptionDownloadPicker()
-      SavedSecretView({ viewId: 'proxy-saved-subscription', secret: false, label: this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274')),
+      SavedSecretView({ viewId: 'proxy-saved-subscription', label: this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274')),
         identity: JSON.stringify([this.targetKey, this.revision]), available: !this.busy && !this.externalChanged && this.targetKey === this.deviceKey(this.targetId),
-        load: (): Promise<string> => this.readSavedSubscription() })
+        load: async (): Promise<string> => { await CredentialRuntime.vault().unlock(); return this.readSavedSubscription(); } })
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       Row({ space: ComponentMetrics.spaceSm }) {
         Text(this.localized($r('app.string.settings_connection_policy_293'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
@@ -706,7 +556,7 @@ export struct BuiltinPluginsPage {
     }
     if (this.feedbackText().length > 0) {
       Row({ space: ComponentMetrics.spaceSm }) {
-        if (this.busy) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline).color(this.accent)
+        if (this.busy || this.loading) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline).color(this.accent)
         Text(this.feedbackText()).id('proxy-feedback').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
           .fontColor(this.error || this.currentStatus.state === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
           .layoutWeight(1)
@@ -718,7 +568,7 @@ export struct BuiltinPluginsPage {
       this.connectionCard()
       if (!this.loaded) {
         Column({ space: ComponentMetrics.spaceMd }) {
-          if (this.busy) LoadingProgress().width(ComponentMetrics.spaceXl).height(ComponentMetrics.spaceXl).color(this.accent)
+          if (this.loading) LoadingProgress().width(ComponentMetrics.spaceXl).height(ComponentMetrics.spaceXl).color(this.accent)
           else this.textAction('proxy-retry', this.localized($r('app.string.settings_reload_148')), () => { this.loadTarget(); })
         }.width('100%').padding({ top: 20, bottom: 12 })
       } else {
@@ -730,21 +580,17 @@ export struct BuiltinPluginsPage {
   }
   build() {
     Column() {
-      PageHeader({ title: this.pageTitle(), level: this.isCatalog() ? 2 : 3, pluginId: this.headerPlugin(),
-        backVisible: this.rootBackVisible || !this.isCatalog(),
-        backLabel: this.isCatalog() ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_plugins_57')), actionEnabled: !this.editorStatus().busy,
-        onBack: (): void => this.back() })
+      PageHeader({ title: this.localized($r('app.string.settings_network_acceleration_263')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.localized($r('app.string.settings_settings_184')), actionEnabled: true, onBack: (): void => this.back() })
       this.targetPicker()
-
       Scroll(this.pageScroller) {
         Column() {
-          Column() { this.pluginCatalog() }.width('100%').visibility(!this.showNetwork ? Visibility.Visible : Visibility.None)
-          Column() { this.networkDetail() }.width('100%').visibility(this.showNetwork ? Visibility.Visible : Visibility.None)
+          this.networkDetail()
         }.width('100%')
           .padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
         .onDidScroll((): void => this.recordPageScroll())
         .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.pageSizeChanged(size))
-    }.id('builtin-plugins-page').width('100%').height('100%').alignItems(HorizontalAlign.Start)
+    }.id('network-acceleration-page').width('100%').height('100%').alignItems(HorizontalAlign.Start)
   }
 }

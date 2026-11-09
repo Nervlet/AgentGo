@@ -86,7 +86,7 @@ test('reporting an Agent error stays in chat at either width and retains the ses
   }
 });
 
-test('failed reporting retains the page and allows retry, while an explicit chat draft request still opens manual feedback', async () => {
+test('failed reporting retains the page and allows retry', async () => {
   const h = harness(); h.open(); h.behavior.feedbackFailure = true;
   const target = { id: h.index.selectedTaskId + ':message:entry', message: 'timeout' };
   const previous = plain(h.index.settingsPages);
@@ -95,8 +95,6 @@ test('failed reporting retains the page and allows retry, while an explicit chat
   assert.equal(h.index.feedbackSendingId, ''); assert.equal(h.index.feedbackSentIds.length, 0);
   h.behavior.feedbackFailure = false; await h.index.reportAgentError(target);
   assert.ok(h.calls.toasts.includes('诊断信息已提交'));
-  h.index.feedbackOpenRequest = 1; h.index.openFeedbackRequest();
-  assert.equal(h.index.settingsPages.at(-1), 'feedback');
 });
 
 test('feedback completing after a session switch retains the original receipt without toasting the new conversation', async () => {
@@ -626,29 +624,24 @@ test('model account navigation awaits unsaved-form approval and cancellation pre
   const h = harness(); const state = h.open(); h.index.openAgentAccounts();
   const before = plain(h.index.workspaces);
   h.index.settingsEditors.accountsEditorState = { dirty: true, busy: false };
-  h.index.selectSettingsCategory('plugins');
+  h.index.selectSettingsCategory('web-access');
   assert.equal(h.index.settingsEditors.accountsLeaveRequest, 1); assert.equal(h.index.activeSettingsPage(), 'accounts');
   assert.equal(typeof h.index.pendingNavigation, 'function');
   h.index.cancelPendingNavigation();
   assert.equal(h.index.activeSettingsPage(), 'accounts'); assert.equal(h.index.pendingNavigation, undefined);
-  h.index.selectSettingsCategory('plugins');
+  h.index.selectSettingsCategory('web-access');
   assert.equal(h.index.settingsEditors.accountsLeaveRequest, 2);
   h.index.finishPendingNavigation(); // Real component onLeaveAllowed callback.
-  assert.equal(h.index.activeSettingsPage(), 'plugins');
+  assert.equal(h.index.activeSettingsPage(), 'web-access');
   assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(plain(h.index.workspaces), before);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []); assert.deepEqual(h.calls.closes, []);
 });
 
-test('saving model accounts blocks exit and switching sessions until the editor reports idle', () => {
-  const h = harness(); const state = h.open(); h.index.openAgentAccounts();
+test('saving model accounts never blocks exit; the editor decides and the save continues in the background', () => {
+  const h = harness(); h.open(); h.index.openAgentAccounts();
   h.index.settingsEditors.accountsEditorState = { dirty: true, busy: true };
-  h.index.exitSettings(); h.index.selectTask(state.tasks[1]);
-  assert.equal(h.index.selectedTaskId, state.tasks[0].id);
-  assert.equal(h.index.activeSettingsPage(), 'accounts'); assert.equal(h.index.settingsEditors.accountsLeaveRequest, 0);
-  assert.equal(h.index.pendingNavigation, undefined);
-  assert.ok(h.calls.toasts.some(message => message.includes('正在保存')));
-  h.index.settingsEditors.accountsEditorState = { dirty: false, busy: false };
   h.index.exitSettings(); assert.equal(h.index.settingsEditors.accountsLeaveRequest, 1);
+  assert.ok(!h.calls.toasts.some(message => message.includes('正在保存')));
   h.index.finishPendingNavigation(); assert.deepEqual(plain(h.index.settingsPages), []);
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.agentConnects, []);
 });
@@ -1562,11 +1555,11 @@ test('settings exit preserves pinned disclosure and sidebar visibility across ne
       if (!visible) h.index.closeProjectNavigation();
       const before = plain(h.index.snapshot());
       h.index.openSettings(); assert.ok(h.index.settingsPages.length > 0);
-      h.index.openSettingsPage('plugins'); assert.equal(h.index.activeSettingsPage(), 'plugins');
+      h.index.openSettingsPage('network'); assert.equal(h.index.activeSettingsPage(), 'network');
       h.index.updateViewportWidth(to);
       if (exit === 'exit') {
-        h.index.exitSettings(); assert.equal(h.index.settingsEditors.pluginsLeaveRequest, 1);
-        h.index.finishPendingNavigation(); // Plugin editor authorizes departure after checking drafts.
+        h.index.exitSettings(); assert.equal(h.index.settingsEditors.networkLeaveRequest, 1);
+        h.index.finishPendingNavigation(); // Network editor authorizes departure after checking drafts.
       } else {
         for (let i = 0; i < 5 && h.index.settingsPages.length > 0; i++) h.index.returnFromSettingsPage();
       }
@@ -2083,15 +2076,22 @@ test('Agent rename refreshes the sidebar without overwriting an open rename form
   assert.equal(h.calls.saves.length, writesBefore);
 });
 
-test('plugin navigation uses editor authorization and busy state before changing settings routes',()=>{
- const h=harness();h.open();h.index.openSettings();h.index.openSettingsPage('plugins');h.index.openSettingsPage('plugin-proxy');
- h.index.settingsEditors.pluginsEditorState={dirty:true,busy:false};h.index.selectSettingsCategory('accounts');
- assert.equal(h.index.activeSettingsPage(),'plugin-proxy');assert.equal(h.index.settingsEditors.pluginsLeaveRequest,1);
- h.index.cancelPendingNavigation();assert.equal(h.index.activeSettingsPage(),'plugin-proxy');
+test('network acceleration navigation uses editor authorization and busy state before changing settings routes',()=>{
+ const h=harness();h.open();h.index.openSettings();h.index.openSettingsPage('network');
+ h.index.settingsEditors.networkEditorState={dirty:true,busy:false};h.index.selectSettingsCategory('accounts');
+ assert.equal(h.index.activeSettingsPage(),'network');assert.equal(h.index.settingsEditors.networkLeaveRequest,1);
+ h.index.cancelPendingNavigation();assert.equal(h.index.activeSettingsPage(),'network');
  h.index.selectSettingsCategory('accounts');h.index.finishPendingNavigation();assert.equal(h.index.activeSettingsPage(),'accounts');
- h.index.openSettingsPage('plugin-proxy');h.index.settingsEditors.pluginsEditorState={dirty:false,busy:true};h.index.exitSettings();
- assert.equal(h.index.activeSettingsPage(),'plugin-proxy');h.index.settingsEditors.pluginsEditorState={dirty:false,busy:false};
- h.index.onBackPress();assert.equal(h.index.settingsEditors.pluginsBack,1);assert.equal(h.index.activeSettingsPage(),'plugin-proxy');
+ h.index.openSettingsPage('network');h.index.settingsEditors.networkEditorState={dirty:false,busy:true};h.index.exitSettings();
+ assert.equal(h.index.activeSettingsPage(),'network');h.index.settingsEditors.networkEditorState={dirty:false,busy:false};
+ h.index.onBackPress();assert.equal(h.index.settingsEditors.networkBack,1);assert.equal(h.index.activeSettingsPage(),'network');
+});
+
+test('feature navigation asks the page and pending changes never block it',()=>{
+ const h=harness();h.open();h.index.openSettings();h.index.selectSettingsCategory('web-access');
+ h.index.settingsEditors.featureEditorState={dirty:false,busy:true};h.index.selectSettingsCategory('accounts');
+ assert.equal(h.index.settingsEditors.featureLeaveRequest,1);assert.equal(h.index.activeSettingsPage(),'web-access');
+ h.index.finishPendingNavigation();assert.equal(h.index.activeSettingsPage(),'accounts');
 });
 
 
@@ -2100,7 +2100,7 @@ test('instructions navigation delegates to its editor instead of showing the gen
  for(const busy of [false,true]){
   h.index.settingsEditors.instructionsEditorState={dirty:true,busy};
   const before=h.index.settingsEditors.instructionsLeaveRequest;
-  h.index.selectSettingsCategory('plugins');
+  h.index.selectSettingsCategory('web-access');
   assert.equal(h.index.settingsEditors.instructionsLeaveRequest,before+1);
   assert.equal(h.index.activeSettingsPage(),'agents');assert.equal(h.calls.toasts.length,0);
   h.index.cancelPendingNavigation();

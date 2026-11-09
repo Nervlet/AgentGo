@@ -92,6 +92,8 @@ export struct WorkbenchIcon {
       case 'user': return 'M12 3.5 A4 4 0 1 1 12 11.5 A4 4 0 1 1 12 3.5 M4.5 20.5 V19.5 Q4.5 15 9 15 H15 Q19.5 15 19.5 19.5 V20.5';
       case 'plug': return 'M9 2.5 V7 M15 2.5 V7 M7 7 H17 Q18 7 18 8 V10.5 Q18 16 12 16 Q6 16 6 10.5 V8 Q6 7 7 7 Z M12 16 V21.5';
       case 'globe': return 'M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 M3 12 H21 M12 3 C8.5 7 8.5 17 12 21 M12 3 C15.5 7 15.5 17 12 21';
+      case 'box': return 'M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21';
+      case 'browser': return 'M4 4 H20 Q21 4 21 5 V19 Q21 20 20 20 H4 Q3 20 3 19 V5 Q3 4 4 4 Z M3 9 H21 M6 6.5 H6.1 M9 6.5 H9.1';
       case 'puzzle': return 'M5.5 7 H9 A2.5 2.5 0 1 1 14 7 H16.5 Q18 7 18 8.5 V10.5 A2.5 2.5 0 1 1 18 15.5 V18.5 Q18 20 16.5 20 H5.5 Q4 20 4 18.5 V8.5 Q4 7 5.5 7 Z';
       case 'more': return 'M4 11 A1 1 0 1 1 4 13 A1 1 0 1 1 4 11 M12 11 A1 1 0 1 1 12 13 A1 1 0 1 1 12 11 M20 11 A1 1 0 1 1 20 13 A1 1 0 1 1 20 11';
       default: return 'M4 5 L10 11 L4 17 M12 19 H20';

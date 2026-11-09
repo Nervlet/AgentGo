@@ -84,8 +84,9 @@ import { workbenchPaneMode, WorkbenchLayoutAction,
   WORKBENCH_PROJECT_WIDTH, WORKBENCH_DIVIDER_WIDTH, WORKBENCH_TOOL_MIN_WIDTH } from '../app/navigation/WorkbenchLayout';
 import { Overlay, openOverlayRoute, closeOverlayRoute } from '../app/navigation/OverlayNavigation';
 import {
-  SettingsPageRoute, SettingsCategory, openSettingsPage, backSettingsPage, selectSettingsCategory, adaptSettingsPages
+  SettingsPageRoute, SettingsCategory, isFeaturePage, openSettingsPage, backSettingsPage, selectSettingsCategory, adaptSettingsPages
 } from '../features/settings/model/SettingsNavigation';
+import { settingsResultMessage } from '../features/settings/model/SettingsBackgroundWork';
 
 // Full-page overlays (settings, archives, setup, temporary terminal) enter and leave with one motion.
 // Created on use: controller tests load this module without ArkUI globals.
@@ -126,10 +127,10 @@ struct Index {
   private taskSurfaceOpenList: string = '';
   @StorageProp('taskSurfaceOpenEditorId') @Watch('openTaskSurfaceEditor')
   private taskSurfaceOpenEditorId: string = '';
-  @StorageProp('feedbackOpenRequest') @Watch('openFeedbackRequest')
-  private feedbackOpenRequest: number = 0;
   @StorageProp('applicationConfigurationRequest') @Watch('openConfigurationRequest')
   private applicationConfigurationRequest: string = '';
+  @StorageProp('settingsBackgroundResult') @Watch('showSettingsBackgroundResult')
+  private settingsBackgroundResult: string = '';
   @State private nativeConfigurationRequest: string = '';
   private configurationNavigationRequest: string = '';
   private configurationRequestTimer: number = -1;
@@ -321,7 +322,7 @@ struct Index {
     if (this.activeSettingsPage() === 'credentials') { this.settingsEditors.credentialsBack += 1; return true; }
     if (this.activeSettingsPage() === 'accounts') { this.settingsEditors.accountsBack += 1; return true; }
     if (this.activeSettingsPage() === 'agents') { this.settingsEditors.instructionsBack += 1; return true; }
-    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') { this.settingsEditors.pluginsBack += 1; return true; }
+    if (this.activeSettingsPage() === 'network') { this.settingsEditors.networkBack += 1; return true; }
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
@@ -544,7 +545,8 @@ struct Index {
   }
 
   private navigateSafely(action: () => void): void {
-    if (this.hostEditor.saving || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy || this.settingsEditors.pluginsEditorState.busy || this.settingsEditors.mcpEditorState.busy) {
+    if (this.hostEditor.saving || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving || this.settingsEditors.credentialsEditorState.busy) {
+      // Other settings writes continue after their page closes and report their result as a toast.
       this.toast(this.localized($r('app.string.app_saving_please_wait_39'))); return;
     }
     this.creationNavigationRequest += 1;
@@ -561,8 +563,11 @@ struct Index {
     if (this.activeSettingsPage() === 'agents') {
       this.pendingNavigation = action; this.settingsEditors.instructionsLeaveRequest += 1; return;
     }
-    if (this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') {
-      this.pendingNavigation = action; this.settingsEditors.pluginsLeaveRequest += 1; return;
+    if (isFeaturePage(this.activeSettingsPage())) {
+      this.pendingNavigation = action; this.settingsEditors.featureLeaveRequest += 1; return;
+    }
+    if (this.activeSettingsPage() === 'network') {
+      this.pendingNavigation = action; this.settingsEditors.networkLeaveRequest += 1; return;
     }
     if (this.projectPageOpen) {
       if (!this.projectInDialog) this.ensureProjectNavigation();
@@ -578,9 +583,11 @@ struct Index {
     }
     this.voiceController?.cancel(); action();
   }
-  private openFeedbackRequest(): void {
-    if (this.feedbackOpenRequest > 0) this.navigateSafely(() => this.openSettingsPage('feedback'));
+  private showSettingsBackgroundResult(): void {
+    const message = settingsResultMessage(this.settingsBackgroundResult);
+    if (message) this.toast(message);
   }
+
   @State private feedbackSendingId: string = '';
   @State private feedbackSentIds: string[] = [];
   private connectionFeedbackId(): string {
@@ -795,8 +802,7 @@ struct Index {
     if (this.configurationNavigationRequest) return;
     // A tool can finish during a native save. Keep its request until navigation can protect the current draft.
     if (this.hostEditor.saving || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving ||
-      this.settingsEditors.credentialsEditorState.busy || this.settingsEditors.accountsEditorState.busy ||
-      this.settingsEditors.pluginsEditorState.busy || this.settingsEditors.mcpEditorState.busy || this.pendingNavigation) {
+      this.settingsEditors.credentialsEditorState.busy || this.pendingNavigation) {
       if (this.configurationRequestTimer === -1) this.configurationRequestTimer = setTimeout((): void => {
         this.configurationRequestTimer = -1; this.openConfigurationRequest();
       }, 250);
@@ -909,7 +915,7 @@ struct Index {
   private returnFromSettingsPage(): void {
     if (this.hostEditor.deleteBusy) return;
     if (this.hostEditor.deleteConfirm) { this.hostEditor.deleteConfirm = false; this.hostEditor.error = ''; return; }
-    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents' || this.activeSettingsPage() === 'plugins' || this.activeSettingsPage() === 'plugin-proxy') { this.popSettingsPage(); return; }
+    if (this.activeSettingsPage() === 'credentials' || this.activeSettingsPage() === 'accounts' || this.activeSettingsPage() === 'agents' || this.activeSettingsPage() === 'network') { this.popSettingsPage(); return; }
     this.navigateSafely(() => this.popSettingsPage());
   }
 

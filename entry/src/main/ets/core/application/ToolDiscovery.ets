@@ -9,7 +9,7 @@ const GROUPS: ToolGroup[] = [
   {id:'sessions',description:'Create, read, rename, archive, pin, stop, and manage sessions',keywords:'session conversation chat 会话 对话 归档 置顶 标题 命名 pin archive'},
   {id:'projects',description:'Query machines and register or create projects',keywords:'host machine project ssh 机器 主机 项目 目录'},
   {id:'models',description:'Query model services and select session models',keywords:'model provider 模型 服务 供应商'},
-  {id:'plugins',description:'Manage plugins, proxies, subscriptions, nodes, and connectivity tests',keywords:'plugin proxy mihomo network 插件 代理 订阅 网络 节点'},
+  {id:'plugins',description:'Manage built-in features: network acceleration (proxy subscriptions, nodes, connectivity tests), local Linux, web access, browser use, and automatic naming',keywords:'plugin proxy mihomo network browser 插件 代理 订阅 网络 节点 网页 浏览器'},
   {id:'instructions',description:'Read and edit machine-level AGENTS.md',keywords:'agents.md agents md instructions 指令 规则 提示词'},
   {id:'settings',description:'Configure appearance, theme, fonts, terminal text, and zoom',keywords:'settings appearance theme font 设置 外观 主题 字体 字号 终端'}
 ];

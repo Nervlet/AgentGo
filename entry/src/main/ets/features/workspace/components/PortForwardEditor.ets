@@ -79,7 +79,7 @@ export struct PortForwardEditor {
               .fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           Toggle({ type: ToggleType.Switch, isOn: this.draft.external }).accessibilityText($r('app.string.workspace_allow_external_access_to_the_forwarded_port'))
-            .onChange((value: boolean): void => this.onChange({ external: value }))
+            .onChange((value: boolean): void => { if (value !== this.draft.external) this.onChange({ external: value }); })
         }.width('100%').constraintSize({ minHeight: M.touchSize })
         if (this.draft.direction === 'remote' && this.draft.external) Text($r('app.string.workspace_remote_external_access_requires_gatewayports_on_the_server'))
           .fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))

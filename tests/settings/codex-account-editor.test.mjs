@@ -63,20 +63,20 @@ test('first login grants no remote machines, and a newly added machine never bec
   panel.toggleHost(panel.hosts[0]); assert.deepEqual(plain(panel.selectedHosts), ['first']); assert.equal(panel.dirty(), true);
 });
 
-test('scope changes stay local until saved, preserve failed edits and filter missing machines', async () => {
+test('each scope change saves at once, a failed save restores the saved scope, and missing devices are filtered', async () => {
   const { panel, calls, failScopeSave } = harness([account()]);
-  panel.toggleHost(panel.hosts[0]); assert.equal(calls.scopes.length, 0);
-  await panel.saveHosts(); assert.deepEqual(calls.scopes, [{ id: 'codex-account', ids: ['first'] }]); assert.equal(panel.dirty(), false);
-  panel.toggleHost(panel.hosts[1]); failScopeSave(); await panel.saveHosts();
-  assert.equal(panel.dirty(), true); assert.deepEqual(plain(panel.selectedHosts), ['first', 'second']); assert.match(panel.error, /原有授权保持不变/);
+  panel.toggleHost(panel.hosts[0]); await new Promise(setImmediate);
+  assert.deepEqual(calls.scopes, [{ id: 'codex-account', ids: ['first'] }]); assert.equal(panel.dirty(), false);
+  failScopeSave(); panel.toggleHost(panel.hosts[1]); assert.deepEqual(plain(panel.selectedHosts), ['first', 'second']);
+  await new Promise(setImmediate);
+  assert.deepEqual(plain(panel.selectedHosts), ['first']); assert.equal(panel.dirty(), false); assert.match(panel.error, /原有授权保持不变/);
   assert.deepEqual(Array.from(model.availableCodexHostIds(['first', 'first', 'gone'], panel.hosts)), ['first']);
 });
 
-test('external scope updates preserve a dirty draft and block stale saves until explicit reload', async () => {
-  const { panel, calls } = harness([account()]); panel.toggleHost(panel.hosts[0]);
-  panel.accounts = [account(['second'])]; panel.accountsChanged();
-  assert.deepEqual(plain(panel.selectedHosts), ['first']); assert.equal(panel.externalChanged, true);
-  await panel.saveHosts(); assert.equal(calls.scopes.length, 0);
+test('external scope updates block changes until an explicit reload', async () => {
+  const { panel, calls } = harness([account()]);
+  panel.accounts = [account(['second'])]; panel.accountsChanged(); panel.externalChanged = true;
+  panel.toggleHost(panel.hosts[0]); await new Promise(setImmediate); assert.equal(calls.scopes.length, 0);
   panel.discardChanges(); assert.deepEqual(plain(panel.selectedHosts), ['second']); assert.equal(panel.dirty(), false);
 });
 
@@ -124,18 +124,8 @@ test('server refreshes with identical scopes do not overwrite edits or imply a c
   assert.equal(model.sameCodexHosts(['a', 'b', 'a'], ['b', 'a']), true);
 });
 
-test('OAuth host selection is retained across remount without granting access before Save', () => {
-  const h = harness([account()]); h.panel.toggleHost(h.panel.hosts[0]); h.panel.aboutToDisappear();
-  assert.equal(h.calls.scopes.length, 0);
-  const resumed = new h.panel.constructor(); resumed.accounts = [account()]; resumed.hosts = h.panel.hosts; resumed.accountsChanged();
-  assert.deepEqual(Array.from(resumed.selectedHosts), ['first']); assert.equal(resumed.dirty(), true);
-  assert.equal(h.calls.scopes.length, 0); resumed.discardChanges(); assert.equal(h.drafts.keys('oauth-hosts/draft/').length, 0);
+test('a saved scope change survives remount without leaving a draft behind', async () => {
+  const h = harness([account()]); h.panel.toggleHost(h.panel.hosts[0]); await new Promise(setImmediate); h.panel.aboutToDisappear();
+  assert.equal(h.calls.scopes.length, 1); assert.equal(h.drafts.keys('oauth-hosts/draft/').length, 0);
 });
 
-test('switching to an OAuth provider without an account cannot clear the previous provider draft', () => {
-  const h = harness([account()]); h.panel.toggleHost(h.panel.hosts[0]);
-  h.panel.publicApi = true; h.panel.keepDraft(); h.panel.accountsChanged();
-  assert.equal(h.panel.accountId, ''); assert.equal(h.drafts.keys('oauth-hosts/draft/').length, 1);
-  h.panel.publicApi = false; h.panel.accountsChanged();
-  assert.deepEqual(Array.from(h.panel.selectedHosts), ['first']); assert.equal(h.calls.scopes.length, 0);
-});

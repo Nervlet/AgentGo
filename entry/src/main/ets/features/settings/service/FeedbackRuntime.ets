@@ -4,9 +4,7 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import { AgentRuntime, AgentView, AgentViewListener } from '../../../core/agent/AgentRuntime';
 import { LocalAgentRuntime } from '../../../core/agent/local/LocalAgentRuntime';
 import { BuildVersions } from '../model/BuildVersions';
-import { FeedbackDraft } from '../model/FeedbackDraft';
 import { FeedbackDiagnosticHistory, FeedbackIncident, FeedbackSource, feedbackErrorSummary } from '../model/FeedbackDiagnostics';
-import { FeedbackDraftStore } from './FeedbackDraftStore';
 import { FeedbackReporter } from './FeedbackReporter';
 import { FeedbackReceiptStore } from './FeedbackReceiptStore';
 
@@ -17,7 +15,6 @@ export class FeedbackRuntime {
   private static history: FeedbackDiagnosticHistory = new FeedbackDiagnosticHistory();
   private static localListener?: AgentViewListener;
   private static remoteListener?: AgentViewListener;
-  private static editing: boolean = false;
   private static reporter: FeedbackReporter = new FeedbackReporter();
   private static receipts?: FeedbackReceiptStore;
   private static connections: Map<string, FeedbackConnection> = new Map();
@@ -35,13 +32,12 @@ export class FeedbackRuntime {
     if (FeedbackRuntime.localListener) LocalAgentRuntime.manager().unsubscribe(FeedbackRuntime.localListener);
     if (FeedbackRuntime.remoteListener) AgentRuntime.manager().unsubscribe(FeedbackRuntime.remoteListener);
     FeedbackRuntime.localListener = undefined; FeedbackRuntime.remoteListener = undefined;
-    FeedbackRuntime.context = undefined; FeedbackRuntime.editing = false;
+    FeedbackRuntime.context = undefined;
     FeedbackRuntime.history = new FeedbackDiagnosticHistory();
     FeedbackRuntime.reporter.dispose(); FeedbackRuntime.reporter = new FeedbackReporter();
     FeedbackRuntime.receipts = undefined;
     FeedbackRuntime.connections.clear();
   }
-  static editorActive(active: boolean): void { FeedbackRuntime.editing = active; }
   private static observe(view: AgentView, source: FeedbackSource): void {
     if (!view.connectionError) FeedbackRuntime.connections.delete(source + ':' + view.taskId);
     else FeedbackRuntime.connectionKey(view.taskId, source, view.connectionError);
@@ -86,20 +82,5 @@ export class FeedbackRuntime {
       if (item.modelId) lines.push(localized($r('app.string.settings_model_112')) + item.modelId);
     });
     return lines.join('\n').slice(0, 6000);
-  }
-  static prepare(message: string, taskId: string = '', open: boolean = false): FeedbackDraft {
-    if (!FeedbackRuntime.context) throw new Error(localized($r('app.string.settings_feedback_service_is_not_ready_87')));
-    if (FeedbackRuntime.editing) throw new Error(localized($r('app.string.settings_feedback_is_already_open_continue_editing_there_the_existing_draf_113')));
-    const store = new FeedbackDraftStore(FeedbackRuntime.context), draft = store.load();
-    const text = message.trim();
-    if (!draft.message.trim()) draft.message = text || localized($r('app.string.settings_i_encountered_an_issue_while_using_the_app_please_help_investigat_114'));
-    else if (text && !draft.message.split('\n\n').includes(text)) {
-      if (draft.message.length + text.length + 2 <= 2000) draft.message += '\n\n' + text;
-      else throw new Error(localized($r('app.string.settings_the_feedback_draft_is_near_the_length_limit_edit_it_in_feedback_a_115')));
-    }
-    draft.diagnostics = FeedbackRuntime.diagnostics(taskId);
-    draft.updatedAt = Date.now(); store.save(draft);
-    if (open) AppStorage.setOrCreate('feedbackOpenRequest', (AppStorage.get<number>('feedbackOpenRequest') ?? 0) + 1);
-    return draft;
   }
 }

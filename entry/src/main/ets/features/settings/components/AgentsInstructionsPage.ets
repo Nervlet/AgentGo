@@ -16,6 +16,7 @@ import { PageHeader } from '../../../shared/components/PageHeader';
 import { FormAction } from '../../../shared/components/FormAction';
 import { IconButton } from '../../../shared/components/IconButton';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
+import { reportSettingsResult, settingsSaved, settingsNotSaved } from '../model/SettingsBackgroundWork';
 
 class InstructionsDraft {
   document: MachineInstructionsDocument = { path: '', content: '', revision: '', exists: false };
@@ -123,7 +124,7 @@ export struct AgentsInstructionsPage {
   private editorStatus(): EditorStatus {
     let dirty = this.dirty();
     this.drafts.forEach((draft: InstructionsDraft, key: string): void => { if (key !== this.targetKey && draft.loaded && draft.content !== draft.document.content) dirty = true; });
-    return { dirty, busy: this.saving() };
+    return { dirty, busy: false };
   }
   private reportEditorState(): void {
     if (!this.active) return;
@@ -204,6 +205,8 @@ export struct AgentsInstructionsPage {
     }
   }
   private validationMessage(): string { try { instructionsContentBytes(this.content); return ''; } catch (error) { return (error as Error).message; } }
+  /** The size only matters once the content approaches the limit. */
+  private nearLimit(): boolean { try { return instructionsContentBytes(this.content) > 100 * 1024; } catch (_) { return true; } }
   private bytesLabel(): string { try { return Math.ceil(instructionsContentBytes(this.content) / 1024) + ' / 128 KiB'; } catch (_) { return this.localized($r('app.string.settings_instructions_size_invalid')); } }
   private canSave(): boolean { return this.loaded && !this.changedOutside && !this.comparisonReady && !this.validationMessage() && (this.dirty() || !this.original.exists); }
   private async save(): Promise<void> {
@@ -215,10 +218,16 @@ export struct AgentsInstructionsPage {
     this.action = 'save'; this.busy = true; this.reportEditorState(); this.error = ''; this.notice = ''; this.dismissKeyboard();
     try {
       const document = await MachineInstructionsRuntime.write(target, content, revision);
+      if (!this.active) {
+        // The page closed while saving: the saved content replaces this machine's draft.
+        if (document.content === content) { SettingsDrafts.remove('instructions/draft/' + key); await SettingsDrafts.flush(); }
+        reportSettingsResult(settingsSaved('AGENTS.md')); return;
+      }
       if (!this.currentRequest(request, key)) return;
       this.applyDocument(document); this.notice = this.localized($r('app.string.settings_saved_takes_effect_on_the_next_task_turn_194')); this.keepDraft(); await SettingsDrafts.flush();
     } catch (error) {
-      if (this.currentRequest(request, key)) {
+      if (!this.active) reportSettingsResult(settingsNotSaved('AGENTS.md', (error as Error).message || this.localized($r('app.string.settings_save_incomplete_your_draft_is_preserved_195'))));
+      else if (this.currentRequest(request, key)) {
         this.notice = ''; this.error = (error as Error).message || this.localized($r('app.string.settings_save_incomplete_your_draft_is_preserved_195'));
         if ((error as MachineInstructionsError).code === 'CONFLICT') this.changedOutside = true;
       }
@@ -238,8 +247,8 @@ export struct AgentsInstructionsPage {
   private requestLeave(): void { this.tryLeave(this.leaveRequest); }
   private onBackRequest(): void { this.back(); }
   private back(): void { this.tryLeave(0); }
+  /** A save keeps running after the page closes and reports its result there. */
   private tryLeave(requestId: number): void {
-    if (this.saving()) { if (requestId > 0) this.onLeaveCancelled(requestId); return; }
     this.cancelRead(); this.dismissKeyboard(); this.keepDraft(); SettingsDrafts.flush();
     if (requestId > 0) this.onLeaveAllowed(requestId); else this.onClose();
   }
@@ -267,10 +276,10 @@ export struct AgentsInstructionsPage {
       }.height(150).width('100%').align(Alignment.TopStart).padding(M.spaceMd).borderRadius(M.controlRadius).backgroundColor($r('app.color.raised_background'))
       Text(this.localized($r('app.string.settings_merge_the_changes_you_want_to_keep_into_the_draft_below_then_conf_205'))).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_muted'))
       Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(M.spaceSm), cross: LengthMetrics.vp(M.spaceSm) } }) {
-        FormAction({ actionId: 'instructions-use-remote', label: this.localized($r('app.string.settings_use_latest_content_206')),
-          onAction: (): void => this.acceptRemote() })
         FormAction({ actionId: 'instructions-merge-done', label: this.localized($r('app.string.settings_merge_complete_207')), primary: true,
           onAction: (): void => this.mergeCompleted() })
+        FormAction({ actionId: 'instructions-use-remote', label: this.localized($r('app.string.settings_use_latest_content_206')),
+          onAction: (): void => this.acceptRemote() })
       }.width('100%')
     }.width('100%').padding(M.spaceMd).border({ width: 1, color: $r('app.color.divider_color'), radius: M.surfaceRadius }).alignItems(HorizontalAlign.Start)
   }
@@ -309,7 +318,7 @@ export struct AgentsInstructionsPage {
       if (this.comparisonReady) this.comparisonView()
       Row({ space: M.spaceSm }) {
         Text(this.localized($r('app.string.settings_content_216'))).fontSize(M.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        if (this.loaded) Text(this.bytesLabel()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+        if (this.loaded && this.nearLimit()) Text(this.bytesLabel()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
         IconButton({ buttonId: 'instructions-reload', icon: 'refresh', iconSize: M.iconInline, available: !this.busy,
           label: this.loaded ? this.localized($r('app.string.settings_reload_agents_md_and_preserve_the_current_draft_217')) : this.localized($r('app.string.settings_retry_reading_agents_md_218')),
           onAction: (): void => { this.read(); } })
@@ -335,9 +344,9 @@ export struct AgentsInstructionsPage {
 
   build() {
     Column() {
-      PageHeader({ title: 'AGENTS.md', level: 2, backVisible: this.rootBackVisible,
+      PageHeader({ title: this.localized($r('app.string.settings_agent_instructions')), level: 2, backVisible: this.rootBackVisible,
         backLabel: this.localized($r('app.string.settings_settings_184')),
-        actionEnabled: !this.saving(), onBack: (): void => this.back() })
+        actionEnabled: true, onBack: (): void => this.back() })
       this.targetPicker()
       Scroll(this.editorScroller) {
         Column() { this.editor() }.width('100%')
@@ -348,7 +357,7 @@ export struct AgentsInstructionsPage {
         if (this.otherDraftCount > 0) Text(this.localized($r('app.string.settings_other_device_drafts'), this.otherDraftCount))
           .fontSize(M.typeCaption).fontColor(this.accent).width('100%')
         SettingsSaveBar({ actionId: 'instructions-save', label: this.original.exists ? this.localized($r('app.string.settings_save_changes_223')) : this.localized($r('app.string.settings_create_file_224')),
-          status: this.dirty() ? this.localized($r('app.string.settings_draft_preserved_automatically_takes_effect_after_saving_173')) : this.loaded ? (this.original.exists ? this.localized($r('app.string.settings_saved_225')) : this.localized($r('app.string.settings_agents_md_will_be_created_when_saved_226'))) : '',
+          status: this.dirty() ? '' : this.loaded ? (this.original.exists ? this.localized($r('app.string.settings_saved_225')) : this.localized($r('app.string.settings_agents_md_will_be_created_when_saved_226'))) : '',
           actionEnabled: !this.busy && this.canSave(), busy: this.saving(), onSave: (): void => { this.save(); } })
       }.width('100%').padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceLg }).alignItems(HorizontalAlign.Start)
     }.id('agents-instructions-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))

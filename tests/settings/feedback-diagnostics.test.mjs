@@ -5,8 +5,6 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const path = 'entry/src/main/ets/features/settings/';
 const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets');
 const diagnostics = loadEts(path + 'model/FeedbackDiagnostics.ets', { '../../../core/agent/AgentProviderCatalog': catalog });
-const drafts = loadEts(path + 'model/FeedbackDraft.ets');
-const contact = loadEts(path + 'model/FeedbackContact.ets', { './FeedbackDraft': drafts });
 const copy = value => JSON.parse(JSON.stringify(value));
 
 test('receipt storage bounds retained IDs and preserves unreadable files', () => {
@@ -133,8 +131,8 @@ test('clicking a known failure does not duplicate it or discard its native code 
   assert.equal(history.recent('other')[0].modelId, '', 'only models from the public catalog are retained');
 });
 
-function harness(initial = drafts.emptyFeedbackDraft()) {
-  let saved = copy(initial), fail = false, receiptFailure = false, sendFailure = false;
+function harness() {
+  let receiptFailure = false, sendFailure = false;
   const local = new Set(), remote = new Set(), appStorage = new Map(), reports = [];
   const files = new Map();
   const receipts = loadEts(path + 'service/FeedbackReceiptStore.ets', {
@@ -155,77 +153,30 @@ function harness(initial = drafts.emptyFeedbackDraft()) {
     './FeedbackReporter': { FeedbackReporter: class {
       async submit(...args) { reports.push(copy(args)); if (sendFailure) throw Error('network failed'); return '诊断信息已提交'; }
       dispose() {}
-    } },
-    './FeedbackDraftStore': { FeedbackDraftStore: class {
-      load() { return copy(saved); }
-      save(value) { if (fail) throw Error('disk full'); assert.equal(drafts.validFeedbackDraft(value), true); saved = copy(value); }
     } }
   }, { AppStorage: { get: key => appStorage.get(key), setOrCreate: (key, value) => appStorage.set(key, value) } });
   runtime.configure({ filesDir: '/app' });
-  return { runtime, local, remote, appStorage, reports, files, saved: () => saved, fail: value => { fail = value; },
+  return { runtime, local, remote, appStorage, reports, files,
     failReceipt: value => { receiptFailure = value; }, failSend: value => { sendFailure = value; } };
 }
 
-test('chat preparation includes diagnostics and preserves an existing mail draft without sending', () => {
-  const initial = { ...drafts.emptyFeedbackDraft(), kind: 'complaint', message: 'existing text', contact: 'reply@example.org',
-    images: [{ id: '12345678-1234-1234-1234-123456789012', name: 'chosen.png', size: 12, extension: 'png' }] };
-  const h = harness(initial);
-  for (const listener of h.local) listener({ taskId: 'source', error: 'HTTP 429 private response', connected: true });
-  for (const listener of h.local) listener({ taskId: 'source', error: '', connected: true });
-  h.runtime.prepare('please report this', 'source', true);
-  const saved = h.saved();
-  assert.equal(saved.kind, initial.kind); assert.deepEqual(saved.images, initial.images); assert.equal(saved.contact, initial.contact);
-  assert.equal(saved.message, 'existing text\n\nplease report this');
-  assert.match(saved.diagnostics, /HTTP 429/); assert.match(saved.diagnostics, /1\.0\.2/);
-  assert.match(saved.diagnostics, /错误摘要：HTTP 429 private response/);
-  assert.equal(h.appStorage.get('feedbackOpenRequest'), 1);
-  h.runtime.prepare('please report this', 'source'); assert.equal(h.saved().message, saved.message);
-  const mail = contact.feedbackMail(h.saved(), '1.0.0'); assert.ok(mail.body.includes(h.saved().diagnostics));
-  const removed = { ...h.saved(), diagnostics: undefined };
-  assert.equal(contact.feedbackMail(removed, '1.0.0').body.includes('HTTP 429'), false);
-  h.runtime.dispose(); assert.equal(h.local.size, 0); assert.equal(h.remote.size, 0);
-});
-
-test('one-click feedback sends sanitized errors without editing or opening the manual mail draft', async () => {
-  const initial = { ...drafts.emptyFeedbackDraft(), kind: 'feature', message: 'previous draft', contact: 'reply@example.org',
-    images: [{ id: '12345678-1234-1234-1234-123456789012', name: 'chosen.png', size: 12, extension: 'png' }] };
-  const h = harness(initial);
+test('one-click feedback sends sanitized errors without private response fields', async () => {
+  const h = harness();
   const message = '503: {"message":"【演示】模拟模型连接失败，仅用于查看反馈按钮。","debug":"private-response"}';
   for (const listener of h.local) listener({ taskId: 'source', error: message, connected: true, modelId: 'mimo-v2.6-pro',
     snapshot: { lastError: { code: 'LOCAL_MODEL_ERROR', message } } });
   await h.runtime.reportError('source', '手机 Agent', message, true, '', '', 'source:message:entry');
-  assert.deepEqual(h.saved(), initial);
   const [identity, incident, report] = h.reports[0];
   assert.match(incident.summary, /^503: 【演示】模拟模型连接失败/);
   assert.equal(incident.code, 'LOCAL_MODEL_ERROR / HTTP 503');
   assert.match(report, /模型：mimo-v2.6-pro/); assert.equal(report.split('记录时间：').length, 2);
-  for (const privateValue of ['private-response', initial.message, initial.contact, initial.images[0].name]) {
+  for (const privateValue of ['private-response']) {
     assert.equal(JSON.stringify([incident, report]).includes(privateValue), false);
   }
   await h.runtime.reportError('source', '手机 Agent', message, true, '', '', 'source:message:entry');
   assert.equal(identity, 'source:message:entry');
   assert.equal(h.reports.length, 1, 'sent incidents must not be transmitted again');
-  assert.deepEqual(h.saved(), initial); assert.equal(h.appStorage.size, 0);
-});
-
-test('reporting remains independent of a full manual draft, an active editor and local save failures', async () => {
-  const h = harness({ ...drafts.emptyFeedbackDraft(), message: 'x'.repeat(2000) });
-  h.runtime.editorActive(true); h.fail(true);
-  await h.runtime.reportError('source', '远程 Agent', 'HTTP 503 temporarily unavailable', false, '', '', 'source:message:entry');
-  assert.equal(h.saved().message, 'x'.repeat(2000));
-  assert.equal(h.saved().diagnostics, undefined);
-  assert.match(h.reports[0][2], /错误摘要：HTTP 503 temporarily unavailable/);
-});
-
-test('active form, full draft, and failed save cannot be overwritten by a chat feedback request', () => {
-  const h = harness({ ...drafts.emptyFeedbackDraft(), message: 'preserve me' });
-  h.runtime.editorActive(true); assert.throws(() => h.runtime.prepare('addition', 'source', true), /反馈页已打开/);
-  assert.equal(h.saved().message, 'preserve me'); assert.equal(h.appStorage.size, 0);
-  h.runtime.editorActive(false); h.fail(true);
-  assert.throws(() => h.runtime.prepare('addition', 'source', true), /disk full/);
-  assert.equal(h.saved().message, 'preserve me'); assert.equal(h.appStorage.size, 0);
-  const full = harness({ ...drafts.emptyFeedbackDraft(), message: 'x'.repeat(1999) });
-  assert.throws(() => full.runtime.prepare('addition'), /字数上限/); assert.equal(full.saved().message.length, 1999);
+  assert.equal(h.appStorage.size, 0);
 });
 
 test('a new connection error cannot inherit an older model failure code', () => {

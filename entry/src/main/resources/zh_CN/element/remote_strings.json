@@ -14,11 +14,11 @@
     },
     {
       "name": "remote_invalid_plugin_session_id_4",
-      "value": "插件会话标识无效"
+      "value": "工具会话标识无效"
     },
     {
       "name": "remote_invalid_plugin_configuration_5",
-      "value": "插件配置无效"
+      "value": "配置无效"
     },
     {
       "name": "remote_invalid_installation_request_id_6",
@@ -254,11 +254,11 @@
     },
     {
       "name": "remote_this_curated_plugin_could_not_be_found_64",
-      "value": "找不到这个精选插件"
+      "value": "找不到这个功能"
     },
     {
       "name": "remote_this_plugin_does_not_support_the_operation_65",
-      "value": "此插件不支持该操作"
+      "value": "此功能不支持该操作"
     },
     {
       "name": "remote_the_configuration_has_changed_load_it_again_66",
@@ -270,7 +270,7 @@
     },
     {
       "name": "remote_wait_for_tasks_using_this_plugin_to_finish_before_changing_settings_68",
-      "value": "正在使用此插件的任务结束后再修改设置"
+      "value": "正在使用此功能的任务结束后再修改设置"
     },
     {
       "name": "remote_an_installation_is_already_in_progress_wait_for_it_to_finish_69",
@@ -278,11 +278,11 @@
     },
     {
       "name": "remote_a_plugin_call_is_still_running_in_this_chat_70",
-      "value": "此会话的插件调用仍在执行"
+      "value": "此会话的工具调用仍在执行"
     },
     {
       "name": "remote_install_the_plugin_first_71",
-      "value": "请先安装插件"
+      "value": "请先在设置中开启此功能"
     },
     {
       "name": "remote_chrome_cannot_use_its_sandbox_as_root_use_a_regular_ssh_user_or_explicit_72",
@@ -290,19 +290,19 @@
     },
     {
       "name": "remote_install_and_enable_the_plugin_first_73",
-      "value": "请先安装并启用插件"
+      "value": "请先在设置中开启此功能"
     },
     {
       "name": "remote_the_plugin_is_being_switched_check_again_shortly_74",
-      "value": "插件正在切换，请稍后查询"
+      "value": "此功能正在切换，请稍后查询"
     },
     {
       "name": "remote_the_plugin_session_has_started_a_new_task_reload_its_state_75",
-      "value": "插件会话已进入新的任务，请重新读取"
+      "value": "工具会话已进入新的任务，请重新读取"
     },
     {
       "name": "remote_the_plugin_version_used_by_this_task_has_been_released_start_the_task_ag_76",
-      "value": "此任务绑定的插件版本已释放，请重新开始任务"
+      "value": "此任务使用的功能版本已释放，请重新开始任务"
     },
     {
       "name": "remote_the_browser_session_limit_has_been_reached_wait_for_a_session_to_become_77",
@@ -310,7 +310,7 @@
     },
     {
       "name": "remote_the_plugin_does_not_support_this_tool_78",
-      "value": "插件不支持此工具"
+      "value": "此功能不支持该工具"
     },
     {
       "name": "remote_the_result_is_too_large_narrow_the_query_or_screenshot_area_do_not_repea_79",
@@ -842,7 +842,7 @@
     },
     {
       "name": "remote_remote_tasks_or_plugin_installations_are_running_update_when_they_have_f_211",
-      "value": "远端有运行中的任务或插件安装，空闲后再更新"
+      "value": "远端有运行中的任务或功能安装，空闲后再更新"
     },
     {
       "name": "remote_the_remote_service_does_not_support_this_operation_212",
@@ -850,7 +850,7 @@
     },
     {
       "name": "remote_the_plugin_does_not_support_this_operation_213",
-      "value": "插件不支持此操作"
+      "value": "此功能不支持该操作"
     },
     {
       "name": "remote_the_source_chat_s_pi_history_is_not_available_yet_214",
@@ -1066,7 +1066,7 @@
     },
     {
       "name": "remote_preparing_the_plugin_267",
-      "value": "正在准备插件"
+      "value": "正在准备"
     },
     {
       "name": "remote_installing_dependencies_268",
@@ -1078,7 +1078,7 @@
     },
     {
       "name": "remote_enabling_the_plugin_270",
-      "value": "正在启用插件"
+      "value": "正在开启"
     },
     {
       "name": "remote_the_previous_operation_was_interrupted_check_its_state_before_retrying_271",
