@@ -710,3 +710,13 @@ test('a model key returning after background or replacement cannot submit on the
     assert.equal(h.runtime.view(task.id).connected,true);assert.equal(h.runtime.view(task.id).error,'');
   }
 });
+
+test('runtime installation progress is exposed as remote setup, unlike ordinary connecting states', async () => {
+  const h=harness({pauseStage:'upload',lookupAccepted:true});const configured={...host,credentialId:'saved'};
+  const connecting=h.runtime.connect(task,configured);await new Promise(setImmediate);
+  assert.equal(h.runtime.view(task.id).remoteSetup,false);
+  h.setupProgress('Uploading 41%');
+  assert.equal(h.runtime.view(task.id).remoteSetup,true);assert.equal(h.runtime.view(task.id).status,'Uploading 41%');
+  h.releaseStage();await connecting;
+  assert.equal(h.runtime.view(task.id).remoteSetup,false);assert.equal(h.runtime.view(task.id).connected,true);
+});

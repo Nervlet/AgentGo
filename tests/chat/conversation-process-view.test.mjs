@@ -505,6 +505,7 @@ test('automatic connection progress stays in the composer while errors and requi
   const h=harness(),p=h.pane;h.open();
   p.accounts=[{id:'a',provider:'deepseek'}];p.agentConnected=false;p.agentConnectionBusy=true;
   assert.equal(p.showConnectionFeedback(),false);
+  p.agentRemoteSetup=true;assert.equal(p.showConnectionFeedback(),true);p.agentRemoteSetup=false;
   p.agentNeedsInteraction=true;assert.equal(p.showConnectionFeedback(),true);p.agentNeedsInteraction=false;
   p.agentConnectionBusy=false;p.agentError='Connection failed';assert.equal(p.showConnectionFeedback(),true);
   p.agentConnected=true;p.agentError='';assert.equal(p.showConnectionFeedback(),false);

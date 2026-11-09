@@ -76,6 +76,7 @@ export struct ConversationPane {
   @Prop @Watch('onConnectionChanged') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
   @Prop agentConnectionBusy: boolean = false;
+  @Prop agentRemoteSetup: boolean = false;
   @Prop agentNeedsInteraction: boolean = false;
   @Prop @Watch('onExecutionStateChanged') agentRunning: boolean = false;
   @Prop @Watch('onExecutionStateChanged') agentStatePending: boolean = false;
@@ -1185,7 +1186,8 @@ export struct ConversationPane {
   private stopRun(): void { haptic('tap'); this.queueModeOpen = false; this.onStop(); }
   private showConnectionFeedback(): boolean {
     if (!this.activeAccountName() || this.agentNeedsInteraction) return true;
-    if (this.agentConnectionBusy) return false;
+    // Quick reconnects stay in the machine pill; a runtime upload shows its progress.
+    if (this.agentConnectionBusy) return this.agentRemoteSetup;
     return !this.agentConnected || !!this.connectionError();
   }
 

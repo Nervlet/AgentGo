@@ -19,6 +19,7 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
   let invalidations=0, cacheRelease, bridgeOpens=0;
   const cacheGate=pauseCache?new Promise(resolve=>{cacheRelease=resolve;}):Promise.resolve();
   let releaseBootstrap, firstFactory, releaseAuthentication, preparingHost, waitingChannel, releaseSnapshot;
+  let setupProgress;
   let now = 100000, prepareCount = 0, blockNextHello = false, releaseHello, rejectHello;
   class Clock extends Date { static now(){return now;} }
   const snapshotGate=pauseSnapshot?new Promise(resolve=>{releaseSnapshot=resolve;}):Promise.resolve();
@@ -38,7 +39,7 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
     close(){this.closed=true;this.listener({phase:'closed',message:'closed',fingerprint:'',previousFingerprint:'',keyType:'',generation:1});}
   }
   class Bootstrap {
-    constructor(_context,factory,_progress,_cache,_timing,cancelled=()=>false,resumeScope=''){this.factory=factory;firstFactory=factory;this.cancelled=cancelled;bootstrapContracts.push({cancelled,resumeScope});}
+    constructor(_context,factory,progress,_cache,_timing,cancelled=()=>false,resumeScope=''){this.factory=factory;setupProgress=progress;firstFactory=factory;this.cancelled=cancelled;bootstrapContracts.push({cancelled,resumeScope});}
     async cached(){await cacheGate;return cachedInstallation&&!invalidations?{version:'0.1.2',sha256:runtimeHash,command:'bridge-cached'}:undefined;}
     remember(host,installation){remembered.push({host:normalize(host),installation});}
     invalidate(){invalidations++;}
@@ -91,7 +92,7 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
   if(foregroundBeforeConfigure!==undefined)AgentRuntime.foreground(foregroundBeforeConfigure);
   AgentRuntime.configure({});const runtime=AgentRuntime.manager();
   runtime.subscribe(view=>views.push(normalize(view)));
-  return {runtime,accounts,records,calls,views,timings,remembered,channels,bootstrapContracts,foreground:active=>AgentRuntime.foreground(active),releaseStage:()=>releaseStage?.(),invalidations:()=>invalidations,bridgeOpens:()=>bridgeOpens,releaseCache:()=>cacheRelease?.(),blockHello:()=>{blockNextHello=true;},releaseHello:()=>releaseHello?.(),rejectHello:reason=>rejectHello?.(new Error(reason)),patchSnapshot:patch=>Object.assign(snapshot,patch),advance:ms=>{now+=ms;},prepareCount:()=>prepareCount,releaseSnapshot:()=>releaseSnapshot?.(),releaseAuthentication:()=>releaseAuthentication?.(),release:()=>releaseBootstrap?.(),emit:event=>client.emit(event),factory:()=>firstFactory,preparingHost:()=>preparingHost,authenticationState:state=>waitingChannel.listener(state),keyReads:()=>keyReads,closed:reason=>{client.close();client.onClosed(reason);}};
+  return {runtime,accounts,records,calls,views,timings,remembered,channels,bootstrapContracts,foreground:active=>AgentRuntime.foreground(active),releaseStage:()=>releaseStage?.(),invalidations:()=>invalidations,bridgeOpens:()=>bridgeOpens,releaseCache:()=>cacheRelease?.(),blockHello:()=>{blockNextHello=true;},releaseHello:()=>releaseHello?.(),rejectHello:reason=>rejectHello?.(new Error(reason)),patchSnapshot:patch=>Object.assign(snapshot,patch),advance:ms=>{now+=ms;},prepareCount:()=>prepareCount,setupProgress:message=>setupProgress?.(message),releaseSnapshot:()=>releaseSnapshot?.(),releaseAuthentication:()=>releaseAuthentication?.(),release:()=>releaseBootstrap?.(),emit:event=>client.emit(event),factory:()=>firstFactory,preparingHost:()=>preparingHost,authenticationState:state=>waitingChannel.listener(state),keyReads:()=>keyReads,closed:reason=>{client.close();client.onClosed(reason);}};
 }
 
 // Use the production outbox serializer for cloud-routing/retry tests, substituting native file I/O only.

@@ -32,6 +32,8 @@ export interface AgentView {
   queue: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity; forkDraft?: string;
   /** Public lifecycle flags; never infer these from translated status/error strings. */
   synchronizing?: boolean; connectionBusy?: boolean; pendingOperation?: boolean; paused?: boolean;
+  /** First-time or upgraded runtime installation, which can take minutes and reports its own progress. */
+  remoteSetup?: boolean;
 }
 export type AgentViewListener = (view: AgentView) => void;
 class RemoteInstallationMissingError extends Error {}
@@ -151,6 +153,7 @@ export class AgentRuntime {
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
       synchronizing: !!session.resuming || session.restoring || session.synchronizing || session.stateUncertain,
       connectionBusy: !!session.resuming || session.restoring || session.synchronizing || (!session.connected && session.busy),
+      remoteSetup: !session.connected && session.busy && !session.statusResource && !!session.status,
       pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
   }
   private stalePending(pending: PendingAgentRun): boolean {
