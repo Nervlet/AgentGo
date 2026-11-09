@@ -7,8 +7,7 @@ import { fileSha256 } from './setup-harmony.mjs';
 import { resolveToolchain } from '../harmony-toolchain.mjs';
 import { validateProvision } from './signing.mjs';
 import { validatePreparedRuntime } from '../prepare-agent-runtime.mjs';
-import { clientRuntimeManifest, RUNTIME_DIRECTORY } from '../runtime-distribution.mjs';
-import { collectRuntimeAssets } from './runtime-assets.mjs';
+import { clientRuntimeManifest } from '../runtime-distribution.mjs';
 
 export function validateManifest(manifest, plan) {
   if (manifest.app?.bundleName !== plan.bundle || manifest.module?.name !== 'entry' ||
@@ -52,11 +51,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const runtime = await validatePreparedRuntime();
   const hap = path.join(root, `entry/build/${plan.product}/outputs/${plan.product}/entry-${plan.product}-signed.hap`);
   const descriptor = spawnSync('/usr/bin/unzip', ['-p', hap, 'resources/rawfile/remote/manifest.json'], { encoding: 'utf8' });
-  const entries = spawnSync('/usr/bin/unzip', ['-Z1', hap], { encoding: 'utf8' });
-  if (descriptor.status !== 0 || entries.status !== 0 || /resources\/rawfile\/remote\/.*\.tar\.gz/.test(entries.stdout) ||
-    JSON.stringify(JSON.parse(descriptor.stdout)) !== JSON.stringify(clientRuntimeManifest(runtime, plan.preview ? undefined : plan.tag)))
-    throw Error('HAP must contain the pinned download manifest, not remote runtime archives');
+  const entries = spawnSync('/usr/bin/unzip', ['-Z1', hap], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const archives = (entries.stdout ?? '').split('\n').filter(name => name.startsWith('resources/rawfile/remote/') && !name.endsWith('/manifest.json'));
+  if (descriptor.status !== 0 || entries.status !== 0 ||
+    JSON.stringify(JSON.parse(descriptor.stdout)) !== JSON.stringify(clientRuntimeManifest(runtime)) ||
+    archives.sort().join('\n') !== runtime.targets.map(target => 'resources/rawfile/' + target.asset).sort().join('\n'))
+    throw Error('HAP must contain exactly the prepared remote runtime archives and their manifest');
   const result = await collectArtifact(plan, root, path.join(root, 'release-assets'), verifySignature);
-  await collectRuntimeAssets(path.join(root, RUNTIME_DIRECTORY), path.join(root, 'runtime-assets'), plan.preview ? undefined : plan.tag);
   console.log(`Verified ${plan.bundle} ${plan.versionName}: ${result.name} / SHA256 ${result.sha256}`);
 }

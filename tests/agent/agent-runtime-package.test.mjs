@@ -4,7 +4,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { gunzipSync } from 'node:zlib';
 import { VERSION, SDK, sha256, parseShasums, verifyArchive, validateLock, binaryPlatform, auditDependencies,
   validateTarEntries, manifestFor, packDirectory, parseArgs, auditLifecycle, binaryMatches, prepareTargetDependencies } from '../../scripts/prepare-agent-runtime.mjs';
 
@@ -93,12 +92,14 @@ test('fixture tar has expected layout and matches manifest checksum; it is never
     const tagged=spawnSync('/usr/bin/xattr',['-w','com.agentgo.archive-test','local-build-metadata',path.join(bundle,'bin/node')],{encoding:'utf8'});
     assert.equal(tagged.status,0,tagged.stderr);
   }
-  const archive=path.join(dir,'fixture.tar.gz'),integrity=await packDirectory(bundle,archive);
+  const archive=path.join(dir,'fixture.tar.xz'),integrity=await packDirectory(bundle,archive);
   assert.equal(integrity.sha256,sha256(await fs.readFile(archive)));assert.ok(integrity.size>0);
-  assert.equal(gunzipSync(await fs.readFile(archive)).includes(Buffer.from('LIBARCHIVE.xattr.')),false,'host xattrs must not enter cross-platform runtime archives');
-  const listing=spawnSync('/usr/bin/tar',['-tzf',archive],{encoding:'utf8'});assert.equal(listing.status,0);assert.match(listing.stdout,/^bin\/node$/m);assert.match(listing.stdout,/^packages\/remote\/src\/cli\.mjs$/m);
-  const manifest=manifestFor([{platform:'darwin-arm64',asset:'remote/fixture.tar.gz',...integrity}]);assert.equal(manifest.format,2);assert.equal(manifest.version,VERSION);
-  assert.throws(()=>manifestFor([{...manifest.targets[0],asset:'../escape.tar.gz'}]),/Invalid/);
+  const tarball=spawnSync('xz',['-dc',archive]).stdout;
+  assert.equal(tarball.includes(Buffer.from('LIBARCHIVE.xattr.')),false,'host xattrs must not enter cross-platform runtime archives');
+  const listing=spawnSync('/usr/bin/tar',['-tJf',archive],{encoding:'utf8'});assert.equal(listing.status,0);assert.match(listing.stdout,/^bin\/node$/m);assert.match(listing.stdout,/^packages\/remote\/src\/cli\.mjs$/m);
+  const asset='remote/nervlet-remote-'+VERSION+'-darwin-arm64-'+integrity.sha256.slice(0,12)+'.tar.xz';
+  const manifest=manifestFor([{platform:'darwin-arm64',asset,...integrity}]);assert.equal(manifest.format,3);assert.equal(manifest.version,VERSION);
+  assert.throws(()=>manifestFor([{...manifest.targets[0],asset:'../escape.tar.xz'}]),/Invalid/);
   assert.throws(()=>manifestFor([]),/Invalid/);
 }));
 
@@ -111,7 +112,7 @@ async function preparedFixture(dir) {
   await fs.writeFile(path.join(remote,'src/cli.mjs'),'// source fixture');await fs.writeFile(builder,'// builder fixture');
   const targets=[];
   for(const platform of ['darwin-arm64','linux-x64','linux-arm64']) {
-    const bytes=Buffer.from('isolated '+platform+' fixture'),name=platform+'.tar.gz';await fs.writeFile(path.join(output,name),bytes);
+    const bytes=Buffer.from('isolated '+platform+' fixture'),name='nervlet-remote-'+VERSION+'-'+platform+'-'+sha256(bytes).slice(0,12)+'.tar.xz';await fs.writeFile(path.join(output,name),bytes);
     targets.push({platform,asset:'remote/'+name,sha256:sha256(bytes),size:bytes.length});
   }
   const manifest={...manifestFor(targets),sourceSha256:await runtimeSourceDigest(remote,builder),nodeVersion:NODE_VERSION,sdkVersion:'1.0.0'};
@@ -119,7 +120,7 @@ async function preparedFixture(dir) {
 }
 test('HAP release gate rejects missing, corrupted, incomplete and stale runtime bundles',()=>fixture(async dir=>{
   const options=await preparedFixture(dir);await validatePreparedRuntime(options);
-  const platformFile=path.join(options.output,'linux-x64.tar.gz');const original=await fs.readFile(platformFile);
+  const platformFile=path.join(options.output,options.manifest.targets[1].asset.slice(7));const original=await fs.readFile(platformFile);
   await fs.writeFile(platformFile,'corrupted');await assert.rejects(validatePreparedRuntime(options),/校验失败/);await fs.writeFile(platformFile,original);
   await fs.writeFile(path.join(options.remote,'src/cli.mjs'),'// source changed');await assert.rejects(validatePreparedRuntime(options),/陈旧/);
   await fs.writeFile(path.join(options.remote,'src/cli.mjs'),'// source fixture');await fs.rm(platformFile);await assert.rejects(validatePreparedRuntime(options),/资源缺失/);

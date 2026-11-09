@@ -1065,10 +1065,6 @@
       "value": "远端组件校验信息无效"
     },
     {
-      "name": "agent_invalid_remote_component_download_source_290",
-      "value": "远端组件下载源无效"
-    },
-    {
       "name": "agent_could_not_confirm_the_remote_resume_offset_298",
       "value": "无法确认远端续传位置"
     },
@@ -1097,14 +1093,6 @@
       "value": "准备远端环境超时，将在重连后继续"
     },
     {
-      "name": "agent_the_phone_runtime_cache_is_incomplete_try_again_311",
-      "value": "手机运行包缓存不完整，请重试"
-    },
-    {
-      "name": "agent_server_download_failed_preparing_transfer_through_the_phone_cache_312",
-      "value": "服务器下载失败，正在准备手机缓存中转"
-    },
-    {
       "name": "agent_resuming_component_transfer_313",
       "value": "正在恢复组件传输"
     },
@@ -1119,14 +1107,6 @@
     {
       "name": "agent_checking_remote_environment_316",
       "value": "正在检查远端环境"
-    },
-    {
-      "name": "agent_downloading_remote_components_on_the_server_317",
-      "value": "正在由服务器下载远端组件"
-    },
-    {
-      "name": "agent_could_not_confirm_server_download_results_reconnect_318",
-      "value": "无法确认服务器运行包下载结果，请重连"
     },
     {
       "name": "agent_verifying_and_installing_components_319",
@@ -1826,7 +1806,15 @@
     },
     {
       "name": "agent_unsupported_platform",
-      "value": "第一版远端环境支持 Apple 芯片 Mac 和 Linux x64 / ARM64（glibc）；当前系统为 %1$s %2$s"
+      "value": "Agent 暂不支持 %1$s %2$s，目前支持 Apple 芯片的 Mac，以及 glibc 2.28 及以上的 Linux x86_64 / ARM64。终端仍可正常使用。"
+    },
+    {
+      "name": "agent_unsupported_linux_libc",
+      "value": "Agent 需要 glibc 2.28 及以上的 Linux（当前为 %1$s）。终端仍可正常使用。"
+    },
+    {
+      "name": "agent_remote_missing_tools",
+      "value": "远端机器缺少 %1$s，安装后重新连接即可使用 Agent。"
     },
     {
       "name": "agent_missing_platform_runtime",

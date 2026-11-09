@@ -1065,10 +1065,6 @@
       "value": "Invalid remote component checksum information"
     },
     {
-      "name": "agent_invalid_remote_component_download_source_290",
-      "value": "Invalid remote component download source"
-    },
-    {
       "name": "agent_could_not_confirm_the_remote_resume_offset_298",
       "value": "Could not confirm the remote resume offset"
     },
@@ -1097,14 +1093,6 @@
       "value": "Remote setup timed out. It will continue after reconnecting."
     },
     {
-      "name": "agent_the_phone_runtime_cache_is_incomplete_try_again_311",
-      "value": "The phone runtime cache is incomplete. Try again."
-    },
-    {
-      "name": "agent_server_download_failed_preparing_transfer_through_the_phone_cache_312",
-      "value": "Server download failed. Preparing transfer through the phone cache."
-    },
-    {
       "name": "agent_resuming_component_transfer_313",
       "value": "Resuming component transfer"
     },
@@ -1119,14 +1107,6 @@
     {
       "name": "agent_checking_remote_environment_316",
       "value": "Checking remote environment"
-    },
-    {
-      "name": "agent_downloading_remote_components_on_the_server_317",
-      "value": "Downloading remote components on the server"
-    },
-    {
-      "name": "agent_could_not_confirm_server_download_results_reconnect_318",
-      "value": "Could not confirm server download results. Reconnect."
     },
     {
       "name": "agent_verifying_and_installing_components_319",
@@ -1826,7 +1806,15 @@
     },
     {
       "name": "agent_unsupported_platform",
-      "value": "This release supports Apple silicon Macs and Linux x64 / ARM64 (glibc). Current system: %1$s %2$s"
+      "value": "The Agent doesn't support %1$s %2$s yet. It runs on Apple silicon Macs and on Linux x86_64 or ARM64 with glibc 2.28 or later. The terminal still works."
+    },
+    {
+      "name": "agent_unsupported_linux_libc",
+      "value": "The Agent needs Linux with glibc 2.28 or later (found: %1$s). The terminal still works."
+    },
+    {
+      "name": "agent_remote_missing_tools",
+      "value": "The remote machine is missing %1$s. Install it and reconnect to use the Agent."
     },
     {
       "name": "agent_missing_platform_runtime",

@@ -6,7 +6,9 @@ import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { url } from '@kit.ArkTS';
 import { NetworkProxyRuntime } from '../network/NetworkProxyRuntime';
-import { RemoteTarget } from './RemoteBootstrap';
+
+/** A pinned download with HTTPS mirrors. */
+export interface DownloadTarget { platform: string; asset: string; sha256: string; size: number; urls: string[]; }
 
 const MAX_CACHE_BYTES: number = 512 * 1024 * 1024;
 const CACHE_NAME: RegExp = /^[a-f0-9]{64}\.(?:tar\.gz|partial)$/;
@@ -60,7 +62,7 @@ export class RemoteRuntimeCache {
     if (!fs.statSync(this.directory).isDirectory()) throw new Error(localized($r('app.string.agent_runtime_cache_path_is_not_a_directory_check_phone_324')));
   }
   private remove(path: string): void { if (fs.accessSync(path)) fs.unlinkSync(path); }
-  private async valid(path: string, target: RemoteTarget): Promise<boolean> {
+  private async valid(path: string, target: DownloadTarget): Promise<boolean> {
     this.check();
     if (!fs.accessSync(path) || !fs.statSync(path).isFile() || fs.statSync(path).size !== target.size) return false;
     const digest = cryptoFramework.createMd('SHA256');
@@ -91,7 +93,7 @@ export class RemoteRuntimeCache {
       const size = fs.statSync(path).size; this.remove(path); bytes -= size;
     }
   }
-  acquire(target: RemoteTarget): Promise<RemoteRuntimeFile> {
+  acquire(target: DownloadTarget): Promise<RemoteRuntimeFile> {
     const previous = RemoteRuntimeCache.queues.get(this.directory) ?? Promise.resolve();
     const result = previous.then(async (): Promise<RemoteRuntimeFile> => {
       this.check(); this.prepareDirectory();
@@ -134,7 +136,7 @@ export class RemoteRuntimeCache {
     tail.then((): void => { if (RemoteRuntimeCache.queues.get(this.directory) === tail) RemoteRuntimeCache.queues.delete(this.directory); });
     return result;
   }
-  private async download(initial: string, path: string, target: RemoteTarget, proxy: rcp.ProxyConfiguration): Promise<void> {
+  private async download(initial: string, path: string, target: DownloadTarget, proxy: rcp.ProxyConfiguration): Promise<void> {
     let address = runtimeDownloadAddress(initial);
     for (let redirects = 0; redirects <= 5; redirects++) {
       this.check();

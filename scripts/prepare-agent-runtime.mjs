@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Build downloadable, versioned remote runtimes. Only their pinned manifest enters the HAP. */
+/** Build versioned remote runtimes. The HAP carries the archives; the phone uploads them over SSH. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import https from 'node:https';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { prepareMihomoRuntime } from './prepare-mihomo-runtime.mjs';
 import { prepareSubscriptionParser } from './prepare-subscription-parser.mjs';
-import { clientRuntimeManifest, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
+import { clientRuntimeManifest, RUNTIME_ARCHIVE, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
 export const VERSION = '0.1.35';
@@ -232,21 +232,59 @@ async function download(url, destination) {
     await fs.writeFile(temporary,bytes,{mode:0o600}); await fs.rename(temporary,destination);
   } finally { await fs.rm(temporary,{force:true}); }
 }
+const DEVELOPMENT_FILE = /\.(?:map|d\.[cm]?ts)$/;
+/** Drop type declarations, source maps and package docs. Pi reads its own README, docs and examples at runtime. */
+export async function pruneRuntime(directory) {
+  const sdk = path.sep + 'node_modules' + path.sep + SDK.replace('/', path.sep) + path.sep;
+  const walk = async (dir, dependencies) => {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const absolute = path.join(dir, entry.name);
+      if (entry.isDirectory()) { await walk(absolute, dependencies || entry.name === 'node_modules'); continue; }
+      if (!dependencies || !entry.isFile()) continue;
+      const documentation = /\.md$/i.test(entry.name) && !/^(?:licen[cs]e|notice)/i.test(entry.name) && !absolute.includes(sdk);
+      if (DEVELOPMENT_FILE.test(entry.name) || documentation) await fs.rm(absolute);
+    }
+  };
+  await walk(directory, false);
+  for (const relative of ['openai/src', 'npm/docs', 'npm/man'])
+    await fs.rm(path.join(directory, 'packages/remote/node_modules', relative), { recursive: true, force: true });
+}
+const ARCHIVE_TIME = new Date('2020-01-01T00:00:00Z');
+/** Same files produce the same bytes: sorted entries, fixed owner, mode and time, single-threaded xz. */
 export async function packDirectory(directory, outputFile) {
-  const entries=['bin','packages/remote'];
-  try { if((await fs.stat(path.join(directory,'plugins'))).isDirectory())entries.push('plugins'); } catch(error) { if(error.code!=='ENOENT')throw error; }
-  // Host xattrs are not runtime data and flood GNU tar stderr when built on macOS.
-  await command('/usr/bin/tar',['--no-xattrs','-czf',outputFile,'-C',directory,...entries],directory,{...process.env,COPYFILE_DISABLE:'1'});
-  const bytes=await fs.readFile(outputFile);
-  return {sha256:sha256(bytes),size:bytes.length};
+  const entries = [];
+  const walk = async relative => {
+    for (const name of (await fs.readdir(path.join(directory, relative))).sort()) {
+      const next = relative ? relative + '/' + name : name, absolute = path.join(directory, next);
+      const info = await fs.lstat(absolute);
+      entries.push(next);
+      if (info.isDirectory()) { await fs.chmod(absolute, 0o755); await walk(next); }
+      else if (info.isFile()) await fs.chmod(absolute, info.mode & 0o111 ? 0o755 : 0o644);
+      await fs.lutimes(absolute, ARCHIVE_TIME, ARCHIVE_TIME);
+    }
+  };
+  for (const name of ['bin', 'packages', 'plugins']) {
+    try { await fs.access(path.join(directory, name)); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    entries.push(name); await walk(name);
+    await fs.chmod(path.join(directory, name), 0o755); await fs.utimes(path.join(directory, name), ARCHIVE_TIME, ARCHIVE_TIME);
+  }
+  const list = outputFile + '.list';
+  await fs.writeFile(list, entries.join('\n') + '\n');
+  try {
+    // Host xattrs are not runtime data and flood GNU tar stderr when built on macOS.
+    await command('/usr/bin/tar', ['--no-xattrs', '--no-mac-metadata', '--uid', '0', '--gid', '0', '--uname', 'root', '--gname', 'root',
+      '-n', '--options', 'xz:compression-level=9', '-cJf', outputFile, '-T', list], directory, { ...process.env, COPYFILE_DISABLE: '1' });
+  } finally { await fs.rm(list, { force: true }); }
+  const bytes = await fs.readFile(outputFile);
+  return { sha256: sha256(bytes), size: bytes.length };
 }
 export function manifestFor(targets) {
   if (!targets.length || new Set(targets.map(t=>t.platform)).size !== targets.length) throw Error('Invalid manifest targets');
   for (const entry of targets) {
-    if (!TARGETS[entry.platform] || !/^remote\/[A-Za-z0-9._-]+\.tar\.gz$/.test(entry.asset) || !/^[a-f0-9]{64}$/.test(entry.sha256) || !Number.isSafeInteger(entry.size) || entry.size<=0)
+    if (!TARGETS[entry.platform] || !RUNTIME_ARCHIVE.test(entry.asset) || !/^[a-f0-9]{64}$/.test(entry.sha256) || !Number.isSafeInteger(entry.size) || entry.size<=0)
       throw Error('Invalid runtime manifest entry');
   }
-  return clientRuntimeManifest({format:2,version:VERSION,targets});
+  return clientRuntimeManifest({version:VERSION,targets});
 }
 export function parseArgs(args) {
   const options={platforms:Object.keys(TARGETS),cache:path.join(repo,'.agent-runtime-cache'),output:path.join(repo,RUNTIME_DIRECTORY),npm:process.env.NERVLET_NPM || 'npm',offline:false,force:false};
@@ -301,7 +339,7 @@ export async function validatePreparedRuntime(options={}) {
   } catch {throw Error('完整 Agent 运行包或依赖锁缺失；请先运行 node scripts/prepare-agent-runtime.mjs，或使用 --compile-only 仅检查编译');}
   const sdkVersion=validateLock(pkg,lock);
   manifestFor(manifest.targets || []);
-  if(manifest.format!==2 || manifest.releaseTag!==manifestFor(manifest.targets).releaseTag || manifest.version!==VERSION || manifest.nodeVersion!==NODE_VERSION || manifest.sdkVersion!==sdkVersion)
+  if(manifest.format!==3 || manifest.version!==VERSION || manifest.nodeVersion!==NODE_VERSION || manifest.sdkVersion!==sdkVersion)
     throw Error('Agent 运行包版本信息不匹配，请重新运行 prepare-agent-runtime.mjs');
   const digest=await runtimeSourceDigest(remote,options.builderPath || fileURLToPath(import.meta.url));
   if(manifest.sourceSha256!==digest) throw Error('Agent 运行包已陈旧：远端源码、锁文件或构建器已变化，请重新准备运行包');
@@ -316,16 +354,21 @@ export async function validatePreparedRuntime(options={}) {
   }
   return manifest;
 }
-/** The signed HAP pins sources and hashes, but never carries server executables. */
-export async function writeClientRuntimeManifest(manifest, stableTag, directory = path.join(repo,'entry/src/main/resources/rawfile/remote')) {
+/** Copy the verified archives and their manifest into the HAP resources. */
+export async function writeClientRuntimeManifest(manifest, source = path.join(repo,RUNTIME_DIRECTORY), directory = path.join(repo,'entry/src/main/resources/rawfile/remote')) {
   await fs.mkdir(directory,{recursive:true});
-  const retired=path.join(repo,'.agent-runtime-cache/retired');
-  await fs.mkdir(retired,{recursive:true});
+  const keep=new Set(manifest.targets.map(target=>path.basename(target.asset)));
   for(const name of await fs.readdir(directory)) {
-    if(/^nervlet-remote-[A-Za-z0-9.-]+-[a-f0-9]{12}\.tar\.gz$/.test(name))
-      await fs.rename(path.join(directory,name),path.join(retired,name));
+    if(/^nervlet-remote-[A-Za-z0-9.-]+-[a-f0-9]{12}\.tar\.(?:gz|xz)$/.test(name) && !keep.has(name)) await fs.rm(path.join(directory,name));
   }
-  const descriptor=clientRuntimeManifest(manifest,stableTag);
+  for(const target of manifest.targets) {
+    const name=path.basename(target.asset), destination=path.join(directory,name);
+    const current=await fs.stat(destination).catch(()=>undefined);
+    if(current?.size===target.size)continue;
+    await fs.copyFile(path.join(source,name),destination+'.partial');
+    await fs.rename(destination+'.partial',destination);
+  }
+  const descriptor=clientRuntimeManifest(manifest);
   const temporary=path.join(directory,'manifest.json.partial');
   await fs.writeFile(temporary,JSON.stringify(descriptor,null,2)+'\n');
   await fs.rename(temporary,path.join(directory,'manifest.json'));
@@ -345,7 +388,7 @@ export async function prepare(options) {
     let prepared;
     try { prepared=await validatePreparedRuntime({output:options.output,platforms:options.platforms}); } catch { /* Missing/stale cache is rebuilt. */ }
     if(prepared && prepared.targets.map(target=>target.platform).sort().join(',')===options.platforms.slice().sort().join(',')) {
-      await writeClientRuntimeManifest(prepared);
+      await writeClientRuntimeManifest(prepared,options.output);
       return prepared;
     }
   }
@@ -409,9 +452,10 @@ export async function prepare(options) {
         if(!metadata.pi?.extensions)continue;
         await command(options.npm,[...npmArgs,'--legacy-peer-deps'],plugin);
       }
-      const temporaryArchive=path.join(stage,platform+'.tar.gz');
+      await pruneRuntime(bundle);
+      const temporaryArchive=path.join(stage,platform+'.tar.xz');
       const integrity=await packDirectory(bundle,temporaryArchive);
-      const assetName='nervlet-remote-'+VERSION+'-'+platform+'-'+integrity.sha256.slice(0,12)+'.tar.gz';
+      const assetName='nervlet-remote-'+VERSION+'-'+platform+'-'+integrity.sha256.slice(0,12)+'.tar.xz';
       targets.push({platform,asset:'remote/'+assetName,...integrity,temporaryArchive});
     }
     const manifest=manifestFor(targets.map(({temporaryArchive,...entry})=>entry));
@@ -429,10 +473,10 @@ export async function prepare(options) {
     const retired=path.join(options.cache,'retired');
     await fs.mkdir(retired,{recursive:true});
     for(const name of await fs.readdir(options.output)) {
-      if(/^nervlet-remote-[A-Za-z0-9.-]+-[a-f0-9]{12}\.tar\.gz$/.test(name) && !keep.has(name))
+      if(/^nervlet-remote-[A-Za-z0-9.-]+-[a-f0-9]{12}\.tar\.(?:gz|xz)$/.test(name) && !keep.has(name))
         await fs.rename(path.join(options.output,name),path.join(retired,name));
     }
-    await writeClientRuntimeManifest(manifest);
+    await writeClientRuntimeManifest(manifest,options.output);
     return manifest;
   } finally {await fs.rm(stage,{recursive:true,force:true});}
 }

@@ -63,17 +63,14 @@ test('workflow signs main pushes and tags, excludes PRs, separates write permiss
   for (const job of Object.values(workflow.jobs)) for (const step of job.steps) if (step.uses) {
     assert.match(step.uses, /^actions\/[a-z-]+(?:\/(?:restore|save))?@[a-f0-9]{40}$/);
     if (step.uses.startsWith('actions/checkout@')) { assert.equal(step.with['persist-credentials'], false); assert.equal(step.with.ref, '${{ github.sha }}'); }
-    if (step.uses.startsWith('actions/upload-artifact@')) assert.ok(['release-assets/*', 'runtime-assets/*'].includes(step.with.path));
+    if (step.uses.startsWith('actions/upload-artifact@')) assert.equal(step.with.path, 'release-assets/*');
     if (step.uses.startsWith('actions/cache')) assert.doesNotMatch(step.with.path, /signing|build-profile|entry\/build|^~\/$/);
   }
   const cleanup = workflow.jobs.build.steps.at(-1); assert.equal(cleanup.if, 'always()'); assert.match(cleanup.run, /agentgo-signing/);
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('scripts/ci/artifact.mjs')));
-  const publishSteps = workflow.jobs.publish.steps;
-  const hapIndex = publishSteps.findIndex(step => step.run === 'node scripts/ci/publish-release.mjs');
-  const pruneIndex = publishSteps.findIndex(step => step.run === 'node scripts/ci/publish-runtime.mjs --prune-preview');
-  assert.equal(publishSteps[pruneIndex].env.CNB_RELEASE_TOKEN, '${{ secrets.CNB_RELEASE_TOKEN }}');
+  assert.ok(workflow.jobs.publish.steps.some(step => step.run === 'node scripts/ci/publish-release.mjs'));
   assert.equal(workflow.concurrency.group, "agentgo-release-${{ startsWith(github.ref, 'refs/tags/v') && github.ref || 'prerelease' }}");
-  assert.ok(pruneIndex > hapIndex); assert.equal(publishSteps[pruneIndex].if, "needs.plan.outputs.product == 'dev'");
+  assert.doesNotMatch(JSON.stringify(workflow), /publish-runtime|runtime-assets|RUNTIME_GITHUB_TOKEN|CNB_RELEASE_TOKEN/);
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('scripts/prepare-agent-runtime.mjs')));
   assert.ok(workflow.jobs.build.steps.some(step => step.run?.includes('tests/ssh/build-probe.mjs')));
   assert.doesNotMatch(JSON.stringify(workflow), /--compile-only|pull_request_target/);

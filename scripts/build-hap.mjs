@@ -41,10 +41,7 @@ if (compileOnly) {
   console.warn('仅编译验证，不含完整Agent运行组件');
 } else {
   try {
-    const manifest = await validatePreparedRuntime();
-    const JSON5 = createRequire(path.resolve(path.dirname(hvigor), '../hvigor-ohos-plugin/package.json'))('json5');
-    const app = JSON5.parse(fs.readFileSync(path.join(root, 'AppScope/app.json5'), 'utf8')).app;
-    await writeClientRuntimeManifest(manifest, product === 'default' ? 'v' + app.versionName : undefined);
+    await writeClientRuntimeManifest(await validatePreparedRuntime());
   } catch (error) { console.error(error.message); process.exit(1); }
 }
 await syncBuildVersions();

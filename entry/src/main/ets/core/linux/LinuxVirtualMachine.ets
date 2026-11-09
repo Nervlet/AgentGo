@@ -3,13 +3,12 @@ import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import native from 'libagentgo_linux.so';
-import { RemoteRuntimeCache } from '../agent/RemoteRuntimeCache';
-import { RemoteTarget } from '../agent/RemoteBootstrap';
+import { DownloadTarget, RemoteRuntimeCache } from '../agent/RemoteRuntimeCache';
 import { LinuxJob, LinuxJobOutput, LinuxSandboxBackend } from './LinuxSandboxModels';
 import { linuxStartCommand, linuxReadCommand, linuxCancelCommand } from './LinuxGuestCommands';
 import { linuxOutputPage } from './LinuxOutput';
 
-interface GuestManifest { kernel: RemoteTarget; rootfs: RemoteTarget; }
+interface GuestManifest { kernel: DownloadTarget; rootfs: DownloadTarget; }
 interface GuestArguments { path?: string; arg?: string[]; pid?: number; 'capture-output'?: boolean; }
 interface GuestValue { pid?: number; exited?: boolean; exitcode?: number; signal?: number; outData?: string; outTruncated?: boolean; }
 interface GuestResponse { return?: Record<string, Object | undefined>; error?: GuestError; }
@@ -70,7 +69,7 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
     if (!this.installed()) {
       const manifest = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(await this.context.resourceManager.getRawFileContent('linux-runtime.json'))) as GuestManifest;
       const cache = new RemoteRuntimeCache(this.context, (): boolean => this.paused, progress, 'linux-runtime');
-      const artifacts: RemoteTarget[] = [manifest.kernel, manifest.rootfs];
+      const artifacts: DownloadTarget[] = [manifest.kernel, manifest.rootfs];
       const names: string[] = ['kernel', 'rootfs.qcow2'];
       for (let index = 0; index < artifacts.length; index++) {
         const destination = this.directory + '/' + names[index];
