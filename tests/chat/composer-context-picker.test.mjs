@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -111,12 +112,12 @@ test('an unavailable environment or managed branch is explained inline instead o
   const p = picker(); let toasts = 0; p.selectionEnabled = false;
   p.getUIContext = () => ({ getPromptAction: () => ({ showToast: () => { toasts++; } }) });
   p.open('machine'); assert.equal(p.menu, ''); assert.equal(p.notice, 'machine:fixed');
-  assert.equal(p.noticeText(), '会话环境已固定，可在新会话中切换。');
+  assert.equal(p.noticeText(), zh('chat_this_chat_s_environment_is_fixed_start_a_new_chat_to_switch_envir'));
   p.open('project'); assert.equal(p.notice, 'project:fixed', 'another pill keeps the explanation');
   p.open('project'); assert.equal(p.notice, '', 'tapping the same pill again dismisses it');
   p.open('project'); p.taskId = 'b'; p.taskChanged(); assert.equal(p.notice, '');
   p.selectionEnabled = true; p.worktree = true; p.open('branch');
-  assert.equal(p.menu, ''); assert.equal(p.noticeText(), '独立工作区的分支由当前会话管理。');
+  assert.equal(p.menu, ''); assert.equal(p.noticeText(), zh('chat_this_chat_manages_the_branch_of_its_isolated_workspace'));
   p.open('machine'); assert.equal(p.menu, 'machine'); assert.equal(p.notice, '');
   assert.equal(toasts, 0);
 });

@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { model, plain, settleCommands, fixture, harness, agentViewFixture, startedRecentFixture } from '../helpers/workbench-harness.mjs';
@@ -218,7 +219,7 @@ test('saving a project from the chooser immediately creates its first conversati
   await settleCommands();
   assert.equal(h.index.creationDialogOpen(), false); assert.equal(h.index.tasks.length, state.tasks.length + 1);
   assert.equal(h.index.task().projectId, project.id); assert.equal(h.index.task().directory, '/home/dev/new');
-  assert.equal(h.index.task().title, '新会话'); assert.deepEqual(h.calls.connects, []);
+  assert.equal(h.index.task().title, zh('app_new_session_105')); assert.deepEqual(h.calls.connects, []);
 });
 
 test('canceling initial project creation with no projects closes the dialog instead of entering an empty session form', () => {

@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
@@ -136,7 +137,7 @@ test('composer directory shows only the current project root and clears on host 
   const h = harness(); const first = task(); first.hostId = 'host'; first.directory = '~/';
   h.pane.host = { id: 'host', hostname: 'machine', username: 'user', port: 22, credentialId: 'key' };
   h.pane.agentConnected = true; h.open(first);
-  assert.equal(h.pane.displayDirectory(), '连接后显示目录');
+  assert.equal(h.pane.displayDirectory(), zh('chat_directory_available_after_connecting'));
   const handle = [...h.branches.values()][0]; handle.emit('main', '/home/user');
   assert.equal(h.pane.displayDirectory(), '/home/user');
   const next = { ...task('next'), hostId: 'host', directory: '/srv/next' }; h.open(next);

@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -74,10 +75,10 @@ test('introductory messages remain reachable and no-user conversations have safe
     message('empty', 'assistant', ''), message('s', 'system', '连接信息')
   ])), ['s']);
   const blank = nav.conversationAnchors([message('empty', 'assistant', ' \n\t')]);
-  assert.equal(blank[0].label, '助手回复'); assert.equal(blank[0].preview, '');
+  assert.equal(blank[0].label, zh('chat_assistant_reply')); assert.equal(blank[0].preview, '');
   const emptyUser = nav.conversationAnchors([message('u', 'user', ''), message('a', 'assistant', '等待输入')]);
   assert.deepEqual(anchorIds(emptyUser), ['u']);
-  assert.equal(emptyUser[0].label, '新消息'); assert.equal(emptyUser[0].preview, '等待输入');
+  assert.equal(emptyUser[0].label, zh('chat_new_message')); assert.equal(emptyUser[0].preview, '等待输入');
 });
 
 test('navigation labels handle Markdown, code, blank lines, HTML and long Unicode text as plain excerpts', () => {
@@ -96,7 +97,7 @@ test('navigation labels handle Markdown, code, blank lines, HTML and long Unicod
   assert.ok(long.label.endsWith('…') && long.preview.endsWith('…'));
   assert.ok(long.label.isWellFormed() && long.preview.isWellFormed());
   const clipped = nav.conversationAnchors([message('u', 'user', ' '.repeat(8191) + '😀正文')])[0];
-  assert.equal(clipped.label, '新消息');
+  assert.equal(clipped.label, zh('chat_new_message'));
   assert.ok(clipped.preview.isWellFormed());
 });
 
@@ -181,7 +182,7 @@ test('an instance cache reuses unchanged summaries and rebuilds only changed mes
   const blankUser = cache.get(message('role-change', 'user', ''));
   const blankAssistant = cache.get(message('role-change', 'assistant', ''));
   assert.notStrictEqual(blankUser, blankAssistant);
-  assert.equal(blankUser.label, '新消息'); assert.equal(blankAssistant.label, '助手回复');
+  assert.equal(blankUser.label, zh('chat_new_message')); assert.equal(blankAssistant.label, zh('chat_assistant_reply'));
   nav.conversationAnchors(messages.slice(0, 2), cache);
   assert.equal(cache.size, 2);
   cache.clear(); assert.equal(cache.size, 0);

@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -65,7 +66,7 @@ test('resize preserves a loaded picker query filter open state and chosen draft'
  const picker=controller();picker.taskId='task';picker.query='代码';picker.kind='skill';picker.pickerOpen=true;picker.resources=catalog;
  picker.availableWidth=1000;picker.availableHeight=600;const before=plain(picker.items());
  picker.availableWidth=280;picker.availableHeight=420;
- assert.deepEqual(plain(picker.items()),before);assert.equal(picker.pickerOpen,true);assert.equal(picker.query,'代码');assert.equal(picker.kind,'skill');
+ assert.deepEqual(plain(picker.items()),before);assert.equal(picker.pickerOpen,true);assert.equal(picker.query,zh('chat_code'));assert.equal(picker.kind,'skill');
  assert.ok(picker.menuWidth()<=picker.availableWidth);assert.ok(picker.panelWidth()<=picker.availableWidth);
 });
 

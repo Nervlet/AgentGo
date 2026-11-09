@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -37,7 +38,7 @@ test('cards show live activity but never infer success from a finished assistant
   assert.equal(surface.buildTaskSurface(state, [observation(task, { snapshot })], now).primary.state, 'thinking');
   snapshot.messages[1].content.push({ type: 'toolCall', toolName: 'bash', status: 'running', arguments: { command: 'secret-command' }, output: 'secret-output' });
   let value = surface.buildTaskSurface(state, [observation(task, { snapshot })], now);
-  assert.equal(value.primary.state, 'tool'); assert.equal(value.primary.detail, '执行命令');
+  assert.equal(value.primary.state, 'tool'); assert.equal(value.primary.detail, zh('application_run_command'));
   assert.doesNotMatch(JSON.stringify(value), /secret-|private-host|private\/path/);
   snapshot.messages[1].content[1].status = 'completed'; snapshot.messages[1].content.push({ type: 'text', text: 'secret-answer' });
   assert.equal(surface.buildTaskSurface(state, [observation(task, { snapshot })], now).primary.state, 'running');
@@ -45,7 +46,7 @@ test('cards show live activity but never infer success from a finished assistant
   value = surface.buildTaskSurface(state, [observation(task, { snapshot })], now);
   assert.equal(value.primary.state, 'idle'); assert.equal(value.runningCount, 0);
   const followed = surface.taskSurfaceFormData(value, now, 2, 'pinned');
-  assert.equal(followed.primary.state, 'finished'); assert.equal(followed.primary.label, '本轮已结束');
+  assert.equal(followed.primary.state, 'finished'); assert.equal(followed.primary.label, zh('application_turn_finished'));
   snapshot.messages[1].status = 'interrupted';
   assert.equal(surface.buildTaskSurface(state, [observation(task, { snapshot })], now).items[0].state, 'stopped');
 });
@@ -60,7 +61,7 @@ test('stored running flags, disconnected sessions and stale live observations ne
   const expired = surface.buildTaskSurface(state, [observation(task, {}, surface.TASK_SURFACE_FRESH_MS)], now);
   assert.equal(expired.primary.state, 'syncing'); assert.equal(expired.runningCount, 0); assert.equal(expired.syncingCount, 1);
   const card = surface.taskSurfaceFormData(live, now + surface.TASK_SURFACE_FRESH_MS);
-  assert.equal(card.primary.state, 'syncing'); assert.equal(card.countLabel, '运行中');
+  assert.equal(card.primary.state, 'syncing'); assert.equal(card.countLabel, zh('application_running'));
 });
 
 test('active remote work remains visible when an idle task is selected, and archives and drafts cannot leak into counts', () => {
@@ -119,7 +120,7 @@ test('shared card storage survives interrupted replacement and independent form 
   failRename = true; const second = { ...first, generatedAt: now };
   assert.throws(() => app.write(second), /disk full/); assert.deepEqual(plain(extension.read()), plain(first));
   const file = path.join(dir, 'task-surfaces/summary.json'); fs.writeFileSync(file, '{bad');
-  assert.equal(extension.read().primary.label, '状态待同步'); assert.equal(fs.readFileSync(file, 'utf8'), '{bad');
+  assert.equal(extension.read().primary.label, zh('application_awaiting_sync')); assert.equal(fs.readFileSync(file, 'utf8'), '{bad');
   failRename = false;
   extension.registerForm('22', 3, true); app.saveFormList('22', 'pinned'); extension.registerForm('22', undefined, false);
   assert.deepEqual(plain(app.formSettings('22')), { formId: '22', dimension: 2, list: 'pinned', temporary: false });
@@ -154,7 +155,7 @@ test('pinned cards retain history while running cards exclude finished, stale an
   assert.deepEqual(plain(value.pinnedTaskIds), ['task_0', 'task_4', 'task_6', 'task_10']);
   assert.deepEqual(plain(surface.buildTaskSurface(state, observations, now + surface.TASK_SURFACE_FRESH_MS).recentTaskIds), []);
   state.tasks = [];
-  assert.equal(surface.taskSurfaceFormData(surface.buildTaskSurface(state, [], now), now, 2, 'pinned').primary.title, '还没有置顶任务');
+  assert.equal(surface.taskSurfaceFormData(surface.buildTaskSurface(state, [], now), now, 2, 'pinned').primary.title, zh('application_no_pinned_tasks_yet'));
 });
 
 test('card list and background refresh routes reject malformed or unbounded inputs', () => {
@@ -179,7 +180,7 @@ test('form-only refresh reprojects cached app text after a system-language chang
       { role: 'assistant', runId: 'run', content: [{ type: 'toolCall', toolName: 'read', status: 'running', output: 'private output' }] }
     ] } })
   ], now);
-  assert.equal(cached.items.find(item => item.taskId === local.id).label, '已暂停');
+  assert.equal(cached.items.find(item => item.taskId === local.id).label, zh('application_paused'));
   const serialized = JSON.stringify(cached);
   const locale = { language: 'en' };
   const englishModel = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets', {}, { __testLocaleState: locale });
@@ -214,7 +215,7 @@ test('form-only refresh reprojects cached app text after a system-language chang
   assert.equal(byId(local.id).title, 'New session');
   assert.equal(byId(tool.id).label, 'Executing'); assert.equal(byId(tool.id).detail, 'Read file');
   assert.equal(byId(tool.id).title, '模型生成标题'); assert.equal(byId(state.tasks[0].id).title, '用户命名');
-  assert.equal(byId(state.tasks[0].id).location, '此手机'); assert.equal(byId(state.tasks[0].id).project, '手机助手');
+  assert.equal(byId(state.tasks[0].id).location, zh('application_this_phone')); assert.equal(byId(state.tasks[0].id).project, zh('application_phone_assistant'));
   assert.equal(JSON.stringify(cached), serialized);
   assert.doesNotMatch(JSON.stringify(card), /private request|private output/);
 });

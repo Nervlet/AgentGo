@@ -42,3 +42,9 @@ export function localizationHarness(state = { language: 'zh-CN' }) {
     kit: { intl: { DateTimeFormat: Intl.DateTimeFormat, NumberFormat: Intl.NumberFormat, Collator: Intl.Collator },
       i18n: { System: { getSystemLanguage: () => state.language, getSystemLocale: () => state.language } } } };
 }
+/** Simplified Chinese UI copy by resource name, so assertions follow copy changes. */
+export function zh(name, ...args) {
+  const template = catalog('zh').strings.get(name);
+  if (template === undefined) throw new Error('Missing native string resource: ' + name);
+  return format(template, args);
+}

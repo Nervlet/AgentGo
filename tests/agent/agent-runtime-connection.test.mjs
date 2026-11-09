@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { task, host, account, secret, runtimeHash, target, AgentRemoteError, normalize, harness } from '../helpers/agent-runtime-harness.mjs';
@@ -501,7 +502,7 @@ test('cancelling during buffered replay stops old events and preserves the disco
   h.runtime.subscribe(view=>{if(view.snapshot?.latestSeq===1&&!cancelled){cancelled=true;h.runtime.disconnect(task.id);}});
   await assert.rejects(h.runtime.connect(task,host),/取消/);
   const view=h.runtime.view(task.id);
-  assert.equal(view.connected,false);assert.equal(view.snapshot.latestSeq,1);assert.equal(view.status,'已断开连接');
+  assert.equal(view.connected,false);assert.equal(view.snapshot.latestSeq,1);assert.equal(view.status,zh('agent_disconnected_234'));
   assert.match(view.error,/远端任务继续执行/);
 });
 

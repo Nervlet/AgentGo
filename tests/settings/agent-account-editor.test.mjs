@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
@@ -110,7 +111,7 @@ test('all providers open clean default forms without a name or a separate accoun
     assert.equal(page.baseUrl, profile.baseUrl); assert.equal('model' in page.input(), false);
     assert.equal(page.editorStatus().dirty, false); assert.equal(page.canSave(), false);
     assert.equal('name' in page.input(), false);
-    assert.equal(page.providerStatus(profile.id), '未配置');
+    assert.equal(page.providerStatus(profile.id), zh('settings_not_configured_130'));
     page.back(); assert.equal(page.page, 'list');
   }
 });
@@ -122,8 +123,8 @@ test('wide and narrow entry both show the provider card gallery', async () => {
     assert.equal(page.page, 'list');
     assert.equal(page.selectedId, '');
     assert.equal(page.visibleProfiles()[0].id, saved.provider);
-    assert.equal(page.providerStatus('moonshotai-cn'), '已配置');
-    assert.equal(page.providerStatus('deepseek'), '未配置');
+    assert.equal(page.providerStatus('moonshotai-cn'), zh('settings_configured_129'));
+    assert.equal(page.providerStatus('deepseek'), zh('settings_not_configured_130'));
   }
 });
 
@@ -146,10 +147,10 @@ test('a provider key can be saved without a name and clearing it leaves the prov
   page.apiKey = 'fixture-key'; assert.equal(page.canSave(), true);
   await page.save();
   assert.equal(calls.saves.length, 1); assert.equal('name' in calls.saves[0].input, false);
-  assert.equal(page.providerStatus('deepseek'), '已配置'); assert.equal(page.editorStatus().dirty, false);
+  assert.equal(page.providerStatus('deepseek'), zh('settings_configured_129')); assert.equal(page.editorStatus().dirty, false);
   const id = page.selectedId; await page.remove();
   assert.deepEqual(calls.deletes, [id]); assert.equal(page.provider, 'deepseek');
-  assert.equal(page.page, 'detail'); assert.equal(page.providerStatus('deepseek'), '未配置');
+  assert.equal(page.page, 'detail'); assert.equal(page.providerStatus('deepseek'), zh('settings_not_configured_130'));
   assert.equal(page.apiKey, ''); assert.equal(page.canSave(), false); assert.equal(page.editorStatus().dirty, false);
 });
 
@@ -329,13 +330,13 @@ test('Codex machine drafts and pending saves never block leaving settings', () =
 
 test('OAuth progress and catalog search reflect a resumable login while API key forms retain their draft', async () => {
   const { page } = harness([account()]); page.open('deepseek'); page.apiKey = 'draft-value';
-  page.codexLogin = { status: 'pending' }; assert.equal(page.codexStatus(), '等待浏览器授权');
+  page.codexLogin = { status: 'pending' }; assert.equal(page.codexStatus(), zh('settings_waiting_for_browser_authorization_1'));
   assert.equal(page.showCodexCard(), false);
   await page.refreshAccounts(); assert.equal(page.apiKey, 'draft-value'); assert.equal(page.page, 'detail');
   page.page = 'catalog'; page.search = 'chatgpt'; assert.equal(page.showCodexCard(), true);
   page.search = 'deepseek'; assert.equal(page.showCodexCard(), false);
   page.page = 'list'; page.items = [account('openai-codex')];
-  assert.equal(page.showCodexCard(), true); assert.equal(page.codexStatus(), '已登录 ChatGPT');
+  assert.equal(page.showCodexCard(), true); assert.equal(page.codexStatus(), zh('settings_signed_in_to_chatgpt_3'));
   page.items = []; assert.equal(page.showCodexCard(), false);
   page.openCatalog(); assert.equal(page.showCodexCard(), true);
 });

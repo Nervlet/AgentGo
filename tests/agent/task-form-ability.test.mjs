@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -41,7 +42,7 @@ test('native forms normalize to the supported size and preserve content on refre
   assert.equal(wide.card.formId, '22'); assert.equal(ids.get('22').temporary, true);
   snapshot.generatedAt = 10000; ability.onUpdateForm('22');
   await Promise.resolve();
-  assert.equal(updates[0].id, '22'); assert.equal(updates[0].data.card.primary.title, '还没有置顶任务');
+  assert.equal(updates[0].id, '22'); assert.equal(updates[0].data.card.primary.title, zh('application_no_pinned_tasks_yet'));
   assert.equal(updates[0].data.card.dimension, 2);
   assert.equal(ids.get('22').list, 'pinned');
   ability.onCastToNormalForm('22'); assert.equal(ids.get('22').dimension, 2); assert.equal(ids.get('22').temporary, false);

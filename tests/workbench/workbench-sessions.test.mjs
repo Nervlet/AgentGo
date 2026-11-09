@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -694,7 +695,7 @@ test('global session works with zero machines, reuses its hidden draft, and send
   const h = harness(); h.open(model.emptyWorkbench()); h.index.openGlobalTask(); await settleCommands();
   const id = h.index.selectedTaskId; assert.ok(id.startsWith('global-')); assert.equal(h.index.tasks.length,1);
   h.index.onSelectedTaskChanged(); h.index.setDraft('管理项目',id); h.index.openGlobalTask(); await settleCommands();
-  assert.equal(h.index.selectedTaskId,id); assert.equal(h.index.task().draft,'管理项目');
+  assert.equal(h.index.selectedTaskId,id); assert.equal(h.index.task().draft,zh('chat_manage_project'));
   assert.equal(h.index.hosts.length,0); assert.equal(h.index.projects.length,0); assert.equal(h.index.workspaces.length,1);assert.equal(h.index.workspaces[0].hostId,'');
   assert.equal(h.index.toolsOpen,false); assert.equal(h.index.navigationRows().filter(r=>r.kind==='task').length,0);
   await h.index.send(); assert.equal(h.calls.localSends.length,1); assert.equal(h.calls.agentSends.length,0); assert.equal(h.calls.agentEnsures.length,0);

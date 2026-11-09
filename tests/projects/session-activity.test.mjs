@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -55,7 +56,7 @@ test('transient updates preserve array identity across tokens and never retain m
   assert.notEqual(next, first); assert.deepEqual(plain(next), [{ taskId: task.id, state: 'preparing', startedAt: 1000 }]);
   assert.equal(activity.activityInProgress('failed'), false); assert.equal(activity.activityInProgress('idle'), false);
   for (const state of ['running', 'syncing', 'attention', 'preparing', 'paused']) assert.equal(activity.activityInProgress(state), true);
-  assert.equal(activity.activityLabel('idle', true), '新回复'); assert.match(activity.activityDescription('syncing', true), /状态待同步.*新回复未读/);
+  assert.equal(activity.activityLabel('idle', true), zh('workspace_new_reply')); assert.match(activity.activityDescription('syncing', true), /状态待同步.*新回复未读/);
 });
 
 function fixture() {

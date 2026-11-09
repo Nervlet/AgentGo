@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import assert from 'node:assert/strict';
@@ -145,8 +146,8 @@ test('leaving settings protects every machine draft and ignores layout changes',
 test('pending saves never block leaving and the page follows Agent mutations',async()=>{
  const {page,service}=harness({local:enabled({revision:1})});const cancelled=[],allowed=[];
  page.onLeaveCancelled=id=>cancelled.push(id);page.onLeaveAllowed=id=>allowed.push(id);page.aboutToAppear();await page.loadTarget();
- assert.equal(page.displayState(),'已启用');page.busy=true;page.tryLeave(8);assert.deepEqual(cancelled,[]);assert.deepEqual(allowed,[8]);
- page.busy=false;await service.setEnabled('network-proxy','local',false,'1');assert.equal(page.displayState(),'已关闭');
+ assert.equal(page.displayState(),zh('settings_enabled_235'));page.busy=true;page.tryLeave(8);assert.deepEqual(cancelled,[]);assert.deepEqual(allowed,[8]);
+ page.busy=false;await service.setEnabled('network-proxy','local',false,'1');assert.equal(page.displayState(),zh('settings_off_236'));
  page.aboutToDisappear();
 });
 
@@ -166,12 +167,12 @@ test('SSH editor reuses the local subscription without showing its secret or dis
 test('device-specific proxy switches preserve another draft and summarize only the selected target', async () => {
  const h=harness({local:enabled({revision:2}),'ssh-1':enabled({revision:5})});
  h.page.aboutToAppear();await tick();
- assert.equal(h.page.displayState(),'已启用');
+ assert.equal(h.page.displayState(),zh('settings_enabled_235'));
  await h.page.selectTarget(1);h.page.editingSubscription=true;h.page.changeContent('unsaved SSH subscription');
  await h.page.selectTarget(0);await h.page.changeEnabled(false);
  assert.equal(h.runtime.disk.get('local').enabled,false);assert.equal(h.runtime.disk.get('local').revision,3);
  assert.equal(h.runtime.disk.get('ssh-1').enabled,true);assert.equal(h.runtime.disk.get('ssh-1').revision,5);
- assert.equal(h.page.displayState(),'已关闭');
+ assert.equal(h.page.displayState(),zh('settings_off_236'));
  await h.page.selectTarget(1);
  assert.equal(h.page.targetId,'ssh-1');assert.equal(h.page.subscriptionContent,'unsaved SSH subscription');assert.equal(h.page.proxyEnabled,true);
  h.page.aboutToDisappear();
@@ -179,7 +180,7 @@ test('device-specific proxy switches preserve another draft and summarize only t
 
 test('unconfigured device proxy switches explain the prerequisite without issuing an enable request', async () => {
  const h=harness();h.page.aboutToAppear();await tick();assert.equal(h.runtime.calls.length,0);
- await h.page.loadTarget();assert.equal(h.page.canChangeEnabled(),false);assert.equal(h.page.displayState(),'未配置订阅');
+ await h.page.loadTarget();assert.equal(h.page.canChangeEnabled(),false);assert.equal(h.page.displayState(),zh('settings_no_subscription_configured_260'));
  assert.match(h.page.connectionHint(),/请先添加订阅/);await h.page.changeEnabled(true);
  assert.equal(h.runtime.disk.has('local'),false);assert.equal(h.page.proxyEnabled,false);assert.equal(h.page.editingSubscription,true);
  h.page.aboutToDisappear();

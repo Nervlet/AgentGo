@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -76,7 +77,7 @@ test('App tools create independent global sessions with zero hosts and preserve 
  const h=harness();const source=model.newGlobalTask();source.draft='未发送';h.replace({...model.emptyWorkbench(),tasks:[source],selectedTaskId:source.id});
  const created=JSON.parse(await h.service.execute('create_session',{title:'规划'},source.id));const saved=h.state().tasks.find(t=>t.id===created.sessionId);
  assert.equal(saved.scope,'global');for(const k of ['hostId','projectId','locationId','directory'])assert.equal(saved[k],'');
- assert.equal(h.state().selectedTaskId,source.id);assert.equal(h.state().tasks.find(t=>t.id===source.id).draft,'未发送');assert.equal(h.sent.length,0);
+ assert.equal(h.state().selectedTaskId,source.id);assert.equal(h.state().tasks.find(t=>t.id===source.id).draft,zh('chat_not_sent'));assert.equal(h.sent.length,0);
  await h.service.execute('rename_session',{sessionId:saved.id,title:'新规划'},source.id);assert.equal(h.state().tasks[0].title,'新规划');
  await h.service.execute('archive_session',{sessionId:saved.id,archived:true},source.id);assert.equal(h.state().tasks[0].archived,true);
 });

@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -68,7 +69,7 @@ test('runtime updates every registered card without a mounted task page, coalesc
   [...remote][0]({ ...view, snapshot: { status: 'idle', activeRunId: null, messages: [] } }); await advance(5250);
   assert.equal(updates.at(-1)[1].card.items.length, 0);
   TaskSurfaceRuntime.setList('22', 'pinned'); await advance(0);
-  assert.equal(updates.at(-1)[1].card.items.length, 1); assert.equal(updates.at(-1)[1].card.primary.label, '本轮已结束'); assert.equal(updates.at(-1)[1].card.mode, 'pinned');
+  assert.equal(updates.at(-1)[1].card.items.length, 1); assert.equal(updates.at(-1)[1].card.primary.label, zh('application_turn_finished')); assert.equal(updates.at(-1)[1].card.mode, 'pinned');
   TaskSurfaceRuntime.setList('11', 'recent'); await advance(0);
   assert.equal(updates.at(-2)[1].card.items.length, 0); assert.equal(updates.at(-2)[1].card.mode, 'recent');
   assert.throws(() => TaskSurfaceRuntime.setList('99', 'recent'), /missing card/);
@@ -106,13 +107,13 @@ test('manual card refresh reports connected, disconnected and stopped-app states
     setInterval: fn => { timers.set(++timerId, fn); return timerId; }, clearInterval: id => timers.delete(id) });
   await TaskSurfaceRuntime.refreshCard('/files', 'unowned'); assert.equal(updates.length, 0);
   await TaskSurfaceRuntime.refreshCard('/files', '11');
-  assert.equal(updates.at(-1).refreshLabel, '打开 App 同步'); assert.equal(saved.generatedAt, now); assert.equal(remoteReads.length, 0);
+  assert.equal(updates.at(-1).refreshLabel, zh('app_open_the_app_to_sync_23')); assert.equal(saved.generatedAt, now); assert.equal(remoteReads.length, 0);
   TaskSurfaceRuntime.configure({ filesDir: '/files' }, { isReady: () => ready, snapshot: () => base, subscribe: () => () => {} });
   await TaskSurfaceRuntime.refreshCard('/files', '11');
-  assert.equal(updates.at(-1).refreshLabel, '已刷新'); assert.deepEqual(remoteReads, ['remote']);
+  assert.equal(updates.at(-1).refreshLabel, zh('app_updated_25')); assert.deepEqual(remoteReads, ['remote']);
   assert.equal(updates.at(-1).items[0].state, 'idle');
   connected = false; await TaskSurfaceRuntime.refreshCard('/files', '11');
-  assert.equal(updates.at(-1).refreshLabel, '部分状态待同步');
+  assert.equal(updates.at(-1).refreshLabel, zh('app_some_statuses_need_syncing_26'));
   release = true; const pending = TaskSurfaceRuntime.refreshCard('/files', '11'); await new Promise(setImmediate);
   const count = remoteReads.length; await TaskSurfaceRuntime.refreshCard('/files', '11'); assert.equal(remoteReads.length, count);
   removed = true; const updateCount = updates.length; release(); await pending; assert.equal(updates.length, updateCount);
@@ -158,14 +159,14 @@ test('language refresh republishes existing task cards without changing live wor
   const view = { taskId: manual.id, connected: true, busy: false, sshState: { phase: 'ready' }, error: '',
     snapshot: { status: 'running', activeRunId: 'run', messages: [{ role: 'assistant', runId: 'run', content: [{ type: 'thinking', text: 'Internal reasoning' }] }] } };
   [...local][0](view); await flush(); await flush();
-  assert.equal(saved.primary.label, '思考中');
+  assert.equal(saved.primary.label, zh('application_thinking'));
   const listeners = [...local];
   locale.language = 'en'; TaskSurfaceRuntime.languageChanged(); await flush();
   assert.equal(saved.primary.state, 'thinking'); assert.equal(saved.primary.label, 'Thinking');
-  assert.equal(saved.primary.title, '新会话', 'manual title equal to a default remains user content');
+  assert.equal(saved.primary.title, zh('application_new_chat'), 'manual title equal to a default remains user content');
   assert.equal(saved.items.find(item => item.taskId === placeholder.id).title, 'New session');
   assert.equal(updates.at(-2)[1].primary.label, 'Thinking');
-  assert.equal(updates.at(-1)[1].primary.title, '新会话');
+  assert.equal(updates.at(-1)[1].primary.title, zh('application_new_chat'));
   assert.deepEqual(plain(state), originalState);
   assert.equal(subscriptions, 2); assert.deepEqual([...local], listeners);
   assert.equal(remote.size, 1); assert.equal(local.size, 1);

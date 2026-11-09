@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -630,7 +631,7 @@ test('cached authored remote errors and disconnect notices follow locale changes
  const snapshot=h.runtime.view(task.id).snapshot;
  locale.language='en'; assert.match(h.runtime.view(task.id).error,/cannot be reached/);
  assert.equal(h.runtime.view(task.id).snapshot,snapshot);
- assert.equal(snapshot.lastError.message,'无法访问模型服务，请检查地址和远端网络');
+ assert.equal(snapshot.lastError.message,zh('remote_the_model_service_cannot_be_reached_check_its_address_and_the_remote_net_220'));
  h.runtime.detachAll();
 });
 

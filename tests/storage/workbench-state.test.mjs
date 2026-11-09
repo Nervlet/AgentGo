@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -727,7 +728,7 @@ test('setup rejects missing machines, invalid paths and invalid ports while allo
   const state = h.model.emptyWorkbench();
   state.hosts.push({ id: 'real', name: 'Dev', hostname: 'dev.local', username: 'dev', port: 22, authentication: 'privateKey' });
   const plainSsh = h.onboarding.finishSetup(state, { ...draft, hostId: 'real', prompt: '   ' });
-  assert.equal(plainSsh.tasks[0].title, 'SSH 终端');
+  assert.equal(plainSsh.tasks[0].title, zh('workspace_ssh_terminal'));
   assert.equal(plainSsh.tasks[0].draft, '');
   assert.throws(() => h.onboarding.finishSetup(state, { ...draft, hostId: 'real', directory: 'relative' }));
   for (const port of ['0', '65536', '22.5', 'abc']) {
@@ -936,7 +937,7 @@ test('setup completion reuses projects containing only archived sessions without
     assert.equal(next.projects.length, before.projects.length);
     assert.equal(next.tasks[0].projectId, projectId);
     assert.equal(next.tasks[0].locationId, locationId);
-    assert.equal(next.tasks[0].title, 'SSH 终端');
+    assert.equal(next.tasks[0].title, zh('workspace_ssh_terminal'));
     assert.deepEqual(normalize(next.projects[0]), before.projects[0]);
     assert.deepEqual(normalize(next.tasks.slice(1)), before.tasks);
     assert.deepEqual(normalize(next.workspaces), before.workspaces);

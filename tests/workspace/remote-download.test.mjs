@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -51,7 +52,7 @@ test('truncated, failed, and changed-size downloads never export a partial file'
 test('picker cancellation cleans staged data; background pause does not cancel the system save dialog',async()=>{
  const wait=defer(),h=setup({total:0,pick:()=>wait.promise,pickerCancel:true});const running=h.controller.start('/work','empty');await settle();h.finish();await settle();
  assert.equal(h.controller.snapshot().phase,'choosing');h.controller.cancel();wait.resolve();await running;
- assert.equal(h.controller.snapshot().phase,'cancelled');assert.equal(h.controller.snapshot().message,'已取消保存');assert.equal(h.calls.at(-1),'dispose');
+ assert.equal(h.controller.snapshot().phase,'cancelled');assert.equal(h.controller.snapshot().message,zh('workspace_save_cancelled_2'));assert.equal(h.calls.at(-1),'dispose');
 });
 test('dispose while the picker is open prevents a late copy, and external snapshots cannot mutate state',async()=>{
  const wait=defer(),h=setup({total:0,pick:()=>wait.promise});const running=h.controller.start('/work','empty');await settle();

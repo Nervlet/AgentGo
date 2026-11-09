@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -35,7 +36,7 @@ test('delete confirmation warns only when all project records including drafts a
  p.tasks.push({id:'draft',projectId:'project',archived:false,draft:'keep'});assert.equal(p.lastRecordWarning(['a','b']),'');
  p.tasks[0].deletion={stage:'local_pending',hostname:'original'};let dialog;
  p.getUIContext=()=>({getPromptAction:()=>({showDialog:async value=>{dialog=value;return {index:0};}})});
- await p.requestDelete(p.tasks[0]);assert.equal(dialog.title,'继续清理此会话？');assert.match(dialog.message,/远端 Pi 会话已删除/);assert.equal(p.confirming,false);
+ await p.requestDelete(p.tasks[0]);assert.equal(dialog.title,zh('chat_continue_cleaning_up_this_chat'));assert.match(dialog.message,/远端 Pi 会话已删除/);assert.equal(p.confirming,false);
  p.hosts=[];assert.equal(p.canRestore(p.tasks[1]),false);
 });
 
@@ -46,10 +47,10 @@ test('switching archive language keeps selection, search, scroll and user names 
  const placeholder={id:'placeholder',scope:'global',title:'新会话',titleSource:'placeholder',archived:true};
  p.tasks.push(manual,placeholder);p.selectGlobal();p.query='keep query';
  const resets=p.sessionScroller.resets;
- assert.equal(p.selectedName,'全局会话');assert.equal(p.taskTitle(placeholder),'新会话');
+ assert.equal(p.selectedName,zh('chat_global_chat'));assert.equal(p.taskTitle(placeholder),zh('app_new_session_105'));
  locale.language='en';p.appLanguageRevision++;p.onLanguageChanged();
  assert.equal(p.selectedKey,'global');assert.equal(p.selectedName,'Global chat');assert.equal(p.selectedHost,'This phone');
  assert.equal(p.query,'keep query');assert.equal(p.sessionScroller.resets,resets);
- assert.equal(p.taskTitle(placeholder),'New session');assert.equal(p.taskTitle(manual),'新会话');
- assert.equal(placeholder.title,'新会话');assert.equal(manual.title,'新会话');
+ assert.equal(p.taskTitle(placeholder),'New session');assert.equal(p.taskTitle(manual),zh('app_new_session_105'));
+ assert.equal(placeholder.title,zh('app_new_session_105'));assert.equal(manual.title,zh('app_new_session_105'));
 });

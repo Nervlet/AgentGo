@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -32,10 +33,10 @@ test('only application placeholder task titles follow the language setting', () 
   assert.equal(model.taskDisplayTitle({ title: '新任务' }), 'New task');
   assert.equal(model.taskDisplayTitle({ title: 'SSH 终端', titleSource: 'placeholder' }), 'SSH terminal');
   for (const titleSource of ['manual', 'auto', 'fallback']) {
-    assert.equal(model.taskDisplayTitle({ title: '新会话', titleSource }), '新会话');
+    assert.equal(model.taskDisplayTitle({ title: '新会话', titleSource }), zh('workspace_new_session'));
   }
   locale.language = 'zh-CN';
-  assert.equal(model.taskDisplayTitle({ title: 'New chat', titleSource: 'placeholder' }), '新会话');
+  assert.equal(model.taskDisplayTitle({ title: 'New chat', titleSource: 'placeholder' }), zh('workspace_new_session'));
   assert.equal(model.taskDisplayTitle({ title: 'New chat', titleSource: 'manual' }), 'New chat');
   assert.equal(model.taskDisplayTitle({ title: 'My project' }), 'My project');
 });

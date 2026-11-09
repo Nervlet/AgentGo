@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -40,8 +41,8 @@ test('browser engine wait exposes the owning conversations and opens the selecte
   const blocker = { sessionId: 'phone-task', title: 'phone-task' };
   h.page.states = [{ id: 'browser-use', state: 'waiting', message: '等待浏览器任务结束', blockingSessions: [blocker] }];
   h.page.onOpenTask = (...args) => opened.push(args);
-  assert.equal(h.page.label('browser-use'), '等待任务');
-  assert.equal(h.page.state('browser-use').message, '等待浏览器任务结束');
+  assert.equal(h.page.label('browser-use'), zh('settings_waiting_for_tasks_414'));
+  assert.equal(h.page.state('browser-use').message, zh('remote_waiting_for_browser_tasks_to_finish_272'));
   assert.equal(h.page.blockerTitle(blocker), '手机上的浏览器任务');
   assert.equal(h.page.blockers('web-access').length, 0);
   h.page.openBlocker('phone-task'); assert.deepEqual(opened, [['selected-host', 'phone-task']]);
@@ -116,7 +117,7 @@ test('failed reads retry status without installing anything',async()=>{
  const h=fixture();h.page.targetId='new';const status=h.runtime.status;let fail=true;
  h.runtime.status=async(id,target)=>{if(fail&&id==='web-access')throw Error('download failed');return status(id,target);};
  await h.page.refresh();
- assert.equal(h.page.label('web-access'),'读取失败');assert.equal(h.page.action('web-access'),'重试');
+ assert.equal(h.page.label('web-access'),zh('settings_could_not_read_232'));assert.equal(h.page.action('web-access'),zh('settings_retry_186'));
  assert.equal(h.page.errorMessage('web-access'),'download failed');assert.equal(h.page.canConfigure('web-access'),false);
  fail=false;await h.page.runAction('web-access');
  assert.equal(h.calls.length,0);assert.equal(h.page.errorMessage('web-access'),'');assert.equal(h.page.label('web-access'),'');
@@ -127,7 +128,7 @@ test('shared runtime read failures never show stale enabled states, and root res
  const h=fixture('browser-use');h.page.targetId='new';const status=h.runtime.status;let fail=false;
  h.runtime.status=async(id,target)=>{if(fail)throw Error('runtime unavailable');return{...await status(id,target),installed:true,enabled:true,rootUser:true,noSandbox:false};};
  await h.page.refresh();fail=true;await h.page.refresh();
- assert.equal(h.page.label('browser-use'),'读取失败');assert.equal(h.page.errorMessage('browser-use'),'runtime unavailable');assert.equal(h.page.canRunAction('browser-use'),true);
+ assert.equal(h.page.label('browser-use'),zh('settings_could_not_read_232'));assert.equal(h.page.errorMessage('browser-use'),'runtime unavailable');assert.equal(h.page.canRunAction('browser-use'),true);
  fail=false;await h.page.runAction('browser-use');
  assert.equal(h.calls.length,0);assert.equal(h.page.readFailures.length,0);assert.equal(h.page.label('browser-use'),'');assert.equal(h.page.switchOn('browser-use'),true);h.page.aboutToDisappear();
 });
@@ -136,7 +137,7 @@ test('retrying a failed configuration retains its intent and never routes throug
  const h=fixture('browser-use');h.page.targetId='new';await h.page.refresh();let fail=true;const saves=[];
  h.runtime.save=async(...args)=>{saves.push(args);if(fail)throw Error('save failed');};
  await h.page.configure('browser-use',false,true);
- assert.equal(h.page.label('browser-use'),'操作失败');
+ assert.equal(h.page.label('browser-use'),zh('settings_action_failed_411'));
  fail=false;await h.page.runAction('browser-use');
  assert.equal(saves.length,2);assert.equal(saves[1][0],'browser-use');assert.equal(saves[1][1],'new');
  assert.equal(saves[1][2].enabled,false);assert.equal(saves[1][2].noSandbox,true);

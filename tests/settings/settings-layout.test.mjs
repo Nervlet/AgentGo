@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import { beforeEach } from 'node:test';
 import { memorySettingsDrafts } from '../helpers/settings-drafts-harness.mjs';
 const settingsDrafts = memorySettingsDrafts();
@@ -65,7 +66,7 @@ const { HostEditorState } = loadEts('entry/src/main/ets/features/settings/model/
   '../../../core/application/ApplicationHosts': applicationHosts,
   '../../../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets')
 }, observed);
-const { SettingsEditorState } = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', {}, observed);
+const { SettingsEditorState } = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', { './SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets') }, observed);
 
 test('connection drafts retain edits independently of credential child pages and report exactly what must be saved', () => {
   const draft = new HostEditorState();
@@ -120,7 +121,7 @@ test('settings navigation translates at read time while keeping category and rou
   const route = ['overview', 'connections', 'host'];
   locale.language = 'en';
   const english = plain(localizedNav.settingsGroups());
-  assert.equal(chinese.find(group => group.items.some(item => item.category === 'accounts')).items.find(item => item.category === 'accounts').title, '模型服务');
+  assert.equal(chinese.find(group => group.items.some(item => item.category === 'accounts')).items.find(item => item.category === 'accounts').title, zh('settings_model_services_52'));
   assert.equal(english.find(group => group.items.some(item => item.category === 'accounts')).items.find(item => item.category === 'accounts').title, 'Model Services');
   assert.deepEqual(english.flatMap(group => group.items.map(item => item.category)), chinese.flatMap(group => group.items.map(item => item.category)));
   assert.equal(localizedNav.adaptSettingsPages(route, 390), route);

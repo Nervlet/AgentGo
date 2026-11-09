@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -117,7 +118,7 @@ for (const stage of ['write', 'preferred', 'apply']) {
     assert.equal(h.runtime.preference(), 'zh-Hans');
     assert.equal(h.preferred(), 'zh-Hans');
     assert.equal(JSON.parse(h.disk()).language, 'zh-Hans');
-    assert.equal(h.localizer.localized(resource('app.string.settings_language')), '语言');
+    assert.equal(h.localizer.localized(resource('app.string.settings_language')), zh('settings_language'));
     h.failure[stage] = false;
     h.runtime.setPreference('en');
     assert.equal(h.localizer.localized(resource('app.string.settings_language')), 'Language');

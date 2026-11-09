@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
@@ -53,10 +54,10 @@ test('connection feedback follows transport episodes independently of historical
   notify({ error: 'connection timeout', connectionError: 'connection timeout' });
   const first = h.runtime.connectionKey('source', '远程 Agent', 'connection timeout');
   await h.runtime.reportError('source', '远程 Agent', 'older model error', true, '', '', 'source:message:old');
-  assert.equal(h.runtime.connectionKey('source', '远程 Agent', 'connection timeout'), first);
+  assert.equal(h.runtime.connectionKey('source', zh('settings_remote_agent_25'), 'connection timeout'), first);
   notify({ error: 'older model error', connectionError: '' });
   notify({ error: 'connection timeout', connectionError: 'connection timeout' });
-  assert.notEqual(h.runtime.connectionKey('source', '远程 Agent', 'connection timeout'), first);
+  assert.notEqual(h.runtime.connectionKey('source', zh('settings_remote_agent_25'), 'connection timeout'), first);
 });
 
 test('diagnostics retain a redacted error summary and public codes without response payloads or credentials', () => {
@@ -70,7 +71,7 @@ test('diagnostics retain a redacted error summary and public codes without respo
   }
   history.observe('other', '远程 Agent', 'timeout', 'TIMEOUT', true, 1250);
   assert.equal(history.recent('private-task').length, 1);
-  assert.equal(history.recent('other')[0].category, '请求超时');
+  assert.equal(history.recent('other')[0].category, zh('settings_request_timeout_38'));
   assert.equal(diagnostics.feedbackErrorCode('HTTP 429 secret body', 'LOCAL_MODEL_ERROR'), 'LOCAL_MODEL_ERROR / HTTP 429');
 });
 

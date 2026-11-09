@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { navigation, sources, plain, ScrollSource, task, harness, visible, readHistory, diffTask, expandDiff, narrationTask, finishNarration, mainRows } from '../helpers/conversation-pane-harness.mjs';
@@ -439,7 +440,7 @@ test('language changes invalidate localized fallback navigation labels while kee
   const source = { id: 'empty-label', status: 'idle', draft: 'keep', messages: [{ id: 'empty-user', role: 'user', text: '', time: '10:00' }] };
   h.open(source); h.flush();
   const before = plain(h.pane.anchors);
-  assert.equal(before[0].label, '新消息');
+  assert.equal(before[0].label, zh('chat_new_message'));
   locale.language = 'en'; h.pane.appLanguageRevision++; h.pane.onLanguageChanged(); h.flush();
   assert.equal(h.pane.anchors[0].label, 'New message');
   assert.equal(h.pane.anchors[0].id, before[0].id);

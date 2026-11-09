@@ -23,6 +23,7 @@ npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-de
 ## 约定
 
 - ArkTS 由 `helpers/ets-loader.mjs` 编译执行（编译器优先 `NERVLET_TYPESCRIPT`）；页面控制器经 `helpers/arkui-controller.mjs` 去掉视图后执行真实方法。替身放在 `helpers/`，数据样本放在 `fixtures/`。
+- 断言界面文案时用 `helpers/localization.mjs` 的 `zh('资源名')`，不要写死中文，改文案时测试不用跟着改；远端协议原文等输入数据除外。
 - 测行为，不测源码文本。只有 Node 无法执行、又容易被改坏的 ArkUI 接线（如列表容器、回调 receiver）才允许断言源码。
 - 新规则优先直接测模型或服务；组件测试只补充需要页面状态的交互。
 - 测试按职责命名，不以某次改版命名；日志放临时目录。

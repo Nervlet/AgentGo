@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadEts} from '../helpers/ets-loader.mjs';
@@ -52,7 +53,7 @@ test('manual rename of an unchanged fallback still establishes ownership',()=>{
   h.persist();await wait();assert.equal(h.calls,1);h.resolve('概括真实任务');await wait();assert.equal(h.task.titleSource,'auto');h.coordinator.dispose();
  });
  test('older remote without title capability stays idle rather than looping on synchronization',async()=>{
-  const h=harness('project');h.view.capabilities=[];h.emit();await wait();assert.equal(h.calls,0);assert.equal(h.view.snapshot.title,'新会话');h.coordinator.dispose();
+  const h=harness('project');h.view.capabilities=[];h.emit();await wait();assert.equal(h.calls,0);assert.equal(h.view.snapshot.title,zh('application_new_chat'));h.coordinator.dispose();
  });
 
  test('deferred vague turns cannot exhaust automatic naming before a concrete request',async()=>{

@@ -25,7 +25,7 @@ export const hostEditorModel = loadEts('entry/src/main/ets/features/settings/mod
   '../../../core/application/ApplicationHosts': applicationHosts,
   '../../../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets')
 }, observed);
-export const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', {}, observed);
+export const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', { './SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets') }, observed);
 export const models = {
   '../core/storage/SettingsDrafts': { SettingsDrafts: settingsDrafts },
   '../features/workspace/model/PortForwardPanelState': loadEts('entry/src/main/ets/features/workspace/model/PortForwardPanelState.ets', {
@@ -50,7 +50,9 @@ export const models = {
     '../../../core/workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets') }),
   '../shared/model/CreationDialogLayout': loadEts('entry/src/main/ets/shared/model/CreationDialogLayout.ets'),
   '../app/navigation/OverlayNavigation': loadEts('entry/src/main/ets/app/navigation/OverlayNavigation.ets'),
-  '../features/settings/model/SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets')
+  '../features/settings/model/SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets'),
+  '../features/projects/model/SessionManagement': loadEts('entry/src/main/ets/features/projects/model/SessionManagement.ets', {
+    '../../../core/workspace/WorkbenchModels': model, '../../../core/workspace/WorkbenchManagement': loadEts('entry/src/main/ets/core/workspace/WorkbenchManagement.ets', { './WorkbenchModels': model }) })
 };
 
 

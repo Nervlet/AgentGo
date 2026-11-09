@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { voiceInputHarness } from '../helpers/voice-input-harness.mjs';
@@ -108,7 +109,7 @@ test('switching display language does not interrupt voice timing, transcript upd
   const locale = { language: 'zh-CN' }, h = harness('Keep this draft', locale);
   await h.controller.start('one'); h.current().onStatus('listening');
   h.current().onPreview('原始识别结果');
-  assert.equal(h.presentation.voiceInputStatusLabel(h.state().status), '正在聆听');
+  assert.equal(h.presentation.voiceInputStatusLabel(h.state().status), zh('chat_listening'));
   const timer = [...h.timers.keys()][0];
   locale.language = 'en';
   assert.equal(h.presentation.voiceInputStatusLabel(h.state().status), 'Listening');
