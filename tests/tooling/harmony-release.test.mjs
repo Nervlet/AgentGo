@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { releasePlan, versionCode, checkedOutCommit } from '../../scripts/ci/release-plan.mjs';
+import { releasePlan, versionCode, checkedOutCommit, changelogSection, releaseNotes } from '../../scripts/ci/release-plan.mjs';
 import { validateSdkSource, splitSourceUrl, mergeArchiveParts, fileSha256 } from '../../scripts/ci/setup-harmony.mjs';
 import { validateSigningBundle, packSigning, stageSigning, validateProvision } from '../../scripts/ci/signing.mjs';
 import { validateManifest, collectArtifact } from '../../scripts/ci/artifact.mjs';
@@ -278,4 +278,19 @@ test('GitHub API errors omit response bodies and credentials, and redirects are 
   await assert.rejects(api('POST', '/releases', {}), error => /HTTP 403/.test(error.message) && !error.message.includes('do-not-log-token'));
   assert.equal(options.redirect, 'error'); assert.equal(options.headers.Authorization, 'Bearer do-not-log-token');
   assert.throws(() => githubApi('bad/repo/route', 'token'));
+});
+
+test('version releases take their notes from CHANGELOG.md and refuse a missing section', async t => {
+  const text = '# Log\n\n## [未发布]\n\n## [1.2.3] - 2026-01-02\n\n### 修复\n\n- 一项修复\n\n## [1.2.2] - 2026-01-01\n\n旧版本\n';
+  assert.equal(changelogSection(text, '1.2.3'), '### 修复\n\n- 一项修复');
+  assert.equal(changelogSection(text, '1.2.2'), '旧版本');
+  assert.throws(() => changelogSection(text, '1.2.4'), /缺少 1.2.4/);
+  assert.throws(() => changelogSection(text, '1.2'), /缺少/);
+  assert.throws(() => changelogSection('## [1.2.3] - 2026-01-02\n\n## [1.2.2] - 2026-01-01\n', '1.2.3'), /为空/);
+  assert.equal(releaseNotes(plan()), '');
+  const app = JSON.parse(fs.readFileSync(new URL('../../AppScope/app.json5', import.meta.url), 'utf8')).app;
+  assert.ok(changelogSection(fs.readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8'), app.versionName), 'the source version has release notes');
+  const p = tagged(), dir = assets(t, p), h = apiFixture(p, false);
+  await publishRelease({ api: h.api, plan: p, directory: dir, repository: 'owner/repo', notes: '### 修复\n\n- 一项修复' });
+  assert.match(h.release.body, /### 修复\n\n- 一项修复/);
 });

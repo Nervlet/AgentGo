@@ -24,4 +24,5 @@
 
 - Run checks relevant to the change. For UI changes, verify on a real HarmonyOS device: narrow/wide layouts and folding while a detail or edit page is open. Check themes, large text, long names, and keyboard focus as applicable. Browser previews do not replace device verification; report anything not verified.
 - Keep build/test logs in temporary or ignored directories and summarize results in the response. Do not create design reports, per-iteration verification documents, or files under `docs/` unless requested.
+- Record user-visible changes in Chinese under「未发布」in [CHANGELOG.md](CHANGELOG.md). Versions follow SemVer; release by turning that section into `[x.y.z] - date`, updating `AppScope/app.json5`, then pushing tag `vx.y.z` (CI refuses a tag without a CHANGELOG section).
 - Maintain AGENTS.md, README, protocol documentation, licenses, and third-party notices. Documentation cleanup must not remove application code or tests.

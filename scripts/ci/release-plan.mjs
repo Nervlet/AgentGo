@@ -14,6 +14,19 @@ export function versionCode(version) {
     throw Error('版本超出编码范围：major < 1000，minor/patch <= 999，不能为 0.0.0');
   return code;
 }
+/** Release notes for one version from CHANGELOG.md; a version tag without them must not build. */
+export function changelogSection(text, version) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex(line => line.startsWith('## [' + version + '] - ') && /^\d{4}-\d{2}-\d{2}$/.test(line.slice(version.length + 8)));
+  if (start < 0) throw Error('CHANGELOG.md 缺少 ' + version + ' 的发布说明');
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+  const notes = lines.slice(start + 1, end < 0 ? undefined : end).join('\n').trim();
+  if (!notes) throw Error('CHANGELOG.md 中 ' + version + ' 的发布说明为空');
+  return notes;
+}
+export function releaseNotes(plan, root = path.resolve(import.meta.dirname, '../..')) {
+  return plan.preview ? '' : changelogSection(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'), plan.versionName);
+}
 export function releasePlan(env, app) {
   if (!/^[a-f0-9]{40}$/.test(env.GITHUB_SHA ?? '')) throw Error('Missing immutable commit SHA');
   for (const key of ['GITHUB_RUN_ID', 'GITHUB_RUN_NUMBER', 'GITHUB_RUN_ATTEMPT']) {
@@ -61,6 +74,7 @@ export function currentPlan(env = process.env, root = path.resolve(import.meta.d
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const plan = currentPlan();
+  releaseNotes(plan);
   if (!process.env.GITHUB_OUTPUT) throw Error('GITHUB_OUTPUT required');
   for (const key of ['product', 'buildMode', 'tag', 'environment', 'sha', 'assetBase'])
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${plan[key]}\n`);

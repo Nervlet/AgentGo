@@ -64,7 +64,7 @@ node scripts/prepare-agent-runtime.mjs
 node scripts/build-hap.mjs
 ```
 
-`prepare-agent-runtime.mjs` 生成远端 Agent 运行包，`build-hap.mjs` 会把它们打入 HAP，连接时由手机经 SSH 上传。`build-hap.mjs` 默认构建 unsigned HAP。真机安装前需要在 `build-profile.json5` 配置签名；发布流程见 `.github/workflows/harmony-release.yml`。
+`prepare-agent-runtime.mjs` 生成远端 Agent 运行包，`build-hap.mjs` 会把它们打入 HAP，连接时由手机经 SSH 上传。`build-hap.mjs` 默认构建 unsigned HAP。真机安装前需要在 `build-profile.json5` 配置签名；发布流程见 `.github/workflows/harmony-release.yml`：推送 `main` 更新 Dev 预发布；推送 `vX.Y.Z` 标签发布正式版，发布说明取自 [CHANGELOG.md](CHANGELOG.md) 对应版本。
 
 ## 使用方式
 

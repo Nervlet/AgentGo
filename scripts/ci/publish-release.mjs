@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { currentPlan } from './release-plan.mjs';
+import { currentPlan, releaseNotes } from './release-plan.mjs';
 import { fileSha256 } from './setup-harmony.mjs';
 
 const marker = '<!-- agentgo-release-workflow -->';
@@ -49,7 +49,7 @@ export async function assertVersionTag(api, plan) {
   for (let depth = 0; object?.type === 'tag' && depth < 8; depth++) object = (await api('GET', '/git/tags/' + object.sha))?.object;
   if (object?.type !== 'commit' || object.sha !== plan.sha) throw Error('Version tag was deleted or moved; refusing to publish a mismatched commit');
 }
-export async function publishRelease({ api, plan, directory, repository }) {
+export async function publishRelease({ api, plan, directory, repository, notes = '' }) {
   const names = await validateAssets(directory, plan);
   let release = await releaseByTag(api, plan.tag);
   if (release && (!release.body?.includes(marker) || (plan.preview && !release.prerelease)))
@@ -63,6 +63,7 @@ export async function publishRelease({ api, plan, directory, repository }) {
     `- 构建：\`${plan.buildMode}\` / HarmonyOS arm64-v8a\n- 源码：${plan.sha}\n` +
     `- 工作流：https://github.com/${repository}/actions/runs/${plan.runId}\n\n` +
     (plan.preview ? '此预发布每次手动构建成功后更新。调试包仅供 Profile 授权设备使用，可与稳定版共存。\n\n' : '') +
+    (notes ? notes + '\n\n' : '') +
     '请校验随附 SHA-256。GitHub 发布不等于 AppGallery 上架，也不绕过鸿蒙安装限制。\n';
   const metadata = { tag_name: plan.tag, target_commitish: plan.sha,
     name: plan.preview ? 'AgentGo Dev — Latest prerelease' : 'AgentGo ' + plan.versionName,
@@ -108,7 +109,7 @@ export async function publishRelease({ api, plan, directory, repository }) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const plan = currentPlan();
   const url = await publishRelease({ api: githubApi(process.env.GITHUB_REPOSITORY, process.env.GITHUB_TOKEN), plan,
-    directory: path.resolve('release-assets'), repository: process.env.GITHUB_REPOSITORY });
+    directory: path.resolve('release-assets'), repository: process.env.GITHUB_REPOSITORY, notes: releaseNotes(plan) });
   console.log(url);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Published [${plan.tag}](${url}) from \`${plan.sha}\`.\n`);
 }
