@@ -35,7 +35,8 @@ export class WorkspaceRuntime {
       LocalFilesRuntime.configure(context);
       const key = '@local\0' + workspaceId + '\0' + directory;
       const cached = WorkspaceRuntime.views.get(key); if (cached) return cached;
-      const files = new LocalWorkspaceFiles(directory), connection = new LinuxWorkspaceConnection();
+      const files = new LocalWorkspaceFiles(directory);
+      const connection = new LinuxWorkspaceConnection();
       const service = new WorkspaceService(connection, directory, files);
       const preference = new LocalSavePreference();
       const controller = new WorkspaceController(service, files, (): boolean => true, preference);
@@ -48,7 +49,8 @@ export class WorkspaceRuntime {
     if (host.removed) throw new Error(localized($r('app.string.workspace_this_connection_was_deleted_select_a_valid_connection')));
     CredentialRuntime.configure(context);
     if (!WorkspaceRuntime.editorPreferences) WorkspaceRuntime.editorPreferences = new RemoteEditorPreferences(context);
-    const hostKey = WorkspaceRuntime.hostKey(host), key = hostKey + '\0' + workspaceId + '\0' + directory;
+    const hostKey = WorkspaceRuntime.hostKey(host);
+    const key = hostKey + '\0' + workspaceId + '\0' + directory;
     WorkspaceRuntime.connections.forEach((value: SshCommandSession, previousKey: string) => {
       if (previousKey.startsWith(host.id + '\0') && previousKey !== hostKey) {
         value.close(); WorkspaceRuntime.connections.delete(previousKey);

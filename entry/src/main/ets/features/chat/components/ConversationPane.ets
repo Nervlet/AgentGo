@@ -333,7 +333,8 @@ export struct ConversationPane {
     const visible = conversationDisplayMessages(this.previewMessages(), this.running() && !this.inForkPreview(), this.task.agentRunId, this.showRecoveryRow());
     this.retainLeadingProcessIds(visible);
     const contentChanged = switched || this.messagesChanged(visible);
-    const tail = visible[visible.length - 1], previousTail = this.displayedMessages[this.displayedMessages.length - 1];
+    const tail = visible[visible.length - 1];
+    const previousTail = this.displayedMessages[this.displayedMessages.length - 1];
     const tailChanged = !!tail && (!previousTail || previousTail.id !== tail.id || !previousTail.matches(tail));
     if (contentChanged) {
       this.displayedMessages = updateChatMessages(switched ? [] : this.displayedMessages, visible);
@@ -965,7 +966,8 @@ export struct ConversationPane {
   }
 
   private anchorIndexAtRow(row: number): number {
-    let low = 0, high = this.anchorRows.length - 1;
+    let low = 0;
+    let high = this.anchorRows.length - 1;
     let active = this.mountedAnchorIndices.length > 0 ? Math.max(0, this.mountedAnchorIndices[0] - 1) : -1;
     while (low <= high) {
       const middle = Math.floor((low + high) / 2);

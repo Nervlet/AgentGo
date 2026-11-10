@@ -1,15 +1,11 @@
 {
-  "files": [
-    "**/*.ets"
-  ],
-  "ignore": [
-    "**/node_modules/**",
-    "**/oh_modules/**",
-    "**/build/**"
-  ],
-  "ruleSet": [
-    "plugin:@performance/recommended"
-  ],
-  "rules": {}
+  "files": ["**/*.ets"],
+  "ignore": ["**/node_modules/**", "**/oh_modules/**", "**/build/**"],
+  "ruleSet": ["plugin:@performance/recommended"],
+  "rules": {
+    "@hw-stylistic/max-len": ["warn", { "code": 160 }],
+    "@hw-stylistic/one-var-declaration-per-line": "warn",
+    "@hw-stylistic/semi-spacing": "warn",
+    "@hw-stylistic/curly": "off"
+  }
 }
-

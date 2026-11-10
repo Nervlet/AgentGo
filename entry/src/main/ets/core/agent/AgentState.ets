@@ -219,7 +219,8 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
     (previous.history?.total !== undefined && incoming.history?.total !== undefined && incoming.history.total < previous.history.total) ||
     (previous.messages.length === 0 && (direction === 'refresh' || direction === 'latest')))
     return incoming;
-  const byId = new Map<string, number>(), byEntry = new Map<string, number>();
+  const byId = new Map<string, number>();
+  const byEntry = new Map<string, number>();
   previous.messages.forEach((message: AgentMessage, index: number): void => {
     byId.set(message.id, index); if (message.piEntryId) byEntry.set(message.piEntryId, index);
   });
@@ -280,7 +281,8 @@ export function mergeAgentHistory(previous: AgentSnapshot, incoming: AgentSnapsh
     });
     candidates.push(...page.slice(cursor));
   }
-  const ids = new Set<string>(), entries = new Set<string>();
+  const ids = new Set<string>();
+  const entries = new Set<string>();
   const messages = candidates.filter((message: AgentMessage): boolean => {
     if (ids.has(message.id) || (message.piEntryId && entries.has(message.piEntryId))) return false;
     ids.add(message.id); if (message.piEntryId) entries.add(message.piEntryId); return true;

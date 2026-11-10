@@ -78,7 +78,9 @@ export class ApplicationSessions {
   private async connect(task: TaskSession): Promise<void> {
     if (isGlobalTask(task)) LocalAgentRuntime.manager().open(task);
     else {
-      const manager = AgentRuntime.manager(), host = this.host(task), current = manager.view(task.id);
+      const manager = AgentRuntime.manager();
+      const host = this.host(task);
+      const current = manager.view(task.id);
       if (!current.connected && !host.credentialId) throw new ApplicationSessionInteractionError(task.id, 'auth');
       if (current.sshState?.requiresInteraction) throw new ApplicationSessionInteractionError(task.id, current.sshState.phase);
       let rejectInteraction: (error: ApplicationSessionInteractionError) => void = (_error: ApplicationSessionInteractionError): void => {};
@@ -185,8 +187,10 @@ export class ApplicationSessions {
       if (direction === 'current') {
         if (!this.view(task).snapshot) throw new Error(localized($r('app.string.application_read_the_latest_history_before_paginating_loaded_records')));
       } else await this.loadHistory(task.id, direction as SessionHistoryDirection, args.entryId);
-      const view = this.view(task), messages = view.snapshot?.messages ?? [];
-      const offset = args.offset ?? 0, limit = args.limit ?? 30;
+      const view = this.view(task);
+      const messages = view.snapshot?.messages ?? [];
+      const offset = args.offset ?? 0;
+      const limit = args.limit ?? 30;
       const result: SessionHistoryResult = { sessionId: task.id, title: task.title, status: view.snapshot?.status ?? task.status,
         connected: view.connected, busy: view.busy, activeRunId: view.snapshot?.activeRunId, pendingOperation: view.pendingOperation,
         capabilities: view.capabilities, history: view.snapshot?.history, queue: view.queue.slice(-50).map((entry: AgentQueuedMessage): AgentQueuedMessage => ({
@@ -204,7 +208,8 @@ export class ApplicationSessions {
     if (name === 'read_session_navigation') {
       const value = await this.navigation(task.id);
       if (args.expectedRevision !== undefined && args.expectedRevision !== value.revision) throw new Error(localized($r('app.string.application_chat_history_changed_read_the_navigation_again')));
-      const offset = args.offset ?? 0, limit = args.limit ?? 100;
+      const offset = args.offset ?? 0;
+      const limit = args.limit ?? 100;
       return JSON.stringify({ sessionId: task.id, revision: value.revision, total: value.total,
         anchors: value.anchors.slice(offset, offset + limit), nextOffset: offset + limit < value.anchors.length ? offset + limit : undefined });
     }

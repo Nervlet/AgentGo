@@ -58,7 +58,9 @@ export class ChatGptOAuth {
     this.publish('starting', localized($r('app.string.agent_preparing_secure_sign_in_444')));
     let callback: ChatGptCallback | undefined;
     try {
-      const state = this.platform.random(), nonce = this.platform.random(), verifier = this.platform.random();
+      const state = this.platform.random();
+      const nonce = this.platform.random();
+      const verifier = this.platform.random();
       const challenge = await this.platform.challenge(verifier); cancellation.check();
       callback = await this.platform.listen(state, cancellation); cancellation.check();
       const registration = prior?.chatgpt;
@@ -119,7 +121,8 @@ export class ChatGptOAuth {
       chatgpt: { clientId: registration.clientId, hostId: registration.hostId, idToken: registration.idToken, subject: registration.subject, scopes, modelIds } });
   }
   async refresh(previous: OAuthCredential): Promise<OAuthCredential> {
-    const old = copyOAuthCredential(previous), cancellation = new OAuthCancellation();
+    const old = copyOAuthCredential(previous);
+    const cancellation = new OAuthCancellation();
     try {
       if (!old.chatgpt || old.chatgpt.hostId !== this.platform.hostId()) throw new Error(localized($r('app.string.agent_chatgpt_authorization_does_not_belong_to_this_device_sign_461')));
       const response = await this.transport.post(CHATGPT_TOKEN_URL, oauthForm({ 'grant_type': 'refresh_token', 'client_id': old.chatgpt.clientId,

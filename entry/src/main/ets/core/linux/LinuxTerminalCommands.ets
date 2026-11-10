@@ -14,7 +14,9 @@ export function terminalResizeCommand(slot: number, columns: number, rows: numbe
   return 'stty cols ' + columns + ' rows ' + rows + ' <' + terminalDevice(slot);
 }
 export function terminalStartCommand(token: string, slot: number, directory: string, columns: number, rows: number): string {
-  const record = terminalRecord(token), tty = terminalDevice(slot), cwd = linuxQuote(linuxDirectory(directory));
+  const record = terminalRecord(token);
+  const tty = terminalDevice(slot);
+  const cwd = linuxQuote(linuxDirectory(directory));
   const geometry = terminalResizeCommand(slot, columns, rows);
   const body = 'exec <' + tty + ' >' + tty + ' 2>&1\n' +
     'cat /proc/$$/stat >' + record + '/birth\nprintf "%s" "$$" >' + record + '/pid\n' +

@@ -51,7 +51,8 @@ export struct AppZoomSurface {
       // Density can change while the physical root rect stays identical: onAreaChange alone misses it.
       // Read the laid-out content rect, not the display/window rect, so keyboard and safe areas stay excluded.
       const size = ui.getComponentUtils().getRectangleById('app-zoom-surface').size;
-      const width = ui.px2vp(size.width), height = ui.px2vp(size.height);
+      const width = ui.px2vp(size.width);
+      const height = ui.px2vp(size.height);
       if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
         this.onViewportChanged(width, height);
       }

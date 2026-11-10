@@ -37,7 +37,8 @@ class DeviceDownloadFile implements DownloadFile {
     if (!uris.length || cancelled()) return false;
     // No remote bytes touch the selected destination until the complete staged file is verified.
     copying();
-    let source: fileIo.File | undefined, destination: fileIo.File | undefined;
+    let source: fileIo.File | undefined;
+    let destination: fileIo.File | undefined;
     try {
       source = await fileIo.open(this.directory + '/content', fileIo.OpenMode.READ_ONLY);
       if (cancelled()) return false;

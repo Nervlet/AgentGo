@@ -92,8 +92,11 @@ export function remoteBridgeCommand(destination: string, base: string, sha256: s
     remoteShellQuote(REMOTE_INSTALLATION_MISSING_SENTINEL) + ' >&2; exit ' + REMOTE_INSTALLATION_MISSING_EXIT_CODE + '; fi');
 }
 export function remoteInstallScript(destination: string, archive: string, stage: string, sha256: string, version: string): string {
-  const qArchive = remoteShellQuote(archive), qStage = remoteShellQuote(stage), qDest = remoteShellQuote(destination);
-  const qLock = remoteShellQuote(destination + '.install-lock'), qPrevious = remoteShellQuote(stage + '.previous');
+  const qArchive = remoteShellQuote(archive);
+  const qStage = remoteShellQuote(stage);
+  const qDest = remoteShellQuote(destination);
+  const qLock = remoteShellQuote(destination + '.install-lock');
+  const qPrevious = remoteShellQuote(stage + '.previous');
   const cleanup = 'rm -rf ' + qStage + '; rmdir ' + qLock + ' 2>/dev/null || true';
   return 'set -eu; umask 077; ' +
     'if ! mkdir ' + qLock + " 2>/dev/null; then echo \"Another client is installing this component. Try again later.\" >&2; exit 75; fi; " +

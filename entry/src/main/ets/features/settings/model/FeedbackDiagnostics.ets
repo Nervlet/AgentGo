@@ -72,8 +72,10 @@ export class FeedbackDiagnosticHistory {
   observe(taskId: string, source: FeedbackSource, message: string, code: string, connected: boolean, now: number = Date.now(), modelId: string = ''): void {
     const key = source + ':' + taskId;
     if (!message) { this.active.delete(key); return; }
-    const category = feedbackErrorCategory(message), publicCode = feedbackErrorCode(message, code);
-    const summary = feedbackErrorSummary(message), signature = category + ':' + summary;
+    const category = feedbackErrorCategory(message);
+    const publicCode = feedbackErrorCode(message, code);
+    const summary = feedbackErrorSummary(message);
+    const signature = category + ':' + summary;
     const current = this.active.get(key);
     if (current?.signature === signature && this.incidents.includes(current)) {
       if (publicCode.includes(' / ') || current.value.code === localized($r('app.string.settings_no_public_error_code_provided_43'))) current.value.code = publicCode;

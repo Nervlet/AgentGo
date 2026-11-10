@@ -98,7 +98,8 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   async beginEditing(): Promise<void> {
     if (!this.editor || !this.view.filePath || this.view.fileLoading || this.view.edit.open || this.branchChanging) return;
     if (!this.canEdit()) { this.view.edit.error = localized($r('app.string.workspace_eight_editors_are_open_finish_editing_another_file')); this.publish(); return; }
-    const path = this.view.filePath, request = ++this.editRequest;
+    const path = this.view.filePath;
+    const request = ++this.editRequest;
     this.fileRequest++; this.view.edit = emptyFileEdit(); this.view.edit.identity = ++WorkspaceController.nextEditorIdentity;
     this.view.edit.open = true; this.view.edit.loading = true; this.publish();
     try {
@@ -125,7 +126,10 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     const edit = this.view.edit;
     if (!this.editor || !edit.open || !edit.revision || edit.loading || edit.saving || edit.blocked || edit.conflict ||
       !edit.standardSaveAccepted || edit.text === edit.original) return;
-    const path = this.view.filePath, text = edit.text, revision = edit.revision, request = ++this.editRequest;
+    const path = this.view.filePath;
+    const text = edit.text;
+    const revision = edit.revision;
+    const request = ++this.editRequest;
     edit.saving = true; edit.error = ''; edit.message = ''; this.editLeave = undefined; edit.discardPending = false; this.publish();
     let failure = '';
     try {
@@ -165,7 +169,8 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   async overwriteRemote(): Promise<void> {
     const edit = this.view.edit;
     if (!this.editor || !edit.open || !edit.conflict || edit.loading || edit.saving || edit.blocked) return;
-    const path = this.view.filePath, request = ++this.editRequest;
+    const path = this.view.filePath;
+    const request = ++this.editRequest;
     this.view.edit.saving = true; this.view.edit.error = ''; this.view.edit.message = ''; this.publish();
     try {
       const remote = await this.editor.read(path);
@@ -192,7 +197,8 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   }
   async checkEditedFile(): Promise<void> {
     if (!this.editor || !this.view.edit.open || this.view.edit.loading || this.view.edit.saving || this.view.edit.blocked) return;
-    const request = ++this.editRequest, path = this.view.filePath;
+    const request = ++this.editRequest;
+    const path = this.view.filePath;
     this.view.edit.saving = true; this.view.edit.error = ''; this.view.edit.message = ''; this.publish();
     try {
       const file = await this.editor.read(path);
@@ -313,7 +319,8 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     if (this.branchRead) return this.branchRead;
     const request = ++this.branchRequest;
     const read = (async (): Promise<void> => {
-      let branch = '', directory = '';
+      let branch = '';
+      let directory = '';
       try { const context = await this.service.context(); branch = context.branch; directory = context.directory; } catch (_) {}
       if (request === this.branchRequest && (this.view.branch !== branch || (directory && this.view.rootPath !== directory))) {
         this.view.branch = branch;

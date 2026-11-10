@@ -66,7 +66,8 @@ export class LocalWorkspaceStore {
     } finally { fileIo.closeSync(file); }
   }
   private async readNow(input: string): Promise<LocalFileDocument> {
-    const path = localWorkspacePath(input), native = this.native(path, true);
+    const path = localWorkspacePath(input);
+    const native = this.native(path, true);
     if (!fileIo.accessSync(native)) return { path, content: '', revision: 'missing', exists: false };
     const bytes = this.bytes(native); let content: string;
     const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
@@ -88,10 +89,12 @@ export class LocalWorkspaceStore {
         const bytes = new Uint8Array(Math.min(stat.size, 65536));
         let offset = 0;
         while (offset < bytes.length) {
-          const chunk = new Uint8Array(bytes.length - offset), count = fileIo.readSync(file.fd, chunk.buffer as ArrayBuffer);
+          const chunk = new Uint8Array(bytes.length - offset);
+          const count = fileIo.readSync(file.fd, chunk.buffer as ArrayBuffer);
           if (!count) break; bytes.set(chunk.subarray(0, count), offset); offset += count;
         }
-        let text = '', binary = bytes.includes(0);
+        let text = '';
+        let binary = bytes.includes(0);
         if (!binary) {
           try { text = util.TextDecoder.create('utf-8', { fatal: true, ignoreBOM: true }).decodeToString(bytes.slice(0, offset), { stream: stat.size > offset }); }
           catch (_) { binary = true; }
@@ -102,7 +105,8 @@ export class LocalWorkspaceStore {
     });
   }
   private listNow(input: string, offset: number = 0, limit: number = 100): LocalDirectory {
-    const path = localWorkspacePath(input), native = this.native(path);
+    const path = localWorkspacePath(input);
+    const native = this.native(path);
     if (!fileIo.lstatSync(native).isDirectory()) throw new Error(localized($r('app.string.workspace_this_path_is_not_a_folder')));
     const entries: LocalFileEntry[] = [];
     fileIo.listFileSync(native).filter((name: string): boolean => !name.startsWith('.agentgo-stage-')).forEach((name: string): void => {
@@ -156,7 +160,8 @@ export class LocalWorkspaceStore {
   }
   mkdir(input: string): Promise<string> {
     return this.serial(async (): Promise<string> => {
-      const path = localWorkspacePath(input), native = this.native(path, true);
+      const path = localWorkspacePath(input);
+      const native = this.native(path, true);
       if (fileIo.accessSync(native)) throw new Error(localized($r('app.string.workspace_a_file_or_folder_with_this_name_already')));
       fileIo.mkdirSync(native); this.changed(); return path;
     });
@@ -164,8 +169,12 @@ export class LocalWorkspaceStore {
   search(input: string, query: string, content: boolean = false): Promise<LocalFileSearch> {
     return this.serial(async (): Promise<LocalFileSearch> => {
       if (!query.trim()) throw new Error(localized($r('app.string.workspace_enter_search_text')));
-      const matches: LocalFileMatch[] = [], queue: string[] = [localWorkspacePath(input)];
-      let scanned = 0, skipped = 0, totalBytes = 0, truncated = false;
+      const matches: LocalFileMatch[] = [];
+      const queue: string[] = [localWorkspacePath(input)];
+      let scanned = 0;
+      let skipped = 0;
+      let totalBytes = 0;
+      let truncated = false;
       while (queue.length && scanned < 1000 && matches.length < 100 && totalBytes < 8 * 1024 * 1024) {
         const directory = queue.shift()!;
         const listing = this.listNow(directory, 0, 1000 - scanned);
@@ -181,7 +190,8 @@ export class LocalWorkspaceStore {
             totalBytes += entry.size;
             if (totalBytes > 8 * 1024 * 1024) { truncated = true; break; }
             try {
-              const doc = await this.readNow(entry.path), lines = doc.content.split('\n');
+              const doc = await this.readNow(entry.path);
+              const lines = doc.content.split('\n');
               for (let i = 0; i < lines.length && matches.length < 100; i++) {
                 const index = lines[i].toLowerCase().indexOf(query.toLowerCase());
                 if (index >= 0) matches.push({ path: entry.path, line: i + 1, text: lines[i].slice(Math.max(0, index - 80), index + 240) });
@@ -201,9 +211,11 @@ export class LocalWorkspaceStore {
       const imported: string[] = []; const parent = this.native(path);
       for (const uri of uris) {
         const name = new fileUri.FileUri(uri).name;
-        let destination = localChild(path, name), suffix = 1;
+        let destination = localChild(path, name);
+        let suffix = 1;
         while (fileIo.listFileSync(parent).includes(destination.slice(destination.lastIndexOf('/') + 1))) destination = localChild(path, '(' + suffix++ + ') ' + name);
-        const source = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY), temp = this.stage(parent);
+        const source = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
+        const temp = this.stage(parent);
         try {
           const stat = fileIo.statSync(source.fd);
           if (!stat.isFile() || stat.size > LOCAL_IMPORT_LIMIT) throw new Error(localized($r('app.string.workspace_1_s_only_regular_files_up_to_50'), name));
@@ -224,9 +236,11 @@ export class LocalWorkspaceStore {
       const parentStat = fileIo.lstatSync(parent);
       if (!parentStat.isDirectory() || parentStat.isSymbolicLink()) throw new Error(localized($r('app.string.workspace_this_path_is_not_a_folder')));
       const base = (name || sourcePath.slice(sourcePath.lastIndexOf('/') + 1)).replace(/[\x00-\x1f/\\]/g, '_').slice(0, 180) || 'attachment';
-      let destination = localChild(path, base), suffix = 1;
+      let destination = localChild(path, base);
+      let suffix = 1;
       while (fileIo.listFileSync(parent).includes(destination.slice(destination.lastIndexOf('/') + 1))) destination = localChild(path, '(' + suffix++ + ') ' + base);
-      const source = fileIo.openSync(sourcePath, fileIo.OpenMode.READ_ONLY), temp = this.stage(parent);
+      const source = fileIo.openSync(sourcePath, fileIo.OpenMode.READ_ONLY);
+      const temp = this.stage(parent);
       try {
         const stat = fileIo.statSync(source.fd);
         if (!stat.isFile() || stat.size > LOCAL_IMPORT_LIMIT) throw new Error(localized($r('app.string.workspace_1_s_only_regular_files_up_to_50'), base));

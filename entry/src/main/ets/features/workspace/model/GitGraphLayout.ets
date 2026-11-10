@@ -11,7 +11,8 @@ export function gitGraphWidth(rows: GitGraphRow[], laneWidth: number = 14, inset
 export interface GitGraphSegment { fromX: number; fromY: number; toX: number; toY: number; controlFromY: number; controlToY: number; }
 // Vertical tangents keep adjacent rows continuous even when their heights differ.
 export function gitGraphEdgeSegment(edge: GitEdge, rowHeight: number, laneWidth: number = 14, inset: number = 14): GitGraphSegment {
-  const fromY = edge.upper ? 0 : rowHeight / 2, toY = edge.upper ? rowHeight / 2 : rowHeight;
+  const fromY = edge.upper ? 0 : rowHeight / 2;
+  const toY = edge.upper ? rowHeight / 2 : rowHeight;
   const bend = (toY - fromY) / 2;
   return { fromX: gitGraphNodeX(edge.from, laneWidth, inset), fromY, toX: gitGraphNodeX(edge.to, laneWidth, inset), toY,
     controlFromY: fromY + bend, controlToY: toY - bend };

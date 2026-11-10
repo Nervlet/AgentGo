@@ -69,7 +69,8 @@ export class DeviceMcpRuntime {
     let value: DeviceMcpSecrets;
     if (targetId === 'local') value = { token: await McpService.manager().savedToken(id, revision), environmentJson: '' };
     else {
-      const service = DeviceMcpRuntime.service(), key = DeviceMcpRuntime.targetKey(targetId);
+      const service = DeviceMcpRuntime.service();
+      const key = DeviceMcpRuntime.targetKey(targetId);
       const result = await service.remote.request(service.host(targetId), 'mcp.readSecrets', { mcpServerId: id, revision });
       value = result.mcpSecrets ?? { token: '', environmentJson: '' };
       try {

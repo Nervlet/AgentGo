@@ -81,7 +81,8 @@ export struct TerminalKeyBar {
 
   private groupWidths(): TerminalKeyGroupWidths {
     const available = Math.max(0, this.paneWidth - ComponentMetrics.spaceXs * 2 - ComponentMetrics.spaceSm);
-    const leftPairs = this.leftPairs(), rightPairs = this.rightPairs();
+    const leftPairs = this.leftPairs();
+    const rightPairs = this.rightPairs();
     const actionWidth = ComponentMetrics.spaceXs + ComponentMetrics.touchSize;
     const rightMaximum = this.pairsWidth(rightPairs) + actionWidth;
     const rightArrows = this.pairsWidth(rightPairs.slice(0, 3)) + actionWidth;

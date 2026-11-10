@@ -30,7 +30,9 @@ export class McpHttp {
       if (server.token) headers['Authorization'] = 'Bearer ' + server.token;
       server.token = '';
       lease = await NetworkProxyRuntime.acquireLocal(); if (!active()) return;
-      let status = 0, started = false, total = 0;
+      let status = 0;
+      let started = false;
+      let total = 0;
       let responseHeaders: Record<string, string> = {};
       const buffered: string[] = []; const base64 = new util.Base64Helper();
       const start = (complete: boolean = false): void => {

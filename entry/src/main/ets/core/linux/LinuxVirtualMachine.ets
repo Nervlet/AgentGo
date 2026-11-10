@@ -146,7 +146,8 @@ export class LinuxVirtualMachine implements LinuxSandboxBackend {
     const result = await this.shell(linuxReadCommand(job, offset, limit + 3));
     if (result.exitCode === 44) return { status: 'interrupted', output: localized($r('app.string.workspace_linux_has_no_record_of_this_command_the')), nextOffset: offset, size: 0 };
     if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_could_not_read_local_command_output')));
-    const first = result.bytes.indexOf(10), second = result.bytes.indexOf(10, first + 1);
+    const first = result.bytes.indexOf(10);
+    const second = result.bytes.indexOf(10, first + 1);
     if (first < 0 || second < 0) throw new Error(localized($r('app.string.workspace_invalid_local_command_state')));
     const decoder = util.TextDecoder.create('utf-8');
     const status = decoder.decodeToString(result.bytes.slice(0, first));

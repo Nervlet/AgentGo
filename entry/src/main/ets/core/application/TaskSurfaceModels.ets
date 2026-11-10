@@ -234,7 +234,8 @@ export function taskSurfaceSemantic(snapshot: TaskSurfaceSnapshot): string {
 }
 export function taskSurfaceUpdated(at: number, now: number = Date.now()): string {
   if (!at) return localized($r('app.string.application_waiting_to_sync'));
-  const date = new Date(at), today = new Date(now);
+  const date = new Date(at);
+  const today = new Date(now);
   const formatter = date.toDateString() === today.toDateString()
     ? new intl.DateTimeFormat(localizationLocale(), { hour: '2-digit', minute: '2-digit' })
     : new intl.DateTimeFormat(localizationLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });

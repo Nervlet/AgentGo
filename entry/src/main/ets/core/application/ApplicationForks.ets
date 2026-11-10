@@ -45,7 +45,8 @@ export class ApplicationForks {
     return this.context.beforeInput(task.id);
   }
   restoreSource(source: TaskSession): TaskSession {
-    const restored = copyTaskSession(source), preview = source.forkDraft;
+    const restored = copyTaskSession(source);
+    const preview = source.forkDraft;
     if (!preview) return restored;
     restored.draft = preview.originalDraft;
     restored.attachments = preview.originalAttachments?.map((file: TaskAttachment) => copyAttachment(file, true));
@@ -57,7 +58,8 @@ export class ApplicationForks {
     return attachmentsFromHistoryImages(images, this.host(source), source.directory, (): string => util.generateRandomUUID());
   }
   async preview(sessionId: string, messageId: string, editing: boolean = false, sourceId: string = ''): Promise<void> {
-    const source = this.task(sessionId), checked = this.input(source, sourceId); if (checked) await checked;
+    const source = this.task(sessionId);
+    const checked = this.input(source, sourceId); if (checked) await checked;
     const view = isGlobalTask(source) ? LocalAgentRuntime.manager().view(source.id) : AgentRuntime.manager().view(source.id);
     let message = source.messages.find((item: ChatMessage) => (item.id === messageId || item.id === 'agent-' + messageId) && item.role === 'user');
     // Tool history can be loaded while another conversation is visible. Its authoritative runtime
@@ -79,20 +81,24 @@ export class ApplicationForks {
       messageId: message.id, sourceLabel: source.title, originalDraft: source.draft,
       originalAttachments: source.attachments?.map((file: TaskAttachment) => copyAttachment(file)) };
     preview.draft = attachmentDraftFromPrompt(message.text, message.images); preview.attachments = this.imageAttachments(message.images, source);
-    const base = this.context.snapshot(), next = this.context.snapshot();
+    const base = this.context.snapshot();
+    const next = this.context.snapshot();
     next.tasks = next.tasks.map((item: TaskSession) => item.id === source.id ? preview : item);
     this.active.add(source.id);
     try { await this.context.commit(base, next); }
     finally { this.active.delete(source.id); }
   }
   async cancelPreview(sessionId: string, sourceId: string = ''): Promise<boolean> {
-    const source = this.task(sessionId), checked = this.input(source, sourceId); if (checked) await checked;
+    const source = this.task(sessionId);
+    const checked = this.input(source, sourceId); if (checked) await checked;
     if (this.busy(source.id)) throw new Error(localized($r('app.string.application_fork_operation_is_in_progress_try_again_later')));
     if (!source.forkDraft) return false;
     const targetId = source.forkDraft.targetTaskId;
     const target = targetId ? this.context.snapshot().tasks.find((item: TaskSession) => item.id === targetId) : undefined;
-    const keepTarget = !!target && AgentRuntime.manager().isEnabled(target.id), restored = this.restoreSource(source);
-    const base = this.context.snapshot(), next = this.context.snapshot();
+    const keepTarget = !!target && AgentRuntime.manager().isEnabled(target.id);
+    const restored = this.restoreSource(source);
+    const base = this.context.snapshot();
+    const next = this.context.snapshot();
     next.tasks = next.tasks.filter((item: TaskSession) => keepTarget || item.id !== targetId).map((item: TaskSession) => {
       if (item.id === source.id) return restored;
       if (keepTarget && item.id === targetId) { const pending = copyTaskSession(item); pending.status = 'waiting'; return pending; }
@@ -107,7 +113,8 @@ export class ApplicationForks {
     return keepTarget;
   }
   async sendEdited(sessionId: string): Promise<void> {
-    const task = this.task(sessionId), checked = this.input(task); if (checked) await checked;
+    const task = this.task(sessionId);
+    const checked = this.input(task); if (checked) await checked;
     const entryId = task.forkDraft?.entryId;
     if (!entryId || !task.forkDraft?.editing || this.busy(task.id)) throw new Error(localized($r('app.string.application_edit_draft_changed_reopen_it_and_retry')));
     this.active.add(task.id);
@@ -121,14 +128,17 @@ export class ApplicationForks {
   async markContextReady(sessionId: string): Promise<void> {
     const task = this.task(sessionId); if (!task.forkOrigin || task.forkOrigin.contextReady) return;
     const ready = copyTaskSession(task); ready.forkOrigin!.contextReady = true;
-    const base = this.context.snapshot(), next = this.context.snapshot();
+    const base = this.context.snapshot();
+    const next = this.context.snapshot();
     next.tasks = next.tasks.map((item: TaskSession) => item.id === task.id ? ready : item);
     await this.context.commit(base, next);
   }
   async prepareTarget(sessionId: string): Promise<void> {
-    const target = this.task(sessionId), origin = target.forkOrigin;
+    const target = this.task(sessionId);
+    const origin = target.forkOrigin;
     if (!origin || origin.contextReady) return;
-    const manager = AgentRuntime.manager(), host = this.host(target);
+    const manager = AgentRuntime.manager();
+    const host = this.host(target);
     if (!manager.isEnabled(target.id)) {
       const source = this.task(origin.sourceTaskId);
       await manager.connect(source, host);
@@ -137,20 +147,25 @@ export class ApplicationForks {
     await this.markContextReady(target.id);
   }
   async publishTarget(sourceId: string, targetId: string): Promise<void> {
-    const source = this.task(sourceId), target = this.task(targetId);
+    const source = this.task(sourceId);
+    const target = this.task(targetId);
     if (!source.forkDraft) throw new Error(localized($r('app.string.application_fork_draft_changed_reopen_it_and_retry')));
-    const restored = this.restoreSource(source), branch = copyTaskSession(target);
+    const restored = this.restoreSource(source);
+    const branch = copyTaskSession(target);
     if (branch.forkOrigin?.contextReady !== true) branch.status = 'waiting';
-    const base = this.context.snapshot(), next = this.context.snapshot();
+    const base = this.context.snapshot();
+    const next = this.context.snapshot();
     next.tasks = [branch].concat(next.tasks.filter((item: TaskSession) => item.id !== targetId).map((item: TaskSession) => item.id === sourceId ? restored : item));
     await this.context.commit(base, next); this.context.selectSession?.(targetId);
     if (branch.forkOrigin?.contextReady === true) AgentRuntime.manager().acknowledgeForkDraft(targetId);
   }
   async sendFork(sessionId: string): Promise<void> {
-    const source = this.task(sessionId), checked = this.input(source); if (checked) await checked;
+    const source = this.task(sessionId);
+    const checked = this.input(source); if (checked) await checked;
     const preview = source.forkDraft;
     if (!preview || preview.editing || isGlobalTask(source) || this.busy(source.id)) throw new Error(localized($r('app.string.application_fork_draft_changed_reopen_it_and_retry')));
-    const state = this.context.snapshot(), host = this.host(source);
+    const state = this.context.snapshot();
+    const host = this.host(source);
     const project = state.projects.find((item: ProjectProfile) => item.id === source.projectId);
     const location = project?.locations.find((item: ProjectLocation) => item.id === source.locationId && !item.retired);
     if (!project || !location || location.hostId !== source.hostId || location.directory !== source.directory) throw new Error(localized($r('app.string.application_project_execution_location_changed_reopen_it_and_retry')));
@@ -160,7 +175,8 @@ export class ApplicationForks {
     target.forkOrigin = target.forkOrigin ?? { sourceTaskId: source.id, messageId: preview.messageId, contextReady: false };
     let published = false; this.active.add(source.id); this.active.add(target.id);
     try {
-      const base = this.context.snapshot(), next = this.context.snapshot();
+      const base = this.context.snapshot();
+      const next = this.context.snapshot();
       next.tasks = [target].concat(next.tasks.filter((item: TaskSession) => item.id !== target.id).map((item: TaskSession) => {
         if (item.id !== source.id || !item.forkDraft) return item;
         const retained = copyTaskSession(item); retained.forkDraft!.targetTaskId = target.id; return retained;
@@ -176,7 +192,8 @@ export class ApplicationForks {
         if (AgentRuntime.manager().isEnabled(target.id)) {
           try { await this.publishTarget(source.id, target.id); } catch (_) {}
         } else {
-          const base = this.context.snapshot(), next = this.context.snapshot();
+          const base = this.context.snapshot();
+          const next = this.context.snapshot();
           next.tasks = next.tasks.filter((item: TaskSession) => item.id !== target.id).map((item: TaskSession) => {
             if (item.id !== source.id || !item.forkDraft) return item;
             const retained = copyTaskSession(item); retained.forkDraft!.targetTaskId = undefined; return retained;

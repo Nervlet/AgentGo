@@ -45,10 +45,13 @@ export function fileLanguage(path: string): string {
   return ext;
 }
 export function parseStatus(raw: string): GitChange[] {
-  const records = raw.split('\0'), changes: GitChange[] = [];
+  const records = raw.split('\0');
+  const changes: GitChange[] = [];
   for (let i = 0; i < records.length; i++) {
     const record = records[i]; if (record.length < 4) continue;
-    const x = record[0], y = record[1], path = record.slice(3);
+    const x = record[0];
+    const y = record[1];
+    const path = record.slice(3);
     const previousPath = x === 'R' || x === 'C' || y === 'R' || y === 'C' ? records[++i] || '' : '';
     if (x === '?' && y === '?') changes.push({ id: 'untracked:' + path, path, previousPath, status: '?', scope: 'untracked' });
     else if (x === 'U' || y === 'U' || record.slice(0, 2) === 'AA' || record.slice(0, 2) === 'DD') {
@@ -61,7 +64,8 @@ export function parseStatus(raw: string): GitChange[] {
   return changes;
 }
 export function parseCommitFiles(raw: string): GitChange[] {
-  const records = raw.split('\0'), changes: GitChange[] = [];
+  const records = raw.split('\0');
+  const changes: GitChange[] = [];
   for (let i = 0; i < records.length;) {
     const status = records[i++].replace(/^\n+/, ''); if (!status) continue;
     const first = records[i++] || '';
@@ -72,7 +76,8 @@ export function parseCommitFiles(raw: string): GitChange[] {
   return changes;
 }
 export function parseLog(raw: string): GitCommit[] {
-  const records = raw.split('\0'), commits: GitCommit[] = [];
+  const records = raw.split('\0');
+  const commits: GitCommit[] = [];
   for (let i = 0; i + 5 < records.length; i += 6) {
     const hash = records[i].trim(); if (!/^[a-f0-9]{40,64}$/.test(hash)) continue;
     commits.push({ hash, parents: records[i + 1].split(' ').filter((p: string) => p.length > 0),
@@ -128,7 +133,9 @@ export function buildGitGraph(commits: GitCommit[]): GitGraphRow[] {
   return rows;
 }
 export function parseDiff(text: string): DiffLine[] {
-  let oldLine = 0, newLine = 0, inHunk = false;
+  let oldLine = 0;
+  let newLine = 0;
+  let inHunk = false;
   return text.split('\n').map((line: string): DiffLine => {
     const hunk = /^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@/.exec(line);
     if (hunk) { oldLine = Number(hunk[1]); newLine = Number(hunk[2]); inHunk = true; return { text: line, kind: 'hunk', oldLine: '', newLine: '' }; }
@@ -150,13 +157,15 @@ function diffLine(kind: string, text: string, oldLine: number, newLine: number):
 }
 /** Line diff between the remote text and the local draft, bounded for phone-sized files. */
 export function lineDiff(remote: string, draft: string): DiffLine[] {
-  const before = remote.split('\n'), after = draft.split('\n');
+  const before = remote.split('\n');
+  const after = draft.split('\n');
   let prefix = 0;
   while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) prefix++;
   let suffix = 0;
   while (suffix < before.length - prefix && suffix < after.length - prefix &&
     before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++;
-  const removed = before.slice(prefix, before.length - suffix), added = after.slice(prefix, after.length - suffix);
+  const removed = before.slice(prefix, before.length - suffix);
+  const added = after.slice(prefix, after.length - suffix);
   const middle: DiffLine[] = [];
   if (removed.length * added.length <= DIFF_CELL_LIMIT) {
     const columns = added.length + 1;
@@ -167,7 +176,8 @@ export function lineDiff(remote: string, draft: string): DiffLine[] {
           Math.max(table[(i + 1) * columns + j], table[i * columns + j + 1]);
       }
     }
-    let i = 0, j = 0;
+    let i = 0;
+    let j = 0;
     while (i < removed.length && j < added.length) {
       if (removed[i] === added[j]) { middle.push(diffLine('context', removed[i], prefix + i + 1, prefix + j + 1)); i++; j++; }
       else if (table[(i + 1) * columns + j] >= table[i * columns + j + 1]) { middle.push(diffLine('delete', removed[i], prefix + i + 1, 0)); i++; }

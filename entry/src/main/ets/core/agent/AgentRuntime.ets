@@ -545,7 +545,8 @@ export class AgentRuntime {
     const cursor = direction === 'before' ? session.snapshot.history?.before : direction === 'after' ? session.snapshot.history?.after : undefined;
     if (direction === 'around' && (!entryId || !/^[A-Za-z0-9_-]{1,100}$/.test(entryId))) throw new Error(localized($r('app.string.agent_invalid_conversation_position_168')));
     if (direction !== 'latest' && direction !== 'around' && !cursor) return;
-    const generation = session.generation, rpc = session.rpc;
+    const generation = session.generation;
+    const rpc = session.rpc;
     session.restoring = true; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
     try {
       const params: AgentParams = { sessionId: taskId, before: direction === 'before' ? cursor : undefined,
@@ -568,12 +569,18 @@ export class AgentRuntime {
     }
   }
   async readNavigation(taskId: string): Promise<AgentNavigation> {
-    const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
+    const session = this.session(taskId);
+    const rpc = session.rpc;
+    const generation = session.generation;
     if (!session.connected || !rpc) throw new Error(localized($r('app.string.agent_connect_to_the_session_first_166')));
     // Native history can grow between directory pages. Restart a changed revision without mixing its entries.
     for (let attempt = 0; attempt < 3; attempt++) {
-      const entries: AgentNavigationEntry[] = [], ids = new Set<string>();
-      let revision: string = '', total = -1, offset = 0, lastIndex = -1;
+      const entries: AgentNavigationEntry[] = [];
+      const ids = new Set<string>();
+      let revision: string = '';
+      let total = -1;
+      let offset = 0;
+      let lastIndex = -1;
       try {
         while (true) {
           const result: AgentResult = await rpc.request('session.navigation', { sessionId: taskId, offset, limit: 400, revision: revision || undefined });
@@ -598,7 +605,9 @@ export class AgentRuntime {
     throw new Error(localized($r('app.string.agent_the_session_is_changing_try_again_later_174')));
   }
   async readDetail(taskId: string, detailRef: string, field: string, offset: number): Promise<AgentDetail> {
-    const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
+    const session = this.session(taskId);
+    const rpc = session.rpc;
+    const generation = session.generation;
     if (!session.connected || !rpc) throw new Error(localized($r('app.string.agent_connect_to_the_session_first_166')));
     const result = await rpc.request('session.detail', { sessionId: taskId, detailRef, field, offset });
     if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_the_session_connection_changed_try_again_169')));
@@ -610,7 +619,9 @@ export class AgentRuntime {
     return result.detail;
   }
   async readChanges(taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> {
-    const session = this.session(taskId), rpc = session.rpc, generation = session.generation;
+    const session = this.session(taskId);
+    const rpc = session.rpc;
+    const generation = session.generation;
     if (!session.connected || !rpc) throw new Error(localized($r('app.string.agent_connect_to_the_session_first_166')));
     const files: AgentFileChange[] = [];
     let selected = turnId;
@@ -941,7 +952,8 @@ export class AgentRuntime {
     if (method === 'workspace.configure' && (record.pending || record.control || record.fork))
       throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_wait_for_the_current_task_to_finish_218')));
-    const generation = session.generation, rpc = session.rpc!;
+    const generation = session.generation;
+    const rpc = session.rpc!;
     session.busy = true; this.publish(session);
     try {
       params.sessionId = taskId;

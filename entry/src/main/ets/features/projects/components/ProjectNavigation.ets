@@ -97,7 +97,8 @@ export struct ProjectNavigation {
     this.appLanguageRevision;
     const at = task.lastMessageAt ?? task.agentRunStartedAt ?? 0;
     if (!at) return '';
-    const date = new Date(at), now = new Date();
+    const date = new Date(at);
+    const now = new Date();
     const day = (value: Date): number => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
     const days = Math.round((day(now) - day(date)) / 86400000);
     if (days <= 0) return date.getHours().toString().padStart(2, '0') + ':' + date.getMinutes().toString().padStart(2, '0');

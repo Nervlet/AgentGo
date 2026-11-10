@@ -7,7 +7,9 @@ export type LocalImageReader = (offset: number) => Promise<AgentDetail>;
 
 /** Decode at thumbnail size, keeping original pixels in Pi rather than the chat snapshot. */
 export async function localImagePreview(detailRef: string, read: LocalImageReader): Promise<AgentDetail> {
-  let data = '', offset = 0, mimeType = '';
+  let data = '';
+  let offset = 0;
+  let mimeType = '';
   while (true) {
     const page = await read(offset);
     if (page.detailRef !== detailRef || page.field !== 'output' || page.nextOffset !== offset + page.text.length ||

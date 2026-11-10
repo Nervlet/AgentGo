@@ -169,7 +169,8 @@ export class ApplicationWorkspace {
     this.terminal(terminalId); await this.closeTool(terminalId);
   }
   async closeTool(toolId: string): Promise<void> {
-    this.ready(); const base = this.context.snapshot(), next = this.context.snapshot();
+    this.ready(); const base = this.context.snapshot();
+    const next = this.context.snapshot();
     const workspace = base.workspaces.find((item: ProjectWorkspace) => item.tabs.some((tab: ToolSession) => tab.id === toolId));
     if (!workspace) throw new Error(localized($r('app.string.application_workspace_tab_no_longer_exists')));
     const terminal = workspace.tabs.find((tab: ToolSession) => tab.id === toolId)?.kind === 'terminal';
@@ -202,12 +203,14 @@ export class ApplicationWorkspace {
     this.ready(); this.forward(id); PortForwardRuntime.manager().stop(id); return this.forwardResult(this.forward(id));
   }
   async branches(sessionId: string): Promise<GitBranchChoices> {
-    const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
+    const task = this.task(sessionId);
+    const host = this.workspaceHost(task.hostId);
     if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
     return this.context.workspace(task, host).controller.branches();
   }
   async switchBranch(sessionId: string, ref: string, currentRef: string, head: string): Promise<void> {
-    const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
+    const task = this.task(sessionId);
+    const host = this.workspaceHost(task.hostId);
     this.context.beforeInput(sessionId);
     if (task.workspace || task.archived || !isTaskDraft(task) || task.forkDraft || task.attachments?.some((item) => item.status === 'uploading'))
       throw new Error(localized($r('app.string.application_this_chat_cannot_switch_branches_right_now')));
@@ -217,7 +220,8 @@ export class ApplicationWorkspace {
     finally { this.changingWorkspaces.delete(key); }
   }
   private files(sessionId: string): ApplicationWorkspaceFilesPort {
-    const task = this.task(sessionId), host = this.workspaceHost(task.hostId);
+    const task = this.task(sessionId);
+    const host = this.workspaceHost(task.hostId);
     if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
     return this.context.files(task, host);
   }
@@ -235,7 +239,8 @@ export class ApplicationWorkspace {
     if (requiresInteraction(current)) throw new ApplicationWorkspaceInteractionError(sessionId, current.phase);
     let rejectInteraction: (error: ApplicationWorkspaceInteractionError) => void = (_error: ApplicationWorkspaceInteractionError): void => {};
     const interaction = new Promise<T>((_resolve, reject) => { rejectInteraction = reject; });
-    let started = false, cancelled = false;
+    let started = false;
+    let cancelled = false;
     const unsubscribe = port.subscribe(editable, (state: SshConnectionState): void => {
       if (!requiresInteraction(state)) return;
       rejectInteraction(new ApplicationWorkspaceInteractionError(sessionId, state.phase));
@@ -273,7 +278,8 @@ export class ApplicationWorkspace {
   async gitHistory(sessionId: string, limit: number = 80, ref: string = '', offset: number = 0, expectedRevision?: string): Promise<string> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 400 || !Number.isInteger(offset) || offset < 0) throw new Error(localized($r('app.string.application_invalid_git_history_range')));
     if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error(localized($r('app.string.application_invalid_branch')));
-    const port = this.files(sessionId), result = await this.readFiles(sessionId, port, false, () => port.history(limit, ref, offset));
+    const port = this.files(sessionId);
+    const result = await this.readFiles(sessionId, port, false, () => port.history(limit, ref, offset));
     if (expectedRevision !== undefined && (JSON.parse(result) as WorkspaceHistorySnapshot).snapshot !== expectedRevision)
       throw new Error(localized($r('app.string.application_git_history_changed_read_again_from_the_first_page')));
     return result;
@@ -331,7 +337,9 @@ export class ApplicationWorkspace {
     if (['read_terminal', 'write_terminal', 'reconnect_terminal', 'disconnect_terminal'].includes(name)) {
       const location = this.terminal(args.terminalId);
       if (name === 'read_terminal') {
-        const output = TerminalRuntime.read(location.terminal.id, this.workspaceHost(location.workspace.hostId, false)), offset = args.offset ?? 0, limit = args.limit ?? 16000;
+        const output = TerminalRuntime.read(location.terminal.id, this.workspaceHost(location.workspace.hostId, false));
+        const offset = args.offset ?? 0;
+        const limit = args.limit ?? 16000;
         return JSON.stringify({ terminal: this.terminalResult(location), output: output.slice(offset, offset + limit),
           nextOffset: offset + limit < output.length ? offset + limit : undefined, total: output.length });
       }

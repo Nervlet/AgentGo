@@ -139,7 +139,8 @@ export struct ComposerContextPicker {
   private async selectBranch(branch: GitBranchChoice): Promise<void> {
     if (!this.selectionEnabled || this.loading || this.switching || this.changing) return;
     if (branch.ref === this.choices.currentRef) { this.close(); return; }
-    const taskId = this.taskId, request = ++this.request;
+    const taskId = this.taskId;
+    const request = ++this.request;
     this.switching = true; this.error = '';
     try {
       await this.onBranch(taskId, branch.ref, this.choices.currentRef, this.choices.head);

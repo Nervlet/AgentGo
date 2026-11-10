@@ -47,7 +47,8 @@ export class FeedbackRuntime {
   static sentKeys(): string[] { return FeedbackRuntime.receipts?.keys() ?? []; }
   static connectionKey(taskId: string, source: FeedbackSource, message: string): string {
     if (!message) return '';
-    const key = source + ':' + taskId, signature = feedbackErrorSummary(message);
+    const key = source + ':' + taskId;
+    const signature = feedbackErrorSummary(message);
     let current = FeedbackRuntime.connections.get(key);
     if (!current || current.signature !== signature) {
       current = { signature, id: taskId + ':connection:' + Date.now() + ':' + (++FeedbackRuntime.connectionSequence) };

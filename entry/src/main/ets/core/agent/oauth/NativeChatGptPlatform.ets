@@ -44,7 +44,8 @@ export class NativeChatGptPlatform implements ChatGptPlatform {
       if (!Array.isArray(keys.keys) || keys.keys.length > 50) throw new Error('invalid');
       const matches = keys.keys.filter((key: OpenAIJwk) => key.kid === header.kid && key.kty === 'RSA' && (!key.alg || key.alg === 'RS256') && (!key.use || key.use === 'sig'));
       if (matches.length !== 1) throw new Error('invalid');
-      const n = decode(matches[0].n), e = decode(matches[0].e);
+      const n = decode(matches[0].n);
+      const e = decode(matches[0].e);
       const spki = rsaSpki(n, e);
       const pair = await cryptoFramework.createAsyKeyGenerator('RSA' + n.length * 8).convertKey({ data: spki }, null);
       const verify = cryptoFramework.createVerify('RSA' + n.length * 8 + '|PKCS1|SHA256'); await verify.init(pair.pubKey);
@@ -58,7 +59,8 @@ export class NativeChatGptPlatform implements ChatGptPlatform {
     cancellation.check();
     const server = socket.constructTCPSocketServerInstance();
     const clients: Set<socket.TCPSocketConnection> = new Set<socket.TCPSocketConnection>();
-    let timer = -1, settled = false;
+    let timer = -1;
+    let settled = false;
     let resolveCallback: (value: string) => void = (): void => {};
     let rejectCallback: (error: Error) => void = (): void => {};
     const result = new Promise<string>((resolve, reject) => { resolveCallback = resolve; rejectCallback = reject; });
@@ -76,7 +78,8 @@ export class NativeChatGptPlatform implements ChatGptPlatform {
       const redirectUri = 'http://127.0.0.1:' + address.port + '/auth/callback';
       server.on('connect', (client: socket.TCPSocketConnection) => {
         if (clients.size >= 4 || settled) { client.close().catch(() => {}); return; }
-        clients.add(client); let text = '', handling = false;
+        clients.add(client); let text = '';
+        let handling = false;
         const timeout = setTimeout(() => { clients.delete(client); client.close().catch(() => {}); }, 10000);
         client.on('close', () => { clearTimeout(timeout); clients.delete(client); });
         client.on('error', () => { clearTimeout(timeout); clients.delete(client); });

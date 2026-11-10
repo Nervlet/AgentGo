@@ -106,7 +106,8 @@ export class SshCommandSession implements SshCommandRunner {
     let newline = this.buffer.indexOf('\n');
     while (newline >= 0) {
       const line = this.buffer.slice(0, newline).trim(); this.buffer = this.buffer.slice(newline + 1);
-      const separator = line.indexOf(' '), id = Number(line.slice(0, separator));
+      const separator = line.indexOf(' ');
+      const id = Number(line.slice(0, separator));
       const pending = separator > 0 ? this.pending.get(id) : undefined;
       if (pending) {
         try {
@@ -114,7 +115,8 @@ export class SshCommandSession implements SshCommandRunner {
           const statusAt = decoded.lastIndexOf('\0', decoded.length - 2);
           const status = decoded.slice(statusAt + 1, -1);
           if (!decoded.endsWith('\0') || statusAt < 0 || !/^\d+$/.test(status)) throw new Error(localized($r('app.string.workspace_incomplete_remote_response')));
-          const output = decoded.slice(0, statusAt), exitCode = Number(status);
+          const output = decoded.slice(0, statusAt);
+          const exitCode = Number(status);
           clearTimeout(pending.timer); this.pending.delete(id);
           pending.resolve({ stdout: exitCode === 0 ? output : '', stderr: exitCode === 0 ? '' : output, exitCode });
         } catch (_) { this.invalidate(localized($r('app.string.workspace_invalid_remote_data_format_reload'))); return; }

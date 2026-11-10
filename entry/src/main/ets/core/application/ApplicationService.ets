@@ -163,7 +163,8 @@ export class ApplicationService {
           tools: m.content?.filter(b => b.type === 'toolCall').map((b: AgentContentBlock): ToolSummary => ({ name: b.toolName, status: b.status, output: b.output?.slice(-2000) })) })) });
     }
     if (name === 'list_models') {
-      const offset = args.offset ?? 0, limit = args.limit ?? 30;
+      const offset = args.offset ?? 0;
+      const limit = args.limit ?? 30;
       const query = (args.query ?? '').toLowerCase();
       return JSON.stringify((await AgentAccountRuntime.store().list()).filter((a: AgentAccountInfo) => !args.accountId || a.id === args.accountId).map((a: AgentAccountInfo): AccountSummary => {
         const models = agentAccountModels(a).filter((m: AgentProviderModel) => !query || (m.id + ' ' + m.name).toLowerCase().includes(query));

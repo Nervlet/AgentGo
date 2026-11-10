@@ -155,7 +155,8 @@ export class WorkspaceService implements RemoteDirectorySource {
   }
   async file(path: string): Promise<RemoteFile> {
     if (this.files) return this.files.file(path);
-    const raw = await this.read(fileCommand(this.directory, path)), split = raw.indexOf('\0');
+    const raw = await this.read(fileCommand(this.directory, path));
+    const split = raw.indexOf('\0');
     const size = Number(raw.slice(0, split));
     const bytes = new util.Base64Helper().decodeSync(raw.slice(split + 1).replace(/\s/g, ''));
     let controls = 0;
@@ -187,10 +188,13 @@ export class WorkspaceService implements RemoteDirectorySource {
     return { directory: this.files ? this.directory : fields[0], repositoryRoot: fields[1], branch: fields[2].trim() };
   }
   async status(scope?: DiffScope): Promise<GitStatus> {
-    const raw = await this.read(statusCommand(this.gitDirectory, scope)), first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
+    const raw = await this.read(statusCommand(this.gitDirectory, scope));
+    const first = raw.indexOf('\0');
+    const second = raw.indexOf('\0', first + 1);
     let changes: GitChange[];
     if (scope === 'uncommitted') {
-      const fields = raw.slice(second + 1).split('\0'), boundary = fields.indexOf('');
+      const fields = raw.slice(second + 1).split('\0');
+      const boundary = fields.indexOf('');
       changes = parseCommitFiles(fields.slice(0, boundary).join('\0')).map((change: GitChange): GitChange =>
         ({ id: 'uncommitted:' + change.path, path: change.path, previousPath: change.previousPath, status: change.status, scope: 'uncommitted' }));
       fields.slice(boundary + 1).filter((path: string): boolean => !!path).forEach((path: string): void => {
@@ -213,8 +217,10 @@ export class WorkspaceService implements RemoteDirectorySource {
     const count = Math.max(1, Math.min(400, Math.floor(limit)));
     for (let attempt = 0; attempt < 2; attempt++) {
       const raw = await this.read(historyCommand(this.gitDirectory, count, ref, offset));
-      const first = raw.indexOf('\0'), second = raw.indexOf('\0', first + 1);
-      const third = raw.indexOf('\0', second + 1), last = raw.lastIndexOf('\0');
+      const first = raw.indexOf('\0');
+      const second = raw.indexOf('\0', first + 1);
+      const third = raw.indexOf('\0', second + 1);
+      const last = raw.lastIndexOf('\0');
       if (first < 0 || second < 0 || third < 0 || last <= third) throw new Error(localized($r('app.string.workspace_git_history_is_incomplete_try_again')));
       const snapshot = raw.slice(second + 1, third);
       // A checkout, fetch or rebase during this read must not publish a mixed page.

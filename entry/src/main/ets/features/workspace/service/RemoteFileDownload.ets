@@ -56,7 +56,8 @@ export class RemoteFileDownload {
   private factory: DownloadFactory;
   constructor(host: HostProfile, files: DownloadFiles, factory: DownloadFactory) { this.host = host; this.files = files; this.factory = factory; }
   snapshot(): DownloadView {
-    const v = this.value, c = v.connection;
+    const v = this.value;
+    const c = v.connection;
     return { phase: v.phase, name: v.name, message: v.message, transferred: v.transferred, total: v.total, busy: v.busy,
       connection: { phase: c.phase, message: c.message, fingerprint: c.fingerprint, previousFingerprint: c.previousFingerprint, keyType: c.keyType,
         generation: c.generation, requiresInteraction: c.requiresInteraction, credentialId: c.credentialId, credentialKind: c.credentialKind,

@@ -200,9 +200,11 @@ export interface NavigationTickRange { start: number; end: number; }
 
 /** Inclusive viewport bounds; a dense rail groups turns without inventing visible turns. */
 export function navigationTickRange(count: number, tickCount: number, first: number, last: number): NavigationTickRange {
-  const size = normalizedCount(count), slots = normalizedCount(tickCount);
+  const size = normalizedCount(count);
+  const slots = normalizedCount(tickCount);
   if (size === 0 || slots === 0 || !Number.isFinite(first) || !Number.isFinite(last)) return { start: -1, end: -1 };
-  const start = Math.max(0, Math.floor(first)), end = Math.min(size - 1, Math.floor(last));
+  const start = Math.max(0, Math.floor(first));
+  const end = Math.min(size - 1, Math.floor(last));
   if (end < start) return { start: -1, end: -1 };
   return { start: Math.round(start / Math.max(1, size - 1) * (slots - 1)),
     end: Math.round(end / Math.max(1, size - 1) * (slots - 1)) };

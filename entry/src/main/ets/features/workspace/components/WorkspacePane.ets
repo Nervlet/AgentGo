@@ -170,7 +170,8 @@ export struct WorkspacePane {
     if (action === 'export' && this.handle?.controller.hasFileEdits()) { this.localError = this.localized($r('app.string.workspace_save_or_discard_the_draft_before_exporting_the')); return; }
     this.localBusy = true; this.localError = '';
     try {
-      const store = LocalFilesRuntime.store(), directory = this.directory + (this.view.path ? '/' + this.view.path : '');
+      const store = LocalFilesRuntime.store();
+      const directory = this.directory + (this.view.path ? '/' + this.view.path : '');
       if (action === 'import') await store.importFiles(directory);
       else if (action === 'export') await store.exportFile(this.directory + '/' + this.view.filePath);
       else {

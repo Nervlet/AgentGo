@@ -256,7 +256,8 @@ export class LocalAgentRuntime {
     try { return await pending; } finally { clearTimeout(job.timer); if (this.access.get(taskId) === job) this.access.delete(taskId); }
   }
   private async handleAccess(packet: LocalAgentPacket, session: LocalSession, job: LocalSessionAccess): Promise<void> {
-    const taskId = session.record.taskId, runId = job.runId;
+    const taskId = session.record.taskId;
+    const runId = job.runId;
     try {
       if (packet.kind === 'session.result') {
         if (packet.error) throw new Error(packet.result || localized($r('app.string.agent_could_not_load_session_376')));
@@ -294,7 +295,8 @@ export class LocalAgentRuntime {
   }
   async readNavigation(taskId: string): Promise<AgentNavigation> {
     const session = this.session(taskId); await this.load(session);
-    const anchors: AgentNavigationEntry[] = []; let offset = 0, revision = '';
+    const anchors: AgentNavigationEntry[] = []; let offset = 0;
+    let revision = '';
     while (true) {
       const value = await this.accessSession(session, undefined, undefined, { navigation: true, offset, cursor: revision || undefined });
       const page = value.navigation;

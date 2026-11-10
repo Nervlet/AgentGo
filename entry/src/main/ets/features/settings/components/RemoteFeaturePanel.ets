@@ -50,7 +50,8 @@ export struct RemoteFeaturePanel {
   aboutToAppear(): void {
     this.active = true;
     this.stopWatching = PluginService.subscribe((snapshot): void => {
-      const target = snapshot.targetId, state = snapshot.curated;
+      const target = snapshot.targetId;
+      const state = snapshot.curated;
       if (this.active && target === this.targetId && state) {
         this.states = this.states.filter((value: CuratedPluginState): boolean => value.id !== state.id).concat([state]);
         this.readFailures = this.readFailures.filter((value: PluginReadFailure): boolean => value.id !== state.id);

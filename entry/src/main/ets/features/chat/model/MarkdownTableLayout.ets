@@ -13,7 +13,8 @@ export function markdownTableColumns(rows: MarkdownRow[]): MarkdownTableColumn[]
   const count = rows.reduce((value: number, row: MarkdownRow): number => Math.max(value, row.cells.length), 0);
   const columns: MarkdownTableColumn[] = [];
   for (let index = 0; index < count; index++) {
-    let natural = 0, word = 0;
+    let natural = 0;
+    let word = 0;
     for (const row of rows) {
       const text = row.cells[index]?.runs.map(run => run.text).join('') ?? '';
       // Cap the sample: huge cells must not make a small layout operation expensive.

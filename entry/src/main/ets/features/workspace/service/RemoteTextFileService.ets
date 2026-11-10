@@ -53,7 +53,9 @@ export class RemoteTextFileService implements WorkspaceEditor {
       const result = await channel.done;
       if (epoch !== this.epoch) throw new Error(localized($r('app.string.workspace_file_editing_cancelled_verify_the_remote_file')));
       if (result.exitCode !== 0) throw new Error(localized($r('app.string.workspace_sftp_operation_not_confirmed_verify_the_remote_file')));
-      const split = result.stdout.indexOf('\n'), hash = result.stdout.slice(0, split), encoded = result.stdout.slice(split + 1);
+      const split = result.stdout.indexOf('\n');
+      const hash = result.stdout.slice(0, split);
+      const encoded = result.stdout.slice(split + 1);
       if (split !== 64 || !/^[0-9a-f]{64}$/.test(hash) || encoded.length > 87384 ||
         !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error(localized($r('app.string.workspace_invalid_sftp_editing_response_verify_the_remote_file')));
       const content = new util.Base64Helper().decodeSync(encoded);

@@ -57,7 +57,8 @@ export struct ModelPickerCard {
   private modelRowHeight(model: AgentProviderModel): number {
     this.appLanguageRevision;
     const scale = this.appearance.fontSize / 14;
-    const label = modelDisplayName(model.name), key = this.appearance.fontSize + ':' + label;
+    const label = modelDisplayName(model.name);
+    const key = this.appearance.fontSize + ':' + label;
     let width = this.labelWidths.get(key);
     if (width === undefined) {
       const context = this.getUIContext();
