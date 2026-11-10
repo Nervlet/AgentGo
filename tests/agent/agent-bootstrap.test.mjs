@@ -39,10 +39,10 @@ function harness(results=[],options={}) {
     closeRawFdSync(asset){rawCloses.push(asset);}}};
   return {bootstrap:new RemoteBootstrap(context,factory,text=>progress.push(text),options.cache,(stage,elapsedMs)=>{timings.push({stage,elapsedMs});options.timing?.(stage,elapsedMs);},options.cancelled,options.scope??'task'),calls,channels,rawOpens,rawCloses,timers,resourceReads,timings,progress};
 }
-const probe='banner\nNERVLET_PROBE_V2\n/Users/test\nDarwin\narm64\n-\n-\n';
+const probe='banner\nNERVLET_PROBE_V3\n/Users/test\nDarwin\narm64\n14.5\n-\n-\n';
 for (const architecture of ['aarch64', 'arm64']) test('Linux ' + architecture + ' selects and caches the ARM64 runtime', async () => {
   const armTarget = {...target, platform:'linux-arm64'};
-  const armProbe = 'banner\nNERVLET_PROBE_V2\n/home/test\nLinux\n' + architecture + '\nglibc 2.36\n-\n';
+  const armProbe = 'banner\nNERVLET_PROBE_V3\n/home/test\nLinux\n' + architecture + '\n6.1.0-18-arm64\nglibc 2.36\n-\n';
   assert.equal(parseRemoteProbe(armProbe).platform, 'linux-arm64');
   const h = harness([{stdout:armProbe}, {stdout:armTarget.sha256}], {manifest:{...manifest, targets:[target, armTarget]}});
   const installation = await h.bootstrap.prepare(host);
@@ -60,8 +60,8 @@ test('POSIX wrapper safely preserves quotes and shell metacharacters through the
 test('probe validates home and platform while tolerating earlier login banners',()=>{
   const parsed=parseRemoteProbe(probe);assert.equal(parsed.home,'/Users/test');assert.equal(parsed.platform,'darwin-arm64');
   assert.throws(()=>parseRemoteProbe(probe.replace('arm64','x86_64')),{message:zh('agent_unsupported_platform','Darwin','x86_64')});
-  assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V2\nrelative\nLinux\nx86_64\nglibc 2.36\n-'),/目录无效/);
-  assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V2\n/home/a\nextra\nLinux\nx86_64\nglibc 2.36\n-'),/目录无效/);
+  assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V3\nrelative\nLinux\nx86_64\n5.15.0\nglibc 2.36\n-'),/目录无效/);
+  assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V3\n/home/a\nextra\nLinux\nx86_64\n5.15.0\nglibc 2.36\n-'),/目录无效/);
 });
 test('manifest rejects ambiguous duplicate targets, traversal and unknown sizes',()=>{
   assert.equal(selectRemoteTarget(manifest,'darwin-arm64'),target);
@@ -332,8 +332,13 @@ test('manifests accept only bundled xz archives',()=>{
  assert.throws(()=>selectRemoteTarget({...manifest,format:2},target.platform),/清单无效/);
  assert.throws(()=>selectRemoteTarget(manifest,'linux-x64'),{message:zh('agent_missing_platform_runtime','linux-x64')});
 });
-test('probe rejects musl, old glibc and machines missing archive tools with actionable messages',()=>{
- const linux=(libc,missing='-')=>'NERVLET_PROBE_V2\n/home/a\nLinux\nx86_64\n'+libc+'\n'+missing+'\n';
+test('probe rejects old macOS, old kernels, musl, old glibc and missing archive tools with actionable messages',()=>{
+ const linux=(libc,missing='-',kernel='5.15.0-91-generic')=>'NERVLET_PROBE_V3\n/home/a\nLinux\nx86_64\n'+kernel+'\n'+libc+'\n'+missing+'\n';
+ const mac=version=>'NERVLET_PROBE_V3\n/Users/a\nDarwin\narm64\n'+version+'\n-\n-\n';
+ for(const version of ['12','12.7.4','15.1'])assert.equal(parseRemoteProbe(mac(version)).platform,'darwin-arm64');
+ for(const version of ['11.7.10','unknown'])assert.throws(()=>parseRemoteProbe(mac(version)),{message:zh('agent_unsupported_macos_version',version)});
+ for(const kernel of ['4.18.0-553.el8_10.x86_64','5.15.153.1-microsoft-standard-WSL2','10.0'])assert.equal(parseRemoteProbe(linux('glibc 2.28','-',kernel)).platform,'linux-x64');
+ for(const kernel of ['4.15.0-213-generic','3.10.0'])assert.throws(()=>parseRemoteProbe(linux('glibc 2.36','-',kernel)),{message:zh('agent_unsupported_linux_kernel',kernel)});
  assert.equal(parseRemoteProbe(linux('glibc 2.28')).platform,'linux-x64');assert.equal(parseRemoteProbe(linux('glibc 3.0')).platform,'linux-x64');
  for(const libc of ['musl','unknown','glibc 2.17'])
   assert.throws(()=>parseRemoteProbe(linux(libc)),{message:zh('agent_unsupported_linux_libc',libc)});
@@ -346,16 +351,16 @@ test('probe script reports Rosetta shells as Apple silicon and lists missing Lin
   const tool=(name,body)=>fs.writeFile(path.join(bin,name),'#!/bin/sh\n'+body+'\n',{mode:0o700});
   const run=async(system,machine,extra)=>{
    await fs.rm(bin,{recursive:true,force:true});await fs.mkdir(bin);
-   await tool('uname','if test "$1" = -s; then echo '+system+'; else echo '+machine+'; fi');
+   await tool('uname','case "$1" in -s) echo '+system+';; -r) echo 5.15.0;; *) echo '+machine+';; esac');
    for(const name of ['printf','test','echo','grep'])await fs.symlink(spawnSync('/bin/sh',['-c','command -v '+name],{encoding:'utf8'}).stdout.trim()||'/bin/'+name,path.join(bin,name)).catch(()=>{});
    await extra();
    const result=spawnSync('/bin/sh',['-c',api.REMOTE_PROBE_SCRIPT],{encoding:'utf8',env:{HOME:'/home/probe',PATH:bin}});
    assert.equal(result.status,0,result.stderr);return result.stdout;
   };
-  const rosetta=await run('Darwin','x86_64',async()=>{await tool('sysctl','echo 1');await tool('tar','');await tool('shasum','');});
+  const rosetta=await run('Darwin','x86_64',async()=>{await tool('sysctl','echo 1');await tool('sw_vers','echo 13.6');await tool('tar','');await tool('shasum','');});
   assert.equal(parseRemoteProbe(rosetta).platform,'darwin-arm64');
   const linux=await run('Linux','x86_64',async()=>{await tool('getconf','echo glibc 2.31');await tool('tar','');});
-  assert.match(linux,/glibc 2\.31\nxz sha256sum\n$/);
+  assert.match(linux,/\n5\.15\.0\nglibc 2\.31\nxz sha256sum\n$/);
   assert.throws(()=>parseRemoteProbe(linux),{message:zh('agent_remote_missing_tools','xz, sha256sum')});
   const alpine=await run('Linux','aarch64',async()=>{await tool('getconf','exit 1');await tool('ldd','echo "musl libc (aarch64)"');await tool('tar','');await tool('xz','');await tool('sha256sum','');});
   assert.throws(()=>parseRemoteProbe(alpine),{message:zh('agent_unsupported_linux_libc','musl')});

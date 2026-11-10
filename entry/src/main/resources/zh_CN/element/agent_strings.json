@@ -1813,6 +1813,14 @@
       "value": "Agent 需要 glibc 2.28 及以上的 Linux（当前为 %1$s）。终端仍可正常使用。"
     },
     {
+      "name": "agent_unsupported_macos_version",
+      "value": "Agent 需要 macOS 12 及以上（当前为 %1$s）。终端仍可正常使用。"
+    },
+    {
+      "name": "agent_unsupported_linux_kernel",
+      "value": "Agent 需要 Linux 内核 4.18 及以上（当前为 %1$s）。终端仍可正常使用。"
+    },
+    {
       "name": "agent_remote_missing_tools",
       "value": "远端机器缺少 %1$s，安装后重新连接即可使用 Agent。"
     },

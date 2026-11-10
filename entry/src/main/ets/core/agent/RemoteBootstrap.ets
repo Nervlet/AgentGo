@@ -27,29 +27,34 @@ export function remotePlatform(system: string, architecture: string): string {
   if (system === 'Linux' && (architecture === 'aarch64' || architecture === 'arm64')) return 'linux-arm64';
   throw new Error(localized($r('app.string.agent_unsupported_platform'), system, architecture));
 }
-/** Home, system, architecture (Apple silicon even under Rosetta), Linux C library, then missing tools or `-`. */
-export const REMOTE_PROBE_SCRIPT: string = "printf '\\nNERVLET_PROBE_V2\\n%s\\n' \"$HOME\"; s=$(uname -s); m=$(uname -m); " +
+/** Home, system, architecture (Apple silicon even under Rosetta), macOS or kernel version, Linux C library, then missing tools or `-`. */
+export const REMOTE_PROBE_SCRIPT: string = "printf '\\nNERVLET_PROBE_V3\\n%s\\n' \"$HOME\"; s=$(uname -s); m=$(uname -m); " +
   'if test "$s" = Darwin && test "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1; then m=arm64; fi; printf \'%s\\n%s\\n\' "$s" "$m"; ' +
+  'if test "$s" = Darwin; then sw_vers -productVersion 2>/dev/null || echo unknown; else uname -r; fi; ' +
   'if test "$s" = Linux; then getconf GNU_LIBC_VERSION 2>/dev/null || { ldd --version 2>&1 | grep -qi musl && echo musl; } || echo unknown; else echo -; fi; ' +
   'missing=; command -v tar >/dev/null 2>&1 || missing="$missing tar"; ' +
   'if test "$s" = Linux; then command -v xz >/dev/null 2>&1 || missing="$missing xz"; fi; ' +
   'command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || missing="$missing sha256sum"; ' +
   'test -n "$missing" || missing=" -"; echo "${missing# }"';
-/** Official Node 22 Linux builds need glibc 2.28 or later. */
-function supportedLibc(value: string): boolean {
-  const match = /^glibc (\d+)\.(\d+)/.exec(value);
-  return !!match && (Number(match[1]) > 2 || (Number(match[1]) === 2 && Number(match[2]) >= 28));
+function atLeast(value: string, major: number, minor: number): boolean {
+  const match = /^(\d+)\.(\d+)/.exec(value);
+  return !!match && (Number(match[1]) > major || (Number(match[1]) === major && Number(match[2]) >= minor));
 }
+/** Official Node 22 Linux builds need glibc 2.28 and kernel 4.18; the Go 1.26 helpers need macOS 12. */
+function supportedLibc(value: string): boolean { return value.startsWith('glibc ') && atLeast(value.slice(6), 2, 28); }
 export function parseRemoteProbe(raw: string): RemoteProbe {
-  const marker = 'NERVLET_PROBE_V2\n'; const offset = raw.lastIndexOf(marker);
+  const marker = 'NERVLET_PROBE_V3\n'; const offset = raw.lastIndexOf(marker);
   if (offset < 0) throw new Error(localized($r('app.string.agent_could_not_identify_the_remote_system_286')));
   const parts = raw.slice(offset + marker.length).trimEnd().split('\n');
   const home = parts[0];
-  if (parts.length !== 5 || !home || home[0] !== '/' || /[\r\n\0]/.test(home)) throw new Error(localized($r('app.string.agent_invalid_remote_home_directory_287')));
+  if (parts.length !== 6 || !home || home[0] !== '/' || /[\r\n\0]/.test(home)) throw new Error(localized($r('app.string.agent_invalid_remote_home_directory_287')));
   const platform = remotePlatform(parts[1].trim(), parts[2].trim());
-  const libc = parts[3].trim();
+  const release = parts[3].trim();
+  if (platform === 'darwin-arm64' && !atLeast(release + '.0', 12, 0)) throw new Error(localized($r('app.string.agent_unsupported_macos_version'), release));
+  if (platform.startsWith('linux-') && !atLeast(release, 4, 18)) throw new Error(localized($r('app.string.agent_unsupported_linux_kernel'), release));
+  const libc = parts[4].trim();
   if (platform.startsWith('linux-') && !supportedLibc(libc)) throw new Error(localized($r('app.string.agent_unsupported_linux_libc'), libc));
-  const missing = parts[4].trim();
+  const missing = parts[5].trim();
   if (missing !== '-') throw new Error(localized($r('app.string.agent_remote_missing_tools'), missing.split(/\s+/).join(', ')));
   return { home, platform };
 }
