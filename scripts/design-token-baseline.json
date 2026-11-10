@@ -73,7 +73,7 @@
   "entry/src/main/ets/features/task-status/components/TaskCardContent.ets": {
     "fontSize": 3
   },
-  "entry/src/main/ets/features/terminal/components/TerminalAppearancePage.ets": {
+  "entry/src/main/ets/features/settings/components/AppearanceSettingsPage.ets": {
     "borderRadius": 5
   },
   "entry/src/main/ets/features/workbench/components/WorkbenchSplitter.ets": {

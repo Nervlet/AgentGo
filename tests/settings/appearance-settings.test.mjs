@@ -13,8 +13,8 @@ const { ApplicationConfiguration } = loadEts('entry/src/main/ets/core/applicatio
   '../agent/AgentAccount': agentAccountModel, '../settings/TerminalPreferences': terminal,
   '../settings/AppAppearance': appearance, '../settings/AppZoom': zoom
 });
-const source = readFileSync(new URL('../../entry/src/main/ets/features/terminal/components/TerminalAppearancePage.ets', import.meta.url), 'utf8');
-const compiled = compileArkUIController(source, 'TerminalAppearancePage');
+const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/AppearanceSettingsPage.ets', import.meta.url), 'utf8');
+const compiled = compileArkUIController(source, 'AppearanceSettingsPage');
 const plain = value => JSON.parse(JSON.stringify(value));
 const SliderChangeMode = { Moving: 'moving', End: 'end', Click: 'click' };
 function harness() {
@@ -45,7 +45,7 @@ function harness() {
   runEts(compiled, { exports: result.exports, SliderChangeMode, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
-  const page = new result.exports.TerminalAppearancePage();
+  const page = new result.exports.AppearanceSettingsPage();
   // ArkUI propagates Index's StorageProp through SettingsPage's preferences prop. Use that actual
   // published value here so the test needs no callback to push a second save or preview.
   Object.defineProperty(page, 'preferences', { get: () => plain(storage.get('terminalPreferences')) });

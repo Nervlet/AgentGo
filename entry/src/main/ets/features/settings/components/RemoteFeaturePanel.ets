@@ -20,7 +20,7 @@ class PluginActionFailure extends PluginReadFailure {
 
 /** Uses the selected device context; hidden panels never start remote reads. */
 @Component
-export struct CuratedPluginsPanel {
+export struct RemoteFeaturePanel {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;

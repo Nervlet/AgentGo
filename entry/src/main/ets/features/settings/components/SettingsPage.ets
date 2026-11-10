@@ -19,7 +19,7 @@ import { CredentialInfo } from '../../../core/credentials/Credential';
 import { AgentAccountInfo, AgentAccountValidation } from '../../../core/agent/AgentAccount';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { TerminalPreferences } from '../../../core/settings/TerminalPreferences';
-import { TerminalAppearancePage } from '../../terminal/components/TerminalAppearancePage';
+import { AppearanceSettingsPage } from './AppearanceSettingsPage';
 import { HostEditorState } from '../model/HostEditorState';
 import { SettingsEditorState } from '../model/SettingsEditorState';
 import { HostEditor } from './HostEditor';
@@ -255,7 +255,7 @@ export struct SettingsPage {
                 onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
                 onClose: () => this.onBack() })
             } else if (this.activeSettingsPage() === 'appearance' || this.activeSettingsPage() === 'terminal') {
-              TerminalAppearancePage({ section: this.activeSettingsPage() === 'terminal' ? 'terminal' : 'app', preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
+              AppearanceSettingsPage({ section: this.activeSettingsPage() === 'terminal' ? 'terminal' : 'app', preferences: this.terminalPreferences, viewportWidth: this.settingsDetailWidth(),
                 rootBackVisible: this.settingsDetailBackVisible(), onClose: () => this.onBack() })
             } else if (this.activeSettingsPage() === 'about') {
               AboutPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })

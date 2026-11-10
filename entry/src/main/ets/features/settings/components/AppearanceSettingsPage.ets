@@ -15,7 +15,7 @@ import { IconButton } from '../../../shared/components/IconButton';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
 
 @Component
-export struct TerminalAppearancePage {
+export struct AppearanceSettingsPage {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;

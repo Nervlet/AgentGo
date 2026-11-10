@@ -4,7 +4,7 @@ import { PluginService, PluginSnapshot } from '../../../core/application/PluginS
 import { reportSettingsResult, settingsSaved, settingsNotSaved } from '../model/SettingsBackgroundWork';
 
 @Component
-export struct LocalLinuxPlugin {
+export struct LocalLinuxFeature {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;

@@ -7,8 +7,8 @@ import { TaskSession } from '../../../core/workspace/WorkbenchModels';
 import { PageHeader } from '../../../shared/components/PageHeader';
 import { FormAction } from '../../../shared/components/FormAction';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
-import { CuratedPluginsPanel } from './CuratedPluginsPanel';
-import { LocalLinuxPlugin } from './LocalLinuxPlugin';
+import { RemoteFeaturePanel } from './RemoteFeaturePanel';
+import { LocalLinuxFeature } from './LocalLinuxFeature';
 
 /** One built-in Agent feature: On-device Linux runs on this phone; Web Access and Browser Use run on an SSH device. */
 @Component
@@ -63,7 +63,7 @@ export struct FeaturePage {
   }
 
   @Builder private curatedPanel(feature: string) {
-    CuratedPluginsPanel({ featureId: feature, targetId: this.targetId, tasks: this.tasks,
+    RemoteFeaturePanel({ featureId: feature, targetId: this.targetId, tasks: this.tasks,
       onBusyChanged: (value: boolean): void => { this.busyChanged(value); },
       onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId) })
   }
@@ -79,7 +79,7 @@ export struct FeaturePage {
       Scroll() {
         Column() {
           if (this.local()) {
-            LocalLinuxPlugin({ onBusyChanged: (value: boolean): void => { this.busyChanged(value); } })
+            LocalLinuxFeature({ onBusyChanged: (value: boolean): void => { this.busyChanged(value); } })
           } else if (this.targetId && this.feature === 'web-access') {
             this.curatedPanel('web-access')
           } else if (this.targetId) {

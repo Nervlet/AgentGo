@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
-const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/CuratedPluginsPanel.ets', import.meta.url), 'utf8');
-const compiled = compileArkUIController(source, 'CuratedPluginsPanel');
+const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/RemoteFeaturePanel.ets', import.meta.url), 'utf8');
+const compiled = compileArkUIController(source, 'RemoteFeaturePanel');
 function fixture(feature = 'web-access') {
   const calls = []; let release, listener;
   const result = { exports: {} }, runtime = { subscribe: callback => { listener = callback; return () => { listener = undefined; }; },
@@ -18,7 +18,7 @@ function fixture(feature = 'web-access') {
       assert.equal(name, '../../../core/application/PluginService');
       return { PluginService: { subscribe: runtime.subscribe, get: async (id, target) => ({ curated: await runtime.status(id, target) }) } };
     } });
-  const page = new result.exports.CuratedPluginsPanel(); page.active = true; page.featureId = feature;
+  const page = new result.exports.RemoteFeaturePanel(); page.active = true; page.featureId = feature;
   return { page, runtime, calls, emit: (target, curated) => listener?.({ targetId: target, curated }), unblock: () => release?.() };
 }
 test('selected host survives resizing; deleted hosts clear state and stale responses cannot replace the new target', async () => {
