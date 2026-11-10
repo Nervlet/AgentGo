@@ -83,7 +83,7 @@ test('atomic resume creates and reuses a session without replay, credentials or 
  t.after(()=>daemon.close());
  const client=await connect(daemon.paths.socket);t.after(()=>client.socket.destroy());
  await assert.rejects(client.call('session.resume',{sessionId:'resumed',cwd:root}),{code:'HANDSHAKE_REQUIRED'});
- const hello=await client.call('hello',{protocolVersion:3});assert.ok(hello.capabilities.includes('sessions.resume'));assert.ok(hello.capabilities.includes('credentials.oauth.openai-codex'));
+ const hello=await client.call('hello',{protocolVersion:3});assert.ok(hello.capabilities.includes('sessions.resume'));assert.ok(hello.capabilities.includes('credentials.oauth.openai-codex'));assert.ok(!hello.capabilities.includes('credentials.oauth.openai'));
  const params={sessionId:'resumed',cwd:root,projectId:'project-1',title:'One history transfer'};
  const first=await client.call('session.resume',params);
  assert.deepEqual(Object.keys(first),['snapshot']);assert.equal(first.snapshot.latestSeq,1);

@@ -91,7 +91,6 @@ export default class EntryAbility extends UIAbility {
     LanguageRuntime.detach();
     this.callee.off('refreshTaskCard');
     AgentAccountRuntime.cancelCodexLogin();
-    AgentAccountRuntime.cancelChatGptLogin();
     ApplicationRuntime.dispose();
     NetworkProxyRuntime.dispose();
     CuratedPluginRuntime.dispose();

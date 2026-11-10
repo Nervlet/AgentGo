@@ -27,19 +27,6 @@ async function infer(runtime,model) {
   return runtime.streamSimple(model,{messages:[{role:'user',content:'synthetic request',timestamp:1}]},{maxTokens:32,maxRetries:0}).result();
 }
 
-test('OpenAI ChatGPT brokered token reaches public Responses with streaming and no storage',async t=>{
- const requests=[];mockFetch(t,async(input,init)=>{requests.push({url:String(input),init});return codexSse('ChatGPT public response');});
- const release=installProviderFetchGuard();t.after(release);const {sdk,ai}=await loadPi();
- const choice=selection('openai',{modelId:'gpt-5.4',baseUrl:'https://api.openai.com/v1'});
- const credential={apiKey:'fixture-chatgpt-access',authType:'oauth',accountId:'siwc-'+'a'.repeat(43),expiresAt:Date.now()+3600000};
- const {modelRuntime,model}=await prepareProviderRuntime(choice,credential.apiKey,sdk,ai,credential);
- const result=await infer(modelRuntime,model);assert.equal(result.stopReason,'stop',result.errorMessage);assert.match(JSON.stringify(result.content),/ChatGPT public response/);
- assert.equal(requests.length,1);assert.equal(requests[0].url,'https://api.openai.com/v1/responses');
- const body=JSON.parse(requests[0].init.body);assert.equal(body.store,false);assert.equal(body.stream,true);
- assert.equal(new Headers(requests[0].init.headers).get('authorization'),'Bearer fixture-chatgpt-access');assert.equal(requests[0].init.redirect,'error');
- await assert.rejects(prepareProviderRuntime({...choice,baseUrl:'https://other.test/v1'},credential.apiKey,sdk,ai,credential));
-});
-
 test('catalog covers all 40 chat API Key providers and the explicit OAuth-only Codex profile',async t=>{
   // Pi also has classifier-only providers (TypeSafe); those cannot run a chat session.
   const chatProviders=builtinProviders().filter(item=>item.auth.apiKey && item.getModels().length>0);

@@ -14,6 +14,10 @@
 
 - 连接前还会检查 macOS 版本（需 12 及以上）和 Linux 内核版本（需 4.18 及以上），不满足时说明原因。
 
+### 移除
+
+- OpenAI 的「使用 ChatGPT 登录」。ChatGPT 账号请在 OpenAI Codex 中登录；OpenAI 只支持 API Key。之前用 ChatGPT 登录的 OpenAI 服务需要改用 API Key 或 Codex 重新配置。
+
 ## [1.1.0] - 2026-11-10
 
 ### 新增

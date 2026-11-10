@@ -30,7 +30,6 @@ export struct CodexAccountPanel {
     return localized(resource, ...args);
   }
 
-  @Prop @Watch('flowChanged') publicApi: boolean = false;
   @Prop @Watch('accountsChanged') accounts: AgentAccountInfo[] = [];
   @Prop hosts: HostProfile[] = [];
   onChanged: () => void = (): void => {};
@@ -58,20 +57,15 @@ export struct CodexAccountPanel {
   aboutToAppear(): void {
     this.active = true;
     this.accountsChanged();
-    this.flowChanged();
-  }
-  private flowChanged(): void {
-    this.keepDraft(); this.stopWatching?.(); this.stopTimer(); this.accountId = ''; this.accountsChanged();
-    this.observeLogin(this.publicApi ? AgentAccountRuntime.chatGptLoginStatus() : AgentAccountRuntime.codexLoginStatus());
-    const listener = (state: CodexLoginState): void => this.observeLogin(state);
-    this.stopWatching = this.publicApi ? AgentAccountRuntime.subscribeChatGptLogin(listener) : AgentAccountRuntime.subscribeCodexLogin(listener);
+    this.observeLogin(AgentAccountRuntime.codexLoginStatus());
+    this.stopWatching = AgentAccountRuntime.subscribeCodexLogin((state: CodexLoginState): void => this.observeLogin(state));
   }
   aboutToDisappear(): void {
     this.keepDraft(); SettingsDrafts.flush(); this.active = false; this.stopWatching?.(); this.stopWatching = undefined;
     this.stopTimer(); this.onEditorState({ dirty: false, busy: false });
   }
   private account(): AgentAccountInfo | undefined {
-    return this.accounts.find((item: AgentAccountInfo): boolean => item.provider === (this.publicApi ? 'openai' : 'openai-codex') && item.authType === 'oauth');
+    return this.accounts.find((item: AgentAccountInfo): boolean => item.provider === 'openai-codex' && item.authType === 'oauth');
   }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile): boolean => !host.removed); }
   private dirty(): boolean { return !!this.accountId && !sameCodexHosts(this.savedHosts, this.selectedHosts); }
@@ -121,13 +115,12 @@ export struct CodexAccountPanel {
   private async beginLogin(): Promise<void> {
     if (this.busy || codexLoginPending(this.login)) return;
     this.error = ''; this.notice = ''; this.loggingOut = false;
-    try { this.observeLogin(this.publicApi ? await AgentAccountRuntime.beginChatGptLogin() : await AgentAccountRuntime.beginCodexLogin());
-      if (this.publicApi && this.login.status === 'pending') await this.openBrowser(); }
+    try { this.observeLogin(await AgentAccountRuntime.beginCodexLogin()); }
     catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_cannot_start_sign_in_check_the_network_and_retry_303')); }
   }
   private cancelLogin(): void {
-    if (this.publicApi) AgentAccountRuntime.cancelChatGptLogin(); else AgentAccountRuntime.cancelCodexLogin();
-    this.observeLogin(this.publicApi ? AgentAccountRuntime.chatGptLoginStatus() : AgentAccountRuntime.codexLoginStatus()); this.notice = '';
+    AgentAccountRuntime.cancelCodexLogin();
+    this.observeLogin(AgentAccountRuntime.codexLoginStatus()); this.notice = '';
   }
   private async copyCode(): Promise<void> {
     if (!this.codeAvailable()) return;
@@ -137,8 +130,8 @@ export struct CodexAccountPanel {
     } catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_could_not_copy_try_again_or_enter_the_verification_code_manually_305')); }
   }
   private async openBrowser(): Promise<void> {
-    if ((this.publicApi ? this.login.status !== 'pending' : !this.codeAvailable())) return;
-    const uri = this.publicApi && this.login.verificationUri.startsWith('https://auth.openai.com/api/accounts/authorize?') ? this.login.verificationUri : officialCodexVerificationUri(this.login.verificationUri);
+    if (!this.codeAvailable()) return;
+    const uri = officialCodexVerificationUri(this.login.verificationUri);
     if (!uri) { this.error = this.localized($r('app.string.settings_invalid_authorization_url_cancel_and_sign_in_again_306')); return; }
     try { await (this.getUIContext().getHostContext() as common.UIAbilityContext).openLink(uri); }
     catch (_) { if (this.active) this.error = this.localized($r('app.string.settings_could_not_open_the_system_browser_try_again_307')); }
@@ -186,23 +179,6 @@ export struct CodexAccountPanel {
   }
   @Builder private action(label: string, icon: string, id: string, action: () => void, primary: boolean = false) {
     FormAction({ label, icon, actionId: id, primary, available: !this.busy, onAction: action })
-  }
-  @Builder private chatGptLogin() {
-    Column({ space: ComponentMetrics.spaceMd }) {
-      Text(this.login.message || this.localized($r('app.string.settings_use_models_included_in_your_chatgpt_plan_through_official_openai__313')))
-        .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
-        .fontColor(this.login.status === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
-      if (codexLoginPending(this.login)) {
-        if (this.login.status === 'pending') this.action(this.localized($r('app.string.settings_return_to_authorization_page_314')), 'link', 'chatgpt-open-browser', () => { this.openBrowser(); }, true)
-        else LoadingProgress().width(ComponentMetrics.iconAction).height(ComponentMetrics.iconAction)
-        this.action(this.localized($r('app.string.settings_cancel_sign_in_315')), '', 'chatgpt-cancel-login', () => this.cancelLogin())
-      } else {
-        if (this.accounts.some((item: AgentAccountInfo) => item.provider === 'openai' && item.authType !== 'oauth'))
-          Text(this.localized($r('app.string.settings_after_sign_in_this_openai_service_will_use_chatgpt_authorization_316')))
-            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-        this.action(this.localized($r('app.string.settings_continue_with_chatgpt')), 'link', 'chatgpt-begin-login', () => { this.beginLogin(); }, true)
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private loginCard() {
     Column({ space: ComponentMetrics.spaceLg }) {
@@ -325,10 +301,8 @@ export struct CodexAccountPanel {
   build() {
     Scroll(this.scroller) {
       Column({ space: ComponentMetrics.spaceXl }) {
-        if (this.publicApi && (!this.account() || codexLoginPending(this.login) || this.login.status === 'error')) this.chatGptLogin()
-        else if (this.account()) this.accountCard()
+        if (this.account()) this.accountCard()
         else this.loginCard()
-        if (this.publicApi && this.account() && !codexLoginPending(this.login) && this.login.status !== 'error') this.action(this.localized($r('app.string.settings_authorize_again_341')), 'refresh', 'chatgpt-reauthorize', () => { this.beginLogin(); })
         if (this.error) FormFeedback({ message: this.error, error: true }).id('codex-error')
         if (this.notice) FormFeedback({ message: this.notice }).id('codex-notice')
         Divider().strokeWidth(0.5).color($r('app.color.component_border'))

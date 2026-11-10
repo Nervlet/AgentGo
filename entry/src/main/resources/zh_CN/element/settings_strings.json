@@ -393,10 +393,6 @@
       "value": "此服务不提供模型列表验证，保存后可在会话中选择模型使用。"
     },
     {
-      "name": "settings_sign_in_with_chatgpt_162",
-      "value": "使用 ChatGPT 登录"
-    },
-    {
       "name": "settings_service_url_164",
       "value": "服务地址"
     },
@@ -909,20 +905,8 @@
       "value": "退出登录未完成，请重试。"
     },
     {
-      "name": "settings_use_models_included_in_your_chatgpt_plan_through_official_openai__313",
-      "value": "通过 OpenAI 官方授权使用 ChatGPT 计划中的可用模型。"
-    },
-    {
-      "name": "settings_return_to_authorization_page_314",
-      "value": "返回授权页面"
-    },
-    {
       "name": "settings_cancel_sign_in_315",
       "value": "取消登录"
-    },
-    {
-      "name": "settings_after_sign_in_this_openai_service_will_use_chatgpt_authorization_316",
-      "value": "登录成功后，此 OpenAI 服务会改用 ChatGPT 授权。"
     },
     {
       "name": "settings_enter_the_code_on_the_official_page_this_screen_will_update_autom_317",
@@ -1011,10 +995,6 @@
     {
       "name": "settings_confirm_sign_out_340",
       "value": "确认退出"
-    },
-    {
-      "name": "settings_authorize_again_341",
-      "value": "重新授权"
     },
     {
       "name": "settings_credentials_changed_select_them_again_342",
@@ -2625,10 +2605,6 @@
       "value": "取消"
     },
     {
-      "name": "settings_continue_with_chatgpt",
-      "value": "使用 ChatGPT 继续"
-    },
-    {
       "name": "settings_subscription_format_invalid",
       "value": "订阅须包含支持的节点链接、Base64 节点列表或带 proxies 列表的配置；部分内容无法导入。"
     },
@@ -2735,10 +2711,6 @@
     {
       "name": "settings_mcp_clear_confirm",
       "value": "清除"
-    },
-    {
-      "name": "settings_openai_api_or_chatgpt",
-      "value": "API Key 或 ChatGPT 账号使用 OpenAI 模型"
     },
     {
       "name": "settings_codex_with_chatgpt",

@@ -21,13 +21,12 @@ test('fast mode composes payload hooks and excludes unsupported models and disab
   assert.throws(() => normalizeModel({ provider: 'openai', modelId: 'gpt-6-astra', fastMode: 'true' }), { code: 'INVALID_MODEL' });
 });
 
-for (const route of ['apiKey', 'chatgpt', 'codex']) {
+for (const route of ['apiKey', 'codex']) {
   test('real Pi 1.3 transport serializes fast mode and preserves reasoning: ' + route, async () => {
     const { sdk, ai } = await loadPi();
     for (const enabled of [false, true, false]) {
       const selection = normalizeModel({ provider: route === 'codex' ? 'openai-codex' : 'openai', modelId: 'gpt-6-astra', thinkingLevel: 'high', fastMode: enabled });
-      const credential = route === 'codex' ? codexCredential() : route === 'chatgpt' ?
-        { apiKey: 'synthetic-chatgpt', authType: 'oauth', accountId: 'siwc-' + 'a'.repeat(43), expiresAt: Date.now() + 3600000 } : { apiKey: 'synthetic-api-key' };
+      const credential = route === 'codex' ? codexCredential() : { apiKey: 'synthetic-api-key' };
       const { modelRuntime, model } = await prepareProviderRuntime(selection, credential.apiKey, sdk, ai, credential);
       let body;
       const result = await modelRuntime.streamSimple(model, { messages: [{ role: 'user', content: 'hello', timestamp: 1 }] }, {

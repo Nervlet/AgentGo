@@ -2541,7 +2541,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     "name": "configure_model_account",
-    "description": "Create or update public model-service configuration. Specify an existing accountId or an API-key provider. A saved credentialId may be referenced, but API key values cannot be supplied or returned. Missing credentials or locked storage require the native secure form. Use request_configuration with modelLogin for ChatGPT. Carry expectedUpdatedAt for updates to avoid overwriting another operation.",
+    "description": "Create or update public model-service configuration. Specify an existing accountId or an API-key provider. A saved credentialId may be referenced, but API key values cannot be supplied or returned. Missing credentials or locked storage require the native secure form. Use request_configuration with modelLogin to sign in to OpenAI Codex with a ChatGPT account; the openai provider accepts API keys only. Carry expectedUpdatedAt for updates to avoid overwriting another operation.",
     "scope": "app",
     "readOnly": false,
     "inputSchema": {

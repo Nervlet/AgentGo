@@ -122,8 +122,8 @@ export struct AgentAccountsPage {
       const provider = request.provider ?? account?.provider;
       if (request.accountId && !account && !provider) throw new Error(this.localized($r('app.string.settings_model_settings_changed_select_the_provider_again_123')));
       if (request.kind === 'modelLogin') {
-        if (provider && provider !== 'openai' && provider !== 'openai-codex') throw new Error(this.localized($r('app.string.settings_select_a_provider_that_supports_chatgpt_sign_in_124')));
-        this.open(provider === 'openai' ? 'openai-chatgpt' : 'openai-codex');
+        if (provider && provider !== 'openai-codex') throw new Error(this.localized($r('app.string.settings_select_a_provider_that_supports_chatgpt_sign_in_124')));
+        this.open('openai-codex');
       } else if (provider) {
         if (!validAgentProvider(provider) || provider === 'openai-codex') throw new Error(this.localized($r('app.string.settings_select_an_api_key_provider_125')));
         this.open(provider, account?.id);
@@ -166,7 +166,7 @@ export struct AgentAccountsPage {
     return { id: this.selectedId, provider: this.provider, baseUrl: this.baseUrl, config: copyAgentProviderConfig(this.config) };
   }
   private editorStatus(): EditorStatus {
-    return { dirty: (this.page === 'codex' || this.page === 'chatgpt') ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.original, this.apiKey.length > 0 || !!this.requestedCredentialId && this.requestedCredentialId !== this.original?.credentialId),
+    return { dirty: this.page === 'codex' ? this.codexEditor.dirty : this.page === 'detail' && agentAccountDirty(this.input(), this.original, this.apiKey.length > 0 || !!this.requestedCredentialId && this.requestedCredentialId !== this.original?.credentialId),
       busy: false };
   }
   private reportEditorState(): void { if (this.active) { this.keepDraft(); this.onEditorState(this.editorStatus()); } }
@@ -184,7 +184,7 @@ export struct AgentAccountsPage {
     const location = SettingsDrafts.read<AccountDraftLocation>('accounts/location');
     if (!location || this.configurationRequest) return;
     if (location.page === 'detail') this.open(location.provider, location.selectedId);
-    else if (location.page === 'codex' || location.page === 'chatgpt') this.open(location.page === 'codex' ? 'openai-codex' : 'openai-chatgpt');
+    else if (location.page === 'codex') this.open('openai-codex');
   }
   private discardDraft(): void {
     SettingsDrafts.remove(this.draftKey());
@@ -226,9 +226,6 @@ export struct AgentAccountsPage {
     this.keepDraft();
     if (this.page === 'list' || this.page === 'catalog') this.detailOrigin = this.page;
     if (target === 'openai-codex') { this.page = 'codex'; this.apiKey = ''; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
-    if (target === 'openai-chatgpt' || (target === 'openai' && this.configured('openai')?.authType === 'oauth')) {
-      this.page = 'chatgpt'; this.apiKey = ''; this.error = ''; this.notice = ''; this.reportEditorState(); return;
-    }
     if (!validAgentProvider(target)) return;
     const provider = target as AgentProvider;
     const changedProvider = this.page !== 'list' && provider !== this.provider;
@@ -356,8 +353,6 @@ export struct AgentAccountsPage {
   }
   @Builder private providerRow(profile: AgentProviderProfile) {
     SettingsRow({ rowId: 'agent-provider-' + profile.id, provider: profile.id, title: this.providerLabel(profile.id),
-      // Only the two OpenAI entries need a line to tell them apart.
-      description: profile.id === 'openai' ? this.localized($r('app.string.settings_openai_api_or_chatgpt')) : '',
       status: this.providerStatus(profile.id), tone: this.providerTone(profile.id),
       available: this.loaded && !this.busy, onOpen: (): void => this.tryLeave(0, profile.id) })
   }
@@ -426,11 +421,6 @@ export struct AgentAccountsPage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder private editor() {
-    if (this.provider === 'openai') {
-      FormAction({ actionId: 'openai-use-chatgpt', label: this.localized($r('app.string.settings_sign_in_with_chatgpt_162')), icon: 'link', available: !this.busy,
-        onAction: (): void => this.tryLeave(0, 'openai-chatgpt') })
-      Divider().strokeWidth(0.5).color($r('app.color.component_border'))
-    }
     this.authenticationFields()
     Column({ space: ComponentMetrics.spaceXs }) {
       FormField({ horizontal: this.viewportWidth >= ComponentMetrics.settingsInlineWidth, fieldId: 'agent-account-base-url', label: this.localized($r('app.string.settings_service_url_164')),
@@ -510,13 +500,13 @@ export struct AgentAccountsPage {
   }
   build() {
     Column() {
-      PageHeader({ level: this.page === 'list' ? 2 : 3, title: this.page === 'catalog' ? this.localized($r('app.string.settings_add_model_service_183')) : this.page === 'chatgpt' ? 'OpenAI · ChatGPT' : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : this.localized($r('app.string.settings_model_services_52')),
-        provider: this.page === 'detail' ? this.provider : this.page === 'chatgpt' ? 'openai' : this.page === 'codex' ? 'openai-codex' : '',
+      PageHeader({ level: this.page === 'list' ? 2 : 3, title: this.page === 'catalog' ? this.localized($r('app.string.settings_add_model_service_183')) : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : this.localized($r('app.string.settings_model_services_52')),
+        provider: this.page === 'detail' ? this.provider : this.page === 'codex' ? 'openai-codex' : '',
         backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_model_services_52')),
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: this.page === 'list' || !(this.busy || this.codexEditor.busy),
         actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
 
-      if ((this.page === 'codex' || this.page === 'chatgpt') && this.error) {
+      if (this.page === 'codex' && this.error) {
         Row({ space: ComponentMetrics.spaceSm }) {
           Text(this.error).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color')).layoutWeight(1)
           FormAction({ label: this.localized($r('app.string.settings_retry_186')), quiet: true, onAction: (): void => { this.error = ''; this.refreshAccounts(); } })
@@ -524,12 +514,12 @@ export struct AgentAccountsPage {
       }
       Row() {
         Scroll(this.page === 'catalog' ? this.catalogScroller : this.listScroller) { this.providerList() }.id('agent-providers-list').width('100%').height('100%')
-          .visibility(this.page !== 'detail' && this.page !== 'codex' && this.page !== 'chatgpt' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
+          .visibility(this.page !== 'detail' && this.page !== 'codex' ? Visibility.Visible : Visibility.None).align(Alignment.TopStart)
         if (this.page === 'detail') this.content()
-        CodexAccountPanel({ publicApi: this.page === 'chatgpt', accounts: this.items, hosts: this.hosts,
+        CodexAccountPanel({ accounts: this.items, hosts: this.hosts,
           onEditorState: (status: EditorStatus): void => { this.codexEditor = status; this.reportEditorState(); },
           onChanged: (): void => this.codexChanged(), onDeleted: (id: string): void => this.onDeleted(id) })
-          .width((this.page === 'codex' || this.page === 'chatgpt') ? '100%' : 0).height('100%').visibility((this.page === 'codex' || this.page === 'chatgpt') ? Visibility.Visible : Visibility.None)
+          .width(this.page === 'codex' ? '100%' : 0).height('100%').visibility(this.page === 'codex' ? Visibility.Visible : Visibility.None)
       }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
     }.id('agent-accounts-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }

@@ -103,21 +103,7 @@ test('malformed public OAuth metadata is rejected rather than becoming an API Ke
     { oauth: { ...account.oauth, accountId: 'header\ninjection' } }, { baseUrl: 'https://other.test' }, { credentialId: 'agent-key-secret' }])
     assert.equal(models.validAgentAccount({ ...account, ...fields }), false);
   assert.equal(models.validAgentAccount({ ...account, provider: 'openai' }), false);
+  // OpenAI accepts only API keys; Sign in with ChatGPT accounts are not valid configuration.
+  assert.equal(models.validAgentAccount({ ...account, provider: 'openai', baseUrl: 'https://api.openai.com/v1' }), false);
 });
 
-test('OpenAI ChatGPT has separate registration, scoped models and refresh state from legacy Codex',async()=>{
- const h=harness(); const codex=await h.store.saveOAuth(token());
- const chatgpt={clientId:'issued_client',hostId:'urn:uuid:11111111-1111-4111-8111-111111111111',idToken:'secret.header.signature',subject:'private-subject',scopes:['chatgpt.tokens.use.direct'],modelIds:['gpt-5.4']};
- const openai=await h.store.saveOAuth(token({accountId:'siwc-fixture',chatgpt}));
- assert.notEqual(openai.id,codex.id);assert.equal(openai.provider,'openai');assert.equal(openai.baseUrl,'https://api.openai.com/v1');
- assert.deepEqual(Array.from(models.agentAccountModels(openai),m=>m.id),['gpt-5.4']);
- for(const secret of ['private-subject','issued_client','secret.header.signature','secret-access'])assert.ok(!JSON.stringify(h.accounts()).includes(secret));
- assert.equal((await h.store.chatGptRegistration()).chatgpt.clientId,'issued_client');
- await assert.rejects(h.store.credentialForConnection(openai.id,'host'),/尚未获得/);
- await h.store.setAllowedHosts(openai.id,['host']);const connection=await h.store.credentialForConnection(openai.id,'host');
- assert.equal(connection.authType,'oauth');assert.equal(connection.chatgpt,undefined);assert.equal(connection.refresh,undefined);
- const beforeRefresh=(await h.store.list()).find(a=>a.id===openai.id);h.setTime(99999);h.refresh(async value=>({...value,expiresAt:999999,chatgpt:{...value.chatgpt,modelIds:['gpt-5.4-mini']}}));
- await h.store.credentialForConnection(openai.id);const refreshed=(await h.store.list()).find(a=>a.id===openai.id);
- assert.deepEqual(Array.from(refreshed.oauth.models),['gpt-5.4-mini']);assert.equal(refreshed.updatedAt,beforeRefresh.updatedAt);
- await h.store.remove(openai.id);assert.equal((await h.store.list()).length,1);assert.equal((await h.store.list())[0].id,codex.id);
-});

@@ -67,7 +67,7 @@ function harness() {
       return { status: 'needsUserInteraction', page: request.kind.startsWith('credential') ? 'credentials' : 'accounts', message: '请在原生页面继续' };
     },
     async verifyAccount() { return 'verified'; },
-    async logoutAccount(id, revision) { effects.push('cancelCodexLogin', 'cancelChatGptLogin'); await store.remove(id, revision); }
+    async logoutAccount(id, revision) { effects.push('cancelCodexLogin'); await store.remove(id, revision); }
   });
   return { service, vault, store, hosts, effects, interactions, oauth, accounts: () => accounts, records: () => records,
     detachFails: value => { detachFails = value; }, zoomFails: value => { zoomFails = value; }, authCalls: () => authenticateCalls, setTime: value => { time = value; } };
@@ -150,7 +150,7 @@ test('OAuth authorization and logout use shared mutations while preserving nativ
   await h.service.execute('remove_model_account', { accountId: scoped.id, expectedUpdatedAt: scoped.updatedAt });
   assert.equal(h.oauth.size, 0);
   assert.equal((await h.service.listAccounts()).length, 0);
-  assert.deepEqual(h.effects, ['cancelCodexLogin', 'cancelChatGptLogin']);
+  assert.deepEqual(h.effects, ['cancelCodexLogin']);
 });
 
 test('account revision conflicts prevent stale UI changes and stale validation success', async () => {

@@ -91,16 +91,15 @@ test('native model requests open the exact saved account and preserve a public d
   assert.equal(page.requestedCredentialId, '');
 });
 
-test('native OAuth requests select the matching login form and defer until foreground and account loading', () => {
-  const saved = { ...account('openai'), authType: 'oauth' }, { page } = harness([saved]);
+test('native login requests open Codex sign-in, defer until foreground and refuse API-key providers', () => {
+  const { page } = harness([]);
   const acknowledgements = []; page.onConfigurationApplied = value => acknowledgements.push(value);
-  page.configurationRequest = JSON.stringify({ kind: 'modelLogin', accountId: saved.id });
+  page.configurationRequest = JSON.stringify({ kind: 'modelLogin', provider: 'openai-codex' });
   page.foreground = false; page.applyConfigurationRequest(); assert.equal(page.page, 'list');
-  page.foreground = true; page.applyConfigurationRequest(); assert.equal(page.page, 'chatgpt');
+  page.foreground = true; page.applyConfigurationRequest(); assert.equal(page.page, 'codex');
   assert.equal(acknowledgements.length, 1); assert.equal(page.apiKey, '');
-  page.configurationRequest = ''; page.applyConfigurationRequest();
-  page.configurationRequest = JSON.stringify({ kind: 'modelLogin', provider: 'openai-codex' }); page.applyConfigurationRequest();
-  assert.equal(page.page, 'codex');
+  page.page = 'list'; page.configurationRequest = JSON.stringify({ kind: 'modelLogin', provider: 'openai' }); page.applyConfigurationRequest();
+  assert.equal(page.page, 'list'); assert.equal(page.error, zh('settings_select_a_provider_that_supports_chatgpt_sign_in_124'));
 });
 
 

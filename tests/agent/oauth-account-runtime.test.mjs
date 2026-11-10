@@ -9,8 +9,6 @@ test('failed OAuth storage initialization publishes no partial runtime and a lat
   const { AgentAccountRuntime: runtime } = loadEts('entry/src/main/ets/core/agent/AgentAccountRuntime.ets', {
     '@kit.ArkTS': { util: {} }, '../credentials/CredentialRuntime': { CredentialRuntime: { configure() {}, vault() { return {}; } } },
     './AgentAccountStore': { AgentAccountStore: Store }, './DeviceAgentAccountStorage': { DeviceAgentAccountStorage: class {} },
-    './oauth/ChatGptOAuth':{ChatGptOAuth:class {}},
-    './oauth/NativeChatGptPlatform':{NativeChatGptPlatform:class {}},
     './oauth/OAuthCredential': { clearOAuthCredential() {} },
     './oauth/CodexOAuth': { CodexOAuth: class {} }, './oauth/DeviceOAuthStorage': { DeviceOAuthStorage: Storage },
     './oauth/NativeOAuthTransport': { NativeOAuthTransport: class {} }, '../network/NetworkProxyRuntime': { NetworkProxyRuntime: { configure() {} } }

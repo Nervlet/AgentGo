@@ -169,7 +169,7 @@ export class AgentAccountStore {
 
   /** A login is staged under a new immutable secret id, then the public reference commits atomically. */
   async saveOAuth(value: OAuthCredential, active: () => boolean = (): boolean => true): Promise<AgentAccountInfo> {
-    const token = copyOAuthCredential(value); const provider = token.chatgpt ? 'openai' : 'openai-codex'; let result: AgentAccountInfo | undefined = undefined;
+    const token = copyOAuthCredential(value); const provider = 'openai-codex'; let result: AgentAccountInfo | undefined = undefined;
     try {
       await this.change(async (): Promise<void> => {
         if (!active()) throw new Error(localized($r('app.string.agent_sign_in_canceled_41')));
@@ -177,8 +177,8 @@ export class AgentAccountStore {
         const now = Math.max(this.clock(), existing ? existing.updatedAt + 1 : 0);
         const credentialId = 'agent-oauth-' + this.newId();
         const next: AgentAccountInfo = { id: existing?.id ?? 'account-' + this.newId(), provider,
-          baseUrl: provider === 'openai' ? 'https://api.openai.com/v1' : 'https://chatgpt.com/backend-api', authType: 'oauth',
-          oauth: { accountId: token.accountId, expiresAt: token.expiresAt, allowedHostIds: [], models: token.chatgpt?.modelIds.slice() },
+          baseUrl: 'https://chatgpt.com/backend-api', authType: 'oauth',
+          oauth: { accountId: token.accountId, expiresAt: token.expiresAt, allowedHostIds: [] },
           credentialId, validation: 'verified', validatedAt: now, createdAt: existing?.createdAt ?? now, updatedAt: now };
         if (!validAgentAccount(next)) throw new Error(localized($r('app.string.agent_invalid_signed_in_account_configuration_42')));
         await this.secrets().write(credentialId, token);
@@ -199,14 +199,6 @@ export class AgentAccountStore {
       });
     } finally { clearOAuthCredential(token); }
     if (!result) throw new Error(localized($r('app.string.agent_sign_in_incomplete_43'))); return copyAgentAccount(result);
-  }
-
-  async chatGptRegistration(): Promise<OAuthCredential | undefined> {
-    const guard = this.vault.connectionGuard(); await this.serial.catch(() => {}); guard();
-    const account = (await this.records()).find((item: AgentAccountInfo) => item.provider === 'openai' && item.authType === 'oauth');
-    if (!account) return undefined;
-    const secret = await this.secrets().read(account.credentialId);
-    try { guard(); return copyOAuthCredential(secret); } finally { clearOAuthCredential(secret); }
   }
 
   async setAllowedHosts(id: string, hostIds: string[], expectedUpdatedAt?: number): Promise<AgentAccountInfo> {
@@ -279,7 +271,7 @@ export class AgentAccountStore {
         const credentialId = 'agent-oauth-' + this.newId();
         await this.secrets().write(credentialId, refreshed);
         const oldId = current.credentialId;
-        current.credentialId = credentialId; current.oauth.expiresAt = refreshed.expiresAt; current.oauth.models = refreshed.chatgpt?.modelIds.slice();
+        current.credentialId = credentialId; current.oauth.expiresAt = refreshed.expiresAt;
         // Token rotation is not a user configuration change and must not invalidate an active session.
         try { await this.storage.write(accounts); }
         catch (_) { await this.secrets().remove(credentialId).catch(() => {}); throw new Error(localized($r('app.string.agent_could_not_save_refreshed_authorization_try_again_54'))); }

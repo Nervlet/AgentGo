@@ -16,7 +16,7 @@ AgentGo 把远程开发、终端和 Agent 会话放进一个原生 HarmonyOS 应
 - **全局助手**：在手机运行 Pi 轻量核心，使用共享 `/workspace` 和内置 Linux 沙箱；通过 Codemode 调用 App 工具和 MCP 工具。
 - **工作区**：文件浏览、预览、编辑、导入导出、附件和图片输入；SSH 项目与手机工作区共用同一套文件、Diff、Git 和终端体验。
 - **Agent 工作流**：Skills 与快捷命令、会话分叉、上下文压缩、编辑重试、失败后继续，以及可展开的工具执行过程。
-- **集成**：API Key / OpenAI Codex / ChatGPT 登录、MCP、本机 Linux / 网页访问 / 浏览器操作等工具、网络加速、桌面任务卡片。
+- **集成**：API Key / OpenAI Codex（ChatGPT 账号登录）、MCP、本机 Linux / 网页访问 / 浏览器操作等工具、网络加速、桌面任务卡片。
 - **安全**：凭据经 HUKS 加密保存；主机指纹需要确认；错误反馈仅在用户确认后发送。
 
 ## 收费方式

@@ -383,18 +383,12 @@ export function remoteAuthoredMessage(message: string): string {
     case "The Radius model catalog could not be loaded. Check the key, gateway address, and remote network.": return localized($r('app.string.remote_the_radius_model_catalog_could_not_be_loaded_check_the_key_gateway_addre_183'));
     case "Codex 登录授权不匹配": // remote protocol literal
     case "The Codex login authorization does not match.": return localized($r('app.string.remote_the_codex_login_authorization_does_not_match_184'));
-    case "ChatGPT 授权不能发送到其他地址": // remote protocol literal
-    case "ChatGPT authorization cannot be sent to a different address.": return localized($r('app.string.remote_chatgpt_authorization_cannot_be_sent_to_a_different_address_185'));
     case "请填写 API Key": // remote protocol literal
     case "Enter an API key.": return localized($r('app.string.remote_enter_an_api_key_186'));
     case "API Key 不能包含换行": // remote protocol literal
     case "An API key cannot contain line breaks.": return localized($r('app.string.remote_an_api_key_cannot_contain_line_breaks_187'));
     case "凭据格式无效，请重新连接模型服务": // remote protocol literal
     case "Invalid credential format. Reconnect the model service.": return localized($r('app.string.remote_invalid_credential_format_reconnect_the_model_service_188'));
-    case "OpenAI ChatGPT 授权无效或已过期，请在手机重新登录": // remote protocol literal
-    case "OpenAI ChatGPT authorization is invalid or expired. Sign in again on your phone.": return localized($r('app.string.remote_openai_chatgpt_authorization_is_invalid_or_expired_sign_in_again_on_your_189'));
-    case "OpenAI ChatGPT 凭据无效": // remote protocol literal
-    case "Invalid OpenAI ChatGPT credentials.": return localized($r('app.string.remote_invalid_openai_chatgpt_credentials_190'));
     case "此服务需要 API Key 凭据": // remote protocol literal
     case "This service requires an API key.": return localized($r('app.string.remote_this_service_requires_an_api_key_191'));
     case "Codex 需要有效的登录授权，请重新登录": // remote protocol literal
@@ -409,8 +403,6 @@ export function remoteAuthoredMessage(message: string): string {
     case "Codex login authorization is not active yet. Try again later.": return localized($r('app.string.remote_codex_login_authorization_is_not_active_yet_try_again_later_196'));
     case "当前模型不支持此推理强度，请重新选择": // remote protocol literal
     case "This model does not support the selected reasoning effort. Choose another level.": return localized($r('app.string.remote_this_model_does_not_support_the_selected_reasoning_effort_choose_another_197'));
-    case "ChatGPT 登录只支持 Responses API": // remote protocol literal
-    case "ChatGPT login supports only the Responses API.": return localized($r('app.string.remote_chatgpt_login_supports_only_the_responses_api_198'));
     case "模型服务地址无效": // remote protocol literal
     case "Invalid model service address.": return localized($r('app.string.remote_invalid_model_service_address_199'));
     case "服务地址不能包含凭据、查询参数或片段": // remote protocol literal

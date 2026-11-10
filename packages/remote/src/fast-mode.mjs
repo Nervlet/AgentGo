@@ -10,7 +10,7 @@ export function supportsFastMode(model) {
 export function fastModeOptions(model, enabled, options = {}) {
   if (enabled !== true || !supportsFastMode(model)) return options;
   // streamSimple drops provider-specific options. Its payload hook is supported
-  // by both runtimes. Priority is accepted by API keys and ChatGPT OAuth alike.
+  // by both runtimes. Priority is accepted by API keys and Codex OAuth alike.
   return { ...options, onPayload: async (payload, requestModel) => {
     const updated = await options.onPayload?.(payload, requestModel) ?? payload;
     return { ...updated, service_tier: 'priority' };

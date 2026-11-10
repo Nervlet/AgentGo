@@ -8,7 +8,6 @@ API key credential: `{apiKey:string,authType?:"apiKey"}`. Codex credential: `{ap
 
 Only protocol v3 and SQLite control schema version 1 are supported. Pi's own version-3 session JSONL is the authoritative conversation history. AgentGo does not maintain or migrate a second transcript or event journal. Existing native Pi directories can be attached using `session.resume` with the original session ID and canonical cwd. Old App journals are not read or rewritten; their old request/control metadata is not imported. An older daemon must be stopped independently while idle before switching to the new App/runtime together. There is no fallback protocol or automatic data deletion.
 
-OpenAI Sign in with ChatGPT uses the same OAuth envelope, requires `credentials.oauth.openai`, and accepts only the public `https://api.openai.com/v1` endpoint with the Responses API. The broker verifies the ID token and model permissions on the phone; the remote checks the broker identity/expiry and forces `stream: true`, `store: false`. Client registration, refresh token and ID token never travel to the remote.
 
 `tools.codemode` and `tools.mcp` advertise the maintained Pi extensions. MCP configuration is machine-owned, outside this model-credential protocol; it is not an instruction to execute project-local MCP configurations.
 

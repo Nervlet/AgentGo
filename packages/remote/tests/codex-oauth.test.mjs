@@ -30,6 +30,8 @@ test('Codex OAuth routes only to its fixed official endpoint and requires an acc
  const expiredJwt=codexCredential({expiresAt:Date.now()+3600000,payload:{exp:1,'https://api.openai.com/auth':{chatgpt_account_id:credential.accountId}}});
  assert.throws(()=>normalizeCredential(model,expiredJwt),{code:'CREDENTIAL_EXPIRED'});
  assert.throws(()=>normalizeCredential(normalizeModel({provider:'openai',modelId:'gpt-5-mini'}),credential),{code:'INVALID_CREDENTIAL'});
+ // OpenAI is API-key only; Sign in with ChatGPT is not accepted.
+ assert.throws(()=>normalizeCredential(normalizeModel({provider:'openai',modelId:'gpt-5-mini',baseUrl:'https://api.openai.com/v1'}),{apiKey:'token',authType:'oauth',accountId:'siwc-'+'a'.repeat(43),expiresAt:Date.now()+60000}),{code:'INVALID_CREDENTIAL'});
 });
 
 test('invalid Codex credentials fail before loading the SDK or creating task files',async()=>{

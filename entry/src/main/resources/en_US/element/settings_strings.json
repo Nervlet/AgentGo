@@ -393,10 +393,6 @@
       "value": "This service does not support model list verification. Save it, then select a model in a session."
     },
     {
-      "name": "settings_sign_in_with_chatgpt_162",
-      "value": "Sign in with ChatGPT"
-    },
-    {
       "name": "settings_service_url_164",
       "value": "Service URL"
     },
@@ -909,20 +905,8 @@
       "value": "Sign-out incomplete. Try again."
     },
     {
-      "name": "settings_use_models_included_in_your_chatgpt_plan_through_official_openai__313",
-      "value": "Use models included in your ChatGPT plan through official OpenAI authorization."
-    },
-    {
-      "name": "settings_return_to_authorization_page_314",
-      "value": "Return to Authorization Page"
-    },
-    {
       "name": "settings_cancel_sign_in_315",
       "value": "Cancel Sign-in"
-    },
-    {
-      "name": "settings_after_sign_in_this_openai_service_will_use_chatgpt_authorization_316",
-      "value": "After sign-in, this OpenAI service will use ChatGPT authorization."
     },
     {
       "name": "settings_enter_the_code_on_the_official_page_this_screen_will_update_autom_317",
@@ -1011,10 +995,6 @@
     {
       "name": "settings_confirm_sign_out_340",
       "value": "Confirm Sign-out"
-    },
-    {
-      "name": "settings_authorize_again_341",
-      "value": "Authorize Again"
     },
     {
       "name": "settings_credentials_changed_select_them_again_342",
@@ -2625,10 +2605,6 @@
       "value": "Cancel"
     },
     {
-      "name": "settings_continue_with_chatgpt",
-      "value": "Continue with ChatGPT"
-    },
-    {
       "name": "settings_subscription_format_invalid",
       "value": "The subscription must contain supported node links, a Base64 node list, or a configuration with a proxies list. Some entries could not be imported."
     },
@@ -2735,10 +2711,6 @@
     {
       "name": "settings_mcp_clear_confirm",
       "value": "Clear"
-    },
-    {
-      "name": "settings_openai_api_or_chatgpt",
-      "value": "OpenAI models with an API key or ChatGPT account"
     },
     {
       "name": "settings_codex_with_chatgpt",

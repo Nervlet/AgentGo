@@ -737,10 +737,6 @@
       "value": "Codex 登录授权不匹配"
     },
     {
-      "name": "remote_chatgpt_authorization_cannot_be_sent_to_a_different_address_185",
-      "value": "ChatGPT 授权不能发送到其他地址"
-    },
-    {
       "name": "remote_enter_an_api_key_186",
       "value": "请填写 API Key"
     },
@@ -751,14 +747,6 @@
     {
       "name": "remote_invalid_credential_format_reconnect_the_model_service_188",
       "value": "凭据格式无效，请重新连接模型服务"
-    },
-    {
-      "name": "remote_openai_chatgpt_authorization_is_invalid_or_expired_sign_in_again_on_your_189",
-      "value": "OpenAI ChatGPT 授权无效或已过期，请在手机重新登录"
-    },
-    {
-      "name": "remote_invalid_openai_chatgpt_credentials_190",
-      "value": "OpenAI ChatGPT 凭据无效"
     },
     {
       "name": "remote_this_service_requires_an_api_key_191",
@@ -787,10 +775,6 @@
     {
       "name": "remote_this_model_does_not_support_the_selected_reasoning_effort_choose_another_197",
       "value": "当前模型不支持此推理强度，请重新选择"
-    },
-    {
-      "name": "remote_chatgpt_login_supports_only_the_responses_api_198",
-      "value": "ChatGPT 登录只支持 Responses API"
     },
     {
       "name": "remote_invalid_model_service_address_199",

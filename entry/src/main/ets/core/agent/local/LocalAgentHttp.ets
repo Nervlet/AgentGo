@@ -7,7 +7,6 @@ import { LocalAgentPacket, LocalAgentCommand } from './LocalAgentProtocol';
 import { modelRequestAllowed } from './LocalModelPolicy';
 import { localCredentialReference } from './LocalCredentialReference';
 import { NetworkProxyRuntime, NetworkProxyLease } from '../../network/NetworkProxyRuntime';
-interface ChatGptInferenceBody { model?: string; store?: boolean; stream?: boolean; }
 interface ModelServiceError { message?: string; }
 interface ModelServiceErrorBody { error?: ModelServiceError | string; message?: string; }
 class NativeTransfer { session: rcp.Session; taskId: string; runId: string;
@@ -43,14 +42,6 @@ export class LocalAgentHttp {
       !credential.expiresAt || credential.expiresAt <= Date.now())) throw new Error(localized($r('app.string.agent_codex_authorization_is_no_longer_valid_sign_in_again_341')));
     const token = localCredentialReference(runId, codex ? credential.accountId : undefined);
     let body = packet.body;
-    if (account.provider === 'openai' && account.authType === 'oauth') {
-      if (credential.authType !== 'oauth' || credential.accountId !== account.oauth?.accountId || !credential.expiresAt || credential.expiresAt <= Date.now() || packet.method !== 'POST')
-        throw new Error(localized($r('app.string.agent_chatgpt_authorization_is_no_longer_valid_sign_in_again_342')));
-      let payload: ChatGptInferenceBody;
-      try { payload = JSON.parse(body ?? '') as ChatGptInferenceBody; } catch (_) { throw new Error(localized($r('app.string.agent_invalid_chatgpt_request_343'))); }
-      if (!payload || !payload.model || !account.oauth?.models?.includes(payload.model)) throw new Error(localized($r('app.string.agent_this_chatgpt_account_cannot_use_the_selected_model_344')));
-      payload.store = false; payload.stream = true; body = JSON.stringify(payload);
-    }
     let address = packet.url ?? ''; const headers: Record<string, string> = {};
     if (!id || this.transfers.has(id) || this.transfers.size >= 12 || !modelRequestAllowed(address, account) ||
       !['POST', 'GET'].includes(packet.method ?? '') || (packet.body?.length ?? 0) > 8 * 1024 * 1024) throw new Error(localized($r('app.string.agent_model_request_does_not_match_the_service_configuration_345')));
