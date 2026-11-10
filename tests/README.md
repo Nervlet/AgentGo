@@ -28,4 +28,6 @@ npm ci --prefix plugins/packages/network-proxy --ignore-scripts --legacy-peer-de
 - 新规则优先直接测模型或服务；组件测试只补充需要页面状态的交互。
 - 测试按职责命名，不以某次改版命名；日志放临时目录。
 
+真机冒烟检查：`node scripts/device-check.mjs --target IP:端口 [--install HAP]`。它按控件 id 打开各设置页、测试一个已保存的 SSH 连接、打开会话管理，并截图和检查应用日志，结果放在临时目录；不输入文字也不发消息，App 不在前台（如锁屏）时直接停止。
+
 真实 SSH 探针见 [ssh/README.md](ssh/README.md)。逻辑测试不替代 ArkTS 编译和真机检查（深浅色、键盘、后台恢复、折叠）。
