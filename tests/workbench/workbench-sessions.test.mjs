@@ -325,8 +325,8 @@ test('environment selection is unavailable for established conversations, active
   for (const busy of ['agent', 'attachments', 'picker', 'fork', 'history']) {
     const h = harness(); h.open();
     if (busy === 'agent') h.index.agentView.busy = true;
-    if (busy === 'attachments') h.index.attachmentBusy = true;
-    if (busy === 'picker') h.index.attachmentPicking = true;
+    if (busy === 'attachments') h.index.uploads.busy = true;
+    if (busy === 'picker') h.index.uploads.picking = true;
     if (busy === 'fork') h.index.forkBusy = true;
     if (busy === 'history') h.index.tasks[0].messages = [{ id: 'user', role: 'user', text: 'sent', time: '10:00' }];
     const before = plain(h.index.snapshot());
@@ -628,7 +628,7 @@ test('background interruption makes uploads retryable without closing workspace 
   const h = harness(); const u = uploadFixture(h); const adding = h.index.addAttachments();
   while (!u.calls.uploads.length) await new Promise(resolve => setImmediate(resolve));
   h.index.workbenchForeground = false; h.index.onForegroundChanged(); await adding;
-  assert.equal(h.index.task().attachments[0].status, 'error'); assert.equal(h.index.attachmentBusy, false);
+  assert.equal(h.index.task().attachments[0].status, 'error'); assert.equal(h.index.uploads.busy, false);
   assert.deepEqual(h.calls.agentDisconnects, []); assert.deepEqual(h.calls.closes, []);
 });
 
@@ -642,7 +642,7 @@ test('changing a saved machine during upload rejects late completion instead of 
 
 test('photo selection carries vision metadata to the original task through navigation', async () => {
   const h = harness(); const u = uploadFixture(h, { pauseSelection: true });
-  const service = h.index.attachmentService; let strict;
+  const service = h.index.uploads.service; let strict;
   service.selectImages = service.select;
   service.prepare = async (_uri, _target, imagesOnly) => { strict = imagesOnly; return { ...u.file, name: 'photo.png', mimeType: 'image/png' }; };
   const adding = h.index.addAttachments(true);
@@ -656,7 +656,7 @@ test('photo selection carries vision metadata to the original task through navig
 });
 
 test('combined photo limit rejects the new photo before upload and preserves existing attachments', async () => {
-  const h = harness(); const u = uploadFixture(h); const service = h.index.attachmentService;
+  const h = harness(); const u = uploadFixture(h); const service = h.index.uploads.service;
   const large = 20 * 1024 * 1024;
   h.index.task().attachments = [{ ...u.file, id: '22222222-2222-4222-a222-222222222222', size: large, transferred: large,
     status: 'ready', mimeType: 'image/png', remotePath: '/remote/existing.png' }];
@@ -737,7 +737,7 @@ test('permanent archive deletion removes remote history before local data and ke
   const order = [];
   h.agentManager.deleteRemoteSession = async value => { assert.equal(value.id, task.id); order.push('remote'); };
   h.agentManager.eraseLocalHistory = id => { assert.equal(id, task.id); order.push('local'); };
-  h.index.attachmentService = { remove: async id => { order.push(id); } };
+  h.index.uploads.service = { remove: async id => { order.push(id); } };
   h.behavior.save = async () => { order.push('commit'); };
   await h.index.deleteArchivedSession(task.id);
   assert.equal(h.index.archiveError, '');
@@ -751,7 +751,7 @@ test('failed remote deletion retains the archive, local history and terminal vie
   const h = harness(); const state = h.open(); const task = state.tasks[0]; task.archived = true;
   h.agentManager.deleteRemoteSession = async () => { throw Error('SSH unavailable'); };
   h.agentManager.eraseLocalHistory = () => { assert.fail('Local history must remain'); };
-  h.index.attachmentService = { remove: async () => { assert.fail('Attachments must remain'); } };
+  h.index.uploads.service = { remove: async () => { assert.fail('Attachments must remain'); } };
   await h.index.deleteArchivedSession(task.id);
   assert.match(h.index.archiveError, /SSH unavailable/);
   assert.equal(h.index.sessionActionBusy, false);

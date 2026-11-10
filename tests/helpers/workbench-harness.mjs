@@ -174,6 +174,12 @@ export function harness(connectedForSends = false) {
     '../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { store: () => ({ list: async () => plain(behavior.accounts) }) } },
     '../features/chat/service/VoiceInputController': voice.module
   };
+  dependencies['../features/chat/service/AttachmentUploads'] = loadEts('entry/src/main/ets/features/chat/service/AttachmentUploads.ets', {
+    './AttachmentFiles': dependencies['../features/chat/service/AttachmentFiles'], '../../../core/workspace/TaskAttachment': dependencies['../core/workspace/TaskAttachment'],
+    '../../../core/workspace/WorkbenchModels': model, '../../../core/workspace/WorkbenchManagement': models['../core/workspace/WorkbenchManagement'],
+    '../../workspace/service/WorkspaceRuntime': dependencies['../features/workspace/service/WorkspaceRuntime'],
+    '../../../core/files/LocalFilesRuntime': dependencies['../core/files/LocalFilesRuntime']
+  }, observed);
   dependencies['../app/WorkbenchHistory'] = loadEts('entry/src/main/ets/app/WorkbenchHistory.ets', {
     ...dependencies,
     '../core/workspace/SessionDeletion': loadEts('entry/src/main/ets/core/workspace/SessionDeletion.ets', {
@@ -327,7 +333,7 @@ export function uploadFixture(h, { pauseSelection = false } = {}) {
     transferred: 0, status: 'uploading', error: '', remotePath: '', target: attachments.attachmentTarget(state.hosts[0], origin.directory) };
   let finish, select; const gate = new Promise(resolve => { finish = resolve; });
   const selection = new Promise(resolve => { select = resolve; }); const calls = { uploads: [], removed: [], closes: 0 };
-  h.index.attachmentService = {
+  h.index.uploads.service = {
     select: async () => pauseSelection ? selection : ['file://sample'], prepare: async () => ({ ...file }),
     async remove(id) { calls.removed.push(id); },
     connection(host) { calls.host = host; return { subscribe: () => () => {}, close() { calls.closes++; finish(); } }; },

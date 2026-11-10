@@ -16,10 +16,9 @@ import { supportsLocalProvider } from '../core/agent/local/LocalModelPolicy';
 import { isGlobalTask } from '../core/workspace/WorkbenchModels';
 import { AppBrand } from '../shared/components/AppBrand';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
-import { TaskAttachment, copyAttachment, MAX_ATTACHMENTS, MAX_IMAGE_TOTAL_SIZE, LOCAL_ATTACHMENT_TARGET, attachmentTarget, attachmentDraftFromPrompt, attachmentsFromHistoryImages } from '../core/workspace/TaskAttachment';
-import { SshCommandSession } from '../core/ssh/SshCommandSession';
+import { AttachmentUploads, AttachmentWorkbench } from '../features/chat/service/AttachmentUploads';
+import { TaskAttachment, MAX_ATTACHMENTS, attachmentDraftFromPrompt, attachmentsFromHistoryImages } from '../core/workspace/TaskAttachment';
 import { WorkspaceRuntime } from '../features/workspace/service/WorkspaceRuntime';
-import { LocalFilesRuntime } from '../core/files/LocalFilesRuntime';
 import { GitBranchChoices } from '../features/workspace/service/WorkspaceService';
 import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
 import { NavigationGuardBar } from '../shared/components/NavigationGuardBar';
@@ -252,14 +251,7 @@ struct Index {
   private previousRealTaskId: string = '';
   private lastAgentEntryTaskId: string = '';
   private restoreGeneration: number = 0;
-  private attachmentService?: AttachmentFiles;
-  private attachmentConnection?: SshCommandSession;
-  private attachmentEpoch: number = 0;
-  @State private attachmentPicking: boolean = false;
-  @State private attachmentBusy: boolean = false;
-  @State private attachmentAuthOpen: boolean = false;
-  @State private attachmentHost: HostProfile = { id: '', name: '', hostname: '', port: 22, username: '', authentication: 'password' };
-  @State private attachmentState: SshConnectionState = { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
+  @State private uploads: AttachmentUploads = new AttachmentUploads();
 
   aboutToAppear(): void {
     this.restore();
@@ -291,7 +283,7 @@ struct Index {
   private onForegroundChanged(): void {
     // Execution lifecycle is owned by ApplicationRuntime, independent of this page.
     if (!this.workbenchForeground) {
-      if (this.attachmentBusy) this.cancelAttachmentUploads();
+      if (this.uploads.busy) this.cancelAttachmentUploads();
       this.resetSplitResize();
       ChatTextSelection.dismiss();
       this.voiceController?.cancel();
@@ -352,7 +344,7 @@ struct Index {
     ApplicationRuntime.configure(this.getUIContext().getHostContext() as common.UIAbilityContext);
     ApplicationRuntime.service().setArchiveInputGuard((id: string): void => {
       if ((this.voiceInput.busy && this.voiceInput.taskId === id) || (this.selectedTaskId === id &&
-        (this.attachmentBusy || this.attachmentPicking || this.forkBusy)))
+        (this.attachmentsBusy() || this.forkBusy)))
         throw new Error(this.localized($r('app.string.app_finish_uploading_forking_or_voice_input_in_this_session_34')));
     });
     this.feedbackSentIds = FeedbackRuntime.sentKeys();
@@ -1009,7 +1001,7 @@ struct Index {
     const task = this.tasks.find((item: TaskSession) => item.id === id);
     if (!task) return;
     if (action === 'archive' && ((this.voiceInput.busy && this.voiceInput.taskId === id) || (this.selectedTaskId === id &&
-      (this.attachmentBusy || this.attachmentPicking || this.forkBusy)))) {
+      (this.attachmentsBusy() || this.forkBusy)))) {
       this.toast(this.localized($r('app.string.app_finish_uploading_forking_or_voice_input_in_this_session_34'))); return;
     }
     this.sessionActionBusy = true; this.archiveError = '';
@@ -1186,46 +1178,16 @@ struct Index {
   }
 
 
-  private attachmentFiles(): AttachmentFiles {
-    if (!this.attachmentService) this.attachmentService = new AttachmentFiles(this.getUIContext().getHostContext() as common.UIAbilityContext);
-    return this.attachmentService;
+  private attachmentWorkbench(): AttachmentWorkbench {
+    return { context: (): common.UIAbilityContext => this.getUIContext().getHostContext() as common.UIAbilityContext,
+      tasks: (): TaskSession[] => this.tasks, hosts: (): HostProfile[] => this.hosts,
+      updateTask: (task: TaskSession): void => this.updateTask(task), setTasks: (tasks: TaskSession[]): void => { this.tasks = tasks; },
+      toast: (message: string): void => this.toast(message), credentialsNeeded: (): void => { this.refreshCredentials(); } };
   }
-
+  private attachmentFiles(): AttachmentFiles { return this.uploads.files(this.attachmentWorkbench()); }
+  private attachmentsBusy(): boolean { return this.uploads.busy || this.uploads.picking; }
   private async addAttachments(imagesOnly: boolean = false): Promise<void> {
-    if (this.forkBusy || this.attachmentBusy || this.attachmentPicking) return;
-    const original = this.task(); const host = this.host(); const local = !!original && isGlobalTask(original);
-    if (!original || (!local && (!host || host.removed))) return;
-    const files = this.attachmentFiles(); const epoch = this.attachmentEpoch;
-    this.attachmentPicking = true;
-    const prepared: TaskAttachment[] = [];
-    try {
-      const remaining = MAX_ATTACHMENTS - (original.attachments?.length ?? 0);
-      const uris = imagesOnly ? await files.selectImages(remaining) : await files.select(remaining);
-      const target = local ? LOCAL_ATTACHMENT_TARGET : attachmentTarget(host!, original.directory);
-      for (const uri of uris) {
-        if (epoch !== this.attachmentEpoch) break;
-        try {
-          const file = await files.prepare(uri, target, imagesOnly);
-          if (local) {
-            // The local agent reads /workspace; keep an absolute workspace copy instead of SFTP.
-            file.remotePath = await LocalFilesRuntime.store().importFile(files.cachedPath(file.id), '/workspace/attachments', file.name);
-            file.target = target; file.status = 'ready'; file.transferred = file.size; file.error = '';
-          }
-          const current = this.tasks.find((task: TaskSession) => task.id === original.id);
-          if (epoch !== this.attachmentEpoch || !current || current.hostId !== original.hostId || current.directory !== original.directory) {
-            await files.remove(file.id); continue;
-          }
-          if (file.mimeType && (current.attachments ?? []).filter((item: TaskAttachment) => !!item.mimeType)
-            .reduce((sum: number, item: TaskAttachment) => sum + item.size, file.size) > MAX_IMAGE_TOTAL_SIZE) {
-            await files.remove(file.id); throw new Error(this.localized($r('app.string.app_images_in_one_message_cannot_exceed_32_mb_in_68')));
-          }
-          const next = copyTaskSession(current); next.attachments = (next.attachments ?? []).concat([file]);
-          this.updateTask(next); prepared.push(file);
-        } catch (error) { this.toast((error as Error).message); }
-      }
-    } catch (error) { this.toast((error as Error).message); }
-    finally { this.attachmentPicking = false; }
-    if (prepared.length && epoch === this.attachmentEpoch && !local) await this.uploadAttachments(original, host!, prepared);
+    if (!this.forkBusy) await this.uploads.add(this.attachmentWorkbench(), this.task(), this.host(), imagesOnly);
   }
 
   private async loadResources(): Promise<AgentResource[]> {
@@ -1250,64 +1212,7 @@ struct Index {
     next.attachments = (next.attachments ?? []).concat(restored); this.updateTask(next);
   }
 
-  private updateAttachment(taskId: string, file: TaskAttachment): void {
-    const current = this.tasks.find((task: TaskSession) => task.id === taskId);
-    if (!current?.attachments?.some((item: TaskAttachment) => item.id === file.id)) return;
-    const next = copyTaskSession(current);
-    next.attachments = current.attachments.map((item: TaskAttachment) => item.id === file.id ? copyAttachment(file) : item);
-    this.updateTask(next);
-  }
-
-  private async uploadAttachments(original: TaskSession, host: HostProfile, attachments: TaskAttachment[]): Promise<void> {
-    const epoch = this.attachmentEpoch; const files = this.attachmentFiles();
-    const hostKey = WorkspaceRuntime.hostKey(host);
-    this.attachmentBusy = true; this.attachmentHost = host;
-    const connection = files.connection(host); this.attachmentConnection = connection;
-    const detach = connection.subscribe((state: SshConnectionState) => {
-      if (this.attachmentConnection !== connection) return;
-      this.attachmentState = state; this.attachmentAuthOpen = state.requiresInteraction === true;
-      if (this.attachmentAuthOpen) this.refreshCredentials();
-    });
-    try {
-      for (const attachment of attachments) {
-        const cancelled = (): boolean => {
-          const current = this.tasks.find((task: TaskSession) => task.id === original.id);
-          const currentHost = this.hosts.find((item: HostProfile) => item.id === original.hostId);
-          return epoch !== this.attachmentEpoch || !current || current.directory !== original.directory ||
-            !currentHost || WorkspaceRuntime.hostKey(currentHost) !== hostKey ||
-            !current.attachments?.some((item: TaskAttachment) => item.id === attachment.id);
-        };
-        if (cancelled()) {
-          const interrupted = copyAttachment(attachment, true); this.updateAttachment(original.id, interrupted); continue;
-        }
-        const file = copyAttachment(attachment); file.status = 'uploading'; file.error = ''; file.transferred = 0; file.target = attachmentTarget(host, original.directory);
-        this.updateAttachment(original.id, file);
-        try {
-          file.remotePath = await files.upload(connection, file, (bytes: number) => {
-            if (!cancelled()) { file.transferred = bytes; this.updateAttachment(original.id, file); }
-          }, cancelled);
-          if (cancelled()) continue;
-          file.status = 'ready'; this.updateAttachment(original.id, file);
-        } catch (error) {
-          file.status = 'error'; file.error = (error as Error).message || this.localized($r('app.string.app_upload_failed_tap_to_retry_72'));
-          if (!cancelled()) this.toast(file.name + '：' + file.error);
-          this.updateAttachment(original.id, file);
-        }
-      }
-    } finally {
-      detach(); connection.close();
-      if (this.attachmentConnection === connection) {
-        this.attachmentConnection = undefined; this.attachmentBusy = false; this.attachmentAuthOpen = false;
-      }
-    }
-  }
-
-  private retryAttachment(id: string): void {
-    if (this.attachmentBusy || this.attachmentPicking) return;
-    const task = this.task(); const host = this.host();
-    const file = task?.attachments?.find((item: TaskAttachment) => item.id === id && (item.status === 'error' || item.target !== attachmentTarget(host, task.directory)));
-    if (task && host && !host.removed && file) this.uploadAttachments(task, host, [file]);
-  }
+  private retryAttachment(id: string): void { this.uploads.retry(this.attachmentWorkbench(), this.task(), this.host(), id); }
 
   private removeAttachment(id: string): void {
     const current = this.task(); if (!current || this.forkBusy) return;
@@ -1316,32 +1221,19 @@ struct Index {
     this.updateTask(next); this.removeUnreferencedAttachment(id);
   }
 
-  private removeUnreferencedAttachment(id: string): void {
-    if (this.tasks.some((task: TaskSession) => task.attachments?.some((file: TaskAttachment) => file.id === id) ||
-      task.forkDraft?.originalAttachments?.some((file: TaskAttachment) => file.id === id))) return;
-    this.attachmentFiles().remove(id);
-  }
-
-  private cancelAttachmentUploads(): void {
-    this.attachmentEpoch++; this.attachmentConnection?.close(); this.attachmentAuthOpen = false;
-    this.tasks = this.tasks.map((task: TaskSession): TaskSession => {
-      if (!task.attachments?.some((file: TaskAttachment) => file.status === 'uploading')) return task;
-      const next = copyTaskSession(task);
-      next.attachments = task.attachments.map((file: TaskAttachment) => copyAttachment(file, true));
-      return next;
-    });
-  }
+  private removeUnreferencedAttachment(id: string): void { this.uploads.release(this.attachmentWorkbench(), id); }
+  private cancelAttachmentUploads(): void { this.uploads.cancel(this.attachmentWorkbench()); }
 
   @Builder private attachmentAuthentication() {
     Column() {
-      Text(this.localized($r('app.string.app_upload_files_for_host'), this.attachmentHost.name)).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).padding(12)
-      SshConnectionPane({ host: this.attachmentHost, state: this.attachmentState, credentials: this.credentials,
-        selectedCredentialId: this.attachmentState.credentialId ?? '', credentialBusy: this.attachmentState.credentialBusy ?? false,
+      Text(this.localized($r('app.string.app_upload_files_for_host'), this.uploads.host.name)).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).padding(12)
+      SshConnectionPane({ host: this.uploads.host, state: this.uploads.state, credentials: this.credentials,
+        selectedCredentialId: this.uploads.state.credentialId ?? '', credentialBusy: this.uploads.state.credentialBusy ?? false,
         allowCredentialManagement: false, authActionLabel: this.localized($r('app.string.app_authenticate_and_upload_74')),
-        onSelectCredential: (credential: CredentialInfo) => this.attachmentConnection?.selectCredential(credential.id, credential.kind),
-        onCancel: () => this.cancelAttachmentUploads(), onTrust: () => { this.attachmentConnection?.trust(); },
-        onAuthenticate: (kind: string, secret: string, passphrase: string) => this.attachmentConnection?.authenticate(kind, secret, passphrase),
-        onUseSaved: () => { this.attachmentConnection?.useSaved(); } }).width('100%').layoutWeight(1)
+        onSelectCredential: (credential: CredentialInfo) => this.uploads.connection?.selectCredential(credential.id, credential.kind),
+        onCancel: () => this.cancelAttachmentUploads(), onTrust: () => { this.uploads.connection?.trust(); },
+        onAuthenticate: (kind: string, secret: string, passphrase: string) => this.uploads.connection?.authenticate(kind, secret, passphrase),
+        onUseSaved: () => { this.uploads.connection?.useSaved(); } }).width('100%').layoutWeight(1)
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }
 
@@ -1367,7 +1259,7 @@ struct Index {
   }
   @State private forkBusy: boolean = false;
   private async forkAgent(messageId: string, editing: boolean = false): Promise<void> {
-    const source = this.task(); if (!source || this.forkBusy || !this.store || this.attachmentBusy || this.attachmentPicking) return;
+    const source = this.task(); if (!source || this.forkBusy || !this.store || this.attachmentsBusy()) return;
     this.forkBusy = true;
     try { await ApplicationRuntime.forks().preview(source.id, messageId, editing); }
     catch (error) { this.toast((error as Error).message); }
@@ -1392,7 +1284,7 @@ struct Index {
   private restoreForkSource(source: TaskSession): TaskSession { return ApplicationRuntime.forks().restoreSource(source); }
   private async cancelForkPreview(): Promise<void> {
     const source = this.task(); if (!source?.forkDraft || this.forkBusy) return;
-    if (this.attachmentBusy || this.attachmentPicking) this.cancelAttachmentUploads();
+    if (this.attachmentsBusy()) this.cancelAttachmentUploads();
     this.forkBusy = true;
     try { if (await ApplicationRuntime.forks().cancelPreview(source.id)) this.toast(this.localized($r('app.string.app_returned_to_the_original_session_the_pending_branch_draft_75'))); }
     catch (error) { this.toast((error as Error).message); }
@@ -1843,7 +1735,7 @@ struct Index {
   private canChooseSessionContext(): boolean {
     const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
     return current !== undefined && !current.archived && isTaskDraft(current) && !current.forkDraft && !this.agentView.busy &&
-      !this.forkBusy && !this.attachmentBusy && !this.attachmentPicking && !this.sessionContextChanging(current);
+      !this.forkBusy && !this.attachmentsBusy() && !this.sessionContextChanging(current);
   }
   private sessionContextChanging(task: TaskSession): boolean {
     return this.contextSwitchWorkspaceIds.includes(workspaceKey(task.hostId, task.directory)) ||
@@ -2041,7 +1933,7 @@ struct Index {
             onToggleTools: () => this.toggleWorkspace(),
             onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: () => this.send(),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
-            attachmentsBusy: this.attachmentBusy || this.attachmentPicking,
+            attachmentsBusy: this.attachmentsBusy(),
             onAddAttachments: () => this.addAttachments(), onAddImages: () => this.addAttachments(true),
             onResources: () => this.loadResources(), onRestoreQueuedImages: (entry: AgentQueuedMessage) => this.restoreQueuedImages(entry),
             onRemoveAttachment: (id: string) => this.removeAttachment(id),
@@ -2050,8 +1942,8 @@ struct Index {
             onVoice: () => this.startVoice(), onVoiceFinish: () => { this.voiceController?.finish(); },
             onVoiceCancel: () => this.voiceController?.cancel(this.voiceInput.busy) }).layoutWeight(1).width('100%')
             .visibility(this.agentNeedsInteraction() ? Visibility.None : Visibility.Visible)
-            .bindSheet(this.attachmentAuthOpen, this.attachmentAuthentication, { height: SheetSize.LARGE,
-              onDisappear: () => { if (this.attachmentState.requiresInteraction) this.cancelAttachmentUploads(); } })
+            .bindSheet(this.uploads.authOpen, this.attachmentAuthentication, { height: SheetSize.LARGE,
+              onDisappear: () => { if (this.uploads.state.requiresInteraction) this.cancelAttachmentUploads(); } })
           if (this.agentNeedsInteraction()) this.agentAuthentication()
         }.id('workbench-chat-pane').width(this.chatVisible() ? this.chatWidth() : 0).height('100%')
           .visibility(this.chatVisible() ? Visibility.Visible : Visibility.None)
