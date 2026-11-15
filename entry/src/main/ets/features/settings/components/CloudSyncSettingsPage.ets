@@ -90,12 +90,9 @@ export struct CloudSyncSettingsPage {
           if (this.lastSyncedAt > 0) { Text(this.text($r('app.string.sync_last_synced'), new Date(this.lastSyncedAt).toLocaleString()))
             .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')).width('100%') }
           Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(M.spaceSm), cross: LengthMetrics.vp(M.spaceSm) } }) {
-            if (this.syncEnabled) { FormAction({ label: this.text(this.phase === 'locked' ? $r('app.string.sync_unlock') : $r('app.string.sync_now')),
+            if (this.syncEnabled) { FormAction({ label: this.text($r('app.string.sync_now')),
               busy: this.busy || this.phase === 'syncing', onAction: (): void => {
-                void this.action(async (): Promise<void> => {
-                  if (this.phase === 'locked') await CloudSyncRuntime.current().includeSecrets(true);
-                  else await CloudSyncRuntime.current().synchronize();
-                });
+                void this.action(() => CloudSyncRuntime.current().synchronize());
               } }) }
             FormAction({ label: this.text($r('app.string.sync_manage_cloud')), quiet: true,
               onAction: (): void => { void CloudSyncRuntime.current().openCloudSettings(); } })

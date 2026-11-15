@@ -322,7 +322,7 @@
     },
     {
       "name": "workspace_could_not_create_a_temporary_download_file_check",
-      "value": "Could not create a temporary download file. Check available phone storage."
+      "value": "Could not create a temporary download file. Check available storage on this device."
     },
     {
       "name": "workspace_could_not_create_an_ssh_data_channel_close",
@@ -534,7 +534,7 @@
     },
     {
       "name": "workspace_download_the_full_file_to_phone",
-      "value": "Download the full file to phone"
+      "value": "Download the full file to this device"
     },
     {
       "name": "workspace_drafts_are_kept_only_for_this_app_session",
@@ -1006,7 +1006,7 @@
     },
     {
       "name": "workspace_local_access_remote_from_phone",
-      "value": "Local · Access remote from phone"
+      "value": "Local · Access remote from this device"
     },
     {
       "name": "workspace_local_file_write_failed_check_available_storage_and",
@@ -1202,7 +1202,7 @@
     },
     {
       "name": "workspace_native_could_not_resolve_the_phone_side_target_address",
-      "value": "Could not resolve the phone-side target address"
+      "value": "Could not resolve the local target address"
     },
     {
       "name": "workspace_native_could_not_update_terminal_dimensions",
@@ -1394,7 +1394,7 @@
     },
     {
       "name": "workspace_native_phone_side_target_connection_failed_check_the_address",
-      "value": "Phone-side target connection failed. Check the address and service."
+      "value": "Local target connection failed. Check the address and service."
     },
     {
       "name": "workspace_native_preparing_sftp_file_editing",
@@ -1774,27 +1774,27 @@
     },
     {
       "name": "workspace_phone_listening_port",
-      "value": "Phone listening port"
+      "value": "Local listening port"
     },
     {
       "name": "workspace_phone_remote",
-      "value": "Phone → Remote"
+      "value": "This device → Remote"
     },
     {
       "name": "workspace_phone_target_address",
-      "value": "Phone target address"
+      "value": "Local target address"
     },
     {
       "name": "workspace_phone_target_port",
-      "value": "Phone target port"
+      "value": "Local target port"
     },
     {
       "name": "workspace_phone_workspace_is_not_ready",
-      "value": "Phone workspace is not ready"
+      "value": "On-device workspace is not ready"
     },
     {
       "name": "workspace_phone_workspace_is_unavailable",
-      "value": "Phone workspace is unavailable"
+      "value": "On-device workspace is unavailable"
     },
     {
       "name": "workspace_port_forwarding_is_not_ready",
@@ -1922,7 +1922,7 @@
     },
     {
       "name": "workspace_remote_access_phone_from_remote",
-      "value": "Remote · Access phone from remote"
+      "value": "Remote · Access this device from remote"
     },
     {
       "name": "workspace_remote_content_differs_from_the_submitted_content_verify",
@@ -1966,7 +1966,7 @@
     },
     {
       "name": "workspace_remote_phone",
-      "value": "Remote → Phone"
+      "value": "Remote → This device"
     },
     {
       "name": "workspace_remote_project",
@@ -2322,7 +2322,7 @@
     },
     {
       "name": "workspace_tap_at_the_top_right_to_forward_a",
-      "value": "Tap + at the top right to forward a remote service to your phone, or forward a phone service to the remote host."
+      "value": "Tap + at the top right to forward a remote service to this device, or forward a service from this device to the remote host."
     },
     {
       "name": "workspace_target",
@@ -2566,7 +2566,7 @@
     },
     {
       "name": "workspace_unknown_phone_file_tool",
-      "value": "Unknown phone file tool"
+      "value": "Unknown on-device file tool"
     },
     {
       "name": "workspace_unknown_size",

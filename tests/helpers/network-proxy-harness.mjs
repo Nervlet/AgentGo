@@ -2,7 +2,7 @@ import {loadEts} from './ets-loader.mjs';
 export const models=loadEts('entry/src/main/ets/core/network/NetworkProxyModels.ets',{'@kit.ArkTS':{url:{URL:{parseURL:s=>new URL(s)}}}});
 const {NetworkProxyConfig,NetworkProxyStatus}=models;
 export const enabled=(more={})=>({...new NetworkProxyConfig(),enabled:true,subscriptionContent:'proxies: []',...more});
-export function harness(saved={}) {
+export function harness(saved={}, {downloaded=async()=>{}}={}) {
  const disk=new Map(Object.entries(saved)),calls=[],remoteCalls=[],downloadRequests=[];let writeError=false,startError=false,running=false,chosen='node-a',downloads=0,downloadError,normalizeError,normalizedContent;
  class Store {async load(t){return structuredClone(disk.get(t)??new NetworkProxyConfig());}async save(t,c){if(writeError)throw Error('disk full');disk.set(t,structuredClone(c));}}
  class Native {
@@ -14,7 +14,7 @@ export function harness(saved={}) {
  }
  class Remote{async request(host,method,params){remoteCalls.push(structuredClone({host,method,params}));return {status:params.config?.enabled===false?'disabled':'ready',selectedNode:params.node||'remote-node',updatedAt:123,nodes:[{name:'remote-node',type:'http'}]};}dispose(){}}
  const {NetworkProxyRuntime:runtime}=loadEts('entry/src/main/ets/core/network/NetworkProxyRuntime.ets',{
- '../credentials/CredentialRuntime':{CredentialRuntime:{configure(){}}},'./NetworkProxyModels':models,'./NetworkProxyStore':{NetworkProxyStore:Store},'./NetworkProxyNative':{NetworkProxyNative:Native},'./NetworkProxyRemote':{NetworkProxyRemote:Remote},'./NetworkProxySubscription':{fetchProxySubscription:async(address,proxy)=>{downloadRequests.push({address,proxy});downloads++;if(downloadError)throw downloadError;return 'downloaded-yaml';}}
+ '../credentials/CredentialRuntime':{CredentialRuntime:{configure(){}}},'./NetworkProxyModels':models,'./NetworkProxyStore':{NetworkProxyStore:Store},'./NetworkProxyNative':{NetworkProxyNative:Native},'./NetworkProxyRemote':{NetworkProxyRemote:Remote},'./NetworkProxySubscription':{fetchProxySubscription:async(address,proxy)=>{downloadRequests.push({address,proxy});downloads++;await downloaded();if(downloadError)throw downloadError;return 'downloaded-yaml';}}
  });
  runtime.configure({filesDir:'/private'});runtime.setHosts([{id:'ssh-1',hostname:'host',port:22,username:'me'}]);
  return {runtime,disk,calls,remoteCalls,downloadRequests,set normalizeError(v){normalizeError=v;},set normalizedContent(v){normalizedContent=v;},set downloadError(v){downloadError=v;},set writeError(v){writeError=v;},set startError(v){startError=v;},get downloads(){return downloads;},get running(){return running;},get chosen(){return chosen;}};

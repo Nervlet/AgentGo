@@ -46,7 +46,7 @@
     },
     {
       "name": "app_the_configuration_page_was_requested_complete_setup_on_your_11",
-      "value": "已请求打开原生配置页；请在手机完成配置，然后继续任务。未保存凭据或完成登录。"
+      "value": "已请求打开原生配置页；请在本机完成配置，然后继续任务。未保存凭据或完成登录。"
     },
     {
       "name": "app_connect_a_project_session_on_the_selected_machine_before_12",
@@ -294,7 +294,7 @@
     },
     {
       "name": "app_global_session_on_device_92",
-      "value": "全局会话 · 手机执行"
+      "value": "全局会话 · 本机执行"
     },
     {
       "name": "app_removed_93",

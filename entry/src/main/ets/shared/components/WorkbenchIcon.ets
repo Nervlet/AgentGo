@@ -87,6 +87,7 @@ export struct WorkbenchIcon {
       case 'collapse': return 'M9 4 V9 H4 M20 9 H15 V4 M15 20 V15 H20 M4 15 H9 V20';
       case 'settings': return 'M9 3 H15 L16 6 L19 7 L21 10 L19 12 L21 14 L19 17 L16 18 L15 21 H9 L8 18 L5 17 L3 14 L5 12 L3 10 L5 7 L8 6 Z M12 8 A4 4 0 1 1 12 16 A4 4 0 1 1 12 8';
       case 'server': return 'M5 3 H19 Q21 3 21 5 V8 Q21 10 19 10 H5 Q3 10 3 8 V5 Q3 3 5 3 Z M5 14 H19 Q21 14 21 16 V19 Q21 21 19 21 H5 Q3 21 3 19 V16 Q3 14 5 14 Z M7 6.5 H7.01 M7 17.5 H7.01';
+      case 'device': return 'M6 6 H18 V18 H6 Z M9 9 H15 V15 H9 Z M9 3 V6 M15 3 V6 M9 18 V21 M15 18 V21 M3 9 H6 M3 15 H6 M18 9 H21 M18 15 H21';
       case 'phone': return 'M7 2 H17 Q19 2 19 4 V20 Q19 22 17 22 H7 Q5 22 5 20 V4 Q5 2 7 2 M9 5 H15 M10 19 H14';
       case 'server-collapsed': return 'M3 3 H21 V21 H3 Z M3 12 H21 M6 7 H7 M6 16 H7';
       case 'user': return 'M12 3.5 A4 4 0 1 1 12 11.5 A4 4 0 1 1 12 3.5 M4.5 20.5 V19.5 Q4.5 15 9 15 H15 Q19.5 15 19.5 19.5 V20.5';

@@ -858,7 +858,7 @@
     },
     {
       "name": "remote_codex_login_has_expired_refresh_authorization_on_your_phone_and_try_agai_219",
-      "value": "Codex 登录已过期，请在手机刷新授权后重试"
+      "value": "Codex 登录已过期，请在本机刷新授权后重试"
     },
     {
       "name": "remote_the_model_service_cannot_be_reached_check_its_address_and_the_remote_net_220",
@@ -934,11 +934,11 @@
     },
     {
       "name": "remote_the_codex_credentials_for_this_remote_task_have_expired_start_it_again_f_238",
-      "value": "本次远端任务使用的 Codex 凭据已过期，请从手机重新发起，App 会尝试自动续期"
+      "value": "本次远端任务使用的 Codex 凭据已过期，请从本机重新发起，App 会尝试自动续期"
     },
     {
       "name": "remote_codex_login_credentials_were_rejected_http_401_sign_in_again_on_your_pho_239",
-      "value": "Codex 登录凭据被拒绝（HTTP 401），请在手机重新登录后再试"
+      "value": "Codex 登录凭据被拒绝（HTTP 401），请在本机重新登录后再试"
     },
     {
       "name": "remote_codex_denied_access_http_403_check_account_permissions_region_and_proxy_240",

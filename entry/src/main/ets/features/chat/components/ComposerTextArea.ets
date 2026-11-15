@@ -1,3 +1,4 @@
+import { AppKeyboardFocus, ShortcutKeyLatch, submitShortcut } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
@@ -17,6 +18,9 @@ export struct ComposerTextArea {
   @Prop @Watch('onValueChanged') value: string = '';
   @Prop placeholder: string = '';
   @Prop readOnly: boolean = false;
+  onSubmit: (taskId: string) => void = (): void => {};
+  private keyboardOwner: number = AppKeyboardFocus.nextOwner();
+  private keyboardKeys: ShortcutKeyLatch = new ShortcutKeyLatch();
   onDraft: (taskId: string, value: string) => void = () => {};
   onFocusChanged: (taskId: string, focused: boolean) => void = () => {};
   onComposing: (taskId: string, composing: boolean) => void = () => {};
@@ -28,7 +32,16 @@ export struct ComposerTextArea {
 
   aboutToAppear(): void { this.mounted = true; this.measure(); }
   aboutToDisappear(): void {
+    AppKeyboardFocus.release(this.keyboardOwner); this.keyboardKeys.clear();
     this.mounted = false; this.measurement.cancel(); this.setComposing(false); this.onFocusChanged(this.taskId, false);
+  }
+
+  private handleKey(event: KeyEvent): boolean {
+    if (event.type === KeyType.Up) return this.keyboardKeys.release(event.keyCode);
+    if (this.keyboardKeys.has(event.keyCode)) return true;
+    if (this.readOnly || this.composing || !submitShortcut(event)) return false;
+    if (event.type === KeyType.Down && this.keyboardKeys.press(event.keyCode)) this.onSubmit(this.taskId);
+    return true;
   }
 
   private setComposing(composing: boolean): void {
@@ -87,8 +100,9 @@ export struct ComposerTextArea {
         if (oldSize.width !== newSize.width) this.measure();
       })
       .onEditChange((): void => this.measure())
-      .onFocus(() => this.onFocusChanged(this.taskId, true))
-      .onBlur(() => this.onFocusChanged(this.taskId, false))
+      .onFocus(() => { AppKeyboardFocus.claim(this.keyboardOwner, 'composer'); this.onFocusChanged(this.taskId, true); })
+      .onBlur(() => { AppKeyboardFocus.release(this.keyboardOwner); this.keyboardKeys.clear(); this.onFocusChanged(this.taskId, false); })
+      .onKeyPreIme((event: KeyEvent): boolean => this.handleKey(event))
       .id('session-draft-input').accessibilityText(this.localized($r('app.string.chat_agent_task_input')))
   }
 }

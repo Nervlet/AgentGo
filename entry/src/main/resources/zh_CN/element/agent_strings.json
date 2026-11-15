@@ -198,7 +198,7 @@
     },
     {
       "name": "agent_sign_in_with_a_chatgpt_account_short_lived_access_58",
-      "value": "使用 ChatGPT 账号登录授权；短期访问令牌由手机管理，不支持填写 API Key。"
+      "value": "使用 ChatGPT 账号登录授权；短期访问令牌由本机管理，不支持填写 API Key。"
     },
     {
       "name": "agent_uses_the_official_openai_codex_service_custom_endpoints_are_59",
@@ -562,7 +562,7 @@
     },
     {
       "name": "agent_remote_tasks_continue_after_your_phone_disconnects_reconnect_to_149",
-      "value": "远端任务不会因手机断线而停止，重连后同步进度"
+      "value": "远端任务不会因本机断线而停止，重连后同步进度"
     },
     {
       "name": "agent_agent_connection_is_no_longer_valid_150",
@@ -898,7 +898,7 @@
     },
     {
       "name": "agent_remote_deletion_was_not_confirmed_phone_records_are_preserved_237",
-      "value": "远程未确认删除，手机记录已保留，请重试"
+      "value": "远程未确认删除，本机记录已保留，请重试"
     },
     {
       "name": "agent_restore_and_reconnect_this_session_to_confirm_remote_task_238",
@@ -1130,19 +1130,19 @@
     },
     {
       "name": "agent_runtime_cache_path_is_not_a_directory_check_phone_324",
-      "value": "运行包缓存位置不是目录，请检查手机存储"
+      "value": "运行包缓存位置不是目录，请检查本机存储"
     },
     {
       "name": "agent_verifying_phone_cache_325",
-      "value": "正在校验手机缓存"
+      "value": "正在校验本机缓存"
     },
     {
       "name": "agent_runtime_download_or_verification_failed_check_the_phone_network_326",
-      "value": "运行包下载或校验失败，请检查手机网络、代理和剩余空间后重试"
+      "value": "运行包下载或校验失败，请检查本机网络、代理和剩余空间后重试"
     },
     {
       "name": "agent_reusing_phone_runtime_cache_327",
-      "value": "正在复用手机运行包缓存"
+      "value": "正在复用本机运行包缓存"
     },
     {
       "name": "agent_runtime_package_exceeds_the_manifest_size_328",
@@ -1214,7 +1214,7 @@
     },
     {
       "name": "agent_cannot_connect_to_the_model_service_from_this_phone_352",
-      "value": "手机无法连接模型服务，请检查网络、代理和服务地址"
+      "value": "本机无法连接模型服务，请检查网络、代理和服务地址"
     },
     {
       "name": "agent_local_proxy_setup_failed_check_network_proxy_configuration_in_353",
@@ -1230,11 +1230,11 @@
     },
     {
       "name": "agent_on_device_agent_is_not_initialized_356",
-      "value": "手机 Agent 尚未初始化"
+      "value": "本机 Agent 尚未初始化"
     },
     {
       "name": "agent_on_device_engine_disconnected_try_again_357",
-      "value": "手机引擎已断开，请重试"
+      "value": "本机引擎已断开，请重试"
     },
     {
       "name": "agent_this_is_not_a_global_session_358",
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "agent_running_on_device_366",
-      "value": "正在手机执行"
+      "value": "正在本机执行"
     },
     {
       "name": "agent_running_in_background_367",
@@ -1278,15 +1278,15 @@
     },
     {
       "name": "agent_on_device_agent_ready_368",
-      "value": "手机 Agent 已就绪"
+      "value": "本机 Agent 已就绪"
     },
     {
       "name": "agent_preparing_on_device_agent_369",
-      "value": "正在准备手机 Agent"
+      "value": "正在准备本机 Agent"
     },
     {
       "name": "agent_on_device_agent_is_not_ready_try_again_later_370",
-      "value": "手机 Agent 尚未就绪，请稍后重试"
+      "value": "本机 Agent 尚未就绪，请稍后重试"
     },
     {
       "name": "agent_global_session_is_not_open_371",
@@ -1298,7 +1298,7 @@
     },
     {
       "name": "agent_on_device_engine_changed_try_again_373",
-      "value": "手机引擎已变化，请重试"
+      "value": "本机引擎已变化，请重试"
     },
     {
       "name": "agent_session_storage_is_busy_try_again_later_374",
@@ -1342,7 +1342,7 @@
     },
     {
       "name": "agent_select_an_available_on_device_model_first_384",
-      "value": "请先选择可用的手机模型"
+      "value": "请先选择可用的本机模型"
     },
     {
       "name": "agent_naming_canceled_385",
@@ -1358,7 +1358,7 @@
     },
     {
       "name": "agent_this_model_service_does_not_support_on_device_execution_388",
-      "value": "该模型服务暂不支持手机执行"
+      "value": "该模型服务暂不支持本机执行"
     },
     {
       "name": "agent_this_provider_does_not_support_the_selected_model_389",
@@ -1386,7 +1386,7 @@
     },
     {
       "name": "agent_on_device_agent_is_not_ready_395",
-      "value": "手机 Agent 尚未就绪"
+      "value": "本机 Agent 尚未就绪"
     },
     {
       "name": "agent_select_a_model_service_for_this_session_first_396",
@@ -1394,7 +1394,7 @@
     },
     {
       "name": "agent_configure_and_select_a_model_service_supported_on_this_397",
-      "value": "请先配置并选择可在手机使用的模型服务"
+      "value": "请先配置并选择可在本机使用的模型服务"
     },
     {
       "name": "agent_sending_paused_return_to_the_app_and_try_again_398",
@@ -1410,11 +1410,11 @@
     },
     {
       "name": "agent_on_device_execution_stopped_401",
-      "value": "手机执行已停止"
+      "value": "本机执行已停止"
     },
     {
       "name": "agent_on_device_execution_stopped_query_results_for_any_unconfirmed_402",
-      "value": "手机执行已停止；未确认的操作请先查询结果"
+      "value": "本机执行已停止；未确认的操作请先查询结果"
     },
     {
       "name": "agent_execution_stopped_but_history_could_not_be_saved_check_403",
@@ -1470,7 +1470,7 @@
     },
     {
       "name": "agent_on_device_agent_operation_failed_416",
-      "value": "手机 Agent 操作失败"
+      "value": "本机 Agent 操作失败"
     },
     {
       "name": "agent_invalid_global_session_id_417",
@@ -1506,7 +1506,7 @@
     },
     {
       "name": "agent_on_device_agent_requires_harmonyos_api_14_or_later_425",
-      "value": "手机 Agent 需要 HarmonyOS API 14 或更新版本"
+      "value": "本机 Agent 需要 HarmonyOS API 14 或更新版本"
     },
     {
       "name": "agent_session_storage_is_still_held_by_the_previous_execution_426",
@@ -1718,7 +1718,7 @@
     },
     {
       "name": "agent_download_progress",
-      "value": "手机下载运行包 %1$d%% · %2$s / %3$s MB"
+      "value": "本机下载运行包 %1$d%% · %2$s / %3$s MB"
     },
     {
       "name": "agent_http_error_detail",

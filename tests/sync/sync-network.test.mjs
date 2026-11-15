@@ -31,3 +31,13 @@ test('an incoming deletion cannot stop an enabled network configuration on anoth
  assert.equal(await h.runtime.applySynced('local',new models.NetworkProxyConfig(),shared(initial)),false);
  assert.equal((await h.runtime.load('local')).enabled,true);
 });
+
+
+test('revoking sensitive sync during subscription download preserves the current network configuration',async()=>{
+ let authorized=true;const initial=enabled({subscriptionUrl:'https://old.example/sub',subscriptionContent:'old cached config'});
+ const h=harness({local:initial},{downloaded:async()=>{authorized=false;}});
+ await assert.rejects(h.runtime.applySynced('local',{subscriptionUrl:'https://new.example/sub',subscriptionContent:'',mode:'global'},
+  shared(initial),()=>{if(!authorized)throw Error('SYNC_CANCELLED');}),/SYNC_CANCELLED/);
+ assert.deepEqual(h.disk.get('local'),initial);
+ assert.ok(h.calls.filter(c=>c[0]==='apply').every(c=>c[1].subscriptionUrl===initial.subscriptionUrl));assert.equal(h.downloads,1);
+});

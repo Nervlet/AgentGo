@@ -858,7 +858,7 @@
     },
     {
       "name": "remote_codex_login_has_expired_refresh_authorization_on_your_phone_and_try_agai_219",
-      "value": "Codex login has expired. Refresh authorization on your phone and try again."
+      "value": "Codex login has expired. Refresh authorization on this device and try again."
     },
     {
       "name": "remote_the_model_service_cannot_be_reached_check_its_address_and_the_remote_net_220",
@@ -934,11 +934,11 @@
     },
     {
       "name": "remote_the_codex_credentials_for_this_remote_task_have_expired_start_it_again_f_238",
-      "value": "The Codex credentials for this remote task have expired. Start it again from your phone; the app will try to renew them."
+      "value": "The Codex credentials for this remote task have expired. Start it again from this device; the app will try to renew them."
     },
     {
       "name": "remote_codex_login_credentials_were_rejected_http_401_sign_in_again_on_your_pho_239",
-      "value": "Codex login credentials were rejected (HTTP 401). Sign in again on your phone and retry."
+      "value": "Codex login credentials were rejected (HTTP 401). Sign in again on this device and retry."
     },
     {
       "name": "remote_codex_denied_access_http_403_check_account_permissions_region_and_proxy_240",

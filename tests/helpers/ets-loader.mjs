@@ -1,3 +1,4 @@
+import { KeyCode, KeyType } from './key-events.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -31,11 +32,15 @@ const unrefTimeout = (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref
 export function runEts(code, globals = {}) {
   const state = globals.__testLocaleState ?? { language: globals.__testLocale ?? 'zh-CN' };
   const native = localizationHarness(state);
-  return runInNewContext(code, { $r: native.resource, ...globals, require(name) {
+  return runInNewContext(code, { $r: native.resource, KeyType, ...globals, require(name) {
     if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
     if (/(?:^|\/)SyncChanges$/.test(name)) return { SyncChanges: { saved() {}, subscribe: () => () => {} } };
+    if (/(?:^|\/)AppKeyboard$/.test(name)) return loadEts('entry/src/main/ets/shared/model/AppKeyboard.ets', { '@kit.InputKit': { KeyCode } });
+    if (/(?:^|\/)FrameUpdate$/.test(name)) return loadEts('entry/src/main/ets/shared/model/FrameUpdate.ets', { '@kit.ArkUI': { FrameCallback: class {} } });
     if (/(?:^|\/)WindowLayout$/.test(name)) return loadEts('entry/src/main/ets/shared/model/WindowLayout.ets');
+    if (/(?:^|\/)ComponentMetrics$/.test(name)) return loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets');
+    if (/(?:^|\/)WindowChrome$/.test(name)) return loadEts('entry/src/main/ets/shared/model/WindowChrome.ets');
     if (/(?:^|\/)FilePreview$/.test(name)) return loadEts('entry/src/main/ets/core/files/FilePreview.ets');
     if (/(?:^|\/)SettingsBackgroundWork$/.test(name)) return loadEts('entry/src/main/ets/features/settings/model/SettingsBackgroundWork.ets', {},
       { __testLocaleState: state, AppStorage: globals.AppStorage ?? settingsBackgroundResults, setTimeout: unrefTimeout, clearTimeout });

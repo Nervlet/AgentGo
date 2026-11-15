@@ -18,11 +18,11 @@
     },
     {
       "name": "chat_phone_global_chat",
-      "value": "Phone global chat"
+      "value": "This device global chat"
     },
     {
       "name": "chat_phone",
-      "value": "Phone"
+      "value": "This device"
     },
     {
       "name": "chat_no_matching_hosts",
@@ -598,7 +598,7 @@
     },
     {
       "name": "chat_stop_phone_agent",
-      "value": "Stop phone agent"
+      "value": "Stop on-device agent"
     },
     {
       "name": "chat_stop_current_remote_task",
@@ -1290,7 +1290,7 @@
     },
     {
       "name": "chat_choose_global_chat_runs_on_your_phone",
-      "value": "Choose global chat, runs on your phone"
+      "value": "Choose global chat, runs on this device"
     },
     {
       "name": "chat_new_project_419",
@@ -1402,7 +1402,7 @@
     },
     {
       "name": "chat_global_chat_runs_on_phone",
-      "value": "Global chat · Runs on phone"
+      "value": "Global chat · Runs on this device"
     },
     {
       "name": "chat_insert_directory_into_draft",
@@ -1490,7 +1490,7 @@
     },
     {
       "name": "chat_this_phone",
-      "value": "This phone"
+      "value": "This device"
     },
     {
       "name": "chat_continue_cleaning_up_this_chat",
@@ -1506,7 +1506,7 @@
     },
     {
       "name": "chat_global_chat_this_phone",
-      "value": "Global chat · This phone"
+      "value": "Global chat · This device"
     },
     {
       "name": "chat_continue_cleaning_up_local_records_this_cannot_be_undone",
@@ -1514,7 +1514,7 @@
     },
     {
       "name": "chat_delete_chat_history_and_agent_context_on_this_phone_this_cannot_b",
-      "value": "Delete chat history and agent context on this phone. This cannot be undone."
+      "value": "Delete chat history and agent context on this device. This cannot be undone."
     },
     {
       "name": "chat_the_ssh_connection_was_removed_delete_local_chat_history_drafts_a",
@@ -1570,7 +1570,7 @@
     },
     {
       "name": "chat_global_chat_this_phone_510",
-      "value": "Global chat this phone"
+      "value": "Global chat this device"
     },
     {
       "name": "chat_no_matching_archived_chats",
@@ -1875,6 +1875,30 @@
     {
       "name": "chat_connection_failed",
       "value": "Connection failed"
+    },
+    {
+      "name": "quick_switch_title",
+      "value": "Quick switch"
+    },
+    {
+      "name": "quick_switch_search",
+      "value": "Search machines, projects, and chats"
+    },
+    {
+      "name": "quick_switch_empty",
+      "value": "No matching results"
+    },
+    {
+      "name": "quick_switch_close",
+      "value": "Close quick switch"
+    },
+    {
+      "name": "quick_switch_new_global",
+      "value": "New global chat"
+    },
+    {
+      "name": "quick_switch_keys_hint",
+      "value": "↑/↓ to select, Enter to open, Esc to close"
     }
   ]
 }

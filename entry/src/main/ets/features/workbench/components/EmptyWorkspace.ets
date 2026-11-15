@@ -1,3 +1,4 @@
+import { WindowHeader } from '../../../shared/components/WindowHeader';
 import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AppBrand } from '../../../shared/components/AppBrand';
@@ -21,8 +22,10 @@ export struct EmptyWorkspace {
 
   build() {
     Column({ space: 8 }) {
-      AppBrand({ iconSize: 48, textSize: 21, subtitle: this.localized($r('app.string.app_global_assistant_project_agent_102')) })
-        .id('empty-workspace-brand').padding({ bottom: 12 })
+      WindowHeader() {
+        AppBrand({ iconSize: 48, textSize: 21, subtitle: this.localized($r('app.string.app_global_assistant_project_agent_102')) })
+          .id('empty-workspace-brand').padding({ bottom: 12 })
+      }
       Text(this.hasHosts ? this.localized($r('app.string.app_start_a_global_session_or_open_a_project_to_104')) : this.localized($r('app.string.app_start_a_global_session_or_connect_a_machine_to_103')))
         .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
       FormAction({ actionId: 'empty-workspace-action', label: this.localized($r('app.string.app_new_session_105')), icon: 'compose', primary: true,

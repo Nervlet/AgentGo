@@ -19,7 +19,7 @@ export const AGENT_PROVIDERS = [
     "authType": "oauth",
     "baseUrl": "https://chatgpt.com/backend-api",
     "defaultModel": "gpt-5.6-sol",
-    "keyHint": "使用 ChatGPT 账号登录授权；短期访问令牌由手机管理，不支持填写 API Key。",
+    "keyHint": "使用 ChatGPT 账号登录授权；短期访问令牌由本机管理，不支持填写 API Key。",
     "modelsPath": "",
     "validationApi": "none",
     "baseUrlRequired": false,

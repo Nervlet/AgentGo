@@ -248,7 +248,7 @@ export struct CodexAccountPanel {
         .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
       Column() {
         Row({ space: ComponentMetrics.spaceMd }) {
-          WorkbenchIcon({ name: 'phone', iconSize: ComponentMetrics.iconAction })
+          WorkbenchIcon({ name: 'device', iconSize: ComponentMetrics.iconAction })
           Text(this.localized($r('app.string.settings_global_sessions_on_phone_329'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
           this.scopeCheck(true, true)
         }.id('codex-host-phone').width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight })

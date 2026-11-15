@@ -107,6 +107,7 @@ export default class EntryAbility extends UIAbility {
       hilog.info(DOMAIN, 'NervletSSH', 'Index loaded');
       LanguageRuntime.attach();
       AppZoomRuntime.attach(windowStage);
+      WorkbenchWindowController.contentReady();
     });
   }
 

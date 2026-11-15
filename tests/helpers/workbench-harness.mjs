@@ -71,7 +71,7 @@ export function fixture() {
   return state;
 }
 
-export function harness(connectedForSends = false) {
+export function harness(connectedForSends = false, nativeOverrides = {}) {
   const voice = voiceInputHarness();
   const calls = { saves: [], connects: [], closes: [], disconnects: [], selects: [], removedViews: [], toasts: [], copied: [], writes: [],
     workspaceDetaches: [], appearances: [], terminalPublications: [], fullscreen: [], selectionDismissals: [], keyboardModes: [],
@@ -189,7 +189,7 @@ export function harness(connectedForSends = false) {
   const storage = new Map();
   const module = { exports: {} };
   runEts(compiled, {
-    exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => {
+    __nativeDependencies: nativeOverrides, exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => {
       storage.set(key, plain(value)); if (key === 'applicationConfigurationRequest') index.applicationConfigurationRequest = value;
     } }, Edge: { Top: 'top', Bottom: 'bottom' },
     KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' }, Curve: { EaseOut: 'ease-out', Friction: 'friction' },

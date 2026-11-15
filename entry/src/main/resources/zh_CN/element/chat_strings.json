@@ -18,11 +18,11 @@
     },
     {
       "name": "chat_phone_global_chat",
-      "value": "手机 全局会话"
+      "value": "本机 全局会话"
     },
     {
       "name": "chat_phone",
-      "value": "手机"
+      "value": "本机"
     },
     {
       "name": "chat_no_matching_hosts",
@@ -598,7 +598,7 @@
     },
     {
       "name": "chat_stop_phone_agent",
-      "value": "停止手机 Agent"
+      "value": "停止本机 Agent"
     },
     {
       "name": "chat_stop_current_remote_task",
@@ -1290,7 +1290,7 @@
     },
     {
       "name": "chat_choose_global_chat_runs_on_your_phone",
-      "value": "选择全局会话，在手机执行"
+      "value": "选择全局会话，在本机执行"
     },
     {
       "name": "chat_new_project_419",
@@ -1402,7 +1402,7 @@
     },
     {
       "name": "chat_global_chat_runs_on_phone",
-      "value": "全局会话 · 手机执行"
+      "value": "全局会话 · 本机执行"
     },
     {
       "name": "chat_insert_directory_into_draft",
@@ -1446,19 +1446,19 @@
     },
     {
       "name": "chat_the_remote_pi_session_was_deleted_local_records_will_now_be_clean",
-      "value": "远端 Pi 会话已删除，将继续清理手机记录。"
+      "value": "远端 Pi 会话已删除，将继续清理本机记录。"
     },
     {
       "name": "chat_delete_local_chat_history_and_agent_context_this_cannot_be_undone",
-      "value": "删除手机聊天记录和 Agent 上下文，无法恢复。"
+      "value": "删除本机聊天记录和 Agent 上下文，无法恢复。"
     },
     {
       "name": "chat_the_connection_was_removed_only_local_records_will_be_cleaned_up_",
-      "value": "原连接已移除，仅清理手机记录。远程 Pi 会话和项目文件保留。"
+      "value": "原连接已移除，仅清理本机记录。远程 Pi 会话和项目文件保留。"
     },
     {
       "name": "chat_delete_local_records_and_remote_pi_sessions_this_cannot_be_undone",
-      "value": "删除手机记录和对应远程 Pi 会话，无法恢复。项目代码文件保留。"
+      "value": "删除本机记录和对应远程 Pi 会话，无法恢复。项目代码文件保留。"
     },
     {
       "name": "chat_regular_chats_and_drafts_are_preserved_failed_deletions_can_be_re",
@@ -1490,7 +1490,7 @@
     },
     {
       "name": "chat_this_phone",
-      "value": "此手机"
+      "value": "本机"
     },
     {
       "name": "chat_continue_cleaning_up_this_chat",
@@ -1506,23 +1506,23 @@
     },
     {
       "name": "chat_global_chat_this_phone",
-      "value": "全局会话 · 此手机"
+      "value": "全局会话 · 本机"
     },
     {
       "name": "chat_continue_cleaning_up_local_records_this_cannot_be_undone",
-      "value": "将继续清理手机记录，无法恢复。"
+      "value": "将继续清理本机记录，无法恢复。"
     },
     {
       "name": "chat_delete_chat_history_and_agent_context_on_this_phone_this_cannot_b",
-      "value": "将删除手机上的聊天记录和 Agent 上下文，无法恢复。"
+      "value": "将删除本机上的聊天记录和 Agent 上下文，无法恢复。"
     },
     {
       "name": "chat_the_ssh_connection_was_removed_delete_local_chat_history_drafts_a",
-      "value": "原 SSH 连接已移除，将清理手机上的聊天记录、草稿和缓存，无法恢复。远程 Pi 会话和项目文件保留。"
+      "value": "原 SSH 连接已移除，将清理本机上的聊天记录、草稿和缓存，无法恢复。远程 Pi 会话和项目文件保留。"
     },
     {
       "name": "chat_delete_both_local_records_and_remote_pi_sessions_this_cannot_be_u",
-      "value": "将同时删除手机记录和远程 Pi 会话，无法恢复。项目代码文件保留。"
+      "value": "将同时删除本机记录和远程 Pi 会话，无法恢复。项目代码文件保留。"
     },
     {
       "name": "chat_cancel",
@@ -1542,15 +1542,15 @@
     },
     {
       "name": "chat_delete_local_chat_history_and_agent_context",
-      "value": "将删除手机聊天记录和 Agent 上下文。"
+      "value": "将删除本机聊天记录和 Agent 上下文。"
     },
     {
       "name": "chat_the_connection_was_removed_only_local_records_will_be_deleted_rem",
-      "value": "原连接已移除，仅清理手机记录，远程内容保留。"
+      "value": "原连接已移除，仅清理本机记录，远程内容保留。"
     },
     {
       "name": "chat_delete_local_records_and_corresponding_remote_pi_sessions_project",
-      "value": "将删除手机记录和对应远程 Pi 会话，项目代码文件保留。"
+      "value": "将删除本机记录和对应远程 Pi 会话，项目代码文件保留。"
     },
     {
       "name": "chat_nthis_cannot_be_undone_regular_chats_and_drafts_are_preserved_fai",
@@ -1570,7 +1570,7 @@
     },
     {
       "name": "chat_global_chat_this_phone_510",
-      "value": "全局会话 此手机"
+      "value": "全局会话 本机"
     },
     {
       "name": "chat_no_matching_archived_chats",
@@ -1586,7 +1586,7 @@
     },
     {
       "name": "chat_remote_session_deleted_local_records_await_cleanup",
-      "value": "远端已删除，手机记录待清理"
+      "value": "远端已删除，本机记录待清理"
     },
     {
       "name": "chat_deletion_incomplete_continue_cleanup",
@@ -1875,6 +1875,30 @@
     {
       "name": "chat_connection_failed",
       "value": "连接失败"
+    },
+    {
+      "name": "quick_switch_title",
+      "value": "快速切换"
+    },
+    {
+      "name": "quick_switch_search",
+      "value": "搜索机器、项目和会话"
+    },
+    {
+      "name": "quick_switch_empty",
+      "value": "没有匹配的结果"
+    },
+    {
+      "name": "quick_switch_close",
+      "value": "关闭快速切换"
+    },
+    {
+      "name": "quick_switch_new_global",
+      "value": "新建全局会话"
+    },
+    {
+      "name": "quick_switch_keys_hint",
+      "value": "↑/↓ 选择，Enter 打开，Esc 关闭"
     }
   ]
 }

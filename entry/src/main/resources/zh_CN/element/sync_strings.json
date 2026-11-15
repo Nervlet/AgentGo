@@ -18,7 +18,7 @@
     },
     {
       "name": "sync_secrets_description",
-      "value": "解锁后，将密码、私钥、API Key 和网络配置纳入加密同步。各设备保留自己的启用状态和当前线路。"
+      "value": "首次开启时验证身份，之后使用 App 时自动加密同步密码、私钥、API Key 和网络配置。各设备保留自己的启用状态和当前线路。"
     },
     {
       "name": "sync_account_permission",
@@ -43,10 +43,6 @@
     {
       "name": "sync_status_conflict",
       "value": "部分配置在多台设备上被修改，请在下方选择保留的版本。"
-    },
-    {
-      "name": "sync_status_locked",
-      "value": "解锁凭据后可继续同步敏感配置。"
     },
     {
       "name": "sync_status_pending",
@@ -133,10 +129,6 @@
       "value": "上次云同步：%1$s"
     },
     {
-      "name": "sync_unlock",
-      "value": "解锁并同步"
-    },
-    {
       "name": "sync_now",
       "value": "立即同步"
     },
@@ -147,6 +139,10 @@
     {
       "name": "sync_status_credentials",
       "value": "部分配置等待对应凭据。请开启凭据同步，或在本机补充凭据后重试。"
+    },
+    {
+      "name": "sync_authorize_title",
+      "value": "允许同步凭据和网络订阅"
     }
   ]
 }

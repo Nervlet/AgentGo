@@ -1,3 +1,5 @@
+import { WindowHeader } from '../../../shared/components/WindowHeader';
+import { AppKeyboardFocus } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
@@ -70,7 +72,11 @@ export struct WorkspacePane {
   private fileScroller: Scroller = new Scroller();
   private changesScroller: Scroller = new Scroller();
   aboutToAppear(): void { this.attach(); }
-  aboutToDisappear(): void { this.detachView?.(); this.detachConnection?.(); this.detachDownload?.(); this.detachEditor?.(); this.attachedKey = ''; }
+  private keyboardOwner: number = AppKeyboardFocus.nextOwner();
+  aboutToDisappear(): void {
+    AppKeyboardFocus.release(this.keyboardOwner);
+    this.detachView?.(); this.detachConnection?.(); this.detachDownload?.(); this.detachEditor?.(); this.attachedKey = '';
+  }
   private attach(): void {
     const key = WorkspaceRuntime.hostKey(this.host) + '\0' + this.workspaceId + '\0' + this.directory;
     if (this.attachedKey === key) { this.activate(); return; }
@@ -103,6 +109,7 @@ export struct WorkspacePane {
     if (this.visible && this.kind === 'diff') this.handle?.controller.activate('diff');
   }
   private activate(): void {
+    if (!this.visible || !this.foreground || this.kind !== 'tree') AppKeyboardFocus.release(this.keyboardOwner);
     ChatTextSelection.dismiss();
     if (this.visible && this.foreground) {
       if (this.editConnection.requiresInteraction || this.connection.requiresInteraction || this.downloadState.busy && this.downloadState.connection.requiresInteraction) this.loadCredentials();
@@ -110,6 +117,7 @@ export struct WorkspacePane {
     }
   }
   private foregroundChanged(): void {
+    if (!this.foreground) AppKeyboardFocus.release(this.keyboardOwner);
     if (this.foreground && this.visible) this.handle?.controller.refresh(this.kind);
   }
   private refresh(): void { ChatTextSelection.dismiss(); this.handle?.controller.refresh(this.kind); }
@@ -144,22 +152,24 @@ export struct WorkspacePane {
   }
   @Builder private changesHeader() {
     Column() {
-      Row({ space: ComponentMetrics.spaceXs }) {
-        if (this.view.change) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_files')), 'remote-back', () => this.handle?.controller.closeChange())
-        Select([{ value: this.localized($r('app.string.workspace_current_turn')) }, { value: this.localized($r('app.string.workspace_all_uncommitted')) }, { value: this.localized($r('app.string.workspace_unstaged')) }, { value: this.localized($r('app.string.workspace_staged')) }])
-          .id('diff-scope-selector').selected(['current_turn', 'uncommitted', 'unstaged', 'staged'].indexOf(this.view.diffScope))
-          .value(diffScopeLabel(this.view.diffScope)).font({ size: ComponentMetrics.typeCaption }).fontColor($r('app.color.text_primary'))
-          .backgroundColor(Color.Transparent).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).accessibilityText($r('app.string.workspace_diff_scope'))
-          .onSelect((index: number) => {
-            const scopes: DiffScope[] = ['current_turn', 'uncommitted', 'unstaged', 'staged'];
-            this.handle?.controller.selectDiffScope(scopes[index]);
-          })
-        if (this.view.changesLoading) LoadingProgress().width(18).height(18)
-        else if (this.widthValue - this.topReserved >= 320) {
-          Text(this.localized($r('app.string.workspace_file_count'), this.view.changes.length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
-        }
-        this.icon('refresh', this.localized($r('app.string.workspace_refresh_diff')), 'remote-refresh', () => this.refresh())
-      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
+      WindowHeader() {
+        Row({ space: ComponentMetrics.spaceXs }) {
+          if (this.view.change) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_files')), 'remote-back', () => this.handle?.controller.closeChange())
+          Select([{ value: this.localized($r('app.string.workspace_current_turn')) }, { value: this.localized($r('app.string.workspace_all_uncommitted')) }, { value: this.localized($r('app.string.workspace_unstaged')) }, { value: this.localized($r('app.string.workspace_staged')) }])
+            .id('diff-scope-selector').selected(['current_turn', 'uncommitted', 'unstaged', 'staged'].indexOf(this.view.diffScope))
+            .value(diffScopeLabel(this.view.diffScope)).font({ size: ComponentMetrics.typeCaption }).fontColor($r('app.color.text_primary'))
+            .backgroundColor(Color.Transparent).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).accessibilityText($r('app.string.workspace_diff_scope'))
+            .onSelect((index: number) => {
+              const scopes: DiffScope[] = ['current_turn', 'uncommitted', 'unstaged', 'staged'];
+              this.handle?.controller.selectDiffScope(scopes[index]);
+            })
+          if (this.view.changesLoading) LoadingProgress().width(18).height(18)
+          else if (this.widthValue - this.topReserved >= 320) {
+            Text(this.localized($r('app.string.workspace_file_count'), this.view.changes.length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)
+          }
+          this.icon('refresh', this.localized($r('app.string.workspace_refresh_diff')), 'remote-refresh', () => this.refresh())
+        }.id('remote-changes-header').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
+      }
       if (this.view.change && !this.wide()) {
         Text(displayPath(this.view.change.path)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
@@ -385,6 +395,9 @@ export struct WorkspacePane {
           .backgroundColor($r('app.color.app_background')).borderRadius(ComponentMetrics.controlRadius)
           .padding(ComponentMetrics.spaceSm).maxLength(this.host ? 65536 : 262144).copyOption(CopyOptions.LocalDevice)
           .enabled(!this.view.edit.loading && !!this.view.edit.revision).accessibilityText($r('app.string.workspace_edit_file_content'))
+          .onFocus((): void => AppKeyboardFocus.claim(this.keyboardOwner, 'editor'))
+          .onBlur((): void => AppKeyboardFocus.release(this.keyboardOwner))
+          .onDisAppear((): void => AppKeyboardFocus.release(this.keyboardOwner))
           .onChange((text: string) => this.handle?.controller.updateFileDraft(text, identity))
       }, (identity: number) => String(identity))
       Text((this.view.edit.text !== this.view.edit.original ? this.localized($r('app.string.workspace_unsaved')) : '') + this.localized($r('app.string.workspace_drafts_are_kept_only_for_this_app_session')))
@@ -462,21 +475,22 @@ export struct WorkspacePane {
   }
   @Builder private files() {
     Column() {
-      Row() {
-        if (this.view.path || this.view.filePath && !this.wide()) {
-          this.icon('chevron-left', this.view.filePath && !this.wide() ? this.localized($r('app.string.workspace_back_to_files')) : this.localized($r('app.string.workspace_parent_folder')), 'remote-back', () => {
-            this.query = '';
-            if (this.wide()) this.navigateDirectory(parentPath(this.view.path));
-            else this.handle?.controller.up();
-          })
-        }
-        WorkspaceBreadcrumbs({ directory: this.view.rootPath || (this.directory.startsWith('/') ? this.directory : this.localized($r('app.string.workspace_working_directory'))), path: this.view.path,
-          filePath: !this.wide() ? this.view.filePath : '',
-          onNavigate: (path: string) => this.navigateDirectory(path) }).layoutWeight(1)
-        if (this.view.directoryLoading) LoadingProgress().width(18).height(18).margin({ right: ComponentMetrics.spaceXs })
-        this.icon('refresh', this.localized($r('app.string.workspace_refresh_current_tool')), 'remote-refresh', () => this.refresh())
-      }.id('remote-file-path-bar').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
-        .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+      WindowHeader({ separatorWidth: 0.5 }) {
+        Row() {
+          if (this.view.path || this.view.filePath && !this.wide()) {
+            this.icon('chevron-left', this.view.filePath && !this.wide() ? this.localized($r('app.string.workspace_back_to_files')) : this.localized($r('app.string.workspace_parent_folder')), 'remote-back', () => {
+              this.query = '';
+              if (this.wide()) this.navigateDirectory(parentPath(this.view.path));
+              else this.handle?.controller.up();
+            })
+          }
+          WorkspaceBreadcrumbs({ directory: this.view.rootPath || (this.directory.startsWith('/') ? this.directory : this.localized($r('app.string.workspace_working_directory'))), path: this.view.path,
+            filePath: !this.wide() ? this.view.filePath : '',
+            onNavigate: (path: string) => this.navigateDirectory(path) }).layoutWeight(1)
+          if (this.view.directoryLoading) LoadingProgress().width(18).height(18).margin({ right: ComponentMetrics.spaceXs })
+          this.icon('refresh', this.localized($r('app.string.workspace_refresh_current_tool')), 'remote-refresh', () => this.refresh())
+        }.id('remote-file-path-bar').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
+      }
       Row() {
         Column() { this.fileList() }.width(this.listWidth(!!this.view.filePath)).height('100%')
           .visibility(this.wide() || !this.view.filePath ? Visibility.Visible : Visibility.None).clip(true)
@@ -571,17 +585,19 @@ export struct WorkspacePane {
   }
   @Builder private history() {
     Column() {
-      Row() {
-        if (this.view.commit) this.icon('chevron-left', this.view.commitChange ? this.localized($r('app.string.workspace_back_to_commit_details')) : this.localized($r('app.string.workspace_back_to_commit_history')), 'remote-back', () => {
-          if (this.view.commitChange) this.handle?.controller.closeCommitDiff();
-          else this.handle?.controller.closeCommit();
-        })
-        Text(this.view.commit && !this.wide() ? this.view.commitChange ? this.localized($r('app.string.workspace_file_changes')) : this.localized($r('app.string.workspace_commit_details')) : this.localized($r('app.string.workspace_commit_history')))
-          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).layoutWeight(1).padding({ left: this.view.commit ? 0 : 10 })
-        if (this.view.historyLoading) LoadingProgress().width(18).height(18).margin({ right: ComponentMetrics.spaceXs })
-        this.icon('refresh', this.localized($r('app.string.workspace_refresh_commit_history')), 'remote-refresh', () => this.refresh())
-      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
-        .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+      WindowHeader({ separatorWidth: 0.5 }) {
+        Row() {
+          if (this.view.commit) this.icon('chevron-left', this.view.commitChange ? this.localized($r('app.string.workspace_back_to_commit_details')) : this.localized($r('app.string.workspace_back_to_commit_history')), 'remote-back', () => {
+            if (this.view.commitChange) this.handle?.controller.closeCommitDiff();
+            else this.handle?.controller.closeCommit();
+          })
+          Text(this.view.commit && !this.wide() ? this.view.commitChange ? this.localized($r('app.string.workspace_file_changes')) : this.localized($r('app.string.workspace_commit_details')) : this.localized($r('app.string.workspace_commit_history')))
+            .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_primary')).layoutWeight(1).padding({ left: this.view.commit ? 0 : 10 })
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.view.historyLoading) LoadingProgress().width(18).height(18).margin({ right: ComponentMetrics.spaceXs })
+          this.icon('refresh', this.localized($r('app.string.workspace_refresh_commit_history')), 'remote-refresh', () => this.refresh())
+        }.id('remote-history-header').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ right: this.topReserved })
+      }
       Stack({ alignContent: Alignment.TopStart }) {
         Column() { this.historyList() }.width(gitHistoryListWidth(this.widthValue)).height('100%')
           .visibility(this.wide() || !this.view.commit ? Visibility.Visible : Visibility.Hidden).clip(true)

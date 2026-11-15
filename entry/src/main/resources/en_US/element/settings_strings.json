@@ -446,7 +446,7 @@
     },
     {
       "name": "settings_remove_credentials_saved_on_your_phone_running_remote_tasks_are_u_179",
-      "value": "Remove credentials saved on your phone. Running remote tasks are unaffected. You can add this service again later."
+      "value": "Remove credentials saved on this device. Running remote tasks are unaffected. You can add this service again later."
     },
     {
       "name": "settings_cancel_180",
@@ -882,7 +882,7 @@
     },
     {
       "name": "settings_saved_available_only_in_global_sessions_on_your_phone_309",
-      "value": "Saved. Available only in global sessions on your phone."
+      "value": "Saved. Available only in global sessions on this device."
     },
     {
       "name": "settings_could_not_save_machine_authorization_try_again_existing_authoriza_310",
@@ -950,7 +950,7 @@
     },
     {
       "name": "settings_global_sessions_on_phone_329",
-      "value": "Global sessions on phone"
+      "value": "Global sessions on this device"
     },
     {
       "name": "settings_add_machines_in_ssh_connections_to_authorize_them_here_331",
@@ -970,7 +970,7 @@
     },
     {
       "name": "settings_available_models_and_quota_depend_on_your_chatgpt_account_credent_336",
-      "value": "Available models and quota depend on your ChatGPT account. Credentials are encrypted on your phone and sent over SSH to authorized devices for remote sessions. New devices are not authorized by default."
+      "value": "Available models and quota depend on your ChatGPT account. Credentials are encrypted on this device and sent over SSH to authorized devices for remote sessions. New devices are not authorized by default."
     },
     {
       "name": "settings_sign_out_of_chatgpt_337",
@@ -1126,7 +1126,7 @@
     },
     {
       "name": "settings_generate_a_new_ssh_key_on_your_phone_the_private_key_is_encrypted_380",
-      "value": "Generate a new SSH key on your phone. The private key is encrypted locally; copy the public key after generation."
+      "value": "Generate a new SSH key on this device. The private key is encrypted locally; copy the public key after generation."
     },
     {
       "name": "settings_choose_private_key_file_381",
@@ -1310,7 +1310,7 @@
     },
     {
       "name": "settings_deleted_local_records_cannot_be_recovered_keys_passwords_remote_p_494",
-      "value": "Records on this phone cannot be recovered after deletion. Keys, passwords, remote sessions and project files are kept, and remote tasks keep running."
+      "value": "Records on this device cannot be recovered after deletion. Keys, passwords, remote sessions and project files are kept, and remote tasks keep running."
     },
     {
       "name": "settings_deleting_495",
@@ -2238,7 +2238,7 @@
     },
     {
       "name": "settings_core_select_a_saved_ssh_machine_the_phone_uses_plugins_through_th_131",
-      "value": "Select a saved SSH device. The phone uses this feature through that device."
+      "value": "Select a saved SSH device. This device uses the feature through that SSH connection."
     },
     {
       "name": "settings_core_curated_plugin_not_found_132",

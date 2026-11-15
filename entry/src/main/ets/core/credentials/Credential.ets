@@ -27,7 +27,9 @@ export interface CredentialCipher {
   seal(id: string, value: string): Promise<SealedCredential>;
   open(record: CredentialRecord): Promise<string>;
 }
-export interface VaultAccess { authenticate(): Promise<void>; }
+export interface VaultAccess { authenticate(purpose?: 'sync'): Promise<void>; }
+/** A foreground sync operation checks its persisted authorization and cancellation generation. */
+export type CredentialSyncGuard = () => void;
 export interface SavedCredentialProvider {
   read(id: string, kind: string, unlock: boolean): Promise<CredentialSecret>;
 }

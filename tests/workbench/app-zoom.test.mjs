@@ -7,6 +7,9 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 import { terminalPaneHarness } from '../helpers/terminal-pane-harness.mjs';
 
 import { zoom, zoomHarness } from '../helpers/app-zoom-harness.mjs';
+const KeyType = { Down: 0, Up: 1 };
+const KeyCode = { KEYCODE_0: 2000, KEYCODE_MINUS: 2057, KEYCODE_EQUALS: 2058, KEYCODE_PLUS: 2066,
+  KEYCODE_NUMPAD_0: 2103, KEYCODE_NUMPAD_SUBTRACT: 2115, KEYCODE_NUMPAD_ADD: 2116 };
 const TouchType = { Down: 'down', Move: 'move', Up: 'up', Cancel: 'cancel' };
 const pinch = loadEts('entry/src/main/ets/shared/model/PinchTracker.ets', {}, { TouchType });
 const frame = loadEts('entry/src/main/ets/shared/model/FrameUpdate.ets', { '@kit.ArkUI': { FrameCallback: class {} } });
@@ -22,12 +25,13 @@ function harness() {
   } });
   const runtime = h.runtime;
   const dependencies = {
+    '@kit.InputKit': { KeyCode },
     '../../../core/settings/AppZoom': zoom,
     '../../../app/AppZoomRuntime': { AppZoomRuntime: runtime },
     '../../../shared/model/PinchTracker': pinch, '../../../shared/model/FrameUpdate': frame
   };
   const module = { exports: {} };
-  runEts(compiled, { exports: module.exports, TouchType, require(name) {
+  runEts(compiled, { exports: module.exports, TouchType, KeyType, require(name) {
     assert.ok(name in dependencies, name); return dependencies[name];
   } });
   page = new module.exports.AppZoomSurface();
@@ -45,6 +49,9 @@ function harness() {
       let consumed = false;
       const convert = p => ({ ...p, x: p.x * h.systemDensity() / h.density(), y: p.y * h.systemDensity() / h.density() });
       page.handleTouch({ type, touches: touches.map(convert), changedTouches: changedTouches.map(convert), stopPropagation() { consumed = true; } }); return consumed;
+    },
+    key(keyCode, modifiers = ['Ctrl'], type = KeyType.Down, metaKey = 0) {
+      return page.handleKey({ keyCode, type, metaKey, getModifierKeyState: keys => keys.every(key => modifiers.includes(key)) });
     },
     down() { this.touch('down', points().slice(0, 1)); this.touch('down', points(), points().slice(1)); },
     flushFrames
@@ -147,4 +154,73 @@ test('disabled or hidden App surfaces ignore touches, while ordinary workbench s
   }
   const index = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
   assert.match(index, /AppZoomSurface\([\s\S]*?content: \(\) => \{ this\.mainSurface\(\); \}/, 'keep the live builder bound to Index rather than copying navigation state');
+});
+
+
+test('page zoom callbacks work without a text field or focus controller and respect surface lifecycle guards', () => {
+  const h = harness();
+  h.page.zoomFromKeyboard('in');
+  assert.equal(h.saved(), 105);
+  h.page.zoomFromKeyboard('out');
+  assert.equal(h.saved(), 100);
+  for (const field of ['active', 'scalingEnabled', 'foreground', 'available']) {
+    h.page[field] = false;
+    h.page.zoomFromKeyboard('in');
+    assert.equal(h.saved(), 100);
+    h.page[field] = true;
+  }
+  assert.equal(h.writes.length, 2);
+});
+
+test('keyboard zoom accepts unshifted equals, shifted plus and numpad keys, persists changes and ignores releases', () => {
+  const h = harness();
+  assert.equal(h.key(KeyCode.KEYCODE_EQUALS), true);
+  assert.equal(h.saved(), 105);
+  assert.equal(h.key(KeyCode.KEYCODE_EQUALS, ['Ctrl'], KeyType.Up), true);
+  assert.equal(h.writes.length, 1);
+  h.key(KeyCode.KEYCODE_EQUALS, ['Ctrl', 'Shift']);
+  h.key(KeyCode.KEYCODE_PLUS, ['Ctrl', 'Shift']);
+  h.key(KeyCode.KEYCODE_NUMPAD_ADD);
+  assert.equal(h.saved(), 120);
+  h.key(KeyCode.KEYCODE_MINUS);
+  h.key(KeyCode.KEYCODE_NUMPAD_SUBTRACT);
+  assert.equal(h.saved(), 110);
+  h.key(KeyCode.KEYCODE_NUMPAD_0);
+  assert.equal(h.saved(), 100);
+  h.key(KeyCode.KEYCODE_MINUS);
+  h.key(KeyCode.KEYCODE_0);
+  assert.equal(h.saved(), 100);
+});
+
+test('keyboard zoom preserves typing, terminal control chords and unavailable surfaces, and stays within the supported scale', () => {
+  const h = harness();
+  for (const [code, modifiers, meta] of [
+    [KeyCode.KEYCODE_EQUALS, [], 0], [KeyCode.KEYCODE_EQUALS, ['Shift'], 0],
+    [KeyCode.KEYCODE_EQUALS, ['Ctrl', 'Alt'], 0], [KeyCode.KEYCODE_EQUALS, ['Ctrl'], 1],
+    [KeyCode.KEYCODE_MINUS, ['Ctrl', 'Shift'], 0], [2019, ['Ctrl'], 0], [2028, ['Ctrl'], 0]
+  ]) assert.equal(h.key(code, modifiers, KeyType.Down, meta), false);
+  assert.equal(h.writes.length, 0);
+  for (let i = 0; i < 20; i++) h.key(KeyCode.KEYCODE_EQUALS);
+  assert.equal(h.saved(), 140); assert.equal(h.writes.length, 8);
+  for (let i = 0; i < 20; i++) h.key(KeyCode.KEYCODE_MINUS);
+  assert.equal(h.saved(), 80); assert.equal(h.writes.length, 20);
+  for (const field of ['active', 'scalingEnabled', 'foreground', 'available']) {
+    h.page[field] = false;
+    assert.equal(h.key(KeyCode.KEYCODE_0), false);
+    assert.equal(h.saved(), 80);
+    h.page[field] = true;
+  }
+});
+
+test('keyboard zoom completes an in-flight pinch without replaying it and retains retryable save errors', () => {
+  const h = harness(); h.down(); h.touch('move', points(60));
+  h.key(KeyCode.KEYCODE_EQUALS);
+  assert.equal(h.saved(), 125); assert.equal(h.page.pinching, false);
+  h.flushFrames(); assert.equal(h.runtime.percent(), 125);
+  h.fail(true); h.key(KeyCode.KEYCODE_MINUS);
+  assert.equal(h.runtime.percent(), 120); assert.equal(h.saved(), 125); assert.equal(h.page.pending, true);
+  assert.match(h.page.error, /保留/);
+  h.fail(false); h.page.savePreview(); assert.equal(h.saved(), 120);
+  h.failNative(true); h.key(KeyCode.KEYCODE_EQUALS);
+  assert.equal(h.runtime.percent(), 120); assert.equal(h.saved(), 120); assert.ok(h.page.error);
 });

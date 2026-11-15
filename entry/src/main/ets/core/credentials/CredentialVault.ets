@@ -1,7 +1,7 @@
 import { localized } from '../../shared/i18n/Localization';
 import {
   CredentialKind, CredentialInfo, CredentialSecret, CredentialRecord, CredentialStorage, CredentialCipher, VaultAccess,
-  SavedCredentialProvider, CredentialReadInterruptedError, syncCredentialInfo
+  SavedCredentialProvider, CredentialReadInterruptedError, CredentialSyncGuard, syncCredentialInfo
 } from './Credential';
 
 const UNLOCK_MS = 5 * 60 * 1000;
@@ -25,6 +25,7 @@ export class CredentialVault implements SavedCredentialProvider {
   private backgroundAt: number = -1;
   private epoch: number = 0;
   private connectionEpoch: number = 0;
+  private syncEpoch: number = 0;
   private backgroundExecution: boolean = false;
   setBackgroundExecution(active: boolean): void {
     if(this.backgroundExecution===active)return;
@@ -42,7 +43,7 @@ export class CredentialVault implements SavedCredentialProvider {
   lock(): void { this.unlockedUntil = 0; this.epoch += 1; }
   foreground(active: boolean): void {
     if (!active) {
-      if (this.backgroundAt < 0) this.backgroundAt = this.clock();
+      if (this.backgroundAt < 0) { this.backgroundAt = this.clock(); this.syncEpoch++; }
       if(!this.backgroundExecution)this.connectionEpoch += 1;
     }
     else {
@@ -59,6 +60,20 @@ export class CredentialVault implements SavedCredentialProvider {
       this.unlockedUntil = this.clock() + UNLOCK_MS;
     });
     try { await this.unlocking; } finally { this.unlocking = undefined; }
+  }
+  /** Granting sync never opens credential management or changes its short-lived unlock lease. */
+  async authorizeSync(): Promise<void> {
+    const guard = this.syncGuard((): void => {});
+    guard();
+    await this.access.authenticate('sync');
+    guard();
+  }
+  private syncGuard(authorized: CredentialSyncGuard): CredentialSyncGuard {
+    const epoch = this.syncEpoch;
+    return (): void => {
+      if (this.backgroundAt >= 0 || epoch !== this.syncEpoch) throw new Error('SYNC_CANCELLED');
+      authorized();
+    };
   }
   private requireUnlocked(): void {
     if (!this.isUnlocked()) throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_unlock_to_continue_17')));
@@ -92,6 +107,10 @@ export class CredentialVault implements SavedCredentialProvider {
     if (kind !== 'password' && kind !== 'privateKey' && kind !== 'apiKey') throw new Error(localized($r('app.string.settings_core_unsupported_connection_credential_type_19')));
     return this.readSecret(id, kind, false);
   }
+  async readForSync(id: string, kind: string, authorized: CredentialSyncGuard): Promise<CredentialSecret> {
+    if (kind !== 'password' && kind !== 'privateKey' && kind !== 'apiKey') throw new Error('SYNC_INVALID');
+    return this.readSecret(id, kind, false, this.syncGuard(authorized));
+  }
   private requireReadAccess(management: boolean): void {
     if (management) this.requireUnlocked();
     else if (this.backgroundAt >= 0 && !this.backgroundExecution) throw new CredentialReadInterruptedError('BACKGROUND');
@@ -109,22 +128,25 @@ export class CredentialVault implements SavedCredentialProvider {
     return (): void => { this.requireReadContext(false, epoch, connectionEpoch); };
   }
 
-  private async readSecret(id: string, kind: string, management: boolean): Promise<CredentialSecret> {
-    this.requireReadAccess(management); const epoch = this.epoch; const connectionEpoch = this.connectionEpoch;
+  private async readSecret(id: string, kind: string, management: boolean, sync?: CredentialSyncGuard): Promise<CredentialSecret> {
+    const epoch = this.epoch;
+    const connectionEpoch = this.connectionEpoch;
+    const guard = sync ?? ((): void => this.requireReadContext(management, epoch, connectionEpoch));
+    guard();
     await this.serial.catch(() => {});
-    this.requireReadContext(management, epoch, connectionEpoch);
+    guard();
     const records = await this.records();
-    this.requireReadContext(management, epoch, connectionEpoch);
+    guard();
     const record = records.find((item: CredentialRecord) => item.info.id === id);
     if (!record) throw new Error(localized($r('app.string.settings_core_saved_credentials_were_deleted_select_again_20')));
     if (record.info.kind !== kind) throw new Error(localized($r('app.string.settings_core_credential_type_does_not_match_the_connection_authentication_21')));
-    this.requireReadContext(management, epoch, connectionEpoch);
+    guard();
     let decoded: string;
     try { decoded = await this.cipher.open(record); }
-    catch (error) { this.requireReadContext(management, epoch, connectionEpoch); throw error as Error; }
+    catch (error) { guard(); throw error as Error; }
     const value = JSON.parse(decoded) as CredentialSecret;
     try {
-      this.requireReadContext(management, epoch, connectionEpoch);
+      guard();
       if (value.kind !== kind || typeof value.secret !== 'string' ||
         !value.secret || typeof value.passphrase !== 'string') throw new Error(localized($r('app.string.settings_core_credentials_unavailable_import_them_again_22')));
       return value;
@@ -138,32 +160,35 @@ export class CredentialVault implements SavedCredentialProvider {
     this.serial = this.serial.catch(() => {}).then(action);
     return this.serial;
   }
-  async protectForSync(ids: string[]): Promise<void> {
-    if (!this.isUnlocked()) return;
+  async protectForSync(ids: string[], authorized: CredentialSyncGuard): Promise<void> {
+    const guard = this.syncGuard(authorized);
+    guard();
     await this.change(async (): Promise<void> => {
-      this.requireUnlocked();
+      guard();
       const records = await this.records();
+      guard();
       let changed = false;
       records.forEach((record: CredentialRecord) => {
         if (ids.includes(record.info.id) && !record.info.syncProtected) { record.info.syncProtected = true; changed = true; }
       });
-      if (changed) { this.requireUnlocked(); await this.storage.write(records); }
+      if (changed) { guard(); await this.storage.write(records); }
     });
   }
-  /** Import only while management is unlocked, comparing the full previous value inside the write queue. */
+  /** Authorized foreground sync compares the full previous value inside the write queue. */
   async applySynced(id: string, info: CredentialInfo | undefined, secret: CredentialSecret | undefined,
-    expected: string): Promise<boolean> {
-    if (!this.isUnlocked()) return false;
+    expected: string, authorized: CredentialSyncGuard): Promise<boolean> {
+    const guard = this.syncGuard(authorized);
+    guard();
     let applied = false;
     await this.change(async (): Promise<void> => {
-      this.requireUnlocked();
-      const epoch = this.epoch;
+      guard();
       const records = await this.records();
+      guard();
       const current = records.find((record: CredentialRecord) => record.info.id === id);
       let actual = '';
       if (current) {
         const old = JSON.parse(await this.cipher.open(current)) as CredentialSecret;
-        try { actual = JSON.stringify({ info: syncCredentialInfo(current.info), secret: old }); }
+        try { guard(); actual = JSON.stringify({ info: syncCredentialInfo(current.info), secret: old }); }
         finally { old.secret = ''; old.passphrase = ''; }
       }
       if (actual !== expected) return;
@@ -181,8 +206,7 @@ export class CredentialVault implements SavedCredentialProvider {
         next.push({ info: imported, nonce: sealed.nonce, ciphertext: sealed.ciphertext });
       }
       if (next.length > 1000) throw new Error('SYNC_LIMIT');
-      this.requireUnlocked();
-      if (epoch !== this.epoch) throw new Error('SYNC_LOCKED');
+      guard();
       await this.storage.write(next); applied = true;
     });
     return applied;

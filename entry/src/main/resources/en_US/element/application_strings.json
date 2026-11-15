@@ -142,7 +142,7 @@
     },
     {
       "name": "application_global_phone_chats_do_not_support_forking_yet",
-      "value": "Global phone chats do not support forking yet"
+      "value": "Global chats on this device do not support forking yet"
     },
     {
       "name": "application_load_the_latest_history_and_finish_the_task_before_editing_the_la",
@@ -230,7 +230,7 @@
     },
     {
       "name": "application_records_synced_to_the_phone",
-      "value": "Records synced to the phone"
+      "value": "Records synced to this device"
     },
     {
       "name": "application_working_directory",
@@ -686,7 +686,7 @@
     },
     {
       "name": "application_this_phone",
-      "value": "This phone"
+      "value": "This device"
     },
     {
       "name": "application_complete_ssh_trust_verification_or_authentication_in_the_native_c",
@@ -694,7 +694,7 @@
     },
     {
       "name": "application_global_phone_chats_do_not_support_this_operation_specify_a_projec",
-      "value": "Global phone chats do not support this operation. Specify a project chat"
+      "value": "Global chats on this device do not support this operation. Specify a project chat"
     },
     {
       "name": "application_project_or_connection_is_unavailable",
@@ -710,7 +710,7 @@
     },
     {
       "name": "application_no_file_snapshot_was_recorded_for_this_turn_in_the_phone_chat",
-      "value": "No file snapshot was recorded for this turn in the phone chat"
+      "value": "No file snapshot was recorded for this turn in the on-device chat"
     },
     {
       "name": "application_chat_environment_changed_refresh_and_retry",
@@ -830,7 +830,7 @@
     },
     {
       "name": "application_automatic_naming_is_an_app_wide_setting_use_local_it_applies_to_p",
-      "value": "Automatic naming is an app-wide setting. Use local; it applies to phone and SSH chats"
+      "value": "Automatic naming is an app-wide setting. Use local; it applies to on-device and SSH chats"
     },
     {
       "name": "application_all_chats",

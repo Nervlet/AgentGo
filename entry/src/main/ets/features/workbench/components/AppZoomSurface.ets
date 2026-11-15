@@ -1,5 +1,6 @@
 import { localized } from '../../../shared/i18n/Localization';
-import { scaledAppZoom } from '../../../core/settings/AppZoom';
+import { APP_ZOOM_STEP, MAX_APP_ZOOM, MIN_APP_ZOOM, scaledAppZoom } from '../../../core/settings/AppZoom';
+import { KeyCode } from '@kit.InputKit';
 import { AppZoomRuntime } from '../../../app/AppZoomRuntime';
 import { PinchTouchTracker } from '../../../shared/model/PinchTracker';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
@@ -65,6 +66,33 @@ export struct AppZoomSurface {
     if (this.applying || this.zoomPercent === this.previewPercent) return;
     this.touch.cancel(); this.frame.cancel(); this.pinching = false; this.pending = false;
     this.previewPercent = this.zoomPercent; this.error = '';
+  }
+
+  private zoomKeyAction(event: KeyEvent): string {
+    if (!event.getModifierKeyState?.(['Ctrl']) || event.getModifierKeyState?.(['Alt']) || event.metaKey) return '';
+    if (event.keyCode === KeyCode.KEYCODE_EQUALS || event.keyCode === KeyCode.KEYCODE_PLUS ||
+      event.keyCode === KeyCode.KEYCODE_NUMPAD_ADD) return 'in';
+    // Ctrl+Shift+- is Ctrl+_ in terminals; leave that chord and shifted digits to the focused view.
+    if (event.getModifierKeyState?.(['Shift'])) return '';
+    if (event.keyCode === KeyCode.KEYCODE_MINUS || event.keyCode === KeyCode.KEYCODE_NUMPAD_SUBTRACT) return 'out';
+    return event.keyCode === KeyCode.KEYCODE_0 || event.keyCode === KeyCode.KEYCODE_NUMPAD_0 ? 'reset' : '';
+  }
+
+  private handleKey(event: KeyEvent): boolean {
+    if (!this.active || !this.scalingEnabled || !this.foreground || !this.available) return false;
+    const action = this.zoomKeyAction(event);
+    if (!action) return false;
+    if (event.type === KeyType.Down) this.zoomFromKeyboard(action);
+    return true;
+  }
+
+  private zoomFromKeyboard(action: string): void {
+    if (!this.active || !this.scalingEnabled || !this.foreground || !this.available) return;
+    this.finishPinch();
+    const current = AppZoomRuntime.percent();
+    this.previewPercent = action === 'reset' ? 100 :
+      Math.max(MIN_APP_ZOOM, Math.min(MAX_APP_ZOOM, current + (action === 'in' ? APP_ZOOM_STEP : -APP_ZOOM_STEP)));
+    if (this.applyPreview()) this.savePreview();
   }
 
   private handleTouch(event: TouchEvent): void {
@@ -136,6 +164,14 @@ export struct AppZoomSurface {
           .margin({ top: ComponentMetrics.spaceSm }).onTouch((event: TouchEvent) => event.stopPropagation())
       }
     }.id('app-zoom-surface').width('100%').height('100%')
+      // Page shortcuts also work before any child owns keyboard focus. Pre-IME handling retains numpad support.
+      .keyboardShortcut('=', [ModifierKey.CTRL], (): void => this.zoomFromKeyboard('in'))
+      .keyboardShortcut('=', [ModifierKey.CTRL, ModifierKey.SHIFT], (): void => this.zoomFromKeyboard('in'))
+      .keyboardShortcut('+', [ModifierKey.CTRL], (): void => this.zoomFromKeyboard('in'))
+      .keyboardShortcut('+', [ModifierKey.CTRL, ModifierKey.SHIFT], (): void => this.zoomFromKeyboard('in'))
+      .keyboardShortcut('-', [ModifierKey.CTRL], (): void => this.zoomFromKeyboard('out'))
+      .keyboardShortcut('0', [ModifierKey.CTRL], (): void => this.zoomFromKeyboard('reset'))
+      .onKeyPreIme((event: KeyEvent): boolean => this.handleKey(event))
       .onAreaChange((): void => this.scheduleViewportRead())
       .onTouch((event: TouchEvent) => this.handleTouch(event))
   }

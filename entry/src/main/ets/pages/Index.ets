@@ -1,3 +1,8 @@
+import { AppKeyboardFocus, KeyboardScope, ShortcutKeyLatch, appShortcut } from '../shared/model/AppKeyboard';
+import { FrameUpdate } from '../shared/model/FrameUpdate';
+import { QuickSwitchItem } from '../features/projects/model/QuickSwitch';
+import { QuickSwitcher } from '../features/projects/components/QuickSwitcher';
+import { WindowHeader } from '../shared/components/WindowHeader';
 import { localized, localizedQuantity } from '../shared/i18n/Localization';
 import { ConfigurationInteraction } from '../core/application/ApplicationConfiguration';
 import { AgentTurnChanges } from '../core/agent/AgentProtocol';
@@ -254,11 +259,102 @@ struct Index {
   private restoreGeneration: number = 0;
   @State private uploads: AttachmentUploads = new AttachmentUploads();
 
+  @State private quickSwitchOpen: boolean = false;
+  private shortcutKeys: ShortcutKeyLatch = new ShortcutKeyLatch();
+  private shortcutFrame: FrameUpdate = new FrameUpdate(true);
+  private quickReturnScope: KeyboardScope = '';
+
+  private restoreShortcutFocus(scope: KeyboardScope = 'composer'): void {
+    const taskId = this.selectedTaskId;
+    this.shortcutFrame.request(this.getUIContext(), (): void => {
+      if (taskId !== this.selectedTaskId || this.quickSwitchOpen || !this.workbenchForeground) return;
+      if (scope === 'terminal' && this.workspaceVisible()) { this.requestTerminalFocus(); return; }
+      if (scope === 'composer' && (!this.conversationVisible() ||
+        AppKeyboardFocus.scope() === 'terminal' || AppKeyboardFocus.scope() === 'editor')) return;
+      if (!scope || scope === 'switcher') return;
+      try { this.getUIContext().getFocusController().requestFocus(scope === 'editor' ? 'remote-file-editor' : 'session-draft-input'); } catch { }
+    });
+  }
+  private closeQuickSwitcher(restoreFocus: boolean = true): void {
+    this.quickSwitchOpen = false;
+    if (restoreFocus) this.restoreShortcutFocus(this.quickReturnScope);
+  }
+  private chooseQuickSwitch(item: QuickSwitchItem): void {
+    this.closeQuickSwitcher(false);
+    if (item.kind === 'global') { this.openGlobalTask(true); return; }
+    if (item.kind === 'task') {
+      const task = this.tasks.find((value: TaskSession): boolean => value.id === item.targetId);
+      if (task) this.selectTask(task, '', true);
+    } else if (item.kind === 'project') {
+      const recent = this.recentTaskIds.map((id: string): TaskSession | undefined => this.tasks.find((task: TaskSession): boolean => task.id === id))
+        .find((task: TaskSession | undefined): boolean => !!task && task.projectId === item.targetId && !task.archived && !task.forkDraft);
+      const task = recent ?? this.tasks.find((value: TaskSession): boolean => value.projectId === item.targetId && !value.archived && !value.forkDraft);
+      if (task) this.selectTask(task, '', true);
+      else this.navigateSafely((): void => {
+        this.settingsPages = []; this.archivesOpen = false; this.setupOpen = false;
+        this.createTask(item.targetId).then((): void => this.restoreShortcutFocus());
+      });
+    }
+    this.restoreShortcutFocus();
+  }
+  private shortcutWorkspace(action: string): void {
+    const perform = (): void => {
+      this.settingsPages = []; this.archivesOpen = false; this.setupOpen = false;
+      this.projectPageOpen = false; this.managedKind = ''; this.newTaskPageOpen = false;
+      if (action === 'sidebar') {
+        if (this.pinnedProjectsVisible() || this.taskDrawerVisible()) this.closeProjectNavigation();
+        else { this.wideToolsMaximized = false; this.ensureProjectNavigation(); }
+      } else if (action === 'terminal' && this.toolsOpen && activeWorkspaceTool(this.workspace())?.kind === 'terminal' &&
+        AppKeyboardFocus.scope() === 'terminal') {
+        this.returnToChat(); this.restoreShortcutFocus();
+      } else this.openTool(action === 'files' ? 'tree' : 'terminal');
+    };
+    if (this.settingsPages.length || this.archivesOpen || this.setupOpen || this.projectPageOpen || this.newTaskPageOpen) this.navigateSafely(perform);
+    else perform();
+  }
+  private handleShortcut(event: KeyEvent): boolean {
+    if (event.type === KeyType.Up) return this.shortcutKeys.release(event.keyCode);
+    if (!this.ready || !this.workbenchForeground) return false;
+    if (this.shortcutKeys.has(event.keyCode)) return true;
+    const scope = AppKeyboardFocus.scope();
+    const action = appShortcut(event, scope);
+    if (!action) return false;
+    if (this.quickSwitchOpen) {
+      if (action === 'escape' && scope === 'switcher') return false;
+      if (action !== 'switch' && action !== 'escape') return false;
+      if (event.type === KeyType.Down && this.shortcutKeys.press(event.keyCode)) this.closeQuickSwitcher();
+      return true;
+    }
+    if (action === 'escape') {
+      if (this.connectionCloseConfirm) {
+        if (event.type === KeyType.Down && this.shortcutKeys.press(event.keyCode)) this.connectionCloseConfirm = false;
+        return true;
+      }
+      const transient = this.leaveConfirm || this.hostEditor.deleteConfirm || this.historyDeleteConfirm || this.creationDialogOpen();
+      if (!transient && (scope === 'terminal' || scope === 'editor')) return false;
+      if (!transient && !this.archivesOpen && !this.settingsPages.length && !this.setupOpen && !this.connectionOpen &&
+        !this.projectPageOpen && !this.activeOverlay) return false;
+      if (event.type === KeyType.Down && this.shortcutKeys.press(event.keyCode)) this.onBackPress();
+      return true;
+    }
+    if (this.connectionOpen || this.creationDialogOpen() || this.leaveConfirm ||
+      this.hostEditor.saving || this.projectSaving || this.managementBusy) return false;
+    if (event.type !== KeyType.Down || !this.shortcutKeys.press(event.keyCode)) return true;
+    if (action === 'new') this.openNewConversation(true);
+    else if (action === 'global') this.openGlobalTask(true);
+    else if (action === 'settings') this.openSettings();
+    else if (action === 'switch') {
+      this.quickReturnScope = scope; this.dismissKeyboard(); this.quickSwitchOpen = true;
+    } else this.shortcutWorkspace(action);
+    return true;
+  }
+
   aboutToAppear(): void {
     this.restore();
   }
 
   aboutToDisappear(): void {
+    this.shortcutKeys.clear(); this.shortcutFrame.cancel();
     if (this.configurationRequestTimer !== -1) clearTimeout(this.configurationRequestTimer);
     this.configurationRequestTimer = -1;
     this.voiceController?.cancel();
@@ -282,6 +378,7 @@ struct Index {
   }
 
   private onForegroundChanged(): void {
+    this.shortcutKeys.clear();
     // Execution lifecycle is owned by ApplicationRuntime, independent of this page.
     if (!this.workbenchForeground) {
       if (this.uploads.busy) this.cancelAttachmentUploads();
@@ -298,6 +395,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.quickSwitchOpen) { this.closeQuickSwitcher(); return true; }
     if (this.voiceInput.busy) { this.voiceController?.cancel(); return true; }
     if (this.archivesOpen) { this.archiveBackRequest++; return true; }
     if (this.creationDialogOpen()) {
@@ -1585,7 +1683,7 @@ struct Index {
       else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
-      if (closePages) { this.settingsPages = []; this.archivesOpen = false; }
+      if (closePages) { this.settingsPages = []; this.archivesOpen = false; this.setupOpen = false; }
       this.dismissOverlays(); this.toolsOpen = this.workspace().toolsVisible !== false; this.saveSoon();
     });
   }
@@ -1739,7 +1837,12 @@ struct Index {
     return location && this.configuredHosts().some((host: HostProfile) => host.id === location.hostId) ? location : undefined;
   }
   private sessionProjects(): ProjectProfile[] { return this.projects.filter((project: ProjectProfile) => this.sessionLocation(project) !== undefined); }
-  private openGlobalTask(): void { this.navigateSafely(() => { this.createGlobalTask(); }); }
+  private openGlobalTask(keyboard: boolean = false): void {
+    this.navigateSafely(() => {
+      if (keyboard) { this.settingsPages = []; this.archivesOpen = false; this.setupOpen = false; }
+      this.createGlobalTask().then((): void => { if (keyboard) this.restoreShortcutFocus(); });
+    });
+  }
   private async createGlobalTask(): Promise<void> {
     const request = ++this.creationNavigationRequest, generation = this.restoreGeneration, selectedId = this.selectedTaskId;
     try {
@@ -1754,10 +1857,10 @@ struct Index {
   private conversationAccounts(): AgentAccountInfo[] {
     return isGlobalTask(this.task()) ? this.agentAccounts.filter((account: AgentAccountInfo) => supportsLocalProvider(account.provider)) : this.agentAccounts;
   }
-  private openNewConversation(): void {
+  private openNewConversation(keyboard: boolean = false): void {
     const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
-    if (current?.projectId) this.openNewTask(current.projectId);
-    else this.openGlobalTask();
+    if (current?.projectId) this.openNewTask(current.projectId, keyboard);
+    else this.openGlobalTask(keyboard);
   }
   private canChooseSessionContext(): boolean {
     const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
@@ -1791,11 +1894,14 @@ struct Index {
     try { await ApplicationRuntime.workspace().switchBranch(taskId, ref, currentRef, head); }
     finally { this.contextSwitchWorkspaceIds = this.contextSwitchWorkspaceIds.filter((id: string) => id !== key); }
   }
-  private openNewTask(projectId: string = ''): void {
+  private openNewTask(projectId: string = '', keyboard: boolean = false): void {
     this.navigateSafely(() => {
+      if (keyboard) { this.settingsPages = []; this.archivesOpen = false; this.setupOpen = false; }
       const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
       const contextualId = projectId || current?.projectId || '';
-      if (contextualId) { this.createTask(contextualId); return; }
+      if (contextualId) {
+        this.createTask(contextualId).then((): void => { if (keyboard) this.restoreShortcutFocus(); }); return;
+      }
       const projects = this.sessionProjects();
       if (projects.length === 0) { this.openProject(undefined, true); return; }
       if (projects.length === 1) { this.createTask(projects[0].id); return; }
@@ -2016,18 +2122,20 @@ struct Index {
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .hitTestBehavior(HitTestMode.None)
       Column() {
-        Row() {
-          AppBrand({ iconSize: 28, textSize: 16 })
-            .id('project-list-title').layoutWeight(1)
-          Button({ type: ButtonType.Normal }) {
-            Stack() { WorkbenchIcon({ name: 'plus', iconSize: 17, strokeWidth: 1.8, color: $r('app.color.text_secondary') }) }
-              .width(32).height(32).borderRadius(ComponentMetrics.controlRadius)
-              .backgroundColor($r('app.color.component_chip'))
-          }.id('sidebar-primary-action').width(44).height(44).padding(0).borderRadius(ComponentMetrics.controlRadius)
-            .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
-            .accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110')))
-            .onClick(() => this.openNewConversation())
-        }.width('100%').height(56).padding({ left: 16, right: 8 }).alignItems(VerticalAlign.Center)
+        WindowHeader() {
+          Row() {
+            AppBrand({ iconSize: 28, textSize: 16 })
+              .id('project-list-title').layoutWeight(1)
+            Button({ type: ButtonType.Normal }) {
+              Stack() { WorkbenchIcon({ name: 'plus', iconSize: 17, strokeWidth: 1.8, color: $r('app.color.text_secondary') }) }
+                .width(32).height(32).borderRadius(ComponentMetrics.controlRadius)
+                .backgroundColor($r('app.color.component_chip'))
+            }.id('sidebar-primary-action').width(44).height(44).padding(0).borderRadius(ComponentMetrics.controlRadius)
+              .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
+              .accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110')))
+              .onClick(() => this.openNewConversation())
+          }.width('100%').height(56).padding({ left: 16, right: 8 }).alignItems(VerticalAlign.Center)
+        }
         ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
           actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
@@ -2265,6 +2373,7 @@ struct Index {
         },
         content: () => { this.mainSurface(); } })
     }.width('100%').height('100%')
+      .onKeyPreIme((event: KeyEvent): boolean => this.handleShortcut(event))
   }
 
   @Builder
@@ -2367,6 +2476,11 @@ struct Index {
           .onClick(() => this.closeCreationDialog()).transition(scrimTransition())
         if (this.managedKind) this.managementModal()
         else this.creationModal()
+      }
+      if (this.quickSwitchOpen) {
+        QuickSwitcher({ hosts: this.configuredHosts(), projects: this.sessionProjects(), tasks: this.tasks, recent: this.recentTaskIds,
+          viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
+          onChoose: (item: QuickSwitchItem): void => this.chooseQuickSwitch(item), onClose: (): void => this.closeQuickSwitcher() })
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

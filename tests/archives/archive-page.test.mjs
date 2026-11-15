@@ -49,7 +49,7 @@ test('switching archive language keeps selection, search, scroll and user names 
  const resets=p.sessionScroller.resets;
  assert.equal(p.selectedName,zh('chat_global_chat'));assert.equal(p.taskTitle(placeholder),zh('app_new_session_105'));
  locale.language='en';p.appLanguageRevision++;p.onLanguageChanged();
- assert.equal(p.selectedKey,'global');assert.equal(p.selectedName,'Global chat');assert.equal(p.selectedHost,'This phone');
+ assert.equal(p.selectedKey,'global');assert.equal(p.selectedName,'Global chat');assert.equal(p.selectedHost,'This device');
  assert.equal(p.query,'keep query');assert.equal(p.sessionScroller.resets,resets);
  assert.equal(p.taskTitle(placeholder),'New session');assert.equal(p.taskTitle(manual),zh('app_new_session_105'));
  assert.equal(placeholder.title,zh('app_new_session_105'));assert.equal(manual.title,zh('app_new_session_105'));

@@ -9,6 +9,7 @@ import { SessionActivityEntry, SessionActivityState, taskActivity, activityDescr
 import { SessionActivityBadge } from './SessionActivityBadge';
 import { SessionAvatar } from '../../../shared/components/SessionAvatar';
 import { sessionAvatarLabel, sessionAvatarTone } from '../../../shared/model/SessionAvatar';
+import { WindowChrome, emptyWindowChrome } from '../../../shared/model/WindowChrome';
 
 interface NavigationRowBinding {
   id: string;
@@ -18,6 +19,7 @@ interface NavigationRowBinding {
 /** Machine → project → session. Stable row keys preserve the tree's scroll position. */
 @Component
 export struct ProjectNavigation {
+  @StorageProp('workbenchWindowChrome') private windowChrome: WindowChrome = emptyWindowChrome();
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
@@ -90,7 +92,11 @@ export struct ProjectNavigation {
   /** Tree sessions are single-line; shortcut lists keep the context line. */
   private compactTask(row: ProjectNavigationRow | undefined): boolean { return row?.kind === 'task'; }
   private taskCardHeight(row: ProjectNavigationRow | undefined): number {
-    return this.compactTask(row) ? 48 : 56;
+    return this.compactTask(row) ? (this.windowChrome.enabled ? ComponentMetrics.touchSize : 48) : 56;
+  }
+  private taskAvatarSize(row: ProjectNavigationRow): number {
+    if (!this.windowChrome.enabled) return 32;
+    return this.compactTask(row) ? ComponentMetrics.navigationSessionAvatarSize : ComponentMetrics.navigationShortcutAvatarSize;
   }
   /** Device-local recency: time today, then yesterday, then a short date. */
   private taskTime(task: TaskSession): string {
@@ -156,7 +162,7 @@ export struct ProjectNavigation {
   }
   @Builder private taskAvatar(row: ProjectNavigationRow) {
     SessionAvatar({ label: sessionAvatarLabel(row.task ? this.taskTitle(row.task) : ''),
-      tone: sessionAvatarTone(this.avatarKey(row)), avatarSize: 32, selected: this.taskSelected(row) })
+      tone: sessionAvatarTone(this.avatarKey(row)), avatarSize: this.taskAvatarSize(row), selected: this.taskSelected(row) })
   }
 
   /** Numeric summaries stay compact; the owning row carries the full accessible description. */
@@ -293,7 +299,7 @@ export struct ProjectNavigation {
                 // Time shares the title line so the context line keeps the full width.
                 Row({ space: 8 }) {
                   Text(this.taskTitle($$.row.task)).fontSize(ComponentMetrics.typeBody)
-                    .fontColor($r('app.color.text_primary'))
+                    .fontColor(this.windowChrome.enabled && !this.taskSelected($$.row) ? $r('app.color.text_secondary') : $r('app.color.text_primary'))
                     .fontWeight(this.taskSelected($$.row) ? FontWeight.Medium : FontWeight.Regular)
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
                   if (this.taskTime($$.row.task)) Text(this.taskTime($$.row.task)).fontSize(ComponentMetrics.typeCaption)

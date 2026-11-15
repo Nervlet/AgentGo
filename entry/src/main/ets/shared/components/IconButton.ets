@@ -12,6 +12,8 @@ export struct IconButton {
   @Prop filled: boolean = false;
   @Prop selected: boolean = false;
   @Prop available: boolean = true;
+  @Prop subtleHover: boolean = false;
+  @State private hovered: boolean = false;
   onAction: () => void = (): void => {};
 
   build() {
@@ -19,8 +21,10 @@ export struct IconButton {
       WorkbenchIcon({ name: this.icon, iconSize: this.iconSize, color: this.available ? this.color : $r('app.color.text_muted') })
     }.id(this.buttonId).width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).flexShrink(0)
       .borderRadius(ComponentMetrics.controlRadius)
-      .backgroundColor(this.selected ? $r('app.color.component_highlight') : this.filled ? $r('app.color.component_chip') : Color.Transparent)
-      .hoverEffect(HoverEffect.Highlight).enabled(this.available)
+      .backgroundColor(this.selected ? $r('app.color.component_highlight') :
+        this.filled || (this.subtleHover && this.hovered) ? $r('app.color.component_chip') : Color.Transparent)
+      .hoverEffect(this.subtleHover ? HoverEffect.None : HoverEffect.Highlight).enabled(this.available)
+      .onHover((hovered: boolean): void => { if (this.subtleHover) this.hovered = hovered; })
       .accessibilityText(this.label).onClick(() => this.onAction())
   }
 }

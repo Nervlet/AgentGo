@@ -6,7 +6,7 @@ import { AgentAccountInfo, AgentProvider, agentProviderLabel } from '../agent/Ag
 import { AgentRuntime } from '../agent/AgentRuntime';
 import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
 import { CredentialRuntime } from '../credentials/CredentialRuntime';
-import { CredentialInfo, CredentialSecret, syncCredentialInfo } from '../credentials/Credential';
+import { CredentialInfo, CredentialSyncGuard, syncCredentialInfo } from '../credentials/Credential';
 import { HostProfile, parseHostProfile } from '../ssh/HostProfile';
 import { SshRuntime } from '../ssh/SshRuntime';
 import { NetworkProxyRuntime } from '../network/NetworkProxyRuntime';
@@ -32,11 +32,12 @@ function orderPayload(state: PersistedWorkbench): string {
 export class DeviceSyncData implements SyncDataPort {
   waitingForCredentials: boolean = false;
   private state: ApplicationWorkbench;
-  private secrets: () => boolean;
+  private access: () => CredentialSyncGuard | undefined;
   private hasFileEdits: (id: string) => boolean;
   private importedOrder?: string;
-  constructor(state: ApplicationWorkbench, secrets: () => boolean, hasFileEdits: (id: string) => boolean = (): boolean => false) {
-    this.state = state; this.secrets = secrets; this.hasFileEdits = hasFileEdits;
+  constructor(state: ApplicationWorkbench, access: () => CredentialSyncGuard | undefined,
+    hasFileEdits: (id: string) => boolean = (): boolean => false) {
+    this.state = state; this.access = access; this.hasFileEdits = hasFileEdits;
   }
   beginMerge(receipts: SyncReceipt[]): void {
     const actual = orderPayload(this.state.snapshot());
@@ -81,24 +82,29 @@ export class DeviceSyncData implements SyncDataPort {
       });
   }
   async capture(): Promise<SyncCapture> {
+    const guard = this.access();
     const accounts = await AgentAccountRuntime.store().list();
     const saved = this.state.durableSnapshot();
     const items = await this.sessions(projectWorkbench(saved), accounts, saved.tasks);
     accounts.filter((account: AgentAccountInfo) => account.authType !== 'oauth').forEach((account: AgentAccountInfo) =>
       items.push(syncItem('model', account.provider, agentProviderLabel(account.provider), projectModel(account))));
     const complete: SyncKind[] = ['host', 'model', 'project', 'session', 'order'];
-    if (this.secrets() && CredentialRuntime.vault().isUnlocked()) {
+    if (guard) {
+      guard();
       const credentials = await CredentialRuntime.vault().list(['privateKey', 'password', 'apiKey']);
-      await CredentialRuntime.vault().protectForSync(credentials.map((info: CredentialInfo) => info.id));
+      guard();
+      await CredentialRuntime.vault().protectForSync(credentials.map((info: CredentialInfo) => info.id), guard);
       for (const info of credentials) {
-        const secret = await CredentialRuntime.vault().read(info.id, info.kind, false);
+        const secret = await CredentialRuntime.vault().readForSync(info.id, info.kind, guard);
         try { items.push(syncItem('credential', info.id, info.name, JSON.stringify({ info: syncCredentialInfo(info), secret }))); }
         finally { secret.secret = ''; secret.passphrase = ''; }
       }
       const targets = ['local'].concat(this.state.durableSnapshot().hosts.filter((host: HostProfile) => !host.removed)
         .map((host: HostProfile) => host.id));
       for (const target of targets) {
+        guard();
         const payload = projectNetwork(await NetworkProxyRuntime.load(target));
+        guard();
         if (payload) items.push(syncItem('network', target, target === 'local' ? '' :
           this.state.durableSnapshot().hosts.find((host: HostProfile) => host.id === target)?.name ?? '', payload));
       }
@@ -106,15 +112,24 @@ export class DeviceSyncData implements SyncDataPort {
     }
     return { items, complete };
   }
-  private async current(item: SyncItem): Promise<string> {
+  private async current(item: SyncItem, guard?: CredentialSyncGuard): Promise<string> {
     const id = item.key.slice(item.kind.length + 1);
     if (item.kind === 'credential') {
+      if (!guard) throw new Error('SYNC_CANCELLED');
+      guard();
       const info = (await CredentialRuntime.vault().list(['privateKey', 'password', 'apiKey'])).find((info) => info.id === id);
+      guard();
       if (!info) return '';
-      const secret = await CredentialRuntime.vault().read(info.id, info.kind, false);
+      const secret = await CredentialRuntime.vault().readForSync(info.id, info.kind, guard);
       try { return JSON.stringify({ info: syncCredentialInfo(info), secret }); } finally { secret.secret = ''; secret.passphrase = ''; }
     }
-    if (item.kind === 'network') return projectNetwork(await NetworkProxyRuntime.load(id));
+    if (item.kind === 'network') {
+      if (!guard) throw new Error('SYNC_CANCELLED');
+      guard();
+      const config = await NetworkProxyRuntime.load(id);
+      guard();
+      return projectNetwork(config);
+    }
     const accounts = await AgentAccountRuntime.store().list();
     if (item.kind === 'model') {
       const account = accounts.find((value) => value.provider === id && value.authType !== 'oauth');
@@ -127,17 +142,19 @@ export class DeviceSyncData implements SyncDataPort {
   async apply(item: SyncItem, expected?: SyncReceipt): Promise<boolean> {
     const id = item.key.slice(item.kind.length + 1);
     if (!idValid(id)) throw new Error('SYNC_INVALID');
-    if ((item.kind === 'credential' || item.kind === 'network') &&
-      (!this.secrets() || !CredentialRuntime.vault().isUnlocked())) return false;
-    const actual = await this.current(item);
+    const sensitive = item.kind === 'credential' || item.kind === 'network';
+    const guard = sensitive ? this.access() : undefined;
+    if (sensitive && !guard) return false;
+    const actual = await this.current(item, guard);
+    guard?.();
     if (actual === (item.deleted ? '' : item.payload)) return true;
     if (actual !== expectedPayload(expected) && !(item.kind === 'order' && actual === this.importedOrder)) return false;
-    if (item.kind === 'credential') return this.credential(item, id, expected);
+    if (item.kind === 'credential') return this.credential(item, id, guard!, expected);
     if (item.kind === 'model') return this.model(item, id, expected);
     if (item.kind === 'network') {
       if (id !== 'local' && !this.state.snapshot().hosts.some((host: HostProfile) => host.id === id && !host.removed)) return false;
       const config = item.deleted ? new NetworkProxyConfig() : JSON.parse(item.payload) as NetworkProxyConfig;
-      return NetworkProxyRuntime.applySynced(id, config, expectedPayload(expected));
+      return NetworkProxyRuntime.applySynced(id, config, expectedPayload(expected), guard);
     }
     const before = this.state.snapshot();
     const next = this.state.snapshot();
@@ -212,9 +229,10 @@ export class DeviceSyncData implements SyncDataPort {
     this.importedOrder = trackOrder && orderPayload(this.state.snapshot()) === imported ? imported : undefined;
     return true;
   }
-  private async credential(item: SyncItem, id: string, expected?: SyncReceipt): Promise<boolean> {
+  private async credential(item: SyncItem, id: string, guard: CredentialSyncGuard, expected?: SyncReceipt): Promise<boolean> {
     const state = this.state.snapshot();
     const accounts = await AgentAccountRuntime.store().list();
+    guard();
     if (accounts.some((account: AgentAccountInfo) => account.credentialId === id && this.modelBusy(account.id)) ||
       state.hosts.some((host: HostProfile) => host.credentialId === id && this.hostBusy(state, host.id))) return false;
     if (item.deleted) {
@@ -222,7 +240,7 @@ export class DeviceSyncData implements SyncDataPort {
         this.state.snapshot().hosts.some((host: HostProfile) => host.credentialId === id)) return false;
     }
     const value = item.deleted ? undefined : JSON.parse(item.payload) as SyncedCredential;
-    try { return await CredentialRuntime.vault().applySynced(id, value?.info, value?.secret, expectedPayload(expected)); }
+    try { return await CredentialRuntime.vault().applySynced(id, value?.info, value?.secret, expectedPayload(expected), guard); }
     finally { if (value?.secret) { value.secret.secret = ''; value.secret.passphrase = ''; } }
   }
   private async model(item: SyncItem, provider: string, expected?: SyncReceipt): Promise<boolean> {

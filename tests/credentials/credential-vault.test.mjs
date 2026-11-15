@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
@@ -199,23 +200,24 @@ test('foreground reported before configure is retained without unlocking credent
   assert.equal(authentications, 0); assert.equal(decryptions, 0);
 });
 
-test('system granted background execution permits connection use but never unlocks management, and expiry invalidates guards',async()=>{const h=harness();await h.vault.save(info(),value);h.vault.lock();h.vault.setBackgroundExecution(true);const guard=h.vault.connectionGuard();h.vault.foreground(false);guard();assert.equal((await h.vault.readForConnection(info().id,'password')).secret,value.secret);await assert.rejects(h.vault.read(info().id,'password',false),/锁定/);h.vault.setBackgroundExecution(false);assert.throws(guard,/返回 App|取消/);await assert.rejects(h.vault.readForConnection(info().id,'password'),/返回 App/);});
+test('system granted background execution permits connection use but never unlocks management, and expiry invalidates guards',async()=>{const h=harness();await h.vault.save(info(),value);h.vault.lock();h.vault.setBackgroundExecution(true);const guard=h.vault.connectionGuard();h.vault.foreground(false);guard();assert.equal((await h.vault.readForConnection(info().id,'password')).secret,value.secret);await assert.rejects(h.vault.read(info().id,'password',false),{message:zh('settings_core_credential_store_is_locked_unlock_to_continue_17')});h.vault.setBackgroundExecution(false);assert.throws(guard,/返回 App|取消/);await assert.rejects(h.vault.readForConnection(info().id,'password'),/返回 App/);});
 
 test('synchronized credentials are re-encrypted by the receiving device and remain protected from orphan cleanup',async()=>{
  const a=harness(),b=harness();await a.vault.save(info('agent-key-shared','apiKey'),{kind:'apiKey',secret:'fixture-shared-key',passphrase:''});
- await a.vault.protectForSync(['agent-key-shared']);assert.equal((await a.vault.list(['apiKey']))[0].syncProtected,true);
+ await a.vault.protectForSync(['agent-key-shared'],()=>{});assert.equal((await a.vault.list(['apiKey']))[0].syncProtected,true);
  const sharedInfo=credentialModel.syncCredentialInfo((await a.vault.list(['apiKey']))[0]);
  assert.equal('syncProtected' in sharedInfo,false);
- const secret=await a.vault.read(sharedInfo.id,'apiKey',false);
- assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,''),false,'locked receiving devices must not import');
- await b.vault.unlock();assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,''),true);
- assert.equal((await b.vault.read(sharedInfo.id,'apiKey',false)).secret,'fixture-shared-key');
+ a.vault.lock();const secret=await a.vault.readForSync(sharedInfo.id,'apiKey',()=>{});
+ await assert.rejects(b.vault.applySynced(sharedInfo.id,sharedInfo,secret,'',()=>{throw Error('SYNC_CANCELLED');}),/SYNC_CANCELLED/);
+ await b.vault.authorizeSync();assert.equal(b.vault.isUnlocked(),false);
+ assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,'',()=>{}),true);
+ assert.equal((await b.vault.readForSync(sharedInfo.id,'apiKey',()=>{})).secret,'fixture-shared-key');
  assert.notEqual(a.records()[0].ciphertext,b.records()[0].ciphertext);
  assert.ok(!JSON.stringify(b.records()).includes('fixture-shared-key'));
  assert.equal((await b.vault.list(['apiKey']))[0].syncProtected,true);
  const expected=JSON.stringify({info:sharedInfo,secret});
  await b.vault.save({...sharedInfo,name:'Locally changed'},{kind:'apiKey',secret:'fixture-local-key',passphrase:''});
- assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,expected),false);
+ assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,expected,()=>{}),false);
  assert.equal((await b.vault.read(sharedInfo.id,'apiKey',false)).secret,'fixture-local-key');
 });
 
@@ -223,7 +225,46 @@ test('malformed cloud credential values cannot replace a saved credential',async
  const h=harness();await h.vault.save(info(),value);
  const expected=JSON.stringify({info:credentialModel.syncCredentialInfo(info()),secret:value});
  for(const malformed of [{...value,secret:123},{...value,passphrase:12}]){
-  await assert.rejects(h.vault.applySynced(info().id,info(),malformed,expected),/SYNC_INVALID/);
+  await assert.rejects(h.vault.applySynced(info().id,info(),malformed,expected,()=>{}),/SYNC_INVALID/);
   assert.equal((await h.vault.read(info().id,'password',false)).secret,value.secret);
  }
+});
+
+
+test('sync authorization does not unlock management and foreground sync survives the management timeout',async()=>{
+ const h=harness();await h.vault.save(info(),value);h.vault.lock();
+ await h.vault.authorizeSync();assert.equal(h.vault.isUnlocked(),false);const authentications=h.authCalls();
+ h.time(900000);h.vault.foreground(false);h.time(1000000);h.vault.foreground(true);
+ const guard=()=>{};
+ assert.equal((await h.vault.readForSync(info().id,'password',guard)).secret,value.secret);
+ await h.vault.protectForSync([info().id],guard);
+ assert.equal(h.authCalls(),authentications);assert.equal(h.vault.isUnlocked(),false);
+ await assert.rejects(h.vault.read(info().id,'password',false),{message:zh('settings_core_credential_store_is_locked_unlock_to_continue_17')});
+ h.approve(async()=>{throw Error('management authentication required');});
+ for(const operation of [()=>h.vault.rename(info().id,'Rename'),()=>h.vault.remove(info().id),()=>h.vault.save(info(),value)])
+  await assert.rejects(operation(),/management authentication required/);
+ await assert.rejects(h.vault.readForSync(info().id,'pluginToken',guard),/SYNC_INVALID/);
+});
+
+test('revoked sync authorization or a foreground roundtrip discards an in-flight plaintext read',async()=>{
+ for(const interruption of ['revoke','background']){
+  const h=harness();await h.vault.save(info(),value);h.vault.lock();h.vault.setBackgroundExecution(true);
+  let allowed=true,release,entered;const waiting=new Promise(resolve=>{entered=resolve;}),open=h.cipher.open;
+  h.cipher.open=async record=>{entered();await new Promise(resolve=>{release=resolve;});return open(record);};
+  const guard=()=>{if(!allowed)throw Error('SYNC_CANCELLED');};
+  const reading=h.vault.readForSync(info().id,'password',guard);await waiting;
+  if(interruption==='revoke')allowed=false;else {h.vault.foreground(false);h.vault.foreground(true);}
+  release();await assert.rejects(reading,/SYNC_CANCELLED/);assert.equal(h.vault.isUnlocked(),false);
+ }
+});
+
+test('sensitive imports recheck authorization after encryption before replacing local data',async()=>{
+ const h=harness();let allowed=true;const seal=h.cipher.seal;
+ h.cipher.seal=async(...args)=>{const encrypted=await seal(...args);allowed=false;return encrypted;};
+ await assert.rejects(h.vault.applySynced(info().id,info(),value,'',()=>{if(!allowed)throw Error('SYNC_CANCELLED');}),/SYNC_CANCELLED/);
+ assert.equal(h.records().length,0);assert.equal(h.vault.isUnlocked(),false);assert.equal(h.authCalls(),0);
+ h.vault.foreground(false);h.vault.setBackgroundExecution(true);
+ await assert.rejects(h.vault.readForSync(info().id,'password',()=>{}),/SYNC_CANCELLED/);
+ await assert.rejects(h.vault.authorizeSync(),/SYNC_CANCELLED/);
+ assert.equal(h.authCalls(),0);
 });

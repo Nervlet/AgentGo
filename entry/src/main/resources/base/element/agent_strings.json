@@ -198,7 +198,7 @@
     },
     {
       "name": "agent_sign_in_with_a_chatgpt_account_short_lived_access_58",
-      "value": "Sign in with a ChatGPT account. Short-lived access tokens are managed on your phone; API keys are not supported."
+      "value": "Sign in with a ChatGPT account. Short-lived access tokens are managed on this device; API keys are not supported."
     },
     {
       "name": "agent_uses_the_official_openai_codex_service_custom_endpoints_are_59",
@@ -562,7 +562,7 @@
     },
     {
       "name": "agent_remote_tasks_continue_after_your_phone_disconnects_reconnect_to_149",
-      "value": "Remote tasks continue after your phone disconnects. Reconnect to sync progress."
+      "value": "Remote tasks continue after this device disconnects. Reconnect to sync progress."
     },
     {
       "name": "agent_agent_connection_is_no_longer_valid_150",
@@ -898,7 +898,7 @@
     },
     {
       "name": "agent_remote_deletion_was_not_confirmed_phone_records_are_preserved_237",
-      "value": "Remote deletion was not confirmed. Phone records are preserved. Try again."
+      "value": "Remote deletion was not confirmed. Local records are preserved. Try again."
     },
     {
       "name": "agent_restore_and_reconnect_this_session_to_confirm_remote_task_238",
@@ -1130,19 +1130,19 @@
     },
     {
       "name": "agent_runtime_cache_path_is_not_a_directory_check_phone_324",
-      "value": "Runtime cache path is not a directory. Check phone storage."
+      "value": "Runtime cache path is not a directory. Check storage on this device."
     },
     {
       "name": "agent_verifying_phone_cache_325",
-      "value": "Verifying phone cache"
+      "value": "Verifying local cache"
     },
     {
       "name": "agent_runtime_download_or_verification_failed_check_the_phone_network_326",
-      "value": "Runtime download or verification failed. Check the phone network, proxy, and available storage, then try again."
+      "value": "Runtime download or verification failed. Check the network, proxy, and available storage on this device, then try again."
     },
     {
       "name": "agent_reusing_phone_runtime_cache_327",
-      "value": "Reusing phone runtime cache"
+      "value": "Reusing local runtime cache"
     },
     {
       "name": "agent_runtime_package_exceeds_the_manifest_size_328",
@@ -1214,7 +1214,7 @@
     },
     {
       "name": "agent_cannot_connect_to_the_model_service_from_this_phone_352",
-      "value": "Cannot connect to the model service from this phone. Check the network, proxy, and service URL."
+      "value": "Cannot connect to the model service from this device. Check the network, proxy, and service URL."
     },
     {
       "name": "agent_local_proxy_setup_failed_check_network_proxy_configuration_in_353",
@@ -1394,7 +1394,7 @@
     },
     {
       "name": "agent_configure_and_select_a_model_service_supported_on_this_397",
-      "value": "Configure and select a model service supported on this phone"
+      "value": "Configure and select a model service supported on this device"
     },
     {
       "name": "agent_sending_paused_return_to_the_app_and_try_again_398",
@@ -1718,7 +1718,7 @@
     },
     {
       "name": "agent_download_progress",
-      "value": "Downloading runtime to phone %1$d%% · %2$s / %3$s MB"
+      "value": "Downloading runtime to this device %1$d%% · %2$s / %3$s MB"
     },
     {
       "name": "agent_http_error_detail",

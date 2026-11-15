@@ -34,7 +34,7 @@
     },
     {
       "name": "settings_on_device_agent_24",
-      "value": "手机 Agent"
+      "value": "本机 Agent"
     },
     {
       "name": "settings_remote_agent_25",
@@ -182,7 +182,7 @@
     },
     {
       "name": "settings_on_device_pi_100",
-      "value": "手机 Pi："
+      "value": "本机 Pi："
     },
     {
       "name": "settings_expected_remote_runtime_101",
@@ -234,7 +234,7 @@
     },
     {
       "name": "settings_on_device_116",
-      "value": "手机端"
+      "value": "本机"
     },
     {
       "name": "settings_remote_runtime_117",
@@ -446,7 +446,7 @@
     },
     {
       "name": "settings_remove_credentials_saved_on_your_phone_running_remote_tasks_are_u_179",
-      "value": "清除手机上保存的凭据。正在远端运行的任务不受影响，之后可重新添加此服务。"
+      "value": "清除本机上保存的凭据。正在远端运行的任务不受影响，之后可重新添加此服务。"
     },
     {
       "name": "settings_cancel_180",
@@ -882,7 +882,7 @@
     },
     {
       "name": "settings_saved_available_only_in_global_sessions_on_your_phone_309",
-      "value": "已保存，仅手机全局会话可用。"
+      "value": "已保存，仅本机全局会话可用。"
     },
     {
       "name": "settings_could_not_save_machine_authorization_try_again_existing_authoriza_310",
@@ -950,7 +950,7 @@
     },
     {
       "name": "settings_global_sessions_on_phone_329",
-      "value": "手机全局会话"
+      "value": "本机全局会话"
     },
     {
       "name": "settings_add_machines_in_ssh_connections_to_authorize_them_here_331",
@@ -970,7 +970,7 @@
     },
     {
       "name": "settings_available_models_and_quota_depend_on_your_chatgpt_account_credent_336",
-      "value": "可用模型与额度由 ChatGPT 账号决定。凭据加密保存在手机，使用远端会话时经 SSH 交给获准设备。新增设备默认不授权。"
+      "value": "可用模型与额度由 ChatGPT 账号决定。凭据加密保存在本机，使用远端会话时经 SSH 交给获准设备。新增设备默认不授权。"
     },
     {
       "name": "settings_sign_out_of_chatgpt_337",
@@ -1126,7 +1126,7 @@
     },
     {
       "name": "settings_generate_a_new_ssh_key_on_your_phone_the_private_key_is_encrypted_380",
-      "value": "在手机上生成新的 SSH 密钥。私钥加密保存在本机，生成后可复制公钥。"
+      "value": "在本机上生成新的 SSH 密钥。私钥加密保存在本机，生成后可复制公钥。"
     },
     {
       "name": "settings_choose_private_key_file_381",
@@ -1310,7 +1310,7 @@
     },
     {
       "name": "settings_deleted_local_records_cannot_be_recovered_keys_passwords_remote_p_494",
-      "value": "手机上的记录删除后无法恢复。密钥、密码、远程会话和项目文件都会保留，远端任务继续执行。"
+      "value": "本机上的记录删除后无法恢复。密钥、密码、远程会话和项目文件都会保留，远端任务继续执行。"
     },
     {
       "name": "settings_deleting_495",
@@ -2238,7 +2238,7 @@
     },
     {
       "name": "settings_core_select_a_saved_ssh_machine_the_phone_uses_plugins_through_th_131",
-      "value": "请选择已保存的 SSH 设备；手机通过这台设备使用该功能"
+      "value": "请选择已保存的 SSH 设备；本机通过这台设备使用该功能"
     },
     {
       "name": "settings_core_curated_plugin_not_found_132",

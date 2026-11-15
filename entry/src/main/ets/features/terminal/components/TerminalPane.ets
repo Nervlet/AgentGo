@@ -1,3 +1,4 @@
+import { AppKeyboardFocus } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { webview } from '@kit.ArkWeb';
@@ -79,6 +80,7 @@ export struct TerminalPane {
   private focusAttempts: number = 0;
   private handledFocusRequest: number = 0;
   private webFocused: boolean = false;
+  private keyboardOwner: number = AppKeyboardFocus.nextOwner();
 
   aboutToAppear(): void {
     this.active = true;
@@ -140,6 +142,7 @@ export struct TerminalPane {
   }
 
   aboutToDisappear(): void {
+    AppKeyboardFocus.release(this.keyboardOwner);
     this.finishFontPinch(); this.fontFrame.cancel();
     this.active = false;
     this.finishFocusRequest();
@@ -189,6 +192,7 @@ export struct TerminalPane {
   private onVisibilityChanged(): void {
     this.ensureConnection();
     if (!this.visibleInWorkspace) {
+      AppKeyboardFocus.release(this.keyboardOwner);
       this.clearInputModifiers();
       this.finishFontPinch();
       this.finishFocusRequest();
@@ -405,8 +409,8 @@ export struct TerminalPane {
             .backgroundColor($r('app.color.terminal_background')).opacity(this.webPainted ? 1 : 0)
             .fileAccess(false).onlineImageAccess(false).zoomAccess(false)
             .onTouch((event: TouchEvent) => this.onFontTouch(event))
-            .onFocus(() => { this.webFocused = true; })
-            .onBlur(() => { this.webFocused = false; this.finishFocusRequest(); })
+            .onFocus(() => { this.webFocused = true; AppKeyboardFocus.claim(this.keyboardOwner, 'terminal'); })
+            .onBlur(() => { this.webFocused = false; AppKeyboardFocus.release(this.keyboardOwner); this.finishFocusRequest(); })
             .onOverrideUrlLoading(() => this.webReady)
             .onControllerAttached(() => {
               this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge',

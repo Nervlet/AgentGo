@@ -77,10 +77,13 @@ export class NetworkProxyRuntime {
     return current.serial(target, async (): Promise<NetworkProxyConfig> => copyNetworkProxyConfig(await current.loadConfig(target)));
   }
   /** Save shared configuration without copying activation, line choice, leases, or starting an SSH service. */
-  static applySynced(target: string, shared: NetworkProxyConfig, expected: string): Promise<boolean> {
+  static applySynced(target: string, shared: NetworkProxyConfig, expected: string,
+    guard: () => void = (): void => {}): Promise<boolean> {
     const current = NetworkProxyRuntime.current();
     return current.serial(target, async (): Promise<boolean> => {
+      guard();
       const old = await current.loadConfig(target);
+      guard();
       const actual = old.subscriptionUrl || old.subscriptionContent ? JSON.stringify({ subscriptionUrl: old.subscriptionUrl,
         subscriptionContent: old.subscriptionUrl ? '' : old.subscriptionContent, mode: old.mode }) : '';
       if (actual !== expected || target === 'local' && current.localLeases > 0) return false;
@@ -91,9 +94,12 @@ export class NetworkProxyRuntime {
       if (next.subscriptionUrl && next.subscriptionUrl === old.subscriptionUrl) next.subscriptionContent = old.subscriptionContent;
       if (target === 'local' && next.enabled && next.subscriptionUrl && !next.subscriptionContent) {
         await current.ensureLocal();
+        guard();
         next.subscriptionContent = await fetchProxySubscription(next.subscriptionUrl, current.native.configuration());
+        guard();
       }
       if (next.subscriptionContent) next.subscriptionContent = await current.native.normalize(next.subscriptionContent);
+      guard();
       if (current.closed || target === 'local' && current.localLeases > 0) return false;
       next.revision = (old.revision ?? 0) + 1;
       await current.store.save(target, next);

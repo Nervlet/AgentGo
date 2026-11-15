@@ -32,7 +32,7 @@ export interface SyncSettings {
   device: string;
   lastSyncedAt: number;
 }
-export type SyncPhase = 'off' | 'idle' | 'syncing' | 'synced' | 'conflict' | 'locked' | 'pending' | 'credentials' |
+export type SyncPhase = 'off' | 'idle' | 'syncing' | 'synced' | 'conflict' | 'pending' | 'credentials' |
   'space' | 'account' | 'unavailable' | 'error';
 export interface SyncStatus {
   phase: SyncPhase;

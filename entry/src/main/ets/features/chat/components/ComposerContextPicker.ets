@@ -1,3 +1,4 @@
+import { plainEscape } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ProjectProfile } from '../../../core/workspace/WorkbenchModels';
@@ -197,7 +198,7 @@ export struct ComposerContextPicker {
                 host.id === this.hostId && !this.globalSession, this.selectionEnabled, () => this.browse(host.id))
             }, (host: HostProfile) => host.id)
             if (this.matches(this.localized($r('app.string.chat_phone_global_chat')))) {
-              this.option('phone', this.localized($r('app.string.chat_phone')), '', this.globalSession,
+              this.option('device', this.localized($r('app.string.chat_phone')), '', this.globalSession,
                 this.selectionEnabled, () => { this.close(); this.onGlobal(this.taskId); })
             }
             if (!this.matchingHosts().length && !this.matches(this.localized($r('app.string.chat_phone_global_chat')))) {
@@ -242,9 +243,15 @@ export struct ComposerContextPicker {
     }.width('100%').padding(6).borderRadius(ComponentMetrics.popupRadius).backgroundColor($r('app.color.component_surface'))
       .border({ width: 0.5, color: $r('app.color.component_border') })
       .shadow({ radius: 14, color: $r('app.color.component_shadow'), offsetY: 3 })
+      .onKeyPreIme((event: KeyEvent): boolean => this.handleEscape(event))
+  }
+  private handleEscape(event: KeyEvent): boolean {
+    if (!this.menu || !plainEscape(event)) return false;
+    if (event.type === KeyType.Down) this.close();
+    return true;
   }
   private pillIcon(kind: string): string {
-    return kind === 'machine' ? (this.globalSession ? 'phone' : 'server') : kind === 'project' ? (this.globalSession ? 'chat' : 'folder') : 'git';
+    return kind === 'machine' ? (this.globalSession ? 'device' : 'server') : kind === 'project' ? (this.globalSession ? 'chat' : 'folder') : 'git';
   }
   private pillLabel(kind: string): string {
     return kind === 'machine' ? (this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName) : kind === 'project' ? (this.globalSession ? this.localized($r('app.string.chat_global_chat')) : this.projectName) : this.branch;
@@ -320,7 +327,8 @@ export struct ComposerContextPicker {
             .accessibilityText(this.worktree ? this.localized($r('app.string.chat_disable_worktree')) : this.localized($r('app.string.chat_enable_worktree')))
             .enabled(this.canToggleWorktree()).onClick(() => this.toggleWorktree())
         }
-      }.id('composer-context').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+      }.id('composer-context').onKeyPreIme((event: KeyEvent): boolean => this.handleEscape(event))
+        .width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
         .bindPopup(this.menu !== '', { builder: this.menuBody, placement: Placement.TopLeft, width: this.menuWidth(),
           popupColor: Color.Transparent, enableArrow: false, radius: ComponentMetrics.popupRadius, targetSpace: 4, autoCancel: true, focusable: true,
           onStateChange: (event) => { if (!event.isVisible) this.close(); } })

@@ -18,7 +18,7 @@
     },
     {
       "name": "sync_secrets_description",
-      "value": "Unlock to include passwords, private keys, API keys and network configurations in encrypted cloud sync. Each device keeps its activation and current connection."
+      "value": "Verify your identity when enabling this option. Passwords, private keys, API keys and network configurations then sync automatically while using the app. Each device keeps its activation and selected connection."
     },
     {
       "name": "sync_account_permission",
@@ -43,10 +43,6 @@
     {
       "name": "sync_status_conflict",
       "value": "Some settings changed on multiple devices. Choose which versions to keep below."
-    },
-    {
-      "name": "sync_status_locked",
-      "value": "Unlock credentials to finish syncing sensitive settings."
     },
     {
       "name": "sync_status_pending",
@@ -133,10 +129,6 @@
       "value": "Last cloud sync: %1$s"
     },
     {
-      "name": "sync_unlock",
-      "value": "Unlock and sync"
-    },
-    {
       "name": "sync_now",
       "value": "Sync now"
     },
@@ -147,6 +139,10 @@
     {
       "name": "sync_status_credentials",
       "value": "Some settings are waiting for their credentials. Enable credential sync or configure credentials on this device, then retry."
+    },
+    {
+      "name": "sync_authorize_title",
+      "value": "Allow credentials and network subscriptions to sync"
     }
   ]
 }

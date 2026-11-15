@@ -1,3 +1,4 @@
+import { WindowHeader } from '../../../shared/components/WindowHeader';
 import { toolSessionLabel } from '../../../core/workspace/WorkbenchModels';
 import { localized } from '../../../shared/i18n/Localization';
 import { PortForwardingPane } from '../../workspace/components/PortForwardingPane';
@@ -273,26 +274,29 @@ export struct ToolWorkspacePane {
 
   @Builder
   private exitFullscreenButton() {
-    Button({ type: ButtonType.Normal }) {
-      WorkbenchIcon({ name: 'collapse', iconSize: M.iconAction,
-        color: this.activeKind() === 'terminal' ? $r('app.color.terminal_foreground') : $r('app.color.text_secondary') })
-    }.id('workspace-exit-fullscreen').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
-      .margin({ top: this.activeKind() === 'terminal' ? M.spaceSm : 2, right: M.spaceSm })
-      .backgroundColor(this.activeKind() === 'terminal' ? $r('app.color.terminal_control_background') : $r('app.color.panel_background'))
-      .accessibilityText($r('app.string.workspace_exit_full_screen'))
-      .onClick((): void => this.onMaximize())
+    WindowHeader({ contentAlign: FlexAlign.End }) {
+      Button({ type: ButtonType.Normal }) {
+        WorkbenchIcon({ name: 'collapse', iconSize: M.iconAction,
+          color: this.activeKind() === 'terminal' ? $r('app.color.terminal_foreground') : $r('app.color.text_secondary') })
+      }.id('workspace-exit-fullscreen').width(M.touchSize).height(M.touchSize).padding(0).borderRadius(M.controlRadius)
+        .margin({ top: this.activeKind() === 'terminal' ? M.spaceSm : 2, right: M.spaceSm })
+        .backgroundColor(this.activeKind() === 'terminal' ? $r('app.color.terminal_control_background') : $r('app.color.panel_background'))
+        .accessibilityText($r('app.string.workspace_exit_full_screen'))
+        .onClick((): void => this.onMaximize())
+    }
   }
 
   @Builder
   private terminalSessionBar() {
-    Row() {
-      if (this.railHidden) this.restoreTabsButton()
-      this.terminalTabs()
-      IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_new_terminal')), buttonId: 'terminal-add-session',
-        available: !this.host?.removed, onAction: (): void => this.onAdd('terminal') })
-      if (this.railHidden) this.returnToChatButton()
-    }.id('terminal-session-bar').width('100%').height(44)
-      .border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
+    WindowHeader({ separatorWidth: 1 }) {
+      Row() {
+        if (this.railHidden) this.restoreTabsButton()
+        this.terminalTabs()
+        IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_new_terminal')), buttonId: 'terminal-add-session',
+          available: !this.host?.removed, onAction: (): void => this.onAdd('terminal') })
+        if (this.railHidden) this.returnToChatButton()
+      }.id('terminal-session-bar').width('100%').height(44)
+    }
   }
 
   @Builder
@@ -342,21 +346,21 @@ export struct ToolWorkspacePane {
 
   @Builder
   private toolTabs() {
-    Row() {
-      List({ space: 0, scroller: this.toolTabsScroller }) {
-        ForEach(this.railEntries(), (tab: ToolRailEntry) => {
-          ListItem() { this.toolTab(tab) }.width(this.toolTabWidth()).height(44)
-        }, (tab: ToolRailEntry) => tab.id)
-      }.id('workspace-tool-tabs').listDirection(Axis.Horizontal).height(44).layoutWeight(1)
-        .scrollBar(BarState.Off).edgeEffect(EdgeEffect.None)
-      IconButton({ icon: 'chevron-up', label: this.localized($r('app.string.workspace_hide_tool_tab_bar')), buttonId: 'workspace-hide-tool-tabs',
-        onAction: (): void => this.onLayoutAction('rail') })
-      IconButton({ icon: 'expand', label: this.localized($r('app.string.workspace_show_current_tool_full_screen')), buttonId: 'workspace-toggle-split',
-        onAction: (): void => this.onMaximize() })
-      this.returnToChatButton()
-    }.id('workspace-tool-header').width('100%').height(44)
-      .backgroundColor($r('app.color.panel_background'))
-      .border({ width: { bottom: 1 }, color: $r('app.color.divider_color') })
+    WindowHeader({ separatorWidth: 1, fillColor: $r('app.color.panel_background') }) {
+      Row() {
+        List({ space: 0, scroller: this.toolTabsScroller }) {
+          ForEach(this.railEntries(), (tab: ToolRailEntry) => {
+            ListItem() { this.toolTab(tab) }.width(this.toolTabWidth()).height(44)
+          }, (tab: ToolRailEntry) => tab.id)
+        }.id('workspace-tool-tabs').listDirection(Axis.Horizontal).height(44).layoutWeight(1)
+          .scrollBar(BarState.Off).edgeEffect(EdgeEffect.None)
+        IconButton({ icon: 'chevron-up', label: this.localized($r('app.string.workspace_hide_tool_tab_bar')), buttonId: 'workspace-hide-tool-tabs',
+          onAction: (): void => this.onLayoutAction('rail') })
+        IconButton({ icon: 'expand', label: this.localized($r('app.string.workspace_show_current_tool_full_screen')), buttonId: 'workspace-toggle-split',
+          onAction: (): void => this.onMaximize() })
+        this.returnToChatButton()
+      }.id('workspace-tool-header').width('100%').height(44)
+    }
   }
 
   build() {
@@ -376,7 +380,7 @@ export struct ToolWorkspacePane {
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
           WorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host, taskId: this.task.id, onReadChanges: this.onReadChanges,
             kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal' && this.activeKind() !== 'ports',
-            topReserved: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 96 : 0,
+            topReserved: this.fullscreen ? M.touchSize + M.spaceSm + M.spaceXs : this.railHidden ? (M.touchSize + M.spaceXs) * 2 : 0,
             onManageCredentials: this.onManageWorkspaceCredentials })
             .width('100%').height('100%').visibility(this.activeKind() === 'terminal' || this.activeKind() === 'ports' ? Visibility.Hidden : Visibility.Visible)
           if (this.host) PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts, actions: this.workspaceActions,
@@ -385,10 +389,12 @@ export struct ToolWorkspacePane {
             .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 44 : 0 })
             .visibility(this.activeKind() === 'ports' ? Visibility.Visible : Visibility.Hidden)
           if (!this.fullscreen && this.railHidden && this.activeKind() !== 'terminal' ) {
-            Row() {
-              this.restoreTabsButton()
-              this.returnToChatButton()
-            }.backgroundColor($r('app.color.panel_background')).borderRadius(M.controlRadius).margin(M.spaceXs)
+            WindowHeader({ contentAlign: FlexAlign.End }) {
+              Row() {
+                this.restoreTabsButton()
+                this.returnToChatButton()
+              }.backgroundColor($r('app.color.panel_background')).borderRadius(M.controlRadius).margin(M.spaceXs)
+            }
           }
           if (this.fullscreen) this.exitFullscreenButton()
         }.width('100%').layoutWeight(1).clip(true)

@@ -322,7 +322,7 @@
     },
     {
       "name": "workspace_could_not_create_a_temporary_download_file_check",
-      "value": "无法创建下载临时文件，请检查手机剩余空间"
+      "value": "无法创建下载临时文件，请检查本机剩余空间"
     },
     {
       "name": "workspace_could_not_create_an_ssh_data_channel_close",
@@ -534,7 +534,7 @@
     },
     {
       "name": "workspace_download_the_full_file_to_phone",
-      "value": "下载完整文件到手机"
+      "value": "下载完整文件到本机"
     },
     {
       "name": "workspace_drafts_are_kept_only_for_this_app_session",
@@ -1006,7 +1006,7 @@
     },
     {
       "name": "workspace_local_access_remote_from_phone",
-      "value": "本地 · 手机访问远程"
+      "value": "本地 · 本机访问远程"
     },
     {
       "name": "workspace_local_file_write_failed_check_available_storage_and",
@@ -1202,7 +1202,7 @@
     },
     {
       "name": "workspace_native_could_not_resolve_the_phone_side_target_address",
-      "value": "无法解析手机侧目标地址"
+      "value": "无法解析本机侧目标地址"
     },
     {
       "name": "workspace_native_could_not_update_terminal_dimensions",
@@ -1394,7 +1394,7 @@
     },
     {
       "name": "workspace_native_phone_side_target_connection_failed_check_the_address",
-      "value": "手机侧目标连接失败，请检查目标地址和服务"
+      "value": "本机侧目标连接失败，请检查目标地址和服务"
     },
     {
       "name": "workspace_native_preparing_sftp_file_editing",
@@ -1774,27 +1774,27 @@
     },
     {
       "name": "workspace_phone_listening_port",
-      "value": "手机监听端口"
+      "value": "本机监听端口"
     },
     {
       "name": "workspace_phone_remote",
-      "value": "手机 → 远程"
+      "value": "本机 → 远程"
     },
     {
       "name": "workspace_phone_target_address",
-      "value": "手机侧目标地址"
+      "value": "本机侧目标地址"
     },
     {
       "name": "workspace_phone_target_port",
-      "value": "手机目标端口"
+      "value": "本机目标端口"
     },
     {
       "name": "workspace_phone_workspace_is_not_ready",
-      "value": "手机工作区尚未就绪"
+      "value": "本机工作区尚未就绪"
     },
     {
       "name": "workspace_phone_workspace_is_unavailable",
-      "value": "手机工作区不可用"
+      "value": "本机工作区不可用"
     },
     {
       "name": "workspace_port_forwarding_is_not_ready",
@@ -1922,7 +1922,7 @@
     },
     {
       "name": "workspace_remote_access_phone_from_remote",
-      "value": "远程 · 远程访问手机"
+      "value": "远程 · 远程访问本机"
     },
     {
       "name": "workspace_remote_content_differs_from_the_submitted_content_verify",
@@ -1966,7 +1966,7 @@
     },
     {
       "name": "workspace_remote_phone",
-      "value": "远程 → 手机"
+      "value": "远程 → 本机"
     },
     {
       "name": "workspace_remote_project",
@@ -2322,7 +2322,7 @@
     },
     {
       "name": "workspace_tap_at_the_top_right_to_forward_a",
-      "value": "点击右上角 +，将远程服务转发到手机，或反向转发手机侧服务。"
+      "value": "点击右上角 +，将远程服务转发到本机，或反向转发本机侧服务。"
     },
     {
       "name": "workspace_target",
@@ -2566,7 +2566,7 @@
     },
     {
       "name": "workspace_unknown_phone_file_tool",
-      "value": "未知的手机文件工具"
+      "value": "未知的本机文件工具"
     },
     {
       "name": "workspace_unknown_size",

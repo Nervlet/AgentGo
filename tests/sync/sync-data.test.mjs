@@ -1,3 +1,4 @@
+import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
@@ -27,6 +28,7 @@ const host={id:'host-1',name:'Server',hostname:'example',port:22,username:'user'
 const project={id:'project-1',name:'Project',locations:[{id:'location-1',hostId:host.id,directory:'/code',label:''}],defaultLocationId:'location-1'};
 async function harness(initial=model.emptyWorkbench()){
  const h={busy:false,localView:{busy:false,accountId:''},keys:[],enabled:new Set(),selections:[],saved:[],accounts:[]};
+ h.vault={list:async()=>h.keys};
  const manager={view:()=>({connected:h.busy,busy:false}),isEnabled:id=>h.enabled.has(id),syncSelection:()=>({accountId:''}),
   rememberSyncSession:id=>h.enabled.add(id),applySyncSelection:async(...args)=>{h.selections.push(args);return true;}};
  const {DeviceSyncData}=loadEts('entry/src/main/ets/core/sync/DeviceSyncData.ets',{
@@ -34,15 +36,15 @@ async function harness(initial=model.emptyWorkbench()){
   '@kit.ArkTS':{util:{generateRandomUUID:()=>randomUUID()}},'../agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>h.accounts})}},
   '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>({view:()=>h.localView})}},
   '../agent/AgentAccount':agentAccountModel,'../agent/AgentRuntime':{AgentRuntime:{manager:()=>manager}},
-  '../network/NetworkProxyModels':networkModels,'../network/NetworkProxyRuntime':{NetworkProxyRuntime:{}},
-  '../credentials/CredentialRuntime':{CredentialRuntime:{vault:()=>({isUnlocked:()=>false,list:async()=>h.keys})}},'../credentials/Credential':credential,
+  '../network/NetworkProxyModels':networkModels,'../network/NetworkProxyRuntime':{NetworkProxyRuntime:{load:async()=>h.network??new networkModels.NetworkProxyConfig()}},
+  '../credentials/CredentialRuntime':{CredentialRuntime:{vault:()=>h.vault}},'../credentials/Credential':credential,
   '../ssh/SshRuntime':{SshRuntime:{manager:()=>({state:()=>({phase:'idle'})})}},
   '../../features/workspace/service/WorkspaceRuntime':{WorkspaceRuntime:{hasFileEdits:()=>false}},
   '../ssh/HostProfile':loadEts('entry/src/main/ets/core/ssh/HostProfile.ets'),'../workspace/WorkbenchModels':model,
   '../workspace/WorkbenchManagement':management,'./SyncProjection':projection
  });
  h.state=new ApplicationWorkbench({load:async()=>structuredClone(initial),save:async state=>{assert.equal(storeModule.exports.validState(state),true,'synced state must pass the real device persistence validator');h.saved.push(JSON.parse(JSON.stringify(state)));}});
- await h.state.load();h.data=new DeviceSyncData(h.state,()=>false);return h;
+ await h.state.load();h.data=new DeviceSyncData(h.state,()=>h.syncAccess);return h;
 }
 
 test('importing remote chat entries preserves the local selection and drafts and never creates a model run',async()=>{
@@ -160,4 +162,31 @@ test('tracking order changes caused by imports still preserves a concurrent user
  const incoming={...original,payload:JSON.stringify({hosts:[third.id,host.id,second.id],projects:[]})};
  assert.equal(await h.data.apply(incoming,receipt),false);
  assert.deepEqual(Array.from(h.state.snapshot().hosts,item=>item.id),[second.id,host.id,third.id]);
+});
+
+
+test('authorized sensitive capture and import use the real vault while credential management stays locked',async()=>{
+ const h=await harness(),{CredentialVault}=loadEts('entry/src/main/ets/core/credentials/CredentialVault.ets',{'./Credential':credential});
+ let records=[],authentications=0,decryptions=0;
+ const cipher={seal:async(_id,text)=>({nonce:'fixture',ciphertext:Buffer.from(text).toString('base64')}),
+  open:async record=>{decryptions++;return Buffer.from(record.ciphertext,'base64').toString();}};
+ h.vault=new CredentialVault({read:async()=>structuredClone(records),write:async rows=>{records=structuredClone(rows);}},
+  cipher,{authenticate:async()=>{authentications++;}});
+ const info={id:'credential-sync',name:'Fixture key',kind:'apiKey',algorithm:'',publicKey:'',fingerprint:'',encryptedKey:false,createdAt:1};
+ const secret={kind:'apiKey',secret:'fixture-sync-key',passphrase:''};
+ await h.vault.save(info,secret);h.vault.lock();await h.vault.authorizeSync();
+ h.syncAccess=()=>{};
+ h.network={...new networkModels.NetworkProxyConfig(),enabled:true,selectedNode:'local-node',subscriptionUrl:'https://example.test/sub'};
+ const captured=await h.data.capture();assert.ok(captured.complete.includes('credential'));assert.ok(captured.complete.includes('network'));
+ assert.equal(JSON.parse(captured.items.find(i=>i.kind==='credential').payload).secret.secret,secret.secret);
+ const network=JSON.parse(captured.items.find(i=>i.kind==='network').payload);
+ assert.equal(network.subscriptionUrl,h.network.subscriptionUrl);assert.equal('enabled' in network,false);assert.equal('selectedNode' in network,false);
+ const other={...info,id:'credential-other'};
+ assert.equal(await h.data.apply(projection.syncItem('credential',other.id,other.name,JSON.stringify({info:other,secret}))),true);
+ assert.equal((await h.vault.readForSync(other.id,'apiKey',h.syncAccess)).secret,secret.secret);
+ assert.equal(h.vault.isUnlocked(),false);assert.equal(authentications,2);await assert.rejects(h.vault.read(other.id,'apiKey',false),{message:zh('settings_core_credential_store_is_locked_unlock_to_continue_17')});
+ h.syncAccess=undefined;const count=decryptions,withoutSecrets=await h.data.capture();
+ assert.equal(withoutSecrets.complete.includes('credential'),false);assert.equal(withoutSecrets.complete.includes('network'),false);
+ assert.equal(decryptions,count);assert.equal(await h.data.apply(projection.syncItem('credential',other.id,other.name,'',true)),false);
+ assert.equal(records.length,2);
 });

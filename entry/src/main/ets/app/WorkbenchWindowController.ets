@@ -1,5 +1,8 @@
 import { window } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { WindowChrome, desktopWindowChrome, emptyWindowChrome } from '../shared/model/WindowChrome';
+import { ComponentMetrics } from '../shared/model/ComponentMetrics';
 
 /** Owns system chrome without changing the user's workbench layout preference. */
 class WindowFocusBinding {
@@ -11,6 +14,13 @@ class WindowFocusBinding {
   private completedRevision: number = -1;
   private running: boolean = false;
   private initialLayoutFullscreen: boolean = false;
+  private desktopReady: boolean = false;
+  private initialDecorVisible: boolean = true;
+  private initialDecorHeight: number = 37;
+  private decorHeight: number = 37;
+  private publishedChrome: string = '';
+  private titleButtonsListener = (_rect: window.TitleButtonRect): void => this.publishChrome();
+  private windowSizeListener = (_size: window.Size): void => this.publishChrome();
   private avoidAreaListener = (event: window.AvoidAreaOptions): void => {
     if (event.type === window.AvoidAreaType.TYPE_CUTOUT) this.publishCutout(event.area);
     else if (event.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) this.publishNavigation(event.area);
@@ -40,6 +50,7 @@ class WindowFocusBinding {
     if (this.released) return;
     this.released = true;
     this.revision += 1;
+    this.restoreDesktopChrome();
     try { this.mainWindow.off('avoidAreaChange', this.avoidAreaListener); } catch { }
     this.reconcile();
   }
@@ -48,6 +59,61 @@ class WindowFocusBinding {
     try { this.publishCutout(this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT)); } catch { }
     try { this.publishNavigation(this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR)); } catch { }
     try { this.publishKeyboard(this.mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD)); } catch { }
+    this.publishChrome();
+  }
+
+  /** Window-decoration APIs must run after loadContent, and never run on phones or foldables. */
+  contentReady(): void {
+    if (this.released || this.desktopReady || !desktopWindowChrome(deviceInfo.deviceType)) return;
+    try {
+      this.initialDecorVisible = this.mainWindow.getWindowDecorVisible();
+      this.initialDecorHeight = this.mainWindow.getWindowDecorHeight();
+      this.decorHeight = this.initialDecorHeight;
+      this.mainWindow.setWindowDecorVisible(false);
+      this.desktopReady = true;
+      this.mainWindow.on('windowTitleButtonRectChange', this.titleButtonsListener);
+      this.mainWindow.on('windowSizeChange', this.windowSizeListener);
+      this.publishChrome();
+    } catch {
+      this.restoreDesktopChrome();
+      hilog.warn(0x0000, 'NervletSSH', 'Cannot integrate the desktop title bar');
+    }
+  }
+
+  private publishChrome(): void {
+    if (!this.desktopReady || this.released) return;
+    try {
+      const properties = this.mainWindow.getWindowProperties();
+      const ui = this.mainWindow.getUIContext();
+      // Native decoration and ArkUI both follow the window's custom density.
+      const height = ComponentMetrics.desktopHeaderHeight;
+      if (height !== this.decorHeight) {
+        this.decorHeight = height;
+        this.mainWindow.setWindowDecorHeight(height);
+      }
+      const rect = this.mainWindow.getTitleButtonRect();
+      const chrome: WindowChrome = { enabled: true, windowWidth: ui.px2vp(properties.windowRect.width),
+        right: rect.right, top: rect.top, width: rect.width, height: rect.height };
+      const serialized = JSON.stringify(chrome);
+      if (serialized !== this.publishedChrome) {
+        this.publishedChrome = serialized;
+        AppStorage.setOrCreate('workbenchWindowChrome', chrome);
+      }
+    } catch {
+      // Keep the original system bar if control positions cannot be obtained reliably.
+      this.restoreDesktopChrome();
+    }
+  }
+
+  private restoreDesktopChrome(): void {
+    if (!this.desktopReady) return;
+    this.desktopReady = false;
+    try { this.mainWindow.off('windowTitleButtonRectChange', this.titleButtonsListener); } catch { }
+    try { this.mainWindow.off('windowSizeChange', this.windowSizeListener); } catch { }
+    try { this.mainWindow.setWindowDecorHeight(this.initialDecorHeight); } catch { }
+    try { this.mainWindow.setWindowDecorVisible(this.initialDecorVisible); } catch { }
+    this.publishedChrome = '';
+    AppStorage.setOrCreate('workbenchWindowChrome', emptyWindowChrome());
   }
 
   private publishNavigation(area: window.AvoidArea): void {
@@ -115,6 +181,7 @@ export class WorkbenchWindowController {
     AppStorage.setOrCreate('workbenchCutoutLeft', 0);
     AppStorage.setOrCreate('workbenchNavigationBottom', 0);
     AppStorage.setOrCreate('workbenchKeyboardVisible', false);
+    AppStorage.setOrCreate('workbenchWindowChrome', emptyWindowChrome());
     const binding = new WindowFocusBinding(mainWindow);
     WorkbenchWindowController.binding = binding;
     binding.update(WorkbenchWindowController.fullscreen, WorkbenchWindowController.active, true);
@@ -126,6 +193,7 @@ export class WorkbenchWindowController {
   }
 
   static refreshSafeAreas(): void { WorkbenchWindowController.binding?.refreshSafeAreas(); }
+  static contentReady(): void { WorkbenchWindowController.binding?.contentReady(); }
 
   static foreground(active: boolean): void {
     WorkbenchWindowController.active = active;
@@ -142,5 +210,6 @@ export class WorkbenchWindowController {
     AppStorage.setOrCreate('workbenchCutoutLeft', 0);
     AppStorage.setOrCreate('workbenchNavigationBottom', 0);
     AppStorage.setOrCreate('workbenchKeyboardVisible', false);
+    AppStorage.setOrCreate('workbenchWindowChrome', emptyWindowChrome());
   }
 }

@@ -1,3 +1,4 @@
+import { WindowHeader } from '../../../shared/components/WindowHeader';
 import { localized } from '../../../shared/i18n/Localization';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { SettingsCategory, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem } from '../model/SettingsNavigation';
@@ -55,11 +56,13 @@ export struct SettingsSidebar {
     Stack() {
       SafeAreaPaint({ coverTop: true, paintColor: $r('app.color.settings_navigation') })
       Column() {
-        Row() {
-          IconButton({ buttonId: 'settings-exit', icon: 'chevron-left', label: this.localized($r('app.string.settings_exit_settings_and_return_to_workspace_614')),
-            onAction: (): void => this.onExit() })
-          Text(this.localized($r('app.string.settings_settings_184'))).fontSize(M.pageNestedTitle).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        }.constraintSize({ minHeight: 64 }).width('100%').padding({ top: M.spaceSm, left: M.spaceXs })
+        WindowHeader() {
+          Row() {
+            IconButton({ buttonId: 'settings-exit', icon: 'chevron-left', label: this.localized($r('app.string.settings_exit_settings_and_return_to_workspace_614')),
+              onAction: (): void => this.onExit() })
+            Text(this.localized($r('app.string.settings_settings_184'))).fontSize(M.pageNestedTitle).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          }.constraintSize({ minHeight: 64 }).width('100%').padding({ top: M.spaceSm, left: M.spaceXs })
+        }
         Scroll() {
           Column({ space: 3 }) {
             ForEach(this.navigationGroups(), (group: SettingsNavigationGroup) => {

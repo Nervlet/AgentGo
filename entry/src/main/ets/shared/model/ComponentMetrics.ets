@@ -6,6 +6,9 @@ export class ComponentMetrics {
   public static readonly controlRadius: number = 8;
   public static readonly chipRadius: number = 6;
   public static readonly touchSize: number = 44;
+  public static readonly desktopHeaderHeight: number = 68;
+  public static readonly navigationSessionAvatarSize: number = 24;
+  public static readonly navigationShortcutAvatarSize: number = 28;
 
   public static readonly spaceXs: number = 4;
   public static readonly spaceSm: number = 8;
@@ -29,6 +32,7 @@ export class ComponentMetrics {
   public static readonly iconStroke: number = 1.7;
   public static readonly rowMinHeight: number = 52;
   public static readonly formMaxWidth: number = 640;
+  public static readonly quickSwitcherMaxHeight: number = 480;
   // PageHeader titles: level 2 pages (a category or tool root) and level 3 pages (editors, details).
   public static readonly pageTitle: number = 22;
   public static readonly pageNestedTitle: number = 20;

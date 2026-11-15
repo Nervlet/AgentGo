@@ -6,6 +6,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { readSettingsFile, writeSettingsFile } from '../storage/SettingsFile';
 import { ApplicationWorkbench } from '../application/ApplicationWorkbench';
 import { CredentialRuntime } from '../credentials/CredentialRuntime';
+import { CredentialSyncGuard } from '../credentials/Credential';
 import { SyncChanges } from './SyncChanges';
 import { SyncConflict, SyncPhase, SyncSettings, SyncStatus } from './SyncModels';
 import { DeviceSyncRepository } from './DeviceSyncRepository';
@@ -36,6 +37,7 @@ export class CloudSyncRuntime {
   private requestedForce: boolean = false;
   private seenReady: boolean = false;
   private generation: number = 0;
+  private syncGeneration: number = -1;
   private stopChanges: () => void;
   private stopPersistence: () => void;
   private path: string;
@@ -58,9 +60,9 @@ export class CloudSyncRuntime {
     } catch (_) { damaged = true; }
     this.status = { phase: this.settings.enabled ? 'idle' : 'off', settings: this.settings, conflicts: [] };
     if (damaged) this.status.phase = 'error';
-    this.repository = new DeviceSyncRepository(context, () => this.settings.secrets);
+    this.repository = new DeviceSyncRepository(context, () => this.secretAccess() !== undefined);
     this.repository.onChange(() => this.schedule(true));
-    this.data = new DeviceSyncData(state, () => this.settings.secrets, hasFileEdits);
+    this.data = new DeviceSyncData(state, () => this.secretAccess(), hasFileEdits);
     this.engine = new SyncEngine(this.repository, this.data,
       deviceInfo.deviceType + ':' + this.settings.device, () => util.generateRandomUUID(true));
     this.stopChanges = SyncChanges.subscribe(() => this.schedule(false));
@@ -84,6 +86,15 @@ export class CloudSyncRuntime {
     this.listeners.forEach((listener) => { try { listener(this.snapshot()); } catch (_) {} });
   }
   private save(): void { writeSettingsFile(this.path, JSON.stringify(this.settings)); }
+  private secretAccess(): CredentialSyncGuard | undefined {
+    if (!this.active || !this.settings.enabled || !this.settings.secrets || this.syncGeneration !== this.generation) return undefined;
+    const generation = this.generation;
+    return (): void => {
+      if (generation !== this.generation || this.syncGeneration !== generation ||
+        !this.active || !this.settings.enabled || !this.settings.secrets)
+        throw new Error('SYNC_CANCELLED');
+    };
+  }
   private async owner(): Promise<string> {
     const info = await distributedAccount.getDistributedAccountAbility().getOsAccountDistributedInfo();
     if (!info.id || info.id === '0' || info.event && info.event !== 'Ohos.account.event.LOGIN') throw new Error('SYNC_ACCOUNT');
@@ -121,13 +132,15 @@ export class CloudSyncRuntime {
   }
   async includeSecrets(value: boolean): Promise<void> {
     const previous = this.settings.secrets;
+    const request = ++this.generation;
     try {
-      if (value) await CredentialRuntime.vault().unlock();
-      this.generation++;
-      this.settings.secrets = value; this.save();
+      if (value && !previous) await CredentialRuntime.vault().authorizeSync();
+      if (request !== this.generation || !this.active) return;
+      this.settings.secrets = value;
+      try { this.save(); } catch (error) { this.settings.secrets = previous; throw error as Error; }
       if (this.settings.enabled) await this.synchronize();
       else this.publish('off');
-    } catch (error) { this.settings.secrets = previous; this.report(error as Error); }
+    } catch (error) { if (request === this.generation) this.report(error as Error); }
   }
   private setForeground(active: boolean): void {
     this.active = active;
@@ -154,14 +167,20 @@ export class CloudSyncRuntime {
     if (!this.settings.enabled || !this.active || !this.state.isReady()) return Promise.resolve();
     const generation = this.generation;
     this.running = this.perform(generation, force).catch((error: Error) => this.report(error)).finally(() => {
+      this.syncGeneration = -1;
       this.running = undefined;
       if (this.rerun) { this.rerun = false; this.schedule(false); }
     });
     return this.running;
   }
-  private async perform(generation: number, force: boolean): Promise<void> {
+  private async prepare(generation: number): Promise<void> {
     await this.guard(generation);
     await this.repository.verifyOwner(this.settings.owner);
+    await this.guard(generation);
+    this.syncGeneration = generation;
+  }
+  private async perform(generation: number, force: boolean): Promise<void> {
+    await this.prepare(generation);
     const changed = await this.engine.stage();
     if (!changed && !force && this.engine.pending === 0) return;
     this.publish('syncing');
@@ -172,26 +191,24 @@ export class CloudSyncRuntime {
     this.status.conflicts = await this.engine.merge();
     await this.guard(generation);
     this.settings.lastSyncedAt = Date.now(); this.save();
-    this.publish(this.status.conflicts.length ? 'conflict' : this.settings.secrets && !CredentialRuntime.vault().isUnlocked() ?
-      'locked' : this.data.waitingForCredentials ? 'credentials' : this.engine.pending > 0 ? 'pending' : 'synced');
+    this.publish(this.status.conflicts.length ? 'conflict' : this.data.waitingForCredentials ?
+      'credentials' : this.engine.pending > 0 ? 'pending' : 'synced');
   }
   async resolve(key: string, revisionId: string, expectedIds: string[]): Promise<void> {
     if (this.running) { await this.running; return this.resolve(key, revisionId, expectedIds); }
     const generation = this.generation;
     this.running = this.performResolution(key, revisionId, expectedIds, generation)
       .catch((error: Error) => this.report(error)).finally(() => {
+        this.syncGeneration = -1;
         this.running = undefined;
         if (this.rerun) { this.rerun = false; this.schedule(false); }
       });
     return this.running;
   }
   private async performResolution(key: string, revisionId: string, expectedIds: string[], generation: number): Promise<void> {
-      await this.guard(generation);
+      await this.prepare(generation);
       const conflict = this.status.conflicts.find((conflict: SyncConflict) => conflict.key === key);
       if (!conflict) throw new Error('SYNC_CONFLICT_CHANGED');
-      if ((conflict.kind === 'credential' || conflict.kind === 'network') && this.settings.secrets)
-        await CredentialRuntime.vault().unlock();
-      await this.guard(generation);
       await this.engine.resolve(key, revisionId, expectedIds);
       await this.perform(generation, true);
   }

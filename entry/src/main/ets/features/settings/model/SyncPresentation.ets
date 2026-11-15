@@ -10,7 +10,6 @@ export function syncPhaseLabel(phase: SyncPhase): string {
     case 'syncing': return localized($r('app.string.sync_status_syncing'));
     case 'synced': return localized($r('app.string.sync_status_synced'));
     case 'conflict': return localized($r('app.string.sync_status_conflict'));
-    case 'locked': return localized($r('app.string.sync_status_locked'));
     case 'pending': return localized($r('app.string.sync_status_pending'));
     case 'credentials': return localized($r('app.string.sync_status_credentials'));
     case 'space': return localized($r('app.string.sync_status_space'));
