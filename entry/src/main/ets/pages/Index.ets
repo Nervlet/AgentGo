@@ -419,15 +419,6 @@ struct Index {
     SettingsDrafts.put('first-run/progress', this.firstRunStep === 1 ? 'ssh' : 'model');
   }
 
-  private startFirstRun(): void {
-    this.navigateSafely(() => {
-      this.settingsPages = []; this.settingsReturnToProjectNavigation = false;
-      this.firstRunEditing = ''; this.firstRunError = ''; this.firstRunStep = 1;
-      if (!this.selectedTaskId) this.createGlobalTask();
-      SettingsDrafts.put('first-run/progress', 'ssh'); SettingsDrafts.flush();
-    });
-  }
-
   private async advanceFirstRun(): Promise<void> {
     if (this.firstRunBusy) return;
     this.firstRunBusy = true; this.firstRunError = '';
@@ -2286,7 +2277,6 @@ struct Index {
       onOpenPage: (page: SettingsPageRoute) => this.openSettingsPage(page),
       onOpenTask: (target: string, sessionId: string): void => this.openPluginTask(target, sessionId),
       onSelectCategory: (category: SettingsCategory) => this.selectSettingsCategory(category),
-      onSetup: (): void => this.startFirstRun(),
       onExit: () => this.exitSettings(), onBack: () => this.returnFromSettingsPage(),
       onOpenHost: (host?: HostProfile) => this.openHost(host), onRequestHostRemoval: () => this.requestHostRemoval(),
       onDeleteHost: () => this.deleteSavedHost(), onSaveHost: () => this.saveHost(), onTestHost: () => this.openConnectionPage(),

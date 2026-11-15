@@ -121,20 +121,14 @@ export function commitFilesCommand(directory: string, commit: GitCommit): string
     GIT + 'diff-tree --root --no-commit-id --name-status -z -r --find-renames ' + commitId(commit.hash) + ' --');
 }
 export class WorkspaceService implements RemoteDirectorySource {
-  private runner: SshCommandRunner;
+  private runner?: SshCommandRunner;
   private directory: string;
-  private gitDirectory: string;
   private files?: WorkspaceFileSource;
-  constructor(runner: SshCommandRunner, directory: string, files?: WorkspaceFileSource) {
-    this.runner = runner; this.directory = directory; this.gitDirectory = directory; this.files = files;
-  }
-  selectDirectory(path: string): boolean {
-    if (!this.files) return false;
-    const directory = this.directory + (path ? '/' + relativePath(path) : '');
-    if (directory === this.gitDirectory) return false;
-    this.gitDirectory = directory; return true;
+  constructor(runner: SshCommandRunner | undefined, directory: string, files?: WorkspaceFileSource) {
+    this.runner = runner; this.directory = directory; this.files = files;
   }
   private async read(command: string): Promise<string> {
+    if (!this.runner) throw new Error(localized($r('app.string.workspace_ssh_required')));
     const result = await this.runner.run(command);
     if (result.exitCode !== 0) {
       if (result.stderr.includes('NERVLET_NOT_REPO')) throw new Error(localized($r('app.string.workspace_the_current_folder_is_not_a_git_repository')));
@@ -168,7 +162,7 @@ export class WorkspaceService implements RemoteDirectorySource {
       text: lines.slice(0, 4000).join('\n') }; 
   }
   async branches(): Promise<GitBranchChoices> {
-    const fields = (await this.read(branchesCommand(this.gitDirectory))).split('\0');
+    const fields = (await this.read(branchesCommand(this.directory))).split('\0');
     if (fields.length < 3) throw new Error(localized($r('app.string.workspace_branch_list_is_incomplete_try_again')));
     const branches: GitBranchChoice[] = [];
     for (let i = 2; i + 1 < fields.length; i += 2) {
@@ -180,15 +174,16 @@ export class WorkspaceService implements RemoteDirectorySource {
     return { currentRef: fields[0], head: fields[1], branches };
   }
   async switchBranch(ref: string, currentRef: string, head: string): Promise<void> {
-    await this.read(switchBranchCommand(this.gitDirectory, ref, currentRef, head));
+    await this.read(switchBranchCommand(this.directory, ref, currentRef, head));
   }
   async context(): Promise<WorkspaceContext> {
-    const fields = (await this.read(branchCommand(this.gitDirectory))).split('\0');
+    if (this.files) return { directory: this.directory, repositoryRoot: '', branch: '' };
+    const fields = (await this.read(branchCommand(this.directory))).split('\0');
     if (fields.length < 3 || !fields[0].startsWith('/') || fields[1] && !fields[1].startsWith('/')) throw new Error(localized($r('app.string.workspace_could_not_resolve_the_working_directory')));
     return { directory: this.files ? this.directory : fields[0], repositoryRoot: fields[1], branch: fields[2].trim() };
   }
   async status(scope?: DiffScope): Promise<GitStatus> {
-    const raw = await this.read(statusCommand(this.gitDirectory, scope));
+    const raw = await this.read(statusCommand(this.directory, scope));
     const first = raw.indexOf('\0');
     const second = raw.indexOf('\0', first + 1);
     let changes: GitChange[];
@@ -205,7 +200,7 @@ export class WorkspaceService implements RemoteDirectorySource {
     return { root: raw.slice(0, first), branch: raw.slice(first + 1, second), changes };
   }
   async diff(change: GitChange, commit?: GitCommit): Promise<string> {
-    const text = await this.read(diffCommand(this.gitDirectory, change, commit));
+    const text = await this.read(diffCommand(this.directory, change, commit));
     const lines = text.split('\n');
     if (text.length > 256000 || lines.length > 4000) {
       return lines.slice(0, 4000).join('\n').slice(0, 256000) + localized($r('app.string.workspace_n_n_large_diff_showing_only_the_first'));
@@ -216,7 +211,7 @@ export class WorkspaceService implements RemoteDirectorySource {
     if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error(localized($r('app.string.workspace_invalid_branch')));
     const count = Math.max(1, Math.min(400, Math.floor(limit)));
     for (let attempt = 0; attempt < 2; attempt++) {
-      const raw = await this.read(historyCommand(this.gitDirectory, count, ref, offset));
+      const raw = await this.read(historyCommand(this.directory, count, ref, offset));
       const first = raw.indexOf('\0');
       const second = raw.indexOf('\0', first + 1);
       const third = raw.indexOf('\0', second + 1);
@@ -231,7 +226,7 @@ export class WorkspaceService implements RemoteDirectorySource {
     }
     throw new Error(localized($r('app.string.workspace_git_commits_are_changing_refresh_and_try_again')));
   }
-  async commitFiles(commit: GitCommit): Promise<GitChange[]> { return parseCommitFiles(await this.read(commitFilesCommand(this.gitDirectory, commit))); }
+  async commitFiles(commit: GitCommit): Promise<GitChange[]> { return parseCommitFiles(await this.read(commitFilesCommand(this.directory, commit))); }
 }
 
 export function parseDirectoryListing(raw: string, path: string): RemoteDirectory {

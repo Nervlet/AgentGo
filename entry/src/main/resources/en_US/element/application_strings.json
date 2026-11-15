@@ -389,10 +389,6 @@
       "value": "The selected chat no longer exists. Refresh and retry"
     },
     {
-      "name": "application_run_local_linux_commands_in_a_phone_chat",
-      "value": "Run local Linux commands in a phone chat"
-    },
-    {
       "name": "application_connection_does_not_exist",
       "value": "Connection does not exist"
     },
@@ -611,10 +607,6 @@
     {
       "name": "application_port_mapping_changed_read_the_configuration_again",
       "value": "Port mapping changed. Read the configuration again"
-    },
-    {
-      "name": "application_local_workspaces_do_not_support_port_mapping_yet",
-      "value": "Local workspaces do not support port mapping yet"
     },
     {
       "name": "application_restore_the_archived_chat_first",
@@ -993,36 +985,12 @@
       "value": "All chats · App-wide setting"
     },
     {
-      "name": "application_local_linux",
-      "value": "Local Linux"
-    },
-    {
-      "name": "application_enabled_by_default_downloads_linux_as_needed_to_run_commands_and_",
-      "value": "Enabled by default. Downloads Linux as needed to run commands and manage the phone workspace"
-    },
-    {
-      "name": "application_this_device_phone_workspace",
-      "value": "This device · Phone workspace"
-    },
-    {
       "name": "application_curated_third_party_plugin_web_search_text_extraction_and_paginat",
       "value": "Web search, text extraction, and paginated results"
     },
     {
       "name": "application_curated_third_party_plugin_local_headless_browser_with_login_stat",
       "value": "Local headless browser with login state saved per chat"
-    },
-    {
-      "name": "application_local_linux_only_supports_enabling_or_disabling",
-      "value": "Local Linux only supports enabling or disabling"
-    },
-    {
-      "name": "application_local_linux_enabled",
-      "value": "Local Linux enabled"
-    },
-    {
-      "name": "application_local_linux_paused_software_and_workspace_files_are_preserved",
-      "value": "Local Linux paused. Software and workspace files are preserved"
     },
     {
       "name": "application_automatic_naming_only_supports_enabling_or_disabling",
@@ -1049,10 +1017,6 @@
       "value": "SSH host"
     },
     {
-      "name": "application_preparing_local_linux_check_plugin_status",
-      "value": "Preparing local Linux. Check its status later"
-    },
-    {
       "name": "application_this_plugin_does_not_support_installation",
       "value": "This feature does not support installation"
     },
@@ -1075,10 +1039,6 @@
     {
       "name": "application_automatic_naming_is_an_app_wide_setting_use_local_it_applies_to_p",
       "value": "Automatic naming is an app-wide setting. Use local; it applies to phone and SSH chats"
-    },
-    {
-      "name": "application_use_the_local_target_for_local_linux",
-      "value": "Use the local target for local Linux"
     },
     {
       "name": "application_all_chats",

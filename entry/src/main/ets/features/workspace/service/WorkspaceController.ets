@@ -264,12 +264,6 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     this.view.path = path; this.view.directoryLoading = true; this.view.directoryError = ''; this.publish();
     try {
       const listing = await this.service.list(path, this.directoryLimit); if (request !== this.directoryRequest) return;
-      if (this.service.selectDirectory(path)) {
-        this.branchRequest++; this.branchRead = undefined; this.view.branch = ''; this.view.repository = ''; this.view.historyRoot = '';
-        this.changesRequest++; this.historyRequest++; this.diffRequest++; this.commitRequest++; this.commitDiffRequest++;
-        this.view.changesLoaded = false; this.view.historyLoaded = false; this.view.changesLoading = false; this.view.historyLoading = false;
-        this.view.ref = ''; this.view.refs = []; this.view.graph = []; this.view.changes = []; this.closeChange(); this.closeCommit();
-      }
       this.view.entries = listing.entries; this.view.resolvedPath = listing.path;
       if (listing.path.startsWith('/')) {
         if (!path) this.view.rootPath = listing.path;

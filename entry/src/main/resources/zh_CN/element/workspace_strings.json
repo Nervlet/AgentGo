@@ -5,10 +5,6 @@
       "value": "%1$s不能超过 80 个字符"
     },
     {
-      "name": "workspace_1_s_check_the_original_task_do_not",
-      "value": "%1$s；请查询原任务，不要重复提交"
-    },
-    {
       "name": "workspace_1_s_import_incomplete",
       "value": "%1$s：导入不完整"
     },
@@ -233,10 +229,6 @@
       "value": "关闭 %1$s？"
     },
     {
-      "name": "workspace_closing_local_terminal",
-      "value": "正在关闭本机终端"
-    },
-    {
       "name": "workspace_collapse",
       "value": "收起"
     },
@@ -251,22 +243,6 @@
     {
       "name": "workspace_color_scheme",
       "value": "配色"
-    },
-    {
-      "name": "workspace_command_arguments_contain_invalid_characters",
-      "value": "命令参数包含无效字符"
-    },
-    {
-      "name": "workspace_command_arguments_differ_for_the_same_operation_id",
-      "value": "同一操作 ID 的命令参数不一致"
-    },
-    {
-      "name": "workspace_command_stopped_created_files_are_preserved",
-      "value": "命令已停止，已产生的文件保留"
-    },
-    {
-      "name": "workspace_command_time_limit_must_be_from_1_to",
-      "value": "命令限时应为 1 至 3600 秒"
     },
     {
       "name": "workspace_commit_count",
@@ -291,10 +267,6 @@
     {
       "name": "workspace_complete_tab",
       "value": "补全 Tab"
-    },
-    {
-      "name": "workspace_configuration_updated_read_it_again",
-      "value": "配置已更新，请重新读取"
     },
     {
       "name": "workspace_configure_card",
@@ -397,10 +369,6 @@
       "value": "复制当前预览"
     },
     {
-      "name": "workspace_could_not_confirm_linux_command_state_check_the",
-      "value": "无法确认 Linux 命令状态，请查询原任务；必要时重启 App，不要重复提交"
-    },
-    {
       "name": "workspace_could_not_copy_try_again",
       "value": "复制失败，请重试"
     },
@@ -435,18 +403,6 @@
     {
       "name": "workspace_could_not_open_the_link_copy_it_and",
       "value": "无法打开链接，可以复制后在浏览器中打开"
-    },
-    {
-      "name": "workspace_could_not_read_local_command_output",
-      "value": "本机命令输出读取失败"
-    },
-    {
-      "name": "workspace_could_not_read_local_linux_state_the_original",
-      "value": "本机 Linux 状态读取失败，原文件已保留"
-    },
-    {
-      "name": "workspace_could_not_read_local_linux_state_the_original_2",
-      "value": "本机 Linux 状态无法读取，原文件已保留"
     },
     {
       "name": "workspace_could_not_read_remote_editor_settings",
@@ -635,14 +591,6 @@
     {
       "name": "workspace_download_the_full_file_to_phone",
       "value": "下载完整文件到手机"
-    },
-    {
-      "name": "workspace_downloading_the_linux_base_environment",
-      "value": "正在下载 Linux 基础环境"
-    },
-    {
-      "name": "workspace_downloading_the_linux_kernel",
-      "value": "正在下载 Linux 内核"
     },
     {
       "name": "workspace_drafts_are_kept_only_for_this_app_session",
@@ -1053,26 +1001,6 @@
       "value": "监听地址无效"
     },
     {
-      "name": "workspace_invalid_local_command",
-      "value": "本机命令无效"
-    },
-    {
-      "name": "workspace_invalid_local_command_state",
-      "value": "本机命令状态无效"
-    },
-    {
-      "name": "workspace_invalid_local_task_id",
-      "value": "本机任务 ID 无效"
-    },
-    {
-      "name": "workspace_invalid_local_terminal",
-      "value": "无效的本机终端"
-    },
-    {
-      "name": "workspace_invalid_output_pagination_parameters",
-      "value": "输出分页参数无效"
-    },
-    {
       "name": "workspace_invalid_port_forwarding_configuration_format",
       "value": "端口映射配置格式无效"
     },
@@ -1101,20 +1029,8 @@
       "value": "SFTP 编辑响应无效，请核对远端"
     },
     {
-      "name": "workspace_invalid_terminal_dimensions",
-      "value": "无效的终端尺寸"
-    },
-    {
-      "name": "workspace_invalid_terminal_identifier",
-      "value": "无效的终端标识"
-    },
-    {
       "name": "workspace_invalid_terminal_identifier_2",
       "value": "终端标识无效"
-    },
-    {
-      "name": "workspace_invalid_terminal_number",
-      "value": "无效的终端编号"
     },
     {
       "name": "workspace_keep_editing",
@@ -1145,46 +1061,6 @@
       "value": "链接已复制"
     },
     {
-      "name": "workspace_linux_control_command_did_not_respond_in_time",
-      "value": "Linux 控制命令未及时返回，请查询原任务"
-    },
-    {
-      "name": "workspace_linux_control_output_exceeds_the_limit",
-      "value": "Linux 控制输出超过限制"
-    },
-    {
-      "name": "workspace_linux_control_request_failed",
-      "value": "Linux 控制请求失败"
-    },
-    {
-      "name": "workspace_linux_did_not_accept_the_command",
-      "value": "Linux 未接受命令"
-    },
-    {
-      "name": "workspace_linux_did_not_return_a_command_process",
-      "value": "Linux 未返回命令进程"
-    },
-    {
-      "name": "workspace_linux_failed_to_start_restart_the_app_and",
-      "value": "Linux 启动失败，请重启 App 并检查本机 Linux 启动日志"
-    },
-    {
-      "name": "workspace_linux_has_no_record_of_this_command_the",
-      "value": "Linux 中没有此命令记录；原命令不会自动重跑"
-    },
-    {
-      "name": "workspace_linux_stopped_restart_agentgo_and_try_again_workspace",
-      "value": "Linux 已停止，请重启 AgentGo 后重试；工作文件保留"
-    },
-    {
-      "name": "workspace_linux_stopped_restart_the_app_workspace_files_are",
-      "value": "Linux 已停止，请重启 App；工作文件保留"
-    },
-    {
-      "name": "workspace_linux_workspace_mount_failed_phone_files_are_unchanged",
-      "value": "Linux 工作区挂载失败，手机文件保持不变"
-    },
-    {
       "name": "workspace_list_order_matches_the_app_tap_a_card",
       "value": "列表顺序与 App 一致。点击卡片可打开会话，右上角可刷新状态；连接中断或 App 结束后，打开会话继续同步。"
     },
@@ -1209,52 +1085,12 @@
       "value": "本地 · 手机访问远程"
     },
     {
-      "name": "workspace_local_commands_are_still_running_in_this_session",
-      "value": "此会话还有本机命令，请先等待完成或停止"
-    },
-    {
-      "name": "workspace_local_execution_is_paused_return_to_the_app",
-      "value": "本机执行已暂停，请返回 App 后继续"
-    },
-    {
       "name": "workspace_local_file_write_failed_check_available_storage_and",
       "value": "本地文件写入失败，请检查剩余空间和保存权限"
     },
     {
       "name": "workspace_local_file_write_is_incomplete",
       "value": "本地文件写入不完整"
-    },
-    {
-      "name": "workspace_local_linux",
-      "value": "本机 Linux"
-    },
-    {
-      "name": "workspace_local_linux_is_not_ready",
-      "value": "本机 Linux 尚未就绪"
-    },
-    {
-      "name": "workspace_local_linux_is_paused_return_to_the_app",
-      "value": "本机 Linux 已暂停，请返回 App 并确认本机 Linux 已开启后继续"
-    },
-    {
-      "name": "workspace_local_linux_paused",
-      "value": "本机 Linux 已暂停"
-    },
-    {
-      "name": "workspace_local_linux_startup_did_not_finish_try_again",
-      "value": "本机 Linux 启动未完成，请重试；已下载的环境保留"
-    },
-    {
-      "name": "workspace_local_task_not_found_in_the_current_session",
-      "value": "找不到当前会话的本机任务"
-    },
-    {
-      "name": "workspace_local_terminal_could_not_start",
-      "value": "本机终端未能启动"
-    },
-    {
-      "name": "workspace_local_terminal_startup_not_confirmed_close_it_and",
-      "value": "本机终端启动未确认，请关闭后重试"
     },
     {
       "name": "workspace_manage_credentials",
@@ -1929,10 +1765,6 @@
       "value": "未启动"
     },
     {
-      "name": "workspace_not_started_2",
-      "value": "尚未启动"
-    },
-    {
       "name": "workspace_only_accessible_on_the_device_hosting_the_listener",
       "value": "仅限监听端所在设备访问。"
     },
@@ -2075,14 +1907,6 @@
     {
       "name": "workspace_preparing_download",
       "value": "正在准备下载"
-    },
-    {
-      "name": "workspace_preparing_local_linux",
-      "value": "正在准备本机 Linux"
-    },
-    {
-      "name": "workspace_preparing_local_linux_check_progress_with_read_local",
-      "value": "正在准备本机 Linux；请使用 read_local_job 查询"
     },
     {
       "name": "workspace_preview",
@@ -2303,10 +2127,6 @@
     {
       "name": "workspace_rule_more_actions",
       "value": "%1$s的更多操作"
-    },
-    {
-      "name": "workspace_run_apk_add_git_in_the_terminal_then",
-      "value": "请在终端执行 apk add git，安装后刷新 Git 面板"
     },
     {
       "name": "workspace_running",
@@ -2557,14 +2377,6 @@
       "value": "启动映射"
     },
     {
-      "name": "workspace_start_terminal",
-      "value": "启动终端"
-    },
-    {
-      "name": "workspace_starting_local_linux_this_may_take_a_few",
-      "value": "正在启动本机 Linux，可能需要数分钟"
-    },
-    {
       "name": "workspace_status",
       "value": "状态"
     },
@@ -2573,20 +2385,12 @@
       "value": "状态待同步，尚不能确认远端任务是否结束"
     },
     {
-      "name": "workspace_stop_commands_in_this_local_session_first",
-      "value": "请先停止本机会话命令"
-    },
-    {
       "name": "workspace_stop_forwarding",
       "value": "停止映射"
     },
     {
       "name": "workspace_stop_forwarding_before_editing_the_rule",
       "value": "请先停止映射，再修改规则"
-    },
-    {
-      "name": "workspace_stop_not_confirmed_check_the_local_task_again",
-      "value": "停止尚未确认，请再次查询本机任务"
     },
     {
       "name": "workspace_stop_this_forwarding_and_delete_its_rule_remote",
@@ -2645,10 +2449,6 @@
       "value": "终端外观暂时无法预览，请重试"
     },
     {
-      "name": "workspace_terminal_ended",
-      "value": "终端已结束"
-    },
-    {
       "name": "workspace_terminal_font",
       "value": "终端字体"
     },
@@ -2659,10 +2459,6 @@
     {
       "name": "workspace_terminal_number",
       "value": "终端 %1$d"
-    },
-    {
-      "name": "workspace_terminal_stop_not_confirmed_resume_local_linux_and",
-      "value": "终端停止未确认，请恢复本机 Linux 后重试"
     },
     {
       "name": "workspace_terminal_text_size",
@@ -2679,10 +2475,6 @@
     {
       "name": "workspace_text_to_replace_was_not_found_read_the",
       "value": "未找到要替换的文字，请重新读取文件"
-    },
-    {
-      "name": "workspace_the_app_restarted_the_original_command_will_not",
-      "value": "App 已重启，原命令不会自动重跑；请检查文件和已产生的结果"
     },
     {
       "name": "workspace_the_attachment_host_changed_tap_the_attachment_to",
@@ -2745,18 +2537,6 @@
       "value": "主机密钥发生变化。请先向管理员核对新指纹。"
     },
     {
-      "name": "workspace_the_linux_process_was_interrupted_the_original_command",
-      "value": "Linux 进程已中断，原命令不会自动重跑"
-    },
-    {
-      "name": "workspace_the_local_command_history_limit_has_been_reached",
-      "value": "本机命令记录已达到上限，请清理不再需要的会话"
-    },
-    {
-      "name": "workspace_the_local_linux_plugin_is_disabled_enable_it",
-      "value": "本机 Linux 已关闭，请在“设置 > 本机 Linux”中开启"
-    },
-    {
       "name": "workspace_the_original_credential_is_unavailable_select_another",
       "value": "原凭据不可用，请重新选择"
     },
@@ -2767,10 +2547,6 @@
     {
       "name": "workspace_the_original_ssh_connection_was_removed_only_local",
       "value": "原 SSH 连接已移除，只能清理本机记录"
-    },
-    {
-      "name": "workspace_the_phone_workspace_cannot_be_a_symbolic_link",
-      "value": "手机工作区不能是符号链接"
     },
     {
       "name": "workspace_the_preview_font_is_not_loaded_yet_using",
@@ -2803,10 +2579,6 @@
     {
       "name": "workspace_the_terminal_identifier_conflicts_with_another_tool",
       "value": "终端标识与其他工具冲突"
-    },
-    {
-      "name": "workspace_the_terminal_is_still_open_enable_local_linux",
-      "value": "终端仍未关闭，请启用本机 Linux 后重试"
     },
     {
       "name": "workspace_the_terminal_just_reconnected_confirm_again_to_disconnect",
@@ -2889,10 +2661,6 @@
       "value": "这个终端已属于其他工作区"
     },
     {
-      "name": "workspace_this_terminal_and_its_running_commands_will_stop",
-      "value": "此终端及其中运行的命令会停止，工作文件仍保留。"
-    },
-    {
       "name": "workspace_this_turn_is_still_running_the_full_diff",
       "value": "本轮仍在执行，结束后可查看完整差异"
     },
@@ -2907,10 +2675,6 @@
     {
       "name": "workspace_turn_finished",
       "value": "本轮结束"
-    },
-    {
-      "name": "workspace_unknown_local_linux_tool",
-      "value": "未知的本机 Linux 工具"
     },
     {
       "name": "workspace_unknown_phone_file_tool",
@@ -2945,20 +2709,8 @@
       "value": "每条消息最多添加 10 个文件"
     },
     {
-      "name": "workspace_up_to_eight_local_terminals_can_run_at",
-      "value": "最多同时运行 8 个本机终端，请先关闭一个"
-    },
-    {
-      "name": "workspace_up_to_four_local_commands_can_run_at",
-      "value": "最多同时运行 4 个本机命令，请先查询或停止已有任务"
-    },
-    {
       "name": "workspace_upload_interrupted_tap_to_retry",
       "value": "上传已中断，点击重试"
-    },
-    {
-      "name": "workspace_use_an_absolute_directory_inside_linux",
-      "value": "请使用 Linux 内的绝对目录"
     },
     {
       "name": "workspace_use_an_absolute_directory_path_or_one_starting",
@@ -3051,6 +2803,10 @@
     {
       "name": "workspace_card_option_named",
       "value": "卡片 %1$d · %2$s"
+    },
+    {
+      "name": "workspace_ssh_required",
+      "value": "此工具需要 SSH 工作区。"
     }
   ]
 }

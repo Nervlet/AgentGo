@@ -22,9 +22,9 @@ test('SSH features remember the selected device and fall back to the first host 
  reopened.hosts=[];reopened.hostsChanged();assert.equal(reopened.targetId,'');
 });
 
-test('each feature has its own title and On-device Linux needs no SSH device',()=>{
- for(const [feature,title] of [['local-linux','本机 Linux'],['web-access','网页访问'],['browser-use','浏览器操作']]){
-  const h=harness(feature);assert.equal(h.page.title(),title);assert.equal(h.page.local(),feature==='local-linux');
+test('each SSH feature has its own title',()=>{
+ for(const [feature,title] of [['web-access','网页访问'],['browser-use','浏览器操作']]){
+  const h=harness(feature);assert.equal(h.page.title(),title);
  }
 });
 

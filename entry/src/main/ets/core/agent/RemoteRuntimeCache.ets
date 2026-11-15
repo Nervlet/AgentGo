@@ -45,9 +45,8 @@ export class RemoteRuntimeCache {
   private directory: string;
   private cancelled: () => boolean;
   private progress: (message: string) => void;
-  constructor(context: common.UIAbilityContext, cancelled: () => boolean, progress: (message: string) => void,
-    cacheName: 'remote-runtime' | 'linux-runtime' = 'remote-runtime') {
-    this.directory = context.cacheDir + '/' + cacheName; this.cancelled = cancelled; this.progress = progress;
+  constructor(context: common.UIAbilityContext, cancelled: () => boolean, progress: (message: string) => void) {
+    this.directory = context.cacheDir + '/remote-runtime'; this.cancelled = cancelled; this.progress = progress;
   }
   private check(): void { if (this.cancelled()) throw new Error(localized($r('app.string.agent_connection_paused_it_will_continue_when_you_return_to_307'))); }
   private prepareDirectory(): void {

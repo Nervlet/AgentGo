@@ -15,7 +15,6 @@ import { RemoteTextFileService } from './RemoteTextFileService';
 import { RemoteEditorPreferences } from './RemoteEditorPreferences';
 import { WorkspaceConnection, WorkspaceEditor } from './WorkspaceBackend';
 import { LocalWorkspaceFiles } from './LocalWorkspaceFiles';
-import { LinuxWorkspaceConnection } from './LinuxWorkspaceConnection';
 import { LocalFilesRuntime } from '../../../core/files/LocalFilesRuntime';
 export interface WorkspaceHandle { connection: WorkspaceConnection; service: WorkspaceService; controller: WorkspaceController; download?: RemoteFileDownload; editor: WorkspaceEditor; release?: () => void; }
 class LocalSavePreference implements StandardSavePreference {
@@ -36,11 +35,10 @@ export class WorkspaceRuntime {
       const key = '@local\0' + workspaceId + '\0' + directory;
       const cached = WorkspaceRuntime.views.get(key); if (cached) return cached;
       const files = new LocalWorkspaceFiles(directory);
-      const connection = new LinuxWorkspaceConnection();
-      const service = new WorkspaceService(connection, directory, files);
+      const service = new WorkspaceService(undefined, directory, files);
       const preference = new LocalSavePreference();
       const controller = new WorkspaceController(service, files, (): boolean => true, preference);
-      const handle: WorkspaceHandle = { connection, service, editor: files, controller,
+      const handle: WorkspaceHandle = { connection: files, service, editor: files, controller,
         release: LocalFilesRuntime.store().subscribe((): void => {
           if (controller.view.directoryLoaded || controller.view.directoryLoading) controller.refresh('tree');
         }) };

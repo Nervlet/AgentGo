@@ -1,6 +1,4 @@
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
-import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
-import { SshExecResult } from '../../../core/ssh/SshExecChannel';
 import { RemoteDirectory, RemoteFile } from '../model/WorkspaceModels';
 
 export interface WorkspaceAuthentication {
@@ -9,9 +7,8 @@ export interface WorkspaceAuthentication {
   selectCredential?: (id: string, kind: string) => void;
   useSaved?: () => Promise<void>;
 }
-export interface WorkspaceConnection extends WorkspaceAuthentication, SshCommandRunner {
+export interface WorkspaceConnection extends WorkspaceAuthentication {
   state: SshConnectionState;
-  run(command: string): Promise<SshExecResult>;
   subscribe(listener: (state: SshConnectionState) => void): () => void;
   close(): void;
 }

@@ -389,10 +389,6 @@
       "value": "所选会话已不存在，请刷新后重试"
     },
     {
-      "name": "application_run_local_linux_commands_in_a_phone_chat",
-      "value": "本机 Linux 命令请在手机会话中执行"
-    },
-    {
       "name": "application_connection_does_not_exist",
       "value": "指定连接不存在"
     },
@@ -611,10 +607,6 @@
     {
       "name": "application_port_mapping_changed_read_the_configuration_again",
       "value": "端口映射已变化，请重新读取配置"
-    },
-    {
-      "name": "application_local_workspaces_do_not_support_port_mapping_yet",
-      "value": "本机工作区暂不支持端口映射"
     },
     {
       "name": "application_restore_the_archived_chat_first",
@@ -993,36 +985,12 @@
       "value": "全部会话 · App 统一设置"
     },
     {
-      "name": "application_local_linux",
-      "value": "本机 Linux"
-    },
-    {
-      "name": "application_enabled_by_default_downloads_linux_as_needed_to_run_commands_and_",
-      "value": "默认开启，按需下载 Linux 环境，在手机运行命令并读写手机工作区"
-    },
-    {
-      "name": "application_this_device_phone_workspace",
-      "value": "本机 · 手机工作区"
-    },
-    {
       "name": "application_curated_third_party_plugin_web_search_text_extraction_and_paginat",
       "value": "网页搜索、正文提取和结果分页"
     },
     {
       "name": "application_curated_third_party_plugin_local_headless_browser_with_login_stat",
       "value": "本地无头浏览器，按会话保存登录状态"
-    },
-    {
-      "name": "application_local_linux_only_supports_enabling_or_disabling",
-      "value": "本机 Linux 只支持启用开关"
-    },
-    {
-      "name": "application_local_linux_enabled",
-      "value": "本机 Linux 已启用"
-    },
-    {
-      "name": "application_local_linux_paused_software_and_workspace_files_are_preserved",
-      "value": "本机 Linux 已暂停，软件与工作文件保留"
     },
     {
       "name": "application_automatic_naming_only_supports_enabling_or_disabling",
@@ -1049,10 +1017,6 @@
       "value": "SSH 机器"
     },
     {
-      "name": "application_preparing_local_linux_check_plugin_status",
-      "value": "正在准备本机 Linux，请稍后查询状态"
-    },
-    {
       "name": "application_this_plugin_does_not_support_installation",
       "value": "此功能不支持安装操作"
     },
@@ -1075,10 +1039,6 @@
     {
       "name": "application_automatic_naming_is_an_app_wide_setting_use_local_it_applies_to_p",
       "value": "自动命名为 App 统一设置，请使用 local；同时影响本机与 SSH 会话"
-    },
-    {
-      "name": "application_use_the_local_target_for_local_linux",
-      "value": "本机 Linux 请使用 local 目标"
     },
     {
       "name": "application_all_chats",

@@ -46,7 +46,7 @@ function fixture(t, { stripDecoderBom = false } = {}) {
   });
   const files = new LocalWorkspaceFiles('/workspace');
   const {WorkspaceController} = loadEts(base + 'features/workspace/service/WorkspaceController.ets', {'../model/WorkspaceModels':workspaceModels});
-  const service = new serviceApi.WorkspaceService({run:async()=>{throw Error('file browsing must not boot Linux');}}, '/workspace', files);
+  const service = new serviceApi.WorkspaceService(undefined, '/workspace', files);
   const controller = new WorkspaceController(service, files, ()=>true, {accepted:()=>true});
   return { directory, root: path.join(directory, 'local-workspace'), store, controller, files, serviceApi, WorkspaceController,
     select: values => { selected = values; }, save: values => { saved = values; }, failWrite: () => { failWrite = true; } };
@@ -148,20 +148,20 @@ test('BOM survives native decoders that strip it regardless of ignoreBOM', async
   fs.writeFileSync(path.join(root, 'empty-bom.txt'), '\ufeff');
   assert.equal((await store.read('empty-bom.txt')).content, '\ufeff');
 });
-test('binary and large UTF-8 previews stay bounded without loading Linux', async t=>{
+test('binary and large UTF-8 previews stay bounded using native files', async t=>{
   const {root,files}=fixture(t);fs.writeFileSync(path.join(root,'binary'),Buffer.from([255,0,1]));
   assert.equal((await files.file('binary')).binary,true);
   fs.writeFileSync(path.join(root,'large'), '中'.repeat(100000));
   const preview=await files.file('large');assert.equal(preview.binary,false);assert.equal(preview.truncated,true);assert.equal(preview.text.includes('�'),false);
 });
 
-test('the local runtime shares native files with tools, refreshes writes without booting Linux, and detaches on dispose',async t=>{
+test('the local runtime shares native files with tools, refreshes writes using native files, and detaches on dispose',async t=>{
   const f=fixture(t),empty=class{};
   const {WorkspaceRuntime:R}=loadEts(base+'features/workspace/service/WorkspaceRuntime.ets',{
     '../../../core/ssh/SshCommandSession':{SshCommandSession:empty},'../../../core/ssh/SshExecChannel':{SshExecChannel:empty},
     '../../../core/ssh/SshCore':{},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:empty},'../../../core/credentials/CredentialRuntime':{},
     './LocalWorkspaceFiles':{LocalWorkspaceFiles:class{constructor(){return f.files;}}},
-    './LinuxWorkspaceConnection':{LinuxWorkspaceConnection:class{async run(){throw Error('must not boot');}}},
+
     '../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{configure(){},store:()=>f.store}},
     './WorkspaceService':f.serviceApi,'./WorkspaceController':{WorkspaceController:f.WorkspaceController},
     './RemoteEditorPreferences':{RemoteEditorPreferences:empty},'./RemoteTextFileService':{RemoteTextFileService:empty},

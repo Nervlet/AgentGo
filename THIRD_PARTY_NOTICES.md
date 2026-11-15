@@ -64,13 +64,3 @@ locations. `plugins/browser-assets.json` records archive hashes and platform
 paths. These archives are fetched separately on demand and retain their upstream
 notices. AgentGo's thin launcher sets profile/process options without changing the
 upstream browser automation implementation.
-
-## Local Linux sandbox
-
-The headless Linux integration follows the architecture of [HiSH](https://github.com/harmoninux/HiSH/tree/db2b51b90a06922619ab356c86874554724633bd) (MIT; harmoninux contributors). AgentGo supplies its own ArkUI, command service, durable receipts and native worker bridge. The upstream UI is not bundled. The HiSH notice is retained in `rawfile/licenses/linux/hish.txt`.
-
-The HAP contains the **TCI-only** ARM64 build of [harmoninux/QEMU](https://github.com/harmoninux/qemu/tree/50ce7096eb6b338bee88a0960c543f93f1b16959), based on QEMU (Fabrice Bellard and contributors), GPL-2.0 with compatible per-file licenses. There is no JIT build or firmware bundle. Complete pinned source archive URLs, SHA-256 digests and reproducible build options are in `scripts/linux-native-lock.json` and `scripts/prepare-linux-native.mjs`; no additional upstream source patches are applied. Original license texts are bundled under `rawfile/licenses/linux/`.
-
-Linked dependencies: GLib 2.82.0 (LGPL-2.1-or-later), PCRE2 10.45 (BSD-3-Clause), libffi 3.4.6 (MIT), libslirp revision `26be815b86e8d49add8c9a8b320239b9594ff03d` (BSD and compatible notices), libfdt revision `b6910bec11614980a21e46fbccc35934b671bd81` (BSD-2-Clause), and keycodemapdb revision `f5772a62ec52591ff6870b7e8ef32482371f22c6` (BSD/GPL-2.0). Subproject revisions are fixed in the pinned QEMU Meson wraps. Source archives, intermediate objects and link commands remain in the ignored `.native-deps/linux/` build tree for rebuilding/relinking.
-
-The Linux kernel and Alpine filesystem are fetched separately from [harmoninux/linux-config](https://github.com/harmoninux/linux-config), releases `kernel-20260228` and `rootfs-20260117`, with exact hashes in `rawfile/linux-runtime.json`. Linux is GPL-2.0; Alpine packages retain their individual licenses and corresponding sources are available from the upstream Alpine package repositories. Git, Python, Node and other user-selected packages are installed inside the guest and are not part of the HAP. Distribution of native binaries must preserve the associated licenses and corresponding source/build material.

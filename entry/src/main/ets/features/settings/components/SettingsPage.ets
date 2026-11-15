@@ -1,4 +1,5 @@
 import { GeneralSettingsPage } from './GeneralSettingsPage';
+import { CloudSyncSettingsPage } from './CloudSyncSettingsPage';
 import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { McpPage } from './McpPage';
@@ -70,7 +71,6 @@ export struct SettingsPage {
   onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   onSelectCategory: (category: SettingsCategory) => void = (_category: SettingsCategory): void => {};
   onExit: () => void = (): void => {};
-  onSetup: () => void = (): void => {};
   onBack: () => void = (): void => {};
   onOpenHost: (host?: HostProfile) => void = (_host?: HostProfile): void => {};
   onRequestHostRemoval: () => void = (): void => {};
@@ -220,7 +220,9 @@ export struct SettingsPage {
                 onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
                 onDeleted: (id: string) => this.onCredentialDeleted(id) })
             } else if (this.activeSettingsPage() === 'general') {
-              GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack, onSetup: this.onSetup })
+              GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
+            } else if (this.activeSettingsPage() === 'cloud-sync') {
+              CloudSyncSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
             } else if (this.activeSettingsPage() === 'accounts') {
               AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
                 configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,

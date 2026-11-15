@@ -3,8 +3,6 @@ import { SessionNamingPreferences } from './SessionNamingPreferences';
 import { CuratedPluginRuntime } from '../plugins/CuratedPluginRuntime';
 import { CuratedPluginState, isCuratedPlugin } from '../plugins/CuratedPluginModels';
 import { common } from '@kit.AbilityKit';
-import { LinuxSandboxRuntime } from '../linux/LinuxSandboxRuntime';
-import { LinuxSandboxSnapshot } from '../linux/LinuxSandboxModels';
 import { HostProfile } from '../ssh/HostProfile';
 import { NetworkProxyRuntime } from '../network/NetworkProxyRuntime';
 import { SubscriptionDownloadMode, NetworkProxyPatch, NetworkProxySnapshot, NetworkProxyOperationError, PublicNetworkProxyConfig,
@@ -22,7 +20,6 @@ export class BuiltinPluginSummary {
   targets: PluginTarget[] = [];
 }
 export class PluginSnapshot {
-  linux?: LinuxSandboxSnapshot;
   curated?: CuratedPluginState;
   pluginId: string = 'network-proxy';
   targetId: string = 'local';
@@ -47,7 +44,7 @@ type PluginListener = (snapshot: PluginSnapshot) => void;
 /** Shared application boundary for settings and Agent tools; secrets never leave it on reads. */
 export class PluginService {
   private static hosts: HostProfile[] = [];
-  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CuratedPluginRuntime.configure(context); LinuxSandboxRuntime.configure(context); }
+  static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CuratedPluginRuntime.configure(context); }
   static setHosts(hosts: HostProfile[]): void {
     PluginService.hosts = hosts.map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name,
       hostname: host.hostname, port: host.port, username: host.username, authentication: host.authentication,
@@ -64,8 +61,6 @@ export class PluginService {
       description: localized($r('app.string.application_configure_network_routes_for_model_requests_and_resource_download')), targets }];
     plugins.push({ id: 'session-naming', name: localized($r('app.string.application_automatic_chat_naming')), description: localized($r('app.string.application_enabled_by_default_generates_short_titles_after_the_first_reply_f')),
       targets: [{targetId: 'local', name: localized($r('app.string.application_all_chats_app_wide_setting')), kind: 'app'}] });
-    plugins.push({ id: 'local-linux', name: localized($r('app.string.application_local_linux')), description: localized($r('app.string.application_enabled_by_default_downloads_linux_as_needed_to_run_commands_and_')),
-      targets: [{ targetId: 'local', name: localized($r('app.string.application_this_device_phone_workspace')), kind: 'local' }] });
     ['web-access', 'browser-use'].forEach((id: string): void => { plugins.push({ id, name: id === 'web-access' ? 'Web Access' : 'Browser Use',
       description: id === 'web-access' ? localized($r('app.string.application_curated_third_party_plugin_web_search_text_extraction_and_paginat')) : localized($r('app.string.application_curated_third_party_plugin_local_headless_browser_with_login_stat')),
       targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') }); });
@@ -74,26 +69,16 @@ export class PluginService {
   static subscribe(listener: PluginListener): () => void {
     const stopNetwork = NetworkProxyRuntime.subscribeSnapshots((value: NetworkProxySnapshot): void => { listener(PluginService.present(value)); });
     const stopNaming = SessionNamingPreferences.subscribe(() => listener(PluginService.namingSnapshot()));
-    const stopLinux = LinuxSandboxRuntime.subscribe(() => listener(PluginService.linuxSnapshot()));
     const stopCurated = CuratedPluginRuntime.subscribe((target: string, value: CuratedPluginState): void => listener(PluginService.curatedSnapshot(target, value)));
-    return () => { stopNetwork(); stopNaming(); stopLinux(); stopCurated(); };
+    return () => { stopNetwork(); stopNaming(); stopCurated(); };
   }
   static async get(pluginId: string, targetId: string, refresh: boolean = false): Promise<PluginSnapshot> {
-    if (pluginId === 'local-linux') { PluginService.validateLinuxTarget(targetId); return PluginService.linuxSnapshot(); }
     if (isCuratedPlugin(pluginId)) return PluginService.curatedSnapshot(targetId, await CuratedPluginRuntime.status(pluginId, targetId));
     if (pluginId === 'session-naming') { PluginService.validateNamingTarget(targetId); return PluginService.namingSnapshot(); }
     PluginService.validate(pluginId, targetId);
     return PluginService.present(await NetworkProxyRuntime.view(targetId, refresh));
   }
   static async configure(pluginId: string, targetId: string, patch: PluginConfigurationPatch, expectedRevision?: string, downloadMode: SubscriptionDownloadMode = 'current'): Promise<PluginOperationResult> {
-    if (pluginId === 'local-linux') {
-      PluginService.validateLinuxTarget(targetId);
-      if (typeof patch.enabled !== 'boolean' || patch.mode !== undefined || patch.subscriptionUrl !== undefined || patch.subscriptionContent !== undefined ||
-        patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined || patch.noSandbox !== undefined)
-        throw new Error(localized($r('app.string.application_local_linux_only_supports_enabling_or_disabling')));
-      await LinuxSandboxRuntime.service().setEnabled(patch.enabled, PluginService.parseRevision(expectedRevision));
-      return { message: patch.enabled ? localized($r('app.string.application_local_linux_enabled')) : localized($r('app.string.application_local_linux_paused_software_and_workspace_files_are_preserved')), snapshot: PluginService.linuxSnapshot() };
-    }
     if (isCuratedPlugin(pluginId)) return PluginService.configureCurated(pluginId, targetId, patch, expectedRevision);
     if (pluginId === 'session-naming') {
       try {
@@ -133,13 +118,6 @@ export class PluginService {
   static async install(id: string, target: string, revision: string, operationId: string = ''): Promise<PluginOperationResult> {
     let snapshot: PluginSnapshot | undefined = undefined;
     try {
-      if (id === 'local-linux') {
-        PluginService.validateLinuxTarget(target);
-        snapshot = PluginService.linuxSnapshot();
-        if (revision !== snapshot.revision) throw new Error(localized($r('app.string.application_configuration_changed_read_it_again')));
-        LinuxSandboxRuntime.service().install();
-        return { message: localized($r('app.string.application_preparing_local_linux_check_plugin_status')), snapshot: PluginService.linuxSnapshot() };
-      }
       if (!isCuratedPlugin(id)) throw new Error(localized($r('app.string.application_this_plugin_does_not_support_installation')));
       snapshot = await PluginService.get(id, target);
       const state = await CuratedPluginRuntime.install(id, target, revision, operationId);
@@ -161,13 +139,6 @@ export class PluginService {
   }
   private static validateNamingTarget(targetId: string): void {
     if (targetId !== 'local') throw new Error(localized($r('app.string.application_automatic_naming_is_an_app_wide_setting_use_local_it_applies_to_p')));
-  }
-  private static validateLinuxTarget(targetId: string): void { if (targetId !== 'local') throw new Error(localized($r('app.string.application_use_the_local_target_for_local_linux'))); }
-  private static linuxSnapshot(): PluginSnapshot {
-    const value = LinuxSandboxRuntime.view();
-    return { pluginId: 'local-linux', targetId: 'local', targetName: localized($r('app.string.application_this_device_phone_workspace')), revision: value.revision.toString(), linux: value,
-      config: { enabled: value.enabled, mode: 'rule', selectedNode: '', hasSubscriptionUrl: false, hasSubscriptionContent: false },
-      status: { state: value.state, message: value.message, version: 'Alpine Linux / ARM64 TCI', updatedAt: 0, node: '', nodes: [] } };
   }
   private static namingSnapshot(): PluginSnapshot {
     const value = SessionNamingPreferences.view();

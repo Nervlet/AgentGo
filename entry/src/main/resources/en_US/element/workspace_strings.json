@@ -5,10 +5,6 @@
       "value": "%1$s cannot exceed 80 characters"
     },
     {
-      "name": "workspace_1_s_check_the_original_task_do_not",
-      "value": "%1$s. Check the original task; do not submit it again."
-    },
-    {
       "name": "workspace_1_s_import_incomplete",
       "value": "%1$s: import incomplete"
     },
@@ -233,10 +229,6 @@
       "value": "Close %1$s?"
     },
     {
-      "name": "workspace_closing_local_terminal",
-      "value": "Closing local terminal"
-    },
-    {
       "name": "workspace_collapse",
       "value": "Collapse"
     },
@@ -251,22 +243,6 @@
     {
       "name": "workspace_color_scheme",
       "value": "Color scheme"
-    },
-    {
-      "name": "workspace_command_arguments_contain_invalid_characters",
-      "value": "Command arguments contain invalid characters"
-    },
-    {
-      "name": "workspace_command_arguments_differ_for_the_same_operation_id",
-      "value": "Command arguments differ for the same operation ID"
-    },
-    {
-      "name": "workspace_command_stopped_created_files_are_preserved",
-      "value": "Command stopped. Created files are preserved."
-    },
-    {
-      "name": "workspace_command_time_limit_must_be_from_1_to",
-      "value": "Command time limit must be from 1 to 3600 seconds"
     },
     {
       "name": "workspace_commit_count",
@@ -291,10 +267,6 @@
     {
       "name": "workspace_complete_tab",
       "value": "Complete Tab"
-    },
-    {
-      "name": "workspace_configuration_updated_read_it_again",
-      "value": "Configuration updated. Read it again."
     },
     {
       "name": "workspace_configure_card",
@@ -397,10 +369,6 @@
       "value": "Copy preview"
     },
     {
-      "name": "workspace_could_not_confirm_linux_command_state_check_the",
-      "value": "Could not confirm Linux command state. Check the original task. Restart the app if needed; do not submit it again."
-    },
-    {
       "name": "workspace_could_not_copy_try_again",
       "value": "Could not copy. Try again."
     },
@@ -435,18 +403,6 @@
     {
       "name": "workspace_could_not_open_the_link_copy_it_and",
       "value": "Could not open the link. Copy it and open it in a browser."
-    },
-    {
-      "name": "workspace_could_not_read_local_command_output",
-      "value": "Could not read local command output"
-    },
-    {
-      "name": "workspace_could_not_read_local_linux_state_the_original",
-      "value": "Could not read local Linux state. The original file is preserved."
-    },
-    {
-      "name": "workspace_could_not_read_local_linux_state_the_original_2",
-      "value": "Could not read local Linux state. The original file is preserved."
     },
     {
       "name": "workspace_could_not_read_remote_editor_settings",
@@ -635,14 +591,6 @@
     {
       "name": "workspace_download_the_full_file_to_phone",
       "value": "Download the full file to phone"
-    },
-    {
-      "name": "workspace_downloading_the_linux_base_environment",
-      "value": "Downloading the Linux base environment"
-    },
-    {
-      "name": "workspace_downloading_the_linux_kernel",
-      "value": "Downloading the Linux kernel"
     },
     {
       "name": "workspace_drafts_are_kept_only_for_this_app_session",
@@ -1053,26 +1001,6 @@
       "value": "Invalid listening address"
     },
     {
-      "name": "workspace_invalid_local_command",
-      "value": "Invalid local command"
-    },
-    {
-      "name": "workspace_invalid_local_command_state",
-      "value": "Invalid local command state"
-    },
-    {
-      "name": "workspace_invalid_local_task_id",
-      "value": "Invalid local task ID"
-    },
-    {
-      "name": "workspace_invalid_local_terminal",
-      "value": "Invalid local terminal"
-    },
-    {
-      "name": "workspace_invalid_output_pagination_parameters",
-      "value": "Invalid output pagination parameters"
-    },
-    {
       "name": "workspace_invalid_port_forwarding_configuration_format",
       "value": "Invalid port forwarding configuration format"
     },
@@ -1101,20 +1029,8 @@
       "value": "Invalid SFTP editing response. Verify the remote file."
     },
     {
-      "name": "workspace_invalid_terminal_dimensions",
-      "value": "Invalid terminal dimensions"
-    },
-    {
-      "name": "workspace_invalid_terminal_identifier",
-      "value": "Invalid terminal identifier"
-    },
-    {
       "name": "workspace_invalid_terminal_identifier_2",
       "value": "Invalid terminal identifier"
-    },
-    {
-      "name": "workspace_invalid_terminal_number",
-      "value": "Invalid terminal number"
     },
     {
       "name": "workspace_keep_editing",
@@ -1145,46 +1061,6 @@
       "value": "Link copied"
     },
     {
-      "name": "workspace_linux_control_command_did_not_respond_in_time",
-      "value": "Linux control command did not respond in time. Check the original task."
-    },
-    {
-      "name": "workspace_linux_control_output_exceeds_the_limit",
-      "value": "Linux control output exceeds the limit"
-    },
-    {
-      "name": "workspace_linux_control_request_failed",
-      "value": "Linux control request failed"
-    },
-    {
-      "name": "workspace_linux_did_not_accept_the_command",
-      "value": "Linux did not accept the command"
-    },
-    {
-      "name": "workspace_linux_did_not_return_a_command_process",
-      "value": "Linux did not return a command process"
-    },
-    {
-      "name": "workspace_linux_failed_to_start_restart_the_app_and",
-      "value": "Linux failed to start. Restart the app and check the local Linux startup log."
-    },
-    {
-      "name": "workspace_linux_has_no_record_of_this_command_the",
-      "value": "Linux has no record of this command. The original command will not run again automatically."
-    },
-    {
-      "name": "workspace_linux_stopped_restart_agentgo_and_try_again_workspace",
-      "value": "Linux stopped. Restart AgentGo and try again; workspace files are preserved."
-    },
-    {
-      "name": "workspace_linux_stopped_restart_the_app_workspace_files_are",
-      "value": "Linux stopped. Restart the app; workspace files are preserved."
-    },
-    {
-      "name": "workspace_linux_workspace_mount_failed_phone_files_are_unchanged",
-      "value": "Linux workspace mount failed. Phone files are unchanged."
-    },
-    {
       "name": "workspace_list_order_matches_the_app_tap_a_card",
       "value": "List order matches the app. Tap a card to open a session; use the top-right button to refresh. If disconnected or the app has closed, open the session to resume syncing."
     },
@@ -1209,52 +1085,12 @@
       "value": "Local · Access remote from phone"
     },
     {
-      "name": "workspace_local_commands_are_still_running_in_this_session",
-      "value": "Local commands are still running in this session. Wait for them or stop them first."
-    },
-    {
-      "name": "workspace_local_execution_is_paused_return_to_the_app",
-      "value": "Local execution is paused. Return to the app to continue."
-    },
-    {
       "name": "workspace_local_file_write_failed_check_available_storage_and",
       "value": "Local file write failed. Check available storage and save permissions."
     },
     {
       "name": "workspace_local_file_write_is_incomplete",
       "value": "Local file write is incomplete"
-    },
-    {
-      "name": "workspace_local_linux",
-      "value": "Local Linux"
-    },
-    {
-      "name": "workspace_local_linux_is_not_ready",
-      "value": "Local Linux is not ready"
-    },
-    {
-      "name": "workspace_local_linux_is_paused_return_to_the_app",
-      "value": "Local Linux is paused. Return to the app and make sure Local Linux is on to continue."
-    },
-    {
-      "name": "workspace_local_linux_paused",
-      "value": "Local Linux paused"
-    },
-    {
-      "name": "workspace_local_linux_startup_did_not_finish_try_again",
-      "value": "Local Linux startup did not finish. Try again; the downloaded environment is preserved."
-    },
-    {
-      "name": "workspace_local_task_not_found_in_the_current_session",
-      "value": "Local task not found in the current session"
-    },
-    {
-      "name": "workspace_local_terminal_could_not_start",
-      "value": "Local terminal could not start"
-    },
-    {
-      "name": "workspace_local_terminal_startup_not_confirmed_close_it_and",
-      "value": "Local terminal startup not confirmed. Close it and try again."
     },
     {
       "name": "workspace_manage_credentials",
@@ -1929,10 +1765,6 @@
       "value": "Not started"
     },
     {
-      "name": "workspace_not_started_2",
-      "value": "Not started"
-    },
-    {
       "name": "workspace_only_accessible_on_the_device_hosting_the_listener",
       "value": "Only accessible on the device hosting the listener."
     },
@@ -2075,14 +1907,6 @@
     {
       "name": "workspace_preparing_download",
       "value": "Preparing download"
-    },
-    {
-      "name": "workspace_preparing_local_linux",
-      "value": "Preparing local Linux"
-    },
-    {
-      "name": "workspace_preparing_local_linux_check_progress_with_read_local",
-      "value": "Preparing local Linux. Check progress with read_local_job."
     },
     {
       "name": "workspace_preview",
@@ -2303,10 +2127,6 @@
     {
       "name": "workspace_rule_more_actions",
       "value": "More actions for %1$s"
-    },
-    {
-      "name": "workspace_run_apk_add_git_in_the_terminal_then",
-      "value": "Run apk add git in the terminal, then refresh the Git panel."
     },
     {
       "name": "workspace_running",
@@ -2557,14 +2377,6 @@
       "value": "Start forwarding"
     },
     {
-      "name": "workspace_start_terminal",
-      "value": "Start terminal"
-    },
-    {
-      "name": "workspace_starting_local_linux_this_may_take_a_few",
-      "value": "Starting local Linux. This may take a few minutes."
-    },
-    {
       "name": "workspace_status",
       "value": "Status"
     },
@@ -2573,20 +2385,12 @@
       "value": "Status sync pending. The remote task may still be running."
     },
     {
-      "name": "workspace_stop_commands_in_this_local_session_first",
-      "value": "Stop commands in this local session first"
-    },
-    {
       "name": "workspace_stop_forwarding",
       "value": "Stop forwarding"
     },
     {
       "name": "workspace_stop_forwarding_before_editing_the_rule",
       "value": "Stop forwarding before editing the rule"
-    },
-    {
-      "name": "workspace_stop_not_confirmed_check_the_local_task_again",
-      "value": "Stop not confirmed. Check the local task again."
     },
     {
       "name": "workspace_stop_this_forwarding_and_delete_its_rule_remote",
@@ -2645,10 +2449,6 @@
       "value": "Terminal appearance preview is temporarily unavailable. Try again."
     },
     {
-      "name": "workspace_terminal_ended",
-      "value": "Terminal ended"
-    },
-    {
       "name": "workspace_terminal_font",
       "value": "Terminal font"
     },
@@ -2659,10 +2459,6 @@
     {
       "name": "workspace_terminal_number",
       "value": "Terminal %1$d"
-    },
-    {
-      "name": "workspace_terminal_stop_not_confirmed_resume_local_linux_and",
-      "value": "Terminal stop not confirmed. Resume local Linux and try again."
     },
     {
       "name": "workspace_terminal_text_size",
@@ -2679,10 +2475,6 @@
     {
       "name": "workspace_text_to_replace_was_not_found_read_the",
       "value": "Text to replace was not found. Read the file again."
-    },
-    {
-      "name": "workspace_the_app_restarted_the_original_command_will_not",
-      "value": "The app restarted. The original command will not run again automatically. Check files and existing results."
     },
     {
       "name": "workspace_the_attachment_host_changed_tap_the_attachment_to",
@@ -2745,18 +2537,6 @@
       "value": "The host key has changed. Verify the new fingerprint with your administrator first."
     },
     {
-      "name": "workspace_the_linux_process_was_interrupted_the_original_command",
-      "value": "The Linux process was interrupted. The original command will not run again automatically."
-    },
-    {
-      "name": "workspace_the_local_command_history_limit_has_been_reached",
-      "value": "The local command history limit has been reached. Remove sessions you no longer need."
-    },
-    {
-      "name": "workspace_the_local_linux_plugin_is_disabled_enable_it",
-      "value": "Local Linux is off. Turn it on in Settings > On-device Linux."
-    },
-    {
       "name": "workspace_the_original_credential_is_unavailable_select_another",
       "value": "The original credential is unavailable. Select another."
     },
@@ -2767,10 +2547,6 @@
     {
       "name": "workspace_the_original_ssh_connection_was_removed_only_local",
       "value": "The original SSH connection was removed. Only local records can be cleaned up."
-    },
-    {
-      "name": "workspace_the_phone_workspace_cannot_be_a_symbolic_link",
-      "value": "The phone workspace cannot be a symbolic link"
     },
     {
       "name": "workspace_the_preview_font_is_not_loaded_yet_using",
@@ -2803,10 +2579,6 @@
     {
       "name": "workspace_the_terminal_identifier_conflicts_with_another_tool",
       "value": "The terminal identifier conflicts with another tool"
-    },
-    {
-      "name": "workspace_the_terminal_is_still_open_enable_local_linux",
-      "value": "The terminal is still open. Enable local Linux and try again."
     },
     {
       "name": "workspace_the_terminal_just_reconnected_confirm_again_to_disconnect",
@@ -2889,10 +2661,6 @@
       "value": "This terminal already belongs to another workspace"
     },
     {
-      "name": "workspace_this_terminal_and_its_running_commands_will_stop",
-      "value": "This terminal and its running commands will stop. Workspace files will be kept."
-    },
-    {
       "name": "workspace_this_turn_is_still_running_the_full_diff",
       "value": "This turn is still running. The full diff will be available when it finishes."
     },
@@ -2907,10 +2675,6 @@
     {
       "name": "workspace_turn_finished",
       "value": "Turn finished"
-    },
-    {
-      "name": "workspace_unknown_local_linux_tool",
-      "value": "Unknown local Linux tool"
     },
     {
       "name": "workspace_unknown_phone_file_tool",
@@ -2945,20 +2709,8 @@
       "value": "Up to 10 files can be attached to each message"
     },
     {
-      "name": "workspace_up_to_eight_local_terminals_can_run_at",
-      "value": "Up to eight local terminals can run at once. Close one first."
-    },
-    {
-      "name": "workspace_up_to_four_local_commands_can_run_at",
-      "value": "Up to four local commands can run at once. Check or stop existing tasks first."
-    },
-    {
       "name": "workspace_upload_interrupted_tap_to_retry",
       "value": "Upload interrupted. Tap to retry."
-    },
-    {
-      "name": "workspace_use_an_absolute_directory_inside_linux",
-      "value": "Use an absolute directory inside Linux"
     },
     {
       "name": "workspace_use_an_absolute_directory_path_or_one_starting",
@@ -3051,6 +2803,10 @@
     {
       "name": "workspace_card_option_named",
       "value": "Card %1$d · %2$s"
+    },
+    {
+      "name": "workspace_ssh_required",
+      "value": "This tool requires an SSH workspace."
     }
   ]
 }

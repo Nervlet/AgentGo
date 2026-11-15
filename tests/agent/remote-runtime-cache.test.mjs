@@ -63,19 +63,6 @@ test('phone streams to disk, validates SHA256 and reuses the verified cache with
   first.release(); const second = await h.cache.acquire(h.target); second.release(); second.release();
   assert.equal(h.calls.length, 1); assert.ok(h.progress.some(message => message.includes('复用')));
 });
-test('Linux cache can prepare while a remote runtime download is still waiting', async t => {
-  let release, entered;
-  const started=new Promise(resolve=>entered=resolve);
-  const h=harness(t,[()=>{entered();return new Promise(resolve=>{release=()=>resolve({});});},{}]);
-  const remote=h.cache.acquire(h.target);await started;
-  t.after(()=>release());
-  const linux=new h.api.RemoteRuntimeCache({cacheDir:path.dirname(h.directory)},()=>false,()=>{},'linux-runtime');
-  let timer;
-  try {
-    const image=await Promise.race([linux.acquire(h.target),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Linux blocked behind SSH download')),2000);})]);
-    assert.equal(path.basename(path.dirname(image.path)),'linux-runtime');image.release();
-  } finally {clearTimeout(timer);release();(await remote).release();}
-});
 test('an existing cache directory accepts a different runtime without removing the previous archive', async t => {
   const h = harness(t, [{}]); fs.mkdirSync(h.directory);
   const previous = path.join(h.directory, 'a'.repeat(64) + '.tar.gz'); fs.writeFileSync(previous, 'previous runtime');

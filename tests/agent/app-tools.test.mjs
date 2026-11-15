@@ -58,7 +58,7 @@ function harness(localFiles){
  const records=new ApplicationManagement({...context,deleteSessions:async()=>{throw Error('deletion is not configured in this fixture');}});
  const applicationModule=loadEts('entry/src/main/ets/core/application/ApplicationService.ets',{
  './ApplicationIntegrations':integration,'./ApplicationHosts':hostsModule,
- '../linux/LinuxSandboxRuntime': { LinuxSandboxRuntime: { configure() {}, subscribe: () => () => {}, assertIdle() {}, cancelSession: async () => {}, view: () => ({enabled:true, revision:0, state:'idle', installed:false, activeJobs:0, message:''}) } },
+
     '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{}},
  '../mcp/McpService':mcp,
  '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},

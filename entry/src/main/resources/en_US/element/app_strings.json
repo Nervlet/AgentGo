@@ -601,10 +601,6 @@
       "value": "Could not open a conversation. Try again."
     },
     {
-      "name": "first_run_settings_entry",
-      "value": "Setup guide"
-    },
-    {
       "name": "first_run_progress",
       "value": "Setup %1$d of %2$d"
     },

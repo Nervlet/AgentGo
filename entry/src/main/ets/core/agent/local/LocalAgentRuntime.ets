@@ -2,7 +2,6 @@ import { agentSupportsFastMode } from '../AgentAccount';
 import { localized } from '../../../shared/i18n/Localization';
 import { McpService } from '../../mcp/McpService';
 import { CuratedPluginRuntime } from '../../plugins/CuratedPluginRuntime';
-import { LinuxSandboxRuntime } from '../../linux/LinuxSandboxRuntime';
 import { McpHttp } from '../../mcp/McpHttp';
 import { MachineInstructionsRuntime } from '../../instructions/MachineInstructionsRuntime';
 import { resolveInstructionsTarget } from '../../instructions/MachineInstructionsModels';
@@ -456,7 +455,6 @@ export class LocalAgentRuntime {
   }
   stop(taskId: string): void {
     const session = this.sessions.get(taskId); const runId = session?.runId;
-    LinuxSandboxRuntime.cancelSession(taskId).catch((error: Error): void => { if (session) { this.setError(session, error.message); this.publish(session); } });
     if(!session)return;
     session.record.resume=undefined;session.record.abortPending=true;session.pausing=false;try{this.store.save(session.record);}catch(_){this.setErrorResource(session, $r('app.string.agent_could_not_save_stop_state_check_available_storage_400'));}
     if(!runId){this.publish(session);if(this.engineReady)this.stopPending(session);return;}
@@ -479,10 +477,9 @@ export class LocalAgentRuntime {
       session.stopping = false; session.busy = false; this.publish(session);
     });
   }
-  assertCanForget(taskId: string): void { LinuxSandboxRuntime.assertIdle(taskId); const session = this.sessions.get(taskId); if (session) this.assertIdle(session); }
+  assertCanForget(taskId: string): void { const session = this.sessions.get(taskId); if (session) this.assertIdle(session); }
   async forget(taskId: string): Promise<void> {
     this.assertCanForget(taskId); this.cancelTitle(taskId);
-    LinuxSandboxRuntime.forget(taskId);
     await this.durable.remove(taskId); this.store.remove(taskId); this.sessions.delete(taskId);
   }
   private event(session: LocalSession, runId: string, type: string, data: AgentEventData): void {

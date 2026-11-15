@@ -56,7 +56,7 @@ test('remote branch selection creates a tracking branch without fetching or rese
  await assert.rejects(service.switchBranch('refs/remotes/origin/feature',choices.currentRef,choices.head));assert.equal((await service.context()).branch,'main');
 });
 test('switching branch refreshes existing workspace views and rejects duplicate mutations', async () => {
- let finish;const calls=[];const service={selectDirectory:()=>false,switchBranch:()=>new Promise(resolve=>{finish=resolve;}),context:async()=>({branch:'feature',directory:'/repo'})};
+ let finish;const calls=[];const service={switchBranch:()=>new Promise(resolve=>{finish=resolve;}),context:async()=>({branch:'feature',directory:'/repo'})};
  const c=new WorkspaceController(service);c.view.directoryLoaded=true;c.view.changesLoaded=true;c.view.historyLoaded=true;c.view.filePath='src/file';
  c.list=()=>calls.push('files');c.status=()=>calls.push('diff');c.history=()=>calls.push('history');c.openFile=path=>calls.push(path);
  const pending=c.switchBranch('refs/heads/feature','refs/heads/main','hash');await assert.rejects(c.switchBranch('same','',''),/正在切换/);
@@ -64,7 +64,7 @@ test('switching branch refreshes existing workspace views and rejects duplicate 
 });
 test('checkout restarts first-time workspace reads that were still loading and ignores their stale results', async () => {
  let finishOld;const pendingOld=new Promise(resolve=>{finishOld=resolve;});let directoryReads=0,historyReads=0;
- const service={selectDirectory:()=>false,switchBranch:async()=>{},context:async()=>({branch:'feature',directory:'/repo'}),
+ const service={switchBranch:async()=>{},context:async()=>({branch:'feature',directory:'/repo'}),
    list:async()=>++directoryReads===1?pendingOld:{path:'/repo',entries:[{name:'new'}],more:false},
    history:async()=>({root:'/repo',refs:[],commits:[],more:false,snapshot:String(++historyReads)})};
  const c=new WorkspaceController(service);const old=c.list();c.view.historyLoading=true;
@@ -86,7 +86,7 @@ test('breadcrumbs retain the project root and exact clickable paths at every dep
  assert.equal(preview.at(-2).path,path,'the containing directory remains clickable in preview');
 });
 test('jumping to an ancestor updates path immediately and ignores a late deeper listing',async()=>{
- const requests=new Map(),c=new WorkspaceController({selectDirectory:()=>false,list(path){return new Promise(resolve=>requests.set(path,resolve));}});
+ const requests=new Map(),c=new WorkspaceController({list(path){return new Promise(resolve=>requests.set(path,resolve));}});
  const deeper=c.list('Desktop/asr/voiceprint');
  assert.equal(c.view.path,'Desktop/asr/voiceprint');
  c.view.filePath='Desktop/asr/voiceprint/notes.md';
@@ -196,12 +196,12 @@ test('cancel before queued work starts does not reopen a connection',async()=>{
 
 test('history pages advance the offset without dropping earlier commits',async()=>{
  const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:0,refs:'',subject:hash});
- const service={selectDirectory:()=>false,async history(limit,ref,offset){calls.push({limit,ref,offset});return{root:'/r',refs:[],commits:offset?[make('b')]:[make('a')],more:offset===0};}};
+ const service={async history(limit,ref,offset){calls.push({limit,ref,offset});return{root:'/r',refs:[],commits:offset?[make('b')]:[make('a')],more:offset===0};}};
  const c=new WorkspaceController(service);await c.history();await c.history(true);assert.deepEqual(calls.map(x=>x.offset),[0,1]);assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['a','b']);
  await c.history(false,'refs/heads/other');assert.equal(calls[2].offset,0);assert.equal(c.view.graph.length,1);
 });
 test('detail back unwinds commit diff, commit, changed file and file preview before closing the tool',()=>{
- const c=new WorkspaceController({selectDirectory:()=>false,});c.view.commit={hash:'a'};c.view.commitChange={id:'f'};
+ const c=new WorkspaceController({});c.view.commit={hash:'a'};c.view.commitChange={id:'f'};
  assert.equal(c.back('git'),true);assert(c.view.commit);assert.equal(c.view.commitChange,undefined);assert.equal(c.back('git'),true);assert.equal(c.back('git'),false);
  c.view.change={id:'f'};assert.equal(c.back('diff'),true);assert.equal(c.back('diff'),false);c.view.filePath='a';assert.equal(c.back('tree'),true);assert.equal(c.back('tree'),false);
 });
@@ -228,7 +228,7 @@ test('runtime shares one command connection across projects, isolates browsing, 
   '../../../core/ssh/SshCommandSession':{SshCommandSession:Connection},'../../../core/ssh/SshExecChannel':{SshExecChannel:class{}},
   '../../../core/ssh/SshCore':{nativeSshDataTransport:()=>({})},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:class{}},
   '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{configure(){},connections(){return {};}}},
-  './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'./LinuxWorkspaceConnection':{LinuxWorkspaceConnection:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
+  './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
   './WorkspaceService':{WorkspaceService:Service},'./WorkspaceController':{WorkspaceController},
   './RemoteEditorPreferences':{RemoteEditorPreferences:class{accepted(){return false;}accept(){}}},
   './RemoteTextFileService':{RemoteTextFileService:class{state={requiresInteraction:false};cancel(){}}},
@@ -285,7 +285,7 @@ test('composer branch read handles normal directories, unborn branches, changes 
 
 test('branch refresh deduplicates reads, hides absent branches and preserves open tool details', async () => {
   let resolve, calls = 0;
-  const c = new WorkspaceController({selectDirectory:()=>false, context() { calls++; return new Promise(r => { resolve = branch => r({ branch, directory: '/home/test/project' }); }); } });
+  const c = new WorkspaceController({ context() { calls++; return new Promise(r => { resolve = branch => r({ branch, directory: '/home/test/project' }); }); } });
   c.view.rootPath = '/home/test/project'; c.view.filePath = 'keep.ts'; c.view.change = { id: 'selected' }; c.view.diff = [{ text: 'keep patch' }];
   const before = plain(c.view); let notifications = 0; c.subscribe(() => notifications++);
   const first = c.refreshBranch(), second = c.refreshBranch();
@@ -314,7 +314,7 @@ test('composer context resolves home and exact quoted directories without changi
 test('a failed branch switch cannot append commits from the previous branch', async () => {
  const calls=[]; let fail=true;
  const make=hash=>({hash,parents:[],author:'a',timestamp:0,refs:'',subject:hash});
- const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){
+ const c=new WorkspaceController({async history(limit,ref,offset){
   calls.push({ref,offset});
   if (ref==='refs/heads/b' && fail) throw Error('temporarily offline');
   return {root:'/r',refs:[],commits:[make(ref==='refs/heads/b'?'b':'a')],more:true};
@@ -344,7 +344,7 @@ test('history snapshots include detached HEAD, symbolic HEAD and tag changes',as
 test('history restarts from the first page when a real Git branch moves between pages',async t=>{
  const dir=await repo(t);for(const message of ['a','b','c','d'])await git(dir,'commit','--allow-empty','-m',message);
  const service=new api.WorkspaceService(runner,dir),calls=[];
- const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);return service.history(2,ref,offset);}});
+ const c=new WorkspaceController({async history(limit,ref,offset){calls.push(offset);return service.history(2,ref,offset);}});
  await c.history(false,'refs/heads/main');assert.deepEqual(plain(c.view.graph.map(r=>r.commit.subject)),['d','c']);
  const selected=c.view.graph[1].commit;c.view.commit=selected;
  await git(dir,'update-ref','refs/heads/main','HEAD~1');await c.history(true);
@@ -372,7 +372,7 @@ test('history reads stop retrying when refs keep changing',async t=>{
 
 test('pagination refresh is bounded even when every returned snapshot changes',async()=>{
  const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash});
- const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);return {root:'/r',refs:[],
+ const c=new WorkspaceController({async history(limit,ref,offset){calls.push(offset);return {root:'/r',refs:[],
   commits:[make('page-'+calls.length)],more:true,snapshot:'snapshot-'+calls.length};}});
  await c.history();await c.history(true);assert.deepEqual(calls,[0,1,0]);
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['page-3']);assert.equal(c.view.historyLoading,false);
@@ -382,7 +382,7 @@ test('a late snapshot refresh cannot replace a newly selected branch',async()=>{
  let aCalls=0,releaseReload,enteredReload;
  const reloadEntered=new Promise(resolve=>enteredReload=resolve),reloadResult=new Promise(resolve=>releaseReload=resolve);
  const make=(hash,snapshot)=>({root:'/r',refs:[],commits:[{hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash}],more:true,snapshot});
- const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){
+ const c=new WorkspaceController({async history(limit,ref,offset){
   if(ref==='refs/heads/b')return make('b','b1');
   aCalls++;if(aCalls===1)return make('a','a1');if(aCalls===2)return make('old-a-page','a2');
   enteredReload();return reloadResult;
@@ -396,7 +396,7 @@ test('a late snapshot refresh cannot replace a newly selected branch',async()=>{
 
 test('retrying a failed history page retains earlier pages and resumes its offset',async()=>{
  const calls=[],make=hash=>({hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash});let fail=true;
- const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);
+ const c=new WorkspaceController({async history(limit,ref,offset){calls.push(offset);
   if(offset===2&&fail)throw Error('page temporarily unavailable');
   return {root:'/r',refs:[],commits:[make(['a','b','c'][offset])],more:offset<2,snapshot:'stable'};
  }});
@@ -410,7 +410,7 @@ test('retrying a failed history page retains earlier pages and resumes its offse
 
 test('retrying a failed snapshot refresh restarts at the first page',async()=>{
  const calls=[],make=(hash,snapshot)=>({root:'/r',refs:[],commits:[{hash,parents:[],author:'a',timestamp:1,refs:'',subject:hash}],more:true,snapshot});
- const c=new WorkspaceController({selectDirectory:()=>false,async history(limit,ref,offset){calls.push(offset);
+ const c=new WorkspaceController({async history(limit,ref,offset){calls.push(offset);
   if(calls.length===1)return make('old','before');if(calls.length===2)return make('changed-page','after');
   if(calls.length===3)throw Error('refresh temporarily unavailable');return make('new-head','after');
  }});
@@ -418,16 +418,4 @@ test('retrying a failed snapshot refresh restarts at the first page',async()=>{
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['old']);
  await c.retryHistory();assert.deepEqual(calls,[0,1,0,0]);
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['new-head']);assert.equal(c.view.historyError,'');
-});
-
-test('local Git follows the selected folder while SSH stays anchored to its project',async t=>{
-  const root=await fixture(t),child=join(root,'repo');await mkdir(child);await git(child,'init','-b','main','--template=');
-  await writeFile(join(child,'new.txt'),'untracked');
-  const files={list:async path=>({path:root+'/'+path,entries:[],more:false})};
-  const local=new api.WorkspaceService(runner,root,files),controller=new WorkspaceController(local);
-  await assert.rejects(local.status(),/不属于 Git/);await controller.list('repo');await controller.status();
-  assert.equal(controller.view.branch,'main');assert.equal(controller.view.changes[0].path,'new.txt');
-  await controller.list('');assert.equal(controller.view.branch,'');assert.equal(controller.view.changesLoaded,false);
-  await assert.rejects(local.status(),/不属于 Git/);
-  const remote=new api.WorkspaceService(runner,root);assert.equal(remote.selectDirectory('repo'),false);await assert.rejects(remote.status(),/不属于 Git/);
 });

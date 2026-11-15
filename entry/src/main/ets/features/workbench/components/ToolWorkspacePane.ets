@@ -91,7 +91,7 @@ export struct ToolWorkspacePane {
   private onWorkspaceChanged(): void {
     if (this.activeKind() === 'terminal') {
       this.activeTerminalStateId = rememberedTerminalId(this.workspace);
-      this.activeTerminalPhase = TerminalRuntime.manager(this.host).state(this.activeTerminalStateId).phase;
+      this.activeTerminalPhase = TerminalRuntime.manager().state(this.activeTerminalStateId).phase;
     }
     if (this.pendingCloseId && !this.workspace.tabs.some((tab: ToolSession) => tab.id === this.pendingCloseId)) this.pendingCloseId = '';
     if (this.lastTerminalTabSelection !== this.workspace.activeTabId) {
@@ -110,11 +110,13 @@ export struct ToolWorkspacePane {
   }
 
   private activeTool(): ToolSession | undefined {
-    return activeWorkspaceTool(this.workspace);
+    const active = activeWorkspaceTool(this.workspace);
+    if (this.host || active?.kind === 'tree') return active;
+    return this.workspace.tabs.find((tab: ToolSession) => tab.kind === 'tree');
   }
 
   private activeKind(): ToolKind {
-    return this.activeTool()?.kind ?? 'terminal';
+    return this.activeTool()?.kind ?? (this.host ? 'terminal' : 'tree');
   }
 
   private toolIcon(kind: ToolKind): string {
@@ -133,7 +135,7 @@ export struct ToolWorkspacePane {
   }
 
   private terminalSessions(): ToolSession[] {
-    return this.workspace.tabs.filter((tab: ToolSession) => tab.kind === 'terminal');
+    return this.host ? this.workspace.tabs.filter((tab: ToolSession) => tab.kind === 'terminal') : [];
   }
 
   private revealActiveTerminal(): void {
@@ -147,7 +149,7 @@ export struct ToolWorkspacePane {
 
   private railEntries(): ToolRailEntry[] {
     this.appLanguageRevision;
-    return toolRailEntries().filter((entry: ToolRailEntry) => !!this.host || entry.kind !== 'ports');
+    return toolRailEntries().filter((entry: ToolRailEntry) => !!this.host || entry.kind === 'tree');
   }
 
   private toolLabel(entry: ToolRailEntry): string {
@@ -170,7 +172,7 @@ export struct ToolWorkspacePane {
   private requestCloseTerminal(id: string): void {
     const tab = this.workspace.tabs.find((item: ToolSession) => item.id === id && item.kind === 'terminal');
     if (!tab) return;
-    const state = TerminalRuntime.manager(this.host).state(id);
+    const state = TerminalRuntime.manager().state(id);
     if (state.phase !== 'ready') { this.onClose(id); return; }
     this.pendingCloseId = id; this.pendingCloseLabel = this.sessionLabel(tab); this.pendingCloseGeneration = state.generation; this.pendingCloseChanged = false;
   }
@@ -180,7 +182,7 @@ export struct ToolWorkspacePane {
     if (!id) return;
     const tab = this.workspace.tabs.find((item: ToolSession) => item.id === id && item.kind === 'terminal');
     if (!tab) { this.pendingCloseId = ''; return; }
-    const state = TerminalRuntime.manager(this.host).state(id);
+    const state = TerminalRuntime.manager().state(id);
     // A reconnect while this confirmation was open requires a fresh decision.
     if (state.phase === 'ready' && state.generation !== this.pendingCloseGeneration) {
       this.pendingCloseGeneration = state.generation; this.pendingCloseChanged = true; return;
@@ -202,7 +204,7 @@ export struct ToolWorkspacePane {
     Column({ space: M.spaceXs }) {
       Text(this.localized($r('app.string.workspace_close_terminal_question'), this.pendingCloseLabel)).fontSize(M.typeBody).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary')).width('100%')
-      Text(this.pendingCloseChanged ? this.localized($r('app.string.workspace_the_terminal_just_reconnected_confirm_again_to_disconnect')) : (this.host ? this.localized($r('app.string.workspace_the_ssh_connection_will_close_commands_running_remotely')) : this.localized($r('app.string.workspace_this_terminal_and_its_running_commands_will_stop')))).fontSize(M.typeCaption)
+      Text(this.pendingCloseChanged ? this.localized($r('app.string.workspace_the_terminal_just_reconnected_confirm_again_to_disconnect')) : this.localized($r('app.string.workspace_the_ssh_connection_will_close_commands_running_remotely'))).fontSize(M.typeCaption)
         .lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End }) {
         FormAction({ actionId: 'terminal-close-cancel', label: this.localized($r('app.string.workspace_keep_terminal')),
@@ -216,7 +218,7 @@ export struct ToolWorkspacePane {
 
   @Builder
   private terminalMenu(tab: ToolSession) {
-    TerminalActionsMenu(tab.id, this.host?.name ?? this.localized($r('app.string.workspace_local_linux')), this.workspace.directory, this.host)
+    TerminalActionsMenu(tab.id, this.host?.name ?? '', this.workspace.directory, this.host)
   }
 
   @Builder

@@ -601,10 +601,6 @@
       "value": "无法打开新会话，请重试。"
     },
     {
-      "name": "first_run_settings_entry",
-      "value": "配置引导"
-    },
-    {
       "name": "first_run_progress",
       "value": "配置引导 %1$d/%2$d"
     },

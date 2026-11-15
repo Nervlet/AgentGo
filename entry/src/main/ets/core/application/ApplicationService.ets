@@ -7,7 +7,6 @@ import { ApplicationJobOperations } from './ApplicationJobModels';
 import { sessionDeletionPending } from '../workspace/SessionDeletion';
 import { validateCapabilityArgs } from './CapabilityValidation';
 import { CuratedPluginRuntime } from '../plugins/CuratedPluginRuntime';
-import { LinuxSandboxRuntime } from '../linux/LinuxSandboxRuntime';
 import { MachineInstructionsRuntime } from '../instructions/MachineInstructionsRuntime';
 import { resolveInstructionsTarget } from '../instructions/MachineInstructionsModels';
 import { AgentRuntime } from '../agent/AgentRuntime';
@@ -82,7 +81,6 @@ export class ApplicationService {
       if (!task) throw new Error(localized($r('app.string.application_the_selected_chat_no_longer_exists_refresh_and_retry')));
       if (sessionDeletionPending(id, task)) throw new Error(localized($r('app.string.application_chat_deletion_is_incomplete_continue_cleanup')));
       if (archived) {
-        LinuxSandboxRuntime.assertIdle(id);
         this.archiveInputGuard(id);
         this.idle(task);
         if (isGlobalTask(task)) LocalAgentRuntime.manager().assertCanForget(task.id);
@@ -94,11 +92,6 @@ export class ApplicationService {
   async execute(name: string, args: AppToolArgs, sourceId: string, operationId: string = ''): Promise<string> {
     validateCapabilityArgs(name, args);
     this.writable();
-    if (['local_exec', 'list_local_jobs', 'read_local_job', 'cancel_local_job'].includes(name)) {
-      const source = this.context.snapshot().tasks.find((task: TaskSession): boolean => task.id === sourceId);
-      if (!source || !isGlobalTask(source)) throw new Error(localized($r('app.string.application_run_local_linux_commands_in_a_phone_chat')));
-      return LinuxSandboxRuntime.execute(name, args, sourceId, operationId);
-    }
     const integration = await ApplicationIntegrations.execute(name, args, operationId);
     if (integration !== undefined) return integration;
     const extension = await this.context.extension(name, args, sourceId, operationId);

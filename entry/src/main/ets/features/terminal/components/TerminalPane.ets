@@ -82,7 +82,7 @@ export struct TerminalPane {
 
   aboutToAppear(): void {
     this.active = true;
-    const manager = TerminalRuntime.manager(this.host);
+    const manager = TerminalRuntime.manager();
     this.state = manager.state(this.sessionId);
     this.historyAvailable = manager.history(this.sessionId).length > 0;
     this.onStateChanged(this.sessionId, this.state);
@@ -143,8 +143,8 @@ export struct TerminalPane {
     this.finishFontPinch(); this.fontFrame.cancel();
     this.active = false;
     this.finishFocusRequest();
-    TerminalRuntime.manager(this.host).setViewVisible(this.sessionId, false);
-    if (this.listener) TerminalRuntime.manager(this.host).unsubscribe(this.sessionId, this.listener);
+    TerminalRuntime.manager().setViewVisible(this.sessionId, false);
+    if (this.listener) TerminalRuntime.manager().unsubscribe(this.sessionId, this.listener);
     this.listener = undefined; this.webReady = false; this.webPainted = false;
     this.bridge.setRenderedHandler(() => {}); this.bridge.setAppearanceHandler(() => {});
     this.bridge.setControlHandler(() => {}); this.controlActive = false;
@@ -162,7 +162,7 @@ export struct TerminalPane {
 
   private ensureConnection(): void {
     if (!this.active) return;
-    const manager = TerminalRuntime.manager(this.host);
+    const manager = TerminalRuntime.manager();
     manager.setViewVisible(this.sessionId, this.visibleInWorkspace);
     if (this.visibleInWorkspace) TerminalRuntime.ensureConnected(this.sessionId, this.host, this.directory);
   }
@@ -177,7 +177,7 @@ export struct TerminalPane {
   }
   private restoreHistory(): void {
     const saved = TerminalViewStateStore.get(this.sessionId, this.state.generation);
-    const history = TerminalRuntime.manager(this.host).history(this.sessionId);
+    const history = TerminalRuntime.manager().history(this.sessionId);
     this.historyAvailable = history.length > 0;
     this.javascript('window.terminalApi?.reset(' + this.state.generation + ')');
     this.javascript('window.terminalApi?.beginRestore(' + this.state.generation + ')');
@@ -367,7 +367,7 @@ export struct TerminalPane {
   }
 
   @Builder private terminalMenu() {
-    TerminalActionsMenu(this.sessionId, this.host?.name ?? this.localized($r('app.string.workspace_local_linux')), this.directory, this.host)
+    TerminalActionsMenu(this.sessionId, this.host?.name ?? '', this.directory, this.host)
   }
 
   @Builder private linkActions() {
@@ -438,23 +438,11 @@ export struct TerminalPane {
               onManageCredentials: () => { this.dismissKeyboard(); this.onManageCredentials(this.sessionId, this.state.generation); },
               onUseSaved: () => { this.dismissKeyboard(); SshRuntime.manager().useSaved(this.sessionId, true); },
               onConnect: () => { TerminalRuntime.connect(this.sessionId, this.host, this.directory); },
-              onCancel: () => { this.dismissKeyboard(); TerminalRuntime.manager(this.host).disconnect(this.sessionId); },
+              onCancel: () => { this.dismissKeyboard(); TerminalRuntime.manager().disconnect(this.sessionId); },
               onTrust: () => { SshRuntime.manager().trust(this.sessionId); },
               onAuthenticate: (kind: string, secret: string, passphrase: string) => {
                 this.dismissKeyboard(); SshRuntime.manager().authenticate(this.sessionId, kind, secret, passphrase);
               } })
-          }
-          if (!this.host && this.state.phase !== 'ready') {
-            Column({ space: ComponentMetrics.spaceMd }) {
-              if (this.state.phase === 'connecting' || this.state.phase === 'closing') LoadingProgress().width(28).height(28)
-              Text(this.state.message).id('local-terminal-status').fontSize(ComponentMetrics.typeBody)
-                .fontColor($r('app.color.terminal_foreground')).textAlign(TextAlign.Center)
-              if (this.state.phase === 'error' || this.state.phase === 'closed' || this.state.phase === 'idle') {
-                FormAction({ actionId: 'local-terminal-connect', label: this.localized($r('app.string.workspace_start_terminal')), primary: true,
-                  onAction: (): void => { TerminalRuntime.connect(this.sessionId, undefined, this.directory); } })
-              }
-            }.width('100%').height('100%').padding(ComponentMetrics.pageInset).justifyContent(FlexAlign.Center)
-              .backgroundColor($r('app.color.terminal_background'))
           }
           if (!this.host?.removed && this.state.phase === 'ready' && this.helperKeysVisible) {
             TerminalKeyBar({ inputEnabled: this.terminalInputReady(), controlActive: this.controlActive, altActive: this.altActive,

@@ -78,7 +78,7 @@ test('separate SFTP authentication, cancellation and stale connection callbacks 
 });
 
 function controller(editor = {}, preference = undefined) {
-  const service = {selectDirectory:()=>false, file: async path => ({ path, text: 'old', size: 3, binary: false, truncated: false }),
+  const service = { file: async path => ({ path, text: 'old', size: 3, binary: false, truncated: false }),
     list: async path => ({ path: '/repo' + (path ? '/' + path : ''), entries: [], more: false }), status: async () => ({ root: '/repo', branch: 'main', changes: [] }) };
   return new Controller(service, { cancel() {}, read: async () => ({ text: 'old', revision: 'a'.repeat(64), size: 3 }),
     save: async (_p, _r, text) => ({ text, revision: 'b'.repeat(64), size: text.length }), ...editor }, undefined, preference);
@@ -185,7 +185,7 @@ test('runtime retains eight editing workspaces through eviction/pause and cancel
     '../../../core/ssh/SshCommandSession': { SshCommandSession: Connection }, '../../../core/ssh/SshExecChannel': { SshExecChannel: class {} },
     '../../../core/ssh/SshCore': { nativeSshDataTransport: () => ({}) }, '../../../core/ssh/KnownHostsStore': { KnownHostsStore: class {} },
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { configure() {}, connections() { return {}; } } },
-    './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'./LinuxWorkspaceConnection':{LinuxWorkspaceConnection:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
+    './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
   './WorkspaceService': { WorkspaceService: Service }, './RemoteTextFileService': { RemoteTextFileService: Editor },
     './WorkspaceController': { WorkspaceController: Controller }, './DeviceDownloadFiles': { DeviceDownloadFiles: class {} },
     './RemoteEditorPreferences': { RemoteEditorPreferences: class { accepted() { return false; } accept() {} } },

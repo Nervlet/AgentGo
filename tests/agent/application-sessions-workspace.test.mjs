@@ -360,18 +360,12 @@ test('preview reads report native trust without cancelling the shared command co
   assert.equal(requests.length, 0); assert.equal(listeners.size, 0);
 });
 
-test('phone sessions share terminals, return during boot, and retain a tab when guest stop fails',async()=>{
-  const h=workspaceHarness(),a=model.newGlobalTask(),b=model.newGlobalTask();h.state().tasks.push(a,b);
-  let finish;h.terminals.connect=async(id,host,directory)=>{
-    assert.equal(host,undefined);assert.equal(directory,'/workspace');h.calls.push(['connect',id]);await new Promise(resolve=>{finish=resolve;});
-  };
-  const terminal=await h.service.openTerminal(a.id);assert.equal(terminal.requiresInteraction,false);assert.ok(finish);
-  const shared=h.state().workspaces.find(workspace=>!workspace.hostId);assert.ok(shared.tabs.some(tab=>tab.id===terminal.terminalId));
-  await h.service.openTool(b.id,'tree');assert.equal(h.state().workspaces.filter(workspace=>!workspace.hostId).length,1);
-  h.terminals.close=async()=>{throw Error('stop unconfirmed');};
-  await assert.rejects(h.service.closeTerminal(terminal.terminalId),/stop unconfirmed/);
-  assert.ok(h.state().workspaces.find(workspace=>!workspace.hostId).tabs.some(tab=>tab.id===terminal.terminalId));
-  h.terminals.close=async()=>{h.calls.push(['closed']);};await h.service.closeTerminal(terminal.terminalId);
-  assert.equal(h.calls.at(-3)[0],'closed');assert.equal(h.calls.at(-2)[0],'commit');assert.equal(h.calls.at(-1)[0],'removeView');finish();
-  await assert.rejects(h.service.openTool(a.id,'ports'),/本机/);
+test('phone workspaces retain native files and reject tools that require an SSH process',async()=>{
+  const h=workspaceHarness(),task=model.newGlobalTask();h.state().tasks.push(task);
+  const workspace=await h.service.openTool(task.id,'tree');
+  assert.deepEqual(Array.from(workspace.tabs,tab=>tab.kind),['tree']);
+  for(const kind of ['terminal','ports','git','diff']){
+    await assert.rejects(h.service.openTool(task.id,kind),/SSH/);
+  }
+  assert.equal(h.calls.some(call=>call[0]==='connect'),false);
 });

@@ -3,15 +3,17 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { localized } from '../../../shared/i18n/Localization';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { PageHeader } from '../../../shared/components/PageHeader';
 import { CloudSyncRuntime } from '../../../core/sync/CloudSyncRuntime';
 import { SyncPhase, SyncStatus } from '../../../core/sync/SyncModels';
 import { SyncConflictView, SyncVersionView, syncConflictViews, syncPhaseLabel, syncDeviceLabel } from '../model/SyncPresentation';
 import { FeatureSwitchRow } from './FeatureSwitchRow';
-import { SettingsSection } from './SettingsSection';
 
 @Component
-export struct CloudSyncSettings {
+export struct CloudSyncSettingsPage {
   @StorageProp('appLanguageRevision') @Watch('onLanguageChanged') private appLanguageRevision: number = 0;
+  @Prop rootBackVisible: boolean = true;
+  onClose: () => void = (): void => {};
   @State private syncEnabled: boolean = false;
   @State private secrets: boolean = false;
   @State private busy: boolean = false;
@@ -105,7 +107,13 @@ export struct CloudSyncSettings {
   }
   build() {
     Column() {
-      SettingsSection({ title: this.text($r('app.string.sync_title')), body: (): void => { this.content(); } })
-    }.width('100%')
+      PageHeader({ title: this.text($r('app.string.sync_title')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.text($r('app.string.settings_settings_184')), onBack: this.onClose })
+      Scroll() {
+        Column() { this.content() }.width('100%')
+          .padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })
+          .alignItems(HorizontalAlign.Start)
+      }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
+    }.id('settings-cloud-sync-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
   }
 }

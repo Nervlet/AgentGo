@@ -749,10 +749,6 @@
       "value": "网络加速"
     },
     {
-      "name": "settings_on_device_linux_264",
-      "value": "本机 Linux"
-    },
-    {
       "name": "settings_automatic_naming_268",
       "value": "自动命名"
     },
@@ -1359,30 +1355,6 @@
     {
       "name": "settings_connect_and_open_terminal_504",
       "value": "连接并打开终端"
-    },
-    {
-      "name": "settings_paused_505",
-      "value": "已暂停"
-    },
-    {
-      "name": "settings_preparing_506",
-      "value": "正在准备"
-    },
-    {
-      "name": "settings_preparation_failed_507",
-      "value": "准备失败"
-    },
-    {
-      "name": "settings_commands_running_508",
-      "value": "命令运行中"
-    },
-    {
-      "name": "settings_ready_509",
-      "value": "运行就绪"
-    },
-    {
-      "name": "settings_the_base_environment_is_about_62_mb_git_python_and_node_are_insta_514",
-      "value": "首次开启下载约 62 MB，手机上的所有会话共用同一个工作区。"
     },
     {
       "name": "settings_reading_device_configuration_518",
@@ -2651,10 +2623,6 @@
     {
       "name": "settings_browser_use_attribution",
       "value": "基于开源项目 browser-use，按会话保留登录状态。"
-    },
-    {
-      "name": "settings_local_linux_description",
-      "value": "让 Agent 在手机上运行 Linux 命令"
     },
     {
       "name": "settings_view_feature_blocker",

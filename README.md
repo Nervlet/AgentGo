@@ -6,17 +6,17 @@
 
 面向 HarmonyOS 手机与折叠屏的 SSH 与 Coding Agent 工作台。
 
-AgentGo 把远程开发、终端和 Agent 会话放进一个原生 HarmonyOS 应用。项目会话通过 SSH 在远程主机运行 Pi；全局会话在手机运行轻量 Pi，使用手机工作区和内置 Linux 环境。两者共享模型服务、工具契约和应用能力。
+AgentGo 把远程开发、终端和 Agent 会话放进一个原生 HarmonyOS 应用。项目会话通过 SSH 在远程主机运行 Pi；全局会话在手机运行轻量 Pi，使用手机工作区和原生文件工具。两者共享模型服务、工具契约和应用能力。
 
 > **状态**：pre-release。接口、存储格式和发布流程仍可能变化。
 
 ## 功能
 
 - **项目会话**：连接 SSH 主机，在远端项目中运行 Pi；支持流式回复、工具过程、文件 Diff、Git、文件编辑、下载和端口转发。
-- **全局助手**：在手机运行 Pi 轻量核心，使用共享 `/workspace` 和内置 Linux 沙箱；通过 Codemode 调用 App 工具和 MCP 工具。
-- **工作区**：文件浏览、预览、编辑、导入导出、附件和图片输入；SSH 项目与手机工作区共用同一套文件、Diff、Git 和终端体验。
+- **全局助手**：在手机运行 Pi 轻量核心，使用共享 `/workspace` 和原生文件工具；通过 Codemode 调用 App 工具和 MCP 工具。
+- **工作区**：文件浏览、预览、编辑、导入导出、附件和图片输入；SSH 项目支持文件、Diff、Git 和终端，手机工作区支持原生文件管理。
 - **Agent 工作流**：Skills 与快捷命令、会话分叉、上下文压缩、编辑重试、失败后继续，以及可展开的工具执行过程。
-- **集成**：API Key / OpenAI Codex（ChatGPT 账号登录）、MCP、本机 Linux / 网页访问 / 浏览器操作等工具、网络加速、桌面任务卡片。
+- **集成**：API Key / OpenAI Codex（ChatGPT 账号登录）、MCP、网页访问 / 浏览器操作等工具、网络加速、桌面任务卡片。
 - **安全**：凭据经 HUKS 加密保存；主机指纹需要确认；错误反馈仅在用户确认后发送。
 
 ## 收费方式
@@ -30,7 +30,7 @@ AgentGo 把远程开发、终端和 Agent 会话放进一个原生 HarmonyOS 应
 ```text
 HarmonyOS App (ArkTS / ArkUI)
 ├── 项目会话 ── SSH / SFTP / PTY ── 远程主机 + Pi
-├── 全局会话 ── mobile-agent (phone Pi) ── /workspace + local Linux VM
+├── 全局会话 ── mobile-agent (phone Pi) ── /workspace + native file tools
 └── 共享应用服务 / MCP / 内置功能
 ```
 
@@ -46,7 +46,7 @@ HarmonyOS App (ArkTS / ArkUI)
 
 ## 环境要求
 
-- **构建**：macOS；DevEco Studio 或 Command Line Tools（API 26）；Node.js 22.21+；npm 11+；JDK 21；Go 1.26+；`make`、`perl`、`clang`、`cmake`、`ninja`、`meson`、`pkg-config`、Python 3。
+- **构建**：macOS；DevEco Studio 或 Command Line Tools（API 26）；Node.js 22.21+；npm 11+；JDK 21；Go 1.26+；`make`、`perl`、`clang`、`cmake`、`ninja`、Python 3。
 - **设备**：HarmonyOS API 12+，arm64；全局助手需要 API 14+。
 - **远端运行时**：macOS ARM64 或 Linux x64 / ARM64（aarch64，glibc）。
 
@@ -72,13 +72,13 @@ node scripts/build-hap.mjs
 | --- | --- | --- |
 | 全局助手 | 设置 → 模型服务；新建会话时选择手机 | 手机 |
 | 项目开发 | 设置 → SSH 连接；在会话上方的 Project 菜单选择远程目录 | SSH 主机 |
-| 终端、文件和 Git | 会话右侧工具区 | 手机与 SSH 共用 |
+| 终端、Git 与端口转发 | 远程项目会话右侧工具区 | SSH 主机 |
 
 ## 开发与测试
 
 ### 云空间配置同步
 
-设置 → 通用设置 → 云同步，接入 ArkData 端云结构化数据同步。默认关闭；凭据和网络订阅另行选择，管理解锁后才会纳入同步。需要中国大陆地区的 HarmonyOS 6.1+、云空间 6.3+，同一华为账号、同一应用及对应签名环境，并在系统云空间中开启应用同步。旧系统仍可使用本地功能。
+设置 → 云同步，接入 ArkData 端云结构化数据同步。默认关闭；凭据和网络订阅另行选择，管理解锁后才会纳入同步。需要中国大陆地区的 HarmonyOS 6.1+、云空间 6.3+，同一华为账号、同一应用及对应签名环境，并在系统云空间中开启应用同步。旧系统仍可使用本地功能。
 
 云侧按[华为接入指导](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/data-sync-with-cloud/)配置：启用应用的云空间能力，创建容器 `agentgo_sync`（对应 `agentgo_sync.db`），创建数据类型 `SyncRevision` 和 `SyncSecretRevision`，各自添加 `id`（String，端侧去重主键）和 `envelope`（**Encrypted String**）。`envelope` 包含配置及选择同步的敏感数据，不能改成普通 String。凭据与订阅只进入 `SyncSecretRevision`，关闭凭据同步时不上传或下载该表。先在开发环境配置并验证；debug 签名连接开发环境，release 签名连接生产环境，正式版和 Dev 包名各自隔离。生产环境字段部署后只能增加，发布前必须核对配置。
 
@@ -112,5 +112,4 @@ node scripts/check-design-tokens.mjs
 - 凭据保存在系统密钥库（HUKS）；首次连接和主机指纹变化需要用户确认。
 - MCP 的内部传输不监听网络端口；令牌和环境变量不进入 Agent 工具结果。
 - 错误反馈需用户逐次确认，不读取聊天正文、命令输出或设备唯一标识。
-- 手机本地 Linux 使用 QEMU TCI，适合 Shell、文件处理和小型脚本，不适合大型编译。
 - 当前不提供私钥明文导出、SSH Agent 转发、跳板机或全局会话的远程 Durable 多端同步；配置云同步需满足上文接入条件。

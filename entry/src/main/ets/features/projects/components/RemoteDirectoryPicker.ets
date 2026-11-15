@@ -11,7 +11,6 @@ import { FormAction } from '../../../shared/components/FormAction';
 import { IconButton } from '../../../shared/components/IconButton';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { WorkspaceRuntime, WorkspaceHandle } from '../../workspace/service/WorkspaceRuntime';
-import { WorkspaceService } from '../../workspace/service/WorkspaceService';
 import { RemoteEntry, displayPath } from '../../workspace/model/WorkspaceModels';
 import { DirectoryPickerState, DirectoryPickerSnapshot, emptyDirectoryPicker, selectableDirectory, directoryParent } from '../model/DirectoryPickerState';
 
@@ -49,7 +48,7 @@ export struct RemoteDirectoryPicker {
     try {
       const handle = WorkspaceRuntime.open(this.getUIContext().getHostContext() as common.UIAbilityContext, this.host, 'directory-picker', '/');
       this.handle = handle;
-      this.controller = new DirectoryPickerState(new WorkspaceService(handle.connection, '/'), (view: DirectoryPickerSnapshot) => {
+      this.controller = new DirectoryPickerState(handle.service, (view: DirectoryPickerSnapshot) => {
         if (this.attachedKey !== key) return;
         this.view = view; this.onSelection(selectableDirectory(view) ? view.path : '');
       });

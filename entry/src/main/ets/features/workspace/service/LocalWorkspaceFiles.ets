@@ -3,11 +3,11 @@ import { util } from '@kit.ArkTS';
 import { LocalFilesRuntime } from '../../../core/files/LocalFilesRuntime';
 import { localWorkspacePath, LocalFileEntry } from '../../../core/files/LocalWorkspaceModels';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
-import { WorkspaceFileSource, WorkspaceEditor, EditableWorkspaceFile } from './WorkspaceBackend';
+import { WorkspaceConnection, WorkspaceFileSource, WorkspaceEditor, EditableWorkspaceFile } from './WorkspaceBackend';
 import { RemoteDirectory, RemoteEntry, RemoteFile } from '../model/WorkspaceModels';
 import { relativePath } from './WorkspaceService';
 
-export class LocalWorkspaceFiles implements WorkspaceFileSource, WorkspaceEditor {
+export class LocalWorkspaceFiles implements WorkspaceConnection, WorkspaceFileSource, WorkspaceEditor {
   private directory: string;
   state: SshConnectionState = { phase: 'ready', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 };
   constructor(directory: string) { this.directory = localWorkspacePath(directory); }
@@ -38,4 +38,5 @@ export class LocalWorkspaceFiles implements WorkspaceFileSource, WorkspaceEditor
   }
   subscribe(listener: (state: SshConnectionState) => void): () => void { listener(this.state); return (): void => {}; }
   cancel(): void {}
+  close(): void {}
 }

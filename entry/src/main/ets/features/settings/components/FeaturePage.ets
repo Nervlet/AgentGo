@@ -8,9 +8,8 @@ import { PageHeader } from '../../../shared/components/PageHeader';
 import { FormAction } from '../../../shared/components/FormAction';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
 import { RemoteFeaturePanel } from './RemoteFeaturePanel';
-import { LocalLinuxFeature } from './LocalLinuxFeature';
 
-/** One built-in Agent feature: On-device Linux runs on this phone; Web Access and Browser Use run on an SSH device. */
+/** Built-in Web Access and Browser Use features run on the selected SSH device. */
 @Component
 export struct FeaturePage {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
@@ -19,8 +18,8 @@ export struct FeaturePage {
     return localized(resource, ...args);
   }
 
-  /** local-linux, web-access or browser-use. */
-  @Prop feature: string = 'local-linux';
+  /** web-access or browser-use. */
+  @Prop feature: string = 'web-access';
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @Prop tasks: TaskSession[] = [];
   @Prop rootBackVisible: boolean = true;
@@ -42,7 +41,6 @@ export struct FeaturePage {
   /** A pending change only keeps the device fixed; it continues after the page closes. */
   private busyChanged(value: boolean): void { this.busy = value; }
   private requestLeave(): void { this.onLeaveAllowed(this.leaveRequest); }
-  private local(): boolean { return this.feature === 'local-linux'; }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.removed !== true); }
   /** Keeps the remembered SSH device, or falls back to the first one. */
   private hostsChanged(): void {
@@ -58,8 +56,7 @@ export struct FeaturePage {
   }
   private title(): string {
     if (this.feature === 'web-access') return this.localized($r('app.string.settings_web_access'));
-    if (this.feature === 'browser-use') return this.localized($r('app.string.settings_browser_use'));
-    return this.localized($r('app.string.settings_on_device_linux_264'));
+    return this.localized($r('app.string.settings_browser_use'));
   }
 
   @Builder private curatedPanel(feature: string) {
@@ -72,15 +69,13 @@ export struct FeaturePage {
     Column() {
       PageHeader({ title: this.title(), level: 2, backVisible: this.rootBackVisible,
         backLabel: this.localized($r('app.string.settings_settings_184')), actionEnabled: !this.busy, onBack: this.onClose })
-      if (!this.local() && this.targetId) {
+      if (this.targetId) {
         SettingsDevicePicker({ pickerId: 'feature-target', options: this.targetOptions(), selectedIndex: this.targetIndex(),
           includesThisDevice: false, available: !this.busy, onSelect: (index: number): void => { this.selectTarget(index); } })
       }
       Scroll() {
         Column() {
-          if (this.local()) {
-            LocalLinuxFeature({ onBusyChanged: (value: boolean): void => { this.busyChanged(value); } })
-          } else if (this.targetId && this.feature === 'web-access') {
+          if (this.targetId && this.feature === 'web-access') {
             this.curatedPanel('web-access')
           } else if (this.targetId) {
             // A separate branch gives each feature its own panel instead of reusing the previous feature's rows.

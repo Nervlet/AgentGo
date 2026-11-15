@@ -8,8 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolveToolchain } from './harmony-toolchain.mjs';
 
-export const SETTINGS_PAGES = ['general', 'connections', 'credentials', 'accounts', 'agents', 'mcp', 'network',
-  'local-linux', 'web-access', 'browser-use', 'appearance', 'terminal', 'task-cards'];
+export const SETTINGS_PAGES = ['general', 'cloud-sync', 'connections', 'credentials', 'accounts', 'agents', 'mcp', 'network',
+  'web-access', 'browser-use', 'appearance', 'terminal', 'task-cards'];
 const SESSION_ROW = /^(?:recent-|pinned-)?task-session-/;
 const CRASH = /jscrash|cppcrash|appfreeze|JS Crash|uncaught exception/i;
 

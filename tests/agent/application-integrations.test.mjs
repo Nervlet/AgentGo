@@ -20,7 +20,7 @@ function fixture() {
     }
   };
   const { PluginService } = loadEts('entry/src/main/ets/core/application/PluginService.ets', {
-    '../linux/LinuxSandboxRuntime': { LinuxSandboxRuntime: { configure() {}, subscribe: () => () => {}, assertIdle() {}, cancelSession: async () => {}, view: () => ({enabled:true, revision:0, state:'idle', installed:false, activeJobs:0, message:''}) } },
+
     '../plugins/CuratedPluginRuntime': { CuratedPluginRuntime: curated },
     '../plugins/CuratedPluginModels': { isCuratedPlugin: id => ['web-access', 'browser-use'].includes(id) },
     './SessionNamingPreferences': { SessionNamingPreferences: { initialize() {}, subscribe: () => () => {}, view: () => ({ enabled: true, revision: 0 }) } },

@@ -27,7 +27,7 @@ function harness(initial={}) {
   '../storage/SettingsFile':{readSettingsFile:()=>namingDisk,writeSettingsFile:(_path,value)=>{namingDisk=value;}}
  });
  const {PluginService:service,PluginOperationError}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
-  '../linux/LinuxSandboxRuntime':{LinuxSandboxRuntime:{configure(){},subscribe:()=>()=>{},view:()=>({enabled:true,revision:0,state:'idle',installed:false,activeJobs:0,message:''})}},
+
   '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{configure(){},setHosts(){},subscribe:()=>()=>{}}},
   '../plugins/CuratedPluginModels':{isCuratedPlugin:id=>['web-access','browser-use'].includes(id)},
   './SessionNamingPreferences':{SessionNamingPreferences},

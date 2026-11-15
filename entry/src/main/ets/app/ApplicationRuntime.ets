@@ -42,7 +42,6 @@ import { WorkbenchStore } from '../core/storage/WorkbenchStore';
 import { PersistedWorkbench } from '../core/workspace/WorkbenchModels';
 import { AgentRuntime } from '../core/agent/AgentRuntime';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
-import { LinuxSandboxRuntime } from '../core/linux/LinuxSandboxRuntime';
 import { MachineInstructionsRuntime } from '../core/instructions/MachineInstructionsRuntime';
 import { TerminalPreferences } from '../core/settings/TerminalPreferences';
 import { ApplicationWorkbench, WorkbenchPersistence } from '../core/application/ApplicationWorkbench';
@@ -128,7 +127,6 @@ export class ApplicationRuntime {
     const allowed=ApplicationRuntime.execution?.allowed()??ApplicationRuntime.foregroundActive;
     CredentialRuntime.backgroundExecution(!ApplicationRuntime.foregroundActive&&allowed);
     AgentRuntime.foreground(allowed);
-    LinuxSandboxRuntime.setAllowed(allowed);
     if(ApplicationRuntime.state){LocalAgentRuntime.manager().executionChanged(allowed);ApplicationRuntime.jobs?.setActive(allowed&&ApplicationRuntime.state.isReady());}
   }
   private static jobs?: ApplicationJobService;
@@ -254,9 +252,6 @@ export class ApplicationRuntime {
     TaskSurfaceRuntime.configure(context, state);
     ApplicationRuntime.naming = new SessionNamingCoordinator(state);
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
-    LinuxSandboxRuntime.setActivity((active: boolean): void => {
-      ApplicationRuntime.execution?.activity('local-linux', active);
-    });
     LocalAgentRuntime.manager().setExecutionPolicy(()=>ApplicationRuntime.execution?.allowed()??false,
       (id:string,active:boolean):void=>ApplicationRuntime.execution?.activity('local-'+id,active));
     LocalAgentRuntime.manager().setTools((name, args, sourceId, operationId) => ApplicationRuntime.service().execute(name, args, sourceId, operationId));
@@ -273,7 +268,6 @@ export class ApplicationRuntime {
   static dispose(): void {
     CloudSyncRuntime.dispose();
     SettingsDrafts.flush();
-    LinuxSandboxRuntime.setAllowed(false);
     ApplicationConfiguration.dispose();
     FeedbackRuntime.dispose();
     TaskSurfaceRuntime.dispose();

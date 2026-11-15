@@ -60,22 +60,6 @@ test('saving an SSH machine advances onboarding without initiating a connection'
   assert.equal(h.index.firstRunStep, 2);
 });
 
-test('reopening setup from settings preserves existing sessions and uses the saved host', async () => {
-  const h = harness();
-  const state = h.open(fixture());
-  h.index.settingsPages = ['overview', 'general'];
-  const tasks = plain(h.index.tasks);
-  h.index.startFirstRun();
-  assert.equal(h.index.firstRunStep, 1);
-  h.index.openFirstRunConfiguration();
-  assert.equal(h.index.activeSettingsPage(), 'host');
-  h.index.returnFromSettingsPage();
-  assert.deepEqual(plain(h.index.settingsPages), []);
-  assert.deepEqual(plain(h.index.tasks), tasks);
-  assert.equal(h.index.selectedTaskId, state.selectedTaskId);
-  assert.equal(h.calls.connects.length, 0);
-});
-
 test('saving a model returns to the existing conversation while unrelated background changes keep their page', async () => {
   for (const leaveAccounts of [false, true]) {
     settingsDrafts.reset();

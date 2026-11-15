@@ -122,13 +122,14 @@ export class ApplicationWorkspace {
   private terminal(id: string | undefined): TerminalLocation {
     this.ready(); if (!id) throw new Error(localized($r('app.string.application_specify_a_terminal_id')));
     for (const workspace of this.context.snapshot().workspaces) {
+      if (!workspace.hostId) continue;
       const terminal = workspace.tabs.find((item: ToolSession) => item.id === id && item.kind === 'terminal');
       if (terminal) return { workspace, terminal };
     }
     throw new Error(localized($r('app.string.application_terminal_does_not_exist_list_terminals_first')));
   }
   private terminalResult(location: TerminalLocation): TerminalSummary {
-    const state = TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId, false)).state(location.terminal.id);
+    const state = TerminalRuntime.manager().state(location.terminal.id);
     return { terminalId: location.terminal.id, workspaceId: location.workspace.id, hostId: location.workspace.hostId,
       directory: location.workspace.directory, label: location.terminal.label, state,
       requiresInteraction: !!state.requiresInteraction || state.phase === 'verify' || state.phase === 'auth' };
@@ -145,7 +146,10 @@ export class ApplicationWorkspace {
     return value;
   }
   async openTool(sessionId: string, kind: ToolKind, createNew: boolean = false): Promise<ProjectWorkspace> {
-    const task = this.task(sessionId); if (!task.hostId && kind === 'ports') throw new Error(localized($r('app.string.application_local_workspaces_do_not_support_port_mapping_yet'))); if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first'))); this.workspaceHost(task.hostId);
+    const task = this.task(sessionId);
+    if (!task.hostId && kind !== 'tree') throw new Error(localized($r('app.string.workspace_ssh_required')));
+    if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
+    this.workspaceHost(task.hostId);
     const base = this.context.snapshot();
     const id = workspaceKey(task.hostId, task.directory);
     const current = base.workspaces.find((item: ProjectWorkspace) => item.id === id) ?? newWorkspace(task.hostId, task.directory);
@@ -175,16 +179,15 @@ export class ApplicationWorkspace {
     if (!workspace) throw new Error(localized($r('app.string.application_workspace_tab_no_longer_exists')));
     const terminal = workspace.tabs.find((tab: ToolSession) => tab.id === toolId)?.kind === 'terminal';
     next.workspaces = next.workspaces.map((item: ProjectWorkspace) => item.id === workspace.id ? removeTool(item, toolId) : item);
-    if (terminal && !workspace.hostId) await TerminalRuntime.manager().close(toolId);
     await this.context.commit(base, next);
-    if (terminal) { if (workspace.hostId) await TerminalRuntime.manager(this.workspaceHost(workspace.hostId, false)).close(toolId); this.context.releaseTerminal(toolId); }
+    if (terminal) { await TerminalRuntime.manager().close(toolId); this.context.releaseTerminal(toolId); }
   }
   async writeTerminal(terminalId: string, input: string): Promise<boolean> {
     const location = this.terminal(terminalId); this.workspaceHost(location.workspace.hostId);
     if (typeof input !== 'string' || !input || input.length > 64000) throw new Error(localized($r('app.string.application_invalid_terminal_input')));
     if (this.changingWorkspaces.size && this.changingWorkspaces.has(await this.scope(location.workspace)))
       throw new Error(localized($r('app.string.application_this_workspace_is_switching_branches_or_saving_files_wait_before__172')));
-    return TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId)).write(terminalId, input);
+    return TerminalRuntime.manager().write(terminalId, input);
   }
   async saveForward(rule: PortForwardRule, expectedRevision?: string): Promise<ForwardResult> {
     this.ready(); this.host(rule.hostId);
@@ -204,13 +207,13 @@ export class ApplicationWorkspace {
   }
   async branches(sessionId: string): Promise<GitBranchChoices> {
     const task = this.task(sessionId);
-    const host = this.workspaceHost(task.hostId);
+    const host = this.host(task.hostId);
     if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
     return this.context.workspace(task, host).controller.branches();
   }
   async switchBranch(sessionId: string, ref: string, currentRef: string, head: string): Promise<void> {
     const task = this.task(sessionId);
-    const host = this.workspaceHost(task.hostId);
+    const host = this.host(task.hostId);
     this.context.beforeInput(sessionId);
     if (task.workspace || task.archived || !isTaskDraft(task) || task.forkDraft || task.attachments?.some((item) => item.status === 'uploading'))
       throw new Error(localized($r('app.string.application_this_chat_cannot_switch_branches_right_now')));
@@ -273,9 +276,11 @@ export class ApplicationWorkspace {
     } finally { this.changingWorkspaces.delete(key); }
   }
   async gitStatus(sessionId: string): Promise<string> {
+    this.host(this.task(sessionId).hostId);
     const port = this.files(sessionId); return this.readFiles(sessionId, port, false, () => port.status());
   }
   async gitHistory(sessionId: string, limit: number = 80, ref: string = '', offset: number = 0, expectedRevision?: string): Promise<string> {
+    this.host(this.task(sessionId).hostId);
     if (!Number.isInteger(limit) || limit < 1 || limit > 400 || !Number.isInteger(offset) || offset < 0) throw new Error(localized($r('app.string.application_invalid_git_history_range')));
     if (ref && !ref.startsWith('refs/heads/') && !ref.startsWith('refs/remotes/')) throw new Error(localized($r('app.string.application_invalid_branch')));
     const port = this.files(sessionId);
@@ -285,6 +290,7 @@ export class ApplicationWorkspace {
     return result;
   }
   async gitDiff(sessionId: string, path: string, scope: string = 'working', previousPath: string = '', commitHash: string = '', parentHash: string = ''): Promise<string> {
+    this.host(this.task(sessionId).hostId);
     this.filePath(path); if (previousPath) this.filePath(previousPath);
     if (!['working', 'staged', 'untracked', 'commit'].includes(scope)) throw new Error(localized($r('app.string.application_invalid_git_changes_scope')));
     if (scope === 'commit') { this.commitHash(commitHash); this.commitHash(parentHash, true); }
@@ -292,6 +298,7 @@ export class ApplicationWorkspace {
     const port = this.files(sessionId); return this.readFiles(sessionId, port, false, () => port.diff(path, scope, previousPath, commitHash, parentHash));
   }
   async commitFiles(sessionId: string, commitHash: string, parentHash: string = ''): Promise<string> {
+    this.host(this.task(sessionId).hostId);
     this.commitHash(commitHash); this.commitHash(parentHash, true);
     const port = this.files(sessionId); return this.readFiles(sessionId, port, false, () => port.commitFiles(commitHash, parentHash));
   }
@@ -327,7 +334,7 @@ export class ApplicationWorkspace {
     if (name === 'list_terminals') {
       const task = args.sessionId ? this.task(args.sessionId) : undefined;
       const values: TerminalSummary[] = [];
-      this.context.snapshot().workspaces.filter((item: ProjectWorkspace) => !task || item.id === workspaceKey(task.hostId, task.directory))
+      this.context.snapshot().workspaces.filter((item: ProjectWorkspace) => !!item.hostId && (!task || item.id === workspaceKey(task.hostId, task.directory)))
         .forEach((workspace: ProjectWorkspace) => workspace.tabs.filter((item: ToolSession) => item.kind === 'terminal')
           .forEach((terminal: ToolSession) => values.push(this.terminalResult({ workspace, terminal }))));
       return JSON.stringify(values);
@@ -337,7 +344,7 @@ export class ApplicationWorkspace {
     if (['read_terminal', 'write_terminal', 'reconnect_terminal', 'disconnect_terminal'].includes(name)) {
       const location = this.terminal(args.terminalId);
       if (name === 'read_terminal') {
-        const output = TerminalRuntime.read(location.terminal.id, this.workspaceHost(location.workspace.hostId, false));
+        const output = TerminalRuntime.read(location.terminal.id);
         const offset = args.offset ?? 0;
         const limit = args.limit ?? 16000;
         return JSON.stringify({ terminal: this.terminalResult(location), output: output.slice(offset, offset + limit),
@@ -346,7 +353,7 @@ export class ApplicationWorkspace {
       if (name === 'write_terminal') {
         if (!await this.writeTerminal(location.terminal.id, args.input!)) throw new Error(localized($r('app.string.application_terminal_is_not_ready_start_it_or_reconnect_in_the_workspace')));
       } else if (name === 'reconnect_terminal') await TerminalRuntime.connect(location.terminal.id, this.workspaceHost(location.workspace.hostId), location.workspace.directory);
-      else TerminalRuntime.manager(this.workspaceHost(location.workspace.hostId)).disconnect(location.terminal.id);
+      else TerminalRuntime.manager().disconnect(location.terminal.id);
       return JSON.stringify(this.terminalResult(location));
     }
     if (name === 'list_port_forwards') return JSON.stringify(PortForwardRuntime.manager().list().map((value: PortForwardView) => this.forwardResult(value)));

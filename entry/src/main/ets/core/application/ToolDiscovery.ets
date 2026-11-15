@@ -3,13 +3,12 @@ import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
 interface ToolGroup { id: string; description: string; keywords: string; }
 interface DiscoveredTool { name: string; description: string; }
 const GROUPS: ToolGroup[] = [
-  {id:'linux',description:'Run and monitor commands in the phone Linux environment',keywords:'linux local sandbox shell bash python node git apk 本机 沙盒 命令 脚本'},
   {id:'files',description:'Read, write, edit, list, and search phone-workspace files',keywords:'file files filesystem local workspace read write edit search 手机 文件 文件夹 工作区 读取 写入 编辑 搜索'},
   {id:'mcp',description:'Configure MCP services and discover external tools',keywords:'mcp external tools 外部工具 外部服务'},
   {id:'sessions',description:'Create, read, rename, archive, pin, stop, and manage sessions',keywords:'session conversation chat 会话 对话 归档 置顶 标题 命名 pin archive'},
   {id:'projects',description:'Query machines and register or create projects',keywords:'host machine project ssh 机器 主机 项目 目录'},
   {id:'models',description:'Query model services and select session models',keywords:'model provider 模型 服务 供应商'},
-  {id:'plugins',description:'Manage built-in features: network acceleration (proxy subscriptions, nodes, connectivity tests), local Linux, web access, browser use, and automatic naming',keywords:'plugin proxy mihomo network browser 插件 代理 订阅 网络 节点 网页 浏览器'},
+  {id:'plugins',description:'Manage built-in features: network acceleration (proxy subscriptions, nodes, connectivity tests), web access, browser use, and automatic naming',keywords:'plugin proxy mihomo network browser 插件 代理 订阅 网络 节点 网页 浏览器'},
   {id:'instructions',description:'Read and edit machine-level AGENTS.md',keywords:'agents.md agents md instructions 指令 规则 提示词'},
   {id:'settings',description:'Configure appearance, theme, fonts, terminal text, and zoom',keywords:'settings appearance theme font 设置 外观 主题 字体 字号 终端'}
 ];
