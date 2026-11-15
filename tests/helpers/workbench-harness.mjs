@@ -27,6 +27,7 @@ export const hostEditorModel = loadEts('entry/src/main/ets/features/settings/mod
 }, observed);
 export const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', { './SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets') }, observed);
 export const models = {
+  '../shared/model/ComponentMetrics': loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets'),
   '../core/storage/SettingsDrafts': { SettingsDrafts: settingsDrafts },
   '../features/workspace/model/PortForwardPanelState': loadEts('entry/src/main/ets/features/workspace/model/PortForwardPanelState.ets', {
     '../../../core/forwarding/PortForwarding': loadEts('entry/src/main/ets/core/forwarding/PortForwarding.ets')

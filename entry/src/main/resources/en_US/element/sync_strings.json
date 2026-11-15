@@ -1,0 +1,152 @@
+{
+  "string": [
+    {
+      "name": "sync_title",
+      "value": "Cloud sync"
+    },
+    {
+      "name": "sync_switch",
+      "value": "Sync with HUAWEI Mobile Cloud"
+    },
+    {
+      "name": "sync_description",
+      "value": "Share connections, model settings, projects and remote chat entries across devices signed in to the same HUAWEI ID."
+    },
+    {
+      "name": "sync_secrets",
+      "value": "Sync credentials and network subscriptions"
+    },
+    {
+      "name": "sync_secrets_description",
+      "value": "Unlock to include passwords, private keys, API keys and network configurations in encrypted cloud sync. Each device keeps its activation and current connection."
+    },
+    {
+      "name": "sync_account_permission",
+      "value": "Confirm the HUAWEI ID used for sync to prevent uploading data after the signed-in account changes."
+    },
+    {
+      "name": "sync_status_off",
+      "value": "Cloud sync is off."
+    },
+    {
+      "name": "sync_status_idle",
+      "value": "Changes are saved on this device and waiting to sync."
+    },
+    {
+      "name": "sync_status_syncing",
+      "value": "Syncing with HUAWEI Mobile Cloud…"
+    },
+    {
+      "name": "sync_status_synced",
+      "value": "Configuration changes have synced with the cloud."
+    },
+    {
+      "name": "sync_status_conflict",
+      "value": "Some settings changed on multiple devices. Choose which versions to keep below."
+    },
+    {
+      "name": "sync_status_locked",
+      "value": "Unlock credentials to finish syncing sensitive settings."
+    },
+    {
+      "name": "sync_status_pending",
+      "value": "Some settings are in use or have dependencies that are not ready. Finish the affected task, disconnect or leave its chat, and handle any drafts before retrying."
+    },
+    {
+      "name": "sync_status_space",
+      "value": "Cloud storage is full. Changes remain on this device; free up cloud space and retry."
+    },
+    {
+      "name": "sync_status_account",
+      "value": "Sync is paused. Sign in to the original HUAWEI ID and allow account verification before retrying."
+    },
+    {
+      "name": "sync_status_unavailable",
+      "value": "Cloud sync requires HarmonyOS 6.1 or later and a supported HUAWEI Mobile Cloud service."
+    },
+    {
+      "name": "sync_status_error",
+      "value": "Sync did not finish. Changes remain on this device. Check the network and the app’s cloud sync switch, then retry."
+    },
+    {
+      "name": "sync_kind_credential",
+      "value": "Credential"
+    },
+    {
+      "name": "sync_kind_host",
+      "value": "SSH connection"
+    },
+    {
+      "name": "sync_kind_model",
+      "value": "Model service"
+    },
+    {
+      "name": "sync_kind_project",
+      "value": "Project"
+    },
+    {
+      "name": "sync_kind_session",
+      "value": "Remote chat"
+    },
+    {
+      "name": "sync_kind_order",
+      "value": "Project and connection order"
+    },
+    {
+      "name": "sync_kind_network",
+      "value": "Network Acceleration"
+    },
+    {
+      "name": "sync_conflict_label",
+      "value": "%1$s: %2$s"
+    },
+    {
+      "name": "sync_device_phone",
+      "value": "Phone"
+    },
+    {
+      "name": "sync_device_tablet",
+      "value": "Tablet"
+    },
+    {
+      "name": "sync_device_pc",
+      "value": "Computer"
+    },
+    {
+      "name": "sync_device_other",
+      "value": "Device"
+    },
+    {
+      "name": "sync_version_label",
+      "value": "%1$s · %2$s"
+    },
+    {
+      "name": "sync_choose_version",
+      "value": "Keep this version"
+    },
+    {
+      "name": "sync_choose_deletion",
+      "value": "Use this deletion"
+    },
+    {
+      "name": "sync_last_synced",
+      "value": "Last cloud sync: %1$s"
+    },
+    {
+      "name": "sync_unlock",
+      "value": "Unlock and sync"
+    },
+    {
+      "name": "sync_now",
+      "value": "Sync now"
+    },
+    {
+      "name": "sync_manage_cloud",
+      "value": "Manage cloud storage"
+    },
+    {
+      "name": "sync_status_credentials",
+      "value": "Some settings are waiting for their credentials. Enable credential sync or configure credentials on this device, then retry."
+    }
+  ]
+}

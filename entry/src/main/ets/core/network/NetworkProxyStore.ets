@@ -5,6 +5,7 @@ import { util } from '@kit.ArkTS';
 import { HuksCredentialCipher } from '../credentials/HuksCredentialCipher';
 import { DeviceCredentialStorage } from '../credentials/DeviceCredentialStorage';
 import { CredentialRecord } from '../credentials/Credential';
+import { SyncChanges } from '../sync/SyncChanges';
 import { NetworkProxyConfig, validateNetworkProxyTarget, validateNetworkProxyConfig, MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES } from './NetworkProxyModels';
 
 interface ProxyEnvelope { format: number; chunks: CredentialRecord[]; }
@@ -92,6 +93,7 @@ export class NetworkProxyStore {
         fileIo.fsyncSync(file.fd);
       } finally { fileIo.closeSync(file); }
       fileIo.renameSync(pending, path);
+      SyncChanges.saved();
     } finally {
       bytes.fill(0);
       try { if (fileIo.accessSync(pending)) fileIo.unlinkSync(pending); } catch (_) {}

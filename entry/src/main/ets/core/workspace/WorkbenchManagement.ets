@@ -14,7 +14,7 @@ export function copyTaskSession(task: TaskSession): TaskSession {
   return { id: task.id, scope: task.scope, title: task.title, titleSource: task.titleSource, titleRevision: task.titleRevision, hostId: task.hostId, project: task.project,
     projectId: task.projectId, locationId: task.locationId, directory: task.directory, projectDirectory: task.projectDirectory, workspace: copyAgentWorkspace(task.workspace),
     agent: task.agent, status: task.status, draft: task.draft, attachments: task.attachments?.slice(), messages: task.messages.slice(),
-    forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
+    forkDraft: copyTaskForkDraft(task.forkDraft), forkOrigin: copyTaskForkOrigin(task.forkOrigin), remoteHistory: task.remoteHistory,
     reviewed: task.reviewed, unreadReplyId: task.unreadReplyId, agentRunId: task.agentRunId,
     lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt, lastMessageAt: task.lastMessageAt, archived: task.archived, deletion: copyTaskDeletion(task.deletion), pinned: task.pinned };
 }

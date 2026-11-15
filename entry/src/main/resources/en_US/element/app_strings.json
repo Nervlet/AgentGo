@@ -579,6 +579,62 @@
     {
       "name": "app_show_field",
       "value": "Show %1$s"
+    },
+    {
+      "name": "first_run_ssh_title",
+      "value": "Add an SSH machine"
+    },
+    {
+      "name": "first_run_ssh_description",
+      "value": "Connect a remote machine to work on projects with the terminal and Agent."
+    },
+    {
+      "name": "first_run_back",
+      "value": "Previous step"
+    },
+    {
+      "name": "first_run_skip_step",
+      "value": "Skip this step"
+    },
+    {
+      "name": "first_run_session_failed",
+      "value": "Could not open a conversation. Try again."
+    },
+    {
+      "name": "first_run_settings_entry",
+      "value": "Setup guide"
+    },
+    {
+      "name": "first_run_progress",
+      "value": "Setup %1$d of %2$d"
+    },
+    {
+      "name": "first_run_model_title",
+      "value": "Set up a model provider"
+    },
+    {
+      "name": "first_run_model_description",
+      "value": "Add a provider to choose a model for your conversations."
+    },
+    {
+      "name": "first_run_close",
+      "value": "Close setup guide"
+    },
+    {
+      "name": "first_run_add_ssh",
+      "value": "Add machine"
+    },
+    {
+      "name": "first_run_add_model",
+      "value": "Set up models"
+    },
+    {
+      "name": "first_run_next",
+      "value": "Next"
+    },
+    {
+      "name": "first_run_done",
+      "value": "Done"
     }
   ]
 }

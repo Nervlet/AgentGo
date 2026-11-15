@@ -15,6 +15,7 @@ function sharedComposition(trace={}) {
  const capture=name=>class {constructor(context){trace[name]=context;}async detachCredential(){}};
  const vault={list:async()=>[],read(){throw Error('initialization must not read secrets');}};
  return {
+  '../core/sync/CloudSyncRuntime':{CloudSyncRuntime:{configure(context,state){trace.sync={context,state};},foreground(){},dispose(){}}},
   '../core/linux/LinuxSandboxRuntime':{LinuxSandboxRuntime:{setActivity(){},setAllowed(){}}},
   '@kit.ArkTS':{util:{generateRandomUUID:()=> 'fixture-uuid'}},
   '../core/application/ApplicationHosts':{ApplicationHosts:capture('hosts')},

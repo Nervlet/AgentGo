@@ -61,7 +61,17 @@ function mergeItems<T extends Identified>(base: T[], next: T[], current: T[], ro
       if (!rollback) throw new Error(localized($r('app.string.application_this_item_already_exists_refresh_and_retry')));
     } else additions.push(item);
   });
-  return additions.concat(result);
+  const merged = additions.concat(result);
+  const oldOrder = base.filter((item: T) => next.some((value: T) => value.id === item.id)).map((item: T) => item.id);
+  const newOrder = next.filter((item: T) => base.some((value: T) => value.id === item.id)).map((item: T) => item.id);
+  if (JSON.stringify(oldOrder) === JSON.stringify(newOrder)) return merged;
+  const liveOrder = current.filter((item: T) => oldOrder.includes(item.id)).map((item: T) => item.id);
+  if (JSON.stringify(liveOrder) !== JSON.stringify(oldOrder) && JSON.stringify(liveOrder) !== JSON.stringify(newOrder)) {
+    if (rollback) return merged;
+    throw new Error(localized($r('app.string.application_this_item_changed_elsewhere_refresh_and_retry')));
+  }
+  return next.flatMap((item: T) => merged.filter((value: T) => value.id === item.id))
+    .concat(merged.filter((item: T) => !next.some((value: T) => value.id === item.id)));
 }
 
 export function mergeWorkbench(base: PersistedWorkbench, next: PersistedWorkbench,

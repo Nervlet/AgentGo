@@ -1,14 +1,16 @@
 import { localized } from '../../shared/i18n/Localization';
 import {
-  CredentialKind, CredentialInfo, CredentialSecret, CredentialRecord, CredentialStorage, CredentialCipher, VaultAccess, SavedCredentialProvider, CredentialReadInterruptedError
+  CredentialKind, CredentialInfo, CredentialSecret, CredentialRecord, CredentialStorage, CredentialCipher, VaultAccess,
+  SavedCredentialProvider, CredentialReadInterruptedError, syncCredentialInfo
 } from './Credential';
 
 const UNLOCK_MS = 5 * 60 * 1000;
 const BACKGROUND_MS = 30 * 1000;
 
 function publicInfo(info: CredentialInfo): CredentialInfo {
-  return { id: info.id, name: info.name, kind: info.kind, algorithm: info.algorithm, publicKey: info.publicKey,
-    fingerprint: info.fingerprint, encryptedKey: info.encryptedKey, createdAt: info.createdAt };
+  const copied = syncCredentialInfo(info);
+  if (info.syncProtected) copied.syncProtected = true;
+  return copied;
 }
 
 /** Storage, cryptography and device authentication are injected and independently testable. */
@@ -136,6 +138,55 @@ export class CredentialVault implements SavedCredentialProvider {
     this.serial = this.serial.catch(() => {}).then(action);
     return this.serial;
   }
+  async protectForSync(ids: string[]): Promise<void> {
+    if (!this.isUnlocked()) return;
+    await this.change(async (): Promise<void> => {
+      this.requireUnlocked();
+      const records = await this.records();
+      let changed = false;
+      records.forEach((record: CredentialRecord) => {
+        if (ids.includes(record.info.id) && !record.info.syncProtected) { record.info.syncProtected = true; changed = true; }
+      });
+      if (changed) { this.requireUnlocked(); await this.storage.write(records); }
+    });
+  }
+  /** Import only while management is unlocked, comparing the full previous value inside the write queue. */
+  async applySynced(id: string, info: CredentialInfo | undefined, secret: CredentialSecret | undefined,
+    expected: string): Promise<boolean> {
+    if (!this.isUnlocked()) return false;
+    let applied = false;
+    await this.change(async (): Promise<void> => {
+      this.requireUnlocked();
+      const epoch = this.epoch;
+      const records = await this.records();
+      const current = records.find((record: CredentialRecord) => record.info.id === id);
+      let actual = '';
+      if (current) {
+        const old = JSON.parse(await this.cipher.open(current)) as CredentialSecret;
+        try { actual = JSON.stringify({ info: syncCredentialInfo(current.info), secret: old }); }
+        finally { old.secret = ''; old.passphrase = ''; }
+      }
+      if (actual !== expected) return;
+      const next = records.filter((record: CredentialRecord) => record.info.id !== id);
+      if (info && secret) {
+        if (info.id !== id || !/^[a-zA-Z0-9-]{1,100}$/.test(id) || typeof info.name !== 'string' ||
+          !info.name.trim() || info.name.length > 80 || typeof info.algorithm !== 'string' ||
+          typeof info.publicKey !== 'string' || typeof info.fingerprint !== 'string' || typeof info.encryptedKey !== 'boolean' ||
+          !Number.isSafeInteger(info.createdAt) || info.createdAt < 0 ||
+          !['privateKey', 'password', 'apiKey'].includes(info.kind) || secret.kind !== info.kind ||
+          typeof secret.secret !== 'string' || !secret.secret || secret.secret.length > 65536 ||
+          typeof secret.passphrase !== 'string' || secret.passphrase.length > 4096) throw new Error('SYNC_INVALID');
+        const sealed = await this.cipher.seal(id, JSON.stringify(secret));
+        const imported = publicInfo(info); imported.syncProtected = true;
+        next.push({ info: imported, nonce: sealed.nonce, ciphertext: sealed.ciphertext });
+      }
+      if (next.length > 1000) throw new Error('SYNC_LIMIT');
+      this.requireUnlocked();
+      if (epoch !== this.epoch) throw new Error('SYNC_LOCKED');
+      await this.storage.write(next); applied = true;
+    });
+    return applied;
+  }
   async save(info: CredentialInfo, value: CredentialSecret, expectedName?: string): Promise<void> {
     await this.unlock();
     if (!info.name.trim() || info.name.length > 80 || !/^[a-zA-Z0-9-]{1,100}$/.test(info.id) ||
@@ -149,7 +200,9 @@ export class CredentialVault implements SavedCredentialProvider {
         throw new Error(localized($r('app.string.settings_core_credentials_changed_reload_before_saving_24')));
       const sealed = await this.cipher.seal(info.id, JSON.stringify(value));
       this.requireUnlocked(); if (epoch !== this.epoch) throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_25')));
-      const next: CredentialRecord = { info: publicInfo(info), nonce: sealed.nonce, ciphertext: sealed.ciphertext };
+      const copied = publicInfo(info);
+      if (records.some((record: CredentialRecord) => record.info.id === info.id && record.info.syncProtected)) copied.syncProtected = true;
+      const next: CredentialRecord = { info: copied, nonce: sealed.nonce, ciphertext: sealed.ciphertext };
       if (records.some((item: CredentialRecord) => item.info.id === info.id)) {
         await this.storage.write(records.map((item: CredentialRecord) => item.info.id === info.id ? next : item));
       } else {

@@ -579,6 +579,62 @@
     {
       "name": "app_show_field",
       "value": "显示 %1$s"
+    },
+    {
+      "name": "first_run_ssh_title",
+      "value": "添加 SSH 机器"
+    },
+    {
+      "name": "first_run_ssh_description",
+      "value": "连接远程机器，在项目中使用终端和 Agent。"
+    },
+    {
+      "name": "first_run_back",
+      "value": "上一步"
+    },
+    {
+      "name": "first_run_skip_step",
+      "value": "跳过此步"
+    },
+    {
+      "name": "first_run_session_failed",
+      "value": "无法打开新会话，请重试。"
+    },
+    {
+      "name": "first_run_settings_entry",
+      "value": "配置引导"
+    },
+    {
+      "name": "first_run_progress",
+      "value": "配置引导 %1$d/%2$d"
+    },
+    {
+      "name": "first_run_model_title",
+      "value": "配置模型服务"
+    },
+    {
+      "name": "first_run_model_description",
+      "value": "添加一个模型服务，为会话选择模型。"
+    },
+    {
+      "name": "first_run_close",
+      "value": "关闭引导"
+    },
+    {
+      "name": "first_run_add_ssh",
+      "value": "添加机器"
+    },
+    {
+      "name": "first_run_add_model",
+      "value": "配置模型"
+    },
+    {
+      "name": "first_run_next",
+      "value": "下一步"
+    },
+    {
+      "name": "first_run_done",
+      "value": "完成"
     }
   ]
 }

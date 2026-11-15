@@ -105,6 +105,8 @@ export interface TaskSession {
   forkDraft?: TaskForkDraft;
   forkOrigin?: TaskForkOrigin;
   messages: ChatMessage[];
+  /** Remote history exists even when this device has not loaded the transcript yet. */
+  remoteHistory?: boolean;
   reviewed: boolean;
   /** Latest finished answer not yet displayed; absent when there is no unread answer. */
   unreadReplyId?: string;
@@ -173,7 +175,9 @@ let nextId: number = 0;
 
 function makeId(prefix: string): string {
   nextId += 1;
-  return `${prefix}-${Date.now()}-${nextId}`;
+  // Devices can create their first item in the same millisecond while offline.
+  const entropy = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  return `${prefix}-${Date.now()}-${nextId}-${entropy}`;
 }
 
 export function emptyWorkbench(): PersistedWorkbench {
@@ -218,6 +222,7 @@ export function reusableGlobalDraft(tasks: TaskSession[], selectedTaskId: string
 
 /** Unsent input stays recoverable locally without becoming a conversation in the sidebar. */
 export function isTaskDraft(task: TaskSession): boolean {
+  if (task.scope === 'project' && task.remoteHistory === true) return false;
   // A fork target exists only after Send. Even an empty first-message branch must remain recoverable.
   if (task.forkOrigin) return false;
   return task.status === 'idle' && !task.messages.some((message: ChatMessage) =>

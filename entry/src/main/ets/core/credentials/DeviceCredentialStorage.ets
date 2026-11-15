@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { CredentialRecord, CredentialStorage } from './Credential';
+import { SyncChanges } from '../sync/SyncChanges';
 
 /** Only ciphertext and public metadata are written; replacement is atomic. */
 export class DeviceCredentialStorage implements CredentialStorage {
@@ -28,5 +29,6 @@ export class DeviceCredentialStorage implements CredentialStorage {
       fileIo.fsyncSync(file.fd);
     } finally { fileIo.closeSync(file); }
     fileIo.renameSync(this.path + '.tmp', this.path);
+    SyncChanges.saved();
   }
 }

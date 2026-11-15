@@ -9,8 +9,14 @@ export interface CredentialInfo {
   publicKey: string;
   encryptedKey: boolean;
   createdAt: number;
+  /** Local retention marker: automatic orphan cleanup must not discard another device's credential. */
+  syncProtected?: boolean;
 }
 export interface CredentialSecret { kind: CredentialKind; secret: string; passphrase: string; }
+export function syncCredentialInfo(info: CredentialInfo): CredentialInfo {
+  return { id: info.id, name: info.name, kind: info.kind, algorithm: info.algorithm, publicKey: info.publicKey,
+    fingerprint: info.fingerprint, encryptedKey: info.encryptedKey, createdAt: info.createdAt };
+}
 export interface SealedCredential { nonce: string; ciphertext: string; }
 export interface CredentialRecord extends SealedCredential { info: CredentialInfo; }
 export interface CredentialStorage {

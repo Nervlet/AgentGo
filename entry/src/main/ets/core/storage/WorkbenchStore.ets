@@ -132,6 +132,7 @@ function validTask(task: TaskSession, hosts: HostProfile[]): boolean {
       task.attachments.length <= MAX_ATTACHMENTS && task.attachments.every(validAttachment) && uniqueIds(task.attachments.map((file: TaskAttachment) => file.id)))) && Array.isArray(task.messages) &&
     task.messages.every((message: ChatMessage) => validMessage(message)) &&
     typeof task.reviewed === 'boolean' &&
+    (task.remoteHistory === undefined || (task.scope === 'project' && typeof task.remoteHistory === 'boolean')) &&
     (task.unreadReplyId === undefined || (typeof task.unreadReplyId === 'string' && task.unreadReplyId.length > 0 && task.unreadReplyId.length <= 512 &&
       ((task.scope !== 'global' && /^agent-pi-[A-Za-z0-9_-]{1,100}$/.test(task.unreadReplyId)) ||
         (task.scope === 'global' && /^agent-durable-entry-[1-9]\d*-\d+$/.test(task.unreadReplyId)) ||
@@ -280,7 +281,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
       directory: task.directory, projectDirectory: task.projectDirectory, workspace: copyAgentWorkspace(task.workspace), agent: task.agent, status: restore && task.scope === 'global' && task.status === 'running' ? 'idle' : task.status,
       attachments: task.attachments?.map((file: TaskAttachment) => copyAttachment(file, restore)),
       forkDraft: copyTaskForkDraft(task.forkDraft, restore), forkOrigin: copyTaskForkOrigin(task.forkOrigin),
-      draft: task.draft, messages: messages, reviewed: task.reviewed, unreadReplyId: task.unreadReplyId,
+      draft: task.draft, messages: messages, remoteHistory: task.remoteHistory, reviewed: task.reviewed, unreadReplyId: task.unreadReplyId,
       agentRunId: task.agentRunId, lastSentOrder: task.lastSentOrder, agentRunStartedAt: task.agentRunStartedAt, lastMessageAt: task.lastMessageAt,
       archived: groupedArchiveIds.includes(task.projectId) ? true : task.archived,
       pinned: groupedArchiveIds.includes(task.projectId) ? false : task.pinned, deletion: copyTaskDeletion(task.deletion)

@@ -51,6 +51,7 @@ import { ApplicationSettings } from '../core/application/ApplicationSettings';
 import { PluginService } from '../core/application/PluginService';
 import { SessionNamingCoordinator } from '../core/application/SessionNamingCoordinator';
 import { TaskSurfaceRuntime } from './TaskSurfaceRuntime';
+import { CloudSyncRuntime } from '../core/sync/CloudSyncRuntime';
 
 class WorkbenchStorageAdapter implements WorkbenchPersistence {
   private storage: WorkbenchStore;
@@ -114,6 +115,7 @@ export class ApplicationRuntime {
   private static foregroundActive: boolean = true;
   private static wasReady: boolean = false;
   static foreground(active: boolean): void {
+    CloudSyncRuntime.foreground(active);
     if (!active) SettingsDrafts.flush();
     ApplicationRuntime.foregroundActive=active;
     TaskSurfaceRuntime.foreground(active);
@@ -248,6 +250,7 @@ export class ApplicationRuntime {
       commit: (base: PersistedWorkbench, next: PersistedWorkbench) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
+    CloudSyncRuntime.configure(context, state, (id: string): boolean => WorkspaceRuntime.hasFileEdits(id));
     TaskSurfaceRuntime.configure(context, state);
     ApplicationRuntime.naming = new SessionNamingCoordinator(state);
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
@@ -268,6 +271,7 @@ export class ApplicationRuntime {
     if (!ApplicationRuntime.naming) throw new Error(localized($r('app.string.app_automatic_naming_is_not_ready_19'))); return ApplicationRuntime.naming;
   }
   static dispose(): void {
+    CloudSyncRuntime.dispose();
     SettingsDrafts.flush();
     LinuxSandboxRuntime.setAllowed(false);
     ApplicationConfiguration.dispose();

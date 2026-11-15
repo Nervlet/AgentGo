@@ -19,6 +19,24 @@ export class AgentAccountStore {
   private refreshing: Map<string, Promise<void>> = new Map<string, Promise<void>>();
   private listeners: Set<() => void> = new Set<() => void>();
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return (): void => { this.listeners.delete(listener); }; }
+  /** Sync changes metadata only; secrets remain in the native credential vault and OAuth stays device-owned. */
+  async applySynced(account: AgentAccountInfo | undefined, provider: string, expected: string): Promise<boolean> {
+    let applied = false;
+    await this.change(async (): Promise<void> => {
+      const accounts = await this.records();
+      const current = accounts.find((item: AgentAccountInfo) => item.provider === provider);
+      if (current?.authType === 'oauth') return;
+      const actual = current ? JSON.stringify({ provider: current.provider, baseUrl: current.baseUrl,
+        config: current.config, credentialId: current.credentialId }) : '';
+      if (actual !== expected) return;
+      if (account && (!validAgentAccount(account) || account.provider !== provider || account.authType === 'oauth'))
+        throw new Error('SYNC_INVALID');
+      const next = accounts.filter((item: AgentAccountInfo) => item.provider !== provider);
+      if (account) next.push(account);
+      await this.storage.write(next); applied = true; this.publish();
+    });
+    return applied;
+  }
   private publish(): void { this.listeners.forEach((listener: () => void): void => { try { listener(); } catch (_) {} }); }
   configureOAuth(storage: OAuthSecretStorage, refresh: (value: OAuthCredential) => Promise<OAuthCredential>): void {
     this.oauthStorage = storage; this.refreshOAuth = refresh;
@@ -57,7 +75,7 @@ export class AgentAccountStore {
     if (!this.vault.isUnlocked()) return;
     const keys = await this.vault.list(['apiKey']);
     for (const key of keys) {
-      if (key.id.startsWith('agent-key-') && !accounts.some((account: AgentAccountInfo) => account.credentialId === key.id)) {
+      if (key.id.startsWith('agent-key-') && !key.syncProtected && !accounts.some((account: AgentAccountInfo) => account.credentialId === key.id)) {
         await this.vault.remove(key.id);
       }
     }

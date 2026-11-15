@@ -34,6 +34,7 @@ export function runEts(code, globals = {}) {
   return runInNewContext(code, { $r: native.resource, ...globals, require(name) {
     if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
+    if (/(?:^|\/)SyncChanges$/.test(name)) return { SyncChanges: { saved() {}, subscribe: () => () => {} } };
     if (/(?:^|\/)WindowLayout$/.test(name)) return loadEts('entry/src/main/ets/shared/model/WindowLayout.ets');
     if (/(?:^|\/)SettingsBackgroundWork$/.test(name)) return loadEts('entry/src/main/ets/features/settings/model/SettingsBackgroundWork.ets', {},
       { __testLocaleState: state, AppStorage: globals.AppStorage ?? settingsBackgroundResults, setTimeout: unrefTimeout, clearTimeout });

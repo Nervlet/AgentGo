@@ -200,3 +200,30 @@ test('foreground reported before configure is retained without unlocking credent
 });
 
 test('system granted background execution permits connection use but never unlocks management, and expiry invalidates guards',async()=>{const h=harness();await h.vault.save(info(),value);h.vault.lock();h.vault.setBackgroundExecution(true);const guard=h.vault.connectionGuard();h.vault.foreground(false);guard();assert.equal((await h.vault.readForConnection(info().id,'password')).secret,value.secret);await assert.rejects(h.vault.read(info().id,'password',false),/锁定/);h.vault.setBackgroundExecution(false);assert.throws(guard,/返回 App|取消/);await assert.rejects(h.vault.readForConnection(info().id,'password'),/返回 App/);});
+
+test('synchronized credentials are re-encrypted by the receiving device and remain protected from orphan cleanup',async()=>{
+ const a=harness(),b=harness();await a.vault.save(info('agent-key-shared','apiKey'),{kind:'apiKey',secret:'fixture-shared-key',passphrase:''});
+ await a.vault.protectForSync(['agent-key-shared']);assert.equal((await a.vault.list(['apiKey']))[0].syncProtected,true);
+ const sharedInfo=credentialModel.syncCredentialInfo((await a.vault.list(['apiKey']))[0]);
+ assert.equal('syncProtected' in sharedInfo,false);
+ const secret=await a.vault.read(sharedInfo.id,'apiKey',false);
+ assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,''),false,'locked receiving devices must not import');
+ await b.vault.unlock();assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,''),true);
+ assert.equal((await b.vault.read(sharedInfo.id,'apiKey',false)).secret,'fixture-shared-key');
+ assert.notEqual(a.records()[0].ciphertext,b.records()[0].ciphertext);
+ assert.ok(!JSON.stringify(b.records()).includes('fixture-shared-key'));
+ assert.equal((await b.vault.list(['apiKey']))[0].syncProtected,true);
+ const expected=JSON.stringify({info:sharedInfo,secret});
+ await b.vault.save({...sharedInfo,name:'Locally changed'},{kind:'apiKey',secret:'fixture-local-key',passphrase:''});
+ assert.equal(await b.vault.applySynced(sharedInfo.id,sharedInfo,secret,expected),false);
+ assert.equal((await b.vault.read(sharedInfo.id,'apiKey',false)).secret,'fixture-local-key');
+});
+
+test('malformed cloud credential values cannot replace a saved credential',async()=>{
+ const h=harness();await h.vault.save(info(),value);
+ const expected=JSON.stringify({info:credentialModel.syncCredentialInfo(info()),secret:value});
+ for(const malformed of [{...value,secret:123},{...value,passphrase:12}]){
+  await assert.rejects(h.vault.applySynced(info().id,info(),malformed,expected),/SYNC_INVALID/);
+  assert.equal((await h.vault.read(info().id,'password',false)).secret,value.secret);
+ }
+});

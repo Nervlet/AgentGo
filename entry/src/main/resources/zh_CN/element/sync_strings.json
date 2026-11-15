@@ -1,0 +1,152 @@
+{
+  "string": [
+    {
+      "name": "sync_title",
+      "value": "云同步"
+    },
+    {
+      "name": "sync_switch",
+      "value": "与华为云空间同步"
+    },
+    {
+      "name": "sync_description",
+      "value": "在登录同一华为账号的设备间同步连接、模型配置、项目和远程会话入口。"
+    },
+    {
+      "name": "sync_secrets",
+      "value": "同步凭据和网络订阅"
+    },
+    {
+      "name": "sync_secrets_description",
+      "value": "解锁后，将密码、私钥、API Key 和网络配置纳入加密同步。各设备保留自己的启用状态和当前线路。"
+    },
+    {
+      "name": "sync_account_permission",
+      "value": "确认同步使用的华为账号，防止切换账号后上传原账号的数据。"
+    },
+    {
+      "name": "sync_status_off",
+      "value": "云同步未开启。"
+    },
+    {
+      "name": "sync_status_idle",
+      "value": "修改已保存在本机，等待同步。"
+    },
+    {
+      "name": "sync_status_syncing",
+      "value": "正在与华为云空间同步…"
+    },
+    {
+      "name": "sync_status_synced",
+      "value": "配置修改已与云空间同步。"
+    },
+    {
+      "name": "sync_status_conflict",
+      "value": "部分配置在多台设备上被修改，请在下方选择保留的版本。"
+    },
+    {
+      "name": "sync_status_locked",
+      "value": "解锁凭据后可继续同步敏感配置。"
+    },
+    {
+      "name": "sync_status_pending",
+      "value": "部分配置正在使用或关联数据尚未就绪。请先结束相关任务、断开或切换会话，并处理输入草稿后重试。"
+    },
+    {
+      "name": "sync_status_space",
+      "value": "云空间不足，修改仍保存在本机。请清理云空间后重试。"
+    },
+    {
+      "name": "sync_status_account",
+      "value": "同步已暂停。请登录原华为账号并允许账号确认后重试。"
+    },
+    {
+      "name": "sync_status_unavailable",
+      "value": "云同步需要 HarmonyOS 6.1 及以上版本和受支持的华为云空间服务。"
+    },
+    {
+      "name": "sync_status_error",
+      "value": "同步未完成，修改仍保存在本机。请检查网络和云空间中的应用同步开关后重试。"
+    },
+    {
+      "name": "sync_kind_credential",
+      "value": "凭据"
+    },
+    {
+      "name": "sync_kind_host",
+      "value": "SSH 连接"
+    },
+    {
+      "name": "sync_kind_model",
+      "value": "模型服务"
+    },
+    {
+      "name": "sync_kind_project",
+      "value": "项目"
+    },
+    {
+      "name": "sync_kind_session",
+      "value": "远程会话"
+    },
+    {
+      "name": "sync_kind_order",
+      "value": "项目与连接排序"
+    },
+    {
+      "name": "sync_kind_network",
+      "value": "网络加速"
+    },
+    {
+      "name": "sync_conflict_label",
+      "value": "%1$s：%2$s"
+    },
+    {
+      "name": "sync_device_phone",
+      "value": "手机"
+    },
+    {
+      "name": "sync_device_tablet",
+      "value": "平板"
+    },
+    {
+      "name": "sync_device_pc",
+      "value": "电脑"
+    },
+    {
+      "name": "sync_device_other",
+      "value": "设备"
+    },
+    {
+      "name": "sync_version_label",
+      "value": "%1$s · %2$s"
+    },
+    {
+      "name": "sync_choose_version",
+      "value": "保留此版本"
+    },
+    {
+      "name": "sync_choose_deletion",
+      "value": "采用此删除操作"
+    },
+    {
+      "name": "sync_last_synced",
+      "value": "上次云同步：%1$s"
+    },
+    {
+      "name": "sync_unlock",
+      "value": "解锁并同步"
+    },
+    {
+      "name": "sync_now",
+      "value": "立即同步"
+    },
+    {
+      "name": "sync_manage_cloud",
+      "value": "管理云空间"
+    },
+    {
+      "name": "sync_status_credentials",
+      "value": "部分配置等待对应凭据。请开启凭据同步，或在本机补充凭据后重试。"
+    }
+  ]
+}

@@ -70,6 +70,7 @@ export struct SettingsPage {
   onOpenTask: (target: string, sessionId: string) => void = (_target: string, _sessionId: string): void => {};
   onSelectCategory: (category: SettingsCategory) => void = (_category: SettingsCategory): void => {};
   onExit: () => void = (): void => {};
+  onSetup: () => void = (): void => {};
   onBack: () => void = (): void => {};
   onOpenHost: (host?: HostProfile) => void = (_host?: HostProfile): void => {};
   onRequestHostRemoval: () => void = (): void => {};
@@ -219,7 +220,7 @@ export struct SettingsPage {
                 onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
                 onDeleted: (id: string) => this.onCredentialDeleted(id) })
             } else if (this.activeSettingsPage() === 'general') {
-              GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
+              GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack, onSetup: this.onSetup })
             } else if (this.activeSettingsPage() === 'accounts') {
               AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
                 configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,

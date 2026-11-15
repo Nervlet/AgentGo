@@ -1,7 +1,8 @@
 import { zh } from '../helpers/localization.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { model, plain, settleCommands, fixture, harness, agentViewFixture, startedRecentFixture } from '../helpers/workbench-harness.mjs';
+import { model, plain, settleCommands, fixture, harness, agentViewFixture, startedRecentFixture,
+  settingsDrafts } from '../helpers/workbench-harness.mjs';
 
 test('sidebar pin commands preserve explicit intent rather than toggling a possibly newer state', async () => {
   const h = harness(), state = h.open(), id = state.tasks[0].id;
@@ -122,11 +123,12 @@ test('project editor stays in the same sidebar route while fold changes only its
   assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
 });
 
-test('first launch opens the real empty workbench without a separate landing page route', async () => {
+test('first launch opens a normal new conversation with optional setup', async () => {
   const h = harness(); await h.index.restore();
-  assert.equal(h.index.ready, true); assert.equal(h.index.selectedTaskId, ''); assert.equal(h.index.toolsOpen, false);
+  assert.equal(h.index.ready, true); assert.ok(h.index.selectedTaskId); assert.equal(h.index.toolsOpen, false);
   assert.equal('startPageOpen' in h.index, false); assert.equal(typeof h.index.showStartPage, 'undefined');
   assert.deepEqual(plain(h.index.settingsPages), []);
+  assert.equal(h.index.firstRunStep, 1);
 });
 
 test('adding the first connection resolves a sidebar editor before opening the visible host form', () => {
@@ -141,6 +143,7 @@ test('adding the first connection resolves a sidebar editor before opening the v
 });
 
 test('the empty narrow workspace can reopen projects and reach settings with no saved connection or task', async () => {
+  settingsDrafts.put('first-run/progress', 'done');
   const h = harness(); h.index.viewportWidth = 390; await h.index.restore();
   h.index.closeProjectNavigation(); h.index.changeLayout('projects');
   assert.equal(h.index.taskDrawerVisible(), true); assert.equal(h.index.projectDrawerWidth(), 296);

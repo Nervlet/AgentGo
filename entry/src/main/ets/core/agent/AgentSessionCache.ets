@@ -2,6 +2,7 @@ import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
+import { SyncChanges } from '../sync/SyncChanges';
 import { AgentModel, AgentQueueMode, AgentImageInput } from './AgentProtocol';
 import { AgentProvider, defaultAgentBaseUrl, normalizeAgentAccountBaseUrl, normalizeAgentProviderConfig,
   validAgentProvider, validAgentThinkingLevel } from './AgentAccount';
@@ -142,5 +143,6 @@ export class AgentSessionCache {
       fileIo.fsyncSync(file.fd);
     } finally { fileIo.closeSync(file); }
     fileIo.renameSync(this.path + '.tmp', this.path); this.records = next;
+    SyncChanges.saved();
   }
 }

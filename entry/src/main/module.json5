@@ -13,6 +13,11 @@
     "installationFree": false,
     "pages": "$profile:main_pages",
     "requestPermissions": [
+      {
+        "name": "ohos.permission.DISTRIBUTED_DATASYNC",
+        "reason": "$string:sync_account_permission",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
       { "name": "ohos.permission.KEEP_BACKGROUND_RUNNING" },
       { "name": "ohos.permission.VIBRATE" },
       {

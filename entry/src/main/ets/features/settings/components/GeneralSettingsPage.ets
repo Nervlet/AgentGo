@@ -3,12 +3,15 @@ import { localized } from '../../../shared/i18n/Localization';
 import { PageHeader } from '../../../shared/components/PageHeader';
 import { SettingsLanguagePicker } from './SettingsLanguagePicker';
 import { SessionNamingSetting } from './SessionNamingSetting';
+import { SettingsRow } from './SettingsRow';
+import { CloudSyncSettings } from './CloudSyncSettings';
 
 @Component
 export struct GeneralSettingsPage {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   @Prop rootBackVisible: boolean = true;
   onClose: () => void = (): void => {};
+  onSetup: () => void = (): void => {};
 
   private title(): string {
     this.appLanguageRevision;
@@ -26,6 +29,9 @@ export struct GeneralSettingsPage {
         Column() {
           SettingsLanguagePicker()
           SessionNamingSetting()
+          CloudSyncSettings()
+          SettingsRow({ rowId: 'settings-setup-guide', title: localized($r('app.string.first_run_settings_entry')),
+            icon: 'server', onOpen: this.onSetup })
         }.width('100%').padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })
           .alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)

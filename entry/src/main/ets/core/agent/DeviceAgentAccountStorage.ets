@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { AgentAccountInfo, AgentAccountStorage, copyAgentAccount } from './AgentAccount';
+import { SyncChanges } from '../sync/SyncChanges';
 
 /** Public account metadata only; never serialize form state or credential values here. */
 export class DeviceAgentAccountStorage implements AgentAccountStorage {
@@ -28,5 +29,6 @@ export class DeviceAgentAccountStorage implements AgentAccountStorage {
       fileIo.fsyncSync(file.fd);
     } finally { fileIo.closeSync(file); }
     fileIo.renameSync(this.path + '.tmp', this.path);
+    SyncChanges.saved();
   }
 }

@@ -60,6 +60,7 @@ import { CreationDialog } from '../shared/components/CreationDialog';
 import { creationDialogSize, managementDialogSize } from '../shared/model/CreationDialogLayout';
 import { DirectConnectionPage } from '../features/terminal/components/DirectConnectionPage';
 import { EmptyWorkspace } from '../features/workbench/components/EmptyWorkspace';
+import { FirstRunGuide } from '../features/workbench/components/FirstRunGuide';
 import { ToolWorkspacePane } from '../features/workbench/components/ToolWorkspacePane';
 import { AppZoomSurface } from '../features/workbench/components/AppZoomSurface';
 import { WorkbenchSplitter } from '../features/workbench/components/WorkbenchSplitter';
@@ -227,6 +228,11 @@ struct Index {
   @State private setupSaving: boolean = false;
   @State @Watch('onFocusLayoutChanged') private setupOpen: boolean = false;
   @State private setupPending: boolean = false;
+  @State private firstRunStep: number = 0;
+  @State private firstRunBusy: boolean = false;
+  @State private firstRunError: string = '';
+  private firstRunEditing: string = '';
+  private firstRunAccountSnapshot: string = '';
   @State private setupDraft: SetupDraft = emptySetup();
   @State private setupError: string = '';
   @State private portForwardDrafts: PortForwardPanelState = new PortForwardPanelState();
@@ -354,11 +360,12 @@ struct Index {
       if (this.ready && source !== 'ui') this.syncApplicationState(state);
     });
     this.restoreTerminalPreferences();
-    this.refreshAgentAccounts();
+    const accountsReady = this.refreshAgentAccounts();
     try {
       const draftsReady = SettingsDrafts.ready();
       const data = await this.store.load();
       await draftsReady;
+      await accountsReady;
       if (generation !== this.restoreGeneration) return;
       this.hosts = data.hosts;
       this.tasks = data.tasks;
@@ -373,6 +380,7 @@ struct Index {
       this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
       const savedSetup = cleanSetup(data.setupDraft);
       if (savedSetup) { this.setupDraft = savedSetup; this.setupPending = true; }
+      this.restoreFirstRun();
     } catch (error) {
       if (generation !== this.restoreGeneration) return;
       const reason = (error as Error).message || this.localized($r('app.string.app_could_not_read_local_data_35'));
@@ -385,6 +393,7 @@ struct Index {
       try { this.onAgentView(LocalAgentRuntime.manager().open(task)); } catch (error) { this.toast((error as Error).message); }
     });
     this.onSelectedTaskChanged();
+    if (this.firstRunStep > 0 && !this.selectedTaskId) await this.createGlobalTask();
     this.openTaskSurfaceRequest();
     this.openTaskSurfaceEditor();
     this.openTaskSurfaceList();
@@ -396,6 +405,59 @@ struct Index {
   private restoreTerminalPreferences(): void {
     try { ApplicationRuntime.settings().previewTerminal(ApplicationRuntime.settings().terminal()); }
     catch (_) { this.toast(this.localized($r('app.string.app_could_not_read_terminal_appearance_settings_using_the_default_37'))); }
+  }
+
+  private restoreFirstRun(): void {
+    const progress = SettingsDrafts.get('first-run/progress');
+    const hasConfiguration = this.configuredHosts().length > 0 || this.tasks.length > 0 || this.agentAccounts.length > 0;
+    if (progress === 'done' || (!progress && hasConfiguration)) {
+      this.firstRunStep = 0;
+      if (!progress) SettingsDrafts.put('first-run/progress', 'done');
+      return;
+    }
+    this.firstRunStep = progress === 'model' ? 2 : 1;
+    SettingsDrafts.put('first-run/progress', this.firstRunStep === 1 ? 'ssh' : 'model');
+  }
+
+  private startFirstRun(): void {
+    this.navigateSafely(() => {
+      this.settingsPages = []; this.settingsReturnToProjectNavigation = false;
+      this.firstRunEditing = ''; this.firstRunError = ''; this.firstRunStep = 1;
+      if (!this.selectedTaskId) this.createGlobalTask();
+      SettingsDrafts.put('first-run/progress', 'ssh'); SettingsDrafts.flush();
+    });
+  }
+
+  private async advanceFirstRun(): Promise<void> {
+    if (this.firstRunBusy) return;
+    this.firstRunBusy = true; this.firstRunError = '';
+    try {
+      SettingsDrafts.put('first-run/progress', 'model');
+      await SettingsDrafts.flush();
+      this.firstRunStep = 2;
+    } catch (error) { this.firstRunError = (error as Error).message; }
+    finally { this.firstRunBusy = false; }
+  }
+
+  private backFirstRun(): void {
+    if (this.firstRunBusy) return;
+    this.firstRunError = '';
+    this.firstRunStep = 1;
+    SettingsDrafts.put('first-run/progress', 'ssh');
+    SettingsDrafts.flush();
+  }
+
+  private async finishFirstRun(): Promise<void> {
+    if (this.firstRunBusy || this.hostEditor.saving) return;
+    this.firstRunBusy = true; this.firstRunError = '';
+    try {
+      if (!this.selectedTaskId) await this.createGlobalTask();
+      if (!this.selectedTaskId) throw new Error(this.localized($r('app.string.first_run_session_failed')));
+      SettingsDrafts.put('first-run/progress', 'done');
+      await SettingsDrafts.flush();
+      this.firstRunStep = 0; this.firstRunEditing = '';
+    } catch (error) { this.firstRunError = (error as Error).message; }
+    finally { this.firstRunBusy = false; }
   }
 
   private syncApplicationState(next: PersistedWorkbench): void {
@@ -452,7 +514,8 @@ struct Index {
   }
 
   private taskDrawerVisible(): boolean {
-    return !this.archivesOpen && !this.toolFullscreen() && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.canPinProjects() &&
+    return !this.archivesOpen && !this.toolFullscreen() &&
+      this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.canPinProjects() &&
       !this.sidebarHidden && (this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
   }
 
@@ -600,7 +663,8 @@ struct Index {
   }
   private canPinProjects(): boolean { return canDockWorkbenchProjects(this.viewportWidth); }
   private pinnedProjectsVisible(): boolean {
-    return !this.archivesOpen && !this.toolFullscreen() && !this.sidebarHidden && this.canPinProjects() && (this.projectNavExpanded || this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
+    return !this.archivesOpen && !this.toolFullscreen() && !this.sidebarHidden && this.canPinProjects() &&
+      (this.projectNavExpanded || this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
   }
   private projectNavWidth(): number { return WORKBENCH_PROJECT_WIDTH; }
   private projectDrawerWidth(): number {
@@ -874,6 +938,7 @@ struct Index {
   private finishSettingsReturn(): void {
     this.finishCredentialReturn();
     if (this.settingsPages.length > 0 || this.connectionOpen) return;
+    this.firstRunEditing = '';
     const restoreNavigation = this.settingsReturnToProjectNavigation;
     this.settingsReturnToProjectNavigation = false;
     if (restoreNavigation) this.ensureProjectNavigation();
@@ -1669,7 +1734,11 @@ struct Index {
       const result = await ApplicationRuntime.hosts().save({ name: editor.name, hostname: editor.address, username: editor.username,
         port: editor.port, authentication: editor.authentication, credentialId: editor.credentialId || undefined }, editor.id || undefined, editor.id ? editor.revision : undefined);
       editor.clearDraft(); await SettingsDrafts.flush(); this.newHostId = result.host.id; editor.revision = result.revision; editor.baseline = editor.signature();
-      this.dismissKeyboard(); this.popSettingsPage();
+      this.dismissKeyboard();
+      if (this.firstRunStep === 1 && this.firstRunEditing === 'ssh') {
+        editor.id = result.host.id; this.returnFromFirstRunConfiguration(); await this.advanceFirstRun();
+      }
+      else this.popSettingsPage();
       if (this.selectedTaskId && this.task()?.hostId === result.host.id) this.onSelectedTaskChanged();
       this.toast(this.localized($r('app.string.app_connection_saved_connect_from_the_project_terminal_82')));
     } catch (error) { this.hostEditor.error = (error as Error).message || this.localized($r('app.string.app_could_not_save_the_connection_try_again_83')); }
@@ -2147,6 +2216,63 @@ struct Index {
       body: (): void => { this.managementBody(); }, footer: (): void => {}, onDismiss: () => this.closeCreationDialog() })
   }
 
+  private firstRunGuideVisible(): boolean {
+    // Desktop windows can remain visible while another application owns keyboard focus.
+    return this.ready && this.firstRunStep > 0 && !!this.selectedTaskId && this.chatVisible() &&
+      !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
+      !this.toolFullscreen() && !this.taskDrawerVisible() && !this.creationDialogOpen() && !this.projectPageOpen &&
+      !this.managedKind && !this.agentNeedsInteraction() &&
+      (this.activeOverlay === '' || (this.activeOverlay === 'tasks' && this.canPinProjects())) &&
+      !this.keyboardVisible && this.viewportHeight >= 520;
+  }
+
+  private firstRunGuideWidth(): number { return Math.max(0, Math.min(360, this.chatWidth() - ComponentMetrics.spaceLg * 2)); }
+  private firstRunGuideX(): number {
+    const inset = this.pinnedProjectsVisible() ? this.projectNavWidth() : 0;
+    return inset + this.chatWidth() - this.firstRunGuideWidth() - ComponentMetrics.spaceLg;
+  }
+
+  private openFirstRunConfiguration(): void {
+    if (this.firstRunBusy) return;
+    this.navigateSafely(() => {
+      if (this.firstRunStep === 1) { this.firstRunEditing = 'ssh'; this.openHost(); }
+      else {
+        this.firstRunEditing = 'model';
+        this.firstRunAccountSnapshot = this.firstRunAccountsSignature();
+        this.openSettingsPage('accounts');
+      }
+    });
+  }
+
+  private firstRunAccountsSignature(): string {
+    return JSON.stringify(this.agentAccounts.map((account: AgentAccountInfo): string => account.id + ':' + account.updatedAt).sort());
+  }
+
+  private returnFromFirstRunConfiguration(): void {
+    this.dismissKeyboard(); this.firstRunEditing = ''; this.settingsPages = [];
+    this.settingsReturnToProjectNavigation = false;
+  }
+
+  private async firstRunAccountsChanged(): Promise<void> {
+    await this.refreshAgentAccounts();
+    if (this.firstRunStep === 2 && this.firstRunEditing === 'model' && this.activeSettingsPage() === 'accounts' &&
+      this.agentAccounts.length > 0 &&
+      this.firstRunAccountsSignature() !== this.firstRunAccountSnapshot) {
+      this.returnFromFirstRunConfiguration();
+      await this.finishFirstRun();
+    }
+  }
+
+  @Builder
+  private firstRunCard() {
+    FirstRunGuide({ step: this.firstRunStep, busy: this.firstRunBusy, error: this.firstRunError,
+      configured: this.firstRunStep === 1 ? this.configuredHosts().length > 0 : this.agentAccounts.length > 0,
+      onConfigure: (): void => this.openFirstRunConfiguration(),
+      onSkip: (): void => { if (this.firstRunStep === 1) this.advanceFirstRun(); else this.finishFirstRun(); },
+      onClose: (): void => { this.finishFirstRun(); }, onBack: (): void => this.backFirstRun() })
+      .width(this.firstRunGuideWidth()).position({ x: this.firstRunGuideX(), y: 88 })
+  }
+
   @Builder
   private settingsPage() {
     SettingsPage({ settingsPages: this.settingsPages, viewportWidth: this.viewportWidth,
@@ -2160,6 +2286,7 @@ struct Index {
       onOpenPage: (page: SettingsPageRoute) => this.openSettingsPage(page),
       onOpenTask: (target: string, sessionId: string): void => this.openPluginTask(target, sessionId),
       onSelectCategory: (category: SettingsCategory) => this.selectSettingsCategory(category),
+      onSetup: (): void => this.startFirstRun(),
       onExit: () => this.exitSettings(), onBack: () => this.returnFromSettingsPage(),
       onOpenHost: (host?: HostProfile) => this.openHost(host), onRequestHostRemoval: () => this.requestHostRemoval(),
       onDeleteHost: () => this.deleteSavedHost(), onSaveHost: () => this.saveHost(), onTestHost: () => this.openConnectionPage(),
@@ -2169,7 +2296,7 @@ struct Index {
       },
       onSelectCredential: (credential: CredentialInfo) => this.selectCredentialFromManager(credential),
       onCredentialsChanged: () => this.refreshCredentials(), onCredentialDeleted: (id: string) => this.credentialDeleted(id),
-      onAccountsChanged: () => this.refreshAgentAccounts(), onVerifyAccount: (account: AgentAccountInfo) => this.verifyAgentAccount(account),
+      onAccountsChanged: () => { this.firstRunAccountsChanged(); }, onVerifyAccount: (account: AgentAccountInfo) => this.verifyAgentAccount(account),
       onLeaveAllowed: () => this.finishPendingNavigation(), onLeaveCancelled: () => this.cancelPendingNavigation() })
   }
 
@@ -2230,7 +2357,8 @@ struct Index {
           .enabled(!this.creationDialogOpen()).accessibilityLevel(this.creationDialogOpen() ? 'no-hide-descendants' : 'auto')
           .visibility(this.pinnedProjectsVisible() || this.taskDrawerVisible() ? Visibility.Visible : Visibility.Hidden)
       }
-      if (this.ready && this.canPinProjects() && !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
+      if (this.ready && this.canPinProjects() &&
+        !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
         !this.toolFullscreen() && !this.creationDialogOpen()) {
         // Docked layouts toggle the sidebar from one stable edge handle; narrow layouts open the drawer
         // from the chat header and dismiss it with the scrim or back gesture.
@@ -2238,6 +2366,7 @@ struct Index {
           onToggle: () => this.changeLayout('projects') })
           .position({ x: this.sidebarHandleX(), y: Math.max(0, (this.viewportHeight - 56) / 2) })
       }
+      if (this.firstRunGuideVisible()) this.firstRunCard()
       if (this.settingsPages.length > 0) {
         Column() { this.settingsPage() }.width('100%').height('100%')
           .visibility(this.connectionOpen ? Visibility.Hidden : Visibility.Visible)

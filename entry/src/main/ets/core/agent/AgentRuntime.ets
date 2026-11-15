@@ -23,7 +23,7 @@ import { SshExecChannel } from '../ssh/SshExecChannel';
 import { RemoteBootstrap, RemoteInstallation, REMOTE_INSTALLATION_MISSING_SENTINEL, REMOTE_INSTALLATION_MISSING_EXIT_CODE } from './RemoteBootstrap';
 import { RemoteInstallationCache } from './RemoteInstallationCache';
 import { AgentRpcClient, AgentRemoteError } from './AgentRpcClient';
-import { AgentSessionCache, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
+import { AgentSessionCache, AgentLocalSession, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
 export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
   /** Host/transport/setup failure only; run failures belong to their transcript turn. */
@@ -184,6 +184,29 @@ export class AgentRuntime {
     const view = this.view(session.taskId); session.acceptedPrompt = ''; session.acceptedEditEntryId = undefined; this.listeners.forEach((listener: AgentViewListener) => listener(view));
   }
   isEnabled(taskId: string): boolean { try { return this.cache.get(taskId).enabled; } catch (_) { return false; } }
+  syncSelection(taskId: string): AgentLocalSession {
+    const saved = this.cache.get(taskId);
+    return { taskId, accountId: saved.accountId, modelId: saved.modelId,
+      thinkingLevel: saved.thinkingLevel, fastMode: saved.fastMode, enabled: saved.enabled };
+  }
+  rememberSyncSession(taskId: string): void {
+    const record = this.cache.get(taskId);
+    if (!record.enabled) { record.enabled = true; this.cache.put(record); }
+  }
+  async applySyncSelection(taskId: string, accountId: string, modelId: string,
+    thinkingLevel?: string, fastMode?: boolean): Promise<boolean> {
+    const session = this.session(taskId);
+    const saved = this.cache.get(taskId);
+    if (session.busy || session.sending || session.snapshot?.activeRunId || saved.pending || saved.control || saved.fork) return false;
+    if (accountId && modelId) await this.selectModel(taskId, accountId, modelId, thinkingLevel, fastMode);
+    else {
+      saved.accountId = ''; saved.modelId = undefined; saved.thinkingLevel = undefined; saved.fastMode = undefined;
+      this.cache.put(saved);
+      session.accountId = ''; session.modelId = ''; session.thinkingLevel = ''; session.fastMode = false;
+      this.publish(session);
+    }
+    return true;
+  }
   cancelTitle(taskId: string): void {
     const session = this.sessions.get(taskId);
     if (session?.connected && session.rpc && session.capabilities.includes('session.title'))
